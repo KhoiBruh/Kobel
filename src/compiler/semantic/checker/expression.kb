@@ -96,12 +96,14 @@ impl BodyChecker {
 
 			if (id.name == "Self" && self.current_self_type != null) {
 				val cur_self = self.current_self_type;
-				val cur_st = cur_self.as_struct();
-				if (cur_st != null && cur_st.is_object) {
-					self.report_error(node, "Object '${cur_st.name}' cannot be used as a value");
-					return self.prims().t_none();
+				if (cur_self.data is TypePayload.Struct as cs) {
+					val cur_st = cs.info;
+					if (cur_st.is_object) {
+						self.report_error(node, "Object '${cur_st.name}' cannot be used as a value");
+						return self.prims().t_none();
+					}
+					self.set_ident_name(node, cur_st.c_name);
 				}
-				if (cur_st != null) self.set_ident_name(node, cur_st.c_name);
 				return cur_self;
 			}
 
@@ -156,11 +158,10 @@ impl BodyChecker {
 			val ty = sym.type_ptr;
 			if (
 				!self.is_assign_target
-				&& ty.kind == DataType.POINTER
-				&& ty.as_pointer()!.nullable
+				&& ty.data is TypePayload.Pointer as pt
+				&& pt.nullable
 				&& self.is_path_non_null(id.name)
 			) {
-				val pt = ty.as_pointer()!;
 				return self.arena.pointer_type(pt.pointee, pt.mutable);
 			}
 			return ty;
@@ -301,22 +302,33 @@ impl BodyChecker {
 			);
 			self.check_statement(bin.right);
 		} else {
-			val lt_non_null = if (lt.kind == DataType.POINTER && lt.as_pointer()!.nullable)
-				self.arena.pointer_type(lt.as_pointer()!.pointee, lt.as_pointer()!.mutable)
-			else lt;
-			val can_eu_elvis = expected != null
-				&& expected.kind == DataType.ERROR_UNION
-				&& expected.as_error_union()!.ok.can_assign(lt_non_null);
+			val lt_non_null = when (lt.data) {
+				is TypePayload.Pointer as lp -> {
+					if (lp.nullable) yield self.arena.pointer_type(lp.pointee, lp.mutable);
+					yield lt;
+				}
+				else -> lt;
+			};
+			var exp_eu: ?*TypePayload.ErrorUnion = null;
+			if (expected != null && expected.data is TypePayload.ErrorUnion as eu) {
+				exp_eu = eu;
+			}
+			var can_eu_elvis = false;
+			if (exp_eu != null && exp_eu.ok.can_assign(lt_non_null)) {
+				can_eu_elvis = true;
+			}
 			val rhs_expected = if (can_eu_elvis) expected else lt;
 
 			self.is_stmt_level = was_stmt;
 			rt = self.check_expr(bin.right, rhs_expected);
 			self.is_stmt_level = false;
-			if (can_eu_elvis && rt != null && expected!.as_error_union()!.err.can_assign(rt)) {
+			if (can_eu_elvis && exp_eu != null && rt != null && exp_eu.err.can_assign(rt)) {
 				return expected!;
 			}
-			val lt_is_null_lit = lt.kind == DataType.POINTER &&
-				lt.as_pointer()!.pointee.kind == DataType.NONE;
+			val lt_is_null_lit = when (lt.data) {
+				is TypePayload.Pointer as lp -> lp.pointee.kind == DataType.NONE;
+				else -> false;
+			};
 			self.ensure(
 				lt.can_assign(rt) || lt_is_null_lit || rt.can_assign(lt),
 				bin.right,
@@ -328,11 +340,13 @@ impl BodyChecker {
 			return lt;
 		}
 
-		if (lt.kind == DataType.POINTER) {
-			val pt = lt.as_pointer()!;
+		if (lt.data is TypePayload.Pointer as pt) {
 			if (pt.pointee.kind == DataType.NONE && !is_jump && rt != null) return rt;
 			if (pt.nullable) {
-				val r_non_null_ptr = rt != null && rt.kind == DataType.POINTER && !rt.as_pointer()!.nullable;
+				var r_non_null_ptr = false;
+				if (rt != null && rt.data is TypePayload.Pointer as rpt) {
+					r_non_null_ptr = !rpt.nullable;
+				}
 				if (is_jump || r_non_null_ptr) {
 					return self.arena.pointer_type(pt.pointee, pt.mutable);
 				}
@@ -362,7 +376,7 @@ impl BodyChecker {
 			return rt;
 		}
 
-		if (lt.kind == DataType.STRUCT) {
+		if (lt.data is TypePayload.Struct as ls) {
 			val op_name = when (bin.op) {
 				TokenType.PLUS -> "plus";
 				TokenType.MINUS -> "minus";
@@ -372,14 +386,14 @@ impl BodyChecker {
 				else -> "";
 			};
 			if (!op_name.empty()) {
-				val s_info = lt.as_struct();
+				val s_info = ls.info;
 				var arg_types = List<*Type>();
 				arg_types += lt;
 				arg_types += rt;
-				val mi = s_info!.find_operator(op_name, arg_types);
+				val mi = s_info.find_operator(op_name, arg_types);
 				if (mi != null) {
 					self.set_method(node, mi);
-					return mi.fn_type.as_fn()!.return_type;
+					if (mi.fn_type.data is TypePayload.Fn as fn_t) return fn_t.return_type;
 				}
 			}
 		}
@@ -399,14 +413,16 @@ impl BodyChecker {
 		}
 		if (lt.is_fault() || rt.is_fault()) {
 			val flt_ty = if (lt.is_fault()) lt else rt;
-			val s_info = flt_ty.as_struct()!;
-			var eq_args = List<*Type>();
-			eq_args += flt_ty;
-			eq_args += if (lt.is_fault()) rt else lt;
-			val mi = s_info.find_operator("equals", eq_args);
-			if (mi != null) {
-				self.set_method(node, mi);
-				return self.prims().t_bool();
+			if (flt_ty.data is TypePayload.Struct as fs) {
+				val s_info = fs.info;
+				var eq_args = List<*Type>();
+				eq_args += flt_ty;
+				eq_args += if (lt.is_fault()) rt else lt;
+				val mi = s_info.find_operator("equals", eq_args);
+				if (mi != null) {
+					self.set_method(node, mi);
+					return self.prims().t_bool();
+				}
 			}
 			self.report_error(
 				node,
@@ -418,13 +434,13 @@ impl BodyChecker {
 
 		if (lt.kind == DataType.STR && rt.kind == DataType.STR) return self.prims().t_bool();
 
-		if (lt.kind == DataType.STRUCT) {
+		if (lt.data is TypePayload.Struct as ls) {
 			self.ensure(lt.can_assign(rt) || rt.can_assign(lt), node, "Cannot compare different types");
-			val s_info = lt.as_struct();
+			val s_info = ls.info;
 			var arg_types = List<*Type>();
 			arg_types += lt;
 			arg_types += rt;
-			val mi = s_info!.find_operator("equals", arg_types);
+			val mi = s_info.find_operator("equals", arg_types);
 			if (mi != null) self.set_method(node, mi);
 			return self.prims().t_bool();
 		}
@@ -451,10 +467,12 @@ impl BodyChecker {
 
 	fn check_in_op(&self, node: &AstNode, bin: &BinaryExpr, lt: *Type, rt: *Type): *Type {
 		var l_ty = lt;
-		val r_is_ptr = rt.kind == DataType.POINTER;
-		val r_struct_ty = if (r_is_ptr) rt.as_pointer()!.pointee else rt;
-		if (r_struct_ty?.kind == DataType.STRUCT) {
-			val s_info = r_struct_ty.as_struct()!;
+		val r_struct_ty = when (rt.data) {
+			is TypePayload.Pointer as rp -> rp.pointee;
+			else -> rt;
+		};
+		if (r_struct_ty != null && r_struct_ty.data is TypePayload.Struct as rs) {
+			val s_info = rs.info;
 			if (self.is_untyped_literal(bin.left) && s_info.fields.len > 0) {
 				val elem_ty = s_info.fields[0].type_ptr;
 				if (elem_ty != null && (elem_ty.is_numeric() || elem_ty.kind == DataType.CHAR)) {
@@ -471,27 +489,26 @@ impl BodyChecker {
 			}
 		}
 
-		if (rt.is_list()) {
-			val s = rt.as_struct()!;
-			if (
-				s.fields.len > 0 &&
-				s.fields[0].type_ptr != null &&
-				s.fields[0].type_ptr.kind == DataType.POINTER
-			) {
-				val elem_t = s.fields[0].type_ptr.as_pointer()!.pointee;
-				if (elem_t?.kind == DataType.STR && lt.kind == DataType.STR) {
-					var args = List<&AstNode>();
-					args += bin.right;
-					val mem = self.arena.node(
-						NodeData.MemberExpr(bin.left, "in_list", false),
-						node.line, node.col
-					);
-					val call_node = self.arena.node(
-						NodeData.CallExpr(mem, args, List<&AstNode>()),
-						node.line, node.col
-					);
-					self.set_resolved(node, call_node);
-					return self.check_expr(call_node);
+		if (rt.is_list() && rt.data is TypePayload.Struct as rs) {
+			val s = rs.info;
+			if (s.fields.len > 0) {
+				val f0_ty = s.fields[0].type_ptr;
+				if (f0_ty != null && f0_ty.data is TypePayload.Pointer as fp) {
+					val elem_t = fp.pointee;
+					if (elem_t?.kind == DataType.STR && lt.kind == DataType.STR) {
+						var args = List<&AstNode>();
+						args += bin.right;
+						val mem = self.arena.node(
+							NodeData.MemberExpr(bin.left, "in_list", false),
+							node.line, node.col
+						);
+						val call_node = self.arena.node(
+							NodeData.CallExpr(mem, args, List<&AstNode>()),
+							node.line, node.col
+						);
+						self.set_resolved(node, call_node);
+						return self.check_expr(call_node);
+					}
 				}
 			}
 		}
@@ -516,16 +533,16 @@ impl BodyChecker {
 		var subj_ty = lt;
 		var base_ty = subj_ty;
 		var is_ptr = false;
-		if (base_ty.kind == DataType.POINTER) {
+		if (base_ty.data is TypePayload.Pointer as bp) {
 			is_ptr = true;
-			base_ty = base_ty.as_pointer()!.pointee;
+			base_ty = bp.pointee;
 		}
 
 		var enum_info: ?*EnumInfo = null;
-		if (base_ty.is_enum()) {
-			enum_info = base_ty.as_enum();
-		} else if (base_ty.kind == DataType.STRUCT) {
-			enum_info = self.symtab.find_enum_info(base_ty.as_struct()!.name);
+		if (base_ty.data is TypePayload.Enum as be) {
+			enum_info = be.info;
+		} else if (base_ty.data is TypePayload.Struct as bs) {
+			enum_info = self.symtab.find_enum_info(bs.info.name);
 		}
 
 		for (el in al.elements) {
@@ -536,9 +553,11 @@ impl BodyChecker {
 			) {
 				self.check_in_list_elem(rbin.left, bin, subj_ty, base_ty, is_ptr, enum_info);
 				self.check_in_list_elem(rbin.right, bin, subj_ty, base_ty, is_ptr, enum_info);
-				val is_valid_range_subj = subj_ty.is_numeric() ||
-					subj_ty.kind == DataType.CHAR ||
-					(subj_ty.is_enum() && (subj_ty.as_enum()!.underlying.is_numeric() || subj_ty.as_enum()!.underlying.kind == DataType.CHAR));
+				val is_valid_range_subj = when (subj_ty.data) {
+					is TypePayload.Enum as se ->
+						se.info.underlying.is_numeric() || se.info.underlying.kind == DataType.CHAR;
+					else -> subj_ty.is_numeric() || subj_ty.kind == DataType.CHAR;
+				};
 				self.ensure(
 					is_valid_range_subj,
 					unwrapped_el,
@@ -591,8 +610,8 @@ impl BodyChecker {
 					self.report_error(el, "Enum '${ei.name}' has no member '${vname}'");
 					return subj_ty;
 				}
-				if (ei.is_payload) {
-					val base_s = base_ty.as_struct()!;
+				if (ei.is_payload && base_ty.data is TypePayload.Struct as bs) {
+					val base_s = bs.info;
 					val dummy_t = self.arena.node(
 						NodeData.NamedType(base_s.c_name, List<&AstNode>()),
 						unwrapped_el.line, unwrapped_el.col
@@ -682,24 +701,28 @@ impl BodyChecker {
 			val op_ty = self.check_expr(un.operand, op_expected);
 
 			if (un.is_postfix && un.op == TokenType.QUESTION) {
-				if (op_ty.kind != DataType.ERROR_UNION) {
-					self.report_error(node, "Error propagation operator '?' requires an error union operand");
-					return op_ty;
-				}
-				if (self.in_lambda) {
-					self.report_error(
-						node,
-						"Error propagation operator '?' cannot be used inside a lambda; use '!:', '!', or match with 'is'"
-					);
-					return op_ty.as_error_union()!.ok;
-				}
-				val op_eu = op_ty.as_error_union()!;
-				val ret_ty = self.current_fn_return_type;
-				if (self.in_main_fn && (ret_ty == null || ret_ty.kind == DataType.NONE)) {
-					self.symtab.sem.main_uses_any_fault = true;
-					return op_eu.ok;
-				}
-				if (ret_ty == null || ret_ty.kind != DataType.ERROR_UNION) {
+				if (op_ty.data is TypePayload.ErrorUnion as op_eu) {
+					if (self.in_lambda) {
+						self.report_error(
+							node,
+							"Error propagation operator '?' cannot be used inside a lambda; use '!:', '!', or match with 'is'"
+						);
+						return op_eu.ok;
+					}
+					val ret_ty = self.current_fn_return_type;
+					if (self.in_main_fn && (ret_ty == null || ret_ty.kind == DataType.NONE)) {
+						self.symtab.sem.main_uses_any_fault = true;
+						return op_eu.ok;
+					}
+					if (ret_ty != null && ret_ty.data is TypePayload.ErrorUnion as ret_eu) {
+						if (!ret_eu.err.equals(op_eu.err)) {
+							self.report_error(
+								node,
+								"Cannot propagate error '${self.type_display(op_eu.err)}' inside function returning '${self.type_display(ret_ty!)}'"
+							);
+						}
+						return op_eu.ok;
+					}
 					val ret_desc = if (ret_ty != null) self.type_display(ret_ty) else "none";
 					self.report_error(
 						node,
@@ -707,22 +730,15 @@ impl BodyChecker {
 					);
 					return op_eu.ok;
 				}
-				val ret_eu = ret_ty.as_error_union()!;
-				if (!ret_eu.err.equals(op_eu.err)) {
-					self.report_error(
-						node,
-						"Cannot propagate error '${self.type_display(op_eu.err)}' inside function returning '${self.type_display(ret_ty!)}'"
-					);
-				}
-				return op_eu.ok;
+				self.report_error(node, "Error propagation operator '?' requires an error union operand");
+				return op_ty;
 			}
 
 			if (un.is_postfix && un.op == TokenType.BANG) {
-				if (op_ty.kind == DataType.ERROR_UNION) {
-					return op_ty.as_error_union()!.ok;
+				if (op_ty.data is TypePayload.ErrorUnion as eu) {
+					return eu.ok;
 				}
-				if (op_ty.kind == DataType.POINTER) {
-					val pt = op_ty.as_pointer()!;
+				if (op_ty.data is TypePayload.Pointer as pt) {
 					if (pt.nullable) {
 						return self.arena.pointer_type(pt.pointee, pt.mutable);
 					}
@@ -736,20 +752,20 @@ impl BodyChecker {
 				return op_ty;
 			}
 
-			if (op_ty.kind == DataType.STRUCT) {
+			if (op_ty.data is TypePayload.Struct as os) {
 				val op_name = when (un.op) {
 					TokenType.MINUS -> "negate";
 					TokenType.BANG -> "not";
 					else -> "";
 				};
 				if (!op_name.empty()) {
-					val s_info = op_ty.as_struct();
+					val s_info = os.info;
 					var arg_types = List<*Type>();
 					arg_types += op_ty;
-					val mi = s_info!.find_operator(op_name, arg_types);
+					val mi = s_info.find_operator(op_name, arg_types);
 					if (mi != null) {
 						self.set_method(node, mi);
-						return mi.fn_type.as_fn()!.return_type;
+						if (mi.fn_type.data is TypePayload.Fn as fn_t) return fn_t.return_type;
 					}
 				}
 			}
@@ -764,25 +780,26 @@ impl BodyChecker {
 					yield self.prims().t_bool();
 				}
 				TokenType.STAR -> {
-					if (op_ty.kind != DataType.POINTER) {
-						self.report_error(node, "Cannot dereference non-pointer type");
-						yield op_ty;
+					if (op_ty.data is TypePayload.Pointer as pt) {
+						if (pt.nullable) {
+							self.report_error(
+								node,
+								"Cannot dereference nullable pointer '${self.type_display(op_ty)}'; " +
+								"check for null or unwrap with '!' first"
+							);
+						}
+						yield pt.pointee;
 					}
-					if (op_ty.as_pointer()!.nullable) {
-						self.report_error(
-							node,
-							"Cannot dereference nullable pointer '${self.type_display(op_ty)}'; " +
-							"check for null or unwrap with '!' first"
-						);
-					}
-					yield op_ty.as_pointer()!.pointee;
+					self.report_error(node, "Cannot dereference non-pointer type");
+					yield op_ty;
 				}
 				TokenType.AMPERSAND -> {
 					val is_mut = self.is_mutable_addressable(un.operand);
 					if (is_mut) {
-						val exp_ro = expected != null
-							&& expected.kind == DataType.POINTER
-							&& !expected.as_pointer()!.mutable;
+						var exp_ro = false;
+						if (expected != null && expected.data is TypePayload.Pointer as ep) {
+							exp_ro = !ep.mutable;
+						}
 						if (!exp_ro) self.mark_node_mutated(un.operand);
 					}
 					yield self.arena.pointer_type(op_ty, is_mut);
@@ -802,19 +819,21 @@ impl BodyChecker {
 			}
 			is MemberExpr as mem -> {
 				val obj_ty = self.node_type_of(mem.object);
-				if (obj_ty?.kind == DataType.POINTER) yield obj_ty.as_pointer()!.mutable;
+				if (obj_ty != null && obj_ty.data is TypePayload.Pointer as op) yield op.mutable;
 				yield self.is_mutable_addressable(mem.object);
 			}
 			is IndexExpr as idx -> {
 				val tgt_ty = self.node_type_of(idx.target);
-				if (tgt_ty?.kind == DataType.POINTER) yield tgt_ty.as_pointer()!.mutable;
+				if (tgt_ty != null && tgt_ty.data is TypePayload.Pointer as tp) yield tp.mutable;
 				if (tgt_ty?.kind == DataType.ARRAY) yield self.is_mutable_addressable(idx.target);
 				yield false;
 			}
 			is UnaryExpr as un -> {
 				if (un.op == TokenType.STAR) {
 					val inner_ty = self.node_type_of(un.operand);
-					yield inner_ty != null && inner_ty.kind == DataType.POINTER && inner_ty.as_pointer()!.mutable;
+					if (inner_ty != null && inner_ty.data is TypePayload.Pointer as ip) {
+						yield ip.mutable;
+					}
 				}
 				yield false;
 			}
@@ -830,8 +849,7 @@ impl BodyChecker {
 			self.in_safe_nav_context = prev_safe_nav;
 			self.ensure(cond_ty.kind == DataType.BOOL, node, "If expression condition must be bool");
 			var branch_hint = expected;
-			if (branch_hint?.kind == DataType.ERROR_UNION) {
-				val eu = branch_hint.as_error_union()!;
+			if (branch_hint != null && branch_hint.data is TypePayload.ErrorUnion as eu) {
 				if (eu.ok.kind != DataType.NONE) branch_hint = eu.ok;
 			}
 			val move_before = self.snapshot_move_state();
@@ -871,9 +889,10 @@ impl BodyChecker {
 				self.symtab.exit_scope();
 			}
 
-			if (then_ty.kind == DataType.POINTER && else_ty.kind == DataType.POINTER) {
-				val t_ptr = then_ty.as_pointer()!;
-				val e_ptr = else_ty.as_pointer()!;
+			if (
+				then_ty.data is TypePayload.Pointer as t_ptr
+				&& else_ty.data is TypePayload.Pointer as e_ptr
+			) {
 				if (e_ptr.pointee.kind == DataType.NONE && !t_ptr.nullable) {
 					then_ty = self.arena.nullable_pointer_type(t_ptr.pointee, t_ptr.mutable);
 				} else if (t_ptr.pointee.kind == DataType.NONE && !e_ptr.nullable) {
@@ -998,7 +1017,7 @@ impl BodyChecker {
 					);
 					return ok_ty;
 				}
-				if (h_ty.kind == DataType.ERROR_UNION && h_ty.as_error_union()!.ok.equals(ok_ty)) {
+				if (h_ty.data is TypePayload.ErrorUnion as heu && heu.ok.equals(ok_ty)) {
 					return h_ty;
 				}
 				self.ensure(
@@ -1017,13 +1036,11 @@ impl BodyChecker {
 			self.is_stmt_level = false;
 
 			val src_ty = self.check_expr(ce.expr);
-			if (src_ty.kind != DataType.ERROR_UNION) {
-				self.report_error(ce.expr, "Catch operator '!:' requires an error union on the left-hand side");
-				return src_ty;
+			if (src_ty.data is TypePayload.ErrorUnion as eu) {
+				return self.check_catch_handler(node, ce, eu.ok, eu.err, expected, was_stmt);
 			}
-
-			val eu = src_ty.as_error_union()!;
-			return self.check_catch_handler(node, ce, eu.ok, eu.err, expected, was_stmt);
+			self.report_error(ce.expr, "Catch operator '!:' requires an error union on the left-hand side");
+			return src_ty;
 		}
 		return self.prims().t_none();
 	}

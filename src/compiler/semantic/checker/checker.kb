@@ -109,21 +109,21 @@ impl BodyChecker {
 
 	pub fn type_display(*self, ty: *Type): str {
 		if (ty == null) return "null";
-		if (ty.kind == DataType.STRUCT) return ty.as_struct()!.c_name;
-		if (ty.kind == DataType.POINTER) {
-			val ptr = ty.as_pointer()!;
-			val q = if (ptr.nullable) "?" else "";
-			val sym = if (ptr.mutable) "&" else "*";
-			return "${q}${sym}${self.type_display(ptr.pointee)}";
-		}
-		if (ty.kind == DataType.ARRAY) return "[${self.type_display(ty.as_array()!.elem)}]";
-		if (ty.kind == DataType.ERROR_UNION) {
-			val eu = ty.as_error_union()!;
-			if (eu.ok.kind == DataType.NONE) return "!${self.type_display(eu.err)}";
-			return "${self.type_display(eu.ok)} ! ${self.type_display(eu.err)}";
-		}
-		if (ty.is_enum()) return ty.as_enum()!.c_name;
-		return primitive_type_name(ty);
+		return when (ty.data) {
+			is TypePayload.Struct as s -> s.info.c_name;
+			is TypePayload.Pointer as ptr -> {
+				val q = if (ptr.nullable) "?" else "";
+				val sym = if (ptr.mutable) "&" else "*";
+				yield "${q}${sym}${self.type_display(ptr.pointee)}";
+			}
+			is TypePayload.Array as arr -> "[${self.type_display(arr.elem)}]";
+			is TypePayload.ErrorUnion as eu -> {
+				if (eu.ok.kind == DataType.NONE) yield "!${self.type_display(eu.err)}";
+				yield "${self.type_display(eu.ok)} ! ${self.type_display(eu.err)}";
+			}
+			is TypePayload.Enum as e -> e.info.c_name;
+			else -> primitive_type_name(ty);
+		};
 	}
 
 	pub fn copy_expr(&self, node: *AstNode) => self.decl.clone_expr(node, null);
@@ -217,8 +217,8 @@ impl BodyChecker {
 		if (cur is IdentifierExpr as id) {
 			val sym = self.symtab.lookup(id.name);
 			val orig = sym?.orig_type;
-			if (orig != null && orig.kind == DataType.POINTER) {
-				return orig.as_pointer()!.nullable;
+			if (orig != null && orig.data is TypePayload.Pointer as p) {
+				return p.nullable;
 			}
 		}
 		return false;
@@ -577,7 +577,12 @@ impl BodyChecker {
 			DataType.I64, DataType.U64, DataType.ISZ, DataType.USZ, DataType.F64 -> 8;
 			DataType.STR -> 16;
 			DataType.POINTER -> 8;
-			DataType.ARRAY -> ty.as_array()!.length * self.type_c_size_num(ty.as_array()!.elem);
+			DataType.ARRAY -> {
+				if (ty.data is TypePayload.Array as arr) {
+					yield arr.length * self.type_c_size_num(arr.elem);
+				}
+				yield ty.size;
+			}
 			DataType.STRUCT, DataType.ERROR_UNION -> ty.size;
 			DataType.FN -> 16;
 		};

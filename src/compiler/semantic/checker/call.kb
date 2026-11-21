@@ -67,9 +67,17 @@ impl BodyChecker {
 					);
 					return self.prims().t_none();
 				}
-				if (callee_is_self && self.current_self_type?.as_struct()?.is_object) {
-					val oname = self.current_self_type.as_struct()!.name;
-					self.report_error(node, "Cannot instantiate object '${oname}'; objects cannot have instances");
+				val cur_self = self.current_self_type;
+				if (
+					callee_is_self
+					&& cur_self != null
+					&& cur_self.data is TypePayload.Struct as s
+					&& s.info.is_object
+				) {
+					self.report_error(
+						node,
+						"Cannot instantiate object '${s.info.name}'; objects cannot have instances"
+					);
 					return self.prims().t_none();
 				}
 			}
@@ -106,7 +114,7 @@ impl BodyChecker {
 			}
 
 			// 3. Enum construction: HttpMethod("GET"), Status(200)
-			if (callee_ty.is_enum() && !callee_ty.as_enum()!.is_payload) {
+			if (callee_ty.data is TypePayload.Enum as e && !e.info.is_payload) {
 				return self.check_enum_value_ctor(node, callee_ty, call);
 			}
 
@@ -143,8 +151,8 @@ impl BodyChecker {
 		val st = self.find_struct_template_for(cid.name);
 		if (st != null) {
 			val cty = self.instantiate_template_struct(st, call.type_args);
-			if (cty.kind == DataType.STRUCT) {
-				val cname = cty.as_struct()!.name;
+			if (cty.data is TypePayload.Struct as cs) {
+				val cname = cs.info.name;
 				val callee_id = self.arena.node(NodeData.IdentifierExpr(cname), node.line, node.col);
 				val new_call = self.arena.node(
 					NodeData.CallExpr(callee_id, call.args, List<&AstNode>()),
@@ -209,9 +217,13 @@ impl BodyChecker {
 				val cty = self.instantiate_template_struct(st, inferred_targs);
 				if (cty.kind == DataType.STRUCT) resolved_cty = cty;
 			} else if (expected != null) {
-				val exp_ty = if (expected.kind == DataType.ERROR_UNION) expected.as_error_union()!.ok else expected;
-				val exp_st = exp_ty.as_struct();
-				if (exp_st != null) {
+				val exp: *Type = expected;
+				val exp_ty = when (exp.data) {
+					is TypePayload.ErrorUnion as eu -> eu.ok;
+					else -> exp;
+				};
+				if (exp_ty.data is TypePayload.Struct as es) {
+					val exp_st = es.info;
 					val rec_p = self.symtab.gen.record_map.get(exp_st.c_name)
 						?: self.symtab.gen.record_map.get(exp_st.name);
 					if (rec_p != null && rec_p.read().template == st) {
@@ -219,8 +231,9 @@ impl BodyChecker {
 					}
 				}
 			}
-			if (resolved_cty != null && resolved_cty.kind == DataType.STRUCT) {
-				val cname = resolved_cty.as_struct()!.name;
+			val r_cty = resolved_cty;
+			if (r_cty != null && r_cty.data is TypePayload.Struct as rs) {
+				val cname = rs.info.name;
 				val callee_id = self.arena.node(NodeData.IdentifierExpr(cname), node.line, node.col);
 				val new_call = self.arena.node(
 					NodeData.CallExpr(callee_id, call.args, List<&AstNode>()),
@@ -228,7 +241,7 @@ impl BodyChecker {
 				);
 				if (new_call is CallExpr as new_cc) {
 					self.set_resolved(node, new_call);
-					return self.check_struct_ctor(new_call, resolved_cty, new_cc, false);
+					return self.check_struct_ctor(new_call, r_cty, new_cc, false);
 				}
 			}
 		}
@@ -236,7 +249,11 @@ impl BodyChecker {
 	}
 
 	fn check_enum_value_ctor(&self, node: &AstNode, enum_ty: *Type, call: &CallExpr): *Type {
-		val info = enum_ty.as_enum()!;
+		val info_opt: ?*EnumInfo = when (enum_ty.data) {
+			is TypePayload.Enum as e -> e.info;
+			else -> null;
+		};
+		val info = info_opt ?: return enum_ty;
 		if (call.args.len != 1) {
 			self.report_error(node, "Enum constructor '${info.name}' requires exactly 1 argument");
 			return enum_ty;
@@ -283,8 +300,8 @@ impl BodyChecker {
 		val arg = call.args[0];
 		val arg_ty = self.check_expr(arg);
 		var valid = false;
-		if (arg_ty.kind == DataType.POINTER) {
-			val pt = arg_ty.as_pointer()!.pointee;
+		if (arg_ty.data is TypePayload.Pointer as p) {
+			val pt = p.pointee;
 			valid = pt.kind in [DataType.CHAR, DataType.U8, DataType.I8];
 		}
 		if (!valid) {
@@ -394,8 +411,8 @@ impl BodyChecker {
 	) {
 		val cur = obj_node.unwrap_group();
 		val ty = self.node_type_of(cur);
-		if (ty?.kind == DataType.POINTER) {
-			if (!ty.as_pointer()!.mutable) {
+		if (ty != null && ty.data is TypePayload.Pointer as p) {
+			if (!p.mutable) {
 				if (self.is_immutable_self(cur)) {
 					self.report_error(
 						node,
@@ -448,8 +465,8 @@ impl BodyChecker {
 			return;
 		}
 
-		if (obj_raw_ty.kind == DataType.POINTER) {
-			if (!obj_raw_ty.as_pointer()!.mutable) {
+		if (obj_raw_ty.data is TypePayload.Pointer as p) {
+			if (!p.mutable) {
 				self.report_error(
 					node,
 					"Cannot call mutating method '${member}' through read-only pointer " +
@@ -463,9 +480,8 @@ impl BodyChecker {
 	}
 
 	fn apply_safe_call_return(&self, node: *AstNode, member: str, ret_ty: *Type): *Type {
-		if (ret_ty.kind == DataType.POINTER) {
-			val pt = ret_ty.as_pointer();
-			return self.arena.nullable_pointer_type(pt!.pointee, pt!.mutable);
+		if (ret_ty.data is TypePayload.Pointer as pt) {
+			return self.arena.nullable_pointer_type(pt.pointee, pt.mutable);
 		}
 		if (ret_ty.kind !in [DataType.STR, DataType.NONE, DataType.BOOL]) {
 			val scalar_safe = self.type_has_safe_default(ret_ty);
@@ -493,10 +509,15 @@ impl BodyChecker {
 		obj_ty: *Type,
 		obj_raw_ty: *Type
 	): *Type {
-		val fn_info = mi.fn_type.as_fn()!;
+		val mi_fn_ty = mi.fn_type;
+		val fn_opt: ?*TypePayload.Fn = when (mi_fn_ty.data) {
+			is TypePayload.Fn as f -> f;
+			else -> null;
+		};
+		val fn_info = fn_opt ?: return self.prims().t_none();
 		if (fn_info.param_types.len > 0) {
 			val recv_ty = fn_info.param_types[0];
-			if (recv_ty?.kind == DataType.POINTER && recv_ty.as_pointer()!.mutable) {
+			if (recv_ty != null && recv_ty.data is TypePayload.Pointer as rp && rp.mutable) {
 				self.check_receiver_mutability(node, obj_node, mem.member, obj_raw_ty);
 				self.mark_node_mutated(obj_node);
 			} else if (mi.is_move) {
@@ -530,7 +551,7 @@ impl BodyChecker {
 				for (i in 0..<min_user_args) {
 					val param_ty = fn_info.param_types[i + 1];
 					val arg_n = call.args[i];
-					if (param_ty?.kind == DataType.POINTER && param_ty.as_pointer()!.mutable) {
+					if (param_ty != null && param_ty.data is TypePayload.Pointer as pp && pp.mutable) {
 						self.mark_node_mutated(arg_n);
 					}
 					val is_fn_forward = (
@@ -564,7 +585,7 @@ impl BodyChecker {
 			for (i in 0..<call.args.len) {
 				val param_ty = fn_info.param_types[i + 1];
 				val arg_n = call.args[i];
-				if (param_ty?.kind == DataType.POINTER && param_ty.as_pointer()!.mutable) {
+				if (param_ty != null && param_ty.data is TypePayload.Pointer as pp && pp.mutable) {
 					self.mark_node_mutated(arg_n);
 				}
 				val is_fn_forward = (
@@ -603,14 +624,20 @@ impl BodyChecker {
 		var struct_ty: ?*Type = null;
 
 		if (mem.object is IdentifierExpr as id) {
-			if (id.name == "Self" && self.current_self_type != null) {
-				struct_ty = self.current_self_type;
-				s_info = self.current_self_type.as_struct();
+			val cur_self = self.current_self_type;
+			if (id.name == "Self" && cur_self != null) {
+				struct_ty = cur_self;
+				if (cur_self.data is TypePayload.Struct as cs) {
+					s_info = cs.info;
+				}
 			} else {
 				val sym = self.symtab.lookup(id.name);
-				if (sym?.kind in [SymbolKind.STRUCT, SymbolKind.OBJECT] && sym.type_ptr.kind == DataType.STRUCT) {
-					struct_ty = sym.type_ptr;
-					s_info = sym.type_ptr.as_struct();
+				if (sym != null && sym.kind in [SymbolKind.STRUCT, SymbolKind.OBJECT]) {
+					val sym_ty = sym.type_ptr;
+					if (sym_ty.data is TypePayload.Struct as ss) {
+						struct_ty = sym_ty;
+						s_info = ss.info;
+					}
 				}
 			}
 		}
@@ -654,7 +681,12 @@ impl BodyChecker {
 
 				if (sym.ast_node != null) self.append_defaults(sym.ast_node, call.args.len, call);
 				self.ensure_callee_ready(sym);
-				val fn_info = sym.type_ptr.as_fn()!;
+				val sym_ty = sym.type_ptr;
+				val fn_opt: ?*TypePayload.Fn = when (sym_ty.data) {
+					is TypePayload.Fn as f -> f;
+					else -> null;
+				};
+				val fn_info = fn_opt ?: return null;
 
 				val callee = self.arena.node(NodeData.IdentifierExpr(cname), node.line, node.col);
 				val new_call = self.arena.node(
@@ -726,7 +758,12 @@ impl BodyChecker {
 			);
 		}
 
-		val fn_info = mi.fn_type.as_fn()!;
+		val mi_fn_ty = mi.fn_type;
+		val fn_opt: ?*TypePayload.Fn = when (mi_fn_ty.data) {
+			is TypePayload.Fn as f -> f;
+			else -> null;
+		};
+		val fn_info = fn_opt ?: return null;
 		if (fn_info.is_variadic) {
 			val min_args = fn_info.param_types.len - 1;
 			if (call.args.len < min_args) {
@@ -736,7 +773,7 @@ impl BodyChecker {
 				for (i in 0..<min_args) {
 					val param_ty = fn_info.param_types[i];
 					val arg_n = call.args[i];
-					if (param_ty?.kind == DataType.POINTER && param_ty.as_pointer()!.mutable) {
+					if (param_ty != null && param_ty.data is TypePayload.Pointer as pp && pp.mutable) {
 						self.mark_node_mutated(arg_n);
 					}
 					val is_fn_forward = (
@@ -770,7 +807,7 @@ impl BodyChecker {
 			for (i in 0..<call.args.len) {
 				val param_ty = fn_info.param_types[i];
 				val arg_n = call.args[i];
-				if (param_ty?.kind == DataType.POINTER && param_ty.as_pointer()!.mutable) {
+				if (param_ty != null && param_ty.data is TypePayload.Pointer as pp && pp.mutable) {
 					self.mark_node_mutated(arg_n);
 				}
 				val is_fn_forward = (
@@ -801,12 +838,13 @@ impl BodyChecker {
 		self.in_elvis_lhs = false;
 		val obj_raw_ty = self.check_expr(obj_node);
 		self.in_elvis_lhs = prev_elvis;
+		val obj_ptr: ?*TypePayload.Pointer = when (obj_raw_ty.data) {
+			is TypePayload.Pointer as op -> op;
+			else -> null;
+		};
+		val obj_is_ptr = obj_ptr != null;
 		var obj_ty = obj_raw_ty;
-		var obj_is_ptr = false;
-		if (obj_ty.kind == DataType.POINTER) {
-			obj_is_ptr = true;
-			obj_ty = obj_ty.as_pointer()!.pointee;
-		}
+		if (obj_ptr != null) obj_ty = obj_ptr.pointee;
 
 		if (obj_is_ptr && mem.member == "addr") {
 			if (call.args.len != 0) {
@@ -826,7 +864,7 @@ impl BodyChecker {
 			self.report_error(node, "Safe call operator '?.' requires a pointer receiver");
 			return self.prims().t_none();
 		}
-		if (obj_is_ptr && obj_raw_ty.as_pointer()!.nullable && !mem.is_safe) {
+		if (obj_ptr != null && obj_ptr.nullable && !mem.is_safe) {
 			self.report_error(
 				node,
 				"Cannot call method '${mem.member}' on nullable pointer " +
@@ -848,22 +886,22 @@ impl BodyChecker {
 			if (g_ty != null) return g_ty;
 		}
 
-		if (obj_ty.kind == DataType.STRUCT) {
-			val s_info = obj_ty.as_struct();
-			if (s_info!.count_method_arity(mem.member, argc) > 1) {
+		if (obj_ty.data is TypePayload.Struct as os) {
+			val s_info = os.info;
+			if (s_info.count_method_arity(mem.member, argc) > 1) {
 				self.report_error(
 					node,
 					"Ambiguous call to '${mem.member}': overloading by parameter type is not supported"
 				);
 			}
 			val mi = self.method_with_defaults(
-				mem.member, argc, s_info!.methods, call, s_info!.find_method_arity(mem.member, argc)
-			) ?: s_info!.find_method(mem.member);
+				mem.member, argc, s_info.methods, call, s_info.find_method_arity(mem.member, argc)
+			) ?: s_info.find_method(mem.member);
 			if (mi != null) return self.bind_method_call(node, obj_node, mem, call, mi, obj_ty, obj_raw_ty);
 		}
 
-		if (obj_is_ptr && mem.member == "write") {
-			if (!obj_raw_ty.as_pointer()!.mutable) {
+		if (obj_ptr != null && mem.member == "write") {
+			if (!obj_ptr.mutable) {
 				self.report_error(
 					node,
 					"Cannot call mutating method 'write' on read-only pointer of type '${obj_raw_ty.to_str()}'"
@@ -874,7 +912,7 @@ impl BodyChecker {
 				self.report_error(node, "Method 'write' takes exactly 1 argument");
 				return self.prims().t_none();
 			}
-			val pointee_ty = obj_raw_ty.as_pointer()!.pointee;
+			val pointee_ty = obj_ptr.pointee;
 			val arg_ty = self.check_expr(call.args[0], pointee_ty);
 			if (!pointee_ty.can_assign(arg_ty)) {
 				self.report_error(
@@ -886,11 +924,11 @@ impl BodyChecker {
 			return self.prims().t_none();
 		}
 
-		if (obj_is_ptr && mem.member == "read") {
+		if (obj_ptr != null && mem.member == "read") {
 			if (call.args.len != 0) {
 				self.report_error(node, "Method 'read' takes no arguments");
 			}
-			var ret_ty = obj_raw_ty.as_pointer()!.pointee;
+			var ret_ty = obj_ptr.pointee;
 			if (mem.is_safe) ret_ty = self.apply_safe_call_return(node, "read", ret_ty);
 			return ret_ty;
 		}
@@ -901,10 +939,10 @@ impl BodyChecker {
 		) ?: self.symtab.find_prim_method(obj_ty.kind, mem.member);
 		if (pmi != null) return self.bind_method_call(node, obj_node, mem, call, pmi, obj_ty, obj_raw_ty);
 
-		if (obj_ty.kind == DataType.STRUCT) {
+		if (obj_ty.data is TypePayload.Struct as os) {
 			val g_ty = self.check_generic_method_call(node, obj_node, mem, call, obj_ty, obj_is_ptr, obj_raw_ty);
 			if (g_ty != null) return g_ty;
-			self.report_error(node, "Method '${mem.member}' not found on type '${obj_ty.as_struct()!.name}'");
+			self.report_error(node, "Method '${mem.member}' not found on type '${os.info.name}'");
 			return self.prims().t_none();
 		}
 
@@ -924,8 +962,10 @@ impl BodyChecker {
 		obj_is_ptr: bool,
 		obj_raw_ty: *Type
 	): ?*Type {
-		val recv_name = if (obj_ty.kind == DataType.STRUCT) obj_ty.as_struct()!.name
-			else primitive_type_name(obj_ty);
+		val recv_name = when (obj_ty.data) {
+			is TypePayload.Struct as os -> os.info.name;
+			else -> primitive_type_name(obj_ty);
+		};
 		if (recv_name.empty()) return null;
 
 		var tmpl = self.find_method_template_for(mem.member, recv_name);
@@ -943,10 +983,15 @@ impl BodyChecker {
 		if (sym == null || sym.type_ptr.kind != DataType.FN) return null;
 
 		self.ensure_callee_ready(sym);
-		val fn_info = sym.type_ptr.as_fn()!;
+		val sym_ty = sym.type_ptr;
+		val fn_opt: ?*TypePayload.Fn = when (sym_ty.data) {
+			is TypePayload.Fn as f -> f;
+			else -> null;
+		};
+		val fn_info = fn_opt ?: return null;
 		if (fn_info.param_types.len > 0) {
 			val recv_ty = fn_info.param_types[0];
-			if (recv_ty?.kind == DataType.POINTER && recv_ty.as_pointer()!.mutable) {
+			if (recv_ty != null && recv_ty.data is TypePayload.Pointer as rp && rp.mutable) {
 				self.check_receiver_mutability(node, obj_node, mem.member, obj_raw_ty);
 				self.mark_node_mutated(obj_node);
 			}
@@ -978,7 +1023,7 @@ impl BodyChecker {
 				for (i in 1..<new_cc.args.len) {
 					val param_ty = fn_info.param_types[i];
 					val arg_n = new_cc.args[i];
-					if (param_ty?.kind == DataType.POINTER && param_ty.as_pointer()!.mutable) {
+					if (param_ty != null && param_ty.data is TypePayload.Pointer as pp && pp.mutable) {
 						self.mark_node_mutated(arg_n);
 					}
 					val is_fn_forward = (
@@ -1078,8 +1123,9 @@ impl BodyChecker {
 			val mi = mi_opt;
 
 			var field_types = List<*Type>();
-			if (mi.payload_ty != null) {
-				field_types = mi.payload_ty.as_struct()!.fields.map { f -> f.type_ptr };
+			val p_ty = mi.payload_ty;
+			if (p_ty != null && p_ty.data is TypePayload.Struct as ps) {
+				field_types = ps.info.fields.map { f -> f.type_ptr };
 			}
 
 			if (call.args.len != field_types.len) {
@@ -1123,7 +1169,11 @@ impl BodyChecker {
 				self.ensure_callee_ready(sym);
 			}
 		}
-		val fn_info = callee_ty.as_fn()!;
+		val fn_opt: ?*TypePayload.Fn = when (callee_ty.data) {
+			is TypePayload.Fn as f -> f;
+			else -> null;
+		};
+		val fn_info = fn_opt ?: return self.prims().t_none();
 		if (fn_info.is_variadic) {
 			val min_args = fn_info.param_types.len - 1;
 			if (call.args.len < min_args) {
@@ -1153,7 +1203,7 @@ impl BodyChecker {
 
 	fn check_fn_arg(&self, node: &AstNode, call: &CallExpr, i: usz, param_ty: *Type) {
 		val arg_n = call.args[i];
-		if (param_ty?.kind == DataType.POINTER && param_ty.as_pointer()!.mutable) {
+		if (param_ty != null && param_ty.data is TypePayload.Pointer as pp && pp.mutable) {
 			self.mark_node_mutated(arg_n);
 		}
 		val is_fn_forward = (
@@ -1166,8 +1216,7 @@ impl BodyChecker {
 		val arg_ty = self.check_expr(arg_n, param_ty);
 		self.allowing_fn_param_ref = prev_allow;
 		if (!param_ty.can_assign(arg_ty)) {
-			if (param_ty.kind == DataType.POINTER && arg_ty.kind == DataType.STRUCT) {
-				val p_ptr = param_ty.as_pointer()!;
+			if (param_ty.data is TypePayload.Pointer as p_ptr && arg_ty.kind == DataType.STRUCT) {
 				if (p_ptr.pointee.equals(arg_ty)) {
 					if (p_ptr.mutable && !self.is_mutable_addressable(arg_n)) {
 						self.report_error(
@@ -1211,7 +1260,12 @@ impl BodyChecker {
 				return self.prims().t_none();
 			}
 
-			val fn_info = expected.as_fn()!;
+			val exp: *Type = expected;
+			val fn_opt: ?*TypePayload.Fn = when (exp.data) {
+				is TypePayload.Fn as f -> f;
+				else -> null;
+			};
+			val fn_info = fn_opt ?: return self.prims().t_none();
 			if (lam.params.len != fn_info.param_types.len) {
 				self.report_error(
 					node,
@@ -1301,8 +1355,7 @@ impl BodyChecker {
 				}
 				if (inferred_ret != null && inferred_ret.kind != DataType.NONE) {
 					var lam_hint = inferred_ret;
-					if (lam_hint.kind == DataType.ERROR_UNION) {
-						val eu = lam_hint.as_error_union()!;
+					if (lam_hint.data is TypePayload.ErrorUnion as eu) {
 						if (eu.ok.kind != DataType.NONE) lam_hint = eu.ok;
 					}
 					val body_ty = self.check_expr(lam.body, lam_hint);
@@ -1392,7 +1445,11 @@ impl BodyChecker {
 		call: &CallExpr,
 		callee_is_self: bool
 	): *Type {
-		val s_info = callee_ty.as_struct()!;
+		val s_opt: ?&StructType = when (callee_ty.data) {
+			is TypePayload.Struct as s -> s.info;
+			else -> null;
+		};
+		val s_info = s_opt ?: return callee_ty;
 		val orig_argc = call.args.len;
 
 		if (!callee_is_self) {
@@ -1401,7 +1458,12 @@ impl BodyChecker {
 				"init", call.args.len, s_info.methods, call, init_cand
 			);
 			if (nm != null) {
-				val n_info = nm.fn_type.as_fn()!;
+				val nm_fn_ty = nm.fn_type;
+				val n_opt: ?*TypePayload.Fn = when (nm_fn_ty.data) {
+					is TypePayload.Fn as f -> f;
+					else -> null;
+				};
+				val n_info = n_opt ?: return callee_ty;
 				var init_mod = s_info.module;
 				if (nm.ast_node is FnDecl as fd && !fd.module.empty()) init_mod = fd.module;
 				if (n_info.is_variadic) {
