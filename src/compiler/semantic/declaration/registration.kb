@@ -188,7 +188,12 @@ impl DeclarationCollector {
 		// A function-instance method view owns its own FnType (built at view
 		// creation), so two instances never mutate a shared signature object.
 		val rec_sig = self.symtab.get_node_instance(m_node)?.sig;
-		val fn_type = rec_sig ?: self.arena.fn_type(param_types, ret_type, is_vararg);
+		var fn_type: *Type = rec_sig ?: self.prims().t_none();
+		if (rec_sig == null) {
+			val created = self.arena.fn_type(param_types, ret_type, is_vararg);
+			self.symtab.register_fn_type(created);
+			fn_type = created;
+		}
 
 		// Two methods with the same name and arity still need distinct names.
 		val m_c_name = method_c_name(
@@ -470,6 +475,7 @@ impl DeclarationCollector {
 		else self.infer_decl_return_type(f) ?: self.prims().t_none();
 
 		val fn_type = self.arena.fn_type(param_types, ret_type, is_vararg);
+		self.symtab.register_fn_type(fn_type);
 
 		val m_c_name = method_c_name(
 			"${prim_name}_${f.name}", param_types.len,
@@ -539,7 +545,12 @@ impl DeclarationCollector {
 					else self.infer_decl_return_type(f) ?: self.prims().t_none();
 
 				val rec_sig = self.symtab.get_node_instance(m_node)?.sig;
-				val fn_type = rec_sig ?: self.arena.fn_type(param_types, ret_type, is_vararg);
+				var fn_type: *Type = rec_sig ?: self.prims().t_none();
+				if (rec_sig == null) {
+					val created = self.arena.fn_type(param_types, ret_type, is_vararg);
+					self.symtab.register_fn_type(created);
+					fn_type = created;
+				}
 
 				val m_c_name = method_c_name(
 					"${obj_c_name}_${f.name}", param_types.len, f.name in overloaded, used_names

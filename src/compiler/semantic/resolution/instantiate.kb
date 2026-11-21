@@ -315,7 +315,9 @@ impl TypeResolver {
 
 			self.subst.pop(mark);
 
-			return self.arena.fn_type(param_types, ret_type, is_vararg);
+			val fn_type = self.arena.fn_type(param_types, ret_type, is_vararg);
+			self.symtab.register_fn_type(fn_type);
+			return fn_type;
 		}
 		return self.prims().t_none();
 	}
@@ -431,7 +433,12 @@ impl TypeResolver {
 			val ret_type = if (f.return_type != null) self.resolve_ast_type(f.return_type)
 							else self.prims().t_none();
 
-			val fn_type = sig ?: self.arena.fn_type(param_types, ret_type, is_vararg);
+			var fn_type: *Type = sig ?: self.prims().t_none();
+			if (sig == null) {
+				val created = self.arena.fn_type(param_types, ret_type, is_vararg);
+				self.symtab.register_fn_type(created);
+				fn_type = created;
+			}
 			self.symtab.gen.add_inst(
 				self.arena.create_val(
 					Symbol(
@@ -580,7 +587,12 @@ impl TypeResolver {
 					if (f.return_type != null) ret_type = self.resolve_ast_type(f.return_type);
 
 					val rec_sig = self.symtab.get_node_instance(m_node)?.sig;
-					val fn_type = rec_sig ?: self.arena.fn_type(param_types, ret_type, is_vararg);
+					var fn_type: *Type = rec_sig ?: self.prims().t_none();
+					if (rec_sig == null) {
+						val created = self.arena.fn_type(param_types, ret_type, is_vararg);
+						self.symtab.register_fn_type(created);
+						fn_type = created;
+					}
 
 					val m_c_name = method_c_name(
 						"${st_c_name}_${f.name}", param_types.len, f.name in overloaded, used_names

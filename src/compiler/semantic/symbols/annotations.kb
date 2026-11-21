@@ -76,6 +76,7 @@ pub struct SemanticTable {
 	pub predicate_patterns: HashMap<usz, bool> = HashMap(),
 	pub lambdas: HashMap<usz, LambdaInfo> = HashMap(),
 	pub closure_calls: HashMap<usz, bool> = HashMap(),
+	pub fn_types: HashMap<usz, &Type> = HashMap(),
 	pub next_lambda_id: usz = 1,
 	pub next_fault_code: u32 = 1,
 	pub main_uses_any_fault: bool = false,
@@ -106,6 +107,8 @@ impl SemanticTable {
 		self.lambdas = HashMap();
 		self.closure_calls.free();
 		self.closure_calls = HashMap();
+		self.fn_types.free();
+		self.fn_types = HashMap();
 		self.checked_var_decls.free();
 		self.checked_var_decls = HashMap();
 		self.checked_mut_self_fns.free();

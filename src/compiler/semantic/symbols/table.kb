@@ -360,6 +360,16 @@ impl SymbolTable {
 		self.struct_types += MutTypeEntry(ty);
 	}
 
+	pub fn register_fn_type(*self, ty: &Type) {
+		self.sem.fn_types[ty.addr()] = ty;
+	}
+
+	pub fn set_fn_return_type(*self, fn_type: *Type, ret: *Type) {
+		val p = self.sem.fn_types.get(fn_type.addr()) ?: return;
+		val mut_ty = p.read();
+		mut_ty.set_fn_return_type(ret);
+	}
+
 	pub fn find_mut_struct_type(*self, c_name: str): ?&Type {
 		for (m in self.struct_types) {
 			if (m.ty.kind == DataType.STRUCT && m.ty.as_struct()!.c_name == c_name) return m.ty;

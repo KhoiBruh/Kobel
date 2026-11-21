@@ -269,7 +269,7 @@ impl LoweringPass {
 
 	fn wrap_call_args(&self, node: &AstNode, c: &CallExpr) {
 		val mi = self.symtab.get_resolved_method(node);
-		var fn_info: ?*FnTypeInfo = null;
+		var fn_info: ?*TypePayload.Fn = null;
 		if (mi != null) {
 			fn_info = mi.fn_type.as_fn();
 		} else if (self.symtab.is_closure_call(node)) {

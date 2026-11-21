@@ -736,24 +736,9 @@ impl BodyChecker {
 		var payload_ptr = false;
 
 		if (is_payload_data) {
-			var is_inner_ptr = true;
-			var member_name = target_s.name;
-			if (matched_data_member != null) {
-				member_name = matched_data_member.name;
-				val p_ty = matched_data_member.payload_ty;
-				if (p_ty?.kind == DataType.STRUCT) {
-					val s = p_ty.as_struct()!;
-					if (!s.fields.any { f -> f.name == "inner" }) is_inner_ptr = false;
-				}
-			}
-
-			if (is_inner_ptr) {
-				payload_path = "data.u.${member_name}.inner";
-				payload_ptr = true;
-			} else {
-				payload_path = "data.u.${member_name}";
-				payload_ptr = false;
-			}
+			val member_name = matched_data_member?.name ?: target_s.name;
+			payload_path = "data.u.${member_name}";
+			payload_ptr = false;
 		}
 
 		if (direct_enum?.is_payload) {

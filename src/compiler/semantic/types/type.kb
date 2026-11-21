@@ -32,21 +32,15 @@ pub enum DataType {
 
 /*
  * Variant payload carried by a `Type` in addition to `kind`, `size`, and `align`.
- * `NONE` covers primitive types; composite variants carry typed pointers.
+ * `NONE` covers primitive types; composite variants carry inline or referenced descriptors.
  */
-pub struct FnTypeInfo {
-	pub param_types: List<*Type>,
-	pub return_type: *Type,
-	pub is_variadic: bool = false
-}
-
 pub enum TypePayload {
 	NONE,
 	Pointer(pointee: *Type, mutable: bool, nullable: bool),
 	Array(elem: *Type, length: usz),
-	Struct(inner: &StructType),
-	Fn(inner: &FnTypeInfo),
-	Enum(inner: *EnumInfo),
+	Struct(info: &StructType),
+	Fn(param_types: List<*Type>, return_type: *Type, is_variadic: bool),
+	Enum(info: *EnumInfo),
 	ErrorUnion(ok: *Type, err: *Type, c_name: str)
 }
 
@@ -142,9 +136,9 @@ impl Arena {
 		&self,
 		param_types: List<*Type>, return_type: *Type,
 		is_variadic: bool = false
-	): *Type => self.type_payload(
+	): &Type => self.type_payload(
 		DataType.FN, 16, 8,
-		TypePayload.Fn(self.create_val(FnTypeInfo(param_types, return_type, is_variadic)))
+		TypePayload.Fn(param_types, return_type, is_variadic)
 	);
 
 	pub fn error_union_type(&self, ok: *Type, err: *Type): *Type {
@@ -230,22 +224,26 @@ impl Type {
 		else -> null;
 	};
 
-	pub fn as_struct(*self): ?&StructType {
-		val data = self.data;
-		if (data is TypePayload.Struct as p) return p.inner;
-		return null;
-	}
+	pub fn as_struct(*self): ?&StructType => when (self.data) {
+		is TypePayload.Struct as p -> p.info;
+		else -> null;
+	};
 
-	pub fn as_fn(*self): ?&FnTypeInfo {
-		val data = self.data;
-		if (data is TypePayload.Fn) return data.inner;
-		return null;
-	}
+	pub fn as_fn(*self) => when (self.data) {
+		is TypePayload.Fn as p -> p;
+		else -> null;
+	};
 
-	pub fn as_enum(*self): ?*EnumInfo {
-		val data = self.data;
-		if (data is TypePayload.Enum) return data.inner;
-		return null;
+	pub fn as_enum(*self): ?*EnumInfo => when (self.data) {
+		is TypePayload.Enum as p -> p.info;
+		else -> null;
+	};
+
+	pub fn set_fn_return_type(&self, ret: *Type) {
+		val f = self.as_fn() ?: return;
+		val params = f.param_types;
+		val variadic = f.is_variadic;
+		self.data = TypePayload.Fn(params, ret, variadic);
 	}
 
 	pub fn as_error_union(*self) => when (self.data) {

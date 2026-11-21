@@ -429,6 +429,7 @@ impl DeclarationCollector {
 			else self.infer_decl_return_type(f) ?: self.prims().t_none();
 
 			val fn_type = self.arena.fn_type(param_types, ret_type, is_vararg);
+			self.symtab.register_fn_type(fn_type);
 			val c_name = self.c_name_for(f.name);
 			val ok = self.symtab.define_global(
 				Symbol(f.name, c_name, SymbolKind.FN, fn_type, false, f.public, node.line, node.col, node)
