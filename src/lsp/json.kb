@@ -397,8 +397,8 @@ impl JsonParser {
 	}
 
 	fn expect_literal(&self, expected: str): !JsonErr {
-		for (i in 0..<expected.len) {
-			if (self.is_end() || self.advance() != expected[i]) {
+		for (ch in expected) {
+			if (self.is_end() || self.advance() != ch) {
 				return JsonErr.InvalidLiteral;
 			}
 		}

@@ -240,8 +240,7 @@ impl BodyChecker {
 	}
 
 	pub fn restore_move_state(*self, snap: *List<MoveStateEntry>) {
-		for (i in 0..<snap.len) {
-			val e = snap.at(i);
+		for (e in snap) {
 			e.sym.is_moved = e.is_moved;
 		}
 	}
@@ -252,6 +251,14 @@ impl BodyChecker {
 			val ea = a.at(i);
 			val eb = b.at(i);
 			ea.sym.is_moved = ea.is_moved || eb.is_moved;
+		}
+	}
+
+	pub fn accumulate_move_state(*self, merged: &List<MoveStateEntry>, branch: *List<MoveStateEntry>) {
+		val n = if (merged.len < branch.len) merged.len else branch.len;
+		for (i in 0..<n) {
+			val prev = (*merged)[i];
+			(*merged)[i] = MoveStateEntry(prev.sym, prev.is_moved || branch.at(i).is_moved);
 		}
 	}
 

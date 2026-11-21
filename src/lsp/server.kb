@@ -308,8 +308,8 @@ impl LanguageServer {
 
 	fn memory_stats_json(*self): *JsonValue {
 		var snap_bytes: usz = 0;
-		for (i in 0..<self.cache.len) snap_bytes += self.cache.data[i].pool.live_bytes();
-		for (i in 0..<self.good_cache.len) snap_bytes += self.good_cache.data[i].pool.live_bytes();
+		for (entry in self.cache) snap_bytes += entry.pool.live_bytes();
+		for (entry in self.good_cache) snap_bytes += entry.pool.live_bytes();
 		val kblint_bytes = self.kblint_pool.live_bytes();
 		val def_bytes = Heap.default_live_bytes();
 		val vfs_bytes = self.vfs.total_bytes();
@@ -502,8 +502,7 @@ impl LanguageServer {
 
 			Method.DID_CHANGE_WATCHED_FILES.value -> {
 				val changes = params.get_arr("changes");
-				for (i in 0..<changes.arr_val.len) {
-					val ch = changes.at(i) ?: continue;
+				for (ch in changes.arr_val) {
 					val ch_uri = ch.get_str("uri", "");
 					if (ch_uri.empty()) continue;
 					val ch_path = uri_to_path(ch_uri);

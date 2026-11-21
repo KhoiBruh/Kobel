@@ -257,8 +257,7 @@ fn dedent_block_interior(inner_raw: str, outer_indent: str): str {
 fn token_end_pos(tok: Token): Pair<usz, usz> {
 	var ln = tok.line;
 	var col = tok.col;
-	for (i in 0..<tok.text.len) {
-		val c = tok.text[i];
+	for (c in tok.text) {
 		if (c == '\n') {
 			ln++;
 			col = 1;
@@ -1252,8 +1251,7 @@ impl LintCollector {
 				val is_dup = key in seen;
 				var parent_mod = "";
 				if (!u.wildcard && u.alias.empty()) {
-					var dot_pos: usz = 0;
-					for (i in 0..<u.full_path.len) if (u.full_path[i] == '.') dot_pos = i;
+					val dot_pos = u.full_path.last_index_where { c -> c == '.' } !: 0;
 					if (dot_pos > 0) parent_mod = u.full_path.slice(0, dot_pos);
 				}
 				val covered_by_wild = !is_dup && !parent_mod.empty() && (parent_mod in wildcard_mods);

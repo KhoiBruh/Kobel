@@ -64,11 +64,7 @@ impl BodyChecker {
 						merged = after_arm;
 						has_fallthrough = true;
 					} else {
-						val n = if (merged.len < after_arm.len) merged.len else after_arm.len;
-						for (i in 0..<n) {
-							val prev = merged[i];
-							merged[i] = MoveStateEntry(prev.sym, prev.is_moved || after_arm[i].is_moved);
-						}
+						self.accumulate_move_state(&merged, &after_arm);
 						after_arm.free();
 					}
 				}
@@ -794,13 +790,11 @@ impl BodyChecker {
 						return null;
 					}
 					var single_cast: ?*Type = null;
-					for (i in 0..<al.elements.len) {
-						val t_node = al.elements[i];
-						val extra = if (al.elements.len == 1) is_node else null;
-						val cty = self.check_single_eu_is_target(
+					val extra = if (al.elements.len == 1) is_node else null;
+					for (t_node in al.elements) {
+						single_cast = self.check_single_eu_is_target(
 							t_node, extra, t_node, t_node, is_e, base_ty, is_ptr, subj_mutable
 						);
-						if (al.elements.len == 1 && i == 0) single_cast = cty;
 					}
 					if (al.elements.len == 1) return single_cast;
 					return null;
@@ -823,13 +817,11 @@ impl BodyChecker {
 					return null;
 				}
 				var single_cast: ?*Type = null;
-				for (i in 0..<al.elements.len) {
-					val t_node = al.elements[i];
-					val extra = if (al.elements.len == 1) is_node else null;
-					val cty = self.check_single_is_target(
+				val extra = if (al.elements.len == 1) is_node else null;
+				for (t_node in al.elements) {
+					single_cast = self.check_single_is_target(
 						t_node, extra, t_node, t_node, is_e, base_s, is_ptr, subj_mutable
 					);
-					if (al.elements.len == 1 && i == 0) single_cast = cty;
 				}
 				if (al.elements.len == 1) return single_cast;
 				return null;

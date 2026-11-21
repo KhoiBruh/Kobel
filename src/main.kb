@@ -88,10 +88,8 @@ impl Kobel {
 
 	fn run_project(*self): !CompilerErr {
 		var extra_args = List<str>();
-		var i: usz = 2;
-		while (i < self.args.len) {
+		for (i in 2..<self.args.len) {
 			extra_args += self.args[i];
-			i++;
 		}
 		Compiler.run_project("kobel.toml", extra_args)?;
 	}

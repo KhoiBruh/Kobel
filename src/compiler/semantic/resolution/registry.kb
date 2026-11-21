@@ -149,12 +149,11 @@ impl TypeResolver {
 			&& t.module == b.module_name
 		) return t;
 
-		for (i in 0..<self.symtab.wildcard_owners.len) {
-			if (self.symtab.wildcard_owners[i] == self.current_module) {
-				val wmod = self.symtab.wildcard_modules[i];
+		for (w in self.symtab.wildcard_imports) {
+			if (w.owner_module == self.current_module) {
 				for (t in list) if (
 					self.template_fits(kind, t, name, self_type)
-					&& t.module == wmod
+					&& t.module == w.module_name
 				) return t;
 			}
 		}

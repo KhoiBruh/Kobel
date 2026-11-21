@@ -334,16 +334,8 @@ pub fn format_type_node(node: ?*AstNode): str {
 	when (node) {
 		is NamedType -> {
 			if (node.type_args.empty()) return node.name;
-			var sb = StringBuilder();
-			defer sb.free();
-			sb += node.name;
-			sb += "<";
-			for (i in 0..<node.type_args.len) {
-				if (i > 0) sb += ", ";
-				sb += format_type_node(node.type_args[i]);
-			}
-			sb += ">";
-			return sb.to_str();
+			val args_str = ", ".join(node.type_args.map { t -> format_type_node(t) });
+			return "${node.name}<${args_str}>";
 		}
 		is PointerType -> {
 			val prefix = (if (node.nullable) "?" else "") + (if (node.mutable) "&" else "*");
@@ -352,27 +344,12 @@ pub fn format_type_node(node: ?*AstNode): str {
 		is VariadicType -> return ".." + format_type_node(node.element_type);
 		is ArrayType -> return "[${format_type_node(node.element_type)}; ${node.size}]";
 		is ArrayLiteralExpr -> {
-			var sb = StringBuilder();
-			defer sb.free();
-			sb += "[";
-			for (i in 0..<node.elements.len) {
-				if (i > 0) sb += ", ";
-				sb += format_type_node(node.elements[i]);
-			}
-			sb += "]";
-			return sb.to_str();
+			val elems_str = ", ".join(node.elements.map { el -> format_type_node(el) });
+			return "[${elems_str}]";
 		}
 		is FnType -> {
-			var sb = StringBuilder();
-			defer sb.free();
-			sb += "fn(";
-			for (i in 0..<node.param_types.len) {
-				if (i > 0) sb += ", ";
-				sb += format_type_node(node.param_types[i]);
-			}
-			sb += "): ";
-			sb += format_type_node(node.return_type);
-			return sb.to_str();
+			val params_str = ", ".join(node.param_types.map { pt -> format_type_node(pt) });
+			return "fn(${params_str}): ${format_type_node(node.return_type)}";
 		}
 		is ErrorUnionType -> {
 			if (node.ok_type != null) return "${format_type_node(node.ok_type!)} ! ${format_type_node(node.err_type)}";
@@ -398,25 +375,19 @@ pub fn format_fn_signature(
 
 	if (!type_params.empty()) {
 		sb += "<";
-		for (i in 0..<type_params.len) {
-			if (i > 0) sb += ", ";
-			sb += type_params[i].name;
-		}
+		sb += ", ".join(type_params.map { tp -> tp.name });
 		sb += ">";
 	}
 
-	sb += "(";
-	for (i in 0..<params.len) {
-		if (i > 0) sb += ", ";
-		val p = params[i];
+	val params_str = ", ".join(params.map { p ->
 		when (p.receiver) {
-			ReceiverKind.PTR_MUT -> sb += "&self";
-			ReceiverKind.PTR_CONST -> sb += "*self";
-			ReceiverKind.MOVE -> sb += "self";
-			else -> sb += "${p.name}: ${format_type_node(p.type_node)}";
+			ReceiverKind.PTR_MUT -> "&self";
+			ReceiverKind.PTR_CONST -> "*self";
+			ReceiverKind.MOVE -> "self";
+			else -> "${p.name}: ${format_type_node(p.type_node)}";
 		}
-	}
-	sb += ")";
+	});
+	sb += "(${params_str})";
 	if (return_type != null) sb += ": ${format_type_node(return_type)}";
 	return sb.to_str();
 }
@@ -744,17 +715,11 @@ impl IndexWalker {
 				val rec = rec_p.read();
 				val base = strip_module_prefix(rec.template.name);
 				if (!rec.args.empty()) {
-					var sb = StringBuilder();
-					defer sb.free();
-					sb += base;
-					sb += "<";
-					for (i in 0..<rec.args.len) {
-						if (i > 0) sb += ", ";
-						val a_s = format_pretty_type(self.index.symtab, rec.args[i]);
-						sb += if (a_s.empty()) "none" else a_s;
-					}
-					sb += ">";
-					return sb.to_str();
+					val args_str = ", ".join(rec.args.map { a ->
+						val a_s = format_pretty_type(self.index.symtab, a);
+						yield if (a_s.empty()) "none" else a_s;
+					});
+					return "${base}<${args_str}>";
 				}
 				return base;
 			}
@@ -786,16 +751,8 @@ impl IndexWalker {
 				val lookup_name = if (!resolved_c_name.empty()) resolved_c_name else node.name;
 				val base = self.format_named_type_pretty(lookup_name);
 				if (node.type_args.empty()) return base;
-				var sb = StringBuilder();
-				defer sb.free();
-				sb += base;
-				sb += "<";
-				for (i in 0..<node.type_args.len) {
-					if (i > 0) sb += ", ";
-					sb += self.format_type_node_pretty(node.type_args[i]);
-				}
-				sb += ">";
-				return sb.to_str();
+				val args_str = ", ".join(node.type_args.map { t -> self.format_type_node_pretty(t) });
+				return "${base}<${args_str}>";
 			}
 			is PointerType -> {
 				val prefix = (if (node.nullable) "?" else "") + (if (node.mutable) "&" else "*");
@@ -804,27 +761,12 @@ impl IndexWalker {
 			is VariadicType -> return ".." + self.format_type_node_pretty(node.element_type);
 			is ArrayType -> return "[${self.format_type_node_pretty(node.element_type)}; ${node.size}]";
 			is ArrayLiteralExpr -> {
-				var sb = StringBuilder();
-				defer sb.free();
-				sb += "[";
-				for (i in 0..<node.elements.len) {
-					if (i > 0) sb += ", ";
-					sb += self.format_type_node_pretty(node.elements[i]);
-				}
-				sb += "]";
-				return sb.to_str();
+				val elems_str = ", ".join(node.elements.map { el -> self.format_type_node_pretty(el) });
+				return "[${elems_str}]";
 			}
 			is FnType -> {
-				var sb = StringBuilder();
-				defer sb.free();
-				sb += "fn(";
-				for (i in 0..<node.param_types.len) {
-					if (i > 0) sb += ", ";
-					sb += self.format_type_node_pretty(node.param_types[i]);
-				}
-				sb += "): ";
-				sb += self.format_type_node_pretty(node.return_type);
-				return sb.to_str();
+				val params_str = ", ".join(node.param_types.map { pt -> self.format_type_node_pretty(pt) });
+				return "fn(${params_str}): ${self.format_type_node_pretty(node.return_type)}";
 			}
 			is ErrorUnionType -> {
 				if (node.ok_type != null) {

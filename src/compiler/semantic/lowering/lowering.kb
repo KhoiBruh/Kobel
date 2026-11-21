@@ -86,8 +86,7 @@ impl LoweringPass {
 	fn lower_method_container(&self, methods: List<&AstNode>, self_ty: ?*Type) {
 		val prev_self = self.current_eu_self_ty;
 		self.current_eu_self_ty = self_ty;
-		for (i in 0..<methods.len) {
-			val m = methods[i];
+		for (m in methods) {
 			if (m is FnDecl as mf) {
 				if (mf.type_params.len > 0) continue;
 				val rec = self.symtab.get_node_instance(m);
@@ -100,6 +99,12 @@ impl LoweringPass {
 			}
 		}
 		self.current_eu_self_ty = prev_self;
+	}
+
+	fn lower_expr_list(&self, list: &List<&AstNode>) {
+		for (i in 0..<list.len) {
+			(*list)[i] = self.lower_expr((*list)[i]);
+		}
 	}
 
 	// ============================================================================
@@ -150,9 +155,7 @@ impl LoweringPass {
 				for (i in 0..<ws.arms.len) {
 					var arm = ws.arms[i];
 					arm.body = self.lower_stmt(arm.body);
-					for (k in 0..<arm.patterns.len) {
-						arm.patterns[k] = self.lower_expr(arm.patterns[k]);
-					}
+					self.lower_expr_list(&arm.patterns);
 					ws.arms[i] = arm;
 				}
 			}
@@ -187,7 +190,7 @@ impl LoweringPass {
 			}
 			is CallExpr as c -> {
 				c.callee = self.lower_expr(c.callee);
-				for (i in 0..<c.args.len) c.args[i] = self.lower_expr(c.args[i]);
+				self.lower_expr_list(&c.args);
 				if (self.symtab.get_resolved_method(node) != null) {
 					out = self.lower_bound_call(node, c);
 				} else {
@@ -224,7 +227,7 @@ impl LoweringPass {
 				g.expr = self.lower_expr(g.expr);
 			}
 			is ArrayLiteralExpr as al -> {
-				for (i in 0..<al.elements.len) al.elements[i] = self.lower_expr(al.elements[i]);
+				self.lower_expr_list(&al.elements);
 			}
 			is IfExpr as ie -> {
 				ie.condition = self.lower_expr(ie.condition);
@@ -236,9 +239,7 @@ impl LoweringPass {
 				for (i in 0..<we.arms.len) {
 					var arm = we.arms[i];
 					arm.body = self.lower_arm_body(arm.body);
-					for (k in 0..<arm.patterns.len) {
-						arm.patterns[k] = self.lower_expr(arm.patterns[k]);
-					}
+					self.lower_expr_list(&arm.patterns);
 					we.arms[i] = arm;
 				}
 			}
@@ -268,10 +269,10 @@ impl LoweringPass {
 				}
 			}
 			is StructCtorExpr as sc -> {
-				for (i in 0..<sc.args.len) sc.args[i] = self.lower_expr(sc.args[i]);
+				self.lower_expr_list(&sc.args);
 			}
 			is EnumCtorExpr as ec -> {
-				for (i in 0..<ec.args.len) ec.args[i] = self.lower_expr(ec.args[i]);
+				self.lower_expr_list(&ec.args);
 			}
 			is LambdaExpr as lam -> {
 				if (lam.body is BlockStmt) lam.body = self.lower_stmt(lam.body);
@@ -476,8 +477,7 @@ impl LoweringPass {
 		val (line, col) = node;
 		var pieces = List<&AstNode>();
 		defer pieces.free();
-		for (i in 0..<ie.parts.len) {
-			val part = ie.parts[i];
+		for (part in ie.parts) {
 			when (part) {
 				is InterpPart.Literal as lit -> pieces += lit.node;
 				is InterpPart.Hole as hole -> {

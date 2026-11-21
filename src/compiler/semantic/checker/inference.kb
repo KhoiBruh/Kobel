@@ -18,6 +18,11 @@ use compiler.semantic.symbols.*;
 
 impl BodyChecker {
 
+	fn finalize_inferred_type_args(&self, inferred: List<*Type>): List<&AstNode> {
+		if (inferred.any { t -> t.kind == DataType.NONE }) return List<&AstNode>();
+		return inferred.map { t -> self.arena.ast_type_from_type(t) };
+	}
+
 	pub fn infer_type_args_for_fn(
 		&self,
 		fn_decl: *FnDecl,
@@ -28,9 +33,7 @@ impl BodyChecker {
 		val type_params = fn_decl.type_params;
 		if (type_params.empty()) return List<&AstNode>();
 
-		val num_tparams = type_params.len;
-		var inferred = List<*Type>();
-		for (0..<num_tparams) inferred.add(self.prims().t_none());
+		var inferred = type_params.map { _ -> self.prims().t_none() };
 
 		val params = fn_decl.params;
 		if (is_method && self_ty != null && params.len > 0 && params[0].type_node != null) {
@@ -59,10 +62,9 @@ impl BodyChecker {
 			val p = params[param_idx];
 			if (p.type_node == null) continue;
 			if (p.type_node is FnType as ft) {
-				var partial_params = List<*Type>();
-				for (pt in ft.param_types) {
-					partial_params += self.resolve_type_with_partial_tparams(pt, type_params, inferred, self_ty);
-				}
+				val partial_params = ft.param_types.map { pt ->
+					self.resolve_type_with_partial_tparams(pt, type_params, inferred, self_ty)
+				};
 				val partial_ret = self.resolve_type_with_partial_tparams(ft.return_type, type_params, inferred, self_ty);
 				val partial_fn_ty = self.arena.fn_type(partial_params, partial_ret);
 				val saved_errs = self.errors.len;
@@ -76,15 +78,7 @@ impl BodyChecker {
 			}
 		}
 
-		for (k in 0..<num_tparams) {
-			if (inferred[k].kind == DataType.NONE) return List<&AstNode>();
-		}
-
-		var result = List<&AstNode>();
-		for (k in 0..<num_tparams) {
-			result += self.arena.ast_type_from_type(inferred[k]);
-		}
-		return result;
+		return self.finalize_inferred_type_args(inferred);
 	}
 
 	fn resolve_type_with_partial_tparams(
@@ -96,28 +90,19 @@ impl BodyChecker {
 	): *Type {
 		if (node == null) return self.prims().t_none();
 		if (node is NamedType as nt && nt.type_args.empty()) {
-			for (k in 0..<type_params.len) {
-				if (type_params[k].name == nt.name) {
-					return inferred[k];
-				}
-			}
+			val tp_idx = type_params.index_where { tp -> tp.name == nt.name } !: inferred.len;
+			if (tp_idx < inferred.len) return inferred[tp_idx];
 			if (self.has_decl) {
-				for (k in 0..<self.decl.subst_names.len) {
-					if (self.decl.subst_names[k] == nt.name) {
-						return self.decl.subst_types[k];
-					}
-				}
+				val s_idx = self.decl.subst_names.index_of(nt.name) !: self.decl.subst_types.len;
+				if (s_idx < self.decl.subst_types.len) return self.decl.subst_types[s_idx];
 			}
 			if (self_ty?.kind == DataType.STRUCT) {
 				val st = self_ty.as_struct()!;
 				val rec = self.symtab.gen.find_record_by_cname(st.c_name);
 				if (rec != null) {
 					val tnames = rec.template.param_names();
-					for (k in 0..<tnames.len) {
-						if (tnames[k] == nt.name && k < rec.args.len) {
-							return rec.args[k];
-						}
-					}
+					val t_idx = tnames.index_of(nt.name) !: rec.args.len;
+					if (t_idx < rec.args.len) return rec.args[t_idx];
 				}
 			}
 		}
@@ -150,9 +135,7 @@ impl BodyChecker {
 		val type_params = decl.type_params;
 		if (type_params.empty()) return List<&AstNode>();
 
-		val num_tparams = type_params.len;
-		var inferred = List<*Type>();
-		for (0..<num_tparams) inferred.add(self.prims().t_none());
+		var inferred = type_params.map { _ -> self.prims().t_none() };
 
 		val fields = decl.fields;
 		for (i in 0..<call_args.len) {
@@ -165,15 +148,7 @@ impl BodyChecker {
 			self.match_type_param(f.type_node, arg_ty, type_params, inferred.data);
 		}
 
-		for (k in 0..<num_tparams) {
-			if (inferred[k].kind == DataType.NONE) return List<&AstNode>();
-		}
-
-		var result = List<&AstNode>();
-		for (k in 0..<num_tparams) {
-			result += self.arena.ast_type_from_type(inferred[k]);
-		}
-		return result;
+		return self.finalize_inferred_type_args(inferred);
 	}
 
 	pub fn match_type_param(
@@ -188,19 +163,17 @@ impl BodyChecker {
 		when (param_ty_node) {
 			is NamedType as nt -> {
 				if (nt.type_args.empty()) {
-					for (k in 0..<type_params.len) {
-						if (type_params[k].name != nt.name) continue;
-						if (inferred[k].kind == DataType.NONE) {
-							inferred[k] = arg_ty;
-						} else {
-							val can_widen = !inferred[k].equals(arg_ty) &&
-								inferred[k].is_integer() &&
-								arg_ty.is_integer() &&
-								arg_ty.size > inferred[k].size;
-							if (can_widen) inferred[k] = arg_ty;
-						}
-						return;
+					val k = type_params.index_where { tp -> tp.name == nt.name } !: return;
+					if (inferred[k].kind == DataType.NONE) {
+						inferred[k] = arg_ty;
+					} else {
+						val can_widen = !inferred[k].equals(arg_ty) &&
+							inferred[k].is_integer() &&
+							arg_ty.is_integer() &&
+							arg_ty.size > inferred[k].size;
+						if (can_widen) inferred[k] = arg_ty;
 					}
+					return;
 				} else if (arg_ty.kind == DataType.STRUCT) {
 					val st = arg_ty.as_struct()!;
 					val rec = self.symtab.gen.find_record_by_cname(st.c_name);

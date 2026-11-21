@@ -22,42 +22,6 @@ use compiler.semantic.types.*;
 use compiler.semantic.symbols.*;
 use compiler.semantic.resolution.*;
 
-// Source names carried by more than one method in a method list, i.e. overloads.
-fn overloaded_method_names(methods: List<&AstNode>): List<str> {
-	var names = List<str>();
-	for (a in 0..<methods.len) {
-		val ma = methods[a];
-		var na = "";
-		if (ma is FnDecl as fna) na = fna.name;
-		if (na.empty() || na in names) continue;
-		for (b in (a + 1)..<methods.len) {
-			val mb = methods[b];
-			if (mb is FnDecl as fnb && fnb.name == na) {
-				names += na;
-				break;
-			}
-		}
-	}
-	return names;
-}
-
-fn overloaded_names(im: *ImplDecl): List<str> => overloaded_method_names(im.methods);
-
-// Distinct C name of one method: `base`, or `<base>_<argc>` when the method name
-// is overloaded, bumped to `<base>_<argc>_<k>` while that name is already taken.
-// `taken` holds the owning type's mangled method names so far (struct methods ask
-// their `StructType`, primitive methods track theirs locally).
-fn method_c_name(base: str, argc: usz, overloaded: bool, taken: List<str>): str {
-	var name = base;
-	if (overloaded) name = "${base}_${argc}";
-	var k: usz = 2;
-	while (name in taken) {
-		name = "${base}_${argc}_${k}";
-		k++;
-	}
-	return name;
-}
-
 pub fn parse_decimal_i64(s: str): i64 {
 	var v: i64 = 0;
 	for (c in s) {
@@ -68,19 +32,6 @@ pub fn parse_decimal_i64(s: str): i64 {
 		}
 	}
 	return v;
-}
-
-// Inserts `m` into `out`, replacing a same-named entry so a derived trait's
-// method wins over the base one it inherits.
-fn trait_put_method(out: &List<*TraitMethod>, m: *TraitMethod) {
-	for (i in 0..<out.len) {
-		val e = (*out)[i];
-		if (e.name == m.name && e.arity == m.arity) {
-			(*out)[i] = m;
-			return;
-		}
-	}
-	out += m;
 }
 
 impl DeclarationCollector {

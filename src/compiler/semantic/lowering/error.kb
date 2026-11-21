@@ -326,6 +326,18 @@ impl LoweringPass {
 		return low;
 	}
 
+	fn wrap_eu_expr_list(&self, list: &List<&AstNode>) {
+		for (i in 0..<list.len) {
+			(*list)[i] = self.wrap_expr_for_eu((*list)[i]);
+		}
+	}
+
+	fn lower_eu_expr_list(&self, list: &List<&AstNode>, prelude: &List<&AstNode>) {
+		for (i in 0..<list.len) {
+			(*list)[i] = self.lower_eu_expr((*list)[i], prelude, false);
+		}
+	}
+
 	fn wrap_expr_for_eu(&self, node: &AstNode): &AstNode {
 		when (node) {
 			is GroupExpr as g -> g.expr = self.wrap_expr_for_eu(g.expr);
@@ -343,7 +355,7 @@ impl LoweringPass {
 			is UnaryExpr as u -> u.operand = self.wrap_expr_for_eu(u.operand);
 			is CallExpr as c -> {
 				c.callee = self.wrap_expr_for_eu(c.callee);
-				for (i in 0..<c.args.len) c.args[i] = self.wrap_expr_for_eu(c.args[i]);
+				self.wrap_eu_expr_list(&c.args);
 				self.wrap_call_args(node, c);
 			}
 			is MemberExpr as m -> {
@@ -371,7 +383,7 @@ impl LoweringPass {
 				if (cst.expr != null) cst.expr = self.wrap_expr_for_eu(cst.expr);
 			}
 			is ArrayLiteralExpr as al -> {
-				for (i in 0..<al.elements.len) al.elements[i] = self.wrap_expr_for_eu(al.elements[i]);
+				self.wrap_eu_expr_list(&al.elements);
 			}
 			is IfExpr as ie -> {
 				ie.condition = self.wrap_expr_for_eu(ie.condition);
@@ -388,9 +400,7 @@ impl LoweringPass {
 				val we_ty = self.type_of(node);
 				for (i in 0..<we.arms.len) {
 					var arm = we.arms[i];
-					for (j in 0..<arm.patterns.len) {
-						arm.patterns[j] = self.wrap_expr_for_eu(arm.patterns[j]);
-					}
+					self.wrap_eu_expr_list(&arm.patterns);
 					if (arm.body is BlockStmt as blk) {
 						self.lower_eu_block(blk);
 						if (we_ty?.kind == DataType.ERROR_UNION) {
@@ -417,7 +427,7 @@ impl LoweringPass {
 				}
 			}
 			is StructCtorExpr as sc -> {
-				for (i in 0..<sc.args.len) sc.args[i] = self.wrap_expr_for_eu(sc.args[i]);
+				self.wrap_eu_expr_list(&sc.args);
 				val s_ty = self.type_of(node);
 				if (s_ty?.kind == DataType.STRUCT) {
 					val fields = s_ty.as_struct()!.fields;
@@ -429,7 +439,7 @@ impl LoweringPass {
 				}
 			}
 			is EnumCtorExpr as ec -> {
-				for (i in 0..<ec.args.len) ec.args[i] = self.wrap_expr_for_eu(ec.args[i]);
+				self.wrap_eu_expr_list(&ec.args);
 				val ei = self.symtab.find_enum_info(ec.c_name);
 				if (ei != null) {
 					val members = ei.members;
@@ -528,11 +538,8 @@ impl LoweringPass {
 				b.op == TokenType.QUESTION_COLON
 				&& self.type_of(node)?.kind == DataType.ERROR_UNION
 			) || self.expr_needs_eu_lower(b.left) || self.expr_needs_eu_lower(b.right);
-			is CallExpr as c -> {
-				if (self.expr_needs_eu_lower(c.callee)) yield true;
-				for (a in c.args) if (self.expr_needs_eu_lower(a)) yield true;
-				yield false;
-			}
+			is CallExpr as c -> self.expr_needs_eu_lower(c.callee)
+				|| c.args.any { a -> self.expr_needs_eu_lower(a) };
 			is MemberExpr as m -> self.expr_needs_eu_lower(self.symtab.get_obj_replace(node) ?: m.object);
 			is IndexExpr as ix -> self.expr_needs_eu_lower(ix.target) || self.expr_needs_eu_lower(ix.index);
 			is AssignExpr as a -> self.expr_needs_eu_lower(a.target) || self.expr_needs_eu_lower(a.value);
@@ -1203,7 +1210,7 @@ impl LoweringPass {
 			}
 			is CallExpr as c -> {
 				c.callee = self.lower_eu_expr(c.callee, prelude, false);
-				for (i in 0..<c.args.len) c.args[i] = self.lower_eu_expr(c.args[i], prelude, false);
+				self.lower_eu_expr_list(&c.args, prelude);
 				return node;
 			}
 			is MemberExpr as m -> {
@@ -1235,7 +1242,7 @@ impl LoweringPass {
 				return node;
 			}
 			is ArrayLiteralExpr as al -> {
-				for (i in 0..<al.elements.len) al.elements[i] = self.lower_eu_expr(al.elements[i], prelude, false);
+				self.lower_eu_expr_list(&al.elements, prelude);
 				return node;
 			}
 			is IsExpr as ise -> {
@@ -1251,11 +1258,11 @@ impl LoweringPass {
 				return node;
 			}
 			is StructCtorExpr as sc -> {
-				for (i in 0..<sc.args.len) sc.args[i] = self.lower_eu_expr(sc.args[i], prelude, false);
+				self.lower_eu_expr_list(&sc.args, prelude);
 				return node;
 			}
 			is EnumCtorExpr as ec -> {
-				for (i in 0..<ec.args.len) ec.args[i] = self.lower_eu_expr(ec.args[i], prelude, false);
+				self.lower_eu_expr_list(&ec.args, prelude);
 				return node;
 			}
 			is ErrorUnionWrapExpr as w -> {

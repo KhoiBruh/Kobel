@@ -194,11 +194,11 @@ fn find_closing_brace_line1(source: str, start_line1: usz): usz {
 	var seen_open = false;
 	for (i in (if (start_line1 > 0) start_line1 - 1 else 0)..<lines.len) {
 		val ln = lines[i];
-		for (j in 0..<ln.len) {
-			if (ln[j] == '{') {
+		for (ch in ln) {
+			if (ch == '{') {
 				depth++;
 				seen_open = true;
-			} else if (ln[j] == '}') {
+			} else if (ch == '}') {
 				depth--;
 				if (seen_open && depth <= 0) return i + 1;
 			}
@@ -398,8 +398,7 @@ pub fn code_actions_json(
 	var free_overlap_count: usz = 0;
 	if (effective_fixes != null) {
 		val fixes_list = effective_fixes;
-		for (fi in 0..<fixes_list.len) {
-			val fx = fixes_list.data[fi];
+		for (fx in fixes_list) {
 			val overlaps = !(end_line0 < fx.start_line0 || start_line0 > fx.end_line0);
 			if (fx.code == "unnecessary-mut") {
 				for (ed in fx.edits) {
@@ -580,20 +579,17 @@ pub fn code_actions_json(
 			if (def.name.empty() || def.name == "_") continue;
 			if (def.type_str.empty() || def.type_str in ["none", "any", "?"]) continue;
 
-			for (tok_idx in 0..<tokens.len) {
-				val tok = tokens[tok_idx];
-				if (tok.line == def.line && tok.col == def.col && tok.type == TokenType.IDENTIFIER && tok.text == def.name) {
-					if (tok_idx + 1 < tokens.len && tokens[tok_idx + 1].type == TokenType.EQUAL) {
-						val ins_col = def.col + def.name.len;
-						val edits = JsonValue.arr();
-						edits += make_text_edit(def.line, ins_col, def.line, ins_col, ": ${def.type_str}");
-						actions += make_code_action(
-							"Add explicit type ': ${def.type_str}'",
-							"refactor.rewrite", uri, edits, false
-						);
-					}
-					break;
-				}
+			val tok_idx = tokens.index_where { tok ->
+				tok.line == def.line && tok.col == def.col && tok.type == TokenType.IDENTIFIER && tok.text == def.name
+			} !: continue;
+			if (tok_idx + 1 < tokens.len && tokens[tok_idx + 1].type == TokenType.EQUAL) {
+				val ins_col = def.col + def.name.len;
+				val edits = JsonValue.arr();
+				edits += make_text_edit(def.line, ins_col, def.line, ins_col, ": ${def.type_str}");
+				actions += make_code_action(
+					"Add explicit type ': ${def.type_str}'",
+					"refactor.rewrite", uri, edits, false
+				);
 			}
 		}
 	}

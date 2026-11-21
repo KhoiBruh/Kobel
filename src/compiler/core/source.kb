@@ -55,8 +55,8 @@ impl SourceFile {
 	pub fn line_count(*self): usz {
 		if (self.content.empty()) return 0;
 		var count: usz = 1;
-		for (i in 0..<self.content.len) {
-			if (self.content[i] == '\n') count++;
+		for (c in self.content) {
+			if (c == '\n') count++;
 		}
 		return count;
 	}

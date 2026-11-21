@@ -22,47 +22,49 @@ use compiler.semantic.types.StructField;
  * ============================================================================
  */
 
-fn overloaded_names(im: *ImplDecl): List<str> {
+// Source names carried by more than one method in a method list, i.e. overloads.
+pub fn overloaded_method_names(methods: List<&AstNode>): List<str> {
+	var seen = List<str>();
 	var names = List<str>();
-	for (a in 0..<im.methods.len) {
-		val ma = im.methods[a];
-		var na = "";
-		if (ma is FnDecl as fna) na = fna.name;
-		if (na.empty() || na in names) continue;
-
-		for (b in (a + 1)..<im.methods.len) {
-			val mb = im.methods[b];
-			if (mb is FnDecl as fnb && fnb.name == na) {
-				names += na;
-				break;
+	for (m in methods) {
+		if (m is FnDecl as f && !f.name.empty()) {
+			if (f.name in seen && f.name !in names) {
+				names += f.name;
+			} else if (f.name !in seen) {
+				seen += f.name;
 			}
 		}
 	}
-
 	return names;
 }
 
-fn method_c_name(base: str, argc: usz, overloaded: bool, taken: List<str>): str {
-	if (!overloaded) return base;
+pub fn overloaded_names(im: *ImplDecl): List<str> => overloaded_method_names(im.methods);
 
-	val cand = "${base}_${argc}";
-	if (cand !in taken) return cand;
-
-	var k = 2;
-	while ("${cand}_${k}" in taken) k++;
-
-	return "${cand}_${k}";
+/*
+ * Distinct C name of one method: `base`, or `<base>_<argc>` when the method name
+ * is overloaded, bumped to `<base>_<argc>_<k>` while that name is already taken.
+ */
+pub fn method_c_name(base: str, argc: usz, overloaded: bool, taken: List<str>): str {
+	var name = base;
+	if (overloaded) name = "${base}_${argc}";
+	var k: usz = 2;
+	while (name in taken) {
+		name = "${base}_${argc}_${k}";
+		k++;
+	}
+	return name;
 }
 
-fn trait_put_method(out: &List<*TraitMethod>, m: *TraitMethod) {
-	for (i in 0..<out.len) {
-		val e = (*out)[i];
-		if (e.name == m.name && e.arity == m.arity) {
-			(*out)[i] = m;
-			return;
-		}
+/*
+ * Inserts `m` into `out`, replacing a same-named entry so a derived trait's
+ * method wins over the base one it inherits.
+ */
+pub fn trait_put_method(out: &List<*TraitMethod>, m: *TraitMethod) {
+	val idx = (*out).index_where { e -> e.name == m.name && e.arity == m.arity } !: (*out).len;
+	if (idx < (*out).len) {
+		(*out)[idx] = m;
+		return;
 	}
-
 	out += m;
 }
 
@@ -382,14 +384,8 @@ impl TypeResolver {
 		};
 	}
 
-	fn type_token_list_of(*self, args: List<*Type>): str {
-		var res = "";
-		for (i in 0..<args.len) {
-			res = if (i > 0) "${res}_${self.canonical_type_token(args[i])}"
-				else self.canonical_type_token(args[i]);
-		}
-		return res;
-	}
+	fn type_token_list_of(*self, args: List<*Type>): str =>
+		"_".join(args.map { a -> self.canonical_type_token(a) });
 
 	pub fn instantiate_fn(&self, tmpl: *GenericTemplate, arg_asts: List<&AstNode>): str {
 		self.check_bounds(tmpl, arg_asts);

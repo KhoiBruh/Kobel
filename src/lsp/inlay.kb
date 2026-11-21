@@ -69,16 +69,11 @@ pub fn format_pretty_type(symtab: SymbolTable, ty: ?*Type): str {
 				val rec = rec_p.read();
 				val base = strip_module_prefix(rec.template.name);
 				if (!rec.args.empty()) {
-					var sb = StringBuilder();
-					sb += base;
-					sb += "<";
-					for (i in 0..<rec.args.len) {
-						if (i > 0) sb += ", ";
-						val a_s = format_pretty_type(symtab, rec.args[i]);
-						sb += if (a_s.empty()) "none" else a_s;
-					}
-					sb += ">";
-					yield sb.to_str();
+					val args_str = ", ".join(rec.args.map { a ->
+						val a_s = format_pretty_type(symtab, a);
+						yield if (a_s.empty()) "none" else a_s;
+					});
+					yield "${base}<${args_str}>";
 				}
 				yield base;
 			}

@@ -744,14 +744,7 @@ impl CCodeGen {
 		}
 
 		if (is_e.target_type is ArrayLiteralExpr as al) {
-			var res = "";
-			for (i in 0..<al.elements.len) {
-				val t_node = al.elements[i];
-				val raw_t = self.gen_is_single_test(obj_str, t_node, t_node);
-				val t_has_and = self.pat_has_and(t_node);
-				val t_str = if (al.elements.len > 1 && t_has_and) "(${raw_t})" else raw_t;
-				res = if (i == 0) t_str else "${res} || ${t_str}";
-			}
+			val res = self.gen_is_target_list_test(obj_str, al.elements);
 			if (!prefix.empty()) {
 				val inner = if (al.elements.len > 1) "(${res})" else res;
 				return wrap_prec("${prefix}${inner}", PREC_AND, min_prec);
@@ -787,6 +780,14 @@ impl CCodeGen {
 		return wrap_prec("${prefix}${tag_test}", r_prec, min_prec);
 	}
 
+	fn gen_is_target_list_test(*self, obj_str: str, elements: List<&AstNode>): str {
+		val multi = elements.len > 1;
+		return " || ".join(elements.map { t_node ->
+			val raw_t = self.gen_is_single_test(obj_str, t_node, t_node);
+			yield if (multi && self.pat_has_and(t_node)) "(${raw_t})" else raw_t;
+		});
+	}
+
 	// Builds the test expression of a `when` arm: `c == p1 || c == p2`.
 	// For the boolean form (`cond` empty) each pattern is itself the test.
 	// String patterns compare with `kobel_streq`.
@@ -810,13 +811,7 @@ impl CCodeGen {
 				test_prec = PREC_AND + 1;
 			} else if (unwrapped_p is IsExpr as is_e) {
 				if (is_e.target_type is ArrayLiteralExpr as al) {
-					for (k in 0..<al.elements.len) {
-						val el = al.elements[k];
-						val raw_el = self.gen_is_single_test(cond, el, el);
-						val el_has_and = self.pat_has_and(el);
-						val el_test = if (al.elements.len > 1 && el_has_and) "(${raw_el})" else raw_el;
-						test = if (k == 0) el_test else "${test} || ${el_test}";
-					}
+					test = self.gen_is_target_list_test(cond, al.elements);
 					test_prec = if (al.elements.len > 1) PREC_OR
 						else if (!al.elements.empty() && self.pat_has_and(al.elements[0])) PREC_AND
 						else PREC_EQ;

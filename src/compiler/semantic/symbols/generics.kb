@@ -144,7 +144,12 @@ impl GenericRegistry {
 			if (record.args.len != args.len) continue;
 
 			var same = true;
-			for (i in 0..<args.len) if (!record.args[i].equals(args[i])) same = false;
+			for (i in 0..<args.len) {
+				if (!record.args[i].equals(args[i])) {
+					same = false;
+					break;
+				}
+			}
 
 			if (same) return record;
 		}

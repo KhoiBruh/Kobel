@@ -36,8 +36,7 @@ pub struct SymbolTable {
 	pub c_name_map: HashMap<str, *Symbol> = HashMap(),
 	pub struct_const_map: HashMap<str, *Symbol> = HashMap(),
 	pub explicit_imports: HashMap<str, ImportBinding> = HashMap(),
-	pub wildcard_owners: List<str> = List(),
-	pub wildcard_modules: List<str> = List(),
+	pub wildcard_imports: List<ImportBinding> = List(),
 	pub assoc_types: HashMap<str, *Type> = HashMap(),
 	pub gen: GenericRegistry = GenericRegistry(),
 	pub prims: ?*PrimTypes = null,
@@ -73,8 +72,7 @@ impl SymbolTable {
 		self.c_name_map.free();
 		self.struct_const_map.free();
 		self.explicit_imports.free();
-		self.wildcard_owners.free();
-		self.wildcard_modules.free();
+		self.wildcard_imports.free();
 		self.assoc_types.free();
 		self.gen.free();
 		self.struct_types.free();
@@ -393,9 +391,9 @@ impl SymbolTable {
 			if (found != null) return found;
 		}
 
-		for (i in 0..<self.wildcard_owners.len) {
-			if (self.wildcard_owners[i] == self.current_module) {
-				val found = self.lookup_in_module(self.wildcard_modules[i], name);
+		for (w in self.wildcard_imports) {
+			if (w.owner_module == self.current_module) {
+				val found = self.lookup_in_module(w.module_name, name);
 				if (found != null) return found;
 			}
 		}
@@ -478,15 +476,8 @@ impl SymbolTable {
 
 	pub fn module_exists(*self, name: str) => name in self.module_map;
 
-	pub fn has_wildcard(*self, owner: str, module_name: str): bool {
-		for (i in 0..<self.wildcard_owners.len) {
-			if (
-				self.wildcard_owners[i] == owner
-				&& self.wildcard_modules[i] == module_name
-			) return true;
-		}
-		return false;
-	}
+	pub fn has_wildcard(*self, owner: str, module_name: str): bool =>
+		self.wildcard_imports.any { w -> w.owner_module == owner && w.module_name == module_name };
 
 	pub fn set_assoc_type(
 		&self, struct_name: str,
@@ -538,8 +529,7 @@ impl SymbolTable {
 		self.imports += binding;
 
 		if (wildcard) {
-			self.wildcard_owners += self.current_module;
-			self.wildcard_modules += module_name;
+			self.wildcard_imports += binding;
 		} else {
 			self.explicit_imports["${self.current_module}::${local_name}"] = binding;
 		}

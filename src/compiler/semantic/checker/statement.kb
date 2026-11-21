@@ -178,14 +178,14 @@ impl BodyChecker {
 
 			if (is_indexed) {
 				val elem_t = mi.fn_type.as_fn()!.return_type;
-				for (i in 0..<ds.names.len) {
-					if (ds.names[i] != "_") {
+				for (name in ds.names) {
+					if (name != "_") {
 						val sym = Symbol(
-							ds.names[i], ds.names[i], SymbolKind.VAR,
+							name, name, SymbolKind.VAR,
 							elem_t, ds.mutable, false, node.line, node.col, null
 						);
 						val ok = self.symtab.define(sym);
-						self.ensure(ok, node, "Variable '${ds.names[i]}' is already defined in this scope");
+						self.ensure(ok, node, "Variable '${name}' is already defined in this scope");
 					}
 				}
 			} else {
@@ -390,10 +390,7 @@ impl BodyChecker {
 			self.symtab.enter_scope(false);
 			self.push_non_null_scope();
 
-			var no_alias_syms = List<str>();
-			var no_alias_tys = List<*Type>();
-			var no_alias_muts = List<bool>();
-			var no_alias_keys = List<str>();
+			var no_alias_shadows = List<Symbol>();
 
 			for (c in conds) {
 				val prev_safe_nav = self.in_safe_nav_context;
@@ -421,10 +418,12 @@ impl BodyChecker {
 						} else if (is_e.expr?.unwrap_group() is IdentifierExpr as id) {
 							val subj_sym = self.symtab.lookup(id.name);
 							val mutable = subj_sym?.mutable ?: false;
-							no_alias_syms += id.name;
-							no_alias_tys += cast_ty;
-							no_alias_muts += mutable;
-							no_alias_keys += subj_sym?.decl_key ?: "";
+							var shadow = Symbol(
+								id.name, id.name, SymbolKind.VAR,
+								cast_ty, mutable, false, 0, 0
+							);
+							shadow.decl_key = subj_sym?.decl_key ?: "";
+							no_alias_shadows += shadow;
 						}
 					}
 				}
@@ -432,14 +431,7 @@ impl BodyChecker {
 				self.apply_truthy_null_guards(c);
 			}
 
-			for (i in 0..<no_alias_syms.len) {
-				var shadow = Symbol(
-					no_alias_syms[i], no_alias_syms[i], SymbolKind.VAR,
-					no_alias_tys[i], no_alias_muts[i], false, 0, 0
-				);
-				shadow.decl_key = no_alias_keys[i];
-				self.symtab.define(shadow);
-			}
+			for (shadow in no_alias_shadows) self.symtab.define(shadow);
 
 			self.check_statement(if_s.then_branch);
 			self.pop_non_null_scope();
@@ -674,11 +666,7 @@ impl BodyChecker {
 						merged = after_arm;
 						has_fallthrough = true;
 					} else {
-						val n = if (merged.len < after_arm.len) merged.len else after_arm.len;
-						for (i in 0..<n) {
-							val prev = merged[i];
-							merged[i] = MoveStateEntry(prev.sym, prev.is_moved || after_arm[i].is_moved);
-						}
+						self.accumulate_move_state(&merged, &after_arm);
 						after_arm.free();
 					}
 				}
