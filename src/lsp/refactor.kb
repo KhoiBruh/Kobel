@@ -580,10 +580,10 @@ pub fn code_actions_json(
 			if (def.name.empty() || def.name == "_") continue;
 			if (def.type_str.empty() || def.type_str in ["none", "any", "?"]) continue;
 
-			for (ti in 0..<tokens.len) {
-				val tok = tokens[ti];
+			for (tok_idx in 0..<tokens.len) {
+				val tok = tokens[tok_idx];
 				if (tok.line == def.line && tok.col == def.col && tok.type == TokenType.IDENTIFIER && tok.text == def.name) {
-					if (ti + 1 < tokens.len && tokens[ti + 1].type == TokenType.EQUAL) {
+					if (tok_idx + 1 < tokens.len && tokens[tok_idx + 1].type == TokenType.EQUAL) {
 						val ins_col = def.col + def.name.len;
 						val edits = JsonValue.arr();
 						edits += make_text_edit(def.line, ins_col, def.line, ins_col, ": ${def.type_str}");

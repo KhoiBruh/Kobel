@@ -246,13 +246,17 @@ impl TypeResolver {
 					if (p.type_node is VariadicType as vt) {
 						val ty = self.resolve_ast_type(vt.element_type);
 						val elem_ast = self.arena.ast_type_from_type(ty);
+						self.symtab.set_node_type(elem_ast, ty);
 						pt = self.arena.node(
 							NodeData.VariadicType(elem_ast),
 							p.type_node.line, p.type_node.col
 						);
+						self.symtab.set_node_type(pt, ty);
 					} else {
 						val ty = self.resolve_ast_type(p.type_node);
-						pt = self.arena.ast_type_from_type(ty);
+						val pt_ast = self.arena.ast_type_from_type(ty);
+						self.symtab.set_node_type(pt_ast, ty);
+						pt = pt_ast;
 					}
 				}
 
@@ -265,12 +269,14 @@ impl TypeResolver {
 			var rt: ?&AstNode = null;
 			if (f.return_type != null) {
 				val rty = self.resolve_ast_type(f.return_type);
-				rt = self.arena.ast_type_from_type(rty);
+				val rt_ast = self.arena.ast_type_from_type(rty);
+				self.symtab.set_node_type(rt_ast, rty);
+				rt = rt_ast;
 			}
 
 			self.subst.pop(mark);
 
-			return self.arena.node(
+			val view_node = self.arena.node(
 				NodeData.FnDecl(
 					cname, List<GenericParam>(), params,
 					rt, f.body, f.public,
@@ -278,6 +284,8 @@ impl TypeResolver {
 				),
 				fn_node.line, fn_node.col
 			);
+			self.symtab.set_ident_name(view_node, cname);
+			return view_node;
 		}
 
 		return fn_node;
@@ -334,13 +342,17 @@ impl TypeResolver {
 		public: bool, line: usz, col: usz
 	): &AstNode {
 		val ast_fields = fields.map { f ->
-			AstStructField(f.name, self.arena.ast_type_from_type(f.type_ptr), f.public, f.default_val)
+			val ty_ast = self.arena.ast_type_from_type(f.type_ptr);
+			self.symtab.set_node_type(ty_ast, f.type_ptr);
+			yield AstStructField(f.name, ty_ast, f.public, f.default_val);
 		};
 
-		return self.arena.node(
+		val view_node = self.arena.node(
 			NodeData.StructDecl(name, List<GenericParam>(), ast_fields, public, false, true),
 			line, col
 		);
+		self.symtab.set_ident_name(view_node, name);
+		return view_node;
 	}
 
 	fn canonical_type_token(*self, ty: *Type): str {
@@ -448,7 +460,7 @@ impl TypeResolver {
 				)
 			);
 
-			f.name = final_name;
+			self.symtab.set_ident_name(node, final_name);
 		}
 	}
 
@@ -551,7 +563,7 @@ impl TypeResolver {
 			val st_info = st_type.as_struct()!;
 
 			self.current_self_type = st_type;
-			im.struct_name = st_c_name;
+			self.symtab.set_ident_name(node, st_c_name);
 
 			self.register_assoc_bindings(node, im, st_type, st_info.name);
 
@@ -609,7 +621,7 @@ impl TypeResolver {
 					);
 					st_info.methods += mi;
 
-					f.name = m_c_name;
+					self.symtab.set_ident_name(m_node, m_c_name);
 				}
 			}
 

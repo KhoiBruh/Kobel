@@ -326,7 +326,7 @@ impl BodyChecker {
 			return self.resolve_smart_cast_arm_pattern(g.expr, cond, cond_ty);
 		}
 		if (pat is IsExpr as is_e) {
-			if (is_e.expr == null) is_e.expr = cond;
+			if (is_e.expr == null && cond != null) self.set_ann_obj(pat, cond);
 			return self.check_is_pattern(cond, cond_ty, pat);
 		}
 		return null;
@@ -399,9 +399,10 @@ impl BodyChecker {
 			return self.check_negated_is_pattern(g.expr, pat, cond, cond_ty);
 		}
 		if (node is IsExpr as inner_is) {
+			val subj_expr = inner_is.expr ?: cond;
 			val subj_ty = if (inner_is.expr == null) cond_ty else self.check_expr(inner_is.expr);
-			if (inner_is.expr == null) inner_is.expr = cond;
-			self.check_is_pattern(inner_is.expr, subj_ty, node);
+			if (inner_is.expr == null) self.set_ann_obj(node, cond);
+			self.check_is_pattern(subj_expr, subj_ty, node);
 			self.annotate_type(node, self.prims().t_bool());
 			self.annotate_type(pat, self.prims().t_bool());
 			self.set_predicate_pattern(pat);
@@ -417,7 +418,7 @@ impl BodyChecker {
 			return self.check_is_arm_pattern(g.expr, cond, cond_ty);
 		}
 		if (node is IsExpr as is_e) {
-			if (is_e.expr == null) is_e.expr = cond;
+			if (is_e.expr == null) self.set_ann_obj(node, cond);
 			self.check_is_pattern(cond, cond_ty, node);
 			return true;
 		}
@@ -576,10 +577,7 @@ impl BodyChecker {
 			val matched_m = self.find_variant_in_enum_info(err_ei, target_node);
 			if (matched_m?.payload_ty != null) {
 				val v_c_name = "${err_ei.c_name}__${matched_m.name}";
-				if (target_node is NamedType as nt) {
-					if (self.current_rec != null) self.set_ann_ty(target_node, matched_m.payload_ty);
-					else nt.name = v_c_name;
-				}
+				self.set_ann_ty(target_node, matched_m.payload_ty);
 				val tag_c = "${v_c_name}__TAG";
 				val info = IsPatternInfo(
 					"u.err.tag", eu.c_name, is_ptr,
@@ -593,6 +591,7 @@ impl BodyChecker {
 		}
 
 		val target_ty = self.resolve_type(target_node);
+		self.set_ann_ty(target_node, target_ty);
 		if (target_ty.equals(eu.err)) {
 			val info = IsPatternInfo(
 				"is_ok", eu.c_name, is_ptr,
@@ -656,10 +655,7 @@ impl BodyChecker {
 
 		if (direct_matched?.payload_ty != null) {
 			val m = direct_matched;
-			if (target_node is NamedType as nt) {
-				if (self.current_rec != null) self.set_ann_ty(target_node, m.payload_ty!);
-				else nt.name = "${direct_enum!.c_name}__${m.name}";
-			}
+			self.set_ann_ty(target_node, m.payload_ty!);
 			val info = IsPatternInfo(
 				direct_enum!.tag_field, base_s.c_name, is_ptr,
 				m.payload_path, false, "${direct_enum!.c_name}__${m.name}__TAG"
@@ -669,16 +665,28 @@ impl BodyChecker {
 			return self.arena.pointer_type(m.payload_ty!, is_ptr && subj_mutable);
 		}
 
+		var target_ty = self.prims().t_none();
 		if (target_node is NamedType as nt && nt.name.starts_with(".")) {
 			val vname = nt.name.slice(1, nt.name.len);
+			var qualified_name = "";
 			if (data_enum?.is_payload && data_enum.find_member(vname) != null) {
-				nt.name = "${data_enum.name}.${vname}";
+				qualified_name = "${data_enum.name}.${vname}";
 			} else if (direct_enum?.is_payload && direct_enum.find_member(vname) != null) {
-				nt.name = "${direct_enum.name}.${vname}";
+				qualified_name = "${direct_enum.name}.${vname}";
 			}
+			if (!qualified_name.empty()) {
+				val synth_node = self.arena.node(
+					NodeData.NamedType(qualified_name, nt.type_args),
+					target_node.line, target_node.col
+				);
+				target_ty = self.resolve_type(synth_node);
+			} else {
+				target_ty = self.resolve_type(target_node);
+			}
+		} else {
+			target_ty = self.resolve_type(target_node);
 		}
-
-		val target_ty = self.resolve_type(target_node);
+		self.set_ann_ty(target_node, target_ty);
 		if (target_ty.kind != DataType.STRUCT) {
 			self.report_error(err_node, "Target type of 'is' must be a struct");
 			return null;
@@ -857,12 +865,12 @@ impl BodyChecker {
 				self.report_error(node, "'is' expression requires a subject");
 				return self.prims().t_bool();
 			}
-			val prev_sn = self.in_safe_nav_context;
+			val prev_safe_nav = self.in_safe_nav_context;
 			val prev_elvis = self.in_elvis_lhs;
 			self.in_safe_nav_context = true;
 			self.in_elvis_lhs = true;
 			val subj_ty = self.check_expr(is_e.expr);
-			self.in_safe_nav_context = prev_sn;
+			self.in_safe_nav_context = prev_safe_nav;
 			self.in_elvis_lhs = prev_elvis;
 			self.check_is_pattern(is_e.expr, subj_ty, node);
 		}

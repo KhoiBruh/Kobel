@@ -52,7 +52,7 @@ impl CCodeGen {
 	pub fn gen_statement(&self, node: *AstNode) {
 		when (node) {
 			is BlockStmt -> self.gen_block_stmt(node);
-			is VarDeclStmt -> self.gen_var_decl_stmt(node);
+			is VarDeclStmt as vd -> self.gen_var_decl_stmt(node, vd);
 			is DestructDeclStmt as ds -> self.gen_destruct_decl_stmt(node, ds);
 			is IfStmt -> self.gen_if_stmt(node);
 			is WhileStmt -> self.gen_while_stmt(node);
@@ -94,12 +94,15 @@ impl CCodeGen {
 		self.out += "continue;\n";
 	}
 
-	fn gen_var_decl_stmt(&self, vd: *VarDeclStmt) {
+	fn gen_var_decl_stmt(&self, node: *AstNode, vd: *VarDeclStmt) {
 		var ty_str = "int32_t";
 
+		val var_ty = self.var_type_of(node);
 		val t_ann = vd.type_annotation;
-		if (t_ann != null) {
-			ty_str = c_type_from_ast(t_ann);
+		if (var_ty != null) {
+			ty_str = c_type_from_type(var_ty);
+		} else if (t_ann != null) {
+			ty_str = self.c_type_from_type_node(t_ann);
 		} else if (vd.initializer != null) {
 			val init_e = vd.initializer;
 			ty_str = self.c_type_or(init_e, "int32_t");
@@ -129,7 +132,11 @@ impl CCodeGen {
 			init_e is BinaryExpr as bin &&
 			bin.op == TokenType.QUESTION_COLON
 		) {
-			self.gen_var_elvis_init(vd, init_e!, ty_str);
+			val resolved_var_ty = var_ty ?: (
+				if (t_ann != null) self.node_type(t_ann)
+				else self.node_type(vd.initializer)
+			);
+			self.gen_var_elvis_init(vd, init_e!, ty_str, self.is_str_type(resolved_var_ty));
 			return;
 		}
 
@@ -166,7 +173,7 @@ impl CCodeGen {
 			) {
 				val unwrapped_r = eb.right.unwrap_group();
 				val is_jump = is_jump_or_block(unwrapped_r);
-				val obj_wrap = self.gen_expr_prec(mem.object, PREC_POSTFIX);
+				val obj_wrap = self.gen_expr_prec(self.member_object(unwrapped_l, mem), PREC_POSTFIX);
 				if (is_jump) {
 					self.out += "if (";
 					self.out += obj_wrap;
@@ -246,8 +253,8 @@ impl CCodeGen {
 	}
 
 	// Emit a `a ?: b ?: c` initializer chain as a run of NULL checks.
-	fn gen_var_elvis_init(&self, vd: *VarDeclStmt, init_e: *AstNode, ty_str: str) {
-		self.gen_elvis_chain("${ty_str} ${vd.name}", vd.name, init_e, ty_str == "kobel_str");
+	fn gen_var_elvis_init(&self, vd: *VarDeclStmt, init_e: *AstNode, ty_str: str, is_str_ty: bool) {
+		self.gen_elvis_chain("${ty_str} ${vd.name}", vd.name, init_e, is_str_ty);
 	}
 
 	fn gen_destruct_decl_stmt(&self, node: *AstNode, ds: *DestructDeclStmt) {
@@ -267,7 +274,7 @@ impl CCodeGen {
 		var recv_name = "";
 		if (ds.initializer is IdentifierExpr as id_expr) {
 			is_simple_id = true;
-			recv_name = id_expr.name;
+			recv_name = self.ident_c_name(ds.initializer, id_expr.name);
 		}
 
 		val init_ty = self.node_type(ds.initializer);
@@ -335,7 +342,7 @@ impl CCodeGen {
 		}
 
 		if (cur is IsExpr as is_e && !is_e.alias.empty()) {
-			val target_name = c_type_from_ast(is_e.target_type);
+			val target_name = self.c_type_from_type_node(is_e.target_type);
 			val decl = "${target_name}* ${is_e.alias} = NULL;";
 			res += ConditionAlias(is_e.alias, target_name, decl);
 		}
@@ -377,9 +384,18 @@ impl CCodeGen {
 		if (
 			cond is IsExpr as is_e &&
 			!self.is_multi_target_list(is_e) &&
-			is_e.alias.empty() &&
-			is_e.expr?.unwrap_group() is IdentifierExpr as id
-		) cast_decl = self.gen_smart_cast_decl(cond, is_e, is_e.expr!.unwrap_group(), id.name);
+			is_e.alias.empty()
+		) {
+			val subj_raw = self.is_subject(cond, is_e)?.unwrap_group();
+			if (subj_raw != null) {
+				val subj_node = subj_raw;
+				if (subj_raw is IdentifierExpr as id) {
+					cast_decl = self.gen_smart_cast_decl(
+						cond, is_e, subj_node, self.ident_c_name(subj_node, id.name)
+					);
+				}
+			}
+		}
 
 		val has_aliases = !aliases.empty();
 
@@ -413,12 +429,18 @@ impl CCodeGen {
 				if (
 					elif_cond is IsExpr as elif_is_e &&
 					!self.is_multi_target_list(elif_is_e) &&
-					elif_is_e.alias.empty() &&
-					elif_is_e.expr?.unwrap_group() is IdentifierExpr as id
+					elif_is_e.alias.empty()
 				) {
-					elif_cast = self.gen_smart_cast_decl(
-						elif_cond, elif_is_e, elif_is_e.expr!.unwrap_group(), id.name
-					);
+					val elif_subj = self.is_subject(elif_cond, elif_is_e)?.unwrap_group();
+					if (elif_subj != null) {
+						val elif_subj_node = elif_subj;
+						if (elif_subj is IdentifierExpr as id) {
+							elif_cast = self.gen_smart_cast_decl(
+								elif_cond, elif_is_e, elif_subj_node,
+								self.ident_c_name(elif_subj_node, id.name)
+							);
+						}
+					}
 				}
 
 				self.out += "} else if ";
@@ -445,12 +467,18 @@ impl CCodeGen {
 				if (
 					inner_is is IsExpr as else_is_e &&
 					!self.is_multi_target_list(else_is_e) &&
-					else_is_e.alias.empty() &&
-					else_is_e.expr?.unwrap_group() is IdentifierExpr as id
+					else_is_e.alias.empty()
 				) {
-					else_cast = self.gen_smart_cast_decl(
-						inner_is, else_is_e, else_is_e.expr!.unwrap_group(), id.name
-					);
+					val else_subj = self.is_subject(inner_is, else_is_e)?.unwrap_group();
+					if (else_subj != null) {
+						val else_subj_node = else_subj;
+						if (else_subj is IdentifierExpr as id) {
+							else_cast = self.gen_smart_cast_decl(
+								inner_is, else_is_e, else_subj_node,
+								self.ident_c_name(else_subj_node, id.name)
+							);
+						}
+					}
 				}
 			}
 			self.out += "} else {\n";
@@ -494,10 +522,10 @@ impl CCodeGen {
 			return;
 		}
 		if (unwrapped_ret is CatchExpr as ce) {
-			var ret_ty = self.current_fn_ret_type;
-			if (ret_ty.empty() || ret_ty == "void") ret_ty = self.c_type_or(ret_val!, "int32_t");
+			val is_void_ret = self.active_return_is_void(ret_val);
+			val ret_ty = self.active_return_c_type(ret_val, "int32_t");
 			if (self.has_active_defers()) self.mark_current_scope_jumped();
-			if (ret_ty == "void") {
+			if (is_void_ret) {
 				self.gen_catch_with_target(ce, "");
 				self.gen_defers_unwind(0);
 				self.out += "return;\n";
@@ -519,9 +547,8 @@ impl CCodeGen {
 					unwrapped_ret is BinaryExpr as bin &&
 					bin.op == TokenType.QUESTION_COLON
 				) {
-					var ret_ty = self.current_fn_ret_type;
-					if (ret_ty.empty() || ret_ty == "void") ret_ty = self.c_type_or(bin.left, "int32_t");
-					val is_str_ret = ret_ty == "kobel_str" || self.is_str_value(bin.left);
+					val ret_ty = self.active_return_c_type(bin.left, "int32_t");
+					val is_str_ret = self.is_str_type(self.current_fn_ret_ty) || self.is_str_value(bin.left);
 					val not_null_chk = if (is_str_ret) ".data != NULL" else " != NULL";
 					var cur = unwrapped_ret;
 					self.out += "{\n";
@@ -560,8 +587,7 @@ impl CCodeGen {
 
 		self.mark_current_scope_jumped();
 		if (ret_val != null) {
-			var ret_ty = self.current_fn_ret_type;
-			if (ret_ty.empty() || ret_ty == "void") ret_ty = self.c_type_or(ret_val, "int32_t");
+			val ret_ty = self.active_return_c_type(ret_val, "int32_t");
 			self.out += "{\n";
 			self.out += ret_ty;
 			self.out += " __ret_tmp = ";
@@ -638,7 +664,7 @@ impl CCodeGen {
 			!self.is_pointer_value(unwrapped_l) &&
 			!self.is_str_value(unwrapped_l)
 		) {
-			val obj_wrap = self.gen_expr_prec(mem.object, PREC_POSTFIX);
+			val obj_wrap = self.gen_expr_prec(self.member_object(unwrapped_l, mem), PREC_POSTFIX);
 			self.out += "if (";
 			self.out += obj_wrap;
 			self.out += " == NULL) {\n";
@@ -662,10 +688,10 @@ impl CCodeGen {
 		val raw_y = ys.value?.unwrap_group();
 		if (self.is_yield_return) {
 			if (raw_y is CatchExpr as yce) {
-				var ret_ty = self.current_fn_ret_type;
-				if (ret_ty.empty() || ret_ty == "void") ret_ty = self.c_type_or(ys.value!, "int32_t");
+				val is_void_ret = self.active_return_is_void(ys.value);
+				val ret_ty = self.active_return_c_type(ys.value, "int32_t");
 				if (self.has_active_defers()) self.mark_current_scope_jumped();
-				if (ret_ty == "void") {
+				if (is_void_ret) {
 					self.gen_catch_with_target(yce, "");
 					self.gen_defers_unwind(0);
 					self.out += "return;\n";
@@ -683,8 +709,7 @@ impl CCodeGen {
 			if (self.has_active_defers()) {
 				self.mark_current_scope_jumped();
 				if (ys.value != null) {
-					var ret_ty = self.current_fn_ret_type;
-					if (ret_ty.empty() || ret_ty == "void") ret_ty = self.c_type_or(ys.value, "int32_t");
+					val ret_ty = self.active_return_c_type(ys.value, "int32_t");
 					self.out += "{\n";
 					self.out += ret_ty;
 					self.out += " __ret_tmp = ";
@@ -748,7 +773,10 @@ impl CCodeGen {
 		if (pat is IsExpr as is_e) {
 			if (self.is_multi_target_list(is_e)) return "";
 			if (!is_e.alias.empty()) return is_e.alias;
-			if (cond.unwrap_group() is IdentifierExpr as id) return id.name;
+			val unwrapped_cond = cond.unwrap_group();
+			if (unwrapped_cond is IdentifierExpr as id) {
+				return self.ident_c_name(unwrapped_cond, id.name);
+			}
 		}
 		return "";
 	}
@@ -762,10 +790,14 @@ impl CCodeGen {
 			if (!bound.empty()) {
 				val pat_node = arm.patterns.first()!.unwrap_group();
 				if (pat_node is IsExpr as is_e) {
+					val raw_cond = ws.condition!.unwrap_group();
 					var subj_expr = self.gen_expr(ws.condition!);
-					if (ws.condition!.unwrap_group() is IdentifierExpr as id) subj_expr = id.name;
+					if (raw_cond is IdentifierExpr as id) {
+						subj_expr = self.ident_c_name(raw_cond, id.name);
+					}
+					val is_subj = self.is_subject(pat_node, is_e) ?: ws.condition!;
 					cast_decl = self.gen_smart_cast_decl(
-						pat_node, is_e, is_e.expr!.unwrap_group(), subj_expr
+						pat_node, is_e, is_subj.unwrap_group(), subj_expr
 					);
 				}
 			}
@@ -799,7 +831,7 @@ impl CCodeGen {
 		if (target_node is ArrayLiteralExpr as al && !al.elements.empty()) {
 			target_node = al.elements.first()!;
 		}
-		val target_name = c_type_from_ast(target_node);
+		val target_name = self.c_type_from_type_node(target_node);
 		val bound_name = if (!is_e.alias.empty()) is_e.alias else var_name;
 		val is_ptr = if (pat_info.is_ptr) true else self.is_pointer_value(subject);
 		val subj = if (expr_needs_parens_for_member(subject)) "(${var_name})" else var_name;
@@ -880,10 +912,14 @@ impl CCodeGen {
 			if (!bound.empty()) {
 				val pat_node = arm.patterns.first()!.unwrap_group();
 				if (pat_node is IsExpr as is_e) {
+					val raw_cond = we.condition!.unwrap_group();
 					var subj_expr = self.gen_expr(we.condition!);
-					if (we.condition!.unwrap_group() is IdentifierExpr as id) subj_expr = id.name;
+					if (raw_cond is IdentifierExpr as id) {
+						subj_expr = self.ident_c_name(raw_cond, id.name);
+					}
+					val is_subj = self.is_subject(pat_node, is_e) ?: we.condition!;
 					cast_decl = self.gen_smart_cast_decl(
-						pat_node, is_e, is_e.expr!.unwrap_group(), subj_expr
+						pat_node, is_e, is_subj.unwrap_group(), subj_expr
 					);
 				}
 			}
@@ -911,10 +947,10 @@ impl CCodeGen {
 				val raw_arm = arm_b.unwrap_group();
 				if (raw_arm is CatchExpr as ace) {
 					if (is_ret) {
-						var ret_ty = self.current_fn_ret_type;
-						if (ret_ty.empty() || ret_ty == "void") ret_ty = self.c_type_or(arm_b, "int32_t");
+						val is_void_ret = self.active_return_is_void(arm_b);
+						val ret_ty = self.active_return_c_type(arm_b, "int32_t");
 						if (self.has_active_defers()) self.mark_current_scope_jumped();
-						if (ret_ty == "void") {
+						if (is_void_ret) {
 							self.gen_catch_with_target(ace, "");
 							self.gen_defers_unwind(0);
 							self.out += "return;\n";

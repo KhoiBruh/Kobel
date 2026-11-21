@@ -28,7 +28,19 @@ impl TypeResolver {
 
 	pub fn clone_type(&self, node: *AstNode, subst: ?*GenericSubst = null): &AstNode {
 		val e = self.mat_ann(node);
-		if (e?.ty != null) return self.arena.ast_type_from_type(e.ty);
+		if (e?.ty != null) {
+			val ast_ty = self.arena.ast_type_from_type(e.ty);
+			self.symtab.set_node_type(ast_ty, e.ty);
+			return ast_ty;
+		}
+		if (subst == null) {
+			val known_ty = self.symtab.get_node_type(node);
+			if (known_ty != null) {
+				val ast_ty = self.arena.ast_type_from_type(known_ty);
+				self.symtab.set_node_type(ast_ty, known_ty);
+				return ast_ty;
+			}
+		}
 
 		val target = node;
 		return when (target) {
@@ -49,11 +61,12 @@ impl TypeResolver {
 					val tmpl = if (!has_unsubstituted) self.find_struct_template(nt.name) else null;
 					if (tmpl != null) {
 						val cty = self.instantiate_struct(tmpl, args);
-
-						yield self.arena.node(
+						val inst_node = self.arena.node(
 							NodeData.NamedType(cty.as_struct()!.name, List<&AstNode>()),
 							node.line, node.col
 						);
+						self.symtab.set_node_type(inst_node, cty);
+						yield inst_node;
 					}
 				}
 
@@ -127,7 +140,10 @@ impl TypeResolver {
 			);
 
 			is IdentifierExpr as id -> self.arena.node(
-				NodeData.IdentifierExpr(if (e != null && e.has_ident_name) e.ident_name else id.name),
+				NodeData.IdentifierExpr(
+					if (e != null && e.has_ident_name) e.ident_name
+					else self.symtab.node_c_name(node, id.name)
+				),
 				node.line, node.col
 			);
 
@@ -144,7 +160,7 @@ impl TypeResolver {
 			is CallExpr -> self.clone_call_expr(node, subst);
 
 			is MemberExpr as m -> {
-				val obj_src = e?.obj_replace ?: m.object;
+				val obj_src = e?.obj_replace ?: self.symtab.get_obj_replace(node) ?: m.object;
 				val cloned_obj = self.clone_expr(obj_src, subst);
 				yield self.arena.node(
 					NodeData.MemberExpr(cloned_obj, m.member, m.is_safe),
@@ -208,7 +224,8 @@ impl TypeResolver {
 			);
 
 			is IsExpr as is_e -> {
-				val expr_clone = if (is_e.expr != null) self.clone_expr(is_e.expr, subst) else null;
+				val subj_src = e?.obj_replace ?: self.symtab.get_obj_replace(node) ?: is_e.expr;
+				val expr_clone = if (subj_src != null) self.clone_expr(subj_src, subst) else null;
 				yield self.arena.node(
 					NodeData.IsExpr(expr_clone, self.clone_type(is_e.target_type, subst), is_e.alias),
 					node.line, node.col
@@ -355,7 +372,7 @@ impl TypeResolver {
 				if (ft.node is FnDecl as f) is_static = f.params.empty() || f.params[0].name != "self";
 
 				val callee_ann = self.mat_ann(callee);
-				val obj_src = callee_ann?.obj_replace ?: mem.object;
+				val obj_src = callee_ann?.obj_replace ?: self.symtab.get_obj_replace(callee) ?: mem.object;
 				val mem_obj = self.clone_expr(obj_src, subst);
 				val targs = self.clone_type_args(c.type_args, subst);
 				var new_args = List<&AstNode>();
@@ -504,7 +521,11 @@ impl TypeResolver {
 
 			is VarDeclStmt as v -> {
 				var ta = if (v.type_annotation != null) self.clone_type(v.type_annotation, subst) else null;
-				if (se?.var_ty != null && ta == null) ta = self.arena.ast_type_from_type(se.var_ty);
+				val var_ty = se?.var_ty ?: self.symtab.get_var_type(node);
+				if (var_ty != null && ta == null) {
+					ta = self.arena.ast_type_from_type(var_ty);
+					self.symtab.set_node_type(ta, var_ty);
+				}
 
 				var init_src = v.initializer;
 				if (se?.init_override != null) init_src = se.init_override;

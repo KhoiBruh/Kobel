@@ -777,9 +777,14 @@ impl IndexWalker {
 
 	fn format_type_node_pretty(*self, node: ?*AstNode): str {
 		if (node == null) return "none";
+		val raw_node = node;
 		when (node) {
 			is NamedType -> {
-				val base = self.format_named_type_pretty(node.name);
+				val resolved_c_name = if (self.index.has_symtab && node.type_args.empty())
+					self.index.symtab.get_node_type(raw_node)?.as_struct()?.c_name ?: ""
+				else "";
+				val lookup_name = if (!resolved_c_name.empty()) resolved_c_name else node.name;
+				val base = self.format_named_type_pretty(lookup_name);
 				if (node.type_args.empty()) return base;
 				var sb = StringBuilder();
 				defer sb.free();
@@ -898,10 +903,14 @@ impl IndexWalker {
 
 	fn walk_type_node(&self, node: ?*AstNode) {
 		if (node == null) return;
+		val raw_node = node;
 		val nl = node.line;
 		val nc = node.col;
 		when (node) {
 			is NamedType -> {
+				val resolved_c_name = if (self.index.has_symtab)
+					self.index.symtab.get_node_type(raw_node)?.as_struct()?.c_name ?: ""
+				else "";
 				var key = self.index.resolve_visible_symbol_key(self.cur_file, self.cur_mod, node.name);
 				var snap_name = node.name;
 				if (key.empty()) {
@@ -909,17 +918,25 @@ impl IndexWalker {
 					if (vp_res is Pair<str, str> as vpair) {
 						key = vpair.first;
 						snap_name = vpair.second;
+					} else if (!resolved_c_name.empty()) {
+						val vp_c_res = self.resolve_variant_named_type(resolved_c_name);
+						if (vp_c_res is Pair<str, str> as vcpair) {
+							key = vcpair.first;
+							snap_name = vcpair.second;
+						}
 					}
 				}
 				if (key.empty()) {
-					val inst_res = self.resolve_c_inst_key(node.name);
+					val lookup_inst = if (!resolved_c_name.empty()) resolved_c_name else node.name;
+					val inst_res = self.resolve_c_inst_key(lookup_inst);
 					if (inst_res is Pair<str, str> as ip) {
 						key = ip.first;
 						snap_name = ip.second;
 					}
 				}
 				if (key.empty()) {
-					key = self.index.c_name_to_key.get_or(node.name, "");
+					val lookup_c = if (!resolved_c_name.empty()) resolved_c_name else node.name;
+					key = self.index.c_name_to_key.get_or(lookup_c, "");
 					if (!key.empty()) {
 						val def_res = self.index.get_def(key);
 						if (def_res is DefInfo as def && !def.name.empty()) {
@@ -1334,9 +1351,9 @@ impl IndexWalker {
 		self.push_scope();
 		var p_line = fl;
 		var p_col = fc;
-		var ti = find_token_index_at_line(self.tokens, fl);
-		while (ti < self.tokens.len) {
-			val t = self.tokens[ti];
+		var tok_idx = find_token_index_at_line(self.tokens, fl);
+		while (tok_idx < self.tokens.len) {
+			val t = self.tokens[tok_idx];
 			if (t.line > fl + 6) break;
 			if (t.line > fl || t.col >= fc) {
 				if (t.type == TokenType.OPEN_PAREN) {
@@ -1345,7 +1362,7 @@ impl IndexWalker {
 					break;
 				}
 			}
-			ti++;
+			tok_idx++;
 		}
 		for (p in f.params) {
 			if (p.type_node != null) self.walk_type_node(p.type_node);
@@ -1492,15 +1509,18 @@ impl IndexWalker {
 				}
 				var key = self.index.resolve_visible_symbol_key(self.cur_file, self.cur_mod, node.name);
 				var ref_len = node.name.len;
+				val c_ident = if (self.index.has_symtab)
+					self.index.symtab.node_c_name(raw_node, node.name)
+				else node.name;
 				if (key.empty()) {
-					val inst_res = self.resolve_c_inst_key(node.name);
+					val inst_res = self.resolve_c_inst_key(c_ident);
 					if (inst_res is Pair<str, str> as ip) {
 						key = ip.first;
 						ref_len = ip.second.len;
 					}
 				}
 				if (key.empty()) {
-					key = self.index.c_name_to_key.get_or(node.name, "");
+					key = self.index.c_name_to_key.get_or(c_ident, "");
 					if (!key.empty()) {
 						val def_res = self.index.get_def(key);
 						if (def_res is DefInfo as def && !def.name.empty()) {
@@ -1794,12 +1814,30 @@ fn register_c_name_mapping(index: &SemanticIndex, prog: *AstNode) {
 			val key = index.orig_node_keys.get_or(raw_decl.addr(), "");
 			if (key.empty()) continue;
 			when (decl) {
-				is StructDecl -> if (!decl.name.empty()) index.c_name_to_key[decl.name] = key;
-				is ObjectDecl -> if (!decl.name.empty()) index.c_name_to_key[decl.name] = key;
-				is EnumDecl -> if (!decl.name.empty()) index.c_name_to_key[decl.name] = key;
-				is FaultDecl -> if (!decl.name.empty()) index.c_name_to_key[decl.name] = key;
-				is ConstDecl -> if (!decl.name.empty()) index.c_name_to_key[decl.name] = key;
-				is FnDecl -> if (!decl.name.empty()) index.c_name_to_key[decl.name] = key;
+				is StructDecl -> {
+					val cname = if (index.has_symtab) index.symtab.node_c_name(raw_decl, decl.name) else decl.name;
+					if (!cname.empty()) index.c_name_to_key[cname] = key;
+				}
+				is ObjectDecl -> {
+					val cname = if (index.has_symtab) index.symtab.node_c_name(raw_decl, decl.name) else decl.name;
+					if (!cname.empty()) index.c_name_to_key[cname] = key;
+				}
+				is EnumDecl -> {
+					val cname = if (index.has_symtab) index.symtab.node_c_name(raw_decl, decl.name) else decl.name;
+					if (!cname.empty()) index.c_name_to_key[cname] = key;
+				}
+				is FaultDecl -> {
+					val cname = if (index.has_symtab) index.symtab.node_c_name(raw_decl, decl.name) else decl.name;
+					if (!cname.empty()) index.c_name_to_key[cname] = key;
+				}
+				is ConstDecl -> {
+					val cname = if (index.has_symtab) index.symtab.node_c_name(raw_decl, decl.name) else decl.name;
+					if (!cname.empty()) index.c_name_to_key[cname] = key;
+				}
+				is FnDecl -> {
+					val cname = if (index.has_symtab) index.symtab.node_c_name(raw_decl, decl.name) else decl.name;
+					if (!cname.empty()) index.c_name_to_key[cname] = key;
+				}
 			}
 		}
 	}

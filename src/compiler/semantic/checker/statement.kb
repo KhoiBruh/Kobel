@@ -44,9 +44,7 @@ impl BodyChecker {
 
 			if (vd.type_annotation != null) {
 				var_ty = self.resolve_type(vd.type_annotation);
-				if (self.current_rec != null) {
-					self.set_ann_ty(vd.type_annotation, var_ty);
-				}
+				self.set_ann_ty(vd.type_annotation, var_ty);
 				if (vd.initializer != null) {
 					has_init = true;
 					var init_expr = vd.initializer;
@@ -76,11 +74,7 @@ impl BodyChecker {
 			val is_untyped_int_var = vd.type_annotation == null && has_init && self.is_untyped_int_literal(vd.initializer);
 
 			if (vd.type_annotation == null && has_init) {
-				if (self.current_rec != null) {
-					self.set_ann_var_ty(node, var_ty);
-				} else {
-					vd.type_annotation = self.arena.ast_type_from_type(var_ty);
-				}
+				self.set_ann_var_ty(node, var_ty);
 			}
 
 			if (var_ty.kind == DataType.FN) {
@@ -212,7 +206,7 @@ impl BodyChecker {
 		}
 	}
 
-	fn collect_and_conditions(&self, expr: ?&AstNode): List<&AstNode> {
+	fn collect_and_conditions(*self, expr: ?&AstNode): List<&AstNode> {
 		var res = List<&AstNode>();
 		val target = expr ?: return res;
 		if (target is GroupExpr as g) return self.collect_and_conditions(g.expr);
@@ -402,19 +396,19 @@ impl BodyChecker {
 			var no_alias_keys = List<str>();
 
 			for (c in conds) {
-				val prev_sn = self.in_safe_nav_context;
+				val prev_safe_nav = self.in_safe_nav_context;
 				self.in_safe_nav_context = true;
 				val c_ty = self.check_expr(c);
-				self.in_safe_nav_context = prev_sn;
+				self.in_safe_nav_context = prev_safe_nav;
 				self.ensure(c_ty.kind == DataType.BOOL, c, "If statement condition must be bool");
 
 				if (c is IsExpr as is_e) {
-					val prev_sn = self.in_safe_nav_context;
+					val saved_safe_nav = self.in_safe_nav_context;
 					val prev_elvis = self.in_elvis_lhs;
 					self.in_safe_nav_context = true;
 					self.in_elvis_lhs = true;
 					val subj_ty = if (is_e.expr != null) self.check_expr(is_e.expr) else self.prims().t_none();
-					self.in_safe_nav_context = prev_sn;
+					self.in_safe_nav_context = saved_safe_nav;
 					self.in_elvis_lhs = prev_elvis;
 					val cast_ty = self.check_is_pattern(is_e.expr, subj_ty, c);
 					if (cast_ty != null) {
@@ -473,10 +467,10 @@ impl BodyChecker {
 						is_e.alias.empty() &&
 						is_e.expr?.unwrap_group() is IdentifierExpr as id
 					) {
-						val prev_sn = self.in_safe_nav_context;
+						val prev_safe_nav = self.in_safe_nav_context;
 						self.in_safe_nav_context = true;
 						val subj_ty = self.check_expr(is_e.expr!);
-						self.in_safe_nav_context = prev_sn;
+						self.in_safe_nav_context = prev_safe_nav;
 						val cast_ty = self.check_is_pattern(is_e.expr, subj_ty, inner_is);
 						if (cast_ty != null) {
 							val subj_sym = self.symtab.lookup(id.name);
@@ -530,10 +524,10 @@ impl BodyChecker {
 			}
 
 			for (c in conds) {
-				val prev_sn = self.in_safe_nav_context;
+				val prev_safe_nav = self.in_safe_nav_context;
 				self.in_safe_nav_context = true;
 				val c_ty = self.check_expr(c);
-				self.in_safe_nav_context = prev_sn;
+				self.in_safe_nav_context = prev_safe_nav;
 				self.ensure(c_ty.kind == DataType.BOOL, c, "While statement condition must be bool");
 
 				self.apply_truthy_null_guards(c);

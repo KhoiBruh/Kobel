@@ -50,30 +50,41 @@ impl LoweringPass {
 
 	fn resolve_ast_type_via_symtab(*self, node: ?&AstNode): ?*Type {
 		val n = node ?: return null;
+		val cached = self.symtab.get_node_type(n);
+		if (cached != null) return cached;
 		var r = TypeResolver(self.symtab, self.arena, self.symtab.current_module, List<Diagnostic>(), false, self.current_eu_self_ty);
 		return r.resolve_ast_type(n);
 	}
 
-	fn fn_decl_ret_type(*self, f: *FnDecl): ?*Type {
+	fn fn_decl_ret_type(*self, fn_node: *AstNode, f: *FnDecl): ?*Type {
+		val var_ret = self.symtab.get_var_type(fn_node);
+		if (var_ret != null) return var_ret;
 		if (f.return_type != null) return self.resolve_ast_type_via_symtab(f.return_type);
-		val sym = self.symtab.lookup(f.name) ?: self.symtab.gen.find_instance_symbol(f.name) ?: return null;
+		val fn_name = self.symtab.node_c_name(fn_node, f.name);
+		val sym = self.symtab.lookup(fn_name)
+			?: self.symtab.gen.find_instance_symbol(fn_name)
+			?: self.symtab.lookup(f.name)
+			?: self.symtab.gen.find_instance_symbol(f.name)
+			?: return null;
 		if (sym.type_ptr.kind == DataType.FN) return sym.type_ptr.as_fn()!.return_type;
 		return null;
 	}
 
-	pub fn lower_eu_fn_decl(&self, f: &FnDecl) {
+	pub fn lower_eu_fn_decl(&self, fn_node: &AstNode, f: &FnDecl) {
 		val prev_mod = self.symtab.current_module;
 		if (!f.module.empty()) self.symtab.set_current_module(f.module);
 		defer self.symtab.set_current_module(prev_mod);
 
 		val prev_ret = self.current_fn_ret_type;
-		self.current_fn_ret_type = self.fn_decl_ret_type(f);
+		self.current_fn_ret_type = self.fn_decl_ret_type(fn_node, f);
 		defer self.current_fn_ret_type = prev_ret;
 
+		val fn_name = self.symtab.node_c_name(fn_node, f.name);
+		val has_ret_type = f.return_type != null || self.symtab.get_var_type(fn_node) != null;
 		val prev_any_main = self.in_any_fault_main;
 		self.in_any_fault_main = (
-			f.name == "main" &&
-			f.return_type == null &&
+			fn_name == "main" &&
+			!has_ret_type &&
 			self.symtab.sem.main_uses_any_fault
 		);
 		defer self.in_any_fault_main = prev_any_main;
@@ -275,7 +286,11 @@ impl LoweringPass {
 		} else if (self.symtab.is_closure_call(node)) {
 			fn_info = self.type_of(c.callee)?.as_fn();
 		} else if (c.callee is IdentifierExpr as cid) {
-			val sym = self.symtab.lookup(cid.name) ?: self.symtab.gen.find_instance_symbol(cid.name);
+			val cname = self.symtab.node_c_name(c.callee, cid.name);
+			val sym = self.symtab.lookup(cname)
+				?: self.symtab.gen.find_instance_symbol(cname)
+				?: self.symtab.lookup(cid.name)
+				?: self.symtab.gen.find_instance_symbol(cid.name);
 			if (sym?.type_ptr?.kind == DataType.FN) {
 				fn_info = sym.type_ptr.as_fn();
 			}
@@ -331,7 +346,15 @@ impl LoweringPass {
 				for (i in 0..<c.args.len) c.args[i] = self.wrap_expr_for_eu(c.args[i]);
 				self.wrap_call_args(node, c);
 			}
-			is MemberExpr as m -> m.object = self.wrap_expr_for_eu(m.object);
+			is MemberExpr as m -> {
+				val obj_src = self.symtab.get_obj_replace(node) ?: m.object;
+				val wrapped_obj = self.wrap_expr_for_eu(obj_src);
+				if (self.symtab.get_obj_replace(node) != null) {
+					self.symtab.set_obj_replace(node, wrapped_obj);
+				} else {
+					m.object = wrapped_obj;
+				}
+			}
 			is IndexExpr as ix -> {
 				ix.target = self.wrap_expr_for_eu(ix.target);
 				ix.index = self.wrap_expr_for_eu(ix.index);
@@ -383,7 +406,15 @@ impl LoweringPass {
 				}
 			}
 			is IsExpr as ise -> {
-				if (ise.expr != null) ise.expr = self.wrap_expr_for_eu(ise.expr);
+				val subj_src = self.symtab.get_obj_replace(node) ?: ise.expr;
+				if (subj_src != null) {
+					val wrapped_subj = self.wrap_expr_for_eu(subj_src);
+					if (self.symtab.get_obj_replace(node) != null) {
+						self.symtab.set_obj_replace(node, wrapped_subj);
+					} else {
+						ise.expr = wrapped_subj;
+					}
+				}
 			}
 			is StructCtorExpr as sc -> {
 				for (i in 0..<sc.args.len) sc.args[i] = self.wrap_expr_for_eu(sc.args[i]);
@@ -487,7 +518,7 @@ impl LoweringPass {
 		return node;
 	}
 
-	fn expr_needs_eu_lower(&self, node: ?*AstNode): bool {
+	fn expr_needs_eu_lower(*self, node: ?*AstNode): bool {
 		if (node == null) return false;
 		return when (node) {
 			is CatchExpr -> true;
@@ -502,7 +533,7 @@ impl LoweringPass {
 				for (a in c.args) if (self.expr_needs_eu_lower(a)) yield true;
 				yield false;
 			}
-			is MemberExpr as m -> self.expr_needs_eu_lower(m.object);
+			is MemberExpr as m -> self.expr_needs_eu_lower(self.symtab.get_obj_replace(node) ?: m.object);
 			is IndexExpr as ix -> self.expr_needs_eu_lower(ix.target) || self.expr_needs_eu_lower(ix.index);
 			is AssignExpr as a -> self.expr_needs_eu_lower(a.target) || self.expr_needs_eu_lower(a.value);
 			is UpdateExpr as u -> self.expr_needs_eu_lower(u.target);
@@ -519,7 +550,7 @@ impl LoweringPass {
 				}
 				yield false;
 			}
-			is IsExpr as ise -> self.expr_needs_eu_lower(ise.expr);
+			is IsExpr as ise -> self.expr_needs_eu_lower(self.symtab.get_obj_replace(node) ?: ise.expr);
 			is StructCtorExpr as sc -> sc.args.any { a -> self.expr_needs_eu_lower(a) };
 			is EnumCtorExpr as ec -> ec.args.any { a -> self.expr_needs_eu_lower(a) };
 			is ErrorUnionWrapExpr as w -> self.expr_needs_eu_lower(w.value);
@@ -527,7 +558,7 @@ impl LoweringPass {
 		};
 	}
 
-	fn arm_patterns_need_eu(&self, arm: *WhenArm): bool =>
+	fn arm_patterns_need_eu(*self, arm: *WhenArm): bool =>
 		arm.patterns.any { p -> self.expr_needs_eu_lower(p) };
 
 	fn lower_when_head_patterns(&self, arm: &WhenArm, prelude: &List<&AstNode>) {
@@ -659,11 +690,13 @@ impl LoweringPass {
 			is VarDeclStmt as vd -> {
 				if (vd.initializer != null) {
 					vd.initializer = self.wrap_expr_for_eu(vd.initializer);
-					if (vd.type_annotation != null && vd.type_annotation is ErrorUnionType) {
-						val var_ty = self.resolve_ast_type_via_symtab(vd.type_annotation);
-						if (var_ty?.kind == DataType.ERROR_UNION) {
-							vd.initializer = self.wrap_for_eu(vd.initializer, var_ty);
-						}
+					val var_ty = self.symtab.get_var_type(node) ?: (
+						if (vd.type_annotation != null && vd.type_annotation is ErrorUnionType)
+							self.resolve_ast_type_via_symtab(vd.type_annotation)
+						else null
+					);
+					if (var_ty?.kind == DataType.ERROR_UNION) {
+						vd.initializer = self.wrap_for_eu(vd.initializer, var_ty);
 					}
 					vd.initializer = self.lower_eu_expr(vd.initializer, prelude, true);
 				}
@@ -1174,7 +1207,13 @@ impl LoweringPass {
 				return node;
 			}
 			is MemberExpr as m -> {
-				m.object = self.lower_eu_expr(m.object, prelude, false);
+				val obj_src = self.symtab.get_obj_replace(node) ?: m.object;
+				val low_obj = self.lower_eu_expr(obj_src, prelude, false);
+				if (self.symtab.get_obj_replace(node) != null) {
+					self.symtab.set_obj_replace(node, low_obj);
+				} else {
+					m.object = low_obj;
+				}
 				return node;
 			}
 			is IndexExpr as ix -> {
@@ -1200,7 +1239,15 @@ impl LoweringPass {
 				return node;
 			}
 			is IsExpr as ise -> {
-				if (ise.expr != null) ise.expr = self.lower_eu_expr(ise.expr, prelude, false);
+				val subj_src = self.symtab.get_obj_replace(node) ?: ise.expr;
+				if (subj_src != null) {
+					val low_subj = self.lower_eu_expr(subj_src, prelude, false);
+					if (self.symtab.get_obj_replace(node) != null) {
+						self.symtab.set_obj_replace(node, low_subj);
+					} else {
+						ise.expr = low_subj;
+					}
+				}
 				return node;
 			}
 			is StructCtorExpr as sc -> {

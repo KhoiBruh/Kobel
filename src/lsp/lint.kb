@@ -103,9 +103,9 @@ impl SourceMapper {
 		return if (off > e) e else off;
 	}
 
-	pub fn slice_pos(*self, sl1: usz, sc1: usz, el1: usz, ec1: usz): str {
-		val a = self.offset_at(sl1, sc1);
-		val b = self.offset_at(el1, ec1);
+	pub fn slice_pos(*self, start_line1: usz, start_col1: usz, end_line1: usz, end_col1: usz): str {
+		val a = self.offset_at(start_line1, start_col1);
+		val b = self.offset_at(end_line1, end_col1);
 		if (b <= a) return "";
 		return self.src.slice(a, b);
 	}
@@ -136,11 +136,11 @@ impl SourceMapper {
 		return ln.slice(start, ln.len).all { c -> c in [' ', '\t', '\r'] };
 	}
 
-	pub fn is_full_line_span(*self, sl1: usz, sc1: usz, el1: usz, ec1: usz): bool =>
-		self.has_only_ws_before(sl1, sc1) && self.has_only_ws_after(el1, ec1);
+	pub fn is_full_line_span(*self, start_line1: usz, start_col1: usz, end_line1: usz, end_col1: usz): bool =>
+		self.has_only_ws_before(start_line1, start_col1) && self.has_only_ws_after(end_line1, end_col1);
 
-	pub fn has_comment_pos(*self, sl1: usz, sc1: usz, el1: usz, ec1: usz): bool =>
-		has_comment_in_text(self.slice_pos(sl1, sc1, el1, ec1));
+	pub fn has_comment_pos(*self, start_line1: usz, start_col1: usz, end_line1: usz, end_col1: usz): bool =>
+		has_comment_in_text(self.slice_pos(start_line1, start_col1, end_line1, end_col1));
 
 }
 
@@ -436,8 +436,8 @@ fn expr_end_pos(tokens: List<Token>, node: *AstNode): Pair<usz, usz> {
 			yield Pair(sl, sc + 2);
 		}
 		is MemberExpr -> {
-			val ti = find_token_index_at_or_after(tokens, sl, sc);
-			if (ti + 1 < tokens.len) yield token_end_pos(tokens[ti + 1]);
+			val tok_idx = find_token_index_at_or_after(tokens, sl, sc);
+			if (tok_idx + 1 < tokens.len) yield token_end_pos(tokens[tok_idx + 1]);
 			yield Pair(sl, sc + 1);
 		}
 		is IndexExpr -> matching_delim_end_pos(tokens, sl, sc, TokenType.OPEN_BRACKET, TokenType.CLOSE_BRACKET);
@@ -525,8 +525,8 @@ fn expr_end_pos(tokens: List<Token>, node: *AstNode): Pair<usz, usz> {
 			yield Pair(sl, sc + 1);
 		}
 		else -> {
-			val ti = find_token_index_at_or_after(tokens, sl, sc);
-			if (ti < tokens.len) yield token_end_pos(tokens[ti]);
+			val tok_idx = find_token_index_at_or_after(tokens, sl, sc);
+			if (tok_idx < tokens.len) yield token_end_pos(tokens[tok_idx]);
 			yield Pair(sl, sc + 1);
 		}
 	};
@@ -736,36 +736,36 @@ impl LintCollector {
 
 	fn emit(
 		&self,
-		sl1: usz,
-		sc1: usz,
-		el1: usz,
-		ec1: usz,
+		start_line1: usz,
+		start_col1: usz,
+		end_line1: usz,
+		end_col1: usz,
 		message: str,
 		code: str,
 		unnecessary: bool,
 		fix_title: str,
 		edits: List<LintEditSpec>,
 		fix_kind: str = "quickfix",
-		fix_sl1: usz = 0,
-		fix_sc1: usz = 0,
-		fix_el1: usz = 0,
-		fix_ec1: usz = 0,
+		fix_start_line1: usz = 0,
+		fix_start_col1: usz = 0,
+		fix_end_line1: usz = 0,
+		fix_end_col1: usz = 0,
 		severity: i64 = LINT_SEV_WARNING
 	) {
 		if (self.ruleset?.is_code_disabled(code)) return;
-		val l0 = if (sl1 > 0) sl1 - 1 else 0;
-		val c0 = if (sc1 > 0) sc1 - 1 else 0;
-		val end_l0 = if (el1 > 0) el1 - 1 else l0;
-		var end_c0 = if (ec1 > 0) ec1 - 1 else c0 + 1;
+		val l0 = if (start_line1 > 0) start_line1 - 1 else 0;
+		val c0 = if (start_col1 > 0) start_col1 - 1 else 0;
+		val end_l0 = if (end_line1 > 0) end_line1 - 1 else l0;
+		var end_c0 = if (end_col1 > 0) end_col1 - 1 else c0 + 1;
 		if (end_l0 == l0 && end_c0 <= c0) end_c0 = c0 + 1;
 
 		self.diags += Self.make_diag(l0, c0, end_l0, end_c0, message, code, unnecessary, severity);
 
 		if (!fix_title.empty() && !edits.empty()) {
-			val f_sl0 = if (fix_sl1 > 0) fix_sl1 - 1 else l0;
-			val f_sc0 = if (fix_sc1 > 0) fix_sc1 - 1 else c0;
-			val f_el0 = if (fix_el1 > 0) fix_el1 - 1 else end_l0;
-			val f_ec0 = if (fix_ec1 > 0) fix_ec1 - 1 else end_c0;
+			val f_sl0 = if (fix_start_line1 > 0) fix_start_line1 - 1 else l0;
+			val f_sc0 = if (fix_start_col1 > 0) fix_start_col1 - 1 else c0;
+			val f_el0 = if (fix_end_line1 > 0) fix_end_line1 - 1 else end_l0;
+			val f_ec0 = if (fix_end_col1 > 0) fix_end_col1 - 1 else end_c0;
 			self.fixes += LintFix(
 				fix_title, fix_kind, code,
 				f_sl0, f_sc0, f_el0, f_ec0,
@@ -946,15 +946,15 @@ impl LintCollector {
 		if (f.body is BlockStmt as blk && !blk.statements.empty()) {
 			val last_stmt = blk.statements.last()!;
 			if (last_stmt is ReturnStmt as ret && ret.value == null) {
-				val (el1, ec1) = stmt_end_pos(self.tokens, last_stmt);
+				val (end_line1, end_col1) = stmt_end_pos(self.tokens, last_stmt);
 				var edits = List<LintEditSpec>();
-				if (self.mapper.is_full_line_span(last_stmt.line, last_stmt.col, el1, ec1) && el1 < self.mapper.line_count()) {
-					edits += LintEditSpec(last_stmt.line, 1, el1 + 1, 1, "");
+				if (self.mapper.is_full_line_span(last_stmt.line, last_stmt.col, end_line1, end_col1) && end_line1 < self.mapper.line_count()) {
+					edits += LintEditSpec(last_stmt.line, 1, end_line1 + 1, 1, "");
 				} else {
-					edits += LintEditSpec(last_stmt.line, last_stmt.col, el1, ec1, "");
+					edits += LintEditSpec(last_stmt.line, last_stmt.col, end_line1, end_col1, "");
 				}
 				self.emit(
-					last_stmt.line, last_stmt.col, el1, ec1,
+					last_stmt.line, last_stmt.col, end_line1, end_col1,
 					"Redundant trailing 'return;'",
 					"redundant-trailing-return",
 					true,
@@ -1280,15 +1280,15 @@ impl LintCollector {
 				}
 				if (semi_i >= self.tokens.len || self.tokens[semi_i].type != TokenType.SEMI_COLON) continue;
 
-				val (el1, ec1) = token_end_pos(self.tokens[semi_i]);
+				val (end_line1, end_col1) = token_end_pos(self.tokens[semi_i]);
 				var edits = List<LintEditSpec>();
 				if (
-					self.mapper.is_full_line_span(decl.line, decl.col, el1, ec1)
-					&& el1 < self.mapper.line_count()
+					self.mapper.is_full_line_span(decl.line, decl.col, end_line1, end_col1)
+					&& end_line1 < self.mapper.line_count()
 				) {
-					edits += LintEditSpec(decl.line, 1, el1 + 1, 1, "");
+					edits += LintEditSpec(decl.line, 1, end_line1 + 1, 1, "");
 				} else {
-					edits += LintEditSpec(decl.line, decl.col, el1, ec1, "");
+					edits += LintEditSpec(decl.line, decl.col, end_line1, end_col1, "");
 				}
 				val desc = u.full_path;
 				val msg = if (is_dup)
@@ -1296,7 +1296,7 @@ impl LintCollector {
 				else
 					"Redundant import '${u.full_path}' is already covered by 'use ${parent_mod}.*;'";
 				self.emit(
-					decl.line, decl.col, el1, ec1,
+					decl.line, decl.col, end_line1, end_col1,
 					msg,
 					"duplicate-import",
 					true,
@@ -1616,15 +1616,15 @@ impl LintCollector {
 		var name_l = vd_node.line;
 		var name_c = vd_node.col;
 		var name_end_c = vd_node.col + vd.name.len;
-		var ti = find_token_index_at_or_after(self.tokens, vd_node.line, vd_node.col);
-		while (ti < self.tokens.len && self.tokens[ti].line == vd_node.line) {
-			if (self.tokens[ti].type == TokenType.IDENTIFIER && self.tokens[ti].text == vd.name) {
-				name_l = self.tokens[ti].line;
-				name_c = self.tokens[ti].col;
+		var tok_idx = find_token_index_at_or_after(self.tokens, vd_node.line, vd_node.col);
+		while (tok_idx < self.tokens.len && self.tokens[tok_idx].line == vd_node.line) {
+			if (self.tokens[tok_idx].type == TokenType.IDENTIFIER && self.tokens[tok_idx].text == vd.name) {
+				name_l = self.tokens[tok_idx].line;
+				name_c = self.tokens[tok_idx].col;
 				name_end_c = name_c + vd.name.len;
 				break;
 			}
-			ti++;
+			tok_idx++;
 		}
 
 		var edits = List<LintEditSpec>();

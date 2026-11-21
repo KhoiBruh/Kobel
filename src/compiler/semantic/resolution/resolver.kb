@@ -61,6 +61,14 @@ impl TypeResolver {
 	pub fn resolve_ast_type(&self, node: &AstNode): *Type {
 		if (node == null) return self.prims().t_none();
 
+		val resolved_ty = self.resolve_ast_type_node(node);
+		if (self.subst.empty()) {
+			self.symtab.set_node_type(node, resolved_ty);
+		}
+		return resolved_ty;
+	}
+
+	fn resolve_ast_type_node(&self, node: &AstNode): *Type {
 		return when (node) {
 			is NamedType as named -> {
 				val name = named.name;
@@ -76,11 +84,6 @@ impl TypeResolver {
 							"Object '${sinfo.name}' cannot be used as a type; objects cannot be instantiated"
 						);
 						yield self.prims().t_none();
-					}
-
-					if (self.subst.empty() && sinfo != null) {
-						named.name = if (!sinfo.c_name.empty()) sinfo.c_name
-							else sinfo.name;
 					}
 
 					yield self.current_self_type;
@@ -102,7 +105,6 @@ impl TypeResolver {
 						self.report_error(node, "Associated type '${assoc}' must be a named type (struct, enum or primitive)");
 						yield self.prims().t_none();
 					}
-					if (self.subst.empty()) named.name = self.ast_type_name_of(bound!);
 					yield bound;
 				}
 
@@ -113,10 +115,6 @@ impl TypeResolver {
 					val tmpl = self.find_struct_template(name);
 					if (tmpl != null) {
 						val cty = self.instantiate_struct(tmpl, named.type_args);
-						if (self.subst.empty()) {
-							named.name = cty.as_struct()!.name;
-							named.type_args = List<&AstNode>();
-						}
 						yield cty;
 					}
 				}
@@ -130,7 +128,6 @@ impl TypeResolver {
 						);
 						yield self.prims().t_none();
 					}
-					if (sym.c_name != name) named.name = sym.c_name;
 					yield sym.type_ptr;
 				}
 
@@ -194,18 +191,6 @@ impl TypeResolver {
 
 			else -> self.prims().t_none();
 		};
-	}
-
-	fn ast_type_name_of(*self, ty: *Type): str {
-		if (ty.kind == DataType.STRUCT) {
-			val s_info = ty.as_struct()!;
-			if (!s_info.c_name.empty()) return s_info.c_name;
-			return s_info.name;
-		}
-
-		if (ty.is_enum()) return ty.as_enum()!.c_name;
-
-		return primitive_type_name(ty);
 	}
 
 }

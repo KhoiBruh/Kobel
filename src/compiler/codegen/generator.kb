@@ -43,6 +43,7 @@ pub struct CCodeGen {
 	pub yield_target: str = "",
 	pub is_yield_return: bool = false,
 	pub current_fn_ret_type: str = "",
+	pub current_fn_ret_ty: ?*Type = null,
 	pub yield_exit_label: str = "",
 	pub yield_defer_depth: usz = 0,
 	pub when_label_counter: usz = 0,
@@ -83,6 +84,97 @@ impl CCodeGen {
 	pub fn lambda_info_of(*self, node: ?*AstNode): LambdaInfo {
 		if (node == null || self.symtab == null) return LambdaInfo();
 		return self.symtab.get_lambda_info(node);
+	}
+
+	pub fn is_void_type(*self, ty: ?*Type): bool => ty == null || ty.kind == DataType.NONE;
+
+	pub fn is_str_type(*self, ty: ?*Type): bool => ty?.kind == DataType.STR;
+
+	pub fn is_eu_type(*self, ty: ?*Type): bool => ty?.kind == DataType.ERROR_UNION;
+
+	pub fn current_return_is_void(*self): bool {
+		if (self.current_fn_ret_type == "__kobel_main_result") return false;
+		if (self.current_fn_ret_ty != null) return self.current_fn_ret_ty.kind == DataType.NONE;
+		return self.current_fn_ret_type.empty() || self.current_fn_ret_type == "void";
+	}
+
+	pub fn active_return_is_void(*self, fallback_expr: ?*AstNode): bool {
+		if (!self.current_return_is_void()) return false;
+		if (fallback_expr != null) {
+			val expr_ty = self.node_type(fallback_expr);
+			if (expr_ty != null) return expr_ty.kind == DataType.NONE;
+		}
+		return true;
+	}
+
+	pub fn active_return_c_type(*self, fallback_expr: ?*AstNode, fallback_c: str): str {
+		if (!self.current_return_is_void()) return self.current_fn_ret_type;
+		if (fallback_expr != null) return self.c_type_or(fallback_expr, fallback_c);
+		return fallback_c;
+	}
+
+	pub fn decl_c_name(*self, node: ?*AstNode, fallback: str): str {
+		if (node == null || self.symtab == null) return fallback;
+		return self.symtab.node_c_name(node, fallback);
+	}
+
+	pub fn ident_c_name(*self, node: ?*AstNode, fallback: str): str {
+		if (node == null || self.symtab == null) return fallback;
+		return self.symtab.node_c_name(node, fallback);
+	}
+
+	pub fn should_emit_typedef(*self, node: ?*AstNode, fallback: bool): bool {
+		if (node == null || self.symtab == null) return fallback;
+		return self.symtab.should_emit_typedef(node, fallback);
+	}
+
+	pub fn var_type_of(*self, node: ?*AstNode): ?*Type {
+		if (node == null || self.symtab == null) return null;
+		return self.symtab.get_var_type(node);
+	}
+
+	pub fn member_object(*self, mem_node: *AstNode, mem: *MemberExpr): &AstNode {
+		if (self.symtab != null) {
+			val rep = self.symtab.get_obj_replace(mem_node);
+			if (rep != null) return rep;
+		}
+		return mem.object;
+	}
+
+	pub fn is_subject(*self, is_node: *AstNode, is_e: *IsExpr): ?&AstNode {
+		if (self.symtab != null) {
+			val rep = self.symtab.get_obj_replace(is_node);
+			if (rep != null) return rep;
+		}
+		return is_e.expr;
+	}
+
+	pub fn c_type_from_type_node(*self, node: ?*AstNode): str {
+		if (node == null) return "void";
+		val ty = self.node_type(node);
+		if (ty != null) return c_type_from_type(ty);
+		return when (node) {
+			is PointerType as p -> {
+				val sub = self.c_type_from_type_node(p.pointee);
+				val pointee_ty = self.node_type(p.pointee);
+				var is_char = false;
+				if (pointee_ty != null) {
+					is_char = pointee_ty.kind == DataType.CHAR;
+				} else if (p.pointee is NamedType as nt) {
+					is_char = nt.name == "char";
+				}
+				yield c_pointer_type(sub, p.mutable, is_char);
+			}
+			is ArrayType as a -> "${self.c_type_from_type_node(a.element_type)}*";
+			is ErrorUnionType as eu -> self.eu_c_name_from_type_node(node, eu);
+			else -> c_type_from_ast(node);
+		};
+	}
+
+	pub fn eu_c_name_from_type_node(*self, node: ?*AstNode, eu: *ErrorUnionType): str {
+		val ty = self.node_type(node);
+		if (ty != null && ty.kind == DataType.ERROR_UNION) return ty.as_error_union()!.c_name;
+		return eu_c_name_from_ast(eu);
 	}
 
 	pub fn enter_defer_scope(&self) {

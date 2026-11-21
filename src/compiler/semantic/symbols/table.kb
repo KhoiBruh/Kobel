@@ -194,6 +194,61 @@ impl SymbolTable {
 		return self.sem.closure_calls.get(node.addr()) != null;
 	}
 
+	pub fn set_ident_name(*self, node: ?*AstNode, name: str) {
+		if (node == null) return;
+		self.sem.ident_names[node.addr()] = name;
+	}
+
+	pub fn has_ident_name(*self, node: ?*AstNode): bool {
+		if (node == null) return false;
+		return self.sem.ident_names.get(node.addr()) != null;
+	}
+
+	pub fn get_ident_name(*self, node: ?*AstNode): str {
+		if (node == null) return "";
+		val p = self.sem.ident_names.get(node.addr()) ?: return "";
+		return p.read();
+	}
+
+	pub fn node_c_name(*self, node: ?*AstNode, fallback: str): str {
+		if (node == null) return fallback;
+		val p = self.sem.ident_names.get(node.addr()) ?: return fallback;
+		return p.read();
+	}
+
+	pub fn set_obj_replace(*self, node: ?*AstNode, obj: ?&AstNode) {
+		if (node == null || obj == null) return;
+		self.sem.obj_replaces[node.addr()] = obj;
+	}
+
+	pub fn get_obj_replace(*self, node: ?*AstNode): ?&AstNode {
+		if (node == null) return null;
+		val p = self.sem.obj_replaces.get(node.addr()) ?: return null;
+		return p.read();
+	}
+
+	pub fn set_var_type(*self, node: ?*AstNode, ty: ?*Type) {
+		if (node == null || ty == null) return;
+		self.sem.var_types[node.addr()] = ty;
+	}
+
+	pub fn get_var_type(*self, node: ?*AstNode): ?*Type {
+		if (node == null) return null;
+		val p = self.sem.var_types.get(node.addr()) ?: return null;
+		return p.read();
+	}
+
+	pub fn set_emit_typedef(*self, node: ?*AstNode, emit: bool) {
+		if (node == null) return;
+		self.sem.emit_typedefs[node.addr()] = emit;
+	}
+
+	pub fn should_emit_typedef(*self, node: ?*AstNode, fallback: bool): bool {
+		if (node == null) return fallback;
+		val p = self.sem.emit_typedefs.get(node.addr()) ?: return fallback;
+		return p.read();
+	}
+
 	// Returns the enclosing local/parameter symbol if `name` is resolved in `boundary`
 	// or an ancestor scope of `boundary`, or null if resolved inside the lambda or globally.
 	pub fn lookup_local_at_or_above(*self, name: str, boundary: ?*Scope): ?*Symbol {
@@ -230,6 +285,9 @@ impl SymbolTable {
 		}
 		return null;
 	}
+
+	pub fn lookup_or_instance(*self, name: str): ?*Symbol =>
+		self.lookup(name) ?: self.gen.find_instance_symbol(name);
 
 	pub fn register_prim_method(*self, prim: *Type, mi: *MethodInfo) {
 		prim.add_method(mi);

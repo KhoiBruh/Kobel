@@ -88,11 +88,12 @@ impl DceWalker {
 	}
 
 	fn index_fn(&self, node: &AstNode, f: *FnDecl, owner: str) {
+		val fname = self.cg.decl_c_name(node, f.name);
 		// Prefer keeping the definition body if a prototype and definition share a name.
-		if (f.name !in self.fn_nodes || f.body != null) {
-			self.fn_nodes[f.name] = node;
+		if (fname !in self.fn_nodes || f.body != null) {
+			self.fn_nodes[fname] = node;
 		}
-		if (!owner.empty()) self.fn_owners[f.name] = owner;
+		if (!owner.empty()) self.fn_owners[fname] = owner;
 	}
 
 	fn index_program(&self, prog: *Program): bool {
@@ -101,19 +102,23 @@ impl DceWalker {
 			if (decl_is_template(decl)) continue;
 			when (decl) {
 				is FnDecl as f -> {
+					val fname = self.cg.decl_c_name(decl, f.name);
 					self.index_fn(decl, f, "");
-					if (f.name == "main" && f.body != null) has_main = true;
+					if (fname == "main" && f.body != null) has_main = true;
 				}
 				is ImplDecl as im -> {
+					val im_name = self.cg.decl_c_name(decl, im.struct_name);
 					for (mnode in im.methods) {
 						if (mnode is FnDecl as mf && mf.type_params.empty()) {
-							self.index_fn(mnode, mf, im.struct_name);
+							self.index_fn(mnode, mf, im_name);
 						}
 					}
 				}
 				is ObjectDecl as obj -> {
 					for (cnode in obj.consts) {
-						if (cnode is ConstDecl as c) self.const_map[c.name] = cnode;
+						if (cnode is ConstDecl as c) {
+							self.const_map[self.cg.decl_c_name(cnode, c.name)] = cnode;
+						}
 					}
 					for (mnode in obj.methods) {
 						if (mnode is FnDecl as mf && mf.type_params.empty()) {
@@ -122,30 +127,33 @@ impl DceWalker {
 					}
 				}
 				is StructDecl as s -> {
-					self.all_types += s.name;
-					if (!s.forward) self.struct_map[s.name] = decl;
+					val s_name = self.cg.decl_c_name(decl, s.name);
+					self.all_types += s_name;
+					if (!s.forward) self.struct_map[s_name] = decl;
 				}
 				is EnumDecl as e -> {
-					self.all_types += e.name;
-					self.enum_map[e.name] = decl;
+					val e_name = self.cg.decl_c_name(decl, e.name);
+					self.all_types += e_name;
+					self.enum_map[e_name] = decl;
 					if (self.cg.enum_has_payload(e)) {
 						for (m in e.members) {
-							val v_name = "${e.name}__${m.name}";
-							self.variant_to_enum[v_name] = e.name;
-							self.variant_to_enum["${v_name}__TAG"] = e.name;
+							val v_name = "${e_name}__${m.name}";
+							self.variant_to_enum[v_name] = e_name;
+							self.variant_to_enum["${v_name}__TAG"] = e_name;
 						}
 					}
 				}
 				is FaultDecl as flt -> {
-					self.all_types += flt.name;
-					self.fault_map[flt.name] = decl;
+					val flt_name = self.cg.decl_c_name(decl, flt.name);
+					self.all_types += flt_name;
+					self.fault_map[flt_name] = decl;
 					for (m in flt.members) {
-						val v_name = "${flt.name}__${m.name}";
-						self.variant_to_enum[v_name] = flt.name;
-						self.variant_to_enum["${v_name}__TAG"] = flt.name;
+						val v_name = "${flt_name}__${m.name}";
+						self.variant_to_enum[v_name] = flt_name;
+						self.variant_to_enum["${v_name}__TAG"] = flt_name;
 					}
 				}
-				is ConstDecl as c -> self.const_map[c.name] = decl;
+				is ConstDecl as c -> self.const_map[self.cg.decl_c_name(decl, c.name)] = decl;
 			}
 		}
 		return has_main;
@@ -187,6 +195,8 @@ impl DceWalker {
 
 	fn eu_dep_of_ast(*self, n: ?*AstNode): str {
 		if (n == null) return "";
+		val ty = self.cg.node_type(n);
+		if (ty != null) return self.eu_dep_of_type(ty);
 		if (n is NamedType as nt) return nt.name;
 		if (n is ErrorUnionType as eu) return eu_c_name_from_ast(eu);
 		return "";
@@ -231,6 +241,11 @@ impl DceWalker {
 
 	fn mark_type_ast(&self, node: ?*AstNode) {
 		if (node == null) return;
+		val resolved_ty = self.cg.node_type(node);
+		if (resolved_ty != null) {
+			self.mark_type_obj(resolved_ty);
+			return;
+		}
 		when (node) {
 			is NamedType as nt -> self.mark_type(nt.name);
 			is PointerType as pt -> self.mark_type_ast(pt.pointee);
@@ -243,16 +258,25 @@ impl DceWalker {
 			is ErrorUnionType as eu -> {
 				if (eu.ok_type != null) self.mark_type_ast(eu.ok_type);
 				self.mark_type_ast(eu.err_type);
-				val cname = eu_c_name_from_ast(eu);
+				val cname = self.cg.eu_c_name_from_type_node(node, eu);
 				if (cname !in self.eu_seen) {
-					val ok_c = if (eu.ok_type != null) c_type_from_ast(eu.ok_type) else "void";
-					val err_c = c_type_from_ast(eu.err_type);
+					val ok_c = if (eu.ok_type != null) self.cg.c_type_from_type_node(eu.ok_type) else "void";
+					val err_c = self.cg.c_type_from_type_node(eu.err_type);
+					var ok_is_void = eu.ok_type == null;
+					if (!ok_is_void) {
+						val ok_ty = self.cg.node_type(eu.ok_type);
+						if (ok_ty != null) {
+							ok_is_void = ok_ty.kind == DataType.NONE;
+						} else if (eu.ok_type is NamedType as nt) {
+							ok_is_void = nt.name == "none";
+						}
+					}
 					var deps = List<str>();
 					val od = self.eu_dep_of_ast(eu.ok_type);
 					if (!od.empty()) deps += od;
 					val ed = self.eu_dep_of_ast(eu.err_type);
 					if (!ed.empty()) deps += ed;
-					self.record_eu_desc(cname, ok_c, err_c, ok_c == "void", deps);
+					self.record_eu_desc(cname, ok_c, err_c, ok_is_void, deps);
 				}
 			}
 		}
@@ -269,9 +293,10 @@ impl DceWalker {
 		}
 		when (cur) {
 			is IdentifierExpr as id -> {
-				self.mark_fn(id.name);
-				self.mark_const(id.name);
-				self.mark_type(id.name);
+				val id_name = self.cg.ident_c_name(cur, id.name);
+				self.mark_fn(id_name);
+				self.mark_const(id_name);
+				self.mark_type(id_name);
 			}
 			is NamedType, PointerType, ArrayType, VariadicType, FnType, ErrorUnionType -> self.mark_type_ast(cur);
 			is StructCtorExpr as sc -> {
@@ -285,7 +310,7 @@ impl DceWalker {
 			is IsExpr as is_e -> {
 				val pi = self.cg.is_pattern_info(cur);
 				self.mark_type(pi.base_c_name);
-				self.walk_node(is_e.expr);
+				self.walk_node(self.cg.is_subject(cur, is_e));
 				val tt = is_e.target_type;
 				if (tt is ArrayLiteralExpr as al) {
 					for (el in al.elements) {
@@ -309,6 +334,7 @@ impl DceWalker {
 			}
 			is ExprStmt as es -> self.walk_node(es.expr);
 			is VarDeclStmt as vd -> {
+				self.mark_type_obj(self.cg.var_type_of(cur));
 				self.mark_type_ast(vd.type_annotation);
 				self.walk_node(vd.initializer);
 			}
@@ -348,7 +374,7 @@ impl DceWalker {
 				self.walk_node(bin.right);
 			}
 			is UnaryExpr as un -> self.walk_node(un.operand);
-			is MemberExpr as mem -> self.walk_node(mem.object);
+			is MemberExpr as mem -> self.walk_node(self.cg.member_object(cur, mem));
 			is IndexExpr as ix -> {
 				self.walk_node(ix.target);
 				self.walk_node(ix.index);
@@ -397,6 +423,7 @@ impl DceWalker {
 				val fname = self.fn_queue.pop()!;
 				val fptr = self.fn_nodes[fname];
 				if (fptr != null && (*fptr) is FnDecl as f) {
+					self.mark_type_obj(self.cg.var_type_of(*fptr));
 					self.mark_type_ast(f.return_type);
 					for (p in f.params) self.mark_type_ast(p.type_node);
 					val fbody = f.body;
@@ -433,6 +460,7 @@ impl DceWalker {
 				val cname = self.const_queue.pop()!;
 				val cptr = self.const_map[cname];
 				if (cptr != null && (*cptr) is ConstDecl as c) {
+					self.mark_type_obj(self.cg.var_type_of(*cptr));
 					self.mark_type_ast(c.type_node);
 					self.walk_node(c.value);
 				}
@@ -452,24 +480,28 @@ impl CCodeGen {
 			for (decl in prog) {
 				if (decl_is_template(decl)) continue;
 				when (decl) {
-					is FnDecl as f -> w.mark_fn(f.name);
+					is FnDecl as f -> w.mark_fn(self.decl_c_name(decl, f.name));
 					is ImplDecl as im -> {
 						for (mnode in im.methods) {
-							if (mnode is FnDecl as mf && mf.type_params.empty()) w.mark_fn(mf.name);
+							if (mnode is FnDecl as mf && mf.type_params.empty()) {
+								w.mark_fn(self.decl_c_name(mnode, mf.name));
+							}
 						}
 					}
 					is ObjectDecl as obj -> {
 						for (cnode in obj.consts) {
-							if (cnode is ConstDecl as c) w.mark_const(c.name);
+							if (cnode is ConstDecl as c) w.mark_const(self.decl_c_name(cnode, c.name));
 						}
 						for (mnode in obj.methods) {
-							if (mnode is FnDecl as mf && mf.type_params.empty()) w.mark_fn(mf.name);
+							if (mnode is FnDecl as mf && mf.type_params.empty()) {
+								w.mark_fn(self.decl_c_name(mnode, mf.name));
+							}
 						}
 					}
-					is StructDecl as s -> w.mark_type(s.name);
-					is EnumDecl as e -> w.mark_type(e.name);
-					is FaultDecl as flt -> w.mark_type(flt.name);
-					is ConstDecl as c -> w.mark_const(c.name);
+					is StructDecl as s -> w.mark_type(self.decl_c_name(decl, s.name));
+					is EnumDecl as e -> w.mark_type(self.decl_c_name(decl, e.name));
+					is FaultDecl as flt -> w.mark_type(self.decl_c_name(decl, flt.name));
+					is ConstDecl as c -> w.mark_const(self.decl_c_name(decl, c.name));
 				}
 			}
 			w.drain();

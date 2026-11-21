@@ -101,7 +101,7 @@ impl BodyChecker {
 					self.report_error(node, "Object '${cur_st.name}' cannot be used as a value");
 					return self.prims().t_none();
 				}
-				if (self.current_rec == null && cur_st != null) id.name = cur_st.c_name;
+				if (cur_st != null) self.set_ident_name(node, cur_st.c_name);
 				return cur_self;
 			}
 
@@ -187,7 +187,7 @@ impl BodyChecker {
 				TokenType.KW_IN
 			];
 
-			val prev_sn = self.in_safe_nav_context;
+			val prev_safe_nav = self.in_safe_nav_context;
 			val prev_elvis = self.in_elvis_lhs;
 			if (is_cmp) self.in_safe_nav_context = true;
 			self.in_elvis_lhs = (
@@ -198,12 +198,11 @@ impl BodyChecker {
 			val left_untyped_sym = if (num_expected == null) self.lookup_untyped_int_sym(bin.left) else null;
 			val prev_defer_int = self.defer_untyped_int_finalize;
 			if (left_untyped_sym != null) self.defer_untyped_int_finalize = true;
-			val lt_num = self.check_expr(bin.left, num_expected);
+			var lt = self.check_expr(bin.left, num_expected);
 			self.defer_untyped_int_finalize = prev_defer_int;
 			self.in_elvis_lhs = false;
-			var lt = lt_num;
 			if (bin.op == TokenType.KW_IN && bin.right.unwrap_group() is ArrayLiteralExpr as al) {
-				self.in_safe_nav_context = prev_sn;
+				self.in_safe_nav_context = prev_safe_nav;
 				self.in_elvis_lhs = prev_elvis;
 				return self.check_in_list_op(node, bin, lt, al);
 			}
@@ -222,7 +221,7 @@ impl BodyChecker {
 				rt = self.check_expr(bin.right, r_expected);
 			}
 
-			self.in_safe_nav_context = prev_sn;
+			self.in_safe_nav_context = prev_safe_nav;
 			self.in_elvis_lhs = prev_elvis;
 
 			if (left_untyped_sym != null && left_untyped_sym.untyped_int_decl != null) {
@@ -276,15 +275,13 @@ impl BodyChecker {
 		was_stmt: bool,
 		expected: ?*Type = null
 	): *Type {
-		val num_expected: ?*Type = null;
-		val prev_sn = self.in_safe_nav_context;
+		val prev_safe_nav = self.in_safe_nav_context;
 		val prev_elvis = self.in_elvis_lhs;
 		self.in_safe_nav_context = true;
 		self.in_elvis_lhs = self.is_safe_nav_expr(bin.left);
-		val lt_num = self.check_expr(bin.left, num_expected);
-		self.in_safe_nav_context = prev_sn;
+		val lt = self.check_expr(bin.left);
+		self.in_safe_nav_context = prev_safe_nav;
 		self.in_elvis_lhs = prev_elvis;
-		val lt = lt_num;
 		val is_safe_nav = self.is_safe_nav_expr(bin.left);
 		self.ensure(
 			lt.kind in [DataType.POINTER, DataType.STR] || is_safe_nav,
@@ -827,10 +824,10 @@ impl BodyChecker {
 
 	pub fn check_if_expr(&self, node: &AstNode, expected: ?*Type = null): *Type {
 		if (node is IfExpr as if_e) {
-			val prev_sn = self.in_safe_nav_context;
+			val prev_safe_nav = self.in_safe_nav_context;
 			self.in_safe_nav_context = true;
 			val cond_ty = self.check_expr(if_e.condition);
-			self.in_safe_nav_context = prev_sn;
+			self.in_safe_nav_context = prev_safe_nav;
 			self.ensure(cond_ty.kind == DataType.BOOL, node, "If expression condition must be bool");
 			var branch_hint = expected;
 			if (branch_hint?.kind == DataType.ERROR_UNION) {

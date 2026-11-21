@@ -29,8 +29,7 @@ impl BodyChecker {
 			var obj_expr = mem.object;
 			if (obj_expr is IdentifierExpr as id && id.name.empty() && self.when_subject != null) {
 				val subj_copy = self.copy_expr(self.when_subject);
-				if (self.current_rec != null) self.set_ann_obj(node, subj_copy);
-				else mem.object = subj_copy;
+				self.set_ann_obj(node, subj_copy);
 				obj_expr = subj_copy;
 			}
 			val prev_elvis = self.in_elvis_lhs;
@@ -51,8 +50,7 @@ impl BodyChecker {
 					NodeData.UnaryExpr(TokenType.STAR, obj_expr, false),
 					node.line, node.col
 				);
-				if (self.current_rec != null) self.set_ann_obj(node, deref);
-				else mem.object = deref;
+				self.set_ann_obj(node, deref);
 				obj_expr = deref;
 				obj_ty = self.check_expr(obj_expr);
 			}
@@ -764,7 +762,7 @@ impl BodyChecker {
 		if (node is CastExpr as cst) {
 			val src_ty = if (cst.expr != null) self.check_expr(cst.expr) else self.prims().t_none();
 			val ty = self.resolve_type(cst.target_type);
-			if (self.current_rec != null) self.set_ann_ty(cst.target_type, ty);
+			self.set_ann_ty(cst.target_type, ty);
 
 			if (cst.expr != null && self.is_null_literal(cst.expr)) {
 				self.report_error(

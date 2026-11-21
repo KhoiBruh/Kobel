@@ -404,26 +404,26 @@ fn test_val_immutability() {
 	assert_eq_usz(bp14.errors.len, 0, "Deferred untyped int variable inference must typecheck cleanly");
 	if (prog14 is Program as pr14) {
 		// count_len: var total = 0 -> usz
-		if (pr14.declarations[0] is FnDecl as f0 && f0.body is BlockStmt as b0 && b0.statements[0] is VarDeclStmt as vd0) {
-			assert_true(vd0.type_annotation != null, "total must have inferred type annotation");
-			val ty0 = bp14.resolve_type(vd0.type_annotation!);
-			assert_true(ty0.kind == DataType.USZ, "total += s.len must infer usz");
+		if (pr14.declarations[0] is FnDecl as f0 && f0.body is BlockStmt as b0 && b0.statements[0] is VarDeclStmt) {
+			val ty0 = bp14.symtab.get_var_type(b0.statements[0]);
+			assert_true(ty0 != null, "total must have inferred var type");
+			assert_true(ty0!.kind == DataType.USZ, "total += s.len must infer usz");
 		}
 		// count_inc: var n = 0 -> usz (via return), var i = 0 -> usz (via i < s.len)
 		if (pr14.declarations[1] is FnDecl as f1 && f1.body is BlockStmt as b1) {
-			if (b1.statements[0] is VarDeclStmt as vd1) {
-				val ty1 = bp14.resolve_type(vd1.type_annotation!);
-				assert_true(ty1.kind == DataType.USZ, "n++ + return n must infer usz");
+			if (b1.statements[0] is VarDeclStmt) {
+				val ty1 = bp14.symtab.get_var_type(b1.statements[0]);
+				assert_true(ty1 != null && ty1.kind == DataType.USZ, "n++ + return n must infer usz");
 			}
-			if (b1.statements[1] is VarDeclStmt as vd2) {
-				val ty2 = bp14.resolve_type(vd2.type_annotation!);
-				assert_true(ty2.kind == DataType.USZ, "i < s.len must infer usz");
+			if (b1.statements[1] is VarDeclStmt) {
+				val ty2 = bp14.symtab.get_var_type(b1.statements[1]);
+				assert_true(ty2 != null && ty2.kind == DataType.USZ, "i < s.len must infer usz");
 			}
 		}
 		// signed_neg: var neg = -1 -> i64 (via return)
-		if (pr14.declarations[2] is FnDecl as f2 && f2.body is BlockStmt as b2 && b2.statements[0] is VarDeclStmt as vd3) {
-			val ty3 = bp14.resolve_type(vd3.type_annotation!);
-			assert_true(ty3.kind == DataType.I64, "neg = -1 + return i64 must infer i64");
+		if (pr14.declarations[2] is FnDecl as f2 && f2.body is BlockStmt as b2 && b2.statements[0] is VarDeclStmt) {
+			val ty3 = bp14.symtab.get_var_type(b2.statements[0]);
+			assert_true(ty3 != null && ty3.kind == DataType.I64, "neg = -1 + return i64 must infer i64");
 		}
 	}
 

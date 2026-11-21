@@ -60,7 +60,7 @@ impl CCodeGen {
 		return when (node) {
 			is LiteralExpr -> self.gen_literal_expr(ast_node, node);
 
-			is IdentifierExpr -> self.gen_ident_expr(node.name);
+			is IdentifierExpr -> self.gen_ident_expr(self.ident_c_name(ast_node, node.name));
 
 			is GroupExpr -> self.gen_expr_prec(node.expr, min_prec);
 
@@ -77,12 +77,14 @@ impl CCodeGen {
 				val idx = self.gen_expr(node.index);
 				val tgt_ty = self.node_type(node.target);
 				if (tgt_ty?.kind == DataType.ARRAY && tgt_ty.as_array()!.length == 0 && node.target is IdentifierExpr as id) {
-					yield "${id.name}_data[${idx}]";
+					val id_name = self.ident_c_name(node.target, id.name);
+					yield "${id_name}_data[${idx}]";
 				}
 				if (node.target is IdentifierExpr as id) {
-					val sym = self.symtab?.lookup(id.name);
+					val id_name = self.ident_c_name(node.target, id.name);
+					val sym = self.symtab?.lookup(id_name);
 					if (sym?.is_vararg) {
-						yield "${id.name}_data[${idx}]";
+						yield "${id_name}_data[${idx}]";
 					}
 				}
 				if (self.is_str_value(node.target)) {
@@ -248,7 +250,7 @@ impl CCodeGen {
 		if (bin.op == TokenType.QUESTION_COLON) {
 			val unwrapped_l = bin.left.unwrap_group();
 			if (unwrapped_l is MemberExpr as mem && mem.is_safe) {
-				val obj_wrap = self.gen_expr_prec(mem.object, PREC_POSTFIX);
+				val obj_wrap = self.gen_expr_prec(self.member_object(unwrapped_l, mem), PREC_POSTFIX);
 				val r_s = self.gen_expr_prec(bin.right, PREC_TERNARY);
 				val mem_val = "${obj_wrap}->${mem.member}";
 				if (self.is_str_value(unwrapped_l) || self.is_str_value(bin.right)) {
@@ -274,7 +276,7 @@ impl CCodeGen {
 			if (unwrapped_r is ArrayLiteralExpr as al) {
 				val unwrapped_l = bin.left.unwrap_group();
 				if (unwrapped_l is MemberExpr as mem && mem.is_safe) {
-					val obj_wrap = self.gen_expr_prec(mem.object, PREC_POSTFIX);
+					val obj_wrap = self.gen_expr_prec(self.member_object(unwrapped_l, mem), PREC_POSTFIX);
 					val cond = "${obj_wrap}->${mem.member}";
 					val test_s = self.gen_when_test_prec(cond, al.elements, PREC_AND);
 					return wrap_prec("${obj_wrap} != NULL && ${test_s}", PREC_AND, min_prec);
@@ -319,7 +321,7 @@ impl CCodeGen {
 			}
 
 			if (l_is_safe && !r_is_safe && unwrapped_l is MemberExpr as mem) {
-				val obj_wrap = self.gen_expr_prec(mem.object, PREC_POSTFIX);
+				val obj_wrap = self.gen_expr_prec(self.member_object(unwrapped_l, mem), PREC_POSTFIX);
 				val r_s = self.gen_expr_prec(bin.right, cmp_prec + 1);
 				if (bin.op == TokenType.EQUAL_EQUAL && r_is_null) {
 					return wrap_prec("${obj_wrap} == NULL || ${obj_wrap}->${mem.member} ${op_str} ${r_s}", PREC_OR, min_prec);
@@ -327,7 +329,7 @@ impl CCodeGen {
 				return wrap_prec("${obj_wrap} != NULL && ${obj_wrap}->${mem.member} ${op_str} ${r_s}", PREC_AND, min_prec);
 			}
 			if (r_is_safe && !l_is_safe && unwrapped_r is MemberExpr as mem) {
-				val obj_wrap = self.gen_expr_prec(mem.object, PREC_POSTFIX);
+				val obj_wrap = self.gen_expr_prec(self.member_object(unwrapped_r, mem), PREC_POSTFIX);
 				val l_s = self.gen_expr_prec(bin.left, cmp_prec + 1);
 				if (bin.op == TokenType.EQUAL_EQUAL && l_is_null) {
 					return wrap_prec("${obj_wrap} == NULL || ${l_s} ${op_str} ${obj_wrap}->${mem.member}", PREC_OR, min_prec);
@@ -339,8 +341,8 @@ impl CCodeGen {
 				unwrapped_l is MemberExpr as mem_l_val &&
 				unwrapped_r is MemberExpr as mem_r_val
 			) {
-				val obj_l_wrap = self.gen_expr_prec(mem_l_val.object, PREC_POSTFIX);
-				val obj_r_wrap = self.gen_expr_prec(mem_r_val.object, PREC_POSTFIX);
+				val obj_l_wrap = self.gen_expr_prec(self.member_object(unwrapped_l, mem_l_val), PREC_POSTFIX);
+				val obj_r_wrap = self.gen_expr_prec(self.member_object(unwrapped_r, mem_r_val), PREC_POSTFIX);
 				val l_acc = "${obj_l_wrap}->${mem_l_val.member}";
 				val r_acc = "${obj_r_wrap}->${mem_r_val.member}";
 				return wrap_prec("${obj_l_wrap} != NULL && ${obj_r_wrap} != NULL && ${l_acc} ${op_str} ${r_acc}", PREC_AND, min_prec);
@@ -429,8 +431,9 @@ impl CCodeGen {
 		// Static or string method call: T.size() -> sizeof(T), s.c_str() -> kobel_cstr(s)
 		val callee = call.callee;
 		if (callee is MemberExpr as mem) {
+			val mem_obj = self.member_object(callee, mem);
 			if (mem.member == "size" && self.symtab?.get_resolved_method(ast_node) == null) {
-				val obj_name = self.gen_expr(mem.object);
+				val obj_name = self.gen_expr(mem_obj);
 				val c_type = when (obj_name) {
 					"str" -> "kobel_str";
 					"usz", "isz" -> "size_t";
@@ -438,38 +441,38 @@ impl CCodeGen {
 				};
 				return "sizeof(${c_type})";
 			}
-			if (mem.member == "c_str") return "kobel_cstr(${self.gen_expr(mem.object)})";
-			if (mem.member == "addr" && self.is_pointer_value(mem.object)) {
+			if (mem.member == "c_str") return "kobel_cstr(${self.gen_expr(mem_obj)})";
+			if (mem.member == "addr" && self.is_pointer_value(mem_obj)) {
 				if (mem.is_safe) {
-					val obj_cmp = self.gen_expr_prec(mem.object, PREC_EQ + 1);
-					val obj_cast = self.gen_expr_prec(mem.object, PREC_UNARY);
+					val obj_cmp = self.gen_expr_prec(mem_obj, PREC_EQ + 1);
+					val obj_cast = self.gen_expr_prec(mem_obj, PREC_UNARY);
 					return wrap_prec("${obj_cmp} != NULL ? (uintptr_t)${obj_cast} : 0", PREC_TERNARY, min_prec);
 				}
-				val obj_str = self.gen_expr_prec(mem.object, PREC_UNARY);
+				val obj_str = self.gen_expr_prec(mem_obj, PREC_UNARY);
 				return wrap_prec("(uintptr_t)${obj_str}", PREC_UNARY, min_prec);
 			}
-			if (mem.member == "write" && self.is_pointer_value(mem.object) && call.args.len == 1) {
+			if (mem.member == "write" && self.is_pointer_value(mem_obj) && call.args.len == 1) {
 				if (mem.is_safe) {
-					val obj_cmp = self.gen_expr_prec(mem.object, PREC_EQ + 1);
-					val obj_deref = self.gen_expr_prec(mem.object, PREC_UNARY);
+					val obj_cmp = self.gen_expr_prec(mem_obj, PREC_EQ + 1);
+					val obj_deref = self.gen_expr_prec(mem_obj, PREC_UNARY);
 					val val_str = self.gen_expr_prec(call.args[0], PREC_TERNARY);
 					return wrap_prec("${obj_cmp} != NULL ? (*${obj_deref} = ${val_str}) : 0", PREC_TERNARY, min_prec);
 				}
-				val obj_str = self.gen_expr_prec(mem.object, PREC_UNARY);
+				val obj_str = self.gen_expr_prec(mem_obj, PREC_UNARY);
 				val val_str = self.gen_expr(call.args[0]);
 				return wrap_prec("*${obj_str} = ${val_str}", PREC_ASSIGN, min_prec);
 			}
-			if (mem.member == "read" && self.is_pointer_value(mem.object) && call.args.empty()) {
+			if (mem.member == "read" && self.is_pointer_value(mem_obj) && call.args.empty()) {
 				if (mem.is_safe) {
-					val obj_cmp = self.gen_expr_prec(mem.object, PREC_EQ + 1);
-					val obj_deref = self.gen_expr_prec(mem.object, PREC_UNARY);
+					val obj_cmp = self.gen_expr_prec(mem_obj, PREC_EQ + 1);
+					val obj_deref = self.gen_expr_prec(mem_obj, PREC_UNARY);
 					return wrap_prec("${obj_cmp} != NULL ? *${obj_deref} : 0", PREC_TERNARY, min_prec);
 				}
-				val obj_str = self.gen_expr_prec(mem.object, PREC_UNARY);
+				val obj_str = self.gen_expr_prec(mem_obj, PREC_UNARY);
 				return wrap_prec("*${obj_str}", PREC_UNARY, min_prec);
 			}
-			if (mem.member == "code" && self.is_char_value(mem.object)) {
-				val obj_str = self.gen_expr_prec(mem.object, PREC_UNARY);
+			if (mem.member == "code" && self.is_char_value(mem_obj)) {
+				val obj_str = self.gen_expr_prec(mem_obj, PREC_UNARY);
 				return wrap_prec("(int32_t)(uint8_t)${obj_str}", PREC_UNARY, min_prec);
 			}
 		}
@@ -495,7 +498,8 @@ impl CCodeGen {
 		} else if (callee_ty?.kind == DataType.FN) {
 			fn_info = callee_ty.as_fn();
 		} else if (call.callee is IdentifierExpr as callee_id) {
-			val sym = self.symtab?.lookup(callee_id.name);
+			val callee_name = self.ident_c_name(call.callee, callee_id.name);
+			val sym = self.symtab?.lookup_or_instance(callee_name);
 			if (sym?.type_ptr?.kind == DataType.FN) {
 				fn_info = sym.type_ptr.as_fn();
 			}
@@ -552,21 +556,23 @@ impl CCodeGen {
 	// Member access lowers to ./->. `str` is a struct (`kobel_str`), so `.len` and
 	// `.data` emit directly as field accesses.
 	fn gen_member_expr(&self, ast_node: *AstNode, mem: *MemberExpr, min_prec: i32): str {
-		val obj_node = mem.object;
+		val obj_node = self.member_object(ast_node, mem);
 		val obj_ty = self.node_type(obj_node);
 		if (
 			obj_ty?.kind == DataType.ARRAY &&
 			obj_ty.as_array()!.length == 0 &&
 			obj_node is IdentifierExpr as id
 		) {
-			if (mem.member in ["len", "size"]) return "${id.name}_len";
-			if (mem.member == "data") return "${id.name}_data";
+			val id_name = self.ident_c_name(obj_node, id.name);
+			if (mem.member in ["len", "size"]) return "${id_name}_len";
+			if (mem.member == "data") return "${id_name}_data";
 		}
 		if (obj_node is IdentifierExpr as id) {
-			val sym = self.symtab?.lookup(id.name);
+			val id_name = self.ident_c_name(obj_node, id.name);
+			val sym = self.symtab?.lookup(id_name);
 			if (sym?.is_vararg) {
-				if (mem.member in ["len", "size"]) return "${id.name}_len";
-				if (mem.member == "data") return "${id.name}_data";
+				if (mem.member in ["len", "size"]) return "${id_name}_len";
+				if (mem.member == "data") return "${id_name}_data";
 			}
 		}
 		// A member access on a pointer value needs `->`; the receiver of a
@@ -574,7 +580,7 @@ impl CCodeGen {
 		var is_ptr = false;
 		val raw_obj = obj_node;
 		if (raw_obj is IdentifierExpr) {
-			is_ptr = self.c_type_of(obj_node).ends_with("*");
+			is_ptr = self.is_pointer_value(obj_node);
 		}
 		val obj_str = self.gen_expr_prec(obj_node, PREC_POSTFIX);
 		if (mem.is_safe) {
@@ -684,8 +690,15 @@ impl CCodeGen {
 		else "${subject}.${tag_field} == ${tag_const}";
 
 	pub fn gen_cast_expr(&self, cst: *CastExpr, min_prec: i32): str {
-		val ty = c_type_from_ast(cst.target_type);
-		if (ty == "kobel_str" && cst.expr != null && self.is_pointer_value(cst.expr)) {
+		val ty = self.c_type_from_type_node(cst.target_type);
+		val target_sem_ty = self.node_type(cst.target_type);
+		var is_str_target = false;
+		if (target_sem_ty != null) {
+			is_str_target = self.is_str_type(target_sem_ty);
+		} else if (cst.target_type is NamedType as nt) {
+			is_str_target = nt.name == "str";
+		}
+		if (is_str_target && cst.expr != null && self.is_pointer_value(cst.expr)) {
 			return "kobel_from_cstr((const char*)${self.gen_expr_prec(cst.expr, PREC_UNARY)})";
 		}
 		return wrap_prec("(${ty})${self.gen_expr_prec(cst.expr, PREC_UNARY)}", PREC_UNARY, min_prec);
@@ -698,7 +711,7 @@ impl CCodeGen {
 
 	fn gen_is_single_test(*self, obj_str: str, info_node: *AstNode, target_node: *AstNode): str {
 		val pat_info = self.is_pattern_info(info_node);
-		val target_name = c_type_from_ast(target_node);
+		val target_name = self.c_type_from_type_node(target_node);
 		var tag_field = pat_info.tag_field;
 		if (tag_field.empty()) tag_field = "tag";
 		val tag_const = if (pat_info.tag_const.empty()) "${target_name}__TAG" else pat_info.tag_const;
@@ -718,14 +731,15 @@ impl CCodeGen {
 	pub fn gen_is_expr(&self, ast_node: *AstNode, is_e: *IsExpr, min_prec: i32): str {
 		var prefix = "";
 		var obj_str = "";
-		if (is_e.expr != null) {
-			val unwrapped_subj = is_e.expr?.unwrap_group();
+		val is_subj = self.is_subject(ast_node, is_e);
+		if (is_subj != null) {
+			val unwrapped_subj = is_subj.unwrap_group();
 			if (unwrapped_subj is MemberExpr as mem && mem.is_safe) {
-				val base_wrap = self.gen_expr_prec(mem.object, PREC_POSTFIX);
+				val base_wrap = self.gen_expr_prec(self.member_object(unwrapped_subj, mem), PREC_POSTFIX);
 				prefix = "${base_wrap} != NULL && ";
 				obj_str = "${base_wrap}->${mem.member}";
 			} else {
-				obj_str = self.gen_expr_prec(is_e.expr, PREC_POSTFIX);
+				obj_str = self.gen_expr_prec(is_subj, PREC_POSTFIX);
 			}
 		}
 
@@ -749,7 +763,7 @@ impl CCodeGen {
 		}
 
 		val pat_info = self.is_pattern_info(ast_node);
-		val target_name = c_type_from_ast(is_e.target_type);
+		val target_name = self.c_type_from_type_node(is_e.target_type);
 		val tag_test = self.gen_is_single_test(obj_str, ast_node, is_e.target_type);
 		if (!is_e.alias.empty()) {
 			val cast_val = if (pat_info.is_ptr) {

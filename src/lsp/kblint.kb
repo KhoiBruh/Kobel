@@ -683,8 +683,8 @@ fn kblint_match_node(
 			if (target is UnaryExpr as tu && pu.op == tu.op && pu.is_postfix == tu.is_postfix) {
 				// For prefix `!`, verify the source token is literally `!` (not synthetic `!in`/`!is`)
 				if (!pu.is_postfix && pu.op == TokenType.BANG) {
-					val ti = find_token_index_exact(tokens, target.line, target.col) !: yield false;
-					if (tokens[ti].type != TokenType.BANG) yield false;
+					val tok_idx = find_token_index_exact(tokens, target.line, target.col) !: yield false;
+					if (tokens[tok_idx].type != TokenType.BANG) yield false;
 				}
 				yield kblint_match_node(pu.operand, tu.operand, tokens, mapper, bindings);
 			}
@@ -901,8 +901,8 @@ fn kblint_eval_atom(
 		"followed_by_dot" -> {
 			val n = arg0_node ?: return false;
 			val (el, ec) = expr_end_pos(tokens, n);
-			val ti = find_token_index_at_or_after(tokens, el, ec);
-			yield ti < tokens.len && tokens[ti].type in [TokenType.DOT, TokenType.QUESTION_DOT];
+			val tok_idx = find_token_index_at_or_after(tokens, el, ec);
+			yield tok_idx < tokens.len && tokens[tok_idx].type in [TokenType.DOT, TokenType.QUESTION_DOT];
 		}
 		"is_single_line" -> {
 			val txt = kblint_binding_text(arg0_name, bindings, tokens, mapper);

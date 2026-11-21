@@ -36,7 +36,8 @@ impl BodyChecker {
 
 	pub fn check_fn(&self, fn_node: &AstNode) {
 		if (fn_node is FnDecl as f) {
-			val sym = self.symtab.lookup(f.name) ?: return;
+			val fn_name = self.symtab.node_c_name(fn_node, f.name);
+			val sym = self.symtab.lookup(fn_name) ?: self.symtab.lookup(f.name) ?: return;
 			if (sym.type_ptr.kind != DataType.FN) return;
 
 			val saved_mod = self.symtab.current_module;
@@ -75,9 +76,10 @@ impl BodyChecker {
 		}
 	}
 
-	fn display_fn_name(*self, f: *FnDecl): str {
-		if (f.name == "main") return "main";
-		return short_symbol_name(f.name, f.module);
+	fn display_fn_name(*self, fn_node: *AstNode, f: *FnDecl): str {
+		val fn_name = self.symtab.node_c_name(fn_node, f.name);
+		if (fn_name == "main") return "main";
+		return short_symbol_name(fn_name, f.module);
 	}
 
 	fn is_valid_main_params(*self, param_types: List<*Type>): bool {
@@ -98,8 +100,10 @@ impl BodyChecker {
 		if (fn_node is FnDecl as f) {
 			self.checked_fns += fn_node;
 
+			val fn_name = self.symtab.node_c_name(fn_node, f.name);
+			val has_ret_type = f.return_type != null || self.symtab.get_var_type(fn_node) != null;
 			val fn_info = fn_type.as_fn()!;
-			if (f.name == "main") {
+			if (fn_name == "main") {
 				if (!self.is_valid_main_params(fn_info.param_types)) {
 					self.report_error(
 						fn_node,
@@ -130,11 +134,11 @@ impl BodyChecker {
 			val saved_in_main = self.in_main_fn;
 			val saved_fn_disp = self.current_fn_display_name;
 			self.current_fn_return_type = fn_info.return_type;
-			self.inferring_fn_return = (f.return_type == null && f.name != "main");
+			self.inferring_fn_return = (!has_ret_type && fn_name != "main");
 			self.catch_yield_expected = null;
 			self.catch_yield_seen = false;
-			self.in_main_fn = (f.name == "main");
-			self.current_fn_display_name = self.display_fn_name(f);
+			self.in_main_fn = (fn_name == "main");
+			self.current_fn_display_name = self.display_fn_name(fn_node, f);
 			defer {
 				self.in_main_fn = saved_in_main;
 				self.current_fn_display_name = saved_fn_disp;
@@ -190,14 +194,14 @@ impl BodyChecker {
 						self.check_statement(stmt);
 						self.apply_post_stmt_null_guards(stmt);
 					}
-					if (f.name != "main" && f.return_type == null && self.current_fn_return_type != null) {
+					if (fn_name != "main" && !has_ret_type && self.current_fn_return_type != null) {
 						val cur_ret = self.current_fn_return_type;
 						self.symtab.set_fn_return_type(fn_type, cur_ret);
-						f.return_type = self.arena.ast_type_from_type(cur_ret);
+						self.symtab.set_var_type(fn_node, cur_ret);
 					}
 				}
 				is ExprStmt as es -> {
-					val eu_ret = if (f.return_type != null && self.current_fn_return_type.kind == DataType.ERROR_UNION)
+					val eu_ret = if (has_ret_type && self.current_fn_return_type.kind == DataType.ERROR_UNION)
 						self.current_fn_return_type.as_error_union() else null;
 					var hint: ?*Type = null;
 					if (eu_ret != null) {
@@ -207,7 +211,7 @@ impl BodyChecker {
 					if (body_ty.kind == DataType.FN) {
 						self.report_error(fn_node, "Function cannot return a lambda/closure");
 					}
-					if (f.name == "main" && f.return_type == null) {
+					if (fn_name == "main" && !has_ret_type) {
 						if (body_ty.kind == DataType.ERROR_UNION) {
 							self.report_error(
 								fn_node,
@@ -221,10 +225,10 @@ impl BodyChecker {
 								"Entry point 'main' cannot return a value of type '${self.type_display(body_ty)}'"
 							);
 						}
-					} else if (f.return_type == null) {
+					} else if (!has_ret_type) {
 						self.symtab.set_fn_return_type(fn_type, body_ty);
 						self.current_fn_return_type = body_ty;
-						f.return_type = self.arena.ast_type_from_type(body_ty);
+						self.symtab.set_var_type(fn_node, body_ty);
 					} else if (eu_ret != null && eu_ret.ok.kind == DataType.NONE && body_ty.kind == DataType.NONE) {
 						// Valid: arrow body returning `none` for `: !E` wraps as Ok.
 					} else if (!self.current_fn_return_type.can_assign(body_ty)) {
@@ -242,7 +246,7 @@ impl BodyChecker {
 				if (sym != null && !sym.mutated && !is_trait_impl) {
 					self.report_warning(
 						fn_node,
-						"In function '${f.name}': Receiver 'self' is declared mutable " +
+						"In function '${fn_name}': Receiver 'self' is declared mutable " +
 						"with '&self', but is never mutated; consider using '*self'"
 					);
 				}
@@ -262,18 +266,20 @@ impl BodyChecker {
 
 	pub fn check_impl(&self, node: &AstNode) {
 		if (node is ImplDecl as im) {
-			if (im.struct_name.empty()) {
+			val im_struct = self.symtab.node_c_name(node, im.struct_name);
+			if (im_struct.empty()) {
 				for (m_node in im.methods) {
 					if (m_node is FnDecl as f) {
 						if (f.type_params.len > 0) continue;
-						val mi = self.symtab.find_prim_method_c(f.name);
+						val m_name = self.symtab.node_c_name(m_node, f.name);
+						val mi = self.symtab.find_prim_method_c(m_name);
 						if (mi != null) self.check_fn_body(m_node, mi.fn_type);
 					}
 				}
 				return;
 			}
 
-			val st_sym = self.symtab.lookup(im.struct_name) ?: return;
+			val st_sym = self.symtab.lookup(im_struct) ?: self.symtab.lookup(im.struct_name) ?: return;
 			if (st_sym.type_ptr.kind != DataType.STRUCT) return;
 			val st_info = st_sym.type_ptr.as_struct()!;
 
@@ -287,8 +293,8 @@ impl BodyChecker {
 		}
 	}
 
-	fn check_const_node(&self, c: *ConstDecl) {
-		var c_expected: ?*Type = null;
+	fn check_const_node(&self, c_node: *AstNode, c: *ConstDecl) {
+		var c_expected: ?*Type = self.symtab.get_var_type(c_node);
 		if (c.type_node != null) c_expected = self.resolve_type(c.type_node);
 		if (c.value != null) self.check_expr(c.value, c_expected);
 	}
@@ -297,7 +303,8 @@ impl BodyChecker {
 		for (m_node in methods) {
 			if (m_node is FnDecl as f) {
 				if (f.type_params.len > 0) continue;
-				val mi = st_info.find_method_c(f.name) ?: continue;
+				val m_name = self.symtab.node_c_name(m_node, f.name);
+				val mi = st_info.find_method_c(m_name) ?: continue;
 				val rec = self.symtab.get_node_instance(m_node);
 				val saved_rec = self.push_instance(rec);
 				self.check_fn_body(m_node, mi.fn_type);
@@ -308,13 +315,14 @@ impl BodyChecker {
 
 	pub fn check_object(&self, node: &AstNode) {
 		if (node is ObjectDecl as obj) {
-			val obj_sym = self.symtab.lookup(obj.name) ?: return;
+			val obj_name = self.symtab.node_c_name(node, obj.name);
+			val obj_sym = self.symtab.lookup(obj_name) ?: self.symtab.lookup(obj.name) ?: return;
 			if (obj_sym.type_ptr.kind != DataType.STRUCT) return;
 			val obj_info = obj_sym.type_ptr.as_struct()!;
 			val prev_self = self.current_self_type;
 			self.current_self_type = obj_sym.type_ptr;
 			for (cnode in obj.consts) {
-				if (cnode is ConstDecl as c) self.check_const_node(c);
+				if (cnode is ConstDecl as c) self.check_const_node(cnode, c);
 			}
 			self.check_method_list(obj.methods, obj_info);
 			self.current_self_type = prev_self;
@@ -361,7 +369,7 @@ impl BodyChecker {
 					}
 					is ConstDecl as c -> {
 						if (!filter_mod || self.symtab.current_module == self.target_module) {
-							self.check_const_node(c);
+							self.check_const_node(raw_decl, c);
 						}
 					}
 				}
@@ -415,9 +423,9 @@ impl BodyChecker {
 				if (decl is FnDecl) {
 					self.add_fn_arrow_candidate(ast_node, cur_mod, &pending, &seen);
 				} else if (decl is ImplDecl as im) {
-					self.add_impl_arrow_candidates(im, cur_mod, &pending, &seen);
+					self.add_impl_arrow_candidates(ast_node, im, cur_mod, &pending, &seen);
 				} else if (decl is ObjectDecl as obj) {
-					self.add_object_arrow_candidates(obj, cur_mod, &pending, &seen);
+					self.add_object_arrow_candidates(ast_node, obj, cur_mod, &pending, &seen);
 				}
 			}
 
@@ -462,7 +470,7 @@ impl BodyChecker {
 			if (decl is FnDecl) {
 				self.add_fn_arrow_candidate(ast_node, cur_mod, pending, seen);
 			} else if (decl is ImplDecl as im) {
-				self.add_impl_arrow_candidates(im, cur_mod, pending, seen);
+				self.add_impl_arrow_candidates(ast_node, im, cur_mod, pending, seen);
 			}
 		}
 		return i;
@@ -489,7 +497,8 @@ impl BodyChecker {
 			if (f.type_params.len > 0) return;
 			if (ast_node in seen) return;
 			if (!self.arrow_pending(ast_node)) return;
-			val sym = self.symtab.lookup(f.name) ?: return;
+			val fn_name = self.symtab.node_c_name(ast_node, f.name);
+			val sym = self.symtab.lookup(fn_name) ?: self.symtab.lookup(f.name) ?: return;
 			seen += ast_node;
 			pending += self.arrow_candidate(ast_node, sym.type_ptr, null, module);
 		}
@@ -497,18 +506,21 @@ impl BodyChecker {
 
 	fn add_impl_arrow_candidates(
 		&self,
+		im_node: *AstNode,
 		im: &ImplDecl,
 		module: str,
 		pending: &List<*ArrowCandidate>,
 		seen: &List<&AstNode>
 	) {
 		if (im.type_params.len > 0) return;
-		if (im.struct_name.empty()) {
+		val im_struct = self.symtab.node_c_name(im_node, im.struct_name);
+		if (im_struct.empty()) {
 			for (m_node in im.methods) {
 				if (m_node in seen) continue;
 				if (!self.arrow_pending(m_node)) continue;
 				if (m_node is FnDecl as mf) {
-					val mi = self.symtab.find_prim_method_c(mf.name) ?: continue;
+					val m_name = self.symtab.node_c_name(m_node, mf.name);
+					val mi = self.symtab.find_prim_method_c(m_name) ?: continue;
 					val self_ty = mi.fn_type.as_fn()!.param_types[0];
 					seen += m_node;
 					pending += self.arrow_candidate(m_node, mi.fn_type, self_ty, module);
@@ -516,7 +528,7 @@ impl BodyChecker {
 			}
 			return;
 		}
-		val st_sym = self.symtab.lookup(im.struct_name) ?: return;
+		val st_sym = self.symtab.lookup(im_struct) ?: self.symtab.lookup(im.struct_name) ?: return;
 		if (st_sym.type_ptr.kind != DataType.STRUCT) return;
 		self.add_struct_method_arrow_candidates(
 			im.methods, st_sym.type_ptr, st_sym.type_ptr.as_struct()!, module, pending, seen,
@@ -526,12 +538,14 @@ impl BodyChecker {
 
 	fn add_object_arrow_candidates(
 		&self,
+		obj_node: *AstNode,
 		obj: &ObjectDecl,
 		module: str,
 		pending: &List<*ArrowCandidate>,
 		seen: &List<&AstNode>
 	) {
-		val obj_sym = self.symtab.lookup(obj.name) ?: return;
+		val obj_name = self.symtab.node_c_name(obj_node, obj.name);
+		val obj_sym = self.symtab.lookup(obj_name) ?: self.symtab.lookup(obj.name) ?: return;
 		if (obj_sym.type_ptr.kind != DataType.STRUCT) return;
 		self.add_struct_method_arrow_candidates(
 			obj.methods, obj_sym.type_ptr, obj_sym.type_ptr.as_struct()!, module, pending, seen
@@ -552,7 +566,8 @@ impl BodyChecker {
 			if (m_node in seen) continue;
 			if (!self.arrow_pending(m_node)) continue;
 			if (m_node is FnDecl as mf) {
-				val mi = st_info.find_method_c(mf.name) ?: continue;
+				val m_name = self.symtab.node_c_name(m_node, mf.name);
+				val mi = st_info.find_method_c(m_name) ?: continue;
 				seen += m_node;
 				pending += self.arrow_candidate(m_node, mi.fn_type, self_ty, module, is_trait_impl);
 			}
@@ -561,7 +576,7 @@ impl BodyChecker {
 
 	fn try_infer_arrow(&self, c: *ArrowCandidate): bool {
 		if (c.node is FnDecl as f) {
-			if (f.return_type != null) return true;
+			if (f.return_type != null || self.symtab.get_var_type(c.node) != null) return true;
 			if (c.fn_type == null) return true;
 			val fn_info = c.fn_type.as_fn()!;
 
@@ -628,7 +643,7 @@ impl BodyChecker {
 			}
 
 			self.symtab.set_fn_return_type(c.fn_type, body_ty);
-			f.return_type = self.arena.ast_type_from_type(body_ty);
+			self.symtab.set_var_type(c.node, body_ty);
 			self.checked_fns += c.node;
 			return true;
 		}

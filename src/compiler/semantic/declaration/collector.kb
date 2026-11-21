@@ -134,25 +134,19 @@ impl DeclarationCollector {
 		return res;
 	}
 
-	pub fn find_fn_template(&self, name: str): ?*GenericTemplate {
+	pub fn find_fn_template(*self, name: str): ?*GenericTemplate {
 		val r = self.to_resolver();
-		val res = r.find_fn_template(name);
-		self.apply_resolver(r);
-		return res;
+		return r.find_fn_template(name);
 	}
 
-	pub fn find_struct_template(&self, name: str): ?*GenericTemplate {
+	pub fn find_struct_template(*self, name: str): ?*GenericTemplate {
 		val r = self.to_resolver();
-		val res = r.find_struct_template(name);
-		self.apply_resolver(r);
-		return res;
+		return r.find_struct_template(name);
 	}
 
-	pub fn find_method_template(&self, name: str, self_type: str = ""): ?*GenericTemplate {
+	pub fn find_method_template(*self, name: str, self_type: str = ""): ?*GenericTemplate {
 		val r = self.to_resolver();
-		val res = r.find_method_template(name, self_type);
-		self.apply_resolver(r);
-		return res;
+		return r.find_method_template(name, self_type);
 	}
 
 	pub fn validate_fn_lambda_rules(&self, node: *AstNode, f: *FnDecl) {
@@ -167,11 +161,9 @@ impl DeclarationCollector {
 		self.apply_resolver(r);
 	}
 
-	pub fn template_in_module(&self, module: str, name: str): bool {
+	pub fn template_in_module(*self, module: str, name: str): bool {
 		val r = self.to_resolver();
-		val res = r.template_in_module(module, name);
-		self.apply_resolver(r);
-		return res;
+		return r.template_in_module(module, name);
 	}
 
 	pub fn find_instance_symbol(*self, name: str): ?*Symbol {
@@ -324,7 +316,7 @@ impl DeclarationCollector {
 				self.collect_const_named(cnode, orig_name);
 			}
 			self.collect_object_methods(orig_name, obj, obj_c_name, obj_info);
-			obj.name = obj_c_name;
+			self.symtab.set_ident_name(node, obj_c_name);
 			self.current_self_type = null;
 		}
 	}
@@ -354,9 +346,9 @@ impl DeclarationCollector {
 				val fwd_st = fwd_type.as_struct()!;
 				fwd_st.is_defined = true;
 				// A forward declaration elsewhere already emits this type's typedef.
-				if (existing.ast_node != node) s.emit_typedef = false;
+				if (existing.ast_node != node) self.symtab.set_emit_typedef(node, false);
 				val def_name = s.name;
-				s.name = fwd_st.c_name;
+				self.symtab.set_ident_name(node, fwd_st.c_name);
 				var fwd_private = false;
 				for (f in s.fields) {
 					val f_type = self.resolve_ast_type(f.type_node);
@@ -388,8 +380,7 @@ impl DeclarationCollector {
 			);
 			if (!ok) self.report_error(node, "Duplicate struct declaration '${s.name}'");
 
-			// Rename the AST node to the C name so the backend emits a unique name
-			s.name = c_name;
+			self.symtab.set_ident_name(node, c_name);
 
 			var has_private = false;
 			for (f in s.fields) {
@@ -424,7 +415,7 @@ impl DeclarationCollector {
 
 			val ret_type = if (f.return_type != null) self.resolve_ast_type(f.return_type)
 			else if (f.name == "main") self.prims().t_none()
-			else self.infer_decl_return_type(f) ?: self.prims().t_none();
+			else self.infer_decl_return_type(node, f) ?: self.prims().t_none();
 
 			val fn_type = self.arena.fn_type(param_types, ret_type, is_vararg);
 			self.symtab.register_fn_type(fn_type);
@@ -434,8 +425,7 @@ impl DeclarationCollector {
 			);
 			if (!ok) self.report_error(node, "Duplicate function declaration '${f.name}'");
 
-			// Rename the AST node to the C name so the backend emits a unique name
-			f.name = c_name;
+			self.symtab.set_ident_name(node, c_name);
 		}
 	}
 
@@ -481,7 +471,7 @@ impl DeclarationCollector {
 			if (!ok) self.report_error(node, "Duplicate enum declaration '${e.name}'");
 
 			self.symtab.register_enum_info(info);
-			e.name = c_name;
+			self.symtab.set_ident_name(node, c_name);
 		}
 	}
 
@@ -668,30 +658,19 @@ impl DeclarationCollector {
 		return c_name;
 	}
 
-	fn collect_payload_enum(&self, node: &AstNode, e: &EnumDecl, under_type: *Type) {
+	fn collect_payload_enum(&self, node: &AstNode, e: *EnumDecl, under_type: *Type) {
 		if (e.underlying_type != null) {
 			self.report_error(node, "A payload enum cannot declare an underlying type");
 		}
-		e.name = self.collect_tagged_union(node, e.name, e.members, e.public, under_type, false);
+		val c_name = self.collect_tagged_union(node, e.name, e.members, e.public, under_type, false);
+		self.symtab.set_ident_name(node, c_name);
 	}
 
 	pub fn collect_fault(&self, node: &AstNode) {
 		if (node is FaultDecl as flt) {
 			val under_type = self.prims().t_prim(Type.i32());
-			val orig_name = flt.name;
-			flt.name = self.collect_tagged_union(node, flt.name, flt.members, flt.public, under_type, true);
-			val ei = self.symtab.find_enum_info(flt.name) ?: self.symtab.find_enum_info(orig_name);
-			if (ei != null) {
-				for (i in 0..<flt.members.len) {
-					var m = flt.members[i];
-					val mi = ei.find_member(m.name);
-					if (mi != null) {
-						m.err_code = mi.err_code;
-						if (m.description.empty()) m.description = mi.description;
-						flt.members[i] = m;
-					}
-				}
-			}
+			val c_name = self.collect_tagged_union(node, flt.name, flt.members, flt.public, under_type, true);
+			self.symtab.set_ident_name(node, c_name);
 		}
 	}
 
@@ -702,7 +681,7 @@ impl DeclarationCollector {
 			if (c_type.kind == DataType.FN) {
 				self.report_error(node, "Constant '${c.name}' cannot have a lambda/closure type");
 			}
-			if (c.type_node == null) c.type_node = self.arena.ast_type_from_type(c_type);
+			self.symtab.set_var_type(node, c_type);
 
 			val full_name = if (owner_prefix.empty()) c.name else "${owner_prefix}__${c.name}";
 			val c_name = self.c_name_for(full_name);
@@ -711,7 +690,7 @@ impl DeclarationCollector {
 			);
 			if (!ok) self.report_error(node, "Duplicate const declaration '${c.name}'");
 
-			c.name = c_name;
+			self.symtab.set_ident_name(node, c_name);
 		}
 	}
 
@@ -765,8 +744,8 @@ impl DeclarationCollector {
 				}
 			}
 
-			val ti = self.arena.create_val(TraitInfo(t.name, t.bases, methods, List<str>(), t.assoc_types));
-			self.symtab.register_trait(ti);
+			val trait_info = self.arena.create_val(TraitInfo(t.name, t.bases, methods, List<str>(), t.assoc_types));
+			self.symtab.register_trait(trait_info);
 		}
 	}
 

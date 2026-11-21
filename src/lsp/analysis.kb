@@ -1462,12 +1462,12 @@ impl AnalysisResult {
 
 		// Also pick up newly typed local `val`/`var` declarations in the enclosing fn before cursor
 		if (fn_line > 0) {
-			for (ti in 0..<cur_tokens.len) {
-				val t = cur_tokens[ti];
+			for (tok_idx in 0..<cur_tokens.len) {
+				val t = cur_tokens[tok_idx];
 				if (t.line < fn_line) continue;
 				if (t.line >= line1) break;
-				if (t.type in [TokenType.KW_VAL, TokenType.KW_VAR] && ti + 1 < cur_tokens.len) {
-					val nt = cur_tokens[ti + 1];
+				if (t.type in [TokenType.KW_VAL, TokenType.KW_VAR] && tok_idx + 1 < cur_tokens.len) {
+					val nt = cur_tokens[tok_idx + 1];
 					if (nt.type == TokenType.IDENTIFIER && nt.text != "_" && nt.text !in added) {
 						added += nt.text;
 						add_completion_item(items, nt.text, Completion.VARIABLE.value, "local", "0_${nt.text}");
