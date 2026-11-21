@@ -536,8 +536,9 @@ impl BodyChecker {
 			if (nt.name.starts_with(mangled_pfx)) {
 				return ei.find_member(nt.name.slice(mangled_pfx.len, nt.name.len));
 			}
-			val dot_pos = nt.name.index_of(".") !: 999999 as usz;
-			if (dot_pos < nt.name.len) {
+			val dot_res = nt.name.index_of(".");
+			if (dot_res is usz as dot_pos_ptr) {
+				val dot_pos = *dot_pos_ptr;
 				val prefix = nt.name.slice(0, dot_pos);
 				val vname = nt.name.slice(dot_pos + 1, nt.name.len);
 				if (prefix.empty()) return ei.find_member(vname);

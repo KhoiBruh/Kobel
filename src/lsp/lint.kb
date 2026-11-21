@@ -127,21 +127,13 @@ impl SourceMapper {
 	pub fn has_only_ws_before(*self, line1: usz, col1: usz): bool {
 		val ln = self.line_text(line1);
 		val limit = if (col1 > 0 && col1 - 1 < ln.len) col1 - 1 else ln.len;
-		for (i in 0..<limit) {
-			if (ln[i] != ' ' && ln[i] != '\t') return false;
-		}
-		return true;
+		return ln.slice(0, limit).all { c -> c in [' ', '\t'] };
 	}
 
 	pub fn has_only_ws_after(*self, line1: usz, col1: usz): bool {
 		val ln = self.line_text(line1);
-		val start = if (col1 > 0) col1 - 1 else 0;
-		var i = start;
-		while (i < ln.len) {
-			if (ln[i] != ' ' && ln[i] != '\t' && ln[i] != '\r') return false;
-			i++;
-		}
-		return true;
+		val start = if (col1 > 0 && col1 - 1 < ln.len) col1 - 1 else ln.len;
+		return ln.slice(start, ln.len).all { c -> c in [' ', '\t', '\r'] };
 	}
 
 	pub fn is_full_line_span(*self, sl1: usz, sc1: usz, el1: usz, ec1: usz): bool =>
@@ -295,13 +287,13 @@ fn find_token_index_at_or_after(tokens: List<Token>, line1: usz, col1: usz): usz
 	return tokens.len;
 }
 
-fn find_token_index_exact(tokens: List<Token>, line1: usz, col1: usz): isz {
+fn find_token_index_exact(tokens: List<Token>, line1: usz, col1: usz): usz ! IndexErr {
 	val idx = find_token_index_at_or_after(tokens, line1, col1);
 	if (idx < tokens.len) {
 		val tok = tokens[idx];
-		if (tok.line == line1 && tok.col == col1) return idx as isz;
+		if (tok.line == line1 && tok.col == col1) return idx;
 	}
-	return -1;
+	return IndexErr.NotFound;
 }
 
 fn find_matching_delim_index(
@@ -309,8 +301,8 @@ fn find_matching_delim_index(
 	open_idx: usz,
 	open_ty: TokenType,
 	close_ty: TokenType
-): isz {
-	if (open_idx >= tokens.len || tokens[open_idx].type != open_ty) return -1;
+): usz ! IndexErr {
+	if (open_idx >= tokens.len || tokens[open_idx].type != open_ty) return IndexErr.NotFound;
 	var depth: i32 = 1;
 	var i = open_idx + 1;
 	while (i < tokens.len) {
@@ -318,11 +310,11 @@ fn find_matching_delim_index(
 		if (tt == open_ty) depth++;
 		else if (tt == close_ty) {
 			depth--;
-			if (depth == 0) return i as isz;
+			if (depth == 0) return i;
 		}
 		i++;
 	}
-	return -1;
+	return IndexErr.NotFound;
 }
 
 fn is_empty_ident(node: *AstNode): bool {
@@ -369,6 +361,18 @@ fn expr_start_pos(node: *AstNode): Pair<usz, usz> => when (node) {
 	else -> Pair(node.line, node.col);
 };
 
+fn matching_delim_end_pos(
+	tokens: List<Token>,
+	sl: usz,
+	sc: usz,
+	open_ty: TokenType,
+	close_ty: TokenType
+): Pair<usz, usz> {
+	val open_idx = find_token_index_exact(tokens, sl, sc) !: return Pair(sl, sc + 1);
+	val close_idx = find_matching_delim_index(tokens, open_idx, open_ty, close_ty) !: return Pair(sl, sc + 1);
+	return token_end_pos(tokens[close_idx]);
+}
+
 fn type_end_pos(tokens: List<Token>, node: *AstNode): Pair<usz, usz> {
 	val sl = if (node.line > 0) node.line else 1;
 	val sc = if (node.col > 0) node.col else 1;
@@ -377,28 +381,8 @@ fn type_end_pos(tokens: List<Token>, node: *AstNode): Pair<usz, usz> {
 		is VariadicType as vt -> type_end_pos(tokens, vt.element_type);
 		is FnType as ft -> type_end_pos(tokens, ft.return_type);
 		is ErrorUnionType as eu -> type_end_pos(tokens, eu.err_type);
-		is ArrayType -> {
-			val oi = find_token_index_exact(tokens, sl, sc);
-			if (oi >= 0) {
-				val ci = find_matching_delim_index(
-					tokens, oi as usz,
-					TokenType.OPEN_BRACKET, TokenType.CLOSE_BRACKET
-				);
-				if (ci >= 0) yield token_end_pos(tokens[ci as usz]);
-			}
-			yield Pair(sl, sc + 1);
-		}
-
-		is ArrayLiteralExpr -> {
-			val oi = find_token_index_exact(tokens, sl, sc);
-			if (oi >= 0) {
-				val ci = find_matching_delim_index(
-					tokens, oi as usz, TokenType.OPEN_BRACKET, TokenType.CLOSE_BRACKET
-				);
-				if (ci >= 0) yield token_end_pos(tokens[ci as usz]);
-			}
-			yield Pair(sl, sc + 1);
-		}
+		is ArrayType -> matching_delim_end_pos(tokens, sl, sc, TokenType.OPEN_BRACKET, TokenType.CLOSE_BRACKET);
+		is ArrayLiteralExpr -> matching_delim_end_pos(tokens, sl, sc, TokenType.OPEN_BRACKET, TokenType.CLOSE_BRACKET);
 
 		is NamedType as nt -> {
 			if (!nt.type_args.empty()) {
@@ -436,15 +420,19 @@ fn expr_end_pos(tokens: List<Token>, node: *AstNode): Pair<usz, usz> {
 			else expr_end_pos(tokens, ce.handler);
 		is UnaryExpr as un -> {
 			if (un.is_postfix) {
-				val ti = find_token_index_exact(tokens, sl, sc);
-				if (ti >= 0) yield token_end_pos(tokens[ti as usz]);
+				val tok_res = find_token_index_exact(tokens, sl, sc);
+				if (tok_res is usz as tok_idx_ptr) {
+					yield token_end_pos(tokens[*tok_idx_ptr]);
+				}
 				yield Pair(sl, sc + 1);
 			}
 			yield expr_end_pos(tokens, un.operand);
 		}
 		is UpdateExpr -> {
-			val ti = find_token_index_exact(tokens, sl, sc);
-			if (ti >= 0) yield token_end_pos(tokens[ti as usz]);
+			val tok_res = find_token_index_exact(tokens, sl, sc);
+			if (tok_res is usz as tok_idx_ptr) {
+				yield token_end_pos(tokens[*tok_idx_ptr]);
+			}
 			yield Pair(sl, sc + 2);
 		}
 		is MemberExpr -> {
@@ -452,54 +440,18 @@ fn expr_end_pos(tokens: List<Token>, node: *AstNode): Pair<usz, usz> {
 			if (ti + 1 < tokens.len) yield token_end_pos(tokens[ti + 1]);
 			yield Pair(sl, sc + 1);
 		}
-		is IndexExpr -> {
-			val oi = find_token_index_exact(tokens, sl, sc);
-			if (oi >= 0) {
-				val ci = find_matching_delim_index(
-					tokens, oi as usz, TokenType.OPEN_BRACKET, TokenType.CLOSE_BRACKET
-				);
-				if (ci >= 0) yield token_end_pos(tokens[ci as usz]);
-			}
-			yield Pair(sl, sc + 1);
-		}
-		is GroupExpr -> {
-			val oi = find_token_index_exact(tokens, sl, sc);
-			if (oi >= 0) {
-				val ci = find_matching_delim_index(
-					tokens, oi as usz, TokenType.OPEN_PAREN, TokenType.CLOSE_PAREN
-				);
-				if (ci >= 0) yield token_end_pos(tokens[ci as usz]);
-			}
-			yield Pair(sl, sc + 1);
-		}
-		is ArrayLiteralExpr -> {
-			val oi = find_token_index_exact(tokens, sl, sc);
-			if (oi >= 0) {
-				val ci = find_matching_delim_index(
-					tokens, oi as usz, TokenType.OPEN_BRACKET, TokenType.CLOSE_BRACKET
-				);
-				if (ci >= 0) yield token_end_pos(tokens[ci as usz]);
-			}
-			yield Pair(sl, sc + 1);
-		}
-		is LambdaExpr -> {
-			val oi = find_token_index_exact(tokens, sl, sc);
-			if (oi >= 0) {
-				val ci = find_matching_delim_index(
-					tokens, oi as usz, TokenType.OPEN_BRACE, TokenType.CLOSE_BRACE
-				);
-				if (ci >= 0) yield token_end_pos(tokens[ci as usz]);
-			}
-			yield Pair(sl, sc + 1);
-		}
+		is IndexExpr -> matching_delim_end_pos(tokens, sl, sc, TokenType.OPEN_BRACKET, TokenType.CLOSE_BRACKET);
+		is GroupExpr -> matching_delim_end_pos(tokens, sl, sc, TokenType.OPEN_PAREN, TokenType.CLOSE_PAREN);
+		is ArrayLiteralExpr -> matching_delim_end_pos(tokens, sl, sc, TokenType.OPEN_BRACKET, TokenType.CLOSE_BRACKET);
+		is LambdaExpr -> matching_delim_end_pos(tokens, sl, sc, TokenType.OPEN_BRACE, TokenType.CLOSE_BRACE);
 		is WhenExpr -> {
 			var idx = find_token_index_at_or_after(tokens, sl, sc);
 			while (idx < tokens.len && tokens[idx].type != TokenType.OPEN_BRACE) idx++;
 			if (idx < tokens.len) {
-				val ci = find_matching_delim_index(
+				val close_res = find_matching_delim_index(
 					tokens, idx, TokenType.OPEN_BRACE, TokenType.CLOSE_BRACE
 				);
-				if (ci >= 0) yield token_end_pos(tokens[ci as usz]);
+				if (close_res is usz as close_idx_ptr) yield token_end_pos(tokens[*close_idx_ptr]);
 			}
 			yield Pair(sl, sc + 4);
 		}
@@ -509,10 +461,10 @@ fn expr_end_pos(tokens: List<Token>, node: *AstNode): Pair<usz, usz> {
 			// Check whether `else { ... }` wrapped the branch expression in braces
 			val pre_eb = find_token_index_at_or_after(tokens, es_l, es_c);
 			if (pre_eb > 0 && tokens[pre_eb - 1].type == TokenType.OPEN_BRACE) {
-				val ci = find_matching_delim_index(
+				val close_res = find_matching_delim_index(
 					tokens, pre_eb - 1, TokenType.OPEN_BRACE, TokenType.CLOSE_BRACE
 				);
-				if (ci >= 0) yield token_end_pos(tokens[ci as usz]);
+				if (close_res is usz as close_idx_ptr) yield token_end_pos(tokens[*close_idx_ptr]);
 			}
 			yield Pair(eb_l, eb_c);
 		}
@@ -551,10 +503,10 @@ fn expr_end_pos(tokens: List<Token>, node: *AstNode): Pair<usz, usz> {
 				if (idx < tokens.len && tokens[idx].type == TokenType.GREATER) idx++;
 			}
 			if (idx < tokens.len && tokens[idx].type == TokenType.OPEN_PAREN) {
-				val ci = find_matching_delim_index(
+				val close_res = find_matching_delim_index(
 					tokens, idx, TokenType.OPEN_PAREN, TokenType.CLOSE_PAREN
 				);
-				if (ci >= 0) yield token_end_pos(tokens[ci as usz]);
+				if (close_res is usz as close_idx_ptr) yield token_end_pos(tokens[*close_idx_ptr]);
 			}
 			yield Pair(sl, sc + 1);
 		}
@@ -650,19 +602,19 @@ fn negate_condition_text(
 	val u_c = un.col;
 	if (un is UnaryExpr as u && u.op == TokenType.BANG && !u.is_postfix) {
 		// `!(!expr)` cancels out cleanly, whereas `a !in b` / `a !is T` must not drop `!`
-		val tok_i = find_token_index_exact(tokens, u_l, u_c);
-		if (tok_i >= 0 && tokens[tok_i as usz].type == TokenType.BANG) {
+		val tok_res = find_token_index_exact(tokens, u_l, u_c);
+		if (tok_res is usz as tok_idx_ptr && tokens[*tok_idx_ptr].type == TokenType.BANG) {
 			if (u.operand is GroupExpr as g) {
 				val inner = g.expr;
-				val (isl, isc) = expr_start_pos(inner);
-				val (iel, iec) = expr_end_pos(tokens, inner);
-				val inner_txt = mapper.slice_pos(isl, isc, iel, iec).trim();
+				val (inner_start_line, inner_start_col) = expr_start_pos(inner);
+				val (inner_end_line, inner_end_col) = expr_end_pos(tokens, inner);
+				val inner_txt = mapper.slice_pos(inner_start_line, inner_start_col, inner_end_line, inner_end_col).trim();
 				if (!inner_txt.empty()) return inner_txt;
 			} else if (u.operand !is IsExpr && !is_kw_in_binary(u.operand)) {
 				val inner = u.operand;
-				val (isl, isc) = expr_start_pos(inner);
-				val (iel, iec) = expr_end_pos(tokens, inner);
-				val inner_txt = mapper.slice_pos(isl, isc, iel, iec).trim();
+				val (inner_start_line, inner_start_col) = expr_start_pos(inner);
+				val (inner_end_line, inner_end_col) = expr_end_pos(tokens, inner);
+				val inner_txt = mapper.slice_pos(inner_start_line, inner_start_col, inner_end_line, inner_end_col).trim();
 				if (!inner_txt.empty()) return inner_txt;
 			}
 		}
@@ -838,9 +790,8 @@ impl LintCollector {
 		}
 		if (idx >= self.tokens.len) return IndexErr.NotFound;
 		val lparen = self.tokens[idx];
-		val ci = find_matching_delim_index(self.tokens, idx, TokenType.OPEN_PAREN, TokenType.CLOSE_PAREN);
-		if (ci < 0) return IndexErr.NotFound;
-		return Pair(lparen, self.tokens[ci as usz]);
+		val close_idx = find_matching_delim_index(self.tokens, idx, TokenType.OPEN_PAREN, TokenType.CLOSE_PAREN) !: return IndexErr.NotFound;
+		return Pair(lparen, self.tokens[close_idx]);
 	}
 
 	fn source_fn_name(*self, fn_node: *AstNode, f: *FnDecl): str {
@@ -899,9 +850,9 @@ impl LintCollector {
 		val sem = self.symtab.sem;
 		if (v_key !in sem.checked_var_decls || v_key in sem.mutated_decl_keys) return;
 
-		val ti = find_token_index_exact(self.tokens, stmt_node.line, stmt_node.col);
-		if (ti < 0 || self.tokens[ti as usz].type != TokenType.KW_VAR) return;
-		val var_tok = self.tokens[ti as usz];
+		val tok_idx = find_token_index_exact(self.tokens, stmt_node.line, stmt_node.col) !: return;
+		if (self.tokens[tok_idx].type != TokenType.KW_VAR) return;
+		val var_tok = self.tokens[tok_idx];
 		var edits = List<LintEditSpec>();
 		edits += LintEditSpec(var_tok.line, var_tok.col, var_tok.line, var_tok.col + 3, "val");
 		self.emit(
@@ -1113,14 +1064,14 @@ impl LintCollector {
 		if (eb_node is BlockStmt) {
 			if (else_i + 1 < self.tokens.len && self.tokens[else_i + 1].type == TokenType.OPEN_BRACE) {
 				val lbrace = self.tokens[else_i + 1];
-				val rbrace_i = find_matching_delim_index(
+				val rbrace_res = find_matching_delim_index(
 					self.tokens, else_i + 1, TokenType.OPEN_BRACE, TokenType.CLOSE_BRACE
 				);
 				if (
-					rbrace_i >= 0 &&
+					rbrace_res is usz as rbrace_idx_ptr &&
 					!self.mapper.has_comment_pos(then_el, then_ec, lbrace.line, lbrace.col + 1)
 				) {
-					val rbrace = self.tokens[rbrace_i as usz];
+					val rbrace = self.tokens[*rbrace_idx_ptr];
 					val inner_raw = self.mapper.slice_pos(
 						lbrace.line, lbrace.col + 1, rbrace.line, rbrace.col
 					);
@@ -1263,8 +1214,8 @@ impl LintCollector {
 		if (!self.has_symtab || self.file_id == 0) return;
 		val u_key = "U:${self.file_id}:${expr.line}:${expr.col}";
 		if (!self.symtab.sem.unnecessary_unwraps.get_or(u_key, false)) return;
-		val tok_i = find_token_index_exact(self.tokens, expr.line, expr.col);
-		if (tok_i < 0 || self.tokens[tok_i as usz].type != TokenType.BANG) return;
+		val tok_idx = find_token_index_exact(self.tokens, expr.line, expr.col) !: return;
+		if (self.tokens[tok_idx].type != TokenType.BANG) return;
 		var edits = List<LintEditSpec>();
 		edits += LintEditSpec(expr.line, expr.col, expr.line, expr.col + 1, "");
 		self.emit(

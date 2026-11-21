@@ -324,25 +324,11 @@ impl CCodeGen {
 			defer right.free();
 
 			for (l in left) {
-				var found = false;
-				for (item in res) {
-					if (item.name == l.name) {
-						found = true;
-						break;
-					}
-				}
-				if (!found) res += l;
+				if (!res.any { item -> item.name == l.name }) res += l;
 			}
 
 			for (r in right) {
-				var found = false;
-				for (item in res) {
-					if (item.name == r.name) {
-						found = true;
-						break;
-					}
-				}
-				if (!found) res += r;
+				if (!res.any { item -> item.name == r.name }) res += r;
 			}
 
 			return res;
@@ -363,12 +349,9 @@ impl CCodeGen {
 	): bool {
 		val cond_aliases = self.collect_condition_aliases(expr);
 		defer cond_aliases.free();
-		for ((ca_name, ca_type) in cond_aliases) {
-			for ((a_name, a_type) in aliases) {
-				if (ca_name == a_name && ca_type != a_type) return true;
-			}
-		}
-		return false;
+		return cond_aliases.any { ca ->
+			aliases.any { a -> ca.name == a.name && ca.c_type != a.c_type }
+		};
 	}
 
 	fn gen_if_stmt(&self, ifs: *IfStmt) {
@@ -382,15 +365,7 @@ impl CCodeGen {
 				val elif_aliases = self.collect_condition_aliases(elif.condition);
 				defer elif_aliases.free();
 				for (ea in elif_aliases) {
-					var found = false;
-					val (ea_name, _) = ea;
-					for ((a_name, _) in aliases) {
-						if (a_name == ea_name) {
-							found = true;
-							break;
-						}
-					}
-					if (!found) aliases += ea;
+					if (!aliases.any { a -> a.name == ea.name }) aliases += ea;
 				}
 				cur_elif = elif.else_branch;
 			} else break;

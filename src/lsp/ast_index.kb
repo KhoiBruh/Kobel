@@ -510,19 +510,19 @@ impl SemanticIndex {
 		val norm = file_path.normalize_path();
 		val list = self.refs_by_file.get_or(norm, List<usz>());
 		var best = RefInfo("", "", "", 0, 0, 0);
-		var found = false;
-		var best_len: usz = 999999;
+		var has_match = false;
+		var best_len: usz = 0;
 		for (idx in list) {
 			val r = self.refs[idx];
 			if (r.line == line1 && col1 >= r.col && col1 <= r.col + r.len) {
-				if (!found || r.len <= best_len) {
+				if (!has_match || r.len <= best_len) {
 					best = r;
 					best_len = r.len;
-					found = true;
+					has_match = true;
 				}
 			}
 		}
-		if (!found) return IndexErr.NotFound;
+		if (!has_match) return IndexErr.NotFound;
 		return best;
 	}
 
@@ -668,10 +668,10 @@ impl IndexWalker {
 		));
 	}
 
-	fn bind_local(
+	fn bind_local_idx(
 		&self, name: str, role: SymRole, line: usz, col: usz, type_str: str, is_mut: bool
-	): isz {
-		if (name.empty() || name == "_") return -1;
+	): usz ! IndexErr {
+		if (name.empty() || name == "_") return IndexErr.NotFound;
 		val tok = if (role == SymRole.PARAM) find_param_token_after(self.tokens, line, col, name)
 			else find_ident_token_after(self.tokens, line, col, name);
 		val r_line = if (tok.line > 0) tok.line else line;
@@ -697,7 +697,13 @@ impl IndexWalker {
 			sc.bindings += LocalBinding(name, key, def_idx);
 			self.scopes[last_i] = sc;
 		}
-		return def_idx as isz;
+		return def_idx;
+	}
+
+	fn bind_local(
+		&self, name: str, role: SymRole, line: usz, col: usz, type_str: str, is_mut: bool
+	) {
+		self.bind_local_idx(name, role, line, col, type_str, is_mut) !: return;
 	}
 
 	fn lookup_local(*self, name: str): LocalBinding ! IndexErr {
@@ -829,20 +835,19 @@ impl IndexWalker {
 		if (type_name.empty()) return IndexErr.NotFound;
 		// 1. BodyChecker-mangled variant type: `<c_enum>__<Variant>`
 		if (type_name !in self.index.c_name_to_key && type_name.len >= 3) {
-			var split_i: isz = -1;
+			var split_idx: usz = 0;
 			var idx = type_name.len - 2;
 			while (true) {
 				if (type_name[idx] == '_' && type_name[idx + 1] == '_') {
-					split_i = idx as isz;
+					split_idx = idx;
 					break;
 				}
 				if (idx == 0) break;
 				idx--;
 			}
-			if (split_i > 0) {
-				val s_u = split_i as usz;
-				val prefix = type_name.slice(0, s_u);
-				val vname = type_name.slice(s_u + 2, type_name.len);
+			if (split_idx > 0) {
+				val prefix = type_name.slice(0, split_idx);
+				val vname = type_name.slice(split_idx + 2, type_name.len);
 				val e_key = self.index.c_name_to_key.get_or(prefix, "");
 				if (!e_key.empty() && !vname.empty()) {
 					val edef_res = self.index.get_def(e_key);
@@ -1379,16 +1384,18 @@ impl IndexWalker {
 				var ty_s = self.node_type_str(node.initializer);
 				if (ty_s.empty() && node.type_annotation != null) ty_s = self.format_type_node_pretty(node.type_annotation);
 				if (ty_s.empty()) ty_s = "any";
-				val d_idx = self.bind_local(node.name, SymRole.LOCAL, nl, nc, ty_s, node.mutable);
-				if (d_idx >= 0 && node.mutable && self.index.has_symtab && self.cur_file_id > 0) {
-					val v_key = "V:${self.cur_file_id}:${nl}:${nc}";
-					val sem = self.index.symtab.sem;
-					if (v_key in sem.checked_var_decls) {
-						val idx_u = d_idx as usz;
-						var def = self.index.defs[idx_u];
-						def.has_mut_check = true;
-						if (v_key in sem.mutated_decl_keys) def.is_mutated = true;
-						self.index.defs[idx_u] = def;
+				val bind_res = self.bind_local_idx(node.name, SymRole.LOCAL, nl, nc, ty_s, node.mutable);
+				if (bind_res is usz as def_idx_ptr) {
+					val def_idx = *def_idx_ptr;
+					if (node.mutable && self.index.has_symtab && self.cur_file_id > 0) {
+						val v_key = "V:${self.cur_file_id}:${nl}:${nc}";
+						val sem = self.index.symtab.sem;
+						if (v_key in sem.checked_var_decls) {
+							var def = self.index.defs[def_idx];
+							def.has_mut_check = true;
+							if (v_key in sem.mutated_decl_keys) def.is_mutated = true;
+							self.index.defs[def_idx] = def;
+						}
 					}
 				}
 			}
@@ -1421,20 +1428,13 @@ impl IndexWalker {
 				val is_val_destruct = vn.starts_with("(") && vn.ends_with(")");
 				if (is_var_destruct || is_val_destruct) {
 					val raw = if (is_var_destruct) vn.slice(5, vn.len - 1) else vn.slice(1, vn.len - 1);
-					var start: isz = -1;
-					for (i in 0..<raw.len) {
-						val ch = raw[i];
-						if (ch == ',' || ch == ' ' || ch == '\t') {
-							if (start >= 0) {
-								self.bind_local(raw.slice(start as usz, i), SymRole.LOCAL, nl, nc, "any", is_var_destruct);
-								start = -1;
-							}
-						} else if (start < 0) {
-							start = i as isz;
+					val parts = raw.split(',');
+					defer parts.free();
+					for (part in parts) {
+						val part_name = part.trim();
+						if (!part_name.empty()) {
+							self.bind_local(part_name, SymRole.LOCAL, nl, nc, "any", is_var_destruct);
 						}
-					}
-					if (start >= 0) {
-						self.bind_local(raw.slice(start as usz), SymRole.LOCAL, nl, nc, "any", is_var_destruct);
 					}
 				} else {
 					self.bind_local(vn, SymRole.LOCAL, nl, nc, "any", false);

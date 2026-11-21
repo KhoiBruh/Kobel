@@ -302,7 +302,7 @@ impl BodyChecker {
 	fn is_type_size_query(*self, mem: *MemberExpr, call: *CallExpr): bool {
 		if (!call.args.empty()) return false;
 		if (mem.object is IdentifierExpr as id) {
-			if (self.type_param_index(id.name) >= 0) return true;
+			if (self.type_param_index(id.name) is usz) return true;
 			if (prim_c_size(id.name) > 0) return true;
 			val sym = self.symtab.lookup(id.name);
 			if (sym?.kind in [SymbolKind.STRUCT, SymbolKind.ENUM]) return true;
@@ -313,13 +313,14 @@ impl BodyChecker {
 	fn lower_size_query(&self, node: *AstNode, mem: &MemberExpr): *Type {
 		val obj = mem.object;
 		if (obj is IdentifierExpr as id) {
-			val idx = self.type_param_index(id.name);
-			if (idx >= 0) {
-				val arg_ty = if (self.has_decl && (idx as usz) < self.decl.subst_types.len)
-					self.decl.subst_types[idx as usz] else null;
+			val param_res = self.type_param_index(id.name);
+			if (param_res is usz as idx_ptr) {
+				val idx = *idx_ptr;
+				val arg_ty = if (self.has_decl && idx < self.decl.subst_types.len)
+					self.decl.subst_types[idx] else null;
 				val size_text = self.type_c_size_text(arg_ty);
 				val sz_node = self.arena.node(
-					NodeData.SizeOfParam(idx as usz, size_text),
+					NodeData.SizeOfParam(idx, size_text),
 					node.line, node.col
 				);
 				self.set_resolved(node, sz_node);

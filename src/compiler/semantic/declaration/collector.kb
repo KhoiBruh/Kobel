@@ -33,10 +33,8 @@ use compiler.semantic.types.StructField;
 
 // A trait may declare overloads, so a method is identified by name + arity.
 fn trait_method_in(list: List<*TraitMethod>, name: str, arity: usz): ?*TraitMethod {
-	for (m in list) {
-		if (m.name == name && m.arity == arity) return m;
-	}
-	return null;
+	val idx = list.index_where { m -> m.name == name && m.arity == arity } !: return null;
+	return list[idx];
 }
 
 pub struct DeclarationCollector {

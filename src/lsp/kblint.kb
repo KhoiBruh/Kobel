@@ -1,5 +1,6 @@
 mod lsp;
 
+use std.ascii.*;
 use std.collections.*;
 use std.filesystem.*;
 use std.memory.Arena;
@@ -320,11 +321,9 @@ impl KblintBindings {
 // Pattern Desugaring & `.kblint` Rule File Parser
 // ============================================================================
 
-fn kblint_is_ident_start(ch: char): bool =>
-	(ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch == '_';
+fn kblint_is_ident_start(ch: char): bool => ch.is_alpha() || ch == '_';
 
-fn kblint_is_ident_cont(ch: char): bool =>
-	kblint_is_ident_start(ch) || (ch >= '0' && ch <= '9');
+fn kblint_is_ident_cont(ch: char): bool => ch.is_alphanumeric() || ch == '_';
 
 /*
  * Rewrite `$name` -> `__kblint_var_name` and `$name...` -> `__kblint_rest_name`
@@ -399,13 +398,6 @@ fn kblint_strip_quotes(s: str): str {
 	return t;
 }
 
-fn kblint_find_char(s: str, ch: char): isz {
-	for (i in 0..<s.len) {
-		if (s[i] == ch) return i as isz;
-	}
-	return -1;
-}
-
 fn kblint_split_str(s: str, sep: str): List<str> {
 	var out = List<str>();
 	if (sep.empty()) {
@@ -469,12 +461,10 @@ pub fn parse_kblint_source(src: str, ruleset: &KblintRuleSet) {
 		}
 
 		if (!raw_ln.starts_with("rule ")) continue;
-		val q1 = kblint_find_char(raw_ln, '"');
-		if (q1 < 0) continue;
-		val rest = raw_ln.slice((q1 as usz) + 1, raw_ln.len);
-		val q2 = kblint_find_char(rest, '"');
-		if (q2 < 0) continue;
-		val rule_id = rest.slice(0, q2 as usz);
+		val q1 = raw_ln.index_of("\"") !: continue;
+		val rest = raw_ln.slice(q1 + 1, raw_ln.len);
+		val q2 = rest.index_of("\"") !: continue;
+		val rule_id = rest.slice(0, q2);
 
 		var code = rule_id;
 		var is_stmt = false;
@@ -492,10 +482,10 @@ pub fn parse_kblint_source(src: str, ruleset: &KblintRuleSet) {
 			i++;
 			if (fln == "}") break;
 			if (fln.empty() || fln.starts_with("//") || fln.starts_with("#")) continue;
-			val colon = kblint_find_char(fln, ':');
-			if (colon <= 0) continue;
-			val key = fln.slice(0, colon as usz).trim();
-			val value = fln.slice((colon as usz) + 1, fln.len).trim();
+			val colon = fln.index_of(":") !: continue;
+			if (colon == 0) continue;
+			val key = fln.slice(0, colon).trim();
+			val value = fln.slice(colon + 1, fln.len).trim();
 			when (key) {
 				"code" -> code = kblint_strip_quotes(value);
 				"kind" -> is_stmt = kblint_strip_quotes(value) == "stmt";
@@ -693,8 +683,8 @@ fn kblint_match_node(
 			if (target is UnaryExpr as tu && pu.op == tu.op && pu.is_postfix == tu.is_postfix) {
 				// For prefix `!`, verify the source token is literally `!` (not synthetic `!in`/`!is`)
 				if (!pu.is_postfix && pu.op == TokenType.BANG) {
-					val ti = find_token_index_exact(tokens, target.line, target.col);
-					if (ti < 0 || tokens[ti as usz].type != TokenType.BANG) yield false;
+					val ti = find_token_index_exact(tokens, target.line, target.col) !: yield false;
+					if (tokens[ti].type != TokenType.BANG) yield false;
 				}
 				yield kblint_match_node(pu.operand, tu.operand, tokens, mapper, bindings);
 			}
@@ -830,10 +820,10 @@ fn kblint_eval_atom(
 	val s = atom.trim();
 	if (s.empty() || s == "true") return true;
 	if (s == "false") return false;
-	val lp = kblint_find_char(s, '(');
-	if (lp <= 0 || s[s.len - 1] != ')') return false;
-	val fn_name = s.slice(0, lp as usz).trim();
-	val raw_args = s.slice((lp as usz) + 1, s.len - 1).trim();
+	val lp = s.index_of("(") !: return false;
+	if (lp == 0 || s[s.len - 1] != ')') return false;
+	val fn_name = s.slice(0, lp).trim();
+	val raw_args = s.slice(lp + 1, s.len - 1).trim();
 
 	val parts = raw_args.split(',');
 	defer parts.free();

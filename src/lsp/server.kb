@@ -127,16 +127,11 @@ impl LanguageServer {
 
 	fn get_analysis(&self, uri: str, doc_path: str, doc_text: str, need_ws: bool = false): *AnalysisResult {
 		val doc = self.docs.get_doc(uri) !: Document(uri, doc_path, doc_text, -1);
-		var hit_idx: isz = -1;
-		for (i in 0..<self.cache.len) {
-			val entry = &self.cache.data[i];
-			if (entry.uri == uri && entry.version == doc.version && (!need_ws || entry.is_ws)) {
-				hit_idx = i as isz;
-				break;
-			}
-		}
-		if (hit_idx >= 0) {
-			val idx = hit_idx as usz;
+		val hit_res = self.cache.index_where { entry ->
+			entry.uri == uri && entry.version == doc.version && (!need_ws || entry.is_ws)
+		};
+		if (hit_res is usz as idx_ptr) {
+			val idx = *idx_ptr;
 			if (idx + 1 < self.cache.len) {
 				val prev_def = HeapPool.push_default();
 				val item = self.cache.data[idx];
@@ -743,9 +738,10 @@ impl LanguageServer {
 				val uri = params.get_obj("textDocument").get_str("uri", "");
 				val range_obj = params.get_obj("range");
 				val s_line = range_obj.get_obj("start").get_num("line", 0) as usz;
-				val e_line = range_obj.get_obj("end").get_num("line", 999999) as usz;
 				val doc_res = self.docs.get_doc(uri);
 				if (doc_res is Document as doc) {
+					val max_line = doc.text.count_where { c -> c == '\n' } + 1;
+					val e_line = range_obj.get_obj("end").get_num("line", max_line as i64) as usz;
 					val analysis = self.get_analysis(doc.uri, doc.path, doc.text);
 					send_response(id, analysis.inlay_hints(s_line, e_line));
 				} else {

@@ -26,18 +26,18 @@ use compiler.semantic.types.*;
 const INLAY_KIND_TYPE: i64 = 1;
 
 pub fn strip_module_prefix(name: str): str {
-	var last_sep: isz = -1;
+	var last_sep: usz = 0;
 	var i: usz = 0;
 	while (i + 1 < name.len) {
 		if (name[i] == '_' && name[i + 1] == '_') {
-			last_sep = (i + 2) as isz;
+			last_sep = i + 2;
 			i += 2;
 		} else {
 			i++;
 		}
 	}
-	if (last_sep > 0 && (last_sep as usz) < name.len) {
-		return name.slice(last_sep as usz, name.len);
+	if (last_sep > 0 && last_sep < name.len) {
+		return name.slice(last_sep, name.len);
 	}
 	return name;
 }
@@ -241,9 +241,8 @@ impl InlayCollector {
 		if (!found_open) return;
 		val close_i = find_matching_delim_index(
 			self.tokens, idx, TokenType.OPEN_PAREN, TokenType.CLOSE_PAREN
-		);
-		if (close_i < 0) return;
-		val next_i = (close_i as usz) + 1;
+		) !: return;
+		val next_i = close_i + 1;
 		if (next_i >= self.tokens.len || self.tokens[next_i].type != TokenType.FAT_ARROW) return;
 
 		var ret_expr: ?*AstNode = f.body;
@@ -260,7 +259,7 @@ impl InlayCollector {
 		val ty_s = inlay_type_str(self.symtab, ret_ty);
 		if (ty_s.empty()) return;
 
-		val rp = self.tokens[close_i as usz];
+		val rp = self.tokens[close_i];
 		self.add_type_hint(rp.line, rp.col + 1, ty_s);
 	}
 

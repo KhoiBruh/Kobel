@@ -542,12 +542,9 @@ impl BodyChecker {
 		self.current_rec = saved;
 	}
 
-	fn type_param_index(*self, name: str): i64 {
-		if (!self.has_decl) return -1;
-		for (i in 0..<self.decl.subst_names.len) {
-			if (self.decl.subst_names[i] == name) return i as i64;
-		}
-		return -1;
+	fn type_param_index(*self, name: str): usz ! CollectionErr {
+		if (!self.has_decl) return CollectionErr.NotFound;
+		return self.decl.subst_names.index_of(name);
 	}
 
 	fn type_c_size_num(&self, ty: *Type): usz {

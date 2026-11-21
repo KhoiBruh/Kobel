@@ -241,17 +241,19 @@ fn scan_unreachable_in_stmt(node: ?*AstNode, tokens: List<Token>, out: &List<Lsp
 	if (node == null) return;
 	when (node) {
 		is BlockStmt as blk -> {
-			var div_idx: isz = -1;
+			var has_diverged = false;
+			var div_idx: usz = 0;
 			for (i in 0..<blk.statements.len) {
 				val st = blk.statements[i];
 				scan_unreachable_in_stmt(st, tokens, out);
 				if (stmt_always_diverges_lsp(st)) {
-					div_idx = i as isz;
+					div_idx = i;
+					has_diverged = true;
 					break;
 				}
 			}
-			if (div_idx >= 0 && (div_idx as usz) + 1 < blk.statements.len) {
-				val first_dead = blk.statements[(div_idx as usz) + 1];
+			if (has_diverged && div_idx + 1 < blk.statements.len) {
+				val first_dead = blk.statements[div_idx + 1];
 				val last_dead = blk.statements[blk.statements.len - 1];
 				val l0 = if (first_dead.line > 0) first_dead.line - 1 else 0;
 				val c0 = if (first_dead.col > 0) first_dead.col - 1 else 0;
@@ -338,17 +340,12 @@ fn has_usage_ref(index: *SemanticIndex, key: str): bool {
 fn method_struct_key(method_key: str): str {
 	// Method key format: "method:<mod>:<Container>:<member>"
 	if (!method_key.starts_with("method:")) return "";
-	val c1 = 6;
-	var c2: isz = -1;
-	var c3: isz = -1;
-	for (i in (c1 + 1)..<method_key.len) {
-		if (method_key[i] == ':') {
-			c2 = c3;
-			c3 = i as isz;
-		}
-	}
-	if (c2 < 0 || c3 <= c2) return "";
-	return "struct:${method_key.slice(c1 + 1, c3 as usz)}";
+	val prefix_end: usz = 7;
+	val last_colon = method_key.last_index_where { c -> c == ':' } !: return "";
+	if (last_colon <= prefix_end) return "";
+	val container_part = method_key.slice(prefix_end, last_colon);
+	if (":" !in container_part) return "";
+	return "struct:${container_part}";
 }
 
 fn compute_live_module_defs(index: *SemanticIndex, doc_mod: str): HashSet<str> {

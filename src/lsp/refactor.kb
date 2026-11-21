@@ -209,14 +209,17 @@ fn find_closing_brace_line1(source: str, start_line1: usz): usz {
 
 fn extract_ident_from_diag(msg: str): str ! IndexErr {
 	// Matches patterns like "Undefined identifier 'foo'" or "Unknown type 'Bar'"
-	var q1: isz = -1;
+	var has_quote = false;
+	var quote_start: usz = 0;
 	for (i in 0..<msg.len) {
 		if (msg[i] == '\'') {
-			if (q1 < 0) q1 = i as isz;
-			else {
-				val cand = msg.slice((q1 + 1) as usz, i);
+			if (!has_quote) {
+				quote_start = i;
+				has_quote = true;
+			} else {
+				val cand = msg.slice(quote_start + 1, i);
 				if (is_valid_ident_name(cand)) return cand;
-				q1 = -1;
+				has_quote = false;
 			}
 		}
 	}

@@ -45,25 +45,27 @@ pub fn for_is_lvalue(node: ?*AstNode) => when (node) {
 
 pub fn parse_destruct_names(text: str): List<str> {
 	var names = List<str>();
-	var start: isz = -1;
+	var in_token = false;
+	var start: usz = 0;
 	for (i in 0..<text.len) {
 		val ch = text[i];
 		when (ch) {
 			'(', ')', ' ', '\t', ',' -> {
-				if (start >= 0) {
-					names += text.slice(start as usz, i);
-					start = -1;
+				if (in_token) {
+					names += text.slice(start, i);
+					in_token = false;
 				}
 			}
 			else -> {
-				if (start < 0) {
-					start = i as isz;
+				if (!in_token) {
+					start = i;
+					in_token = true;
 				}
 			}
 		}
 	}
-	if (start >= 0) {
-		names += text.slice(start as usz);
+	if (in_token) {
+		names += text.slice(start);
 	}
 	return names;
 }
