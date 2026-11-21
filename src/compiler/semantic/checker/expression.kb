@@ -192,7 +192,7 @@ impl BodyChecker {
 			if (is_cmp) self.in_safe_nav_context = true;
 			self.in_elvis_lhs = (
 				bin.op == TokenType.KW_IN &&
-				self.unwrap_group_mut(bin.right) is ArrayLiteralExpr
+				bin.right.unwrap_group() is ArrayLiteralExpr
 			);
 
 			val left_untyped_sym = if (num_expected == null) self.lookup_untyped_int_sym(bin.left) else null;
@@ -202,7 +202,7 @@ impl BodyChecker {
 			self.defer_untyped_int_finalize = prev_defer_int;
 			self.in_elvis_lhs = false;
 			var lt = lt_num;
-			if (bin.op == TokenType.KW_IN && self.unwrap_group_mut(bin.right) is ArrayLiteralExpr as al) {
+			if (bin.op == TokenType.KW_IN && bin.right.unwrap_group() is ArrayLiteralExpr as al) {
 				self.in_safe_nav_context = prev_sn;
 				self.in_elvis_lhs = prev_elvis;
 				return self.check_in_list_op(node, bin, lt, al);
@@ -263,7 +263,7 @@ impl BodyChecker {
 
 	fn is_safe_nav_expr(*self, expr: ?*AstNode): bool {
 		if (expr == null) return false;
-		val cur = self.unwrap_group(expr);
+		val cur = expr.unwrap_group();
 		if (cur is MemberExpr as mem) return mem.is_safe;
 		if (cur is CallExpr as call && call.callee is MemberExpr as cmem) return cmem.is_safe;
 		return false;
@@ -510,7 +510,7 @@ impl BodyChecker {
 		return self.check_expr(call_node);
 	}
 
-	fn check_in_list_op(&self, node: &AstNode, bin: &BinaryExpr, lt: *Type, al: &ArrayLiteralExpr): *Type {
+	fn check_in_list_op(&self, node: &AstNode, bin: &BinaryExpr, lt: *Type, al: *ArrayLiteralExpr): *Type {
 		if (al.elements.empty()) {
 			self.report_error(bin.right, "Candidate list in 'in' operator cannot be empty");
 			return self.prims().t_bool();
@@ -532,7 +532,7 @@ impl BodyChecker {
 		}
 
 		for (el in al.elements) {
-			val unwrapped_el = self.unwrap_group(el);
+			val unwrapped_el = el.unwrap_group();
 			if (
 				unwrapped_el is BinaryExpr as rbin &&
 				rbin.op in [TokenType.DOT_DOT, TokenType.DOT_DOT_LESS]
@@ -570,7 +570,7 @@ impl BodyChecker {
 		is_ptr: bool,
 		enum_info: ?*EnumInfo
 	): *Type {
-		val unwrapped_el = self.unwrap_group(el);
+		val unwrapped_el = el.unwrap_group();
 		if (enum_info != null) {
 			val ei = enum_info;
 			var vname = "";
@@ -797,7 +797,7 @@ impl BodyChecker {
 	}
 
 	pub fn is_mutable_addressable(*self, node: *AstNode): bool {
-		val cur = self.unwrap_group(node) ?: return false;
+		val cur = node.unwrap_group();
 		return when (cur) {
 			is IdentifierExpr as id -> {
 				val sym = self.symtab.lookup(id.name);

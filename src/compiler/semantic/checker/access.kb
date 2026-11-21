@@ -21,15 +21,6 @@ use compiler.semantic.lowering.*;
 
 impl BodyChecker {
 
-	pub fn unwrap_group_mut(*self, node: &AstNode): &AstNode {
-		var cur = node;
-		while (true) {
-			if (cur is GroupExpr as g) cur = g.expr;
-			else break;
-		}
-		return cur;
-	}
-
 	pub fn check_member_expr(&self, node: &AstNode): *Type {
 		if (node is MemberExpr as mem) {
 			val const_ty = self.check_const_member(node, mem);
@@ -373,7 +364,7 @@ impl BodyChecker {
 
 	pub fn mark_node_mutated(&self, node: ?*AstNode) {
 		if (node == null) return;
-		val cur = self.unwrap_group(node);
+		val cur = node.unwrap_group();
 		when (cur) {
 			is IdentifierExpr -> self.mark_symbol_mutated(cur.name);
 			is MemberExpr -> self.mark_node_mutated(cur.object);
@@ -388,7 +379,7 @@ impl BodyChecker {
 		op_node: *AstNode,
 		is_update: bool
 	) {
-		val cur = self.unwrap_group(target_node) ?: return;
+		val cur = target_node.unwrap_group();
 
 		when (cur) {
 			is IdentifierExpr -> {
@@ -445,7 +436,7 @@ impl BodyChecker {
 		is_index: bool,
 		is_update: bool
 	) {
-		val cur = self.unwrap_group(expr_node) ?: return;
+		val cur = expr_node.unwrap_group();
 		val act = if (is_update) "update" else "mutate";
 
 		if (cur is UnaryExpr as un && un.op == TokenType.STAR) {
@@ -489,17 +480,8 @@ impl BodyChecker {
 	fn target_word(*self, update: bool) =>
 		if (update) "increment/decrement operator" else "assignment";
 
-	pub fn unwrap_group(*self, node: *AstNode): *AstNode {
-		var cur = node;
-		while (cur != null) {
-			if (cur is GroupExpr as g) cur = g.expr;
-			else break;
-		}
-		return cur;
-	}
-
 	fn is_immutable_self(*self, obj_node: *AstNode): bool {
-		val obj = self.unwrap_group(obj_node);
+		val obj = obj_node.unwrap_group();
 		if (obj is IdentifierExpr as obj_id && obj_id.name == "self") {
 			val self_sym = self.symtab.lookup("self");
 			return self_sym != null && !self_sym.mutable;
@@ -530,7 +512,7 @@ impl BodyChecker {
 		if (node is AssignExpr as asgn) {
 			val was_stmt = self.is_stmt_level;
 			self.is_stmt_level = false;
-			val target_expr = self.unwrap_group_mut(asgn.target);
+			val target_expr = asgn.target.unwrap_group();
 
 			if (target_expr is IndexExpr as idx) {
 				val lowered = self.lower_index_assign(node, asgn, idx);
@@ -651,7 +633,7 @@ impl BodyChecker {
 		return self.prims().t_none();
 	}
 
-	fn lower_index_assign(&self, node: &AstNode, asgn: &AssignExpr, idx: &IndexExpr): ?*Type {
+	fn lower_index_assign(&self, node: &AstNode, asgn: &AssignExpr, idx: *IndexExpr): ?*Type {
 		val bin_op = when (asgn.op) {
 			TokenType.PLUS_EQUAL -> TokenType.PLUS;
 			TokenType.MINUS_EQUAL -> TokenType.MINUS;
@@ -751,7 +733,7 @@ impl BodyChecker {
 
 	pub fn check_update_expr(&self, node: &AstNode): *Type {
 		if (node is UpdateExpr as u) {
-			val target_expr = self.unwrap_group(u.target);
+			val target_expr = u.target.unwrap_group();
 
 			if (target_expr is IndexExpr as idx) {
 				val op = if (u.op == TokenType.PLUS_PLUS) TokenType.PLUS else TokenType.MINUS;

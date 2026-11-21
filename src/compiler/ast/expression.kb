@@ -35,3 +35,16 @@ pub enum InterpPart {
 	Literal(node: &AstNode),
 	Hole(node: &AstNode)
 }
+
+impl AstNode {
+
+	pub fn unwrap_group(*self): *AstNode {
+		var cur = self;
+		while (true) {
+			if (cur is GroupExpr as g) cur = g.expr;
+			else break;
+		}
+		return cur;
+	}
+
+}

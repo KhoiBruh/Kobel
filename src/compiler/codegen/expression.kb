@@ -38,17 +38,8 @@ pub fn wrap_prec(s: str, prec: i32, min_prec: i32): str {
 	return s;
 }
 
-pub fn unwrap_group_expr(node: ?*AstNode): ?*AstNode {
-	var cur = node;
-	while (cur != null) {
-		if (cur is GroupExpr as g) cur = g.expr;
-		else break;
-	}
-	return cur;
-}
-
 pub fn expr_needs_parens_for_member(node: *AstNode): bool {
-	val cur = unwrap_group_expr(node) ?: return true;
+	val cur = node.unwrap_group();
 	if (cur is MemberExpr as m) return m.is_safe;
 	return when (cur) {
 		is IdentifierExpr,
@@ -255,8 +246,8 @@ impl CCodeGen {
 		}
 
 		if (bin.op == TokenType.QUESTION_COLON) {
-			val unwrapped_l = unwrap_group_expr(bin.left);
-			if (unwrapped_l != null && unwrapped_l is MemberExpr as mem && mem.is_safe) {
+			val unwrapped_l = bin.left.unwrap_group();
+			if (unwrapped_l is MemberExpr as mem && mem.is_safe) {
 				val obj_wrap = self.gen_expr_prec(mem.object, PREC_POSTFIX);
 				val r_s = self.gen_expr_prec(bin.right, PREC_TERNARY);
 				val mem_val = "${obj_wrap}->${mem.member}";
@@ -279,10 +270,10 @@ impl CCodeGen {
 		}
 
 		if (bin.op == TokenType.KW_IN) {
-			val unwrapped_r = unwrap_group_expr(bin.right);
-			if (unwrapped_r != null && unwrapped_r is ArrayLiteralExpr as al) {
-				val unwrapped_l = unwrap_group_expr(bin.left);
-				if (unwrapped_l != null && unwrapped_l is MemberExpr as mem && mem.is_safe) {
+			val unwrapped_r = bin.right.unwrap_group();
+			if (unwrapped_r is ArrayLiteralExpr as al) {
+				val unwrapped_l = bin.left.unwrap_group();
+				if (unwrapped_l is MemberExpr as mem && mem.is_safe) {
 					val obj_wrap = self.gen_expr_prec(mem.object, PREC_POSTFIX);
 					val cond = "${obj_wrap}->${mem.member}";
 					val test_s = self.gen_when_test_prec(cond, al.elements, PREC_AND);
@@ -299,13 +290,13 @@ impl CCodeGen {
 			TokenType.GREATER, TokenType.GREATER_EQUAL
 		];
 		if (is_cmp) {
-			val unwrapped_l = unwrap_group_expr(bin.left);
-			val unwrapped_r = unwrap_group_expr(bin.right);
+			val unwrapped_l = bin.left.unwrap_group();
+			val unwrapped_r = bin.right.unwrap_group();
 
 			var l_is_safe = false;
-			if (unwrapped_l != null && unwrapped_l is MemberExpr as mem_l) l_is_safe = mem_l.is_safe;
+			if (unwrapped_l is MemberExpr as mem_l) l_is_safe = mem_l.is_safe;
 			var r_is_safe = false;
-			if (unwrapped_r != null && unwrapped_r is MemberExpr as mem_r) r_is_safe = mem_r.is_safe;
+			if (unwrapped_r is MemberExpr as mem_r) r_is_safe = mem_r.is_safe;
 
 			val cmp_prec = if (bin.op in [TokenType.EQUAL_EQUAL, TokenType.BANG_EQUAL]) PREC_EQ else PREC_REL;
 			val op_str = when (bin.op) {
@@ -319,11 +310,11 @@ impl CCodeGen {
 			};
 
 			var l_is_null = false;
-			if (unwrapped_l != null && unwrapped_l is LiteralExpr as lit_l) {
+			if (unwrapped_l is LiteralExpr as lit_l) {
 				l_is_null = (lit_l.literal_kind == Literal.NULL_VAL);
 			}
 			var r_is_null = false;
-			if (unwrapped_r != null && unwrapped_r is LiteralExpr as lit_r) {
+			if (unwrapped_r is LiteralExpr as lit_r) {
 				r_is_null = (lit_r.literal_kind == Literal.NULL_VAL);
 			}
 
@@ -396,8 +387,8 @@ impl CCodeGen {
 	}
 
 	fn gen_assoc_bin_part(&self, node: *AstNode, op: TokenType, op_str: str, child_min: i32): str {
-		val cur = unwrap_group_expr(node);
-		if (cur != null && cur is BinaryExpr as sub && sub.op == op) {
+		val cur = node.unwrap_group();
+		if (cur is BinaryExpr as sub && sub.op == op) {
 			val sl = self.gen_assoc_bin_part(sub.left, op, op_str, child_min);
 			val sr = self.gen_assoc_bin_part(sub.right, op, op_str, child_min);
 			return "${sl} ${op_str} ${sr}";
@@ -408,7 +399,7 @@ impl CCodeGen {
 	// Unary operators lower to a C prefix operator (- guards a negative operand).
 	fn gen_unary_expr(&self, ast_node: *AstNode, un: *UnaryExpr, min_prec: i32): str {
 		if (un.is_postfix && un.op == TokenType.BANG) {
-			val opnd_ty = self.node_type(unwrap_group_expr(un.operand));
+			val opnd_ty = self.node_type(un.operand.unwrap_group());
 			if (opnd_ty?.kind == DataType.ERROR_UNION) {
 				val eu = opnd_ty.as_error_union()!;
 				val arg = self.gen_expr(un.operand);
@@ -603,7 +594,7 @@ impl CCodeGen {
 					return wrap_prec("${obj_str} != NULL ? ${obj_str}->${mem.member} : 0.0", PREC_TERNARY, min_prec);
 				}
 			}
-			val unwrapped_obj = unwrap_group_expr(obj_node);
+			val unwrapped_obj = obj_node.unwrap_group();
 			val obj_ty = self.node_type(unwrapped_obj);
 			if (obj_ty != null) {
 				var inner = obj_ty;
@@ -728,8 +719,8 @@ impl CCodeGen {
 		var prefix = "";
 		var obj_str = "";
 		if (is_e.expr != null) {
-			val unwrapped_subj = unwrap_group_expr(is_e.expr);
-			if (unwrapped_subj != null && unwrapped_subj is MemberExpr as mem && mem.is_safe) {
+			val unwrapped_subj = is_e.expr?.unwrap_group();
+			if (unwrapped_subj is MemberExpr as mem && mem.is_safe) {
 				val base_wrap = self.gen_expr_prec(mem.object, PREC_POSTFIX);
 				prefix = "${base_wrap} != NULL && ";
 				obj_str = "${base_wrap}->${mem.member}";
@@ -798,12 +789,12 @@ impl CCodeGen {
 			val p = patterns[i];
 			var test = "";
 			var test_prec = PREC_ATOM;
-			val unwrapped_p = unwrap_group_expr(p);
+			val unwrapped_p = p.unwrap_group();
 			if (cond.empty() || self.is_predicate_pattern(p)) {
 				if (!multi_or) return self.gen_expr_prec(p, min_prec);
 				test = self.gen_expr_prec(p, PREC_AND + 1);
 				test_prec = PREC_AND + 1;
-			} else if (p is IsExpr as is_e) {
+			} else if (unwrapped_p is IsExpr as is_e) {
 				if (is_e.target_type is ArrayLiteralExpr as al) {
 					for (k in 0..<al.elements.len) {
 						val el = al.elements[k];
@@ -816,8 +807,8 @@ impl CCodeGen {
 						else if (!al.elements.empty() && self.pat_has_and(al.elements[0])) PREC_AND
 						else PREC_EQ;
 				} else {
-					test = self.gen_is_single_test(cond, p, is_e.target_type);
-					test_prec = if (self.pat_has_and(p)) PREC_AND else PREC_EQ;
+					test = self.gen_is_single_test(cond, unwrapped_p, is_e.target_type);
+					test_prec = if (self.pat_has_and(unwrapped_p)) PREC_AND else PREC_EQ;
 				}
 			} else if (unwrapped_p is BinaryExpr as bin && bin.op in [TokenType.DOT_DOT, TokenType.DOT_DOT_LESS]) {
 				val s = self.gen_expr_prec(bin.left, PREC_REL + 1);
@@ -826,16 +817,16 @@ impl CCodeGen {
 				val op2 = if (bin.op == TokenType.DOT_DOT) ">=" else ">";
 				test = "(${cond} >= ${s} && ${cond} ${op1} ${e}) || (${cond} <= ${s} && ${cond} ${op2} ${e})";
 				test_prec = PREC_OR;
-			} else if (p is LiteralExpr as lit) {
+			} else if (unwrapped_p is LiteralExpr as lit) {
 				if (lit.literal_kind == Literal.STRING) {
-					test = "kobel_streq(${cond}, ${self.gen_expr(p)})";
+					test = "kobel_streq(${cond}, ${self.gen_expr(unwrapped_p)})";
 					test_prec = PREC_POSTFIX;
 				} else {
 					test = "${cond} == ${self.gen_expr_prec(p, PREC_EQ + 1)}";
 					test_prec = PREC_EQ;
 				}
-			} else if (self.is_str_value(p)) {
-				test = "kobel_streq(${cond}, ${self.gen_expr(p)})";
+			} else if (self.is_str_value(unwrapped_p)) {
+				test = "kobel_streq(${cond}, ${self.gen_expr(unwrapped_p)})";
 				test_prec = PREC_POSTFIX;
 			} else {
 				test = "${cond} == ${self.gen_expr_prec(p, PREC_EQ + 1)}";

@@ -37,11 +37,7 @@ fn make_dead_diag(
 
 fn is_diverging_call(expr: ?*AstNode): bool {
 	if (expr == null) return false;
-	var cur = expr;
-	while (true) {
-		if (cur is GroupExpr as g) cur = g.expr;
-		else break;
-	}
+	val cur = expr.unwrap_group();
 	if (cur is CallExpr as call) {
 		if (call.callee is MemberExpr as mem) {
 			if (mem.object is IdentifierExpr as id) {

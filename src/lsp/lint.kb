@@ -325,15 +325,6 @@ fn find_matching_delim_index(
 	return -1;
 }
 
-fn unwrap_group_ast(node: ?*AstNode): ?*AstNode {
-	var cur = node;
-	while (cur != null) {
-		if (cur is GroupExpr as g) cur = g.expr;
-		else break;
-	}
-	return cur;
-}
-
 fn is_empty_ident(node: *AstNode): bool {
 	if (node is IdentifierExpr as id) return id.name.empty();
 	return false;
@@ -628,7 +619,7 @@ fn expr_has_side_effect(node: ?*AstNode): bool {
 }
 
 fn expr_needs_parens_for_not(node: *AstNode): bool {
-	val cur = unwrap_group_ast(node) ?: return true;
+	val cur = node.unwrap_group();
 	return when (cur) {
 		is IdentifierExpr, LiteralExpr, CallExpr, MemberExpr, IndexExpr -> false;
 		is UnaryExpr as u -> u.op == TokenType.BANG && !u.is_postfix && (
@@ -654,27 +645,25 @@ fn negate_condition_text(
 	mapper: *SourceMapper
 ): str {
 	val trimmed = raw_text.trim();
-	val un = unwrap_group_ast(cond);
-	if (un != null) {
-		val u_l = un.line;
-		val u_c = un.col;
-		if (un is UnaryExpr as u && u.op == TokenType.BANG && !u.is_postfix) {
-			// `!(!expr)` cancels out cleanly, whereas `a !in b` / `a !is T` must not drop `!`
-			val tok_i = find_token_index_exact(tokens, u_l, u_c);
-			if (tok_i >= 0 && tokens[tok_i as usz].type == TokenType.BANG) {
-				if (u.operand is GroupExpr as g) {
-					val inner = g.expr;
-					val (isl, isc) = expr_start_pos(inner);
-					val (iel, iec) = expr_end_pos(tokens, inner);
-					val inner_txt = mapper.slice_pos(isl, isc, iel, iec).trim();
-					if (!inner_txt.empty()) return inner_txt;
-				} else if (u.operand !is IsExpr && !is_kw_in_binary(u.operand)) {
-					val inner = u.operand;
-					val (isl, isc) = expr_start_pos(inner);
-					val (iel, iec) = expr_end_pos(tokens, inner);
-					val inner_txt = mapper.slice_pos(isl, isc, iel, iec).trim();
-					if (!inner_txt.empty()) return inner_txt;
-				}
+	val un = cond.unwrap_group();
+	val u_l = un.line;
+	val u_c = un.col;
+	if (un is UnaryExpr as u && u.op == TokenType.BANG && !u.is_postfix) {
+		// `!(!expr)` cancels out cleanly, whereas `a !in b` / `a !is T` must not drop `!`
+		val tok_i = find_token_index_exact(tokens, u_l, u_c);
+		if (tok_i >= 0 && tokens[tok_i as usz].type == TokenType.BANG) {
+			if (u.operand is GroupExpr as g) {
+				val inner = g.expr;
+				val (isl, isc) = expr_start_pos(inner);
+				val (iel, iec) = expr_end_pos(tokens, inner);
+				val inner_txt = mapper.slice_pos(isl, isc, iel, iec).trim();
+				if (!inner_txt.empty()) return inner_txt;
+			} else if (u.operand !is IsExpr && !is_kw_in_binary(u.operand)) {
+				val inner = u.operand;
+				val (isl, isc) = expr_start_pos(inner);
+				val (iel, iec) = expr_end_pos(tokens, inner);
+				val inner_txt = mapper.slice_pos(isl, isc, iel, iec).trim();
+				if (!inner_txt.empty()) return inner_txt;
 			}
 		}
 	}
@@ -693,8 +682,8 @@ fn bool_return_state(stmt: ?*AstNode): i32 {
 		cur = blk.statements[0];
 	}
 	if (cur is ReturnStmt as ret && ret.value != null) {
-		val inner = unwrap_group_ast(ret.value);
-		if (inner != null && inner is LiteralExpr as lit && lit.literal_kind == Literal.BOOLEAN) {
+		val inner = ret.value.unwrap_group();
+		if (inner is LiteralExpr as lit && lit.literal_kind == Literal.BOOLEAN) {
 			if (lit.raw_text == "true") return 1;
 			if (lit.raw_text == "false") return 0;
 		}
@@ -703,13 +692,13 @@ fn bool_return_state(stmt: ?*AstNode): i32 {
 }
 
 fn is_null_lit(node: ?*AstNode): bool {
-	val cur = unwrap_group_ast(node) ?: return false;
+	val cur = node?.unwrap_group() ?: return false;
 	if (cur is LiteralExpr as lit) return lit.literal_kind == Literal.NULL_VAL;
 	return false;
 }
 
 fn simple_path_key(node: ?*AstNode): str {
-	val cur = unwrap_group_ast(node) ?: return "";
+	val cur = node?.unwrap_group() ?: return "";
 	return when (cur) {
 		is IdentifierExpr as id -> if (id.name.empty()) "" else id.name;
 		is MemberExpr as m -> {
@@ -729,7 +718,7 @@ fn is_safe_nav_compatible_type(ty: *Type): bool {
 }
 
 fn is_untyped_num_lit(node: ?*AstNode): bool {
-	val cur = unwrap_group_ast(node) ?: return false;
+	val cur = node?.unwrap_group() ?: return false;
 	if (cur is LiteralExpr as lit) {
 		return lit.literal_kind in [Literal.INTEGER, Literal.FLOAT];
 	}
@@ -740,7 +729,7 @@ fn is_untyped_num_lit(node: ?*AstNode): bool {
 }
 
 fn expr_needs_parens_for_elvis_rhs(node: *AstNode): bool {
-	val cur = unwrap_group_ast(node) ?: return true;
+	val cur = node.unwrap_group();
 	return when (cur) {
 		is AssignExpr, IfExpr, WhenExpr, CatchExpr, BlockStmt -> true;
 		else -> false;
@@ -748,7 +737,7 @@ fn expr_needs_parens_for_elvis_rhs(node: *AstNode): bool {
 }
 
 fn is_simple_when_pattern(pat: *AstNode): bool {
-	val cur = unwrap_group_ast(pat) ?: return false;
+	val cur = pat.unwrap_group();
 	return when (cur) {
 		is LiteralExpr -> true;
 		is IdentifierExpr as id -> !id.name.empty();
@@ -1233,8 +1222,7 @@ impl LintCollector {
 			if (vd.type_annotation != null && vd.type_annotation.span.file_id > 0) return false;
 			if (ret.value == null) return false;
 
-			val ret_inner = unwrap_group_ast(ret.value);
-			if (ret_inner == null) return false;
+			val ret_inner = ret.value.unwrap_group();
 			if (ret_inner is IdentifierExpr as ret_id) {
 				if (ret_id.name != vd.name) return false;
 			} else {
@@ -1422,7 +1410,7 @@ impl LintCollector {
 			|| "\n" in cond_txt || "\n" in then_txt || "\n" in else_txt
 		) return;
 
-		val pat_cur = unwrap_group_ast(pat) ?: return;
+		val pat_cur = pat.unwrap_group();
 		var cond_expr = "";
 		if (pat_cur is IsExpr as ise) {
 			val (tyel, tyec) = type_end_pos(self.tokens, ise.target_type);
@@ -1583,7 +1571,7 @@ impl LintCollector {
 			is CallExpr as cl -> {
 				if (cl.args.any { a -> self.expr_mentions_ident(a, name) }) yield true;
 				if (cl.callee is MemberExpr as mem) {
-					val obj = unwrap_group_ast(mem.object);
+					val obj = mem.object.unwrap_group();
 					if (obj is IdentifierExpr as id && id.name == name) {
 						if (
 							mem.member in ["free", "destroy", "free_buffers", "close"] ||
@@ -1650,7 +1638,7 @@ impl LintCollector {
 		if (!self.has_symtab || self.in_generic) return;
 		if (vd.name.empty() || vd.name.starts_with("_") || vd.initializer == null) return;
 
-		val init_raw = unwrap_group_ast(vd.initializer);
+		val init_raw = vd.initializer.unwrap_group();
 		if (init_raw !is CallExpr) return;
 
 		val init_ty = self.symtab.get_node_type(vd.initializer) ?: return;

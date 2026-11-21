@@ -391,7 +391,7 @@ impl BodyChecker {
 		obj_node: *AstNode,
 		member: str
 	) {
-		val cur = self.unwrap_group(obj_node) ?: return;
+		val cur = obj_node.unwrap_group();
 		val ty = self.node_type_of(cur);
 		if (ty?.kind == DataType.POINTER) {
 			if (!ty.as_pointer()!.mutable) {
@@ -504,7 +504,7 @@ impl BodyChecker {
 						"Cannot call move method '${mem.member}' on a pointer receiver; moving requires value ownership"
 					);
 				} else if (self.defer_depth == 0) {
-					val obj_expr = self.unwrap_group(mem.object);
+					val obj_expr = mem.object.unwrap_group();
 					if (obj_expr is IdentifierExpr as id) {
 						val sym = self.symtab.lookup_local_mut(id.name);
 						if (sym != null) {

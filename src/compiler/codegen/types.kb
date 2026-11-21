@@ -13,49 +13,49 @@ use compiler.ast.*;
 use compiler.semantic.types.*;
 use compiler.semantic.symbols.*;
 
+fn c_type_for_name(name: str): str => when (name) {
+	"none" -> "void";
+	"bool" -> "bool";
+	"char" -> "char";
+	"i8" -> "int8_t";
+	"i16" -> "int16_t";
+	"i32" -> "int32_t";
+	"i64" -> "int64_t";
+	"isz" -> "intptr_t";
+	"u8" -> "uint8_t";
+	"u16" -> "uint16_t";
+	"u32" -> "uint32_t";
+	"u64" -> "uint64_t";
+	"usz" -> "size_t";
+	"f32" -> "float";
+	"f64" -> "double";
+	"str" -> "kobel_str";
+	else -> name;
+};
+
+/*
+ * `*char` stays const so string literals and `.c_str()` results can be passed.
+ * Other read-only pointers are emitted as plain pointers: the language does not
+ * enforce const-correctness and the compiler's own source writes through `*T`.
+ */
+fn c_pointer_type(sub: str, mutable: bool, is_char: bool): str {
+	if (!mutable && is_char) return "const ${sub}*";
+	return "${sub}*";
+}
+
 pub fn c_type_from_ast(node: *AstNode): str {
 	if (node == null) return "void";
 
 	return when (node) {
-		is NamedType -> {
-			val name = node.name;
-
-			yield when (name) {
-				"none" -> "void";
-				"bool" -> "bool";
-				"char" -> "char";
-				"i8" -> "int8_t";
-				"i16" -> "int16_t";
-				"i32" -> "int32_t";
-				"i64" -> "int64_t";
-				"isz" -> "intptr_t";
-				"u8" -> "uint8_t";
-				"u16" -> "uint16_t";
-				"u32" -> "uint32_t";
-				"u64" -> "uint64_t";
-				"usz" -> "size_t";
-				"f32" -> "float";
-				"f64" -> "double";
-				"str" -> "kobel_str";
-				else -> name;
-			};
-		}
+		is NamedType -> c_type_for_name(node.name);
 
 		is PointerType -> {
 			val sub = c_type_from_ast(node.pointee);
-			if (node.mutable) return sub + "*";
-
 			val pointee = node.pointee;
 			if (pointee is NamedType) {
-				// `str` and `*char` stay const so string literals and `.c_str()`
-				// results can be passed. Other read-only pointers are emitted as
-				// plain pointers: the language does not enforce const-correctness
-				// and the compiler's own source writes through `*T`.
-				if (pointee.name == "str") yield "${sub}*";
-				if (pointee.name == "char") yield "const ${sub}*";
+				yield c_pointer_type(sub, node.mutable, pointee.name == "char");
 			}
-
-			yield "${sub}*";
+			yield c_pointer_type(sub, node.mutable, false);
 		}
 
 		is ArrayType -> "${c_type_from_ast(node.element_type)}*";
@@ -77,33 +77,19 @@ pub fn c_type_from_type(ty: *Type): str {
 	if (ty.is_enum()) return ty.as_enum()!.c_name;
 
 	return when (ty.kind) {
-		DataType.NONE -> "void";
-		DataType.BOOL -> "bool";
-		DataType.CHAR -> "char";
-		DataType.I8 -> "int8_t";
-		DataType.I16 -> "int16_t";
-		DataType.I32 -> "int32_t";
-		DataType.I64 -> "int64_t";
-		DataType.ISZ -> "intptr_t";
-		DataType.U8 -> "uint8_t";
-		DataType.U16 -> "uint16_t";
-		DataType.U32 -> "uint32_t";
-		DataType.U64 -> "uint64_t";
-		DataType.USZ -> "size_t";
-		DataType.F32 -> "float";
-		DataType.F64 -> "double";
-		DataType.STR -> "kobel_str";
-
 		DataType.POINTER -> {
 			val ptr = ty.as_pointer()!;
-			val sub = c_type_from_type(ptr.pointee);
-			if (!ptr.mutable && ptr.pointee.kind == DataType.CHAR) yield "const ${sub}*";
-			yield "${sub}*";
+			yield c_pointer_type(
+				c_type_from_type(ptr.pointee),
+				ptr.mutable,
+				ptr.pointee.kind == DataType.CHAR
+			);
 		}
 
 		DataType.ARRAY -> "${c_type_from_type(ty.as_array()!.elem)}*";
 		DataType.STRUCT -> ty.as_struct()!.c_name;
 		DataType.FN -> "kobel_closure";
 		DataType.ERROR_UNION -> ty.as_error_union()!.c_name;
+		else -> c_type_for_name(primitive_type_name(ty));
 	};
 }

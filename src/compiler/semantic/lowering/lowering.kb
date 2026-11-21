@@ -780,13 +780,8 @@ impl LoweringPass {
 	// ============================================================================
 
 	fn type_of(*self, node: *AstNode): ?*Type {
-		var cur = node;
-		while (cur != null) {
-			if (cur is GroupExpr as g) cur = g.expr;
-			else break;
-		}
-		if (cur == null) return null;
-		return self.symtab.get_node_type(cur);
+		val raw = node ?: return null;
+		return self.symtab.get_node_type(raw.unwrap_group());
 	}
 
 	fn is_str_expr(*self, node: *AstNode): bool {

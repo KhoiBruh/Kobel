@@ -28,15 +28,8 @@ impl TypeResolver {
 		if (node == null || init_node == null) return;
 
 		if (node is NamedType as nt) {
-			var cur = init_node;
-			while (cur != null) {
-				if (cur is GroupExpr as g) cur = g.expr;
-				else break;
-			}
-
-			if (cur == null) return;
-
-			when (cur) {
+			when (init_node) {
+				is GroupExpr as g -> self.propagate_target_type(node, g.expr);
 				is CallExpr as call -> self.propagate_call_target_type(nt, call);
 
 				is IfExpr as ife -> {

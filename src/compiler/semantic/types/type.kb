@@ -148,7 +148,7 @@ impl Arena {
 	);
 
 	pub fn error_union_type(&self, ok: *Type, err: *Type): *Type {
-		val c_name = "__kobel_eu_${eu_type_token(ok)}__${eu_type_token(err)}";
+		val c_name = eu_mangle_c_name(eu_type_token(ok), eu_type_token(err));
 		var u_size = err.size;
 		var u_align = err.align;
 		if (ok.kind != DataType.NONE) {
@@ -173,19 +173,32 @@ impl Arena {
 
 }
 
+pub fn eu_mangle_c_name(ok_tok: str, err_tok: str): str
+	=> "__kobel_eu_${ok_tok}__${err_tok}";
+
+pub fn eu_ptr_token(nullable: bool, mutable: bool, pointee_tok: str): str {
+	val q = if (nullable) "q" else "";
+	val m = if (mutable) "mut_" else "";
+	return "${q}${m}ptr_${pointee_tok}";
+}
+
+pub fn eu_arr_token(length: usz, elem_tok: str): str
+	=> "arr${length}_${elem_tok}";
+
+pub fn eu_nested_token(ok_tok: str, err_tok: str): str
+	=> "eu_${ok_tok}__${err_tok}";
+
 pub fn eu_type_token(ty: *Type): str {
 	if (ty.is_enum()) return ty.as_enum()?.c_name;
 
 	return when (ty.kind) {
 		DataType.POINTER -> {
 			val p = ty.as_pointer()!;
-			val q = if (p.nullable) "q" else "";
-			val m = if (p.mutable) "mut_" else "";
-			yield "${q}${m}ptr_${eu_type_token(p.pointee)}";
+			yield eu_ptr_token(p.nullable, p.mutable, eu_type_token(p.pointee));
 		}
 		DataType.ARRAY -> {
 			val a = ty.as_array()!;
-			yield "arr${a.length}_${eu_type_token(a.elem)}";
+			yield eu_arr_token(a.length, eu_type_token(a.elem));
 		}
 		DataType.STRUCT -> {
 			val s = ty.as_struct()!;
@@ -194,7 +207,7 @@ pub fn eu_type_token(ty: *Type): str {
 		}
 		DataType.ERROR_UNION -> {
 			val eu = ty.as_error_union()!;
-			yield "eu_${eu_type_token(eu.ok)}__${eu_type_token(eu.err)}";
+			yield eu_nested_token(eu_type_token(eu.ok), eu_type_token(eu.err));
 		}
 		DataType.FN -> "fn";
 		else -> primitive_type_name(ty);

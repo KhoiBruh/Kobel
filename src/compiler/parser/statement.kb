@@ -225,8 +225,7 @@ impl Parser {
 					iter = self.parse_infix(iter, prec);
 				}
 
-				var unwrapped = iter;
-				if (unwrapped is GroupExpr as g) unwrapped = g.expr;
+				val unwrapped = iter.unwrap_group();
 
 				if (
 					unwrapped is BinaryExpr as bin &&

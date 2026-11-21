@@ -571,18 +571,11 @@ impl CCodeGen {
 				val es_e = es.expr;
 				var is_special = false;
 				if (ret_ty != "void" && es_e != null) {
-					if (es_e is WhenExpr as we && we.has_blocks()) {
+					val es_candidate = es_e.unwrap_group();
+					if (es_candidate is WhenExpr as we && we.has_blocks()) {
 						self.gen_when_with_target(we, "", true);
 						is_special = true;
-					}
-					var es_candidate = es_e;
-					while (es_candidate != null) {
-						if (es_candidate is GroupExpr as g) es_candidate = g.expr;
-						else break;
-					}
-
-					if (
-						!is_special &&
+					} else if (
 						es_candidate is BinaryExpr as bin &&
 						bin.op == TokenType.QUESTION_COLON
 					) {
@@ -592,19 +585,14 @@ impl CCodeGen {
 						self.out += ret_ty;
 						self.out += " __ret_tmp;\n";
 						var cur = es_candidate;
-						while (cur != null) {
-							while (cur != null) {
-								if (cur is GroupExpr as g) cur = g.expr;
-								else break;
-							}
-							if (cur == null) break;
+						while (true) {
 							if (cur is BinaryExpr as b && b.op == TokenType.QUESTION_COLON) {
 								self.out += "    __ret_tmp = ";
 								self.out += self.gen_expr(b.left);
 								self.out += ";\n    if (__ret_tmp";
 								self.out += not_null_chk;
 								self.out += ") return __ret_tmp;\n";
-								cur = b.right;
+								cur = b.right.unwrap_group();
 							} else {
 								self.out += "    return ";
 								self.out += self.gen_expr(cur);

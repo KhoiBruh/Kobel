@@ -33,28 +33,19 @@ impl LoweringPass {
 	}
 
 	fn is_postfix_q(*self, node: ?&AstNode): bool {
-		val raw = self.unwrap_eu_group(node);
-		if (raw != null && raw is UnaryExpr as u) return u.is_postfix && u.op == TokenType.QUESTION;
+		val raw = node?.unwrap_group();
+		if (raw is UnaryExpr as u) return u.is_postfix && u.op == TokenType.QUESTION;
 		return false;
 	}
 
 	fn when_has_blocks(*self, we: *WhenExpr): bool => we.arms.any { arm ->
-		arm.body is BlockStmt || arm.patterns.any { p -> p is IsExpr }
+		arm.body is BlockStmt || arm.patterns.any { p -> p.unwrap_group() is IsExpr }
 	};
 
 	fn single_stmt_block(&self, s: &AstNode): &AstNode {
 		var stmts = List<&AstNode>();
 		stmts += s;
 		return self.arena.node(NodeData.BlockStmt(stmts), s.line, s.col);
-	}
-
-	pub fn unwrap_eu_group(*self, node: ?&AstNode): ?&AstNode {
-		var cur = node;
-		while (cur != null) {
-			if (cur is GroupExpr as g) cur = g.expr;
-			else break;
-		}
-		return cur;
 	}
 
 	fn resolve_ast_type_via_symtab(*self, node: ?&AstNode): ?*Type {
@@ -187,8 +178,8 @@ impl LoweringPass {
 	}
 
 	fn wrap_main_fault_expr(&self, fault_expr: &AstNode, loc_node: *AstNode, prelude: &List<&AstNode>): &AstNode {
-		val raw = self.unwrap_eu_group(fault_expr);
-		val needs_tmp = raw == null || (raw !is IdentifierExpr && raw !is MemberExpr);
+		val raw = fault_expr.unwrap_group();
+		val needs_tmp = raw !is IdentifierExpr && raw !is MemberExpr;
 		if (!needs_tmp) return self.make_main_err_wrap(fault_expr, loc_node);
 
 		val tmp_name = "__mf_tmp_${self.next_eu_id()}";
@@ -205,18 +196,21 @@ impl LoweringPass {
 
 	fn wrap_for_eu(&self, expr: &AstNode, target_ty: *Type): &AstNode {
 		if (target_ty.kind != DataType.ERROR_UNION) return expr;
+		if (expr is GroupExpr as g) {
+			g.expr = self.wrap_for_eu(g.expr, target_ty);
+			return expr;
+		}
 		val eu = target_ty.as_error_union()!;
-		val cur = self.unwrap_eu_group(expr) ?: return expr;
-		val cur_ty = self.type_of(cur);
+		val cur_ty = self.type_of(expr);
 
-		if (cur is IfExpr as ie) {
+		if (expr is IfExpr as ie) {
 			ie.then_branch = self.wrap_for_eu(ie.then_branch, target_ty);
 			ie.else_branch = self.wrap_for_eu(ie.else_branch, target_ty);
-			self.symtab.set_node_type(cur, target_ty);
+			self.symtab.set_node_type(expr, target_ty);
 			return expr;
 		}
 
-		if (cur is WhenExpr as we) {
+		if (expr is WhenExpr as we) {
 			for (i in 0..<we.arms.len) {
 				var arm = we.arms[i];
 				if (arm.body is BlockStmt as blk) {
@@ -226,27 +220,28 @@ impl LoweringPass {
 				}
 				we.arms[i] = arm;
 			}
-			self.symtab.set_node_type(cur, target_ty);
+			self.symtab.set_node_type(expr, target_ty);
 			return expr;
 		}
 
-		if (cur is BinaryExpr as b && b.op == TokenType.QUESTION_COLON && cur_ty?.equals(target_ty)) {
-			return expr;
+		val orig = expr;
+		if (expr is BinaryExpr as b && b.op == TokenType.QUESTION_COLON && cur_ty?.equals(target_ty)) {
+			return orig;
 		}
 
-		if (cur is CatchExpr && cur_ty?.equals(target_ty)) return expr;
+		if (expr is CatchExpr && cur_ty?.equals(target_ty)) return orig;
 
-		if (cur is ErrorUnionWrapExpr && cur_ty?.equals(target_ty)) return expr;
+		if (expr is ErrorUnionWrapExpr && cur_ty?.equals(target_ty)) return orig;
 
 		if (cur_ty?.equals(target_ty)) return expr;
 
-		if (cur_ty?.equals(eu.err)) return self.make_eu_wrap(eu.c_name, false, cur, target_ty, cur.line, cur.col);
+		if (cur_ty?.equals(eu.err)) return self.make_eu_wrap(eu.c_name, false, expr, target_ty, expr.line, expr.col);
 
 		if (eu.ok.kind == DataType.NONE && (cur_ty?.kind ?: DataType.NONE) == DataType.NONE) {
-			return self.make_eu_wrap(eu.c_name, true, null, target_ty, cur.line, cur.col);
+			return self.make_eu_wrap(eu.c_name, true, null, target_ty, expr.line, expr.col);
 		}
 
-		return self.make_eu_wrap(eu.c_name, true, cur, target_ty, cur.line, cur.col);
+		return self.make_eu_wrap(eu.c_name, true, expr, target_ty, expr.line, expr.col);
 	}
 
 	fn wrap_block_yields_for_eu(&self, blk: &BlockStmt, target_ty: *Type) {
@@ -602,8 +597,8 @@ impl LoweringPass {
 		for (st in blk.statements) {
 			var pre = List<&AstNode>();
 			if (st is ExprStmt as es) {
-				val unwrapped_es = self.unwrap_eu_group(es.expr);
-				if (unwrapped_es != null && unwrapped_es is UnaryExpr as pu && pu.is_postfix && pu.op == TokenType.QUESTION) {
+				val unwrapped_es = es.expr.unwrap_group();
+				if (unwrapped_es is UnaryExpr as pu && pu.is_postfix && pu.op == TokenType.QUESTION) {
 					val op_wrapped = self.wrap_expr_for_eu(pu.operand);
 					val low_op = self.lower_eu_expr(op_wrapped, &pre, false);
 					self.emit_propagate_to_prelude(st, low_op, pu, &pre);
@@ -625,8 +620,8 @@ impl LoweringPass {
 		}
 		var pre = List<&AstNode>();
 		if (stmt is ExprStmt as es) {
-			val unwrapped_es = self.unwrap_eu_group(es.expr);
-			if (unwrapped_es != null && unwrapped_es is UnaryExpr as pu && pu.is_postfix && pu.op == TokenType.QUESTION) {
+			val unwrapped_es = es.expr.unwrap_group();
+			if (unwrapped_es is UnaryExpr as pu && pu.is_postfix && pu.op == TokenType.QUESTION) {
 				val op_wrapped = self.wrap_expr_for_eu(pu.operand);
 				val low_op = self.lower_eu_expr(op_wrapped, &pre, false);
 				self.emit_propagate_to_prelude(stmt, low_op, pu, &pre);
@@ -637,6 +632,19 @@ impl LoweringPass {
 		return self.ensure_block_for_prelude(pre, low_st);
 	}
 
+	fn lower_eu_expr_stmt(&self, expr: &AstNode, prelude: &List<&AstNode>): &AstNode {
+		if (expr is GroupExpr as g) {
+			g.expr = self.lower_eu_expr_stmt(g.expr, prelude);
+			return expr;
+		}
+		if (expr is AssignExpr as asgn && asgn.op == TokenType.EQUAL) {
+			asgn.target = self.lower_eu_expr(asgn.target, prelude, false);
+			asgn.value = self.lower_eu_expr(asgn.value, prelude, true);
+			return expr;
+		}
+		return self.lower_eu_expr(expr, prelude, true);
+	}
+
 	fn lower_eu_stmt_single(&self, node: &AstNode, prelude: &List<&AstNode>): &AstNode {
 		when (node) {
 			is BlockStmt as blk -> {
@@ -645,13 +653,7 @@ impl LoweringPass {
 			}
 			is ExprStmt as es -> {
 				es.expr = self.wrap_expr_for_eu(es.expr);
-				val raw = self.unwrap_eu_group(es.expr);
-				if (raw is AssignExpr as asgn && asgn.op == TokenType.EQUAL) {
-					asgn.target = self.lower_eu_expr(asgn.target, prelude, false);
-					asgn.value = self.lower_eu_expr(asgn.value, prelude, true);
-					return node;
-				}
-				es.expr = self.lower_eu_expr(es.expr, prelude, true);
+				es.expr = self.lower_eu_expr_stmt(es.expr, prelude);
 				return node;
 			}
 			is VarDeclStmt as vd -> {

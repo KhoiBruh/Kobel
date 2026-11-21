@@ -215,9 +215,9 @@ impl BodyChecker {
 	fn collect_and_conditions(&self, expr: ?&AstNode): List<&AstNode> {
 		var res = List<&AstNode>();
 		val target = expr ?: return res;
-		val cur = self.unwrap_group_mut(target);
+		if (target is GroupExpr as g) return self.collect_and_conditions(g.expr);
 
-		if (cur is BinaryExpr as bin && bin.op == TokenType.AND_AND) {
+		if (target is BinaryExpr as bin && bin.op == TokenType.AND_AND) {
 			val left = self.collect_and_conditions(bin.left);
 			val right = self.collect_and_conditions(bin.right);
 			for (l in left) res += l;
@@ -225,13 +225,13 @@ impl BodyChecker {
 			return res;
 		}
 
-		res += cur;
+		res += target;
 		return res;
 	}
 
 	fn is_null_literal(*self, node: *AstNode): bool {
 		if (node == null) return false;
-		val cur = self.unwrap_group(node);
+		val cur = node.unwrap_group();
 		if (cur is LiteralExpr) return cur.literal_kind == Literal.NULL_VAL;
 		return false;
 	}
@@ -262,8 +262,8 @@ impl BodyChecker {
 	}
 
 	fn check_null_guard(&self, left: *AstNode, right: *AstNode) {
-		val l = self.unwrap_group(left);
-		val r = self.unwrap_group(right);
+		val l = left.unwrap_group();
+		val r = right.unwrap_group();
 		if (self.is_null_literal(r)) {
 			self.promote_expr_non_null(l);
 		} else if (self.is_null_literal(l)) {
@@ -278,7 +278,7 @@ impl BodyChecker {
 
 	pub fn apply_truthy_null_guards(&self, expr: ?*AstNode) {
 		val raw = expr ?: return;
-		val cur = self.unwrap_group(raw);
+		val cur = raw.unwrap_group();
 		when (cur) {
 			is BinaryExpr as bin -> {
 				if (bin.op == TokenType.AND_AND) {
@@ -310,7 +310,7 @@ impl BodyChecker {
 
 	pub fn apply_falsy_null_guards(&self, expr: ?*AstNode) {
 		val raw = expr ?: return;
-		val cur = self.unwrap_group(raw);
+		val cur = raw.unwrap_group();
 		when (cur) {
 			is BinaryExpr as bin -> {
 				if (bin.op == TokenType.OR_OR) {
@@ -344,8 +344,7 @@ impl BodyChecker {
 
 	fn extract_safe_receivers(&self, expr: ?*AstNode) {
 		if (expr == null) return;
-		val cur = self.unwrap_group(expr);
-		if (cur == null) return;
+		val cur = expr.unwrap_group();
 
 		if (cur is BinaryExpr as bin) {
 			val has_null = self.is_null_literal(bin.left) || self.is_null_literal(bin.right);
@@ -409,8 +408,7 @@ impl BodyChecker {
 				self.in_safe_nav_context = prev_sn;
 				self.ensure(c_ty.kind == DataType.BOOL, c, "If statement condition must be bool");
 
-				val unwrapped_c = self.unwrap_group_mut(c);
-				if (unwrapped_c is IsExpr as is_e) {
+				if (c is IsExpr as is_e) {
 					val prev_sn = self.in_safe_nav_context;
 					val prev_elvis = self.in_elvis_lhs;
 					self.in_safe_nav_context = true;
@@ -418,7 +416,7 @@ impl BodyChecker {
 					val subj_ty = if (is_e.expr != null) self.check_expr(is_e.expr) else self.prims().t_none();
 					self.in_safe_nav_context = prev_sn;
 					self.in_elvis_lhs = prev_elvis;
-					val cast_ty = self.check_is_pattern(is_e.expr, subj_ty, unwrapped_c);
+					val cast_ty = self.check_is_pattern(is_e.expr, subj_ty, c);
 					if (cast_ty != null) {
 						if (!is_e.alias.empty()) {
 							val sym = Symbol(
@@ -426,7 +424,7 @@ impl BodyChecker {
 								cast_ty, false, false, 0, 0
 							);
 							self.symtab.define(sym);
-						} else if (is_e.expr is IdentifierExpr as id) {
+						} else if (is_e.expr?.unwrap_group() is IdentifierExpr as id) {
 							val subj_sym = self.symtab.lookup(id.name);
 							val mutable = subj_sym?.mutable ?: false;
 							no_alias_syms += id.name;
@@ -437,7 +435,7 @@ impl BodyChecker {
 					}
 				}
 
-				self.apply_truthy_null_guards(unwrapped_c);
+				self.apply_truthy_null_guards(c);
 			}
 
 			for (i in 0..<no_alias_syms.len) {
@@ -463,14 +461,18 @@ impl BodyChecker {
 				self.push_non_null_scope();
 				self.apply_falsy_null_guards(if_s.condition);
 
-				val single_c = self.unwrap_group(if_s.condition);
+				val single_c = if_s.condition.unwrap_group();
 				if (
 					single_c is UnaryExpr as neg_un &&
 					neg_un.op == TokenType.BANG &&
 					!neg_un.is_postfix
 				) {
-					val inner_is = self.unwrap_group_mut(neg_un.operand);
-					if (inner_is is IsExpr as is_e && is_e.alias.empty() && is_e.expr is IdentifierExpr as id) {
+					val inner_is = neg_un.operand.unwrap_group();
+					if (
+						inner_is is IsExpr as is_e &&
+						is_e.alias.empty() &&
+						is_e.expr?.unwrap_group() is IdentifierExpr as id
+					) {
 						val prev_sn = self.in_safe_nav_context;
 						self.in_safe_nav_context = true;
 						val subj_ty = self.check_expr(is_e.expr!);
@@ -534,8 +536,7 @@ impl BodyChecker {
 				self.in_safe_nav_context = prev_sn;
 				self.ensure(c_ty.kind == DataType.BOOL, c, "While statement condition must be bool");
 
-				val unwrapped_c = self.unwrap_group_mut(c);
-				self.apply_truthy_null_guards(unwrapped_c);
+				self.apply_truthy_null_guards(c);
 			}
 
 			val move_before = self.snapshot_move_state();
@@ -609,7 +610,7 @@ impl BodyChecker {
 					}
 				} else {
 					var hint = self.current_fn_return_type;
-					val unwrapped_ret = self.unwrap_group(ret.value);
+					val unwrapped_ret = ret.value.unwrap_group();
 					var keep_eu_hint = unwrapped_ret is IfExpr || unwrapped_ret is WhenExpr;
 					if (unwrapped_ret is BinaryExpr as rb && rb.op == TokenType.QUESTION_COLON) {
 						keep_eu_hint = true;
@@ -735,11 +736,7 @@ impl BodyChecker {
 
 	fn propagate_instance_init(&self, init_node: &AstNode, var_ty: *Type): ?&AstNode {
 		if (var_ty == null || var_ty.kind != DataType.STRUCT) return null;
-		var cur = init_node;
-		while (true) {
-			if (cur is GroupExpr as g) cur = g.expr;
-			else break;
-		}
+		val cur = init_node.unwrap_group();
 		if (cur is CallExpr as call) {
 			if (!call.type_args.empty()) return null;
 			if (call.callee is IdentifierExpr as cid) {

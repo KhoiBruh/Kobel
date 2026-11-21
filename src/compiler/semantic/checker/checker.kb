@@ -194,7 +194,7 @@ impl BodyChecker {
 
 	pub fn non_null_path_key(*self, node: ?*AstNode): str {
 		val raw = node ?: return "";
-		val cur = self.unwrap_group(raw);
+		val cur = raw.unwrap_group();
 		return when (cur) {
 			is IdentifierExpr as id -> id.name;
 			is UnaryExpr as un -> if (!un.is_postfix && un.op == TokenType.STAR) {
@@ -211,7 +211,7 @@ impl BodyChecker {
 
 	pub fn is_smart_cast_non_null(*self, node: ?*AstNode): bool {
 		val raw = node ?: return false;
-		val cur = self.unwrap_group(raw);
+		val cur = raw.unwrap_group();
 		val path = self.non_null_path_key(cur);
 		if (!path.empty() && self.is_path_non_null(path)) return true;
 		if (cur is IdentifierExpr as id) {
@@ -257,7 +257,7 @@ impl BodyChecker {
 
 	pub fn is_untyped_int_literal(*self, node: ?*AstNode): bool {
 		val raw = node ?: return false;
-		val cur = self.unwrap_group(raw);
+		val cur = raw.unwrap_group();
 		if (cur is LiteralExpr as lit) {
 			return lit.literal_kind == Literal.INTEGER && lit.raw_text.num_suffix().empty();
 		}
@@ -269,7 +269,7 @@ impl BodyChecker {
 
 	pub fn is_neg_untyped_int_literal(*self, node: ?*AstNode): bool {
 		val raw = node ?: return false;
-		val cur = self.unwrap_group(raw);
+		val cur = raw.unwrap_group();
 		if (cur is UnaryExpr as un && !un.is_postfix && un.op == TokenType.MINUS) {
 			return self.is_untyped_int_literal(un.operand);
 		}
@@ -304,7 +304,7 @@ impl BodyChecker {
 
 	pub fn lookup_untyped_int_sym(*self, expr: ?*AstNode): ?&Symbol {
 		val raw = expr ?: return null;
-		val cur = self.unwrap_group(raw);
+		val cur = raw.unwrap_group();
 		if (cur is IdentifierExpr as id) {
 			val sym = self.symtab.lookup_local_mut(id.name) ?: return null;
 			if (sym.untyped_int_decl != null) return sym;
@@ -614,7 +614,7 @@ impl BodyChecker {
 		when (target) {
 			is ExprStmt as es -> {
 				val expr_ty = self.check_expr_stmt(es.expr);
-				val raw = self.unwrap_group(es.expr);
+				val raw = es.expr.unwrap_group();
 				if (raw !is AssignExpr && raw !is UpdateExpr && expr_ty.kind == DataType.ERROR_UNION) {
 					self.report_error(
 						es.expr,

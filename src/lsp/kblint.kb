@@ -562,8 +562,8 @@ fn kblint_unwrap_stmt(node: *AstNode): *AstNode {
 fn kblint_ast_equal(a: ?*AstNode, b: ?*AstNode): bool {
 	if (a == null && b == null) return true;
 	if (a == null || b == null) return false;
-	val na = unwrap_group_ast(a) ?: return false;
-	val nb = unwrap_group_ast(b) ?: return false;
+	val na = a.unwrap_group();
+	val nb = b.unwrap_group();
 	return when (na) {
 		is IdentifierExpr as ia -> {
 			if (nb is IdentifierExpr as ib) yield ia.name == ib.name;
@@ -891,20 +891,20 @@ fn kblint_eval_atom(
 		"is_elvis_complex" -> arg0_node != null && expr_needs_parens_for_elvis_rhs(arg0_node);
 		"is_self" -> {
 			val n = arg0_node ?: return false;
-			val cur = unwrap_group_ast(n) ?: return false;
+			val cur = n.unwrap_group();
 			if (cur is IdentifierExpr as id) yield id.name == "self";
 			yield false;
 		}
 		"is_negated_op" -> {
 			val n = arg0_node ?: return false;
-			val cur = unwrap_group_ast(n) ?: return false;
+			val cur = n.unwrap_group();
 			yield (cur is IsExpr) || is_kw_in_binary(cur);
 		}
 		"no_alias" -> {
 			val n = arg0_node ?: return false;
 			var cur: *AstNode = n;
 			if (cur is UnaryExpr as un) cur = un.operand;
-			if (cur is GroupExpr as g) cur = g.expr;
+			cur = cur.unwrap_group();
 			if (cur is IsExpr as ise) yield ise.alias.empty();
 			yield false;
 		}

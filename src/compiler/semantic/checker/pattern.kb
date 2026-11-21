@@ -178,7 +178,8 @@ impl BodyChecker {
 			for (arm in arms) {
 				if (arm.is_else) continue;
 				for (pat in arm.patterns) {
-					if (pat is IsExpr as is_e) {
+					val unwrapped_pat = pat.unwrap_group();
+					if (unwrapped_pat is IsExpr as is_e) {
 						if (is_e.target_type is ArrayLiteralExpr as al) {
 							for (el in al.elements) {
 								self.mark_eu_arm_target(el, eu.ok, eu.err, err_ei, &has_ok, &has_all_err, &covered);
@@ -199,10 +200,14 @@ impl BodyChecker {
 			for (arm in arms) {
 				if (arm.is_else) continue;
 				for (pat in arm.patterns) {
-					if (pat is LiteralExpr as lit && lit.literal_kind == Literal.BOOLEAN) {
+					val unwrapped_pat = pat.unwrap_group();
+					if (
+						unwrapped_pat is LiteralExpr as lit &&
+						lit.literal_kind == Literal.BOOLEAN
+					) {
 						if (lit.raw_text == "true") has_true = true;
 						if (lit.raw_text == "false") has_false = true;
-					} else if (pat is IdentifierExpr as id) {
+					} else if (unwrapped_pat is IdentifierExpr as id) {
 						if (id.name == "true") has_true = true;
 						if (id.name == "false") has_false = true;
 					}
@@ -226,14 +231,15 @@ impl BodyChecker {
 		for (arm in arms) {
 			if (arm.is_else) continue;
 			for (pat in arm.patterns) {
-				if (pat is IsExpr as is_e && is_e.target_type is ArrayLiteralExpr as al) {
+				val unwrapped_pat = pat.unwrap_group();
+				if (unwrapped_pat is IsExpr as is_e && is_e.target_type is ArrayLiteralExpr as al) {
 					for (el in al.elements) {
 						val vname = self.match_enum_variant_type(el, ei);
 						if (!vname.empty() && vname !in covered) covered += vname;
 					}
 					continue;
 				}
-				val vname = self.match_enum_variant(pat, ei);
+				val vname = self.match_enum_variant(unwrapped_pat, ei);
 				if (!vname.empty() && vname !in covered) covered += vname;
 			}
 		}
@@ -262,18 +268,19 @@ impl BodyChecker {
 	}
 
 	fn match_enum_variant(&self, pat: *AstNode, enum_info: *EnumInfo): str {
-		if (pat is MemberExpr as mem) {
+		val unwrapped_pat = pat.unwrap_group();
+		if (unwrapped_pat is MemberExpr as mem) {
 			var target_matches = true;
-			if (mem.object is IdentifierExpr as tid) {
+			if (mem.object.unwrap_group() is IdentifierExpr as tid) {
 				target_matches = tid.name in [enum_info.name, enum_info.c_name];
 			}
 			if (target_matches) {
 				val m = enum_info.find_member(mem.member);
 				if (m != null) return m.name;
 			}
-		} else if (pat is IsExpr as is_e) {
+		} else if (unwrapped_pat is IsExpr as is_e) {
 			return self.match_enum_variant_type(is_e.target_type, enum_info);
-		} else if (pat is IdentifierExpr as id) {
+		} else if (unwrapped_pat is IdentifierExpr as id) {
 			val m = enum_info.find_member(id.name);
 			if (m != null) return m.name;
 		}
@@ -289,27 +296,40 @@ impl BodyChecker {
 
 	pub fn arm_smart_cast_sym(*self, patterns: List<&AstNode>, cond: ?*AstNode): str {
 		if (cond == null || patterns.len != 1) return "";
-		val pat = patterns.first()!;
+		val pat = patterns.first()!.unwrap_group();
 		if (pat is IsExpr as is_e) {
 			if (self.is_multi_target_list(is_e)) return "";
 			if (!is_e.alias.empty()) return is_e.alias;
-			if (cond is IdentifierExpr as cond_id) return cond_id.name;
+			if (cond.unwrap_group() is IdentifierExpr as cond_id) return cond_id.name;
 		}
 		return "";
 	}
 
 	pub fn arm_smart_cast_mutable(*self, patterns: List<&AstNode>, cond: ?*AstNode): bool {
 		if (cond == null || patterns.len != 1) return false;
-		val pat = patterns.first()!;
+		val pat = patterns.first()!.unwrap_group();
 		if (pat is IsExpr as is_e) {
 			if (self.is_multi_target_list(is_e)) return false;
 			if (!is_e.alias.empty()) return false;
-			if (cond is IdentifierExpr as cond_id) {
+			if (cond.unwrap_group() is IdentifierExpr as cond_id) {
 				val subj_sym = self.symtab.lookup(cond_id.name);
 				return subj_sym != null && subj_sym.mutable;
 			}
 		}
 		return false;
+	}
+
+	fn resolve_smart_cast_arm_pattern(
+		&self, pat: &AstNode, cond: ?&AstNode, cond_ty: ?*Type
+	): ?*Type {
+		if (pat is GroupExpr as g) {
+			return self.resolve_smart_cast_arm_pattern(g.expr, cond, cond_ty);
+		}
+		if (pat is IsExpr as is_e) {
+			if (is_e.expr == null) is_e.expr = cond;
+			return self.check_is_pattern(cond, cond_ty, pat);
+		}
+		return null;
 	}
 
 	pub fn resolve_arm_patterns(
@@ -319,12 +339,7 @@ impl BodyChecker {
 		cond_ty: ?*Type
 	): ?*Type {
 		if (!self.arm_smart_cast_sym(patterns, cond).empty()) {
-			val pat = patterns.first()!;
-			if (pat is IsExpr as is_e) {
-				if (is_e.expr == null) is_e.expr = cond;
-				return self.check_is_pattern(cond, cond_ty, pat);
-			}
-			return null;
+			return self.resolve_smart_cast_arm_pattern(patterns.first()!, cond, cond_ty);
 		}
 
 		for (pat in patterns) {
@@ -377,31 +392,53 @@ impl BodyChecker {
 		};
 	}
 
+	fn check_negated_is_pattern(
+		&self, node: &AstNode, pat: &AstNode, cond: &AstNode, cond_ty: ?*Type
+	): bool {
+		if (node is GroupExpr as g) {
+			return self.check_negated_is_pattern(g.expr, pat, cond, cond_ty);
+		}
+		if (node is IsExpr as inner_is) {
+			val subj_ty = if (inner_is.expr == null) cond_ty else self.check_expr(inner_is.expr);
+			if (inner_is.expr == null) inner_is.expr = cond;
+			self.check_is_pattern(inner_is.expr, subj_ty, node);
+			self.annotate_type(node, self.prims().t_bool());
+			self.annotate_type(pat, self.prims().t_bool());
+			self.set_predicate_pattern(pat);
+			return true;
+		}
+		return false;
+	}
+
+	fn check_is_arm_pattern(
+		&self, node: &AstNode, cond: &AstNode, cond_ty: ?*Type
+	): bool {
+		if (node is GroupExpr as g) {
+			return self.check_is_arm_pattern(g.expr, cond, cond_ty);
+		}
+		if (node is IsExpr as is_e) {
+			if (is_e.expr == null) is_e.expr = cond;
+			self.check_is_pattern(cond, cond_ty, node);
+			return true;
+		}
+		return false;
+	}
+
 	fn check_arm_pattern(&self, pat: &AstNode, cond: ?&AstNode, cond_ty: ?*Type): *Type {
 		if (cond == null) return self.check_expr(pat);
 
-		if (pat is IsExpr as is_e) {
-			if (is_e.expr == null) is_e.expr = cond;
-			self.check_is_pattern(cond, cond_ty, pat);
+		if (self.check_is_arm_pattern(pat, cond, cond_ty)) {
 			return self.prims().t_bool();
 		}
 
-		val unwrapped = self.unwrap_group_mut(pat);
+		val unwrapped = pat.unwrap_group();
 		if (
 			unwrapped is UnaryExpr as un &&
 			un.op == TokenType.BANG &&
-			!un.is_postfix
+			!un.is_postfix &&
+			self.check_negated_is_pattern(un.operand, pat, cond, cond_ty)
 		) {
-			val inner = self.unwrap_group_mut(un.operand);
-			if (inner is IsExpr as inner_is) {
-				val subj_ty = if (inner_is.expr == null) cond_ty else self.check_expr(inner_is.expr);
-				if (inner_is.expr == null) inner_is.expr = cond;
-				self.check_is_pattern(inner_is.expr, subj_ty, inner);
-				self.annotate_type(inner, self.prims().t_bool());
-				self.annotate_type(pat, self.prims().t_bool());
-				self.set_predicate_pattern(pat);
-				return self.prims().t_bool();
-			}
+			return self.prims().t_bool();
 		}
 
 		if (
@@ -521,8 +558,8 @@ impl BodyChecker {
 
 	fn check_single_eu_is_target(
 		&self,
-		info_node: &AstNode,
-		extra_info_node: ?&AstNode,
+		info_node: *AstNode,
+		extra_info_node: ?*AstNode,
 		err_node: *AstNode,
 		target_node: &AstNode,
 		is_e: *IsExpr,
@@ -594,8 +631,8 @@ impl BodyChecker {
 
 	fn check_single_is_target(
 		&self,
-		info_node: &AstNode,
-		extra_info_node: ?&AstNode,
+		info_node: *AstNode,
+		extra_info_node: ?*AstNode,
 		err_node: *AstNode,
 		target_node: &AstNode,
 		is_e: *IsExpr,
@@ -744,7 +781,7 @@ impl BodyChecker {
 		return target_ty;
 	}
 
-	pub fn check_is_pattern(&self, subject: ?&AstNode, subj_ty: ?*Type, is_node: &AstNode): ?*Type {
+	pub fn check_is_pattern(&self, subject: ?*AstNode, subj_ty: ?*Type, is_node: *AstNode): ?*Type {
 		if (is_node == null) return null;
 
 		if (is_node is IsExpr as is_e) {

@@ -218,13 +218,11 @@ impl LoopLowerer {
 		step: &List<&AstNode>,
 		pending: &List<PendingResolve>
 	) {
-		if (expr == null) return;
-		var cur = expr;
-		while (cur != null) {
-			if (cur is GroupExpr as g) cur = g.expr;
-			else break;
+		val cur = expr ?: return;
+		if (cur is GroupExpr as g) {
+			self.for_inject_step_expr(g.expr, step, pending);
+			return;
 		}
-		if (cur == null) return;
 		if (cur is BinaryExpr as bin && bin.op == TokenType.QUESTION_COLON) {
 			self.for_inject_step(bin.right, step, pending);
 		} else if (cur is CatchExpr as ce) {
