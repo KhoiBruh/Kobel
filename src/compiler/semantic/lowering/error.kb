@@ -66,7 +66,7 @@ impl LoweringPass {
 			?: self.symtab.lookup(f.name)
 			?: self.symtab.gen.find_instance_symbol(f.name)
 			?: return null;
-		if (sym.type_ptr.kind == DataType.FN) return sym.type_ptr.as_fn()!.return_type;
+		if (sym.type_ptr.data is TypePayload.Fn as f) return f.return_type;
 		return null;
 	}
 
@@ -121,8 +121,7 @@ impl LoweringPass {
 				f.body = self.arena.node(NodeData.BlockStmt(stmts), body.line, body.col);
 				return;
 			}
-			if (ret_ty?.kind == DataType.ERROR_UNION) {
-				val eu = ret_ty.as_error_union()!;
+			if (ret_ty != null && ret_ty.data is TypePayload.ErrorUnion as eu) {
 				val expr_ty = self.type_of(es.expr);
 				if (eu.ok.kind == DataType.NONE && (expr_ty?.kind ?: DataType.NONE) == DataType.NONE) {
 					val ok_wrap = self.make_eu_wrap(eu.c_name, true, null, ret_ty, es.expr.line, es.expr.col);
@@ -206,12 +205,15 @@ impl LoweringPass {
 	}
 
 	fn wrap_for_eu(&self, expr: &AstNode, target_ty: *Type): &AstNode {
-		if (target_ty.kind != DataType.ERROR_UNION) return expr;
+		val eu_opt: ?*TypePayload.ErrorUnion = when (target_ty.data) {
+			is TypePayload.ErrorUnion as p -> p;
+			else -> null;
+		};
+		val eu = eu_opt ?: return expr;
 		if (expr is GroupExpr as g) {
 			g.expr = self.wrap_for_eu(g.expr, target_ty);
 			return expr;
 		}
-		val eu = target_ty.as_error_union()!;
 		val cur_ty = self.type_of(expr);
 
 		if (expr is IfExpr as ie) {
@@ -282,18 +284,18 @@ impl LoweringPass {
 		val mi = self.symtab.get_resolved_method(node);
 		var fn_info: ?*TypePayload.Fn = null;
 		if (mi != null) {
-			fn_info = mi.fn_type.as_fn();
+			if (mi.fn_type.data is TypePayload.Fn as f) fn_info = f;
 		} else if (self.symtab.is_closure_call(node)) {
-			fn_info = self.type_of(c.callee)?.as_fn();
+			val callee_ty = self.type_of(c.callee);
+			if (callee_ty?.data is TypePayload.Fn as f) fn_info = f;
 		} else if (c.callee is IdentifierExpr as cid) {
 			val cname = self.symtab.node_c_name(c.callee, cid.name);
 			val sym = self.symtab.lookup(cname)
 				?: self.symtab.gen.find_instance_symbol(cname)
 				?: self.symtab.lookup(cid.name)
 				?: self.symtab.gen.find_instance_symbol(cid.name);
-			if (sym?.type_ptr?.kind == DataType.FN) {
-				fn_info = sym.type_ptr.as_fn();
-			}
+			val sym_ty = sym?.type_ptr;
+			if (sym_ty?.data is TypePayload.Fn as f) fn_info = f;
 		}
 
 		val fi = fn_info ?: return;
@@ -429,8 +431,8 @@ impl LoweringPass {
 			is StructCtorExpr as sc -> {
 				self.wrap_eu_expr_list(&sc.args);
 				val s_ty = self.type_of(node);
-				if (s_ty?.kind == DataType.STRUCT) {
-					val fields = s_ty.as_struct()!.fields;
+				if (s_ty?.data is TypePayload.Struct as s) {
+					val fields = s.info.fields;
 					for (i in 0..<sc.args.len) {
 						if (i < fields.len && fields[i].type_ptr.kind == DataType.ERROR_UNION) {
 							sc.args[i] = self.wrap_for_eu(sc.args[i], fields[i].type_ptr);
@@ -444,11 +446,17 @@ impl LoweringPass {
 				if (ei != null) {
 					val members = ei.members;
 					for (m in members) {
-						if (m.value == ec.tag_value && m.payload_ty != null) {
-							val fields = m.payload_ty.as_struct()!.fields;
+						val pay_ty = m.payload_ty;
+						if (m.value == ec.tag_value && pay_ty?.data is TypePayload.Struct as s) {
+							val fields = s.info.fields;
 							for (i in 0..<ec.args.len) {
-								if (i < fields.len && fields[i].type_ptr.kind == DataType.ERROR_UNION) {
-									ec.args[i] = self.wrap_for_eu(ec.args[i], fields[i].type_ptr);
+								if (
+									i < fields.len &&
+									fields[i].type_ptr.kind == DataType.ERROR_UNION
+								) {
+									ec.args[i] = self.wrap_for_eu(
+										ec.args[i], fields[i].type_ptr
+									);
 								}
 							}
 							break;
@@ -462,16 +470,19 @@ impl LoweringPass {
 				val h_is_stmt = self.is_stmt_node(ce.handler);
 				if (ce.handler is BlockStmt || h_is_stmt) {
 					ce.handler = self.lower_stmt_in_expr(ce.handler);
-					if (ce.handler is BlockStmt as hblk && src_ty?.kind == DataType.ERROR_UNION) {
-						val ok_ty = src_ty.as_error_union()!.ok;
+					if (
+						ce.handler is BlockStmt as hblk &&
+						src_ty?.data is TypePayload.ErrorUnion as eu
+					) {
+						val ok_ty = eu.ok;
 						if (ok_ty.kind == DataType.ERROR_UNION) {
 							self.wrap_block_yields_for_eu(hblk, ok_ty);
 						}
 					}
 				} else {
 					ce.handler = self.wrap_expr_for_eu(ce.handler);
-					if (src_ty?.kind == DataType.ERROR_UNION) {
-						val ok_ty = src_ty.as_error_union()!.ok;
+					if (src_ty?.data is TypePayload.ErrorUnion as eu) {
+						val ok_ty = eu.ok;
 						if (ok_ty.kind == DataType.ERROR_UNION) {
 							ce.handler = self.wrap_for_eu(ce.handler, ok_ty);
 						}
@@ -483,7 +494,10 @@ impl LoweringPass {
 			}
 			is LambdaExpr as lam -> {
 				val linfo = self.symtab.get_lambda_info(node);
-				val lam_ret = linfo.fn_type?.as_fn()?.return_type;
+				val lfn_ty = linfo.fn_type;
+				var lam_ret_v: ?*Type = null;
+				if (lfn_ty?.data is TypePayload.Fn as f) lam_ret_v = f.return_type;
+				val lam_ret = lam_ret_v;
 				val prev_ret = self.current_fn_ret_type;
 				if (lam_ret != null) self.current_fn_ret_type = lam_ret;
 
@@ -494,8 +508,7 @@ impl LoweringPass {
 					self.lower_eu_block(lblk);
 				} else {
 					lam.body = self.wrap_expr_for_eu(lam.body);
-					if (lam_ret?.kind == DataType.ERROR_UNION) {
-						val eu = lam_ret.as_error_union()!;
+					if (lam_ret != null && lam_ret.data is TypePayload.ErrorUnion as eu) {
 						val bty = self.type_of(lam.body);
 						if (eu.ok.kind == DataType.NONE && (bty?.kind ?: DataType.NONE) == DataType.NONE) {
 							val ok_wrap = self.make_eu_wrap(eu.c_name, true, null, lam_ret, lam.body.line, lam.body.col);
@@ -734,9 +747,13 @@ impl LoweringPass {
 						ret.value = self.wrap_for_eu(ret.value, self.current_fn_ret_type);
 					}
 					ret.value = self.lower_eu_expr(ret.value, prelude, false);
-				} else if (self.current_fn_ret_type?.kind == DataType.ERROR_UNION) {
-					val eu = self.current_fn_ret_type.as_error_union()!;
-					ret.value = self.make_eu_wrap(eu.c_name, true, null, self.current_fn_ret_type, node.line, node.col);
+				} else {
+					val ret_ty = self.current_fn_ret_type;
+					if (ret_ty != null && ret_ty.data is TypePayload.ErrorUnion as eu) {
+						ret.value = self.make_eu_wrap(
+							eu.c_name, true, null, ret_ty, node.line, node.col
+						);
+					}
 				}
 				return node;
 			}
@@ -839,8 +856,11 @@ impl LoweringPass {
 		&self, node: *AstNode, op_low: &AstNode, un: *UnaryExpr, prelude: &List<&AstNode>
 	): ?&AstNode {
 		val eu_ty = self.type_of(un.operand) ?: return null;
-		if (eu_ty.kind != DataType.ERROR_UNION) return null;
-		val eu = eu_ty.as_error_union()!;
+		val eu_opt: ?*TypePayload.ErrorUnion = when (eu_ty.data) {
+			is TypePayload.ErrorUnion as p -> p;
+			else -> null;
+		};
+		val eu = eu_opt ?: return null;
 
 		if (!self.in_any_fault_main) {
 			val ret_ty = self.current_fn_ret_type ?: return null;
@@ -870,9 +890,12 @@ impl LoweringPass {
 		if (self.in_any_fault_main) {
 			wrap_err = self.make_main_err_wrap(err_mem, node);
 		} else {
-			val ret_ty = self.current_fn_ret_type!;
-			val ret_eu = ret_ty.as_error_union()!;
-			wrap_err = self.make_eu_wrap(ret_eu.c_name, false, err_mem, ret_ty, node.line, node.col);
+			val ret_ty = self.current_fn_ret_type;
+			if (ret_ty != null && ret_ty.data is TypePayload.ErrorUnion as ret_eu) {
+				wrap_err = self.make_eu_wrap(
+					ret_eu.c_name, false, err_mem, ret_ty, node.line, node.col
+				);
+			}
 		}
 		var ret_stmt = self.arena.node(NodeData.ReturnStmt(wrap_err), node.line, node.col);
 		ret_stmt.span = node.span;
@@ -947,8 +970,9 @@ impl LoweringPass {
 						NodeData.MemberExpr(self.arena.node(NodeData.MemberExpr(src_id, "u", false), node.line, node.col), "ok", false),
 						node.line, node.col
 					);
-					val ok_eu = res_ty!.as_error_union()!;
-					self.symtab.set_node_type(ok_mem, ok_eu.ok);
+					if (res_ty != null && res_ty.data is TypePayload.ErrorUnion as ok_eu) {
+						self.symtab.set_node_type(ok_mem, ok_eu.ok);
+					}
 					val out_id_t = self.arena.node(NodeData.IdentifierExpr(out_name), node.line, node.col);
 					self.symtab.set_node_type(out_id_t, res_ty!);
 					val wrapped_ok = self.wrap_for_eu(ok_mem, res_ty!);
@@ -957,8 +981,12 @@ impl LoweringPass {
 						node.line, node.col
 					);
 					var else_stmts = List<&AstNode>();
-					if (!ce.err_name.empty()) {
-						val err_ty = src_ty!.as_error_union()!.err;
+					if (
+						!ce.err_name.empty() &&
+						src_ty != null &&
+						src_ty.data is TypePayload.ErrorUnion as err_eu
+					) {
+						val err_ty = err_eu.err;
 						val err_mem = self.arena.node(
 							NodeData.MemberExpr(self.arena.node(NodeData.MemberExpr(src_id, "u", false), node.line, node.col), "err", false),
 							node.line, node.col
@@ -1008,42 +1036,61 @@ impl LoweringPass {
 				return cid;
 			}
 			is BinaryExpr as b -> {
-				if (b.op == TokenType.QUESTION_COLON && self.type_of(node)?.kind == DataType.ERROR_UNION) {
-					val eu_ty = self.type_of(node)!;
-					val eu = eu_ty.as_error_union()!;
-					val low_l = self.lower_eu_expr(b.left, prelude, false);
-					val l_ty = self.type_of(low_l);
-					val tmp_name = "__eu_elvis_${self.next_eu_id()}";
-					val ty_ast = if (l_ty != null) self.arena.ast_type_from_type(l_ty) else null;
-					prelude.add(self.arena.node(
-						NodeData.VarDeclStmt(false, tmp_name, ty_ast, low_l),
-						node.line, node.col
-					));
-					val tmp_cond = self.arena.node(NodeData.IdentifierExpr(tmp_name), node.line, node.col);
-					val tmp_ok = self.arena.node(NodeData.IdentifierExpr(tmp_name), node.line, node.col);
-					if (l_ty != null) {
-						self.symtab.set_node_type(tmp_cond, l_ty);
-						val ok_ty = if (l_ty.kind == DataType.POINTER && l_ty.as_pointer()!.nullable)
-							self.arena.pointer_type(l_ty.as_pointer()!.pointee, l_ty.as_pointer()!.mutable)
-						else l_ty;
-						self.symtab.set_node_type(tmp_ok, ok_ty);
+				if (b.op == TokenType.QUESTION_COLON) {
+					val eu_ty = self.type_of(node);
+					if (eu_ty != null && eu_ty.data is TypePayload.ErrorUnion as eu) {
+						val low_l = self.lower_eu_expr(b.left, prelude, false);
+						val l_ty = self.type_of(low_l);
+						val tmp_name = "__eu_elvis_${self.next_eu_id()}";
+						val ty_ast = if (l_ty != null) self.arena.ast_type_from_type(l_ty) else null;
+						prelude.add(self.arena.node(
+							NodeData.VarDeclStmt(false, tmp_name, ty_ast, low_l),
+							node.line, node.col
+						));
+						val tmp_cond = self.arena.node(
+							NodeData.IdentifierExpr(tmp_name), node.line, node.col
+						);
+						val tmp_ok = self.arena.node(
+							NodeData.IdentifierExpr(tmp_name), node.line, node.col
+						);
+						if (l_ty != null) {
+							self.symtab.set_node_type(tmp_cond, l_ty);
+							var ok_ty = l_ty;
+							if (l_ty.data is TypePayload.Pointer as p && p.nullable) {
+								ok_ty = self.arena.pointer_type(p.pointee, p.mutable);
+							}
+							self.symtab.set_node_type(tmp_ok, ok_ty);
+						}
+						val null_lit = self.arena.node(
+							NodeData.LiteralExpr(Literal.NULL_VAL, "null"), node.line, node.col
+						);
+						var lhs_check: &AstNode = tmp_cond;
+						if (l_ty?.kind == DataType.STR) {
+							val data_mem = self.arena.node(
+								NodeData.MemberExpr(tmp_cond, "data", false), node.line, node.col
+							);
+							val ch_ptr = self.arena.nullable_pointer_type(
+								self.symtab.prims!.t_char(), false
+							);
+							self.symtab.set_node_type(data_mem, ch_ptr);
+							lhs_check = data_mem;
+						}
+						val cond = self.arena.node(
+							NodeData.BinaryExpr(lhs_check, TokenType.BANG_EQUAL, null_lit),
+							node.line, node.col
+						);
+						self.symtab.set_node_type(cond, self.symtab.prims!.t_bool());
+						val then_br = self.make_eu_wrap(
+							eu.c_name, true, tmp_ok, eu_ty, node.line, node.col
+						);
+						val low_r = self.lower_eu_expr(b.right, prelude, false);
+						val else_br = self.wrap_for_eu(low_r, eu_ty);
+						val if_n = self.arena.node(
+							NodeData.IfExpr(cond, then_br, else_br), node.line, node.col
+						);
+						self.symtab.set_node_type(if_n, eu_ty);
+						return if_n;
 					}
-					val null_lit = self.arena.node(NodeData.LiteralExpr(Literal.NULL_VAL, "null"), node.line, node.col);
-					var lhs_check: &AstNode = tmp_cond;
-					if (l_ty?.kind == DataType.STR) {
-						val data_mem = self.arena.node(NodeData.MemberExpr(tmp_cond, "data", false), node.line, node.col);
-						val ch_ptr = self.arena.nullable_pointer_type(self.symtab.prims!.t_char(), false);
-						self.symtab.set_node_type(data_mem, ch_ptr);
-						lhs_check = data_mem;
-					}
-					val cond = self.arena.node(NodeData.BinaryExpr(lhs_check, TokenType.BANG_EQUAL, null_lit), node.line, node.col);
-					self.symtab.set_node_type(cond, self.symtab.prims!.t_bool());
-					val then_br = self.make_eu_wrap(eu.c_name, true, tmp_ok, eu_ty, node.line, node.col);
-					val low_r = self.lower_eu_expr(b.right, prelude, false);
-					val else_br = self.wrap_for_eu(low_r, eu_ty);
-					val if_n = self.arena.node(NodeData.IfExpr(cond, then_br, else_br), node.line, node.col);
-					self.symtab.set_node_type(if_n, eu_ty);
-					return if_n;
 				}
 				if (b.op in [TokenType.AND_AND, TokenType.OR_OR] && self.expr_needs_eu_lower(b.right)) {
 					b.left = self.lower_eu_expr(b.left, prelude, false);

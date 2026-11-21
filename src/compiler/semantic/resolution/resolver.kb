@@ -76,36 +76,42 @@ impl TypeResolver {
 				val subst_res = self.subst.lookup(name);
 				if (subst_res != null) yield subst_res;
 
-				if (name == "Self" && self.current_self_type != null) {
-					val sinfo = self.current_self_type.as_struct()!;
-					if (sinfo != null && sinfo.is_object) {
+				val self_ty = self.current_self_type;
+				if (name == "Self" && self_ty != null) {
+					if (self_ty.data is TypePayload.Struct as s && s.info.is_object) {
 						self.report_error(
 							node,
-							"Object '${sinfo.name}' cannot be used as a type; objects cannot be instantiated"
+							"Object '${s.info.name}' cannot be used as a type; objects cannot be instantiated"
 						);
 						yield self.prims().t_none();
 					}
 
-					yield self.current_self_type;
+					yield self_ty;
 				}
 
 				if (name.starts_with("Self.")) {
 					val assoc = name.slice(5, name.len);
-					if (self.current_self_type == null || self.current_self_type.kind != DataType.STRUCT) {
-						self.report_error(node, "Associated type '${name}' used outside of an impl");
-						yield self.prims().t_none();
+					if (self_ty?.data is TypePayload.Struct as s) {
+						val self_name = s.info.name;
+						val bound = self.symtab.find_assoc_type(self_name, assoc);
+						if (bound == null) {
+							self.report_error(
+								node,
+								"Trait associated type '${assoc}' is not bound for '${self_name}'"
+							);
+							yield self.prims().t_none();
+						}
+						if (bound?.kind in [DataType.POINTER, DataType.ARRAY]) {
+							self.report_error(
+								node,
+								"Associated type '${assoc}' must be a named type (struct, enum or primitive)"
+							);
+							yield self.prims().t_none();
+						}
+						yield bound;
 					}
-					val self_name = self.current_self_type!.as_struct()!.name;
-					val bound = self.symtab.find_assoc_type(self_name, assoc);
-					if (bound == null) {
-						self.report_error(node, "Trait associated type '${assoc}' is not bound for '${self_name}'");
-						yield self.prims().t_none();
-					}
-					if (bound?.kind in [DataType.POINTER, DataType.ARRAY]) {
-						self.report_error(node, "Associated type '${assoc}' must be a named type (struct, enum or primitive)");
-						yield self.prims().t_none();
-					}
-					yield bound;
+					self.report_error(node, "Associated type '${name}' used outside of an impl");
+					yield self.prims().t_none();
 				}
 
 				val prim = resolve_primitive_name(self.symtab.prims!, name);

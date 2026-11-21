@@ -345,13 +345,16 @@ impl LoweringPass {
 		}
 
 		if (bin.op == TokenType.KW_IN && bin.right is ArrayLiteralExpr as al) {
-			val lt = self.type_of(bin.left);
-			if (lt?.kind == DataType.STRUCT && !al.elements.empty() && al.elements.first()! !is IsExpr) {
-				val s_info = lt.as_struct()!;
+			val lt = self.type_of(bin.left) ?: return node;
+			if (
+				lt.data is TypePayload.Struct as s &&
+				!al.elements.empty() &&
+				al.elements.first()! !is IsExpr
+			) {
 				var arg_types = List<*Type>();
 				arg_types += lt;
 				arg_types += lt;
-				val eq_mi = s_info.find_operator("equals", arg_types);
+				val eq_mi = s.info.find_operator("equals", arg_types);
 				val prims = self.symtab.prims!;
 				var acc: ?&AstNode = null;
 				for (el in al.elements) {
@@ -502,12 +505,12 @@ impl LoweringPass {
 
 		var cur_ty = ty;
 		var is_ptr = false;
-		if (cur_ty.kind == DataType.POINTER) {
+		if (cur_ty.data is TypePayload.Pointer as p) {
 			is_ptr = true;
-			cur_ty = cur_ty.as_pointer()!.pointee;
+			cur_ty = p.pointee;
 		}
-		if (cur_ty.kind == DataType.STRUCT) {
-			val mi = cur_ty.as_struct()!.find_method("to_str");
+		if (cur_ty.data is TypePayload.Struct as s) {
+			val mi = s.info.find_method("to_str");
 			if (mi != null) {
 				var arg = expr;
 				if (!is_ptr) {
@@ -518,13 +521,13 @@ impl LoweringPass {
 				}
 				return self.arena.interp_call(mi.c_name, arg, line, col);
 			}
-			if (cur_ty.is_fault()) {
+			if (s.info.is_fault) {
 				val arg = if (is_ptr) self.arena.node(
 					NodeData.UnaryExpr(TokenType.STAR, expr, false),
 					line, col
 				) else expr;
 				return self.arena.interp_call(
-					"__kobel_fault_str_${cur_ty.as_struct()!.c_name}", arg, line, col
+					"__kobel_fault_str_${s.info.c_name}", arg, line, col
 				);
 			}
 		}
@@ -548,8 +551,7 @@ impl LoweringPass {
 			return node;
 		}
 
-		if (self.is_array_expr(obj)) {
-			val arr = self.type_of(obj)!.as_array()!;
+		if (obj_ty?.data is TypePayload.Array as arr) {
 			if (arr.length == 0 && obj is IdentifierExpr as id) {
 				val id_name = self.symtab.node_c_name(obj, id.name);
 				if (mem.member in ["len", "size"]) {
@@ -600,7 +602,7 @@ impl LoweringPass {
 	fn lower_index(&self, node: &AstNode, idx: &IndexExpr): &AstNode {
 		if (idx.target is IdentifierExpr as id) {
 			val target_arr = self.type_of(idx.target);
-			if (target_arr != null && target_arr.kind == DataType.ARRAY && target_arr.as_array()!.length == 0) {
+			if (target_arr?.data is TypePayload.Array as arr && arr.length == 0) {
 				val id_name = self.symtab.node_c_name(idx.target, id.name);
 				val data_id = self.arena.node(
 					NodeData.IdentifierExpr("${id_name}_data"),
@@ -669,9 +671,12 @@ impl LoweringPass {
 
 			val recv = self.symtab.get_obj_replace(callee) ?: mem.object;
 			val recv_ty = self.type_of(recv);
-			val obj_is_ptr = recv_ty?.kind == DataType.POINTER;
+			var obj_is_ptr = false;
 			var inner_ty = recv_ty;
-			if (obj_is_ptr) inner_ty = recv_ty!.as_pointer()!.pointee;
+			if (recv_ty?.data is TypePayload.Pointer as p) {
+				obj_is_ptr = true;
+				inner_ty = p.pointee;
+			}
 			val is_by_value = mi.is_move;
 
 			var new_args = List<&AstNode>();

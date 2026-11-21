@@ -20,53 +20,39 @@ impl Arena {
 	fn ast_named_type(&self, name: str)
 		=> self.node(NodeData.NamedType(name, List<&AstNode>()));
 
-	pub fn ast_type_from_type(&self, ty: *Type): &AstNode {
-		if (ty.is_enum()) return self.ast_named_type(ty.as_enum()!.c_name);
-
-		return when (ty.kind) {
-			DataType.POINTER -> {
-				val pt = ty.as_pointer()!;
-				yield self.node(NodeData.PointerType(pt.mutable, pt.nullable, self.ast_type_from_type(pt.pointee)), 0, 0);
-			}
-			DataType.ARRAY -> {
-				val at = ty.as_array()!;
-				yield self.node(NodeData.ArrayType(self.ast_type_from_type(at.elem), at.length), 0, 0);
-			}
-			DataType.STRUCT -> {
-				val st_info = ty.as_struct()!;
-				var st_name = st_info.name;
-				if (st_info.c_name.len > 0) st_name = st_info.c_name;
-				yield self.ast_named_type(st_name);
-			}
-			DataType.FN -> {
-				val fn_info = ty.as_fn()!;
-				var p_nodes = List<&AstNode>();
-				for (pt in fn_info.param_types) p_nodes += self.ast_type_from_type(pt);
-				yield self.node(NodeData.FnType(p_nodes, self.ast_type_from_type(fn_info.return_type)), 0, 0);
-			}
-			DataType.ERROR_UNION -> {
-				val eu = ty.as_error_union()!;
-				val ok_n = if (eu.ok.kind == DataType.NONE) null else self.ast_type_from_type(eu.ok);
-				yield self.node(NodeData.ErrorUnionType(ok_n, self.ast_type_from_type(eu.err)), 0, 0);
-			}
-			DataType.NONE -> self.ast_named_type("none");
-			DataType.STR -> self.ast_named_type("str");
-			DataType.BOOL -> self.ast_named_type("bool");
-			DataType.CHAR -> self.ast_named_type("char");
-			DataType.I8 -> self.ast_named_type("i8");
-			DataType.I16 -> self.ast_named_type("i16");
-			DataType.I32 -> self.ast_named_type("i32");
-			DataType.I64 -> self.ast_named_type("i64");
-			DataType.ISZ -> self.ast_named_type("isz");
-			DataType.U8 -> self.ast_named_type("u8");
-			DataType.U16 -> self.ast_named_type("u16");
-			DataType.U32 -> self.ast_named_type("u32");
-			DataType.U64 -> self.ast_named_type("u64");
-			DataType.USZ -> self.ast_named_type("usz");
-			DataType.F32 -> self.ast_named_type("f32");
-			DataType.F64 -> self.ast_named_type("f64");
-		};
-	}
+	pub fn ast_type_from_type(&self, ty: *Type): &AstNode => when (ty.data) {
+		is TypePayload.Enum as e -> self.ast_named_type(e.info.c_name);
+		is TypePayload.Pointer as pt -> self.node(
+			NodeData.PointerType(pt.mutable, pt.nullable, self.ast_type_from_type(pt.pointee)),
+			0, 0
+		);
+		is TypePayload.Array as at -> self.node(
+			NodeData.ArrayType(self.ast_type_from_type(at.elem), at.length),
+			0, 0
+		);
+		is TypePayload.Struct as st -> {
+			val st_info = st.info;
+			var st_name = st_info.name;
+			if (st_info.c_name.len > 0) st_name = st_info.c_name;
+			yield self.ast_named_type(st_name);
+		}
+		is TypePayload.Fn as fn_info -> {
+			var p_nodes = List<&AstNode>();
+			for (pt in fn_info.param_types) p_nodes += self.ast_type_from_type(pt);
+			yield self.node(
+				NodeData.FnType(p_nodes, self.ast_type_from_type(fn_info.return_type)),
+				0, 0
+			);
+		}
+		is TypePayload.ErrorUnion as eu -> {
+			val ok_n = if (eu.ok.kind == DataType.NONE) null else self.ast_type_from_type(eu.ok);
+			yield self.node(
+				NodeData.ErrorUnionType(ok_n, self.ast_type_from_type(eu.err)),
+				0, 0
+			);
+		}
+		is TypePayload.NONE -> self.ast_named_type(primitive_type_name(ty));
+	};
 
 }
 

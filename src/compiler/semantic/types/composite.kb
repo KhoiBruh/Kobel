@@ -82,7 +82,8 @@ impl StructType {
 				!m.operator
 				&& m.is_static
 				&& m.name == name
-				&& m.fn_type.as_fn()!.param_types.len == argc
+				&& m.fn_type.data is TypePayload.Fn as fn_t
+				&& fn_t.param_types.len == argc
 			) return m;
 		}
 
@@ -90,21 +91,37 @@ impl StructType {
 			if (
 				m.is_static
 				&& m.name == name
-				&& m.fn_type.as_fn()!.param_types.len == argc
+				&& m.fn_type.data is TypePayload.Fn as fn_t
+				&& fn_t.param_types.len == argc
 			) return m;
 		}
 
 		for (m in self.methods) {
-			if (!m.operator && m.is_static && m.name == name) {
-				val fn_t = m.fn_type.as_fn()!;
-				if (fn_t.is_variadic && fn_t.param_types.len > 0 && argc >= fn_t.param_types.len - 1) return m;
+			if (
+				!m.operator
+				&& m.is_static
+				&& m.name == name
+				&& m.fn_type.data is TypePayload.Fn as fn_t
+			) {
+				if (
+					fn_t.is_variadic
+					&& fn_t.param_types.len > 0
+					&& argc >= fn_t.param_types.len - 1
+				) return m;
 			}
 		}
 
 		for (m in self.methods) {
-			if (m.is_static && m.name == name) {
-				val fn_t = m.fn_type.as_fn()!;
-				if (fn_t.is_variadic && fn_t.param_types.len > 0 && argc >= fn_t.param_types.len - 1) return m;
+			if (
+				m.is_static
+				&& m.name == name
+				&& m.fn_type.data is TypePayload.Fn as fn_t
+			) {
+				if (
+					fn_t.is_variadic
+					&& fn_t.param_types.len > 0
+					&& argc >= fn_t.param_types.len - 1
+				) return m;
 			}
 		}
 
@@ -113,9 +130,15 @@ impl StructType {
 
 	pub fn count_static_method_arity(*self, name: str, argc: usz): usz =>
 		self.methods.count_where { m ->
-			val fn_t = m.fn_type.as_fn()!;
-			val arity_ok = fn_t.param_types.len == argc || (fn_t.is_variadic && fn_t.param_types.len > 0 && argc >= fn_t.param_types.len - 1);
-			yield !m.operator && m.is_static && m.name == name && arity_ok;
+			if (m.fn_type.data is TypePayload.Fn as fn_t) {
+				val arity_ok = fn_t.param_types.len == argc || (
+					fn_t.is_variadic
+					&& fn_t.param_types.len > 0
+					&& argc >= fn_t.param_types.len - 1
+				);
+				yield !m.operator && m.is_static && m.name == name && arity_ok;
+			}
+			yield false;
 		};
 
 	pub fn find_method_arity(*self, name: str, argc: usz): ?*MethodInfo {
@@ -124,7 +147,8 @@ impl StructType {
 				!m.operator
 				&& !m.is_static
 				&& m.name == name
-				&& m.fn_type.as_fn()!.param_types.len == argc
+				&& m.fn_type.data is TypePayload.Fn as fn_t
+				&& fn_t.param_types.len == argc
 			) return m;
 		}
 
@@ -132,21 +156,37 @@ impl StructType {
 			if (
 				!m.is_static
 				&& m.name == name
-				&& m.fn_type.as_fn()!.param_types.len == argc
+				&& m.fn_type.data is TypePayload.Fn as fn_t
+				&& fn_t.param_types.len == argc
 			) return m;
 		}
 
 		for (m in self.methods) {
-			if (!m.operator && !m.is_static && m.name == name) {
-				val fn_t = m.fn_type.as_fn()!;
-				if (fn_t.is_variadic && fn_t.param_types.len > 0 && argc >= fn_t.param_types.len - 1) return m;
+			if (
+				!m.operator
+				&& !m.is_static
+				&& m.name == name
+				&& m.fn_type.data is TypePayload.Fn as fn_t
+			) {
+				if (
+					fn_t.is_variadic
+					&& fn_t.param_types.len > 0
+					&& argc >= fn_t.param_types.len - 1
+				) return m;
 			}
 		}
 
 		for (m in self.methods) {
-			if (!m.is_static && m.name == name) {
-				val fn_t = m.fn_type.as_fn()!;
-				if (fn_t.is_variadic && fn_t.param_types.len > 0 && argc >= fn_t.param_types.len - 1) return m;
+			if (
+				!m.is_static
+				&& m.name == name
+				&& m.fn_type.data is TypePayload.Fn as fn_t
+			) {
+				if (
+					fn_t.is_variadic
+					&& fn_t.param_types.len > 0
+					&& argc >= fn_t.param_types.len - 1
+				) return m;
 			}
 		}
 
@@ -155,9 +195,15 @@ impl StructType {
 
 	pub fn count_method_arity(*self, name: str, argc: usz): usz =>
 		self.methods.count_where { m ->
-			val fn_t = m.fn_type.as_fn()!;
-			val arity_ok = fn_t.param_types.len == argc || (fn_t.is_variadic && fn_t.param_types.len > 0 && argc >= fn_t.param_types.len - 1);
-			yield !m.operator && !m.is_static && m.name == name && arity_ok;
+			if (m.fn_type.data is TypePayload.Fn as fn_t) {
+				val arity_ok = fn_t.param_types.len == argc || (
+					fn_t.is_variadic
+					&& fn_t.param_types.len > 0
+					&& argc >= fn_t.param_types.len - 1
+				);
+				yield !m.operator && !m.is_static && m.name == name && arity_ok;
+			}
+			yield false;
 		};
 
 	pub fn find_method_c(*self, c_name: str): ?*MethodInfo {
@@ -170,31 +216,32 @@ impl StructType {
 
 		for (m in self.methods) {
 			if (!m.operator || m.name != op_name) continue;
-			val fn_t = m.fn_type.as_fn()!;
-			if (fn_t.param_types.len != arg_types.len) continue;
+			if (m.fn_type.data is TypePayload.Fn as fn_t) {
+				if (fn_t.param_types.len != arg_types.len) continue;
 
-			var all_exact = true;
-			var all_assignable = true;
-			for (i in 1..<arg_types.len) {
-				val param_t = fn_t.param_types[i];
-				val arg_t = arg_types[i];
-				if (param_t == null || arg_t == null) {
-					all_exact = false;
-					all_assignable = false;
-					break;
+				var all_exact = true;
+				var all_assignable = true;
+				for (i in 1..<arg_types.len) {
+					val param_t = fn_t.param_types[i];
+					val arg_t = arg_types[i];
+					if (param_t == null || arg_t == null) {
+						all_exact = false;
+						all_assignable = false;
+						break;
+					}
+
+					if (!param_t.can_assign(arg_t)) {
+						all_assignable = false;
+						all_exact = false;
+						break;
+					}
+
+					if (param_t.kind != arg_t.kind) all_exact = false;
 				}
 
-				if (!param_t.can_assign(arg_t)) {
-					all_assignable = false;
-					all_exact = false;
-					break;
-				}
-
-				if (param_t.kind != arg_t.kind) all_exact = false;
+				if (all_exact) return m;
+				if (all_assignable && assignable_match == null) assignable_match = m;
 			}
-
-			if (all_exact) return m;
-			if (all_assignable && assignable_match == null) assignable_match = m;
 		}
 
 		return assignable_match;

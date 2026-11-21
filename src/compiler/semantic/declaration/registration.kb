@@ -75,7 +75,11 @@ impl DeclarationCollector {
 
 			val st_type = st_sym.type_ptr;
 			val st_c_name = st_sym.c_name;
-			val st_info = st_type.as_struct()!;
+			val st_info_opt: ?&StructType = when (st_type.data) {
+				is TypePayload.Struct as s -> s.info;
+				else -> null;
+			};
+			val st_info = st_info_opt ?: return;
 
 			self.current_self_type = st_type;
 
@@ -262,7 +266,10 @@ impl DeclarationCollector {
 
 		if (expr is MemberExpr as mem && mem.object is IdentifierExpr as id) {
 			val sym = self.symtab.lookup(id.name);
-			if (sym?.type_ptr?.as_enum()?.find_member(mem.member) != null) return sym.type_ptr;
+			val sym_ty = sym?.type_ptr;
+			if (sym_ty?.data is TypePayload.Enum as e && e.info.find_member(mem.member) != null) {
+				return sym_ty;
+			}
 		}
 
 		if (expr is UnaryExpr as un) {
@@ -292,14 +299,14 @@ impl DeclarationCollector {
 				}
 			}
 
+			val self_ty = self.current_self_type;
 			if (
 				u.target is MemberExpr as mem
 				&& mem.object is IdentifierExpr as obj_id
 				&& obj_id.name == "self"
-				&& self.current_self_type?.kind == DataType.STRUCT
+				&& self_ty?.data is TypePayload.Struct as s
 			) {
-				val s_info = self.current_self_type.as_struct()!;
-				for (fld in s_info.fields) {
+				for (fld in s.info.fields) {
 					if (fld.name == mem.member) {
 						return fld.type_ptr;
 					}

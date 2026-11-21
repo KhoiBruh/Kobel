@@ -6519,7 +6519,6 @@ compiler__ast__AstNode* compiler__semantic__lowering__LoweringPass_lower_call(co
 compiler__semantic__types__Type* compiler__semantic__lowering__LoweringPass_type_of(compiler__semantic__lowering__LoweringPass* self, compiler__ast__AstNode* node);
 bool compiler__semantic__lowering__LoweringPass_is_str_expr(compiler__semantic__lowering__LoweringPass* self, compiler__ast__AstNode* node);
 bool compiler__semantic__lowering__LoweringPass_is_stmt_node(compiler__semantic__lowering__LoweringPass* self, compiler__ast__AstNode* node);
-bool compiler__semantic__lowering__LoweringPass_is_array_expr(compiler__semantic__lowering__LoweringPass* self, compiler__ast__AstNode* node);
 compiler__ast__AstNode* std__memory__Arena_interp_call(std__memory__Arena* self, kobel_str name, compiler__ast__AstNode* arg, size_t line, size_t col);
 compiler__ast__AstNode* std__memory__Arena_interp_concat(std__memory__Arena* self, compiler__ast__AstNode* a, compiler__ast__AstNode* b_node, size_t line, size_t col);
 compiler__ast__AstNode* std__memory__Arena_interp_concat_many(std__memory__Arena* self, std__collections__List_mut_ptr_compiler__ast__AstNode pieces, size_t line, size_t col);
@@ -14737,24 +14736,25 @@ compiler__ast__AstNode* std__memory__Arena_ast_named_type(std__memory__Arena* se
 }
 
 compiler__ast__AstNode* std__memory__Arena_ast_type_from_type(std__memory__Arena* self, compiler__semantic__types__Type* ty) {
-if (compiler__semantic__types__Type_is_enum(ty)) {
-return std__memory__Arena_ast_named_type(self, (*compiler__semantic__types__Type_as_enum(ty)).c_name);
-}
-if (ty->kind == 16) {
-compiler__semantic__types__TypePayload__Pointer* pt = compiler__semantic__types__Type_as_pointer(ty);
+if (ty->data.tag == compiler__semantic__types__TypePayload__Enum__TAG) {
+compiler__semantic__types__TypePayload__Enum* e = (compiler__semantic__types__TypePayload__Enum*)(&ty->data.u.Enum);
+return std__memory__Arena_ast_named_type(self, (*e->info).c_name);
+} else if (ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG) {
+compiler__semantic__types__TypePayload__Pointer* pt = (compiler__semantic__types__TypePayload__Pointer*)(&ty->data.u.Pointer);
 return std__memory__Arena_node(self, (compiler__ast__NodeData){ .tag = 2, .u.PointerType = { pt->mutable, pt->nullable, std__memory__Arena_ast_type_from_type(self, pt->pointee) } }, 0, 0);
-} else if (ty->kind == 17) {
-compiler__semantic__types__TypePayload__Array* at = compiler__semantic__types__Type_as_array(ty);
+} else if (ty->data.tag == compiler__semantic__types__TypePayload__Array__TAG) {
+compiler__semantic__types__TypePayload__Array* at = (compiler__semantic__types__TypePayload__Array*)(&ty->data.u.Array);
 return std__memory__Arena_node(self, (compiler__ast__NodeData){ .tag = 3, .u.ArrayType = { std__memory__Arena_ast_type_from_type(self, at->elem), at->length } }, 0, 0);
-} else if (ty->kind == 18) {
-compiler__semantic__types__StructType* st_info = compiler__semantic__types__Type_as_struct(ty);
+} else if (ty->data.tag == compiler__semantic__types__TypePayload__Struct__TAG) {
+compiler__semantic__types__TypePayload__Struct* st = (compiler__semantic__types__TypePayload__Struct*)(&ty->data.u.Struct);
+compiler__semantic__types__StructType* st_info = st->info;
 kobel_str st_name = st_info->name;
 if (st_info->c_name.len > 0) {
 st_name = st_info->c_name;
 }
 return std__memory__Arena_ast_named_type(self, st_name);
-} else if (ty->kind == 19) {
-compiler__semantic__types__TypePayload__Fn* fn_info = compiler__semantic__types__Type_as_fn(ty);
+} else if (ty->data.tag == compiler__semantic__types__TypePayload__Fn__TAG) {
+compiler__semantic__types__TypePayload__Fn* fn_info = (compiler__semantic__types__TypePayload__Fn*)(&ty->data.u.Fn);
 std__collections__List_mut_ptr_compiler__ast__AstNode p_nodes = std__collections__List_mut_ptr_compiler__ast__AstNode_init(NULL, 0);
 {
 size_t __for_n = std__collections__List_ptr_compiler__semantic__types__Type_count(&fn_info->param_types);
@@ -14766,42 +14766,12 @@ __for_i = __for_i + 1;
 }
 }
 return std__memory__Arena_node(self, (compiler__ast__NodeData){ .tag = 5, .u.FnType = { p_nodes, std__memory__Arena_ast_type_from_type(self, fn_info->return_type) } }, 0, 0);
-} else if (ty->kind == 20) {
-compiler__semantic__types__TypePayload__ErrorUnion* eu = compiler__semantic__types__Type_as_error_union(ty);
+} else if (ty->data.tag == compiler__semantic__types__TypePayload__ErrorUnion__TAG) {
+compiler__semantic__types__TypePayload__ErrorUnion* eu = (compiler__semantic__types__TypePayload__ErrorUnion*)(&ty->data.u.ErrorUnion);
 compiler__ast__AstNode* ok_n = (*eu->ok).kind == 0 ? NULL : std__memory__Arena_ast_type_from_type(self, eu->ok);
 return std__memory__Arena_node(self, (compiler__ast__NodeData){ .tag = 6, .u.ErrorUnionType = { ok_n, std__memory__Arena_ast_type_from_type(self, eu->err) } }, 0, 0);
-} else if (ty->kind == 0) {
-return std__memory__Arena_ast_named_type(self, KOBEL_STR("none"));
-} else if (ty->kind == 15) {
-return std__memory__Arena_ast_named_type(self, KOBEL_STR("str"));
-} else if (ty->kind == 1) {
-return std__memory__Arena_ast_named_type(self, KOBEL_STR("bool"));
-} else if (ty->kind == 2) {
-return std__memory__Arena_ast_named_type(self, KOBEL_STR("char"));
-} else if (ty->kind == 3) {
-return std__memory__Arena_ast_named_type(self, KOBEL_STR("i8"));
-} else if (ty->kind == 4) {
-return std__memory__Arena_ast_named_type(self, KOBEL_STR("i16"));
-} else if (ty->kind == 5) {
-return std__memory__Arena_ast_named_type(self, KOBEL_STR("i32"));
-} else if (ty->kind == 6) {
-return std__memory__Arena_ast_named_type(self, KOBEL_STR("i64"));
-} else if (ty->kind == 7) {
-return std__memory__Arena_ast_named_type(self, KOBEL_STR("isz"));
-} else if (ty->kind == 8) {
-return std__memory__Arena_ast_named_type(self, KOBEL_STR("u8"));
-} else if (ty->kind == 9) {
-return std__memory__Arena_ast_named_type(self, KOBEL_STR("u16"));
-} else if (ty->kind == 10) {
-return std__memory__Arena_ast_named_type(self, KOBEL_STR("u32"));
-} else if (ty->kind == 11) {
-return std__memory__Arena_ast_named_type(self, KOBEL_STR("u64"));
-} else if (ty->kind == 12) {
-return std__memory__Arena_ast_named_type(self, KOBEL_STR("usz"));
-} else if (ty->kind == 13) {
-return std__memory__Arena_ast_named_type(self, KOBEL_STR("f32"));
 } else {
-return std__memory__Arena_ast_named_type(self, KOBEL_STR("f64"));
+return std__memory__Arena_ast_named_type(self, compiler__semantic__types__primitive_type_name(ty));
 }
 }
 
@@ -14889,8 +14859,11 @@ size_t __for_n = std__collections__List_ptr_compiler__semantic__types__MethodInf
 size_t __for_i = 0;
 while (__for_i < __for_n) {
 compiler__semantic__types__MethodInfo* m = std__collections__List_ptr_compiler__semantic__types__MethodInfo_at(&self->methods, __for_i);
-if (!m->operator && m->is_static && kobel_streq(m->name, name) && (*compiler__semantic__types__Type_as_fn(m->fn_type)).param_types.len == argc) {
+{
+compiler__semantic__types__TypePayload__Fn* fn_t = NULL;
+if (!m->operator && m->is_static && kobel_streq(m->name, name) && (*m->fn_type).data.tag == compiler__semantic__types__TypePayload__Fn__TAG && (fn_t = (compiler__semantic__types__TypePayload__Fn*)(&(*m->fn_type).data.u.Fn), 1) && fn_t->param_types.len == argc) {
 return m;
+}
 }
 __for_i = __for_i + 1;
 }
@@ -14900,8 +14873,11 @@ size_t __for_n = std__collections__List_ptr_compiler__semantic__types__MethodInf
 size_t __for_i = 0;
 while (__for_i < __for_n) {
 compiler__semantic__types__MethodInfo* m = std__collections__List_ptr_compiler__semantic__types__MethodInfo_at(&self->methods, __for_i);
-if (m->is_static && kobel_streq(m->name, name) && (*compiler__semantic__types__Type_as_fn(m->fn_type)).param_types.len == argc) {
+{
+compiler__semantic__types__TypePayload__Fn* fn_t = NULL;
+if (m->is_static && kobel_streq(m->name, name) && (*m->fn_type).data.tag == compiler__semantic__types__TypePayload__Fn__TAG && (fn_t = (compiler__semantic__types__TypePayload__Fn*)(&(*m->fn_type).data.u.Fn), 1) && fn_t->param_types.len == argc) {
 return m;
+}
 }
 __for_i = __for_i + 1;
 }
@@ -14911,12 +14887,14 @@ size_t __for_n = std__collections__List_ptr_compiler__semantic__types__MethodInf
 size_t __for_i = 0;
 while (__for_i < __for_n) {
 compiler__semantic__types__MethodInfo* m = std__collections__List_ptr_compiler__semantic__types__MethodInfo_at(&self->methods, __for_i);
-if (!m->operator && m->is_static && kobel_streq(m->name, name)) {
-compiler__semantic__types__TypePayload__Fn* fn_t = compiler__semantic__types__Type_as_fn(m->fn_type);
+{
+compiler__semantic__types__TypePayload__Fn* fn_t = NULL;
+if (!m->operator && m->is_static && kobel_streq(m->name, name) && (*m->fn_type).data.tag == compiler__semantic__types__TypePayload__Fn__TAG && (fn_t = (compiler__semantic__types__TypePayload__Fn*)(&(*m->fn_type).data.u.Fn), 1)) {
 if (fn_t->is_variadic && fn_t->param_types.len > 0 && argc >= fn_t->param_types.len - 1) {
 return m;
 }
 }
+}
 __for_i = __for_i + 1;
 }
 }
@@ -14925,10 +14903,12 @@ size_t __for_n = std__collections__List_ptr_compiler__semantic__types__MethodInf
 size_t __for_i = 0;
 while (__for_i < __for_n) {
 compiler__semantic__types__MethodInfo* m = std__collections__List_ptr_compiler__semantic__types__MethodInfo_at(&self->methods, __for_i);
-if (m->is_static && kobel_streq(m->name, name)) {
-compiler__semantic__types__TypePayload__Fn* fn_t = compiler__semantic__types__Type_as_fn(m->fn_type);
+{
+compiler__semantic__types__TypePayload__Fn* fn_t = NULL;
+if (m->is_static && kobel_streq(m->name, name) && (*m->fn_type).data.tag == compiler__semantic__types__TypePayload__Fn__TAG && (fn_t = (compiler__semantic__types__TypePayload__Fn*)(&(*m->fn_type).data.u.Fn), 1)) {
 if (fn_t->is_variadic && fn_t->param_types.len > 0 && argc >= fn_t->param_types.len - 1) {
 return m;
+}
 }
 }
 __for_i = __for_i + 1;
@@ -14944,9 +14924,14 @@ struct __lambda_env_19 {
 
 static bool __lambda_fn_19(void* __raw_env, compiler__semantic__types__MethodInfo* m) {
     struct __lambda_env_19* __env = (struct __lambda_env_19*)__raw_env;
-compiler__semantic__types__TypePayload__Fn* fn_t = compiler__semantic__types__Type_as_fn(m->fn_type);
+{
+compiler__semantic__types__TypePayload__Fn* fn_t = NULL;
+if ((*m->fn_type).data.tag == compiler__semantic__types__TypePayload__Fn__TAG && (fn_t = (compiler__semantic__types__TypePayload__Fn*)(&(*m->fn_type).data.u.Fn), 1)) {
 bool arity_ok = fn_t->param_types.len == (__env->argc) || (fn_t->is_variadic && fn_t->param_types.len > 0 && (__env->argc) >= fn_t->param_types.len - 1);
 return !m->operator && m->is_static && kobel_streq(m->name, (__env->name)) && arity_ok;
+}
+}
+return false;
 }
 
 size_t compiler__semantic__types__StructType_count_static_method_arity(compiler__semantic__types__StructType* self, kobel_str name, size_t argc) {
@@ -14959,8 +14944,11 @@ size_t __for_n = std__collections__List_ptr_compiler__semantic__types__MethodInf
 size_t __for_i = 0;
 while (__for_i < __for_n) {
 compiler__semantic__types__MethodInfo* m = std__collections__List_ptr_compiler__semantic__types__MethodInfo_at(&self->methods, __for_i);
-if (!m->operator && !m->is_static && kobel_streq(m->name, name) && (*compiler__semantic__types__Type_as_fn(m->fn_type)).param_types.len == argc) {
+{
+compiler__semantic__types__TypePayload__Fn* fn_t = NULL;
+if (!m->operator && !m->is_static && kobel_streq(m->name, name) && (*m->fn_type).data.tag == compiler__semantic__types__TypePayload__Fn__TAG && (fn_t = (compiler__semantic__types__TypePayload__Fn*)(&(*m->fn_type).data.u.Fn), 1) && fn_t->param_types.len == argc) {
 return m;
+}
 }
 __for_i = __for_i + 1;
 }
@@ -14970,8 +14958,11 @@ size_t __for_n = std__collections__List_ptr_compiler__semantic__types__MethodInf
 size_t __for_i = 0;
 while (__for_i < __for_n) {
 compiler__semantic__types__MethodInfo* m = std__collections__List_ptr_compiler__semantic__types__MethodInfo_at(&self->methods, __for_i);
-if (!m->is_static && kobel_streq(m->name, name) && (*compiler__semantic__types__Type_as_fn(m->fn_type)).param_types.len == argc) {
+{
+compiler__semantic__types__TypePayload__Fn* fn_t = NULL;
+if (!m->is_static && kobel_streq(m->name, name) && (*m->fn_type).data.tag == compiler__semantic__types__TypePayload__Fn__TAG && (fn_t = (compiler__semantic__types__TypePayload__Fn*)(&(*m->fn_type).data.u.Fn), 1) && fn_t->param_types.len == argc) {
 return m;
+}
 }
 __for_i = __for_i + 1;
 }
@@ -14981,12 +14972,14 @@ size_t __for_n = std__collections__List_ptr_compiler__semantic__types__MethodInf
 size_t __for_i = 0;
 while (__for_i < __for_n) {
 compiler__semantic__types__MethodInfo* m = std__collections__List_ptr_compiler__semantic__types__MethodInfo_at(&self->methods, __for_i);
-if (!m->operator && !m->is_static && kobel_streq(m->name, name)) {
-compiler__semantic__types__TypePayload__Fn* fn_t = compiler__semantic__types__Type_as_fn(m->fn_type);
+{
+compiler__semantic__types__TypePayload__Fn* fn_t = NULL;
+if (!m->operator && !m->is_static && kobel_streq(m->name, name) && (*m->fn_type).data.tag == compiler__semantic__types__TypePayload__Fn__TAG && (fn_t = (compiler__semantic__types__TypePayload__Fn*)(&(*m->fn_type).data.u.Fn), 1)) {
 if (fn_t->is_variadic && fn_t->param_types.len > 0 && argc >= fn_t->param_types.len - 1) {
 return m;
 }
 }
+}
 __for_i = __for_i + 1;
 }
 }
@@ -14995,10 +14988,12 @@ size_t __for_n = std__collections__List_ptr_compiler__semantic__types__MethodInf
 size_t __for_i = 0;
 while (__for_i < __for_n) {
 compiler__semantic__types__MethodInfo* m = std__collections__List_ptr_compiler__semantic__types__MethodInfo_at(&self->methods, __for_i);
-if (!m->is_static && kobel_streq(m->name, name)) {
-compiler__semantic__types__TypePayload__Fn* fn_t = compiler__semantic__types__Type_as_fn(m->fn_type);
+{
+compiler__semantic__types__TypePayload__Fn* fn_t = NULL;
+if (!m->is_static && kobel_streq(m->name, name) && (*m->fn_type).data.tag == compiler__semantic__types__TypePayload__Fn__TAG && (fn_t = (compiler__semantic__types__TypePayload__Fn*)(&(*m->fn_type).data.u.Fn), 1)) {
 if (fn_t->is_variadic && fn_t->param_types.len > 0 && argc >= fn_t->param_types.len - 1) {
 return m;
+}
 }
 }
 __for_i = __for_i + 1;
@@ -15014,9 +15009,14 @@ struct __lambda_env_20 {
 
 static bool __lambda_fn_20(void* __raw_env, compiler__semantic__types__MethodInfo* m) {
     struct __lambda_env_20* __env = (struct __lambda_env_20*)__raw_env;
-compiler__semantic__types__TypePayload__Fn* fn_t = compiler__semantic__types__Type_as_fn(m->fn_type);
+{
+compiler__semantic__types__TypePayload__Fn* fn_t = NULL;
+if ((*m->fn_type).data.tag == compiler__semantic__types__TypePayload__Fn__TAG && (fn_t = (compiler__semantic__types__TypePayload__Fn*)(&(*m->fn_type).data.u.Fn), 1)) {
 bool arity_ok = fn_t->param_types.len == (__env->argc) || (fn_t->is_variadic && fn_t->param_types.len > 0 && (__env->argc) >= fn_t->param_types.len - 1);
 return !m->operator && !m->is_static && kobel_streq(m->name, (__env->name)) && arity_ok;
+}
+}
+return false;
 }
 
 size_t compiler__semantic__types__StructType_count_method_arity(compiler__semantic__types__StructType* self, kobel_str name, size_t argc) {
@@ -15049,7 +15049,9 @@ if (!m->operator || !kobel_streq(m->name, op_name)) {
 __for_i = __for_i + 1;
 continue;
 }
-compiler__semantic__types__TypePayload__Fn* fn_t = compiler__semantic__types__Type_as_fn(m->fn_type);
+{
+compiler__semantic__types__TypePayload__Fn* fn_t = NULL;
+if ((*m->fn_type).data.tag == compiler__semantic__types__TypePayload__Fn__TAG && (fn_t = (compiler__semantic__types__TypePayload__Fn*)(&(*m->fn_type).data.u.Fn), 1)) {
 if (fn_t->param_types.len != arg_types.len) {
 __for_i = __for_i + 1;
 continue;
@@ -15103,6 +15105,8 @@ return m;
 }
 if (all_assignable && assignable_match == NULL) {
 assignable_match = m;
+}
+}
 }
 __for_i = __for_i + 1;
 }
@@ -15357,25 +15361,25 @@ kobel_str compiler__semantic__types__eu_nested_token(kobel_str ok_tok, kobel_str
 }
 
 kobel_str compiler__semantic__types__eu_type_token(compiler__semantic__types__Type* ty) {
-if (compiler__semantic__types__Type_is_enum(ty)) {
-return compiler__semantic__types__Type_as_enum(ty) != NULL ? compiler__semantic__types__Type_as_enum(ty)->c_name : kobel_null_str();
-}
-if (ty->kind == 16) {
-compiler__semantic__types__TypePayload__Pointer* p = compiler__semantic__types__Type_as_pointer(ty);
+if (ty->data.tag == compiler__semantic__types__TypePayload__Enum__TAG) {
+compiler__semantic__types__TypePayload__Enum* e = (compiler__semantic__types__TypePayload__Enum*)(&ty->data.u.Enum);
+return (*e->info).c_name;
+} else if (ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG) {
+compiler__semantic__types__TypePayload__Pointer* p = (compiler__semantic__types__TypePayload__Pointer*)(&ty->data.u.Pointer);
 return compiler__semantic__types__eu_ptr_token(p->nullable, p->mutable, compiler__semantic__types__eu_type_token(p->pointee));
-} else if (ty->kind == 17) {
-compiler__semantic__types__TypePayload__Array* a = compiler__semantic__types__Type_as_array(ty);
+} else if (ty->data.tag == compiler__semantic__types__TypePayload__Array__TAG) {
+compiler__semantic__types__TypePayload__Array* a = (compiler__semantic__types__TypePayload__Array*)(&ty->data.u.Array);
 return compiler__semantic__types__eu_arr_token(a->length, compiler__semantic__types__eu_type_token(a->elem));
-} else if (ty->kind == 18) {
-compiler__semantic__types__StructType* s = compiler__semantic__types__Type_as_struct(ty);
-if (!str_empty(s->c_name)) {
-return s->c_name;
+} else if (ty->data.tag == compiler__semantic__types__TypePayload__Struct__TAG) {
+compiler__semantic__types__TypePayload__Struct* s = (compiler__semantic__types__TypePayload__Struct*)(&ty->data.u.Struct);
+if (!str_empty((*s->info).c_name)) {
+return (*s->info).c_name;
 }
-return s->name;
-} else if (ty->kind == 20) {
-compiler__semantic__types__TypePayload__ErrorUnion* eu = compiler__semantic__types__Type_as_error_union(ty);
+return (*s->info).name;
+} else if (ty->data.tag == compiler__semantic__types__TypePayload__ErrorUnion__TAG) {
+compiler__semantic__types__TypePayload__ErrorUnion* eu = (compiler__semantic__types__TypePayload__ErrorUnion*)(&ty->data.u.ErrorUnion);
 return compiler__semantic__types__eu_nested_token(compiler__semantic__types__eu_type_token(eu->ok), compiler__semantic__types__eu_type_token(eu->err));
-} else if (ty->kind == 19) {
+} else if (ty->data.tag == compiler__semantic__types__TypePayload__Fn__TAG) {
 return KOBEL_STR("fn");
 } else {
 return compiler__semantic__types__primitive_type_name(ty);
@@ -15428,13 +15432,14 @@ return NULL;
 }
 
 void compiler__semantic__types__Type_set_fn_return_type(compiler__semantic__types__Type* self, compiler__semantic__types__Type* ret) {
-compiler__semantic__types__TypePayload__Fn* f = compiler__semantic__types__Type_as_fn(self);
-if (f == NULL) {
-return;
-}
+{
+compiler__semantic__types__TypePayload__Fn* f = NULL;
+if (self->data.tag == compiler__semantic__types__TypePayload__Fn__TAG && (f = (compiler__semantic__types__TypePayload__Fn*)(&self->data.u.Fn), 1)) {
 std__collections__List_ptr_compiler__semantic__types__Type params = f->param_types;
 bool variadic = f->is_variadic;
 self->data = (compiler__semantic__types__TypePayload){ .tag = 4, .u.Fn = { params, ret, variadic } };
+}
+}
 }
 
 compiler__semantic__types__TypePayload__ErrorUnion* compiler__semantic__types__Type_as_error_union(compiler__semantic__types__Type* self) {
@@ -15485,8 +15490,11 @@ size_t __for_n = std__collections__List_ptr_compiler__semantic__types__MethodInf
 size_t __for_i = 0;
 while (__for_i < __for_n) {
 compiler__semantic__types__MethodInfo* m = std__collections__List_ptr_compiler__semantic__types__MethodInfo_at(&list, __for_i);
-if (kobel_streq(m->name, name) && (*compiler__semantic__types__Type_as_fn(m->fn_type)).param_types.len == argc) {
+{
+compiler__semantic__types__TypePayload__Fn* f = NULL;
+if (kobel_streq(m->name, name) && (*m->fn_type).data.tag == compiler__semantic__types__TypePayload__Fn__TAG && (f = (compiler__semantic__types__TypePayload__Fn*)(&(*m->fn_type).data.u.Fn), 1) && f->param_types.len == argc) {
 return m;
+}
 }
 __for_i = __for_i + 1;
 }
@@ -15531,7 +15539,12 @@ bool compiler__semantic__types__Type_is_enum(compiler__semantic__types__Type* se
 }
 
 bool compiler__semantic__types__Type_is_fault(compiler__semantic__types__Type* self) {
-    return self->kind == 18 && (*compiler__semantic__types__Type_as_struct(self)).is_fault;
+if (self->data.tag == compiler__semantic__types__TypePayload__Struct__TAG) {
+compiler__semantic__types__TypePayload__Struct* s = (compiler__semantic__types__TypePayload__Struct*)(&self->data.u.Struct);
+return (*s->info).is_fault;
+} else {
+return false;
+}
 }
 
 bool compiler__semantic__types__Type_is_numeric(compiler__semantic__types__Type* self) {
@@ -15539,21 +15552,24 @@ bool compiler__semantic__types__Type_is_numeric(compiler__semantic__types__Type*
 }
 
 bool compiler__semantic__types__Type_is_list(compiler__semantic__types__Type* self) {
-if (self->kind != 18) {
-return false;
-}
-compiler__semantic__types__StructType* s = compiler__semantic__types__Type_as_struct(self);
-if (s == NULL) {
-return false;
-}
+{
+compiler__semantic__types__TypePayload__Struct* st = NULL;
+if (self->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (st = (compiler__semantic__types__TypePayload__Struct*)(&self->data.u.Struct), 1)) {
+compiler__semantic__types__StructType* s = st->info;
 if (!(kobel_streq(s->module, KOBEL_STR("std.collections.list")) || kobel_streq(s->module, KOBEL_STR("std.collections")))) {
 return false;
 }
 return str_starts_with(s->name, KOBEL_STR("std__collections__list__List")) || str_starts_with(s->c_name, KOBEL_STR("std__collections__list__List")) || str_starts_with(s->name, KOBEL_STR("std__collections__List")) || str_starts_with(s->c_name, KOBEL_STR("std__collections__List"));
 }
+}
+return false;
+}
 
 void compiler__semantic__types__Type_layout_struct(compiler__semantic__types__Type* self) {
-compiler__semantic__types__StructType* st = compiler__semantic__types__Type_as_struct(self);
+{
+compiler__semantic__types__TypePayload__Struct* s = NULL;
+if (self->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (s = (compiler__semantic__types__TypePayload__Struct*)(&self->data.u.Struct), 1)) {
+compiler__semantic__types__StructType* st = s->info;
 size_t max_align = 1;
 size_t offset = 0;
 {
@@ -15602,6 +15618,8 @@ offset += max_align - total;
 self->size = offset;
 self->align = max_align;
 }
+}
+}
 
 bool compiler__semantic__types__Type_equals(compiler__semantic__types__Type* self, compiler__semantic__types__Type* b) {
 if (self == b) {
@@ -15610,33 +15628,51 @@ return true;
 if (self->kind != b->kind) {
 return false;
 }
-if (compiler__semantic__types__Type_is_enum(self) || compiler__semantic__types__Type_is_enum(b)) {
-if (!compiler__semantic__types__Type_is_enum(self) || !compiler__semantic__types__Type_is_enum(b)) {
+if (self->data.tag == compiler__semantic__types__TypePayload__Enum__TAG) {
+compiler__semantic__types__TypePayload__Enum* ea = (compiler__semantic__types__TypePayload__Enum*)(&self->data.u.Enum);
+{
+compiler__semantic__types__TypePayload__Enum* eb = NULL;
+if (b->data.tag == compiler__semantic__types__TypePayload__Enum__TAG && (eb = (compiler__semantic__types__TypePayload__Enum*)(&b->data.u.Enum), 1)) {
+kobel_str n_a = str_empty((*ea->info).c_name) ? (*ea->info).name : (*ea->info).c_name;
+kobel_str n_b = str_empty((*eb->info).c_name) ? (*eb->info).name : (*eb->info).c_name;
+return kobel_streq(n_a, n_b);
+}
+}
 return false;
-}
-compiler__semantic__types__EnumInfo* ea = compiler__semantic__types__Type_as_enum(self);
-compiler__semantic__types__EnumInfo* eb = compiler__semantic__types__Type_as_enum(b);
-kobel_str n_a = str_empty(ea->c_name) ? ea->name : ea->c_name;
-kobel_str n_b = str_empty(eb->c_name) ? eb->name : eb->c_name;
-return kobel_streq(n_a, n_b);
-}
-if (self->kind == 16) {
-compiler__semantic__types__TypePayload__Pointer* p_a = compiler__semantic__types__Type_as_pointer(self);
-compiler__semantic__types__TypePayload__Pointer* p_b = compiler__semantic__types__Type_as_pointer(b);
+} else if (self->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG) {
+compiler__semantic__types__TypePayload__Pointer* p_a = (compiler__semantic__types__TypePayload__Pointer*)(&self->data.u.Pointer);
+{
+compiler__semantic__types__TypePayload__Pointer* p_b = NULL;
+if (b->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (p_b = (compiler__semantic__types__TypePayload__Pointer*)(&b->data.u.Pointer), 1)) {
 return p_a->mutable == p_b->mutable && p_a->nullable == p_b->nullable && compiler__semantic__types__Type_equals(p_a->pointee, p_b->pointee);
-} else if (self->kind == 17) {
-compiler__semantic__types__TypePayload__Array* arr_a = compiler__semantic__types__Type_as_array(self);
-compiler__semantic__types__TypePayload__Array* arr_b = compiler__semantic__types__Type_as_array(b);
+}
+}
+return false;
+} else if (self->data.tag == compiler__semantic__types__TypePayload__Array__TAG) {
+compiler__semantic__types__TypePayload__Array* arr_a = (compiler__semantic__types__TypePayload__Array*)(&self->data.u.Array);
+{
+compiler__semantic__types__TypePayload__Array* arr_b = NULL;
+if (b->data.tag == compiler__semantic__types__TypePayload__Array__TAG && (arr_b = (compiler__semantic__types__TypePayload__Array*)(&b->data.u.Array), 1)) {
 return arr_a->length == arr_b->length && compiler__semantic__types__Type_equals(arr_a->elem, arr_b->elem);
-} else if (self->kind == 18) {
-compiler__semantic__types__StructType* s_a = compiler__semantic__types__Type_as_struct(self);
-compiler__semantic__types__StructType* s_b = compiler__semantic__types__Type_as_struct(b);
-kobel_str n_a = str_empty(s_a->c_name) ? s_a->name : s_a->c_name;
-kobel_str n_b = str_empty(s_b->c_name) ? s_b->name : s_b->c_name;
+}
+}
+return false;
+} else if (self->data.tag == compiler__semantic__types__TypePayload__Struct__TAG) {
+compiler__semantic__types__TypePayload__Struct* s_a = (compiler__semantic__types__TypePayload__Struct*)(&self->data.u.Struct);
+{
+compiler__semantic__types__TypePayload__Struct* s_b = NULL;
+if (b->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (s_b = (compiler__semantic__types__TypePayload__Struct*)(&b->data.u.Struct), 1)) {
+kobel_str n_a = str_empty((*s_a->info).c_name) ? (*s_a->info).name : (*s_a->info).c_name;
+kobel_str n_b = str_empty((*s_b->info).c_name) ? (*s_b->info).name : (*s_b->info).c_name;
 return kobel_streq(n_a, n_b);
-} else if (self->kind == 19) {
-compiler__semantic__types__TypePayload__Fn* f_a = compiler__semantic__types__Type_as_fn(self);
-compiler__semantic__types__TypePayload__Fn* f_b = compiler__semantic__types__Type_as_fn(b);
+}
+}
+return false;
+} else if (self->data.tag == compiler__semantic__types__TypePayload__Fn__TAG) {
+compiler__semantic__types__TypePayload__Fn* f_a = (compiler__semantic__types__TypePayload__Fn*)(&self->data.u.Fn);
+{
+compiler__semantic__types__TypePayload__Fn* f_b = NULL;
+if (b->data.tag == compiler__semantic__types__TypePayload__Fn__TAG && (f_b = (compiler__semantic__types__TypePayload__Fn*)(&b->data.u.Fn), 1)) {
 if (f_a->is_variadic != f_b->is_variadic) {
 return false;
 }
@@ -15677,12 +15713,20 @@ __for_i = __for_i - 1;
 }
 }
 return true;
-} else if (self->kind == 20) {
-compiler__semantic__types__TypePayload__ErrorUnion* eu_a = compiler__semantic__types__Type_as_error_union(self);
-compiler__semantic__types__TypePayload__ErrorUnion* eu_b = compiler__semantic__types__Type_as_error_union(b);
+}
+}
+return false;
+} else if (self->data.tag == compiler__semantic__types__TypePayload__ErrorUnion__TAG) {
+compiler__semantic__types__TypePayload__ErrorUnion* eu_a = (compiler__semantic__types__TypePayload__ErrorUnion*)(&self->data.u.ErrorUnion);
+{
+compiler__semantic__types__TypePayload__ErrorUnion* eu_b = NULL;
+if (b->data.tag == compiler__semantic__types__TypePayload__ErrorUnion__TAG && (eu_b = (compiler__semantic__types__TypePayload__ErrorUnion*)(&b->data.u.ErrorUnion), 1)) {
 return compiler__semantic__types__Type_equals(eu_a->ok, eu_b->ok) && compiler__semantic__types__Type_equals(eu_a->err, eu_b->err);
+}
+}
+return false;
 } else {
-return true;
+return b->data.tag == compiler__semantic__types__TypePayload__NONE__TAG;
 }
 }
 
@@ -15690,9 +15734,10 @@ bool compiler__semantic__types__Type_can_assign(compiler__semantic__types__Type*
 if (compiler__semantic__types__Type_equals(self, source)) {
 return true;
 }
-if (self->kind == 20) {
-compiler__semantic__types__TypePayload__ErrorUnion* eu = compiler__semantic__types__Type_as_error_union(self);
-if (source->kind == 20) {
+{
+compiler__semantic__types__TypePayload__ErrorUnion* eu = NULL;
+if (self->data.tag == compiler__semantic__types__TypePayload__ErrorUnion__TAG && (eu = (compiler__semantic__types__TypePayload__ErrorUnion*)(&self->data.u.ErrorUnion), 1)) {
+if (source->data.tag == compiler__semantic__types__TypePayload__ErrorUnion__TAG) {
 return compiler__semantic__types__Type_equals(self, source);
 }
 if (compiler__semantic__types__Type_equals(eu->err, source)) {
@@ -15700,11 +15745,18 @@ return true;
 }
 return (*eu->ok).kind != 0 && compiler__semantic__types__Type_can_assign(eu->ok, source);
 }
-if (compiler__semantic__types__Type_is_enum(self) && !(*compiler__semantic__types__Type_as_enum(self)).is_payload && !compiler__semantic__types__Type_is_enum(source) && compiler__semantic__types__Type_can_assign((*compiler__semantic__types__Type_as_enum(self)).underlying, source)) {
+}
+{
+compiler__semantic__types__TypePayload__Enum* e_t = NULL;
+if (self->data.tag == compiler__semantic__types__TypePayload__Enum__TAG && (e_t = (compiler__semantic__types__TypePayload__Enum*)(&self->data.u.Enum), 1) && !(*e_t->info).is_payload && !(source->data.tag == compiler__semantic__types__TypePayload__Enum__TAG) && compiler__semantic__types__Type_can_assign((*e_t->info).underlying, source)) {
 return true;
 }
-if (compiler__semantic__types__Type_is_enum(source) && !(*compiler__semantic__types__Type_as_enum(source)).is_payload && !compiler__semantic__types__Type_is_enum(self) && compiler__semantic__types__Type_can_assign(self, (*compiler__semantic__types__Type_as_enum(source)).underlying)) {
+}
+{
+compiler__semantic__types__TypePayload__Enum* e_s = NULL;
+if (source->data.tag == compiler__semantic__types__TypePayload__Enum__TAG && (e_s = (compiler__semantic__types__TypePayload__Enum*)(&source->data.u.Enum), 1) && !(*e_s->info).is_payload && !(self->data.tag == compiler__semantic__types__TypePayload__Enum__TAG) && compiler__semantic__types__Type_can_assign(self, (*e_s->info).underlying)) {
 return true;
+}
 }
 if (compiler__semantic__types__Type_is_integer(self) && compiler__semantic__types__Type_is_integer(source)) {
 return true;
@@ -15715,14 +15767,17 @@ return true;
 if (compiler__semantic__types__Type_is_float(self) && compiler__semantic__types__Type_is_integer(source)) {
 return true;
 }
-if (self->kind == 16 && source->kind == 15) {
-compiler__semantic__types__TypePayload__Pointer* t_ptr = compiler__semantic__types__Type_as_pointer(self);
+{
+compiler__semantic__types__TypePayload__Pointer* t_ptr = NULL;
+if (self->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (t_ptr = (compiler__semantic__types__TypePayload__Pointer*)(&self->data.u.Pointer), 1) && source->kind == 15) {
 if (!t_ptr->mutable && ((*t_ptr->pointee).kind == 2 || (*t_ptr->pointee).kind == 8 || (*t_ptr->pointee).kind == 0)) {
 return true;
 }
 }
-if (self->kind == 15 && source->kind == 16) {
-compiler__semantic__types__TypePayload__Pointer* s_ptr = compiler__semantic__types__Type_as_pointer(source);
+}
+{
+compiler__semantic__types__TypePayload__Pointer* s_ptr = NULL;
+if (self->kind == 15 && source->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (s_ptr = (compiler__semantic__types__TypePayload__Pointer*)(&source->data.u.Pointer), 1)) {
 if (s_ptr->nullable) {
 return false;
 }
@@ -15730,9 +15785,11 @@ if ((*s_ptr->pointee).kind == 2 || (*s_ptr->pointee).kind == 8) {
 return true;
 }
 }
-if (self->kind == 16 && source->kind == 16) {
-compiler__semantic__types__TypePayload__Pointer* t_ptr = compiler__semantic__types__Type_as_pointer(self);
-compiler__semantic__types__TypePayload__Pointer* s_ptr = compiler__semantic__types__Type_as_pointer(source);
+}
+{
+compiler__semantic__types__TypePayload__Pointer* t_ptr = NULL;
+compiler__semantic__types__TypePayload__Pointer* s_ptr = NULL;
+if (self->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (t_ptr = (compiler__semantic__types__TypePayload__Pointer*)(&self->data.u.Pointer), 1) && source->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (s_ptr = (compiler__semantic__types__TypePayload__Pointer*)(&source->data.u.Pointer), 1)) {
 if (s_ptr->nullable && !t_ptr->nullable) {
 return false;
 }
@@ -15746,57 +15803,26 @@ if ((!t_ptr->mutable || s_ptr->mutable) && ((*t_ptr->pointee).kind == 8 || (*t_p
 return true;
 }
 }
+}
 return false;
 }
 
 kobel_str compiler__semantic__types__Type_to_str(compiler__semantic__types__Type* self) {
-if (self->kind == 0) {
-return KOBEL_STR("none");
-} else if (self->kind == 1) {
-return KOBEL_STR("bool");
-} else if (self->kind == 2) {
-return KOBEL_STR("char");
-} else if (self->kind == 3) {
-return KOBEL_STR("i8");
-} else if (self->kind == 4) {
-return KOBEL_STR("i16");
-} else if (self->kind == 5) {
-return KOBEL_STR("i32");
-} else if (self->kind == 6) {
-return KOBEL_STR("i64");
-} else if (self->kind == 7) {
-return KOBEL_STR("isz");
-} else if (self->kind == 8) {
-return KOBEL_STR("u8");
-} else if (self->kind == 9) {
-return KOBEL_STR("u16");
-} else if (self->kind == 10) {
-return KOBEL_STR("u32");
-} else if (self->kind == 11) {
-return KOBEL_STR("u64");
-} else if (self->kind == 12) {
-return KOBEL_STR("usz");
-} else if (self->kind == 13) {
-return KOBEL_STR("f32");
-} else if (self->kind == 14) {
-return KOBEL_STR("f64");
-} else if (self->kind == 15) {
-return KOBEL_STR("str");
-} else if (self->kind == 16) {
-compiler__semantic__types__TypePayload__Pointer* ptr = compiler__semantic__types__Type_as_pointer(self);
+if (self->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG) {
+compiler__semantic__types__TypePayload__Pointer* ptr = (compiler__semantic__types__TypePayload__Pointer*)(&self->data.u.Pointer);
 kobel_str q = ptr->nullable ? KOBEL_STR("?") : KOBEL_STR("");
 if (ptr->mutable) {
 return kobel_concat(3, q, KOBEL_STR("&"), compiler__semantic__types__Type_to_str(ptr->pointee));
 }
 return kobel_concat(3, q, KOBEL_STR("*"), compiler__semantic__types__Type_to_str(ptr->pointee));
-} else if (self->kind == 17) {
-compiler__semantic__types__TypePayload__Array* arr = compiler__semantic__types__Type_as_array(self);
+} else if (self->data.tag == compiler__semantic__types__TypePayload__Array__TAG) {
+compiler__semantic__types__TypePayload__Array* arr = (compiler__semantic__types__TypePayload__Array*)(&self->data.u.Array);
 return kobel_concat(3, KOBEL_STR("["), compiler__semantic__types__Type_to_str(arr->elem), KOBEL_STR("]"));
-} else if (self->kind == 18) {
-compiler__semantic__types__StructType* s = compiler__semantic__types__Type_as_struct(self);
-return s->name;
-} else if (self->kind == 19) {
-compiler__semantic__types__TypePayload__Fn* fn_info = compiler__semantic__types__Type_as_fn(self);
+} else if (self->data.tag == compiler__semantic__types__TypePayload__Struct__TAG) {
+compiler__semantic__types__TypePayload__Struct* s = (compiler__semantic__types__TypePayload__Struct*)(&self->data.u.Struct);
+return (*s->info).name;
+} else if (self->data.tag == compiler__semantic__types__TypePayload__Fn__TAG) {
+compiler__semantic__types__TypePayload__Fn* fn_info = (compiler__semantic__types__TypePayload__Fn*)(&self->data.u.Fn);
 kobel_str res = KOBEL_STR("(");
 {
 size_t __for_e = fn_info->param_types.len;
@@ -15833,12 +15859,14 @@ __for_i = __for_i - 1;
 }
 }
 return kobel_concat(3, res, KOBEL_STR(") -> "), compiler__semantic__types__Type_to_str(fn_info->return_type));
-} else {
-compiler__semantic__types__TypePayload__ErrorUnion* eu = compiler__semantic__types__Type_as_error_union(self);
+} else if (self->data.tag == compiler__semantic__types__TypePayload__ErrorUnion__TAG) {
+compiler__semantic__types__TypePayload__ErrorUnion* eu = (compiler__semantic__types__TypePayload__ErrorUnion*)(&self->data.u.ErrorUnion);
 if ((*eu->ok).kind == 0) {
 return kobel_concat(2, KOBEL_STR("!"), compiler__semantic__types__Type_to_str(eu->err));
 }
 return kobel_concat(3, compiler__semantic__types__Type_to_str(eu->ok), KOBEL_STR(" ! "), compiler__semantic__types__Type_to_str(eu->err));
+} else {
+return compiler__semantic__types__primitive_type_name(self);
 }
 }
 
@@ -15870,9 +15898,9 @@ return std__collections__List_compiler__ast__GenericParam_init(NULL, 0);
 compiler__ast__AstNode* compiler__semantic__symbols__GenericSubst_lookup(compiler__semantic__symbols__GenericSubst* self, kobel_str name) {
 size_t idx;
 {
-__kobel_eu_usz__std__collections__CollectionErr __eu_src_74 = std__collections__List_str_index_of(&self->names, name);
-if (__eu_src_74.is_ok) {
-idx = __eu_src_74.u.ok;
+__kobel_eu_usz__std__collections__CollectionErr __eu_src_75 = std__collections__List_str_index_of(&self->names, name);
+if (__eu_src_75.is_ok) {
+idx = __eu_src_75.u.ok;
 } else {
 return NULL;
 }
@@ -16533,8 +16561,11 @@ size_t __for_n = std__collections__List_compiler__semantic__symbols__MutTypeEntr
 size_t __for_i = 0;
 while (__for_i < __for_n) {
 compiler__semantic__symbols__MutTypeEntry m = std__collections__List_compiler__semantic__symbols__MutTypeEntry_at(&self->struct_types, __for_i);
-if ((*m.ty).kind == 18 && kobel_streq((*compiler__semantic__types__Type_as_struct(m.ty)).c_name, c_name)) {
+{
+compiler__semantic__types__TypePayload__Struct* s = NULL;
+if ((*m.ty).data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (s = (compiler__semantic__types__TypePayload__Struct*)(&(*m.ty).data.u.Struct), 1) && kobel_streq((*s->info).c_name, c_name)) {
 return m.ty;
+}
 }
 __for_i = __for_i + 1;
 }
@@ -16553,15 +16584,10 @@ size_t __for_i = 0;
 while (__for_i < __for_n) {
 compiler__semantic__symbols__MutTypeEntry m = std__collections__List_compiler__semantic__symbols__MutTypeEntry_at(&self->struct_types, __for_i);
 compiler__semantic__types__Type* ty = m.ty;
-if (ty->kind != 18) {
-__for_i = __for_i + 1;
-continue;
-}
-if (compiler__semantic__types__Type_is_enum(ty)) {
-__for_i = __for_i + 1;
-continue;
-}
-compiler__semantic__types__StructType* st = compiler__semantic__types__Type_as_struct(ty);
+{
+compiler__semantic__types__TypePayload__Struct* s = NULL;
+if (ty->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (s = (compiler__semantic__types__TypePayload__Struct*)(&ty->data.u.Struct), 1)) {
+compiler__semantic__types__StructType* st = s->info;
 if (compiler__semantic__symbols__SymbolTable_find_enum_info(self, st->name) != NULL) {
 __for_i = __for_i + 1;
 continue;
@@ -16574,6 +16600,8 @@ size_t before = ty->size;
 compiler__semantic__types__Type_layout_struct(ty);
 if (ty->size != before) {
 changed = true;
+}
+}
 }
 __for_i = __for_i + 1;
 }
@@ -16765,9 +16793,14 @@ bool has_unsubstituted = std__collections__List_mut_ptr_compiler__ast__AstNode_a
 compiler__semantic__symbols__GenericTemplate* tmpl = !has_unsubstituted ? compiler__semantic__resolution__TypeResolver_find_struct_template(self, nt->name) : NULL;
 if (tmpl != NULL) {
 compiler__semantic__types__Type* cty = compiler__semantic__resolution__TypeResolver_instantiate_struct(self, tmpl, args);
-compiler__ast__AstNode* inst_node = std__memory__Arena_node(&self->arena, (compiler__ast__NodeData){ .tag = 1, .u.NamedType = { (*compiler__semantic__types__Type_as_struct(cty)).name, std__collections__List_mut_ptr_compiler__ast__AstNode_init(NULL, 0) } }, node->line, node->col);
+{
+compiler__semantic__types__TypePayload__Struct* cs = NULL;
+if (cty->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (cs = (compiler__semantic__types__TypePayload__Struct*)(&cty->data.u.Struct), 1)) {
+compiler__ast__AstNode* inst_node = std__memory__Arena_node(&self->arena, (compiler__ast__NodeData){ .tag = 1, .u.NamedType = { (*cs->info).name, std__collections__List_mut_ptr_compiler__ast__AstNode_init(NULL, 0) } }, node->line, node->col);
 compiler__semantic__symbols__SymbolTable_set_node_type(&self->symtab, inst_node, cty);
 return inst_node;
+}
+}
 }
 }
 std__collections__List_mut_ptr_compiler__ast__AstNode targs = compiler__semantic__resolution__TypeResolver_clone_type_args(self, nt->type_args, subst);
@@ -16850,7 +16883,7 @@ if (obj_src == NULL) obj_src = compiler__semantic__symbols__SymbolTable_get_obj_
 if (obj_src == NULL) obj_src = m->object;
 compiler__ast__AstNode* cloned_obj = compiler__semantic__resolution__TypeResolver_clone_expr(self, obj_src, subst);
 out = std__memory__Arena_node(&self->arena, (compiler__ast__NodeData){ .tag = 12, .u.MemberExpr = { cloned_obj, m->member, m->is_safe } }, node->line, node->col);
-goto __when_end_76;
+goto __when_end_77;
 } else if (target != NULL && target->data.tag == compiler__ast__NodeData__IndexExpr__TAG) {
 compiler__ast__NodeData__IndexExpr* ix = (compiler__ast__NodeData__IndexExpr*)(&target->data.u.IndexExpr);
 out = std__memory__Arena_node(&self->arena, (compiler__ast__NodeData){ .tag = 13, .u.IndexExpr = { compiler__semantic__resolution__TypeResolver_clone_expr(self, ix->target, subst), compiler__semantic__resolution__TypeResolver_clone_expr(self, ix->index, subst) } }, node->line, node->col);
@@ -16886,7 +16919,7 @@ if (subj_src == NULL) subj_src = compiler__semantic__symbols__SymbolTable_get_ob
 if (subj_src == NULL) subj_src = is_e->expr;
 compiler__ast__AstNode* expr_clone = subj_src != NULL ? compiler__semantic__resolution__TypeResolver_clone_expr(self, subj_src, subst) : NULL;
 out = std__memory__Arena_node(&self->arena, (compiler__ast__NodeData){ .tag = 22, .u.IsExpr = { expr_clone, compiler__semantic__resolution__TypeResolver_clone_type(self, is_e->target_type, subst), is_e->alias } }, node->line, node->col);
-goto __when_end_76;
+goto __when_end_77;
 } else if (target != NULL && target->data.tag == compiler__ast__NodeData__StructCtorExpr__TAG) {
 compiler__ast__NodeData__StructCtorExpr* sc = (compiler__ast__NodeData__StructCtorExpr*)(&target->data.u.StructCtorExpr);
 out = std__memory__Arena_node(&self->arena, (compiler__ast__NodeData){ .tag = 24, .u.StructCtorExpr = { sc->c_name, compiler__semantic__resolution__TypeResolver_clone_expr_list(self, sc->args, subst) } }, node->line, node->col);
@@ -16907,11 +16940,11 @@ compiler__ast__NodeData__LambdaExpr* lam = (compiler__ast__NodeData__LambdaExpr*
 std__collections__List_compiler__ast__Param c_params = std__collections__std__collections__List_compiler__ast__Param_map_compiler__ast__Param(&lam->params, (kobel_closure){ (void*)__lambda_fn_24, (void*)&(struct __lambda_env_24){ &self, subst } });
 compiler__ast__AstNode* c_body = lam->body != NULL && lam->body->data.tag == compiler__ast__NodeData__BlockStmt__TAG ? compiler__semantic__resolution__TypeResolver_clone_stmt(self, lam->body, subst) : compiler__semantic__resolution__TypeResolver_clone_expr(self, lam->body, subst);
 out = std__memory__Arena_node(&self->arena, (compiler__ast__NodeData){ .tag = 23, .u.LambdaExpr = { c_params, c_body, lam->is_trailing, lam->had_empty_parens } }, node->line, node->col);
-goto __when_end_76;
+goto __when_end_77;
 } else {
 out = std__memory__Arena_node(&self->arena, (compiler__ast__NodeData){ .tag = 8, .u.IdentifierExpr = { KOBEL_STR("<unsupported-expr>") } }, node->line, node->col);
 }
-__when_end_76:;
+__when_end_77:;
 if (e != NULL) {
 if (e->ty != NULL) {
 compiler__semantic__symbols__SymbolTable_set_node_type(&self->symtab, out, e->ty);
@@ -17091,9 +17124,14 @@ std__collections__List_mut_ptr_compiler__ast__AstNode targs = compiler__semantic
 bool has_unsubstituted = std__collections__List_mut_ptr_compiler__ast__AstNode_any(&targs, (kobel_closure){ (void*)__lambda_fn_25, (void*)&(struct __lambda_env_25){ &self } });
 if (!has_unsubstituted) {
 compiler__semantic__types__Type* cty = compiler__semantic__resolution__TypeResolver_instantiate_struct(self, st, targs);
+{
+compiler__semantic__types__TypePayload__Struct* cs = NULL;
+if (cty->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (cs = (compiler__semantic__types__TypePayload__Struct*)(&cty->data.u.Struct), 1)) {
 std__collections__List_mut_ptr_compiler__ast__AstNode cargs = compiler__semantic__resolution__TypeResolver_clone_expr_list(self, c->args, subst);
-compiler__ast__AstNode* callee = std__memory__Arena_node(&self->arena, (compiler__ast__NodeData){ .tag = 8, .u.IdentifierExpr = { (*compiler__semantic__types__Type_as_struct(cty)).name } }, node->line, node->col);
+compiler__ast__AstNode* callee = std__memory__Arena_node(&self->arena, (compiler__ast__NodeData){ .tag = 8, .u.IdentifierExpr = { (*cs->info).name } }, node->line, node->col);
 return std__memory__Arena_node(&self->arena, (compiler__ast__NodeData){ .tag = 11, .u.CallExpr = { callee, cargs, std__collections__List_mut_ptr_compiler__ast__AstNode_init(NULL, 0) } }, node->line, node->col);
+}
+}
 }
 std__collections__List_mut_ptr_compiler__ast__AstNode cargs = compiler__semantic__resolution__TypeResolver_clone_expr_list(self, c->args, subst);
 compiler__ast__AstNode* callee = std__memory__Arena_node(&self->arena, (compiler__ast__NodeData){ .tag = 8, .u.IdentifierExpr = { cid->name } }, node->line, node->col);
@@ -17233,7 +17271,7 @@ if (ta != NULL && init_expr != NULL) {
 compiler__semantic__resolution__TypeResolver_propagate_target_type(self, ta, init_expr);
 }
 out_stmt = std__memory__Arena_node(&self->arena, (compiler__ast__NodeData){ .tag = 31, .u.VarDeclStmt = { v->mutable, v->name, ta, init_expr } }, node->line, node->col);
-goto __when_end_77;
+goto __when_end_78;
 } else if (target != NULL && target->data.tag == compiler__ast__NodeData__DestructDeclStmt__TAG) {
 compiler__ast__NodeData__DestructDeclStmt* d = (compiler__ast__NodeData__DestructDeclStmt*)(&target->data.u.DestructDeclStmt);
 out_stmt = std__memory__Arena_node(&self->arena, (compiler__ast__NodeData){ .tag = 32, .u.DestructDeclStmt = { d->mutable, std__collections__List_str_clone(&d->names), compiler__semantic__resolution__TypeResolver_clone_expr(self, d->initializer, subst) } }, node->line, node->col);
@@ -17264,14 +17302,14 @@ out_stmt = std__memory__Arena_node(&self->arena, (compiler__ast__NodeData){ .tag
 compiler__ast__NodeData__WhenStmt* w = (compiler__ast__NodeData__WhenStmt*)(&target->data.u.WhenStmt);
 std__collections__List_compiler__ast__WhenArm arms = std__collections__std__collections__List_compiler__ast__WhenArm_map_compiler__ast__WhenArm(&w->arms, (kobel_closure){ (void*)__lambda_fn_29, (void*)&(struct __lambda_env_29){ &self, subst } });
 out_stmt = std__memory__Arena_node(&self->arena, (compiler__ast__NodeData){ .tag = 39, .u.WhenStmt = { w->condition != NULL ? compiler__semantic__resolution__TypeResolver_clone_expr(self, w->condition, subst) : NULL, arms } }, node->line, node->col);
-goto __when_end_77;
+goto __when_end_78;
 } else if (target != NULL && target->data.tag == compiler__ast__NodeData__DeferStmt__TAG) {
 compiler__ast__NodeData__DeferStmt* d = (compiler__ast__NodeData__DeferStmt*)(&target->data.u.DeferStmt);
 out_stmt = std__memory__Arena_node(&self->arena, (compiler__ast__NodeData){ .tag = 41, .u.DeferStmt = { compiler__semantic__resolution__TypeResolver_clone_stmt(self, d->body, subst) } }, node->line, node->col);
 } else {
 out_stmt = std__memory__Arena_node(&self->arena, (compiler__ast__NodeData){ .tag = 30, .u.ExprStmt = { compiler__semantic__resolution__TypeResolver_clone_expr(self, target, subst) } }, node->line, node->col);
 }
-__when_end_77:;
+__when_end_78:;
 out_stmt->span = node->span;
 return out_stmt;
 }
@@ -17372,9 +17410,9 @@ static bool __lambda_fn_31(void* __raw_env, compiler__semantic__types__TraitMeth
 void compiler__semantic__resolution__trait_put_method(std__collections__List_ptr_compiler__semantic__types__TraitMethod* out, compiler__semantic__types__TraitMethod* m) {
 size_t idx;
 {
-__kobel_eu_usz__std__collections__CollectionErr __eu_src_78 = std__collections__List_ptr_compiler__semantic__types__TraitMethod_index_where(&*out, (kobel_closure){ (void*)__lambda_fn_31, (void*)&(struct __lambda_env_31){ m } });
-if (__eu_src_78.is_ok) {
-idx = __eu_src_78.u.ok;
+__kobel_eu_usz__std__collections__CollectionErr __eu_src_79 = std__collections__List_ptr_compiler__semantic__types__TraitMethod_index_where(&*out, (kobel_closure){ (void*)__lambda_fn_31, (void*)&(struct __lambda_env_31){ m } });
+if (__eu_src_79.is_ok) {
+idx = __eu_src_79.u.ok;
 } else {
 idx = (*out).len;
 }
@@ -17431,7 +17469,18 @@ compiler__ast__NodeData__StructDecl* decl = NULL;
 if (tmpl->node != NULL && tmpl->node->data.tag == compiler__ast__NodeData__StructDecl__TAG && (decl = (compiler__ast__NodeData__StructDecl*)(&tmpl->node->data.u.StructDecl), 1)) {
 kobel_str prev_mod = compiler__semantic__resolution__TypeResolver_enter_module(self, tmpl->module);
 compiler__semantic__types__Type* s_type = std__memory__Arena_struct_type(&self->arena, cname, std__collections__List_compiler__semantic__types__StructField_init(NULL, 0));
-compiler__semantic__types__StructType* st = compiler__semantic__types__Type_as_struct(s_type);
+compiler__semantic__types__StructType* st_opt;
+if (s_type->data.tag == compiler__semantic__types__TypePayload__Struct__TAG) {
+compiler__semantic__types__TypePayload__Struct* s = (compiler__semantic__types__TypePayload__Struct*)(&s_type->data.u.Struct);
+st_opt = s->info;
+} else {
+st_opt = NULL;
+}
+__when_end_80:;
+compiler__semantic__types__StructType* st = st_opt;
+if (st == NULL) {
+return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__resolution__TypeResolver_prims(self));
+}
 st->c_name = cname;
 st->module = tmpl->module;
 compiler__semantic__symbols__SymbolTable_register_struct_type(&self->symtab, s_type);
@@ -17711,26 +17760,28 @@ return view_node;
 }
 
 kobel_str compiler__semantic__resolution__TypeResolver_canonical_type_token(compiler__semantic__resolution__TypeResolver* self, compiler__semantic__types__Type* ty) {
-if (compiler__semantic__types__Type_is_enum(ty)) {
-return (*compiler__semantic__types__Type_as_enum(ty)).c_name;
+if (ty->data.tag == compiler__semantic__types__TypePayload__Enum__TAG) {
+compiler__semantic__types__TypePayload__Enum* e = (compiler__semantic__types__TypePayload__Enum*)(&ty->data.u.Enum);
+return (*e->info).c_name;
+} else if (ty->data.tag == compiler__semantic__types__TypePayload__Struct__TAG) {
+compiler__semantic__types__TypePayload__Struct* s = (compiler__semantic__types__TypePayload__Struct*)(&ty->data.u.Struct);
+if (!str_empty((*s->info).c_name)) {
+return (*s->info).c_name;
 }
-if (ty->kind == 18) {
-compiler__semantic__types__StructType* s_info = compiler__semantic__types__Type_as_struct(ty);
-if (!str_empty(s_info->c_name)) {
-return s_info->c_name;
-}
-return s_info->name;
-} else if (ty->kind == 16) {
-compiler__semantic__types__TypePayload__Pointer* p = compiler__semantic__types__Type_as_pointer(ty);
+return (*s->info).name;
+} else if (ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG) {
+compiler__semantic__types__TypePayload__Pointer* p = (compiler__semantic__types__TypePayload__Pointer*)(&ty->data.u.Pointer);
 kobel_str q = p->nullable ? KOBEL_STR("q") : KOBEL_STR("");
 kobel_str m = p->mutable ? KOBEL_STR("mut_") : KOBEL_STR("");
 return kobel_concat(4, q, m, KOBEL_STR("ptr_"), compiler__semantic__resolution__TypeResolver_canonical_type_token(self, p->pointee));
-} else if (ty->kind == 17) {
-compiler__semantic__types__TypePayload__Array* a = compiler__semantic__types__Type_as_array(ty);
+} else if (ty->data.tag == compiler__semantic__types__TypePayload__Array__TAG) {
+compiler__semantic__types__TypePayload__Array* a = (compiler__semantic__types__TypePayload__Array*)(&ty->data.u.Array);
 return kobel_concat(4, KOBEL_STR("arr"), usz_to_str(a->length), KOBEL_STR("_"), compiler__semantic__resolution__TypeResolver_canonical_type_token(self, a->elem));
-} else if (ty->kind == 20) {
-compiler__semantic__types__TypePayload__ErrorUnion* eu = compiler__semantic__types__Type_as_error_union(ty);
-return kobel_concat(4, KOBEL_STR("eu_"), compiler__semantic__resolution__TypeResolver_canonical_type_token(self, eu->ok), KOBEL_STR("_"), compiler__semantic__resolution__TypeResolver_canonical_type_token(self, eu->err));
+} else if (ty->data.tag == compiler__semantic__types__TypePayload__ErrorUnion__TAG) {
+compiler__semantic__types__TypePayload__ErrorUnion* eu = (compiler__semantic__types__TypePayload__ErrorUnion*)(&ty->data.u.ErrorUnion);
+kobel_str ok_tok = compiler__semantic__resolution__TypeResolver_canonical_type_token(self, eu->ok);
+kobel_str err_tok = compiler__semantic__resolution__TypeResolver_canonical_type_token(self, eu->err);
+return kobel_concat(4, KOBEL_STR("eu_"), ok_tok, KOBEL_STR("_"), err_tok);
 } else {
 return compiler__semantic__resolution__TypeResolver_type_token(self, ty);
 }
@@ -18008,7 +18059,18 @@ return;
 }
 compiler__semantic__types__Type* st_type = st_sym->type_ptr;
 kobel_str st_c_name = st_sym->c_name;
-compiler__semantic__types__StructType* st_info = compiler__semantic__types__Type_as_struct(st_type);
+compiler__semantic__types__StructType* st_info_opt;
+if (st_type->data.tag == compiler__semantic__types__TypePayload__Struct__TAG) {
+compiler__semantic__types__TypePayload__Struct* s = (compiler__semantic__types__TypePayload__Struct*)(&st_type->data.u.Struct);
+st_info_opt = s->info;
+} else {
+st_info_opt = NULL;
+}
+__when_end_82:;
+compiler__semantic__types__StructType* st_info = st_info_opt;
+if (st_info == NULL) {
+return;
+}
 self->current_self_type = st_type;
 compiler__semantic__symbols__SymbolTable_set_ident_name(&self->symtab, node, st_c_name);
 compiler__semantic__resolution__TypeResolver_register_assoc_bindings(self, node, im, st_type, st_info->name);
@@ -18370,50 +18432,19 @@ compiler__semantic__symbols__GenericTemplate* compiler__semantic__resolution__Ty
 }
 
 kobel_str compiler__semantic__resolution__TypeResolver_type_token(compiler__semantic__resolution__TypeResolver* self, compiler__semantic__types__Type* ty) {
-if (ty->kind == 0) {
-return KOBEL_STR("none");
-} else if (ty->kind == 1) {
-return KOBEL_STR("bool");
-} else if (ty->kind == 2) {
-return KOBEL_STR("char");
-} else if (ty->kind == 3) {
-return KOBEL_STR("i8");
-} else if (ty->kind == 4) {
-return KOBEL_STR("i16");
-} else if (ty->kind == 5) {
-return KOBEL_STR("i32");
-} else if (ty->kind == 6) {
-return KOBEL_STR("i64");
-} else if (ty->kind == 7) {
-return KOBEL_STR("isz");
-} else if (ty->kind == 8) {
-return KOBEL_STR("u8");
-} else if (ty->kind == 9) {
-return KOBEL_STR("u16");
-} else if (ty->kind == 10) {
-return KOBEL_STR("u32");
-} else if (ty->kind == 11) {
-return KOBEL_STR("u64");
-} else if (ty->kind == 12) {
-return KOBEL_STR("usz");
-} else if (ty->kind == 13) {
-return KOBEL_STR("f32");
-} else if (ty->kind == 14) {
-return KOBEL_STR("f64");
-} else if (ty->kind == 15) {
-return KOBEL_STR("str");
-} else if (ty->kind == 16) {
-compiler__semantic__types__TypePayload__Pointer* p = compiler__semantic__types__Type_as_pointer(ty);
+if (ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG) {
+compiler__semantic__types__TypePayload__Pointer* p = (compiler__semantic__types__TypePayload__Pointer*)(&ty->data.u.Pointer);
 kobel_str q = p->nullable ? KOBEL_STR("q") : KOBEL_STR("");
 kobel_str m = p->mutable ? KOBEL_STR("mut_") : KOBEL_STR("");
 return kobel_concat(4, q, m, KOBEL_STR("ptr_"), compiler__semantic__resolution__TypeResolver_type_token(self, p->pointee));
-} else if (ty->kind == 17) {
-compiler__semantic__types__TypePayload__Array* at = compiler__semantic__types__Type_as_array(ty);
+} else if (ty->data.tag == compiler__semantic__types__TypePayload__Array__TAG) {
+compiler__semantic__types__TypePayload__Array* at = (compiler__semantic__types__TypePayload__Array*)(&ty->data.u.Array);
 return kobel_concat(4, KOBEL_STR("arr"), usz_to_str(at->length), KOBEL_STR("_"), compiler__semantic__resolution__TypeResolver_type_token(self, at->elem));
-} else if (ty->kind == 18) {
-return (*compiler__semantic__types__Type_as_struct(ty)).name;
+} else if (ty->data.tag == compiler__semantic__types__TypePayload__Struct__TAG) {
+compiler__semantic__types__TypePayload__Struct* s = (compiler__semantic__types__TypePayload__Struct*)(&ty->data.u.Struct);
+return (*s->info).name;
 } else {
-return KOBEL_STR("x");
+return ty->kind == 0 ? KOBEL_STR("none") : ty->kind == 1 ? KOBEL_STR("bool") : ty->kind == 2 ? KOBEL_STR("char") : ty->kind == 3 ? KOBEL_STR("i8") : ty->kind == 4 ? KOBEL_STR("i16") : ty->kind == 5 ? KOBEL_STR("i32") : ty->kind == 6 ? KOBEL_STR("i64") : ty->kind == 7 ? KOBEL_STR("isz") : ty->kind == 8 ? KOBEL_STR("u8") : ty->kind == 9 ? KOBEL_STR("u16") : ty->kind == 10 ? KOBEL_STR("u32") : ty->kind == 11 ? KOBEL_STR("u64") : ty->kind == 12 ? KOBEL_STR("usz") : ty->kind == 13 ? KOBEL_STR("f32") : ty->kind == 14 ? KOBEL_STR("f64") : ty->kind == 15 ? KOBEL_STR("str") : KOBEL_STR("x");
 }
 }
 
@@ -18510,18 +18541,24 @@ continue;
 }
 }
 compiler__semantic__types__Type* cur_ty = ty;
-if (cur_ty->kind == 16) {
-cur_ty = (*compiler__semantic__types__Type_as_pointer(cur_ty)).pointee;
+{
+compiler__semantic__types__TypePayload__Pointer* p = NULL;
+if (cur_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (p = (compiler__semantic__types__TypePayload__Pointer*)(&cur_ty->data.u.Pointer), 1)) {
+cur_ty = p->pointee;
+}
 }
 kobel_str aname = KOBEL_STR("");
-if (cur_ty->kind == 18) {
-aname = (*compiler__semantic__types__Type_as_struct(cur_ty)).name;
+{
+compiler__semantic__types__TypePayload__Struct* s = NULL;
+if (cur_ty->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (s = (compiler__semantic__types__TypePayload__Struct*)(&cur_ty->data.u.Struct), 1)) {
+aname = (*s->info).name;
 } else {
 kobel_str prim = compiler__semantic__types__primitive_type_name(cur_ty);
 if (!kobel_streq(prim, KOBEL_STR("none"))) {
 aname = prim;
 } else {
 aname = compiler__semantic__types__Type_to_str(cur_ty);
+}
 }
 }
 {
@@ -18630,21 +18667,23 @@ compiler__semantic__types__Type* subst_res = compiler__semantic__resolution__Typ
 if (subst_res != NULL) {
 return subst_res;
 }
-if (kobel_streq(name, KOBEL_STR("Self")) && self->current_self_type != NULL) {
-compiler__semantic__types__StructType* sinfo = compiler__semantic__types__Type_as_struct(self->current_self_type);
-if (sinfo != NULL && sinfo->is_object) {
-compiler__semantic__resolution__TypeResolver_report_error(self, node, kobel_concat(3, KOBEL_STR("Object '"), sinfo->name, KOBEL_STR("' cannot be used as a type; objects cannot be instantiated")));
+compiler__semantic__types__Type* self_ty = self->current_self_type;
+if (kobel_streq(name, KOBEL_STR("Self")) && self_ty != NULL) {
+{
+compiler__semantic__types__TypePayload__Struct* s = NULL;
+if (self_ty->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (s = (compiler__semantic__types__TypePayload__Struct*)(&self_ty->data.u.Struct), 1) && (*s->info).is_object) {
+compiler__semantic__resolution__TypeResolver_report_error(self, node, kobel_concat(3, KOBEL_STR("Object '"), (*s->info).name, KOBEL_STR("' cannot be used as a type; objects cannot be instantiated")));
 return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__resolution__TypeResolver_prims(self));
 }
-return self->current_self_type;
+}
+return self_ty;
 }
 if (str_starts_with(name, KOBEL_STR("Self."))) {
 kobel_str assoc = kobel_slice(name, 5, name.len);
-if (self->current_self_type == NULL || (*self->current_self_type).kind != 18) {
-compiler__semantic__resolution__TypeResolver_report_error(self, node, kobel_concat(3, KOBEL_STR("Associated type '"), name, KOBEL_STR("' used outside of an impl")));
-return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__resolution__TypeResolver_prims(self));
-}
-kobel_str self_name = (*compiler__semantic__types__Type_as_struct(self->current_self_type)).name;
+{
+compiler__semantic__types__TypePayload__Struct* s = NULL;
+if (self_ty != NULL && self_ty->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (s = (compiler__semantic__types__TypePayload__Struct*)(&self_ty->data.u.Struct), 1)) {
+kobel_str self_name = (*s->info).name;
 compiler__semantic__types__Type* bound = compiler__semantic__symbols__SymbolTable_find_assoc_type(&self->symtab, self_name, assoc);
 if (bound == NULL) {
 compiler__semantic__resolution__TypeResolver_report_error(self, node, kobel_concat(5, KOBEL_STR("Trait associated type '"), assoc, KOBEL_STR("' is not bound for '"), self_name, KOBEL_STR("'")));
@@ -18655,6 +18694,10 @@ compiler__semantic__resolution__TypeResolver_report_error(self, node, kobel_conc
 return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__resolution__TypeResolver_prims(self));
 }
 return bound;
+}
+}
+compiler__semantic__resolution__TypeResolver_report_error(self, node, kobel_concat(3, KOBEL_STR("Associated type '"), name, KOBEL_STR("' used outside of an impl")));
+return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__resolution__TypeResolver_prims(self));
 }
 compiler__semantic__types__Type* prim = compiler__semantic__types__resolve_primitive_name(self->symtab.prims, name);
 if (prim != NULL) {
@@ -18802,8 +18845,14 @@ if (tmpl == NULL) {
 return;
 }
 kobel_str prefix = kobel_concat(2, str_mangle_symbol(tmpl->module, tmpl->name), KOBEL_STR("_"));
-kobel_str resolved_name = (compiler__semantic__symbols__SymbolTable_get_node_type(&self->symtab, type_node) != NULL ? compiler__semantic__types__Type_as_struct(compiler__semantic__symbols__SymbolTable_get_node_type(&self->symtab, type_node)) : NULL) != NULL ? (compiler__semantic__symbols__SymbolTable_get_node_type(&self->symtab, type_node) != NULL ? compiler__semantic__types__Type_as_struct(compiler__semantic__symbols__SymbolTable_get_node_type(&self->symtab, type_node)) : NULL)->c_name : kobel_null_str();
-if (resolved_name.data == NULL) resolved_name = nt->name;
+compiler__semantic__types__Type* resolved_ty = compiler__semantic__symbols__SymbolTable_get_node_type(&self->symtab, type_node);
+kobel_str resolved_name = nt->name;
+{
+compiler__semantic__types__TypePayload__Struct* s = NULL;
+if (resolved_ty != NULL && resolved_ty->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (s = (compiler__semantic__types__TypePayload__Struct*)(&resolved_ty->data.u.Struct), 1)) {
+resolved_name = (*s->info).c_name;
+}
+}
 if (str_starts_with(resolved_name, prefix)) {
 cid->name = resolved_name;
 }
@@ -18918,8 +18967,13 @@ c->type_args = std__collections__List_mut_ptr_compiler__ast__AstNode_init(NULL, 
 compiler__semantic__symbols__GenericTemplate* st = compiler__semantic__resolution__TypeResolver_find_struct_template(self, cid->name);
 if (st != NULL) {
 compiler__semantic__types__Type* cty = compiler__semantic__resolution__TypeResolver_instantiate_struct(self, st, c->type_args);
-cid->name = (*compiler__semantic__types__Type_as_struct(cty)).name;
+{
+compiler__semantic__types__TypePayload__Struct* cs = NULL;
+if (cty->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (cs = (compiler__semantic__types__TypePayload__Struct*)(&cty->data.u.Struct), 1)) {
+cid->name = (*cs->info).name;
 c->type_args = std__collections__List_mut_ptr_compiler__ast__AstNode_init(NULL, 0);
+}
+}
 }
 }
 }
@@ -19372,9 +19426,9 @@ static bool __lambda_fn_40(void* __raw_env, compiler__semantic__types__TraitMeth
 compiler__semantic__types__TraitMethod* compiler__semantic__declaration__trait_method_in(std__collections__List_ptr_compiler__semantic__types__TraitMethod list, kobel_str name, size_t arity) {
 size_t idx;
 {
-__kobel_eu_usz__std__collections__CollectionErr __eu_src_87 = std__collections__List_ptr_compiler__semantic__types__TraitMethod_index_where(&list, (kobel_closure){ (void*)__lambda_fn_40, (void*)&(struct __lambda_env_40){ name, arity } });
-if (__eu_src_87.is_ok) {
-idx = __eu_src_87.u.ok;
+__kobel_eu_usz__std__collections__CollectionErr __eu_src_90 = std__collections__List_ptr_compiler__semantic__types__TraitMethod_index_where(&list, (kobel_closure){ (void*)__lambda_fn_40, (void*)&(struct __lambda_env_40){ name, arity } });
+if (__eu_src_90.is_ok) {
+idx = __eu_src_90.u.ok;
 } else {
 return NULL;
 }
@@ -19568,10 +19622,15 @@ compiler__semantic__symbols__SymbolTable_add_import(&self->symtab, mod_name, u->
 void compiler__semantic__declaration__DeclarationCollector_declare_struct_shell(compiler__semantic__declaration__DeclarationCollector* self, compiler__ast__AstNode* node, compiler__ast__NodeData__StructDecl* s) {
 kobel_str c_name = compiler__semantic__declaration__DeclarationCollector_c_name_for(self, s->name);
 compiler__semantic__types__Type* s_type = std__memory__Arena_struct_type(&self->arena, s->name, std__collections__List_compiler__semantic__types__StructField_init(NULL, 0));
-compiler__semantic__types__StructType* st = compiler__semantic__types__Type_as_struct(s_type);
+{
+compiler__semantic__types__TypePayload__Struct* st_p = NULL;
+if (s_type->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (st_p = (compiler__semantic__types__TypePayload__Struct*)(&s_type->data.u.Struct), 1)) {
+compiler__semantic__types__StructType* st = st_p->info;
 st->c_name = c_name;
 st->module = self->current_module;
 st->is_defined = false;
+}
+}
 compiler__semantic__symbols__SymbolTable_register_struct_type(&self->symtab, s_type);
 bool ok = compiler__semantic__symbols__SymbolTable_define_global(&self->symtab, (compiler__semantic__symbols__Symbol){ s->name, c_name, 4, s_type, false, s->public, node->line, node->col, node, NULL, false, false, false, KOBEL_STR(""), NULL, NULL, false });
 if (!ok) {
@@ -19582,11 +19641,16 @@ compiler__semantic__declaration__DeclarationCollector_report_error(self, node, k
 void compiler__semantic__declaration__DeclarationCollector_declare_object_shell(compiler__semantic__declaration__DeclarationCollector* self, compiler__ast__AstNode* node, compiler__ast__NodeData__ObjectDecl* obj) {
 kobel_str c_name = compiler__semantic__declaration__DeclarationCollector_c_name_for(self, obj->name);
 compiler__semantic__types__Type* o_type = std__memory__Arena_struct_type(&self->arena, obj->name, std__collections__List_compiler__semantic__types__StructField_init(NULL, 0));
-compiler__semantic__types__StructType* st = compiler__semantic__types__Type_as_struct(o_type);
+{
+compiler__semantic__types__TypePayload__Struct* st_p = NULL;
+if (o_type->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (st_p = (compiler__semantic__types__TypePayload__Struct*)(&o_type->data.u.Struct), 1)) {
+compiler__semantic__types__StructType* st = st_p->info;
 st->c_name = c_name;
 st->module = self->current_module;
 st->is_defined = true;
 st->is_object = true;
+}
+}
 bool ok = compiler__semantic__symbols__SymbolTable_define_global(&self->symtab, (compiler__semantic__symbols__Symbol){ obj->name, c_name, 5, o_type, false, obj->public, node->line, node->col, node, NULL, false, false, false, KOBEL_STR(""), NULL, NULL, false });
 if (!ok) {
 compiler__semantic__declaration__DeclarationCollector_report_error(self, node, kobel_concat(3, KOBEL_STR("Duplicate object declaration '"), obj->name, KOBEL_STR("'")));
@@ -19603,7 +19667,18 @@ return;
 }
 compiler__semantic__types__Type* obj_ty = obj_sym->type_ptr;
 kobel_str obj_c_name = obj_sym->c_name;
-compiler__semantic__types__StructType* obj_info = compiler__semantic__types__Type_as_struct(obj_ty);
+compiler__semantic__types__StructType* obj_info_opt;
+if (obj_ty->data.tag == compiler__semantic__types__TypePayload__Struct__TAG) {
+compiler__semantic__types__TypePayload__Struct* s = (compiler__semantic__types__TypePayload__Struct*)(&obj_ty->data.u.Struct);
+obj_info_opt = s->info;
+} else {
+obj_info_opt = NULL;
+}
+__when_end_91:;
+compiler__semantic__types__StructType* obj_info = obj_info_opt;
+if (obj_info == NULL) {
+return;
+}
 kobel_str orig_name = obj->name;
 self->current_self_type = obj_ty;
 {
@@ -19634,12 +19709,25 @@ compiler__semantic__declaration__DeclarationCollector_report_error(self, node, k
 return;
 }
 compiler__semantic__symbols__Symbol* existing = compiler__semantic__symbols__SymbolTable_lookup_in_module(&self->symtab, self->current_module, s->name);
-if (existing != NULL && existing->kind == 4 && (*existing->type_ptr).kind == 18 && !(*compiler__semantic__types__Type_as_struct(existing->type_ptr)).is_defined) {
+{
+compiler__semantic__types__TypePayload__Struct* ex_s = NULL;
+if (existing != NULL && existing->kind == 4 && (*existing->type_ptr).data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (ex_s = (compiler__semantic__types__TypePayload__Struct*)(&(*existing->type_ptr).data.u.Struct), 1) && !(*ex_s->info).is_defined) {
 compiler__semantic__types__Type* fwd_type = compiler__semantic__symbols__SymbolTable_find_mut_struct_type(&self->symtab, existing->c_name);
 if (fwd_type == NULL) {
 return;
 }
-compiler__semantic__types__StructType* fwd_st = compiler__semantic__types__Type_as_struct(fwd_type);
+compiler__semantic__types__StructType* fwd_st_opt;
+if (fwd_type->data.tag == compiler__semantic__types__TypePayload__Struct__TAG) {
+compiler__semantic__types__TypePayload__Struct* s = (compiler__semantic__types__TypePayload__Struct*)(&fwd_type->data.u.Struct);
+fwd_st_opt = s->info;
+} else {
+fwd_st_opt = NULL;
+}
+__when_end_92:;
+compiler__semantic__types__StructType* fwd_st = fwd_st_opt;
+if (fwd_st == NULL) {
+return;
+}
 fwd_st->is_defined = true;
 if (existing->ast_node != node) {
 compiler__semantic__symbols__SymbolTable_set_emit_typedef(&self->symtab, node, false);
@@ -19668,9 +19756,21 @@ compiler__semantic__types__Type_layout_struct(fwd_type);
 compiler__semantic__symbols__SymbolTable_define_global(&self->symtab, (compiler__semantic__symbols__Symbol){ def_name, fwd_st->c_name, 4, fwd_type, false, s->public, node->line, node->col, node, NULL, false, false, false, KOBEL_STR(""), NULL, NULL, false });
 return;
 }
+}
 kobel_str c_name = compiler__semantic__declaration__DeclarationCollector_c_name_for(self, s->name);
 compiler__semantic__types__Type* s_type = std__memory__Arena_struct_type(&self->arena, s->name, std__collections__List_compiler__semantic__types__StructField_init(NULL, 0));
-compiler__semantic__types__StructType* s_info = compiler__semantic__types__Type_as_struct(s_type);
+compiler__semantic__types__StructType* s_info_opt;
+if (s_type->data.tag == compiler__semantic__types__TypePayload__Struct__TAG) {
+compiler__semantic__types__TypePayload__Struct* sp = (compiler__semantic__types__TypePayload__Struct*)(&s_type->data.u.Struct);
+s_info_opt = sp->info;
+} else {
+s_info_opt = NULL;
+}
+__when_end_93:;
+compiler__semantic__types__StructType* s_info = s_info_opt;
+if (s_info == NULL) {
+return;
+}
 s_info->c_name = c_name;
 compiler__semantic__symbols__SymbolTable_register_struct_type(&self->symtab, s_type);
 bool ok = compiler__semantic__symbols__SymbolTable_define_global(&self->symtab, (compiler__semantic__symbols__Symbol){ s->name, c_name, 4, s_type, false, s->public, node->line, node->col, node, NULL, false, false, false, KOBEL_STR(""), NULL, NULL, false });
@@ -19881,11 +19981,16 @@ kobel_str compiler__semantic__declaration__DeclarationCollector_collect_tagged_u
 kobel_str c_name = compiler__semantic__declaration__DeclarationCollector_c_name_for(self, name);
 compiler__semantic__types__Type* tag_ty = compiler__semantic__types__PrimTypes_t_prim(compiler__semantic__declaration__DeclarationCollector_prims(self), compiler__semantic__types__Type_i32());
 compiler__semantic__types__Type* enum_ty = std__memory__Arena_struct_type(&self->arena, name, std__collections__List_compiler__semantic__types__StructField_init(NULL, 0));
-compiler__semantic__types__StructType* enum_st = compiler__semantic__types__Type_as_struct(enum_ty);
+{
+compiler__semantic__types__TypePayload__Struct* enum_p = NULL;
+if (enum_ty->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (enum_p = (compiler__semantic__types__TypePayload__Struct*)(&enum_ty->data.u.Struct), 1)) {
+compiler__semantic__types__StructType* enum_st = enum_p->info;
 enum_st->c_name = c_name;
 enum_st->module = self->current_module;
 enum_st->is_fault = is_fault;
 std__collections__List_compiler__semantic__types__StructField_plus_assign(&enum_st->fields, (compiler__semantic__types__StructField){ KOBEL_STR("tag"), tag_ty, 0, true, NULL });
+}
+}
 std__collections__List_ptr_compiler__semantic__types__EnumMemberInfo members = std__collections__List_ptr_compiler__semantic__types__EnumMemberInfo_init(NULL, 0);
 std__collections__HashSet_str seen_names = std__collections__HashSet_str_init(0);
 size_t max_payload = 1;
@@ -19908,7 +20013,21 @@ std__collections__HashSet_str_plus_assign(&seen_names, m.name);
 kobel_str v_name = kobel_concat(3, name, KOBEL_STR("."), m.name);
 kobel_str v_c = kobel_concat(3, c_name, KOBEL_STR("__"), m.name);
 compiler__semantic__types__Type* v_ty = std__memory__Arena_struct_type(&self->arena, v_name, std__collections__List_compiler__semantic__types__StructField_init(NULL, 0));
-compiler__semantic__types__StructType* v_st = compiler__semantic__types__Type_as_struct(v_ty);
+compiler__semantic__types__StructType* v_st_opt;
+if (v_ty->data.tag == compiler__semantic__types__TypePayload__Struct__TAG) {
+compiler__semantic__types__TypePayload__Struct* v_p = (compiler__semantic__types__TypePayload__Struct*)(&v_ty->data.u.Struct);
+v_st_opt = v_p->info;
+} else {
+v_st_opt = NULL;
+}
+__when_end_94:;
+compiler__semantic__types__StructType* v_st = v_st_opt;
+if (v_st == NULL) {
+{
+__for_i = __for_i + 1;
+continue;
+}
+}
 v_st->c_name = v_c;
 v_st->module = self->current_module;
 {
@@ -20455,7 +20574,18 @@ return;
 }
 compiler__semantic__types__Type* st_type = st_sym->type_ptr;
 kobel_str st_c_name = st_sym->c_name;
-compiler__semantic__types__StructType* st_info = compiler__semantic__types__Type_as_struct(st_type);
+compiler__semantic__types__StructType* st_info_opt;
+if (st_type->data.tag == compiler__semantic__types__TypePayload__Struct__TAG) {
+compiler__semantic__types__TypePayload__Struct* s = (compiler__semantic__types__TypePayload__Struct*)(&st_type->data.u.Struct);
+st_info_opt = s->info;
+} else {
+st_info_opt = NULL;
+}
+__when_end_95:;
+compiler__semantic__types__StructType* st_info = st_info_opt;
+if (st_info == NULL) {
+return;
+}
 self->current_self_type = st_type;
 compiler__semantic__symbols__SymbolTable_set_ident_name(&self->symtab, node, st_c_name);
 compiler__semantic__declaration__DeclarationCollector_register_assoc_bindings(self, node, im, st_type, st_info->name);
@@ -20633,8 +20763,12 @@ compiler__ast__NodeData__MemberExpr* mem = NULL;
 compiler__ast__NodeData__IdentifierExpr* id = NULL;
 if (expr != NULL && expr->data.tag == compiler__ast__NodeData__MemberExpr__TAG && (mem = (compiler__ast__NodeData__MemberExpr*)(&expr->data.u.MemberExpr), 1) && mem->object != NULL && mem->object->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG && (id = (compiler__ast__NodeData__IdentifierExpr*)(&mem->object->data.u.IdentifierExpr), 1)) {
 compiler__semantic__symbols__Symbol* sym = compiler__semantic__symbols__SymbolTable_lookup(&self->symtab, id->name);
-if (((sym != NULL && sym->type_ptr != NULL ? compiler__semantic__types__Type_as_enum(sym != NULL ? sym->type_ptr : NULL) : NULL) != NULL ? compiler__semantic__types__EnumInfo_find_member(sym != NULL && sym->type_ptr != NULL ? compiler__semantic__types__Type_as_enum(sym != NULL ? sym->type_ptr : NULL) : NULL, mem->member) : NULL) != NULL) {
-return sym->type_ptr;
+compiler__semantic__types__Type* sym_ty = sym != NULL ? sym->type_ptr : NULL;
+{
+compiler__semantic__types__TypePayload__Enum* e = NULL;
+if (sym_ty != NULL && sym_ty->data.tag == compiler__semantic__types__TypePayload__Enum__TAG && (e = (compiler__semantic__types__TypePayload__Enum*)(&sym_ty->data.u.Enum), 1) && compiler__semantic__types__EnumInfo_find_member(e->info, mem->member) != NULL) {
+return sym_ty;
+}
 }
 }
 }
@@ -20684,16 +20818,17 @@ __for_i = __for_i + 1;
 }
 }
 }
+compiler__semantic__types__Type* self_ty = self->current_self_type;
 {
 compiler__ast__NodeData__MemberExpr* mem = NULL;
 compiler__ast__NodeData__IdentifierExpr* obj_id = NULL;
-if (u->target != NULL && u->target->data.tag == compiler__ast__NodeData__MemberExpr__TAG && (mem = (compiler__ast__NodeData__MemberExpr*)(&u->target->data.u.MemberExpr), 1) && mem->object != NULL && mem->object->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG && (obj_id = (compiler__ast__NodeData__IdentifierExpr*)(&mem->object->data.u.IdentifierExpr), 1) && kobel_streq(obj_id->name, KOBEL_STR("self")) && self->current_self_type != NULL && self->current_self_type->kind == 18) {
-compiler__semantic__types__StructType* s_info = compiler__semantic__types__Type_as_struct(self->current_self_type);
+compiler__semantic__types__TypePayload__Struct* s = NULL;
+if (u->target != NULL && u->target->data.tag == compiler__ast__NodeData__MemberExpr__TAG && (mem = (compiler__ast__NodeData__MemberExpr*)(&u->target->data.u.MemberExpr), 1) && mem->object != NULL && mem->object->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG && (obj_id = (compiler__ast__NodeData__IdentifierExpr*)(&mem->object->data.u.IdentifierExpr), 1) && kobel_streq(obj_id->name, KOBEL_STR("self")) && self_ty != NULL && self_ty->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (s = (compiler__semantic__types__TypePayload__Struct*)(&self_ty->data.u.Struct), 1)) {
 {
-size_t __for_n = std__collections__List_compiler__semantic__types__StructField_count(&s_info->fields);
+size_t __for_n = std__collections__List_compiler__semantic__types__StructField_count(&(*s->info).fields);
 size_t __for_i = 0;
 while (__for_i < __for_n) {
-compiler__semantic__types__StructField fld = std__collections__List_compiler__semantic__types__StructField_at(&s_info->fields, __for_i);
+compiler__semantic__types__StructField fld = std__collections__List_compiler__semantic__types__StructField_at(&(*s->info).fields, __for_i);
 if (kobel_streq(fld.name, mem->member)) {
 return fld.type_ptr;
 }
@@ -21158,8 +21293,11 @@ if (sym == NULL) sym = compiler__semantic__symbols__GenericRegistry_find_instanc
 if (sym == NULL) {
 return NULL;
 }
-if ((*sym->type_ptr).kind == 19) {
-return (*compiler__semantic__types__Type_as_fn(sym->type_ptr)).return_type;
+{
+compiler__semantic__types__TypePayload__Fn* f = NULL;
+if ((*sym->type_ptr).data.tag == compiler__semantic__types__TypePayload__Fn__TAG && (f = (compiler__semantic__types__TypePayload__Fn*)(&(*sym->type_ptr).data.u.Fn), 1)) {
+return f->return_type;
+}
 }
 return NULL;
 }
@@ -21227,8 +21365,9 @@ self->current_fn_ret_type = prev_ret;
 compiler__semantic__symbols__SymbolTable_set_current_module(&self->symtab, prev_mod);
 return;
 }
-if (ret_ty != NULL && ret_ty->kind == 20) {
-compiler__semantic__types__TypePayload__ErrorUnion* eu = compiler__semantic__types__Type_as_error_union(ret_ty);
+{
+compiler__semantic__types__TypePayload__ErrorUnion* eu = NULL;
+if (ret_ty != NULL && ret_ty->data.tag == compiler__semantic__types__TypePayload__ErrorUnion__TAG && (eu = (compiler__semantic__types__TypePayload__ErrorUnion*)(&ret_ty->data.u.ErrorUnion), 1)) {
 compiler__semantic__types__Type* expr_ty = compiler__semantic__lowering__LoweringPass_type_of(self, es->expr);
 if ((*eu->ok).kind == 0 && (expr_ty != NULL ? expr_ty->kind : 0) == 0) {
 compiler__ast__AstNode* ok_wrap = compiler__semantic__lowering__LoweringPass_make_eu_wrap(self, eu->c_name, true, NULL, ret_ty, (*es->expr).line, (*es->expr).col);
@@ -21249,6 +21388,7 @@ compiler__semantic__symbols__SymbolTable_set_current_module(&self->symtab, prev_
 return;
 }
 es->expr = compiler__semantic__lowering__LoweringPass_wrap_for_eu(self, es->expr, ret_ty);
+}
 }
 compiler__ast__AstNode* wrapped = compiler__semantic__lowering__LoweringPass_wrap_expr_for_eu(self, es->expr);
 if (compiler__semantic__lowering__LoweringPass_expr_needs_eu_lower(self, wrapped)) {
@@ -21321,7 +21461,16 @@ return compiler__semantic__lowering__LoweringPass_make_main_err_wrap(self, tmp_i
 }
 
 compiler__ast__AstNode* compiler__semantic__lowering__LoweringPass_wrap_for_eu(compiler__semantic__lowering__LoweringPass* self, compiler__ast__AstNode* expr, compiler__semantic__types__Type* target_ty) {
-if (target_ty->kind != 20) {
+compiler__semantic__types__TypePayload__ErrorUnion* eu_opt;
+if (target_ty->data.tag == compiler__semantic__types__TypePayload__ErrorUnion__TAG) {
+compiler__semantic__types__TypePayload__ErrorUnion* p = (compiler__semantic__types__TypePayload__ErrorUnion*)(&target_ty->data.u.ErrorUnion);
+eu_opt = p;
+} else {
+eu_opt = NULL;
+}
+__when_end_97:;
+compiler__semantic__types__TypePayload__ErrorUnion* eu = eu_opt;
+if (eu == NULL) {
 return expr;
 }
 {
@@ -21331,7 +21480,6 @@ g->expr = compiler__semantic__lowering__LoweringPass_wrap_for_eu(self, g->expr, 
 return expr;
 }
 }
-compiler__semantic__types__TypePayload__ErrorUnion* eu = compiler__semantic__types__Type_as_error_union(target_ty);
 compiler__semantic__types__Type* cur_ty = compiler__semantic__lowering__LoweringPass_type_of(self, expr);
 {
 compiler__ast__NodeData__IfExpr* ie = NULL;
@@ -21459,17 +21607,32 @@ compiler__semantic__types__TypePayload__Fn* fn_info = NULL;
 {
 compiler__ast__NodeData__IdentifierExpr* cid = NULL;
 if (mi != NULL) {
-fn_info = compiler__semantic__types__Type_as_fn(mi->fn_type);
+{
+compiler__semantic__types__TypePayload__Fn* f = NULL;
+if ((*mi->fn_type).data.tag == compiler__semantic__types__TypePayload__Fn__TAG && (f = (compiler__semantic__types__TypePayload__Fn*)(&(*mi->fn_type).data.u.Fn), 1)) {
+fn_info = f;
+}
+}
 } else if (compiler__semantic__symbols__SymbolTable_is_closure_call(&self->symtab, node)) {
-fn_info = compiler__semantic__lowering__LoweringPass_type_of(self, c->callee) != NULL ? compiler__semantic__types__Type_as_fn(compiler__semantic__lowering__LoweringPass_type_of(self, c->callee)) : NULL;
+compiler__semantic__types__Type* callee_ty = compiler__semantic__lowering__LoweringPass_type_of(self, c->callee);
+{
+compiler__semantic__types__TypePayload__Fn* f = NULL;
+if (callee_ty != NULL && callee_ty->data.tag == compiler__semantic__types__TypePayload__Fn__TAG && (f = (compiler__semantic__types__TypePayload__Fn*)(&callee_ty->data.u.Fn), 1)) {
+fn_info = f;
+}
+}
 } else if (c->callee != NULL && c->callee->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG && (cid = (compiler__ast__NodeData__IdentifierExpr*)(&c->callee->data.u.IdentifierExpr), 1)) {
 kobel_str cname = compiler__semantic__symbols__SymbolTable_node_c_name(&self->symtab, c->callee, cid->name);
 compiler__semantic__symbols__Symbol* sym = compiler__semantic__symbols__SymbolTable_lookup(&self->symtab, cname);
 if (sym == NULL) sym = compiler__semantic__symbols__GenericRegistry_find_instance_symbol(&self->symtab.gen, cname);
 if (sym == NULL) sym = compiler__semantic__symbols__SymbolTable_lookup(&self->symtab, cid->name);
 if (sym == NULL) sym = compiler__semantic__symbols__GenericRegistry_find_instance_symbol(&self->symtab.gen, cid->name);
-if ((sym != NULL ? sym->type_ptr : NULL) != NULL && (sym != NULL ? sym->type_ptr : NULL)->kind == 19) {
-fn_info = compiler__semantic__types__Type_as_fn(sym->type_ptr);
+compiler__semantic__types__Type* sym_ty = sym != NULL ? sym->type_ptr : NULL;
+{
+compiler__semantic__types__TypePayload__Fn* f = NULL;
+if (sym_ty != NULL && sym_ty->data.tag == compiler__semantic__types__TypePayload__Fn__TAG && (f = (compiler__semantic__types__TypePayload__Fn*)(&sym_ty->data.u.Fn), 1)) {
+fn_info = f;
+}
 }
 }
 }
@@ -21731,8 +21894,10 @@ ise->expr = wrapped_subj;
 compiler__ast__NodeData__StructCtorExpr* sc = (compiler__ast__NodeData__StructCtorExpr*)(&node->data.u.StructCtorExpr);
 compiler__semantic__lowering__LoweringPass_wrap_eu_expr_list(self, &sc->args);
 compiler__semantic__types__Type* s_ty = compiler__semantic__lowering__LoweringPass_type_of(self, node);
-if (s_ty != NULL && s_ty->kind == 18) {
-std__collections__List_compiler__semantic__types__StructField fields = (*compiler__semantic__types__Type_as_struct(s_ty)).fields;
+{
+compiler__semantic__types__TypePayload__Struct* s = NULL;
+if (s_ty != NULL && s_ty->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (s = (compiler__semantic__types__TypePayload__Struct*)(&s_ty->data.u.Struct), 1)) {
+std__collections__List_compiler__semantic__types__StructField fields = (*s->info).fields;
 {
 size_t __for_e = sc->args.len;
 size_t __for_i = __for_e;
@@ -21764,6 +21929,7 @@ __for_i = __for_i - 1;
 }
 }
 }
+}
 } else if (node != NULL && node->data.tag == compiler__ast__NodeData__EnumCtorExpr__TAG) {
 compiler__ast__NodeData__EnumCtorExpr* ec = (compiler__ast__NodeData__EnumCtorExpr*)(&node->data.u.EnumCtorExpr);
 compiler__semantic__lowering__LoweringPass_wrap_eu_expr_list(self, &ec->args);
@@ -21775,8 +21941,11 @@ size_t __for_n = std__collections__List_ptr_compiler__semantic__types__EnumMembe
 size_t __for_i = 0;
 while (__for_i < __for_n) {
 compiler__semantic__types__EnumMemberInfo* m = std__collections__List_ptr_compiler__semantic__types__EnumMemberInfo_at(&members, __for_i);
-if (m->value == ec->tag_value && m->payload_ty != NULL) {
-std__collections__List_compiler__semantic__types__StructField fields = (*compiler__semantic__types__Type_as_struct(m->payload_ty)).fields;
+compiler__semantic__types__Type* pay_ty = m->payload_ty;
+{
+compiler__semantic__types__TypePayload__Struct* s = NULL;
+if (m->value == ec->tag_value && pay_ty != NULL && pay_ty->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (s = (compiler__semantic__types__TypePayload__Struct*)(&pay_ty->data.u.Struct), 1)) {
+std__collections__List_compiler__semantic__types__StructField fields = (*s->info).fields;
 {
 size_t __for_e = ec->args.len;
 size_t __for_i = __for_e;
@@ -21809,6 +21978,7 @@ __for_i = __for_i - 1;
 }
 break;
 }
+}
 __for_i = __for_i + 1;
 }
 }
@@ -21822,8 +21992,9 @@ if ((ce->handler != NULL && ce->handler->data.tag == compiler__ast__NodeData__Bl
 ce->handler = compiler__semantic__lowering__LoweringPass_lower_stmt_in_expr(self, ce->handler);
 {
 compiler__ast__NodeData__BlockStmt* hblk = NULL;
-if (ce->handler != NULL && ce->handler->data.tag == compiler__ast__NodeData__BlockStmt__TAG && (hblk = (compiler__ast__NodeData__BlockStmt*)(&ce->handler->data.u.BlockStmt), 1) && src_ty != NULL && src_ty->kind == 20) {
-compiler__semantic__types__Type* ok_ty = (*compiler__semantic__types__Type_as_error_union(src_ty)).ok;
+compiler__semantic__types__TypePayload__ErrorUnion* eu = NULL;
+if (ce->handler != NULL && ce->handler->data.tag == compiler__ast__NodeData__BlockStmt__TAG && (hblk = (compiler__ast__NodeData__BlockStmt*)(&ce->handler->data.u.BlockStmt), 1) && src_ty != NULL && src_ty->data.tag == compiler__semantic__types__TypePayload__ErrorUnion__TAG && (eu = (compiler__semantic__types__TypePayload__ErrorUnion*)(&src_ty->data.u.ErrorUnion), 1)) {
+compiler__semantic__types__Type* ok_ty = eu->ok;
 if (ok_ty->kind == 20) {
 compiler__semantic__lowering__LoweringPass_wrap_block_yields_for_eu(self, hblk, ok_ty);
 }
@@ -21831,10 +22002,13 @@ compiler__semantic__lowering__LoweringPass_wrap_block_yields_for_eu(self, hblk, 
 }
 } else {
 ce->handler = compiler__semantic__lowering__LoweringPass_wrap_expr_for_eu(self, ce->handler);
-if (src_ty != NULL && src_ty->kind == 20) {
-compiler__semantic__types__Type* ok_ty = (*compiler__semantic__types__Type_as_error_union(src_ty)).ok;
+{
+compiler__semantic__types__TypePayload__ErrorUnion* eu = NULL;
+if (src_ty != NULL && src_ty->data.tag == compiler__semantic__types__TypePayload__ErrorUnion__TAG && (eu = (compiler__semantic__types__TypePayload__ErrorUnion*)(&src_ty->data.u.ErrorUnion), 1)) {
+compiler__semantic__types__Type* ok_ty = eu->ok;
 if (ok_ty->kind == 20) {
 ce->handler = compiler__semantic__lowering__LoweringPass_wrap_for_eu(self, ce->handler, ok_ty);
+}
 }
 }
 }
@@ -21846,7 +22020,15 @@ w->value = compiler__semantic__lowering__LoweringPass_wrap_expr_for_eu(self, w->
 } else if (node != NULL && node->data.tag == compiler__ast__NodeData__LambdaExpr__TAG) {
 compiler__ast__NodeData__LambdaExpr* lam = (compiler__ast__NodeData__LambdaExpr*)(&node->data.u.LambdaExpr);
 compiler__semantic__symbols__LambdaInfo linfo = compiler__semantic__symbols__SymbolTable_get_lambda_info(&self->symtab, node);
-compiler__semantic__types__Type* lam_ret = (linfo.fn_type != NULL ? compiler__semantic__types__Type_as_fn(linfo.fn_type) : NULL) != NULL ? (linfo.fn_type != NULL ? compiler__semantic__types__Type_as_fn(linfo.fn_type) : NULL)->return_type : NULL;
+compiler__semantic__types__Type* lfn_ty = linfo.fn_type;
+compiler__semantic__types__Type* lam_ret_v = NULL;
+{
+compiler__semantic__types__TypePayload__Fn* f = NULL;
+if (lfn_ty != NULL && lfn_ty->data.tag == compiler__semantic__types__TypePayload__Fn__TAG && (f = (compiler__semantic__types__TypePayload__Fn*)(&lfn_ty->data.u.Fn), 1)) {
+lam_ret_v = f->return_type;
+}
+}
+compiler__semantic__types__Type* lam_ret = lam_ret_v;
 compiler__semantic__types__Type* prev_ret = self->current_fn_ret_type;
 if (lam_ret != NULL) {
 self->current_fn_ret_type = lam_ret;
@@ -21860,8 +22042,9 @@ compiler__semantic__lowering__LoweringPass_wrap_block_yields_for_eu(self, lblk, 
 compiler__semantic__lowering__LoweringPass_lower_eu_block(self, lblk);
 } else {
 lam->body = compiler__semantic__lowering__LoweringPass_wrap_expr_for_eu(self, lam->body);
-if (lam_ret != NULL && lam_ret->kind == 20) {
-compiler__semantic__types__TypePayload__ErrorUnion* eu = compiler__semantic__types__Type_as_error_union(lam_ret);
+{
+compiler__semantic__types__TypePayload__ErrorUnion* eu = NULL;
+if (lam_ret != NULL && lam_ret->data.tag == compiler__semantic__types__TypePayload__ErrorUnion__TAG && (eu = (compiler__semantic__types__TypePayload__ErrorUnion*)(&lam_ret->data.u.ErrorUnion), 1)) {
 compiler__semantic__types__Type* bty = compiler__semantic__lowering__LoweringPass_type_of(self, lam->body);
 if ((*eu->ok).kind == 0 && (bty != NULL ? bty->kind : 0) == 0) {
 compiler__ast__AstNode* ok_wrap = compiler__semantic__lowering__LoweringPass_make_eu_wrap(self, eu->c_name, true, NULL, lam_ret, (*lam->body).line, (*lam->body).col);
@@ -21878,6 +22061,7 @@ compiler__semantic__lowering__LoweringPass_lower_eu_block(self, lblk_s);
 lam->body = lblk;
 } else {
 lam->body = compiler__semantic__lowering__LoweringPass_wrap_for_eu(self, lam->body, lam_ret);
+}
 }
 }
 if (!(lam->body != NULL && lam->body->data.tag == compiler__ast__NodeData__BlockStmt__TAG) && compiler__semantic__lowering__LoweringPass_expr_needs_eu_lower(self, lam->body)) {
@@ -22393,9 +22577,14 @@ if (self->current_fn_ret_type != NULL && self->current_fn_ret_type->kind == 20) 
 ret->value = compiler__semantic__lowering__LoweringPass_wrap_for_eu(self, ret->value, self->current_fn_ret_type);
 }
 ret->value = compiler__semantic__lowering__LoweringPass_lower_eu_expr(self, ret->value, prelude, false);
-} else if (self->current_fn_ret_type != NULL && self->current_fn_ret_type->kind == 20) {
-compiler__semantic__types__TypePayload__ErrorUnion* eu = compiler__semantic__types__Type_as_error_union(self->current_fn_ret_type);
-ret->value = compiler__semantic__lowering__LoweringPass_make_eu_wrap(self, eu->c_name, true, NULL, self->current_fn_ret_type, node->line, node->col);
+} else {
+compiler__semantic__types__Type* ret_ty = self->current_fn_ret_type;
+{
+compiler__semantic__types__TypePayload__ErrorUnion* eu = NULL;
+if (ret_ty != NULL && ret_ty->data.tag == compiler__semantic__types__TypePayload__ErrorUnion__TAG && (eu = (compiler__semantic__types__TypePayload__ErrorUnion*)(&ret_ty->data.u.ErrorUnion), 1)) {
+ret->value = compiler__semantic__lowering__LoweringPass_make_eu_wrap(self, eu->c_name, true, NULL, ret_ty, node->line, node->col);
+}
+}
 }
 return node;
 } else if (node != NULL && node->data.tag == compiler__ast__NodeData__YieldStmt__TAG) {
@@ -22576,10 +22765,18 @@ compiler__semantic__types__Type* eu_ty = compiler__semantic__lowering__LoweringP
 if (eu_ty == NULL) {
 return NULL;
 }
-if (eu_ty->kind != 20) {
+compiler__semantic__types__TypePayload__ErrorUnion* eu_opt;
+if (eu_ty->data.tag == compiler__semantic__types__TypePayload__ErrorUnion__TAG) {
+compiler__semantic__types__TypePayload__ErrorUnion* p = (compiler__semantic__types__TypePayload__ErrorUnion*)(&eu_ty->data.u.ErrorUnion);
+eu_opt = p;
+} else {
+eu_opt = NULL;
+}
+__when_end_99:;
+compiler__semantic__types__TypePayload__ErrorUnion* eu = eu_opt;
+if (eu == NULL) {
 return NULL;
 }
-compiler__semantic__types__TypePayload__ErrorUnion* eu = compiler__semantic__types__Type_as_error_union(eu_ty);
 if (!self->in_any_fault_main) {
 compiler__semantic__types__Type* ret_ty = self->current_fn_ret_type;
 if (ret_ty == NULL) {
@@ -22607,8 +22804,12 @@ if (self->in_any_fault_main) {
 wrap_err = compiler__semantic__lowering__LoweringPass_make_main_err_wrap(self, err_mem, node);
 } else {
 compiler__semantic__types__Type* ret_ty = self->current_fn_ret_type;
-compiler__semantic__types__TypePayload__ErrorUnion* ret_eu = compiler__semantic__types__Type_as_error_union(ret_ty);
+{
+compiler__semantic__types__TypePayload__ErrorUnion* ret_eu = NULL;
+if (ret_ty != NULL && ret_ty->data.tag == compiler__semantic__types__TypePayload__ErrorUnion__TAG && (ret_eu = (compiler__semantic__types__TypePayload__ErrorUnion*)(&ret_ty->data.u.ErrorUnion), 1)) {
 wrap_err = compiler__semantic__lowering__LoweringPass_make_eu_wrap(self, ret_eu->c_name, false, err_mem, ret_ty, node->line, node->col);
+}
+}
 }
 compiler__ast__AstNode* ret_stmt = std__memory__Arena_node(&self->arena, (compiler__ast__NodeData){ .tag = 36, .u.ReturnStmt = { wrap_err } }, node->line, node->col);
 ret_stmt->span = node->span;
@@ -22682,18 +22883,25 @@ compiler__ast__AstNode* src_id = std__memory__Arena_node(&self->arena, (compiler
 compiler__semantic__symbols__SymbolTable_set_node_type(&self->symtab, src_id, src_ty);
 compiler__ast__AstNode* ok_cond = std__memory__Arena_node(&self->arena, (compiler__ast__NodeData){ .tag = 12, .u.MemberExpr = { src_id, KOBEL_STR("is_ok"), false } }, node->line, node->col);
 compiler__ast__AstNode* ok_mem = std__memory__Arena_node(&self->arena, (compiler__ast__NodeData){ .tag = 12, .u.MemberExpr = { std__memory__Arena_node(&self->arena, (compiler__ast__NodeData){ .tag = 12, .u.MemberExpr = { src_id, KOBEL_STR("u"), false } }, node->line, node->col), KOBEL_STR("ok"), false } }, node->line, node->col);
-compiler__semantic__types__TypePayload__ErrorUnion* ok_eu = compiler__semantic__types__Type_as_error_union(res_ty);
+{
+compiler__semantic__types__TypePayload__ErrorUnion* ok_eu = NULL;
+if (res_ty != NULL && res_ty->data.tag == compiler__semantic__types__TypePayload__ErrorUnion__TAG && (ok_eu = (compiler__semantic__types__TypePayload__ErrorUnion*)(&res_ty->data.u.ErrorUnion), 1)) {
 compiler__semantic__symbols__SymbolTable_set_node_type(&self->symtab, ok_mem, ok_eu->ok);
+}
+}
 compiler__ast__AstNode* out_id_t = std__memory__Arena_node(&self->arena, (compiler__ast__NodeData){ .tag = 8, .u.IdentifierExpr = { out_name } }, node->line, node->col);
 compiler__semantic__symbols__SymbolTable_set_node_type(&self->symtab, out_id_t, res_ty);
 compiler__ast__AstNode* wrapped_ok = compiler__semantic__lowering__LoweringPass_wrap_for_eu(self, ok_mem, res_ty);
 compiler__ast__AstNode* ok_asgn = std__memory__Arena_node(&self->arena, (compiler__ast__NodeData){ .tag = 30, .u.ExprStmt = { std__memory__Arena_node(&self->arena, (compiler__ast__NodeData){ .tag = 14, .u.AssignExpr = { out_id_t, 5, wrapped_ok } }, node->line, node->col) } }, node->line, node->col);
 std__collections__List_mut_ptr_compiler__ast__AstNode else_stmts = std__collections__List_mut_ptr_compiler__ast__AstNode_init(NULL, 0);
-if (!str_empty(ce->err_name)) {
-compiler__semantic__types__Type* err_ty = (*compiler__semantic__types__Type_as_error_union(src_ty)).err;
+{
+compiler__semantic__types__TypePayload__ErrorUnion* err_eu = NULL;
+if (!str_empty(ce->err_name) && src_ty != NULL && src_ty->data.tag == compiler__semantic__types__TypePayload__ErrorUnion__TAG && (err_eu = (compiler__semantic__types__TypePayload__ErrorUnion*)(&src_ty->data.u.ErrorUnion), 1)) {
+compiler__semantic__types__Type* err_ty = err_eu->err;
 compiler__ast__AstNode* err_mem = std__memory__Arena_node(&self->arena, (compiler__ast__NodeData){ .tag = 12, .u.MemberExpr = { std__memory__Arena_node(&self->arena, (compiler__ast__NodeData){ .tag = 12, .u.MemberExpr = { src_id, KOBEL_STR("u"), false } }, node->line, node->col), KOBEL_STR("err"), false } }, node->line, node->col);
 compiler__semantic__symbols__SymbolTable_set_node_type(&self->symtab, err_mem, err_ty);
 std__collections__List_mut_ptr_compiler__ast__AstNode_plus_assign(&else_stmts, std__memory__Arena_node(&self->arena, (compiler__ast__NodeData){ .tag = 31, .u.VarDeclStmt = { false, ce->err_name, std__memory__Arena_ast_type_from_type(&self->arena, err_ty), err_mem } }, node->line, node->col));
+}
 }
 compiler__ast__AstNode* out_id_e = std__memory__Arena_node(&self->arena, (compiler__ast__NodeData){ .tag = 8, .u.IdentifierExpr = { out_name } }, node->line, node->col);
 compiler__semantic__symbols__SymbolTable_set_node_type(&self->symtab, out_id_e, res_ty);
@@ -22726,9 +22934,11 @@ compiler__semantic__symbols__SymbolTable_set_node_type(&self->symtab, cid, res_t
 return cid;
 } else if (node != NULL && node->data.tag == compiler__ast__NodeData__BinaryExpr__TAG) {
 compiler__ast__NodeData__BinaryExpr* b = (compiler__ast__NodeData__BinaryExpr*)(&node->data.u.BinaryExpr);
-if (b->op == 38 && compiler__semantic__lowering__LoweringPass_type_of(self, node) != NULL && compiler__semantic__lowering__LoweringPass_type_of(self, node)->kind == 20) {
+if (b->op == 38) {
 compiler__semantic__types__Type* eu_ty = compiler__semantic__lowering__LoweringPass_type_of(self, node);
-compiler__semantic__types__TypePayload__ErrorUnion* eu = compiler__semantic__types__Type_as_error_union(eu_ty);
+{
+compiler__semantic__types__TypePayload__ErrorUnion* eu = NULL;
+if (eu_ty != NULL && eu_ty->data.tag == compiler__semantic__types__TypePayload__ErrorUnion__TAG && (eu = (compiler__semantic__types__TypePayload__ErrorUnion*)(&eu_ty->data.u.ErrorUnion), 1)) {
 compiler__ast__AstNode* low_l = compiler__semantic__lowering__LoweringPass_lower_eu_expr(self, b->left, prelude, false);
 compiler__semantic__types__Type* l_ty = compiler__semantic__lowering__LoweringPass_type_of(self, low_l);
 kobel_str tmp_name = kobel_concat(2, KOBEL_STR("__eu_elvis_"), usz_to_str(compiler__semantic__lowering__LoweringPass_next_eu_id(self)));
@@ -22738,7 +22948,13 @@ compiler__ast__AstNode* tmp_cond = std__memory__Arena_node(&self->arena, (compil
 compiler__ast__AstNode* tmp_ok = std__memory__Arena_node(&self->arena, (compiler__ast__NodeData){ .tag = 8, .u.IdentifierExpr = { tmp_name } }, node->line, node->col);
 if (l_ty != NULL) {
 compiler__semantic__symbols__SymbolTable_set_node_type(&self->symtab, tmp_cond, l_ty);
-compiler__semantic__types__Type* ok_ty = l_ty->kind == 16 && (*compiler__semantic__types__Type_as_pointer(l_ty)).nullable ? std__memory__Arena_pointer_type(&self->arena, (*compiler__semantic__types__Type_as_pointer(l_ty)).pointee, (*compiler__semantic__types__Type_as_pointer(l_ty)).mutable) : l_ty;
+compiler__semantic__types__Type* ok_ty = l_ty;
+{
+compiler__semantic__types__TypePayload__Pointer* p = NULL;
+if (l_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (p = (compiler__semantic__types__TypePayload__Pointer*)(&l_ty->data.u.Pointer), 1) && p->nullable) {
+ok_ty = std__memory__Arena_pointer_type(&self->arena, p->pointee, p->mutable);
+}
+}
 compiler__semantic__symbols__SymbolTable_set_node_type(&self->symtab, tmp_ok, ok_ty);
 }
 compiler__ast__AstNode* null_lit = std__memory__Arena_node(&self->arena, (compiler__ast__NodeData){ .tag = 7, .u.LiteralExpr = { 5, KOBEL_STR("null") } }, node->line, node->col);
@@ -22757,6 +22973,8 @@ compiler__ast__AstNode* else_br = compiler__semantic__lowering__LoweringPass_wra
 compiler__ast__AstNode* if_n = std__memory__Arena_node(&self->arena, (compiler__ast__NodeData){ .tag = 19, .u.IfExpr = { cond, then_br, else_br } }, node->line, node->col);
 compiler__semantic__symbols__SymbolTable_set_node_type(&self->symtab, if_n, eu_ty);
 return if_n;
+}
+}
 }
 if ((b->op == 25 || b->op == 26) && compiler__semantic__lowering__LoweringPass_expr_needs_eu_lower(self, b->right)) {
 b->left = compiler__semantic__lowering__LoweringPass_lower_eu_expr(self, b->left, prelude, false);
@@ -23876,12 +24094,16 @@ return compiler__semantic__lowering__LoweringPass_lowered(self, node, eq);
 compiler__ast__NodeData__ArrayLiteralExpr* al = NULL;
 if (bin->op == 69 && bin->right != NULL && bin->right->data.tag == compiler__ast__NodeData__ArrayLiteralExpr__TAG && (al = (compiler__ast__NodeData__ArrayLiteralExpr*)(&bin->right->data.u.ArrayLiteralExpr), 1)) {
 compiler__semantic__types__Type* lt = compiler__semantic__lowering__LoweringPass_type_of(self, bin->left);
-if (lt != NULL && lt->kind == 18 && !std__collections__List_mut_ptr_compiler__ast__AstNode_empty(&al->elements) && !(__kobel_unwrap___kobel_eu_mut_ptr_compiler__ast__AstNode__std__collections__CollectionErr(std__collections__List_mut_ptr_compiler__ast__AstNode_first(&al->elements), "src/compiler/semantic/lowering/lowering.kb", 349, 82, "LoweringPass_lower_binary") != NULL && __kobel_unwrap___kobel_eu_mut_ptr_compiler__ast__AstNode__std__collections__CollectionErr(std__collections__List_mut_ptr_compiler__ast__AstNode_first(&al->elements), "src/compiler/semantic/lowering/lowering.kb", 349, 82, "LoweringPass_lower_binary")->data.tag == compiler__ast__NodeData__IsExpr__TAG)) {
-compiler__semantic__types__StructType* s_info = compiler__semantic__types__Type_as_struct(lt);
+if (lt == NULL) {
+return node;
+}
+{
+compiler__semantic__types__TypePayload__Struct* s = NULL;
+if (lt->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (s = (compiler__semantic__types__TypePayload__Struct*)(&lt->data.u.Struct), 1) && !std__collections__List_mut_ptr_compiler__ast__AstNode_empty(&al->elements) && !(__kobel_unwrap___kobel_eu_mut_ptr_compiler__ast__AstNode__std__collections__CollectionErr(std__collections__List_mut_ptr_compiler__ast__AstNode_first(&al->elements), "src/compiler/semantic/lowering/lowering.kb", 352, 24, "LoweringPass_lower_binary") != NULL && __kobel_unwrap___kobel_eu_mut_ptr_compiler__ast__AstNode__std__collections__CollectionErr(std__collections__List_mut_ptr_compiler__ast__AstNode_first(&al->elements), "src/compiler/semantic/lowering/lowering.kb", 352, 24, "LoweringPass_lower_binary")->data.tag == compiler__ast__NodeData__IsExpr__TAG)) {
 std__collections__List_ptr_compiler__semantic__types__Type arg_types = std__collections__List_ptr_compiler__semantic__types__Type_init(NULL, 0);
 std__collections__List_ptr_compiler__semantic__types__Type_plus_assign(&arg_types, lt);
 std__collections__List_ptr_compiler__semantic__types__Type_plus_assign(&arg_types, lt);
-compiler__semantic__types__MethodInfo* eq_mi = compiler__semantic__types__StructType_find_operator(s_info, KOBEL_STR("equals"), arg_types);
+compiler__semantic__types__MethodInfo* eq_mi = compiler__semantic__types__StructType_find_operator(s->info, KOBEL_STR("equals"), arg_types);
 compiler__semantic__types__PrimTypes* prims = self->symtab.prims;
 compiler__ast__AstNode* acc = NULL;
 {
@@ -23910,6 +24132,7 @@ __for_i = __for_i + 1;
 compiler__ast__AstNode* acc_final = acc;
 if (acc_final != NULL) {
 return compiler__semantic__lowering__LoweringPass_lowered(self, node, acc_final);
+}
 }
 }
 return node;
@@ -24037,12 +24260,17 @@ return std__memory__Arena_interp_call(&self->arena, pmi->c_name, expr, line, col
 }
 compiler__semantic__types__Type* cur_ty = ty;
 bool is_ptr = false;
-if (cur_ty->kind == 16) {
+{
+compiler__semantic__types__TypePayload__Pointer* p = NULL;
+if (cur_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (p = (compiler__semantic__types__TypePayload__Pointer*)(&cur_ty->data.u.Pointer), 1)) {
 is_ptr = true;
-cur_ty = (*compiler__semantic__types__Type_as_pointer(cur_ty)).pointee;
+cur_ty = p->pointee;
 }
-if (cur_ty->kind == 18) {
-compiler__semantic__types__MethodInfo* mi = compiler__semantic__types__StructType_find_method(compiler__semantic__types__Type_as_struct(cur_ty), KOBEL_STR("to_str"));
+}
+{
+compiler__semantic__types__TypePayload__Struct* s = NULL;
+if (cur_ty->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (s = (compiler__semantic__types__TypePayload__Struct*)(&cur_ty->data.u.Struct), 1)) {
+compiler__semantic__types__MethodInfo* mi = compiler__semantic__types__StructType_find_method(s->info, KOBEL_STR("to_str"));
 if (mi != NULL) {
 compiler__ast__AstNode* arg = expr;
 if (!is_ptr) {
@@ -24050,9 +24278,10 @@ arg = std__memory__Arena_node(&self->arena, (compiler__ast__NodeData){ .tag = 10
 }
 return std__memory__Arena_interp_call(&self->arena, mi->c_name, arg, line, col);
 }
-if (compiler__semantic__types__Type_is_fault(cur_ty)) {
+if ((*s->info).is_fault) {
 compiler__ast__AstNode* arg = is_ptr ? std__memory__Arena_node(&self->arena, (compiler__ast__NodeData){ .tag = 10, .u.UnaryExpr = { 8, expr, false } }, line, col) : expr;
-return std__memory__Arena_interp_call(&self->arena, kobel_concat(2, KOBEL_STR("__kobel_fault_str_"), (*compiler__semantic__types__Type_as_struct(cur_ty)).c_name), arg, line, col);
+return std__memory__Arena_interp_call(&self->arena, kobel_concat(2, KOBEL_STR("__kobel_fault_str_"), (*s->info).c_name), arg, line, col);
+}
 }
 }
 return NULL;
@@ -24072,8 +24301,9 @@ return compiler__semantic__lowering__LoweringPass_lowered(self, node, len_mem);
 }
 return node;
 }
-if (compiler__semantic__lowering__LoweringPass_is_array_expr(self, obj)) {
-compiler__semantic__types__TypePayload__Array* arr = compiler__semantic__types__Type_as_array(compiler__semantic__lowering__LoweringPass_type_of(self, obj));
+{
+compiler__semantic__types__TypePayload__Array* arr = NULL;
+if (obj_ty != NULL && obj_ty->data.tag == compiler__semantic__types__TypePayload__Array__TAG && (arr = (compiler__semantic__types__TypePayload__Array*)(&obj_ty->data.u.Array), 1)) {
 {
 compiler__ast__NodeData__IdentifierExpr* id = NULL;
 if (arr->length == 0 && obj != NULL && obj->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG && (id = (compiler__ast__NodeData__IdentifierExpr*)(&obj->data.u.IdentifierExpr), 1)) {
@@ -24094,6 +24324,7 @@ return compiler__semantic__lowering__LoweringPass_lowered(self, node, lit);
 }
 if (kobel_streq(mem->member, KOBEL_STR("data"))) {
 return compiler__semantic__lowering__LoweringPass_lowered(self, node, obj);
+}
 }
 }
 return node;
@@ -24117,11 +24348,14 @@ compiler__ast__AstNode* compiler__semantic__lowering__LoweringPass_lower_index(c
 compiler__ast__NodeData__IdentifierExpr* id = NULL;
 if (idx->target != NULL && idx->target->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG && (id = (compiler__ast__NodeData__IdentifierExpr*)(&idx->target->data.u.IdentifierExpr), 1)) {
 compiler__semantic__types__Type* target_arr = compiler__semantic__lowering__LoweringPass_type_of(self, idx->target);
-if (target_arr != NULL && target_arr->kind == 17 && (*compiler__semantic__types__Type_as_array(target_arr)).length == 0) {
+{
+compiler__semantic__types__TypePayload__Array* arr = NULL;
+if (target_arr != NULL && target_arr->data.tag == compiler__semantic__types__TypePayload__Array__TAG && (arr = (compiler__semantic__types__TypePayload__Array*)(&target_arr->data.u.Array), 1) && arr->length == 0) {
 kobel_str id_name = compiler__semantic__symbols__SymbolTable_node_c_name(&self->symtab, idx->target, id->name);
 compiler__ast__AstNode* data_id = std__memory__Arena_node(&self->arena, (compiler__ast__NodeData){ .tag = 8, .u.IdentifierExpr = { kobel_concat(2, id_name, KOBEL_STR("_data")) } }, node->line, node->col);
 compiler__ast__AstNode* new_idx = std__memory__Arena_node(&self->arena, (compiler__ast__NodeData){ .tag = 13, .u.IndexExpr = { data_id, compiler__semantic__lowering__LoweringPass_lower_expr(self, idx->index) } }, node->line, node->col);
 return compiler__semantic__lowering__LoweringPass_lowered(self, node, new_idx);
+}
 }
 }
 }
@@ -24186,10 +24420,14 @@ return compiler__semantic__lowering__LoweringPass_lowered(self, node, direct);
 compiler__ast__AstNode* recv = compiler__semantic__symbols__SymbolTable_get_obj_replace(&self->symtab, callee);
 if (recv == NULL) recv = mem->object;
 compiler__semantic__types__Type* recv_ty = compiler__semantic__lowering__LoweringPass_type_of(self, recv);
-bool obj_is_ptr = recv_ty != NULL && recv_ty->kind == 16;
+bool obj_is_ptr = false;
 compiler__semantic__types__Type* inner_ty = recv_ty;
-if (obj_is_ptr) {
-inner_ty = (*compiler__semantic__types__Type_as_pointer(recv_ty)).pointee;
+{
+compiler__semantic__types__TypePayload__Pointer* p = NULL;
+if (recv_ty != NULL && recv_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (p = (compiler__semantic__types__TypePayload__Pointer*)(&recv_ty->data.u.Pointer), 1)) {
+obj_is_ptr = true;
+inner_ty = p->pointee;
+}
 }
 bool is_by_value = mi->is_move;
 std__collections__List_mut_ptr_compiler__ast__AstNode new_args = std__collections__List_mut_ptr_compiler__ast__AstNode_init(NULL, 0);
@@ -24251,7 +24489,7 @@ return node;
 std__collections__List_mut_ptr_compiler__ast__AstNode args = std__collections__List_mut_ptr_compiler__ast__AstNode_init(NULL, 0);
 std__collections__List_mut_ptr_compiler__ast__AstNode_plus_assign(&args, obj);
 if (!std__collections__List_mut_ptr_compiler__ast__AstNode_empty(&call->args)) {
-std__collections__List_mut_ptr_compiler__ast__AstNode_plus_assign(&args, __kobel_unwrap___kobel_eu_mut_ptr_compiler__ast__AstNode__std__collections__CollectionErr(std__collections__List_mut_ptr_compiler__ast__AstNode_first(&call->args), "src/compiler/semantic/lowering/lowering.kb", 762, 53, "LoweringPass_lower_call"));
+std__collections__List_mut_ptr_compiler__ast__AstNode_plus_assign(&args, __kobel_unwrap___kobel_eu_mut_ptr_compiler__ast__AstNode__std__collections__CollectionErr(std__collections__List_mut_ptr_compiler__ast__AstNode_first(&call->args), "src/compiler/semantic/lowering/lowering.kb", 767, 53, "LoweringPass_lower_call"));
 } else {
 compiler__ast__AstNode* zero = std__memory__Arena_node(&self->arena, (compiler__ast__NodeData){ .tag = 7, .u.LiteralExpr = { 0, KOBEL_STR("0") } }, node->line, node->col);
 std__collections__List_mut_ptr_compiler__ast__AstNode_plus_assign(&args, zero);
@@ -24288,11 +24526,6 @@ if (node == NULL) {
 return false;
 }
 return (node != NULL && node->data.tag == compiler__ast__NodeData__ReturnStmt__TAG) || (node != NULL && node->data.tag == compiler__ast__NodeData__BreakStmt__TAG) || (node != NULL && node->data.tag == compiler__ast__NodeData__ContinueStmt__TAG) || (node != NULL && node->data.tag == compiler__ast__NodeData__YieldStmt__TAG) || (node != NULL && node->data.tag == compiler__ast__NodeData__BlockStmt__TAG);
-}
-
-bool compiler__semantic__lowering__LoweringPass_is_array_expr(compiler__semantic__lowering__LoweringPass* self, compiler__ast__AstNode* node) {
-compiler__semantic__types__Type* t = compiler__semantic__lowering__LoweringPass_type_of(self, node);
-return t != NULL && t->kind == 17;
 }
 
 compiler__ast__AstNode* std__memory__Arena_interp_call(std__memory__Arena* self, kobel_str name, compiler__ast__AstNode* arg, size_t line, size_t col) {
@@ -28997,9 +29230,9 @@ compiler__ast__NodeData__NamedType* nt = NULL;
 if (node != NULL && node->data.tag == compiler__ast__NodeData__NamedType__TAG && (nt = (compiler__ast__NodeData__NamedType*)(&node->data.u.NamedType), 1) && std__collections__List_mut_ptr_compiler__ast__AstNode_empty(&nt->type_args)) {
 size_t tp_idx;
 {
-__kobel_eu_usz__std__collections__CollectionErr __eu_src_98 = std__collections__List_compiler__ast__GenericParam_index_where(&type_params, (kobel_closure){ (void*)__lambda_fn_63, (void*)&(struct __lambda_env_63){ nt } });
-if (__eu_src_98.is_ok) {
-tp_idx = __eu_src_98.u.ok;
+__kobel_eu_usz__std__collections__CollectionErr __eu_src_108 = std__collections__List_compiler__ast__GenericParam_index_where(&type_params, (kobel_closure){ (void*)__lambda_fn_63, (void*)&(struct __lambda_env_63){ nt } });
+if (__eu_src_108.is_ok) {
+tp_idx = __eu_src_108.u.ok;
 } else {
 tp_idx = inferred.len;
 }
@@ -29010,9 +29243,9 @@ return std__collections__List_ptr_compiler__semantic__types__Type_get(&inferred,
 if (self->has_decl) {
 size_t s_idx;
 {
-__kobel_eu_usz__std__collections__CollectionErr __eu_src_99 = std__collections__List_str_index_of(&self->decl.subst_names, nt->name);
-if (__eu_src_99.is_ok) {
-s_idx = __eu_src_99.u.ok;
+__kobel_eu_usz__std__collections__CollectionErr __eu_src_109 = std__collections__List_str_index_of(&self->decl.subst_names, nt->name);
+if (__eu_src_109.is_ok) {
+s_idx = __eu_src_109.u.ok;
 } else {
 s_idx = self->decl.subst_types.len;
 }
@@ -29028,9 +29261,9 @@ if (rec != NULL) {
 std__collections__List_str tnames = compiler__semantic__symbols__GenericTemplate_param_names(rec->template);
 size_t t_idx;
 {
-__kobel_eu_usz__std__collections__CollectionErr __eu_src_100 = std__collections__List_str_index_of(&tnames, nt->name);
-if (__eu_src_100.is_ok) {
-t_idx = __eu_src_100.u.ok;
+__kobel_eu_usz__std__collections__CollectionErr __eu_src_110 = std__collections__List_str_index_of(&tnames, nt->name);
+if (__eu_src_110.is_ok) {
+t_idx = __eu_src_110.u.ok;
 } else {
 t_idx = rec->args.len;
 }
@@ -29153,9 +29386,9 @@ compiler__ast__NodeData__NamedType* nt = (compiler__ast__NodeData__NamedType*)(&
 if (std__collections__List_mut_ptr_compiler__ast__AstNode_empty(&nt->type_args)) {
 size_t k;
 {
-__kobel_eu_usz__std__collections__CollectionErr __eu_src_101 = std__collections__List_compiler__ast__GenericParam_index_where(&type_params, (kobel_closure){ (void*)__lambda_fn_65, (void*)&(struct __lambda_env_65){ nt } });
-if (__eu_src_101.is_ok) {
-k = __eu_src_101.u.ok;
+__kobel_eu_usz__std__collections__CollectionErr __eu_src_111 = std__collections__List_compiler__ast__GenericParam_index_where(&type_params, (kobel_closure){ (void*)__lambda_fn_65, (void*)&(struct __lambda_env_65){ nt } });
+if (__eu_src_111.is_ok) {
+k = __eu_src_111.u.ok;
 } else {
 return;
 }
@@ -37077,16 +37310,16 @@ kobel_str input_path = self->input_path;
 std__filesystem__Path in_p = (std__filesystem__Path){ input_path };
 kobel_str src;
 {
-__kobel_eu_str__std__filesystem__FsErr __eu_src_112 = std__filesystem__Path_read_text(&in_p);
-if (__eu_src_112.is_ok) {
-src = __eu_src_112.u.ok;
+__kobel_eu_str__std__filesystem__FsErr __eu_src_122 = std__filesystem__Path_read_text(&in_p);
+if (__eu_src_122.is_ok) {
+src = __eu_src_122.u.ok;
 } else {
-std__filesystem__FsErr err = __eu_src_112.u.err;
+std__filesystem__FsErr err = __eu_src_122.u.err;
 (void)err;
 std__io__println(kobel_concat(5, KOBEL_STR("Error: Could not read source file '"), input_path, KOBEL_STR("' ("), __kobel_fault_str_std__filesystem__FsErr(err), KOBEL_STR(")")));
 return (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 0, .__err_code = 35U, .__origin = { "src/compiler/driver/pipeline.kb", 90, 22, "CompileOptions_compile_with_arena" } } } };
 }
-__catch_end_112:;
+__catch_end_122:;
 }
 if (str_empty(src)) {
 std__io__println(kobel_concat(2, KOBEL_STR("Error: Source file is empty: "), input_path));
@@ -37107,9 +37340,9 @@ compiler__loader__ModuleLoader_ensure_module(&loader, KOBEL_STR("std.range"), 0,
 }
 compiler__ast__AstNode* prog;
 {
-__kobel_eu_mut_ptr_compiler__ast__AstNode__compiler__loader__LoaderErr __eu_src_113 = compiler__loader__ModuleLoader_load_program(&loader, input_path, src);
-if (__eu_src_113.is_ok) {
-prog = __eu_src_113.u.ok;
+__kobel_eu_mut_ptr_compiler__ast__AstNode__compiler__loader__LoaderErr __eu_src_123 = compiler__loader__ModuleLoader_load_program(&loader, input_path, src);
+if (__eu_src_123.is_ok) {
+prog = __eu_src_123.u.ok;
 } else {
 if (!std__collections__List_compiler__core__Diagnostic_empty(&loader.errors)) {
 compiler__driver__print_diagnostics(loader.errors, input_path, &loader);
@@ -37118,7 +37351,7 @@ std__io__println(kobel_concat(2, KOBEL_STR("Error: Could not parse source file: 
 }
 return (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 1, .__err_code = 36U, .__origin = { "src/compiler/driver/pipeline.kb", 115, 22, "CompileOptions_compile_with_arena" } } } };
 }
-__catch_end_113:;
+__catch_end_123:;
 }
 if (!std__collections__List_compiler__core__Diagnostic_empty(&loader.errors)) {
 compiler__driver__print_diagnostics(loader.errors, input_path, &loader);
@@ -37162,14 +37395,14 @@ kobel_str c_code = compiler__codegen__CCodeGen_gen_program(&codegen, prog);
 if (self->only_emit_c) {
 std__filesystem__Path emit_p = (std__filesystem__Path){ self->emit_c_path };
 {
-__kobel_eu_none__std__filesystem__FsErr __eu_src_114 = std__filesystem__Path_write_text(&emit_p, c_code);
-if (!__eu_src_114.is_ok) {
-std__filesystem__FsErr err = __eu_src_114.u.err;
+__kobel_eu_none__std__filesystem__FsErr __eu_src_124 = std__filesystem__Path_write_text(&emit_p, c_code);
+if (!__eu_src_124.is_ok) {
+std__filesystem__FsErr err = __eu_src_124.u.err;
 (void)err;
 std__io__println(kobel_concat(5, KOBEL_STR("Error: Failed to write output file '"), self->emit_c_path, KOBEL_STR("' ("), __kobel_fault_str_std__filesystem__FsErr(err), KOBEL_STR(")")));
 return (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 3, .__err_code = 38U, .__origin = { "src/compiler/driver/pipeline.kb", 159, 23, "CompileOptions_compile_with_arena" } } } };
 }
-__catch_end_114:;
+__catch_end_124:;
 }
 if (!self->quiet) {
 std__io__println(kobel_concat(2, KOBEL_STR("[SUCCESS] C99 source written to "), self->emit_c_path));
@@ -37184,27 +37417,27 @@ std__filesystem__Path out_p = (std__filesystem__Path){ out_path };
 std__filesystem__Path out_dir = std__filesystem__Path_parent(&out_p);
 if (!std__filesystem__Path_empty(&out_dir) && !std__filesystem__Path_exists(&out_dir)) {
 {
-__kobel_eu_none__std__filesystem__FsErr __eu_src_115 = std__filesystem__Path_create_dir_all(&out_dir);
-if (!__eu_src_115.is_ok) {
-std__filesystem__FsErr err = __eu_src_115.u.err;
+__kobel_eu_none__std__filesystem__FsErr __eu_src_125 = std__filesystem__Path_create_dir_all(&out_dir);
+if (!__eu_src_125.is_ok) {
+std__filesystem__FsErr err = __eu_src_125.u.err;
 (void)err;
 std__io__println(kobel_concat(5, KOBEL_STR("Error: Failed to create output directory '"), out_dir.raw, KOBEL_STR("' ("), __kobel_fault_str_std__filesystem__FsErr(err), KOBEL_STR(")")));
 return (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 3, .__err_code = 38U, .__origin = { "src/compiler/driver/pipeline.kb", 174, 23, "CompileOptions_compile_with_arena" } } } };
 }
-__catch_end_115:;
+__catch_end_125:;
 }
 }
 std__filesystem__Path build_dir = (std__filesystem__Path){ KOBEL_STR("build") };
 if (!std__filesystem__Path_exists(&build_dir)) {
 {
-__kobel_eu_none__std__filesystem__FsErr __eu_src_116 = std__filesystem__Path_create_dir_all(&build_dir);
-if (!__eu_src_116.is_ok) {
-std__filesystem__FsErr err = __eu_src_116.u.err;
+__kobel_eu_none__std__filesystem__FsErr __eu_src_126 = std__filesystem__Path_create_dir_all(&build_dir);
+if (!__eu_src_126.is_ok) {
+std__filesystem__FsErr err = __eu_src_126.u.err;
 (void)err;
 std__io__println(kobel_concat(3, KOBEL_STR("Error: Failed to create build directory ("), __kobel_fault_str_std__filesystem__FsErr(err), KOBEL_STR(")")));
 return (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 3, .__err_code = 38U, .__origin = { "src/compiler/driver/pipeline.kb", 182, 23, "CompileOptions_compile_with_arena" } } } };
 }
-__catch_end_116:;
+__catch_end_126:;
 }
 }
 kobel_str base_name = std__filesystem__Path_file_name(&out_p);
@@ -37213,21 +37446,21 @@ std__filesystem__Path obj_tmp_p = std__filesystem__Path_join(&build_dir, kobel_c
 std__filesystem__Path stage_p = (std__filesystem__Path){ kobel_concat(2, out_path, KOBEL_STR(".new")) };
 if (std__filesystem__Path_exists(&stage_p)) {
 {
-__kobel_eu_none__std__filesystem__FsErr __eu_src_117 = std__filesystem__Path_remove(&stage_p);
-if (!__eu_src_117.is_ok) {
+__kobel_eu_none__std__filesystem__FsErr __eu_src_127 = std__filesystem__Path_remove(&stage_p);
+if (!__eu_src_127.is_ok) {
 }
-__catch_end_117:;
+__catch_end_127:;
 }
 }
 {
-__kobel_eu_none__std__filesystem__FsErr __eu_src_118 = std__filesystem__Path_write_text(&c_tmp_p, c_code);
-if (!__eu_src_118.is_ok) {
-std__filesystem__FsErr err = __eu_src_118.u.err;
+__kobel_eu_none__std__filesystem__FsErr __eu_src_128 = std__filesystem__Path_write_text(&c_tmp_p, c_code);
+if (!__eu_src_128.is_ok) {
+std__filesystem__FsErr err = __eu_src_128.u.err;
 (void)err;
 std__io__println(kobel_concat(5, KOBEL_STR("Error: Failed to write temporary C file '"), c_tmp_p.raw, KOBEL_STR("' ("), __kobel_fault_str_std__filesystem__FsErr(err), KOBEL_STR(")")));
 return (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 3, .__err_code = 38U, .__origin = { "src/compiler/driver/pipeline.kb", 194, 22, "CompileOptions_compile_with_arena" } } } };
 }
-__catch_end_118:;
+__catch_end_128:;
 }
 if (!self->quiet) {
 std__io__println(kobel_concat(3, KOBEL_STR("[BUILDING] Invoking backend compiler ("), self->c_compiler, KOBEL_STR(")...")));
@@ -37235,33 +37468,33 @@ std__io__println(kobel_concat(3, KOBEL_STR("[BUILDING] Invoking backend compiler
 kobel_str compile_cmd = compiler__driver__c_compile_cmd(c_tmp_p.raw, stage_p.raw, self->c_compiler, self->quiet);
 int32_t exit_code;
 {
-__kobel_eu_i32__std__process__ProcessErr __eu_src_119 = std__process__Process_exec(compile_cmd);
-if (__eu_src_119.is_ok) {
-exit_code = __eu_src_119.u.ok;
+__kobel_eu_i32__std__process__ProcessErr __eu_src_129 = std__process__Process_exec(compile_cmd);
+if (__eu_src_129.is_ok) {
+exit_code = __eu_src_129.u.ok;
 } else {
-std__process__ProcessErr err = __eu_src_119.u.err;
+std__process__ProcessErr err = __eu_src_129.u.err;
 (void)err;
 if (std__filesystem__Path_exists(&stage_p)) {
 {
-__kobel_eu_none__std__filesystem__FsErr __eu_src_120 = std__filesystem__Path_remove(&stage_p);
-if (!__eu_src_120.is_ok) {
+__kobel_eu_none__std__filesystem__FsErr __eu_src_130 = std__filesystem__Path_remove(&stage_p);
+if (!__eu_src_130.is_ok) {
 }
-__catch_end_120:;
+__catch_end_130:;
 }
 }
 std__io__println(kobel_concat(5, KOBEL_STR("Error: Could not launch backend C compiler '"), self->c_compiler, KOBEL_STR("' ("), __kobel_fault_str_std__process__ProcessErr(err), KOBEL_STR(")")));
 std__io__println(kobel_concat(3, KOBEL_STR("  cmd was '"), compile_cmd, KOBEL_STR("'")));
 return (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 4, .__err_code = 39U, .__origin = { "src/compiler/driver/pipeline.kb", 207, 22, "CompileOptions_compile_with_arena" } } } };
 }
-__catch_end_119:;
+__catch_end_129:;
 }
 if (exit_code != 0 || !std__filesystem__Path_exists(&stage_p)) {
 if (std__filesystem__Path_exists(&stage_p)) {
 {
-__kobel_eu_none__std__filesystem__FsErr __eu_src_121 = std__filesystem__Path_remove(&stage_p);
-if (!__eu_src_121.is_ok) {
+__kobel_eu_none__std__filesystem__FsErr __eu_src_131 = std__filesystem__Path_remove(&stage_p);
+if (!__eu_src_131.is_ok) {
 }
-__catch_end_121:;
+__catch_end_131:;
 }
 }
 if (exit_code != 0) {
@@ -37276,63 +37509,63 @@ std__filesystem__Path old_p = (std__filesystem__Path){ kobel_concat(2, out_path,
 if (std__filesystem__Path_exists(&out_p)) {
 if (std__filesystem__Path_exists(&old_p)) {
 {
-__kobel_eu_none__std__filesystem__FsErr __eu_src_122 = std__filesystem__Path_remove(&old_p);
-if (!__eu_src_122.is_ok) {
+__kobel_eu_none__std__filesystem__FsErr __eu_src_132 = std__filesystem__Path_remove(&old_p);
+if (!__eu_src_132.is_ok) {
 }
-__catch_end_122:;
+__catch_end_132:;
 }
 }
 {
-__kobel_eu_none__std__filesystem__FsErr __eu_src_123 = std__filesystem__Path_rename_to(&out_p, old_p);
-if (!__eu_src_123.is_ok) {
-std__filesystem__FsErr err = __eu_src_123.u.err;
+__kobel_eu_none__std__filesystem__FsErr __eu_src_133 = std__filesystem__Path_rename_to(&out_p, old_p);
+if (!__eu_src_133.is_ok) {
+std__filesystem__FsErr err = __eu_src_133.u.err;
 (void)err;
 std__io__println(kobel_concat(5, KOBEL_STR("Error: Could not back up existing executable '"), out_path, KOBEL_STR("' ("), __kobel_fault_str_std__filesystem__FsErr(err), KOBEL_STR(")")));
 return (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 5, .__err_code = 40U, .__origin = { "src/compiler/driver/pipeline.kb", 227, 23, "CompileOptions_compile_with_arena" } } } };
 }
-__catch_end_123:;
+__catch_end_133:;
 }
 }
 {
-__kobel_eu_none__std__filesystem__FsErr __eu_src_124 = std__filesystem__Path_rename_to(&stage_p, out_p);
-if (!__eu_src_124.is_ok) {
-std__filesystem__FsErr err = __eu_src_124.u.err;
+__kobel_eu_none__std__filesystem__FsErr __eu_src_134 = std__filesystem__Path_rename_to(&stage_p, out_p);
+if (!__eu_src_134.is_ok) {
+std__filesystem__FsErr err = __eu_src_134.u.err;
 (void)err;
 if (std__filesystem__Path_exists(&old_p) && !std__filesystem__Path_exists(&out_p)) {
 {
-__kobel_eu_none__std__filesystem__FsErr __eu_src_125 = std__filesystem__Path_rename_to(&old_p, out_p);
-if (!__eu_src_125.is_ok) {
+__kobel_eu_none__std__filesystem__FsErr __eu_src_135 = std__filesystem__Path_rename_to(&old_p, out_p);
+if (!__eu_src_135.is_ok) {
 }
-__catch_end_125:;
+__catch_end_135:;
 }
 }
 std__io__println(kobel_concat(5, KOBEL_STR("Error: Could not move the new executable into place: "), out_path, KOBEL_STR(" ("), __kobel_fault_str_std__filesystem__FsErr(err), KOBEL_STR(")")));
 return (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 5, .__err_code = 40U, .__origin = { "src/compiler/driver/pipeline.kb", 233, 22, "CompileOptions_compile_with_arena" } } } };
 }
-__catch_end_124:;
+__catch_end_134:;
 }
 if (std__filesystem__Path_exists(&c_tmp_p)) {
 {
-__kobel_eu_none__std__filesystem__FsErr __eu_src_126 = std__filesystem__Path_remove(&c_tmp_p);
-if (!__eu_src_126.is_ok) {
+__kobel_eu_none__std__filesystem__FsErr __eu_src_136 = std__filesystem__Path_remove(&c_tmp_p);
+if (!__eu_src_136.is_ok) {
 }
-__catch_end_126:;
+__catch_end_136:;
 }
 }
 if (std__filesystem__Path_exists(&obj_tmp_p)) {
 {
-__kobel_eu_none__std__filesystem__FsErr __eu_src_127 = std__filesystem__Path_remove(&obj_tmp_p);
-if (!__eu_src_127.is_ok) {
+__kobel_eu_none__std__filesystem__FsErr __eu_src_137 = std__filesystem__Path_remove(&obj_tmp_p);
+if (!__eu_src_137.is_ok) {
 }
-__catch_end_127:;
+__catch_end_137:;
 }
 }
 if (std__filesystem__Path_exists(&old_p)) {
 {
-__kobel_eu_none__std__filesystem__FsErr __eu_src_128 = std__filesystem__Path_remove(&old_p);
-if (!__eu_src_128.is_ok) {
+__kobel_eu_none__std__filesystem__FsErr __eu_src_138 = std__filesystem__Path_remove(&old_p);
+if (!__eu_src_138.is_ok) {
 }
-__catch_end_128:;
+__catch_end_138:;
 }
 }
 if (!self->quiet) {
@@ -37347,14 +37580,14 @@ compiler__Compiler compiler__Compiler_init(compiler__driver__CompileOptions opti
 
 __kobel_eu_none__compiler__driver__CompilerErr compiler__Compiler_compile(compiler__Compiler* self) {
 {
-__kobel_eu_none__compiler__driver__CompilerErr __eu_src_129 = compiler__driver__CompileOptions_compile_with_arena(&self->options, self->arena);
-if (!__eu_src_129.is_ok) {
-compiler__driver__CompilerErr err = __eu_src_129.u.err;
+__kobel_eu_none__compiler__driver__CompilerErr __eu_src_139 = compiler__driver__CompileOptions_compile_with_arena(&self->options, self->arena);
+if (!__eu_src_139.is_ok) {
+compiler__driver__CompilerErr err = __eu_src_139.u.err;
 (void)err;
 std__memory__Arena_reset(&self->arena);
 return (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = err } };
 }
-__catch_end_129:;
+__catch_end_139:;
 }
 std__memory__Arena_reset(&self->arena);
     return (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = true };
@@ -39150,14 +39383,14 @@ __kobel_eu_none__fmt__FmtErr fmt__Formatter_format_file_with_arena(kobel_str pat
 std__filesystem__Path fp = (std__filesystem__Path){ path };
 kobel_str src;
 {
-__kobel_eu_str__std__filesystem__FsErr __eu_src_131 = std__filesystem__Path_read_text(&fp);
-if (__eu_src_131.is_ok) {
-src = __eu_src_131.u.ok;
+__kobel_eu_str__std__filesystem__FsErr __eu_src_141 = std__filesystem__Path_read_text(&fp);
+if (__eu_src_141.is_ok) {
+src = __eu_src_141.u.ok;
 } else {
 std__io__println(kobel_concat(3, KOBEL_STR("Error: cannot read '"), path, KOBEL_STR("' for formatting")));
 return (__kobel_eu_none__fmt__FmtErr){ .is_ok = false, .u = { .err = (fmt__FmtErr){ .tag = 1, .__err_code = 47U, .__origin = { "src/fmt/formatter.kb", 1048, 17, "Formatter_format_file_with_arena" } } } };
 }
-__catch_end_131:;
+__catch_end_141:;
 }
 if (str_empty(src)) {
 std__io__println(kobel_concat(3, KOBEL_STR("Error: cannot format '"), path, KOBEL_STR("': file is empty")));
@@ -39165,23 +39398,23 @@ return (__kobel_eu_none__fmt__FmtErr){ .is_ok = false, .u = { .err = (fmt__FmtEr
 }
 kobel_str formatted;
 {
-__kobel_eu_str__fmt__FmtErr __eu_src_132 = fmt__format_source_checked_with_arena(src, options, arena);
-if (__eu_src_132.is_ok) {
-formatted = __eu_src_132.u.ok;
+__kobel_eu_str__fmt__FmtErr __eu_src_142 = fmt__format_source_checked_with_arena(src, options, arena);
+if (__eu_src_142.is_ok) {
+formatted = __eu_src_142.u.ok;
 } else {
 std__io__println(kobel_concat(3, KOBEL_STR("Error: cannot format '"), path, KOBEL_STR("': source has syntax errors")));
 return (__kobel_eu_none__fmt__FmtErr){ .is_ok = false, .u = { .err = (fmt__FmtErr){ .tag = 3, .__err_code = 49U, .__origin = { "src/fmt/formatter.kb", 1057, 17, "Formatter_format_file_with_arena" } } } };
 }
-__catch_end_132:;
+__catch_end_142:;
 }
 if (write_in_place) {
 {
-__kobel_eu_none__std__filesystem__FsErr __eu_src_133 = std__filesystem__Path_write_text(&fp, formatted);
-if (!__eu_src_133.is_ok) {
+__kobel_eu_none__std__filesystem__FsErr __eu_src_143 = std__filesystem__Path_write_text(&fp, formatted);
+if (!__eu_src_143.is_ok) {
 std__io__println(kobel_concat(2, KOBEL_STR("Error: Failed to write to "), path));
 return (__kobel_eu_none__fmt__FmtErr){ .is_ok = false, .u = { .err = (fmt__FmtErr){ .tag = 4, .__err_code = 50U, .__origin = { "src/fmt/formatter.kb", 1063, 18, "Formatter_format_file_with_arena" } } } };
 }
-__catch_end_133:;
+__catch_end_143:;
 }
 std__io__println(kobel_concat(2, KOBEL_STR("Formatted: "), path));
 } else {
@@ -39204,16 +39437,16 @@ size_t __for_i = 0;
 while (__for_i < __for_n) {
 kobel_str fpath = std__collections__List_str_at(&files, __for_i);
 {
-__kobel_eu_none__fmt__FmtErr __eu_src_134 = fmt__Formatter_format_file_with_arena(fpath, write_in_place, options, arena);
-if (!__eu_src_134.is_ok) {
-fmt__FmtErr err = __eu_src_134.u.err;
+__kobel_eu_none__fmt__FmtErr __eu_src_144 = fmt__Formatter_format_file_with_arena(fpath, write_in_place, options, arena);
+if (!__eu_src_144.is_ok) {
+fmt__FmtErr err = __eu_src_144.u.err;
 (void)err;
 if (fail_count == 0) {
 first_err = err;
 }
 fail_count++;
 }
-__catch_end_134:;
+__catch_end_144:;
 }
 std__memory__Arena_reset(&arena);
 __for_i = __for_i + 1;
@@ -39559,9 +39792,9 @@ if (!str_empty(workspace_root)) {
 __eu_if_29 = workspace_root;
 } else {
 {
-__kobel_eu_str__compiler__loader__LoaderErr __eu_src_135 = compiler__loader__detect_project_root(entry_dir);
-if (__eu_src_135.is_ok) {
-__eu_if_29 = __eu_src_135.u.ok;
+__kobel_eu_str__compiler__loader__LoaderErr __eu_src_145 = compiler__loader__detect_project_root(entry_dir);
+if (__eu_src_145.is_ok) {
+__eu_if_29 = __eu_src_145.u.ok;
 } else {
 __eu_if_29 = KOBEL_STR("");
 }
@@ -39606,9 +39839,9 @@ bool was_known = compiler__loader__ModuleLoader_is_known(&loader, doc_mod);
 bool use_in_place = was_known;
 std__collections__List_compiler__loader__ModuleFile pkg_files;
 {
-__kobel_eu_std__collections__List_compiler__loader__ModuleFile__compiler__loader__LoaderErr __eu_src_136 = compiler__loader__ModuleLoader_find_module_files(&loader, doc_mod);
-if (__eu_src_136.is_ok) {
-pkg_files = __eu_src_136.u.ok;
+__kobel_eu_std__collections__List_compiler__loader__ModuleFile__compiler__loader__LoaderErr __eu_src_146 = compiler__loader__ModuleLoader_find_module_files(&loader, doc_mod);
+if (__eu_src_146.is_ok) {
+pkg_files = __eu_src_146.u.ok;
 } else {
 pkg_files = std__collections__List_compiler__loader__ModuleFile_init(NULL, 0);
 }
@@ -39721,14 +39954,14 @@ continue;
 }
 compiler__ast__AstNode* sib_prog;
 {
-__kobel_eu_mut_ptr_compiler__ast__AstNode__compiler__loader__LoaderErr __eu_src_137 = compiler__loader__ModuleLoader_parse_source(&loader, f_path, f_src, doc_mod);
-if (__eu_src_137.is_ok) {
-sib_prog = __eu_src_137.u.ok;
+__kobel_eu_mut_ptr_compiler__ast__AstNode__compiler__loader__LoaderErr __eu_src_147 = compiler__loader__ModuleLoader_parse_source(&loader, f_path, f_src, doc_mod);
+if (__eu_src_147.is_ok) {
+sib_prog = __eu_src_147.u.ok;
 } else {
 __for_i = __for_i + 1;
 continue;
 }
-__catch_end_137:;
+__catch_end_147:;
 }
 kobel_str declared = KOBEL_STR("");
 {
@@ -39755,18 +39988,18 @@ if (!str_empty(proj_entry) && !lsp__paths_equal(proj_entry, owned_path)) {
 kobel_str __eu_if_30;
 if (vfs != NULL) {
 {
-__kobel_eu_str__compiler__loader__LoaderErr __eu_src_138 = compiler__loader__SourceCache_read_file(vfs, proj_entry);
-if (__eu_src_138.is_ok) {
-__eu_if_30 = __eu_src_138.u.ok;
+__kobel_eu_str__compiler__loader__LoaderErr __eu_src_148 = compiler__loader__SourceCache_read_file(vfs, proj_entry);
+if (__eu_src_148.is_ok) {
+__eu_if_30 = __eu_src_148.u.ok;
 } else {
 __eu_if_30 = KOBEL_STR("");
 }
 }
 } else {
 {
-__kobel_eu_str__std__filesystem__FsErr __eu_src_139 = std__filesystem__Path_read_text(&(std__filesystem__Path){ proj_entry });
-if (__eu_src_139.is_ok) {
-__eu_if_30 = __eu_src_139.u.ok;
+__kobel_eu_str__std__filesystem__FsErr __eu_src_149 = std__filesystem__Path_read_text(&(std__filesystem__Path){ proj_entry });
+if (__eu_src_149.is_ok) {
+__eu_if_30 = __eu_src_149.u.ok;
 } else {
 __eu_if_30 = KOBEL_STR("");
 }
@@ -39939,9 +40172,9 @@ size_t target_line = line0 + 1;
 size_t target_col = col0 + 1;
 compiler__lexer__Token tok;
 {
-__kobel_eu_compiler__lexer__Token__lsp__IndexErr __eu_src_140 = lsp__find_token_at(self->tokens, target_line, target_col);
-if (__eu_src_140.is_ok) {
-tok = __eu_src_140.u.ok;
+__kobel_eu_compiler__lexer__Token__lsp__IndexErr __eu_src_150 = lsp__find_token_at(self->tokens, target_line, target_col);
+if (__eu_src_150.is_ok) {
+tok = __eu_src_150.u.ok;
 } else {
 return lsp__JsonValue_null_val();
 }
@@ -40034,9 +40267,9 @@ return res;
 }
 compiler__lexer__Token tok;
 {
-__kobel_eu_compiler__lexer__Token__lsp__IndexErr __eu_src_141 = lsp__find_token_at(self->tokens, target_line, target_col);
-if (__eu_src_141.is_ok) {
-tok = __eu_src_141.u.ok;
+__kobel_eu_compiler__lexer__Token__lsp__IndexErr __eu_src_151 = lsp__find_token_at(self->tokens, target_line, target_col);
+if (__eu_src_151.is_ok) {
+tok = __eu_src_151.u.ok;
 } else {
 return lsp__JsonValue_null_val();
 }
@@ -40081,9 +40314,9 @@ return KOBEL_STR("__array__");
 }
 size_t lt;
 {
-__kobel_eu_usz__std__string__SearchErr __eu_src_142 = str_index_of(ts, KOBEL_STR("<"));
-if (__eu_src_142.is_ok) {
-lt = __eu_src_142.u.ok;
+__kobel_eu_usz__std__string__SearchErr __eu_src_152 = str_index_of(ts, KOBEL_STR("<"));
+if (__eu_src_152.is_ok) {
+lt = __eu_src_152.u.ok;
 } else {
 lt = ts.len;
 }
@@ -40095,9 +40328,9 @@ kobel_str base_pair = std__collections__HashMap_str_str_get_or(&self->index.c_in
 if (!str_empty(base_pair)) {
 size_t colon;
 {
-__kobel_eu_usz__std__string__SearchErr __eu_src_143 = str_index_of(base_pair, KOBEL_STR(":"));
-if (__eu_src_143.is_ok) {
-colon = __eu_src_143.u.ok;
+__kobel_eu_usz__std__string__SearchErr __eu_src_153 = str_index_of(base_pair, KOBEL_STR(":"));
+if (__eu_src_153.is_ok) {
+colon = __eu_src_153.u.ok;
 } else {
 colon = base_pair.len;
 }
@@ -40119,9 +40352,9 @@ if (str_starts_with(ts, KOBEL_STR("[")) && str_ends_with(ts, KOBEL_STR("]"))) {
 kobel_str inner = str_trim(kobel_slice(ts, 1, ts.len - 1));
 size_t semi;
 {
-__kobel_eu_usz__std__string__SearchErr __eu_src_144 = str_index_of(inner, KOBEL_STR(";"));
-if (__eu_src_144.is_ok) {
-semi = __eu_src_144.u.ok;
+__kobel_eu_usz__std__string__SearchErr __eu_src_154 = str_index_of(inner, KOBEL_STR(";"));
+if (__eu_src_154.is_ok) {
+semi = __eu_src_154.u.ok;
 } else {
 semi = inner.len;
 }
@@ -40130,9 +40363,9 @@ return semi < inner.len ? str_trim(kobel_slice(inner, 0, semi)) : inner;
 }
 size_t lt;
 {
-__kobel_eu_usz__std__string__SearchErr __eu_src_145 = str_index_of(ts, KOBEL_STR("<"));
-if (__eu_src_145.is_ok) {
-lt = __eu_src_145.u.ok;
+__kobel_eu_usz__std__string__SearchErr __eu_src_155 = str_index_of(ts, KOBEL_STR("<"));
+if (__eu_src_155.is_ok) {
+lt = __eu_src_155.u.ok;
 } else {
 lt = ts.len;
 }
@@ -40514,9 +40747,9 @@ return;
 }
 std__collections__List_str names;
 {
-__kobel_eu_std__collections__List_str__std__filesystem__FsErr __eu_src_146 = std__filesystem__Path_list_dir(&p);
-if (__eu_src_146.is_ok) {
-names = __eu_src_146.u.ok;
+__kobel_eu_std__collections__List_str__std__filesystem__FsErr __eu_src_156 = std__filesystem__Path_list_dir(&p);
+if (__eu_src_156.is_ok) {
+names = __eu_src_156.u.ok;
 } else {
 return;
 }
@@ -40564,9 +40797,9 @@ static bool __lambda_fn_83(void* __raw_env, compiler__lexer__Token t) {
 bool lsp__AnalysisResult_complete_use_context(lsp__AnalysisResult* self, std__collections__List_compiler__lexer__Token tokens, lsp__JsonValue* items, size_t line1, size_t col1, kobel_str workspace_root) {
 size_t first_idx;
 {
-__kobel_eu_usz__std__collections__CollectionErr __eu_src_147 = std__collections__List_compiler__lexer__Token_index_where(&tokens, (kobel_closure){ (void*)__lambda_fn_83, (void*)&(struct __lambda_env_83){ line1 } });
-if (__eu_src_147.is_ok) {
-first_idx = __eu_src_147.u.ok;
+__kobel_eu_usz__std__collections__CollectionErr __eu_src_157 = std__collections__List_compiler__lexer__Token_index_where(&tokens, (kobel_closure){ (void*)__lambda_fn_83, (void*)&(struct __lambda_env_83){ line1 } });
+if (__eu_src_157.is_ok) {
+first_idx = __eu_src_157.u.ok;
 } else {
 return false;
 }
@@ -40597,9 +40830,9 @@ if (!str_empty(workspace_root)) {
 __eu_if_31 = workspace_root;
 } else {
 {
-__kobel_eu_str__compiler__loader__LoaderErr __eu_src_148 = compiler__loader__detect_project_root(str_dir_of(self->file_path));
-if (__eu_src_148.is_ok) {
-__eu_if_31 = __eu_src_148.u.ok;
+__kobel_eu_str__compiler__loader__LoaderErr __eu_src_158 = compiler__loader__detect_project_root(str_dir_of(self->file_path));
+if (__eu_src_158.is_ok) {
+__eu_if_31 = __eu_src_158.u.ok;
 } else {
 __eu_if_31 = KOBEL_STR("");
 }
@@ -40623,9 +40856,9 @@ continue;
 if (str_empty(prefix)) {
 size_t dot;
 {
-__kobel_eu_usz__std__string__SearchErr __eu_src_149 = str_index_of(m, KOBEL_STR("."));
-if (__eu_src_149.is_ok) {
-dot = __eu_src_149.u.ok;
+__kobel_eu_usz__std__string__SearchErr __eu_src_159 = str_index_of(m, KOBEL_STR("."));
+if (__eu_src_159.is_ok) {
+dot = __eu_src_159.u.ok;
 } else {
 dot = m.len;
 }
@@ -40639,9 +40872,9 @@ lsp__add_completion_item(items, seg, 9, KOBEL_STR("module"), kobel_concat(2, KOB
 kobel_str rest = kobel_slice(m, prefix.len, m.len);
 size_t dot;
 {
-__kobel_eu_usz__std__string__SearchErr __eu_src_150 = str_index_of(rest, KOBEL_STR("."));
-if (__eu_src_150.is_ok) {
-dot = __eu_src_150.u.ok;
+__kobel_eu_usz__std__string__SearchErr __eu_src_160 = str_index_of(rest, KOBEL_STR("."));
+if (__eu_src_160.is_ok) {
+dot = __eu_src_160.u.ok;
 } else {
 dot = rest.len;
 }
@@ -41210,9 +41443,9 @@ size_t line1 = line0 + 1;
 size_t col1 = col0 + 1;
 size_t last_idx;
 {
-__kobel_eu_usz__std__collections__CollectionErr __eu_src_151 = std__collections__List_compiler__lexer__Token_last_index_where(&cur_tokens, (kobel_closure){ (void*)__lambda_fn_85, (void*)&(struct __lambda_env_85){ line1, col1 } });
-if (__eu_src_151.is_ok) {
-last_idx = __eu_src_151.u.ok;
+__kobel_eu_usz__std__collections__CollectionErr __eu_src_161 = std__collections__List_compiler__lexer__Token_last_index_where(&cur_tokens, (kobel_closure){ (void*)__lambda_fn_85, (void*)&(struct __lambda_env_85){ line1, col1 } });
+if (__eu_src_161.is_ok) {
+last_idx = __eu_src_161.u.ok;
 } else {
 return lsp__JsonValue_null_val();
 }
@@ -41380,9 +41613,9 @@ lsp__JsonValue* lsp__AnalysisResult_document_highlights(lsp__AnalysisResult* sel
 lsp__JsonValue* arr = lsp__JsonValue_arr();
 lsp__RefInfo hit;
 {
-__kobel_eu_lsp__RefInfo__lsp__IndexErr __eu_src_152 = lsp__SemanticIndex_find_ref_at(&self->index, self->file_path, line0 + 1, col0 + 1);
-if (__eu_src_152.is_ok) {
-hit = __eu_src_152.u.ok;
+__kobel_eu_lsp__RefInfo__lsp__IndexErr __eu_src_162 = lsp__SemanticIndex_find_ref_at(&self->index, self->file_path, line0 + 1, col0 + 1);
+if (__eu_src_162.is_ok) {
+hit = __eu_src_162.u.ok;
 } else {
 return arr;
 }
@@ -41661,9 +41894,9 @@ fmt__FormatOptions options = (fmt__FormatOptions){ 4, true, 100, true };
 lsp__JsonValue* edits = lsp__JsonValue_arr();
 kobel_str formatted;
 {
-__kobel_eu_str__fmt__FmtErr __eu_src_153 = fmt__format_source_checked_with_arena(text, options, arena);
-if (__eu_src_153.is_ok) {
-formatted = __eu_src_153.u.ok;
+__kobel_eu_str__fmt__FmtErr __eu_src_163 = fmt__format_source_checked_with_arena(text, options, arena);
+if (__eu_src_163.is_ok) {
+formatted = __eu_src_163.u.ok;
 } else {
 return edits;
 }
@@ -42290,8 +42523,8 @@ return (__kobel_eu_usz__lsp__IndexErr){ .is_ok = true, .u = { .ok = def_idx } };
 
 void lsp__IndexWalker_bind_local(lsp__IndexWalker* self, kobel_str name, lsp__SymRole role, size_t line, size_t col, kobel_str type_str, bool is_mut) {
 {
-__kobel_eu_usz__lsp__IndexErr __eu_src_154 = lsp__IndexWalker_bind_local_idx(self, name, role, line, col, type_str, is_mut);
-if (!__eu_src_154.is_ok) {
+__kobel_eu_usz__lsp__IndexErr __eu_src_164 = lsp__IndexWalker_bind_local_idx(self, name, role, line, col, type_str, is_mut);
+if (!__eu_src_164.is_ok) {
 return;
 }
 }
@@ -42323,9 +42556,9 @@ compiler__ast__NodeData__IdentifierExpr* id = NULL;
 if (node != NULL && node->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG && (id = (compiler__ast__NodeData__IdentifierExpr*)(&node->data.u.IdentifierExpr), 1)) {
 lsp__LocalBinding lb;
 {
-__kobel_eu_lsp__LocalBinding__lsp__IndexErr __eu_src_155 = lsp__IndexWalker_lookup_local(self, id->name);
-if (__eu_src_155.is_ok) {
-lb = __eu_src_155.u.ok;
+__kobel_eu_lsp__LocalBinding__lsp__IndexErr __eu_src_165 = lsp__IndexWalker_lookup_local(self, id->name);
+if (__eu_src_165.is_ok) {
+lb = __eu_src_165.u.ok;
 } else {
 return;
 }
@@ -42520,9 +42753,9 @@ return (__kobel_eu_std__collections__Pair_str_str__lsp__IndexErr){ .is_ok = true
 }
 size_t di;
 {
-__kobel_eu_usz__std__string__SearchErr __eu_src_156 = str_index_of(type_name, KOBEL_STR("."));
-if (__eu_src_156.is_ok) {
-di = __eu_src_156.u.ok;
+__kobel_eu_usz__std__string__SearchErr __eu_src_166 = str_index_of(type_name, KOBEL_STR("."));
+if (__eu_src_166.is_ok) {
+di = __eu_src_166.u.ok;
 } else {
 return (__kobel_eu_std__collections__Pair_str_str__lsp__IndexErr){ .is_ok = false, .u = { .err = (lsp__IndexErr){ .tag = 0, .__err_code = 52U, .__origin = { "src/lsp/ast_index.kb", 815, 54, "IndexWalker_resolve_variant_named_type" } } } };
 }
@@ -42556,9 +42789,9 @@ return (__kobel_eu_std__collections__Pair_str_str__lsp__IndexErr){ .is_ok = fals
 }
 size_t sep;
 {
-__kobel_eu_usz__std__string__SearchErr __eu_src_157 = str_index_of(base_inst, KOBEL_STR(":"));
-if (__eu_src_157.is_ok) {
-sep = __eu_src_157.u.ok;
+__kobel_eu_usz__std__string__SearchErr __eu_src_167 = str_index_of(base_inst, KOBEL_STR(":"));
+if (__eu_src_167.is_ok) {
+sep = __eu_src_167.u.ok;
 } else {
 return (__kobel_eu_std__collections__Pair_str_str__lsp__IndexErr){ .is_ok = false, .u = { .err = (lsp__IndexErr){ .tag = 0, .__err_code = 52U, .__origin = { "src/lsp/ast_index.kb", 836, 55, "IndexWalker_resolve_c_inst_key" } } } };
 }
@@ -44660,9 +44893,9 @@ return KOBEL_STR("");
 size_t prefix_end = 7;
 size_t last_colon;
 {
-__kobel_eu_usz__std__string__SearchErr __eu_src_159 = str_last_index_where(method_key, (kobel_closure){ (void*)__lambda_fn_99, NULL });
-if (__eu_src_159.is_ok) {
-last_colon = __eu_src_159.u.ok;
+__kobel_eu_usz__std__string__SearchErr __eu_src_169 = str_last_index_where(method_key, (kobel_closure){ (void*)__lambda_fn_99, NULL });
+if (__eu_src_169.is_ok) {
+last_colon = __eu_src_169.u.ok;
 } else {
 return KOBEL_STR("");
 }
@@ -45444,9 +45677,9 @@ return;
 }
 size_t close_i;
 {
-__kobel_eu_usz__lsp__IndexErr __eu_src_161 = lsp__find_matching_delim_index(self->tokens, idx, 15, 16);
-if (__eu_src_161.is_ok) {
-close_i = __eu_src_161.u.ok;
+__kobel_eu_usz__lsp__IndexErr __eu_src_171 = lsp__find_matching_delim_index(self->tokens, idx, 15, 16);
+if (__eu_src_171.is_ok) {
+close_i = __eu_src_171.u.ok;
 } else {
 return;
 }
@@ -46099,9 +46332,9 @@ return lsp__JsonValue_null_val();
 }
 size_t idx;
 {
-__kobel_eu_usz__std__collections__CollectionErr __eu_src_162 = std__collections__List_str_index_of(&self->obj_keys, key);
-if (__eu_src_162.is_ok) {
-idx = __eu_src_162.u.ok;
+__kobel_eu_usz__std__collections__CollectionErr __eu_src_172 = std__collections__List_str_index_of(&self->obj_keys, key);
+if (__eu_src_172.is_ok) {
+idx = __eu_src_172.u.ok;
 } else {
 return lsp__JsonValue_null_val();
 }
@@ -46622,9 +46855,9 @@ continue;
 }
 size_t q1;
 {
-__kobel_eu_usz__std__string__SearchErr __eu_src_163 = str_index_of(raw_ln, KOBEL_STR("\""));
-if (__eu_src_163.is_ok) {
-q1 = __eu_src_163.u.ok;
+__kobel_eu_usz__std__string__SearchErr __eu_src_173 = str_index_of(raw_ln, KOBEL_STR("\""));
+if (__eu_src_173.is_ok) {
+q1 = __eu_src_173.u.ok;
 } else {
 continue;
 }
@@ -46632,9 +46865,9 @@ continue;
 kobel_str rest = kobel_slice(raw_ln, q1 + 1, raw_ln.len);
 size_t q2;
 {
-__kobel_eu_usz__std__string__SearchErr __eu_src_164 = str_index_of(rest, KOBEL_STR("\""));
-if (__eu_src_164.is_ok) {
-q2 = __eu_src_164.u.ok;
+__kobel_eu_usz__std__string__SearchErr __eu_src_174 = str_index_of(rest, KOBEL_STR("\""));
+if (__eu_src_174.is_ok) {
+q2 = __eu_src_174.u.ok;
 } else {
 continue;
 }
@@ -46660,9 +46893,9 @@ continue;
 }
 size_t colon;
 {
-__kobel_eu_usz__std__string__SearchErr __eu_src_165 = str_index_of(fln, KOBEL_STR(":"));
-if (__eu_src_165.is_ok) {
-colon = __eu_src_165.u.ok;
+__kobel_eu_usz__std__string__SearchErr __eu_src_175 = str_index_of(fln, KOBEL_STR(":"));
+if (__eu_src_175.is_ok) {
+colon = __eu_src_175.u.ok;
 } else {
 continue;
 }
@@ -46735,9 +46968,9 @@ kobel_str ws_file = lsp__find_workspace_kblint_path(workspace_root);
 if (!str_empty(ws_file)) {
 kobel_str ws_src;
 {
-__kobel_eu_str__std__filesystem__FsErr __eu_src_166 = std__filesystem__Path_read_text(&(std__filesystem__Path){ ws_file });
-if (__eu_src_166.is_ok) {
-ws_src = __eu_src_166.u.ok;
+__kobel_eu_str__std__filesystem__FsErr __eu_src_176 = std__filesystem__Path_read_text(&(std__filesystem__Path){ ws_file });
+if (__eu_src_176.is_ok) {
+ws_src = __eu_src_176.u.ok;
 } else {
 ws_src = KOBEL_STR("");
 }
@@ -46998,9 +47231,9 @@ if (target != NULL && target->data.tag == compiler__ast__NodeData__UnaryExpr__TA
 if (!pu->is_postfix && pu->op == 4) {
 size_t tok_idx;
 {
-__kobel_eu_usz__lsp__IndexErr __eu_src_169 = lsp__find_token_index_exact(tokens, target->line, target->col);
-if (__eu_src_169.is_ok) {
-tok_idx = __eu_src_169.u.ok;
+__kobel_eu_usz__lsp__IndexErr __eu_src_179 = lsp__find_token_index_exact(tokens, target->line, target->col);
+if (__eu_src_179.is_ok) {
+tok_idx = __eu_src_179.u.ok;
 } else {
 return false;
 }
@@ -47228,9 +47461,9 @@ return false;
 }
 size_t lp;
 {
-__kobel_eu_usz__std__string__SearchErr __eu_src_170 = str_index_of(s, KOBEL_STR("("));
-if (__eu_src_170.is_ok) {
-lp = __eu_src_170.u.ok;
+__kobel_eu_usz__std__string__SearchErr __eu_src_180 = str_index_of(s, KOBEL_STR("("));
+if (__eu_src_180.is_ok) {
+lp = __eu_src_180.u.ok;
 } else {
 return false;
 }
@@ -48286,18 +48519,18 @@ return (std__collections__Pair_usz_usz){ node->line, node->col };
 std__collections__Pair_usz_usz lsp__matching_delim_end_pos(std__collections__List_compiler__lexer__Token tokens, size_t sl, size_t sc, compiler__lexer__TokenType open_ty, compiler__lexer__TokenType close_ty) {
 size_t open_idx;
 {
-__kobel_eu_usz__lsp__IndexErr __eu_src_174 = lsp__find_token_index_exact(tokens, sl, sc);
-if (__eu_src_174.is_ok) {
-open_idx = __eu_src_174.u.ok;
+__kobel_eu_usz__lsp__IndexErr __eu_src_184 = lsp__find_token_index_exact(tokens, sl, sc);
+if (__eu_src_184.is_ok) {
+open_idx = __eu_src_184.u.ok;
 } else {
 return (std__collections__Pair_usz_usz){ sl, sc + 1 };
 }
 }
 size_t close_idx;
 {
-__kobel_eu_usz__lsp__IndexErr __eu_src_175 = lsp__find_matching_delim_index(tokens, open_idx, open_ty, close_ty);
-if (__eu_src_175.is_ok) {
-close_idx = __eu_src_175.u.ok;
+__kobel_eu_usz__lsp__IndexErr __eu_src_185 = lsp__find_matching_delim_index(tokens, open_idx, open_ty, close_ty);
+if (__eu_src_185.is_ok) {
+close_idx = __eu_src_185.u.ok;
 } else {
 return (std__collections__Pair_usz_usz){ sl, sc + 1 };
 }
@@ -48857,9 +49090,9 @@ return (__kobel_eu_std__collections__Pair_compiler__lexer__Token_compiler__lexer
 compiler__lexer__Token lparen = std__collections__List_compiler__lexer__Token_get(&self->tokens, idx);
 size_t close_idx;
 {
-__kobel_eu_usz__lsp__IndexErr __eu_src_185 = lsp__find_matching_delim_index(self->tokens, idx, 15, 16);
-if (__eu_src_185.is_ok) {
-close_idx = __eu_src_185.u.ok;
+__kobel_eu_usz__lsp__IndexErr __eu_src_195 = lsp__find_matching_delim_index(self->tokens, idx, 15, 16);
+if (__eu_src_195.is_ok) {
+close_idx = __eu_src_195.u.ok;
 } else {
 return (__kobel_eu_std__collections__Pair_compiler__lexer__Token_compiler__lexer__Token__lsp__IndexErr){ .is_ok = false, .u = { .err = (lsp__IndexErr){ .tag = 0, .__err_code = 52U, .__origin = { "src/lsp/lint.kb", 792, 126, "LintCollector_find_if_cond_parens" } } } };
 }
@@ -48932,9 +49165,9 @@ return;
 }
 size_t tok_idx;
 {
-__kobel_eu_usz__lsp__IndexErr __eu_src_186 = lsp__find_token_index_exact(self->tokens, stmt_node->line, stmt_node->col);
-if (__eu_src_186.is_ok) {
-tok_idx = __eu_src_186.u.ok;
+__kobel_eu_usz__lsp__IndexErr __eu_src_196 = lsp__find_token_index_exact(self->tokens, stmt_node->line, stmt_node->col);
+if (__eu_src_196.is_ok) {
+tok_idx = __eu_src_196.u.ok;
 } else {
 return;
 }
@@ -49163,9 +49396,9 @@ size_t s1_ec;
 std__collections__Pair_usz_usz_unpack(&__destruct_tmp_60, &s1_el, &s1_ec);
 std__collections__Pair_compiler__lexer__Token_compiler__lexer__Token __eu_catch_43;
 {
-__kobel_eu_std__collections__Pair_compiler__lexer__Token_compiler__lexer__Token__lsp__IndexErr __eu_src_187 = lsp__LintCollector_find_if_cond_parens(self, s0);
-if (__eu_src_187.is_ok) {
-__eu_catch_43 = __eu_src_187.u.ok;
+__kobel_eu_std__collections__Pair_compiler__lexer__Token_compiler__lexer__Token__lsp__IndexErr __eu_src_197 = lsp__LintCollector_find_if_cond_parens(self, s0);
+if (__eu_src_197.is_ok) {
+__eu_catch_43 = __eu_src_197.u.ok;
 } else {
 return false;
 }
@@ -49282,9 +49515,9 @@ return;
 }
 std__collections__Pair_compiler__lexer__Token_compiler__lexer__Token __eu_catch_44;
 {
-__kobel_eu_std__collections__Pair_compiler__lexer__Token_compiler__lexer__Token__lsp__IndexErr __eu_src_188 = lsp__LintCollector_find_if_cond_parens(self, outer_node);
-if (__eu_src_188.is_ok) {
-__eu_catch_44 = __eu_src_188.u.ok;
+__kobel_eu_std__collections__Pair_compiler__lexer__Token_compiler__lexer__Token__lsp__IndexErr __eu_src_198 = lsp__LintCollector_find_if_cond_parens(self, outer_node);
+if (__eu_src_198.is_ok) {
+__eu_catch_44 = __eu_src_198.u.ok;
 } else {
 return;
 }
@@ -49294,9 +49527,9 @@ compiler__lexer__Token o_rp;
 std__collections__Pair_compiler__lexer__Token_compiler__lexer__Token_unpack(&__eu_catch_44, &o_lp, &o_rp);
 std__collections__Pair_compiler__lexer__Token_compiler__lexer__Token __eu_catch_45;
 {
-__kobel_eu_std__collections__Pair_compiler__lexer__Token_compiler__lexer__Token__lsp__IndexErr __eu_src_189 = lsp__LintCollector_find_if_cond_parens(self, inner_node);
-if (__eu_src_189.is_ok) {
-__eu_catch_45 = __eu_src_189.u.ok;
+__kobel_eu_std__collections__Pair_compiler__lexer__Token_compiler__lexer__Token__lsp__IndexErr __eu_src_199 = lsp__LintCollector_find_if_cond_parens(self, inner_node);
+if (__eu_src_199.is_ok) {
+__eu_catch_45 = __eu_src_199.u.ok;
 } else {
 return;
 }
@@ -49438,9 +49671,9 @@ return;
 }
 size_t tok_idx;
 {
-__kobel_eu_usz__lsp__IndexErr __eu_src_190 = lsp__find_token_index_exact(self->tokens, expr->line, expr->col);
-if (__eu_src_190.is_ok) {
-tok_idx = __eu_src_190.u.ok;
+__kobel_eu_usz__lsp__IndexErr __eu_src_200 = lsp__find_token_index_exact(self->tokens, expr->line, expr->col);
+if (__eu_src_200.is_ok) {
+tok_idx = __eu_src_200.u.ok;
 } else {
 return;
 }
@@ -49494,9 +49727,9 @@ kobel_str parent_mod = KOBEL_STR("");
 if (!u->wildcard && str_empty(u->alias)) {
 size_t dot_pos;
 {
-__kobel_eu_usz__std__string__SearchErr __eu_src_191 = str_last_index_where(u->full_path, (kobel_closure){ (void*)__lambda_fn_103, NULL });
-if (__eu_src_191.is_ok) {
-dot_pos = __eu_src_191.u.ok;
+__kobel_eu_usz__std__string__SearchErr __eu_src_201 = str_last_index_where(u->full_path, (kobel_closure){ (void*)__lambda_fn_103, NULL });
+if (__eu_src_201.is_ok) {
+dot_pos = __eu_src_201.u.ok;
 } else {
 dot_pos = 0;
 }
@@ -50665,9 +50898,9 @@ return (__kobel_eu_str__lsp__ProtocolErr){ .is_ok = false, .u = { .err = (lsp__P
 }
 uint8_t* buf;
 {
-__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_src_196 = std__memory__Heap_try_create_u8(content_length + 1);
-if (__eu_src_196.is_ok) {
-buf = __eu_src_196.u.ok;
+__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_src_206 = std__memory__Heap_try_create_u8(content_length + 1);
+if (__eu_src_206.is_ok) {
+buf = __eu_src_206.u.ok;
 } else {
 return (__kobel_eu_str__lsp__ProtocolErr){ .is_ok = false, .u = { .err = (lsp__ProtocolErr){ .tag = 1, .__err_code = 63U, .__origin = { "src/lsp/protocol.kb", 138, 73, "read_message" } } } };
 }
@@ -50783,9 +51016,9 @@ size_t line1 = line0 + 1;
 size_t col1 = col0 + 1;
 lsp__RefInfo hit;
 {
-__kobel_eu_lsp__RefInfo__lsp__IndexErr __eu_src_197 = lsp__SemanticIndex_find_ref_at(index, file_path, line1, col1);
-if (__eu_src_197.is_ok) {
-hit = __eu_src_197.u.ok;
+__kobel_eu_lsp__RefInfo__lsp__IndexErr __eu_src_207 = lsp__SemanticIndex_find_ref_at(index, file_path, line1, col1);
+if (__eu_src_207.is_ok) {
+hit = __eu_src_207.u.ok;
 } else {
 return std__collections__List_lsp__RefInfo_init(NULL, 0);
 }
@@ -50793,9 +51026,9 @@ return std__collections__List_lsp__RefInfo_init(NULL, 0);
 std__collections__List_lsp__RefInfo all_refs = lsp__SemanticIndex_find_refs_for_key(index, hit.target_key, include_decl);
 lsp__DefInfo def;
 {
-__kobel_eu_lsp__DefInfo__lsp__IndexErr __eu_src_198 = lsp__SemanticIndex_get_def(index, hit.target_key);
-if (__eu_src_198.is_ok) {
-def = __eu_src_198.u.ok;
+__kobel_eu_lsp__DefInfo__lsp__IndexErr __eu_src_208 = lsp__SemanticIndex_get_def(index, hit.target_key);
+if (__eu_src_208.is_ok) {
+def = __eu_src_208.u.ok;
 } else {
 return all_refs;
 }
@@ -50843,18 +51076,18 @@ return arr;
 lsp__JsonValue* lsp__prepare_rename_json(lsp__SemanticIndex* index, kobel_str file_path, size_t line0, size_t col0) {
 lsp__RefInfo hit;
 {
-__kobel_eu_lsp__RefInfo__lsp__IndexErr __eu_src_199 = lsp__SemanticIndex_find_ref_at(index, file_path, line0 + 1, col0 + 1);
-if (__eu_src_199.is_ok) {
-hit = __eu_src_199.u.ok;
+__kobel_eu_lsp__RefInfo__lsp__IndexErr __eu_src_209 = lsp__SemanticIndex_find_ref_at(index, file_path, line0 + 1, col0 + 1);
+if (__eu_src_209.is_ok) {
+hit = __eu_src_209.u.ok;
 } else {
 return lsp__JsonValue_null_val();
 }
 }
 lsp__DefInfo def;
 {
-__kobel_eu_lsp__DefInfo__lsp__IndexErr __eu_src_200 = lsp__SemanticIndex_get_def(index, hit.target_key);
-if (__eu_src_200.is_ok) {
-def = __eu_src_200.u.ok;
+__kobel_eu_lsp__DefInfo__lsp__IndexErr __eu_src_210 = lsp__SemanticIndex_get_def(index, hit.target_key);
+if (__eu_src_210.is_ok) {
+def = __eu_src_210.u.ok;
 } else {
 return lsp__JsonValue_null_val();
 }
@@ -50874,18 +51107,18 @@ return lsp__JsonValue_null_val();
 }
 lsp__RefInfo hit;
 {
-__kobel_eu_lsp__RefInfo__lsp__IndexErr __eu_src_201 = lsp__SemanticIndex_find_ref_at(index, file_path, line0 + 1, col0 + 1);
-if (__eu_src_201.is_ok) {
-hit = __eu_src_201.u.ok;
+__kobel_eu_lsp__RefInfo__lsp__IndexErr __eu_src_211 = lsp__SemanticIndex_find_ref_at(index, file_path, line0 + 1, col0 + 1);
+if (__eu_src_211.is_ok) {
+hit = __eu_src_211.u.ok;
 } else {
 return lsp__JsonValue_null_val();
 }
 }
 lsp__DefInfo def;
 {
-__kobel_eu_lsp__DefInfo__lsp__IndexErr __eu_src_202 = lsp__SemanticIndex_get_def(index, hit.target_key);
-if (__eu_src_202.is_ok) {
-def = __eu_src_202.u.ok;
+__kobel_eu_lsp__DefInfo__lsp__IndexErr __eu_src_212 = lsp__SemanticIndex_get_def(index, hit.target_key);
+if (__eu_src_212.is_ok) {
+def = __eu_src_212.u.ok;
 } else {
 return lsp__JsonValue_null_val();
 }
@@ -51133,14 +51366,14 @@ lsp__JsonValue* d = std__collections__List_ptr_lsp__JsonValue_at(&diags->arr_val
 kobel_str msg = lsp__JsonValue_get_str(d, KOBEL_STR("message"), KOBEL_STR(""));
 kobel_str sym_name;
 {
-__kobel_eu_str__lsp__IndexErr __eu_src_203 = lsp__extract_ident_from_diag(msg);
-if (__eu_src_203.is_ok) {
-sym_name = __eu_src_203.u.ok;
+__kobel_eu_str__lsp__IndexErr __eu_src_213 = lsp__extract_ident_from_diag(msg);
+if (__eu_src_213.is_ok) {
+sym_name = __eu_src_213.u.ok;
 } else {
 __for_i = __for_i + 1;
 continue;
 }
-__catch_end_203:;
+__catch_end_213:;
 }
 if (std__collections__HashSet_str_contains(&seen_names, sym_name)) {
 __for_i = __for_i + 1;
@@ -51538,14 +51771,14 @@ continue;
 }
 size_t tok_idx;
 {
-__kobel_eu_usz__std__collections__CollectionErr __eu_src_204 = std__collections__List_compiler__lexer__Token_index_where(&tokens, (kobel_closure){ (void*)__lambda_fn_114, (void*)&(struct __lambda_env_114){ def } });
-if (__eu_src_204.is_ok) {
-tok_idx = __eu_src_204.u.ok;
+__kobel_eu_usz__std__collections__CollectionErr __eu_src_214 = std__collections__List_compiler__lexer__Token_index_where(&tokens, (kobel_closure){ (void*)__lambda_fn_114, (void*)&(struct __lambda_env_114){ def } });
+if (__eu_src_214.is_ok) {
+tok_idx = __eu_src_214.u.ok;
 } else {
 __for_i = __for_i + 1;
 continue;
 }
-__catch_end_204:;
+__catch_end_214:;
 }
 if (tok_idx + 1 < tokens.len && std__collections__List_compiler__lexer__Token_get(&tokens, tok_idx + 1).type == 5) {
 size_t ins_col = def.col + def.name.len;
@@ -51601,9 +51834,9 @@ kobel_str ws_path = lsp__find_workspace_kblint_path(self->workspace_root);
 kobel_str __eu_if_46;
 if (!str_empty(ws_path)) {
 {
-__kobel_eu_str__std__filesystem__FsErr __eu_src_205 = std__filesystem__Path_read_text(&(std__filesystem__Path){ ws_path });
-if (__eu_src_205.is_ok) {
-__eu_if_46 = __eu_src_205.u.ok;
+__kobel_eu_str__std__filesystem__FsErr __eu_src_215 = std__filesystem__Path_read_text(&(std__filesystem__Path){ ws_path });
+if (__eu_src_215.is_ok) {
+__eu_if_46 = __eu_src_215.u.ok;
 } else {
 __eu_if_46 = KOBEL_STR("");
 }
@@ -51638,9 +51871,9 @@ static bool __lambda_fn_115(void* __raw_env, lsp__AnalysisCacheEntry entry) {
 lsp__AnalysisResult* lsp__LanguageServer_get_analysis(lsp__LanguageServer* self, kobel_str uri, kobel_str doc_path, kobel_str doc_text, bool need_ws) {
 lsp__Document doc;
 {
-__kobel_eu_lsp__Document__lsp__DocumentErr __eu_src_206 = lsp__DocumentStore_get_doc(&self->docs, uri);
-if (__eu_src_206.is_ok) {
-doc = __eu_src_206.u.ok;
+__kobel_eu_lsp__Document__lsp__DocumentErr __eu_src_216 = lsp__DocumentStore_get_doc(&self->docs, uri);
+if (__eu_src_216.is_ok) {
+doc = __eu_src_216.u.ok;
 } else {
 doc = (lsp__Document){ uri, doc_path, doc_text, -1 };
 }
@@ -51982,21 +52215,21 @@ static bool __lambda_fn_116(void* __raw_env, char c) {
 bool lsp__LanguageServer_handle_one_message(lsp__LanguageServer* self) {
 kobel_str raw_msg;
 {
-__kobel_eu_str__lsp__ProtocolErr __eu_src_207 = lsp__read_message();
-if (__eu_src_207.is_ok) {
-raw_msg = __eu_src_207.u.ok;
+__kobel_eu_str__lsp__ProtocolErr __eu_src_217 = lsp__read_message();
+if (__eu_src_217.is_ok) {
+raw_msg = __eu_src_217.u.ok;
 } else {
-lsp__ProtocolErr err = __eu_src_207.u.err;
+lsp__ProtocolErr err = __eu_src_217.u.err;
 (void)err;
 return !(err.tag == lsp__ProtocolErr__EndOfStream__TAG);
 }
-__catch_end_207:;
+__catch_end_217:;
 }
 lsp__JsonValue* msg;
 {
-__kobel_eu_mut_ptr_lsp__JsonValue__lsp__JsonErr __eu_src_208 = lsp__JsonValue_parse(raw_msg);
-if (__eu_src_208.is_ok) {
-msg = __eu_src_208.u.ok;
+__kobel_eu_mut_ptr_lsp__JsonValue__lsp__JsonErr __eu_src_218 = lsp__JsonValue_parse(raw_msg);
+if (__eu_src_218.is_ok) {
+msg = __eu_src_218.u.ok;
 } else {
 return true;
 }
@@ -52352,9 +52585,9 @@ kobel_str entry = lsp__resolve_project_entry(self->workspace_root);
 if (!str_empty(entry)) {
 kobel_str src;
 {
-__kobel_eu_str__compiler__loader__LoaderErr __eu_src_209 = compiler__loader__SourceCache_read_file(&self->vfs, entry);
-if (__eu_src_209.is_ok) {
-src = __eu_src_209.u.ok;
+__kobel_eu_str__compiler__loader__LoaderErr __eu_src_219 = compiler__loader__SourceCache_read_file(&self->vfs, entry);
+if (__eu_src_219.is_ok) {
+src = __eu_src_219.u.ok;
 } else {
 src = KOBEL_STR("");
 }
@@ -52607,8 +52840,8 @@ std__io__println(KOBEL_STR("Error: No files specified to format"));
 return (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 0, .__err_code = 35U, .__origin = { "src/main.kb", 141, 22, "Kobel_run_fmt" } } } };
 }
 {
-__kobel_eu_none__fmt__FmtErr __eu_src_210 = fmt__Formatter_format_files(files, write_in_place, (fmt__FormatOptions){ 4, true, 100, true });
-if (!__eu_src_210.is_ok) {
+__kobel_eu_none__fmt__FmtErr __eu_src_220 = fmt__Formatter_format_files(files, write_in_place, (fmt__FormatOptions){ 4, true, 100, true });
+if (!__eu_src_220.is_ok) {
 return (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 3, .__err_code = 38U, .__origin = { "src/main.kb", 144, 70, "Kobel_run_fmt" } } } };
 }
 }

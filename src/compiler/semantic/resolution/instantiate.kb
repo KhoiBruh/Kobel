@@ -100,7 +100,11 @@ impl TypeResolver {
 			val prev_mod = self.enter_module(tmpl.module);
 
 			val s_type = self.arena.struct_type(cname, List<StructField>());
-			val st = s_type.as_struct()!;
+			val st_opt: ?&StructType = when (s_type.data) {
+				is TypePayload.Struct as s -> s.info;
+				else -> null;
+			};
+			val st = st_opt ?: return self.prims().t_none();
 			st.c_name = cname;
 			st.module = tmpl.module;
 			self.symtab.register_struct_type(s_type);
@@ -357,32 +361,25 @@ impl TypeResolver {
 		return view_node;
 	}
 
-	fn canonical_type_token(*self, ty: *Type): str {
-		if (ty.is_enum()) return ty.as_enum()!.c_name;
-
-		return when (ty.kind) {
-			DataType.STRUCT -> {
-				val s_info = ty.as_struct()!;
-				if (!s_info.c_name.empty()) yield s_info.c_name;
-				yield s_info.name;
-			}
-			DataType.POINTER -> {
-				val p = ty.as_pointer()!;
-				val q = if (p.nullable) "q" else "";
-				val m = if (p.mutable) "mut_" else "";
-				yield "${q}${m}ptr_${self.canonical_type_token(p.pointee)}";
-			}
-			DataType.ARRAY -> {
-				val a = ty.as_array()!;
-				yield "arr${a.length}_${self.canonical_type_token(a.elem)}";
-			}
-			DataType.ERROR_UNION -> {
-				val eu = ty.as_error_union()!;
-				yield "eu_${self.canonical_type_token(eu.ok)}_${self.canonical_type_token(eu.err)}";
-			}
-			else -> self.type_token(ty);
-		};
-	}
+	fn canonical_type_token(*self, ty: *Type): str => when (ty.data) {
+		is TypePayload.Enum as e -> e.info.c_name;
+		is TypePayload.Struct as s -> {
+			if (!s.info.c_name.empty()) yield s.info.c_name;
+			yield s.info.name;
+		}
+		is TypePayload.Pointer as p -> {
+			val q = if (p.nullable) "q" else "";
+			val m = if (p.mutable) "mut_" else "";
+			yield "${q}${m}ptr_${self.canonical_type_token(p.pointee)}";
+		}
+		is TypePayload.Array as a -> "arr${a.length}_${self.canonical_type_token(a.elem)}";
+		is TypePayload.ErrorUnion as eu -> {
+			val ok_tok = self.canonical_type_token(eu.ok);
+			val err_tok = self.canonical_type_token(eu.err);
+			yield "eu_${ok_tok}_${err_tok}";
+		}
+		else -> self.type_token(ty);
+	};
 
 	fn type_token_list_of(*self, args: List<*Type>): str =>
 		"_".join(args.map { a -> self.canonical_type_token(a) });
@@ -556,7 +553,11 @@ impl TypeResolver {
 
 			val st_type = st_sym.type_ptr;
 			val st_c_name = st_sym.c_name;
-			val st_info = st_type.as_struct()!;
+			val st_info_opt: ?&StructType = when (st_type.data) {
+				is TypePayload.Struct as s -> s.info;
+				else -> null;
+			};
+			val st_info = st_info_opt ?: return;
 
 			self.current_self_type = st_type;
 			self.symtab.set_ident_name(node, st_c_name);

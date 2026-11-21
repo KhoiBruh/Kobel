@@ -61,12 +61,14 @@ impl TypeResolver {
 					val tmpl = if (!has_unsubstituted) self.find_struct_template(nt.name) else null;
 					if (tmpl != null) {
 						val cty = self.instantiate_struct(tmpl, args);
-						val inst_node = self.arena.node(
-							NodeData.NamedType(cty.as_struct()!.name, List<&AstNode>()),
-							node.line, node.col
-						);
-						self.symtab.set_node_type(inst_node, cty);
-						yield inst_node;
+						if (cty.data is TypePayload.Struct as cs) {
+							val inst_node = self.arena.node(
+								NodeData.NamedType(cs.info.name, List<&AstNode>()),
+								node.line, node.col
+							);
+							self.symtab.set_node_type(inst_node, cty);
+							yield inst_node;
+						}
 					}
 				}
 
@@ -441,17 +443,17 @@ impl TypeResolver {
 					};
 					if (!has_unsubstituted) {
 						val cty = self.instantiate_struct(st, targs);
-						val cargs = self.clone_expr_list(c.args, subst);
-
-						val callee = self.arena.node(
-							NodeData.IdentifierExpr(cty.as_struct()!.name),
-							node.line, node.col
-						);
-
-						return self.arena.node(
-							NodeData.CallExpr(callee, cargs, List<&AstNode>()),
-							node.line, node.col
-						);
+						if (cty.data is TypePayload.Struct as cs) {
+							val cargs = self.clone_expr_list(c.args, subst);
+							val callee = self.arena.node(
+								NodeData.IdentifierExpr(cs.info.name),
+								node.line, node.col
+							);
+							return self.arena.node(
+								NodeData.CallExpr(callee, cargs, List<&AstNode>()),
+								node.line, node.col
+							);
+						}
 					}
 					val cargs = self.clone_expr_list(c.args, subst);
 					val callee = self.arena.node(NodeData.IdentifierExpr(cid.name), node.line, node.col);

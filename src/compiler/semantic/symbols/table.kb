@@ -428,7 +428,7 @@ impl SymbolTable {
 
 	pub fn find_mut_struct_type(*self, c_name: str): ?&Type {
 		for (m in self.struct_types) {
-			if (m.ty.kind == DataType.STRUCT && m.ty.as_struct()!.c_name == c_name) return m.ty;
+			if (m.ty.data is TypePayload.Struct as s && s.info.c_name == c_name) return m.ty;
 		}
 		return null;
 	}
@@ -451,14 +451,14 @@ impl SymbolTable {
 			changed = false;
 			for (m in self.struct_types) {
 				val ty = m.ty;
-				if (ty.kind != DataType.STRUCT) continue;
-				if (ty.is_enum()) continue;
-				val st = ty.as_struct()!;
-				if (self.find_enum_info(st.name) != null) continue;
-				if (self.find_enum_info(st.c_name) != null) continue;
-				val before = ty.size;
-				ty.layout_struct();
-				if (ty.size != before) changed = true;
+				if (ty.data is TypePayload.Struct as s) {
+					val st = s.info;
+					if (self.find_enum_info(st.name) != null) continue;
+					if (self.find_enum_info(st.c_name) != null) continue;
+					val before = ty.size;
+					ty.layout_struct();
+					if (ty.size != before) changed = true;
+				}
 			}
 			round++;
 		}

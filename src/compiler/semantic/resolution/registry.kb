@@ -169,35 +169,33 @@ impl TypeResolver {
 
 	pub fn find_struct_template(*self, name: str) => self.find_template(TemplateKind.STRUCT, name);
 
-	pub fn type_token(*self, ty: *Type): str => when (ty.kind) {
-		DataType.NONE -> "none";
-		DataType.BOOL -> "bool";
-		DataType.CHAR -> "char";
-		DataType.I8 -> "i8";
-		DataType.I16 -> "i16";
-		DataType.I32 -> "i32";
-		DataType.I64 -> "i64";
-		DataType.ISZ -> "isz";
-		DataType.U8 -> "u8";
-		DataType.U16 -> "u16";
-		DataType.U32 -> "u32";
-		DataType.U64 -> "u64";
-		DataType.USZ -> "usz";
-		DataType.F32 -> "f32";
-		DataType.F64 -> "f64";
-		DataType.STR -> "str";
-		DataType.POINTER -> {
-			val p = ty.as_pointer()!;
+	pub fn type_token(*self, ty: *Type): str => when (ty.data) {
+		is TypePayload.Pointer as p -> {
 			val q = if (p.nullable) "q" else "";
 			val m = if (p.mutable) "mut_" else "";
 			yield "${q}${m}ptr_${self.type_token(p.pointee)}";
 		}
-		DataType.ARRAY -> {
-			val at = ty.as_array()!;
-			yield "arr${at.length}_${self.type_token(at.elem)}";
-		}
-		DataType.STRUCT -> ty.as_struct()!.name;
-		else -> "x";
+		is TypePayload.Array as at -> "arr${at.length}_${self.type_token(at.elem)}";
+		is TypePayload.Struct as s -> s.info.name;
+		else -> when (ty.kind) {
+			DataType.NONE -> "none";
+			DataType.BOOL -> "bool";
+			DataType.CHAR -> "char";
+			DataType.I8 -> "i8";
+			DataType.I16 -> "i16";
+			DataType.I32 -> "i32";
+			DataType.I64 -> "i64";
+			DataType.ISZ -> "isz";
+			DataType.U8 -> "u8";
+			DataType.U16 -> "u16";
+			DataType.U32 -> "u32";
+			DataType.U64 -> "u64";
+			DataType.USZ -> "usz";
+			DataType.F32 -> "f32";
+			DataType.F64 -> "f64";
+			DataType.STR -> "str";
+			else -> "x";
+		};
 	};
 
 	pub fn ast_type_size(&self, node: *AstNode): usz {
@@ -241,11 +239,11 @@ impl TypeResolver {
 			}
 
 			var cur_ty = ty;
-			if (cur_ty.kind == DataType.POINTER) cur_ty = cur_ty.as_pointer()!.pointee;
+			if (cur_ty.data is TypePayload.Pointer as p) cur_ty = p.pointee;
 
 			var aname = "";
-			if (cur_ty.kind == DataType.STRUCT) {
-				aname = cur_ty.as_struct()!.name;
+			if (cur_ty.data is TypePayload.Struct as s) {
+				aname = s.info.name;
 			} else {
 				val prim = primitive_type_name(cur_ty);
 				if (prim != "none") aname = prim;
