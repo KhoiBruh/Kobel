@@ -186,7 +186,7 @@ impl DceWalker {
 		self.error_unions += ErrorUnionDesc(c_name, ok_c, err_c, ok_is_void, deps);
 	}
 
-	fn eu_dep_of_type(*self, t: *Type): str => when (t.data) {
+	fn eu_dep_of_type(*self, t: *Type): str => when (t) {
 		is TypePayload.Enum as e -> e.info.c_name;
 		is TypePayload.Struct as s -> s.info.c_name;
 		is TypePayload.ErrorUnion as eu -> eu.c_name;
@@ -204,7 +204,7 @@ impl DceWalker {
 
 	fn mark_type_obj(&self, ty: ?*Type) {
 		val t = ty ?: return;
-		when (t.data) {
+		when (t) {
 			is TypePayload.Enum as e -> self.mark_type(e.info.c_name);
 			is TypePayload.Pointer as p -> self.mark_type_obj(p.pointee);
 			is TypePayload.Array as a -> self.mark_type_obj(a.elem);

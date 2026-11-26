@@ -61,7 +61,7 @@ impl TypeResolver {
 					val tmpl = if (!has_unsubstituted) self.find_struct_template(nt.name) else null;
 					if (tmpl != null) {
 						val cty = self.instantiate_struct(tmpl, args);
-						if (cty.data is TypePayload.Struct as cs) {
+						if (cty is TypePayload.Struct as cs) {
 							val inst_node = self.arena.node(
 								NodeData.NamedType(cs.info.name, List<&AstNode>()),
 								node.line, node.col
@@ -443,7 +443,7 @@ impl TypeResolver {
 					};
 					if (!has_unsubstituted) {
 						val cty = self.instantiate_struct(st, targs);
-						if (cty.data is TypePayload.Struct as cs) {
+						if (cty is TypePayload.Struct as cs) {
 							val cargs = self.clone_expr_list(c.args, subst);
 							val callee = self.arena.node(
 								NodeData.IdentifierExpr(cs.info.name),

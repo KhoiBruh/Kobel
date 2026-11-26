@@ -182,7 +182,7 @@ pub fn eu_arr_token(length: usz, elem_tok: str): str
 pub fn eu_nested_token(ok_tok: str, err_tok: str): str
 	=> "eu_${ok_tok}__${err_tok}";
 
-pub fn eu_type_token(ty: *Type): str => when (ty.data) {
+pub fn eu_type_token(ty: *Type): str => when (ty) {
 	is TypePayload.Enum as e -> e.info.c_name;
 	is TypePayload.Pointer as p -> eu_ptr_token(p.nullable, p.mutable, eu_type_token(p.pointee));
 	is TypePayload.Array as a -> eu_arr_token(a.length, eu_type_token(a.elem));
@@ -193,7 +193,7 @@ pub fn eu_type_token(ty: *Type): str => when (ty.data) {
 	is TypePayload.ErrorUnion as eu ->
 		eu_nested_token(eu_type_token(eu.ok), eu_type_token(eu.err));
 	is TypePayload.Fn -> "fn";
-	is TypePayload.NONE -> primitive_type_name(ty);
+	else -> primitive_type_name(ty);
 };
 
 // ============================================================================
@@ -203,7 +203,7 @@ pub fn eu_type_token(ty: *Type): str => when (ty.data) {
 impl Type {
 
 	pub fn set_fn_return_type(&self, ret: *Type) {
-		if (self.data is TypePayload.Fn as f) {
+		if (self is TypePayload.Fn as f) {
 			val params = f.param_types;
 			val variadic = f.is_variadic;
 			self.data = TypePayload.Fn(params, ret, variadic);
@@ -232,7 +232,7 @@ impl Type {
 		for (m in list) {
 			if (
 				m.name == name
-				&& m.fn_type.data is TypePayload.Fn as f
+				&& m.fn_type is TypePayload.Fn as f
 				&& f.param_types.len == argc
 			) return m;
 		}
@@ -259,9 +259,9 @@ impl Type {
 
 	pub fn is_float(*self) => self.kind in [DataType.F32, DataType.F64];
 
-	pub fn is_enum(*self) => self.data is TypePayload.Enum;
+	pub fn is_enum(*self) => self is TypePayload.Enum;
 
-	pub fn is_fault(*self): bool => when (self.data) {
+	pub fn is_fault(*self): bool => when (self) {
 		is TypePayload.Struct as s -> s.info.is_fault;
 		else -> false;
 	};
@@ -269,7 +269,7 @@ impl Type {
 	pub fn is_numeric(*self) => self.is_integer() || self.is_float();
 
 	pub fn is_list(*self): bool {
-		if (self.data is TypePayload.Struct as st) {
+		if (self is TypePayload.Struct as st) {
 			val s = st.info;
 			if (s.module !in ["std.collections.list", "std.collections"]) return false;
 
@@ -282,7 +282,7 @@ impl Type {
 	}
 
 	pub fn layout_struct(&self) {
-		if (self.data is TypePayload.Struct as s) {
+		if (self is TypePayload.Struct as s) {
 			val st = s.info;
 			var max_align = 1;
 			var offset = 0;
@@ -312,9 +312,9 @@ impl Type {
 		if (self == b) return true;
 		if (self.kind != b.kind) return false;
 
-		return when (self.data) {
+		return when (self) {
 			is TypePayload.Enum as ea -> {
-				if (b.data is TypePayload.Enum as eb) {
+				if (b is TypePayload.Enum as eb) {
 					val n_a = if (ea.info.c_name.empty()) ea.info.name else ea.info.c_name;
 					val n_b = if (eb.info.c_name.empty()) eb.info.name else eb.info.c_name;
 					yield n_a == n_b;
@@ -322,7 +322,7 @@ impl Type {
 				yield false;
 			}
 			is TypePayload.Pointer as p_a -> {
-				if (b.data is TypePayload.Pointer as p_b) {
+				if (b is TypePayload.Pointer as p_b) {
 					yield p_a.mutable == p_b.mutable
 						&& p_a.nullable == p_b.nullable
 						&& p_a.pointee.equals(p_b.pointee);
@@ -330,14 +330,14 @@ impl Type {
 				yield false;
 			}
 			is TypePayload.Array as arr_a -> {
-				if (b.data is TypePayload.Array as arr_b) {
+				if (b is TypePayload.Array as arr_b) {
 					yield arr_a.length == arr_b.length
 						&& arr_a.elem.equals(arr_b.elem);
 				}
 				yield false;
 			}
 			is TypePayload.Struct as s_a -> {
-				if (b.data is TypePayload.Struct as s_b) {
+				if (b is TypePayload.Struct as s_b) {
 					val n_a = if (s_a.info.c_name.empty()) s_a.info.name else s_a.info.c_name;
 					val n_b = if (s_b.info.c_name.empty()) s_b.info.name else s_b.info.c_name;
 					yield n_a == n_b;
@@ -345,7 +345,7 @@ impl Type {
 				yield false;
 			}
 			is TypePayload.Fn as f_a -> {
-				if (b.data is TypePayload.Fn as f_b) {
+				if (b is TypePayload.Fn as f_b) {
 					if (f_a.is_variadic != f_b.is_variadic) yield false;
 					if (f_a.param_types.len != f_b.param_types.len) yield false;
 					if (!f_a.return_type.equals(f_b.return_type)) yield false;
@@ -358,20 +358,20 @@ impl Type {
 				yield false;
 			}
 			is TypePayload.ErrorUnion as eu_a -> {
-				if (b.data is TypePayload.ErrorUnion as eu_b) {
+				if (b is TypePayload.ErrorUnion as eu_b) {
 					yield eu_a.ok.equals(eu_b.ok) && eu_a.err.equals(eu_b.err);
 				}
 				yield false;
 			}
-			is TypePayload.NONE -> b.data is TypePayload.NONE;
+			else -> b is TypePayload.NONE;
 		};
 	}
 
 	pub fn can_assign(*self, source: *Type): bool {
 		if (self.equals(source)) return true;
 
-		if (self.data is TypePayload.ErrorUnion as eu) {
-			if (source.data is TypePayload.ErrorUnion) return self.equals(source);
+		if (self is TypePayload.ErrorUnion as eu) {
+			if (source.kind == DataType.ERROR_UNION) return self.equals(source);
 			if (eu.err.equals(source)) return true;
 
 			return eu.ok.kind != DataType.NONE && eu.ok.can_assign(source);
@@ -379,16 +379,16 @@ impl Type {
 
 		// Enum raw-value coercion to/from its underlying primitive type.
 		if (
-			self.data is TypePayload.Enum as e_t
+			self is TypePayload.Enum as e_t
 			&& !e_t.info.is_payload
-			&& source.data !is TypePayload.Enum
+			&& source !is TypePayload.Enum
 			&& e_t.info.underlying.can_assign(source)
 		) return true;
 
 		if (
-			source.data is TypePayload.Enum as e_s
+			source is TypePayload.Enum as e_s
 			&& !e_s.info.is_payload
-			&& self.data !is TypePayload.Enum
+			&& self !is TypePayload.Enum
 			&& self.can_assign(e_s.info.underlying)
 		) return true;
 
@@ -400,7 +400,7 @@ impl Type {
 		if (self.is_float() && source.is_integer()) return true;
 
 		// 3. Passing/assigning str to read-only *char, *u8, *none
-		if (self.data is TypePayload.Pointer as t_ptr && source.kind == DataType.STR) {
+		if (self is TypePayload.Pointer as t_ptr && source.kind == DataType.STR) {
 			if (
 				!t_ptr.mutable
 				&& t_ptr.pointee.kind in [DataType.CHAR, DataType.U8, DataType.NONE]
@@ -408,15 +408,15 @@ impl Type {
 		}
 
 		// 4. Assigning a non-nullable char/u8 pointer to str
-		if (self.kind == DataType.STR && source.data is TypePayload.Pointer as s_ptr) {
+		if (self.kind == DataType.STR && source is TypePayload.Pointer as s_ptr) {
 			if (s_ptr.nullable) return false;
 			if (s_ptr.pointee.kind in [DataType.CHAR, DataType.U8]) return true;
 		}
 
 		// 5. Pointer mutability (&T -> *T), nullability (*T -> ?*T), and raw byte pointers
 		if (
-			self.data is TypePayload.Pointer as t_ptr
-			&& source.data is TypePayload.Pointer as s_ptr
+			self is TypePayload.Pointer as t_ptr
+			&& source is TypePayload.Pointer as s_ptr
 		) {
 			if (s_ptr.nullable && !t_ptr.nullable) return false;
 
@@ -440,7 +440,7 @@ impl Type {
 
 impl Stringer for Type {
 
-	pub fn to_str(*self): str => when (self.data) {
+	pub fn to_str(*self): str => when (self) {
 		is TypePayload.Pointer as ptr -> {
 			val q = if (ptr.nullable) "?" else "";
 			if (ptr.mutable) yield "${q}&${ptr.pointee.to_str()}";

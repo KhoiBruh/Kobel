@@ -52,7 +52,7 @@ impl BodyChecker {
 				val sym = self.arm_smart_cast_sym(arm.patterns, we.condition);
 				val mutable = self.arm_smart_cast_mutable(arm.patterns, we.condition);
 				var arm_hint = result_ty;
-				if (arm_hint != null && arm_hint.data is TypePayload.ErrorUnion as eu) {
+				if (arm_hint is TypePayload.ErrorUnion as eu) {
 					if (eu.ok.kind != DataType.NONE) arm_hint = eu.ok;
 				}
 				val body_ty = self.check_arm_body(arm.body, sym, smart_cast_ty, mutable, arm_hint);
@@ -72,8 +72,8 @@ impl BodyChecker {
 					result_ty = body_ty;
 				} else {
 					if (
-						result_ty.data is TypePayload.Pointer as r_ptr &&
-						body_ty.data is TypePayload.Pointer as b_ptr
+						result_ty is TypePayload.Pointer as r_ptr &&
+						body_ty is TypePayload.Pointer as b_ptr
 					) {
 						if (b_ptr.pointee.kind == DataType.NONE && !r_ptr.nullable) {
 							result_ty = self.arena.nullable_pointer_type(r_ptr.pointee, r_ptr.mutable);
@@ -158,12 +158,12 @@ impl BodyChecker {
 
 	pub fn is_when_arms_exhaustive(&self, arms: List<WhenArm>, cond_ty: ?*Type): bool {
 		var base_ty: *Type = cond_ty ?: return false;
-		if (base_ty.data is TypePayload.Pointer as bp) {
+		if (base_ty is TypePayload.Pointer as bp) {
 			base_ty = bp.pointee;
 		}
 
-		if (base_ty.data is TypePayload.ErrorUnion as eu) {
-			val err_ei: ?*EnumInfo = when (eu.err.data) {
+		if (base_ty is TypePayload.ErrorUnion as eu) {
+			val err_ei: ?*EnumInfo = when (eu.err) {
 				is TypePayload.Struct as err_s ->
 					self.symtab.find_enum_info(err_s.info.c_name)
 						?: self.symtab.find_enum_info(err_s.info.name);
@@ -213,7 +213,7 @@ impl BodyChecker {
 			return has_true && has_false;
 		}
 
-		val enum_info: ?*EnumInfo = when (base_ty.data) {
+		val enum_info: ?*EnumInfo = when (base_ty) {
 			is TypePayload.Enum as e -> e.info;
 			is TypePayload.Struct as s ->
 				self.symtab.find_enum_info(s.info.c_name) ?: self.symtab.find_enum_info(s.info.name);
@@ -253,7 +253,7 @@ impl BodyChecker {
 			if (m != null) return m.name;
 		}
 		val target_ty = self.resolve_type(type_node);
-		if (target_ty.data is TypePayload.Struct as ts) {
+		if (target_ty is TypePayload.Struct as ts) {
 			val target_s = ts.info;
 			for (m in enum_info.members) {
 				val full_vname = "${enum_info.name}.${m.name}";
@@ -443,7 +443,7 @@ impl BodyChecker {
 			bin.op in [TokenType.DOT_DOT, TokenType.DOT_DOT_LESS]
 		) {
 			val r_ty = self.check_expr(pat);
-			if (cond_ty != null && r_ty.data is TypePayload.Struct as sp) {
+			if (cond_ty != null && r_ty is TypePayload.Struct as sp) {
 				val s = sp.info;
 				if (s.fields.len > 0) {
 					val elem_ty = s.fields[0].type_ptr;
@@ -565,12 +565,12 @@ impl BodyChecker {
 		is_ptr: bool,
 		subj_mutable: bool
 	): ?*Type {
-		val eu_opt: ?*TypePayload.ErrorUnion = when (eu_ty.data) {
+		val eu_opt: ?*TypePayload.ErrorUnion = when (eu_ty) {
 			is TypePayload.ErrorUnion as e -> e;
 			else -> null;
 		};
 		val eu = eu_opt ?: return null;
-		val err_ei: ?*EnumInfo = when (eu.err.data) {
+		val err_ei: ?*EnumInfo = when (eu.err) {
 			is TypePayload.Struct as err_s ->
 				self.symtab.find_enum_info(err_s.info.c_name)
 					?: self.symtab.find_enum_info(err_s.info.name);
@@ -646,7 +646,7 @@ impl BodyChecker {
 	): ?*Type {
 		val data_ty = self.field_type_of(base_s, "data");
 		var data_enum: ?*EnumInfo = null;
-		if (data_ty != null && data_ty.data is TypePayload.Struct as ds) {
+		if (data_ty is TypePayload.Struct as ds) {
 			data_enum = self.symtab.find_enum_info(ds.info.c_name)
 				?: self.symtab.find_enum_info(ds.info.name);
 		}
@@ -692,7 +692,7 @@ impl BodyChecker {
 			target_ty = self.resolve_type(target_node);
 		}
 		self.set_ann_ty(target_node, target_ty);
-		val target_s_opt: ?&StructType = when (target_ty.data) {
+		val target_s_opt: ?&StructType = when (target_ty) {
 			is TypePayload.Struct as ts -> ts.info;
 			else -> null;
 		};
@@ -790,7 +790,7 @@ impl BodyChecker {
 			var base_ty = subj_ty;
 			var is_ptr = false;
 			var subj_mutable = false;
-			if (base_ty != null && base_ty.data is TypePayload.Pointer as bp) {
+			if (base_ty is TypePayload.Pointer as bp) {
 				is_ptr = true;
 				subj_mutable = bp.mutable;
 				base_ty = bp.pointee;
@@ -817,7 +817,7 @@ impl BodyChecker {
 			}
 
 			var base_s_opt: ?&StructType = null;
-			if (base_ty != null && base_ty.data is TypePayload.Struct as bs) base_s_opt = bs.info;
+			if (base_ty is TypePayload.Struct as bs) base_s_opt = bs.info;
 			if (base_s_opt == null) {
 				self.report_error(is_node, "Subject of 'is' must be a struct or pointer to struct");
 				return null;

@@ -39,7 +39,7 @@ impl BodyChecker {
 			val fn_name = self.symtab.node_c_name(fn_node, f.name);
 			val sym = self.symtab.lookup(fn_name) ?: self.symtab.lookup(f.name) ?: return;
 			val fn_ty = sym.type_ptr;
-			val fn_opt: ?*TypePayload.Fn = when (fn_ty.data) {
+			val fn_opt: ?*TypePayload.Fn = when (fn_ty) {
 				is TypePayload.Fn as fi -> fi;
 				else -> null;
 			};
@@ -57,7 +57,7 @@ impl BodyChecker {
 				val p0 = fn_info.param_types[0];
 				if (
 					p0 != null &&
-					p0.data is TypePayload.Pointer as ptr &&
+					p0 is TypePayload.Pointer as ptr &&
 					ptr.pointee.kind == DataType.STRUCT
 				) {
 					self_ty = ptr.pointee;
@@ -93,9 +93,9 @@ impl BodyChecker {
 		val p0 = param_types[0];
 		val p1 = param_types[1];
 		if (p0.kind != DataType.I32) return false;
-		if (p1.data is TypePayload.Pointer as p1_ptr) {
+		if (p1 is TypePayload.Pointer as p1_ptr) {
 			if (!p1_ptr.mutable || p1_ptr.nullable) return false;
-			if (p1_ptr.pointee.data is TypePayload.Pointer as inner) {
+			if (p1_ptr.pointee is TypePayload.Pointer as inner) {
 				return !inner.mutable && !inner.nullable && inner.pointee.kind == DataType.CHAR;
 			}
 		}
@@ -109,7 +109,7 @@ impl BodyChecker {
 
 			val fn_name = self.symtab.node_c_name(fn_node, f.name);
 			val has_ret_type = f.return_type != null || self.symtab.get_var_type(fn_node) != null;
-			val fn_opt: ?*TypePayload.Fn = when (fn_type.data) {
+			val fn_opt: ?*TypePayload.Fn = when (fn_type) {
 				is TypePayload.Fn as fi -> fi;
 				else -> null;
 			};
@@ -121,7 +121,7 @@ impl BodyChecker {
 						"Entry point 'main' must take no parameters or '(argc: i32, argv: &*char)'"
 					);
 				}
-				if (fn_info.return_type.data is TypePayload.ErrorUnion as eu) {
+				if (fn_info.return_type is TypePayload.ErrorUnion as eu) {
 					if (eu.ok.kind != DataType.NONE) {
 						self.report_error(
 							fn_node,
@@ -213,7 +213,7 @@ impl BodyChecker {
 				is ExprStmt as es -> {
 					val ret_ty = self.current_fn_return_type;
 					var eu_ret: ?*TypePayload.ErrorUnion = null;
-					if (has_ret_type && ret_ty != null && ret_ty.data is TypePayload.ErrorUnion as eu) {
+					if (has_ret_type && ret_ty is TypePayload.ErrorUnion as eu) {
 						eu_ret = eu;
 					}
 					var hint: ?*Type = null;
@@ -293,20 +293,15 @@ impl BodyChecker {
 			}
 
 			val st_sym = self.symtab.lookup(im_struct) ?: self.symtab.lookup(im.struct_name) ?: return;
-			val st_ty = st_sym.type_ptr;
-			val st_opt: ?&StructType = when (st_ty.data) {
-				is TypePayload.Struct as s -> s.info;
-				else -> null;
-			};
-			val st_info = st_opt ?: return;
+			if (st_sym.type_ptr is TypePayload.Struct as s) {
+				val prev_trait = self.current_trait_name;
+				self.current_trait_name = im.trait_name;
 
-			val prev_trait = self.current_trait_name;
-			self.current_trait_name = im.trait_name;
-
-			self.current_self_type = st_sym.type_ptr;
-			self.check_method_list(im.methods, st_info);
-			self.current_self_type = null;
-			self.current_trait_name = prev_trait;
+				self.current_self_type = st_sym.type_ptr;
+				self.check_method_list(im.methods, s.info);
+				self.current_self_type = null;
+				self.current_trait_name = prev_trait;
+			}
 		}
 	}
 
@@ -334,19 +329,15 @@ impl BodyChecker {
 		if (node is ObjectDecl as obj) {
 			val obj_name = self.symtab.node_c_name(node, obj.name);
 			val obj_sym = self.symtab.lookup(obj_name) ?: self.symtab.lookup(obj.name) ?: return;
-			val obj_ty = obj_sym.type_ptr;
-			val obj_opt: ?&StructType = when (obj_ty.data) {
-				is TypePayload.Struct as s -> s.info;
-				else -> null;
-			};
-			val obj_info = obj_opt ?: return;
-			val prev_self = self.current_self_type;
-			self.current_self_type = obj_sym.type_ptr;
-			for (cnode in obj.consts) {
-				if (cnode is ConstDecl as c) self.check_const_node(cnode, c);
+			if (obj_sym.type_ptr is TypePayload.Struct as s) {
+				val prev_self = self.current_self_type;
+				self.current_self_type = obj_sym.type_ptr;
+				for (cnode in obj.consts) {
+					if (cnode is ConstDecl as c) self.check_const_node(cnode, c);
+				}
+				self.check_method_list(obj.methods, s.info);
+				self.current_self_type = prev_self;
 			}
-			self.check_method_list(obj.methods, obj_info);
-			self.current_self_type = prev_self;
 		}
 	}
 
@@ -542,7 +533,7 @@ impl BodyChecker {
 				if (m_node is FnDecl as mf) {
 					val m_name = self.symtab.node_c_name(m_node, mf.name);
 					val mi = self.symtab.find_prim_method_c(m_name) ?: continue;
-					if (mi.fn_type.data is TypePayload.Fn as fn_info) {
+					if (mi.fn_type is TypePayload.Fn as fn_info) {
 						val self_ty = fn_info.param_types[0];
 						seen += m_node;
 						pending += self.arrow_candidate(m_node, mi.fn_type, self_ty, module);
@@ -552,7 +543,7 @@ impl BodyChecker {
 			return;
 		}
 		val st_sym = self.symtab.lookup(im_struct) ?: self.symtab.lookup(im.struct_name) ?: return;
-		if (st_sym.type_ptr.data is TypePayload.Struct as s) {
+		if (st_sym.type_ptr is TypePayload.Struct as s) {
 			self.add_struct_method_arrow_candidates(
 				im.methods, st_sym.type_ptr, s.info, module, pending, seen,
 				!im.trait_name.empty()
@@ -570,7 +561,7 @@ impl BodyChecker {
 	) {
 		val obj_name = self.symtab.node_c_name(obj_node, obj.name);
 		val obj_sym = self.symtab.lookup(obj_name) ?: self.symtab.lookup(obj.name) ?: return;
-		if (obj_sym.type_ptr.data is TypePayload.Struct as s) {
+		if (obj_sym.type_ptr is TypePayload.Struct as s) {
 			self.add_struct_method_arrow_candidates(
 				obj.methods, obj_sym.type_ptr, s.info, module, pending, seen
 			);
@@ -604,7 +595,7 @@ impl BodyChecker {
 			if (f.return_type != null || self.symtab.get_var_type(c.node) != null) return true;
 			if (c.fn_type == null) return true;
 			val fn_ty = c.fn_type;
-			val fn_opt: ?*TypePayload.Fn = when (fn_ty.data) {
+			val fn_opt: ?*TypePayload.Fn = when (fn_ty) {
 				is TypePayload.Fn as fi -> fi;
 				else -> null;
 			};

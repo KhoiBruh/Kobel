@@ -848,7 +848,7 @@ fn kblint_eval_atom(
 			val n = arg0_node ?: return false;
 			if (!has_symtab) yield true;
 			val ty = symtab.get_node_type(n) ?: return false;
-			if (ty.data is TypePayload.Pointer as p) yield p.nullable;
+			if (ty is TypePayload.Pointer as p) yield p.nullable;
 			yield false;
 		}
 		"is_ptr" -> {
@@ -914,14 +914,14 @@ fn kblint_eval_atom(
 			if (!has_symtab || parts.len < 2) yield false;
 			val mname = kblint_strip_quotes(parts[1]);
 			val raw_ty = symtab.get_node_type(n) ?: return false;
-			val base_ty = when (raw_ty.data) {
+			val base_ty = when (raw_ty) {
 				is TypePayload.Pointer as p -> p.pointee;
 				else -> raw_ty;
 			};
 			if (base_ty.kind == DataType.STR) {
 				yield symtab.find_prim_method(DataType.STR, mname) != null;
 			}
-			if (base_ty.data is TypePayload.Struct as sp) {
+			if (base_ty is TypePayload.Struct as sp) {
 				yield sp.info.find_method(mname) != null;
 			}
 			yield false;

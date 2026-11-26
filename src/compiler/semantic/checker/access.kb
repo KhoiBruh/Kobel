@@ -39,7 +39,7 @@ impl BodyChecker {
 			var obj_ty = self.check_expr(obj_expr);
 			self.is_assign_target = was_assign_target;
 
-			if (!mem.is_safe && obj_ty.data is TypePayload.Pointer as op && op.nullable) {
+			if (!mem.is_safe && obj_ty is TypePayload.Pointer as op && op.nullable) {
 				self.report_error(
 					node,
 					"Cannot access member '${mem.member}' on nullable pointer " +
@@ -65,7 +65,7 @@ impl BodyChecker {
 			}
 
 			var obj_was_ptr = false;
-			if (obj_ty.data is TypePayload.Pointer as op) {
+			if (obj_ty is TypePayload.Pointer as op) {
 				obj_was_ptr = true;
 				obj_ty = op.pointee;
 			}
@@ -75,7 +75,7 @@ impl BodyChecker {
 				return self.prims().t_none();
 			}
 
-			if (mem.member == "value" && !obj_was_ptr && obj_ty.data is TypePayload.Enum as e) {
+			if (mem.member == "value" && !obj_was_ptr && obj_ty is TypePayload.Enum as e) {
 				return e.info.underlying;
 			}
 
@@ -95,7 +95,7 @@ impl BodyChecker {
 			}
 
 			if (mem.is_safe) {
-				if (ret_ty.data is TypePayload.Pointer as pt) {
+				if (ret_ty is TypePayload.Pointer as pt) {
 					ret_ty = self.arena.nullable_pointer_type(pt.pointee, pt.mutable);
 				} else if (ret_ty.kind !in [DataType.STR, DataType.BOOL]) {
 					val scalar_safe = self.type_has_safe_default(ret_ty);
@@ -117,7 +117,7 @@ impl BodyChecker {
 			if (
 				!mem.is_safe &&
 				!was_assign_target &&
-				ret_ty.data is TypePayload.Pointer as pt &&
+				ret_ty is TypePayload.Pointer as pt &&
 				pt.nullable
 			) {
 				val p_key = self.non_null_path_key(node);
@@ -151,7 +151,7 @@ impl BodyChecker {
 					val p_ty = mi.payload_ty;
 					if (
 						p_ty != null
-						&& p_ty.data is TypePayload.Struct as ps
+						&& p_ty is TypePayload.Struct as ps
 						&& !ps.info.fields.empty()
 					) {
 						self.report_error(
@@ -194,7 +194,7 @@ impl BodyChecker {
 				s_sym.kind in [SymbolKind.STRUCT, SymbolKind.OBJECT]
 			) target_ty = s_sym.type_ptr;
 
-			if (target_ty != null && target_ty.data is TypePayload.Struct as ts) {
+			if (target_ty is TypePayload.Struct as ts) {
 				val owner_st = ts.info;
 				val owner_mod = owner_st.module;
 				val owner_orig_name = owner_st.name;
@@ -261,7 +261,7 @@ impl BodyChecker {
 
 	fn member_on_array(&self, node: *AstNode, mem: *MemberExpr, obj_ty: *Type): *Type {
 		if (mem.member in ["len", "size"]) return self.prims().t_usz();
-		if (mem.member == "data" && obj_ty.data is TypePayload.Array as arr) {
+		if (mem.member == "data" && obj_ty is TypePayload.Array as arr) {
 			return self.arena.pointer_type(arr.elem, true);
 		}
 		self.report_error(node, "Member access on non-struct type");
@@ -269,7 +269,7 @@ impl BodyChecker {
 	}
 
 	fn member_on_struct(&self, node: *AstNode, mem: *MemberExpr, obj_ty: *Type): *Type {
-		val s_opt: ?&StructType = when (obj_ty.data) {
+		val s_opt: ?&StructType = when (obj_ty) {
 			is TypePayload.Struct as s -> s.info;
 			else -> null;
 		};
@@ -302,7 +302,7 @@ impl BodyChecker {
 				return self.prims().t_none();
 			}
 
-			if (target_ty.data is TypePayload.Pointer as tp && tp.nullable) {
+			if (target_ty is TypePayload.Pointer as tp && tp.nullable) {
 				self.report_error(
 					node,
 					"Cannot index nullable pointer '${self.type_display(target_ty)}'; " +
@@ -316,18 +316,18 @@ impl BodyChecker {
 			) {
 				self.ensure(index_ty.is_integer(), node, "Index must be integer");
 				if (target_ty.kind == DataType.STR) return self.prims().t_char();
-				return when (target_ty.data) {
+				return when (target_ty) {
 					is TypePayload.Array as a -> a.elem;
 					is TypePayload.Pointer as p -> p.pointee;
 					else -> self.prims().t_none();
 				};
 			}
 
-			val t_struct_ty = when (target_ty.data) {
+			val t_struct_ty = when (target_ty) {
 				is TypePayload.Pointer as p -> p.pointee;
 				else -> target_ty;
 			};
-			if (t_struct_ty != null && t_struct_ty.data is TypePayload.Struct as ts) {
+			if (t_struct_ty is TypePayload.Struct as ts) {
 				val s_info = ts.info;
 				var arg_types = List<*Type>();
 				arg_types += t_struct_ty;
@@ -338,7 +338,7 @@ impl BodyChecker {
 
 				if (mi != null) {
 					val mi_fn_ty = mi.fn_type;
-					if (mi_fn_ty.data is TypePayload.Fn as fn_info) {
+					if (mi_fn_ty is TypePayload.Fn as fn_info) {
 						val param_ty = fn_info.param_types[1];
 						if (self.is_untyped_literal(idx.index)) self.check_expr(idx.index, param_ty);
 						self.ensure(param_ty.can_assign(index_ty), node, "Argument type mismatch in index access");
@@ -350,7 +350,7 @@ impl BodyChecker {
 				}
 			}
 
-			if (target_ty.data is TypePayload.Pointer as tp) {
+			if (target_ty is TypePayload.Pointer as tp) {
 				self.ensure(index_ty.is_integer(), node, "Index must be integer");
 				return tp.pointee;
 			}
@@ -422,7 +422,7 @@ impl BodyChecker {
 		target_desc: str,
 		act: str
 	) {
-		if (ptr_ty.data is TypePayload.Pointer as ptr && !ptr.mutable) {
+		if (ptr_ty is TypePayload.Pointer as ptr && !ptr.mutable) {
 			if (self.is_immutable_self(ptr_node)) {
 				self.report_error(
 					op_node,
@@ -572,15 +572,15 @@ impl BodyChecker {
 			}
 
 			if (asgn.op != TokenType.EQUAL) {
-				val t_ptr: ?*TypePayload.Pointer = when (target_ty.data) {
+				val t_ptr: ?*TypePayload.Pointer = when (target_ty) {
 					is TypePayload.Pointer as tp -> tp;
 					else -> null;
 				};
-				val t_struct_ty = when (target_ty.data) {
+				val t_struct_ty = when (target_ty) {
 					is TypePayload.Pointer as tp -> tp.pointee;
 					else -> target_ty;
 				};
-				if (t_struct_ty != null && t_struct_ty.data is TypePayload.Struct as ts) {
+				if (t_struct_ty is TypePayload.Struct as ts) {
 					val op_name = when (asgn.op) {
 						TokenType.PLUS_EQUAL -> "plus_assign";
 						TokenType.MINUS_EQUAL -> "minus_assign";
@@ -609,7 +609,7 @@ impl BodyChecker {
 							self.mark_node_mutated(target_expr);
 							self.set_method(node, mi);
 							val mi_fn_ty = mi.fn_type;
-							val ret_opt: ?*Type = when (mi_fn_ty.data) {
+							val ret_opt: ?*Type = when (mi_fn_ty) {
 								is TypePayload.Fn as fi -> fi.return_type;
 								else -> null;
 							};
@@ -639,7 +639,7 @@ impl BodyChecker {
 			if (asgn.op == TokenType.EQUAL) {
 				val t_path = self.non_null_path_key(target_expr);
 				if (!t_path.empty()) {
-					val assigned_non_null = when (val_ty.data) {
+					val assigned_non_null = when (val_ty) {
 						is TypePayload.Pointer as vp -> !vp.nullable;
 						else -> false;
 					};
@@ -677,17 +677,17 @@ impl BodyChecker {
 		what: str
 	): ?*Type {
 		val target_raw_ty = self.check_expr(idx.target);
-		val t_ptr: ?*TypePayload.Pointer = when (target_raw_ty.data) {
+		val t_ptr: ?*TypePayload.Pointer = when (target_raw_ty) {
 			is TypePayload.Pointer as tp -> tp;
 			else -> null;
 		};
 		val t_is_ptr = t_ptr != null;
-		val t_struct_ty = when (target_raw_ty.data) {
+		val t_struct_ty = when (target_raw_ty) {
 			is TypePayload.Pointer as tp -> tp.pointee;
 			else -> target_raw_ty;
 		};
 		if (t_struct_ty == null) return null;
-		val s_opt: ?&StructType = when (t_struct_ty.data) {
+		val s_opt: ?&StructType = when (t_struct_ty) {
 			is TypePayload.Struct as ts -> ts.info;
 			else -> null;
 		};
@@ -717,7 +717,7 @@ impl BodyChecker {
 		}
 
 		val mi_fn_ty = mi.fn_type;
-		val fn_opt: ?*TypePayload.Fn = when (mi_fn_ty.data) {
+		val fn_opt: ?*TypePayload.Fn = when (mi_fn_ty) {
 			is TypePayload.Fn as fi -> fi;
 			else -> null;
 		};
@@ -813,7 +813,7 @@ impl BodyChecker {
 				return ty;
 			}
 
-			if (src_ty != null && src_ty.data is TypePayload.Enum as se) {
+			if (src_ty is TypePayload.Enum as se) {
 				self.report_error(
 					node,
 					"Cannot cast enum '${se.info.name}' with 'as'. " +
@@ -823,7 +823,7 @@ impl BodyChecker {
 			if (src_ty?.kind == DataType.ERROR_UNION || ty?.kind == DataType.ERROR_UNION || src_ty?.is_fault() || ty?.is_fault()) {
 				self.report_error(node, "Cannot cast fault or error union with 'as'");
 			}
-			if (ty != null && ty.data is TypePayload.Enum as te) {
+			if (ty is TypePayload.Enum as te) {
 				self.report_error(
 					node,
 					"Cannot cast to enum type '${te.info.name}' with 'as'. " +
@@ -845,8 +845,8 @@ impl BodyChecker {
 			if (
 				src_ty != null
 				&& ty != null
-				&& src_ty.data is TypePayload.Pointer as src_ptr
-				&& ty.data is TypePayload.Pointer as dst_ptr
+				&& src_ty is TypePayload.Pointer as src_ptr
+				&& ty is TypePayload.Pointer as dst_ptr
 			) {
 				if (src_ptr.nullable && !dst_ptr.nullable) {
 					self.report_error(

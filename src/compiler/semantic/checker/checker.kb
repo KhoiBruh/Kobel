@@ -109,7 +109,7 @@ impl BodyChecker {
 
 	pub fn type_display(*self, ty: *Type): str {
 		if (ty == null) return "null";
-		return when (ty.data) {
+		return when (ty) {
 			is TypePayload.Struct as s -> s.info.c_name;
 			is TypePayload.Pointer as ptr -> {
 				val q = if (ptr.nullable) "?" else "";
@@ -217,7 +217,7 @@ impl BodyChecker {
 		if (cur is IdentifierExpr as id) {
 			val sym = self.symtab.lookup(id.name);
 			val orig = sym?.orig_type;
-			if (orig != null && orig.data is TypePayload.Pointer as p) {
+			if (orig is TypePayload.Pointer as p) {
 				return p.nullable;
 			}
 		}
@@ -578,7 +578,7 @@ impl BodyChecker {
 			DataType.STR -> 16;
 			DataType.POINTER -> 8;
 			DataType.ARRAY -> {
-				if (ty.data is TypePayload.Array as arr) {
+				if (ty is TypePayload.Array as arr) {
 					yield arr.length * self.type_c_size_num(arr.elem);
 				}
 				yield ty.size;

@@ -78,7 +78,7 @@ impl CCodeGen {
 				val tgt_ty = self.node_type(node.target);
 				if (
 					tgt_ty != null
-					&& tgt_ty.data is TypePayload.Array as arr
+					&& tgt_ty is TypePayload.Array as arr
 					&& arr.length == 0
 					&& node.target is IdentifierExpr as id
 				) {
@@ -407,7 +407,7 @@ impl CCodeGen {
 	fn gen_unary_expr(&self, ast_node: *AstNode, un: *UnaryExpr, min_prec: i32): str {
 		if (un.is_postfix && un.op == TokenType.BANG) {
 			val opnd_ty = self.node_type(un.operand.unwrap_group());
-			if (opnd_ty != null && opnd_ty.data is TypePayload.ErrorUnion as eu) {
+			if (opnd_ty is TypePayload.ErrorUnion as eu) {
 				val arg = self.gen_expr(un.operand);
 				val f_esc = c_escape_str(self.node_file_path(ast_node));
 				val fn_esc = c_escape_str(self.current_fn_display_name);
@@ -498,15 +498,15 @@ impl CCodeGen {
 		val mi = self.symtab?.get_resolved_method(ast_node);
 		val mi_fn_ty = mi?.fn_type;
 		val callee_ty = self.node_type(call.callee);
-		if (mi_fn_ty != null && mi_fn_ty.data is TypePayload.Fn as mi_fn) {
+		if (mi_fn_ty is TypePayload.Fn as mi_fn) {
 			fn_info = mi_fn;
-		} else if (callee_ty != null && callee_ty.data is TypePayload.Fn as cal_fn) {
+		} else if (callee_ty is TypePayload.Fn as cal_fn) {
 			fn_info = cal_fn;
 		} else if (call.callee is IdentifierExpr as callee_id) {
 			val callee_name = self.ident_c_name(call.callee, callee_id.name);
 			val sym = self.symtab?.lookup_or_instance(callee_name);
 			val sym_ty = sym?.type_ptr;
-			if (sym_ty != null && sym_ty.data is TypePayload.Fn as sym_fn) {
+			if (sym_ty is TypePayload.Fn as sym_fn) {
 				fn_info = sym_fn;
 			}
 		}
@@ -541,7 +541,7 @@ impl CCodeGen {
 
 		if (
 			callee_ty != null
-			&& callee_ty.data is TypePayload.Fn as c_fn_info
+			&& callee_ty is TypePayload.Fn as c_fn_info
 			&& self.symtab?.is_closure_call(call.callee)
 		) {
 			val ret_c = c_type_from_type(c_fn_info.return_type);
@@ -565,7 +565,7 @@ impl CCodeGen {
 		val obj_ty = self.node_type(obj_node);
 		if (
 			obj_ty != null &&
-			obj_ty.data is TypePayload.Array as arr &&
+			obj_ty is TypePayload.Array as arr &&
 			arr.length == 0 &&
 			obj_node is IdentifierExpr as id
 		) {
@@ -610,8 +610,8 @@ impl CCodeGen {
 			val obj_ty = self.node_type(unwrapped_obj);
 			if (obj_ty != null) {
 				var inner = obj_ty;
-				if (inner.data is TypePayload.Pointer as ptr) inner = ptr.pointee;
-				if (inner.data is TypePayload.Struct as s) {
+				if (inner is TypePayload.Pointer as ptr) inner = ptr.pointee;
+				if (inner is TypePayload.Struct as s) {
 					val st = s.info;
 					for (f in st.fields) {
 						if (f.name == mem.member) {

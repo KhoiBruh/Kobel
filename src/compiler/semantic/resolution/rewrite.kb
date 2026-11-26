@@ -61,7 +61,7 @@ impl TypeResolver {
 			val prefix = "${tmpl.module.mangle_symbol(tmpl.name)}_";
 			val resolved_ty = self.symtab.get_node_type(type_node);
 			var resolved_name = nt.name;
-			if (resolved_ty?.data is TypePayload.Struct as s) resolved_name = s.info.c_name;
+			if (resolved_ty is TypePayload.Struct as s) resolved_name = s.info.c_name;
 
 			if (resolved_name.starts_with(prefix)) cid.name = resolved_name;
 		}
@@ -150,7 +150,7 @@ impl TypeResolver {
 				val st = self.find_struct_template(cid.name);
 				if (st != null) {
 					val cty = self.instantiate_struct(st, c.type_args);
-					if (cty.data is TypePayload.Struct as cs) {
+					if (cty is TypePayload.Struct as cs) {
 						cid.name = cs.info.name;
 						c.type_args = List<&AstNode>();
 					}

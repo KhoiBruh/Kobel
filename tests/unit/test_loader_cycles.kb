@@ -55,9 +55,9 @@ fn run_tests(): i32 {
 	}
 
 	var a_info: ?&StructType = null;
-	if (sa!.type_ptr.data is TypePayload.Struct as sa_p) a_info = sa_p.info;
+	if (sa!.type_ptr is TypePayload.Struct as sa_p) a_info = sa_p.info;
 	var b_info: ?&StructType = null;
-	if (sb!.type_ptr.data is TypePayload.Struct as sb_p) b_info = sb_p.info;
+	if (sb!.type_ptr is TypePayload.Struct as sb_p) b_info = sb_p.info;
 	if (a_info == null || b_info == null) {
 		println("ASSERTION FAILED: both symbols must be structs");
 		return 3;
@@ -68,8 +68,8 @@ fn run_tests(): i32 {
 	}
 
 	val a_field = a_info.fields[0].type_ptr;
-	if (a_field.data is TypePayload.Pointer as ap) {
-		if (ap.pointee.data is TypePayload.Struct as ap_s) {
+	if (a_field is TypePayload.Pointer as ap) {
+		if (ap.pointee is TypePayload.Struct as ap_s) {
 			if (ap_s.info.name != "B") {
 				println("ASSERTION FAILED: A.b must point at B");
 				return 6;
@@ -84,8 +84,8 @@ fn run_tests(): i32 {
 	}
 
 	val b_field = b_info.fields[0].type_ptr;
-	if (b_field.data is TypePayload.Pointer as bp) {
-		if (bp.pointee.data is TypePayload.Struct as bp_s) {
+	if (b_field is TypePayload.Pointer as bp) {
+		if (bp.pointee is TypePayload.Struct as bp_s) {
 			if (bp_s.info.name != "A") {
 				println("ASSERTION FAILED: B.a must point at A");
 				return 7;

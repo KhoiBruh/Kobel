@@ -277,7 +277,7 @@ impl DeclarationCollector {
 	fn declare_struct_shell(&self, node: &AstNode, s: *StructDecl) {
 		val c_name = self.c_name_for(s.name);
 		val s_type = self.arena.struct_type(s.name, List<StructField>());
-		if (s_type.data is TypePayload.Struct as st_p) {
+		if (s_type is TypePayload.Struct as st_p) {
 			val st = st_p.info;
 			st.c_name = c_name;
 			st.module = self.current_module;
@@ -293,7 +293,7 @@ impl DeclarationCollector {
 	fn declare_object_shell(&self, node: &AstNode, obj: *ObjectDecl) {
 		val c_name = self.c_name_for(obj.name);
 		val o_type = self.arena.struct_type(obj.name, List<StructField>());
-		if (o_type.data is TypePayload.Struct as st_p) {
+		if (o_type is TypePayload.Struct as st_p) {
 			val st = st_p.info;
 			st.c_name = c_name;
 			st.module = self.current_module;
@@ -310,22 +310,19 @@ impl DeclarationCollector {
 		if (node is ObjectDecl as obj) {
 			val obj_sym = self.symtab.lookup_in_module(self.current_module, obj.name);
 			if (obj_sym == null || obj_sym.kind != SymbolKind.OBJECT) return;
-			val obj_ty = obj_sym.type_ptr;
-			val obj_c_name = obj_sym.c_name;
-			val obj_info_opt: ?&StructType = when (obj_ty.data) {
-				is TypePayload.Struct as s -> s.info;
-				else -> null;
-			};
-			val obj_info = obj_info_opt ?: return;
-			val orig_name = obj.name;
+			if (obj_sym.type_ptr is TypePayload.Struct as s) {
+				val obj_ty = obj_sym.type_ptr;
+				val obj_c_name = obj_sym.c_name;
+				val orig_name = obj.name;
 
-			self.current_self_type = obj_ty;
-			for (cnode in obj.consts) {
-				self.collect_const_named(cnode, orig_name);
+				self.current_self_type = obj_ty;
+				for (cnode in obj.consts) {
+					self.collect_const_named(cnode, orig_name);
+				}
+				self.collect_object_methods(orig_name, obj, obj_c_name, s.info);
+				self.symtab.set_ident_name(node, obj_c_name);
+				self.current_self_type = null;
 			}
-			self.collect_object_methods(orig_name, obj, obj_c_name, obj_info);
-			self.symtab.set_ident_name(node, obj_c_name);
-			self.current_self_type = null;
 		}
 	}
 
@@ -346,12 +343,12 @@ impl DeclarationCollector {
 			if (
 				existing != null &&
 				existing.kind == SymbolKind.STRUCT &&
-				existing.type_ptr.data is TypePayload.Struct as ex_s &&
+				existing.type_ptr is TypePayload.Struct as ex_s &&
 				!ex_s.info.is_defined
 			) {
 				// Definition of a forward-declared struct: complete the same type.
 				val fwd_type = self.symtab.find_mut_struct_type(existing.c_name) ?: return;
-				val fwd_st_opt: ?&StructType = when (fwd_type.data) {
+				val fwd_st_opt: ?&StructType = when (fwd_type) {
 					is TypePayload.Struct as s -> s.info;
 					else -> null;
 				};
@@ -384,7 +381,7 @@ impl DeclarationCollector {
 
 			val c_name = self.c_name_for(s.name);
 			val s_type = self.arena.struct_type(s.name, List<StructField>());
-			val s_info_opt: ?&StructType = when (s_type.data) {
+			val s_info_opt: ?&StructType = when (s_type) {
 				is TypePayload.Struct as sp -> sp.info;
 				else -> null;
 			};
@@ -576,7 +573,7 @@ impl DeclarationCollector {
 		val c_name = self.c_name_for(name);
 		val tag_ty = self.prims().t_prim(Type.i32());
 		val enum_ty = self.arena.struct_type(name, List<StructField>());
-		if (enum_ty.data is TypePayload.Struct as enum_p) {
+		if (enum_ty is TypePayload.Struct as enum_p) {
 			val enum_st = enum_p.info;
 			enum_st.c_name = c_name;
 			enum_st.module = self.current_module;
@@ -602,7 +599,7 @@ impl DeclarationCollector {
 			val v_name = "${name}.${m.name}";
 			val v_c = "${c_name}__${m.name}";
 			val v_ty = self.arena.struct_type(v_name, List<StructField>());
-			val v_st_opt: ?&StructType = when (v_ty.data) {
+			val v_st_opt: ?&StructType = when (v_ty) {
 				is TypePayload.Struct as v_p -> v_p.info;
 				else -> null;
 			};

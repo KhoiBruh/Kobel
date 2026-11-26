@@ -68,45 +68,40 @@ impl DeclarationCollector {
 				);
 				return;
 			}
-			if (st_sym == null || st_sym.type_ptr.kind != DataType.STRUCT) {
-				self.report_error(node, "Cannot impl methods for unknown type '${im.struct_name}'");
-				return;
-			}
+			if (st_sym != null && st_sym.type_ptr is TypePayload.Struct as st_p) {
+				val st_type = st_sym.type_ptr;
+				val st_c_name = st_sym.c_name;
+				val st_info = st_p.info;
 
-			val st_type = st_sym.type_ptr;
-			val st_c_name = st_sym.c_name;
-			val st_info_opt: ?&StructType = when (st_type.data) {
-				is TypePayload.Struct as s -> s.info;
-				else -> null;
-			};
-			val st_info = st_info_opt ?: return;
+				self.current_self_type = st_type;
 
-			self.current_self_type = st_type;
+				// Record the mangled struct name so the backend knows the receiver type of each method.
+				self.symtab.set_ident_name(node, st_c_name);
 
-			// Record the mangled struct name so the backend knows the receiver type of each method.
-			self.symtab.set_ident_name(node, st_c_name);
+				// `type Item = ...;` bindings, resolved before any method signature or body
+				// in this impl so `Self.Item` resolves.
+				self.register_assoc_bindings(node, im, st_type, st_info.name);
 
-			// `type Item = ...;` bindings, resolved before any method signature or body
-			// in this impl so `Self.Item` resolves.
-			self.register_assoc_bindings(node, im, st_type, st_info.name);
+				// `impl Trait for Struct`: verify the contract and pull in default methods.
+				if (!im.trait_name.empty()) self.apply_trait(node, im, st_info.name);
 
-			// `impl Trait for Struct`: verify the contract and pull in default methods.
-			if (!im.trait_name.empty()) self.apply_trait(node, im, st_info.name);
+				// Methods may be overloaded, so each needs a distinct C name.
+				val overloaded = overloaded_names(im);
+				// C names already owned by this struct (from earlier `impl` blocks too).
+				var used_names = st_info.methods.map { m -> m.c_name };
 
-			// Methods may be overloaded, so each needs a distinct C name.
-			val overloaded = overloaded_names(im);
-			// C names already owned by this struct (from earlier `impl` blocks too).
-			var used_names = st_info.methods.map { m -> m.c_name };
-
-			for (m_node in im.methods) {
-				if (m_node is FnDecl as f) {
-					self.collect_single_impl_method(
-						m_node, f, st_type, st_c_name, st_info, overloaded, &used_names
-					);
+				for (m_node in im.methods) {
+					if (m_node is FnDecl as f) {
+						self.collect_single_impl_method(
+							m_node, f, st_type, st_c_name, st_info, overloaded, &used_names
+						);
+					}
 				}
-			}
 
-			self.current_self_type = null;
+				self.current_self_type = null;
+			} else {
+				self.report_error(node, "Cannot impl methods for unknown type '${im.struct_name}'");
+			}
 		}
 	}
 
@@ -267,7 +262,7 @@ impl DeclarationCollector {
 		if (expr is MemberExpr as mem && mem.object is IdentifierExpr as id) {
 			val sym = self.symtab.lookup(id.name);
 			val sym_ty = sym?.type_ptr;
-			if (sym_ty?.data is TypePayload.Enum as e && e.info.find_member(mem.member) != null) {
+			if (sym_ty is TypePayload.Enum as e && e.info.find_member(mem.member) != null) {
 				return sym_ty;
 			}
 		}
@@ -304,7 +299,7 @@ impl DeclarationCollector {
 				u.target is MemberExpr as mem
 				&& mem.object is IdentifierExpr as obj_id
 				&& obj_id.name == "self"
-				&& self_ty?.data is TypePayload.Struct as s
+				&& self_ty is TypePayload.Struct as s
 			) {
 				for (fld in s.info.fields) {
 					if (fld.name == mem.member) {

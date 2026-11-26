@@ -78,7 +78,7 @@ impl TypeResolver {
 
 				val self_ty = self.current_self_type;
 				if (name == "Self" && self_ty != null) {
-					if (self_ty.data is TypePayload.Struct as s && s.info.is_object) {
+					if (self_ty is TypePayload.Struct as s && s.info.is_object) {
 						self.report_error(
 							node,
 							"Object '${s.info.name}' cannot be used as a type; objects cannot be instantiated"
@@ -91,7 +91,7 @@ impl TypeResolver {
 
 				if (name.starts_with("Self.")) {
 					val assoc = name.slice(5, name.len);
-					if (self_ty?.data is TypePayload.Struct as s) {
+					if (self_ty is TypePayload.Struct as s) {
 						val self_name = s.info.name;
 						val bound = self.symtab.find_assoc_type(self_name, assoc);
 						if (bound == null) {

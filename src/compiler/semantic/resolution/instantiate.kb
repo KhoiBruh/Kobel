@@ -100,7 +100,7 @@ impl TypeResolver {
 			val prev_mod = self.enter_module(tmpl.module);
 
 			val s_type = self.arena.struct_type(cname, List<StructField>());
-			val st_opt: ?&StructType = when (s_type.data) {
+			val st_opt: ?&StructType = when (s_type) {
 				is TypePayload.Struct as s -> s.info;
 				else -> null;
 			};
@@ -361,7 +361,7 @@ impl TypeResolver {
 		return view_node;
 	}
 
-	fn canonical_type_token(*self, ty: *Type): str => when (ty.data) {
+	fn canonical_type_token(*self, ty: *Type): str => when (ty) {
 		is TypePayload.Enum as e -> e.info.c_name;
 		is TypePayload.Struct as s -> {
 			if (!s.info.c_name.empty()) yield s.info.c_name;
@@ -553,7 +553,7 @@ impl TypeResolver {
 
 			val st_type = st_sym.type_ptr;
 			val st_c_name = st_sym.c_name;
-			val st_info_opt: ?&StructType = when (st_type.data) {
+			val st_info_opt: ?&StructType = when (st_type) {
 				is TypePayload.Struct as s -> s.info;
 				else -> null;
 			};

@@ -20,7 +20,7 @@ impl Arena {
 	fn ast_named_type(&self, name: str)
 		=> self.node(NodeData.NamedType(name, List<&AstNode>()));
 
-	pub fn ast_type_from_type(&self, ty: *Type): &AstNode => when (ty.data) {
+	pub fn ast_type_from_type(&self, ty: *Type): &AstNode => when (ty) {
 		is TypePayload.Enum as e -> self.ast_named_type(e.info.c_name);
 		is TypePayload.Pointer as pt -> self.node(
 			NodeData.PointerType(pt.mutable, pt.nullable, self.ast_type_from_type(pt.pointee)),
@@ -51,7 +51,7 @@ impl Arena {
 				0, 0
 			);
 		}
-		is TypePayload.NONE -> self.ast_named_type(primitive_type_name(ty));
+		else -> self.ast_named_type(primitive_type_name(ty));
 	};
 
 }

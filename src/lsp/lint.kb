@@ -1454,7 +1454,7 @@ impl LintCollector {
 
 	fn owned_resource_release_method(*self, ty: ?*Type): str {
 		val t = ty ?: return "";
-		if (t.data is TypePayload.Struct as sp) {
+		if (t is TypePayload.Struct as sp) {
 			val cname = sp.info.c_name;
 			if (
 				cname.starts_with("std__collections__List_") ||

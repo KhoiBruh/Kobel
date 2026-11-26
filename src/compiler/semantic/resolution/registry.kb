@@ -169,7 +169,7 @@ impl TypeResolver {
 
 	pub fn find_struct_template(*self, name: str) => self.find_template(TemplateKind.STRUCT, name);
 
-	pub fn type_token(*self, ty: *Type): str => when (ty.data) {
+	pub fn type_token(*self, ty: *Type): str => when (ty) {
 		is TypePayload.Pointer as p -> {
 			val q = if (p.nullable) "q" else "";
 			val m = if (p.mutable) "mut_" else "";
@@ -239,10 +239,10 @@ impl TypeResolver {
 			}
 
 			var cur_ty = ty;
-			if (cur_ty.data is TypePayload.Pointer as p) cur_ty = p.pointee;
+			if (cur_ty is TypePayload.Pointer as p) cur_ty = p.pointee;
 
 			var aname = "";
-			if (cur_ty.data is TypePayload.Struct as s) {
+			if (cur_ty is TypePayload.Struct as s) {
 				aname = s.info.name;
 			} else {
 				val prim = primitive_type_name(cur_ty);

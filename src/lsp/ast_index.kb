@@ -396,7 +396,7 @@ pub fn unwrap_base_type(ty: ?*Type): ?*Type {
 	var cur = ty;
 	var depth = 0;
 	while (cur != null && depth < 4) {
-		if (cur.data is TypePayload.Pointer as ptr) {
+		if (cur is TypePayload.Pointer as ptr) {
 			cur = ptr.pointee;
 			depth++;
 			continue;
@@ -747,7 +747,7 @@ impl IndexWalker {
 				var resolved_c_name = "";
 				if (self.index.has_symtab && node.type_args.empty()) {
 					val nt_ty = self.index.symtab.get_node_type(raw_node);
-					if (nt_ty != null && nt_ty.data is TypePayload.Struct as s) {
+					if (nt_ty is TypePayload.Struct as s) {
 						resolved_c_name = s.info.c_name;
 					}
 				}
@@ -856,7 +856,7 @@ impl IndexWalker {
 				var resolved_c_name = "";
 				if (self.index.has_symtab) {
 					val nt_ty = self.index.symtab.get_node_type(raw_node);
-					if (nt_ty != null && nt_ty.data is TypePayload.Struct as s) {
+					if (nt_ty is TypePayload.Struct as s) {
 						resolved_c_name = s.info.c_name;
 					}
 				}
@@ -1424,11 +1424,11 @@ impl IndexWalker {
 			if (self.index.has_symtab) {
 				val c_ty = unwrap_base_type(self.index.symtab.get_node_type(cond));
 				if (c_ty != null) {
-					val err_ty = when (c_ty.data) {
+					val err_ty = when (c_ty) {
 						is TypePayload.ErrorUnion as eu -> eu.err;
 						else -> c_ty;
 					};
-					if (err_ty.data is TypePayload.Enum as e) {
+					if (err_ty is TypePayload.Enum as e) {
 						self.cur_when_enum = e.info.name;
 						self.cur_when_enum_mod = self.index.find_enum_module(e.info.name, self.cur_mod);
 					}
@@ -1496,7 +1496,7 @@ impl IndexWalker {
 					val mi = self.index.symtab.get_resolved_method(raw_node);
 					val rec_ty = unwrap_base_type(self.index.symtab.get_node_type(node.object));
 					if (mi != null && rec_ty != null) {
-						if (rec_ty.data is TypePayload.Struct as sp) {
+						if (rec_ty is TypePayload.Struct as sp) {
 							val st = sp.info;
 							val raw_smod = if (!st.module.empty()) st.module else self.index.find_struct_module(st.name, self.cur_mod);
 							val base_pair = self.index.c_inst_to_base.get_or(st.c_name, "");
@@ -1516,7 +1516,7 @@ impl IndexWalker {
 					}
 					// 2. Check object type for struct field or enum variant
 					if (target_key.empty() && rec_ty != null) {
-						when (rec_ty.data) {
+						when (rec_ty) {
 							is TypePayload.Struct as sp -> {
 								val st = sp.info;
 								val raw_smod = if (!st.module.empty()) st.module else self.index.find_struct_module(st.name, self.cur_mod);
@@ -1583,7 +1583,7 @@ impl IndexWalker {
 							b_mod = "std.collections";
 							b_container = "Array";
 						} else if (
-							rec_ty.data is TypePayload.Enum as ep &&
+							rec_ty is TypePayload.Enum as ep &&
 							ep.info.is_fault &&
 							node.member in ["code", "name", "message", "description"]
 						) {
@@ -1683,7 +1683,7 @@ impl IndexWalker {
 				if (!node.err_name.empty()) {
 					var err_ty_s = "any";
 					val src_ty = if (self.index.has_symtab) unwrap_base_type(self.index.symtab.get_node_type(node.expr)) else null;
-					if (src_ty != null && src_ty.data is TypePayload.ErrorUnion as eu) {
+					if (src_ty is TypePayload.ErrorUnion as eu) {
 						val pretty_err = format_pretty_type(self.index.symtab, eu.err);
 						if (!pretty_err.empty()) err_ty_s = pretty_err;
 					}

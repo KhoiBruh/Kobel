@@ -263,7 +263,7 @@ impl CCodeGen {
 		self.destruct_counter++;
 		val destruct_id = self.destruct_counter;
 
-		val fn_opt: ?*TypePayload.Fn = when (mi.fn_type.data) {
+		val fn_opt: ?*TypePayload.Fn = when (mi.fn_type) {
 			is TypePayload.Fn as f -> f;
 			else -> null;
 		};
@@ -286,7 +286,7 @@ impl CCodeGen {
 
 		if (!is_simple_id) {
 			val st_param = fn_t.param_types[0];
-			val st_pointee = when (st_param.data) {
+			val st_pointee = when (st_param) {
 				is TypePayload.Pointer as p -> p.pointee;
 				else -> st_param;
 			};
@@ -311,7 +311,7 @@ impl CCodeGen {
 				val raw_name = ds.names[i];
 				val vname = if (raw_name == "_") "__destruct_unused_${destruct_id}_${i}" else raw_name;
 				val param_t = fn_t.param_types[i + 1];
-				val var_t = when (param_t.data) {
+				val var_t = when (param_t) {
 					is TypePayload.Pointer as p -> p.pointee;
 					else -> param_t;
 				};
@@ -1017,7 +1017,7 @@ impl CCodeGen {
 		val src_ty = self.node_type(raw_e);
 		var ok_is_void = false;
 		var err_c = "int32_t";
-		if (src_ty != null && src_ty.data is TypePayload.ErrorUnion as eu) {
+		if (src_ty is TypePayload.ErrorUnion as eu) {
 			ok_is_void = eu.ok.kind == DataType.NONE;
 			err_c = c_type_from_type(eu.err);
 		}

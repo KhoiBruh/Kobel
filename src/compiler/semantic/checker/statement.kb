@@ -105,7 +105,7 @@ impl BodyChecker {
 			self.ensure(init_ty.kind != DataType.NONE, node, "Cannot destructure void expression");
 
 			var struct_ty = init_ty;
-			if (struct_ty.data is TypePayload.Pointer as ptr_ty) {
+			if (struct_ty is TypePayload.Pointer as ptr_ty) {
 				if (ptr_ty.nullable) {
 					self.report_error(node, "Cannot destructure nullable pointer '${self.type_display(init_ty)}'. Use '!' or null-check first");
 					return;
@@ -113,7 +113,7 @@ impl BodyChecker {
 				struct_ty = ptr_ty.pointee;
 			}
 
-			val s_opt: ?&StructType = when (struct_ty.data) {
+			val s_opt: ?&StructType = when (struct_ty) {
 				is TypePayload.Struct as s -> s.info;
 				else -> null;
 			};
@@ -128,7 +128,7 @@ impl BodyChecker {
 			// Check Form A: unpack(self, p1, p2, ... pn) where n == ds.names.len
 			// Every unpacked parameter in Form A must be a pointer type (&T or *T).
 			for (m in s_info.methods) {
-				if (m.operator && m.name == "unpack" && m.fn_type.data is TypePayload.Fn as fn_t) {
+				if (m.operator && m.name == "unpack" && m.fn_type is TypePayload.Fn as fn_t) {
 					if (fn_t.param_types.len == ds.names.len + 1) {
 						var all_ptrs = true;
 						for (i in 1..<fn_t.param_types.len) {
@@ -152,7 +152,7 @@ impl BodyChecker {
 					if (
 						m.operator &&
 						m.name == "unpack" &&
-						m.fn_type.data is TypePayload.Fn as fn_t
+						m.fn_type is TypePayload.Fn as fn_t
 					) {
 						if (
 							fn_t.param_types.len == 2 &&
@@ -178,7 +178,7 @@ impl BodyChecker {
 			val mi = found_mi;
 			self.set_method(node, mi);
 
-			val fn_opt: ?*TypePayload.Fn = when (mi.fn_type.data) {
+			val fn_opt: ?*TypePayload.Fn = when (mi.fn_type) {
 				is TypePayload.Fn as f -> f;
 				else -> null;
 			};
@@ -200,7 +200,7 @@ impl BodyChecker {
 				for (i in 0..<ds.names.len) {
 					if (ds.names[i] != "_") {
 						val param_t = fn_t.param_types[i + 1];
-						val var_t = when (param_t.data) {
+						val var_t = when (param_t) {
 							is TypePayload.Pointer as p -> p.pointee;
 							else -> param_t;
 						};
@@ -244,19 +244,13 @@ impl BodyChecker {
 		if (var_name.empty()) return;
 
 		val sym = self.symtab.lookup(var_name) ?: return;
-		val type_ptr = sym.type_ptr ?: return;
-		val ptr_opt: ?*TypePayload.Pointer = when (type_ptr.data) {
-			is TypePayload.Pointer as p -> p;
-			else -> null;
-		};
-		val ptr_ty = ptr_opt ?: return;
-		if (!ptr_ty.nullable) return;
-
-		val non_null_ty = self.arena.pointer_type(ptr_ty.pointee, ptr_ty.mutable);
-		val orig_ty = sym.orig_type ?: sym.type_ptr;
-		var promoted = Symbol(var_name, sym.c_name, sym.kind, non_null_ty, sym.mutable, sym.public, 0, 0, null, orig_ty);
-		promoted.decl_key = sym.decl_key;
-		self.symtab.define(promoted);
+		if (sym.type_ptr is TypePayload.Pointer as ptr_ty && ptr_ty.nullable) {
+			val non_null_ty = self.arena.pointer_type(ptr_ty.pointee, ptr_ty.mutable);
+			val orig_ty = sym.orig_type ?: sym.type_ptr;
+			var promoted = Symbol(var_name, sym.c_name, sym.kind, non_null_ty, sym.mutable, sym.public, 0, 0, null, orig_ty);
+			promoted.decl_key = sym.decl_key;
+			self.symtab.define(promoted);
+		}
 	}
 
 	fn promote_expr_non_null(&self, expr: ?*AstNode) {
@@ -614,7 +608,7 @@ impl BodyChecker {
 					if (unwrapped_ret is BinaryExpr as rb && rb.op == TokenType.QUESTION_COLON) {
 						keep_eu_hint = true;
 					}
-					if (hint != null && !keep_eu_hint && hint.data is TypePayload.ErrorUnion as eu) {
+					if (hint != null && !keep_eu_hint && hint is TypePayload.ErrorUnion as eu) {
 						if (eu.ok.kind != DataType.NONE) hint = eu.ok;
 					}
 					val val_ty = self.check_expr(ret.value, hint);
@@ -626,7 +620,7 @@ impl BodyChecker {
 				}
 			} else {
 				val fn_ret_ty = self.current_fn_return_type!;
-				val ret_ok = when (fn_ret_ty.data) {
+				val ret_ok = when (fn_ret_ty) {
 					is TypePayload.ErrorUnion as eu -> eu.ok.kind == DataType.NONE;
 					else -> fn_ret_ty.kind == DataType.NONE;
 				};
@@ -718,8 +712,8 @@ impl BodyChecker {
 		is MemberExpr as mem -> {
 			var obj = self.for_iterable_type(mem.object) ?: yield null;
 
-			if (obj.data is TypePayload.Pointer as p) obj = p.pointee;
-			if (obj.data is TypePayload.Struct as s) {
+			if (obj is TypePayload.Pointer as p) obj = p.pointee;
+			if (obj is TypePayload.Struct as s) {
 				val s_mem = s.info;
 				for (f in s_mem.fields) if (f.name == mem.member) yield f.type_ptr;
 			}
@@ -730,24 +724,21 @@ impl BodyChecker {
 	};
 
 	fn propagate_instance_init(&self, init_node: &AstNode, var_ty: *Type): ?&AstNode {
-		if (var_ty == null) return null;
-		val s_opt: ?&StructType = when (var_ty.data) {
-			is TypePayload.Struct as sp -> sp.info;
-			else -> null;
-		};
-		val s = s_opt ?: return null;
-		val cur = init_node.unwrap_group();
-		if (cur is CallExpr as call) {
-			if (!call.type_args.empty()) return null;
-			if (call.callee is IdentifierExpr as cid) {
-				val tmpl = self.find_struct_template_for(cid.name) ?: return null;
-				val prefix = "${tmpl.module.mangle_symbol(tmpl.name)}_";
-				if (!s.c_name.starts_with(prefix)) return null;
-				val callee = self.arena.node(NodeData.IdentifierExpr(s.c_name), init_node.line, init_node.col);
-				return self.arena.node(
-					NodeData.CallExpr(callee, call.args, List<&AstNode>()),
-					init_node.line, init_node.col
-				);
+		if (var_ty is TypePayload.Struct as sp) {
+			val s = sp.info;
+			val cur = init_node.unwrap_group();
+			if (cur is CallExpr as call) {
+				if (!call.type_args.empty()) return null;
+				if (call.callee is IdentifierExpr as cid) {
+					val tmpl = self.find_struct_template_for(cid.name) ?: return null;
+					val prefix = "${tmpl.module.mangle_symbol(tmpl.name)}_";
+					if (!s.c_name.starts_with(prefix)) return null;
+					val callee = self.arena.node(NodeData.IdentifierExpr(s.c_name), init_node.line, init_node.col);
+					return self.arena.node(
+						NodeData.CallExpr(callee, call.args, List<&AstNode>()),
+						init_node.line, init_node.col
+					);
+				}
 			}
 		}
 		return null;
@@ -755,15 +746,12 @@ impl BodyChecker {
 
 	fn struct_implements_iterable(*self, ty: ?*Type): bool {
 		var cur = ty;
-		if (cur != null && cur.data is TypePayload.Pointer as p) cur = p.pointee;
-		val base = cur ?: return false;
-		val s_opt: ?&StructType = when (base.data) {
-			is TypePayload.Struct as s -> s.info;
-			else -> null;
-		};
-		val s_info = s_opt ?: return false;
-		val t = self.symtab.find_trait("Iterable") ?: return false;
-		return t.has_impl(s_info.name);
+		if (cur is TypePayload.Pointer as p) cur = p.pointee;
+		if (cur is TypePayload.Struct as s) {
+			val t = self.symtab.find_trait("Iterable") ?: return false;
+			return t.has_impl(s.info.name);
+		}
+		return false;
 	}
 
 }

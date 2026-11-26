@@ -42,10 +42,10 @@ impl BodyChecker {
 		val trait_to_str = self.symtab.find_trait("Stringer");
 		if (trait_to_str != null) {
 			var cur_ty = ty;
-			if (cur_ty.data is TypePayload.Pointer as p) cur_ty = p.pointee;
+			if (cur_ty is TypePayload.Pointer as p) cur_ty = p.pointee;
 
 			var tname = "";
-			if (cur_ty.data is TypePayload.Struct as s) {
+			if (cur_ty is TypePayload.Struct as s) {
 				tname = s.info.name;
 			} else {
 				val prim = primitive_type_name(cur_ty);
