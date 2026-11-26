@@ -186,12 +186,12 @@ impl DceWalker {
 		self.error_unions += ErrorUnionDesc(c_name, ok_c, err_c, ok_is_void, deps);
 	}
 
-	fn eu_dep_of_type(*self, t: *Type): str {
-		if (t.is_enum()) return t.as_enum()!.c_name;
-		if (t.kind == DataType.STRUCT) return t.as_struct()!.c_name;
-		if (t.kind == DataType.ERROR_UNION) return t.as_error_union()!.c_name;
-		return "";
-	}
+	fn eu_dep_of_type(*self, t: *Type): str => when (t.data) {
+		is TypePayload.Enum as e -> e.info.c_name;
+		is TypePayload.Struct as s -> s.info.c_name;
+		is TypePayload.ErrorUnion as eu -> eu.c_name;
+		else -> "";
+	};
 
 	fn eu_dep_of_ast(*self, n: ?*AstNode): str {
 		if (n == null) return "";
@@ -203,25 +203,17 @@ impl DceWalker {
 	}
 
 	fn mark_type_obj(&self, ty: ?*Type) {
-		if (ty == null) return;
-
-		val t = ty;
-		if (t.is_enum()) {
-			self.mark_type(t.as_enum()!.c_name);
-			return;
-		}
-
-		when (t.kind) {
-			DataType.POINTER -> self.mark_type_obj(t.as_pointer()!.pointee);
-			DataType.ARRAY -> self.mark_type_obj(t.as_array()!.elem);
-			DataType.STRUCT -> self.mark_type(t.as_struct()!.c_name);
-			DataType.FN -> {
-				val fi = t.as_fn()!;
+		val t = ty ?: return;
+		when (t.data) {
+			is TypePayload.Enum as e -> self.mark_type(e.info.c_name);
+			is TypePayload.Pointer as p -> self.mark_type_obj(p.pointee);
+			is TypePayload.Array as a -> self.mark_type_obj(a.elem);
+			is TypePayload.Struct as s -> self.mark_type(s.info.c_name);
+			is TypePayload.Fn as fi -> {
 				self.mark_type_obj(fi.return_type);
 				for (pt in fi.param_types) self.mark_type_obj(pt);
 			}
-			DataType.ERROR_UNION -> {
-				val eu = t.as_error_union()!;
+			is TypePayload.ErrorUnion as eu -> {
 				self.mark_type_obj(eu.ok);
 				self.mark_type_obj(eu.err);
 				if (eu.c_name !in self.eu_seen) {

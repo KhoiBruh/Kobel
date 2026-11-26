@@ -65,34 +65,38 @@ fn test_pointer_and_array_types() {
 
 	assert_eq_usz(ptr_mut.size, 8, "Pointer size must be 8 on x64");
 	assert_eq_usz(ptr_mut.align, 8, "Pointer align must be 8 on x64");
-	assert_true(ptr_mut.as_pointer()!.mutable, "ptr_mut must be mutable");
-	assert_true(!ptr_const.as_pointer()!.mutable, "ptr_const must not be mutable");
-	assert_true(ptr_mut.as_pointer()!.mutable, "ptr_mut.as_pointer() must be mutable");
+	assert_true(ptr_mut.data is TypePayload.Pointer, "ptr_mut must be pointer");
+	if (ptr_mut.data is TypePayload.Pointer as pm) assert_true(pm.mutable, "ptr_mut must be mutable");
+	assert_true(ptr_const.data is TypePayload.Pointer, "ptr_const must be pointer");
+	if (ptr_const.data is TypePayload.Pointer as pc) assert_true(!pc.mutable, "ptr_const must not be mutable");
 
 	// Test nullable pointer
 	val ptr_null = arena.nullable_pointer_type(&t_i32, false);
-	assert_true(ptr_null.as_pointer()!.nullable, "ptr_null must be nullable");
+	assert_true(ptr_null.data is TypePayload.Pointer, "ptr_null must be pointer");
+	if (ptr_null.data is TypePayload.Pointer as pn) assert_true(pn.nullable, "ptr_null must be nullable");
 
 	// Array [i32; 10]
 	val arr = arena.array_type(&t_i32, 10);
 	assert_eq_usz(arr.size, 40, "Array [i32; 10] size must be 40");
 	assert_eq_usz(arr.align, 4, "Array [i32; 10] align must be 4");
-	assert_eq_usz(arr.as_array()!.length, 10, "Array length must be 10");
-	assert_eq_usz(arr.as_array()!.length, 10, "arr.as_array() length must be 10");
+	assert_true(arr.data is TypePayload.Array, "arr must be array");
+	if (arr.data is TypePayload.Array as a) assert_eq_usz(a.length, 10, "Array length must be 10");
 
 	// Test fn_type
 	var params = List<*Type>();
 	params += &t_i32;
 	val fn_ty = arena.fn_type(params, &t_i32);
-	assert_eq_usz(fn_ty.as_fn()!.param_types.len, 1, "fn_ty param count must be 1");
+	assert_true(fn_ty.data is TypePayload.Fn, "fn_ty must be fn");
+	if (fn_ty.data is TypePayload.Fn as ft) assert_eq_usz(ft.param_types.len, 1, "fn_ty param count must be 1");
 
-	// Payloads are read back through the typed accessors; a wrong-kind accessor
-	// yields null instead of reinterpreting another payload.
+	// Payloads are read back through TypePayload pattern matching; a wrong variant
+	// does not match another payload.
 	val payload_ptr = arena.pointer_type(&t_i32, false);
-	assert_true(payload_ptr.as_pointer() != null, "pointer payload must be present");
-	assert_true(payload_ptr.as_struct() == null, "a pointer type has no struct payload");
+	assert_true(payload_ptr.data is TypePayload.Pointer, "pointer payload must be present");
+	assert_true(payload_ptr.data !is TypePayload.Struct, "a pointer type has no struct payload");
 	val payload_arr = arena.array_type(&t_i32, 7);
-	assert_eq_usz(payload_arr.as_array()!.length, 7, "array payload length must be 7");
+	assert_true(payload_arr.data is TypePayload.Array, "array payload must be present");
+	if (payload_arr.data is TypePayload.Array as pa) assert_eq_usz(pa.length, 7, "array payload length must be 7");
 
 	println("  [PASS] test_pointer_and_array_types");
 }
@@ -124,15 +128,16 @@ fn test_struct_layout() {
 	assert_eq_usz(s_ty.align, 8, "Struct max align must be 8");
 	assert_eq_usz(s_ty.size, 16, "Struct size with padding must be 16");
 
-	val s_info = s_ty.as_struct()!;
-	assert_eq_str(s_info.name, "Sample", "Struct name must match");
-	assert_eq_str(s_ty.as_struct()!.name, "Sample", "s_ty.as_struct() name must match");
-	assert_eq_usz(s_ty.as_struct()!.fields.len, 3, "s_ty.as_struct() fields len must be 3");
-	assert_eq_usz(s_info.fields.len, 3, "Field count must be 3");
+	assert_true(s_ty.data is TypePayload.Struct, "Struct payload must be present");
+	if (s_ty.data is TypePayload.Struct as sp) {
+		val s_info = sp.info;
+		assert_eq_str(s_info.name, "Sample", "Struct name must match");
+		assert_eq_usz(s_info.fields.len, 3, "Field count must be 3");
 
-	assert_eq_usz(s_info.fields[0].offset, 0, "Field a offset must be 0");
-	assert_eq_usz(s_info.fields[1].offset, 4, "Field b offset must be 4 (after 3B padding)");
-	assert_eq_usz(s_info.fields[2].offset, 8, "Field c offset must be 8");
+		assert_eq_usz(s_info.fields[0].offset, 0, "Field a offset must be 0");
+		assert_eq_usz(s_info.fields[1].offset, 4, "Field b offset must be 4 (after 3B padding)");
+		assert_eq_usz(s_info.fields[2].offset, 8, "Field c offset must be 8");
+	}
 
 	println("  [PASS] test_struct_layout");
 }
@@ -175,9 +180,9 @@ fn test_error_union_type() {
 	var t_bool = Type.bool();
 
 	val f1 = arena.struct_type("Err1", List<StructField>());
-	f1.as_struct()!.is_fault = true;
+	if (f1.data is TypePayload.Struct as s1) s1.info.is_fault = true;
 	val f2 = arena.struct_type("Err2", List<StructField>());
-	f2.as_struct()!.is_fault = true;
+	if (f2.data is TypePayload.Struct as s2) s2.info.is_fault = true;
 
 	assert_true(f1.is_fault(), "Err1 struct with is_fault=true must report is_fault");
 	assert_true(!t_i32.is_fault(), "i32 must not report is_fault");

@@ -14,7 +14,7 @@ use std.process.Process;
 use compiler.loader.ModuleLoader;
 use compiler.semantic.declaration.DeclarationCollector;
 
-use compiler.semantic.types.DataType;
+use compiler.semantic.types.*;
 use compiler.ast.*;
 
 fn run_tests(): i32 {
@@ -54,25 +54,47 @@ fn run_tests(): i32 {
 		return 3;
 	}
 
-	val a_info = sa!.type_ptr.as_struct()!;
-	val b_info = sb!.type_ptr.as_struct()!;
+	var a_info: ?&StructType = null;
+	if (sa!.type_ptr.data is TypePayload.Struct as sa_p) a_info = sa_p.info;
+	var b_info: ?&StructType = null;
+	if (sb!.type_ptr.data is TypePayload.Struct as sb_p) b_info = sb_p.info;
+	if (a_info == null || b_info == null) {
+		println("ASSERTION FAILED: both symbols must be structs");
+		return 3;
+	}
 	if (a_info.fields.len != 2 || b_info.fields.len != 2) {
 		println("ASSERTION FAILED: both structs must be filled in");
 		return 4;
 	}
 
 	val a_field = a_info.fields[0].type_ptr;
-	if (a_field.kind != DataType.POINTER) {
+	if (a_field.data is TypePayload.Pointer as ap) {
+		if (ap.pointee.data is TypePayload.Struct as ap_s) {
+			if (ap_s.info.name != "B") {
+				println("ASSERTION FAILED: A.b must point at B");
+				return 6;
+			}
+		} else {
+			println("ASSERTION FAILED: A.b must point at B");
+			return 6;
+		}
+	} else {
 		println("ASSERTION FAILED: A.b must be a pointer");
 		return 5;
 	}
-	if (a_field.as_pointer()!.pointee.as_struct()!.name != "B") {
-		println("ASSERTION FAILED: A.b must point at B");
-		return 6;
-	}
 
 	val b_field = b_info.fields[0].type_ptr;
-	if (b_field.as_pointer()!.pointee.as_struct()!.name != "A") {
+	if (b_field.data is TypePayload.Pointer as bp) {
+		if (bp.pointee.data is TypePayload.Struct as bp_s) {
+			if (bp_s.info.name != "A") {
+				println("ASSERTION FAILED: B.a must point at A");
+				return 7;
+			}
+		} else {
+			println("ASSERTION FAILED: B.a must point at A");
+			return 7;
+		}
+	} else {
 		println("ASSERTION FAILED: B.a must point at A");
 		return 7;
 	}

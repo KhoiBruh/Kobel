@@ -1454,16 +1454,17 @@ impl LintCollector {
 
 	fn owned_resource_release_method(*self, ty: ?*Type): str {
 		val t = ty ?: return "";
-		if (t.kind != DataType.STRUCT) return "";
-		val cname = t.as_struct()!.c_name;
-		if (
-			cname.starts_with("std__collections__List_") ||
-			cname.starts_with("std__collections__HashMap_") ||
-			cname.starts_with("std__collections__HashSet_") ||
-			cname == "std__string__StringBuilder" ||
-			cname == "std__memory__Arena"
-		) return "free";
-		if (cname == "std__memory__HeapPool") return "destroy";
+		if (t.data is TypePayload.Struct as sp) {
+			val cname = sp.info.c_name;
+			if (
+				cname.starts_with("std__collections__List_") ||
+				cname.starts_with("std__collections__HashMap_") ||
+				cname.starts_with("std__collections__HashSet_") ||
+				cname == "std__string__StringBuilder" ||
+				cname == "std__memory__Arena"
+			) return "free";
+			if (cname == "std__memory__HeapPool") return "destroy";
+		}
 		return "";
 	}
 

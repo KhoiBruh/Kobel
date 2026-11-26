@@ -202,31 +202,6 @@ pub fn eu_type_token(ty: *Type): str => when (ty.data) {
 
 impl Type {
 
-	pub fn as_pointer(*self) => when (self.data) {
-		is TypePayload.Pointer as p -> p;
-		else -> null;
-	};
-
-	pub fn as_array(*self) => when (self.data) {
-		is TypePayload.Array as p -> p;
-		else -> null;
-	};
-
-	pub fn as_struct(*self): ?&StructType => when (self.data) {
-		is TypePayload.Struct as p -> p.info;
-		else -> null;
-	};
-
-	pub fn as_fn(*self) => when (self.data) {
-		is TypePayload.Fn as p -> p;
-		else -> null;
-	};
-
-	pub fn as_enum(*self): ?*EnumInfo => when (self.data) {
-		is TypePayload.Enum as p -> p.info;
-		else -> null;
-	};
-
 	pub fn set_fn_return_type(&self, ret: *Type) {
 		if (self.data is TypePayload.Fn as f) {
 			val params = f.param_types;
@@ -234,11 +209,6 @@ impl Type {
 			self.data = TypePayload.Fn(params, ret, variadic);
 		}
 	}
-
-	pub fn as_error_union(*self) => when (self.data) {
-		is TypePayload.ErrorUnion as p -> p;
-		else -> null;
-	};
 
 	// Appends a method to a canonical built-in primitive type from `PrimTypes`.
 	pub fn add_method(*self, mi: *MethodInfo) {

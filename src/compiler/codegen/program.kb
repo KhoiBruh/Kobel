@@ -294,9 +294,11 @@ impl CCodeGen {
 		if (node == null) return "";
 		val ty = self.node_type(node);
 		if (ty != null) {
-			if (ty.kind == DataType.STRUCT) return ty.as_struct()!.c_name;
-			if (ty.kind == DataType.ERROR_UNION) return ty.as_error_union()!.c_name;
-			return "";
+			return when (ty.data) {
+				is TypePayload.Struct as s -> s.info.c_name;
+				is TypePayload.ErrorUnion as eu -> eu.c_name;
+				else -> "";
+			};
 		}
 		if (node is NamedType as nt) return nt.name;
 		if (node is ErrorUnionType as eu) return eu_c_name_from_ast(eu);
@@ -602,8 +604,10 @@ impl CCodeGen {
 						};
 					} else {
 						val prim_mi = self.symtab?.find_prim_method_c(fn_c_name);
-						if (prim_mi != null && prim_mi.fn_type.kind == DataType.FN) {
-							val fn_t = prim_mi.fn_type.as_fn()!;
+						if (
+							prim_mi != null
+							&& prim_mi.fn_type.data is TypePayload.Fn as fn_t
+						) {
 							if (!fn_t.param_types.empty()) {
 								p_ty = c_type_from_type(fn_t.param_types[0]);
 							}
@@ -688,8 +692,8 @@ impl CCodeGen {
 		}
 
 		var is_void_ok_eu = false;
-		if (self.is_eu_type(ret_sem_ty)) {
-			is_void_ok_eu = ret_sem_ty!.as_error_union()!.ok.kind == DataType.NONE;
+		if (ret_sem_ty != null && ret_sem_ty.data is TypePayload.ErrorUnion as eu_t) {
+			is_void_ok_eu = eu_t.ok.kind == DataType.NONE;
 		} else if (f.return_type != null && f.return_type is ErrorUnionType as eu) {
 			is_void_ok_eu = self.ast_is_none_or_null(eu.ok_type);
 		}
@@ -754,8 +758,8 @@ impl CCodeGen {
 			if (bty != null) return bty;
 		}
 		val sym = self.symtab?.lookup_or_instance(fn_c_name);
-		if (sym != null && sym.type_ptr.kind == DataType.FN) {
-			return sym.type_ptr.as_fn()!.return_type;
+		if (sym != null && sym.type_ptr.data is TypePayload.Fn as fn_t) {
+			return fn_t.return_type;
 		}
 		return self.symtab?.prims?.t_none();
 	}
@@ -870,8 +874,13 @@ impl CCodeGen {
 	pub fn gen_lambda_helper(&self, node: *AstNode) {
 		if (node is LambdaExpr as lam) {
 			val info = self.lambda_info_of(node);
-			if (info.id == 0 || info.fn_type == null) return;
-			val fn_info = info.fn_type.as_fn()!;
+			if (info.id == 0) return;
+			val fn_ty = info.fn_type ?: return;
+			val fn_opt: ?*TypePayload.Fn = when (fn_ty.data) {
+				is TypePayload.Fn as f -> f;
+				else -> null;
+			};
+			val fn_info = fn_opt ?: return;
 			val ret_c = c_type_from_type(fn_info.return_type);
 
 			if (!info.captures.empty()) {

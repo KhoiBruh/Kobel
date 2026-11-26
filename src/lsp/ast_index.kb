@@ -396,8 +396,7 @@ pub fn unwrap_base_type(ty: ?*Type): ?*Type {
 	var cur = ty;
 	var depth = 0;
 	while (cur != null && depth < 4) {
-		val ptr = cur.as_pointer();
-		if (ptr != null) {
+		if (cur.data is TypePayload.Pointer as ptr) {
 			cur = ptr.pointee;
 			depth++;
 			continue;
@@ -745,9 +744,13 @@ impl IndexWalker {
 		val raw_node = node;
 		when (node) {
 			is NamedType -> {
-				val resolved_c_name = if (self.index.has_symtab && node.type_args.empty())
-					self.index.symtab.get_node_type(raw_node)?.as_struct()?.c_name ?: ""
-				else "";
+				var resolved_c_name = "";
+				if (self.index.has_symtab && node.type_args.empty()) {
+					val nt_ty = self.index.symtab.get_node_type(raw_node);
+					if (nt_ty != null && nt_ty.data is TypePayload.Struct as s) {
+						resolved_c_name = s.info.c_name;
+					}
+				}
 				val lookup_name = if (!resolved_c_name.empty()) resolved_c_name else node.name;
 				val base = self.format_named_type_pretty(lookup_name);
 				if (node.type_args.empty()) return base;
@@ -850,9 +853,13 @@ impl IndexWalker {
 		val nc = node.col;
 		when (node) {
 			is NamedType -> {
-				val resolved_c_name = if (self.index.has_symtab)
-					self.index.symtab.get_node_type(raw_node)?.as_struct()?.c_name ?: ""
-				else "";
+				var resolved_c_name = "";
+				if (self.index.has_symtab) {
+					val nt_ty = self.index.symtab.get_node_type(raw_node);
+					if (nt_ty != null && nt_ty.data is TypePayload.Struct as s) {
+						resolved_c_name = s.info.c_name;
+					}
+				}
 				var key = self.index.resolve_visible_symbol_key(self.cur_file, self.cur_mod, node.name);
 				var snap_name = node.name;
 				if (key.empty()) {
@@ -1417,11 +1424,13 @@ impl IndexWalker {
 			if (self.index.has_symtab) {
 				val c_ty = unwrap_base_type(self.index.symtab.get_node_type(cond));
 				if (c_ty != null) {
-					val e_info = if (c_ty.kind == DataType.ERROR_UNION) c_ty.as_error_union()!.err.as_enum()
-						else c_ty.as_enum();
-					if (e_info != null) {
-						self.cur_when_enum = e_info.name;
-						self.cur_when_enum_mod = self.index.find_enum_module(e_info.name, self.cur_mod);
+					val err_ty = when (c_ty.data) {
+						is TypePayload.ErrorUnion as eu -> eu.err;
+						else -> c_ty;
+					};
+					if (err_ty.data is TypePayload.Enum as e) {
+						self.cur_when_enum = e.info.name;
+						self.cur_when_enum_mod = self.index.find_enum_module(e.info.name, self.cur_mod);
 					}
 				}
 			}
@@ -1487,8 +1496,8 @@ impl IndexWalker {
 					val mi = self.index.symtab.get_resolved_method(raw_node);
 					val rec_ty = unwrap_base_type(self.index.symtab.get_node_type(node.object));
 					if (mi != null && rec_ty != null) {
-						val st = rec_ty.as_struct();
-						if (st != null) {
+						if (rec_ty.data is TypePayload.Struct as sp) {
+							val st = sp.info;
 							val raw_smod = if (!st.module.empty()) st.module else self.index.find_struct_module(st.name, self.cur_mod);
 							val base_pair = self.index.c_inst_to_base.get_or(st.c_name, "");
 							if (!base_pair.empty()) {
@@ -1507,22 +1516,24 @@ impl IndexWalker {
 					}
 					// 2. Check object type for struct field or enum variant
 					if (target_key.empty() && rec_ty != null) {
-						val st = rec_ty.as_struct();
-						if (st != null) {
-							val raw_smod = if (!st.module.empty()) st.module else self.index.find_struct_module(st.name, self.cur_mod);
-							val base_pair = self.index.c_inst_to_base.get_or(st.c_name, "");
-							val mod_and_name = if (!base_pair.empty()) base_pair else "${raw_smod}:${st.name}";
-							val f_key = "field:${mod_and_name}:${node.member}";
-							val m_key = "method:${mod_and_name}:${node.member}";
-							if (f_key in self.index.def_by_key) target_key = f_key;
-							else if (m_key in self.index.def_by_key) target_key = m_key;
-						} else {
-							val en = rec_ty.as_enum();
-							if (en != null) {
+						when (rec_ty.data) {
+							is TypePayload.Struct as sp -> {
+								val st = sp.info;
+								val raw_smod = if (!st.module.empty()) st.module else self.index.find_struct_module(st.name, self.cur_mod);
+								val base_pair = self.index.c_inst_to_base.get_or(st.c_name, "");
+								val mod_and_name = if (!base_pair.empty()) base_pair else "${raw_smod}:${st.name}";
+								val f_key = "field:${mod_and_name}:${node.member}";
+								val m_key = "method:${mod_and_name}:${node.member}";
+								if (f_key in self.index.def_by_key) target_key = f_key;
+								else if (m_key in self.index.def_by_key) target_key = m_key;
+							}
+							is TypePayload.Enum as ep -> {
+								val en = ep.info;
 								val e_mod = self.index.find_enum_module(en.name, self.cur_mod);
 								val v_key = "variant:${e_mod}:${en.name}:${node.member}";
 								if (v_key in self.index.def_by_key) target_key = v_key;
-							} else {
+							}
+							else -> {
 								val type_name = rec_ty.to_str();
 								val p_mod = self.index.find_struct_module(type_name, self.cur_mod);
 								val p_key = "method:${p_mod}:${type_name}:${node.member}";
@@ -1572,12 +1583,13 @@ impl IndexWalker {
 							b_mod = "std.collections";
 							b_container = "Array";
 						} else if (
-							rec_ty.as_enum()?.is_fault &&
+							rec_ty.data is TypePayload.Enum as ep &&
+							ep.info.is_fault &&
 							node.member in ["code", "name", "message", "description"]
 						) {
 							b_key = "builtin:fault:${node.member}";
 							b_mod = "";
-							b_container = rec_ty.as_enum()!.name;
+							b_container = ep.info.name;
 						}
 						if (!b_key.empty()) {
 							if (b_key !in self.index.def_by_key) {
@@ -1671,8 +1683,8 @@ impl IndexWalker {
 				if (!node.err_name.empty()) {
 					var err_ty_s = "any";
 					val src_ty = if (self.index.has_symtab) unwrap_base_type(self.index.symtab.get_node_type(node.expr)) else null;
-					if (src_ty?.kind == DataType.ERROR_UNION) {
-						val pretty_err = format_pretty_type(self.index.symtab, src_ty.as_error_union()!.err);
+					if (src_ty != null && src_ty.data is TypePayload.ErrorUnion as eu) {
+						val pretty_err = format_pretty_type(self.index.symtab, eu.err);
 						if (!pretty_err.empty()) err_ty_s = pretty_err;
 					}
 					val e_tok = find_ident_token_after(self.tokens, nl, nc, node.err_name);

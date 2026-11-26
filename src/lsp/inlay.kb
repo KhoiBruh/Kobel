@@ -45,25 +45,22 @@ pub fn strip_module_prefix(name: str): str {
 pub fn format_pretty_type(symtab: SymbolTable, ty: ?*Type): str {
 	val t = ty ?: return "";
 	if (t.kind == DataType.NONE) return "";
-	if (t.is_enum()) {
-		val ei = t.as_enum()!;
-		if (!ei.name.empty()) return strip_module_prefix(ei.name);
-	}
-	return when (t.kind) {
-		DataType.POINTER -> {
-			val ptr = t.as_pointer()!;
+	return when (t.data) {
+		is TypePayload.Enum as ep -> {
+			val ei = ep.info;
+			if (!ei.name.empty()) yield strip_module_prefix(ei.name);
+			yield t.to_str();
+		}
+		is TypePayload.Pointer as ptr -> {
 			val q = if (ptr.nullable) "?" else "";
 			val sym = if (ptr.mutable) "&" else "*";
 			val inner = format_pretty_type(symtab, ptr.pointee);
 			val inner_s = if (inner.empty()) "none" else inner;
 			yield "${q}${sym}${inner_s}";
 		}
-		DataType.ARRAY -> {
-			val arr = t.as_array()!;
-			yield "[${format_pretty_type(symtab, arr.elem)}]";
-		}
-		DataType.STRUCT -> {
-			val s = t.as_struct()!;
+		is TypePayload.Array as arr -> "[${format_pretty_type(symtab, arr.elem)}]";
+		is TypePayload.Struct as sp -> {
+			val s = sp.info;
 			val rec_p = symtab.gen.record_map.get(s.c_name) ?: symtab.gen.record_map.get(s.name);
 			if (rec_p != null) {
 				val rec = rec_p.read();
@@ -79,8 +76,7 @@ pub fn format_pretty_type(symtab: SymbolTable, ty: ?*Type): str {
 			}
 			yield strip_module_prefix(s.name);
 		}
-		DataType.FN -> {
-			val fn_info = t.as_fn()!;
+		is TypePayload.Fn as fn_info -> {
 			var sb = StringBuilder();
 			sb += "(";
 			for (i in 0..<fn_info.param_types.len) {
@@ -94,8 +90,7 @@ pub fn format_pretty_type(symtab: SymbolTable, ty: ?*Type): str {
 			sb += if (r_s.empty()) "none" else r_s;
 			yield sb.to_str();
 		}
-		DataType.ERROR_UNION -> {
-			val eu = t.as_error_union()!;
+		is TypePayload.ErrorUnion as eu -> {
 			val err_s = format_pretty_type(symtab, eu.err);
 			if (eu.ok.kind == DataType.NONE) yield "!${err_s}";
 			yield "${format_pretty_type(symtab, eu.ok)} ! ${err_s}";
@@ -118,33 +113,41 @@ fn inlay_for_elem_type(symtab: SymbolTable, fs: *ForStmt): ?*Type {
 	}
 	val it_node = fs.iterable ?: return null;
 	val raw_ty = symtab.get_node_type(it_node) ?: return null;
-	val base_ty = if (raw_ty.kind == DataType.POINTER) raw_ty.as_pointer()!.pointee else raw_ty;
-	if (base_ty.kind == DataType.ARRAY) return base_ty.as_array()!.elem;
+	val base_ty = when (raw_ty.data) {
+		is TypePayload.Pointer as p -> p.pointee;
+		else -> raw_ty;
+	};
+	if (base_ty.data is TypePayload.Array as a) return a.elem;
 	if (base_ty.kind == DataType.STR) return symtab.prims?.t_char();
-	val st = base_ty.as_struct() ?: return null;
-	val get_m = st.find_method("get");
-	if (get_m != null && get_m.fn_type.kind == DataType.FN) {
-		return get_m.fn_type.as_fn()!.return_type;
+	if (base_ty.data is TypePayload.Struct as sp) {
+		val get_m = sp.info.find_method("get");
+		if (get_m != null && get_m.fn_type.data is TypePayload.Fn as ft) {
+			return ft.return_type;
+		}
 	}
 	return null;
 }
 
 fn inlay_destruct_field_type(symtab: SymbolTable, init_node: *AstNode, idx: usz): ?*Type {
 	val raw_ty = symtab.get_node_type(init_node) ?: return null;
-	val base_ty = if (raw_ty.kind == DataType.POINTER) raw_ty.as_pointer()!.pointee else raw_ty;
-	val st = base_ty.as_struct() ?: return null;
-	val unpack_m = st.find_method("unpack");
-	if (unpack_m != null && unpack_m.fn_type.kind == DataType.FN) {
-		val fn_info = unpack_m.fn_type.as_fn()!;
-		// `op unpack(*self, a: &T1, b: &T2)` -> parameter at idx + 1 is `&Ti`
-		val p_idx = idx + 1;
-		if (p_idx < fn_info.param_types.len) {
-			val pt = fn_info.param_types[p_idx];
-			if (pt.kind == DataType.POINTER) return pt.as_pointer()!.pointee;
-			return pt;
+	val base_ty = when (raw_ty.data) {
+		is TypePayload.Pointer as p -> p.pointee;
+		else -> raw_ty;
+	};
+	if (base_ty.data is TypePayload.Struct as sp) {
+		val st = sp.info;
+		val unpack_m = st.find_method("unpack");
+		if (unpack_m != null && unpack_m.fn_type.data is TypePayload.Fn as fn_info) {
+			// `op unpack(*self, a: &T1, b: &T2)` -> parameter at idx + 1 is `&Ti`
+			val p_idx = idx + 1;
+			if (p_idx < fn_info.param_types.len) {
+				val pt = fn_info.param_types[p_idx];
+				if (pt.data is TypePayload.Pointer as ptr) return ptr.pointee;
+				return pt;
+			}
 		}
+		if (idx < st.fields.len) return st.fields[idx].type_ptr;
 	}
-	if (idx < st.fields.len) return st.fields[idx].type_ptr;
 	return null;
 }
 
@@ -262,22 +265,22 @@ impl InlayCollector {
 		if (lam.params.empty() || !self.symtab.has_lambda_info(node)) return;
 		val linfo = self.symtab.get_lambda_info(node);
 		val fn_ty = linfo.fn_type ?: return;
-		if (fn_ty.kind != DataType.FN) return;
-		val fn_info = fn_ty.as_fn()!;
-		var cur_l = node.line;
-		var cur_c = node.col;
-		for (i in 0..<lam.params.len) {
-			val p = lam.params[i];
-			if (p.name.empty() || p.name == "_") continue;
-			if (p.type_node != null && p.type_node.span.file_id > 0) continue;
-			if (i >= fn_info.param_types.len) break;
-			val ty_s = inlay_type_str(self.symtab, fn_info.param_types[i]);
-			if (ty_s.empty()) continue;
-			val tok = find_ident_token_after(self.tokens, cur_l, cur_c, p.name);
-			if (tok.line == 0) continue;
-			cur_l = tok.line;
-			cur_c = tok.col + tok.text.len;
-			self.add_type_hint(tok.line, tok.col + tok.text.len, ty_s);
+		if (fn_ty.data is TypePayload.Fn as fn_info) {
+			var cur_l = node.line;
+			var cur_c = node.col;
+			for (i in 0..<lam.params.len) {
+				val p = lam.params[i];
+				if (p.name.empty() || p.name == "_") continue;
+				if (p.type_node != null && p.type_node.span.file_id > 0) continue;
+				if (i >= fn_info.param_types.len) break;
+				val ty_s = inlay_type_str(self.symtab, fn_info.param_types[i]);
+				if (ty_s.empty()) continue;
+				val tok = find_ident_token_after(self.tokens, cur_l, cur_c, p.name);
+				if (tok.line == 0) continue;
+				cur_l = tok.line;
+				cur_c = tok.col + tok.text.len;
+				self.add_type_hint(tok.line, tok.col + tok.text.len, ty_s);
+			}
 		}
 	}
 
@@ -331,8 +334,8 @@ impl InlayCollector {
 				self.walk_expr(ce.expr);
 				if (!ce.err_name.empty() && ce.err_name != "_") {
 					val src_ty = self.symtab.get_node_type(ce.expr);
-					if (src_ty?.kind == DataType.ERROR_UNION) {
-						val err_s = inlay_type_str(self.symtab, src_ty.as_error_union()!.err);
+					if (src_ty != null && src_ty.data is TypePayload.ErrorUnion as eu) {
+						val err_s = inlay_type_str(self.symtab, eu.err);
 						if (!err_s.empty()) {
 							val tok = find_ident_token_after(self.tokens, node.line, node.col, ce.err_name);
 							if (tok.line > 0) self.add_type_hint(tok.line, tok.col + tok.text.len, err_s);

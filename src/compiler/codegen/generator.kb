@@ -173,7 +173,7 @@ impl CCodeGen {
 
 	pub fn eu_c_name_from_type_node(*self, node: ?*AstNode, eu: *ErrorUnionType): str {
 		val ty = self.node_type(node);
-		if (ty != null && ty.kind == DataType.ERROR_UNION) return ty.as_error_union()!.c_name;
+		if (ty != null && ty.data is TypePayload.ErrorUnion as eu_t) return eu_t.c_name;
 		return eu_c_name_from_ast(eu);
 	}
 

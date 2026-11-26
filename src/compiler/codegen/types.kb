@@ -74,22 +74,17 @@ pub fn c_type_from_ast(node: *AstNode): str {
 pub fn c_type_from_type(ty: *Type): str {
 	if (ty == null) return "void";
 	// An enum is its carrier integer, but C knows the enum's typedef name.
-	if (ty.is_enum()) return ty.as_enum()!.c_name;
-
-	return when (ty.kind) {
-		DataType.POINTER -> {
-			val ptr = ty.as_pointer()!;
-			yield c_pointer_type(
-				c_type_from_type(ptr.pointee),
-				ptr.mutable,
-				ptr.pointee.kind == DataType.CHAR
-			);
-		}
-
-		DataType.ARRAY -> "${c_type_from_type(ty.as_array()!.elem)}*";
-		DataType.STRUCT -> ty.as_struct()!.c_name;
-		DataType.FN -> "kobel_closure";
-		DataType.ERROR_UNION -> ty.as_error_union()!.c_name;
-		else -> c_type_for_name(primitive_type_name(ty));
+	return when (ty.data) {
+		is TypePayload.Enum as e -> e.info.c_name;
+		is TypePayload.Pointer as ptr -> c_pointer_type(
+			c_type_from_type(ptr.pointee),
+			ptr.mutable,
+			ptr.pointee.kind == DataType.CHAR
+		);
+		is TypePayload.Array as arr -> "${c_type_from_type(arr.elem)}*";
+		is TypePayload.Struct as s -> s.info.c_name;
+		is TypePayload.Fn -> "kobel_closure";
+		is TypePayload.ErrorUnion as eu -> eu.c_name;
+		is TypePayload.NONE -> c_type_for_name(primitive_type_name(ty));
 	};
 }

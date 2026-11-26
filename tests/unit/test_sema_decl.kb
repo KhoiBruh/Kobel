@@ -48,13 +48,16 @@ fn test_collect_program() {
 	assert_true(sym_pt!.kind == SymbolKind.STRUCT, "Symbol kind must be STRUCT");
 	assert_true(sym_pt!.type_ptr.kind == DataType.STRUCT, "TypeKind must be STRUCT");
 
-	val s_info = sym_pt!.type_ptr.as_struct()!;
-	assert_eq_str(s_info.name, "Point", "Struct name must match");
-	assert_eq_usz(s_info.fields.len, 2, "Point struct must have 2 fields");
-	assert_eq_str(s_info.fields[0].name, "x", "Field 0 must be x");
-	assert_true(s_info.fields[0].type_ptr.kind == DataType.I32, "Field x must be i32");
-	assert_eq_str(s_info.fields[1].name, "y", "Field 1 must be y");
-	assert_true(s_info.fields[1].type_ptr.kind == DataType.I32, "Field y must be i32");
+	assert_true(sym_pt!.type_ptr.data is TypePayload.Struct, "Point must have Struct payload");
+	if (sym_pt!.type_ptr.data is TypePayload.Struct as sp) {
+		val s_info = sp.info;
+		assert_eq_str(s_info.name, "Point", "Struct name must match");
+		assert_eq_usz(s_info.fields.len, 2, "Point struct must have 2 fields");
+		assert_eq_str(s_info.fields[0].name, "x", "Field 0 must be x");
+		assert_true(s_info.fields[0].type_ptr.kind == DataType.I32, "Field x must be i32");
+		assert_eq_str(s_info.fields[1].name, "y", "Field 1 must be y");
+		assert_true(s_info.fields[1].type_ptr.kind == DataType.I32, "Field y must be i32");
+	}
 
 	// 2. Check the Symbol 'add'
 	val sym_add = decl_pass.symtab.lookup("add");
@@ -62,23 +65,29 @@ fn test_collect_program() {
 	assert_true(sym_add!.kind == SymbolKind.FN, "Symbol kind must be FN");
 	assert_true(sym_add!.type_ptr.kind == DataType.FN, "TypeKind must be FN");
 
-	val fn_add = sym_add!.type_ptr.as_fn()!;
-	assert_eq_usz(fn_add.param_types.len, 2, "add must take 2 params");
-	assert_true(fn_add.param_types[0].kind == DataType.I32, "Param 0 must be i32");
-	assert_true(fn_add.param_types[1].kind == DataType.I32, "Param 1 must be i32");
-	assert_true(fn_add.return_type.kind == DataType.I32, "add return type must be i32");
+	assert_true(sym_add!.type_ptr.data is TypePayload.Fn, "add must have Fn payload");
+	if (sym_add!.type_ptr.data is TypePayload.Fn as fn_add) {
+		assert_eq_usz(fn_add.param_types.len, 2, "add must take 2 params");
+		assert_true(fn_add.param_types[0].kind == DataType.I32, "Param 0 must be i32");
+		assert_true(fn_add.param_types[1].kind == DataType.I32, "Param 1 must be i32");
+		assert_true(fn_add.return_type.kind == DataType.I32, "add return type must be i32");
+	}
 
 	// 3. Check the Symbol 'scale' (uses a pointer to struct Point)
 	val sym_scale = decl_pass.symtab.lookup("scale");
 	assert_true(sym_scale != null, "scale function must be defined");
-	val fn_scale = sym_scale!.type_ptr.as_fn()!;
-	assert_eq_usz(fn_scale.param_types.len, 2, "scale must take 2 params");
+	assert_true(sym_scale!.type_ptr.data is TypePayload.Fn, "scale must have Fn payload");
+	if (sym_scale!.type_ptr.data is TypePayload.Fn as fn_scale) {
+		assert_eq_usz(fn_scale.param_types.len, 2, "scale must take 2 params");
 
-	val p0 = fn_scale.param_types[0];
-	assert_true(p0.kind == DataType.POINTER, "Param 0 of scale must be pointer");
-	val p0_ptr = p0.as_pointer()!;
-	assert_true(p0_ptr.mutable, "Param 0 must be mutable pointer (&Point)");
-	assert_true(p0_ptr.pointee.kind == DataType.STRUCT, "Pointee of scale param 0 must be Point struct");
+		val p0 = fn_scale.param_types[0];
+		assert_true(p0.kind == DataType.POINTER, "Param 0 of scale must be pointer");
+		assert_true(p0.data is TypePayload.Pointer, "Param 0 must have Pointer payload");
+		if (p0.data is TypePayload.Pointer as p0_ptr) {
+			assert_true(p0_ptr.mutable, "Param 0 must be mutable pointer (&Point)");
+			assert_true(p0_ptr.pointee.kind == DataType.STRUCT, "Pointee of scale param 0 must be Point struct");
+		}
+	}
 
 	println("  [PASS] test_collect_program");
 }
@@ -218,9 +227,8 @@ fn test_fault_and_error_union_decl() {
 	val sym_read = d_ok.symtab.lookup("read");
 	assert_true(sym_read != null, "read symbol must exist");
 	if (sym_read != null) {
-		val rfn = sym_read.type_ptr.as_fn();
-		assert_true(rfn != null, "read must have FnType");
-		if (rfn != null) {
+		assert_true(sym_read.type_ptr.data is TypePayload.Fn, "read must have FnType");
+		if (sym_read.type_ptr.data is TypePayload.Fn as rfn) {
 			assert_true(rfn.return_type.kind == DataType.ERROR_UNION, "read return type must be ERROR_UNION");
 		}
 	}
