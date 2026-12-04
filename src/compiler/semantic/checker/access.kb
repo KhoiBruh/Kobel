@@ -790,6 +790,7 @@ impl BodyChecker {
 		new_args += idx.index;
 		new_args += val_expr;
 
+		if (!mi.c_name.empty()) self.symtab.gen.used_methods += mi.c_name;
 		val callee = self.arena.node(NodeData.IdentifierExpr(mi.c_name), node.line, node.col);
 		val call_node = self.arena.node(
 			NodeData.CallExpr(callee, new_args, List<&AstNode>()),

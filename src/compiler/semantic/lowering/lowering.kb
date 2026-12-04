@@ -82,6 +82,11 @@ impl LoweringPass {
 				if (mf.type_params.len > 0) continue;
 				val rec = self.symtab.get_node_instance(m);
 				if (rec != null) {
+					val m_name = self.symtab.node_c_name(m, mf.name);
+					if (m_name !in self.symtab.gen.checked_methods) {
+						mf.body = null;
+						continue;
+					}
 					mf.body = self.lower_stmt(self.decl!.materialize_body(rec));
 				} else if (mf.body != null) {
 					mf.body = self.lower_stmt(mf.body);

@@ -974,18 +974,18 @@ uint32_t* std__memory__Heap_create_u32(size_t count);
 __kobel_eu_mut_ptr_u32__std__memory__MemErr std__memory__Heap_try_create_u32(size_t count);
 uint32_t* std__memory__Heap_resize_u32(uint32_t* ptr, size_t count);
 __kobel_eu_mut_ptr_u32__std__memory__MemErr std__memory__Heap_try_resize_u32(uint32_t* ptr, size_t count);
-void std__memory__Heap_free_u32(uint32_t* ptr);
 int32_t* std__memory__Heap_null_ptr_i32(void);
 int32_t* std__memory__Heap_create_i32(size_t count);
 __kobel_eu_mut_ptr_i32__std__memory__MemErr std__memory__Heap_try_create_i32(size_t count);
 int32_t* std__memory__Heap_resize_i32(int32_t* ptr, size_t count);
 __kobel_eu_mut_ptr_i32__std__memory__MemErr std__memory__Heap_try_resize_i32(int32_t* ptr, size_t count);
-void std__memory__Heap_free_i32(int32_t* ptr);
 std__collections__List_i32* std__memory__Heap_null_ptr_std__collections__List_i32(void);
 std__collections__List_i32* std__memory__Heap_create_std__collections__List_i32(size_t count);
 __kobel_eu_mut_ptr_std__collections__List_i32__std__memory__MemErr std__memory__Heap_try_create_std__collections__List_i32(size_t count);
 std__collections__List_i32* std__memory__Heap_resize_std__collections__List_i32(std__collections__List_i32* ptr, size_t count);
 __kobel_eu_mut_ptr_std__collections__List_i32__std__memory__MemErr std__memory__Heap_try_resize_std__collections__List_i32(std__collections__List_i32* ptr, size_t count);
+void std__memory__Heap_free_u32(uint32_t* ptr);
+void std__memory__Heap_free_i32(int32_t* ptr);
 void std__memory__Heap_free_std__collections__List_i32(std__collections__List_i32* ptr);
 
 static void __kobel_drop_std__collections__List_u32(std__collections__List_u32* self);
@@ -1501,11 +1501,11 @@ uint32_t* std__memory__Heap_create_u32(size_t count) {
 
 __kobel_eu_mut_ptr_u32__std__memory__MemErr std__memory__Heap_try_create_u32(size_t count) {
 size_t bytes = count * 4;
-__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_5 = std__memory__Heap_try_alloc(bytes);
-if (!__eu_prop_5.is_ok) {
-return (__kobel_eu_mut_ptr_u32__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_5.u.err } };
+__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_6 = std__memory__Heap_try_alloc(bytes);
+if (!__eu_prop_6.is_ok) {
+return (__kobel_eu_mut_ptr_u32__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_6.u.err } };
 }
-uint8_t* raw = __eu_prop_5.u.ok;
+uint8_t* raw = __eu_prop_6.u.ok;
 return (__kobel_eu_mut_ptr_u32__std__memory__MemErr){ .is_ok = true, .u = { .ok = (uint32_t*)raw } };
 }
 
@@ -1523,10 +1523,6 @@ return (__kobel_eu_mut_ptr_u32__std__memory__MemErr){ .is_ok = false, .u = { .er
 return (__kobel_eu_mut_ptr_u32__std__memory__MemErr){ .is_ok = true, .u = { .ok = (uint32_t*)raw } };
 }
 
-void std__memory__Heap_free_u32(uint32_t* ptr) {
-    kobel_free((uint8_t*)ptr);
-}
-
 int32_t* std__memory__Heap_null_ptr_i32(void) {
     return (int32_t*)kobel_null_ptr();
 }
@@ -1537,11 +1533,11 @@ int32_t* std__memory__Heap_create_i32(size_t count) {
 
 __kobel_eu_mut_ptr_i32__std__memory__MemErr std__memory__Heap_try_create_i32(size_t count) {
 size_t bytes = count * 4;
-__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_6 = std__memory__Heap_try_alloc(bytes);
-if (!__eu_prop_6.is_ok) {
-return (__kobel_eu_mut_ptr_i32__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_6.u.err } };
+__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_7 = std__memory__Heap_try_alloc(bytes);
+if (!__eu_prop_7.is_ok) {
+return (__kobel_eu_mut_ptr_i32__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_7.u.err } };
 }
-uint8_t* raw = __eu_prop_6.u.ok;
+uint8_t* raw = __eu_prop_7.u.ok;
 return (__kobel_eu_mut_ptr_i32__std__memory__MemErr){ .is_ok = true, .u = { .ok = (int32_t*)raw } };
 }
 
@@ -1559,10 +1555,6 @@ return (__kobel_eu_mut_ptr_i32__std__memory__MemErr){ .is_ok = false, .u = { .er
 return (__kobel_eu_mut_ptr_i32__std__memory__MemErr){ .is_ok = true, .u = { .ok = (int32_t*)raw } };
 }
 
-void std__memory__Heap_free_i32(int32_t* ptr) {
-    kobel_free((uint8_t*)ptr);
-}
-
 std__collections__List_i32* std__memory__Heap_null_ptr_std__collections__List_i32(void) {
     return (std__collections__List_i32*)kobel_null_ptr();
 }
@@ -1573,11 +1565,11 @@ std__collections__List_i32* std__memory__Heap_create_std__collections__List_i32(
 
 __kobel_eu_mut_ptr_std__collections__List_i32__std__memory__MemErr std__memory__Heap_try_create_std__collections__List_i32(size_t count) {
 size_t bytes = count * 24;
-__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_7 = std__memory__Heap_try_alloc(bytes);
-if (!__eu_prop_7.is_ok) {
-return (__kobel_eu_mut_ptr_std__collections__List_i32__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_7.u.err } };
+__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_8 = std__memory__Heap_try_alloc(bytes);
+if (!__eu_prop_8.is_ok) {
+return (__kobel_eu_mut_ptr_std__collections__List_i32__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_8.u.err } };
 }
-uint8_t* raw = __eu_prop_7.u.ok;
+uint8_t* raw = __eu_prop_8.u.ok;
 return (__kobel_eu_mut_ptr_std__collections__List_i32__std__memory__MemErr){ .is_ok = true, .u = { .ok = (std__collections__List_i32*)raw } };
 }
 
@@ -1593,6 +1585,14 @@ if (raw == NULL) {
 return (__kobel_eu_mut_ptr_std__collections__List_i32__std__memory__MemErr){ .is_ok = false, .u = { .err = (std__memory__MemErr){ .tag = 0, .__err_code = 1U, .__origin = { "lib/std/memory/heap.kb", 42, 60, "Heap_try_resize_std__collections__List_i32" } } } };
 }
 return (__kobel_eu_mut_ptr_std__collections__List_i32__std__memory__MemErr){ .is_ok = true, .u = { .ok = (std__collections__List_i32*)raw } };
+}
+
+void std__memory__Heap_free_u32(uint32_t* ptr) {
+    kobel_free((uint8_t*)ptr);
+}
+
+void std__memory__Heap_free_i32(int32_t* ptr) {
+    kobel_free((uint8_t*)ptr);
 }
 
 void std__memory__Heap_free_std__collections__List_i32(std__collections__List_i32* ptr) {

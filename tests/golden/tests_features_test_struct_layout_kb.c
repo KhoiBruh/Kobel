@@ -942,12 +942,12 @@ int32_t* std__memory__Heap_create_i32(size_t count);
 __kobel_eu_mut_ptr_i32__std__memory__MemErr std__memory__Heap_try_create_i32(size_t count);
 int32_t* std__memory__Heap_resize_i32(int32_t* ptr, size_t count);
 __kobel_eu_mut_ptr_i32__std__memory__MemErr std__memory__Heap_try_resize_i32(int32_t* ptr, size_t count);
-void std__memory__Heap_free_i32(int32_t* ptr);
 tests__features__test_struct_layout__Outer* std__memory__Heap_null_ptr_tests__features__test_struct_layout__Outer(void);
 tests__features__test_struct_layout__Outer* std__memory__Heap_create_tests__features__test_struct_layout__Outer(size_t count);
 __kobel_eu_mut_ptr_tests__features__test_struct_layout__Outer__std__memory__MemErr std__memory__Heap_try_create_tests__features__test_struct_layout__Outer(size_t count);
 tests__features__test_struct_layout__Outer* std__memory__Heap_resize_tests__features__test_struct_layout__Outer(tests__features__test_struct_layout__Outer* ptr, size_t count);
 __kobel_eu_mut_ptr_tests__features__test_struct_layout__Outer__std__memory__MemErr std__memory__Heap_try_resize_tests__features__test_struct_layout__Outer(tests__features__test_struct_layout__Outer* ptr, size_t count);
+void std__memory__Heap_free_i32(int32_t* ptr);
 void std__memory__Heap_free_tests__features__test_struct_layout__Outer(tests__features__test_struct_layout__Outer* ptr);
 
 static void __kobel_drop_tests__features__test_struct_layout__Outer(tests__features__test_struct_layout__Outer* self);
@@ -1278,11 +1278,11 @@ int32_t* std__memory__Heap_create_i32(size_t count) {
 
 __kobel_eu_mut_ptr_i32__std__memory__MemErr std__memory__Heap_try_create_i32(size_t count) {
 size_t bytes = count * 4;
-__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_5 = std__memory__Heap_try_alloc(bytes);
-if (!__eu_prop_5.is_ok) {
-return (__kobel_eu_mut_ptr_i32__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_5.u.err } };
+__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_6 = std__memory__Heap_try_alloc(bytes);
+if (!__eu_prop_6.is_ok) {
+return (__kobel_eu_mut_ptr_i32__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_6.u.err } };
 }
-uint8_t* raw = __eu_prop_5.u.ok;
+uint8_t* raw = __eu_prop_6.u.ok;
 return (__kobel_eu_mut_ptr_i32__std__memory__MemErr){ .is_ok = true, .u = { .ok = (int32_t*)raw } };
 }
 
@@ -1300,10 +1300,6 @@ return (__kobel_eu_mut_ptr_i32__std__memory__MemErr){ .is_ok = false, .u = { .er
 return (__kobel_eu_mut_ptr_i32__std__memory__MemErr){ .is_ok = true, .u = { .ok = (int32_t*)raw } };
 }
 
-void std__memory__Heap_free_i32(int32_t* ptr) {
-    kobel_free((uint8_t*)ptr);
-}
-
 tests__features__test_struct_layout__Outer* std__memory__Heap_null_ptr_tests__features__test_struct_layout__Outer(void) {
     return (tests__features__test_struct_layout__Outer*)kobel_null_ptr();
 }
@@ -1314,11 +1310,11 @@ tests__features__test_struct_layout__Outer* std__memory__Heap_create_tests__feat
 
 __kobel_eu_mut_ptr_tests__features__test_struct_layout__Outer__std__memory__MemErr std__memory__Heap_try_create_tests__features__test_struct_layout__Outer(size_t count) {
 size_t bytes = count * 40;
-__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_6 = std__memory__Heap_try_alloc(bytes);
-if (!__eu_prop_6.is_ok) {
-return (__kobel_eu_mut_ptr_tests__features__test_struct_layout__Outer__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_6.u.err } };
+__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_7 = std__memory__Heap_try_alloc(bytes);
+if (!__eu_prop_7.is_ok) {
+return (__kobel_eu_mut_ptr_tests__features__test_struct_layout__Outer__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_7.u.err } };
 }
-uint8_t* raw = __eu_prop_6.u.ok;
+uint8_t* raw = __eu_prop_7.u.ok;
 return (__kobel_eu_mut_ptr_tests__features__test_struct_layout__Outer__std__memory__MemErr){ .is_ok = true, .u = { .ok = (tests__features__test_struct_layout__Outer*)raw } };
 }
 
@@ -1334,6 +1330,10 @@ if (raw == NULL) {
 return (__kobel_eu_mut_ptr_tests__features__test_struct_layout__Outer__std__memory__MemErr){ .is_ok = false, .u = { .err = (std__memory__MemErr){ .tag = 0, .__err_code = 1U, .__origin = { "lib/std/memory/heap.kb", 42, 60, "Heap_try_resize_tests__features__test_struct_layout__Outer" } } } };
 }
 return (__kobel_eu_mut_ptr_tests__features__test_struct_layout__Outer__std__memory__MemErr){ .is_ok = true, .u = { .ok = (tests__features__test_struct_layout__Outer*)raw } };
+}
+
+void std__memory__Heap_free_i32(int32_t* ptr) {
+    kobel_free((uint8_t*)ptr);
 }
 
 void std__memory__Heap_free_tests__features__test_struct_layout__Outer(tests__features__test_struct_layout__Outer* ptr) {

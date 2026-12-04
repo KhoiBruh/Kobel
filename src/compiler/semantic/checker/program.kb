@@ -365,6 +365,8 @@ impl BodyChecker {
 		self.infer_arrow_returns(program_node);
 		val flush_mark = if (filter_mod) self.symtab.gen.instances.len else inst_mark;
 
+		var pre_impl_mods = List<str>();
+		var pre_impl_nodes = List<&AstNode>();
 		if (program_node is Program as prog) {
 			for (decl in prog) {
 				val raw_decl = decl;
@@ -377,7 +379,13 @@ impl BodyChecker {
 					}
 					is ImplDecl -> {
 						if (!filter_mod || self.symtab.current_module == self.target_module) {
-							self.check_impl(raw_decl);
+							if (self.is_instance_impl(raw_decl)) {
+								self.mark_impl_deinit_used(raw_decl);
+								pre_impl_mods += self.symtab.current_module;
+								pre_impl_nodes += raw_decl;
+							} else {
+								self.check_impl(raw_decl);
+							}
 						}
 					}
 					is ObjectDecl -> {
@@ -394,27 +402,111 @@ impl BodyChecker {
 			}
 		}
 
-		self.flush_instances(program_node, flush_mark);
+		self.flush_instances(program_node, flush_mark, &pre_impl_mods, &pre_impl_nodes);
 	}
 
-	pub fn flush_instances(&self, program_node: &AstNode, from: usz) {
+	fn is_instance_impl(*self, node: *AstNode): bool {
+		if (node is ImplDecl as im) {
+			for (m_node in im.methods) {
+				if (self.symtab.get_node_instance(m_node) != null) return true;
+			}
+		}
+		return false;
+	}
+
+	fn mark_impl_deinit_used(&self, node: &AstNode) {
+		if (node is ImplDecl as im) {
+			val im_struct = self.symtab.node_c_name(node, im.struct_name);
+			if (im_struct.empty()) return;
+			val st_sym = self.symtab.lookup(im_struct) ?: self.symtab.lookup(im.struct_name) ?: return;
+			if (st_sym.type_ptr is TypePayload.Struct as s) {
+				if (!s.info.deinit_c_name.empty()) {
+					self.symtab.gen.used_methods += s.info.deinit_c_name;
+				}
+			}
+		}
+	}
+
+	fn check_impl_used_methods(&self, node: &AstNode): bool {
+		var did_work = false;
+		if (node is ImplDecl as im) {
+			val im_struct = self.symtab.node_c_name(node, im.struct_name);
+			if (im_struct.empty()) return false;
+			val st_sym = self.symtab.lookup(im_struct) ?: self.symtab.lookup(im.struct_name) ?: return false;
+			if (st_sym.type_ptr is TypePayload.Struct as s) {
+				val prev_trait = self.current_trait_name;
+				self.current_trait_name = im.trait_name;
+				self.current_self_type = st_sym.type_ptr;
+				for (m_node in im.methods) {
+					if (m_node is FnDecl as f) {
+						if (f.type_params.len > 0) continue;
+						val m_name = self.symtab.node_c_name(m_node, f.name);
+						if (m_name !in self.symtab.gen.used_methods || m_name in self.symtab.gen.checked_methods) continue;
+						val mi = s.info.find_method_c(m_name) ?: continue;
+						self.symtab.gen.checked_methods += m_name;
+						val rec = self.symtab.get_node_instance(m_node);
+						val saved_rec = self.push_instance(rec);
+						self.check_fn_body(m_node, mi.fn_type);
+						self.pop_instance(saved_rec, rec);
+						did_work = true;
+					}
+				}
+				self.current_self_type = null;
+				self.current_trait_name = prev_trait;
+			}
+		}
+		return did_work;
+	}
+
+	pub fn flush_instances(
+		&self,
+		program_node: &AstNode,
+		from: usz,
+		pre_impl_mods: ?&List<str> = null,
+		pre_impl_nodes: ?&List<&AstNode> = null
+	) {
 		if (program_node is Program as prog) {
 			var added = List<&AstNode>();
-			var i = from;
-			while (i + 1 < self.symtab.gen.instances.len) {
-				val marker = self.symtab.gen.instances[i];
-				val decl = self.symtab.gen.instances[i + 1];
-				i += 2;
-
-				if (marker is ModuleDecl as m) {
-					self.symtab.set_current_module(m.full_path);
+			var impl_mods = List<str>();
+			var impl_nodes = List<&AstNode>();
+			if (pre_impl_mods != null && pre_impl_nodes != null) {
+				for (k in 0..<pre_impl_nodes.len) {
+					impl_mods += pre_impl_mods.at(k);
+					impl_nodes += pre_impl_nodes.at(k);
 				}
-				val t_decl = decl;
-				if (t_decl is FnDecl) self.check_fn(decl);
-				else if (t_decl is ImplDecl) self.check_impl(decl);
+			}
+			var i = from;
+			var progressed = true;
+			while (progressed) {
+				progressed = false;
+				while (i + 1 < self.symtab.gen.instances.len) {
+					val marker = self.symtab.gen.instances[i];
+					val decl = self.symtab.gen.instances[i + 1];
+					i += 2;
 
-				added += marker;
-				added += decl;
+					var mod_name = "";
+					if (marker is ModuleDecl as m) {
+						mod_name = m.full_path;
+						self.symtab.set_current_module(mod_name);
+					}
+					val t_decl = decl;
+					if (t_decl is FnDecl) {
+						self.check_fn(decl);
+					} else if (t_decl is ImplDecl) {
+						self.mark_impl_deinit_used(decl);
+						impl_mods += mod_name;
+						impl_nodes += decl;
+					}
+
+					added += marker;
+					added += decl;
+					progressed = true;
+				}
+				for (k in 0..<impl_nodes.len) {
+					val mname = impl_mods[k];
+					if (!mname.empty()) self.symtab.set_current_module(mname);
+					if (self.check_impl_used_methods(impl_nodes[k])) progressed = true;
+				}
 			}
 			if (added.empty()) return;
 

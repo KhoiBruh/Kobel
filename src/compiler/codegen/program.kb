@@ -209,6 +209,7 @@ impl CCodeGen {
 							if (
 								mnode is FnDecl as f &&
 								f.type_params.empty() &&
+								f.body != null &&
 								live.has_fn(self.decl_c_name(mnode, f.name))
 							) {
 								self.gen_fn_decl(mnode, f, true, im_name);
@@ -220,6 +221,7 @@ impl CCodeGen {
 							if (
 								mnode is FnDecl as f &&
 								f.type_params.empty() &&
+								f.body != null &&
 								live.has_fn(self.decl_c_name(mnode, f.name))
 							) {
 								self.gen_fn_decl(mnode, f, true, "");
@@ -290,6 +292,7 @@ impl CCodeGen {
 							if (
 								mnode is FnDecl as f &&
 								f.type_params.empty() &&
+								f.body != null &&
 								live.has_fn(self.decl_c_name(mnode, f.name))
 							) {
 								self.gen_fn_decl(mnode, f, false, im_name);
@@ -301,6 +304,7 @@ impl CCodeGen {
 							if (
 								mnode is FnDecl as f &&
 								f.type_params.empty() &&
+								f.body != null &&
 								live.has_fn(self.decl_c_name(mnode, f.name))
 							) {
 								self.gen_fn_decl(mnode, f, false, "");

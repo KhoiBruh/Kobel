@@ -520,6 +520,7 @@ impl BodyChecker {
 	}
 
 	pub fn set_method(&self, node: *AstNode, mi: *MethodInfo) {
+		if (!mi.c_name.empty()) self.symtab.gen.used_methods += mi.c_name;
 		if (self.current_rec != null) self.ann_entry(node).method = mi;
 		else self.symtab.set_resolved_method(node, mi);
 	}
@@ -596,6 +597,7 @@ impl BodyChecker {
 	}
 
 	pub fn set_ident_name(&self, node: *AstNode, name: str) {
+		if (!name.empty()) self.symtab.gen.used_methods += name;
 		if (self.current_rec != null) {
 			val e = self.ann_entry(node);
 			e.ident_name = name;

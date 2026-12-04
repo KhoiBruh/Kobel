@@ -47,6 +47,8 @@ impl BodyChecker {
 			var tname = "";
 			if (cur_ty is TypePayload.Struct as s) {
 				tname = s.info.name;
+				val to_str_m = s.info.find_method("to_str");
+				if (to_str_m != null) self.symtab.gen.used_methods += to_str_m.c_name;
 			} else {
 				val prim = primitive_type_name(cur_ty);
 				if (prim != "none") tname = prim;

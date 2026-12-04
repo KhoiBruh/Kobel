@@ -108,7 +108,9 @@ pub struct GenericRegistry {
 	pub inst_map: HashMap<str, *Symbol> = HashMap(),
 	pub records: List<&InstanceRecord> = List(),
 	pub record_map: HashMap<str, &InstanceRecord> = HashMap(),
-	pub instances: List<&AstNode> = List()
+	pub instances: List<&AstNode> = List(),
+	pub used_methods: HashSet<str> = HashSet(),
+	pub checked_methods: HashSet<str> = HashSet()
 }
 
 impl GenericRegistry {
