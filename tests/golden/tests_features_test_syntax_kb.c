@@ -1110,7 +1110,6 @@ void std__collections__List_str_add(std__collections__List_str* self, kobel_str 
 void std__collections__List_str_grow(std__collections__List_str* self);
 __kobel_eu_usz__std__collections__CollectionErr std__collections__List_str_index_of(std__collections__List_str* self, kobel_str value);
 void std__collections__List_str_reset(std__collections__List_str* self);
-void std__collections__List_str_free(std__collections__List_str self);
 void std__collections__List_str_deinit(std__collections__List_str* self);
 bool std__collections__List_str_contains(std__collections__List_str* self, kobel_str value);
 void std__collections__List_str_plus_assign(std__collections__List_str* self, kobel_str value);
@@ -1119,14 +1118,12 @@ kobel_str std__collections__Array_str_get(std__collections__Array_str* self, siz
 std__collections__HashMap_str_i32 std__collections__HashMap_str_i32_init(size_t init_cap);
 void std__collections__HashMap_str_i32_grow(std__collections__HashMap_str_i32* self);
 void std__collections__HashMap_str_i32_reset(std__collections__HashMap_str_i32* self);
-void std__collections__HashMap_str_i32_free(std__collections__HashMap_str_i32 self);
 void std__collections__HashMap_str_i32_deinit(std__collections__HashMap_str_i32* self);
 void std__collections__HashMap_str_i32_set(std__collections__HashMap_str_i32* self, kobel_str key, int32_t value);
 bool std__collections__HashMap_str_i32_contains(std__collections__HashMap_str_i32* self, kobel_str key);
 std__collections__HashSet_str std__collections__HashSet_str_init(size_t init_cap);
 bool std__collections__HashSet_str_add(std__collections__HashSet_str* self, kobel_str key);
 void std__collections__HashSet_str_grow(std__collections__HashSet_str* self);
-void std__collections__HashSet_str_free(std__collections__HashSet_str self);
 void std__collections__HashSet_str_deinit(std__collections__HashSet_str* self);
 bool std__collections__HashSet_str_plus_assign(std__collections__HashSet_str* self, kobel_str key);
 bool std__collections__HashSet_str_contains(std__collections__HashSet_str* self, kobel_str key);
@@ -2210,7 +2207,6 @@ std__collections__List_str_plus_assign(&list, KOBEL_STR("bar"));
 if (!std__collections__List_str_contains(&list, KOBEL_STR("foo"))) {
 {
 bool __ret_tmp = false;
-std__collections__List_str_free((__kobel_alive_list = false, list));
 if (__kobel_alive_list) __kobel_drop_std__collections__List_str(&list);
 return __ret_tmp;
 }
@@ -2218,7 +2214,6 @@ return __ret_tmp;
 if (std__collections__List_str_contains(&list, KOBEL_STR("baz"))) {
 {
 bool __ret_tmp = false;
-std__collections__List_str_free((__kobel_alive_list = false, list));
 if (__kobel_alive_list) __kobel_drop_std__collections__List_str(&list);
 return __ret_tmp;
 }
@@ -2229,9 +2224,7 @@ std__collections__HashMap_str_i32_set(&map, KOBEL_STR("k1"), 10);
 if (!std__collections__HashMap_str_i32_contains(&map, KOBEL_STR("k1"))) {
 {
 bool __ret_tmp = false;
-std__collections__HashMap_str_i32_free((__kobel_alive_map = false, map));
 if (__kobel_alive_map) __kobel_drop_std__collections__HashMap_str_i32(&map);
-std__collections__List_str_free((__kobel_alive_list = false, list));
 if (__kobel_alive_list) __kobel_drop_std__collections__List_str(&list);
 return __ret_tmp;
 }
@@ -2239,9 +2232,7 @@ return __ret_tmp;
 if (std__collections__HashMap_str_i32_contains(&map, KOBEL_STR("k2"))) {
 {
 bool __ret_tmp = false;
-std__collections__HashMap_str_i32_free((__kobel_alive_map = false, map));
 if (__kobel_alive_map) __kobel_drop_std__collections__HashMap_str_i32(&map);
-std__collections__List_str_free((__kobel_alive_list = false, list));
 if (__kobel_alive_list) __kobel_drop_std__collections__List_str(&list);
 return __ret_tmp;
 }
@@ -2252,11 +2243,8 @@ std__collections__HashSet_str_plus_assign(&set, KOBEL_STR("alpha"));
 if (!std__collections__HashSet_str_contains(&set, KOBEL_STR("alpha"))) {
 {
 bool __ret_tmp = false;
-std__collections__HashSet_str_free((__kobel_alive_set = false, set));
 if (__kobel_alive_set) __kobel_drop_std__collections__HashSet_str(&set);
-std__collections__HashMap_str_i32_free((__kobel_alive_map = false, map));
 if (__kobel_alive_map) __kobel_drop_std__collections__HashMap_str_i32(&map);
-std__collections__List_str_free((__kobel_alive_list = false, list));
 if (__kobel_alive_list) __kobel_drop_std__collections__List_str(&list);
 return __ret_tmp;
 }
@@ -2264,22 +2252,16 @@ return __ret_tmp;
 if (std__collections__HashSet_str_contains(&set, KOBEL_STR("beta"))) {
 {
 bool __ret_tmp = false;
-std__collections__HashSet_str_free((__kobel_alive_set = false, set));
 if (__kobel_alive_set) __kobel_drop_std__collections__HashSet_str(&set);
-std__collections__HashMap_str_i32_free((__kobel_alive_map = false, map));
 if (__kobel_alive_map) __kobel_drop_std__collections__HashMap_str_i32(&map);
-std__collections__List_str_free((__kobel_alive_list = false, list));
 if (__kobel_alive_list) __kobel_drop_std__collections__List_str(&list);
 return __ret_tmp;
 }
 }
 {
 bool __ret_tmp = true;
-std__collections__HashSet_str_free((__kobel_alive_set = false, set));
 if (__kobel_alive_set) __kobel_drop_std__collections__HashSet_str(&set);
-std__collections__HashMap_str_i32_free((__kobel_alive_map = false, map));
 if (__kobel_alive_map) __kobel_drop_std__collections__HashMap_str_i32(&map);
-std__collections__List_str_free((__kobel_alive_list = false, list));
 if (__kobel_alive_list) __kobel_drop_std__collections__List_str(&list);
 return __ret_tmp;
 }
@@ -2439,7 +2421,7 @@ __for_i = __for_i - 1;
 }
 }
 }
-return (__kobel_eu_usz__std__collections__CollectionErr){ .is_ok = false, .u = { .err = (std__collections__CollectionErr){ .tag = 0, .__err_code = 2U, .__origin = { "lib/std/collections/list.kb", 167, 23, "List_str_index_of" } } } };
+return (__kobel_eu_usz__std__collections__CollectionErr){ .is_ok = false, .u = { .err = (std__collections__CollectionErr){ .tag = 0, .__err_code = 2U, .__origin = { "lib/std/collections/list.kb", 166, 23, "List_str_index_of" } } } };
 }
 
 void std__collections__List_str_reset(std__collections__List_str* self) {
@@ -2448,11 +2430,6 @@ std__memory__Heap_free_str(self->data);
 self->cap = 0;
 self->len = 0;
 }
-}
-
-void std__collections__List_str_free(std__collections__List_str self) {
-    bool __kobel_alive_self = true;
-if (__kobel_alive_self) __kobel_drop_std__collections__List_str(&self);
 }
 
 void std__collections__List_str_deinit(std__collections__List_str* self) {
@@ -2618,11 +2595,6 @@ std__memory__Heap_free_bool(self->occupied);
 self->cap = 0;
 self->len = 0;
 }
-}
-
-void std__collections__HashMap_str_i32_free(std__collections__HashMap_str_i32 self) {
-    bool __kobel_alive_self = true;
-if (__kobel_alive_self) __kobel_drop_std__collections__HashMap_str_i32(&self);
 }
 
 void std__collections__HashMap_str_i32_deinit(std__collections__HashMap_str_i32* self) {
@@ -2812,11 +2784,6 @@ self->keys = keys;
 self->hashes = hashes;
 self->occupied = new_occ;
 self->cap = new_cap;
-}
-
-void std__collections__HashSet_str_free(std__collections__HashSet_str self) {
-    bool __kobel_alive_self = true;
-if (__kobel_alive_self) __kobel_drop_std__collections__HashSet_str(&self);
 }
 
 void std__collections__HashSet_str_deinit(std__collections__HashSet_str* self) {

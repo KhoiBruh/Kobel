@@ -393,7 +393,6 @@ impl BodyChecker {
 		if (node is IfStmt as if_s) {
 			val conds = self.collect_and_conditions(if_s.condition);
 			val move_before = self.snapshot_move_state();
-			defer move_before.free();
 
 			self.symtab.enter_scope(false);
 			self.push_non_null_scope();
@@ -447,7 +446,6 @@ impl BodyChecker {
 
 			val then_diverges = self.stmt_always_diverges(if_s.then_branch);
 			val after_then = self.snapshot_move_state();
-			defer after_then.free();
 			self.restore_move_state(&move_before);
 
 			if (if_s.else_branch != null) {
@@ -491,7 +489,6 @@ impl BodyChecker {
 
 				val else_diverges = self.stmt_always_diverges(if_s.else_branch);
 				val after_else = self.snapshot_move_state();
-				defer after_else.free();
 
 				if (then_diverges && !else_diverges) {
 					self.restore_move_state(&after_else);
@@ -534,10 +531,8 @@ impl BodyChecker {
 			}
 
 			val move_before = self.snapshot_move_state();
-			defer move_before.free();
 			self.check_statement(wh.body);
 			val after_body = self.snapshot_move_state();
-			defer after_body.free();
 			self.merge_move_state(&after_body, &move_before);
 		}
 	}
@@ -662,9 +657,7 @@ impl BodyChecker {
 			val cond_ty = if (ws.condition != null) self.check_expr(ws.condition) else null;
 
 			val move_before = self.snapshot_move_state();
-			defer move_before.free();
 			var merged = List<MoveStateEntry>();
-			defer merged.free();
 			var has_fallthrough = false;
 
 			for (arm in ws.arms) {
@@ -692,7 +685,6 @@ impl BodyChecker {
 						has_fallthrough = true;
 					} else {
 						self.accumulate_move_state(&merged, &after_arm);
-						after_arm.free();
 					}
 				}
 			}

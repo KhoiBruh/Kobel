@@ -74,7 +74,6 @@ impl SymbolTable {
 			m.symbols.reset();
 			m.sym_map.reset();
 		}
-		self.gen.free();
 	}
 
 	pub fn set_node_type(*self, node: ?*AstNode, ty: ?*Type) {

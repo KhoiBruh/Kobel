@@ -50,7 +50,6 @@ fn eval_expr(node: *AstNode): i32 {
 
 fn test_expression_tree(): bool {
 	var arena = Arena(16384);
-	defer arena.free();
 
 	// Build: (10 + 20) * 3
 	val lit10 = arena.node(NodeData.LiteralExpr(Literal.INTEGER, "10"), 1, 2);
@@ -80,7 +79,6 @@ fn test_expression_tree(): bool {
 
 fn test_statement_nodes(): bool {
 	var arena = Arena(16384);
-	defer arena.free();
 
 	// var count: i32 = 42;
 	val ty_i32 = arena.node(NodeData.NamedType("i32", List<&AstNode>()), 1, 12);
@@ -121,7 +119,6 @@ fn test_statement_nodes(): bool {
 
 fn test_declaration_nodes(): bool {
 	var arena = Arena(16384);
-	defer arena.free();
 
 	// fn add(a: i32, b: i32): i32 { return a + b; }
 	var params = List<Param>();
@@ -157,7 +154,6 @@ fn test_declaration_nodes(): bool {
 
 fn test_program_iterable(): bool {
 	var arena = Arena();
-	defer arena.free();
 	var decls = List<&AstNode>();
 	val d1 = arena.node(NodeData.FnDecl("f1", List<GenericParam>(), List<Param>(), null, null, true, false, false, false, ""), 1, 1);
 	val d2 = arena.node(NodeData.FnDecl("f2", List<GenericParam>(), List<Param>(), null, null, true, false, false, false, ""), 2, 1);
@@ -186,7 +182,6 @@ fn test_program_iterable(): bool {
 
 fn test_arena_ast_methods(): bool {
 	var arena = Arena();
-	defer arena.free();
 
 	val lit_node = arena.node(NodeData.LiteralExpr(Literal.INTEGER, "123"), 1, 1);
 	if (lit_node is LiteralExpr as lit) {

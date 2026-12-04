@@ -48,7 +48,6 @@ fn run_tests(): i32 {
 	val factor = 10;
 	var acc = 0;
 	var list = List<i32>();
-	defer list.free();
 	list += 1;
 	list += 2;
 	list += 3;
@@ -60,7 +59,6 @@ fn run_tests(): i32 {
 
 	// Case 6: `List.filter`, `List.any`, `List.all`, `List.count_where`
 	var evens = list.filter { x -> x % 2 == 0 };
-	defer evens.free();
 	if (evens.len != 2) return 7;
 	if (evens[0] != 2 || evens[1] != 4) return 8;
 
@@ -72,12 +70,10 @@ fn run_tests(): i32 {
 
 	// Case 7: Generic `List.map` and `List.fold` with type inference from lambda body
 	var squares = list.map { x -> x * x };
-	defer squares.free();
 	if (squares.len != 5) return 14;
 	if (squares[0] != 1 || squares[2] != 9 || squares[4] != 25) return 15;
 
 	var labels = evens.map { x -> "v=${x}" };
-	defer labels.free();
 	if (labels.len != 2) return 16;
 	if (labels[0] != "v=2" || labels[1] != "v=4") return 17;
 
@@ -94,7 +90,6 @@ fn run_tests(): i32 {
 		val doubled = x * 2;
 		yield doubled + 1;
 	};
-	defer clamped.free();
 	if (defer_runs != 5) return 19;
 	if (clamped[0] != 0 || clamped[1] != 0 || clamped[2] != 7 || clamped[4] != 11) return 20;
 
@@ -110,13 +105,11 @@ fn run_tests(): i32 {
 		};
 		yield bonus * 2;
 	};
-	defer grades.free();
 	if (grades[0] != 20 || grades[2] != 46 || grades[4] != 100) return 21;
 
 	// Case 10: Capturing and mutating a `var` struct instance across nested lambdas
 	var counter = Counter(0, 0);
 	var row1 = List<i32>();
-	defer row1.free();
 	row1 += 10;
 	row1 += 20;
 

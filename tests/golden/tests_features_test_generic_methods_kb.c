@@ -924,7 +924,6 @@ std__memory__Arena std__memory__Arena_init(size_t block_size);
 std__memory__ArenaState* std__memory__Arena_ensure_state(std__memory__Arena* self);
 void std__memory__Arena_new_block(std__memory__Arena* self, size_t min_size);
 void std__memory__Arena_release(std__memory__Arena* self);
-void std__memory__Arena_free(std__memory__Arena self);
 void std__memory__Arena_deinit(std__memory__Arena* self);
 __kobel_eu_mut_ptr_u8__std__memory__MemErr std__memory__Heap_try_alloc(size_t size);
 void std__process__Process_exit(int32_t code);
@@ -1029,11 +1028,6 @@ std__memory__Heap_free_std__memory__ArenaState(st);
 self->state = NULL;
 }
 
-void std__memory__Arena_free(std__memory__Arena self) {
-    bool __kobel_alive_self = true;
-if (__kobel_alive_self) __kobel_drop_std__memory__Arena(&self);
-}
-
 void std__memory__Arena_deinit(std__memory__Arena* self) {
 std__memory__Arena_release(self);
 }
@@ -1068,7 +1062,6 @@ int32_t* p = std__memory__Arena_create_i32(&arena);
 if (*p != 9) {
 {
 int32_t __ret_tmp = 4;
-std__memory__Arena_free((__kobel_alive_arena = false, arena));
 if (__kobel_alive_arena) __kobel_drop_std__memory__Arena(&arena);
 return __ret_tmp;
 }
@@ -1077,7 +1070,6 @@ int32_t* q = std__memory__Arena_create_val_i32(&arena, 5);
 if (*q != 5) {
 {
 int32_t __ret_tmp = 5;
-std__memory__Arena_free((__kobel_alive_arena = false, arena));
 if (__kobel_alive_arena) __kobel_drop_std__memory__Arena(&arena);
 return __ret_tmp;
 }
@@ -1086,7 +1078,6 @@ int32_t* q_inferred = std__memory__Arena_create_val_i32(&arena, 42);
 if (*q_inferred != 42) {
 {
 int32_t __ret_tmp = 6;
-std__memory__Arena_free((__kobel_alive_arena = false, arena));
 if (__kobel_alive_arena) __kobel_drop_std__memory__Arena(&arena);
 return __ret_tmp;
 }
@@ -1095,7 +1086,6 @@ kobel_str* q_str = std__memory__Arena_create_val_str(&arena, KOBEL_STR("hello"))
 if (!kobel_streq(*q_str, KOBEL_STR("hello"))) {
 {
 int32_t __ret_tmp = 7;
-std__memory__Arena_free((__kobel_alive_arena = false, arena));
 if (__kobel_alive_arena) __kobel_drop_std__memory__Arena(&arena);
 return __ret_tmp;
 }
@@ -1103,7 +1093,6 @@ return __ret_tmp;
 if (test__generic_methods__A_pick_or_i32(&a, 5) != 15) {
 {
 int32_t __ret_tmp = 8;
-std__memory__Arena_free((__kobel_alive_arena = false, arena));
 if (__kobel_alive_arena) __kobel_drop_std__memory__Arena(&arena);
 return __ret_tmp;
 }
@@ -1111,7 +1100,6 @@ return __ret_tmp;
 if (test__generic_methods__A_pick_or_i32(&a, 2) != 12) {
 {
 int32_t __ret_tmp = 9;
-std__memory__Arena_free((__kobel_alive_arena = false, arena));
 if (__kobel_alive_arena) __kobel_drop_std__memory__Arena(&arena);
 return __ret_tmp;
 }
@@ -1122,7 +1110,6 @@ if (*hp != 77) {
 {
 int32_t __ret_tmp = 10;
 std__memory__Heap_free_i32(hp);
-std__memory__Arena_free((__kobel_alive_arena = false, arena));
 if (__kobel_alive_arena) __kobel_drop_std__memory__Arena(&arena);
 return __ret_tmp;
 }
@@ -1130,7 +1117,6 @@ return __ret_tmp;
 {
 int32_t __ret_tmp = 0;
 std__memory__Heap_free_i32(hp);
-std__memory__Arena_free((__kobel_alive_arena = false, arena));
 if (__kobel_alive_arena) __kobel_drop_std__memory__Arena(&arena);
 return __ret_tmp;
 }

@@ -27,12 +27,10 @@ pub fn collect_kb_files(dir: str, prefix: str, out: &List<str>) {
 	val dir_p = Path(dir);
 	if (!dir_p.is_dir()) return;
 	val entries = dir_p.list_dir() !: return;
-	defer entries.free();
 
 	if (entries.empty()) return;
 
 	var sorted = List<str>();
-	defer sorted.free();
 
 	for (e in entries) sorted += e;
 	for (i in 0..<sorted.len) {
@@ -63,7 +61,6 @@ pub fn compute_project_stamp(cfg: ProjectConfig, manifest_path: str): str {
 	val root_dir = if (!entry_dir.empty()) entry_dir.raw else "src";
 
 	var files = List<str>();
-	defer files.free();
 
 	collect_kb_files(root_dir, "", &files);
 	if (!files.empty()) {

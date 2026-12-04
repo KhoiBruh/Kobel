@@ -24,7 +24,6 @@ impl CCodeGen {
 			// 1. C Standard Headers & Runtime Helpers & Reachability Analysis
 			self.out += C_PRELUDE;
 			val live = self.compute_reachable(prog);
-			defer live.free();
 
 			// 2. First collect struct names, function names and return types
 			for (decl in prog) {
@@ -97,7 +96,6 @@ impl CCodeGen {
 			var items = List<&AstNode>();
 			var eu_items = List<*ErrorUnionDesc>();
 			var pending = HashSet<str>();
-			defer pending.free();
 			for (decl in prog) {
 				if (decl_is_template(decl)) continue;
 				when (decl) {
@@ -131,9 +129,7 @@ impl CCodeGen {
 				pending += eu.c_name;
 			}
 			var order = List<&AstNode>();
-			defer order.free();
 			var emitted = HashSet<str>();
-			defer emitted.free();
 			while (!items.empty() || !eu_items.empty()) {
 				var next = List<&AstNode>();
 				var next_eu = List<*ErrorUnionDesc>();
@@ -147,7 +143,6 @@ impl CCodeGen {
 						if (dep in emitted) continue;
 						if (dep in pending) ready = false;
 					}
-					deps.free();
 					if (ready) {
 						order += item;
 						emitted += item_name;
@@ -157,7 +152,7 @@ impl CCodeGen {
 						next += item;
 					}
 				}
-				items.free();
+				items.reset();
 				for (eu in eu_items) {
 					var ready = true;
 					for (dep in eu.deps) {
@@ -180,7 +175,7 @@ impl CCodeGen {
 						next_eu += eu;
 					}
 				}
-				eu_items.free();
+				eu_items.reset();
 				items = next;
 				eu_items = next_eu;
 				if (!progressed) {
@@ -190,8 +185,6 @@ impl CCodeGen {
 						else if (item is FaultDecl as flt) self.gen_fault_decl(item, flt);
 					}
 					for (eu in eu_items) self.gen_error_union_decl(eu);
-					items.free();
-					eu_items.free();
 					break;
 				}
 			}
@@ -240,7 +233,6 @@ impl CCodeGen {
 			// 4b. Destructor / Drop Helpers for structs with `deinit` or `needs_drop` fields
 			var drop_structs = List<*StructType>();
 			var drop_seen = HashSet<str>();
-			defer drop_seen.free();
 			if (self.symtab != null) {
 				val st_tab = self.symtab;
 				for (m in st_tab.struct_types) {
@@ -614,7 +606,6 @@ impl CCodeGen {
 
 		if (!is_proto && f_body != null) {
 			var lambdas = List<&AstNode>();
-			defer lambdas.free();
 			self.collect_lambdas_in_node(f_body, &lambdas);
 			for (lam_node in lambdas) {
 				self.gen_lambda_helper(lam_node);

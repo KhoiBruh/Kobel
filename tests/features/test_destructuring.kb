@@ -137,7 +137,6 @@ fn test_indexed_destructuring() {
 
 fn test_hashmap_for_destructuring() {
 	var map = HashMap<str, i32>();
-	defer map.free();
 	map["apple"] = 10;
 	map["banana"] = 20;
 
@@ -173,7 +172,6 @@ fn test_hashmap_for_destructuring() {
 
 fn test_loop_and_nested() {
 	var pairs = List<Point2D>();
-	defer pairs.free();
 	pairs += Point2D(1, 2);
 	pairs += Point2D(3, 4);
 
@@ -197,12 +195,10 @@ fn test_loop_and_nested() {
 
 fn test_hashmap_entries_destructuring() {
 	var map = HashMap<str, i32>();
-	defer map.free();
 	map["one"] = 1;
 	map["two"] = 2;
 
 	val entries = map.entries();
-	defer entries.free();
 	var sum = 0;
 	for ((k, v) in entries) {
 		sum += v;

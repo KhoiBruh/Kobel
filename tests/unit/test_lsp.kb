@@ -365,11 +365,9 @@ fn test_after_return_and_exit(flag: bool, k: Kind): i64 {
 
 pub fn main() {
 	var xs: List<i64> = List();
-	defer xs.free();
 	xs += 1;
 	if (xs.len > 0) println("xs ok");
 	var kvs: List<KV> = List();
-	defer kvs.free();
 	kvs += KV("a", 1);
 	for ((u_k, u_v) in kvs) {
 		if (u_v > 0) println(u_k);
@@ -1342,7 +1340,6 @@ rule "no-legacy-log" {
 }
 """;
 	var custom_rs = load_kblint_ruleset("", custom_kblint);
-	defer custom_rs.free();
 
 	val a_custom = AnalysisResult(vpath, src, "", false, &custom_rs);
 	assert_eq_usz(count_diag_code(a_custom.diagnostics, "self-comparison"), 0, "disable directive suppressed self-comparison");
@@ -1583,7 +1580,7 @@ pub fn run(): i64 => helper(41);
 	val doc_syms = AnalysisResult.document_symbols_with_arena(src1, &tmp_arena);
 	assert_true(doc_syms.is_arr() && doc_syms.arr_val.len >= 2, "document_symbols must return outline items");
 	JsonValue.free_tree(doc_syms);
-	tmp_arena.free();
+	tmp_arena.release();
 	HeapPool.pop(prev_sym);
 	sym_pool.destroy();
 	// 5. Built-in member hover (`str.len`, `[T; N].len`), expected-type `HashMap()` assign, and `for (0..<n)`

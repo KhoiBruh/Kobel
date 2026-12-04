@@ -98,7 +98,6 @@ fn test_range_bound_type(t: &Tally, n: usz) {
 
 fn test_iter_list(t: &Tally) {
 	var nums = List<i32>();
-	defer nums.free();
 	nums += 10;
 	nums += 20;
 	nums += 30;
@@ -176,7 +175,6 @@ fn test_break_continue(t: &Tally) {
 // The loop variable is read-only and fresh on every iteration.
 fn test_loop_var_is_fresh(t: &Tally) {
 	var sum = List<i32>();
-	defer sum.free();
 	for (i in 0..3) sum += i;
 	val a = sum[0];
 	val b = sum[2];
@@ -192,7 +190,6 @@ fn count_items<T>(*xs: List<T>): i32 {
 
 fn test_generic_for(t: &Tally) {
 	var nums = List<i32>();
-	defer nums.free();
 	nums += 5;
 	nums += 6;
 	val n = count_items<i32>(nums);
@@ -240,12 +237,10 @@ fn test_range_half_open(t: &Tally) {
 // `0..<n` is the index-loop idiom: index any number of parallel containers.
 fn test_range_half_open_index(t: &Tally) {
 	var nums = List<i32>();
-	defer nums.free();
 	nums += 10;
 	nums += 20;
 	nums += 30;
 	var rev = List<i32>();
-	defer rev.free();
 	rev += 1;
 	rev += 2;
 	rev += 3;
@@ -419,7 +414,6 @@ fn test_in_candidate_list(t: &Tally) {
 
 fn test_iter_string_builder(t: &Tally) {
 	var sb = StringBuilder();
-	defer sb.free();
 	sb += "abc";
 	sb += 7;
 
@@ -438,7 +432,6 @@ fn test_iter_string_builder(t: &Tally) {
 
 fn test_iter_struct_elements(t: &Tally) {
 	var items = List<Bundle>();
-	defer items.free();
 	items += Bundle("one", 1);
 	items += Bundle("two", 2);
 

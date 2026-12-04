@@ -92,7 +92,6 @@ fn test_compound_assign() {
 	assert_true(x == 0x08U, ">>=");
 
 	var list = List<u32>();
-	defer list.free();
 	list += 0x0AU;
 	list[0] |= 0x05U;
 	assert_true(list[0] == 0x0FU, "list[0] |=");

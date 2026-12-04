@@ -13,7 +13,6 @@ impl Toml {
 	pub fn parse(content: str): Toml ! ConfigErr {
 		var res = Toml();
 		val lines = content.split_lines();
-		defer lines.free();
 		var current_section = "";
 
 		for (line in lines) {

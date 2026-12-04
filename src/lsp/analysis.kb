@@ -443,7 +443,6 @@ impl AnalysisResult {
 		val entry_dir = owned_path.dir_of();
 		val proj_root = if (!workspace_root.empty()) workspace_root else (detect_project_root(entry_dir) !: "");
 		var extra_roots = List<str>();
-		defer extra_roots.free();
 		if (!proj_root.empty()) {
 			val root_p = Path(proj_root);
 			extra_roots += proj_root;
@@ -462,7 +461,6 @@ impl AnalysisResult {
 		}
 
 		var loader = ModuleLoader(entry_dir, extra_roots, &arena);
-		defer loader.free_buffers();
 		loader.cache = vfs;
 		if (loader.has_module("std.traits")) loader.ensure_module("std.traits");
 		if (loader.has_module("std.string")) loader.ensure_module("std.string");
@@ -472,7 +470,6 @@ impl AnalysisResult {
 		val was_known = loader.is_known(doc_mod);
 		var use_in_place = was_known;
 		val pkg_files = loader.find_module_files(doc_mod) !: List<ModuleFile>();
-		defer pkg_files.free();
 		if (!was_known) {
 			for ((f_path, _) in pkg_files) {
 				if (paths_equal(f_path, owned_path)) {
@@ -566,7 +563,6 @@ impl AnalysisResult {
 			if (lm.path.empty() || paths_equal(lm.path, owned_path)) continue;
 			if (seen_deps.add(lm.path)) dep_paths += lm.path;
 		}
-		seen_deps.free();
 
 		val prog_ast = full_prog;
 		if (prog_ast != null) {
@@ -622,7 +618,6 @@ impl AnalysisResult {
 				if ("with '&self', but is never mutated" in w.message && w.line in mut_self_lines) continue;
 				diagnostics += LspDiagnostic(w, owned_source);
 			}
-			mut_self_lines.free();
 
 			symtab.sources = null;
 			symtab.arena_ref = null;
@@ -641,7 +636,6 @@ impl AnalysisResult {
 
 	pub fn free(self) {
 		if (self.has_symtab) self.symtab.free();
-		self.index.free();
 		Heap.drop_str(self.file_path);
 		Heap.drop_str(self.source);
 	}
@@ -937,10 +931,6 @@ impl AnalysisResult {
 		var seg_toks = List<Token>();
 		var seg_is_call = List<bool>();
 		var seg_is_index = List<bool>();
-		defer seg_names.free();
-		defer seg_toks.free();
-		defer seg_is_call.free();
-		defer seg_is_index.free();
 
 		var cur = dot_idx;
 		while (cur > 0) {
@@ -1062,7 +1052,6 @@ impl AnalysisResult {
 		val p = Path(target_dir);
 		if (!p.exists() || !p.is_dir()) return;
 		val names = p.list_dir() !: return;
-		defer names.free();
 		for (entry in names) {
 			if (entry.empty() || entry.starts_with(".")) continue;
 			val full = target_dir.join_path(entry);
@@ -1095,7 +1084,6 @@ impl AnalysisResult {
 
 		// Build typed module prefix between `use` and cursor
 		var sb = StringBuilder();
-		defer sb.free();
 		var i = first_idx + 1;
 		while (i < tokens.len && tokens[i].line == line1) {
 			val t = tokens[i];
@@ -1109,7 +1097,6 @@ impl AnalysisResult {
 		}
 		val prefix = sb.to_str();
 		var seen = HashSet<str>();
-		defer seen.free();
 
 		// 1. Discover modules from filesystem (`src/` and `lib/`) so unimported modules appear too
 		val proj_root = if (!workspace_root.empty()) workspace_root
@@ -1210,7 +1197,6 @@ impl AnalysisResult {
 
 	fn complete_type_context(*self, items: &JsonValue, impl_type: str) {
 		var added = HashSet<str>();
-		defer added.free();
 
 		if (!impl_type.empty()) {
 			added += "Self";
@@ -1365,7 +1351,6 @@ impl AnalysisResult {
 			val raw_ty = self.resolve_chain_type_at(cur_tokens, prefix_len - 1, fn_line);
 			val target_type_name = if (!raw_ty.empty()) self.strip_type_base(raw_ty) else "";
 			var seen = HashSet<str>();
-			defer seen.free();
 
 			if (target_type_name == "str" || target_type_name == "__array__") {
 				seen += "len";
@@ -1408,7 +1393,6 @@ impl AnalysisResult {
 
 		// 3. Context: General expression/statement completion (locals in current fn > module > imported > types > keywords)
 		var added = HashSet<str>();
-		defer added.free();
 
 		if (!impl_type.empty()) {
 			added += "self";
@@ -1502,7 +1486,6 @@ impl AnalysisResult {
 	): *JsonValue {
 		val start_i: usz = if (skip_self && !param_names.empty() && param_names[0] == "self") 1 else 0;
 		var label_sb = StringBuilder();
-		defer label_sb.free();
 		label_sb += name;
 		label_sb += "(";
 		val params_arr = JsonValue.arr();
@@ -1637,8 +1620,6 @@ impl AnalysisResult {
 			if (sig_count == 0) {
 				var f_names = List<str>();
 				var f_types = List<str>();
-				defer f_names.free();
-				defer f_types.free();
 				for (d in self.index.defs) {
 					if (d.role == SymRole.FIELD && d.container == def.name && d.module_name == def.module_name) {
 						f_names += d.name;

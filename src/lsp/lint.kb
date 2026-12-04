@@ -231,7 +231,6 @@ fn dedent_block_interior(inner_raw: str, outer_indent: str): str {
 	val full_prefix = "${outer_indent}${step}";
 
 	var sb = StringBuilder();
-	defer sb.free();
 	for (i in 0..<lines.len) {
 		if (i > 0) sb += "\n";
 		val raw_ln = lines[i];
@@ -898,7 +897,6 @@ impl LintCollector {
 					} else "\t";
 					val lines = expr_raw.split('\n');
 					var sb = StringBuilder();
-					defer sb.free();
 					sb += "=> ";
 					for (idx in 0..<lines.len) {
 						if (idx > 0) {
@@ -1306,8 +1304,6 @@ impl LintCollector {
 				);
 			}
 		}
-		seen.free();
-		wildcard_mods.free();
 	}
 
 	fn check_redundant_cast(&self, expr: *AstNode, cs: *CastExpr) {
@@ -1795,5 +1791,4 @@ pub fn collect_lint_diagnostics_and_fixes(
 			fx.is_preferred, fx.edits.clone()
 		);
 	}
-	if (owns_rs) owned_rs.free();
 }

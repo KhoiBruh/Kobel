@@ -117,8 +117,6 @@ impl Arena {
 		self.state = null;
 	}
 
-	pub fn free(self) {}
-
 	deinit {
 		self.release();
 	}

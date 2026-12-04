@@ -261,7 +261,6 @@ fn test_generic_trait_impl(t: &Tally) {
 fn test_list_ctor(t: &Tally) {
 	{
 		var xs = List<i32>();
-		defer xs.free();
 		check_i(xs.len, 0, "List<i32>() starts empty", t);
 		xs += 7;
 		check_i(xs.len, 1, "List<i32>() is usable", t);
@@ -270,7 +269,6 @@ fn test_list_ctor(t: &Tally) {
 
 	{
 		var ys = List<i32>(16);
-		defer ys.free();
 		check_i(ys.len, 1, "List<i32>(16) initializes with 1 item", t);
 		check_i(ys[0], 16, "List<i32>(16) holds 16", t);
 	}
@@ -284,7 +282,6 @@ fn test_list_ctor(t: &Tally) {
 fn test_std_ctors(t: &Tally) {
 	{
 		var a = Arena(4096);
-		defer a.free();
 		val p = a.create<i32>();
 		p.write(7);
 		check_i(p.read(), 7, "Arena(block_size) + a.create<T>", t);
@@ -294,19 +291,16 @@ fn test_std_ctors(t: &Tally) {
 
 	{
 		var dflt = Arena();
-		defer dflt.free();
 	}
 
 	{
 		var m = HashMap<str, i32>();
-		defer m.free();
 		m["k"] = 5;
 		check_i(m.get_or("k", 0), 5, "HashMap<str, i32>() ctor", t);
 	}
 
 	{
 		var sb = StringBuilder();
-		defer sb.free();
 		sb += "hi";
 		sb += 42;
 		check_str(sb.to_str(), "hi42", "StringBuilder() ctor", t);

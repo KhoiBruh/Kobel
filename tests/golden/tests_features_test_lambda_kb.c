@@ -908,7 +908,6 @@ std__collections__List_str std__collections__List_str_init(kobel_str* items_data
 void std__collections__List_str_add(std__collections__List_str* self, kobel_str value);
 void std__collections__List_str_grow(std__collections__List_str* self);
 void std__collections__List_str_reset(std__collections__List_str* self);
-void std__collections__List_str_free(std__collections__List_str self);
 void std__collections__List_str_deinit(std__collections__List_str* self);
 kobel_str std__collections__List_str_get(std__collections__List_str* self, size_t index);
 void std__collections__List_str_plus_assign(std__collections__List_str* self, kobel_str value);
@@ -921,7 +920,6 @@ bool std__collections__List_i32_any(std__collections__List_i32* self, kobel_clos
 bool std__collections__List_i32_all(std__collections__List_i32* self, kobel_closure predicate);
 size_t std__collections__List_i32_count_where(std__collections__List_i32* self, kobel_closure predicate);
 void std__collections__List_i32_reset(std__collections__List_i32* self);
-void std__collections__List_i32_free(std__collections__List_i32 self);
 void std__collections__List_i32_deinit(std__collections__List_i32* self);
 int32_t std__collections__List_i32_get(std__collections__List_i32* self, size_t index);
 void std__collections__List_i32_plus_assign(std__collections__List_i32* self, int32_t value);
@@ -1257,7 +1255,6 @@ std__collections__List_i32_each(&list, (kobel_closure){ (void*)__lambda_fn_11, (
 if (acc != 150) {
 {
 int32_t __ret_tmp = 6;
-std__collections__List_i32_free((__kobel_alive_list = false, list));
 if (__kobel_alive_list) __kobel_drop_std__collections__List_i32(&list);
 return __ret_tmp;
 }
@@ -1267,9 +1264,7 @@ bool __kobel_alive_evens = true;
 if (evens.len != 2) {
 {
 int32_t __ret_tmp = 7;
-std__collections__List_i32_free((__kobel_alive_evens = false, evens));
 if (__kobel_alive_evens) __kobel_drop_std__collections__List_i32(&evens);
-std__collections__List_i32_free((__kobel_alive_list = false, list));
 if (__kobel_alive_list) __kobel_drop_std__collections__List_i32(&list);
 return __ret_tmp;
 }
@@ -1277,9 +1272,7 @@ return __ret_tmp;
 if (std__collections__List_i32_get(&evens, 0) != 2 || std__collections__List_i32_get(&evens, 1) != 4) {
 {
 int32_t __ret_tmp = 8;
-std__collections__List_i32_free((__kobel_alive_evens = false, evens));
 if (__kobel_alive_evens) __kobel_drop_std__collections__List_i32(&evens);
-std__collections__List_i32_free((__kobel_alive_list = false, list));
 if (__kobel_alive_list) __kobel_drop_std__collections__List_i32(&list);
 return __ret_tmp;
 }
@@ -1287,9 +1280,7 @@ return __ret_tmp;
 if (!std__collections__List_i32_any(&list, (kobel_closure){ (void*)__lambda_fn_13, NULL })) {
 {
 int32_t __ret_tmp = 9;
-std__collections__List_i32_free((__kobel_alive_evens = false, evens));
 if (__kobel_alive_evens) __kobel_drop_std__collections__List_i32(&evens);
-std__collections__List_i32_free((__kobel_alive_list = false, list));
 if (__kobel_alive_list) __kobel_drop_std__collections__List_i32(&list);
 return __ret_tmp;
 }
@@ -1297,9 +1288,7 @@ return __ret_tmp;
 if (std__collections__List_i32_any(&list, (kobel_closure){ (void*)__lambda_fn_14, NULL })) {
 {
 int32_t __ret_tmp = 10;
-std__collections__List_i32_free((__kobel_alive_evens = false, evens));
 if (__kobel_alive_evens) __kobel_drop_std__collections__List_i32(&evens);
-std__collections__List_i32_free((__kobel_alive_list = false, list));
 if (__kobel_alive_list) __kobel_drop_std__collections__List_i32(&list);
 return __ret_tmp;
 }
@@ -1307,9 +1296,7 @@ return __ret_tmp;
 if (!std__collections__List_i32_all(&list, (kobel_closure){ (void*)__lambda_fn_15, NULL })) {
 {
 int32_t __ret_tmp = 11;
-std__collections__List_i32_free((__kobel_alive_evens = false, evens));
 if (__kobel_alive_evens) __kobel_drop_std__collections__List_i32(&evens);
-std__collections__List_i32_free((__kobel_alive_list = false, list));
 if (__kobel_alive_list) __kobel_drop_std__collections__List_i32(&list);
 return __ret_tmp;
 }
@@ -1317,9 +1304,7 @@ return __ret_tmp;
 if (std__collections__List_i32_all(&list, (kobel_closure){ (void*)__lambda_fn_16, NULL })) {
 {
 int32_t __ret_tmp = 12;
-std__collections__List_i32_free((__kobel_alive_evens = false, evens));
 if (__kobel_alive_evens) __kobel_drop_std__collections__List_i32(&evens);
-std__collections__List_i32_free((__kobel_alive_list = false, list));
 if (__kobel_alive_list) __kobel_drop_std__collections__List_i32(&list);
 return __ret_tmp;
 }
@@ -1327,9 +1312,7 @@ return __ret_tmp;
 if (std__collections__List_i32_count_where(&list, (kobel_closure){ (void*)__lambda_fn_17, NULL }) != 3) {
 {
 int32_t __ret_tmp = 13;
-std__collections__List_i32_free((__kobel_alive_evens = false, evens));
 if (__kobel_alive_evens) __kobel_drop_std__collections__List_i32(&evens);
-std__collections__List_i32_free((__kobel_alive_list = false, list));
 if (__kobel_alive_list) __kobel_drop_std__collections__List_i32(&list);
 return __ret_tmp;
 }
@@ -1339,11 +1322,8 @@ bool __kobel_alive_squares = true;
 if (squares.len != 5) {
 {
 int32_t __ret_tmp = 14;
-std__collections__List_i32_free((__kobel_alive_squares = false, squares));
 if (__kobel_alive_squares) __kobel_drop_std__collections__List_i32(&squares);
-std__collections__List_i32_free((__kobel_alive_evens = false, evens));
 if (__kobel_alive_evens) __kobel_drop_std__collections__List_i32(&evens);
-std__collections__List_i32_free((__kobel_alive_list = false, list));
 if (__kobel_alive_list) __kobel_drop_std__collections__List_i32(&list);
 return __ret_tmp;
 }
@@ -1351,11 +1331,8 @@ return __ret_tmp;
 if (std__collections__List_i32_get(&squares, 0) != 1 || std__collections__List_i32_get(&squares, 2) != 9 || std__collections__List_i32_get(&squares, 4) != 25) {
 {
 int32_t __ret_tmp = 15;
-std__collections__List_i32_free((__kobel_alive_squares = false, squares));
 if (__kobel_alive_squares) __kobel_drop_std__collections__List_i32(&squares);
-std__collections__List_i32_free((__kobel_alive_evens = false, evens));
 if (__kobel_alive_evens) __kobel_drop_std__collections__List_i32(&evens);
-std__collections__List_i32_free((__kobel_alive_list = false, list));
 if (__kobel_alive_list) __kobel_drop_std__collections__List_i32(&list);
 return __ret_tmp;
 }
@@ -1365,13 +1342,9 @@ bool __kobel_alive_labels = true;
 if (labels.len != 2) {
 {
 int32_t __ret_tmp = 16;
-std__collections__List_str_free((__kobel_alive_labels = false, labels));
 if (__kobel_alive_labels) __kobel_drop_std__collections__List_str(&labels);
-std__collections__List_i32_free((__kobel_alive_squares = false, squares));
 if (__kobel_alive_squares) __kobel_drop_std__collections__List_i32(&squares);
-std__collections__List_i32_free((__kobel_alive_evens = false, evens));
 if (__kobel_alive_evens) __kobel_drop_std__collections__List_i32(&evens);
-std__collections__List_i32_free((__kobel_alive_list = false, list));
 if (__kobel_alive_list) __kobel_drop_std__collections__List_i32(&list);
 return __ret_tmp;
 }
@@ -1379,13 +1352,9 @@ return __ret_tmp;
 if (!kobel_streq(std__collections__List_str_get(&labels, 0), KOBEL_STR("v=2")) || !kobel_streq(std__collections__List_str_get(&labels, 1), KOBEL_STR("v=4"))) {
 {
 int32_t __ret_tmp = 17;
-std__collections__List_str_free((__kobel_alive_labels = false, labels));
 if (__kobel_alive_labels) __kobel_drop_std__collections__List_str(&labels);
-std__collections__List_i32_free((__kobel_alive_squares = false, squares));
 if (__kobel_alive_squares) __kobel_drop_std__collections__List_i32(&squares);
-std__collections__List_i32_free((__kobel_alive_evens = false, evens));
 if (__kobel_alive_evens) __kobel_drop_std__collections__List_i32(&evens);
-std__collections__List_i32_free((__kobel_alive_list = false, list));
 if (__kobel_alive_list) __kobel_drop_std__collections__List_i32(&list);
 return __ret_tmp;
 }
@@ -1394,13 +1363,9 @@ int32_t sum = std__collections__std__collections__List_i32_fold_i32(&list, 100, 
 if (sum != 115) {
 {
 int32_t __ret_tmp = 18;
-std__collections__List_str_free((__kobel_alive_labels = false, labels));
 if (__kobel_alive_labels) __kobel_drop_std__collections__List_str(&labels);
-std__collections__List_i32_free((__kobel_alive_squares = false, squares));
 if (__kobel_alive_squares) __kobel_drop_std__collections__List_i32(&squares);
-std__collections__List_i32_free((__kobel_alive_evens = false, evens));
 if (__kobel_alive_evens) __kobel_drop_std__collections__List_i32(&evens);
-std__collections__List_i32_free((__kobel_alive_list = false, list));
 if (__kobel_alive_list) __kobel_drop_std__collections__List_i32(&list);
 return __ret_tmp;
 }
@@ -1411,15 +1376,10 @@ bool __kobel_alive_clamped = true;
 if (defer_runs != 5) {
 {
 int32_t __ret_tmp = 19;
-std__collections__List_i32_free((__kobel_alive_clamped = false, clamped));
 if (__kobel_alive_clamped) __kobel_drop_std__collections__List_i32(&clamped);
-std__collections__List_str_free((__kobel_alive_labels = false, labels));
 if (__kobel_alive_labels) __kobel_drop_std__collections__List_str(&labels);
-std__collections__List_i32_free((__kobel_alive_squares = false, squares));
 if (__kobel_alive_squares) __kobel_drop_std__collections__List_i32(&squares);
-std__collections__List_i32_free((__kobel_alive_evens = false, evens));
 if (__kobel_alive_evens) __kobel_drop_std__collections__List_i32(&evens);
-std__collections__List_i32_free((__kobel_alive_list = false, list));
 if (__kobel_alive_list) __kobel_drop_std__collections__List_i32(&list);
 return __ret_tmp;
 }
@@ -1427,15 +1387,10 @@ return __ret_tmp;
 if (std__collections__List_i32_get(&clamped, 0) != 0 || std__collections__List_i32_get(&clamped, 1) != 0 || std__collections__List_i32_get(&clamped, 2) != 7 || std__collections__List_i32_get(&clamped, 4) != 11) {
 {
 int32_t __ret_tmp = 20;
-std__collections__List_i32_free((__kobel_alive_clamped = false, clamped));
 if (__kobel_alive_clamped) __kobel_drop_std__collections__List_i32(&clamped);
-std__collections__List_str_free((__kobel_alive_labels = false, labels));
 if (__kobel_alive_labels) __kobel_drop_std__collections__List_str(&labels);
-std__collections__List_i32_free((__kobel_alive_squares = false, squares));
 if (__kobel_alive_squares) __kobel_drop_std__collections__List_i32(&squares);
-std__collections__List_i32_free((__kobel_alive_evens = false, evens));
 if (__kobel_alive_evens) __kobel_drop_std__collections__List_i32(&evens);
-std__collections__List_i32_free((__kobel_alive_list = false, list));
 if (__kobel_alive_list) __kobel_drop_std__collections__List_i32(&list);
 return __ret_tmp;
 }
@@ -1445,17 +1400,11 @@ bool __kobel_alive_grades = true;
 if (std__collections__List_i32_get(&grades, 0) != 20 || std__collections__List_i32_get(&grades, 2) != 46 || std__collections__List_i32_get(&grades, 4) != 100) {
 {
 int32_t __ret_tmp = 21;
-std__collections__List_i32_free((__kobel_alive_grades = false, grades));
 if (__kobel_alive_grades) __kobel_drop_std__collections__List_i32(&grades);
-std__collections__List_i32_free((__kobel_alive_clamped = false, clamped));
 if (__kobel_alive_clamped) __kobel_drop_std__collections__List_i32(&clamped);
-std__collections__List_str_free((__kobel_alive_labels = false, labels));
 if (__kobel_alive_labels) __kobel_drop_std__collections__List_str(&labels);
-std__collections__List_i32_free((__kobel_alive_squares = false, squares));
 if (__kobel_alive_squares) __kobel_drop_std__collections__List_i32(&squares);
-std__collections__List_i32_free((__kobel_alive_evens = false, evens));
 if (__kobel_alive_evens) __kobel_drop_std__collections__List_i32(&evens);
-std__collections__List_i32_free((__kobel_alive_list = false, list));
 if (__kobel_alive_list) __kobel_drop_std__collections__List_i32(&list);
 return __ret_tmp;
 }
@@ -1469,19 +1418,12 @@ std__collections__List_i32_each(&row1, (kobel_closure){ (void*)__lambda_fn_24, (
 if (counter.steps != 4) {
 {
 int32_t __ret_tmp = 22;
-std__collections__List_i32_free((__kobel_alive_row1 = false, row1));
 if (__kobel_alive_row1) __kobel_drop_std__collections__List_i32(&row1);
-std__collections__List_i32_free((__kobel_alive_grades = false, grades));
 if (__kobel_alive_grades) __kobel_drop_std__collections__List_i32(&grades);
-std__collections__List_i32_free((__kobel_alive_clamped = false, clamped));
 if (__kobel_alive_clamped) __kobel_drop_std__collections__List_i32(&clamped);
-std__collections__List_str_free((__kobel_alive_labels = false, labels));
 if (__kobel_alive_labels) __kobel_drop_std__collections__List_str(&labels);
-std__collections__List_i32_free((__kobel_alive_squares = false, squares));
 if (__kobel_alive_squares) __kobel_drop_std__collections__List_i32(&squares);
-std__collections__List_i32_free((__kobel_alive_evens = false, evens));
 if (__kobel_alive_evens) __kobel_drop_std__collections__List_i32(&evens);
-std__collections__List_i32_free((__kobel_alive_list = false, list));
 if (__kobel_alive_list) __kobel_drop_std__collections__List_i32(&list);
 return __ret_tmp;
 }
@@ -1489,19 +1431,12 @@ return __ret_tmp;
 if (counter.total != 72) {
 {
 int32_t __ret_tmp = 23;
-std__collections__List_i32_free((__kobel_alive_row1 = false, row1));
 if (__kobel_alive_row1) __kobel_drop_std__collections__List_i32(&row1);
-std__collections__List_i32_free((__kobel_alive_grades = false, grades));
 if (__kobel_alive_grades) __kobel_drop_std__collections__List_i32(&grades);
-std__collections__List_i32_free((__kobel_alive_clamped = false, clamped));
 if (__kobel_alive_clamped) __kobel_drop_std__collections__List_i32(&clamped);
-std__collections__List_str_free((__kobel_alive_labels = false, labels));
 if (__kobel_alive_labels) __kobel_drop_std__collections__List_str(&labels);
-std__collections__List_i32_free((__kobel_alive_squares = false, squares));
 if (__kobel_alive_squares) __kobel_drop_std__collections__List_i32(&squares);
-std__collections__List_i32_free((__kobel_alive_evens = false, evens));
 if (__kobel_alive_evens) __kobel_drop_std__collections__List_i32(&evens);
-std__collections__List_i32_free((__kobel_alive_list = false, list));
 if (__kobel_alive_list) __kobel_drop_std__collections__List_i32(&list);
 return __ret_tmp;
 }
@@ -1510,19 +1445,12 @@ kobel_str str_res = test__lambda__transform_val_i32_str(99, (kobel_closure){ (vo
 if (!kobel_streq(str_res, KOBEL_STR("num:99"))) {
 {
 int32_t __ret_tmp = 24;
-std__collections__List_i32_free((__kobel_alive_row1 = false, row1));
 if (__kobel_alive_row1) __kobel_drop_std__collections__List_i32(&row1);
-std__collections__List_i32_free((__kobel_alive_grades = false, grades));
 if (__kobel_alive_grades) __kobel_drop_std__collections__List_i32(&grades);
-std__collections__List_i32_free((__kobel_alive_clamped = false, clamped));
 if (__kobel_alive_clamped) __kobel_drop_std__collections__List_i32(&clamped);
-std__collections__List_str_free((__kobel_alive_labels = false, labels));
 if (__kobel_alive_labels) __kobel_drop_std__collections__List_str(&labels);
-std__collections__List_i32_free((__kobel_alive_squares = false, squares));
 if (__kobel_alive_squares) __kobel_drop_std__collections__List_i32(&squares);
-std__collections__List_i32_free((__kobel_alive_evens = false, evens));
 if (__kobel_alive_evens) __kobel_drop_std__collections__List_i32(&evens);
-std__collections__List_i32_free((__kobel_alive_list = false, list));
 if (__kobel_alive_list) __kobel_drop_std__collections__List_i32(&list);
 return __ret_tmp;
 }
@@ -1530,19 +1458,12 @@ return __ret_tmp;
 if (!std__collections__List_i32_any(&row1, (kobel_closure){ (void*)__lambda_fn_27, (void*)&(struct __lambda_env_27){ &evens } })) {
 {
 int32_t __ret_tmp = 25;
-std__collections__List_i32_free((__kobel_alive_row1 = false, row1));
 if (__kobel_alive_row1) __kobel_drop_std__collections__List_i32(&row1);
-std__collections__List_i32_free((__kobel_alive_grades = false, grades));
 if (__kobel_alive_grades) __kobel_drop_std__collections__List_i32(&grades);
-std__collections__List_i32_free((__kobel_alive_clamped = false, clamped));
 if (__kobel_alive_clamped) __kobel_drop_std__collections__List_i32(&clamped);
-std__collections__List_str_free((__kobel_alive_labels = false, labels));
 if (__kobel_alive_labels) __kobel_drop_std__collections__List_str(&labels);
-std__collections__List_i32_free((__kobel_alive_squares = false, squares));
 if (__kobel_alive_squares) __kobel_drop_std__collections__List_i32(&squares);
-std__collections__List_i32_free((__kobel_alive_evens = false, evens));
 if (__kobel_alive_evens) __kobel_drop_std__collections__List_i32(&evens);
-std__collections__List_i32_free((__kobel_alive_list = false, list));
 if (__kobel_alive_list) __kobel_drop_std__collections__List_i32(&list);
 return __ret_tmp;
 }
@@ -1552,19 +1473,12 @@ bool nested_ok = std__collections__List_i32_any(&row1, (kobel_closure){ (void*)_
 if (!nested_ok) {
 {
 int32_t __ret_tmp = 26;
-std__collections__List_i32_free((__kobel_alive_row1 = false, row1));
 if (__kobel_alive_row1) __kobel_drop_std__collections__List_i32(&row1);
-std__collections__List_i32_free((__kobel_alive_grades = false, grades));
 if (__kobel_alive_grades) __kobel_drop_std__collections__List_i32(&grades);
-std__collections__List_i32_free((__kobel_alive_clamped = false, clamped));
 if (__kobel_alive_clamped) __kobel_drop_std__collections__List_i32(&clamped);
-std__collections__List_str_free((__kobel_alive_labels = false, labels));
 if (__kobel_alive_labels) __kobel_drop_std__collections__List_str(&labels);
-std__collections__List_i32_free((__kobel_alive_squares = false, squares));
 if (__kobel_alive_squares) __kobel_drop_std__collections__List_i32(&squares);
-std__collections__List_i32_free((__kobel_alive_evens = false, evens));
 if (__kobel_alive_evens) __kobel_drop_std__collections__List_i32(&evens);
-std__collections__List_i32_free((__kobel_alive_list = false, list));
 if (__kobel_alive_list) __kobel_drop_std__collections__List_i32(&list);
 return __ret_tmp;
 }
@@ -1574,38 +1488,24 @@ std__collections__List_i32_each(&row1, (kobel_closure){ (void*)__lambda_fn_31, (
 if (acc2 != 180) {
 {
 int32_t __ret_tmp = 27;
-std__collections__List_i32_free((__kobel_alive_row1 = false, row1));
 if (__kobel_alive_row1) __kobel_drop_std__collections__List_i32(&row1);
-std__collections__List_i32_free((__kobel_alive_grades = false, grades));
 if (__kobel_alive_grades) __kobel_drop_std__collections__List_i32(&grades);
-std__collections__List_i32_free((__kobel_alive_clamped = false, clamped));
 if (__kobel_alive_clamped) __kobel_drop_std__collections__List_i32(&clamped);
-std__collections__List_str_free((__kobel_alive_labels = false, labels));
 if (__kobel_alive_labels) __kobel_drop_std__collections__List_str(&labels);
-std__collections__List_i32_free((__kobel_alive_squares = false, squares));
 if (__kobel_alive_squares) __kobel_drop_std__collections__List_i32(&squares);
-std__collections__List_i32_free((__kobel_alive_evens = false, evens));
 if (__kobel_alive_evens) __kobel_drop_std__collections__List_i32(&evens);
-std__collections__List_i32_free((__kobel_alive_list = false, list));
 if (__kobel_alive_list) __kobel_drop_std__collections__List_i32(&list);
 return __ret_tmp;
 }
 }
 {
 int32_t __ret_tmp = 0;
-std__collections__List_i32_free((__kobel_alive_row1 = false, row1));
 if (__kobel_alive_row1) __kobel_drop_std__collections__List_i32(&row1);
-std__collections__List_i32_free((__kobel_alive_grades = false, grades));
 if (__kobel_alive_grades) __kobel_drop_std__collections__List_i32(&grades);
-std__collections__List_i32_free((__kobel_alive_clamped = false, clamped));
 if (__kobel_alive_clamped) __kobel_drop_std__collections__List_i32(&clamped);
-std__collections__List_str_free((__kobel_alive_labels = false, labels));
 if (__kobel_alive_labels) __kobel_drop_std__collections__List_str(&labels);
-std__collections__List_i32_free((__kobel_alive_squares = false, squares));
 if (__kobel_alive_squares) __kobel_drop_std__collections__List_i32(&squares);
-std__collections__List_i32_free((__kobel_alive_evens = false, evens));
 if (__kobel_alive_evens) __kobel_drop_std__collections__List_i32(&evens);
-std__collections__List_i32_free((__kobel_alive_list = false, list));
 if (__kobel_alive_list) __kobel_drop_std__collections__List_i32(&list);
 return __ret_tmp;
 }
@@ -1684,11 +1584,6 @@ std__memory__Heap_free_str(self->data);
 self->cap = 0;
 self->len = 0;
 }
-}
-
-void std__collections__List_str_free(std__collections__List_str self) {
-    bool __kobel_alive_self = true;
-if (__kobel_alive_self) __kobel_drop_std__collections__List_str(&self);
 }
 
 void std__collections__List_str_deinit(std__collections__List_str* self) {
@@ -1939,11 +1834,6 @@ std__memory__Heap_free_i32(self->data);
 self->cap = 0;
 self->len = 0;
 }
-}
-
-void std__collections__List_i32_free(std__collections__List_i32 self) {
-    bool __kobel_alive_self = true;
-if (__kobel_alive_self) __kobel_drop_std__collections__List_i32(&self);
 }
 
 void std__collections__List_i32_deinit(std__collections__List_i32* self) {

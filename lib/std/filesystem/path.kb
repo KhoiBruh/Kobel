@@ -199,7 +199,6 @@ impl Path {
 	// Directory entries listing returning List<Path>.
 	pub fn entries(*self): List<Path> ! FsErr {
 		val names = self.list_dir()?;
-		defer names.free();
 
 		return names.map { name -> self.join(name) };
 	}

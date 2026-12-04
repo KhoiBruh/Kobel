@@ -494,8 +494,6 @@ pub fn code_actions_json(
 			"quickfix", uri, all_var_edits
 		);
 	}
-	lint_var_lines.free();
-	fallback_fixes.free();
 
 	// 4. QuickFix: Generate missing trait method stubs in `impl Trait for Struct`
 	val missing_list = index.missing_impls_by_file[norm];

@@ -123,7 +123,6 @@ pub fn path_to_uri(path: str): str {
 	if (path.empty()) return "";
 	val norm = path.to_posix_path();
 	var sb = StringBuilder();
-	defer sb.free();
 
 	sb += "file://";
 	if (norm.len > 0 && norm[0] != '/') sb += '/';
@@ -145,7 +144,6 @@ pub fn uri_to_path(uri: str): str {
 		else s;
 
 	var sb = StringBuilder();
-	defer sb.free();
 
 	var i = 0;
 	while (i < s.len) {

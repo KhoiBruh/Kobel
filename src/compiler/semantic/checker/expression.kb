@@ -897,7 +897,6 @@ impl BodyChecker {
 				if (eu.ok.kind != DataType.NONE) branch_hint = eu.ok;
 			}
 			val move_before = self.snapshot_move_state();
-			defer move_before.free();
 
 			self.symtab.enter_scope(false);
 			self.push_non_null_scope();
@@ -907,7 +906,6 @@ impl BodyChecker {
 			self.symtab.exit_scope();
 
 			val after_then = self.snapshot_move_state();
-			defer after_then.free();
 			self.restore_move_state(&move_before);
 
 			val else_hint = branch_hint ?: then_ty;
@@ -919,7 +917,6 @@ impl BodyChecker {
 			self.symtab.exit_scope();
 
 			val after_else = self.snapshot_move_state();
-			defer after_else.free();
 			self.merge_move_state(&after_then, &after_else);
 
 			val can_widen = self.is_untyped_literal(if_e.then_branch) &&
@@ -1001,7 +998,6 @@ impl BodyChecker {
 		}
 
 		val move_before = self.snapshot_move_state();
-		defer move_before.free();
 
 		val h = ce.handler;
 		when (h) {
@@ -1031,7 +1027,6 @@ impl BodyChecker {
 					self.restore_move_state(&move_before);
 				} else {
 					val after_h = self.snapshot_move_state();
-					defer after_h.free();
 					self.merge_move_state(&after_h, &move_before);
 				}
 
@@ -1050,7 +1045,6 @@ impl BodyChecker {
 				self.is_stmt_level = false;
 
 				val after_h = self.snapshot_move_state();
-				defer after_h.free();
 				self.merge_move_state(&after_h, &move_before);
 
 				if (ok_ty.kind == DataType.NONE) {

@@ -223,8 +223,6 @@ impl HashSet<T: Hash> {
 		self.cap = new_cap;
 	}
 
-	pub fn free(self) {}
-
 	deinit {
 		if (self.cap > 0) {
 			Heap.free(self.keys);

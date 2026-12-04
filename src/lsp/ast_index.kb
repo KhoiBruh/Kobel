@@ -183,8 +183,6 @@ impl DepGraph {
 		return result;
 	}
 
-	pub fn free(*self) {}
-
 }
 
 struct LocalBinding {
@@ -217,14 +215,6 @@ pub struct SemanticIndex {
 	pub struct_mod_by_name: HashMap<str, str> = HashMap(),
 	pub enum_mod_by_name: HashMap<str, str> = HashMap(),
 	pub top_key_by_name: HashMap<str, str> = HashMap()
-}
-
-impl SemanticIndex {
-
-	pub fn free(*self) {
-		self.dep_graph.free();
-	}
-
 }
 
 // ============================================================================
@@ -354,7 +344,6 @@ pub fn format_fn_signature(
 	is_init: bool = false
 ): str {
 	var sb = StringBuilder();
-	defer sb.free();
 	if (is_init) sb += "init";
 	else if (is_op) sb += "op ${name}";
 	else sb += "fn ${name}";
@@ -1372,7 +1361,6 @@ impl IndexWalker {
 				if (is_var_destruct || is_val_destruct) {
 					val raw = if (is_var_destruct) vn.slice(5, vn.len - 1) else vn.slice(1, vn.len - 1);
 					val parts = raw.split(',');
-					defer parts.free();
 					for (part in parts) {
 						val part_name = part.trim();
 						if (!part_name.empty()) {
@@ -1827,7 +1815,6 @@ pub fn prepare_semantic_index(
 		walker.walk_decl_pass(prog);
 	}
 
-	src_by_path.free();
 	return index;
 }
 

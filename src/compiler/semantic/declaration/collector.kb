@@ -579,7 +579,6 @@ impl DeclarationCollector {
 
 		var members = List<*EnumMemberInfo>();
 		var seen_names = HashSet<str>();
-		defer seen_names.free();
 		var max_payload: usz = 1;
 		var max_align: usz = tag_ty.align;
 		var idx: i64 = 0;

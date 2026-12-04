@@ -948,7 +948,6 @@ std__collections__List_u32 std__collections__List_u32_init(uint32_t* items_data,
 void std__collections__List_u32_add(std__collections__List_u32* self, uint32_t value);
 void std__collections__List_u32_grow(std__collections__List_u32* self);
 void std__collections__List_u32_reset(std__collections__List_u32* self);
-void std__collections__List_u32_free(std__collections__List_u32 self);
 void std__collections__List_u32_deinit(std__collections__List_u32* self);
 uint32_t std__collections__List_u32_get(std__collections__List_u32* self, size_t index);
 uint32_t std__collections__List_u32_set(std__collections__List_u32* self, size_t index, uint32_t value);
@@ -1179,7 +1178,6 @@ std__collections__List_u32_set(&list, 0, std__collections__List_u32_get(&list, 0
 testsupport__assert__assert_true(std__collections__List_u32_get(&list, 0) == 0x03U, KOBEL_STR("list[0] &="));
 std__collections__List_u32_set(&list, 0, std__collections__List_u32_get(&list, 0) << 4);
 testsupport__assert__assert_true(std__collections__List_u32_get(&list, 0) == 0x30U, KOBEL_STR("list[0] <<="));
-std__collections__List_u32_free((__kobel_alive_list = false, list));
 if (__kobel_alive_list) __kobel_drop_std__collections__List_u32(&list);
 }
 
@@ -1298,11 +1296,6 @@ std__memory__Heap_free_u32(self->data);
 self->cap = 0;
 self->len = 0;
 }
-}
-
-void std__collections__List_u32_free(std__collections__List_u32 self) {
-    bool __kobel_alive_self = true;
-if (__kobel_alive_self) __kobel_drop_std__collections__List_u32(&self);
 }
 
 void std__collections__List_u32_deinit(std__collections__List_u32* self) {

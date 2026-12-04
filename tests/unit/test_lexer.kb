@@ -14,7 +14,6 @@ fn test_keywords(): bool {
 	val code: str = "extern struct fn return const null true false val var as while break continue if else when mod use pub trait impl for defer";
 	var lex: Lexer = Lexer(code);
 	var tokens: List<Token> = lex.tokenize();
-	defer tokens.free();
 	if (tokens.len != 25) {
 		println("  [ERR] Keyword token count mismatch");
 		return false;
@@ -51,7 +50,6 @@ fn test_operators(): bool {
 	val code: str = "= == => + - -> * / % < <= > >= ! != && || : ; , . [ ] ( ) { } &";
 	var lex: Lexer = Lexer(code);
 	var tokens: List<Token> = lex.tokenize();
-	defer tokens.free();
 	if (tokens[0].type != TokenType.EQUAL) return false;
 	if (tokens[1].type != TokenType.EQUAL_EQUAL) return false;
 	if (tokens[2].type != TokenType.FAT_ARROW) return false;
@@ -88,7 +86,6 @@ fn test_literals(): bool {
 	val code: str = "123 45.67 \"hello world\" 'a' '\\n'";
 	var lex: Lexer = Lexer(code);
 	var tokens: List<Token> = lex.tokenize();
-	defer tokens.free();
 	if (tokens.len != 6) return false;
 	val t0: Token = tokens[0];
 	if (t0.type != TokenType.NUMBER || t0.text != "123") return false;
@@ -109,7 +106,6 @@ fn test_multiline_string_lexer(): bool {
 	val code: str = "\"\"\"\nhello\nworld\n\"\"\" \"\"\"single\"\"\" \"\"\"\"\"\"";
 	var lex: Lexer = Lexer(code);
 	var tokens: List<Token> = lex.tokenize();
-	defer tokens.free();
 	if (tokens.len != 4) return false;
 	if (tokens[0].type != TokenType.STRING) return false;
 	if (tokens[0].text != "\"\"\"\nhello\nworld\n\"\"\"") return false;
@@ -125,7 +121,6 @@ fn test_numeric_prefixes_and_suffixes(): bool {
 	val code: str = "0xFF 0b1010 0o77 1_000_000 100 50U 10_000_US 3.14F 2.5D";
 	var lex: Lexer = Lexer(code);
 	var tokens: List<Token> = lex.tokenize();
-	defer tokens.free();
 	if (tokens.len != 10) return false;
 	if (tokens[0].type != TokenType.NUMBER || tokens[0].text != "0xFF") return false;
 	if (tokens[1].type != TokenType.NUMBER || tokens[1].text != "0b1010") return false;
@@ -144,7 +139,6 @@ fn test_comments_and_whitespace(): bool {
 	val code: str = "val a = 1; // single line comment\nval b = 2; /* multi\nline\ncomment */ val c = 3;";
 	var lex: Lexer = Lexer(code);
 	var tokens: List<Token> = lex.tokenize();
-	defer tokens.free();
 	if (tokens.len != 16) return false;
 	if (tokens[0].text != "val") return false;
 	if (tokens[1].text != "a") return false;
@@ -169,7 +163,6 @@ fn test_line_col_tracking(): bool {
 	val code: str = "val x = 1;\nval y = 2;";
 	var lex: Lexer = Lexer(code);
 	var tokens: List<Token> = lex.tokenize();
-	defer tokens.free();
 	val t0: Token = tokens[0];
 	if (t0.text != "val" || t0.line != 1 || t0.col != 1) return false;
 	val t5: Token = tokens[5];
@@ -188,7 +181,6 @@ fn test_bom_prefix(): bool {
 	val code = str_from_bytes(buf, 3) + "val x = 1;";
 	var lex: Lexer = Lexer(code);
 	var tokens: List<Token> = lex.tokenize();
-	defer tokens.free();
 	if (tokens.len != 6) {
 		println("  [ERR] BOM-prefixed source: wrong token count");
 		return false;
@@ -204,7 +196,6 @@ fn test_question_operators(): bool {
 	val code: str = "? ?: ?.";
 	var lex: Lexer = Lexer(code);
 	var tokens: List<Token> = lex.tokenize();
-	defer tokens.free();
 	if (tokens.len != 4) return false;
 	if (tokens[0].type != TokenType.QUESTION) return false;
 	if (tokens[1].type != TokenType.QUESTION_COLON) return false;
@@ -217,7 +208,6 @@ fn test_fault_and_catch_tokens(): bool {
 	val code: str = "fault !: != ! ?";
 	var lex = Lexer(code);
 	var tokens = lex.tokenize();
-	defer tokens.free();
 	if (tokens.len != 6) return false;
 	val tok0 = tokens[0];
 	if (tok0.type != TokenType.KW_FAULT || !tok0.is_keyword()) return false;
@@ -233,7 +223,6 @@ fn test_token_spans_and_helpers(): bool {
 	val code = "val msg = \"\"\"\nline1\nline2\n\"\"\";\nvar n = 42;";
 	var lex = Lexer(code, 7);
 	val tokens = lex.tokenize();
-	defer tokens.free();
 	if (!lex.errors.empty()) return false;
 	// `val` at file 7, line 1, col 1, length 3
 	val t_val = tokens[0];
@@ -255,21 +244,17 @@ fn test_token_spans_and_helpers(): bool {
 fn test_lexical_diagnostics(): bool {
 	var lex1 = Lexer("\"unterminated");
 	val t1 = lex1.tokenize();
-	defer t1.free();
 	val tok1 = t1[0];
 	if (lex1.errors.len != 1 || !tok1.is_unknown()) return false;
 	var lex2 = Lexer("/* unclosed comment");
 	val t2 = lex2.tokenize();
-	defer t2.free();
 	if (lex2.errors.len != 1) return false;
 	var lex3 = Lexer("''");
 	val t3 = lex3.tokenize();
-	defer t3.free();
 	val tok3 = t3[0];
 	if (lex3.errors.len != 1 || !tok3.is_unknown()) return false;
 	var lex4 = Lexer("@");
 	val t4 = lex4.tokenize();
-	defer t4.free();
 	val tok4 = t4[0];
 	if (lex4.errors.len != 1 || !tok4.is_unknown()) return false;
 	return true;

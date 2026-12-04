@@ -218,8 +218,6 @@ impl HashMap<K: Hash, V> {
 		}
 	}
 
-	pub fn free(self) {}
-
 	deinit {
 		self.reset();
 	}

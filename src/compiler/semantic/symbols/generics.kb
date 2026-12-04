@@ -117,8 +117,6 @@ impl GenericRegistry {
 		self.inst_map[sym.name] = sym;
 	}
 
-	pub fn free(*self) {}
-
 	pub fn find_instance_symbol(*self, name: str): ?*Symbol {
 		val p = self.inst_map.get(name) ?: return null;
 		return p.read();

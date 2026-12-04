@@ -438,9 +438,6 @@ fn compute_live_module_defs(index: *SemanticIndex, doc_mod: str): HashSet<str> {
 		}
 	}
 
-	private_types.free();
-	adj.free();
-	struct_methods.free();
 	return live;
 }
 
@@ -531,7 +528,6 @@ pub fn collect_dead_code_diagnostics(
 	// 4. Unreachable / unused private module-level declarations
 	if (allow_imports_and_symbols) {
 		val live = compute_live_module_defs(index, doc_mod);
-		defer live.free();
 		for (def in index.defs) {
 			if (!paths_equal(def.file_path, file_path)) continue;
 			if (def.name.empty() || def.name.starts_with("_") || def.is_special_fn) continue;

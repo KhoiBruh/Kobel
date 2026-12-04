@@ -8,7 +8,6 @@ use compiler.core.*;
 
 fn test_source_map(): bool {
 	var sm = SourceMap();
-	defer sm.free();
 
 	val id1 = sm.add_file("src/main.kb", "main", "mod main;\nfn main() {}\n");
 	val id2 = sm.add_file("src/util.kb", "util", "mod util;\npub fn helper() {}\n");
@@ -51,11 +50,9 @@ fn test_source_map(): bool {
 
 fn test_diagnostics(): bool {
 	var sm = SourceMap();
-	defer sm.free();
 	val fid = sm.add_file("src/sample.kb", "sample", "mod sample;\nval x: i32 = \"bad\";\n");
 
 	var bag = DiagnosticBag();
-	defer bag.free();
 
 	if (bag.has_errors() || !bag.empty()) {
 		return false;
@@ -109,7 +106,6 @@ fn test_naming(): bool {
 	}
 
 	var parts = List<str>();
-	defer parts.free();
 	parts += "compiler";
 	parts += "core";
 	parts += "Span";

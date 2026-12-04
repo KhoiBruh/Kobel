@@ -873,7 +873,6 @@ std__collections__Array_i32 std__collections__Array_i32_init(int32_t* items_data
 int32_t std__collections__Array_i32_get(std__collections__Array_i32* self, size_t i);
 std__collections__List_i32 std__collections__List_i32_init(int32_t* items_data, size_t items_len);
 void std__collections__List_i32_reset(std__collections__List_i32* self);
-void std__collections__List_i32_free(std__collections__List_i32 self);
 void std__collections__List_i32_deinit(std__collections__List_i32* self);
 int32_t std__collections__List_i32_get(std__collections__List_i32* self, size_t index);
 int32_t* std__memory__Heap_null_ptr_i32(void);
@@ -956,7 +955,6 @@ bool __kobel_alive_list = true;
 if (list.len != 3) {
 {
 int32_t __ret_tmp = 11;
-std__collections__List_i32_free((__kobel_alive_list = false, list));
 if (__kobel_alive_list) __kobel_drop_std__collections__List_i32(&list);
 return __ret_tmp;
 }
@@ -964,7 +962,6 @@ return __ret_tmp;
 if (std__collections__List_i32_get(&list, 0) != 10 || std__collections__List_i32_get(&list, 1) != 20 || std__collections__List_i32_get(&list, 2) != 30) {
 {
 int32_t __ret_tmp = 12;
-std__collections__List_i32_free((__kobel_alive_list = false, list));
 if (__kobel_alive_list) __kobel_drop_std__collections__List_i32(&list);
 return __ret_tmp;
 }
@@ -974,18 +971,14 @@ bool __kobel_alive_empty_list = true;
 if (empty_list.len != 0) {
 {
 int32_t __ret_tmp = 13;
-std__collections__List_i32_free((__kobel_alive_empty_list = false, empty_list));
 if (__kobel_alive_empty_list) __kobel_drop_std__collections__List_i32(&empty_list);
-std__collections__List_i32_free((__kobel_alive_list = false, list));
 if (__kobel_alive_list) __kobel_drop_std__collections__List_i32(&list);
 return __ret_tmp;
 }
 }
 {
 int32_t __ret_tmp = 0;
-std__collections__List_i32_free((__kobel_alive_empty_list = false, empty_list));
 if (__kobel_alive_empty_list) __kobel_drop_std__collections__List_i32(&empty_list);
-std__collections__List_i32_free((__kobel_alive_list = false, list));
 if (__kobel_alive_list) __kobel_drop_std__collections__List_i32(&list);
 return __ret_tmp;
 }
@@ -1061,11 +1054,6 @@ std__memory__Heap_free_i32(self->data);
 self->cap = 0;
 self->len = 0;
 }
-}
-
-void std__collections__List_i32_free(std__collections__List_i32 self) {
-    bool __kobel_alive_self = true;
-if (__kobel_alive_self) __kobel_drop_std__collections__List_i32(&self);
 }
 
 void std__collections__List_i32_deinit(std__collections__List_i32* self) {

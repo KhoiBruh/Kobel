@@ -981,7 +981,6 @@ void std__string__StringBuilder_append_u64(std__string__StringBuilder* self, uin
 void std__string__StringBuilder_append_i64(std__string__StringBuilder* self, int64_t n);
 void std__string__StringBuilder_append_i32(std__string__StringBuilder* self, int32_t n);
 void std__string__StringBuilder_grow(std__string__StringBuilder* self, size_t min_cap);
-void std__string__StringBuilder_free(std__string__StringBuilder self);
 void std__string__StringBuilder_deinit(std__string__StringBuilder* self);
 void std__string__StringBuilder_plus_assign_2(std__string__StringBuilder* self, kobel_str s);
 void std__string__StringBuilder_plus_assign_2_2(std__string__StringBuilder* self, char c);
@@ -1030,7 +1029,6 @@ std__collections__List_i32 std__collections__List_i32_init(int32_t* items_data, 
 void std__collections__List_i32_add(std__collections__List_i32* self, int32_t value);
 void std__collections__List_i32_grow(std__collections__List_i32* self);
 void std__collections__List_i32_reset(std__collections__List_i32* self);
-void std__collections__List_i32_free(std__collections__List_i32 self);
 void std__collections__List_i32_deinit(std__collections__List_i32* self);
 int32_t std__collections__List_i32_get(std__collections__List_i32* self, size_t index);
 void std__collections__List_i32_plus_assign(std__collections__List_i32* self, int32_t value);
@@ -1050,7 +1048,6 @@ std__collections__List_tests__features__test_control_flow__Bundle std__collectio
 void std__collections__List_tests__features__test_control_flow__Bundle_add(std__collections__List_tests__features__test_control_flow__Bundle* self, tests__features__test_control_flow__Bundle value);
 void std__collections__List_tests__features__test_control_flow__Bundle_grow(std__collections__List_tests__features__test_control_flow__Bundle* self);
 void std__collections__List_tests__features__test_control_flow__Bundle_reset(std__collections__List_tests__features__test_control_flow__Bundle* self);
-void std__collections__List_tests__features__test_control_flow__Bundle_free(std__collections__List_tests__features__test_control_flow__Bundle self);
 void std__collections__List_tests__features__test_control_flow__Bundle_deinit(std__collections__List_tests__features__test_control_flow__Bundle* self);
 void std__collections__List_tests__features__test_control_flow__Bundle_plus_assign(std__collections__List_tests__features__test_control_flow__Bundle* self, tests__features__test_control_flow__Bundle value);
 uint8_t* std__memory__Heap_create_u8(size_t count);
@@ -1174,11 +1171,6 @@ new_cap *= 2;
 uint8_t* new_raw = std__memory__Heap_resize_u8(self->buf, new_cap);
 self->buf = new_raw;
 self->cap = new_cap;
-}
-
-void std__string__StringBuilder_free(std__string__StringBuilder self) {
-    bool __kobel_alive_self = true;
-if (__kobel_alive_self) __kobel_drop_std__string__StringBuilder(&self);
 }
 
 void std__string__StringBuilder_deinit(std__string__StringBuilder* self) {
@@ -1570,7 +1562,6 @@ tests__features__test_control_flow__check(sum == 60, KOBEL_STR("list iteration s
 tests__features__test_control_flow__check(nums.len == 3, KOBEL_STR("list must keep its length after the loop"), t);
 std__collections__List_i32_plus_assign(&nums, 40);
 tests__features__test_control_flow__check(nums.len == 4, KOBEL_STR("list must still be appendable after the loop"), t);
-std__collections__List_i32_free((__kobel_alive_nums = false, nums));
 if (__kobel_alive_nums) __kobel_drop_std__collections__List_i32(&nums);
 }
 
@@ -1808,7 +1799,6 @@ __for_i = __for_i - 1;
 int32_t a = std__collections__List_i32_get(&sum, 0);
 int32_t b = std__collections__List_i32_get(&sum, 2);
 tests__features__test_control_flow__check(a == 0 && b == 2, KOBEL_STR("loop variable must be fresh per iteration"), t);
-std__collections__List_i32_free((__kobel_alive_sum = false, sum));
 if (__kobel_alive_sum) __kobel_drop_std__collections__List_i32(&sum);
 }
 
@@ -1819,7 +1809,6 @@ std__collections__List_i32_plus_assign(&nums, 5);
 std__collections__List_i32_plus_assign(&nums, 6);
 int32_t n = tests__features__test_control_flow__count_items_i32(&nums);
 tests__features__test_control_flow__check(n == 2, KOBEL_STR("generic function with for must count 2"), t);
-std__collections__List_i32_free((__kobel_alive_nums = false, nums));
 if (__kobel_alive_nums) __kobel_drop_std__collections__List_i32(&nums);
 }
 
@@ -2046,9 +2035,7 @@ __for_i = __for_i - 1;
 }
 tests__features__test_control_flow__check(sum == 66, KOBEL_STR("indexed half-open loop must sum both lists"), t);
 tests__features__test_control_flow__check(seps == 2, KOBEL_STR("indexed half-open loop must see i > 0 twice"), t);
-std__collections__List_i32_free((__kobel_alive_rev = false, rev));
 if (__kobel_alive_rev) __kobel_drop_std__collections__List_i32(&rev);
-std__collections__List_i32_free((__kobel_alive_nums = false, nums));
 if (__kobel_alive_nums) __kobel_drop_std__collections__List_i32(&nums);
 }
 
@@ -2232,7 +2219,6 @@ __for_i = __for_i + 1;
 tests__features__test_control_flow__check(count == 4, KOBEL_STR("StringBuilder iteration must run len times"), t);
 tests__features__test_control_flow__check(first == 'a', KOBEL_STR("StringBuilder iteration must start at the first char"), t);
 tests__features__test_control_flow__check(last == '7', KOBEL_STR("StringBuilder iteration must see appended digits"), t);
-std__string__StringBuilder_free((__kobel_alive_sb = false, sb));
 if (__kobel_alive_sb) __kobel_drop_std__string__StringBuilder(&sb);
 }
 
@@ -2255,7 +2241,6 @@ __for_i = __for_i + 1;
 }
 tests__features__test_control_flow__check(count == 2, KOBEL_STR("List<struct> iteration must run twice"), t);
 tests__features__test_control_flow__check(ids == 3, KOBEL_STR("List<struct> iteration must yield whole elements"), t);
-std__collections__List_tests__features__test_control_flow__Bundle_free((__kobel_alive_items = false, items));
 if (__kobel_alive_items) __kobel_drop_std__collections__List_tests__features__test_control_flow__Bundle(&items);
 }
 
@@ -2479,11 +2464,6 @@ self->len = 0;
 }
 }
 
-void std__collections__List_i32_free(std__collections__List_i32 self) {
-    bool __kobel_alive_self = true;
-if (__kobel_alive_self) __kobel_drop_std__collections__List_i32(&self);
-}
-
 void std__collections__List_i32_deinit(std__collections__List_i32* self) {
 std__collections__List_i32_reset(self);
 }
@@ -2616,11 +2596,6 @@ std__memory__Heap_free_tests__features__test_control_flow__Bundle(self->data);
 self->cap = 0;
 self->len = 0;
 }
-}
-
-void std__collections__List_tests__features__test_control_flow__Bundle_free(std__collections__List_tests__features__test_control_flow__Bundle self) {
-    bool __kobel_alive_self = true;
-if (__kobel_alive_self) __kobel_drop_std__collections__List_tests__features__test_control_flow__Bundle(&self);
 }
 
 void std__collections__List_tests__features__test_control_flow__Bundle_deinit(std__collections__List_tests__features__test_control_flow__Bundle* self) {

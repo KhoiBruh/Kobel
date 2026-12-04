@@ -40,8 +40,6 @@ impl ReachableSet {
 
 	pub fn has_const(*self, name: str) => !self.active || name in self.consts;
 
-	pub fn free(self) {}
-
 }
 
 struct DceWalker {
@@ -65,8 +63,6 @@ struct DceWalker {
 }
 
 impl DceWalker {
-
-	fn free(self) {}
 
 	fn index_fn(&self, node: &AstNode, f: *FnDecl, owner: str) {
 		val fname = self.cg.decl_c_name(node, f.name);
@@ -451,7 +447,6 @@ impl CCodeGen {
 
 	pub fn compute_reachable(*self, prog: *Program): ReachableSet {
 		var w = DceWalker(self);
-		defer w.free();
 		if (!w.index_program(prog)) {
 			// Walk all indexed items anyway so `error_unions` descriptors stay complete.
 			for (decl in prog) {

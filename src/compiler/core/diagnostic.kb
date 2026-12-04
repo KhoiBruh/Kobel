@@ -72,7 +72,6 @@ impl Diagnostic {
 		};
 
 		var sb = StringBuilder(256);
-		defer sb.free();
 
 		sb += prefix;
 		sb += c_bold;
@@ -118,7 +117,6 @@ impl Diagnostic {
 					val content = fp.read_text() !: "";
 					if (!content.empty()) {
 						val lines = content.split_lines();
-						defer lines.free();
 
 						if (self.line in 1..lines.len) {
 							raw_line = lines[self.line - 1];
@@ -239,7 +237,5 @@ impl DiagnosticBag {
 			println("\x1b[1;31merror\x1b[0m: could not compile '${default_file}' due to ${self.error_count} previous error(s)");
 		}
 	}
-
-	pub fn free(self) {}
 
 }

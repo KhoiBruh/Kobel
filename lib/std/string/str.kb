@@ -358,7 +358,6 @@ impl str {
 		val prefix = common_whitespace_prefix(lines, start_idx, end_idx);
 
 		var sb = StringBuilder();
-		defer sb.free();
 
 		var first = true;
 		for (i in start_idx..<end_idx) {

@@ -37,9 +37,7 @@ impl BodyChecker {
 			self.catch_yield_seen = false;
 			self.when_depth++;
 			val move_before = self.snapshot_move_state();
-			defer move_before.free();
 			var merged = List<MoveStateEntry>();
-			defer merged.free();
 			var has_fallthrough = false;
 
 			var result_ty: ?*Type = expected;
@@ -64,7 +62,6 @@ impl BodyChecker {
 						has_fallthrough = true;
 					} else {
 						self.accumulate_move_state(&merged, &after_arm);
-						after_arm.free();
 					}
 				}
 

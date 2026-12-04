@@ -13,7 +13,6 @@ use std.traits.*;
 
 	Usage:
 		var list = List<i32>();
-		defer list.free();
 		list += 42;
 		val x = list[0];
 */
@@ -300,8 +299,6 @@ impl List<T> {
 			self.len = 0;
 		}
 	}
-
-	pub fn free(self) {}
 
 	deinit {
 		self.reset();

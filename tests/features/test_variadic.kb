@@ -42,12 +42,10 @@ fn run_tests(): i32 {
 
 	// 5. List initialization with variadic items
 	var list = List<i32>(10, 20, 30);
-	defer list.free();
 	if (list.len != 3) return 11;
 	if (list[0] != 10 || list[1] != 20 || list[2] != 30) return 12;
 
 	var empty_list = List<i32>();
-	defer empty_list.free();
 	if (empty_list.len != 0) return 13;
 
 	return 0;
