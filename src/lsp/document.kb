@@ -84,8 +84,7 @@ impl DocumentStore {
 			Heap.drop_str(doc.path);
 			Heap.drop_str(doc.uri);
 		}
-		self.doc_map.free();
-		self.doc_map = HashMap<str, Document>();
+		self.doc_map.reset();
 		HeapPool.pop(prev);
 	}
 

@@ -194,13 +194,21 @@ impl HashMap<K: Hash, V> {
 		self.cap = new_cap;
 	}
 
-	pub fn free(self) {
+	pub fn reset(&self) {
 		if (self.cap > 0) {
 			Heap.free(self.keys);
 			Heap.free(self.values);
 			Heap.free(self.hashes);
 			Heap.free(self.occupied);
+			self.cap = 0;
+			self.len = 0;
 		}
+	}
+
+	pub fn free(self) {}
+
+	deinit {
+		self.reset();
 	}
 
 	// ========================================================================

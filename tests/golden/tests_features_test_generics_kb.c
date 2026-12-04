@@ -964,6 +964,8 @@ int32_t std__collections__List_i32_get(std__collections__List_i32* self, size_t 
 void std__collections__List_i32_plus_assign(std__collections__List_i32* self, int32_t value);
 std__collections__HashMap_str_i32 std__collections__HashMap_str_i32_init(size_t init_cap);
 void std__collections__HashMap_str_i32_grow(std__collections__HashMap_str_i32* self);
+void std__collections__HashMap_str_i32_reset(std__collections__HashMap_str_i32* self);
+void std__collections__HashMap_str_i32_deinit(std__collections__HashMap_str_i32* self);
 void std__collections__HashMap_str_i32_set(std__collections__HashMap_str_i32* self, kobel_str key, int32_t value);
 std__collections__List_i32 test__generics__wrap_i32(int32_t x);
 int32_t test__generics__twice_i32(int32_t x);
@@ -997,6 +999,16 @@ std__collections__List_i32* std__memory__Heap_create_std__collections__List_i32(
 __kobel_eu_mut_ptr_std__collections__List_i32__std__memory__MemErr std__memory__Heap_try_create_std__collections__List_i32(size_t count);
 std__collections__List_i32* std__memory__Heap_resize_std__collections__List_i32(std__collections__List_i32* ptr, size_t count);
 __kobel_eu_mut_ptr_std__collections__List_i32__std__memory__MemErr std__memory__Heap_try_resize_std__collections__List_i32(std__collections__List_i32* ptr, size_t count);
+
+static void __kobel_drop_test__generics__Holder(test__generics__Holder* self);
+static void __kobel_drop_std__collections__HashMap_str_i32(std__collections__HashMap_str_i32* self);
+static void __kobel_drop_test__generics__Holder(test__generics__Holder* self) {
+    __kobel_drop_std__collections__HashMap_str_i32(&self->map);
+}
+
+static void __kobel_drop_std__collections__HashMap_str_i32(std__collections__HashMap_str_i32* self) {
+    std__collections__HashMap_str_i32_deinit(self);
+}
 
 size_t std__traits__hash_str(kobel_str s) {
 size_t h = 5381;
@@ -1090,18 +1102,31 @@ if (std__collections__List_i32_get(&inferred_inner, 0) != 99) {
 return 10;
 }
 test__generics__Holder h = (test__generics__Holder){ std__collections__List_i32_init(NULL, 0), std__collections__HashMap_str_i32_init(0) };
+bool __kobel_alive_h = true;
 std__collections__List_i32_plus_assign(&h.items, 5);
 std__collections__HashMap_str_i32_set(&h.map, KOBEL_STR("a"), 1);
 h.items = std__collections__List_i32_init(NULL, 0);
 h.map = std__collections__HashMap_str_i32_init(0);
 if (h.items.len != 0 || h.map.len != 0) {
-return 11;
+{
+int32_t __ret_tmp = 11;
+if (__kobel_alive_h) __kobel_drop_test__generics__Holder(&h);
+return __ret_tmp;
+}
 }
 std__collections__List_i32 empty_ret = test__generics__make_empty_list();
 if (empty_ret.len != 0) {
-return 12;
+{
+int32_t __ret_tmp = 12;
+if (__kobel_alive_h) __kobel_drop_test__generics__Holder(&h);
+return __ret_tmp;
 }
-return 0;
+}
+{
+int32_t __ret_tmp = 0;
+if (__kobel_alive_h) __kobel_drop_test__generics__Holder(&h);
+return __ret_tmp;
+}
 }
 
 static void __kobel_user_main(void) {
@@ -1311,6 +1336,21 @@ self->values = values;
 self->hashes = hashes;
 self->occupied = new_occ;
 self->cap = new_cap;
+}
+
+void std__collections__HashMap_str_i32_reset(std__collections__HashMap_str_i32* self) {
+if (self->cap > 0) {
+std__memory__Heap_free_str(self->keys);
+std__memory__Heap_free_i32(self->values);
+std__memory__Heap_free_usz(self->hashes);
+std__memory__Heap_free_bool(self->occupied);
+self->cap = 0;
+self->len = 0;
+}
+}
+
+void std__collections__HashMap_str_i32_deinit(std__collections__HashMap_str_i32* self) {
+std__collections__HashMap_str_i32_reset(self);
 }
 
 void std__collections__HashMap_str_i32_set(std__collections__HashMap_str_i32* self, kobel_str key, int32_t value) {

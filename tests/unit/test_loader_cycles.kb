@@ -12,6 +12,7 @@ use std.filesystem.Path;
 use std.process.Process;
 
 use compiler.loader.ModuleLoader;
+use compiler.semantic.symbols.SymbolTable;
 use compiler.semantic.declaration.DeclarationCollector;
 
 use compiler.semantic.types.*;
@@ -40,7 +41,8 @@ fn run_tests(): i32 {
 		return 1;
 	}
 
-	var dp = DeclarationCollector();
+	var symtab = SymbolTable();
+	var dp = DeclarationCollector(&symtab);
 	dp.collect_program(prog);
 	if (!dp.errors.empty()) {
 		println("ASSERTION FAILED: cyclic modules must collect without errors");

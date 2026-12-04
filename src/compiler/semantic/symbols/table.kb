@@ -41,7 +41,7 @@ pub struct SymbolTable {
 	pub gen: GenericRegistry = GenericRegistry(),
 	pub prims: ?*PrimTypes = null,
 	pub struct_types: List<MutTypeEntry> = List(),
-	pub sources: SourceMap = SourceMap()
+	pub sources: ?*SourceMap = null
 }
 
 impl SymbolTable {
@@ -56,24 +56,17 @@ impl SymbolTable {
 		return st;
 	}
 
-	pub fn free(self) {
+	pub fn free(*self) {
 		self.sem.free();
 		for (m in self.modules) {
 			m.symbols.free();
-			m.sym_map.free();
+			m.sym_map.reset();
 		}
 		self.modules.free();
-		self.module_map.free();
 		self.imports.free();
 		self.enums.free();
-		self.enum_map.free();
 		self.traits.free();
-		self.trait_map.free();
-		self.c_name_map.free();
-		self.struct_const_map.free();
-		self.explicit_imports.free();
 		self.wildcard_imports.free();
-		self.assoc_types.free();
 		self.gen.free();
 		self.struct_types.free();
 	}
@@ -162,7 +155,7 @@ impl SymbolTable {
 
 	pub fn file_path_of(*self, file_id: u32): str {
 		if (file_id == 0) return "";
-		val sf = self.sources.get_file(file_id) ?: return "";
+		val sf = self.sources?.get_file(file_id) ?: return "";
 		return sf.path.replace_char('\\', '/');
 	}
 

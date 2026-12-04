@@ -20,7 +20,7 @@ use compiler.semantic.symbols.*;
  */
 
 pub struct TypeResolver {
-	pub symtab: SymbolTable,
+	pub symtab: &SymbolTable,
 	pub arena: Arena,
 	pub current_module: str = "",
 	pub errors: List<Diagnostic> = List(),

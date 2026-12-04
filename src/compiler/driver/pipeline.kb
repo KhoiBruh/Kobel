@@ -123,8 +123,9 @@ impl CompileOptions {
 		loader.cleanup();
 
 		if (!self.quiet) println("[2/4] Semantic analysis (declarations)...");
-		var decl_p = DeclarationCollector(arena);
-		decl_p.symtab.sources = loader.sources;
+		var symtab = SymbolTable(arena);
+		symtab.sources = &loader.sources;
+		var decl_p = DeclarationCollector(&symtab, arena);
 		decl_p.collect_program(prog);
 		if (!decl_p.errors.empty()) {
 			print_diagnostics(decl_p.errors, input_path, &loader);
@@ -132,7 +133,7 @@ impl CompileOptions {
 		}
 
 		if (!self.quiet) println("[3/4] Semantic analysis (bodies)...");
-		var body_p = BodyChecker(decl_p.symtab, decl_p);
+		var body_p = BodyChecker(&symtab, &decl_p);
 		body_p.check_program(prog);
 		if (!body_p.warnings.empty() && !self.quiet) {
 			print_warnings(body_p.warnings, input_path, &loader);
@@ -144,12 +145,11 @@ impl CompileOptions {
 
 		// Sugar that needs no further checking is lowered in a separate pass, so
 		// the checker never rewrites a node's kind in place.
-		body_p.decl.symtab = body_p.symtab;
-		var lower_p = LoweringPass(body_p.symtab, arena, body_p.decl);
+		var lower_p = LoweringPass(&symtab, arena, &decl_p);
 		lower_p.lower_program(prog);
 
 		if (!self.quiet) println("[4/4] Generating C99 code...");
-		var codegen = CCodeGen(&lower_p.symtab);
+		var codegen = CCodeGen(&symtab);
 		val c_code = codegen.gen_program(prog);
 
 		if (self.only_emit_c) {

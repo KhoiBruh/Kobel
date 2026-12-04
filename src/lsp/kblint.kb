@@ -309,10 +309,7 @@ struct KblintBindings {
 
 impl KblintBindings {
 
-	pub fn free(self) {
-		self.nodes.free();
-		self.texts.free();
-	}
+	pub fn free(self) {}
 
 }
 
@@ -811,7 +808,7 @@ fn kblint_eval_atom(
 	atom: str,
 	matched_node: *AstNode,
 	bindings: *KblintBindings,
-	symtab: SymbolTable,
+	symtab: ?*SymbolTable,
 	has_symtab: bool,
 	tokens: List<Token>,
 	mapper: *SourceMapper
@@ -840,32 +837,32 @@ fn kblint_eval_atom(
 		"is_bool" -> {
 			val n = arg0_node ?: return false;
 			if (!has_symtab) yield true;
-			val ty = symtab.get_node_type(n) ?: return false;
+			val ty = symtab?.get_node_type(n) ?: return false;
 			yield ty.kind == DataType.BOOL;
 		}
 		"is_nullable_ptr" -> {
 			val n = arg0_node ?: return false;
 			if (!has_symtab) yield true;
-			val ty = symtab.get_node_type(n) ?: return false;
+			val ty = symtab?.get_node_type(n) ?: return false;
 			if (ty is TypePayload.Pointer as p) yield p.nullable;
 			yield false;
 		}
 		"is_ptr" -> {
 			val n = arg0_node ?: return false;
 			if (!has_symtab) yield true;
-			val ty = symtab.get_node_type(n) ?: return false;
+			val ty = symtab?.get_node_type(n) ?: return false;
 			yield ty.kind == DataType.POINTER;
 		}
 		"is_void" -> {
 			val n = arg0_node ?: return false;
 			if (!has_symtab) yield true;
-			val ty = symtab.get_node_type(n) ?: return false;
+			val ty = symtab?.get_node_type(n) ?: return false;
 			yield ty.kind == DataType.NONE;
 		}
 		"is_safe_nav_type" -> {
 			val n = arg0_node ?: return false;
 			if (!has_symtab) yield true;
-			val ty = symtab.get_node_type(n) ?: return false;
+			val ty = symtab?.get_node_type(n) ?: return false;
 			yield is_safe_nav_compatible_type(ty);
 		}
 		"is_path" -> {
@@ -912,13 +909,13 @@ fn kblint_eval_atom(
 			val n = arg0_node ?: return false;
 			if (!has_symtab || parts.len < 2) yield false;
 			val mname = kblint_strip_quotes(parts[1]);
-			val raw_ty = symtab.get_node_type(n) ?: return false;
+			val raw_ty = symtab?.get_node_type(n) ?: return false;
 			val base_ty = when (raw_ty) {
 				is TypePayload.Pointer as p -> p.pointee;
 				else -> raw_ty;
 			};
 			if (base_ty.kind == DataType.STR) {
-				yield symtab.find_prim_method(DataType.STR, mname) != null;
+				yield symtab?.find_prim_method(DataType.STR, mname) != null;
 			}
 			if (base_ty is TypePayload.Struct as sp) {
 				yield sp.info.find_method(mname) != null;
@@ -933,7 +930,7 @@ fn kblint_eval_where(
 	where_str: str,
 	matched_node: *AstNode,
 	bindings: *KblintBindings,
-	symtab: SymbolTable,
+	symtab: ?*SymbolTable,
 	has_symtab: bool,
 	tokens: List<Token>,
 	mapper: *SourceMapper

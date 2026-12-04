@@ -184,16 +184,14 @@ impl SourceCache {
 			Heap.drop_str(ov.key);
 		}
 
-		self.overrides.free();
-		self.overrides = HashMap();
+		self.overrides.reset();
 
 		for ((_, cs) in self.disk_files) {
 			Heap.drop_str(cs.text);
 			Heap.drop_str(cs.path);
 		}
 
-		self.disk_files.free();
-		self.disk_files = HashMap();
+		self.disk_files.reset();
 
 		for (s in self.retired) Heap.drop_str(s);
 
@@ -294,7 +292,6 @@ impl ModuleLoader {
 		self.modules.free();
 		self.ordered.free();
 		self.errors.free();
-		self.sources.free();
 	}
 
 	pub fn module_decl(&self, path: List<str>, full_path: str, line: usz, col: usz)

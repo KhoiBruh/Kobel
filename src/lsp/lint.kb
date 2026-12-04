@@ -706,7 +706,7 @@ struct LintCollector {
 	pub doc_ast: *AstNode,
 	pub tokens: List<Token>,
 	pub mapper: SourceMapper,
-	pub symtab: SymbolTable,
+	pub symtab: ?*SymbolTable,
 	pub has_symtab: bool,
 	pub file_id: u32,
 	pub ruleset: ?*KblintRuleSet = null,
@@ -775,7 +775,7 @@ impl LintCollector {
 
 	fn is_bool_expr(*self, node: *AstNode): bool {
 		if (!self.has_symtab) return true;
-		val ty = self.symtab.get_node_type(node) ?: return true;
+		val ty = self.symtab?.get_node_type(node) ?: return true;
 		return ty.kind == DataType.BOOL;
 	}
 
@@ -812,7 +812,8 @@ impl LintCollector {
 		if (!self.has_symtab || self.file_id == 0 || f.body == null) return;
 		if (f.params.empty() || f.params[0].receiver != ReceiverKind.PTR_MUT) return;
 		val f_key = "F:${self.file_id}:${fn_node.line}:${fn_node.col}";
-		val sem = self.symtab.sem;
+		val st = self.symtab ?: return;
+		val sem = st.sem;
 		if (f_key !in sem.checked_mut_self_fns || f_key in sem.mutated_decl_keys) return;
 		val disp_name = self.source_fn_name(fn_node, f);
 
@@ -846,7 +847,8 @@ impl LintCollector {
 		if (!vd.mutable || vd.initializer == null) return;
 		if (!self.has_symtab || self.file_id == 0) return;
 		val v_key = "V:${self.file_id}:${stmt_node.line}:${stmt_node.col}";
-		val sem = self.symtab.sem;
+		val st = self.symtab ?: return;
+		val sem = st.sem;
 		if (v_key !in sem.checked_var_decls || v_key in sem.mutated_decl_keys) return;
 
 		val tok_idx = find_token_index_exact(self.tokens, stmt_node.line, stmt_node.col) !: return;
@@ -1212,7 +1214,8 @@ impl LintCollector {
 		if (!un.is_postfix || un.op != TokenType.BANG) return;
 		if (!self.has_symtab || self.file_id == 0) return;
 		val u_key = "U:${self.file_id}:${expr.line}:${expr.col}";
-		if (!self.symtab.sem.unnecessary_unwraps.get_or(u_key, false)) return;
+		val st = self.symtab ?: return;
+		if (!st.sem.unnecessary_unwraps.get_or(u_key, false)) return;
 		val tok_idx = find_token_index_exact(self.tokens, expr.line, expr.col) !: return;
 		if (self.tokens[tok_idx].type != TokenType.BANG) return;
 		var edits = List<LintEditSpec>();
@@ -1258,7 +1261,7 @@ impl LintCollector {
 				var is_disambig = false;
 				if (covered_by_wild && self.has_symtab && !u.symbol_name.empty()) {
 					for (wmod in wildcard_mods) {
-						if (wmod != parent_mod && self.symtab.lookup_in_module(wmod, u.symbol_name) != null) {
+						if (wmod != parent_mod && self.symtab?.lookup_in_module(wmod, u.symbol_name) != null) {
 							is_disambig = true;
 							break;
 						}
@@ -1310,8 +1313,8 @@ impl LintCollector {
 	fn check_redundant_cast(&self, expr: *AstNode, cs: *CastExpr) {
 		if (!self.has_symtab || self.in_generic || cs.expr == null) return;
 		if (is_untyped_num_lit(cs.expr)) return;
-		val src_ty = self.symtab.get_node_type(cs.expr) ?: return;
-		val dst_ty = self.symtab.get_node_type(expr) ?: return;
+		val src_ty = self.symtab?.get_node_type(cs.expr) ?: return;
+		val dst_ty = self.symtab?.get_node_type(expr) ?: return;
 		if (src_ty.kind == DataType.NONE || dst_ty.kind == DataType.NONE) return;
 		if (!src_ty.equals(dst_ty)) return;
 
@@ -1528,7 +1531,7 @@ impl LintCollector {
 							mem.member in ["free", "destroy", "free_buffers", "close"] ||
 							mem.member.starts_with("into_")
 						) yield true;
-						val mi = self.symtab.get_resolved_method(cur);
+						val mi = self.symtab?.get_resolved_method(cur);
 						if (mi != null && mi.is_move) yield true;
 					}
 				}
@@ -1592,7 +1595,8 @@ impl LintCollector {
 		val init_raw = vd.initializer.unwrap_group();
 		if (init_raw !is CallExpr) return;
 
-		val init_ty = self.symtab.get_node_type(vd.initializer) ?: return;
+		val st = self.symtab ?: return;
+		val init_ty = st.get_node_type(vd.initializer) ?: return;
 		val release_fn = self.owned_resource_release_method(init_ty);
 		if (release_fn.empty()) return;
 
@@ -1600,7 +1604,7 @@ impl LintCollector {
 			if (self.stmt_releases_or_transfers_var(stmts[j], vd.name)) return;
 		}
 
-		val pretty_ty = format_pretty_type(self.symtab, init_ty);
+		val pretty_ty = format_pretty_type(st, init_ty);
 		val (init_el, init_ec) = expr_end_pos(self.tokens, vd.initializer);
 		var semi_idx = find_token_index_at_or_after(self.tokens, init_el, init_ec);
 		var ins_l = init_el;
@@ -1757,7 +1761,7 @@ impl LintCollector {
 
 pub fn collect_lint_diagnostics_and_fixes(
 	doc_ast: ?*AstNode,
-	symtab: SymbolTable,
+	symtab: ?*SymbolTable,
 	has_symtab: bool,
 	tokens: List<Token>,
 	source: str,

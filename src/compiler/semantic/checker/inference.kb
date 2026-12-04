@@ -92,9 +92,10 @@ impl BodyChecker {
 		if (node is NamedType as nt && nt.type_args.empty()) {
 			val tp_idx = type_params.index_where { tp -> tp.name == nt.name } !: inferred.len;
 			if (tp_idx < inferred.len) return inferred[tp_idx];
-			if (self.has_decl) {
-				val s_idx = self.decl.subst_names.index_of(nt.name) !: self.decl.subst_types.len;
-				if (s_idx < self.decl.subst_types.len) return self.decl.subst_types[s_idx];
+			val d = self.decl;
+			if (d != null) {
+				val s_idx = d.subst_names.index_of(nt.name) !: d.subst_types.len;
+				if (s_idx < d.subst_types.len) return d.subst_types[s_idx];
 			}
 			if (self_ty is TypePayload.Struct as s) {
 				val st = s.info;

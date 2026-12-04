@@ -157,12 +157,13 @@ impl BodyChecker {
 			var saved_names = List<str>();
 			var saved_types = List<*Type>();
 			var had_env = false;
-			if (self.has_decl && self.current_rec == null && !self.decl.subst_names.empty()) {
-				saved_names = self.decl.subst_names;
-				saved_types = self.decl.subst_types;
+			val decl_ref = self.decl;
+			if (decl_ref != null && self.current_rec == null && !decl_ref.subst_names.empty()) {
+				saved_names = decl_ref.subst_names;
+				saved_types = decl_ref.subst_types;
 				had_env = true;
-				self.decl.subst_names = List<str>();
-				self.decl.subst_types = List<*Type>();
+				decl_ref.subst_names = List<str>();
+				decl_ref.subst_types = List<*Type>();
 			}
 
 			self.symtab.enter_scope(true);
@@ -266,9 +267,9 @@ impl BodyChecker {
 				}
 			}
 
-			if (had_env) {
-				self.decl.subst_names = saved_names;
-				self.decl.subst_types = saved_types;
+			if (had_env && decl_ref != null) {
+				decl_ref.subst_names = saved_names;
+				decl_ref.subst_types = saved_types;
 			}
 
 			self.current_fn_return_type = saved_ret;
@@ -343,16 +344,20 @@ impl BodyChecker {
 	}
 
 	pub fn check_program(&self, program_node: &AstNode) {
-		if (!self.has_symtab) {
-			var decl_p = DeclarationCollector(self.arena);
-			decl_p.collect_program(program_node);
-
-			self.symtab = decl_p.symtab;
-			self.symtab.prims = decl_p.symtab.prims;
-			self.symtab.sem = decl_p.symtab.sem;
-			self.decl = decl_p;
+		var auto_decl = DeclarationCollector(self.symtab, self.arena);
+		var auto_attached = false;
+		if (!self.has_decl) {
+			auto_decl.collect_program(program_node);
+			self.decl = &auto_decl;
 			self.has_decl = true;
-			for (d in decl_p.errors) self.errors += d;
+			auto_attached = true;
+			for (d in auto_decl.errors) self.errors += d;
+		}
+		defer {
+			if (auto_attached) {
+				self.decl = null;
+				self.has_decl = false;
+			}
 		}
 
 		val filter_mod = !self.target_module.empty();

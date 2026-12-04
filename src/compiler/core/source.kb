@@ -141,8 +141,6 @@ impl SourceMap {
 
 	pub fn free(self) {
 		self.files.free();
-		self.path_index.free();
-		self.module_index.free();
 	}
 
 }

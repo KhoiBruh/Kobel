@@ -371,7 +371,7 @@ pub fn code_actions_json(
 			val ast = parser.parse_program();
 			var tmp_diags = List<LspDiagnostic>();
 			collect_lint_diagnostics_and_fixes(
-				ast, index.symtab, index.has_symtab, tokens, source, &tmp_diags, &fallback_fixes
+				ast, null, false, tokens, source, &tmp_diags, &fallback_fixes
 			);
 			tmp_diags.free();
 			parser.errors.free();

@@ -1161,7 +1161,9 @@ bool std__collections__HashMap_str_i32_empty(std__collections__HashMap_str_i32* 
 std__collections__List_str std__collections__HashMap_str_i32_keys(std__collections__HashMap_str_i32* self);
 std__collections__List_i32 std__collections__HashMap_str_i32_values(std__collections__HashMap_str_i32* self);
 void std__collections__HashMap_str_i32_grow(std__collections__HashMap_str_i32* self);
+void std__collections__HashMap_str_i32_reset(std__collections__HashMap_str_i32* self);
 void std__collections__HashMap_str_i32_free(std__collections__HashMap_str_i32 self);
+void std__collections__HashMap_str_i32_deinit(std__collections__HashMap_str_i32* self);
 void std__collections__HashMap_str_i32_set(std__collections__HashMap_str_i32* self, kobel_str key, int32_t value);
 int32_t* std__collections__HashMap_str_i32_get(std__collections__HashMap_str_i32* self, kobel_str key);
 bool std__collections__HashMap_str_i32_contains(std__collections__HashMap_str_i32* self, kobel_str key);
@@ -1171,7 +1173,9 @@ size_t std__collections__HashMap_i32_str_dist(std__collections__HashMap_i32_str*
 kobel_str std__collections__HashMap_i32_str_get_or(std__collections__HashMap_i32_str* self, int32_t key, kobel_str value);
 bool std__collections__HashMap_i32_str_remove(std__collections__HashMap_i32_str* self, int32_t key);
 void std__collections__HashMap_i32_str_grow(std__collections__HashMap_i32_str* self);
+void std__collections__HashMap_i32_str_reset(std__collections__HashMap_i32_str* self);
 void std__collections__HashMap_i32_str_free(std__collections__HashMap_i32_str self);
+void std__collections__HashMap_i32_str_deinit(std__collections__HashMap_i32_str* self);
 void std__collections__HashMap_i32_str_set(std__collections__HashMap_i32_str* self, int32_t key, kobel_str value);
 kobel_str* std__collections__HashMap_i32_str_get(std__collections__HashMap_i32_str* self, int32_t key);
 bool std__collections__HashMap_i32_str_contains(std__collections__HashMap_i32_str* self, int32_t key);
@@ -1182,7 +1186,9 @@ std__collections__HashMap_tests__features__test_collections__Point2D_i32 std__co
 size_t std__collections__HashMap_tests__features__test_collections__Point2D_i32_dist(std__collections__HashMap_tests__features__test_collections__Point2D_i32* self, size_t from, size_t to);
 bool std__collections__HashMap_tests__features__test_collections__Point2D_i32_remove(std__collections__HashMap_tests__features__test_collections__Point2D_i32* self, tests__features__test_collections__Point2D key);
 void std__collections__HashMap_tests__features__test_collections__Point2D_i32_grow(std__collections__HashMap_tests__features__test_collections__Point2D_i32* self);
+void std__collections__HashMap_tests__features__test_collections__Point2D_i32_reset(std__collections__HashMap_tests__features__test_collections__Point2D_i32* self);
 void std__collections__HashMap_tests__features__test_collections__Point2D_i32_free(std__collections__HashMap_tests__features__test_collections__Point2D_i32 self);
+void std__collections__HashMap_tests__features__test_collections__Point2D_i32_deinit(std__collections__HashMap_tests__features__test_collections__Point2D_i32* self);
 void std__collections__HashMap_tests__features__test_collections__Point2D_i32_set(std__collections__HashMap_tests__features__test_collections__Point2D_i32* self, tests__features__test_collections__Point2D key, int32_t value);
 int32_t* std__collections__HashMap_tests__features__test_collections__Point2D_i32_get(std__collections__HashMap_tests__features__test_collections__Point2D_i32* self, tests__features__test_collections__Point2D key);
 bool std__collections__HashMap_tests__features__test_collections__Point2D_i32_contains(std__collections__HashMap_tests__features__test_collections__Point2D_i32* self, tests__features__test_collections__Point2D key);
@@ -1215,6 +1221,21 @@ tests__features__test_collections__Point2D* std__memory__Heap_null_ptr_tests__fe
 tests__features__test_collections__Point2D* std__memory__Heap_create_tests__features__test_collections__Point2D(size_t count);
 __kobel_eu_mut_ptr_tests__features__test_collections__Point2D__std__memory__MemErr std__memory__Heap_try_create_tests__features__test_collections__Point2D(size_t count);
 void std__memory__Heap_free_tests__features__test_collections__Point2D(tests__features__test_collections__Point2D* ptr);
+
+static void __kobel_drop_std__collections__HashMap_str_i32(std__collections__HashMap_str_i32* self);
+static void __kobel_drop_std__collections__HashMap_i32_str(std__collections__HashMap_i32_str* self);
+static void __kobel_drop_std__collections__HashMap_tests__features__test_collections__Point2D_i32(std__collections__HashMap_tests__features__test_collections__Point2D_i32* self);
+static void __kobel_drop_std__collections__HashMap_str_i32(std__collections__HashMap_str_i32* self) {
+    std__collections__HashMap_str_i32_deinit(self);
+}
+
+static void __kobel_drop_std__collections__HashMap_i32_str(std__collections__HashMap_i32_str* self) {
+    std__collections__HashMap_i32_str_deinit(self);
+}
+
+static void __kobel_drop_std__collections__HashMap_tests__features__test_collections__Point2D_i32(std__collections__HashMap_tests__features__test_collections__Point2D_i32* self) {
+    std__collections__HashMap_tests__features__test_collections__Point2D_i32_deinit(self);
+}
 
 size_t std__traits__hash_int(size_t n) {
 size_t x = (n ^ n >> 16) * ((size_t)2654435761ULL);
@@ -1603,10 +1624,12 @@ return true;
 
 bool tests__features__test_collections__test_hash_map(void) {
 std__collections__HashMap_str_i32 map = std__collections__HashMap_str_i32_init(0);
+bool __kobel_alive_map = true;
 if (!std__collections__HashMap_str_i32_empty(&map)) {
 {
 bool __ret_tmp = false;
-std__collections__HashMap_str_i32_free(map);
+std__collections__HashMap_str_i32_free((__kobel_alive_map = false, map));
+if (__kobel_alive_map) __kobel_drop_std__collections__HashMap_str_i32(&map);
 return __ret_tmp;
 }
 }
@@ -1642,7 +1665,8 @@ __for_i = __for_i - 1;
 if (map.len != 60 || std__collections__HashMap_str_i32_count(&map) != 60) {
 {
 bool __ret_tmp = false;
-std__collections__HashMap_str_i32_free(map);
+std__collections__HashMap_str_i32_free((__kobel_alive_map = false, map));
+if (__kobel_alive_map) __kobel_drop_std__collections__HashMap_str_i32(&map);
 return __ret_tmp;
 }
 }
@@ -1663,7 +1687,8 @@ kobel_str key = kobel_concat(2, KOBEL_STR("key_"), i32_to_str(i));
 if (!std__collections__HashMap_str_i32_contains(&map, key)) {
 {
 bool __ret_tmp = false;
-std__collections__HashMap_str_i32_free(map);
+std__collections__HashMap_str_i32_free((__kobel_alive_map = false, map));
+if (__kobel_alive_map) __kobel_drop_std__collections__HashMap_str_i32(&map);
 return __ret_tmp;
 }
 }
@@ -1671,7 +1696,8 @@ int32_t* p = std__collections__HashMap_str_i32_get(&map, key);
 if (p == NULL || *p != (int32_t)i * 10) {
 {
 bool __ret_tmp = false;
-std__collections__HashMap_str_i32_free(map);
+std__collections__HashMap_str_i32_free((__kobel_alive_map = false, map));
+if (__kobel_alive_map) __kobel_drop_std__collections__HashMap_str_i32(&map);
 return __ret_tmp;
 }
 }
@@ -1707,7 +1733,8 @@ kobel_str key = kobel_concat(2, KOBEL_STR("key_"), i32_to_str(i));
 if (!std__collections__HashMap_str_i32_remove(&map, key)) {
 {
 bool __ret_tmp = false;
-std__collections__HashMap_str_i32_free(map);
+std__collections__HashMap_str_i32_free((__kobel_alive_map = false, map));
+if (__kobel_alive_map) __kobel_drop_std__collections__HashMap_str_i32(&map);
 return __ret_tmp;
 }
 }
@@ -1729,7 +1756,8 @@ __for_i = __for_i - 1;
 if (map.len != 30) {
 {
 bool __ret_tmp = false;
-std__collections__HashMap_str_i32_free(map);
+std__collections__HashMap_str_i32_free((__kobel_alive_map = false, map));
+if (__kobel_alive_map) __kobel_drop_std__collections__HashMap_str_i32(&map);
 return __ret_tmp;
 }
 }
@@ -1751,14 +1779,16 @@ if (i % 2 == 0) {
 if (std__collections__HashMap_str_i32_contains(&map, key)) {
 {
 bool __ret_tmp = false;
-std__collections__HashMap_str_i32_free(map);
+std__collections__HashMap_str_i32_free((__kobel_alive_map = false, map));
+if (__kobel_alive_map) __kobel_drop_std__collections__HashMap_str_i32(&map);
 return __ret_tmp;
 }
 }
 if (std__collections__HashMap_str_i32_get(&map, key) != NULL) {
 {
 bool __ret_tmp = false;
-std__collections__HashMap_str_i32_free(map);
+std__collections__HashMap_str_i32_free((__kobel_alive_map = false, map));
+if (__kobel_alive_map) __kobel_drop_std__collections__HashMap_str_i32(&map);
 return __ret_tmp;
 }
 }
@@ -1766,7 +1796,8 @@ return __ret_tmp;
 if (!std__collections__HashMap_str_i32_contains(&map, key)) {
 {
 bool __ret_tmp = false;
-std__collections__HashMap_str_i32_free(map);
+std__collections__HashMap_str_i32_free((__kobel_alive_map = false, map));
+if (__kobel_alive_map) __kobel_drop_std__collections__HashMap_str_i32(&map);
 return __ret_tmp;
 }
 }
@@ -1774,7 +1805,8 @@ int32_t* p = std__collections__HashMap_str_i32_get(&map, key);
 if (p == NULL || *p != (int32_t)i * 10) {
 {
 bool __ret_tmp = false;
-std__collections__HashMap_str_i32_free(map);
+std__collections__HashMap_str_i32_free((__kobel_alive_map = false, map));
+if (__kobel_alive_map) __kobel_drop_std__collections__HashMap_str_i32(&map);
 return __ret_tmp;
 }
 }
@@ -1799,7 +1831,8 @@ if (ks.len != 30) {
 {
 bool __ret_tmp = false;
 std__collections__List_str_free(ks);
-std__collections__HashMap_str_i32_free(map);
+std__collections__HashMap_str_i32_free((__kobel_alive_map = false, map));
+if (__kobel_alive_map) __kobel_drop_std__collections__HashMap_str_i32(&map);
 return __ret_tmp;
 }
 }
@@ -1811,7 +1844,8 @@ if (vs.len != 30) {
 {
 bool __ret_tmp = false;
 std__collections__List_i32_free(vs);
-std__collections__HashMap_str_i32_free(map);
+std__collections__HashMap_str_i32_free((__kobel_alive_map = false, map));
+if (__kobel_alive_map) __kobel_drop_std__collections__HashMap_str_i32(&map);
 return __ret_tmp;
 }
 }
@@ -1819,27 +1853,31 @@ std__collections__List_i32_free(vs);
 }
 {
 bool __ret_tmp = true;
-std__collections__HashMap_str_i32_free(map);
+std__collections__HashMap_str_i32_free((__kobel_alive_map = false, map));
+if (__kobel_alive_map) __kobel_drop_std__collections__HashMap_str_i32(&map);
 return __ret_tmp;
 }
 }
 
 bool tests__features__test_collections__test_generic_hash_map(void) {
 std__collections__HashMap_i32_str int_map = std__collections__HashMap_i32_str_init(0);
+bool __kobel_alive_int_map = true;
 std__collections__HashMap_i32_str_set(&int_map, 1, KOBEL_STR("one"));
 std__collections__HashMap_i32_str_set(&int_map, 2, KOBEL_STR("two"));
 std__collections__HashMap_i32_str_set(&int_map, 42, KOBEL_STR("answer"));
 if (int_map.len != 3) {
 {
 bool __ret_tmp = false;
-std__collections__HashMap_i32_str_free(int_map);
+std__collections__HashMap_i32_str_free((__kobel_alive_int_map = false, int_map));
+if (__kobel_alive_int_map) __kobel_drop_std__collections__HashMap_i32_str(&int_map);
 return __ret_tmp;
 }
 }
 if (!std__collections__HashMap_i32_str_contains(&int_map, 1) || !std__collections__HashMap_i32_str_contains(&int_map, 42) || std__collections__HashMap_i32_str_contains(&int_map, 99)) {
 {
 bool __ret_tmp = false;
-std__collections__HashMap_i32_str_free(int_map);
+std__collections__HashMap_i32_str_free((__kobel_alive_int_map = false, int_map));
+if (__kobel_alive_int_map) __kobel_drop_std__collections__HashMap_i32_str(&int_map);
 return __ret_tmp;
 }
 }
@@ -1847,39 +1885,45 @@ kobel_str* ans = std__collections__HashMap_i32_str_get(&int_map, 42);
 if (ans == NULL || !kobel_streq(*ans, KOBEL_STR("answer"))) {
 {
 bool __ret_tmp = false;
-std__collections__HashMap_i32_str_free(int_map);
+std__collections__HashMap_i32_str_free((__kobel_alive_int_map = false, int_map));
+if (__kobel_alive_int_map) __kobel_drop_std__collections__HashMap_i32_str(&int_map);
 return __ret_tmp;
 }
 }
 if (!kobel_streq(std__collections__HashMap_i32_str_get_or(&int_map, 1, KOBEL_STR("")), KOBEL_STR("one"))) {
 {
 bool __ret_tmp = false;
-std__collections__HashMap_i32_str_free(int_map);
+std__collections__HashMap_i32_str_free((__kobel_alive_int_map = false, int_map));
+if (__kobel_alive_int_map) __kobel_drop_std__collections__HashMap_i32_str(&int_map);
 return __ret_tmp;
 }
 }
 if (!kobel_streq(std__collections__HashMap_i32_str_get_or(&int_map, 99, KOBEL_STR("none")), KOBEL_STR("none"))) {
 {
 bool __ret_tmp = false;
-std__collections__HashMap_i32_str_free(int_map);
+std__collections__HashMap_i32_str_free((__kobel_alive_int_map = false, int_map));
+if (__kobel_alive_int_map) __kobel_drop_std__collections__HashMap_i32_str(&int_map);
 return __ret_tmp;
 }
 }
 if (!std__collections__HashMap_i32_str_remove(&int_map, 2)) {
 {
 bool __ret_tmp = false;
-std__collections__HashMap_i32_str_free(int_map);
+std__collections__HashMap_i32_str_free((__kobel_alive_int_map = false, int_map));
+if (__kobel_alive_int_map) __kobel_drop_std__collections__HashMap_i32_str(&int_map);
 return __ret_tmp;
 }
 }
 if (int_map.len != 2 || std__collections__HashMap_i32_str_contains(&int_map, 2)) {
 {
 bool __ret_tmp = false;
-std__collections__HashMap_i32_str_free(int_map);
+std__collections__HashMap_i32_str_free((__kobel_alive_int_map = false, int_map));
+if (__kobel_alive_int_map) __kobel_drop_std__collections__HashMap_i32_str(&int_map);
 return __ret_tmp;
 }
 }
 std__collections__HashMap_tests__features__test_collections__Point2D_i32 pt_map = std__collections__HashMap_tests__features__test_collections__Point2D_i32_init(0);
+bool __kobel_alive_pt_map = true;
 tests__features__test_collections__Point2D p1 = (tests__features__test_collections__Point2D){ 10, 20 };
 tests__features__test_collections__Point2D p2 = (tests__features__test_collections__Point2D){ 30, 40 };
 tests__features__test_collections__Point2D p3 = (tests__features__test_collections__Point2D){ 10, 20 };
@@ -1888,16 +1932,20 @@ std__collections__HashMap_tests__features__test_collections__Point2D_i32_set(&pt
 if (pt_map.len != 2) {
 {
 bool __ret_tmp = false;
-std__collections__HashMap_tests__features__test_collections__Point2D_i32_free(pt_map);
-std__collections__HashMap_i32_str_free(int_map);
+std__collections__HashMap_tests__features__test_collections__Point2D_i32_free((__kobel_alive_pt_map = false, pt_map));
+if (__kobel_alive_pt_map) __kobel_drop_std__collections__HashMap_tests__features__test_collections__Point2D_i32(&pt_map);
+std__collections__HashMap_i32_str_free((__kobel_alive_int_map = false, int_map));
+if (__kobel_alive_int_map) __kobel_drop_std__collections__HashMap_i32_str(&int_map);
 return __ret_tmp;
 }
 }
 if (!std__collections__HashMap_tests__features__test_collections__Point2D_i32_contains(&pt_map, p3)) {
 {
 bool __ret_tmp = false;
-std__collections__HashMap_tests__features__test_collections__Point2D_i32_free(pt_map);
-std__collections__HashMap_i32_str_free(int_map);
+std__collections__HashMap_tests__features__test_collections__Point2D_i32_free((__kobel_alive_pt_map = false, pt_map));
+if (__kobel_alive_pt_map) __kobel_drop_std__collections__HashMap_tests__features__test_collections__Point2D_i32(&pt_map);
+std__collections__HashMap_i32_str_free((__kobel_alive_int_map = false, int_map));
+if (__kobel_alive_int_map) __kobel_drop_std__collections__HashMap_i32_str(&int_map);
 return __ret_tmp;
 }
 }
@@ -1905,8 +1953,10 @@ int32_t* v = std__collections__HashMap_tests__features__test_collections__Point2
 if (v == NULL || *v != 100) {
 {
 bool __ret_tmp = false;
-std__collections__HashMap_tests__features__test_collections__Point2D_i32_free(pt_map);
-std__collections__HashMap_i32_str_free(int_map);
+std__collections__HashMap_tests__features__test_collections__Point2D_i32_free((__kobel_alive_pt_map = false, pt_map));
+if (__kobel_alive_pt_map) __kobel_drop_std__collections__HashMap_tests__features__test_collections__Point2D_i32(&pt_map);
+std__collections__HashMap_i32_str_free((__kobel_alive_int_map = false, int_map));
+if (__kobel_alive_int_map) __kobel_drop_std__collections__HashMap_i32_str(&int_map);
 return __ret_tmp;
 }
 }
@@ -1914,8 +1964,10 @@ std__collections__HashMap_tests__features__test_collections__Point2D_i32_set(&pt
 if (pt_map.len != 2) {
 {
 bool __ret_tmp = false;
-std__collections__HashMap_tests__features__test_collections__Point2D_i32_free(pt_map);
-std__collections__HashMap_i32_str_free(int_map);
+std__collections__HashMap_tests__features__test_collections__Point2D_i32_free((__kobel_alive_pt_map = false, pt_map));
+if (__kobel_alive_pt_map) __kobel_drop_std__collections__HashMap_tests__features__test_collections__Point2D_i32(&pt_map);
+std__collections__HashMap_i32_str_free((__kobel_alive_int_map = false, int_map));
+if (__kobel_alive_int_map) __kobel_drop_std__collections__HashMap_i32_str(&int_map);
 return __ret_tmp;
 }
 }
@@ -1923,39 +1975,49 @@ int32_t* v2 = std__collections__HashMap_tests__features__test_collections__Point
 if (v2 == NULL || *v2 != 999) {
 {
 bool __ret_tmp = false;
-std__collections__HashMap_tests__features__test_collections__Point2D_i32_free(pt_map);
-std__collections__HashMap_i32_str_free(int_map);
+std__collections__HashMap_tests__features__test_collections__Point2D_i32_free((__kobel_alive_pt_map = false, pt_map));
+if (__kobel_alive_pt_map) __kobel_drop_std__collections__HashMap_tests__features__test_collections__Point2D_i32(&pt_map);
+std__collections__HashMap_i32_str_free((__kobel_alive_int_map = false, int_map));
+if (__kobel_alive_int_map) __kobel_drop_std__collections__HashMap_i32_str(&int_map);
 return __ret_tmp;
 }
 }
 if (!std__collections__HashMap_tests__features__test_collections__Point2D_i32_remove(&pt_map, p1)) {
 {
 bool __ret_tmp = false;
-std__collections__HashMap_tests__features__test_collections__Point2D_i32_free(pt_map);
-std__collections__HashMap_i32_str_free(int_map);
+std__collections__HashMap_tests__features__test_collections__Point2D_i32_free((__kobel_alive_pt_map = false, pt_map));
+if (__kobel_alive_pt_map) __kobel_drop_std__collections__HashMap_tests__features__test_collections__Point2D_i32(&pt_map);
+std__collections__HashMap_i32_str_free((__kobel_alive_int_map = false, int_map));
+if (__kobel_alive_int_map) __kobel_drop_std__collections__HashMap_i32_str(&int_map);
 return __ret_tmp;
 }
 }
 if (pt_map.len != 1) {
 {
 bool __ret_tmp = false;
-std__collections__HashMap_tests__features__test_collections__Point2D_i32_free(pt_map);
-std__collections__HashMap_i32_str_free(int_map);
+std__collections__HashMap_tests__features__test_collections__Point2D_i32_free((__kobel_alive_pt_map = false, pt_map));
+if (__kobel_alive_pt_map) __kobel_drop_std__collections__HashMap_tests__features__test_collections__Point2D_i32(&pt_map);
+std__collections__HashMap_i32_str_free((__kobel_alive_int_map = false, int_map));
+if (__kobel_alive_int_map) __kobel_drop_std__collections__HashMap_i32_str(&int_map);
 return __ret_tmp;
 }
 }
 if (std__collections__HashMap_tests__features__test_collections__Point2D_i32_contains(&pt_map, p1)) {
 {
 bool __ret_tmp = false;
-std__collections__HashMap_tests__features__test_collections__Point2D_i32_free(pt_map);
-std__collections__HashMap_i32_str_free(int_map);
+std__collections__HashMap_tests__features__test_collections__Point2D_i32_free((__kobel_alive_pt_map = false, pt_map));
+if (__kobel_alive_pt_map) __kobel_drop_std__collections__HashMap_tests__features__test_collections__Point2D_i32(&pt_map);
+std__collections__HashMap_i32_str_free((__kobel_alive_int_map = false, int_map));
+if (__kobel_alive_int_map) __kobel_drop_std__collections__HashMap_i32_str(&int_map);
 return __ret_tmp;
 }
 }
 {
 bool __ret_tmp = true;
-std__collections__HashMap_tests__features__test_collections__Point2D_i32_free(pt_map);
-std__collections__HashMap_i32_str_free(int_map);
+std__collections__HashMap_tests__features__test_collections__Point2D_i32_free((__kobel_alive_pt_map = false, pt_map));
+if (__kobel_alive_pt_map) __kobel_drop_std__collections__HashMap_tests__features__test_collections__Point2D_i32(&pt_map);
+std__collections__HashMap_i32_str_free((__kobel_alive_int_map = false, int_map));
+if (__kobel_alive_int_map) __kobel_drop_std__collections__HashMap_i32_str(&int_map);
 return __ret_tmp;
 }
 }
@@ -2910,13 +2972,24 @@ self->occupied = new_occ;
 self->cap = new_cap;
 }
 
-void std__collections__HashMap_str_i32_free(std__collections__HashMap_str_i32 self) {
-if (self.cap > 0) {
-std__memory__Heap_free_str(self.keys);
-std__memory__Heap_free_i32(self.values);
-std__memory__Heap_free_usz(self.hashes);
-std__memory__Heap_free_bool(self.occupied);
+void std__collections__HashMap_str_i32_reset(std__collections__HashMap_str_i32* self) {
+if (self->cap > 0) {
+std__memory__Heap_free_str(self->keys);
+std__memory__Heap_free_i32(self->values);
+std__memory__Heap_free_usz(self->hashes);
+std__memory__Heap_free_bool(self->occupied);
+self->cap = 0;
+self->len = 0;
 }
+}
+
+void std__collections__HashMap_str_i32_free(std__collections__HashMap_str_i32 self) {
+    bool __kobel_alive_self = true;
+if (__kobel_alive_self) __kobel_drop_std__collections__HashMap_str_i32(&self);
+}
+
+void std__collections__HashMap_str_i32_deinit(std__collections__HashMap_str_i32* self) {
+std__collections__HashMap_str_i32_reset(self);
 }
 
 void std__collections__HashMap_str_i32_set(std__collections__HashMap_str_i32* self, kobel_str key, int32_t value) {
@@ -3160,13 +3233,24 @@ self->occupied = new_occ;
 self->cap = new_cap;
 }
 
-void std__collections__HashMap_i32_str_free(std__collections__HashMap_i32_str self) {
-if (self.cap > 0) {
-std__memory__Heap_free_i32(self.keys);
-std__memory__Heap_free_str(self.values);
-std__memory__Heap_free_usz(self.hashes);
-std__memory__Heap_free_bool(self.occupied);
+void std__collections__HashMap_i32_str_reset(std__collections__HashMap_i32_str* self) {
+if (self->cap > 0) {
+std__memory__Heap_free_i32(self->keys);
+std__memory__Heap_free_str(self->values);
+std__memory__Heap_free_usz(self->hashes);
+std__memory__Heap_free_bool(self->occupied);
+self->cap = 0;
+self->len = 0;
 }
+}
+
+void std__collections__HashMap_i32_str_free(std__collections__HashMap_i32_str self) {
+    bool __kobel_alive_self = true;
+if (__kobel_alive_self) __kobel_drop_std__collections__HashMap_i32_str(&self);
+}
+
+void std__collections__HashMap_i32_str_deinit(std__collections__HashMap_i32_str* self) {
+std__collections__HashMap_i32_str_reset(self);
 }
 
 void std__collections__HashMap_i32_str_set(std__collections__HashMap_i32_str* self, int32_t key, kobel_str value) {
@@ -3465,13 +3549,24 @@ self->occupied = new_occ;
 self->cap = new_cap;
 }
 
-void std__collections__HashMap_tests__features__test_collections__Point2D_i32_free(std__collections__HashMap_tests__features__test_collections__Point2D_i32 self) {
-if (self.cap > 0) {
-std__memory__Heap_free_tests__features__test_collections__Point2D(self.keys);
-std__memory__Heap_free_i32(self.values);
-std__memory__Heap_free_usz(self.hashes);
-std__memory__Heap_free_bool(self.occupied);
+void std__collections__HashMap_tests__features__test_collections__Point2D_i32_reset(std__collections__HashMap_tests__features__test_collections__Point2D_i32* self) {
+if (self->cap > 0) {
+std__memory__Heap_free_tests__features__test_collections__Point2D(self->keys);
+std__memory__Heap_free_i32(self->values);
+std__memory__Heap_free_usz(self->hashes);
+std__memory__Heap_free_bool(self->occupied);
+self->cap = 0;
+self->len = 0;
 }
+}
+
+void std__collections__HashMap_tests__features__test_collections__Point2D_i32_free(std__collections__HashMap_tests__features__test_collections__Point2D_i32 self) {
+    bool __kobel_alive_self = true;
+if (__kobel_alive_self) __kobel_drop_std__collections__HashMap_tests__features__test_collections__Point2D_i32(&self);
+}
+
+void std__collections__HashMap_tests__features__test_collections__Point2D_i32_deinit(std__collections__HashMap_tests__features__test_collections__Point2D_i32* self) {
+std__collections__HashMap_tests__features__test_collections__Point2D_i32_reset(self);
 }
 
 void std__collections__HashMap_tests__features__test_collections__Point2D_i32_set(std__collections__HashMap_tests__features__test_collections__Point2D_i32* self, tests__features__test_collections__Point2D key, int32_t value) {

@@ -1184,7 +1184,9 @@ tests__features__test_types__Pair_i32 tests__features__test_types__Pair_i32_init
 std__collections__HashMap_str_i32 std__collections__HashMap_str_i32_init(size_t init_cap);
 int32_t std__collections__HashMap_str_i32_get_or(std__collections__HashMap_str_i32* self, kobel_str key, int32_t value);
 void std__collections__HashMap_str_i32_grow(std__collections__HashMap_str_i32* self);
+void std__collections__HashMap_str_i32_reset(std__collections__HashMap_str_i32* self);
 void std__collections__HashMap_str_i32_free(std__collections__HashMap_str_i32 self);
+void std__collections__HashMap_str_i32_deinit(std__collections__HashMap_str_i32* self);
 void std__collections__HashMap_str_i32_set(std__collections__HashMap_str_i32* self, kobel_str key, int32_t value);
 std__collections__List_usz std__collections__List_usz_init(size_t* items_data, size_t items_len);
 void std__collections__List_usz_add(std__collections__List_usz* self, size_t value);
@@ -1229,8 +1231,13 @@ std__memory__ArenaState* std__memory__Heap_create_std__memory__ArenaState(size_t
 __kobel_eu_mut_ptr_std__memory__ArenaState__std__memory__MemErr std__memory__Heap_try_create_std__memory__ArenaState(size_t count);
 
 static void __kobel_drop_std__string__StringBuilder(std__string__StringBuilder* self);
+static void __kobel_drop_std__collections__HashMap_str_i32(std__collections__HashMap_str_i32* self);
 static void __kobel_drop_std__string__StringBuilder(std__string__StringBuilder* self) {
     std__string__StringBuilder_deinit(self);
+}
+
+static void __kobel_drop_std__collections__HashMap_str_i32(std__collections__HashMap_str_i32* self) {
+    std__collections__HashMap_str_i32_deinit(self);
 }
 
 size_t std__traits__hash_str(kobel_str s) {
@@ -1839,9 +1846,11 @@ std__memory__Arena_free(&dflt);
 }
 {
 std__collections__HashMap_str_i32 m = std__collections__HashMap_str_i32_init(0);
+bool __kobel_alive_m = true;
 std__collections__HashMap_str_i32_set(&m, KOBEL_STR("k"), 5);
 tests__features__test_types__check_i(std__collections__HashMap_str_i32_get_or(&m, KOBEL_STR("k"), 0), 5, KOBEL_STR("HashMap<str, i32>() ctor"), t);
-std__collections__HashMap_str_i32_free(m);
+std__collections__HashMap_str_i32_free((__kobel_alive_m = false, m));
+if (__kobel_alive_m) __kobel_drop_std__collections__HashMap_str_i32(&m);
 }
 {
 std__string__StringBuilder sb = std__string__StringBuilder_init(32);
@@ -2383,13 +2392,24 @@ self->occupied = new_occ;
 self->cap = new_cap;
 }
 
-void std__collections__HashMap_str_i32_free(std__collections__HashMap_str_i32 self) {
-if (self.cap > 0) {
-std__memory__Heap_free_str(self.keys);
-std__memory__Heap_free_i32(self.values);
-std__memory__Heap_free_usz(self.hashes);
-std__memory__Heap_free_bool(self.occupied);
+void std__collections__HashMap_str_i32_reset(std__collections__HashMap_str_i32* self) {
+if (self->cap > 0) {
+std__memory__Heap_free_str(self->keys);
+std__memory__Heap_free_i32(self->values);
+std__memory__Heap_free_usz(self->hashes);
+std__memory__Heap_free_bool(self->occupied);
+self->cap = 0;
+self->len = 0;
 }
+}
+
+void std__collections__HashMap_str_i32_free(std__collections__HashMap_str_i32 self) {
+    bool __kobel_alive_self = true;
+if (__kobel_alive_self) __kobel_drop_std__collections__HashMap_str_i32(&self);
+}
+
+void std__collections__HashMap_str_i32_deinit(std__collections__HashMap_str_i32* self) {
+std__collections__HashMap_str_i32_reset(self);
 }
 
 void std__collections__HashMap_str_i32_set(std__collections__HashMap_str_i32* self, kobel_str key, int32_t value) {

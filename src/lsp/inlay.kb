@@ -42,7 +42,7 @@ pub fn strip_module_prefix(name: str): str {
 	return name;
 }
 
-pub fn format_pretty_type(symtab: SymbolTable, ty: ?*Type): str {
+pub fn format_pretty_type(symtab: *SymbolTable, ty: ?*Type): str {
 	val t = ty ?: return "";
 	if (t.kind == DataType.NONE) return "";
 	return when (t) {
@@ -99,13 +99,13 @@ pub fn format_pretty_type(symtab: SymbolTable, ty: ?*Type): str {
 	};
 }
 
-fn inlay_type_str(symtab: SymbolTable, ty: ?*Type): str {
+fn inlay_type_str(symtab: *SymbolTable, ty: ?*Type): str {
 	val s = format_pretty_type(symtab, ty);
 	if (s.empty() || s == "none" || s == "any") return "";
 	return s;
 }
 
-fn inlay_for_elem_type(symtab: SymbolTable, fs: *ForStmt): ?*Type {
+fn inlay_for_elem_type(symtab: *SymbolTable, fs: *ForStmt): ?*Type {
 	if (fs.is_range) {
 		if (fs.range_start != null) return symtab.get_node_type(fs.range_start);
 		if (fs.range_end != null) return symtab.get_node_type(fs.range_end);
@@ -128,7 +128,7 @@ fn inlay_for_elem_type(symtab: SymbolTable, fs: *ForStmt): ?*Type {
 	return null;
 }
 
-fn inlay_destruct_field_type(symtab: SymbolTable, init_node: *AstNode, idx: usz): ?*Type {
+fn inlay_destruct_field_type(symtab: *SymbolTable, init_node: *AstNode, idx: usz): ?*Type {
 	val raw_ty = symtab.get_node_type(init_node) ?: return null;
 	val base_ty = when (raw_ty) {
 		is TypePayload.Pointer as p -> p.pointee;
@@ -154,7 +154,7 @@ fn inlay_destruct_field_type(symtab: SymbolTable, init_node: *AstNode, idx: usz)
 struct InlayCollector {
 	pub doc_ast: *AstNode,
 	pub tokens: List<Token>,
-	pub symtab: SymbolTable,
+	pub symtab: *SymbolTable,
 	pub has_symtab: bool,
 	pub start_line0: usz,
 	pub end_line0: usz,
@@ -427,7 +427,7 @@ impl InlayCollector {
 
 pub fn collect_inlay_hints_json(
 	doc_ast: ?*AstNode,
-	symtab: SymbolTable,
+	symtab: *SymbolTable,
 	has_symtab: bool,
 	tokens: List<Token>,
 	start_line0: usz,

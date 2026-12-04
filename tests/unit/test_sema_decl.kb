@@ -9,6 +9,7 @@ use compiler.parser.*;
 use compiler.semantic.types.*;
 
 use compiler.semantic.symbols.SymbolKind;
+use compiler.semantic.symbols.SymbolTable;
 
 use compiler.semantic.declaration.DeclarationCollector;
 use testsupport.assert.*;
@@ -36,7 +37,8 @@ fn test_collect_program() {
 	var parser = Parser(tokens);
 	val program_node = parser.parse_program();
 
-	var decl_pass = DeclarationCollector();
+	var decl_pass_symtab = SymbolTable();
+	var decl_pass = DeclarationCollector(&decl_pass_symtab);
 	decl_pass.collect_program(program_node);
 
 	assert_eq_usz(decl_pass.errors.len, 0, "DeclarationCollector must have 0 errors");
@@ -108,7 +110,8 @@ fn test_duplicate_declarations() {
 	var parser = Parser(tokens);
 	val program_node = parser.parse_program();
 
-	var decl_pass = DeclarationCollector();
+	var decl_pass_symtab = SymbolTable();
+	var decl_pass = DeclarationCollector(&decl_pass_symtab);
 	decl_pass.collect_program(program_node);
 
 	assert_eq_usz(decl_pass.errors.len, 1, "Must record 1 duplicate error");
@@ -147,7 +150,8 @@ fn test_generic_bounds_checking() {
 	var parser = Parser(tokens);
 	val prog = parser.parse_program();
 
-	var decl_p = DeclarationCollector();
+	var decl_p_symtab = SymbolTable();
+	var decl_p = DeclarationCollector(&decl_p_symtab);
 	decl_p.collect_program(prog);
 
 	assert_true(decl_p.errors.len >= 2, "Instantiating with Invalid struct and i32 must fail bounds check");
@@ -176,7 +180,8 @@ fn test_lambda_declaration_restrictions() {
 	var parser = Parser(lexer.tokenize());
 	val prog = parser.parse_program();
 
-	var decl_p = DeclarationCollector();
+	var decl_p_symtab = SymbolTable();
+	var decl_p = DeclarationCollector(&decl_p_symtab);
 	decl_p.collect_program(prog);
 
 	assert_true(decl_p.errors.len >= 5, "Must reject multiple/non-final/return/struct/enum lambda types");
@@ -198,7 +203,8 @@ fn test_fault_and_error_union_decl() {
 	var l_ok = Lexer(ok_src);
 	var p_ok = Parser(l_ok.tokenize());
 	val prog_ok = p_ok.parse_program();
-	var d_ok = DeclarationCollector();
+	var d_ok_symtab = SymbolTable();
+	var d_ok = DeclarationCollector(&d_ok_symtab);
 	d_ok.collect_program(prog_ok);
 	assert_eq_usz(d_ok.errors.len, 0, "Valid fault & error union decls must collect cleanly");
 	val sym_flt = d_ok.symtab.lookup("IoErr");
@@ -246,7 +252,8 @@ fn test_fault_and_error_union_decl() {
 	var l_bad = Lexer(bad_src);
 	var p_bad = Parser(l_bad.tokenize());
 	val prog_bad = p_bad.parse_program();
-	var d_bad = DeclarationCollector();
+	var d_bad_symtab = SymbolTable();
+	var d_bad = DeclarationCollector(&d_bad_symtab);
 	d_bad.collect_program(prog_bad);
 	assert_true(d_bad.errors.len >= 5, "Must reject non-fault error, nested error union, identical ok/err, and fn ok type");
 	println("  [PASS] test_fault_and_error_union_decl");

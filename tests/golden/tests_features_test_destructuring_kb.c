@@ -1040,7 +1040,9 @@ void std__collections__List_std__collections__Pair_str_i32_plus_assign(std__coll
 std__collections__HashMap_str_i32 std__collections__HashMap_str_i32_init(size_t init_cap);
 std__collections__List_std__collections__Pair_str_i32 std__collections__HashMap_str_i32_entries(std__collections__HashMap_str_i32* self);
 void std__collections__HashMap_str_i32_grow(std__collections__HashMap_str_i32* self);
+void std__collections__HashMap_str_i32_reset(std__collections__HashMap_str_i32* self);
 void std__collections__HashMap_str_i32_free(std__collections__HashMap_str_i32 self);
+void std__collections__HashMap_str_i32_deinit(std__collections__HashMap_str_i32* self);
 void std__collections__HashMap_str_i32_set(std__collections__HashMap_str_i32* self, kobel_str key, int32_t value);
 size_t std__collections__HashMap_str_i32_count(std__collections__HashMap_str_i32* self);
 std__collections__Pair_str_i32 std__collections__HashMap_str_i32_at(std__collections__HashMap_str_i32* self, size_t i);
@@ -1081,6 +1083,11 @@ __kobel_eu_mut_ptr_test__test_destructuring__Point2D__std__memory__MemErr std__m
 test__test_destructuring__Point2D* std__memory__Heap_resize_test__test_destructuring__Point2D(test__test_destructuring__Point2D* ptr, size_t count);
 __kobel_eu_mut_ptr_test__test_destructuring__Point2D__std__memory__MemErr std__memory__Heap_try_resize_test__test_destructuring__Point2D(test__test_destructuring__Point2D* ptr, size_t count);
 void std__memory__Heap_free_test__test_destructuring__Point2D(test__test_destructuring__Point2D* ptr);
+
+static void __kobel_drop_std__collections__HashMap_str_i32(std__collections__HashMap_str_i32* self);
+static void __kobel_drop_std__collections__HashMap_str_i32(std__collections__HashMap_str_i32* self) {
+    std__collections__HashMap_str_i32_deinit(self);
+}
 
 size_t std__traits__hash_str(kobel_str s) {
 size_t h = 5381;
@@ -1307,6 +1314,7 @@ testsupport__assert__assert_eq_i32(first, 100, KOBEL_STR("first == 100"));
 
 void test__test_destructuring__test_hashmap_for_destructuring(void) {
 std__collections__HashMap_str_i32 map = std__collections__HashMap_str_i32_init(0);
+bool __kobel_alive_map = true;
 std__collections__HashMap_str_i32_set(&map, KOBEL_STR("apple"), 10);
 std__collections__HashMap_str_i32_set(&map, KOBEL_STR("banana"), 20);
 int32_t sum = 0;
@@ -1368,7 +1376,8 @@ __for_i = __for_i + 1;
 }
 }
 testsupport__assert__assert_eq_i32(count, 2, KOBEL_STR("count == 2"));
-std__collections__HashMap_str_i32_free(map);
+std__collections__HashMap_str_i32_free((__kobel_alive_map = false, map));
+if (__kobel_alive_map) __kobel_drop_std__collections__HashMap_str_i32(&map);
 }
 
 void test__test_destructuring__test_loop_and_nested(void) {
@@ -1413,6 +1422,7 @@ std__collections__List_test__test_destructuring__Point2D_free(pairs);
 
 void test__test_destructuring__test_hashmap_entries_destructuring(void) {
 std__collections__HashMap_str_i32 map = std__collections__HashMap_str_i32_init(0);
+bool __kobel_alive_map = true;
 std__collections__HashMap_str_i32_set(&map, KOBEL_STR("one"), 1);
 std__collections__HashMap_str_i32_set(&map, KOBEL_STR("two"), 2);
 std__collections__List_std__collections__Pair_str_i32 entries = std__collections__HashMap_str_i32_entries(&map);
@@ -1432,7 +1442,8 @@ __for_i = __for_i + 1;
 }
 testsupport__assert__assert_eq_i32(sum, 3, KOBEL_STR("entries destructuring sum == 3"));
 std__collections__List_std__collections__Pair_str_i32_free(entries);
-std__collections__HashMap_str_i32_free(map);
+std__collections__HashMap_str_i32_free((__kobel_alive_map = false, map));
+if (__kobel_alive_map) __kobel_drop_std__collections__HashMap_str_i32(&map);
 }
 
 void test__test_destructuring__test_nullable_destructuring(void) {
@@ -1726,13 +1737,24 @@ self->occupied = new_occ;
 self->cap = new_cap;
 }
 
-void std__collections__HashMap_str_i32_free(std__collections__HashMap_str_i32 self) {
-if (self.cap > 0) {
-std__memory__Heap_free_str(self.keys);
-std__memory__Heap_free_i32(self.values);
-std__memory__Heap_free_usz(self.hashes);
-std__memory__Heap_free_bool(self.occupied);
+void std__collections__HashMap_str_i32_reset(std__collections__HashMap_str_i32* self) {
+if (self->cap > 0) {
+std__memory__Heap_free_str(self->keys);
+std__memory__Heap_free_i32(self->values);
+std__memory__Heap_free_usz(self->hashes);
+std__memory__Heap_free_bool(self->occupied);
+self->cap = 0;
+self->len = 0;
 }
+}
+
+void std__collections__HashMap_str_i32_free(std__collections__HashMap_str_i32 self) {
+    bool __kobel_alive_self = true;
+if (__kobel_alive_self) __kobel_drop_std__collections__HashMap_str_i32(&self);
+}
+
+void std__collections__HashMap_str_i32_deinit(std__collections__HashMap_str_i32* self) {
+std__collections__HashMap_str_i32_reset(self);
 }
 
 void std__collections__HashMap_str_i32_set(std__collections__HashMap_str_i32* self, kobel_str key, int32_t value) {

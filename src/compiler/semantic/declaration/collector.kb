@@ -38,7 +38,7 @@ fn trait_method_in(list: List<*TraitMethod>, name: str, arity: usz): ?*TraitMeth
 }
 
 pub struct DeclarationCollector {
-	pub symtab: SymbolTable = SymbolTable(),
+	pub symtab: &SymbolTable,
 	pub arena: Arena = Arena(),
 	pub current_module: str = "",
 	pub errors: List<Diagnostic> = List(),
@@ -52,12 +52,9 @@ pub struct DeclarationCollector {
 
 impl DeclarationCollector {
 
-	pub init() {
-		val arena = Arena();
-		return Self(SymbolTable(arena), arena, "", List<Diagnostic>());
-	}
+	pub init(symtab: &SymbolTable) => Self(symtab, symtab.arena, "", List<Diagnostic>());
 
-	pub init(arena: Arena) => Self(SymbolTable(arena), arena, "", List<Diagnostic>());
+	pub init(symtab: &SymbolTable, arena: Arena) => Self(symtab, arena, "", List<Diagnostic>());
 
 	pub fn prims(*self): *PrimTypes => self.symtab.prims!;
 
@@ -101,7 +98,6 @@ impl DeclarationCollector {
 	}
 
 	pub fn apply_resolver(&self, r: TypeResolver) {
-		self.symtab = r.symtab;
 		self.arena = r.arena;
 		self.current_module = r.current_module;
 		self.errors = r.errors;

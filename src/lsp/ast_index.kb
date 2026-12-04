@@ -160,13 +160,10 @@ impl DepGraph {
 		return result;
 	}
 
-	pub fn free(self) {
+	pub fn free(*self) {
 		for ((_k, v) in self.imports_of) v.free();
-		self.imports_of.free();
 		for ((_k, v) in self.dependents_of) v.free();
-		self.dependents_of.free();
 		for ((_k, v) in self.module_files) v.free();
-		self.module_files.free();
 	}
 
 }
@@ -191,7 +188,6 @@ pub struct SemanticIndex {
 	pub imports_by_file: HashMap<str, List<ImportInfo>> = HashMap(),
 	pub missing_impls_by_file: HashMap<str, List<ImplMissingInfo>> = HashMap(),
 	pub dep_graph: DepGraph = DepGraph(),
-	pub symtab: SymbolTable = SymbolTable(Arena.empty()),
 	pub has_symtab: bool = false,
 	pub file_tokens: HashMap<str, List<Token>> = HashMap(),
 	pub file_modules: HashMap<str, str> = HashMap(),
@@ -212,30 +208,16 @@ impl SemanticIndex {
 			d.param_types.free();
 		}
 		self.defs.free();
-		self.def_by_key.free();
 		self.refs.free();
 		for ((_k, v) in self.refs_by_file) v.free();
-		self.refs_by_file.free();
 		for ((_k, v) in self.refs_by_key) v.free();
-		self.refs_by_key.free();
 		for ((_k, v) in self.imports_by_file) v.free();
-		self.imports_by_file.free();
 		for ((_k, v) in self.missing_impls_by_file) {
 			for (mi in v) mi.missing_stubs.free();
 			v.free();
 		}
-		self.missing_impls_by_file.free();
 		self.dep_graph.free();
 		for ((_k, v) in self.file_tokens) v.free();
-		self.file_tokens.free();
-		self.file_modules.free();
-		self.orig_node_names.free();
-		self.orig_node_keys.free();
-		self.c_name_to_key.free();
-		self.c_inst_to_base.free();
-		self.struct_mod_by_name.free();
-		self.enum_mod_by_name.free();
-		self.top_key_by_name.free();
 	}
 
 }
@@ -613,6 +595,7 @@ struct IndexWalker {
 	pub cur_file: str,
 	pub cur_mod: str,
 	pub tokens: List<Token>,
+	pub symtab: ?*SymbolTable = null,
 	pub scopes: List<LocalScope> = List(),
 	pub cur_when_enum: str = "",
 	pub cur_when_enum_mod: str = "",
@@ -701,20 +684,22 @@ impl IndexWalker {
 	}
 
 	fn node_type_str(*self, node: ?*AstNode): str {
+		val st = self.symtab ?: return "";
 		if (node == null || !self.index.has_symtab) return "";
-		val ty = self.index.symtab.get_node_type(node) ?: return "";
-		return format_pretty_type(self.index.symtab, ty);
+		val ty = st.get_node_type(node) ?: return "";
+		return format_pretty_type(st, ty);
 	}
 
 	fn format_named_type_pretty(*self, name: str): str {
-		if (self.index.has_symtab) {
-			val rec_p = self.index.symtab.gen.record_map.get(name);
+		val st = self.symtab;
+		if (self.index.has_symtab && st != null) {
+			val rec_p = st.gen.record_map.get(name);
 			if (rec_p != null) {
 				val rec = rec_p.read();
 				val base = strip_module_prefix(rec.template.name);
 				if (!rec.args.empty()) {
 					val args_str = ", ".join(rec.args.map { a ->
-						val a_s = format_pretty_type(self.index.symtab, a);
+						val a_s = format_pretty_type(st, a);
 						yield if (a_s.empty()) "none" else a_s;
 					});
 					return "${base}<${args_str}>";
@@ -745,7 +730,7 @@ impl IndexWalker {
 			is NamedType -> {
 				var resolved_c_name = "";
 				if (self.index.has_symtab && node.type_args.empty()) {
-					val nt_ty = self.index.symtab.get_node_type(raw_node);
+					val nt_ty = self.symtab?.get_node_type(raw_node);
 					if (nt_ty is TypePayload.Struct as s) {
 						resolved_c_name = s.info.c_name;
 					}
@@ -854,7 +839,7 @@ impl IndexWalker {
 			is NamedType -> {
 				var resolved_c_name = "";
 				if (self.index.has_symtab) {
-					val nt_ty = self.index.symtab.get_node_type(raw_node);
+					val nt_ty = self.symtab?.get_node_type(raw_node);
 					if (nt_ty is TypePayload.Struct as s) {
 						resolved_c_name = s.info.c_name;
 					}
@@ -1259,7 +1244,8 @@ impl IndexWalker {
 		if (!self.index.has_symtab) return;
 		if (impl_node is ImplDecl as imp) {
 		val orig_sname = self.index.orig_node_names.get_or(impl_node.addr(), imp.struct_name);
-		val trait_p = self.index.symtab.trait_map.get(imp.trait_name) ?: return;
+		val st = self.symtab ?: return;
+		val trait_p = st.trait_map.get(imp.trait_name) ?: return;
 		val trait_info = trait_p.read();
 
 		var implemented = HashSet<str>();
@@ -1352,9 +1338,10 @@ impl IndexWalker {
 				val bind_res = self.bind_local_idx(node.name, SymRole.LOCAL, nl, nc, ty_s, node.mutable);
 				if (bind_res is usz as def_idx_ptr) {
 					val def_idx = *def_idx_ptr;
-					if (node.mutable && self.index.has_symtab && self.cur_file_id > 0) {
+					val st = self.symtab;
+					if (node.mutable && self.index.has_symtab && st != null && self.cur_file_id > 0) {
 						val v_key = "V:${self.cur_file_id}:${nl}:${nc}";
-						val sem = self.index.symtab.sem;
+						val sem = st.sem;
 						if (v_key in sem.checked_var_decls) {
 							var def = self.index.defs[def_idx];
 							def.has_mut_check = true;
@@ -1421,7 +1408,7 @@ impl IndexWalker {
 		if (cond != null) {
 			self.walk_expr(cond);
 			if (self.index.has_symtab) {
-				val c_ty = unwrap_base_type(self.index.symtab.get_node_type(cond));
+				val c_ty = unwrap_base_type(self.symtab?.get_node_type(cond));
 				if (c_ty != null) {
 					val err_ty = when (c_ty) {
 						is TypePayload.ErrorUnion as eu -> eu.err;
@@ -1460,7 +1447,7 @@ impl IndexWalker {
 				var key = self.index.resolve_visible_symbol_key(self.cur_file, self.cur_mod, node.name);
 				var ref_len = node.name.len;
 				val c_ident = if (self.index.has_symtab)
-					self.index.symtab.node_c_name(raw_node, node.name)
+					(self.symtab?.node_c_name(raw_node, node.name) ?: node.name)
 				else node.name;
 				if (key.empty()) {
 					val inst_res = self.resolve_c_inst_key(c_ident);
@@ -1492,8 +1479,8 @@ impl IndexWalker {
 				var target_key = "";
 				// 1. Check resolved method from SemanticTable
 				if (self.index.has_symtab) {
-					val mi = self.index.symtab.get_resolved_method(raw_node);
-					val rec_ty = unwrap_base_type(self.index.symtab.get_node_type(node.object));
+					val mi = self.symtab?.get_resolved_method(raw_node);
+					val rec_ty = unwrap_base_type(self.symtab?.get_node_type(node.object));
 					if (mi != null && rec_ty != null) {
 						if (rec_ty is TypePayload.Struct as sp) {
 							val st = sp.info;
@@ -1568,7 +1555,7 @@ impl IndexWalker {
 				}
 
 				if (target_key.empty() && self.index.has_symtab && !ty_s.empty()) {
-					val rec_ty = unwrap_base_type(self.index.symtab.get_node_type(node.object));
+					val rec_ty = unwrap_base_type(self.symtab?.get_node_type(node.object));
 					if (rec_ty != null) {
 						var b_key = "";
 						var b_mod = "";
@@ -1681,9 +1668,10 @@ impl IndexWalker {
 				self.push_scope();
 				if (!node.err_name.empty()) {
 					var err_ty_s = "any";
-					val src_ty = if (self.index.has_symtab) unwrap_base_type(self.index.symtab.get_node_type(node.expr)) else null;
-					if (src_ty is TypePayload.ErrorUnion as eu) {
-						val pretty_err = format_pretty_type(self.index.symtab, eu.err);
+					val st = self.symtab;
+					val src_ty = if (self.index.has_symtab && st != null) unwrap_base_type(st.get_node_type(node.expr)) else null;
+					if (src_ty is TypePayload.ErrorUnion as eu && st != null) {
+						val pretty_err = format_pretty_type(st, eu.err);
 						if (!pretty_err.empty()) err_ty_s = pretty_err;
 					}
 					val e_tok = find_ident_token_after(self.tokens, nl, nc, node.err_name);
@@ -1760,7 +1748,7 @@ impl IndexWalker {
 
 }
 
-fn register_c_name_mapping(index: &SemanticIndex, prog: *AstNode) {
+fn register_c_name_mapping(index: &SemanticIndex, symtab: ?*SymbolTable, prog: *AstNode) {
 	if (prog is Program as p) {
 		for (decl in p) {
 			val raw_decl = decl;
@@ -1768,27 +1756,27 @@ fn register_c_name_mapping(index: &SemanticIndex, prog: *AstNode) {
 			if (key.empty()) continue;
 			when (decl) {
 				is StructDecl -> {
-					val cname = if (index.has_symtab) index.symtab.node_c_name(raw_decl, decl.name) else decl.name;
+					val cname = if (index.has_symtab) (symtab?.node_c_name(raw_decl, decl.name) ?: decl.name) else decl.name;
 					if (!cname.empty()) index.c_name_to_key[cname] = key;
 				}
 				is ObjectDecl -> {
-					val cname = if (index.has_symtab) index.symtab.node_c_name(raw_decl, decl.name) else decl.name;
+					val cname = if (index.has_symtab) (symtab?.node_c_name(raw_decl, decl.name) ?: decl.name) else decl.name;
 					if (!cname.empty()) index.c_name_to_key[cname] = key;
 				}
 				is EnumDecl -> {
-					val cname = if (index.has_symtab) index.symtab.node_c_name(raw_decl, decl.name) else decl.name;
+					val cname = if (index.has_symtab) (symtab?.node_c_name(raw_decl, decl.name) ?: decl.name) else decl.name;
 					if (!cname.empty()) index.c_name_to_key[cname] = key;
 				}
 				is FaultDecl -> {
-					val cname = if (index.has_symtab) index.symtab.node_c_name(raw_decl, decl.name) else decl.name;
+					val cname = if (index.has_symtab) (symtab?.node_c_name(raw_decl, decl.name) ?: decl.name) else decl.name;
 					if (!cname.empty()) index.c_name_to_key[cname] = key;
 				}
 				is ConstDecl -> {
-					val cname = if (index.has_symtab) index.symtab.node_c_name(raw_decl, decl.name) else decl.name;
+					val cname = if (index.has_symtab) (symtab?.node_c_name(raw_decl, decl.name) ?: decl.name) else decl.name;
 					if (!cname.empty()) index.c_name_to_key[cname] = key;
 				}
 				is FnDecl -> {
-					val cname = if (index.has_symtab) index.symtab.node_c_name(raw_decl, decl.name) else decl.name;
+					val cname = if (index.has_symtab) (symtab?.node_c_name(raw_decl, decl.name) ?: decl.name) else decl.name;
 					if (!cname.empty()) index.c_name_to_key[cname] = key;
 				}
 			}
@@ -1854,20 +1842,19 @@ pub fn prepare_semantic_index(
 pub fn finish_semantic_index(
 	index: &SemanticIndex,
 	loader: *ModuleLoader,
-	symtab: SymbolTable,
+	symtab: ?*SymbolTable,
 	has_symtab: bool,
 	target_path: str = "",
 	include_workspace: bool = true
 ) {
-	index.symtab = symtab;
 	index.has_symtab = has_symtab;
 
 	for (lm in loader.ordered) {
 		val prog = lm.program ?: continue;
-		register_c_name_mapping(index, prog);
+		register_c_name_mapping(index, symtab, prog);
 	}
 
-	if (has_symtab) {
+	if (has_symtab && symtab != null) {
 		for (inst in symtab.gen.records) {
 			if (inst != null && inst.template != null && !inst.c_name.empty() && !inst.template.name.empty()) {
 				val tmod = if (!inst.template.module.empty()) inst.template.module else "std";
@@ -1889,7 +1876,7 @@ pub fn finish_semantic_index(
 		val prog = lm.program ?: continue;
 		val norm = lm.path.normalize_path();
 		val toks = index.file_tokens.get_or(norm, List<Token>());
-		var walker = IndexWalker(index, lm.path, lm.name, toks);
+		var walker = IndexWalker(index, lm.path, lm.name, toks, symtab);
 		walker.cur_file_id = lm.file_id;
 		walker.walk_body_pass(prog);
 	}
@@ -1899,13 +1886,12 @@ pub fn finish_semantic_index(
 	for ((_, tok_list) in index.file_tokens) {
 		tok_list.free();
 	}
-	index.file_tokens.free();
-	index.file_tokens = HashMap<str, List<Token>>();
+	index.file_tokens.reset();
 }
 
 pub fn build_semantic_index(
 	loader: *ModuleLoader,
-	symtab: SymbolTable,
+	symtab: ?*SymbolTable,
 	has_symtab: bool
 ): SemanticIndex {
 	var index = prepare_semantic_index(loader);

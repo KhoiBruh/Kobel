@@ -5,9 +5,11 @@ use std.io.println;
 use std.filesystem.Path;
 use std.memory.Arena;
 
+use compiler.core.SourceMap;
 use compiler.lexer.Lexer;
 use compiler.parser.*;
 
+use compiler.semantic.symbols.SymbolTable;
 use compiler.semantic.declaration.DeclarationCollector;
 use compiler.semantic.checker.BodyChecker;
 use compiler.semantic.lowering.LoweringPass;
@@ -43,12 +45,13 @@ fn test_end_to_end_codegen() {
 	assert_eq_usz(parser.errors.len, 0, "Parser must have 0 syntax errors");
 
 	// 3. Semantic Analysis (DeclPass + BodyPass)
-	var bp = BodyChecker();
+	var symtab = SymbolTable();
+	var bp = BodyChecker(&symtab);
 	bp.check_program(prog);
 	assert_eq_usz(bp.errors.len, 0, "Semantic analysis must have 0 errors");
 
 	// 4. Code Generation (C Backend)
-	var codegen = CCodeGen(&bp.symtab);
+	var codegen = CCodeGen(&symtab);
 	val c_code = codegen.gen_program(prog);
 
 	assert_true(c_code.len > 100, "Generated C code must not be empty");
@@ -115,18 +118,19 @@ fn test_dce_prunes_unused_and_keeps_reachable() {
 	val prog = parser.parse_program();
 	assert_eq_usz(parser.errors.len, 0, "DCE test source must parse cleanly");
 
-	var dp = DeclarationCollector(arena);
+	var symtab = SymbolTable(arena);
+	var dp = DeclarationCollector(&symtab, arena);
 	dp.collect_program(prog);
 	assert_eq_usz(dp.errors.len, 0, "DCE test source must pass decl pass cleanly");
 
-	var bp = BodyChecker(dp.symtab, dp);
+	var bp = BodyChecker(&symtab, &dp);
 	bp.check_program(prog);
 	assert_eq_usz(bp.errors.len, 0, "DCE test source must typecheck cleanly");
 
-	var lp = LoweringPass(bp.symtab, arena, dp);
+	var lp = LoweringPass(&symtab, arena, &dp);
 	lp.lower_program(prog);
 
-	var codegen = CCodeGen(&lp.symtab);
+	var codegen = CCodeGen(&symtab);
 	val c_code = codegen.gen_program(prog);
 
 	assert_true(c_code.contains("used_fn("), "Live function used_fn must be kept");
@@ -157,11 +161,12 @@ fn test_dce_keeps_all_without_main() {
 	val prog = parser.parse_program();
 	assert_eq_usz(parser.errors.len, 0, "Library snippet must parse cleanly");
 
-	var bp = BodyChecker();
+	var symtab = SymbolTable();
+	var bp = BodyChecker(&symtab);
 	bp.check_program(prog);
 	assert_eq_usz(bp.errors.len, 0, "Library snippet must typecheck cleanly");
 
-	var codegen = CCodeGen(&bp.symtab);
+	var codegen = CCodeGen(&symtab);
 	val c_code = codegen.gen_program(prog);
 
 	assert_true(c_code.contains("LibStruct"), "Library snippet without main keeps structs");
@@ -203,15 +208,16 @@ fn test_minimal_parens_precedence() {
 	val prog = parser.parse_program();
 	assert_eq_usz(parser.errors.len, 0, "Precedence test source must parse cleanly");
 
-	var dp = DeclarationCollector(arena);
+	var symtab = SymbolTable(arena);
+	var dp = DeclarationCollector(&symtab, arena);
 	dp.collect_program(prog);
 	assert_eq_usz(dp.errors.len, 0, "Precedence test source must pass decl pass");
 
-	var bp = BodyChecker(dp.symtab, dp);
+	var bp = BodyChecker(&symtab, &dp);
 	bp.check_program(prog);
 	assert_eq_usz(bp.errors.len, 0, "Precedence test source must typecheck cleanly");
 
-	var codegen = CCodeGen(&bp.symtab);
+	var codegen = CCodeGen(&symtab);
 	val c_code = codegen.gen_program(prog);
 
 	assert_true(c_code.contains("#define MACRO_SUM (1 + 2)"), "Macro const keeps parens");
@@ -255,20 +261,22 @@ fn test_error_union_codegen_and_dce() {
 	val prog = parser.parse_program();
 	assert_eq_usz(parser.errors.len, 0, "EU codegen test must parse cleanly");
 
-	var dp = DeclarationCollector(arena);
-	dp.symtab.sources.add_file("app/main.kb", "main", src);
+	var sources = SourceMap();
+	sources.add_file("app/main.kb", "main", src);
+	var symtab = SymbolTable(arena);
+	symtab.sources = &sources;
+	var dp = DeclarationCollector(&symtab, arena);
 	dp.collect_program(prog);
 	assert_eq_usz(dp.errors.len, 0, "EU codegen test must collect decls cleanly");
 
-	var bp = BodyChecker(dp.symtab, dp);
+	var bp = BodyChecker(&symtab, &dp);
 	bp.check_program(prog);
 	assert_eq_usz(bp.errors.len, 0, "EU codegen test must typecheck cleanly");
 
-	bp.decl.symtab = bp.symtab;
-	var lp = LoweringPass(bp.symtab, arena, bp.decl);
+	var lp = LoweringPass(&symtab, arena, &dp);
 	lp.lower_program(prog);
 
-	var codegen = CCodeGen(&lp.symtab);
+	var codegen = CCodeGen(&symtab);
 	val c_code = codegen.gen_program(prog);
 
 	assert_true(c_code.contains("__kobel_eu_"), "Emitted C must declare ErrorUnion structs");
@@ -301,17 +309,19 @@ fn test_error_union_codegen_and_dce() {
 	var p2 = Parser(l2.tokenize());
 	val prog2 = p2.parse_program();
 	assert_eq_usz(p2.errors.len, 0, "Any-fault main codegen test must parse cleanly");
-	var dp2 = DeclarationCollector(arena);
-	dp2.symtab.sources.add_file("app/entry.kb", "main", any_src);
+	var sources2 = SourceMap();
+	sources2.add_file("app/entry.kb", "main", any_src);
+	var symtab2 = SymbolTable(arena);
+	symtab2.sources = &sources2;
+	var dp2 = DeclarationCollector(&symtab2, arena);
 	dp2.collect_program(prog2);
 	assert_eq_usz(dp2.errors.len, 0, "Any-fault main codegen test must collect decls");
-	var bp2 = BodyChecker(dp2.symtab, dp2);
+	var bp2 = BodyChecker(&symtab2, &dp2);
 	bp2.check_program(prog2);
 	assert_eq_usz(bp2.errors.len, 0, "Any-fault main codegen test must typecheck");
-	bp2.decl.symtab = bp2.symtab;
-	var lp2 = LoweringPass(bp2.symtab, arena, bp2.decl);
+	var lp2 = LoweringPass(&symtab2, arena, &dp2);
 	lp2.lower_program(prog2);
-	var cg2 = CCodeGen(&lp2.symtab);
+	var cg2 = CCodeGen(&symtab2);
 	val c2 = cg2.gen_program(prog2);
 	assert_true(c2.contains("__kobel_main_result __kobel_user_main"), "fn main() using ? must emit __kobel_main_result wrapper");
 	assert_true(c2.contains("\"AErr.Missing\""), "AErr variant must be mapped in lookup table");

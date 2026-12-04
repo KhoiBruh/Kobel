@@ -70,13 +70,6 @@ struct DceWalker {
 impl DceWalker {
 
 	fn free(self) {
-		self.fn_nodes.free();
-		self.fn_owners.free();
-		self.struct_map.free();
-		self.enum_map.free();
-		self.fault_map.free();
-		self.variant_to_enum.free();
-		self.const_map.free();
 		self.fn_queue.free();
 		self.type_queue.free();
 		self.const_queue.free();

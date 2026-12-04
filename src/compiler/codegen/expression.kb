@@ -143,14 +143,14 @@ impl CCodeGen {
 					if (node.payload_path.empty()) {
 						yield "(${node.c_name}){ ${hdr} }";
 					}
-					val ctor_args = node.args.map { a -> self.gen_expr(a) };
+					val ctor_args = node.args.map { a -> self.gen_move_expr(a) };
 					val joined = ", ".join(ctor_args);
 					yield "(${node.c_name}){ ${hdr}, .${node.payload_path} = { ${joined} } }";
 				}
 				if (node.payload_path.empty()) {
 					yield "(${node.c_name}){ .${node.tag_field} = ${node.tag_value} }";
 				}
-				val ctor_args = node.args.map { a -> self.gen_expr(a) };
+				val ctor_args = node.args.map { a -> self.gen_move_expr(a) };
 				val joined = ", ".join(ctor_args);
 				yield "(${node.c_name}){ .${node.tag_field} = ${node.tag_value}, "
 					".${node.payload_path} = { ${joined} } }";
@@ -170,12 +170,12 @@ impl CCodeGen {
 							".fail_at = { \"${fail_f_esc}\", ${node.fail_line}, ${node.fail_col}, \"main\" } }";
 					}
 				} else if (!node.is_ok) {
-					val err_s = self.gen_expr(node.value!);
+					val err_s = self.gen_move_expr(node.value!);
 					wrap_res = "(${node.c_type}){ .is_ok = false, .u = { .err = ${err_s} } }";
 				} else if (node.value == null) {
 					wrap_res = "(${node.c_type}){ .is_ok = true }";
 				} else {
-					val ok_s = self.gen_expr(node.value);
+					val ok_s = self.gen_move_expr(node.value);
 					wrap_res = "(${node.c_type}){ .is_ok = true, .u = { .ok = ${ok_s} } }";
 				}
 				yield wrap_res;
