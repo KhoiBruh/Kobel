@@ -155,7 +155,14 @@ impl StringBuilder {
 		self.cap = new_cap;
 	}
 
-	pub fn free(self) => Heap.free(self.buf);
+	pub fn free(self) {}
+
+	deinit {
+		if (self.cap > 0) {
+			Heap.free(self.buf);
+			self.cap = 0;
+		}
+	}
 
 	pub op plus_assign(&self, s: str) => self.append_str(s);
 

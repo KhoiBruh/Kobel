@@ -1093,6 +1093,7 @@ void std__string__StringBuilder_append_i64(std__string__StringBuilder* self, int
 void std__string__StringBuilder_append_i32(std__string__StringBuilder* self, int32_t n);
 void std__string__StringBuilder_grow(std__string__StringBuilder* self, size_t min_cap);
 void std__string__StringBuilder_free(std__string__StringBuilder self);
+void std__string__StringBuilder_deinit(std__string__StringBuilder* self);
 void std__string__StringBuilder_plus_assign_2(std__string__StringBuilder* self, kobel_str s);
 void std__string__StringBuilder_plus_assign_2_2(std__string__StringBuilder* self, char c);
 void std__string__StringBuilder_plus_assign_2_4(std__string__StringBuilder* self, int32_t n);
@@ -1190,12 +1191,12 @@ void std__collections__List_usz_add(std__collections__List_usz* self, size_t val
 void std__collections__List_usz_grow(std__collections__List_usz* self);
 size_t std__collections__List_usz_get(std__collections__List_usz* self, size_t index);
 void std__collections__List_usz_plus_assign(std__collections__List_usz* self, size_t value);
-void std__memory__Heap_free_u8(uint8_t* ptr);
 std__memory__ArenaState* std__memory__Heap_create_val_std__memory__ArenaState(std__memory__ArenaState value);
 uint8_t* std__memory__Heap_create_u8(size_t count);
 __kobel_eu_mut_ptr_u8__std__memory__MemErr std__memory__Heap_try_create_u8(size_t count);
 std__memory__ArenaBlock* std__memory__Heap_create_std__memory__ArenaBlock(size_t count);
 __kobel_eu_mut_ptr_std__memory__ArenaBlock__std__memory__MemErr std__memory__Heap_try_create_std__memory__ArenaBlock(size_t count);
+void std__memory__Heap_free_u8(uint8_t* ptr);
 void std__memory__Heap_free_std__memory__ArenaBlock(std__memory__ArenaBlock* ptr);
 void std__memory__Heap_free_std__memory__ArenaState(std__memory__ArenaState* ptr);
 uint8_t* std__memory__Heap_resize_u8(uint8_t* ptr, size_t count);
@@ -1226,6 +1227,11 @@ size_t* std__memory__Heap_resize_usz(size_t* ptr, size_t count);
 __kobel_eu_mut_ptr_usz__std__memory__MemErr std__memory__Heap_try_resize_usz(size_t* ptr, size_t count);
 std__memory__ArenaState* std__memory__Heap_create_std__memory__ArenaState(size_t count);
 __kobel_eu_mut_ptr_std__memory__ArenaState__std__memory__MemErr std__memory__Heap_try_create_std__memory__ArenaState(size_t count);
+
+static void __kobel_drop_std__string__StringBuilder(std__string__StringBuilder* self);
+static void __kobel_drop_std__string__StringBuilder(std__string__StringBuilder* self) {
+    std__string__StringBuilder_deinit(self);
+}
 
 size_t std__traits__hash_str(kobel_str s) {
 size_t h = 5381;
@@ -1422,7 +1428,15 @@ self->cap = new_cap;
 }
 
 void std__string__StringBuilder_free(std__string__StringBuilder self) {
-    std__memory__Heap_free_u8(self.buf);
+    bool __kobel_alive_self = true;
+if (__kobel_alive_self) __kobel_drop_std__string__StringBuilder(&self);
+}
+
+void std__string__StringBuilder_deinit(std__string__StringBuilder* self) {
+if (self->cap > 0) {
+std__memory__Heap_free_u8(self->buf);
+self->cap = 0;
+}
 }
 
 void std__string__StringBuilder_plus_assign_2(std__string__StringBuilder* self, kobel_str s) {
@@ -1831,10 +1845,12 @@ std__collections__HashMap_str_i32_free(m);
 }
 {
 std__string__StringBuilder sb = std__string__StringBuilder_init(32);
+bool __kobel_alive_sb = true;
 std__string__StringBuilder_plus_assign_2(&sb, KOBEL_STR("hi"));
 std__string__StringBuilder_plus_assign_2_4(&sb, 42);
 tests__features__test_types__check_str(std__string__StringBuilder_to_str(&sb), KOBEL_STR("hi42"), KOBEL_STR("StringBuilder() ctor"), t);
-std__string__StringBuilder_free(sb);
+std__string__StringBuilder_free((__kobel_alive_sb = false, sb));
+if (__kobel_alive_sb) __kobel_drop_std__string__StringBuilder(&sb);
 }
 }
 
@@ -2461,10 +2477,6 @@ void std__collections__List_usz_plus_assign(std__collections__List_usz* self, si
     std__collections__List_usz_add(self, value);
 }
 
-void std__memory__Heap_free_u8(uint8_t* ptr) {
-    kobel_free((uint8_t*)ptr);
-}
-
 std__memory__ArenaState* std__memory__Heap_create_val_std__memory__ArenaState(std__memory__ArenaState value) {
 std__memory__ArenaState* ptr = std__memory__Heap_create_std__memory__ArenaState(1);
 *ptr = value;
@@ -2497,6 +2509,10 @@ return (__kobel_eu_mut_ptr_std__memory__ArenaBlock__std__memory__MemErr){ .is_ok
 }
 uint8_t* raw = __eu_prop_3.u.ok;
 return (__kobel_eu_mut_ptr_std__memory__ArenaBlock__std__memory__MemErr){ .is_ok = true, .u = { .ok = (std__memory__ArenaBlock*)raw } };
+}
+
+void std__memory__Heap_free_u8(uint8_t* ptr) {
+    kobel_free((uint8_t*)ptr);
 }
 
 void std__memory__Heap_free_std__memory__ArenaBlock(std__memory__ArenaBlock* ptr) {

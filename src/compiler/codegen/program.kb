@@ -20,7 +20,6 @@ impl CCodeGen {
 	pub fn gen_program(&self, program_node: *AstNode): str {
 		if (program_node is Program as prog) {
 			self.out.clear();
-			defer self.out.free();
 
 			// 1. C Standard Headers & Runtime Helpers & Reachability Analysis
 			self.out += C_PRELUDE;

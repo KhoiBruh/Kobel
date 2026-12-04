@@ -989,9 +989,11 @@ impl CCodeGen {
 			}
 			val arm_b = arm.body;
 			if (arm_b is BlockStmt as blk) {
+				self.enter_defer_scope();
 				for (s in blk.statements) {
 					self.gen_statement(s);
 				}
+				self.exit_defer_scope();
 			} else {
 				val raw_arm = arm_b.unwrap_group();
 				if (raw_arm is CatchExpr as ace) {

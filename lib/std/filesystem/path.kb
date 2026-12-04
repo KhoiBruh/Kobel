@@ -209,20 +209,17 @@ impl Path {
 	// ------------------------------------------------------------------------
 
 	pub fn read_text(*self): str ! FsErr {
-		var f = File.open(self.raw, "rb")?;
-		defer f.close();
+		val f = File.open(self.raw, "rb")?;
 		return f.read_all()?;
 	}
 
 	pub fn write_text(*self, content: str): !FsErr {
-		var f = File.open(self.raw, "wb")?;
-		defer f.close();
+		val f = File.open(self.raw, "wb")?;
 		f.write_all(content)?;
 	}
 
 	pub fn append_text(*self, content: str): !FsErr {
-		var f = File.open(self.raw, "ab")?;
-		defer f.close();
+		val f = File.open(self.raw, "ab")?;
 		f.write_all(content)?;
 	}
 

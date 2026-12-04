@@ -1023,6 +1023,7 @@ void std__string__StringBuilder_append_i64(std__string__StringBuilder* self, int
 void std__string__StringBuilder_append_i32(std__string__StringBuilder* self, int32_t n);
 void std__string__StringBuilder_grow(std__string__StringBuilder* self, size_t min_cap);
 void std__string__StringBuilder_free(std__string__StringBuilder self);
+void std__string__StringBuilder_deinit(std__string__StringBuilder* self);
 void std__string__StringBuilder_plus_assign_2(std__string__StringBuilder* self, kobel_str s);
 void std__string__StringBuilder_plus_assign_2_2(std__string__StringBuilder* self, char c);
 void std__string__StringBuilder_plus_assign_2_4(std__string__StringBuilder* self, int32_t n);
@@ -1081,9 +1082,9 @@ void std__collections__HashMap_str_i32_free(std__collections__HashMap_str_i32 se
 void std__collections__HashMap_str_i32_set(std__collections__HashMap_str_i32* self, kobel_str key, int32_t value);
 int32_t* std__collections__HashMap_str_i32_get(std__collections__HashMap_str_i32* self, kobel_str key);
 bool std__collections__HashMap_str_i32_contains(std__collections__HashMap_str_i32* self, kobel_str key);
-void std__memory__Heap_free_u8(uint8_t* ptr);
 uint8_t* std__memory__Heap_create_u8(size_t count);
 __kobel_eu_mut_ptr_u8__std__memory__MemErr std__memory__Heap_try_create_u8(size_t count);
+void std__memory__Heap_free_u8(uint8_t* ptr);
 uint8_t* std__memory__Heap_resize_u8(uint8_t* ptr, size_t count);
 __kobel_eu_mut_ptr_u8__std__memory__MemErr std__memory__Heap_try_resize_u8(uint8_t* ptr, size_t count);
 kobel_str* std__memory__Heap_null_ptr_str(void);
@@ -1104,6 +1105,11 @@ bool* std__memory__Heap_create_bool(size_t count);
 __kobel_eu_mut_ptr_bool__std__memory__MemErr std__memory__Heap_try_create_bool(size_t count);
 void std__memory__Heap_free_usz(size_t* ptr);
 void std__memory__Heap_free_bool(bool* ptr);
+
+static void __kobel_drop_std__string__StringBuilder(std__string__StringBuilder* self);
+static void __kobel_drop_std__string__StringBuilder(std__string__StringBuilder* self) {
+    std__string__StringBuilder_deinit(self);
+}
 
 size_t std__traits__hash_str(kobel_str s) {
 size_t h = 5381;
@@ -1229,7 +1235,15 @@ self->cap = new_cap;
 }
 
 void std__string__StringBuilder_free(std__string__StringBuilder self) {
-    std__memory__Heap_free_u8(self.buf);
+    bool __kobel_alive_self = true;
+if (__kobel_alive_self) __kobel_drop_std__string__StringBuilder(&self);
+}
+
+void std__string__StringBuilder_deinit(std__string__StringBuilder* self) {
+if (self->cap > 0) {
+std__memory__Heap_free_u8(self->buf);
+self->cap = 0;
+}
 }
 
 void std__string__StringBuilder_plus_assign_2(std__string__StringBuilder* self, kobel_str s) {
@@ -1479,6 +1493,7 @@ std__collections__HashSet_str_free(set);
 
 void test__test_operators__test_string_builder_ops(void) {
 std__string__StringBuilder sb = std__string__StringBuilder_init(32);
+bool __kobel_alive_sb = true;
 std__string__StringBuilder_plus_assign_2(&sb, KOBEL_STR("Hello"));
 std__string__StringBuilder_plus_assign_2_2(&sb, ' ');
 std__string__StringBuilder_plus_assign_2(&sb, KOBEL_STR("World"));
@@ -1489,7 +1504,8 @@ testsupport__assert__assert_true(std__string__StringBuilder_get(&sb, 0) == 'H', 
 testsupport__assert__assert_true(std__string__StringBuilder_get(&sb, 6) == 'W', KOBEL_STR("sb[6] == 'W'"));
 std__string__StringBuilder_set(&sb, 0, 'h');
 testsupport__assert__assert_true(std__string__StringBuilder_get(&sb, 0) == 'h', KOBEL_STR("sb[0] after set == 'h'"));
-std__string__StringBuilder_free(sb);
+std__string__StringBuilder_free((__kobel_alive_sb = false, sb));
+if (__kobel_alive_sb) __kobel_drop_std__string__StringBuilder(&sb);
 }
 
 void test__test_operators__append_via_ptr(std__string__StringBuilder* sb, std__collections__List_i32* list, std__collections__HashSet_str* set, std__collections__HashMap_str_i32* map) {
@@ -1503,6 +1519,7 @@ std__collections__HashMap_str_i32_set(map, KOBEL_STR("ptr_k"), 123);
 
 void test__test_operators__test_pointer_receiver_ops(void) {
 std__string__StringBuilder sb = std__string__StringBuilder_init(32);
+bool __kobel_alive_sb = true;
 std__collections__List_i32 list = std__collections__List_i32_init(NULL, 0);
 std__collections__HashSet_str set = std__collections__HashSet_str_init(0);
 std__collections__HashMap_str_i32 map = std__collections__HashMap_str_i32_init(0);
@@ -1518,7 +1535,8 @@ testsupport__assert__assert_eq_i32(*std__collections__HashMap_str_i32_get(map_pt
 std__collections__HashMap_str_i32_free(map);
 std__collections__HashSet_str_free(set);
 std__collections__List_i32_free(list);
-std__string__StringBuilder_free(sb);
+std__string__StringBuilder_free((__kobel_alive_sb = false, sb));
+if (__kobel_alive_sb) __kobel_drop_std__string__StringBuilder(&sb);
 }
 
 static void __kobel_user_main(void) {
@@ -2064,10 +2082,6 @@ idx = idx + 1 & mask;
 return false;
 }
 
-void std__memory__Heap_free_u8(uint8_t* ptr) {
-    kobel_free((uint8_t*)ptr);
-}
-
 uint8_t* std__memory__Heap_create_u8(size_t count) {
     return __kobel_unwrap___kobel_eu_mut_ptr_u8__std__memory__MemErr(std__memory__Heap_try_create_u8(count), "lib/std/memory/heap.kb", 47, 63, "Heap_create_u8");
 }
@@ -2080,6 +2094,10 @@ return (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = false, .u = { .err
 }
 uint8_t* raw = __eu_prop_2.u.ok;
 return (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = true, .u = { .ok = (uint8_t*)raw } };
+}
+
+void std__memory__Heap_free_u8(uint8_t* ptr) {
+    kobel_free((uint8_t*)ptr);
 }
 
 uint8_t* std__memory__Heap_resize_u8(uint8_t* ptr, size_t count) {

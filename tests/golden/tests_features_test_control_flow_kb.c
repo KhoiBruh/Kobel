@@ -982,6 +982,7 @@ void std__string__StringBuilder_append_i64(std__string__StringBuilder* self, int
 void std__string__StringBuilder_append_i32(std__string__StringBuilder* self, int32_t n);
 void std__string__StringBuilder_grow(std__string__StringBuilder* self, size_t min_cap);
 void std__string__StringBuilder_free(std__string__StringBuilder self);
+void std__string__StringBuilder_deinit(std__string__StringBuilder* self);
 void std__string__StringBuilder_plus_assign_2(std__string__StringBuilder* self, kobel_str s);
 void std__string__StringBuilder_plus_assign_2_2(std__string__StringBuilder* self, char c);
 void std__string__StringBuilder_plus_assign_2_4(std__string__StringBuilder* self, int32_t n);
@@ -1048,9 +1049,9 @@ void std__collections__List_tests__features__test_control_flow__Bundle_add(std__
 void std__collections__List_tests__features__test_control_flow__Bundle_grow(std__collections__List_tests__features__test_control_flow__Bundle* self);
 void std__collections__List_tests__features__test_control_flow__Bundle_free(std__collections__List_tests__features__test_control_flow__Bundle self);
 void std__collections__List_tests__features__test_control_flow__Bundle_plus_assign(std__collections__List_tests__features__test_control_flow__Bundle* self, tests__features__test_control_flow__Bundle value);
-void std__memory__Heap_free_u8(uint8_t* ptr);
 uint8_t* std__memory__Heap_create_u8(size_t count);
 __kobel_eu_mut_ptr_u8__std__memory__MemErr std__memory__Heap_try_create_u8(size_t count);
+void std__memory__Heap_free_u8(uint8_t* ptr);
 uint8_t* std__memory__Heap_resize_u8(uint8_t* ptr, size_t count);
 __kobel_eu_mut_ptr_u8__std__memory__MemErr std__memory__Heap_try_resize_u8(uint8_t* ptr, size_t count);
 int32_t* std__memory__Heap_null_ptr_i32(void);
@@ -1065,6 +1066,11 @@ __kobel_eu_mut_ptr_tests__features__test_control_flow__Bundle__std__memory__MemE
 tests__features__test_control_flow__Bundle* std__memory__Heap_resize_tests__features__test_control_flow__Bundle(tests__features__test_control_flow__Bundle* ptr, size_t count);
 __kobel_eu_mut_ptr_tests__features__test_control_flow__Bundle__std__memory__MemErr std__memory__Heap_try_resize_tests__features__test_control_flow__Bundle(tests__features__test_control_flow__Bundle* ptr, size_t count);
 void std__memory__Heap_free_tests__features__test_control_flow__Bundle(tests__features__test_control_flow__Bundle* ptr);
+
+static void __kobel_drop_std__string__StringBuilder(std__string__StringBuilder* self);
+static void __kobel_drop_std__string__StringBuilder(std__string__StringBuilder* self) {
+    std__string__StringBuilder_deinit(self);
+}
 
 __kobel_eu_mut_ptr_u8__std__memory__MemErr std__memory__Heap_try_alloc(size_t size) {
 size_t req = size == 0 ? 1 : size;
@@ -1152,7 +1158,15 @@ self->cap = new_cap;
 }
 
 void std__string__StringBuilder_free(std__string__StringBuilder self) {
-    std__memory__Heap_free_u8(self.buf);
+    bool __kobel_alive_self = true;
+if (__kobel_alive_self) __kobel_drop_std__string__StringBuilder(&self);
+}
+
+void std__string__StringBuilder_deinit(std__string__StringBuilder* self) {
+if (self->cap > 0) {
+std__memory__Heap_free_u8(self->buf);
+self->cap = 0;
+}
 }
 
 void std__string__StringBuilder_plus_assign_2(std__string__StringBuilder* self, kobel_str s) {
@@ -2167,6 +2181,7 @@ tests__features__test_control_flow__check(!(kobel_memeq(&(tests__features__test_
 
 void tests__features__test_control_flow__test_iter_string_builder(tests__features__test_control_flow__Tally* t) {
 std__string__StringBuilder sb = std__string__StringBuilder_init(32);
+bool __kobel_alive_sb = true;
 std__string__StringBuilder_plus_assign_2(&sb, KOBEL_STR("abc"));
 std__string__StringBuilder_plus_assign_2_4(&sb, 7);
 int32_t count = 0;
@@ -2188,7 +2203,8 @@ __for_i = __for_i + 1;
 tests__features__test_control_flow__check(count == 4, KOBEL_STR("StringBuilder iteration must run len times"), t);
 tests__features__test_control_flow__check(first == 'a', KOBEL_STR("StringBuilder iteration must start at the first char"), t);
 tests__features__test_control_flow__check(last == '7', KOBEL_STR("StringBuilder iteration must see appended digits"), t);
-std__string__StringBuilder_free(sb);
+std__string__StringBuilder_free((__kobel_alive_sb = false, sb));
+if (__kobel_alive_sb) __kobel_drop_std__string__StringBuilder(&sb);
 }
 
 void tests__features__test_control_flow__test_iter_struct_elements(tests__features__test_control_flow__Tally* t) {
@@ -2561,10 +2577,6 @@ void std__collections__List_tests__features__test_control_flow__Bundle_plus_assi
     std__collections__List_tests__features__test_control_flow__Bundle_add(self, value);
 }
 
-void std__memory__Heap_free_u8(uint8_t* ptr) {
-    kobel_free((uint8_t*)ptr);
-}
-
 uint8_t* std__memory__Heap_create_u8(size_t count) {
     return __kobel_unwrap___kobel_eu_mut_ptr_u8__std__memory__MemErr(std__memory__Heap_try_create_u8(count), "lib/std/memory/heap.kb", 47, 63, "Heap_create_u8");
 }
@@ -2577,6 +2589,10 @@ return (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = false, .u = { .err
 }
 uint8_t* raw = __eu_prop_2.u.ok;
 return (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = true, .u = { .ok = (uint8_t*)raw } };
+}
+
+void std__memory__Heap_free_u8(uint8_t* ptr) {
+    kobel_free((uint8_t*)ptr);
 }
 
 uint8_t* std__memory__Heap_resize_u8(uint8_t* ptr, size_t count) {

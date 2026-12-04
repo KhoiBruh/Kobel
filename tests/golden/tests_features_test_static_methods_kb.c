@@ -1021,6 +1021,7 @@ bool str_empty(kobel_str self);
 std__filesystem__FsErr std__filesystem__fs_err_from_code(int32_t code);
 __kobel_eu_std__filesystem__File__std__filesystem__FsErr std__filesystem__File_open(kobel_str path, kobel_str mode);
 void std__filesystem__File_close(std__filesystem__File* self);
+void std__filesystem__File_deinit(std__filesystem__File* self);
 __kobel_eu_none__std__filesystem__FsErr std__filesystem__File_write_all(std__filesystem__File* self, kobel_str content);
 __kobel_eu_str__std__filesystem__FsErr std__filesystem__File_read_all(std__filesystem__File* self);
 bool std__filesystem__Path_exists(std__filesystem__Path* self);
@@ -1037,8 +1038,13 @@ test__static_methods__Point test__static_methods__Point_make_zero(void);
 int32_t test__static_methods__Point_length_squared(test__static_methods__Point* self);
 int32_t test__static_methods__run_tests(void);
 static void __kobel_user_main(void);
-void std__memory__Heap_free_u8(uint8_t* ptr);
 __kobel_eu_mut_ptr_u8__std__memory__MemErr std__memory__Heap_try_create_u8(size_t count);
+void std__memory__Heap_free_u8(uint8_t* ptr);
+
+static void __kobel_drop_std__filesystem__File(std__filesystem__File* self);
+static void __kobel_drop_std__filesystem__File(std__filesystem__File* self) {
+    std__filesystem__File_deinit(self);
+}
 
 __kobel_eu_mut_ptr_u8__std__memory__MemErr std__memory__Heap_try_alloc(size_t size) {
 size_t req = size == 0 ? 1 : size;
@@ -1076,38 +1082,42 @@ self->handle = NULL;
 }
 }
 
+void std__filesystem__File_deinit(std__filesystem__File* self) {
+std__filesystem__File_close(self);
+}
+
 __kobel_eu_none__std__filesystem__FsErr std__filesystem__File_write_all(std__filesystem__File* self, kobel_str content) {
 if (self->handle == NULL) {
-return (__kobel_eu_none__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 6, .__err_code = 12U, .__origin = { "lib/std/filesystem/file.kb", 110, 40, "File_write_all" } } } };
+return (__kobel_eu_none__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 6, .__err_code = 12U, .__origin = { "lib/std/filesystem/file.kb", 114, 40, "File_write_all" } } } };
 }
 if (str_empty(content)) {
 return (__kobel_eu_none__std__filesystem__FsErr){ .is_ok = true };
 }
 size_t written = fwrite(content.data, 1, content.len, self->handle);
 if (written != content.len) {
-return (__kobel_eu_none__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 8, .__err_code = 14U, .__origin = { "lib/std/filesystem/file.kb", 113, 43, "File_write_all" } } } };
+return (__kobel_eu_none__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 8, .__err_code = 14U, .__origin = { "lib/std/filesystem/file.kb", 117, 43, "File_write_all" } } } };
 }
     return (__kobel_eu_none__std__filesystem__FsErr){ .is_ok = true };
 }
 
 __kobel_eu_str__std__filesystem__FsErr std__filesystem__File_read_all(std__filesystem__File* self) {
 if (self->handle == NULL) {
-return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 6, .__err_code = 12U, .__origin = { "lib/std/filesystem/file.kb", 117, 40, "File_read_all" } } } };
+return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 6, .__err_code = 12U, .__origin = { "lib/std/filesystem/file.kb", 121, 40, "File_read_all" } } } };
 }
 int64_t cur = ftell(self->handle);
 if (cur < 0) {
-return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 9, .__err_code = 15U, .__origin = { "lib/std/filesystem/file.kb", 120, 28, "File_read_all" } } } };
+return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 9, .__err_code = 15U, .__origin = { "lib/std/filesystem/file.kb", 124, 28, "File_read_all" } } } };
 }
 if (fseek(self->handle, 0, 2) != 0) {
-return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 9, .__err_code = 15U, .__origin = { "lib/std/filesystem/file.kb", 121, 50, "File_read_all" } } } };
+return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 9, .__err_code = 15U, .__origin = { "lib/std/filesystem/file.kb", 125, 50, "File_read_all" } } } };
 }
 int64_t end_pos = ftell(self->handle);
 if (end_pos < 0) {
 fseek(self->handle, cur, 0);
-return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 9, .__err_code = 15U, .__origin = { "lib/std/filesystem/file.kb", 125, 16, "File_read_all" } } } };
+return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 9, .__err_code = 15U, .__origin = { "lib/std/filesystem/file.kb", 129, 16, "File_read_all" } } } };
 }
 if (fseek(self->handle, cur, 0) != 0) {
-return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 9, .__err_code = 15U, .__origin = { "lib/std/filesystem/file.kb", 127, 52, "File_read_all" } } } };
+return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 9, .__err_code = 15U, .__origin = { "lib/std/filesystem/file.kb", 131, 52, "File_read_all" } } } };
 }
 if (end_pos <= cur) {
 return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = true, .u = { .ok = KOBEL_STR("") } };
@@ -1119,13 +1129,13 @@ __kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_src_1 = std__memory__Heap_try_cr
 if (__eu_src_1.is_ok) {
 buf = __eu_src_1.u.ok;
 } else {
-return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 10, .__err_code = 16U, .__origin = { "lib/std/filesystem/file.kb", 131, 56, "File_read_all" } } } };
+return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 10, .__err_code = 16U, .__origin = { "lib/std/filesystem/file.kb", 135, 56, "File_read_all" } } } };
 }
 }
 size_t read_bytes = fread(buf, 1, sz, self->handle);
 if (kobel_fs_stream_err(self->handle) != 0) {
 std__memory__Heap_free_u8(buf);
-return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 7, .__err_code = 13U, .__origin = { "lib/std/filesystem/file.kb", 136, 16, "File_read_all" } } } };
+return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 7, .__err_code = 13U, .__origin = { "lib/std/filesystem/file.kb", 140, 16, "File_read_all" } } } };
 }
 buf[read_bytes] = 0;
 return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = true, .u = { .ok = std__string__str_from_bytes(buf, read_bytes) } };
@@ -1149,17 +1159,18 @@ if (!__eu_prop_4.is_ok) {
 return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = false, .u = { .err = __eu_prop_4.u.err } };
 }
 std__filesystem__File f = __eu_prop_4.u.ok;
+bool __kobel_alive_f = true;
 __kobel_eu_str__std__filesystem__FsErr __eu_prop_5 = std__filesystem__File_read_all(&f);
 if (!__eu_prop_5.is_ok) {
 {
 __kobel_eu_str__std__filesystem__FsErr __ret_tmp = (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = false, .u = { .err = __eu_prop_5.u.err } };
-std__filesystem__File_close(&f);
+if (__kobel_alive_f) __kobel_drop_std__filesystem__File(&f);
 return __ret_tmp;
 }
 }
 {
 __kobel_eu_str__std__filesystem__FsErr __ret_tmp = (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = true, .u = { .ok = __eu_prop_5.u.ok } };
-std__filesystem__File_close(&f);
+if (__kobel_alive_f) __kobel_drop_std__filesystem__File(&f);
 return __ret_tmp;
 }
 }
@@ -1170,15 +1181,16 @@ if (!__eu_prop_6.is_ok) {
 return (__kobel_eu_none__std__filesystem__FsErr){ .is_ok = false, .u = { .err = __eu_prop_6.u.err } };
 }
 std__filesystem__File f = __eu_prop_6.u.ok;
+bool __kobel_alive_f = true;
 __kobel_eu_none__std__filesystem__FsErr __eu_prop_7 = std__filesystem__File_write_all(&f, content);
 if (!__eu_prop_7.is_ok) {
 {
 __kobel_eu_none__std__filesystem__FsErr __ret_tmp = (__kobel_eu_none__std__filesystem__FsErr){ .is_ok = false, .u = { .err = __eu_prop_7.u.err } };
-std__filesystem__File_close(&f);
+if (__kobel_alive_f) __kobel_drop_std__filesystem__File(&f);
 return __ret_tmp;
 }
 }
-std__filesystem__File_close(&f);
+if (__kobel_alive_f) __kobel_drop_std__filesystem__File(&f);
     return (__kobel_eu_none__std__filesystem__FsErr){ .is_ok = true };
 }
 
@@ -1296,10 +1308,6 @@ int main(void) {
     return 0;
 }
 
-void std__memory__Heap_free_u8(uint8_t* ptr) {
-    kobel_free((uint8_t*)ptr);
-}
-
 __kobel_eu_mut_ptr_u8__std__memory__MemErr std__memory__Heap_try_create_u8(size_t count) {
 size_t bytes = count * 1;
 __kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_10 = std__memory__Heap_try_alloc(bytes);
@@ -1308,5 +1316,9 @@ return (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = false, .u = { .err
 }
 uint8_t* raw = __eu_prop_10.u.ok;
 return (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = true, .u = { .ok = (uint8_t*)raw } };
+}
+
+void std__memory__Heap_free_u8(uint8_t* ptr) {
+    kobel_free((uint8_t*)ptr);
 }
 

@@ -75,6 +75,10 @@ impl File {
 		}
 	}
 
+	deinit {
+		self.close();
+	}
+
 	pub fn flush(*self): !FsErr {
 		if (self.handle == null) return FsErr.NotOpen;
 		if (fflush(self.handle) != 0) return FsErr.IoFailed;

@@ -930,12 +930,12 @@ int32_t test__generic_methods__run_tests(void);
 static void __kobel_user_main(void);
 int32_t test__generic_methods__Box_i32_get(test__generic_methods__Box_i32* self);
 int32_t test__generic_methods__Box_i32_get_twice(test__generic_methods__Box_i32* self);
-void std__memory__Heap_free_u8(uint8_t* ptr);
 std__memory__ArenaState* std__memory__Heap_create_val_std__memory__ArenaState(std__memory__ArenaState value);
 uint8_t* std__memory__Heap_create_u8(size_t count);
 __kobel_eu_mut_ptr_u8__std__memory__MemErr std__memory__Heap_try_create_u8(size_t count);
 std__memory__ArenaBlock* std__memory__Heap_create_std__memory__ArenaBlock(size_t count);
 __kobel_eu_mut_ptr_std__memory__ArenaBlock__std__memory__MemErr std__memory__Heap_try_create_std__memory__ArenaBlock(size_t count);
+void std__memory__Heap_free_u8(uint8_t* ptr);
 void std__memory__Heap_free_std__memory__ArenaBlock(std__memory__ArenaBlock* ptr);
 void std__memory__Heap_free_std__memory__ArenaState(std__memory__ArenaState* ptr);
 int32_t test__generic_methods__A_pick_i32(test__generic_methods__A* self);
@@ -1130,10 +1130,6 @@ int32_t test__generic_methods__Box_i32_get_twice(test__generic_methods__Box_i32*
     return test__generic_methods__Box_i32_get(self) + test__generic_methods__Box_i32_get(self);
 }
 
-void std__memory__Heap_free_u8(uint8_t* ptr) {
-    kobel_free((uint8_t*)ptr);
-}
-
 std__memory__ArenaState* std__memory__Heap_create_val_std__memory__ArenaState(std__memory__ArenaState value) {
 std__memory__ArenaState* ptr = std__memory__Heap_create_std__memory__ArenaState(1);
 *ptr = value;
@@ -1166,6 +1162,10 @@ return (__kobel_eu_mut_ptr_std__memory__ArenaBlock__std__memory__MemErr){ .is_ok
 }
 uint8_t* raw = __eu_prop_3.u.ok;
 return (__kobel_eu_mut_ptr_std__memory__ArenaBlock__std__memory__MemErr){ .is_ok = true, .u = { .ok = (std__memory__ArenaBlock*)raw } };
+}
+
+void std__memory__Heap_free_u8(uint8_t* ptr) {
+    kobel_free((uint8_t*)ptr);
 }
 
 void std__memory__Heap_free_std__memory__ArenaBlock(std__memory__ArenaBlock* ptr) {
