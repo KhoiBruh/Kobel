@@ -107,6 +107,8 @@ impl Type {
 // Arena Type Allocators
 // ============================================================================
 
+pub fn align_up(offset: usz, align: usz): usz => (offset + align - 1) & ~(align - 1);
+
 impl Arena {
 
 	pub fn type_payload(
@@ -151,13 +153,10 @@ impl Arena {
 		}
 
 		if (u_align == 0) u_align = 1;
-		val u_rem = u_size % u_align;
-		if (u_rem != 0) u_size += u_align - u_rem;
+		u_size = align_up(u_size, u_align);
 
 		val body_off = u_align;
-		var total = body_off + u_size;
-		val t_rem = total % u_align;
-		if (t_rem != 0) total += u_align - t_rem;
+		val total = align_up(body_off + u_size, u_align);
 
 		return self.type_payload(
 			DataType.ERROR_UNION, total, u_align,
@@ -284,24 +283,22 @@ impl Type {
 	pub fn layout_struct(&self) {
 		if (self is TypePayload.Struct as s) {
 			val st = s.info;
-			var max_align = 1;
-			var offset = 0;
+			var max_align: usz = 1;
+			var offset: usz = 0;
 
 			for (i in 0..<st.fields.len) {
 				var f = st.fields[i];
 				val field_align = f.type_ptr.align;
 				if (field_align > max_align) max_align = field_align;
 
-				val remove = offset % field_align;
-				if (remove != 0) offset += field_align - remove;
+				offset = align_up(offset, field_align);
 
 				f.offset = offset;
 				st.fields[i] = f;
 				offset += f.type_ptr.size;
 			}
 
-			val total = offset % max_align;
-			if (total != 0) offset += max_align - total;
+			offset = align_up(offset, max_align);
 
 			self.size = offset;
 			self.align = max_align;

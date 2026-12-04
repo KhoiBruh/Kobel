@@ -13,16 +13,16 @@ pub trait Hash {
 }
 
 fn hash_int(n: usz): usz {
-	var x = (n + (n / 8)) * 2654435761;
-	x = (x + (x / 65536)) * 2246822519;
-	return x;
+	var x = (n ^ (n >> 16)) * 2654435761UZ;
+	x = (x ^ (x >> 16)) * 2246822519UZ;
+	return x ^ (x >> 16);
 }
 
 fn hash_str(s: str): usz {
-	var h = 5381;
+	var h: usz = 5381;
 	for (i in 0..<s.len) {
-		val c = s[i].code();
-		h = h * 33 + c;
+		val c = s[i].code() as usz;
+		h = ((h << 5) + h) ^ c;
 	}
 	return h;
 }

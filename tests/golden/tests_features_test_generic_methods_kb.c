@@ -957,10 +957,14 @@ if (st->current == NULL) {
 std__memory__Arena_new_block(self, size);
 }
 std__memory__ArenaBlock* blk = st->current;
-size_t rem = blk->used % align;
 size_t aligned_used = blk->used;
+if (align > 1 && (align & align - 1) == 0) {
+aligned_used = blk->used + align - 1 & ~(align - 1);
+} else if (align > 1) {
+size_t rem = blk->used % align;
 if (rem != 0) {
 aligned_used = blk->used + (align - rem);
+}
 }
 if (aligned_used + size > blk->size) {
 std__memory__Arena_new_block(self, size);

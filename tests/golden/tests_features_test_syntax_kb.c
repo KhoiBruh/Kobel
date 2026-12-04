@@ -1147,7 +1147,7 @@ void std__memory__Heap_free_usz(size_t* ptr);
 void std__memory__Heap_free_bool(bool* ptr);
 
 size_t std__traits__hash_str(kobel_str s) {
-int32_t h = 5381;
+size_t h = 5381;
 {
 size_t __for_e = s.len;
 size_t __for_i = __for_e;
@@ -1161,8 +1161,8 @@ __for_go = __for_i > __for_e;
 }
 while (__for_go) {
 size_t i = __for_i;
-int32_t c = (int32_t)(uint8_t)s.data[i];
-h = h * 33 + c;
+size_t c = (size_t)(int32_t)(uint8_t)s.data[i];
+h = (h << 5) + h ^ c;
 if (__for_up) {
 __for_go = __for_i + 1 < __for_e;
 } else {
@@ -2389,9 +2389,9 @@ std__collections__HashMap_str_i32 std__collections__HashMap_str_i32_init(size_t 
 if (init_cap == 0) {
 return (std__collections__HashMap_str_i32){ std__memory__Heap_null_ptr_str(), std__memory__Heap_null_ptr_i32(), std__memory__Heap_null_ptr_usz(), std__memory__Heap_null_ptr_bool(), 0, 0 };
 }
-size_t cap = init_cap;
-if (cap < 8) {
-cap = 8;
+size_t cap = 8;
+while (cap < init_cap) {
+cap <<= 1;
 }
 kobel_str* keys = std__memory__Heap_create_str(cap);
 int32_t* values = std__memory__Heap_create_i32(cap);
@@ -2434,7 +2434,8 @@ kobel_str* old_keys = self->keys;
 int32_t* old_vals = self->values;
 size_t* old_hashes = self->hashes;
 bool* old_occ = self->occupied;
-size_t new_cap = old_cap < 8 ? 16 : old_cap * 2;
+size_t new_cap = old_cap < 8 ? 16 : old_cap << 1;
+size_t new_mask = new_cap - 1;
 kobel_str* keys = std__memory__Heap_create_str(new_cap);
 int32_t* values = std__memory__Heap_create_i32(new_cap);
 size_t* hashes = std__memory__Heap_create_usz(new_cap);
@@ -2483,9 +2484,9 @@ while (__for_go) {
 size_t i = __for_i;
 if (old_occ[i]) {
 size_t h = old_hashes[i];
-size_t idx = h % new_cap;
+size_t idx = h & new_mask;
 while (new_occ[idx]) {
-idx = (idx + 1) % new_cap;
+idx = idx + 1 & new_mask;
 }
 keys[idx] = old_keys[i];
 values[idx] = old_vals[i];
@@ -2531,14 +2532,15 @@ void std__collections__HashMap_str_i32_set(std__collections__HashMap_str_i32* se
 if (self->cap == 0 || self->len * 10 >= self->cap * 7) {
 std__collections__HashMap_str_i32_grow(self);
 }
+size_t mask = self->cap - 1;
 size_t h = str_hash(key);
-size_t idx = h % self->cap;
+size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && kobel_streq(self->keys[idx], key)) {
 self->values[idx] = value;
 return;
 }
-idx = (idx + 1) % self->cap;
+idx = idx + 1 & mask;
 }
 self->keys[idx] = key;
 self->values[idx] = value;
@@ -2551,13 +2553,14 @@ bool std__collections__HashMap_str_i32_contains(std__collections__HashMap_str_i3
 if (self->len == 0 || self->cap == 0) {
 return false;
 }
+size_t mask = self->cap - 1;
 size_t h = str_hash(key);
-size_t idx = h % self->cap;
+size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && kobel_streq(self->keys[idx], key)) {
 return true;
 }
-idx = (idx + 1) % self->cap;
+idx = idx + 1 & mask;
 }
 return false;
 }
@@ -2566,9 +2569,9 @@ std__collections__HashSet_str std__collections__HashSet_str_init(size_t init_cap
 if (init_cap == 0) {
 return (std__collections__HashSet_str){ std__memory__Heap_null_ptr_str(), std__memory__Heap_null_ptr_usz(), std__memory__Heap_null_ptr_bool(), 0, 0 };
 }
-size_t cap = init_cap;
-if (cap < 8) {
-cap = 8;
+size_t cap = 8;
+while (cap < init_cap) {
+cap <<= 1;
 }
 kobel_str* keys = std__memory__Heap_create_str(cap);
 size_t* hashes = std__memory__Heap_create_usz(cap);
@@ -2608,13 +2611,14 @@ bool std__collections__HashSet_str_add(std__collections__HashSet_str* self, kobe
 if (self->cap == 0 || self->len * 10 >= self->cap * 7) {
 std__collections__HashSet_str_grow(self);
 }
+size_t mask = self->cap - 1;
 size_t h = str_hash(key);
-size_t idx = h % self->cap;
+size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && kobel_streq(self->keys[idx], key)) {
 return false;
 }
-idx = (idx + 1) % self->cap;
+idx = idx + 1 & mask;
 }
 self->keys[idx] = key;
 self->hashes[idx] = h;
@@ -2628,7 +2632,8 @@ size_t old_cap = self->cap;
 kobel_str* old_keys = self->keys;
 size_t* old_hashes = self->hashes;
 bool* old_occ = self->occupied;
-size_t new_cap = old_cap < 8 ? 16 : old_cap * 2;
+size_t new_cap = old_cap < 8 ? 16 : old_cap << 1;
+size_t new_mask = new_cap - 1;
 kobel_str* keys = std__memory__Heap_create_str(new_cap);
 size_t* hashes = std__memory__Heap_create_usz(new_cap);
 bool* new_occ = std__memory__Heap_create_bool(new_cap);
@@ -2676,9 +2681,9 @@ while (__for_go) {
 size_t i = __for_i;
 if (old_occ[i]) {
 size_t h = old_hashes[i];
-size_t idx = h % new_cap;
+size_t idx = h & new_mask;
 while (new_occ[idx]) {
-idx = (idx + 1) % new_cap;
+idx = idx + 1 & new_mask;
 }
 keys[idx] = old_keys[i];
 hashes[idx] = h;
@@ -2724,13 +2729,14 @@ bool std__collections__HashSet_str_contains(std__collections__HashSet_str* self,
 if (self->len == 0 || self->cap == 0) {
 return false;
 }
+size_t mask = self->cap - 1;
 size_t h = str_hash(key);
-size_t idx = h % self->cap;
+size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && kobel_streq(self->keys[idx], key)) {
 return true;
 }
-idx = (idx + 1) % self->cap;
+idx = idx + 1 & mask;
 }
 return false;
 }

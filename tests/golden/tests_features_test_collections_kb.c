@@ -1217,13 +1217,13 @@ __kobel_eu_mut_ptr_tests__features__test_collections__Point2D__std__memory__MemE
 void std__memory__Heap_free_tests__features__test_collections__Point2D(tests__features__test_collections__Point2D* ptr);
 
 size_t std__traits__hash_int(size_t n) {
-size_t x = (n + n / 8) * 2654435761;
-x = (x + x / 65536) * 2246822519;
-return x;
+size_t x = (n ^ n >> 16) * ((size_t)2654435761ULL);
+x = (x ^ x >> 16) * ((size_t)2246822519ULL);
+return x ^ x >> 16;
 }
 
 size_t std__traits__hash_str(kobel_str s) {
-int32_t h = 5381;
+size_t h = 5381;
 {
 size_t __for_e = s.len;
 size_t __for_i = __for_e;
@@ -1237,8 +1237,8 @@ __for_go = __for_i > __for_e;
 }
 while (__for_go) {
 size_t i = __for_i;
-int32_t c = (int32_t)(uint8_t)s.data[i];
-h = h * 33 + c;
+size_t c = (size_t)(int32_t)(uint8_t)s.data[i];
+h = (h << 5) + h ^ c;
 if (__for_up) {
 __for_go = __for_i + 1 < __for_e;
 } else {
@@ -2666,9 +2666,9 @@ std__collections__HashMap_str_i32 std__collections__HashMap_str_i32_init(size_t 
 if (init_cap == 0) {
 return (std__collections__HashMap_str_i32){ std__memory__Heap_null_ptr_str(), std__memory__Heap_null_ptr_i32(), std__memory__Heap_null_ptr_usz(), std__memory__Heap_null_ptr_bool(), 0, 0 };
 }
-size_t cap = init_cap;
-if (cap < 8) {
-cap = 8;
+size_t cap = 8;
+while (cap < init_cap) {
+cap <<= 1;
 }
 kobel_str* keys = std__memory__Heap_create_str(cap);
 int32_t* values = std__memory__Heap_create_i32(cap);
@@ -2706,37 +2706,35 @@ return (std__collections__HashMap_str_i32){ keys, values, hashes, occ, 0, cap };
 }
 
 size_t std__collections__HashMap_str_i32_dist(std__collections__HashMap_str_i32* self, size_t from, size_t to) {
-if (to >= from) {
-return to - from;
-}
-return self->cap + to - from;
+    return to - from & self->cap - 1;
 }
 
 bool std__collections__HashMap_str_i32_remove(std__collections__HashMap_str_i32* self, kobel_str key) {
 if (self->len == 0 || self->cap == 0) {
 return false;
 }
+size_t mask = self->cap - 1;
 size_t h = str_hash(key);
-size_t idx = h % self->cap;
+size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && kobel_streq(self->keys[idx], key)) {
 size_t i = idx;
-size_t j = (idx + 1) % self->cap;
+size_t j = idx + 1 & mask;
 while (self->occupied[j]) {
-size_t k = self->hashes[j] % self->cap;
+size_t k = self->hashes[j] & mask;
 if (std__collections__HashMap_str_i32_dist(self, k, i) < std__collections__HashMap_str_i32_dist(self, k, j)) {
 self->keys[i] = self->keys[j];
 self->values[i] = self->values[j];
 self->hashes[i] = self->hashes[j];
 i = j;
 }
-j = (j + 1) % self->cap;
+j = j + 1 & mask;
 }
 self->occupied[i] = false;
 self->len--;
 return true;
 }
-idx = (idx + 1) % self->cap;
+idx = idx + 1 & mask;
 }
 return false;
 }
@@ -2827,7 +2825,8 @@ kobel_str* old_keys = self->keys;
 int32_t* old_vals = self->values;
 size_t* old_hashes = self->hashes;
 bool* old_occ = self->occupied;
-size_t new_cap = old_cap < 8 ? 16 : old_cap * 2;
+size_t new_cap = old_cap < 8 ? 16 : old_cap << 1;
+size_t new_mask = new_cap - 1;
 kobel_str* keys = std__memory__Heap_create_str(new_cap);
 int32_t* values = std__memory__Heap_create_i32(new_cap);
 size_t* hashes = std__memory__Heap_create_usz(new_cap);
@@ -2876,9 +2875,9 @@ while (__for_go) {
 size_t i = __for_i;
 if (old_occ[i]) {
 size_t h = old_hashes[i];
-size_t idx = h % new_cap;
+size_t idx = h & new_mask;
 while (new_occ[idx]) {
-idx = (idx + 1) % new_cap;
+idx = idx + 1 & new_mask;
 }
 keys[idx] = old_keys[i];
 values[idx] = old_vals[i];
@@ -2924,14 +2923,15 @@ void std__collections__HashMap_str_i32_set(std__collections__HashMap_str_i32* se
 if (self->cap == 0 || self->len * 10 >= self->cap * 7) {
 std__collections__HashMap_str_i32_grow(self);
 }
+size_t mask = self->cap - 1;
 size_t h = str_hash(key);
-size_t idx = h % self->cap;
+size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && kobel_streq(self->keys[idx], key)) {
 self->values[idx] = value;
 return;
 }
-idx = (idx + 1) % self->cap;
+idx = idx + 1 & mask;
 }
 self->keys[idx] = key;
 self->values[idx] = value;
@@ -2944,13 +2944,14 @@ int32_t* std__collections__HashMap_str_i32_get(std__collections__HashMap_str_i32
 if (self->len == 0 || self->cap == 0) {
 return NULL;
 }
+size_t mask = self->cap - 1;
 size_t h = str_hash(key);
-size_t idx = h % self->cap;
+size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && kobel_streq(self->keys[idx], key)) {
 return &self->values[idx];
 }
-idx = (idx + 1) % self->cap;
+idx = idx + 1 & mask;
 }
 return NULL;
 }
@@ -2959,13 +2960,14 @@ bool std__collections__HashMap_str_i32_contains(std__collections__HashMap_str_i3
 if (self->len == 0 || self->cap == 0) {
 return false;
 }
+size_t mask = self->cap - 1;
 size_t h = str_hash(key);
-size_t idx = h % self->cap;
+size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && kobel_streq(self->keys[idx], key)) {
 return true;
 }
-idx = (idx + 1) % self->cap;
+idx = idx + 1 & mask;
 }
 return false;
 }
@@ -2978,9 +2980,9 @@ std__collections__HashMap_i32_str std__collections__HashMap_i32_str_init(size_t 
 if (init_cap == 0) {
 return (std__collections__HashMap_i32_str){ std__memory__Heap_null_ptr_i32(), std__memory__Heap_null_ptr_str(), std__memory__Heap_null_ptr_usz(), std__memory__Heap_null_ptr_bool(), 0, 0 };
 }
-size_t cap = init_cap;
-if (cap < 8) {
-cap = 8;
+size_t cap = 8;
+while (cap < init_cap) {
+cap <<= 1;
 }
 int32_t* keys = std__memory__Heap_create_i32(cap);
 kobel_str* values = std__memory__Heap_create_str(cap);
@@ -3018,23 +3020,21 @@ return (std__collections__HashMap_i32_str){ keys, values, hashes, occ, 0, cap };
 }
 
 size_t std__collections__HashMap_i32_str_dist(std__collections__HashMap_i32_str* self, size_t from, size_t to) {
-if (to >= from) {
-return to - from;
-}
-return self->cap + to - from;
+    return to - from & self->cap - 1;
 }
 
 kobel_str std__collections__HashMap_i32_str_get_or(std__collections__HashMap_i32_str* self, int32_t key, kobel_str value) {
 if (self->len == 0 || self->cap == 0) {
 return value;
 }
+size_t mask = self->cap - 1;
 size_t h = i32_hash(key);
-size_t idx = h % self->cap;
+size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && self->keys[idx] == key) {
 return self->values[idx];
 }
-idx = (idx + 1) % self->cap;
+idx = idx + 1 & mask;
 }
 return value;
 }
@@ -3043,27 +3043,28 @@ bool std__collections__HashMap_i32_str_remove(std__collections__HashMap_i32_str*
 if (self->len == 0 || self->cap == 0) {
 return false;
 }
+size_t mask = self->cap - 1;
 size_t h = i32_hash(key);
-size_t idx = h % self->cap;
+size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && self->keys[idx] == key) {
 size_t i = idx;
-size_t j = (idx + 1) % self->cap;
+size_t j = idx + 1 & mask;
 while (self->occupied[j]) {
-size_t k = self->hashes[j] % self->cap;
+size_t k = self->hashes[j] & mask;
 if (std__collections__HashMap_i32_str_dist(self, k, i) < std__collections__HashMap_i32_str_dist(self, k, j)) {
 self->keys[i] = self->keys[j];
 self->values[i] = self->values[j];
 self->hashes[i] = self->hashes[j];
 i = j;
 }
-j = (j + 1) % self->cap;
+j = j + 1 & mask;
 }
 self->occupied[i] = false;
 self->len--;
 return true;
 }
-idx = (idx + 1) % self->cap;
+idx = idx + 1 & mask;
 }
 return false;
 }
@@ -3074,7 +3075,8 @@ int32_t* old_keys = self->keys;
 kobel_str* old_vals = self->values;
 size_t* old_hashes = self->hashes;
 bool* old_occ = self->occupied;
-size_t new_cap = old_cap < 8 ? 16 : old_cap * 2;
+size_t new_cap = old_cap < 8 ? 16 : old_cap << 1;
+size_t new_mask = new_cap - 1;
 int32_t* keys = std__memory__Heap_create_i32(new_cap);
 kobel_str* values = std__memory__Heap_create_str(new_cap);
 size_t* hashes = std__memory__Heap_create_usz(new_cap);
@@ -3123,9 +3125,9 @@ while (__for_go) {
 size_t i = __for_i;
 if (old_occ[i]) {
 size_t h = old_hashes[i];
-size_t idx = h % new_cap;
+size_t idx = h & new_mask;
 while (new_occ[idx]) {
-idx = (idx + 1) % new_cap;
+idx = idx + 1 & new_mask;
 }
 keys[idx] = old_keys[i];
 values[idx] = old_vals[i];
@@ -3171,14 +3173,15 @@ void std__collections__HashMap_i32_str_set(std__collections__HashMap_i32_str* se
 if (self->cap == 0 || self->len * 10 >= self->cap * 7) {
 std__collections__HashMap_i32_str_grow(self);
 }
+size_t mask = self->cap - 1;
 size_t h = i32_hash(key);
-size_t idx = h % self->cap;
+size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && self->keys[idx] == key) {
 self->values[idx] = value;
 return;
 }
-idx = (idx + 1) % self->cap;
+idx = idx + 1 & mask;
 }
 self->keys[idx] = key;
 self->values[idx] = value;
@@ -3191,13 +3194,14 @@ kobel_str* std__collections__HashMap_i32_str_get(std__collections__HashMap_i32_s
 if (self->len == 0 || self->cap == 0) {
 return NULL;
 }
+size_t mask = self->cap - 1;
 size_t h = i32_hash(key);
-size_t idx = h % self->cap;
+size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && self->keys[idx] == key) {
 return &self->values[idx];
 }
-idx = (idx + 1) % self->cap;
+idx = idx + 1 & mask;
 }
 return NULL;
 }
@@ -3206,13 +3210,14 @@ bool std__collections__HashMap_i32_str_contains(std__collections__HashMap_i32_st
 if (self->len == 0 || self->cap == 0) {
 return false;
 }
+size_t mask = self->cap - 1;
 size_t h = i32_hash(key);
-size_t idx = h % self->cap;
+size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && self->keys[idx] == key) {
 return true;
 }
-idx = (idx + 1) % self->cap;
+idx = idx + 1 & mask;
 }
 return false;
 }
@@ -3296,9 +3301,9 @@ std__collections__HashMap_tests__features__test_collections__Point2D_i32 std__co
 if (init_cap == 0) {
 return (std__collections__HashMap_tests__features__test_collections__Point2D_i32){ std__memory__Heap_null_ptr_tests__features__test_collections__Point2D(), std__memory__Heap_null_ptr_i32(), std__memory__Heap_null_ptr_usz(), std__memory__Heap_null_ptr_bool(), 0, 0 };
 }
-size_t cap = init_cap;
-if (cap < 8) {
-cap = 8;
+size_t cap = 8;
+while (cap < init_cap) {
+cap <<= 1;
 }
 tests__features__test_collections__Point2D* keys = std__memory__Heap_create_tests__features__test_collections__Point2D(cap);
 int32_t* values = std__memory__Heap_create_i32(cap);
@@ -3336,37 +3341,35 @@ return (std__collections__HashMap_tests__features__test_collections__Point2D_i32
 }
 
 size_t std__collections__HashMap_tests__features__test_collections__Point2D_i32_dist(std__collections__HashMap_tests__features__test_collections__Point2D_i32* self, size_t from, size_t to) {
-if (to >= from) {
-return to - from;
-}
-return self->cap + to - from;
+    return to - from & self->cap - 1;
 }
 
 bool std__collections__HashMap_tests__features__test_collections__Point2D_i32_remove(std__collections__HashMap_tests__features__test_collections__Point2D_i32* self, tests__features__test_collections__Point2D key) {
 if (self->len == 0 || self->cap == 0) {
 return false;
 }
+size_t mask = self->cap - 1;
 size_t h = tests__features__test_collections__Point2D_hash(&key);
-size_t idx = h % self->cap;
+size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && kobel_memeq(&self->keys[idx], &key, 8)) {
 size_t i = idx;
-size_t j = (idx + 1) % self->cap;
+size_t j = idx + 1 & mask;
 while (self->occupied[j]) {
-size_t k = self->hashes[j] % self->cap;
+size_t k = self->hashes[j] & mask;
 if (std__collections__HashMap_tests__features__test_collections__Point2D_i32_dist(self, k, i) < std__collections__HashMap_tests__features__test_collections__Point2D_i32_dist(self, k, j)) {
 self->keys[i] = self->keys[j];
 self->values[i] = self->values[j];
 self->hashes[i] = self->hashes[j];
 i = j;
 }
-j = (j + 1) % self->cap;
+j = j + 1 & mask;
 }
 self->occupied[i] = false;
 self->len--;
 return true;
 }
-idx = (idx + 1) % self->cap;
+idx = idx + 1 & mask;
 }
 return false;
 }
@@ -3377,7 +3380,8 @@ tests__features__test_collections__Point2D* old_keys = self->keys;
 int32_t* old_vals = self->values;
 size_t* old_hashes = self->hashes;
 bool* old_occ = self->occupied;
-size_t new_cap = old_cap < 8 ? 16 : old_cap * 2;
+size_t new_cap = old_cap < 8 ? 16 : old_cap << 1;
+size_t new_mask = new_cap - 1;
 tests__features__test_collections__Point2D* keys = std__memory__Heap_create_tests__features__test_collections__Point2D(new_cap);
 int32_t* values = std__memory__Heap_create_i32(new_cap);
 size_t* hashes = std__memory__Heap_create_usz(new_cap);
@@ -3426,9 +3430,9 @@ while (__for_go) {
 size_t i = __for_i;
 if (old_occ[i]) {
 size_t h = old_hashes[i];
-size_t idx = h % new_cap;
+size_t idx = h & new_mask;
 while (new_occ[idx]) {
-idx = (idx + 1) % new_cap;
+idx = idx + 1 & new_mask;
 }
 keys[idx] = old_keys[i];
 values[idx] = old_vals[i];
@@ -3474,14 +3478,15 @@ void std__collections__HashMap_tests__features__test_collections__Point2D_i32_se
 if (self->cap == 0 || self->len * 10 >= self->cap * 7) {
 std__collections__HashMap_tests__features__test_collections__Point2D_i32_grow(self);
 }
+size_t mask = self->cap - 1;
 size_t h = tests__features__test_collections__Point2D_hash(&key);
-size_t idx = h % self->cap;
+size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && kobel_memeq(&self->keys[idx], &key, 8)) {
 self->values[idx] = value;
 return;
 }
-idx = (idx + 1) % self->cap;
+idx = idx + 1 & mask;
 }
 self->keys[idx] = key;
 self->values[idx] = value;
@@ -3494,13 +3499,14 @@ int32_t* std__collections__HashMap_tests__features__test_collections__Point2D_i3
 if (self->len == 0 || self->cap == 0) {
 return NULL;
 }
+size_t mask = self->cap - 1;
 size_t h = tests__features__test_collections__Point2D_hash(&key);
-size_t idx = h % self->cap;
+size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && kobel_memeq(&self->keys[idx], &key, 8)) {
 return &self->values[idx];
 }
-idx = (idx + 1) % self->cap;
+idx = idx + 1 & mask;
 }
 return NULL;
 }
@@ -3509,13 +3515,14 @@ bool std__collections__HashMap_tests__features__test_collections__Point2D_i32_co
 if (self->len == 0 || self->cap == 0) {
 return false;
 }
+size_t mask = self->cap - 1;
 size_t h = tests__features__test_collections__Point2D_hash(&key);
-size_t idx = h % self->cap;
+size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && kobel_memeq(&self->keys[idx], &key, 8)) {
 return true;
 }
-idx = (idx + 1) % self->cap;
+idx = idx + 1 & mask;
 }
 return false;
 }

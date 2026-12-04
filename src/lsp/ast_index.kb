@@ -250,7 +250,7 @@ fn find_token_index_at_line(tokens: List<Token>, start_line: usz): usz {
 	var lo: usz = 0;
 	var hi: usz = tokens.len;
 	while (lo < hi) {
-		val mid = lo + (hi - lo) / 2;
+		val mid = lo + ((hi - lo) >> 1);
 		if (tokens[mid].line < start_line) lo = mid + 1;
 		else hi = mid;
 	}
