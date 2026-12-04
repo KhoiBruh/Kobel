@@ -1035,7 +1035,9 @@ std__collections__Pair_str_i32 std__collections__List_std__collections__Pair_str
 std__collections__List_std__collections__Pair_str_i32 std__collections__List_std__collections__Pair_str_i32_init(std__collections__Pair_str_i32* items_data, size_t items_len);
 void std__collections__List_std__collections__Pair_str_i32_add(std__collections__List_std__collections__Pair_str_i32* self, std__collections__Pair_str_i32 value);
 void std__collections__List_std__collections__Pair_str_i32_grow(std__collections__List_std__collections__Pair_str_i32* self);
+void std__collections__List_std__collections__Pair_str_i32_reset(std__collections__List_std__collections__Pair_str_i32* self);
 void std__collections__List_std__collections__Pair_str_i32_free(std__collections__List_std__collections__Pair_str_i32 self);
+void std__collections__List_std__collections__Pair_str_i32_deinit(std__collections__List_std__collections__Pair_str_i32* self);
 void std__collections__List_std__collections__Pair_str_i32_plus_assign(std__collections__List_std__collections__Pair_str_i32* self, std__collections__Pair_str_i32 value);
 std__collections__HashMap_str_i32 std__collections__HashMap_str_i32_init(size_t init_cap);
 std__collections__List_std__collections__Pair_str_i32 std__collections__HashMap_str_i32_entries(std__collections__HashMap_str_i32* self);
@@ -1051,7 +1053,9 @@ test__test_destructuring__Point2D std__collections__List_test__test_destructurin
 std__collections__List_test__test_destructuring__Point2D std__collections__List_test__test_destructuring__Point2D_init(test__test_destructuring__Point2D* items_data, size_t items_len);
 void std__collections__List_test__test_destructuring__Point2D_add(std__collections__List_test__test_destructuring__Point2D* self, test__test_destructuring__Point2D value);
 void std__collections__List_test__test_destructuring__Point2D_grow(std__collections__List_test__test_destructuring__Point2D* self);
+void std__collections__List_test__test_destructuring__Point2D_reset(std__collections__List_test__test_destructuring__Point2D* self);
 void std__collections__List_test__test_destructuring__Point2D_free(std__collections__List_test__test_destructuring__Point2D self);
+void std__collections__List_test__test_destructuring__Point2D_deinit(std__collections__List_test__test_destructuring__Point2D* self);
 void std__collections__List_test__test_destructuring__Point2D_plus_assign(std__collections__List_test__test_destructuring__Point2D* self, test__test_destructuring__Point2D value);
 uint8_t* std__memory__Heap_create_u8(size_t count);
 __kobel_eu_mut_ptr_u8__std__memory__MemErr std__memory__Heap_try_create_u8(size_t count);
@@ -1085,8 +1089,18 @@ __kobel_eu_mut_ptr_test__test_destructuring__Point2D__std__memory__MemErr std__m
 void std__memory__Heap_free_test__test_destructuring__Point2D(test__test_destructuring__Point2D* ptr);
 
 static void __kobel_drop_std__collections__HashMap_str_i32(std__collections__HashMap_str_i32* self);
+static void __kobel_drop_std__collections__List_std__collections__Pair_str_i32(std__collections__List_std__collections__Pair_str_i32* self);
+static void __kobel_drop_std__collections__List_test__test_destructuring__Point2D(std__collections__List_test__test_destructuring__Point2D* self);
 static void __kobel_drop_std__collections__HashMap_str_i32(std__collections__HashMap_str_i32* self) {
     std__collections__HashMap_str_i32_deinit(self);
+}
+
+static void __kobel_drop_std__collections__List_std__collections__Pair_str_i32(std__collections__List_std__collections__Pair_str_i32* self) {
+    std__collections__List_std__collections__Pair_str_i32_deinit(self);
+}
+
+static void __kobel_drop_std__collections__List_test__test_destructuring__Point2D(std__collections__List_test__test_destructuring__Point2D* self) {
+    std__collections__List_test__test_destructuring__Point2D_deinit(self);
 }
 
 size_t std__traits__hash_str(kobel_str s) {
@@ -1382,6 +1396,7 @@ if (__kobel_alive_map) __kobel_drop_std__collections__HashMap_str_i32(&map);
 
 void test__test_destructuring__test_loop_and_nested(void) {
 std__collections__List_test__test_destructuring__Point2D pairs = std__collections__List_test__test_destructuring__Point2D_init(NULL, 0);
+bool __kobel_alive_pairs = true;
 std__collections__List_test__test_destructuring__Point2D_plus_assign(&pairs, test__test_destructuring__Point2D_init(1, 2));
 std__collections__List_test__test_destructuring__Point2D_plus_assign(&pairs, test__test_destructuring__Point2D_init(3, 4));
 int32_t total_x = 0;
@@ -1417,7 +1432,8 @@ __for_i = __for_i + 1;
 }
 }
 testsupport__assert__assert_eq_i32(mod_sum, 100, KOBEL_STR("mod_sum == 100"));
-std__collections__List_test__test_destructuring__Point2D_free(pairs);
+std__collections__List_test__test_destructuring__Point2D_free((__kobel_alive_pairs = false, pairs));
+if (__kobel_alive_pairs) __kobel_drop_std__collections__List_test__test_destructuring__Point2D(&pairs);
 }
 
 void test__test_destructuring__test_hashmap_entries_destructuring(void) {
@@ -1426,6 +1442,7 @@ bool __kobel_alive_map = true;
 std__collections__HashMap_str_i32_set(&map, KOBEL_STR("one"), 1);
 std__collections__HashMap_str_i32_set(&map, KOBEL_STR("two"), 2);
 std__collections__List_std__collections__Pair_str_i32 entries = std__collections__HashMap_str_i32_entries(&map);
+bool __kobel_alive_entries = true;
 int32_t sum = 0;
 {
 size_t __for_n = std__collections__List_std__collections__Pair_str_i32_count(&entries);
@@ -1441,7 +1458,8 @@ __for_i = __for_i + 1;
 }
 }
 testsupport__assert__assert_eq_i32(sum, 3, KOBEL_STR("entries destructuring sum == 3"));
-std__collections__List_std__collections__Pair_str_i32_free(entries);
+std__collections__List_std__collections__Pair_str_i32_free((__kobel_alive_entries = false, entries));
+if (__kobel_alive_entries) __kobel_drop_std__collections__List_std__collections__Pair_str_i32(&entries);
 std__collections__HashMap_str_i32_free((__kobel_alive_map = false, map));
 if (__kobel_alive_map) __kobel_drop_std__collections__HashMap_str_i32(&map);
 }
@@ -1555,10 +1573,21 @@ self->data = std__memory__Heap_resize_std__collections__Pair_str_i32(self->data,
 self->cap = new_cap;
 }
 
-void std__collections__List_std__collections__Pair_str_i32_free(std__collections__List_std__collections__Pair_str_i32 self) {
-if (self.cap > 0) {
-std__memory__Heap_free_std__collections__Pair_str_i32(self.data);
+void std__collections__List_std__collections__Pair_str_i32_reset(std__collections__List_std__collections__Pair_str_i32* self) {
+if (self->cap > 0) {
+std__memory__Heap_free_std__collections__Pair_str_i32(self->data);
+self->cap = 0;
+self->len = 0;
 }
+}
+
+void std__collections__List_std__collections__Pair_str_i32_free(std__collections__List_std__collections__Pair_str_i32 self) {
+    bool __kobel_alive_self = true;
+if (__kobel_alive_self) __kobel_drop_std__collections__List_std__collections__Pair_str_i32(&self);
+}
+
+void std__collections__List_std__collections__Pair_str_i32_deinit(std__collections__List_std__collections__Pair_str_i32* self) {
+std__collections__List_std__collections__Pair_str_i32_reset(self);
 }
 
 void std__collections__List_std__collections__Pair_str_i32_plus_assign(std__collections__List_std__collections__Pair_str_i32* self, std__collections__Pair_str_i32 value) {
@@ -1610,8 +1639,13 @@ return (std__collections__HashMap_str_i32){ keys, values, hashes, occ, 0, cap };
 
 std__collections__List_std__collections__Pair_str_i32 std__collections__HashMap_str_i32_entries(std__collections__HashMap_str_i32* self) {
 std__collections__List_std__collections__Pair_str_i32 res = std__collections__List_std__collections__Pair_str_i32_init(NULL, 0);
+bool __kobel_alive_res = true;
 if (self->cap == 0) {
-return res;
+{
+std__collections__List_std__collections__Pair_str_i32 __ret_tmp = (__kobel_alive_res = false, res);
+if (__kobel_alive_res) __kobel_drop_std__collections__List_std__collections__Pair_str_i32(&res);
+return __ret_tmp;
+}
 }
 {
 size_t __for_e = self->cap;
@@ -1643,7 +1677,11 @@ __for_i = __for_i - 1;
 }
 }
 }
-return res;
+{
+std__collections__List_std__collections__Pair_str_i32 __ret_tmp = (__kobel_alive_res = false, res);
+if (__kobel_alive_res) __kobel_drop_std__collections__List_std__collections__Pair_str_i32(&res);
+return __ret_tmp;
+}
 }
 
 void std__collections__HashMap_str_i32_grow(std__collections__HashMap_str_i32* self) {
@@ -1884,10 +1922,21 @@ self->data = std__memory__Heap_resize_test__test_destructuring__Point2D(self->da
 self->cap = new_cap;
 }
 
-void std__collections__List_test__test_destructuring__Point2D_free(std__collections__List_test__test_destructuring__Point2D self) {
-if (self.cap > 0) {
-std__memory__Heap_free_test__test_destructuring__Point2D(self.data);
+void std__collections__List_test__test_destructuring__Point2D_reset(std__collections__List_test__test_destructuring__Point2D* self) {
+if (self->cap > 0) {
+std__memory__Heap_free_test__test_destructuring__Point2D(self->data);
+self->cap = 0;
+self->len = 0;
 }
+}
+
+void std__collections__List_test__test_destructuring__Point2D_free(std__collections__List_test__test_destructuring__Point2D self) {
+    bool __kobel_alive_self = true;
+if (__kobel_alive_self) __kobel_drop_std__collections__List_test__test_destructuring__Point2D(&self);
+}
+
+void std__collections__List_test__test_destructuring__Point2D_deinit(std__collections__List_test__test_destructuring__Point2D* self) {
+std__collections__List_test__test_destructuring__Point2D_reset(self);
 }
 
 void std__collections__List_test__test_destructuring__Point2D_plus_assign(std__collections__List_test__test_destructuring__Point2D* self, test__test_destructuring__Point2D value) {

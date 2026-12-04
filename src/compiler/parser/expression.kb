@@ -981,7 +981,6 @@ impl Parser {
 				val src = text.slice(h_start, h_end);
 				var sub_lexer = Lexer(src);
 				val sub_tokens = sub_lexer.tokenize();
-				defer sub_tokens.free();
 				var sub = Parser(sub_tokens, self.arena);
 				val hole = sub.parse_expression(Precedence.NONE);
 				if (!sub.errors.empty()) {
@@ -1050,7 +1049,6 @@ impl Parser {
 				val src = text.slice(h_start, h_end);
 				var sub_lexer = Lexer(src);
 				val sub_tokens = sub_lexer.tokenize();
-				defer sub_tokens.free();
 				var sub = Parser(sub_tokens, self.arena);
 				val hole = sub.parse_expression(Precedence.NONE);
 				if (sub.errors.len > 0) {

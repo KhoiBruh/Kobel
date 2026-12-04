@@ -156,7 +156,7 @@ impl BodyChecker {
 		}
 	}
 
-	pub fn is_when_arms_exhaustive(&self, arms: List<WhenArm>, cond_ty: ?*Type): bool {
+	pub fn is_when_arms_exhaustive(&self, *arms: List<WhenArm>, cond_ty: ?*Type): bool {
 		var base_ty: *Type = cond_ty ?: return false;
 		if (base_ty is TypePayload.Pointer as bp) {
 			base_ty = bp.pointee;
@@ -290,7 +290,7 @@ impl BodyChecker {
 		return false;
 	}
 
-	pub fn arm_smart_cast_sym(*self, patterns: List<&AstNode>, cond: ?*AstNode): str {
+	pub fn arm_smart_cast_sym(*self, *patterns: List<&AstNode>, cond: ?*AstNode): str {
 		if (cond == null || patterns.len != 1) return "";
 		val pat = patterns.first()!.unwrap_group();
 		if (pat is IsExpr as is_e) {
@@ -301,7 +301,7 @@ impl BodyChecker {
 		return "";
 	}
 
-	pub fn arm_smart_cast_mutable(*self, patterns: List<&AstNode>, cond: ?*AstNode): bool {
+	pub fn arm_smart_cast_mutable(*self, *patterns: List<&AstNode>, cond: ?*AstNode): bool {
 		if (cond == null || patterns.len != 1) return false;
 		val pat = patterns.first()!.unwrap_group();
 		if (pat is IsExpr as is_e) {
@@ -330,7 +330,7 @@ impl BodyChecker {
 
 	pub fn resolve_arm_patterns(
 		&self,
-		patterns: List<&AstNode>,
+		*patterns: List<&AstNode>,
 		cond: ?&AstNode,
 		cond_ty: ?*Type
 	): ?*Type {

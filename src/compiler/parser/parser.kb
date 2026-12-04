@@ -26,8 +26,8 @@ impl Parser {
 
 	pub init(tokens: List<Token>) {
 		var p = Self(tokens, 0, Arena());
-		if (!tokens.empty()) {
-			val first_tok = tokens[0];
+		if (!p.tokens.empty()) {
+			val first_tok = p.tokens[0];
 			p.file_id = first_tok.span.file_id;
 		}
 		return p;
@@ -35,8 +35,8 @@ impl Parser {
 
 	pub init(tokens: List<Token>, arena: Arena) {
 		var p = Self(tokens, 0, arena);
-		if (!tokens.empty()) {
-			val first_tok = tokens[0];
+		if (!p.tokens.empty()) {
+			val first_tok = p.tokens[0];
 			p.file_id = first_tok.span.file_id;
 		}
 		return p;

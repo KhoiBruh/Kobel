@@ -40,10 +40,7 @@ impl ReachableSet {
 
 	pub fn has_const(*self, name: str) => !self.active || name in self.consts;
 
-	pub fn free(self) {
-		for (eu in self.error_unions) eu.deps.free();
-		self.error_unions.free();
-	}
+	pub fn free(self) {}
 
 }
 
@@ -69,11 +66,7 @@ struct DceWalker {
 
 impl DceWalker {
 
-	fn free(self) {
-		self.fn_queue.free();
-		self.type_queue.free();
-		self.const_queue.free();
-	}
+	fn free(self) {}
 
 	fn index_fn(&self, node: &AstNode, f: *FnDecl, owner: str) {
 		val fname = self.cg.decl_c_name(node, f.name);
@@ -489,7 +482,8 @@ impl CCodeGen {
 				}
 			}
 			w.drain();
-			val eus = w.error_unions;
+			var eus = List<ErrorUnionDesc>();
+			for (eu in w.error_unions) eus += ErrorUnionDesc(eu.c_name, eu.ok_c, eu.err_c, eu.ok_is_void, eu.deps.clone());
 			return ReachableSet(false, HashSet<str>(), HashSet<str>(), HashSet<str>(), eus);
 		}
 		w.mark_fn("main");
@@ -497,7 +491,8 @@ impl CCodeGen {
 		val fns = w.fns.clone();
 		val types = w.types.clone();
 		val consts = w.consts.clone();
-		val eus = w.error_unions;
+		var eus = List<ErrorUnionDesc>();
+		for (eu in w.error_unions) eus += ErrorUnionDesc(eu.c_name, eu.ok_c, eu.err_c, eu.ok_is_void, eu.deps.clone());
 		return ReachableSet(true, fns, types, consts, eus);
 	}
 

@@ -74,7 +74,7 @@ impl TypeResolver {
 		}
 	}
 
-	fn collect_generic_container_methods(&self, methods: List<&AstNode>, owner_name: str, is_object: bool) {
+	pub fn collect_generic_container_methods(&self, *methods: List<&AstNode>, owner_name: str, is_object: bool) {
 		for (m in methods) {
 			if (m is FnDecl as f) {
 				if (f.type_params.empty()) continue;
@@ -126,9 +126,9 @@ impl TypeResolver {
 
 	pub fn find_instance_symbol(*self, name: str) => self.symtab.gen.find_instance_symbol(name);
 
-	fn templates_of(*self, kind: TemplateKind) =>
-		if (kind == TemplateKind.STRUCT) self.symtab.gen.struct_templates
-		else self.symtab.gen.fn_templates;
+	fn templates_of(*self, kind: TemplateKind): *List<*GenericTemplate> =>
+		if (kind == TemplateKind.STRUCT) &self.symtab.gen.struct_templates
+		else &self.symtab.gen.fn_templates;
 
 	fn template_fits(*self, kind: TemplateKind, t: *GenericTemplate, name: str, self_type: str): bool {
 		if (!template_matches(kind, t, name)) return false;
@@ -224,10 +224,10 @@ impl TypeResolver {
 		};
 	}
 
-	pub fn check_bounds(&self, tmpl: *GenericTemplate, arg_asts: List<&AstNode>) {
-		val params = tmpl.params();
+	pub fn check_bounds(&self, tmpl: *GenericTemplate, *arg_asts: List<&AstNode>) {
+		val params = tmpl.params() ?: return;
 		for (i in 0..<params.len) {
-			val gp = params[i];
+			val gp = params.at_ptr(i);
 			if (gp.bounds.empty() || i >= arg_asts.len) continue;
 
 			val arg = arg_asts[i];
@@ -265,9 +265,9 @@ impl TypeResolver {
 
 	pub fn alloc_subst(
 		&self,
-		names: List<str>,
-		args: List<&AstNode>
-	) => self.arena.create_val(GenericSubst(names, args));
+		*names: List<str>,
+		*args: List<&AstNode>
+	) => self.arena.create_val(GenericSubst(names.clone(), args.clone()));
 
 	pub fn queue_decl(&self, module: str, node: &AstNode) {
 		val marker = self.arena.node(

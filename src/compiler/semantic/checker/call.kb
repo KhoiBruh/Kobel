@@ -373,7 +373,7 @@ impl BodyChecker {
 		return self.prims().t_str();
 	}
 
-	fn append_defaults(&self, node: *AstNode, argc: usz, call: &CallExpr): bool {
+	fn append_defaults(*self, node: *AstNode, argc: usz, call: &CallExpr): bool {
 		if (node is FnDecl as f && argc < f.params.len) {
 			for (i in argc..<f.params.len) {
 				if (f.params[i].default_val == null) return false;
@@ -387,10 +387,10 @@ impl BodyChecker {
 	}
 
 	fn method_with_defaults(
-		&self,
+		*self,
 		name: str,
 		argc: usz,
-		cands: List<*MethodInfo>,
+		*cands: List<*MethodInfo>,
 		call: &CallExpr,
 		found: ?*MethodInfo
 	): ?*MethodInfo {
@@ -534,7 +534,7 @@ impl BodyChecker {
 						node,
 						"Cannot call move method '${mem.member}' on a pointer receiver; moving requires value ownership"
 					);
-				} else if (self.defer_depth == 0) {
+				} else if (self.defer_depth == 0 && !self.inferring && !self.inferring_fn_return) {
 					val obj_expr = obj_node.unwrap_group();
 					if (obj_expr is IdentifierExpr as id) {
 						val sym = self.symtab.lookup_local_mut(id.name);
@@ -699,7 +699,7 @@ impl BodyChecker {
 						"Function '${mem.member}' of object '${st.name}' is private to module '${st.module}'"
 					);
 				}
-				var targs = call.type_args;
+				var targs = call.type_args.clone();
 				if (targs.empty() && tmpl.node is FnDecl as tmpl_f) {
 					targs = self.infer_type_args_for_fn(tmpl_f, call.args, false);
 					if (targs.empty()) return null;
@@ -1001,7 +1001,7 @@ impl BodyChecker {
 		if (tmpl == null) tmpl = self.find_method_template_for(mem.member, "");
 		if (tmpl == null) return null;
 
-		var targs = call.type_args;
+		var targs = call.type_args.clone();
 		if (targs.empty() && tmpl.node is FnDecl as tmpl_f) {
 			targs = self.infer_type_args_for_fn(tmpl_f, call.args, true, obj_ty);
 			if (targs.empty()) return null;
@@ -1080,11 +1080,11 @@ impl BodyChecker {
 		if (d != null) return d.find_fn_template(name);
 		var decl_p = DeclarationCollector(
 			self.symtab, self.arena, self.symtab.current_module,
-			self.errors, false, self.current_self_type
+			List<Diagnostic>(), false, self.current_self_type
 		);
 		val tmpl = decl_p.find_fn_template(name);
 		self.arena = decl_p.arena;
-		self.errors = decl_p.errors;
+		self.errors.extend(decl_p.errors);
 		return tmpl;
 	}
 
@@ -1093,51 +1093,51 @@ impl BodyChecker {
 		if (d != null) return d.find_struct_template(name);
 		var decl_p = DeclarationCollector(
 			self.symtab, self.arena, self.symtab.current_module,
-			self.errors, false, self.current_self_type
+			List<Diagnostic>(), false, self.current_self_type
 		);
 		val tmpl = decl_p.find_struct_template(name);
 		self.arena = decl_p.arena;
-		self.errors = decl_p.errors;
+		self.errors.extend(decl_p.errors);
 		return tmpl;
 	}
 
-	fn instantiate_template_fn(&self, tmpl: *GenericTemplate, arg_asts: List<&AstNode>): str {
+	fn instantiate_template_fn(&self, tmpl: *GenericTemplate, *arg_asts: List<&AstNode>): str {
 		val d = self.decl;
 		if (d != null) {
 			d.current_module = self.symtab.current_module;
 			d.current_self_type = self.current_self_type;
-			d.errors = self.errors;
+			val err_mark = d.errors.len;
 			val cname = d.instantiate_fn(tmpl, arg_asts);
-			self.errors = d.errors;
+			for (i in err_mark..<d.errors.len) self.errors += d.errors[i];
 			return cname;
 		}
 		var decl_p = DeclarationCollector(
 			self.symtab, self.arena, self.symtab.current_module,
-			self.errors, false, self.current_self_type
+			List<Diagnostic>(), false, self.current_self_type
 		);
 		val cname = decl_p.instantiate_fn(tmpl, arg_asts);
 		self.arena = decl_p.arena;
-		self.errors = decl_p.errors;
+		self.errors.extend(decl_p.errors);
 		return cname;
 	}
 
-	fn instantiate_template_struct(&self, tmpl: *GenericTemplate, arg_asts: List<&AstNode>): *Type {
+	fn instantiate_template_struct(&self, tmpl: *GenericTemplate, *arg_asts: List<&AstNode>): *Type {
 		val d = self.decl;
 		if (d != null) {
 			d.current_module = self.symtab.current_module;
 			d.current_self_type = self.current_self_type;
-			d.errors = self.errors;
+			val err_mark = d.errors.len;
 			val ty = d.instantiate_struct(tmpl, arg_asts);
-			self.errors = d.errors;
+			for (i in err_mark..<d.errors.len) self.errors += d.errors[i];
 			return ty;
 		}
 		var decl_p = DeclarationCollector(
 			self.symtab, self.arena, self.symtab.current_module,
-			self.errors, false, self.current_self_type
+			List<Diagnostic>(), false, self.current_self_type
 		);
 		val ty = decl_p.instantiate_struct(tmpl, arg_asts);
 		self.arena = decl_p.arena;
-		self.errors = decl_p.errors;
+		self.errors.extend(decl_p.errors);
 		return ty;
 	}
 
@@ -1381,7 +1381,7 @@ impl BodyChecker {
 			val outer_lambda_ret = self.lambda_return_type;
 			val outer_has_yield = self.lambda_has_yield;
 			val outer_inferring_ret = self.lambda_inferring_return;
-			val outer_captures = self.lambda_captures;
+			val outer_captures = self.lambda_captures.clone();
 			val outer_loop_depth = self.loop_depth;
 			val outer_when_depth = self.when_depth;
 			val outer_defer_depth = self.defer_depth;
@@ -1460,7 +1460,7 @@ impl BodyChecker {
 
 			val final_ret = if (fn_info.return_type.kind != DataType.NONE) fn_info.return_type else inferred_ret;
 			val final_fn_ty = self.arena.fn_type(resolved_param_types, final_ret);
-			val captures = self.lambda_captures;
+			val captures = self.lambda_captures.clone();
 
 			self.symtab.exit_scope();
 

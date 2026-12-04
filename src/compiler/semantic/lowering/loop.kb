@@ -248,7 +248,8 @@ impl LoopLowerer {
 		step: &List<&AstNode>,
 		fs: &ForStmt,
 		line: usz,
-		col: usz
+		col: usz,
+		use_at_ptr: bool = false
 	): &AstNode {
 		// val __for_n: usz = <iterable>.count();
 		val count_mem = self.arena.node(NodeData.MemberExpr(fs.iterable!, "count", false), line, col);
@@ -264,10 +265,11 @@ impl LoopLowerer {
 			self.for_num("0", line, col), line, col
 		);
 
-		// val <v> = <iterable>.at(__for_i);
+		// val <v> = <iterable>.at(__for_i);  (or .at_ptr(__for_i) when element needs_drop)
 		var at_args = List<&AstNode>();
 		at_args += self.for_id("__for_i", line, col);
-		val at_mem = self.arena.node(NodeData.MemberExpr(fs.iterable!, "at", false), line, col);
+		val at_name = if (use_at_ptr) "at_ptr" else "at";
+		val at_mem = self.arena.node(NodeData.MemberExpr(fs.iterable!, at_name, false), line, col);
 		val at_call = self.arena.node(NodeData.CallExpr(at_mem, at_args, List<&AstNode>()), line, col);
 		head += self.loop_var_or_destruct(fs.var_name, at_call, line, col);
 
@@ -437,7 +439,8 @@ impl LoopLowerer {
 		node: *AstNode,
 		fs: &ForStmt,
 		use_iter_trait: bool,
-		pending: &List<PendingResolve>
+		pending: &List<PendingResolve>,
+		use_at_ptr: bool = false
 	): &AstNode {
 		val (line, col) = node;
 
@@ -446,7 +449,7 @@ impl LoopLowerer {
 		var step = List<&AstNode>();
 		val cond = when {
 			fs.is_range -> self.desugar_for_range(&pre, &head, &step, fs, line, col);
-			use_iter_trait -> self.desugar_for_iter_method(&pre, &head, &step, fs, line, col);
+			use_iter_trait -> self.desugar_for_iter_method(&pre, &head, &step, fs, line, col, use_at_ptr);
 			else -> self.desugar_for_iterable(&pre, &head, &step, fs, line, col);
 		};
 

@@ -195,8 +195,7 @@ impl SourceCache {
 
 		for (s in self.retired) Heap.drop_str(s);
 
-		self.retired.free();
-		self.retired = List();
+		self.retired.reset();
 
 		HeapPool.pop(prev);
 	}
@@ -257,7 +256,7 @@ fn sort_strings(items: &List<str>) {
 
 impl ModuleLoader {
 
-	pub init(entry_dir: str, extra_roots: List<str>, arena: Arena = Arena(524288)) {
+	pub init(entry_dir: str, *extra_roots: List<str>, arena: Arena = Arena(524288)) {
 		var roots = List<str>();
 		if (!entry_dir.empty()) roots += entry_dir;
 
@@ -287,12 +286,7 @@ impl ModuleLoader {
 		);
 	}
 
-	pub fn free_buffers(self) {
-		self.roots.free();
-		self.modules.free();
-		self.ordered.free();
-		self.errors.free();
-	}
+	pub fn free_buffers(self) {}
 
 	pub fn module_decl(&self, path: List<str>, full_path: str, line: usz, col: usz)
 		=> self.arena.node(NodeData.ModuleDecl(path, full_path), line, col);
@@ -313,7 +307,6 @@ impl ModuleLoader {
 		val file_id = self.sources.add_file(path, source, module_name);
 		var lexer = Lexer(source, file_id);
 		val tokens = lexer.tokenize();
-		defer tokens.free();
 
 		if (!lexer.errors.empty()) {
 			for (d in lexer.errors) {

@@ -286,7 +286,7 @@ impl CCodeGen {
 	}
 
 	pub fn enum_has_payload(*self, e: *EnumDecl) =>
-		e.members.any { m -> !m.payload.empty() };
+		e.members.any_ptr { m -> !m.payload.empty() };
 
 }
 

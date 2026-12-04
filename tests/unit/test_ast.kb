@@ -171,12 +171,14 @@ fn test_program_iterable(): bool {
 		}
 		if (count != 2) return false;
 
-		val p_val = *prog;
-		var count2: usz = 0;
-		for (d in p_val) {
-			count2 = count2 + 1;
-		}
-		if (count2 != 2) return false;
+		val p_node2 = arena.node(NodeData.Program(prog.declarations.clone()), 1, 1);
+		if (p_node2 is Program as p_val) {
+			var count2: usz = 0;
+			for (d in p_val) {
+				count2 = count2 + 1;
+			}
+			if (count2 != 2) return false;
+		} else return false;
 	} else return false;
 
 	return true;

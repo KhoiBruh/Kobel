@@ -38,8 +38,8 @@ pub fn send_response(id: *JsonValue, result: *JsonValue) {
 	send_raw(msg.serialize());
 	JsonValue.free_tree(rpc);
 	JsonValue.free_tree(result);
-	msg.obj_keys.free();
-	msg.obj_vals.free();
+	msg.obj_keys.reset();
+	msg.obj_vals.reset();
 	Heap.free(msg);
 }
 
@@ -55,8 +55,8 @@ pub fn send_error(id: *JsonValue, code: i64, message: str) {
 	send_raw(msg.serialize());
 	JsonValue.free_tree(rpc);
 	JsonValue.free_tree(err);
-	msg.obj_keys.free();
-	msg.obj_vals.free();
+	msg.obj_keys.reset();
+	msg.obj_vals.reset();
 	Heap.free(msg);
 }
 

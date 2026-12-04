@@ -203,7 +203,7 @@ impl Type {
 
 	pub fn set_fn_return_type(&self, ret: *Type) {
 		if (self is TypePayload.Fn as f) {
-			val params = f.param_types;
+			val params = f.param_types.clone();
 			val variadic = f.is_variadic;
 			self.data = TypePayload.Fn(params, ret, variadic);
 		}
@@ -217,12 +217,12 @@ impl Type {
 
 	pub fn method_list(*self): List<*MethodInfo> {
 		val pm = self.methods ?: return List();
-		return pm.list;
+		return pm.list.clone();
 	}
 
 	pub fn method_named(*self, name: str): ?*MethodInfo {
-		val list = self.method_list();
-		for (m in list) if (m.name == name) return m;
+		val pm = self.methods ?: return null;
+		for (m in pm.list) if (m.name == name) return m;
 		return null;
 	}
 

@@ -218,10 +218,10 @@ impl BodyChecker {
 	}
 
 	fn collect_and_conditions(*self, expr: ?&AstNode): List<&AstNode> {
-		var res = List<&AstNode>();
-		val target = expr ?: return res;
+		val target = expr ?: return List<&AstNode>();
 		if (target is GroupExpr as g) return self.collect_and_conditions(g.expr);
 
+		var res = List<&AstNode>();
 		if (target is BinaryExpr as bin && bin.op == TokenType.AND_AND) {
 			val left = self.collect_and_conditions(bin.left);
 			val right = self.collect_and_conditions(bin.right);
@@ -551,13 +551,24 @@ impl BodyChecker {
 			);
 
 			var use_iter_trait = false;
+			var use_at_ptr = false;
 			if (!fs.is_range) {
-				use_iter_trait = self.struct_implements_iterable(self.for_iterable_type(fs.iterable));
+				val iter_ty = self.for_iterable_type(fs.iterable);
+				use_iter_trait = self.struct_implements_iterable(iter_ty);
+				var base_iter = iter_ty;
+				if (iter_ty is TypePayload.Pointer as pp) base_iter = pp.pointee;
+				if (use_iter_trait && base_iter is TypePayload.Struct as sp) {
+					val at_m = sp.info.find_method("at");
+					val at_ptr_m = sp.info.find_method("at_ptr");
+					if (at_m != null && at_ptr_m != null && at_m.fn_type is TypePayload.Fn as ft) {
+						if (ft.return_type.needs_drop()) use_at_ptr = true;
+					}
+				}
 			}
 
 			var pending = List<PendingResolve>();
 			var lowerer = LoopLowerer(self.arena);
-			val block = lowerer.desugar_for(node, fs, use_iter_trait, &pending);
+			val block = lowerer.desugar_for(node, fs, use_iter_trait, &pending, use_at_ptr);
 			for (pr in pending) self.set_resolved(pr.node, pr.target);
 			self.set_resolved(node, block);
 			self.check_statement(block);
@@ -686,7 +697,7 @@ impl BodyChecker {
 				}
 			}
 
-			val has_else = ws.arms.any { a -> a.is_else };
+			val has_else = ws.arms.any_ptr { a -> a.is_else };
 			val covered = has_else || self.is_when_arms_exhaustive(ws.arms, cond_ty);
 			if (!covered) {
 				if (!has_fallthrough) {

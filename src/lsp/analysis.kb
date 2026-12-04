@@ -183,7 +183,7 @@ pub struct AnalysisResult {
 	pub lint_fixes: List<LintFix> = List()
 }
 
-pub fn find_token_at(tokens: List<Token>, target_line: usz, target_col: usz): Token ! IndexErr {
+pub fn find_token_at(*tokens: List<Token>, target_line: usz, target_col: usz): Token ! IndexErr {
 	for (tok in tokens) {
 		if (tok.line == target_line) {
 			val len = tok.text.len;
@@ -423,12 +423,11 @@ impl AnalysisResult {
 		}
 
 		// 2. Syntax analysis (Parser)
-		var parser = Parser(tokens, arena);
+		var parser = Parser(tokens.clone(), arena);
 		val prog = parser.parse_program();
 
 		if (parser.errors.len > 0) {
 			for (d in parser.errors) diagnostics += LspDiagnostic(d, owned_source);
-			parser.errors.free();
 			arena.free();
 			val empty_symtab = SymbolTable(Arena.empty());
 			return Self(
@@ -626,11 +625,6 @@ impl AnalysisResult {
 			}
 			mut_self_lines.free();
 
-			decl_p.errors.free();
-			body_p.errors.free();
-			body_p.warnings.free();
-			body_p.non_null_paths.free();
-			body_p.non_null_marks.free();
 			symtab.sources = null;
 			return Self(
 				diagnostics, symtab, true, tokens, index,
@@ -649,12 +643,6 @@ impl AnalysisResult {
 	pub fn free(self) {
 		if (self.has_symtab) self.symtab.free();
 		self.index.free();
-		for (fx in self.lint_fixes) fx.edits.free();
-		self.lint_fixes.free();
-		for (d in self.diagnostics) d.tags.free();
-		self.diagnostics.free();
-		self.tokens.free();
-		self.dep_paths.free();
 		var a = self.arena;
 		a.free();
 		Heap.drop_str(self.file_path);
@@ -827,7 +815,7 @@ impl AnalysisResult {
 		return "";
 	}
 
-	fn find_enclosing_fn_line(tokens: List<Token>, prefix_len: usz): usz {
+	fn find_enclosing_fn_line(*tokens: List<Token>, prefix_len: usz): usz {
 		var brace_depth: i32 = 0;
 		var cur = prefix_len;
 		while (cur > 0) {
@@ -859,7 +847,7 @@ impl AnalysisResult {
 		return 0;
 	}
 
-	fn find_enclosing_impl_type(tokens: List<Token>, prefix_len: usz): str {
+	fn find_enclosing_impl_type(*tokens: List<Token>, prefix_len: usz): str {
 		var brace_depth: i32 = 0;
 		var cur = prefix_len;
 		while (cur > 0) {
@@ -897,7 +885,7 @@ impl AnalysisResult {
 
 	fn resolve_ident_type_at(
 		*self,
-		tokens: List<Token>,
+		*tokens: List<Token>,
 		tok: Token,
 		is_call: bool,
 		fn_line: usz,
@@ -946,7 +934,7 @@ impl AnalysisResult {
 		return tok.text;
 	}
 
-	fn resolve_chain_type_at(*self, tokens: List<Token>, dot_idx: usz, fn_line: usz): str {
+	fn resolve_chain_type_at(*self, *tokens: List<Token>, dot_idx: usz, fn_line: usz): str {
 		// Walk backwards from dot_idx collecting chained segments (reversed), then step forward
 		var seg_names = List<str>();
 		var seg_toks = List<Token>();
@@ -1098,7 +1086,7 @@ impl AnalysisResult {
 
 	fn complete_use_context(
 		*self,
-		tokens: List<Token>,
+		*tokens: List<Token>,
 		items: &JsonValue,
 		line1: usz,
 		col1: usz,
@@ -1183,7 +1171,7 @@ impl AnalysisResult {
 		return true;
 	}
 
-	fn is_type_context(tokens: List<Token>, prefix_len: usz): bool {
+	fn is_type_context(*tokens: List<Token>, prefix_len: usz): bool {
 		var cur_len = prefix_len;
 		// Skip pointer/nullable prefixes `*`, `&`, `?` right before cursor
 		while (cur_len > 0 && tokens[cur_len - 1].type in [TokenType.STAR, TokenType.AMPERSAND, TokenType.QUESTION]) {
@@ -1233,7 +1221,7 @@ impl AnalysisResult {
 		}
 		for (def in self.index.defs) {
 			if (def.role !in [SymRole.STRUCT, SymRole.ENUM, SymRole.TRAIT, SymRole.OBJECT]) continue;
-			if (!self.is_def_visible_here(&def)) continue;
+			if (!self.is_def_visible_here(def)) continue;
 			if (def.name.empty() || def.name in added) continue;
 			added += def.name;
 			val is_local_mod = paths_equal(def.file_path, self.file_path)
@@ -1261,7 +1249,7 @@ impl AnalysisResult {
 	}
 
 	// Returns `"impl"`, `"trait"`, `"struct"`, `"object"`, `"top"`, or `""` (inside a fn/stmt block)
-	fn enclosing_decl_block_kind(tokens: List<Token>, prefix_len: usz): str {
+	fn enclosing_decl_block_kind(*tokens: List<Token>, prefix_len: usz): str {
 		var brace_depth: i32 = 0;
 		var cur = prefix_len;
 		while (cur > 0) {
@@ -1341,7 +1329,7 @@ impl AnalysisResult {
 		*self,
 		line0: usz,
 		col0: usz,
-		cur_tokens: List<Token>,
+		*cur_tokens: List<Token>,
 		workspace_root: str = ""
 	): *JsonValue {
 		val items = JsonValue.arr();
@@ -1390,7 +1378,7 @@ impl AnalysisResult {
 				for (def in self.index.defs) {
 					if (def.container != target_type_name) continue;
 					if (def.name.empty() || def.name == "init" || def.signature.starts_with("op ")) continue;
-					if (def.role != SymRole.ENUM_VARIANT && !self.is_def_visible_here(&def)) continue;
+					if (def.role != SymRole.ENUM_VARIANT && !self.is_def_visible_here(def)) continue;
 					if (def.name in seen) continue;
 					seen += def.name;
 					val k = when (def.role) {
@@ -1442,7 +1430,7 @@ impl AnalysisResult {
 			) {
 				continue;
 			} else {
-				if (!self.is_def_visible_here(&def)) continue;
+				if (!self.is_def_visible_here(def)) continue;
 				if (
 					paths_equal(def.file_path, self.file_path)
 					|| (!self.module_name.empty() && def.module_name == self.module_name)
@@ -1510,8 +1498,8 @@ impl AnalysisResult {
 
 	fn build_signature_json(
 		name: str,
-		param_names: List<str>,
-		param_types: List<str>,
+		*param_names: List<str>,
+		*param_types: List<str>,
 		return_type: str,
 		skip_self: bool
 	): *JsonValue {
@@ -1546,7 +1534,7 @@ impl AnalysisResult {
 	pub fn signature_help_at(*self, line0: usz, col0: usz): *JsonValue =>
 		self.signature_help_at_with_tokens(line0, col0, self.tokens);
 
-	pub fn signature_help_at_with_tokens(*self, line0: usz, col0: usz, cur_tokens: List<Token>): *JsonValue {
+	pub fn signature_help_at_with_tokens(*self, line0: usz, col0: usz, *cur_tokens: List<Token>): *JsonValue {
 		val line1 = line0 + 1;
 		val col1 = col0 + 1;
 
@@ -1611,20 +1599,21 @@ impl AnalysisResult {
 		val is_member_call = callee_idx > 0
 			&& cur_tokens[callee_idx - 1].type in [TokenType.DOT, TokenType.QUESTION_DOT];
 
-		var def = DefInfo("", "", SymRole.FN, "", "", "", 0, 0, 0, "", "");
+		var def_opt: ?*DefInfo = null;
 		val ref_res = self.index.find_ref_at(self.file_path, callee_tok.line, callee_tok.col);
 		if (ref_res is RefInfo as ref_hit) {
 			val def_res = self.index.get_def(ref_hit.target_key);
-			if (def_res is DefInfo as found_def) def = *found_def;
+			if (def_res is DefInfo as found_def) def_opt = found_def;
 		}
-		if (def.key.empty()) {
+		if (def_opt == null) {
 			for (d in self.index.defs) {
 				if (d.role in [SymRole.FN, SymRole.METHOD, SymRole.STRUCT] && d.name == callee_tok.text) {
-					def = d;
+					def_opt = d;
 					break;
 				}
 			}
 		}
+		val def = def_opt ?: return JsonValue.null_val();
 		if (def.key.empty()) return JsonValue.null_val();
 
 		val sigs_arr = JsonValue.arr();
@@ -1789,8 +1778,6 @@ impl AnalysisResult {
 		val arr = JsonValue.arr();
 		val prog_node = parser.parse_program();
 		if (prog_node == null) {
-			parser.tokens.free();
-			parser.errors.free();
 			return arr;
 		}
 
@@ -1874,8 +1861,6 @@ impl AnalysisResult {
 			}
 		}
 
-		parser.tokens.free();
-		parser.errors.free();
 		return arr;
 	}
 

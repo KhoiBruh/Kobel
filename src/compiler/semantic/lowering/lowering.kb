@@ -74,7 +74,7 @@ impl LoweringPass {
 		}
 	}
 
-	fn lower_method_container(&self, methods: List<&AstNode>, self_ty: ?*Type) {
+	fn lower_method_container(&self, *methods: List<&AstNode>, self_ty: ?*Type) {
 		val prev_self = self.current_eu_self_ty;
 		self.current_eu_self_ty = self_ty;
 		for (m in methods) {
@@ -144,10 +144,9 @@ impl LoweringPass {
 			is WhenStmt as ws -> {
 				if (ws.condition != null) ws.condition = self.lower_expr(ws.condition);
 				for (i in 0..<ws.arms.len) {
-					var arm = ws.arms[i];
+					val arm = ws.arms.at_mut(i);
 					arm.body = self.lower_stmt(arm.body);
 					self.lower_expr_list(&arm.patterns);
-					ws.arms[i] = arm;
 				}
 			}
 			is YieldStmt as ys -> {
@@ -228,10 +227,9 @@ impl LoweringPass {
 			is WhenExpr as we -> {
 				if (we.condition != null) we.condition = self.lower_expr(we.condition);
 				for (i in 0..<we.arms.len) {
-					var arm = we.arms[i];
+					val arm = we.arms.at_mut(i);
 					arm.body = self.lower_arm_body(arm.body);
 					self.lower_expr_list(&arm.patterns);
-					we.arms[i] = arm;
 				}
 			}
 			is InterpExpr as ip -> {
@@ -470,7 +468,6 @@ impl LoweringPass {
 	fn lower_interp(&self, node: &AstNode, ie: &InterpExpr): &AstNode {
 		val (line, col) = node;
 		var pieces = List<&AstNode>();
-		defer pieces.free();
 		for (part in ie.parts) {
 			when (part) {
 				is InterpPart.Literal as lit -> pieces += lit.node;

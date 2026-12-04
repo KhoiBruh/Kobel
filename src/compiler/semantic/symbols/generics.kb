@@ -37,15 +37,17 @@ pub struct GenericTemplate {
 impl GenericTemplate {
 
 	pub fn param_names(*self): List<str> {
-		val ps = self.params();
-		return ps.map { p -> p.name };
+		val ps = self.params() ?: return List<str>();
+		var res = List<str>();
+		for (p in ps) res += p.name;
+		return res;
 	}
 
-	pub fn params(*self) => when (self.node) {
-		is StructDecl as s -> s.type_params;
-		is FnDecl as f -> f.type_params;
-		is ImplDecl as i -> i.type_params;
-		else -> List<GenericParam>();
+	pub fn params(*self): ?*List<GenericParam> => when (self.node) {
+		is StructDecl as s -> &s.type_params;
+		is FnDecl as f -> &f.type_params;
+		is ImplDecl as i -> &i.type_params;
+		else -> null;
 	};
 
 }
@@ -115,13 +117,7 @@ impl GenericRegistry {
 		self.inst_map[sym.name] = sym;
 	}
 
-	pub fn free(*self) {
-		self.struct_templates.free();
-		self.fn_templates.free();
-		self.impl_templates.free();
-		self.records.free();
-		self.instances.free();
-	}
+	pub fn free(*self) {}
 
 	pub fn find_instance_symbol(*self, name: str): ?*Symbol {
 		val p = self.inst_map.get(name) ?: return null;
@@ -135,7 +131,7 @@ impl GenericRegistry {
 
 	pub fn find_instance_record(
 		*self, template: *GenericTemplate,
-		args: List<*Type>, kind: InstanceKind
+		*args: List<*Type>, kind: InstanceKind
 	): ?&InstanceRecord {
 		for (record in self.records) {
 			if (record.template != template || record.kind != kind) continue;

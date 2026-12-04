@@ -493,11 +493,11 @@ impl CCodeGen {
 				if (mem.is_safe) {
 					val obj_cmp = self.gen_expr_prec(mem_obj, PREC_EQ + 1);
 					val obj_deref = self.gen_expr_prec(mem_obj, PREC_UNARY);
-					val val_str = self.gen_expr_prec(call.args[0], PREC_TERNARY);
+					val val_str = self.gen_move_expr(call.args[0]);
 					return wrap_prec("${obj_cmp} != NULL ? (*${obj_deref} = ${val_str}) : 0", PREC_TERNARY, min_prec);
 				}
 				val obj_str = self.gen_expr_prec(mem_obj, PREC_UNARY);
-				val val_str = self.gen_expr(call.args[0]);
+				val val_str = self.gen_move_expr(call.args[0]);
 				return wrap_prec("*${obj_str} = ${val_str}", PREC_ASSIGN, min_prec);
 			}
 			if (mem.member == "read" && self.is_pointer_value(mem_obj) && call.args.empty()) {
@@ -626,7 +626,7 @@ impl CCodeGen {
 				return "&${self.gen_expr_prec(arg, PREC_UNARY)}";
 			}
 			val c_ty = self.c_type_or(arg, "int32_t");
-			return "&(${c_ty}){ ${self.gen_expr(arg)} }";
+			return "&((${c_ty}[1]){ ${self.gen_expr(arg)} }[0])";
 		}
 		if (self.node_type(arg)?.needs_drop()) {
 			return self.gen_move_expr(arg);
@@ -744,10 +744,10 @@ impl CCodeGen {
 	fn gen_when_expr(&self, we: *WhenExpr, min_prec: i32): str {
 		if (we.arms.empty()) return "0";
 		val cond = if (we.condition != null) self.gen_expr_prec(we.condition, PREC_POSTFIX) else "";
-		val has_else = we.arms.any { arm -> arm.is_else };
+		val has_else = we.arms.any_ptr { arm -> arm.is_else };
 
 		if (we.arms.len == 1) {
-			val only = we.arms[0];
+			val only = we.arms.at_ptr(0);
 			if (only.is_else || !has_else) {
 				return self.gen_expr_prec(only.body, min_prec);
 			}
@@ -757,11 +757,11 @@ impl CCodeGen {
 		var i = we.arms.len;
 		if (!has_else) {
 			i--;
-			res = self.gen_expr_prec(we.arms[i].body, PREC_TERNARY);
+			res = self.gen_expr_prec(we.arms.at_ptr(i).body, PREC_TERNARY);
 		}
 		while (i > 0) {
 			i--;
-			val arm = we.arms[i];
+			val arm = we.arms.at_ptr(i);
 			res = if (arm.is_else) self.gen_expr_prec(arm.body, PREC_TERNARY)
 			else "${self.gen_when_test_prec(cond, arm.patterns, PREC_TERNARY + 1)} ? ${self.gen_expr_prec(arm.body, PREC_TERNARY + 1)} : ${res}";
 		}
@@ -872,7 +872,7 @@ impl CCodeGen {
 		return wrap_prec("${prefix}${tag_test}", r_prec, min_prec);
 	}
 
-	fn gen_is_target_list_test(*self, obj_str: str, elements: List<&AstNode>): str {
+	fn gen_is_target_list_test(*self, obj_str: str, *elements: List<&AstNode>): str {
 		val multi = elements.len > 1;
 		return " || ".join(elements.map { t_node ->
 			val raw_t = self.gen_is_single_test(obj_str, t_node, t_node);
@@ -884,10 +884,10 @@ impl CCodeGen {
 	// For the boolean form (`cond` empty) each pattern is itself the test.
 	// String patterns compare with `kobel_streq`.
 	pub fn gen_when_test(
-		&self, cond: str, patterns: List<&AstNode>
+		&self, cond: str, *patterns: List<&AstNode>
 	) => self.gen_when_test_prec(cond, patterns, PREC_NONE);
 
-	pub fn gen_when_test_prec(&self, cond: str, patterns: List<&AstNode>, min_prec: i32): str {
+	pub fn gen_when_test_prec(&self, cond: str, *patterns: List<&AstNode>, min_prec: i32): str {
 		if (patterns.empty()) return "1";
 		val multi_or = patterns.len > 1;
 		var res = "";

@@ -298,7 +298,7 @@ impl TypeResolver {
 			if (e.has_is_info) self.symtab.set_is_pattern(out, e.is_info);
 			if (e.is_predicate) self.symtab.set_predicate_pattern(out);
 			if (e.has_lambda_info) {
-				var linfo = e.lambda_info;
+				var linfo = e.lambda_info.clone();
 				linfo.id = self.symtab.alloc_lambda_id();
 				self.symtab.set_lambda_info(out, linfo);
 			}
@@ -468,10 +468,10 @@ impl TypeResolver {
 		return null;
 	}
 
-	fn clone_expr_list(&self, nodes: List<&AstNode>, subst: ?*GenericSubst = null): List<&AstNode> =>
+	fn clone_expr_list(&self, *nodes: List<&AstNode>, subst: ?*GenericSubst = null): List<&AstNode> =>
 		nodes.map { n -> self.clone_expr(n, subst) };
 
-	fn clone_type_args(&self, nodes: List<&AstNode>, subst: ?*GenericSubst = null): List<&AstNode> =>
+	fn clone_type_args(&self, *nodes: List<&AstNode>, subst: ?*GenericSubst = null): List<&AstNode> =>
 		nodes.map { n -> self.clone_type(n, subst) };
 
 	fn clone_when_arms(&self, node: *AstNode, subst: ?*GenericSubst = null): List<WhenArm> {
@@ -592,14 +592,16 @@ impl TypeResolver {
 			is ContinueStmt -> self.arena.node(NodeData.ContinueStmt, node.line, node.col);
 
 			is WhenStmt as w -> {
-				val arms = w.arms.map { arm ->
-					WhenArm(
+				var arms = List<WhenArm>();
+				for (i in 0..<w.arms.len) {
+					val arm = &w.arms.data[i];
+					arms += WhenArm(
 						self.clone_expr_list(arm.patterns, subst),
 						arm.is_else,
 						self.clone_stmt(arm.body, subst),
 						arm.line, arm.col
-					)
-				};
+					);
+				}
 
 				yield self.arena.node(
 					NodeData.WhenStmt(if (w.condition != null) self.clone_expr(w.condition, subst) else null, arms),

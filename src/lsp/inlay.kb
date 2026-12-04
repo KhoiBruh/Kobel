@@ -429,14 +429,14 @@ pub fn collect_inlay_hints_json(
 	doc_ast: ?*AstNode,
 	symtab: *SymbolTable,
 	has_symtab: bool,
-	tokens: List<Token>,
+	*tokens: List<Token>,
 	start_line0: usz,
 	end_line0: usz
 ): *JsonValue {
 	val out = JsonValue.arr();
 	val root = doc_ast ?: return out;
 	if (!has_symtab) return out;
-	var collector = InlayCollector(root, tokens, symtab, has_symtab, start_line0, end_line0, out);
+	var collector = InlayCollector(root, tokens.clone(), symtab, has_symtab, start_line0, end_line0, out);
 	collector.collect();
 	return out;
 }

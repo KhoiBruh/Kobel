@@ -32,7 +32,7 @@ pub fn str_from_bytes(buf: &u8, len: usz): str {
 	return sp.read();
 }
 
-fn common_whitespace_prefix(lines: List<str>, start_idx: usz, end_idx: usz): str {
+fn common_whitespace_prefix(*lines: List<str>, start_idx: usz, end_idx: usz): str {
 	var prefix = "";
 	var first = true;
 
@@ -199,7 +199,7 @@ impl str {
 		return str_from_bytes(buf, w);
 	}
 
-	pub fn join(*self, list: List<str>): str {
+	pub fn join(*self, *list: List<str>): str {
 		if (list.empty()) return "";
 		if (list.len == 1) return list.data[0];
 

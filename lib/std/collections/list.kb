@@ -35,6 +35,10 @@ impl Iterable for List<T> {
 	pub fn count(*self) => self.len;
 
 	pub fn at(*self, i: usz) => self.data[i];
+
+	pub fn at_ptr(*self, i: usz): *T => &self.data[i];
+
+	pub fn at_mut(&self, i: usz): &T => &self.data[i];
 }
 
 impl List<T> {
@@ -73,8 +77,8 @@ impl List<T> {
 		return self.data[self.len];
 	}
 
-	pub fn extend(&self, other: Self) {
-		for (data in other) self += data;
+	pub fn extend(&self, *other: Self) {
+		for (i in 0..<other.len) self += other.data[i];
 	}
 
 	pub fn clear(&self) => self.len = 0;
@@ -124,7 +128,7 @@ impl List<T> {
 		if (self.len == 0) return Self(Heap.null_ptr<T>(), 0, 0);
 		val cap = if (self.cap > 0) self.cap else self.len;
 		var res = Self(Heap.create<T>(cap), 0, cap);
-		for (data in self) res += data;
+		for (i in 0..<self.len) res += self.data[i];
 		return res;
 	}
 
@@ -242,7 +246,7 @@ impl List<T> {
 	}
 
 	pub fn each(*self, action: (T) -> none) {
-		for (data in self) action(data);
+		for (i in 0..<self.len) action(self.data[i]);
 	}
 
 	pub fn filter(*self, predicate: (T) -> bool): List<T> {
@@ -252,35 +256,55 @@ impl List<T> {
 	}
 
 	pub fn any(*self, predicate: (T) -> bool): bool {
-		for (data in self) if (predicate(data)) return true;
+		for (i in 0..<self.len) if (predicate(self.data[i])) return true;
+		return false;
+	}
+
+	pub fn any_ptr(*self, predicate: (*T) -> bool): bool {
+		for (i in 0..<self.len) if (predicate(&self.data[i])) return true;
 		return false;
 	}
 
 	pub fn all(*self, predicate: (T) -> bool): bool {
-		for (data in self) if (!predicate(data)) return false;
+		for (i in 0..<self.len) if (!predicate(self.data[i])) return false;
+		return true;
+	}
+
+	pub fn all_ptr(*self, predicate: (*T) -> bool): bool {
+		for (i in 0..<self.len) if (!predicate(&self.data[i])) return false;
 		return true;
 	}
 
 	pub fn count_where(*self, predicate: (T) -> bool): usz {
 		var n = 0;
-		for (data in self) if (predicate(data)) n++;
+		for (i in 0..<self.len) if (predicate(self.data[i])) n++;
 		return n;
 	}
 
 	pub fn map<U>(*self, transform: (T) -> U): List<U> {
 		var res = List<U>();
-		for (data in self) res += transform(data);
+		for (i in 0..<self.len) res += transform(self.data[i]);
 		return res;
 	}
 
 	pub fn fold<U>(*self, initial: U, operation: (U, T) -> U): U {
 		var acc = initial;
-		for (data in self) acc = operation(acc, data);
+		for (i in 0..<self.len) acc = operation(acc, self.data[i]);
 		return acc;
 	}
 
-	pub fn free(self) {
-		if (self.cap > 0) Heap.free(self.data);
+	pub fn reset(&self) {
+		if (self.cap > 0) {
+			Heap.free(self.data);
+			self.cap = 0;
+			self.len = 0;
+		}
+	}
+
+	pub fn free(self) {}
+
+	deinit {
+		self.reset();
 	}
 
 	pub op get(*self, index: usz) => self.data[index];

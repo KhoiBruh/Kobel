@@ -46,7 +46,7 @@ fn resolve_file_path(target: str, default_file: str, loader: ?*ModuleLoader): st
 	return target;
 }
 
-pub fn print_diagnostics(diags: List<Diagnostic>, default_file: str, loader: ?*ModuleLoader = null) {
+pub fn print_diagnostics(*diags: List<Diagnostic>, default_file: str, loader: ?*ModuleLoader = null) {
 	var seen = HashSet<str>();
 	defer seen.free();
 
@@ -74,7 +74,7 @@ pub fn print_diagnostics(diags: List<Diagnostic>, default_file: str, loader: ?*M
 	println(summary);
 }
 
-pub fn print_warnings(warnings: List<Diagnostic>, default_file: str, loader: ?*ModuleLoader = null) {
+pub fn print_warnings(*warnings: List<Diagnostic>, default_file: str, loader: ?*ModuleLoader = null) {
 	var seen = HashSet<str>();
 	defer seen.free();
 

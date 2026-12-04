@@ -924,11 +924,15 @@ static void __kobel_user_main(void);
 std__collections__List_i32 std__collections__List_i32_init(int32_t* items_data, size_t items_len);
 void std__collections__List_i32_add(std__collections__List_i32* self, int32_t value);
 void std__collections__List_i32_grow(std__collections__List_i32* self);
+void std__collections__List_i32_reset(std__collections__List_i32* self);
+void std__collections__List_i32_deinit(std__collections__List_i32* self);
 int32_t std__collections__List_i32_get(std__collections__List_i32* self, size_t index);
 void std__collections__List_i32_plus_assign(std__collections__List_i32* self, int32_t value);
 std__collections__List_tests__features__test_struct_layout__Outer std__collections__List_tests__features__test_struct_layout__Outer_init(tests__features__test_struct_layout__Outer* items_data, size_t items_len);
 void std__collections__List_tests__features__test_struct_layout__Outer_add(std__collections__List_tests__features__test_struct_layout__Outer* self, tests__features__test_struct_layout__Outer value);
 void std__collections__List_tests__features__test_struct_layout__Outer_grow(std__collections__List_tests__features__test_struct_layout__Outer* self);
+void std__collections__List_tests__features__test_struct_layout__Outer_reset(std__collections__List_tests__features__test_struct_layout__Outer* self);
+void std__collections__List_tests__features__test_struct_layout__Outer_deinit(std__collections__List_tests__features__test_struct_layout__Outer* self);
 tests__features__test_struct_layout__Outer std__collections__List_tests__features__test_struct_layout__Outer_get(std__collections__List_tests__features__test_struct_layout__Outer* self, size_t index);
 void std__collections__List_tests__features__test_struct_layout__Outer_plus_assign(std__collections__List_tests__features__test_struct_layout__Outer* self, tests__features__test_struct_layout__Outer value);
 uint8_t* std__memory__Heap_create_u8(size_t count);
@@ -938,11 +942,28 @@ int32_t* std__memory__Heap_create_i32(size_t count);
 __kobel_eu_mut_ptr_i32__std__memory__MemErr std__memory__Heap_try_create_i32(size_t count);
 int32_t* std__memory__Heap_resize_i32(int32_t* ptr, size_t count);
 __kobel_eu_mut_ptr_i32__std__memory__MemErr std__memory__Heap_try_resize_i32(int32_t* ptr, size_t count);
+void std__memory__Heap_free_i32(int32_t* ptr);
 tests__features__test_struct_layout__Outer* std__memory__Heap_null_ptr_tests__features__test_struct_layout__Outer(void);
 tests__features__test_struct_layout__Outer* std__memory__Heap_create_tests__features__test_struct_layout__Outer(size_t count);
 __kobel_eu_mut_ptr_tests__features__test_struct_layout__Outer__std__memory__MemErr std__memory__Heap_try_create_tests__features__test_struct_layout__Outer(size_t count);
 tests__features__test_struct_layout__Outer* std__memory__Heap_resize_tests__features__test_struct_layout__Outer(tests__features__test_struct_layout__Outer* ptr, size_t count);
 __kobel_eu_mut_ptr_tests__features__test_struct_layout__Outer__std__memory__MemErr std__memory__Heap_try_resize_tests__features__test_struct_layout__Outer(tests__features__test_struct_layout__Outer* ptr, size_t count);
+void std__memory__Heap_free_tests__features__test_struct_layout__Outer(tests__features__test_struct_layout__Outer* ptr);
+
+static void __kobel_drop_tests__features__test_struct_layout__Outer(tests__features__test_struct_layout__Outer* self);
+static void __kobel_drop_std__collections__List_i32(std__collections__List_i32* self);
+static void __kobel_drop_std__collections__List_tests__features__test_struct_layout__Outer(std__collections__List_tests__features__test_struct_layout__Outer* self);
+static void __kobel_drop_tests__features__test_struct_layout__Outer(tests__features__test_struct_layout__Outer* self) {
+    __kobel_drop_std__collections__List_i32(&self->data);
+}
+
+static void __kobel_drop_std__collections__List_i32(std__collections__List_i32* self) {
+    std__collections__List_i32_deinit(self);
+}
+
+static void __kobel_drop_std__collections__List_tests__features__test_struct_layout__Outer(std__collections__List_tests__features__test_struct_layout__Outer* self) {
+    std__collections__List_tests__features__test_struct_layout__Outer_deinit(self);
+}
 
 __kobel_eu_mut_ptr_u8__std__memory__MemErr std__memory__Heap_try_alloc(size_t size) {
 size_t req = size == 0 ? 1 : size;
@@ -1033,20 +1054,26 @@ testsupport__assert__assert_eq_usz(sizeof(tests__features__test_struct_layout__O
 
 void tests__features__test_struct_layout__test_embedded_later_struct(void) {
 std__collections__List_i32 nums = std__collections__List_i32_init(NULL, 0);
+bool __kobel_alive_nums = true;
 std__collections__List_i32_plus_assign(&nums, 7);
 std__collections__List_i32_plus_assign(&nums, 8);
 std__collections__List_tests__features__test_struct_layout__Outer list = std__collections__List_tests__features__test_struct_layout__Outer_init(NULL, 0);
+bool __kobel_alive_list = true;
 int32_t i = 0;
 while (i < 12) {
-std__collections__List_tests__features__test_struct_layout__Outer_plus_assign(&list, (tests__features__test_struct_layout__Outer){ (tests__features__test_struct_layout__Inner){ i, i + 1, i + 2 }, i, nums });
+std__collections__List_tests__features__test_struct_layout__Outer_plus_assign(&list, (tests__features__test_struct_layout__Outer){ (tests__features__test_struct_layout__Inner){ i, i + 1, i + 2 }, i, (__kobel_alive_nums = false, nums) });
 i++;
 }
 testsupport__assert__assert_eq_usz(list.len, 12, KOBEL_STR("list length"));
 tests__features__test_struct_layout__Outer last = std__collections__List_tests__features__test_struct_layout__Outer_get(&list, 11);
+bool __kobel_alive_last = true;
 testsupport__assert__assert_eq_i32(last.tag, 11, KOBEL_STR("tag survives the round trip"));
 testsupport__assert__assert_eq_i32(last.inner.c, 13, KOBEL_STR("nested struct field survives"));
 testsupport__assert__assert_eq_usz(last.data.len, 2, KOBEL_STR("list field survives"));
 testsupport__assert__assert_eq_i32(std__collections__List_i32_get(&last.data, 0), 7, KOBEL_STR("list element survives"));
+if (__kobel_alive_last) __kobel_drop_tests__features__test_struct_layout__Outer(&last);
+if (__kobel_alive_list) __kobel_drop_std__collections__List_tests__features__test_struct_layout__Outer(&list);
+if (__kobel_alive_nums) __kobel_drop_std__collections__List_i32(&nums);
 }
 
 void tests__features__test_struct_layout__test_pointer_cycle(void) {
@@ -1127,6 +1154,18 @@ self->data = std__memory__Heap_resize_i32(self->data, new_cap);
 self->cap = new_cap;
 }
 
+void std__collections__List_i32_reset(std__collections__List_i32* self) {
+if (self->cap > 0) {
+std__memory__Heap_free_i32(self->data);
+self->cap = 0;
+self->len = 0;
+}
+}
+
+void std__collections__List_i32_deinit(std__collections__List_i32* self) {
+std__collections__List_i32_reset(self);
+}
+
 int32_t std__collections__List_i32_get(std__collections__List_i32* self, size_t index) {
     return self->data[index];
 }
@@ -1173,11 +1212,13 @@ return (std__collections__List_tests__features__test_struct_layout__Outer){ buf,
 }
 
 void std__collections__List_tests__features__test_struct_layout__Outer_add(std__collections__List_tests__features__test_struct_layout__Outer* self, tests__features__test_struct_layout__Outer value) {
+    bool __kobel_alive_value = true;
 if (self->len == self->cap) {
 std__collections__List_tests__features__test_struct_layout__Outer_grow(self);
 }
-self->data[self->len] = value;
+self->data[self->len] = (__kobel_alive_value = false, value);
 self->len++;
+if (__kobel_alive_value) __kobel_drop_tests__features__test_struct_layout__Outer(&value);
 }
 
 void std__collections__List_tests__features__test_struct_layout__Outer_grow(std__collections__List_tests__features__test_struct_layout__Outer* self) {
@@ -1191,12 +1232,26 @@ self->data = std__memory__Heap_resize_tests__features__test_struct_layout__Outer
 self->cap = new_cap;
 }
 
+void std__collections__List_tests__features__test_struct_layout__Outer_reset(std__collections__List_tests__features__test_struct_layout__Outer* self) {
+if (self->cap > 0) {
+std__memory__Heap_free_tests__features__test_struct_layout__Outer(self->data);
+self->cap = 0;
+self->len = 0;
+}
+}
+
+void std__collections__List_tests__features__test_struct_layout__Outer_deinit(std__collections__List_tests__features__test_struct_layout__Outer* self) {
+std__collections__List_tests__features__test_struct_layout__Outer_reset(self);
+}
+
 tests__features__test_struct_layout__Outer std__collections__List_tests__features__test_struct_layout__Outer_get(std__collections__List_tests__features__test_struct_layout__Outer* self, size_t index) {
     return self->data[index];
 }
 
 void std__collections__List_tests__features__test_struct_layout__Outer_plus_assign(std__collections__List_tests__features__test_struct_layout__Outer* self, tests__features__test_struct_layout__Outer value) {
-    std__collections__List_tests__features__test_struct_layout__Outer_add(self, value);
+    bool __kobel_alive_value = true;
+    std__collections__List_tests__features__test_struct_layout__Outer_add(self, (__kobel_alive_value = false, value));
+if (__kobel_alive_value) __kobel_drop_tests__features__test_struct_layout__Outer(&value);
 }
 
 uint8_t* std__memory__Heap_create_u8(size_t count) {
@@ -1245,6 +1300,10 @@ return (__kobel_eu_mut_ptr_i32__std__memory__MemErr){ .is_ok = false, .u = { .er
 return (__kobel_eu_mut_ptr_i32__std__memory__MemErr){ .is_ok = true, .u = { .ok = (int32_t*)raw } };
 }
 
+void std__memory__Heap_free_i32(int32_t* ptr) {
+    kobel_free((uint8_t*)ptr);
+}
+
 tests__features__test_struct_layout__Outer* std__memory__Heap_null_ptr_tests__features__test_struct_layout__Outer(void) {
     return (tests__features__test_struct_layout__Outer*)kobel_null_ptr();
 }
@@ -1275,5 +1334,9 @@ if (raw == NULL) {
 return (__kobel_eu_mut_ptr_tests__features__test_struct_layout__Outer__std__memory__MemErr){ .is_ok = false, .u = { .err = (std__memory__MemErr){ .tag = 0, .__err_code = 1U, .__origin = { "lib/std/memory/heap.kb", 42, 60, "Heap_try_resize_tests__features__test_struct_layout__Outer" } } } };
 }
 return (__kobel_eu_mut_ptr_tests__features__test_struct_layout__Outer__std__memory__MemErr){ .is_ok = true, .u = { .ok = (tests__features__test_struct_layout__Outer*)raw } };
+}
+
+void std__memory__Heap_free_tests__features__test_struct_layout__Outer(tests__features__test_struct_layout__Outer* ptr) {
+    kobel_free((uint8_t*)ptr);
 }
 

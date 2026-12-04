@@ -57,7 +57,7 @@ impl str {
 
 }
 
-pub fn str_join_dots(parts: List<str>, count: usz): str {
+pub fn str_join_dots(*parts: List<str>, count: usz): str {
 	if (count == 0) return "";
 	if (count == 1) return parts[0];
 

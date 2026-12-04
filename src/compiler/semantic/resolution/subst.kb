@@ -34,7 +34,7 @@ impl TypeSubst {
 	}
 
 	// Pushes new parameter bindings onto the stack, returning the previous mark.
-	pub fn push(&self, names: List<str>, types: List<*Type>, fallback: *Type): usz {
+	pub fn push(&self, *names: List<str>, *types: List<*Type>, fallback: *Type): usz {
 		val mark = self.names.len;
 		for (i in 0..<names.len) {
 			self.names += names[i];

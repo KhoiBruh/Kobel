@@ -293,8 +293,8 @@ pub struct KblintRuleSet {
 impl KblintRuleSet {
 
 	pub fn free(&self) {
-		self.expr_rules.free();
-		self.stmt_rules.free();
+		self.expr_rules.reset();
+		self.stmt_rules.reset();
 		self.arena.free();
 	}
 
@@ -424,7 +424,6 @@ fn kblint_parse_pattern_ast(raw: str, is_stmt: bool, arena: Arena): ?*AstNode {
 	var parser = Parser(toks, arena);
 	val node: *AstNode = if (is_stmt) parser.parse_statement() else parser.parse_expression(Precedence.ASSIGN);
 	val ok = parser.errors.empty();
-	parser.errors.free();
 	if (!ok) return null;
 	return node;
 }
@@ -621,7 +620,7 @@ fn kblint_bind_text(bindings: &KblintBindings, name: str, text: str): bool {
 fn kblint_match_node(
 	pat: *AstNode,
 	target: *AstNode,
-	tokens: List<Token>,
+	*tokens: List<Token>,
 	mapper: *SourceMapper,
 	bindings: &KblintBindings
 ): bool {
@@ -791,7 +790,7 @@ fn kblint_match_node(
 fn kblint_binding_text(
 	name: str,
 	bindings: *KblintBindings,
-	tokens: List<Token>,
+	*tokens: List<Token>,
 	mapper: *SourceMapper
 ): str {
 	val txt_ptr = bindings.texts[name];
@@ -810,7 +809,7 @@ fn kblint_eval_atom(
 	bindings: *KblintBindings,
 	symtab: ?*SymbolTable,
 	has_symtab: bool,
-	tokens: List<Token>,
+	*tokens: List<Token>,
 	mapper: *SourceMapper
 ): bool {
 	val s = atom.trim();
@@ -932,7 +931,7 @@ fn kblint_eval_where(
 	bindings: *KblintBindings,
 	symtab: ?*SymbolTable,
 	has_symtab: bool,
-	tokens: List<Token>,
+	*tokens: List<Token>,
 	mapper: *SourceMapper
 ): bool {
 	val trimmed = where_str.trim();
@@ -971,7 +970,7 @@ fn kblint_eval_where(
 fn kblint_render_template(
 	tpl: str,
 	bindings: *KblintBindings,
-	tokens: List<Token>,
+	*tokens: List<Token>,
 	mapper: *SourceMapper
 ): str {
 	var sb = StringBuilder();

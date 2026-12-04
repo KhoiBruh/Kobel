@@ -59,16 +59,10 @@ impl SymbolTable {
 	pub fn free(*self) {
 		self.sem.free();
 		for (m in self.modules) {
-			m.symbols.free();
+			m.symbols.reset();
 			m.sym_map.reset();
 		}
-		self.modules.free();
-		self.imports.free();
-		self.enums.free();
-		self.traits.free();
-		self.wildcard_imports.free();
 		self.gen.free();
-		self.struct_types.free();
 	}
 
 	pub fn set_node_type(*self, node: ?*AstNode, ty: ?*Type) {
@@ -172,7 +166,7 @@ impl SymbolTable {
 	pub fn get_lambda_info(*self, node: ?*AstNode): LambdaInfo {
 		if (node == null) return LambdaInfo();
 		val p = self.sem.lambdas.get(node.addr()) ?: return LambdaInfo();
-		return p.read();
+		return p.clone();
 	}
 
 	pub fn set_closure_call(*self, node: ?*AstNode) {

@@ -45,6 +45,12 @@ pub struct LambdaInfo {
 	pub captures: List<LambdaCapture> = List()
 }
 
+impl LambdaInfo {
+
+	pub fn clone(*self): Self => Self(self.id, self.fn_type, self.captures.clone());
+
+}
+
 /*
  * One per-node annotation entry for a function or method instance whose body
  * shares the generic template's AST.

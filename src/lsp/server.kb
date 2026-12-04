@@ -298,13 +298,11 @@ impl LanguageServer {
 		for (i in 0..<self.cache.len) {
 			self.cache.data[i].pool.destroy();
 		}
-		self.cache.free();
-		self.cache = List<AnalysisCacheEntry>();
+		self.cache.reset();
 		for (i in 0..<self.good_cache.len) {
 			self.good_cache.data[i].pool.destroy();
 		}
-		self.good_cache.free();
-		self.good_cache = List<AnalysisCacheEntry>();
+		self.good_cache.reset();
 		HeapPool.pop(prev);
 		self.vfs.flush_retired();
 	}

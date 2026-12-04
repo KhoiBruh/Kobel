@@ -139,8 +139,6 @@ impl SourceMap {
 
 	pub fn count(*self) => self.files.len;
 
-	pub fn free(self) {
-		self.files.free();
-	}
+	pub fn free(self) {}
 
 }

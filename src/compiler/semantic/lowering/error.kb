@@ -38,7 +38,7 @@ impl LoweringPass {
 		return false;
 	}
 
-	fn when_has_blocks(*self, we: *WhenExpr): bool => we.arms.any { arm ->
+	fn when_has_blocks(*self, we: *WhenExpr): bool => we.arms.any_ptr { arm ->
 		arm.body is BlockStmt || arm.patterns.any { p -> p.unwrap_group() is IsExpr }
 	};
 
@@ -225,13 +225,12 @@ impl LoweringPass {
 
 		if (expr is WhenExpr as we) {
 			for (i in 0..<we.arms.len) {
-				var arm = we.arms[i];
+				val arm = we.arms.at_mut(i);
 				if (arm.body is BlockStmt as blk) {
 					self.wrap_block_yields_for_eu(blk, target_ty);
 				} else {
 					arm.body = self.wrap_for_eu(arm.body, target_ty);
 				}
-				we.arms[i] = arm;
 			}
 			self.symtab.set_node_type(expr, target_ty);
 			return expr;
@@ -401,7 +400,7 @@ impl LoweringPass {
 				if (we.condition != null) we.condition = self.wrap_expr_for_eu(we.condition);
 				val we_ty = self.type_of(node);
 				for (i in 0..<we.arms.len) {
-					var arm = we.arms[i];
+					val arm = we.arms.at_mut(i);
 					self.wrap_eu_expr_list(&arm.patterns);
 					if (arm.body is BlockStmt as blk) {
 						self.lower_eu_block(blk);
@@ -414,7 +413,6 @@ impl LoweringPass {
 							arm.body = self.wrap_for_eu(arm.body, we_ty);
 						}
 					}
-					we.arms[i] = arm;
 				}
 			}
 			is IsExpr as ise -> {
@@ -432,10 +430,9 @@ impl LoweringPass {
 				self.wrap_eu_expr_list(&sc.args);
 				val s_ty = self.type_of(node);
 				if (s_ty is TypePayload.Struct as s) {
-					val fields = s.info.fields;
 					for (i in 0..<sc.args.len) {
-						if (i < fields.len && fields[i].type_ptr.kind == DataType.ERROR_UNION) {
-							sc.args[i] = self.wrap_for_eu(sc.args[i], fields[i].type_ptr);
+						if (i < s.info.fields.len && s.info.fields[i].type_ptr.kind == DataType.ERROR_UNION) {
+							sc.args[i] = self.wrap_for_eu(sc.args[i], s.info.fields[i].type_ptr);
 						}
 					}
 				}
@@ -444,18 +441,16 @@ impl LoweringPass {
 				self.wrap_eu_expr_list(&ec.args);
 				val ei = self.symtab.find_enum_info(ec.c_name);
 				if (ei != null) {
-					val members = ei.members;
-					for (m in members) {
+					for (m in ei.members) {
 						val pay_ty = m.payload_ty;
 						if (m.value == ec.tag_value && pay_ty is TypePayload.Struct as s) {
-							val fields = s.info.fields;
 							for (i in 0..<ec.args.len) {
 								if (
-									i < fields.len &&
-									fields[i].type_ptr.kind == DataType.ERROR_UNION
+									i < s.info.fields.len &&
+									s.info.fields[i].type_ptr.kind == DataType.ERROR_UNION
 								) {
 									ec.args[i] = self.wrap_for_eu(
-										ec.args[i], fields[i].type_ptr
+										ec.args[i], s.info.fields[i].type_ptr
 									);
 								}
 							}
@@ -565,7 +560,7 @@ impl LoweringPass {
 			is WhenExpr as we -> {
 				if (self.expr_needs_eu_lower(we.condition)) yield true;
 				for (arm in we.arms) {
-					if (self.arm_patterns_need_eu(&arm)) yield true;
+					if (self.arm_patterns_need_eu(arm)) yield true;
 					if (arm.body !is BlockStmt && self.expr_needs_eu_lower(arm.body)) yield true;
 				}
 				yield false;
@@ -591,24 +586,33 @@ impl LoweringPass {
 
 	fn partition_when_arms(
 		*self,
-		arms: List<WhenArm>,
+		*arms: List<WhenArm>,
 		split_idx: usz
 	): Pair<List<WhenArm>, List<WhenArm>> {
 		var kept = List<WhenArm>();
 		var tail_arms = List<WhenArm>();
-		if (split_idx == 0 && arms[0].patterns.len > 1) {
-			val head_arm = arms[0];
+		if (split_idx == 0 && arms.at_ptr(0).patterns.len > 1) {
+			val head_arm = arms.at_ptr(0);
 			var head_pats = List<&AstNode>();
 			head_pats += head_arm.patterns[0];
 			var rest_pats = List<&AstNode>();
 			for (j in 1..<head_arm.patterns.len) rest_pats += head_arm.patterns[j];
 			kept += WhenArm(head_pats, false, head_arm.body, head_arm.line, head_arm.col);
 			tail_arms += WhenArm(rest_pats, false, head_arm.body, head_arm.line, head_arm.col);
-			for (i in 1..<arms.len) tail_arms += arms[i];
+			for (i in 1..<arms.len) {
+				val a = arms.at_ptr(i);
+				tail_arms += WhenArm(a.patterns.clone(), a.is_else, a.body, a.line, a.col);
+			}
 			return Pair(kept, tail_arms);
 		}
-		for (i in 0..<split_idx) kept += arms[i];
-		for (i in split_idx..<arms.len) tail_arms += arms[i];
+		for (i in 0..<split_idx) {
+			val a = arms.at_ptr(i);
+			kept += WhenArm(a.patterns.clone(), a.is_else, a.body, a.line, a.col);
+		}
+		for (i in split_idx..<arms.len) {
+			val a = arms.at_ptr(i);
+			tail_arms += WhenArm(a.patterns.clone(), a.is_else, a.body, a.line, a.col);
+		}
 		return Pair(kept, tail_arms);
 	}
 
@@ -810,26 +814,24 @@ impl LoweringPass {
 				}
 				var split_idx: usz = ws.arms.len;
 				for (i in 0..<ws.arms.len) {
-					var arm = ws.arms[i];
+					val arm = ws.arms.at_mut(i);
 					for (j in 0..<arm.patterns.len) {
 						arm.patterns[j] = self.wrap_expr_for_eu(arm.patterns[j]);
 					}
-					if (self.arm_patterns_need_eu(&arm)) {
+					if (self.arm_patterns_need_eu(arm)) {
 						if (i == 0 && arm.patterns.len <= 1) {
-							self.lower_when_head_patterns(&arm, prelude);
+							self.lower_when_head_patterns(arm, prelude);
 						} else {
-							ws.arms[i] = arm;
 							split_idx = i;
 							break;
 						}
 					}
 					arm.body = self.lower_eu_branch(arm.body);
-					ws.arms[i] = arm;
 				}
 				if (split_idx < ws.arms.len) {
 					val (kept_ref, tail_arms) = self.partition_when_arms(ws.arms, split_idx);
 					var kept = kept_ref;
-					val first_tail = tail_arms[0];
+					val first_tail = tail_arms.at_ptr(0);
 					val inner_ws = self.arena.node(
 						NodeData.WhenStmt(ws.condition, tail_arms),
 						first_tail.line, first_tail.col
@@ -1203,23 +1205,21 @@ impl LoweringPass {
 				val has_val_res = (res_ty?.kind ?: DataType.NONE) != DataType.NONE;
 				var split_idx: usz = we.arms.len;
 				for (i in 0..<we.arms.len) {
-					var arm = we.arms[i];
-					if (self.arm_patterns_need_eu(&arm)) {
+					val arm = we.arms.at_mut(i);
+					if (self.arm_patterns_need_eu(arm)) {
 						if (i == 0 && arm.patterns.len <= 1) {
-							self.lower_when_head_patterns(&arm, prelude);
+							self.lower_when_head_patterns(arm, prelude);
 						} else {
-							we.arms[i] = arm;
 							split_idx = i;
 							break;
 						}
 					}
-					self.lower_when_arm_body(&arm);
-					we.arms[i] = arm;
+					self.lower_when_arm_body(arm);
 				}
 				if (split_idx < we.arms.len) {
 					val (kept_ref, tail_arms) = self.partition_when_arms(we.arms, split_idx);
 					var kept = kept_ref;
-					val first_tail = tail_arms[0];
+					val first_tail = tail_arms.at_ptr(0);
 					val inner_when = self.arena.node(
 						NodeData.WhenExpr(we.condition, tail_arms),
 						first_tail.line, first_tail.col

@@ -21,7 +21,7 @@ use compiler.semantic.symbols.*;
 // ============================================================================
 
 impl WhenExpr {
-	pub fn has_blocks(*self): bool => self.arms.any { arm ->
+	pub fn has_blocks(*self): bool => self.arms.any_ptr { arm ->
 		arm.body is BlockStmt || arm.patterns.any { p -> p.unwrap_group() is IsExpr }
 	};
 }
@@ -386,7 +386,7 @@ impl CCodeGen {
 
 	fn has_alias_type_conflict(
 		&self, expr: *AstNode,
-		aliases: List<ConditionAlias>
+		*aliases: List<ConditionAlias>
 	): bool {
 		val cond_aliases = self.collect_condition_aliases(expr);
 		defer cond_aliases.free();
@@ -816,7 +816,7 @@ impl CCodeGen {
 
 	// Name an arm binds: its alias, or the subject's own name for a plain
 	// identifier subject. Empty when the arm binds nothing.
-	fn when_arm_binding(*self, patterns: List<&AstNode>, cond: ?*AstNode): str {
+	fn when_arm_binding(*self, *patterns: List<&AstNode>, cond: ?*AstNode): str {
 		if (cond == null || patterns.len != 1) return "";
 		val pat = patterns.first()!.unwrap_group();
 		if (pat is IsExpr as is_e) {

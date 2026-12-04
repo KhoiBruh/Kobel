@@ -687,14 +687,14 @@ fn apply_action_edits(text: str, act: *JsonValue, uri: str): str {
 	return cur;
 }
 
-fn has_diag_on(diags: List<LspDiagnostic>, code: str, needle: str): bool {
+fn has_diag_on(*diags: List<LspDiagnostic>, code: str, needle: str): bool {
 	for (d in diags) {
 		if (d.code == code && needle in d.message) return true;
 	}
 	return false;
 }
 
-fn count_diag_code(diags: List<LspDiagnostic>, code: str): usz {
+fn count_diag_code(*diags: List<LspDiagnostic>, code: str): usz {
 	var n: usz = 0;
 	for (d in diags) {
 		if (d.code == code) n++;
@@ -1618,7 +1618,7 @@ pub fn measure(items: HashMap<str, BoxStr>): usz {
 fn test_resource_lint_type_action_and_sig_help() {
 	val src = """mod sample.res_sig;
 
-use std.collections.*;
+use std.memory.Arena;
 
 struct PairBox {
 	pub a: i32,
@@ -1631,16 +1631,16 @@ impl PairBox {
 
 fn gen_pick<T>(first: T, second: T): T => first;
 
-fn work(): List<i32> {
-	var leaked = List<i32>();
-	leaked += 1;
+fn work(): Arena {
+	var leaked = Arena();
+	leaked.alloc_bytes(4, 8);
 
-	var freed = List<i32>();
+	var freed = Arena();
 	defer freed.free();
-	freed += 2;
+	freed.alloc_bytes(4, 8);
 
-	var returned = List<i32>();
-	returned += 3;
+	var returned = Arena();
+	returned.alloc_bytes(4, 8);
 
 	val pb = PairBox(10, "hi");
 	val r1 = pb.combine(5, "ok");
@@ -1692,9 +1692,9 @@ fn work(): List<i32> {
 	val sig_mem = a.signature_help_at(27, 21);
 	assert_true(!sig_mem.is_null(), "signature help on method call must not be null");
 	assert_eq_usz(sig_mem.get_num("activeParameter", -1) as usz, 0, "method call first arg activeParameter must be 0");
-	val mem_params = sig_mem["signatures"].arr_val[0]["parameters"].arr_val;
-	assert_eq_usz(mem_params.len, 2, "method signature help must skip self and expose 2 user params");
-	assert_true(mem_params[0].get_str("label", "") == "extra: i32", "first user param must be extra: i32");
+	val mem_params_j = sig_mem["signatures"].arr_val[0]["parameters"];
+	assert_eq_usz(mem_params_j.arr_val.len, 2, "method signature help must skip self and expose 2 user params");
+	assert_true(mem_params_j.arr_val[0].get_str("label", "") == "extra: i32", "first user param must be extra: i32");
 
 	// 6. Signature Help: generic call `gen_pick<i32>(1, 2)` (line 28, col 27 -> second arg `2`)
 	val sig_gen = a.signature_help_at(28, 27);

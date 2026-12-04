@@ -107,7 +107,7 @@ impl DeclarationCollector {
 
 	fn collect_single_impl_method(
 		&self, m_node: &AstNode, f: *FnDecl, st_type: *Type,
-		st_c_name: str, st_info: &StructType, overloaded: List<str>, used_names: &List<str>
+		st_c_name: str, st_info: &StructType, *overloaded: List<str>, used_names: &List<str>
 	) {
 		if (f.type_params.len > 0) return;
 
@@ -137,6 +137,7 @@ impl DeclarationCollector {
 
 		// A function-instance method view owns its own FnType (built at view
 		// creation), so two instances never mutate a shared signature object.
+		val param_count = param_types.len;
 		val rec_sig = self.symtab.get_node_instance(m_node)?.sig;
 		var fn_type: *Type = rec_sig ?: self.prims().t_none();
 		if (rec_sig == null) {
@@ -147,7 +148,7 @@ impl DeclarationCollector {
 
 		// Two methods with the same name and arity still need distinct names.
 		val m_c_name = method_c_name(
-			"${st_c_name}_${f.name}", param_types.len, f.name in overloaded, *used_names
+			"${st_c_name}_${f.name}", param_count, f.name in overloaded, *used_names
 		);
 		used_names += m_c_name;
 
@@ -406,7 +407,7 @@ impl DeclarationCollector {
 
 	fn collect_single_prim_method(
 		&self, node: *AstNode, m_node: &AstNode, f: *FnDecl,
-		prim: *Type, prim_name: str, overloaded: List<str>, used_names: &List<str>
+		prim: *Type, prim_name: str, *overloaded: List<str>, used_names: &List<str>
 	) {
 		if (f.type_params.len > 0) return;
 		self.validate_fn_lambda_rules(m_node, f);
@@ -427,11 +428,12 @@ impl DeclarationCollector {
 		val ret_type = if (f.return_type != null) self.resolve_ast_type(f.return_type)
 		else self.infer_decl_return_type(m_node, f) ?: self.prims().t_none();
 
+		val param_count = param_types.len;
 		val fn_type = self.arena.fn_type(param_types, ret_type, is_vararg);
 		self.symtab.register_fn_type(fn_type);
 
 		val m_c_name = method_c_name(
-			"${prim_name}_${f.name}", param_types.len,
+			"${prim_name}_${f.name}", param_count,
 			f.name in overloaded, *used_names
 		);
 		used_names += m_c_name;
@@ -497,6 +499,7 @@ impl DeclarationCollector {
 				val ret_type = if (f.return_type != null) self.resolve_ast_type(f.return_type)
 					else self.infer_decl_return_type(m_node, f) ?: self.prims().t_none();
 
+				val param_count = param_types.len;
 				val rec_sig = self.symtab.get_node_instance(m_node)?.sig;
 				var fn_type: *Type = rec_sig ?: self.prims().t_none();
 				if (rec_sig == null) {
@@ -506,7 +509,7 @@ impl DeclarationCollector {
 				}
 
 				val m_c_name = method_c_name(
-					"${obj_c_name}_${f.name}", param_types.len, f.name in overloaded, used_names
+					"${obj_c_name}_${f.name}", param_count, f.name in overloaded, used_names
 				);
 				used_names += m_c_name;
 
@@ -550,9 +553,8 @@ impl DeclarationCollector {
 			return;
 		}
 
-		val assoc_decls = trait_info.assoc_types;
 		for (b in im.assoc_bindings) {
-			val declared = assoc_decls.any { a -> a == b.name };
+			val declared = trait_info.assoc_types.any { a -> a == b.name };
 
 			if (!declared) {
 				self.report_error(node,
@@ -575,7 +577,7 @@ impl DeclarationCollector {
 			self.symtab.set_assoc_type(struct_name, b.name, bound);
 		}
 
-		for (required in assoc_decls) {
+		for (required in trait_info.assoc_types) {
 			if (self.symtab.find_assoc_type(struct_name, required) == null) {
 				self.report_error(node,
 					"Impl of trait '${trait_info!.name}' must bind associated type '${required}'"

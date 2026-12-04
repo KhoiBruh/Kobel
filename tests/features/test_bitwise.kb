@@ -133,10 +133,8 @@ fn test_nested_generics_with_shift_token() {
 	var outer = List<List<i32>>();
 	outer += inner;
 	val echoed = identity<List<List<i32>>>(outer);
-	val first = echoed[0];
-	assert_eq_i32(first[0], 42, "nested generics >> and >>>");
-	inner.free();
-	outer.free();
+	val first = echoed.at_ptr(0);
+	assert_eq_i32(first.at(0), 42, "nested generics >> and >>>");
 }
 
 pub fn main() {

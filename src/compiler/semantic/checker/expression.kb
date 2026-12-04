@@ -978,9 +978,9 @@ impl BodyChecker {
 			is WhenStmt as ws -> {
 				if (ws.arms.empty()) yield false;
 				val cond_ty = if (ws.condition != null) self.node_type_of(ws.condition) else null;
-				val has_else = ws.arms.any { a -> a.is_else };
+				val has_else = ws.arms.any_ptr { a -> a.is_else };
 				val covered = has_else || self.is_when_arms_exhaustive(ws.arms, cond_ty);
-				yield covered && ws.arms.all { a -> self.stmt_always_diverges(a.body) };
+				yield covered && ws.arms.all_ptr { a -> self.stmt_always_diverges(a.body) };
 			}
 			else -> false;
 		};

@@ -60,8 +60,8 @@ fn stmt_always_diverges_lsp(node: ?*AstNode): bool {
 			&& stmt_always_diverges_lsp(ifs.then_branch)
 			&& stmt_always_diverges_lsp(ifs.else_branch);
 		is WhenStmt as ws -> !ws.arms.empty()
-			&& ws.arms.any { a -> a.is_else }
-			&& ws.arms.all { a -> stmt_always_diverges_lsp(a.body) };
+			&& ws.arms.any_ptr { a -> a.is_else }
+			&& ws.arms.all_ptr { a -> stmt_always_diverges_lsp(a.body) };
 		else -> false;
 	};
 }
@@ -142,7 +142,7 @@ fn node_max_line(node: ?*AstNode): usz {
 	return best;
 }
 
-fn stmt_end_pos(tokens: List<Token>, stmt: *AstNode): Pair<usz, usz> {
+fn stmt_end_pos(*tokens: List<Token>, stmt: *AstNode): Pair<usz, usz> {
 	val sl = if (stmt.line > 0) stmt.line else 1;
 	val sc = if (stmt.col > 0) stmt.col else 1;
 	val is_compound = stmt is [BlockStmt, IfStmt, WhileStmt, ForStmt, WhenStmt, DeferStmt];
@@ -185,7 +185,7 @@ fn stmt_end_pos(tokens: List<Token>, stmt: *AstNode): Pair<usz, usz> {
 	return Pair(fallback_l, find_line_end_col(tokens, fallback_l));
 }
 
-fn scan_unreachable_in_expr(node: ?*AstNode, tokens: List<Token>, out: &List<LspDiagnostic>) {
+fn scan_unreachable_in_expr(node: ?*AstNode, *tokens: List<Token>, out: &List<LspDiagnostic>) {
 	if (node == null) return;
 	when (node) {
 		is BinaryExpr as b -> {
@@ -237,7 +237,7 @@ fn scan_unreachable_in_expr(node: ?*AstNode, tokens: List<Token>, out: &List<Lsp
 	}
 }
 
-fn scan_unreachable_in_stmt(node: ?*AstNode, tokens: List<Token>, out: &List<LspDiagnostic>) {
+fn scan_unreachable_in_stmt(node: ?*AstNode, *tokens: List<Token>, out: &List<LspDiagnostic>) {
 	if (node == null) return;
 	when (node) {
 		is BlockStmt as blk -> {
@@ -293,7 +293,7 @@ fn scan_unreachable_in_stmt(node: ?*AstNode, tokens: List<Token>, out: &List<Lsp
 	}
 }
 
-fn collect_unreachable_in_doc(doc_ast: ?*AstNode, tokens: List<Token>, out: &List<LspDiagnostic>) {
+fn collect_unreachable_in_doc(doc_ast: ?*AstNode, *tokens: List<Token>, out: &List<LspDiagnostic>) {
 	val root = doc_ast ?: return;
 	if (root is Program as prog) {
 		for (decl in prog) {
@@ -329,7 +329,7 @@ fn collect_unreachable_in_doc(doc_ast: ?*AstNode, tokens: List<Token>, out: &Lis
 }
 
 fn has_usage_ref(index: *SemanticIndex, key: str): bool {
-	val idxs = index.refs_by_key.get_or(key, List<usz>());
+	val idxs = index.refs_by_key[key] ?: return false;
 	for (idx in idxs) {
 		val r = index.refs[idx];
 		if (!r.is_def && !r.is_import) return true;
@@ -362,9 +362,14 @@ fn compute_live_module_defs(index: *SemanticIndex, doc_mod: str): HashSet<str> {
 		if (def.module_name == doc_mod && def.role == SymRole.METHOD && !def.container.empty()) {
 			val skey = method_struct_key(def.key);
 			if (!skey.empty()) {
-				var ml = struct_methods.get_or(skey, List<str>());
-				ml += def.key;
-				struct_methods[skey] = ml;
+				val existing_ml = struct_methods.get_mut(skey);
+				if (existing_ml != null) {
+					existing_ml += def.key;
+				} else {
+					var ml = List<str>();
+					ml += def.key;
+					struct_methods[skey] = ml;
+				}
 			}
 		}
 	}
@@ -379,8 +384,11 @@ fn compute_live_module_defs(index: *SemanticIndex, doc_mod: str): HashSet<str> {
 			continue;
 		}
 		if (r.owner_key == "__impl_hdr__") continue;
-		var list = adj.get_or(r.owner_key, List<str>());
-		if (r.target_key !in list) {
+		val existing_adj = adj.get_mut(r.owner_key);
+		if (existing_adj != null) {
+			if (r.target_key !in existing_adj) existing_adj += r.target_key;
+		} else {
+			var list = List<str>();
 			list += r.target_key;
 			adj[r.owner_key] = list;
 		}
@@ -411,12 +419,14 @@ fn compute_live_module_defs(index: *SemanticIndex, doc_mod: str): HashSet<str> {
 	while (qi < queue.len) {
 		val cur = queue[qi];
 		qi++;
-		val targets = adj.get_or(cur, List<str>());
-		for (t in targets) {
-			if (live.add(t)) queue += t;
+		val targets = adj[cur];
+		if (targets != null) {
+			for (t in targets) {
+				if (live.add(t)) queue += t;
+			}
 		}
-		if (cur in struct_methods) {
-			val mkeys = struct_methods.get_or(cur, List<str>());
+		val mkeys = struct_methods[cur];
+		if (mkeys != null) {
 			for (mk in mkeys) {
 				val mdef_res = index.get_def(mk);
 				if (mdef_res is DefInfo as mdef) {
@@ -448,7 +458,7 @@ fn unused_symbol_label(role: SymRole): str => when (role) {
 pub fn collect_dead_code_diagnostics(
 	doc_ast: ?*AstNode,
 	index: *SemanticIndex,
-	tokens: List<Token>,
+	*tokens: List<Token>,
 	file_path: str,
 	doc_mod: str,
 	allow_imports_and_symbols: bool,
@@ -460,19 +470,21 @@ pub fn collect_dead_code_diagnostics(
 	// 2. Unused explicit `use` imports in the current file
 	val norm = file_path.normalize_path();
 	if (allow_imports_and_symbols) {
-		val imps = index.imports_by_file.get_or(norm, List<ImportInfo>());
-		for (imp in imps) {
-			if (imp.wildcard || imp.used) continue;
-			val l0 = if (imp.line > 0) imp.line - 1 else 0;
-			val c0 = if (imp.col > 0) imp.col - 1 else 0;
-			val el0 = if (imp.end_line > 0) imp.end_line - 1 else l0;
-			var ec0 = if (imp.end_col > 0) imp.end_col - 1 else c0 + 1;
-			if (el0 == l0 && ec0 <= c0) ec0 = c0 + 1;
-			out += make_dead_diag(
-				l0, c0, el0, ec0,
-				"Unused import '${imp.target_module}.${imp.symbol_name}'",
-				"unused-import"
-			);
+		val imps = index.imports_by_file[norm];
+		if (imps != null) {
+			for (imp in imps) {
+				if (imp.wildcard || imp.used) continue;
+				val l0 = if (imp.line > 0) imp.line - 1 else 0;
+				val c0 = if (imp.col > 0) imp.col - 1 else 0;
+				val el0 = if (imp.end_line > 0) imp.end_line - 1 else l0;
+				var ec0 = if (imp.end_col > 0) imp.end_col - 1 else c0 + 1;
+				if (el0 == l0 && ec0 <= c0) ec0 = c0 + 1;
+				out += make_dead_diag(
+					l0, c0, el0, ec0,
+					"Unused import '${imp.target_module}.${imp.symbol_name}'",
+					"unused-import"
+				);
+			}
 		}
 	}
 

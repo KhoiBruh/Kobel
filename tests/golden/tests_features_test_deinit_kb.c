@@ -892,7 +892,7 @@ int32_t test__test_deinit__Handle_get_id(test__test_deinit__Handle* self);
 void test__test_deinit__Handle_deinit(test__test_deinit__Handle* self);
 test__test_deinit__Wrapper test__test_deinit__Wrapper_init(int32_t tag, test__test_deinit__Handle inner);
 void test__test_deinit__Wrapper_deinit(test__test_deinit__Wrapper* self);
-int32_t test__test_deinit__read_id(const test__test_deinit__Handle* h);
+int32_t test__test_deinit__read_id(test__test_deinit__Handle* h);
 void test__test_deinit__add_to_handle(test__test_deinit__Handle* h, int32_t delta);
 int32_t test__test_deinit__consume_handle(test__test_deinit__Handle h);
 test__test_deinit__Handle test__test_deinit__make_handle(int32_t id, test__test_deinit__Trace trace);
@@ -1020,7 +1020,7 @@ self->inner.trace.log[n] = self->tag;
 *self->inner.trace.count = n + 1;
 }
 
-int32_t test__test_deinit__read_id(const test__test_deinit__Handle* h) {
+int32_t test__test_deinit__read_id(test__test_deinit__Handle* h) {
     return h->id;
 }
 

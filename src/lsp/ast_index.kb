@@ -66,6 +66,18 @@ pub struct DefInfo {
 	pub has_mut_check: bool = false
 }
 
+impl DefInfo {
+
+	pub fn clone(*self): Self => Self(
+		self.key, self.name, self.role, self.file_path, self.module_name,
+		self.container, self.line, self.col, self.len, self.signature, self.type_str,
+		self.is_public, self.is_mutable, self.is_mutated, self.is_vararg,
+		self.param_names.clone(), self.param_types.clone(),
+		self.return_type, self.has_body, self.is_trait_impl, self.is_special_fn, self.has_mut_check
+	);
+
+}
+
 pub struct RefInfo {
 	pub target_key: str,
 	pub file_path: str,
@@ -114,14 +126,20 @@ impl DepGraph {
 	pub fn add_edge(&self, from_mod: str, to_mod: str) {
 		if (from_mod.empty() || to_mod.empty() || from_mod == to_mod) return;
 
-		var imp_list = self.imports_of.get_or(from_mod, List<str>());
-		if (to_mod !in imp_list) {
+		val imp_p = self.imports_of.get_mut(from_mod);
+		if (imp_p != null) {
+			if (to_mod !in imp_p) imp_p += to_mod;
+		} else {
+			var imp_list = List<str>();
 			imp_list += to_mod;
 			self.imports_of[from_mod] = imp_list;
 		}
 
-		var dep_list = self.dependents_of.get_or(to_mod, List<str>());
-		if (from_mod !in dep_list) {
+		val dep_p = self.dependents_of.get_mut(to_mod);
+		if (dep_p != null) {
+			if (from_mod !in dep_p) dep_p += from_mod;
+		} else {
+			var dep_list = List<str>();
 			dep_list += from_mod;
 			self.dependents_of[to_mod] = dep_list;
 		}
@@ -129,9 +147,12 @@ impl DepGraph {
 
 	pub fn add_module_file(&self, mod_name: str, file_path: str) {
 		if (mod_name.empty() || file_path.empty()) return;
-		var files = self.module_files.get_or(mod_name, List<str>());
 		val norm = file_path.normalize_path();
-		if (norm !in files) {
+		val fp = self.module_files.get_mut(mod_name);
+		if (fp != null) {
+			if (norm !in fp) fp += norm;
+		} else {
+			var files = List<str>();
 			files += norm;
 			self.module_files[mod_name] = files;
 		}
@@ -149,22 +170,20 @@ impl DepGraph {
 		while (idx < queue.len) {
 			val cur = queue[idx];
 			idx++;
-			val deps = self.dependents_of.get_or(cur, List<str>());
-			for (d in deps) {
-				if (d !in result) {
-					result += d;
-					queue += d;
+			val deps = self.dependents_of[cur];
+			if (deps != null) {
+				for (d in deps) {
+					if (d !in result) {
+						result += d;
+						queue += d;
+					}
 				}
 			}
 		}
 		return result;
 	}
 
-	pub fn free(*self) {
-		for ((_k, v) in self.imports_of) v.free();
-		for ((_k, v) in self.dependents_of) v.free();
-		for ((_k, v) in self.module_files) v.free();
-	}
+	pub fn free(*self) {}
 
 }
 
@@ -203,21 +222,7 @@ pub struct SemanticIndex {
 impl SemanticIndex {
 
 	pub fn free(*self) {
-		for (d in self.defs) {
-			d.param_names.free();
-			d.param_types.free();
-		}
-		self.defs.free();
-		self.refs.free();
-		for ((_k, v) in self.refs_by_file) v.free();
-		for ((_k, v) in self.refs_by_key) v.free();
-		for ((_k, v) in self.imports_by_file) v.free();
-		for ((_k, v) in self.missing_impls_by_file) {
-			for (mi in v) mi.missing_stubs.free();
-			v.free();
-		}
 		self.dep_graph.free();
-		for ((_k, v) in self.file_tokens) v.free();
 	}
 
 }
@@ -226,7 +231,7 @@ impl SemanticIndex {
 // Token Snapping & Formatting Helpers
 // ============================================================================
 
-fn find_token_index_at_line(tokens: List<Token>, start_line: usz): usz {
+fn find_token_index_at_line(*tokens: List<Token>, start_line: usz): usz {
 	if (tokens.empty()) return 0;
 	var lo: usz = 0;
 	var hi: usz = tokens.len;
@@ -239,7 +244,7 @@ fn find_token_index_at_line(tokens: List<Token>, start_line: usz): usz {
 }
 
 fn find_param_token_after(
-	tokens: List<Token>, start_line: usz, start_col: usz, name: str
+	*tokens: List<Token>, start_line: usz, start_col: usz, name: str
 ): Token {
 	var i = find_token_index_at_line(tokens, start_line);
 	val n = tokens.len;
@@ -257,7 +262,7 @@ fn find_param_token_after(
 }
 
 fn find_ident_token_after(
-	tokens: List<Token>, start_line: usz, start_col: usz, name: str
+	*tokens: List<Token>, start_line: usz, start_col: usz, name: str
 ): Token {
 	var i = find_token_index_at_line(tokens, start_line);
 	val n = tokens.len;
@@ -273,7 +278,7 @@ fn find_ident_token_after(
 }
 
 fn find_member_token_after(
-	tokens: List<Token>, start_line: usz, start_col: usz, member: str
+	*tokens: List<Token>, start_line: usz, start_col: usz, member: str
 ): Token {
 	var seen_dot = false;
 	var i = find_token_index_at_line(tokens, start_line);
@@ -293,7 +298,7 @@ fn find_member_token_after(
 	return find_ident_token_after(tokens, start_line, start_col, member);
 }
 
-fn find_line_end_col(tokens: List<Token>, line: usz): usz {
+fn find_line_end_col(*tokens: List<Token>, line: usz): usz {
 	var max_col: usz = 1;
 	var i = find_token_index_at_line(tokens, line);
 	val n = tokens.len;
@@ -342,8 +347,8 @@ pub fn format_type_node(node: ?*AstNode): str {
 
 pub fn format_fn_signature(
 	name: str,
-	type_params: List<GenericParam>,
-	params: List<Param>,
+	*type_params: List<GenericParam>,
+	*params: List<Param>,
 	return_type: ?*AstNode,
 	is_op: bool = false,
 	is_init: bool = false
@@ -420,7 +425,7 @@ impl SemanticIndex {
 	pub fn get_def(*self, key: str): DefInfo ! IndexErr {
 		val idx_p = self.def_by_key.get(key) ?: return IndexErr.NotFound;
 		val idx = idx_p.read();
-		if (idx < self.defs.len) return self.defs[idx];
+		if (idx < self.defs.len) return self.defs.at_ptr(idx).clone();
 		return IndexErr.NotFound;
 	}
 
@@ -434,22 +439,18 @@ impl SemanticIndex {
 		val idx = self.refs.len;
 		self.refs += r;
 
-		val fp = self.refs_by_file[norm];
+		val fp = self.refs_by_file.get_mut(norm);
 		if (fp != null) {
-			var fl = fp.read();
-			fl += idx;
-			self.refs_by_file[norm] = fl;
+			fp += idx;
 		} else {
 			var nl = List<usz>();
 			nl += idx;
 			self.refs_by_file[norm] = nl;
 		}
 
-		val kp = self.refs_by_key[r.target_key];
+		val kp = self.refs_by_key.get_mut(r.target_key);
 		if (kp != null) {
-			var kl = kp.read();
-			kl += idx;
-			self.refs_by_key[r.target_key] = kl;
+			kp += idx;
 		} else {
 			var nl = List<usz>();
 			nl += idx;
@@ -459,7 +460,7 @@ impl SemanticIndex {
 
 	pub fn find_ref_at(*self, file_path: str, line1: usz, col1: usz): RefInfo ! IndexErr {
 		val norm = file_path.normalize_path();
-		val list = self.refs_by_file.get_or(norm, List<usz>());
+		val list = self.refs_by_file[norm] ?: return IndexErr.NotFound;
 		var best = RefInfo("", "", "", 0, 0, 0);
 		var has_match = false;
 		var best_len: usz = 0;
@@ -478,8 +479,8 @@ impl SemanticIndex {
 	}
 
 	pub fn find_refs_for_key(*self, key: str, include_def: bool): List<RefInfo> {
+		val idxs = self.refs_by_key[key] ?: return List<RefInfo>();
 		var out = List<RefInfo>();
-		val idxs = self.refs_by_key.get_or(key, List<usz>());
 		for (idx in idxs) {
 			val r = self.refs[idx];
 			if (!include_def && r.is_def) continue;
@@ -511,34 +512,23 @@ impl SemanticIndex {
 
 		// 2. Imports in this file
 		val norm = file_path.normalize_path();
-		val imps_p = self.imports_by_file[norm];
-		if (imps_p != null) {
-			var imps = imps_p.read();
+		val imps = self.imports_by_file.get_mut(norm);
+		if (imps != null) {
 			for (i in 0..<imps.len) {
-				val imp = imps[i];
+				val imp = imps.at_mut(i);
 				if (!imp.wildcard) {
 					val eff = if (!imp.alias.empty()) imp.alias else imp.symbol_name;
 					if (eff == name) {
 						val k = self.resolve_module_symbol_key(imp.target_module, imp.symbol_name);
 						if (!k.empty()) {
-							if (!imp.used) {
-								var item = imps[i];
-								item.used = true;
-								imps[i] = item;
-								self.imports_by_file[norm] = imps;
-							}
+							imp.used = true;
 							return k;
 						}
 					}
 				} else {
 					val k = self.resolve_module_symbol_key(imp.target_module, name);
 					if (!k.empty()) {
-						if (!imp.used) {
-							var item = imps[i];
-							item.used = true;
-							imps[i] = item;
-							self.imports_by_file[norm] = imps;
-						}
+						imp.used = true;
 						return k;
 					}
 				}
@@ -552,22 +542,14 @@ impl SemanticIndex {
 	fn mark_import_used(&self, file_path: str, target_mod: str, sym_name: str) {
 		if (file_path.empty() || target_mod.empty() || sym_name.empty()) return;
 		val norm = file_path.normalize_path();
-		val imps_p = self.imports_by_file[norm] ?: return;
-		var imps = imps_p.read();
-		var changed = false;
+		val imps = self.imports_by_file.get_mut(norm) ?: return;
 		for (i in 0..<imps.len) {
-			val imp = imps[i];
+			val imp = imps.at_mut(i);
 			if (imp.used || imp.target_module != target_mod) continue;
 			val match_explicit = !imp.wildcard && imp.symbol_name == sym_name;
 			val match_wild = imp.wildcard;
-			if (match_explicit || match_wild) {
-				var item = imp;
-				item.used = true;
-				imps[i] = item;
-				changed = true;
-			}
+			if (match_explicit || match_wild) imp.used = true;
 		}
-		if (changed) self.imports_by_file[norm] = imps;
 	}
 
 	fn find_struct_module(*self, struct_name: str, cur_mod: str): str {
@@ -645,9 +627,8 @@ impl IndexWalker {
 
 		if (!self.scopes.empty()) {
 			val last_i = self.scopes.len - 1;
-			var sc = self.scopes[last_i];
+			val sc = self.scopes.at_mut(last_i);
 			sc.bindings += LocalBinding(name, key, def_idx);
-			self.scopes[last_i] = sc;
 		}
 		return def_idx;
 	}
@@ -662,7 +643,7 @@ impl IndexWalker {
 		var i = self.scopes.len;
 		while (i > 0) {
 			i--;
-			val sc = self.scopes[i];
+			val sc = self.scopes.at_ptr(i);
 			var j = sc.bindings.len;
 			while (j > 0) {
 				j--;
@@ -677,9 +658,8 @@ impl IndexWalker {
 		if (node == null) return;
 		if (node is IdentifierExpr as id) {
 			val lb = self.lookup_local(id.name) !: return;
-			var d = self.index.defs[lb.def_idx];
+			val d = self.index.defs.at_mut(lb.def_idx);
 			d.is_mutated = true;
-			self.index.defs[lb.def_idx] = d;
 		}
 	}
 
@@ -925,13 +905,19 @@ impl IndexWalker {
 						self.index.dep_graph.add_edge(self.cur_mod, target_mod);
 						val end_c = find_line_end_col(self.tokens, dl);
 						val norm = self.cur_file.normalize_path();
-						var imps = self.index.imports_by_file.get_or(norm, List<ImportInfo>());
-						imps += ImportInfo(
+						val imp_item = ImportInfo(
 							self.cur_file, self.cur_mod, target_mod,
 							decl.symbol_name, decl.alias, decl.wildcard,
 							dl, dc, dl, end_c, false
 						);
-						self.index.imports_by_file[norm] = imps;
+						val imps_p = self.index.imports_by_file.get_mut(norm);
+						if (imps_p != null) {
+							imps_p += imp_item;
+						} else {
+							var imps = List<ImportInfo>();
+							imps += imp_item;
+							self.index.imports_by_file[norm] = imps;
+						}
 					}
 				}
 				is StructDecl -> {
@@ -1084,7 +1070,7 @@ impl IndexWalker {
 		self.index.orig_node_keys[fn_node.addr()] = key;
 		val role = if (container.empty()) SymRole.FN else SymRole.METHOD;
 		val has_body = !is_extern && f.body != null;
-		val is_special = f.initializer || f.operator || f.name == "main";
+		val is_special = f.initializer || f.operator || f.is_deinit || f.name == "main";
 
 		val search_name = if (f.initializer) "init" else f.name;
 		val tok = find_ident_token_after(self.tokens, fl, fc, search_name);
@@ -1268,9 +1254,15 @@ impl IndexWalker {
 
 		if (!stubs.empty()) {
 			val norm = self.cur_file.normalize_path();
-			var list = self.index.missing_impls_by_file.get_or(norm, List<ImplMissingInfo>());
-			list += ImplMissingInfo(self.cur_file, orig_sname, imp.trait_name, imp_line, imp_col, stubs);
-			self.index.missing_impls_by_file[norm] = list;
+			val item = ImplMissingInfo(self.cur_file, orig_sname, imp.trait_name, imp_line, imp_col, stubs);
+			val list_p = self.index.missing_impls_by_file.get_mut(norm);
+			if (list_p != null) {
+				list_p += item;
+			} else {
+				var list = List<ImplMissingInfo>();
+				list += item;
+				self.index.missing_impls_by_file[norm] = list;
+			}
 		}
 		}
 	}
@@ -1343,10 +1335,9 @@ impl IndexWalker {
 						val v_key = "V:${self.cur_file_id}:${nl}:${nc}";
 						val sem = st.sem;
 						if (v_key in sem.checked_var_decls) {
-							var def = self.index.defs[def_idx];
+							val def = self.index.defs.at_mut(def_idx);
 							def.has_mut_check = true;
 							if (v_key in sem.mutated_decl_keys) def.is_mutated = true;
-							self.index.defs[def_idx] = def;
 						}
 					}
 				}
@@ -1402,7 +1393,7 @@ impl IndexWalker {
 		}
 	}
 
-	fn walk_when(&self, cond: ?*AstNode, arms: List<WhenArm>) {
+	fn walk_when(&self, cond: ?*AstNode, *arms: List<WhenArm>) {
 		val prev_enum = self.cur_when_enum;
 		val prev_mod = self.cur_when_enum_mod;
 		if (cond != null) {
@@ -1691,7 +1682,7 @@ impl IndexWalker {
 		name: str,
 		kw: str,
 		is_public: bool,
-		members: List<EnumMember>,
+		*members: List<EnumMember>,
 		raw_decl: *AstNode,
 		dl: usz,
 		dc: usz
@@ -1830,7 +1821,8 @@ pub fn prepare_semantic_index(
 	for (lm in loader.ordered) {
 		val prog = lm.program ?: continue;
 		val norm = lm.path.normalize_path();
-		val toks = index.file_tokens.get_or(norm, List<Token>());
+		val toks_p = index.file_tokens[norm];
+		val toks = if (toks_p != null) toks_p.clone() else List<Token>();
 		var walker = IndexWalker(&index, lm.path, lm.name, toks);
 		walker.walk_decl_pass(prog);
 	}
@@ -1875,17 +1867,14 @@ pub fn finish_semantic_index(
 		if (!include_workspace && !target_path.empty() && !same_file && !same_mod) continue;
 		val prog = lm.program ?: continue;
 		val norm = lm.path.normalize_path();
-		val toks = index.file_tokens.get_or(norm, List<Token>());
+		val toks_p = index.file_tokens[norm];
+		val toks = if (toks_p != null) toks_p.clone() else List<Token>();
 		var walker = IndexWalker(index, lm.path, lm.name, toks, symtab);
 		walker.cur_file_id = lm.file_id;
 		walker.walk_body_pass(prog);
 	}
 
-	// Reclaim temporary per-file token buffers after Pass 2 completes and reset to empty
-	// so `SemanticIndex.free()` never double-frees `file_tokens`.
-	for ((_, tok_list) in index.file_tokens) {
-		tok_list.free();
-	}
+	// Reclaim temporary per-file token buffers after Pass 2 completes.
 	index.file_tokens.reset();
 }
 

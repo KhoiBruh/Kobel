@@ -23,7 +23,7 @@ use compiler.semantic.types.StructField;
  */
 
 // Source names carried by more than one method in a method list, i.e. overloads.
-pub fn overloaded_method_names(methods: List<&AstNode>): List<str> {
+pub fn overloaded_method_names(*methods: List<&AstNode>): List<str> {
 	var seen = List<str>();
 	var names = List<str>();
 	for (m in methods) {
@@ -44,7 +44,7 @@ pub fn overloaded_names(im: *ImplDecl): List<str> => overloaded_method_names(im.
  * Distinct C name of one method: `base`, or `<base>_<argc>` when the method name
  * is overloaded, bumped to `<base>_<argc>_<k>` while that name is already taken.
  */
-pub fn method_c_name(base: str, argc: usz, overloaded: bool, taken: List<str>): str {
+pub fn method_c_name(base: str, argc: usz, overloaded: bool, *taken: List<str>): str {
 	var name = base;
 	if (overloaded) name = "${base}_${argc}";
 	var k: usz = 2;
@@ -70,7 +70,7 @@ pub fn trait_put_method(out: &List<*TraitMethod>, m: *TraitMethod) {
 
 impl TypeResolver {
 
-	pub fn instantiate_struct(&self, tmpl: *GenericTemplate, arg_asts: List<&AstNode>): *Type {
+	pub fn instantiate_struct(&self, tmpl: *GenericTemplate, *arg_asts: List<&AstNode>): *Type {
 		self.check_bounds(tmpl, arg_asts);
 
 		var args = List<*Type>();
@@ -195,7 +195,7 @@ impl TypeResolver {
 								continue;
 							}
 							val mview = self.make_fn_view(m, impl_tmpl, args, arg_asts, mf.name);
-							val mrec = self.arena.create_val(InstanceRecord(InstanceKind.FUNCTION, impl_tmpl, args, cname, mview));
+							val mrec = self.arena.create_val(InstanceRecord(InstanceKind.FUNCTION, impl_tmpl, args.clone(), cname, mview));
 							mrec.sig = self.make_fn_sig(m, impl_tmpl, args, s_type);
 							self.symtab.set_node_instance(mview, mrec);
 							methods += mview;
@@ -240,7 +240,7 @@ impl TypeResolver {
 
 	fn make_fn_view(
 		&self, fn_node: &AstNode, tmpl: *GenericTemplate,
-		args: List<*Type>, arg_asts: List<&AstNode>, cname: str
+		*args: List<*Type>, *arg_asts: List<&AstNode>, cname: str
 	): &AstNode {
 		if (fn_node is FnDecl as f) {
 			val mark = self.subst.push(tmpl.param_names(), args, self.prims().t_none());
@@ -299,7 +299,7 @@ impl TypeResolver {
 
 	fn make_fn_sig(
 		&self, fn_node: *AstNode, tmpl: *GenericTemplate,
-		args: List<*Type>, receiver: ?*Type
+		*args: List<*Type>, receiver: ?*Type
 	): *Type {
 		if (fn_node is FnDecl as t) {
 			val mark = self.subst.push(tmpl.param_names(), args, self.prims().t_none());
@@ -336,7 +336,7 @@ impl TypeResolver {
 		return self.prims().t_none();
 	}
 
-	fn instance_receiver_type(*self, tmpl: *GenericTemplate, args: List<*Type>): ?*Type {
+	fn instance_receiver_type(*self, tmpl: *GenericTemplate, *args: List<*Type>): ?*Type {
 		if (!tmpl.is_method || tmpl.self_type.empty()) return null;
 		val sym = self.symtab.lookup(tmpl.self_type);
 		if (sym != null) return sym.type_ptr;
@@ -344,7 +344,7 @@ impl TypeResolver {
 	}
 
 	fn struct_decl_view(
-		&self, name: str, fields: List<StructField>,
+		&self, name: str, *fields: List<StructField>,
 		public: bool, line: usz, col: usz
 	): &AstNode {
 		val ast_fields = fields.map { f ->
@@ -381,10 +381,10 @@ impl TypeResolver {
 		else -> self.type_token(ty);
 	};
 
-	fn type_token_list_of(*self, args: List<*Type>): str =>
+	fn type_token_list_of(*self, *args: List<*Type>): str =>
 		"_".join(args.map { a -> self.canonical_type_token(a) });
 
-	pub fn instantiate_fn(&self, tmpl: *GenericTemplate, arg_asts: List<&AstNode>): str {
+	pub fn instantiate_fn(&self, tmpl: *GenericTemplate, *arg_asts: List<&AstNode>): str {
 		self.check_bounds(tmpl, arg_asts);
 
 		var args = List<*Type>();
@@ -484,9 +484,8 @@ impl TypeResolver {
 			return;
 		}
 
-		val assoc_decls = trait_info.assoc_types;
 		for (b in im.assoc_bindings) {
-			val declared = assoc_decls.any { a -> a == b.name };
+			val declared = trait_info.assoc_types.any { a -> a == b.name };
 			if (!declared) {
 				self.report_error(node, "Trait '${trait_info!.name}' has no associated type '${b.name}'");
 			}
@@ -502,7 +501,7 @@ impl TypeResolver {
 			self.symtab.set_assoc_type(struct_name, b.name, bound);
 		}
 
-		for (required in assoc_decls) {
+		for (required in trait_info.assoc_types) {
 			if (self.symtab.find_assoc_type(struct_name, required) == null) {
 				self.report_error(node, "Impl of trait '${trait_info!.name}' must bind associated type '${required}'");
 			}
@@ -595,6 +594,7 @@ impl TypeResolver {
 					var ret_type: *Type = self.prims().t_none();
 					if (f.return_type != null) ret_type = self.resolve_ast_type(f.return_type);
 
+					val param_count = param_types.len;
 					val rec_sig = self.symtab.get_node_instance(m_node)?.sig;
 					var fn_type: *Type = rec_sig ?: self.prims().t_none();
 					if (rec_sig == null) {
@@ -604,7 +604,7 @@ impl TypeResolver {
 					}
 
 					val m_c_name = method_c_name(
-						"${st_c_name}_${f.name}", param_types.len, f.name in overloaded, used_names
+						"${st_c_name}_${f.name}", param_count, f.name in overloaded, used_names
 					);
 					used_names += m_c_name;
 

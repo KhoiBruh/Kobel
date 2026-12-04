@@ -32,7 +32,7 @@ use compiler.semantic.resolution.*;
 use compiler.semantic.types.StructField;
 
 // A trait may declare overloads, so a method is identified by name + arity.
-fn trait_method_in(list: List<*TraitMethod>, name: str, arity: usz): ?*TraitMethod {
+fn trait_method_in(*list: List<*TraitMethod>, name: str, arity: usz): ?*TraitMethod {
 	val idx = list.index_where { m -> m.name == name && m.arity == arity } !: return null;
 	return list[idx];
 }
@@ -88,25 +88,25 @@ impl DeclarationCollector {
 	pub fn to_resolver(*self): TypeResolver {
 		var r = TypeResolver(
 			self.symtab, self.arena, self.current_module,
-			self.errors, self.is_extern, self.current_self_type
+			List<Diagnostic>(), self.is_extern, self.current_self_type
 		);
 		r.current_fn_return_type = self.current_fn_return_type;
 		r.mat_rec = self.mat_rec;
-		r.subst.names = self.subst_names;
-		r.subst.types = self.subst_types;
+		r.subst.names = self.subst_names.clone();
+		r.subst.types = self.subst_types.clone();
 		return r;
 	}
 
 	pub fn apply_resolver(&self, r: TypeResolver) {
 		self.arena = r.arena;
 		self.current_module = r.current_module;
-		self.errors = r.errors;
+		self.errors.extend(r.errors);
 		self.is_extern = r.is_extern;
 		self.current_self_type = r.current_self_type;
 		self.current_fn_return_type = r.current_fn_return_type;
 		self.mat_rec = r.mat_rec;
-		self.subst_names = r.subst.names;
-		self.subst_types = r.subst.types;
+		self.subst_names = r.subst.names.clone();
+		self.subst_types = r.subst.types.clone();
 	}
 
 	pub fn resolve_ast_type(&self, node: &AstNode): *Type {
@@ -116,14 +116,14 @@ impl DeclarationCollector {
 		return res;
 	}
 
-	pub fn instantiate_struct(&self, tmpl: *GenericTemplate, arg_asts: List<&AstNode>): *Type {
+	pub fn instantiate_struct(&self, tmpl: *GenericTemplate, *arg_asts: List<&AstNode>): *Type {
 		var r = self.to_resolver();
 		val res = r.instantiate_struct(tmpl, arg_asts);
 		self.apply_resolver(r);
 		return res;
 	}
 
-	pub fn instantiate_fn(&self, tmpl: *GenericTemplate, arg_asts: List<&AstNode>): str {
+	pub fn instantiate_fn(&self, tmpl: *GenericTemplate, *arg_asts: List<&AstNode>): str {
 		var r = self.to_resolver();
 		val res = r.instantiate_fn(tmpl, arg_asts);
 		self.apply_resolver(r);
@@ -443,7 +443,7 @@ impl DeclarationCollector {
 			val under_type = if (e.underlying_type != null) self.resolve_ast_type(e.underlying_type)
 			else self.prims().t_prim(Type.i32());
 
-			val is_payload = e.members.any { m -> !m.payload.empty() };
+			val is_payload = e.members.any_ptr { m -> !m.payload.empty() };
 			if (is_payload) {
 				self.collect_payload_enum(node, e, under_type);
 				return;
@@ -485,7 +485,7 @@ impl DeclarationCollector {
 	}
 
 	fn collect_enum_member(
-		&self, node: *AstNode, m: EnumMember, under_type: *Type, current_int_val: i64
+		&self, node: *AstNode, m: *EnumMember, under_type: *Type, current_int_val: i64
 	): *EnumMemberInfo {
 		var v: i64 = 0;
 		var raw_text = "";
@@ -519,14 +519,14 @@ impl DeclarationCollector {
 		return self.arena.create_val(EnumMemberInfo(m.name, v, null, "", raw_text, lit_kind));
 	}
 
-	fn eval_str_enum_member(&self, m: EnumMember): str {
+	fn eval_str_enum_member(&self, m: *EnumMember): str {
 		if (m.value == null) return "\"${m.name}\"";
 		if (m.value is LiteralExpr as lit && lit.literal_kind == Literal.STRING) return lit.raw_text;
 		self.report_error(m.value, "Enum member value for 'str' enum must be a string literal");
 		return "\"${m.name}\"";
 	}
 
-	fn eval_char_enum_member(&self, node: *AstNode, m: EnumMember): str {
+	fn eval_char_enum_member(&self, node: *AstNode, m: *EnumMember): str {
 		if (m.value != null) {
 			if (m.value is LiteralExpr as lit && lit.literal_kind == Literal.CHARACTER) return lit.raw_text;
 			self.report_error(m.value, "Enum member value for 'char' enum must be a character literal");
@@ -536,7 +536,7 @@ impl DeclarationCollector {
 		return "'?'";
 	}
 
-	fn eval_float_enum_member(&self, node: *AstNode, m: EnumMember): str {
+	fn eval_float_enum_member(&self, node: *AstNode, m: *EnumMember): str {
 		if (m.value != null) {
 			if (m.value is LiteralExpr as lit && lit.literal_kind in [Literal.FLOAT, Literal.INTEGER]) {
 				return lit.raw_text;
@@ -548,7 +548,7 @@ impl DeclarationCollector {
 		return "0.0";
 	}
 
-	fn eval_bool_enum_member(&self, node: *AstNode, m: EnumMember): str {
+	fn eval_bool_enum_member(&self, node: *AstNode, m: *EnumMember): str {
 		if (m.value != null) {
 			if (m.value is LiteralExpr as lit && lit.literal_kind == Literal.BOOLEAN) return lit.raw_text;
 			self.report_error(m.value, "Enum member value for 'bool' enum must be a bool literal");
@@ -563,7 +563,7 @@ impl DeclarationCollector {
 	// (so an `is` pattern can name it) and an `Enum.Variant__TAG` constant symbol.
 	fn collect_tagged_union(
 		&self, node: &AstNode, name: str,
-		decl_members: List<EnumMember>, public: bool,
+		*decl_members: List<EnumMember>, public: bool,
 		under_type: *Type, is_fault: bool
 	): str {
 		val c_name = self.c_name_for(name);
@@ -759,7 +759,7 @@ impl DeclarationCollector {
 				}
 			}
 
-			val trait_info = self.arena.create_val(TraitInfo(t.name, t.bases, methods, List<str>(), t.assoc_types));
+			val trait_info = self.arena.create_val(TraitInfo(t.name, t.bases.clone(), methods, List<str>(), t.assoc_types.clone()));
 			self.symtab.register_trait(trait_info);
 		}
 	}
@@ -859,7 +859,7 @@ impl DeclarationCollector {
 			when (t) {
 				is ModuleDecl -> self.collect_module(d);
 				is EnumDecl as e -> {
-					val has_p = e.members.any { m -> !m.payload.empty() };
+					val has_p = e.members.any_ptr { m -> !m.payload.empty() };
 					if (has_p == want_payload) self.collect_enum(d);
 				}
 				is FaultDecl -> if (want_payload) self.collect_fault(d);

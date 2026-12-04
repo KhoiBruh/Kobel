@@ -95,7 +95,7 @@ impl CCodeGen {
 			// declared later in the program. A payload enum / fault emits its variant
 			// structs together with its tag/union struct, and ErrorUnions emit after their ok/err types.
 			var items = List<&AstNode>();
-			var eu_items = List<ErrorUnionDesc>();
+			var eu_items = List<*ErrorUnionDesc>();
 			var pending = HashSet<str>();
 			defer pending.free();
 			for (decl in prog) {
@@ -136,7 +136,7 @@ impl CCodeGen {
 			defer emitted.free();
 			while (!items.empty() || !eu_items.empty()) {
 				var next = List<&AstNode>();
-				var next_eu = List<ErrorUnionDesc>();
+				var next_eu = List<*ErrorUnionDesc>();
 				var progressed = false;
 				for (item in items) {
 					val item_name = self.body_item_name(item);
@@ -246,7 +246,17 @@ impl CCodeGen {
 				for (m in st_tab.struct_types) {
 					if (m.ty is TypePayload.Struct as sp) {
 						val st_info = sp.info;
-						if (live.has_type(st_info.c_name) && st_info.needs_drop() && st_info.c_name !in drop_seen) {
+						var is_live = live.has_type(st_info.c_name);
+						if (!is_live && st_info.name.contains(".")) {
+							var dot: usz = 0;
+							while (dot < st_info.name.len && st_info.name[dot] != '.') dot++;
+							val vlen = st_info.name.len - dot - 1;
+							if (st_info.c_name.len > vlen + 2) {
+								val parent_c = st_info.c_name.slice(0, st_info.c_name.len - vlen - 2);
+								is_live = live.has_type(parent_c);
+							}
+						}
+						if (is_live && st_info.needs_drop() && st_info.c_name !in drop_seen) {
 							drop_seen += st_info.c_name;
 							drop_structs += st_info;
 						}
@@ -387,14 +397,14 @@ impl CCodeGen {
 		self.out += "};\n\n";
 	}
 
-	fn gen_tagged_typedefs(&self, name: str, members: List<EnumMember>) {
+	fn gen_tagged_typedefs(&self, name: str, *members: List<EnumMember>) {
 		self.out += "typedef struct ";
 		self.out += name;
 		self.out += ' ';
 		self.out += name;
 		self.out += ";\n";
 		for (i in 0..<members.len) {
-			val m = members[i];
+			val m = members.at_ptr(i);
 			self.out += "typedef struct ";
 			self.out += name;
 			self.out += "__";
@@ -414,7 +424,7 @@ impl CCodeGen {
 		}
 	}
 
-	fn gen_tagged_struct(&self, name: str, members: List<EnumMember>, is_fault: bool = false) {
+	fn gen_tagged_struct(&self, name: str, *members: List<EnumMember>, is_fault: bool = false) {
 		for (m in members) {
 			self.out += "struct ";
 			self.out += name;
@@ -543,14 +553,14 @@ impl CCodeGen {
 		self.out += "static inline kobel_str __kobel_fault_str_${flt_name}(${flt_name} e) {\n";
 		self.out += "    switch (e.tag) {\n";
 		for (i in 0..<flt.members.len) {
-			val m = flt.members[i];
+			val m = flt.members.at_ptr(i);
 			self.out += "        case ${i}: return KOBEL_STR(\"${short_name}.${m.name}\");\n";
 		}
 		self.out += "        default: return KOBEL_STR(\"${short_name}\");\n";
 		self.out += "    }\n}\n\n";
 	}
 
-	pub fn gen_error_union_decl(&self, eu: ErrorUnionDesc) {
+	pub fn gen_error_union_decl(&self, eu: *ErrorUnionDesc) {
 		self.out += "struct ${eu.c_name} {\n    bool is_ok;\n    union {\n";
 		if (!eu.ok_is_void) {
 			self.out += "        ${eu.ok_c} ok;\n";
@@ -650,8 +660,7 @@ impl CCodeGen {
 					}
 				} else if (p.name != "self") {
 					when (p.receiver) {
-						ReceiverKind.PTR_CONST -> p_ty = "const ${p_ty}*";
-						ReceiverKind.PTR_MUT -> p_ty = "${p_ty}*";
+						ReceiverKind.PTR_CONST, ReceiverKind.PTR_MUT -> p_ty = "${p_ty}*";
 					}
 				}
 				self.out += p_ty;
@@ -1007,7 +1016,7 @@ impl CCodeGen {
 			val saved_yield_ret = self.is_yield_return;
 			val saved_yield_target = self.yield_target;
 			val saved_yield_exit = self.yield_exit_label;
-			val saved_captures = self.active_lambda_captures;
+			val saved_captures = self.active_lambda_captures.clone();
 			val saved_defers = self.unwind_items.clone();
 			val saved_starts = self.scope_starts.clone();
 			val saved_jumped = self.scope_jumped.clone();
@@ -1018,7 +1027,7 @@ impl CCodeGen {
 			self.is_yield_return = true;
 			self.yield_target = "";
 			self.yield_exit_label = "";
-			self.active_lambda_captures = info.captures;
+			self.active_lambda_captures = info.captures.clone();
 			self.unwind_items.clear();
 			self.scope_starts.clear();
 			self.scope_jumped.clear();

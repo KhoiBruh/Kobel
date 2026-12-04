@@ -1164,12 +1164,16 @@ void tests__features__test_types__test_force_unwrap(tests__features__test_types_
 std__collections__List_str std__collections__List_str_init(kobel_str* items_data, size_t items_len);
 void std__collections__List_str_add(std__collections__List_str* self, kobel_str value);
 void std__collections__List_str_grow(std__collections__List_str* self);
+void std__collections__List_str_reset(std__collections__List_str* self);
+void std__collections__List_str_deinit(std__collections__List_str* self);
 kobel_str std__collections__List_str_get(std__collections__List_str* self, size_t index);
 void std__collections__List_str_plus_assign(std__collections__List_str* self, kobel_str value);
 std__collections__List_i32 std__collections__List_i32_init(int32_t* items_data, size_t items_len);
 void std__collections__List_i32_add(std__collections__List_i32* self, int32_t value);
 void std__collections__List_i32_grow(std__collections__List_i32* self);
+void std__collections__List_i32_reset(std__collections__List_i32* self);
 void std__collections__List_i32_free(std__collections__List_i32 self);
+void std__collections__List_i32_deinit(std__collections__List_i32* self);
 int32_t std__collections__List_i32_get(std__collections__List_i32* self, size_t index);
 void std__collections__List_i32_plus_assign(std__collections__List_i32* self, int32_t value);
 kobel_str tests__features__test_types__announce_tests__features__test_types__Person(tests__features__test_types__Person item);
@@ -1191,6 +1195,8 @@ void std__collections__HashMap_str_i32_set(std__collections__HashMap_str_i32* se
 std__collections__List_usz std__collections__List_usz_init(size_t* items_data, size_t items_len);
 void std__collections__List_usz_add(std__collections__List_usz* self, size_t value);
 void std__collections__List_usz_grow(std__collections__List_usz* self);
+void std__collections__List_usz_reset(std__collections__List_usz* self);
+void std__collections__List_usz_deinit(std__collections__List_usz* self);
 size_t std__collections__List_usz_get(std__collections__List_usz* self, size_t index);
 void std__collections__List_usz_plus_assign(std__collections__List_usz* self, size_t value);
 std__memory__ArenaState* std__memory__Heap_create_val_std__memory__ArenaState(std__memory__ArenaState value);
@@ -1231,13 +1237,33 @@ std__memory__ArenaState* std__memory__Heap_create_std__memory__ArenaState(size_t
 __kobel_eu_mut_ptr_std__memory__ArenaState__std__memory__MemErr std__memory__Heap_try_create_std__memory__ArenaState(size_t count);
 
 static void __kobel_drop_std__string__StringBuilder(std__string__StringBuilder* self);
+static void __kobel_drop_tests__features__test_types__UserTargetType(tests__features__test_types__UserTargetType* self);
+static void __kobel_drop_std__collections__List_str(std__collections__List_str* self);
+static void __kobel_drop_std__collections__List_i32(std__collections__List_i32* self);
 static void __kobel_drop_std__collections__HashMap_str_i32(std__collections__HashMap_str_i32* self);
+static void __kobel_drop_std__collections__List_usz(std__collections__List_usz* self);
 static void __kobel_drop_std__string__StringBuilder(std__string__StringBuilder* self) {
     std__string__StringBuilder_deinit(self);
 }
 
+static void __kobel_drop_tests__features__test_types__UserTargetType(tests__features__test_types__UserTargetType* self) {
+    __kobel_drop_std__collections__List_str(&self->tags);
+}
+
+static void __kobel_drop_std__collections__List_str(std__collections__List_str* self) {
+    std__collections__List_str_deinit(self);
+}
+
+static void __kobel_drop_std__collections__List_i32(std__collections__List_i32* self) {
+    std__collections__List_i32_deinit(self);
+}
+
 static void __kobel_drop_std__collections__HashMap_str_i32(std__collections__HashMap_str_i32* self) {
     std__collections__HashMap_str_i32_deinit(self);
+}
+
+static void __kobel_drop_std__collections__List_usz(std__collections__List_usz* self) {
+    std__collections__List_usz_deinit(self);
 }
 
 size_t std__traits__hash_str(kobel_str s) {
@@ -1816,17 +1842,21 @@ tests__features__test_types__check_i(q.b, 7, KOBEL_STR("generic impl: Pair<i32>(
 void tests__features__test_types__test_list_ctor(tests__features__test_types__Tally* t) {
 {
 std__collections__List_i32 xs = std__collections__List_i32_init(NULL, 0);
+bool __kobel_alive_xs = true;
 tests__features__test_types__check_i(xs.len, 0, KOBEL_STR("List<i32>() starts empty"), t);
 std__collections__List_i32_plus_assign(&xs, 7);
 tests__features__test_types__check_i(xs.len, 1, KOBEL_STR("List<i32>() is usable"), t);
 tests__features__test_types__check_i(std__collections__List_i32_get(&xs, 0), 7, KOBEL_STR("List<i32>() holds the value"), t);
-std__collections__List_i32_free(xs);
+std__collections__List_i32_free((__kobel_alive_xs = false, xs));
+if (__kobel_alive_xs) __kobel_drop_std__collections__List_i32(&xs);
 }
 {
 std__collections__List_i32 ys = std__collections__List_i32_init((int32_t[]){ 16 }, 1);
+bool __kobel_alive_ys = true;
 tests__features__test_types__check_i(ys.len, 1, KOBEL_STR("List<i32>(16) initializes with 1 item"), t);
 tests__features__test_types__check_i(std__collections__List_i32_get(&ys, 0), 16, KOBEL_STR("List<i32>(16) holds 16"), t);
-std__collections__List_i32_free(ys);
+std__collections__List_i32_free((__kobel_alive_ys = false, ys));
+if (__kobel_alive_ys) __kobel_drop_std__collections__List_i32(&ys);
 }
 }
 
@@ -1869,17 +1899,25 @@ return std__collections__List_i32_init(NULL, 0);
 
 void tests__features__test_types__test_generic_target_typing(tests__features__test_types__Tally* t) {
 std__collections__List_i32 nums = std__collections__List_i32_init(NULL, 0);
+bool __kobel_alive_nums = true;
 tests__features__test_types__check_i((int32_t)nums.len, 0, KOBEL_STR("nums is List<i32> with len 0"), t);
 std__collections__List_str words = std__collections__List_str_init(NULL, 0);
+bool __kobel_alive_words = true;
 std__collections__List_str_plus_assign(&words, KOBEL_STR("hello"));
 std__collections__List_str_plus_assign(&words, KOBEL_STR("world"));
 tests__features__test_types__check_i((int32_t)words.len, 2, KOBEL_STR("words has len 2"), t);
 tests__features__test_types__check_str(std__collections__List_str_get(&words, 0), KOBEL_STR("hello"), KOBEL_STR("words[0] == hello"), t);
 tests__features__test_types__UserTargetType u = (tests__features__test_types__UserTargetType){ KOBEL_STR("Alice"), std__collections__List_str_init(NULL, 0) };
+bool __kobel_alive_u = true;
 tests__features__test_types__check_str(u.name, KOBEL_STR("Alice"), KOBEL_STR("user name"), t);
 tests__features__test_types__check_i((int32_t)u.tags.len, 0, KOBEL_STR("user tags default List()"), t);
 std__collections__List_i32 res = tests__features__test_types__make_numbers_target();
+bool __kobel_alive_res = true;
 tests__features__test_types__check_i((int32_t)res.len, 0, KOBEL_STR("res from make_numbers_target"), t);
+if (__kobel_alive_res) __kobel_drop_std__collections__List_i32(&res);
+if (__kobel_alive_u) __kobel_drop_tests__features__test_types__UserTargetType(&u);
+if (__kobel_alive_words) __kobel_drop_std__collections__List_str(&words);
+if (__kobel_alive_nums) __kobel_drop_std__collections__List_i32(&nums);
 }
 
 double tests__features__test_types__take_untyped_f64(double x) {
@@ -1923,6 +1961,7 @@ tests__features__test_types__check_str(f64_to_str(tests__features__test_types__t
 tests__features__test_types__check_i((int32_t)tests__features__test_types__take_untyped_usz(100), 101, KOBEL_STR("untyped 100 to usz param"), t);
 tests__features__test_types__check_i((int32_t)tests__features__test_types__take_untyped_i8(7), 8, KOBEL_STR("untyped 7 to i8 param"), t);
 std__collections__List_usz num_list = std__collections__List_usz_init(NULL, 0);
+bool __kobel_alive_num_list = true;
 std__collections__List_usz_plus_assign(&num_list, 10);
 std__collections__List_usz_plus_assign(&num_list, 20);
 tests__features__test_types__check_i((int32_t)std__collections__List_usz_get(&num_list, 0), 10, KOBEL_STR("num_list[0] index"), t);
@@ -1930,6 +1969,7 @@ tests__features__test_types__check_i((int32_t)(num_list.len + 5), 7, KOBEL_STR("
 tests__features__test_types__check_i((int32_t)(5 + num_list.len), 7, KOBEL_STR("5 + num_list.len"), t);
 double f_cmp = 1.0;
 tests__features__test_types__check_i(f_cmp == 1 ? 1 : 0, 1, KOBEL_STR("f64 == untyped 1"), t);
+if (__kobel_alive_num_list) __kobel_drop_std__collections__List_usz(&num_list);
 }
 
 kobel_str tests__features__test_types__takes_raw_str(kobel_str s) {
@@ -2128,6 +2168,18 @@ self->data = std__memory__Heap_resize_str(self->data, new_cap);
 self->cap = new_cap;
 }
 
+void std__collections__List_str_reset(std__collections__List_str* self) {
+if (self->cap > 0) {
+std__memory__Heap_free_str(self->data);
+self->cap = 0;
+self->len = 0;
+}
+}
+
+void std__collections__List_str_deinit(std__collections__List_str* self) {
+std__collections__List_str_reset(self);
+}
+
 kobel_str std__collections__List_str_get(std__collections__List_str* self, size_t index) {
     return self->data[index];
 }
@@ -2192,10 +2244,21 @@ self->data = std__memory__Heap_resize_i32(self->data, new_cap);
 self->cap = new_cap;
 }
 
-void std__collections__List_i32_free(std__collections__List_i32 self) {
-if (self.cap > 0) {
-std__memory__Heap_free_i32(self.data);
+void std__collections__List_i32_reset(std__collections__List_i32* self) {
+if (self->cap > 0) {
+std__memory__Heap_free_i32(self->data);
+self->cap = 0;
+self->len = 0;
 }
+}
+
+void std__collections__List_i32_free(std__collections__List_i32 self) {
+    bool __kobel_alive_self = true;
+if (__kobel_alive_self) __kobel_drop_std__collections__List_i32(&self);
+}
+
+void std__collections__List_i32_deinit(std__collections__List_i32* self) {
+std__collections__List_i32_reset(self);
 }
 
 int32_t std__collections__List_i32_get(std__collections__List_i32* self, size_t index) {
@@ -2487,6 +2550,18 @@ return;
 size_t new_cap = self->cap * 2;
 self->data = std__memory__Heap_resize_usz(self->data, new_cap);
 self->cap = new_cap;
+}
+
+void std__collections__List_usz_reset(std__collections__List_usz* self) {
+if (self->cap > 0) {
+std__memory__Heap_free_usz(self->data);
+self->cap = 0;
+self->len = 0;
+}
+}
+
+void std__collections__List_usz_deinit(std__collections__List_usz* self) {
+std__collections__List_usz_reset(self);
 }
 
 size_t std__collections__List_usz_get(std__collections__List_usz* self, size_t index) {

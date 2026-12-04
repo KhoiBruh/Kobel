@@ -262,7 +262,7 @@ fn can_delete_full_lines(source: str, start_line0: usz, start_col0: usz, end_lin
 
 pub fn code_actions_json(
 	index: *SemanticIndex,
-	tokens: List<Token>,
+	*tokens: List<Token>,
 	file_path: str,
 	source: str,
 	start_line0: usz,
@@ -313,20 +313,22 @@ pub fn code_actions_json(
 	// 2. QuickFix & Organize: Remove unused explicit `use` imports in current file
 	val req_start1 = start_line0 + 1;
 	val req_end1 = end_line0 + 1;
-	val imps = index.imports_by_file.get_or(norm, List<ImportInfo>());
+	val imps = index.imports_by_file[norm];
 	val unused_edits = JsonValue.arr();
 	var unused_count: usz = 0;
-	for (imp in imps) {
-		if (!imp.wildcard && !imp.used) {
-			unused_edits += make_text_edit(imp.line, 1, imp.line + 1, 1, "");
-			unused_count++;
-			if (imp.line >= req_start1 && imp.line <= req_end1) {
-				val single_edits = JsonValue.arr();
-				single_edits += make_text_edit(imp.line, 1, imp.line + 1, 1, "");
-				actions += make_code_action(
-					"Remove unused import '${imp.target_module}.${imp.symbol_name}'",
-					"quickfix", uri, single_edits, true
-				);
+	if (imps != null) {
+		for (imp in imps) {
+			if (!imp.wildcard && !imp.used) {
+				unused_edits += make_text_edit(imp.line, 1, imp.line + 1, 1, "");
+				unused_count++;
+				if (imp.line >= req_start1 && imp.line <= req_end1) {
+					val single_edits = JsonValue.arr();
+					single_edits += make_text_edit(imp.line, 1, imp.line + 1, 1, "");
+					actions += make_code_action(
+						"Remove unused import '${imp.target_module}.${imp.symbol_name}'",
+						"quickfix", uri, single_edits, true
+					);
+				}
 			}
 		}
 	}
@@ -367,14 +369,12 @@ pub fn code_actions_json(
 		}
 		if (needs_ast_lint) {
 			var tmp_arena = Arena(65536);
-			var parser = Parser(tokens, tmp_arena);
+			var parser = Parser(tokens.clone(), tmp_arena);
 			val ast = parser.parse_program();
 			var tmp_diags = List<LspDiagnostic>();
 			collect_lint_diagnostics_and_fixes(
 				ast, null, false, tokens, source, &tmp_diags, &fallback_fixes
 			);
-			tmp_diags.free();
-			parser.errors.free();
 			tmp_arena.free();
 			effective_fixes = &fallback_fixes;
 		}
@@ -499,23 +499,24 @@ pub fn code_actions_json(
 	fallback_fixes.free();
 
 	// 4. QuickFix: Generate missing trait method stubs in `impl Trait for Struct`
-	val missing_list = index.missing_impls_by_file.get_or(norm, List<ImplMissingInfo>());
-	for (mi in missing_list) {
-		val close_line = find_closing_brace_line1(source, mi.line);
-		if (req_end1 < mi.line || req_start1 > close_line) continue;
+	val missing_list = index.missing_impls_by_file[norm];
+	if (missing_list != null) {
+		for (mi in missing_list) {
+			val close_line = find_closing_brace_line1(source, mi.line);
+			if (req_end1 < mi.line || req_start1 > close_line) continue;
 
-		var sb = StringBuilder();
-		defer sb.free();
-		for (stub in mi.missing_stubs) {
-			sb += stub;
-			sb += "\n";
+			var sb = StringBuilder();
+			for (stub in mi.missing_stubs) {
+				sb += stub;
+				sb += "\n";
+			}
+			val edits = JsonValue.arr();
+			edits += make_text_edit(close_line, 1, close_line, 1, sb.to_str());
+			actions += make_code_action(
+				"Implement missing methods for trait '${mi.trait_name}'",
+				"quickfix", uri, edits, true
+			);
 		}
-		val edits = JsonValue.arr();
-		edits += make_text_edit(close_line, 1, close_line, 1, sb.to_str());
-		actions += make_code_action(
-			"Implement missing methods for trait '${mi.trait_name}'",
-			"quickfix", uri, edits, true
-		);
 	}
 
 	// 5. QuickFix: Prefix unused variable/parameter with '_' near cursor/selection

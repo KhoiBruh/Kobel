@@ -276,7 +276,7 @@ fn cmp_pos(l1: usz, c1: usz, l2: usz, c2: usz): i32 {
 	return 0;
 }
 
-fn find_token_index_at_or_after(tokens: List<Token>, line1: usz, col1: usz): usz {
+fn find_token_index_at_or_after(*tokens: List<Token>, line1: usz, col1: usz): usz {
 	var i = find_token_index_at_line(tokens, line1);
 	while (i < tokens.len) {
 		val tok = tokens[i];
@@ -286,7 +286,7 @@ fn find_token_index_at_or_after(tokens: List<Token>, line1: usz, col1: usz): usz
 	return tokens.len;
 }
 
-fn find_token_index_exact(tokens: List<Token>, line1: usz, col1: usz): usz ! IndexErr {
+fn find_token_index_exact(*tokens: List<Token>, line1: usz, col1: usz): usz ! IndexErr {
 	val idx = find_token_index_at_or_after(tokens, line1, col1);
 	if (idx < tokens.len) {
 		val tok = tokens[idx];
@@ -296,7 +296,7 @@ fn find_token_index_exact(tokens: List<Token>, line1: usz, col1: usz): usz ! Ind
 }
 
 fn find_matching_delim_index(
-	tokens: List<Token>,
+	*tokens: List<Token>,
 	open_idx: usz,
 	open_ty: TokenType,
 	close_ty: TokenType
@@ -361,7 +361,7 @@ fn expr_start_pos(node: *AstNode): Pair<usz, usz> => when (node) {
 };
 
 fn matching_delim_end_pos(
-	tokens: List<Token>,
+	*tokens: List<Token>,
 	sl: usz,
 	sc: usz,
 	open_ty: TokenType,
@@ -372,7 +372,7 @@ fn matching_delim_end_pos(
 	return token_end_pos(tokens[close_idx]);
 }
 
-fn type_end_pos(tokens: List<Token>, node: *AstNode): Pair<usz, usz> {
+fn type_end_pos(*tokens: List<Token>, node: *AstNode): Pair<usz, usz> {
 	val sl = if (node.line > 0) node.line else 1;
 	val sc = if (node.col > 0) node.col else 1;
 	return when (node) {
@@ -409,7 +409,7 @@ fn type_end_pos(tokens: List<Token>, node: *AstNode): Pair<usz, usz> {
 	};
 }
 
-fn expr_end_pos(tokens: List<Token>, node: *AstNode): Pair<usz, usz> {
+fn expr_end_pos(*tokens: List<Token>, node: *AstNode): Pair<usz, usz> {
 	val sl = if (node.line > 0) node.line else 1;
 	val sc = if (node.col > 0) node.col else 1;
 	return when (node) {
@@ -592,7 +592,7 @@ fn expr_needs_parens_for_and(node: *AstNode): bool {
 fn negate_condition_text(
 	cond: *AstNode,
 	raw_text: str,
-	tokens: List<Token>,
+	*tokens: List<Token>,
 	mapper: *SourceMapper
 ): str {
 	val trimmed = raw_text.trim();
@@ -1341,8 +1341,8 @@ impl LintCollector {
 	fn check_single_arm_when(&self, expr: *AstNode, we: *WhenExpr) {
 		val cond = we.condition ?: return;
 		if (we.arms.len != 2) return;
-		val arm0 = we.arms[0];
-		val arm1 = we.arms[1];
+		val arm0 = we.arms.at_ptr(0);
+		val arm1 = we.arms.at_ptr(1);
 		if (arm0.is_else || arm0.patterns.len != 1 || !arm1.is_else) return;
 		if (arm0.body is BlockStmt || arm1.body is BlockStmt) return;
 		val pat = arm0.patterns[0];
@@ -1488,7 +1488,7 @@ impl LintCollector {
 				|| self.expr_mentions_ident(ie.then_branch, name)
 				|| self.expr_mentions_ident(ie.else_branch, name);
 			is WhenExpr as we -> self.expr_mentions_ident(we.condition, name)
-				|| we.arms.any { a -> self.expr_mentions_ident(a.body, name) };
+				|| we.arms.any_ptr { a -> self.expr_mentions_ident(a.body, name) };
 			is ArrayLiteralExpr as al -> al.elements.any { e -> self.expr_mentions_ident(e, name) };
 			is CatchExpr as ce -> self.expr_mentions_ident(ce.expr, name) || self.expr_mentions_ident(ce.handler, name);
 			is ErrorUnionWrapExpr as eu -> self.expr_mentions_ident(eu.value, name);
@@ -1513,7 +1513,7 @@ impl LintCollector {
 			is YieldStmt as ys -> self.expr_mentions_ident(ys.value, name);
 			is DeferStmt as ds -> self.stmt_mentions_ident(ds.body, name);
 			is WhenStmt as wh -> self.expr_mentions_ident(wh.condition, name)
-				|| wh.arms.any { a -> self.stmt_mentions_ident(a.body, name) };
+				|| wh.arms.any_ptr { a -> self.stmt_mentions_ident(a.body, name) };
 			else -> self.expr_mentions_ident(cur, name);
 		};
 	}
@@ -1551,7 +1551,7 @@ impl LintCollector {
 				|| self.expr_releases_or_transfers_var(ie.then_branch, name)
 				|| self.expr_releases_or_transfers_var(ie.else_branch, name);
 			is WhenExpr as we -> self.expr_releases_or_transfers_var(we.condition, name)
-				|| we.arms.any { a -> self.stmt_releases_or_transfers_var(a.body, name) };
+				|| we.arms.any_ptr { a -> self.stmt_releases_or_transfers_var(a.body, name) };
 			is CatchExpr as ce -> self.expr_releases_or_transfers_var(ce.expr, name)
 				|| self.stmt_releases_or_transfers_var(ce.handler, name);
 			is LambdaExpr as lam -> self.stmt_mentions_ident(lam.body, name);
@@ -1577,7 +1577,7 @@ impl LintCollector {
 			is ForStmt as fs -> self.expr_releases_or_transfers_var(fs.iterable, name)
 				|| self.stmt_releases_or_transfers_var(fs.body, name);
 			is WhenStmt as wh -> self.expr_releases_or_transfers_var(wh.condition, name)
-				|| wh.arms.any { a -> self.stmt_releases_or_transfers_var(a.body, name) };
+				|| wh.arms.any_ptr { a -> self.stmt_releases_or_transfers_var(a.body, name) };
 			else -> self.expr_releases_or_transfers_var(cur, name);
 		};
 	}
@@ -1586,7 +1586,7 @@ impl LintCollector {
 		&self,
 		vd_node: *AstNode,
 		vd: *VarDeclStmt,
-		stmts: List<&AstNode>,
+		*stmts: List<&AstNode>,
 		next_idx: usz
 	) {
 		if (!self.has_symtab || self.in_generic) return;
@@ -1763,7 +1763,7 @@ pub fn collect_lint_diagnostics_and_fixes(
 	doc_ast: ?*AstNode,
 	symtab: ?*SymbolTable,
 	has_symtab: bool,
-	tokens: List<Token>,
+	*tokens: List<Token>,
 	source: str,
 	diags_out: &List<LspDiagnostic>,
 	fixes_out: &List<LintFix>,
@@ -1780,9 +1780,20 @@ pub fn collect_lint_diagnostics_and_fixes(
 		owns_rs = true;
 		active_rs = &owned_rs;
 	}
-	var collector = LintCollector(root, tokens, SourceMapper(source), symtab, has_symtab, file_id, active_rs);
+	var collector = LintCollector(root, tokens.clone(), SourceMapper(source), symtab, has_symtab, file_id, active_rs);
 	collector.collect();
-	for (d in collector.diags) diags_out += d;
-	for (fx in collector.fixes) fixes_out += fx;
+	for (d in collector.diags) {
+		diags_out += LspDiagnostic(
+			d.line, d.col, d.end_line, d.end_col, d.severity, d.message,
+			d.code, d.tags.clone(), d.source
+		);
+	}
+	for (fx in collector.fixes) {
+		fixes_out += LintFix(
+			fx.title, fx.kind, fx.code,
+			fx.start_line0, fx.start_col0, fx.end_line0, fx.end_col0,
+			fx.is_preferred, fx.edits.clone()
+		);
+	}
 	if (owns_rs) owned_rs.free();
 }

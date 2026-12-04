@@ -240,8 +240,6 @@ impl DiagnosticBag {
 		}
 	}
 
-	pub fn free(self) {
-		self.items.free();
-	}
+	pub fn free(self) {}
 
 }

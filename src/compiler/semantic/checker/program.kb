@@ -87,7 +87,7 @@ impl BodyChecker {
 		return short_symbol_name(fn_name, f.module);
 	}
 
-	fn is_valid_main_params(*self, param_types: List<*Type>): bool {
+	fn is_valid_main_params(*self, *param_types: List<*Type>): bool {
 		if (param_types.empty()) return true;
 		if (param_types.len != 2) return false;
 		val p0 = param_types[0];
@@ -159,8 +159,8 @@ impl BodyChecker {
 			var had_env = false;
 			val decl_ref = self.decl;
 			if (decl_ref != null && self.current_rec == null && !decl_ref.subst_names.empty()) {
-				saved_names = decl_ref.subst_names;
-				saved_types = decl_ref.subst_types;
+				saved_names = decl_ref.subst_names.clone();
+				saved_types = decl_ref.subst_types.clone();
 				had_env = true;
 				decl_ref.subst_names = List<str>();
 				decl_ref.subst_types = List<*Type>();
@@ -313,7 +313,7 @@ impl BodyChecker {
 		if (c.value != null) self.check_expr(c.value, c_expected);
 	}
 
-	fn check_method_list(&self, methods: List<&AstNode>, st_info: *StructType) {
+	fn check_method_list(&self, *methods: List<&AstNode>, st_info: *StructType) {
 		for (m_node in methods) {
 			if (m_node is FnDecl as f) {
 				if (f.type_params.len > 0) continue;
@@ -576,7 +576,7 @@ impl BodyChecker {
 
 	fn add_struct_method_arrow_candidates(
 		&self,
-		methods: List<&AstNode>,
+		*methods: List<&AstNode>,
 		self_ty: *Type,
 		st_info: *StructType,
 		module: str,

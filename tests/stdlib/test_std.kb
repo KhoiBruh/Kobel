@@ -515,6 +515,7 @@ fn test_heap_pool_and_lazy(): bool {
 	HeapPool.pop(prev);
 
 	if (used == 0 || global_list.len != 17) return false;
+	pooled_list.free();
 	pool.reset();
 	if (pool.live_bytes() != 0) return false;
 

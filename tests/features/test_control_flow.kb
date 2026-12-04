@@ -184,7 +184,7 @@ fn test_loop_var_is_fresh(t: &Tally) {
 }
 
 // A generic function body containing `for` (exercises monomorphization + clone).
-fn count_items<T>(xs: List<T>): i32 {
+fn count_items<T>(*xs: List<T>): i32 {
 	var n: i32 = 0;
 	for (x in xs) n = n + 1;
 	return n;
@@ -459,7 +459,6 @@ struct Bag {
 
 fn test_iter_list_field(t: &Tally) {
 	var bag = Bag(List<i32>());
-	defer bag.items.free();
 	bag.items += 4;
 	bag.items += 5;
 

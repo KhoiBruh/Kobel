@@ -269,6 +269,7 @@ impl BodyChecker {
 
 	pub fn consume_if_needs_drop(&self, expr: ?*AstNode, ty: ?*Type, site: *AstNode) {
 		if (expr == null || ty == null || !ty.needs_drop()) return;
+		if (self.inferring || self.inferring_fn_return) return;
 		val cur = expr.unwrap_group();
 		when (cur) {
 			is IdentifierExpr as id -> {
@@ -424,20 +425,20 @@ impl BodyChecker {
 		if (d != null) {
 			d.current_module = self.symtab.current_module;
 			d.current_self_type = self.current_self_type;
-			d.errors = self.errors;
+			val err_mark = d.errors.len;
 			val ty = d.resolve_ast_type(node);
-			self.errors = d.errors;
+			for (i in err_mark..<d.errors.len) self.errors += d.errors[i];
 			if (self.current_rec != null) self.set_ann_ty(node, ty);
 			return ty;
 		}
 
 		var decl_p = DeclarationCollector(
 			self.symtab, self.arena, self.symtab.current_module,
-			self.errors, false, self.current_self_type
+			List<Diagnostic>(), false, self.current_self_type
 		);
 		val ty = decl_p.resolve_ast_type(node);
 		self.arena = decl_p.arena;
-		self.errors = decl_p.errors;
+		self.errors.extend(decl_p.errors);
 		if (self.current_rec != null) self.set_ann_ty(node, ty);
 		return ty;
 	}
@@ -448,37 +449,37 @@ impl BodyChecker {
 
 		var decl_p = DeclarationCollector(
 			self.symtab, self.arena, self.symtab.current_module,
-			self.errors, false, self.current_self_type
+			List<Diagnostic>(), false, self.current_self_type
 		);
 		val tmpl = decl_p.find_method_template(name, self_type);
 		self.arena = decl_p.arena;
-		self.errors = decl_p.errors;
+		self.errors.extend(decl_p.errors);
 		return tmpl;
 	}
 
 	pub fn instantiate_method(
 		&self,
 		tmpl: *GenericTemplate,
-		arg_asts: List<&AstNode>,
+		*arg_asts: List<&AstNode>,
 		obj_ty: *Type
 	): str {
 		val d = self.decl;
 		if (d != null) {
 			d.current_module = self.symtab.current_module;
 			d.current_self_type = obj_ty;
-			d.errors = self.errors;
+			val err_mark = d.errors.len;
 			val cname = d.instantiate_fn(tmpl, arg_asts);
-			self.errors = d.errors;
+			for (i in err_mark..<d.errors.len) self.errors += d.errors[i];
 			return cname;
 		}
 
 		var decl_p = DeclarationCollector(
 			self.symtab, self.arena, self.symtab.current_module,
-			self.errors, false, obj_ty
+			List<Diagnostic>(), false, obj_ty
 		);
 		val cname = decl_p.instantiate_fn(tmpl, arg_asts);
 		self.arena = decl_p.arena;
-		self.errors = decl_p.errors;
+		self.errors.extend(decl_p.errors);
 		return cname;
 	}
 
@@ -543,7 +544,7 @@ impl BodyChecker {
 	pub fn set_lambda_info(&self, node: *AstNode, info: LambdaInfo) {
 		if (self.current_rec != null) {
 			var e = self.ann_entry(node);
-			e.lambda_info = info;
+			e.lambda_info = info.clone();
 			e.has_lambda_info = true;
 		}
 		self.symtab.set_lambda_info(node, info);
@@ -618,18 +619,18 @@ impl BodyChecker {
 
 	pub fn push_instance_env(&self, rec: *InstanceRecord) {
 		val d = self.decl ?: return;
-		self.env_saved_names = d.subst_names;
-		self.env_saved_types = d.subst_types;
+		self.env_saved_names = d.subst_names.clone();
+		self.env_saved_types = d.subst_types.clone();
 		self.has_env_saved = true;
 		d.subst_names = rec.template.param_names();
-		d.subst_types = rec.args;
+		d.subst_types = rec.args.clone();
 	}
 
 	pub fn pop_instance_env(&self) {
 		val d = self.decl ?: return;
 		if (!self.has_env_saved) return;
-		d.subst_names = self.env_saved_names;
-		d.subst_types = self.env_saved_types;
+		d.subst_names = self.env_saved_names.clone();
+		d.subst_types = self.env_saved_types.clone();
 		self.has_env_saved = false;
 	}
 
