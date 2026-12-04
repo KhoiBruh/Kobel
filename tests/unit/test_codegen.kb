@@ -111,15 +111,14 @@ fn test_dce_prunes_unused_and_keeps_reachable() {
 	""";
 
 	var arena = Arena(65536);
-	defer arena.free();
 
 	var lexer = Lexer(src);
 	var parser = Parser(lexer.tokenize());
 	val prog = parser.parse_program();
 	assert_eq_usz(parser.errors.len, 0, "DCE test source must parse cleanly");
 
-	var symtab = SymbolTable(arena);
-	var dp = DeclarationCollector(&symtab, arena);
+	var symtab = SymbolTable(&arena);
+	var dp = DeclarationCollector(&symtab, &arena);
 	dp.collect_program(prog);
 	assert_eq_usz(dp.errors.len, 0, "DCE test source must pass decl pass cleanly");
 
@@ -127,7 +126,7 @@ fn test_dce_prunes_unused_and_keeps_reachable() {
 	bp.check_program(prog);
 	assert_eq_usz(bp.errors.len, 0, "DCE test source must typecheck cleanly");
 
-	var lp = LoweringPass(&symtab, arena, &dp);
+	var lp = LoweringPass(&symtab, &arena, &dp);
 	lp.lower_program(prog);
 
 	var codegen = CCodeGen(&symtab);
@@ -201,15 +200,14 @@ fn test_minimal_parens_precedence() {
 	""";
 
 	var arena = Arena(65536);
-	defer arena.free();
 
 	var lexer = Lexer(src);
 	var parser = Parser(lexer.tokenize());
 	val prog = parser.parse_program();
 	assert_eq_usz(parser.errors.len, 0, "Precedence test source must parse cleanly");
 
-	var symtab = SymbolTable(arena);
-	var dp = DeclarationCollector(&symtab, arena);
+	var symtab = SymbolTable(&arena);
+	var dp = DeclarationCollector(&symtab, &arena);
 	dp.collect_program(prog);
 	assert_eq_usz(dp.errors.len, 0, "Precedence test source must pass decl pass");
 
@@ -254,7 +252,6 @@ fn test_error_union_codegen_and_dce() {
 	""";
 
 	var arena = Arena(65536);
-	defer arena.free();
 
 	var lexer = Lexer(src, 1);
 	var parser = Parser(lexer.tokenize());
@@ -263,9 +260,9 @@ fn test_error_union_codegen_and_dce() {
 
 	var sources = SourceMap();
 	sources.add_file("app/main.kb", "main", src);
-	var symtab = SymbolTable(arena);
+	var symtab = SymbolTable(&arena);
 	symtab.sources = &sources;
-	var dp = DeclarationCollector(&symtab, arena);
+	var dp = DeclarationCollector(&symtab, &arena);
 	dp.collect_program(prog);
 	assert_eq_usz(dp.errors.len, 0, "EU codegen test must collect decls cleanly");
 
@@ -273,7 +270,7 @@ fn test_error_union_codegen_and_dce() {
 	bp.check_program(prog);
 	assert_eq_usz(bp.errors.len, 0, "EU codegen test must typecheck cleanly");
 
-	var lp = LoweringPass(&symtab, arena, &dp);
+	var lp = LoweringPass(&symtab, &arena, &dp);
 	lp.lower_program(prog);
 
 	var codegen = CCodeGen(&symtab);
@@ -311,15 +308,15 @@ fn test_error_union_codegen_and_dce() {
 	assert_eq_usz(p2.errors.len, 0, "Any-fault main codegen test must parse cleanly");
 	var sources2 = SourceMap();
 	sources2.add_file("app/entry.kb", "main", any_src);
-	var symtab2 = SymbolTable(arena);
+	var symtab2 = SymbolTable(&arena);
 	symtab2.sources = &sources2;
-	var dp2 = DeclarationCollector(&symtab2, arena);
+	var dp2 = DeclarationCollector(&symtab2, &arena);
 	dp2.collect_program(prog2);
 	assert_eq_usz(dp2.errors.len, 0, "Any-fault main codegen test must collect decls");
 	var bp2 = BodyChecker(&symtab2, &dp2);
 	bp2.check_program(prog2);
 	assert_eq_usz(bp2.errors.len, 0, "Any-fault main codegen test must typecheck");
-	var lp2 = LoweringPass(&symtab2, arena, &dp2);
+	var lp2 = LoweringPass(&symtab2, &arena, &dp2);
 	lp2.lower_program(prog2);
 	var cg2 = CCodeGen(&symtab2);
 	val c2 = cg2.gen_program(prog2);

@@ -16,7 +16,8 @@ use compiler.ast.*;
 pub struct Parser {
 	pub tokens: List<Token>,
 	pub current: usz = 0,
-	pub arena: Arena = Arena.empty(),
+	owned_arena: Arena = Arena.empty(),
+	arena_ref: ?&Arena = null,
 	pub errors: List<Diagnostic> = List(),
 	pub struct_consts: List<&AstNode> = List(),
 	pub file_id: u32 = 0
@@ -25,7 +26,7 @@ pub struct Parser {
 impl Parser {
 
 	pub init(tokens: List<Token>) {
-		var p = Self(tokens, 0, Arena());
+		var p = Self(tokens, 0, Arena(), null);
 		if (!p.tokens.empty()) {
 			val first_tok = p.tokens[0];
 			p.file_id = first_tok.span.file_id;
@@ -33,23 +34,25 @@ impl Parser {
 		return p;
 	}
 
-	pub init(tokens: List<Token>, arena: Arena) {
-		var p = Self(tokens, 0, arena);
+	pub init(tokens: List<Token>, arena: &Arena) {
+		var p = Self(tokens, 0, Arena.empty(), arena);
 		if (!p.tokens.empty()) {
 			val first_tok = p.tokens[0];
 			p.file_id = first_tok.span.file_id;
 		}
 		return p;
 	}
+
+	pub fn arena_ptr(&self): &Arena => self.arena_ref ?: &self.owned_arena;
 
 	pub fn node(&self, data: NodeData, line: usz = 0, col: usz = 0): &AstNode {
-		var n = self.arena.node(data, line, col);
+		var n = self.arena_ptr().node(data, line, col);
 		n.span.file_id = self.file_id;
 		return n;
 	}
 
 	pub fn node_at(&self, data: NodeData, tok: Token): &AstNode {
-		var n = self.arena.node(data, tok.line, tok.col);
+		var n = self.arena_ptr().node(data, tok.line, tok.col);
 		n.span = tok.span;
 		return n;
 	}

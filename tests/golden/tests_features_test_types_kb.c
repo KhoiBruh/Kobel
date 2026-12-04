@@ -1082,7 +1082,9 @@ uint8_t* std__memory__Arena_alloc_bytes(std__memory__Arena* self, size_t size, s
 std__memory__Arena std__memory__Arena_init(size_t block_size);
 std__memory__ArenaState* std__memory__Arena_ensure_state(std__memory__Arena* self);
 void std__memory__Arena_new_block(std__memory__Arena* self, size_t min_size);
-void std__memory__Arena_free(std__memory__Arena* self);
+void std__memory__Arena_release(std__memory__Arena* self);
+void std__memory__Arena_free(std__memory__Arena self);
+void std__memory__Arena_deinit(std__memory__Arena* self);
 __kobel_eu_mut_ptr_u8__std__memory__MemErr std__memory__Heap_try_alloc(size_t size);
 kobel_str std__string__str_from_bytes(uint8_t* buf, size_t len);
 std__string__StringBuilder std__string__StringBuilder_init(size_t init_cap);
@@ -1236,12 +1238,17 @@ __kobel_eu_mut_ptr_usz__std__memory__MemErr std__memory__Heap_try_resize_usz(siz
 std__memory__ArenaState* std__memory__Heap_create_std__memory__ArenaState(size_t count);
 __kobel_eu_mut_ptr_std__memory__ArenaState__std__memory__MemErr std__memory__Heap_try_create_std__memory__ArenaState(size_t count);
 
+static void __kobel_drop_std__memory__Arena(std__memory__Arena* self);
 static void __kobel_drop_std__string__StringBuilder(std__string__StringBuilder* self);
 static void __kobel_drop_tests__features__test_types__UserTargetType(tests__features__test_types__UserTargetType* self);
 static void __kobel_drop_std__collections__List_str(std__collections__List_str* self);
 static void __kobel_drop_std__collections__List_i32(std__collections__List_i32* self);
 static void __kobel_drop_std__collections__HashMap_str_i32(std__collections__HashMap_str_i32* self);
 static void __kobel_drop_std__collections__List_usz(std__collections__List_usz* self);
+static void __kobel_drop_std__memory__Arena(std__memory__Arena* self) {
+    std__memory__Arena_deinit(self);
+}
+
 static void __kobel_drop_std__string__StringBuilder(std__string__StringBuilder* self) {
     std__string__StringBuilder_deinit(self);
 }
@@ -1358,7 +1365,7 @@ blk->next = st->current;
 st->current = blk;
 }
 
-void std__memory__Arena_free(std__memory__Arena* self) {
+void std__memory__Arena_release(std__memory__Arena* self) {
 if (self->state == NULL) {
 return;
 }
@@ -1373,6 +1380,15 @@ curr = next_blk;
 st->current = NULL;
 std__memory__Heap_free_std__memory__ArenaState(st);
 self->state = NULL;
+}
+
+void std__memory__Arena_free(std__memory__Arena self) {
+    bool __kobel_alive_self = true;
+if (__kobel_alive_self) __kobel_drop_std__memory__Arena(&self);
+}
+
+void std__memory__Arena_deinit(std__memory__Arena* self) {
+std__memory__Arena_release(self);
 }
 
 __kobel_eu_mut_ptr_u8__std__memory__MemErr std__memory__Heap_try_alloc(size_t size) {
@@ -1863,16 +1879,20 @@ if (__kobel_alive_ys) __kobel_drop_std__collections__List_i32(&ys);
 void tests__features__test_types__test_std_ctors(tests__features__test_types__Tally* t) {
 {
 std__memory__Arena a = std__memory__Arena_init(4096);
+bool __kobel_alive_a = true;
 int32_t* p = std__memory__Arena_create_i32(&a);
 *p = 7;
 tests__features__test_types__check_i(*p, 7, KOBEL_STR("Arena(block_size) + a.create<T>"), t);
 int32_t* p2 = std__memory__Arena_create_val_i32(&a, 42);
 tests__features__test_types__check_i(*p2, 42, KOBEL_STR("a.create_val<T>(value)"), t);
-std__memory__Arena_free(&a);
+std__memory__Arena_free((__kobel_alive_a = false, a));
+if (__kobel_alive_a) __kobel_drop_std__memory__Arena(&a);
 }
 {
 std__memory__Arena dflt = std__memory__Arena_init(65536);
-std__memory__Arena_free(&dflt);
+bool __kobel_alive_dflt = true;
+std__memory__Arena_free((__kobel_alive_dflt = false, dflt));
+if (__kobel_alive_dflt) __kobel_drop_std__memory__Arena(&dflt);
 }
 {
 std__collections__HashMap_str_i32 m = std__collections__HashMap_str_i32_init(0);

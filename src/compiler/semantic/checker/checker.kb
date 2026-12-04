@@ -37,7 +37,7 @@ pub struct MoveStateEntry {
 
 pub struct BodyChecker {
 	pub symtab: &SymbolTable,
-	pub arena: Arena = Arena(),
+	pub arena: &Arena,
 	pub current_fn_return_type: ?*Type = null,
 	pub loop_depth: usz = 0,
 	pub errors: List<Diagnostic> = List(),
@@ -83,7 +83,7 @@ impl BodyChecker {
 
 	pub init(symtab: &SymbolTable) {
 		val none_ty = symtab.prims!.t_none();
-		return Self(symtab, symtab.arena, none_ty, 0, List<Diagnostic>(), null, true);
+		return Self(symtab, symtab.arena_ptr(), none_ty, 0, List<Diagnostic>(), null, true);
 	}
 
 	pub init(symtab: &SymbolTable, decl: &DeclarationCollector) {

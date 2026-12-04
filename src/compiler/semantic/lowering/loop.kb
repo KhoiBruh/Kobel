@@ -71,11 +71,11 @@ pub fn parse_destruct_names(text: str): List<str> {
 }
 
 /*
- * Loop lowering owns an `Arena` for node construction; it must not add methods to the
+ * Loop lowering borrows an `&Arena` for node construction; it must not add methods to the
  * stdlib Arena type (module path = file path, and std stays compiler-agnostic).
  */
 pub struct LoopLowerer {
-	pub arena: Arena
+	pub arena: &Arena
 }
 
 impl LoopLowerer {

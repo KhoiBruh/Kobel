@@ -185,7 +185,7 @@ impl Kobel {
 			return CompilerErr.SourceReadFailed;
 		}
 
-		val compiler = Compiler(opts);
+		var compiler = Compiler(opts);
 		compiler.compile()?;
 	}
 

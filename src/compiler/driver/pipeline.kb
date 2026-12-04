@@ -77,12 +77,11 @@ impl CompileOptions {
 
 	pub fn compile(*self): !CompilerErr {
 		var arena = Arena(524288);
-		defer arena.free();
-		self.compile_with_arena(arena)?;
+		self.compile_with_arena(&arena)?;
 	}
 
 	// Run all compilation passes using a single shared arena owned by the caller.
-	pub fn compile_with_arena(*self, arena: Arena): !CompilerErr {
+	pub fn compile_with_arena(*self, arena: &Arena): !CompilerErr {
 		val input_path = self.input_path;
 		val in_p = Path(input_path);
 		val src = in_p.read_text() !: err -> {

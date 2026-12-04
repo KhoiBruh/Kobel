@@ -21,7 +21,7 @@ use compiler.semantic.declaration.*;
 
 pub struct LoweringPass {
 	pub symtab: &SymbolTable,
-	pub arena: Arena = Arena(),
+	pub arena: &Arena,
 	pub decl: ?&DeclarationCollector = null,
 	pub current_fn_ret_type: ?*Type = null,
 	pub current_eu_self_ty: ?*Type = null,
@@ -31,9 +31,9 @@ pub struct LoweringPass {
 
 impl LoweringPass {
 
-	pub init(symtab: &SymbolTable, arena: Arena) => Self(symtab, arena, null);
+	pub init(symtab: &SymbolTable, arena: &Arena) => Self(symtab, arena, null);
 
-	pub init(symtab: &SymbolTable, arena: Arena, decl: ?&DeclarationCollector) => Self(symtab, arena, decl);
+	pub init(symtab: &SymbolTable, arena: &Arena, decl: ?&DeclarationCollector) => Self(symtab, arena, decl);
 
 	pub fn lower_program(&self, program_node: &AstNode) {
 		if (program_node is Program as prog) {

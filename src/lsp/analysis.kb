@@ -170,7 +170,7 @@ pub fn is_diag_for_doc(diag: Diagnostic, loader: *ModuleLoader, doc_mod: str, do
 
 pub struct AnalysisResult {
 	pub diagnostics: List<LspDiagnostic> = List(),
-	pub symtab: SymbolTable = SymbolTable(Arena.empty()),
+	pub symtab: SymbolTable = SymbolTable(),
 	pub has_symtab: bool = false,
 	pub tokens: List<Token> = List(),
 	pub index: SemanticIndex = SemanticIndex(),
@@ -389,7 +389,7 @@ impl AnalysisResult {
 
 	pub init() => Self(
 		List<LspDiagnostic>(),
-		SymbolTable(Arena.empty()),
+		SymbolTable(),
 		false,
 		List<Token>(),
 		SemanticIndex(),
@@ -423,13 +423,12 @@ impl AnalysisResult {
 		}
 
 		// 2. Syntax analysis (Parser)
-		var parser = Parser(tokens.clone(), arena);
+		var parser = Parser(tokens.clone(), &arena);
 		val prog = parser.parse_program();
 
 		if (parser.errors.len > 0) {
 			for (d in parser.errors) diagnostics += LspDiagnostic(d, owned_source);
-			arena.free();
-			val empty_symtab = SymbolTable(Arena.empty());
+			val empty_symtab = SymbolTable();
 			return Self(
 				diagnostics, empty_symtab, false, tokens, SemanticIndex(),
 				owned_path, owned_source, Arena.empty(), "", List<str>()
@@ -462,7 +461,7 @@ impl AnalysisResult {
 			if (test_p.exists()) extra_roots += test_p.raw;
 		}
 
-		var loader = ModuleLoader(entry_dir, extra_roots, arena);
+		var loader = ModuleLoader(entry_dir, extra_roots, &arena);
 		defer loader.free_buffers();
 		loader.cache = vfs;
 		if (loader.has_module("std.traits")) loader.ensure_module("std.traits");
@@ -574,9 +573,9 @@ impl AnalysisResult {
 			// Pre-index declarations and original unmangled names BEFORE DeclarationCollector mangles AST nodes in-place
 			var index = prepare_semantic_index(&loader, owned_path, owned_source, &tokens);
 
-			var symtab = SymbolTable(arena);
+			var symtab = SymbolTable(&arena);
 			symtab.sources = &loader.sources;
-			var decl_p = DeclarationCollector(&symtab, arena);
+			var decl_p = DeclarationCollector(&symtab, &arena);
 			decl_p.collect_program(prog_ast);
 			if (decl_p.errors.len > 0) {
 				for (d in decl_p.errors) {
@@ -626,14 +625,14 @@ impl AnalysisResult {
 			mut_self_lines.free();
 
 			symtab.sources = null;
+			symtab.arena_ref = null;
 			return Self(
 				diagnostics, symtab, true, tokens, index,
 				owned_path, owned_source, arena, doc_mod, dep_paths, doc_ast, lint_fixes
 			);
 		}
 
-		arena.free();
-		val empty_symtab = SymbolTable(Arena.empty());
+		val empty_symtab = SymbolTable();
 		return Self(
 			diagnostics, empty_symtab, false, tokens, SemanticIndex(),
 			owned_path, owned_source, Arena.empty(), doc_mod, dep_paths
@@ -643,8 +642,6 @@ impl AnalysisResult {
 	pub fn free(self) {
 		if (self.has_symtab) self.symtab.free();
 		self.index.free();
-		var a = self.arena;
-		a.free();
 		Heap.drop_str(self.file_path);
 		Heap.drop_str(self.source);
 	}
@@ -1771,7 +1768,7 @@ fn make_doc_symbol(name: str, kind: i64, line1: usz, col1: usz, children: ?*Json
 
 impl AnalysisResult {
 
-	pub fn document_symbols_with_arena(source: str, arena: Arena): *JsonValue {
+	pub fn document_symbols_with_arena(source: str, arena: &Arena): *JsonValue {
 		var lexer = Lexer(source);
 		val tokens = lexer.tokenize();
 		var parser = Parser(tokens, arena);
@@ -1866,11 +1863,10 @@ impl AnalysisResult {
 
 	pub fn document_symbols(source: str): *JsonValue {
 		var arena = Arena(65536);
-		defer arena.free();
-		return Self.document_symbols_with_arena(source, arena);
+		return Self.document_symbols_with_arena(source, &arena);
 	}
 
-	pub fn format_document_with_arena(text: str, arena: Arena): *JsonValue {
+	pub fn format_document_with_arena(text: str, arena: &Arena): *JsonValue {
 		val options = FormatOptions();
 		val edits = JsonValue.arr();
 		val formatted = format_source_checked_with_arena(text, options, arena) !: return edits;
@@ -1898,8 +1894,7 @@ impl AnalysisResult {
 
 	pub fn format_document(text: str): *JsonValue {
 		var arena = Arena(65536);
-		defer arena.free();
-		return Self.format_document_with_arena(text, arena);
+		return Self.format_document_with_arena(text, &arena);
 	}
 
 	pub fn inlay_hints(*self, start_line0: usz, end_line0: usz): *JsonValue =>

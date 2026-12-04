@@ -369,13 +369,12 @@ pub fn code_actions_json(
 		}
 		if (needs_ast_lint) {
 			var tmp_arena = Arena(65536);
-			var parser = Parser(tokens.clone(), tmp_arena);
+			var parser = Parser(tokens.clone(), &tmp_arena);
 			val ast = parser.parse_program();
 			var tmp_diags = List<LspDiagnostic>();
 			collect_lint_diagnostics_and_fixes(
 				ast, null, false, tokens, source, &tmp_diags, &fallback_fixes
 			);
-			tmp_arena.free();
 			effective_fixes = &fallback_fixes;
 		}
 	}

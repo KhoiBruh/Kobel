@@ -100,7 +100,7 @@ impl Arena {
 		return total;
 	}
 
-	pub fn free(&self) {
+	pub fn release(&self) {
 		if (self.state == null) return;
 
 		val st = self.state;
@@ -115,6 +115,12 @@ impl Arena {
 		st.current = null;
 		Heap.free(st);
 		self.state = null;
+	}
+
+	pub fn free(self) {}
+
+	deinit {
+		self.release();
 	}
 
 	pub fn create<T>(&self) => self.alloc_bytes(T.size(), 8) as &T;

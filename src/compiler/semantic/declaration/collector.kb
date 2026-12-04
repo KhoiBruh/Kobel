@@ -39,7 +39,7 @@ fn trait_method_in(*list: List<*TraitMethod>, name: str, arity: usz): ?*TraitMet
 
 pub struct DeclarationCollector {
 	pub symtab: &SymbolTable,
-	pub arena: Arena = Arena(),
+	pub arena: &Arena,
 	pub current_module: str = "",
 	pub errors: List<Diagnostic> = List(),
 	pub is_extern: bool = false,
@@ -52,9 +52,9 @@ pub struct DeclarationCollector {
 
 impl DeclarationCollector {
 
-	pub init(symtab: &SymbolTable) => Self(symtab, symtab.arena, "", List<Diagnostic>());
+	pub init(symtab: &SymbolTable) => Self(symtab, symtab.arena_ptr(), "", List<Diagnostic>());
 
-	pub init(symtab: &SymbolTable, arena: Arena) => Self(symtab, arena, "", List<Diagnostic>());
+	pub init(symtab: &SymbolTable, arena: &Arena) => Self(symtab, arena, "", List<Diagnostic>());
 
 	pub fn prims(*self): *PrimTypes => self.symtab.prims!;
 

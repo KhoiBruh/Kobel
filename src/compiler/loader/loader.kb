@@ -207,7 +207,8 @@ pub struct ModuleLoader {
 	pub modules: List<LoadedModule>,
 	pub ordered: List<LoadedModule>,
 	pub errors: List<Diagnostic>,
-	pub arena: Arena,
+	owned_arena: Arena = Arena.empty(),
+	arena_ref: ?&Arena = null,
 	known: HashSet<str>,
 	pub sources: SourceMap,
 	pub cache: ?&SourceCache = null
@@ -256,7 +257,17 @@ fn sort_strings(items: &List<str>) {
 
 impl ModuleLoader {
 
-	pub init(entry_dir: str, *extra_roots: List<str>, arena: Arena = Arena(524288)) {
+	pub init(entry_dir: str, *extra_roots: List<str>) {
+		return Self.build_loader(entry_dir, extra_roots, Arena(524288), null);
+	}
+
+	pub init(entry_dir: str, *extra_roots: List<str>, arena: &Arena) {
+		return Self.build_loader(entry_dir, extra_roots, Arena.empty(), arena);
+	}
+
+	fn build_loader(
+		entry_dir: str, *extra_roots: List<str>, owned: Arena, arena_ref: ?&Arena
+	): Self {
 		var roots = List<str>();
 		if (!entry_dir.empty()) roots += entry_dir;
 
@@ -280,19 +291,22 @@ impl ModuleLoader {
 			List<LoadedModule>(),
 			List<LoadedModule>(),
 			List<Diagnostic>(),
-			arena,
+			owned,
+			arena_ref,
 			HashSet<str>(),
 			SourceMap()
 		);
 	}
 
+	pub fn arena_ptr(&self): &Arena => self.arena_ref ?: &self.owned_arena;
+
 	pub fn free_buffers(self) {}
 
 	pub fn module_decl(&self, path: List<str>, full_path: str, line: usz, col: usz)
-		=> self.arena.node(NodeData.ModuleDecl(path, full_path), line, col);
+		=> self.arena_ptr().node(NodeData.ModuleDecl(path, full_path), line, col);
 
 	pub fn program(&self, declarations: List<&AstNode>, line: usz, col: usz)
-		=> self.arena.node(NodeData.Program(declarations), line, col);
+		=> self.arena_ptr().node(NodeData.Program(declarations), line, col);
 
 	pub fn count(*self) => self.ordered.len;
 
@@ -317,7 +331,7 @@ impl ModuleLoader {
 			return LoaderErr.LexFailed;
 		}
 
-		var parser = Parser(tokens, self.arena);
+		var parser = Parser(tokens, self.arena_ptr());
 		val prog = parser.parse_program();
 
 		if (!parser.errors.empty()) {

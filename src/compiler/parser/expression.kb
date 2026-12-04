@@ -981,7 +981,7 @@ impl Parser {
 				val src = text.slice(h_start, h_end);
 				var sub_lexer = Lexer(src);
 				val sub_tokens = sub_lexer.tokenize();
-				var sub = Parser(sub_tokens, self.arena);
+				var sub = Parser(sub_tokens, self.arena_ptr());
 				val hole = sub.parse_expression(Precedence.NONE);
 				if (!sub.errors.empty()) {
 					for (d in sub.errors) self.errors += Diagnostic.error(d.span(), d.file_path, "in interpolation hole: ${d.message}");
@@ -1049,7 +1049,7 @@ impl Parser {
 				val src = text.slice(h_start, h_end);
 				var sub_lexer = Lexer(src);
 				val sub_tokens = sub_lexer.tokenize();
-				var sub = Parser(sub_tokens, self.arena);
+				var sub = Parser(sub_tokens, self.arena_ptr());
 				val hole = sub.parse_expression(Precedence.NONE);
 				if (sub.errors.len > 0) {
 					for (d in sub.errors) self.errors += Diagnostic.error(d.span(), d.file_path, "in interpolation hole: ${d.message}");

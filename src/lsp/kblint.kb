@@ -295,7 +295,7 @@ impl KblintRuleSet {
 	pub fn free(&self) {
 		self.expr_rules.reset();
 		self.stmt_rules.reset();
-		self.arena.free();
+		self.arena.release();
 	}
 
 	pub fn is_code_disabled(*self, code: str): bool => code in self.disabled_codes;
@@ -415,7 +415,7 @@ fn kblint_split_str(s: str, sep: str): List<str> {
 	return out;
 }
 
-fn kblint_parse_pattern_ast(raw: str, is_stmt: bool, arena: Arena): ?*AstNode {
+fn kblint_parse_pattern_ast(raw: str, is_stmt: bool, arena: &Arena): ?*AstNode {
 	val desugared = desugar_kblint_pattern(raw);
 	if (desugared.empty()) return null;
 	var lex = Lexer(desugared);
@@ -501,7 +501,7 @@ pub fn parse_kblint_source(src: str, ruleset: &KblintRuleSet) {
 		}
 
 		if (match_str.empty() || msg_str.empty()) continue;
-		val pat_node = kblint_parse_pattern_ast(match_str, is_stmt, ruleset.arena) ?: continue;
+		val pat_node = kblint_parse_pattern_ast(match_str, is_stmt, &ruleset.arena) ?: continue;
 		val rule = KblintRule(
 			rule_id, code, is_stmt, pat_node, where_str,
 			fix_str, title_str, msg_str, severity, unnecessary

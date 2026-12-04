@@ -23,7 +23,8 @@ pub struct MutTypeEntry {
 
 pub struct SymbolTable {
 	pub current_scope: &Scope,
-	pub arena: Arena,
+	owned_arena: Arena = Arena.empty(),
+	pub arena_ref: ?&Arena = null,
 	pub sem: &SemanticTable,
 	pub current_module: str = "",
 	pub modules: List<&ModuleScope> = List(),
@@ -46,15 +47,26 @@ pub struct SymbolTable {
 
 impl SymbolTable {
 
-	pub init(arena: Arena = Arena()) {
-		var shared = arena;
-		val root_scope = shared.create_val(Scope());
-		val prims = shared.create_val(PrimTypes(&shared));
-		val sem = shared.create_val(SemanticTable());
-		var st = Self(root_scope, shared, sem);
+	pub init() {
+		var owned = Arena();
+		val root_scope = owned.create_val(Scope());
+		val prims = owned.create_val(PrimTypes(&owned));
+		val sem = owned.create_val(SemanticTable());
+		var st = Self(root_scope, owned, null, sem);
 		st.prims = prims;
 		return st;
 	}
+
+	pub init(arena: &Arena) {
+		val root_scope = arena.create_val(Scope());
+		val prims = arena.create_val(PrimTypes(arena));
+		val sem = arena.create_val(SemanticTable());
+		var st = Self(root_scope, Arena.empty(), arena, sem);
+		st.prims = prims;
+		return st;
+	}
+
+	pub fn arena_ptr(&self): &Arena => self.arena_ref ?: &self.owned_arena;
 
 	pub fn free(*self) {
 		self.sem.free();
@@ -327,7 +339,7 @@ impl SymbolTable {
 	}
 
 	pub fn enter_scope(&self, is_fn_boundary: bool): &Scope {
-		val new_sc = self.arena.create_val(Scope(self.current_scope, List<*Symbol>(), is_fn_boundary));
+		val new_sc = self.arena_ptr().create_val(Scope(self.current_scope, List<*Symbol>(), is_fn_boundary));
 		self.current_scope = new_sc;
 		return new_sc;
 	}
@@ -392,7 +404,7 @@ impl SymbolTable {
 		val existing = self.lookup_current(sym.name);
 		if (existing != null) return false;
 
-		val sym_ptr = self.arena.create_val(sym);
+		val sym_ptr = self.arena_ptr().create_val(sym);
 		self.current_scope += sym_ptr;
 		return true;
 	}
@@ -482,7 +494,7 @@ impl SymbolTable {
 		val sc = self.find_module_mut(module_name);
 		if (sc != null) {
 			if (sym.name in sc) return false;
-			val sym_ptr = self.arena.create_val(sym);
+			val sym_ptr = self.arena_ptr().create_val(sym);
 			sc += sym_ptr;
 
 			if (
@@ -495,8 +507,8 @@ impl SymbolTable {
 			return true;
 		}
 
-		val fresh = self.arena.create_val(ModuleScope(module_name));
-		val sym_ptr2 = self.arena.create_val(sym);
+		val fresh = self.arena_ptr().create_val(ModuleScope(module_name));
+		val sym_ptr2 = self.arena_ptr().create_val(sym);
 		fresh += sym_ptr2;
 		self.modules += fresh;
 		self.module_map[module_name] = fresh;
