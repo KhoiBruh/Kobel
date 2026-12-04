@@ -18,16 +18,20 @@ use compiler.ast.*;
 // position in this list *is* its binding power.
 pub enum Precedence {
 	NONE,        // no infix operator here
-	ASSIGN,      // =
+	ASSIGN,      // =, +=, -=, *=, /=, %=, &=, |=, ^=, <<=, >>=
 	ELVIS,       // ?:
 	OR,          // ||
 	AND,         // &&
 	EQUALITY,    // ==, !=
 	COMPARISON,  // <, <=, >, >=, in, is
 	RANGE,       // .., ..<
+	BIT_OR,      // |
+	BIT_XOR,     // ^
+	BIT_AND,     // &
+	SHIFT,       // <<, >>
 	TERM,        // +, -
 	FACTOR,      // *, /, %
-	UNARY,       // -, !, *, &, as
+	UNARY,       // -, !, ~, *, &, as
 	CALL,        // ., (), [], <args>()
 	PRIMARY
 }
@@ -263,7 +267,10 @@ impl Parser {
 	pub fn get_infix_precedence(*self, t: TokenType): Precedence => when (t) {
 		TokenType.EQUAL, TokenType.PLUS_EQUAL,
 		TokenType.MINUS_EQUAL, TokenType.STAR_EQUAL,
-		TokenType.SLASH_EQUAL, TokenType.PERCENT_EQUAL -> Precedence.ASSIGN;
+		TokenType.SLASH_EQUAL, TokenType.PERCENT_EQUAL,
+		TokenType.AMPERSAND_EQUAL, TokenType.PIPE_EQUAL,
+		TokenType.CARET_EQUAL, TokenType.LESS_LESS_EQUAL,
+		TokenType.GREATER_GREATER_EQUAL -> Precedence.ASSIGN;
 		TokenType.QUESTION_COLON, TokenType.BANG_COLON -> Precedence.ELVIS;
 		TokenType.OR_OR -> Precedence.OR;
 		TokenType.AND_AND -> Precedence.AND;
@@ -280,6 +287,10 @@ impl Parser {
 			yield Precedence.COMPARISON;
 		}
 		TokenType.DOT_DOT, TokenType.DOT_DOT_LESS -> Precedence.RANGE;
+		TokenType.PIPE -> Precedence.BIT_OR;
+		TokenType.CARET -> Precedence.BIT_XOR;
+		TokenType.AMPERSAND -> Precedence.BIT_AND;
+		TokenType.LESS_LESS, TokenType.GREATER_GREATER -> Precedence.SHIFT;
 		TokenType.PLUS, TokenType.MINUS -> Precedence.TERM;
 		TokenType.STAR, TokenType.SLASH, TokenType.PERCENT -> Precedence.FACTOR;
 		TokenType.KW_AS -> Precedence.UNARY;
@@ -525,8 +536,8 @@ impl Parser {
 				yield self.node(NodeData.ArrayLiteralExpr(elements), line, col);
 			}
 
-			// Prefix Unary: -, !, *, &
-			TokenType.MINUS, TokenType.BANG,
+			// Prefix Unary: -, !, ~, *, &
+			TokenType.MINUS, TokenType.BANG, TokenType.TILDE,
 			TokenType.STAR, TokenType.AMPERSAND -> {
 				val operand = self.parse_expression(Precedence.UNARY);
 				if (tok.type == TokenType.BANG && operand is IsExpr as is_e && !is_e.alias.empty() && is_e.target_type !is ArrayLiteralExpr) {
@@ -694,7 +705,10 @@ impl Parser {
 			// 2. Assignment: left = right, left += right, ... (right-associative)
 			TokenType.EQUAL, TokenType.PLUS_EQUAL,
 			TokenType.MINUS_EQUAL, TokenType.STAR_EQUAL,
-			TokenType.SLASH_EQUAL, TokenType.PERCENT_EQUAL -> {
+			TokenType.SLASH_EQUAL, TokenType.PERCENT_EQUAL,
+			TokenType.AMPERSAND_EQUAL, TokenType.PIPE_EQUAL,
+			TokenType.CARET_EQUAL, TokenType.LESS_LESS_EQUAL,
+			TokenType.GREATER_GREATER_EQUAL -> {
 				val op_tok = self.advance();
 				// Right-associative: the RHS is parsed at the loosest level, so a
 				// nested `=` binds inside this one.
@@ -791,7 +805,7 @@ impl Parser {
 				var type_args = List<&AstNode>();
 				type_args += self.parse_type();
 				while (self.match_token(TokenType.COMMA)) type_args += self.parse_type();
-				self.consume(TokenType.GREATER, "Expected '>' after generic call type arguments");
+				self.consume_generic_gt("Expected '>' after generic call type arguments");
 
 				if (self.check(TokenType.OPEN_BRACE) && self.is_lambda_brace_ahead()) {
 					var args = List<&AstNode>();

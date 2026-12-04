@@ -37,29 +37,39 @@ pub enum TokenType {
 	OPEN_BRACE,    // {
 	CLOSE_BRACE,   // }
 	AMPERSAND,     // &
+	PIPE,          // |
+	CARET,         // ^
+	TILDE,         // ~
 	QUESTION,      // ?
 
 	// Multi-character operators & punctuation
-	EQUAL_EQUAL,   // ==
-	BANG_EQUAL,    // !=
-	LESS_EQUAL,    // <=
-	GREATER_EQUAL, // >=
-	AND_AND,       // &&
-	OR_OR,         // ||
-	FAT_ARROW,     // =>
-	ARROW,         // ->
-	DOT_DOT,       // ..
-	DOT_DOT_LESS,  // ..<
-	PLUS_PLUS,     // ++
-	MINUS_MINUS,   // --
-	PLUS_EQUAL,    // +=
-	MINUS_EQUAL,   // -=
-	STAR_EQUAL,    // *=
-	SLASH_EQUAL,   // /=
-	PERCENT_EQUAL, // %=
-	QUESTION_COLON,// ?:
-	QUESTION_DOT,  // ?.
-	BANG_COLON,    // !:
+	EQUAL_EQUAL,           // ==
+	BANG_EQUAL,            // !=
+	LESS_EQUAL,            // <=
+	GREATER_EQUAL,         // >=
+	LESS_LESS,             // <<
+	GREATER_GREATER,       // >>
+	AND_AND,               // &&
+	OR_OR,                 // ||
+	FAT_ARROW,             // =>
+	ARROW,                 // ->
+	DOT_DOT,               // ..
+	DOT_DOT_LESS,          // ..<
+	PLUS_PLUS,             // ++
+	MINUS_MINUS,           // --
+	PLUS_EQUAL,            // +=
+	MINUS_EQUAL,           // -=
+	STAR_EQUAL,            // *=
+	SLASH_EQUAL,           // /=
+	PERCENT_EQUAL,         // %=
+	AMPERSAND_EQUAL,       // &=
+	PIPE_EQUAL,            // |=
+	CARET_EQUAL,           // ^=
+	LESS_LESS_EQUAL,       // <<=
+	GREATER_GREATER_EQUAL, // >>=
+	QUESTION_COLON,        // ?:
+	QUESTION_DOT,          // ?.
+	BANG_COLON,            // !:
 
 	// Literals & identifiers
 	CHAR,
@@ -164,7 +174,9 @@ impl Token {
 
 	pub fn is_assignment_op(*self) => self.type in [
 		TokenType.EQUAL, TokenType.PLUS_EQUAL, TokenType.MINUS_EQUAL,
-		TokenType.STAR_EQUAL, TokenType.SLASH_EQUAL, TokenType.PERCENT_EQUAL
+		TokenType.STAR_EQUAL, TokenType.SLASH_EQUAL, TokenType.PERCENT_EQUAL,
+		TokenType.AMPERSAND_EQUAL, TokenType.PIPE_EQUAL, TokenType.CARET_EQUAL,
+		TokenType.LESS_LESS_EQUAL, TokenType.GREATER_GREATER_EQUAL
 	];
 
 }

@@ -76,7 +76,7 @@ impl Parser {
 				type_args += self.parse_type();
 				while (self.match_token(TokenType.COMMA)) type_args += self.parse_type();
 			}
-			self.consume(TokenType.GREATER, "Expected '>' after type arguments");
+			self.consume_generic_gt("Expected '>' after type arguments");
 		}
 
 		return self.node(NodeData.NamedType(full_name, type_args), line, col);

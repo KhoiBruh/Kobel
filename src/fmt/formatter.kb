@@ -54,6 +54,8 @@ pub fn op_to_str(op: TokenType) => when (op) {
 	TokenType.LESS_EQUAL -> "<=";
 	TokenType.GREATER -> ">";
 	TokenType.GREATER_EQUAL -> ">=";
+	TokenType.LESS_LESS -> "<<";
+	TokenType.GREATER_GREATER -> ">>";
 	TokenType.AND_AND -> "&&";
 	TokenType.OR_OR -> "||";
 	TokenType.EQUAL -> "=";
@@ -62,6 +64,11 @@ pub fn op_to_str(op: TokenType) => when (op) {
 	TokenType.STAR_EQUAL -> "*=";
 	TokenType.SLASH_EQUAL -> "/=";
 	TokenType.PERCENT_EQUAL -> "%=";
+	TokenType.AMPERSAND_EQUAL -> "&=";
+	TokenType.PIPE_EQUAL -> "|=";
+	TokenType.CARET_EQUAL -> "^=";
+	TokenType.LESS_LESS_EQUAL -> "<<=";
+	TokenType.GREATER_GREATER_EQUAL -> ">>=";
 	TokenType.QUESTION_COLON -> "?:";
 	TokenType.QUESTION_DOT -> "?.";
 	TokenType.DOT_DOT -> "..";
@@ -71,6 +78,9 @@ pub fn op_to_str(op: TokenType) => when (op) {
 	TokenType.PLUS_PLUS -> "++";
 	TokenType.MINUS_MINUS -> "--";
 	TokenType.AMPERSAND -> "&";
+	TokenType.PIPE -> "|";
+	TokenType.CARET -> "^";
+	TokenType.TILDE -> "~";
 	TokenType.QUESTION -> "?";
 	TokenType.KW_IN -> "in";
 	else -> "";

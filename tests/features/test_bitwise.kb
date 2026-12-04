@@ -1,0 +1,149 @@
+mod test.test_bitwise;
+
+use std.io.println;
+use std.collections.List;
+use testsupport.assert.*;
+
+pub struct BitMask {
+	pub bits: u32
+}
+
+impl BitMask {
+	pub init(bits: u32) => Self(bits);
+
+	pub op bit_and(*self, other: BitMask): BitMask => BitMask(self.bits & other.bits);
+	pub op bit_or(*self, other: BitMask): BitMask => BitMask(self.bits | other.bits);
+	pub op bit_xor(*self, other: BitMask): BitMask => BitMask(self.bits ^ other.bits);
+	pub op bit_not(*self): BitMask => BitMask(~self.bits);
+	pub op shl(*self, shift: u32): BitMask => BitMask(self.bits << shift);
+	pub op shr(*self, shift: u32): BitMask => BitMask(self.bits >> shift);
+
+	pub op bit_and_assign(&self, other: BitMask) {
+		self.bits &= other.bits;
+	}
+
+	pub op bit_or_assign(&self, other: BitMask) {
+		self.bits |= other.bits;
+	}
+
+	pub op bit_xor_assign(&self, other: BitMask) {
+		self.bits ^= other.bits;
+	}
+
+	pub op shl_assign(&self, shift: u32) {
+		self.bits <<= shift;
+	}
+
+	pub op shr_assign(&self, shift: u32) {
+		self.bits >>= shift;
+	}
+}
+
+fn identity<T>(x: T): T => x;
+
+fn test_primitive_bitwise() {
+	val a: u32 = 0b1100_1010U;
+	val b: u32 = 0b1010_0110U;
+
+	assert_true((a & b) == 0b1000_0010U, "u32 bit_and");
+	assert_true((a | b) == 0b1110_1110U, "u32 bit_or");
+	assert_true((a ^ b) == 0b0110_1100U, "u32 bit_xor");
+	assert_true((~0U) == 0xFFFF_FFFFU, "u32 bit_not");
+	assert_true((1U << 4) == 16U, "u32 shl");
+	assert_true((0x80U >> 3) == 0x10U, "u32 shr");
+
+	val s: i32 = -16;
+	assert_eq_i32(s >> 2, -4, "i32 arithmetic shr");
+	assert_eq_i32(~0, -1, "i32 bit_not");
+
+	val wide: u64 = 1UL << 40;
+	assert_true(wide >> 40 == 1UL, "u64 shift round-trip");
+}
+
+fn test_precedence() {
+	val flags: u32 = 0x05U;
+	val mask: u32 = 0x02U;
+
+	// Bitwise binds tighter than equality/comparison (unlike C).
+	assert_true(flags & mask == 0U, "flags & mask == 0");
+	assert_true(flags & 0x04U != 0U, "flags & 0x04 != 0");
+	assert_true(flags | 0x02U == 0x07U, "flags | 0x02 == 0x07");
+	assert_true(flags ^ 0x05U == 0U, "flags ^ 0x05 == 0");
+
+	// Internal bitwise precedence: << / >> > & > ^ > |
+	assert_eq_i32(0x01 | 0x02 & 0x00, 0x01, "| lower than &");
+	assert_eq_i32(0x03 ^ 0x02 & 0x01, 0x03, "^ lower than &");
+	assert_eq_i32(0x01 | 0x03 ^ 0x02, 0x01, "| lower than ^");
+	assert_eq_i32(1 << 2 + 1, 8, "+ tighter than <<");
+	assert_eq_i32((1 << 2) + 1, 5, "explicit parens around <<");
+}
+
+fn test_compound_assign() {
+	var x: u32 = 0x0FU;
+	x &= 0x06U;
+	assert_true(x == 0x06U, "&=");
+	x |= 0x10U;
+	assert_true(x == 0x16U, "|=");
+	x ^= 0x06U;
+	assert_true(x == 0x10U, "^=");
+	x <<= 2;
+	assert_true(x == 0x40U, "<<=");
+	x >>= 3;
+	assert_true(x == 0x08U, ">>=");
+
+	var list = List<u32>();
+	defer list.free();
+	list += 0x0AU;
+	list[0] |= 0x05U;
+	assert_true(list[0] == 0x0FU, "list[0] |=");
+	list[0] &= 0x03U;
+	assert_true(list[0] == 0x03U, "list[0] &=");
+	list[0] <<= 4;
+	assert_true(list[0] == 0x30U, "list[0] <<=");
+}
+
+fn test_struct_overloads() {
+	val m1 = BitMask(0x0FU);
+	val m2 = BitMask(0x33U);
+
+	val m0 = BitMask(0U);
+	assert_true((m1 & m2).bits == 0x03U, "BitMask &");
+	assert_true((m1 | m2).bits == 0x3FU, "BitMask |");
+	assert_true((m1 ^ m2).bits == 0x3CU, "BitMask ^");
+	assert_true((~m0).bits == 0xFFFF_FFFFU, "BitMask ~");
+	assert_true((m1 << 4U).bits == 0xF0U, "BitMask <<");
+	assert_true((m2 >> 4U).bits == 0x03U, "BitMask >>");
+
+	var m = BitMask(0x0FU);
+	m |= BitMask(0xF0U);
+	assert_true(m.bits == 0xFFU, "BitMask |=");
+	m &= BitMask(0x55U);
+	assert_true(m.bits == 0x55U, "BitMask &=");
+	m ^= BitMask(0x0FU);
+	assert_true(m.bits == 0x5AU, "BitMask ^=");
+	m <<= 1U;
+	assert_true(m.bits == 0xB4U, "BitMask <<=");
+	m >>= 2U;
+	assert_true(m.bits == 0x2DU, "BitMask >>=");
+}
+
+fn test_nested_generics_with_shift_token() {
+	var inner = List<i32>();
+	inner += 42;
+	var outer = List<List<i32>>();
+	outer += inner;
+	val echoed = identity<List<List<i32>>>(outer);
+	val first = echoed[0];
+	assert_eq_i32(first[0], 42, "nested generics >> and >>>");
+	inner.free();
+	outer.free();
+}
+
+pub fn main() {
+	test_primitive_bitwise();
+	test_precedence();
+	test_compound_assign();
+	test_struct_overloads();
+	test_nested_generics_with_shift_token();
+	println("test_bitwise: PASS");
+}

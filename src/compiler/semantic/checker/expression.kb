@@ -225,7 +225,8 @@ impl BodyChecker {
 			self.in_safe_nav_context = prev_safe_nav;
 			self.in_elvis_lhs = prev_elvis;
 
-			if (left_untyped_sym != null && left_untyped_sym.untyped_int_decl != null) {
+			val is_shift = bin.op in [TokenType.LESS_LESS, TokenType.GREATER_GREATER];
+			if (left_untyped_sym != null && left_untyped_sym.untyped_int_decl != null && !is_shift) {
 				if (!self.is_untyped_int_literal(bin.right)) {
 					if (self.can_adopt_untyped_int(left_untyped_sym, rt)) {
 						self.adopt_untyped_int_var(left_untyped_sym, rt);
@@ -238,16 +239,18 @@ impl BodyChecker {
 				}
 			}
 
-			if (self.is_untyped_literal(bin.left) && rt.is_numeric() && !lt.equals(rt)) {
+			if (!is_shift && self.is_untyped_literal(bin.left) && rt.is_numeric() && !lt.equals(rt)) {
 				lt = self.check_expr(bin.left, rt);
 			}
-			if (self.is_untyped_literal(bin.right) && lt.is_numeric() && !rt.equals(lt)) {
+			if (!is_shift && self.is_untyped_literal(bin.right) && lt.is_numeric() && !rt.equals(lt)) {
 				rt = self.check_expr(bin.right, lt);
 			}
 
 			return when (bin.op) {
 				TokenType.PLUS, TokenType.MINUS, TokenType.STAR,
 				TokenType.SLASH, TokenType.PERCENT -> self.check_arith_op(node, bin, lt, rt);
+				TokenType.AMPERSAND, TokenType.PIPE, TokenType.CARET,
+				TokenType.LESS_LESS, TokenType.GREATER_GREATER -> self.check_bitwise_op(node, bin, lt, rt);
 				TokenType.EQUAL_EQUAL, TokenType.BANG_EQUAL -> self.check_equality_op(node, bin, lt, rt);
 				TokenType.LESS, TokenType.LESS_EQUAL,
 				TokenType.GREATER, TokenType.GREATER_EQUAL -> self.check_ordering_op(node, lt, rt);
@@ -399,6 +402,42 @@ impl BodyChecker {
 		}
 
 		self.report_error(node, "Arithmetic operator not supported for these types");
+		return lt;
+	}
+
+	fn check_bitwise_op(&self, node: *AstNode, bin: *BinaryExpr, lt: *Type, rt: *Type): *Type {
+		if (lt.is_integer() && rt.is_integer()) {
+			if (bin.op in [TokenType.LESS_LESS, TokenType.GREATER_GREATER]) return lt;
+			if (lt.size > rt.size) return lt;
+			if (rt.size > lt.size) return rt;
+			if (lt.is_unsigned_integer() && rt.is_signed_integer()) return lt;
+			if (lt.is_signed_integer() && rt.is_unsigned_integer()) return rt;
+			return lt;
+		}
+
+		if (lt is TypePayload.Struct as ls) {
+			val op_name = when (bin.op) {
+				TokenType.AMPERSAND -> "bit_and";
+				TokenType.PIPE -> "bit_or";
+				TokenType.CARET -> "bit_xor";
+				TokenType.LESS_LESS -> "shl";
+				TokenType.GREATER_GREATER -> "shr";
+				else -> "";
+			};
+			if (!op_name.empty()) {
+				val s_info = ls.info;
+				var arg_types = List<*Type>();
+				arg_types += lt;
+				arg_types += rt;
+				val mi = s_info.find_operator(op_name, arg_types);
+				if (mi != null) {
+					self.set_method(node, mi);
+					if (mi.fn_type is TypePayload.Fn as fn_t) return fn_t.return_type;
+				}
+			}
+		}
+
+		self.report_error(node, "Bitwise operator requires integer operands");
 		return lt;
 	}
 
@@ -756,6 +795,7 @@ impl BodyChecker {
 				val op_name = when (un.op) {
 					TokenType.MINUS -> "negate";
 					TokenType.BANG -> "not";
+					TokenType.TILDE -> "bit_not";
 					else -> "";
 				};
 				if (!op_name.empty()) {
@@ -778,6 +818,10 @@ impl BodyChecker {
 				TokenType.BANG -> {
 					self.ensure(op_ty.kind == DataType.BOOL, node, "Logical NOT requires bool operand");
 					yield self.prims().t_bool();
+				}
+				TokenType.TILDE -> {
+					self.ensure(op_ty.is_integer(), node, "Bitwise NOT '~' requires integer operand");
+					yield op_ty;
 				}
 				TokenType.STAR -> {
 					if (op_ty is TypePayload.Pointer as pt) {

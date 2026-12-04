@@ -325,8 +325,14 @@ impl Vec2 {
 | `a * b` | `mul` | Binary multiplication |
 | `a / b` | `div` | Binary division |
 | `a % b` | `rem` | Binary remainder |
+| `a & b` | `bit_and` | Bitwise AND |
+| `a \| b` | `bit_or` | Bitwise OR |
+| `a ^ b` | `bit_xor` | Bitwise XOR |
+| `a << b` | `shl` | Bitwise left shift |
+| `a >> b` | `shr` | Bitwise right shift |
 | `-a` | `negate` | Unary negation |
 | `!a` | `not` | Logical not |
+| `~a` | `bit_not` | Bitwise not |
 | `a == b` | `equals` | Equality check |
 | `a < b`, `a > b` | `compare` | Ordering comparison |
 | `a[i]` | `get` | Indexed read |
@@ -337,7 +343,14 @@ impl Vec2 {
 | `a *= b` | `mul_assign` | In-place multiplication |
 | `a /= b` | `div_assign` | In-place division |
 | `a %= b` | `rem_assign` | In-place remainder |
+| `a &= b` | `bit_and_assign` | In-place bitwise AND |
+| `a \|= b` | `bit_or_assign` | In-place bitwise OR |
+| `a ^= b` | `bit_xor_assign` | In-place bitwise XOR |
+| `a <<= b` | `shl_assign` | In-place left shift |
+| `a >>= b` | `shr_assign` | In-place right shift |
 | `val/var (a, b) = x` | `unpack` | Destructuring declaration |
+
+> **Bitwise precedence:** Unlike C, bitwise operators (`<<`, `>>`, `&`, `^`, `|`) bind tighter than comparison and equality operators (`<`, `<=`, `>`, `>=`, `==`, `!=`), so `flags & MASK == 0` parses as `(flags & MASK) == 0`. Right shift (`>>`) performs logical shift on unsigned integers and arithmetic shift on signed integers.
 
 ---
 

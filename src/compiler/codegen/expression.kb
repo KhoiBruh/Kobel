@@ -25,13 +25,17 @@ const PREC_ASSIGN: i32 = 1;
 const PREC_TERNARY: i32 = 2;
 const PREC_OR: i32 = 3;
 const PREC_AND: i32 = 4;
-const PREC_EQ: i32 = 5;
-const PREC_REL: i32 = 6;
-const PREC_ADD: i32 = 7;
-const PREC_MUL: i32 = 8;
-const PREC_UNARY: i32 = 9;
-const PREC_POSTFIX: i32 = 10;
-const PREC_ATOM: i32 = 11;
+const PREC_BIT_OR: i32 = 5;
+const PREC_BIT_XOR: i32 = 6;
+const PREC_BIT_AND: i32 = 7;
+const PREC_EQ: i32 = 8;
+const PREC_REL: i32 = 9;
+const PREC_SHIFT: i32 = 10;
+const PREC_ADD: i32 = 11;
+const PREC_MUL: i32 = 12;
+const PREC_UNARY: i32 = 13;
+const PREC_POSTFIX: i32 = 14;
+const PREC_ATOM: i32 = 15;
 
 pub fn wrap_prec(s: str, prec: i32, min_prec: i32): str {
 	if (prec < min_prec) return "(${s})";
@@ -359,6 +363,11 @@ impl CCodeGen {
 			TokenType.STAR -> "*";
 			TokenType.SLASH -> "/";
 			TokenType.PERCENT -> "%";
+			TokenType.AMPERSAND -> "&";
+			TokenType.PIPE -> "|";
+			TokenType.CARET -> "^";
+			TokenType.LESS_LESS -> "<<";
+			TokenType.GREATER_GREATER -> ">>";
 			TokenType.EQUAL_EQUAL -> "==";
 			TokenType.BANG_EQUAL -> "!=";
 			TokenType.LESS -> "<";
@@ -372,8 +381,12 @@ impl CCodeGen {
 		val op_prec = when (bin.op) {
 			TokenType.STAR, TokenType.SLASH, TokenType.PERCENT -> PREC_MUL;
 			TokenType.PLUS, TokenType.MINUS -> PREC_ADD;
+			TokenType.LESS_LESS, TokenType.GREATER_GREATER -> PREC_SHIFT;
 			TokenType.LESS, TokenType.LESS_EQUAL, TokenType.GREATER, TokenType.GREATER_EQUAL -> PREC_REL;
 			TokenType.EQUAL_EQUAL, TokenType.BANG_EQUAL -> PREC_EQ;
+			TokenType.AMPERSAND -> PREC_BIT_AND;
+			TokenType.CARET -> PREC_BIT_XOR;
+			TokenType.PIPE -> PREC_BIT_OR;
 			TokenType.AND_AND -> PREC_AND;
 			TokenType.OR_OR -> PREC_OR;
 			else -> PREC_ADD;
@@ -387,9 +400,21 @@ impl CCodeGen {
 			return wrap_prec("${l} ${op_str} ${r}", op_prec, min_prec);
 		}
 
-		val l_min = if (op_prec in [PREC_EQ, PREC_REL]) op_prec + 1 else op_prec;
+		val l_min = when (op_prec) {
+			PREC_EQ, PREC_REL -> op_prec + 1;
+			// Parenthesize `+`/`-` inside `<<`/`>>` and `&`/`^` inside `|`/`^` to avoid
+			// `-Wshift-op-parentheses` and `-Wbitwise-op-parentheses`.
+			PREC_SHIFT -> PREC_MUL;
+			PREC_BIT_OR, PREC_BIT_XOR -> PREC_BIT_AND + 1;
+			else -> op_prec;
+		};
+		val r_min = when (op_prec) {
+			PREC_SHIFT -> PREC_MUL;
+			PREC_BIT_OR, PREC_BIT_XOR -> PREC_BIT_AND + 1;
+			else -> op_prec + 1;
+		};
 		val l = self.gen_expr_prec(bin.left, l_min);
-		val r = self.gen_expr_prec(bin.right, op_prec + 1);
+		val r = self.gen_expr_prec(bin.right, r_min);
 		return wrap_prec("${l} ${op_str} ${r}", op_prec, min_prec);
 	}
 
@@ -423,6 +448,7 @@ impl CCodeGen {
 		val s = when (un.op) {
 			TokenType.MINUS -> if (opnd.starts_with("-")) "- (${opnd})" else "-${opnd}";
 			TokenType.BANG -> "!${opnd}";
+			TokenType.TILDE -> "~${opnd}";
 			TokenType.STAR -> "*${opnd}";
 			TokenType.AMPERSAND -> "&${opnd}";
 			else -> opnd;
@@ -647,6 +673,11 @@ impl CCodeGen {
 			TokenType.STAR_EQUAL -> "*=";
 			TokenType.SLASH_EQUAL -> "/=";
 			TokenType.PERCENT_EQUAL -> "%=";
+			TokenType.AMPERSAND_EQUAL -> "&=";
+			TokenType.PIPE_EQUAL -> "|=";
+			TokenType.CARET_EQUAL -> "^=";
+			TokenType.LESS_LESS_EQUAL -> "<<=";
+			TokenType.GREATER_GREATER_EQUAL -> ">>=";
 			else -> "=";
 		};
 		val tgt = self.gen_expr_prec(asgn.target, PREC_POSTFIX);

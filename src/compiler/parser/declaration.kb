@@ -20,7 +20,7 @@ impl Parser {
 		"bit_and_assign", "bit_or_assign", "bit_xor_assign", "shl_assign", "shr_assign",
 		"get", "set",
 		"equals", "compare",
-		"negate", "not",
+		"negate", "not", "bit_not",
 		"contains", "unpack"
 	];
 
@@ -53,7 +53,7 @@ impl Parser {
 			}
 		}
 
-		self.consume(TokenType.GREATER, "Expected '>' after generic parameters");
+		self.consume_generic_gt("Expected '>' after generic parameters");
 		return params;
 	}
 

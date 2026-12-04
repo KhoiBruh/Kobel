@@ -587,6 +587,11 @@ impl BodyChecker {
 						TokenType.STAR_EQUAL -> "mul_assign";
 						TokenType.SLASH_EQUAL -> "div_assign";
 						TokenType.PERCENT_EQUAL -> "rem_assign";
+						TokenType.AMPERSAND_EQUAL -> "bit_and_assign";
+						TokenType.PIPE_EQUAL -> "bit_or_assign";
+						TokenType.CARET_EQUAL -> "bit_xor_assign";
+						TokenType.LESS_LESS_EQUAL -> "shl_assign";
+						TokenType.GREATER_GREATER_EQUAL -> "shr_assign";
 						else -> "";
 					};
 					if (!op_name.empty()) {
@@ -623,7 +628,21 @@ impl BodyChecker {
 
 			if (asgn.op == TokenType.PLUS_EQUAL && target_ty.kind == DataType.STR) return target_ty;
 
-			if (asgn.op != TokenType.EQUAL) {
+			val is_bitwise_assign = asgn.op in [
+				TokenType.AMPERSAND_EQUAL, TokenType.PIPE_EQUAL,
+				TokenType.CARET_EQUAL, TokenType.LESS_LESS_EQUAL,
+				TokenType.GREATER_GREATER_EQUAL
+			];
+			val is_shift_assign = asgn.op in [
+				TokenType.LESS_LESS_EQUAL, TokenType.GREATER_GREATER_EQUAL
+			];
+			if (is_bitwise_assign) {
+				self.ensure(
+					target_ty.is_integer() && val_ty.is_integer(),
+					node,
+					"Bitwise compound assignment operator requires integer operands"
+				);
+			} else if (asgn.op != TokenType.EQUAL) {
 				self.ensure(
 					target_ty.is_numeric() && val_ty.is_numeric(),
 					node,
@@ -631,7 +650,9 @@ impl BodyChecker {
 				);
 			}
 
-			self.ensure(target_ty.can_assign(val_ty), node, "Type mismatch in assignment");
+			if (!is_shift_assign) {
+				self.ensure(target_ty.can_assign(val_ty), node, "Type mismatch in assignment");
+			}
 			if (sym_to_update != null) {
 				sym_to_update.type_ptr = val_ty;
 				sym_to_update.is_moved = false;
@@ -663,6 +684,11 @@ impl BodyChecker {
 			TokenType.STAR_EQUAL -> TokenType.STAR;
 			TokenType.SLASH_EQUAL -> TokenType.SLASH;
 			TokenType.PERCENT_EQUAL -> TokenType.PERCENT;
+			TokenType.AMPERSAND_EQUAL -> TokenType.AMPERSAND;
+			TokenType.PIPE_EQUAL -> TokenType.PIPE;
+			TokenType.CARET_EQUAL -> TokenType.CARET;
+			TokenType.LESS_LESS_EQUAL -> TokenType.LESS_LESS;
+			TokenType.GREATER_GREATER_EQUAL -> TokenType.GREATER_GREATER;
 			else -> TokenType.EQUAL;
 		};
 		return self.lower_index_write(node, idx, bin_op, asgn.value, "assignment");

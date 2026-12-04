@@ -213,7 +213,7 @@ impl DeclarationCollector {
 					self.report_error(m_node, "Index assignment operator 'set' must take at least 2 parameters besides 'self' (index and value)");
 				}
 			}
-			"negate", "not" -> {
+			"negate", "not", "bit_not" -> {
 				if (f.params.len != 1) {
 					self.report_error(m_node, "Unary operator '${f.name}' cannot take parameters besides 'self'");
 				}

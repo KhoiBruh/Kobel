@@ -877,6 +877,7 @@ impl AnalysisResult {
 						h--;
 						val ht = tokens[h];
 						if (ht.type == TokenType.GREATER) angle_depth++;
+						else if (ht.type == TokenType.GREATER_GREATER) angle_depth += 2;
 						else if (ht.type == TokenType.LESS) { if (angle_depth > 0) angle_depth--; }
 						else if (angle_depth == 0 && ht.type == TokenType.IDENTIFIER && last_ident.empty()) {
 							last_ident = ht.text;
@@ -984,13 +985,14 @@ impl AnalysisResult {
 						else if (t2 == TokenType.OPEN_PAREN) d--;
 					}
 					// Also skip generic `<...>` before `(`
-					if (cur > 0 && tokens[cur - 1].type == TokenType.GREATER) {
-						var ad: i32 = 1;
+					if (cur > 0 && tokens[cur - 1].type in [TokenType.GREATER, TokenType.GREATER_GREATER]) {
+						var ad: i32 = if (tokens[cur - 1].type == TokenType.GREATER_GREATER) 2 else 1;
 						cur--;
 						while (cur > 0 && ad > 0) {
 							cur--;
 							val t2 = tokens[cur].type;
 							if (t2 == TokenType.GREATER) ad++;
+							else if (t2 == TokenType.GREATER_GREATER) ad += 2;
 							else if (t2 == TokenType.LESS) ad--;
 						}
 					}
@@ -1278,6 +1280,7 @@ impl AnalysisResult {
 						if (ht.type == TokenType.CLOSE_PAREN) p_depth++;
 						else if (ht.type == TokenType.OPEN_PAREN) { if (p_depth > 0) p_depth--; }
 						else if (ht.type == TokenType.GREATER) a_depth++;
+						else if (ht.type == TokenType.GREATER_GREATER) a_depth += 2;
 						else if (ht.type == TokenType.LESS) { if (a_depth > 0) a_depth--; }
 						else if (p_depth == 0 && a_depth == 0) {
 							when (ht.type) {
@@ -1584,12 +1587,13 @@ impl AnalysisResult {
 
 		// Support generic calls like `foo<T, U>(...)` and `List<str>(...)`
 		var callee_end = open_idx;
-		if (cur_tokens[callee_end - 1].type == TokenType.GREATER) {
+		if (cur_tokens[callee_end - 1].type in [TokenType.GREATER, TokenType.GREATER_GREATER]) {
 			var angle_depth: i32 = 0;
 			while (callee_end > 0) {
 				callee_end--;
 				val ty = cur_tokens[callee_end].type;
 				if (ty == TokenType.GREATER) angle_depth++;
+				else if (ty == TokenType.GREATER_GREATER) angle_depth += 2;
 				else if (ty == TokenType.LESS) {
 					angle_depth--;
 					if (angle_depth == 0) break;
