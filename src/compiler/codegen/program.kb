@@ -238,6 +238,42 @@ impl CCodeGen {
 			}
 			self.out += "\n";
 
+			// 4b. Destructor / Drop Helpers for structs with `deinit` or `needs_drop` fields
+			var drop_structs = List<*StructType>();
+			var drop_seen = HashSet<str>();
+			defer drop_seen.free();
+			if (self.symtab != null) {
+				val st_tab = self.symtab;
+				for (m in st_tab.struct_types) {
+					if (m.ty is TypePayload.Struct as sp) {
+						val st_info = sp.info;
+						if (live.has_type(st_info.c_name) && st_info.needs_drop() && st_info.c_name !in drop_seen) {
+							drop_seen += st_info.c_name;
+							drop_structs += st_info;
+						}
+					}
+				}
+			}
+			for (st in drop_structs) {
+				self.out += "static void __kobel_drop_${st.c_name}(${st.c_name}* self);\n";
+			}
+			for (st in drop_structs) {
+				self.out += "static void __kobel_drop_${st.c_name}(${st.c_name}* self) {\n";
+				if (!st.deinit_c_name.empty()) {
+					self.out += "    ${st.deinit_c_name}(self);\n";
+				}
+				var fi = st.fields.len;
+				while (fi > 0) {
+					fi--;
+					val f_info = st.fields[fi];
+					if (f_info.type_ptr.needs_drop()) {
+						val f_drop = f_info.type_ptr.drop_c_name();
+						self.out += "    ${f_drop}(&self->${f_info.name});\n";
+					}
+				}
+				self.out += "}\n\n";
+			}
+
 			// 5. Function Implementations
 			for (decl in prog) {
 				if (decl_is_template(decl)) continue;
@@ -613,6 +649,11 @@ impl CCodeGen {
 							}
 						}
 					}
+				} else if (p.name != "self") {
+					when (p.receiver) {
+						ReceiverKind.PTR_CONST -> p_ty = "const ${p_ty}*";
+						ReceiverKind.PTR_MUT -> p_ty = "${p_ty}*";
+					}
 				}
 				self.out += p_ty;
 				self.out += ' ';
@@ -631,12 +672,40 @@ impl CCodeGen {
 		self.current_fn_display_name = self.fn_display_name_for_c(fn_node, f);
 		self.in_eu_main = is_eu_main;
 
-		self.defer_nodes.clear();
+		self.unwind_items.clear();
 		self.scope_starts.clear();
 		self.scope_jumped.clear();
 		self.loop_defer_depths.clear();
+		self.current_borrow_params.clear();
 
 		self.out += " {\n";
+
+		var has_owned_drop_params = false;
+		for (p in f.params) {
+			if (p.name != "self" && p.receiver in [ReceiverKind.PTR_CONST, ReceiverKind.PTR_MUT]) {
+				self.current_borrow_params += p.name;
+			} else if (p.receiver == ReceiverKind.NONE && p.type_node != null) {
+				val p_sem_ty = self.node_type(p.type_node);
+				if (p_sem_ty?.needs_drop()) {
+					if (!has_owned_drop_params) {
+						self.enter_defer_scope();
+						has_owned_drop_params = true;
+					}
+					self.out += "    bool __kobel_alive_${p.name} = true;\n";
+					self.add_drop(p.name, p_sem_ty.drop_c_name());
+				}
+			} else if (p.name == "self" && p.receiver == ReceiverKind.MOVE && !self_c_type.empty()) {
+				val self_ty = self.symtab?.find_mut_struct_type(self_c_type);
+				if (self_ty != null && self_ty.needs_drop()) {
+					if (!has_owned_drop_params) {
+						self.enter_defer_scope();
+						has_owned_drop_params = true;
+					}
+					self.out += "    bool __kobel_alive_self = true;\n";
+					self.add_drop("self", self_ty.drop_c_name());
+				}
+			}
+		}
 
 		when (f_body) {
 			is BlockStmt as blk -> self.gen_block_body(f_body!);
@@ -682,13 +751,23 @@ impl CCodeGen {
 						self.out += "    ";
 						self.out += self.gen_expr(es.expr);
 						self.out += ";\n";
+						if (has_owned_drop_params) self.exit_defer_scope();
+					} else if (has_owned_drop_params) {
+						self.out += "    ${ret_ty} __ret_tmp = ";
+						self.out += self.gen_move_expr(es.expr);
+						self.out += ";\n";
+						self.exit_defer_scope();
+						self.out += "    return __ret_tmp;\n";
 					} else {
 						self.out += "    return ";
-						self.out += self.gen_expr(es.expr);
+						self.out += self.gen_move_expr(es.expr);
 						self.out += ";\n";
 					}
 				}
 			}
+		}
+		if (has_owned_drop_params && f_body is BlockStmt) {
+			self.exit_defer_scope();
 		}
 
 		var is_void_ok_eu = false;
@@ -706,6 +785,7 @@ impl CCodeGen {
 		self.in_eu_main = false;
 		self.current_fn_ret_ty = null;
 		self.current_fn_display_name = "";
+		self.current_borrow_params.clear();
 		self.out += "}\n\n";
 
 		if (is_wrapped_main) {
@@ -929,7 +1009,7 @@ impl CCodeGen {
 			val saved_yield_target = self.yield_target;
 			val saved_yield_exit = self.yield_exit_label;
 			val saved_captures = self.active_lambda_captures;
-			val saved_defers = self.defer_nodes.clone();
+			val saved_defers = self.unwind_items.clone();
 			val saved_starts = self.scope_starts.clone();
 			val saved_jumped = self.scope_jumped.clone();
 			val saved_loop_depths = self.loop_defer_depths.clone();
@@ -940,7 +1020,7 @@ impl CCodeGen {
 			self.yield_target = "";
 			self.yield_exit_label = "";
 			self.active_lambda_captures = info.captures;
-			self.defer_nodes.clear();
+			self.unwind_items.clear();
 			self.scope_starts.clear();
 			self.scope_jumped.clear();
 			self.loop_defer_depths.clear();
@@ -965,7 +1045,7 @@ impl CCodeGen {
 			self.yield_target = saved_yield_target;
 			self.yield_exit_label = saved_yield_exit;
 			self.active_lambda_captures = saved_captures;
-			self.defer_nodes = saved_defers;
+			self.unwind_items = saved_defers;
 			self.scope_starts = saved_starts;
 			self.scope_jumped = saved_jumped;
 			self.loop_defer_depths = saved_loop_depths;

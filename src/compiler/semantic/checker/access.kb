@@ -653,6 +653,9 @@ impl BodyChecker {
 			if (!is_shift_assign) {
 				self.ensure(target_ty.can_assign(val_ty), node, "Type mismatch in assignment");
 			}
+			if (asgn.op == TokenType.EQUAL) {
+				self.consume_if_needs_drop(asgn.value, val_ty, node);
+			}
 			if (sym_to_update != null) {
 				sym_to_update.type_ptr = val_ty;
 				sym_to_update.is_moved = false;

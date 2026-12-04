@@ -1,0 +1,199 @@
+mod test.test_deinit;
+
+use std.io.println;
+use std.memory.*;
+use testsupport.assert.*;
+
+pub struct Trace {
+	pub log: &i32,
+	pub count: &i32
+}
+
+pub struct Handle {
+	pub id: i32,
+	pub trace: Trace
+}
+
+impl Handle {
+	pub init(id: i32, trace: Trace) => Self(id, trace);
+
+	pub fn bump(&self, delta: i32) {
+		self.id += delta;
+	}
+
+	pub fn get_id(*self): i32 => self.id;
+
+	deinit {
+		val n = *self.trace.count;
+		self.trace.log[n] = self.id;
+		self.trace.count.write(n + 1);
+	}
+}
+
+// Aggregate struct without its own `deinit`, holding two `deinit` fields.
+// Fields must be dropped automatically in reverse declaration order (second, then first).
+pub struct PairHandle {
+	pub first: Handle,
+	pub second: Handle
+}
+
+// Struct with both its own `deinit` and a `deinit` field: `deinit` runs first, then field drops.
+pub struct Wrapper {
+	pub tag: i32,
+	pub inner: Handle
+}
+
+impl Wrapper {
+	pub init(tag: i32, inner: Handle) => Self(tag, inner);
+
+	deinit {
+		val n = *self.inner.trace.count;
+		self.inner.trace.log[n] = self.tag;
+		self.inner.trace.count.write(n + 1);
+	}
+}
+
+// Borrow parameters: `*h: Handle` (read-only borrow) and `&h: Handle` (mutable borrow)
+fn read_id(*h: Handle): i32 => h.id;
+
+fn add_to_handle(&h: Handle, delta: i32) {
+	h.id += delta;
+}
+
+// Owned (move) parameter: consumes `h` and drops it at function exit
+fn consume_handle(h: Handle): i32 {
+	val res = h.id;
+	return res;
+}
+
+// Returning a `deinit` value moves it out without dropping it in the callee
+fn make_handle(id: i32, trace: Trace): Handle {
+	val h = Handle(id, trace);
+	return h;
+}
+
+fn test_scope_order_and_defer() {
+	var buf = Heap.create<i32>(16);
+	defer Heap.free(buf);
+	var count = 0;
+	val tr = Trace(buf, &count);
+
+	{
+		val a = Handle(1, tr);
+		defer {
+			val n = *tr.count;
+			tr.log[n] = 99;
+			tr.count.write(n + 1);
+		}
+		val b = Handle(2, tr);
+		assert_eq_i32(read_id(a), 1, "read_id(*a)");
+		assert_eq_i32(read_id(b), 2, "read_id(*b)");
+	}
+
+	// LIFO order: drop b (2) -> defer (99) -> drop a (1)
+	assert_eq_i32(count, 3, "scope drop + defer count");
+	assert_eq_i32(buf[0], 2, "drop b first");
+	assert_eq_i32(buf[1], 99, "defer middle");
+	assert_eq_i32(buf[2], 1, "drop a last");
+}
+
+fn test_move_and_conditional_drop_flag() {
+	var buf = Heap.create<i32>(16);
+	defer Heap.free(buf);
+	var count = 0;
+	val tr = Trace(buf, &count);
+
+	// Unconditional move via var init
+	{
+		val a = Handle(10, tr);
+		val b = a;
+		assert_eq_i32(count, 0, "move does not drop");
+		assert_eq_i32(read_id(b), 10, "moved value intact");
+	}
+	assert_eq_i32(count, 1, "dropped exactly once after move");
+	assert_eq_i32(buf[0], 10, "moved id");
+
+	// Conditional move (branch taken -> moved in callee, NOT dropped again at scope end)
+	count = 0;
+	{
+		val c = Handle(20, tr);
+		val cond = true;
+		if (cond) {
+			val got = consume_handle(c);
+			assert_eq_i32(got, 20, "consumed id");
+			assert_eq_i32(count, 1, "dropped inside consume_handle");
+		}
+	}
+	assert_eq_i32(count, 1, "not double-dropped after conditional move");
+
+	// Conditional move (branch NOT taken -> dropped at scope end)
+	count = 0;
+	{
+		val d = Handle(30, tr);
+		val cond = false;
+		if (cond) {
+			val _ = consume_handle(d);
+		}
+		assert_eq_i32(count, 0, "still alive before scope end");
+	}
+	assert_eq_i32(count, 1, "dropped at scope end when branch not taken");
+	assert_eq_i32(buf[0], 30, "id 30 dropped");
+}
+
+fn test_borrow_params_and_overwrite_and_early_drop() {
+	var buf = Heap.create<i32>(16);
+	defer Heap.free(buf);
+	var count = 0;
+	val tr = Trace(buf, &count);
+
+	{
+		var h = make_handle(5, tr);
+		assert_eq_i32(count, 0, "returned handle not dropped by callee");
+		add_to_handle(h, 7);
+		assert_eq_i32(read_id(h), 12, "mutated via &h borrow param");
+
+		// Overwrite drops old handle (12) before assigning new handle (50)
+		h = Handle(50, tr);
+		assert_eq_i32(count, 1, "overwrite dropped old handle");
+		assert_eq_i32(buf[0], 12, "old handle 12 dropped");
+
+		// Early release via std.memory.drop
+		drop(h);
+		assert_eq_i32(count, 2, "early drop ran immediately");
+		assert_eq_i32(buf[1], 50, "handle 50 dropped early");
+	}
+	assert_eq_i32(count, 2, "no extra drop at scope end after early drop");
+}
+
+fn test_recursive_field_drops() {
+	var buf = Heap.create<i32>(16);
+	defer Heap.free(buf);
+	var count = 0;
+	val tr = Trace(buf, &count);
+
+	{
+		val p = PairHandle(Handle(100, tr), Handle(200, tr));
+		assert_eq_i32(p.first.get_id(), 100, "pair first");
+		assert_eq_i32(p.second.get_id(), 200, "pair second");
+	}
+	assert_eq_i32(count, 2, "both fields dropped");
+	assert_eq_i32(buf[0], 200, "second field dropped first");
+	assert_eq_i32(buf[1], 100, "first field dropped second");
+
+	count = 0;
+	{
+		val w = Wrapper(777, Handle(888, tr));
+		assert_eq_i32(w.tag, 777, "wrapper tag");
+	}
+	assert_eq_i32(count, 2, "wrapper deinit + inner field drop");
+	assert_eq_i32(buf[0], 777, "wrapper deinit runs before field drop");
+	assert_eq_i32(buf[1], 888, "inner field dropped after wrapper deinit");
+}
+
+pub fn main() {
+	test_scope_order_and_defer();
+	test_move_and_conditional_drop_flag();
+	test_borrow_params_and_overwrite_and_early_drop();
+	test_recursive_field_drops();
+	println("test_deinit: PASS");
+}

@@ -515,11 +515,18 @@ impl BodyChecker {
 			else -> null;
 		};
 		val fn_info = fn_opt ?: return self.prims().t_none();
+		var alias_roots = List<str>();
+		var alias_muts = List<bool>();
 		if (fn_info.param_types.len > 0) {
 			val recv_ty = fn_info.param_types[0];
 			if (recv_ty is TypePayload.Pointer as rp && rp.mutable) {
 				self.check_receiver_mutability(node, obj_node, mem.member, obj_raw_ty);
 				self.mark_node_mutated(obj_node);
+				alias_roots += self.borrow_root_path(obj_node);
+				alias_muts += true;
+			} else if (recv_ty is TypePayload.Pointer) {
+				alias_roots += self.borrow_root_path(obj_node);
+				alias_muts += false;
 			} else if (mi.is_move) {
 				if (obj_raw_ty.kind == DataType.POINTER) {
 					self.report_error(
@@ -531,7 +538,9 @@ impl BodyChecker {
 					if (obj_expr is IdentifierExpr as id) {
 						val sym = self.symtab.lookup_local_mut(id.name);
 						if (sym != null) {
-							if (sym.is_moved) {
+							if (sym.borrow_mode != ReceiverKind.NONE) {
+								self.report_error(node, "Cannot move out of borrowed parameter '${id.name}'");
+							} else if (sym.is_moved) {
 								self.report_error(node, "Use of moved value '${id.name}'");
 							} else {
 								sym.is_moved = true;
@@ -585,6 +594,7 @@ impl BodyChecker {
 			for (i in 0..<call.args.len) {
 				val param_ty = fn_info.param_types[i + 1];
 				val arg_n = call.args[i];
+				val bmode = self.fn_param_borrow_mode(mi.ast_node, i + 1);
 				if (param_ty is TypePayload.Pointer as pp && pp.mutable) {
 					self.mark_node_mutated(arg_n);
 				}
@@ -602,8 +612,22 @@ impl BodyChecker {
 					node,
 					"Argument type mismatch in method call '${mem.member}'"
 				);
+				when (bmode) {
+					ReceiverKind.PTR_CONST -> {
+						alias_roots += self.borrow_root_path(arg_n);
+						alias_muts += false;
+					}
+					ReceiverKind.PTR_MUT -> {
+						self.check_lvalue_mutability(arg_n, node, false);
+						self.mark_node_mutated(arg_n);
+						alias_roots += self.borrow_root_path(arg_n);
+						alias_muts += true;
+					}
+					else -> self.consume_if_needs_drop(arg_n, arg_ty, node);
+				}
 			}
 		}
+		self.check_call_aliasing(node, alias_roots, alias_muts);
 
 		if (self.arrow_pending(mi.ast_node)) self.infer_blocked = true;
 
@@ -1159,9 +1183,11 @@ impl BodyChecker {
 
 	pub fn check_fn_call(&self, node: &AstNode, callee_ty: *Type, call: &CallExpr): *Type {
 		val callee = call.callee;
+		var callee_fn_node: ?*AstNode = null;
 		if (callee is IdentifierExpr as id) {
 			val sym = self.symtab.lookup(id.name);
 			if (sym != null) {
+				callee_fn_node = sym.ast_node;
 				if (sym.ast_node != null) self.append_defaults(sym.ast_node, call.args.len, call);
 				self.ensure_callee_ready(sym);
 			}
@@ -1171,6 +1197,8 @@ impl BodyChecker {
 			else -> null;
 		};
 		val fn_info = fn_opt ?: return self.prims().t_none();
+		var alias_roots = List<str>();
+		var alias_muts = List<bool>();
 		if (fn_info.is_variadic) {
 			val min_args = fn_info.param_types.len - 1;
 			if (call.args.len < min_args) {
@@ -1178,7 +1206,8 @@ impl BodyChecker {
 			} else {
 				val elem_ty = fn_info.param_types[min_args];
 				for (i in 0..<min_args) {
-					self.check_fn_arg(node, call, i, fn_info.param_types[i]);
+					val bmode = self.fn_param_borrow_mode(callee_fn_node, i);
+					self.check_fn_arg(node, call, i, fn_info.param_types[i], bmode, &alias_roots, &alias_muts);
 				}
 				for (i in min_args..<call.args.len) {
 					val arg_n = call.args[i];
@@ -1186,19 +1215,31 @@ impl BodyChecker {
 					if (!elem_ty.can_assign(arg_ty)) {
 						self.report_error(node, "Argument type mismatch in variadic arguments");
 					}
+					self.consume_if_needs_drop(arg_n, arg_ty, node);
 				}
 			}
 		} else if (call.args.len != fn_info.param_types.len) {
 			self.report_error(node, "Argument count mismatch in function call");
 		} else {
 			for (i in 0..<call.args.len) {
-				self.check_fn_arg(node, call, i, fn_info.param_types[i]);
+				val bmode = self.fn_param_borrow_mode(callee_fn_node, i);
+				self.check_fn_arg(node, call, i, fn_info.param_types[i], bmode, &alias_roots, &alias_muts);
 			}
 		}
+		self.check_call_aliasing(node, alias_roots, alias_muts);
 		return fn_info.return_type;
 	}
 
-	fn check_fn_arg(&self, node: &AstNode, call: &CallExpr, i: usz, param_ty: *Type) {
+	fn check_fn_arg(
+		&self,
+		node: &AstNode,
+		call: &CallExpr,
+		i: usz,
+		param_ty: *Type,
+		bmode: ReceiverKind,
+		alias_roots: &List<str>,
+		alias_muts: &List<bool>
+	) {
 		val arg_n = call.args[i];
 		if (param_ty is TypePayload.Pointer as pp && pp.mutable) {
 			self.mark_node_mutated(arg_n);
@@ -1235,6 +1276,20 @@ impl BodyChecker {
 				}
 			}
 			self.report_error(node, "Argument type mismatch in function call");
+			return;
+		}
+		when (bmode) {
+			ReceiverKind.PTR_CONST -> {
+				alias_roots += self.borrow_root_path(arg_n);
+				alias_muts += false;
+			}
+			ReceiverKind.PTR_MUT -> {
+				self.check_lvalue_mutability(arg_n, node, false);
+				self.mark_node_mutated(arg_n);
+				alias_roots += self.borrow_root_path(arg_n);
+				alias_muts += true;
+			}
+			else -> self.consume_if_needs_drop(arg_n, arg_ty, node);
 		}
 	}
 
@@ -1474,12 +1529,29 @@ impl BodyChecker {
 						self.ensure(elem_ty.can_assign(arg_ty), node, "Argument type mismatch in variadic arguments");
 					}
 				} else {
+					var init_roots = List<str>();
+					var init_muts = List<bool>();
 					for (i in 0..<call.args.len) {
 						val param_ty = n_info.param_types[i];
 						val arg_n = call.args[i];
+						val bmode = self.fn_param_borrow_mode(nm.ast_node, i);
 						val arg_ty = self.check_arg_in_module(arg_n, param_ty, init_mod, i >= orig_argc);
 						self.ensure(param_ty.can_assign(arg_ty), node, "Argument type mismatch in call to constructor");
+						when (bmode) {
+							ReceiverKind.PTR_CONST -> {
+								init_roots += self.borrow_root_path(arg_n);
+								init_muts += false;
+							}
+							ReceiverKind.PTR_MUT -> {
+								self.check_lvalue_mutability(arg_n, node, false);
+								self.mark_node_mutated(arg_n);
+								init_roots += self.borrow_root_path(arg_n);
+								init_muts += true;
+							}
+							else -> self.consume_if_needs_drop(arg_n, arg_ty, node);
+						}
 					}
+					self.check_call_aliasing(node, init_roots, init_muts);
 				}
 				self.set_method(node, nm);
 				if (self.arrow_pending(nm.ast_node)) self.infer_blocked = true;
@@ -1523,6 +1595,7 @@ impl BodyChecker {
 					"Field type mismatch in struct constructor: '${s_info.c_name}.${s_info.fields[i].name}' " +
 					"expects ${self.type_display(f_ty)} got ${self.type_display(arg_ty)}"
 				);
+				self.consume_if_needs_drop(arg_n, arg_ty, node);
 			}
 		}
 

@@ -262,6 +262,98 @@ impl BodyChecker {
 		}
 	}
 
+	pub fn fn_param_borrow_mode(*self, fn_node: ?*AstNode, idx: usz): ReceiverKind {
+		if (fn_node is FnDecl as f && idx < f.params.len) {
+			val p = f.params[idx];
+			if (p.name != "self") return p.receiver;
+		}
+		return ReceiverKind.NONE;
+	}
+
+	pub fn consume_if_needs_drop(&self, expr: ?*AstNode, ty: ?*Type, site: *AstNode) {
+		if (expr == null || ty == null || !ty.needs_drop()) return;
+		val cur = expr.unwrap_group();
+		when (cur) {
+			is IdentifierExpr as id -> {
+				val sym = self.symtab.lookup_local_mut(id.name);
+				if (sym != null) {
+					if (sym.borrow_mode != ReceiverKind.NONE) {
+						self.report_error(site, "Cannot move out of borrowed parameter '${id.name}'");
+					} else if (sym.is_moved) {
+						self.report_error(site, "Use of moved value '${id.name}'");
+					} else if (self.defer_depth == 0) {
+						sym.is_moved = true;
+					}
+				}
+			}
+			is MemberExpr -> {
+				self.report_error(
+					site,
+					"Cannot move field of type '${self.type_display(ty)}' out of an aggregate value"
+				);
+			}
+		}
+	}
+
+	pub fn borrow_root_path(*self, expr: ?*AstNode): str {
+		if (expr == null) return "";
+		val cur = expr.unwrap_group();
+		return when (cur) {
+			is IdentifierExpr as id -> id.name;
+			is MemberExpr as mem -> {
+				val base = self.borrow_root_path(mem.object);
+				if (base.empty()) yield "";
+				yield "${base}.${mem.member}";
+			}
+			is UnaryExpr as un -> {
+				if (un.op in [TokenType.STAR, TokenType.AMPERSAND]) {
+					yield self.borrow_root_path(un.operand);
+				}
+				yield "";
+			}
+			else -> "";
+		};
+	}
+
+	fn paths_alias(*self, a: str, b: str): bool {
+		if (a.empty() || b.empty()) return false;
+		if (a == b) return true;
+		return a.starts_with("${b}.") || b.starts_with("${a}.");
+	}
+
+	pub fn check_call_aliasing(&self, node: *AstNode, roots: List<str>, is_muts: List<bool>) {
+		val n = roots.len;
+		for (i in 0..<n) {
+			if (roots[i].empty()) continue;
+			for (j in (i + 1)..<n) {
+				if (roots[j].empty()) continue;
+				if ((is_muts[i] || is_muts[j]) && self.paths_alias(roots[i], roots[j])) {
+					self.report_error(
+						node,
+						"Aliasing conflict: '${roots[i]}' cannot be borrowed mutably while also borrowed in the same call"
+					);
+				}
+			}
+		}
+	}
+
+	pub fn check_return_no_escape(&self, node: *AstNode, ret_expr: *AstNode) {
+		val cur = ret_expr.unwrap_group();
+		if (cur is UnaryExpr as un && !un.is_postfix && un.op == TokenType.AMPERSAND) {
+			val root = self.borrow_root_path(un.operand);
+			if (root.empty()) return;
+			val dot = root.index_of(".");
+			var base_name = root;
+			if (dot is usz as dp) base_name = root.slice(0, *dp);
+			val sym = self.symtab.lookup_local_mut(base_name);
+			if (sym != null && sym.type_ptr.kind != DataType.POINTER) {
+				if (sym.kind == SymbolKind.VAR || sym.borrow_mode != ReceiverKind.NONE) {
+					self.report_error(node, "Cannot return pointer to local variable '${base_name}'");
+				}
+			}
+		}
+	}
+
 	pub fn is_untyped_int_literal(*self, node: ?*AstNode): bool {
 		val raw = node ?: return false;
 		val cur = raw.unwrap_group();

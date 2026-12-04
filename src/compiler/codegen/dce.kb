@@ -173,6 +173,10 @@ impl DceWalker {
 		if (name !in self.all_types || name in self.types) return;
 		self.types += name;
 		self.type_queue += name;
+		val s_ty = self.cg.symtab?.find_mut_struct_type(name);
+		if (s_ty != null && s_ty is TypePayload.Struct as s) {
+			if (!s.info.deinit_c_name.empty()) self.mark_fn(s.info.deinit_c_name);
+		}
 	}
 
 	fn mark_const(&self, name: str) {

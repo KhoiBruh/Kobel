@@ -119,6 +119,12 @@ impl Point {
 
 - **Fields:** Declared inside `struct`. Fields support `pub` visibility and default initializers.
 - **Constructors:** Declared with `init(...) [=> expr; | { ... }]`. Constructors never declare a return type (specifying a return type is a syntax error); they implicitly return an instance of `Self`. Instances are created via `TypeName(...)`.
+- **Destructors (`deinit`):** Declared inside `impl StructName` as `deinit { ... }` with an implicit `&self` receiver (no parameters, no `pub`, compiler-invoked only). Any `struct` declaring `deinit` — or transitively containing a field with `deinit` — is **move-only** and automatically destroyed at scope exit (after running `deinit`, its `deinit`-bearing fields are dropped in reverse declaration order), before overwrite assignment, and on early `return`/`break`/`continue`. Conditional moves use automatic drop flags, and `std.memory.drop(x)` releases a value early.
+- **Parameter passing modes:** Function and method parameters follow one uniform rule matching `self`:
+  - `*x: T`: read-only borrow (auto-borrowed at the call site: `read(val)`).
+  - `&x: T`: mutable borrow (auto-borrowed at the call site: `mutate(var_val)`; caller variable must be mutable).
+  - `x: T`: owned / move for `deinit` types (copies for primitives and plain POD structs).
+  - Call-site aliasing exclusivity forbids passing the same root variable to two borrow parameters when at least one is `&`, and returning a pointer to a local variable or borrow parameter is rejected.
 - **Methods:** Defined in `impl StructName` blocks.
   - Instance methods require an explicit receiver:
     - `*self`: Read-only pointer receiver (`const T*`).
@@ -513,15 +519,17 @@ val total = list.fold(0) { acc, item ->
     yield next;
 };
 
-// Zero-parameter and explicitly typed lambdas
+// Zero-parameter and explicitly typed lambdas (non-escaping)
+fn run_once(f: () -> i32): i32 => f();
 val factor = 10;
-val scaled: (i32) -> i32 = { n: i32 -> n * factor };
-val constant: () -> i32 = { -> 42 };
+val scaled = apply(5) { n: i32 -> n * factor };
+val constant = run_once { -> 42 };
 ```
 
 - **Single-expression lambdas:** When the body is a single expression (e.g., `x + 1`, `when (...) { ... }`, or a nested call/lambda), it is implicitly yielded as the lambda's value.
 - **Multi-statement lambdas:** Multi-statement bodies use `yield expr;` to return a value (or omit `yield` for `none`-returning lambdas).
 - **Trailing lambdas:** When a call's last argument is a lambda, it may be placed outside `(...)` (or omit `()` when it is the only argument).
+- **Non-escaping stack closures:** Lambda environments are stack-allocated with zero heap overhead. Lambdas must be passed directly to function calls (or forwarded as a final call argument) and cannot be stored in variables, struct fields, or returned from functions.
 
 ### Statements and Increment
 

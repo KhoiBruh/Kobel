@@ -153,10 +153,17 @@ impl DeclarationCollector {
 
 		val is_static = f.params.empty() || f.params[0].name != "self";
 		val is_move = !is_static && f.params[0].receiver == ReceiverKind.MOVE;
+		if (f.is_deinit) {
+			if (!st_info.deinit_c_name.empty()) {
+				self.report_error(m_node, "Struct '${st_info.name}' already defines a 'deinit' destructor");
+			} else {
+				st_info.deinit_c_name = m_c_name;
+			}
+		}
 		val mi = self.arena.create_val(
 			MethodInfo(
 				f.name, m_c_name, fn_type, m_node,
-				self.current_module, f.operator, is_static, f.initializer, is_move, f.public
+				self.current_module, f.operator, is_static, f.initializer, is_move, f.public, f.is_deinit
 			)
 		);
 		st_info.methods += mi;

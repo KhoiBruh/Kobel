@@ -80,6 +80,7 @@ impl BodyChecker {
 			if (var_ty.kind == DataType.FN) {
 				self.report_error(node, "Lambda closure cannot be stored in a variable; pass it directly to a function call");
 			}
+			if (has_init) self.consume_if_needs_drop(vd.initializer, var_ty, node);
 
 			var sym = Symbol(vd.name, vd.name, SymbolKind.VAR, var_ty, vd.mutable, false, node.line, node.col, null);
 			if (is_untyped_int_var) {
@@ -580,8 +581,10 @@ impl BodyChecker {
 					self.current_fn_return_type == null ||
 					self.current_fn_return_type.kind == DataType.NONE
 				);
+				var checked_ret_ty: ?*Type = null;
 				if (needs_infer) {
 					val val_ty = self.check_expr(ret.value);
+					checked_ret_ty = val_ty;
 					if (val_ty.kind == DataType.FN) {
 						self.report_error(node, "Function cannot return a lambda/closure");
 					}
@@ -592,6 +595,7 @@ impl BodyChecker {
 					(self.current_fn_return_type == null || self.current_fn_return_type.kind == DataType.NONE)
 				) {
 					val val_ty = self.check_expr(ret.value);
+					checked_ret_ty = val_ty;
 					if (val_ty.is_fault()) {
 						self.symtab.sem.main_uses_any_fault = true;
 					} else {
@@ -612,12 +616,15 @@ impl BodyChecker {
 						if (eu.ok.kind != DataType.NONE) hint = eu.ok;
 					}
 					val val_ty = self.check_expr(ret.value, hint);
+					checked_ret_ty = val_ty;
 					self.ensure(
 						self.current_fn_return_type!.can_assign(val_ty),
 						node,
 						"Return value type does not match function return type"
 					);
 				}
+				self.check_return_no_escape(node, ret.value);
+				self.consume_if_needs_drop(ret.value, checked_ret_ty, node);
 			} else {
 				val fn_ret_ty = self.current_fn_return_type!;
 				val ret_ok = when (fn_ret_ty) {

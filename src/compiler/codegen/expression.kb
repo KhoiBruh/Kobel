@@ -124,7 +124,10 @@ impl CCodeGen {
 
 			// A struct value built from its fields: `(Point){ 1, 2 }`.
 			is StructCtorExpr -> {
-				val ctor_args = node.args.map { a -> self.gen_expr(a) };
+				val ctor_args = node.args.map { a ->
+					if (self.node_type(a)?.needs_drop()) yield self.gen_move_expr(a);
+					yield self.gen_expr(a);
+				};
 				val joined = ", ".join(ctor_args);
 				yield "(${node.c_name}){ ${joined} }";
 			}
@@ -190,6 +193,7 @@ impl CCodeGen {
 	}
 
 	pub fn gen_ident_expr(*self, name: str): str {
+		if (self.is_borrow_param(name)) return "(*${name})";
 		for (cap in self.active_lambda_captures) {
 			if (cap.name == name) {
 				if (cap.is_mutable) return "(*(__env->${name}))";
@@ -450,7 +454,11 @@ impl CCodeGen {
 			TokenType.BANG -> "!${opnd}";
 			TokenType.TILDE -> "~${opnd}";
 			TokenType.STAR -> "*${opnd}";
-			TokenType.AMPERSAND -> "&${opnd}";
+			TokenType.AMPERSAND -> {
+				val inner = un.operand.unwrap_group();
+				if (inner is IdentifierExpr as id && self.is_borrow_param(id.name)) yield id.name;
+				yield "&${opnd}";
+			}
 			else -> opnd;
 		};
 		return wrap_prec(s, PREC_UNARY, min_prec);
@@ -521,16 +529,24 @@ impl CCodeGen {
 		var varg_elem_c = "";
 
 		var fn_info: ?*TypePayload.Fn = null;
+		var callee_fn_node: ?*AstNode = null;
 		val mi = self.symtab?.get_resolved_method(ast_node);
 		val mi_fn_ty = mi?.fn_type;
 		val callee_ty = self.node_type(call.callee);
+		if (mi != null) callee_fn_node = mi.ast_node;
 		if (mi_fn_ty is TypePayload.Fn as mi_fn) {
 			fn_info = mi_fn;
 		} else if (callee_ty is TypePayload.Fn as cal_fn) {
 			fn_info = cal_fn;
+			if (callee_fn_node == null && call.callee is IdentifierExpr as cid2) {
+				val cname2 = self.ident_c_name(call.callee, cid2.name);
+				val sym2 = self.symtab?.lookup_c_name(cname2) ?: self.symtab?.lookup_or_instance(cname2);
+				callee_fn_node = sym2?.ast_node;
+			}
 		} else if (call.callee is IdentifierExpr as callee_id) {
 			val callee_name = self.ident_c_name(call.callee, callee_id.name);
-			val sym = self.symtab?.lookup_or_instance(callee_name);
+			val sym = self.symtab?.lookup_c_name(callee_name) ?: self.symtab?.lookup_or_instance(callee_name);
+			if (callee_fn_node == null) callee_fn_node = sym?.ast_node;
 			val sym_ty = sym?.type_ptr;
 			if (sym_ty is TypePayload.Fn as sym_fn) {
 				fn_info = sym_fn;
@@ -546,7 +562,7 @@ impl CCodeGen {
 		var args_str = List<str>();
 		if (is_vararg_call) {
 			for (i in 0..<varg_fixed_count) {
-				if (i < call.args.len) args_str += self.gen_expr(call.args[i]);
+				if (i < call.args.len) args_str += self.gen_call_arg(call.args[i], callee_fn_node, i);
 			}
 			val varg_count = if (call.args.len >= varg_fixed_count) call.args.len - varg_fixed_count else 0;
 			if (varg_count > 0) {
@@ -561,7 +577,9 @@ impl CCodeGen {
 				args_str += "0";
 			}
 		} else {
-			for (arg in call.args) args_str += self.gen_expr(arg);
+			for (i in 0..<call.args.len) {
+				args_str += self.gen_call_arg(call.args[i], callee_fn_node, i);
+			}
 		}
 		val joined_args = ", ".join(args_str);
 
@@ -582,6 +600,38 @@ impl CCodeGen {
 
 		// Ordinary C function call: func(arg1, arg2)
 		return "${callee_str}(${joined_args})";
+	}
+
+	fn callee_param_borrow_mode(*self, fn_node: ?*AstNode, idx: usz): ReceiverKind {
+		if (fn_node is FnDecl as f && idx < f.params.len) {
+			val p = f.params[idx];
+			if (p.name != "self") return p.receiver;
+		}
+		return ReceiverKind.NONE;
+	}
+
+	fn gen_call_arg(&self, arg: *AstNode, callee_fn_node: ?*AstNode, idx: usz): str {
+		val bmode = self.callee_param_borrow_mode(callee_fn_node, idx);
+		if (bmode in [ReceiverKind.PTR_CONST, ReceiverKind.PTR_MUT]) {
+			val cur = arg.unwrap_group();
+			if (cur is IdentifierExpr as id && self.is_borrow_param(id.name)) {
+				return id.name;
+			}
+			val is_lvalue = when (cur) {
+				is IdentifierExpr, MemberExpr, IndexExpr -> true;
+				is UnaryExpr as u -> u.op == TokenType.STAR;
+				else -> false;
+			};
+			if (is_lvalue) {
+				return "&${self.gen_expr_prec(arg, PREC_UNARY)}";
+			}
+			val c_ty = self.c_type_or(arg, "int32_t");
+			return "&(${c_ty}){ ${self.gen_expr(arg)} }";
+		}
+		if (self.node_type(arg)?.needs_drop()) {
+			return self.gen_move_expr(arg);
+		}
+		return self.gen_expr(arg);
 	}
 
 	// Member access lowers to ./->. `str` is a struct (`kobel_str`), so `.len` and
@@ -611,7 +661,8 @@ impl CCodeGen {
 		// non-identifier pointer is dereferenced by sema instead.
 		var is_ptr = false;
 		val raw_obj = obj_node;
-		if (raw_obj is IdentifierExpr) {
+		if (raw_obj is IdentifierExpr as id) {
+			if (self.is_borrow_param(id.name)) return "${id.name}->${mem.member}";
 			is_ptr = self.is_pointer_value(obj_node);
 		}
 		val obj_str = self.gen_expr_prec(obj_node, PREC_POSTFIX);

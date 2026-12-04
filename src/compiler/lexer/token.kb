@@ -108,6 +108,7 @@ pub enum TokenType {
 	KW_DEFER,
 	KW_IS,
 	KW_INIT,
+	KW_DEINIT,
 	KW_FAULT,
 
 	// Specials
@@ -164,7 +165,7 @@ impl Token {
 		TokenType.KW_TRAIT, TokenType.KW_IMPL, TokenType.KW_FOR,
 		TokenType.KW_IN, TokenType.KW_YIELD, TokenType.KW_OP,
 		TokenType.KW_DEFER, TokenType.KW_IS, TokenType.KW_INIT,
-		TokenType.KW_FAULT
+		TokenType.KW_DEINIT, TokenType.KW_FAULT
 	];
 
 	pub fn is_literal(*self) => self.type in [

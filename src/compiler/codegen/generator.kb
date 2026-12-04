@@ -36,6 +36,13 @@ impl ConditionAlias {
 
 }
 
+pub struct UnwindItem {
+	pub is_drop: bool = false,
+	pub stmt: ?&AstNode = null,
+	pub var_name: str = "",
+	pub drop_fn: str = ""
+}
+
 pub struct CCodeGen {
 	pub out: StringBuilder,
 
@@ -48,10 +55,11 @@ pub struct CCodeGen {
 	pub yield_defer_depth: usz = 0,
 	pub when_label_counter: usz = 0,
 	pub destruct_counter: usz = 0,
-	pub defer_nodes: List<&AstNode> = List(),
+	pub unwind_items: List<UnwindItem> = List(),
 	pub scope_starts: List<usz> = List(),
 	pub scope_jumped: List<bool> = List(),
 	pub loop_defer_depths: List<usz> = List(),
+	pub current_borrow_params: List<str> = List(),
 	pub symtab: ?*SymbolTable = null,
 	pub active_lambda_captures: List<LambdaCapture> = List(),
 	pub current_fn_display_name: str = "",
@@ -178,11 +186,57 @@ impl CCodeGen {
 	}
 
 	pub fn enter_defer_scope(&self) {
-		self.scope_starts += self.defer_nodes.len;
+		self.scope_starts += self.unwind_items.len;
 		self.scope_jumped += false;
 	}
 
-	pub fn add_defer(&self, stmt: &AstNode) => self.defer_nodes += stmt;
+	pub fn add_defer(&self, stmt: &AstNode) {
+		self.unwind_items += UnwindItem(false, stmt, "", "");
+	}
+
+	pub fn add_drop(&self, var_name: str, drop_fn: str) {
+		self.unwind_items += UnwindItem(true, null, var_name, drop_fn);
+	}
+
+	pub fn has_drop_var(*self, name: str): bool {
+		for (item in self.unwind_items) {
+			if (item.is_drop && item.var_name == name) return true;
+		}
+		return false;
+	}
+
+	pub fn drop_fn_for_var(*self, name: str): str {
+		var i = self.unwind_items.len;
+		while (i > 0) {
+			i--;
+			val item = self.unwind_items[i];
+			if (item.is_drop && item.var_name == name) return item.drop_fn;
+		}
+		return "";
+	}
+
+	pub fn is_borrow_param(*self, name: str): bool {
+		for (bp in self.current_borrow_params) {
+			if (bp == name) return true;
+		}
+		return false;
+	}
+
+	pub fn gen_move_expr(&self, expr: *AstNode): str {
+		val cur = expr.unwrap_group();
+		if (cur is IdentifierExpr as id && self.has_drop_var(id.name)) {
+			return "(__kobel_alive_${id.name} = false, ${id.name})";
+		}
+		return self.gen_expr(expr);
+	}
+
+	fn emit_unwind_item(&self, item: UnwindItem) {
+		if (item.is_drop) {
+			self.out += "if (__kobel_alive_${item.var_name}) ${item.drop_fn}(&${item.var_name});\n";
+		} else if (item.stmt != null) {
+			self.gen_statement(item.stmt!);
+		}
+	}
 
 	pub fn mark_current_scope_jumped(&self) {
 		if (!self.scope_jumped.empty()) {
@@ -195,32 +249,32 @@ impl CCodeGen {
 		if (self.scope_starts.empty()) return;
 		val start_idx = self.scope_starts.pop()!;
 		val jumped = self.scope_jumped.pop()!;
-		if (jumped || self.defer_nodes.len <= start_idx) {
-			while (self.defer_nodes.len > start_idx) {
-				self.defer_nodes.pop()!;
+		if (jumped || self.unwind_items.len <= start_idx) {
+			while (self.unwind_items.len > start_idx) {
+				self.unwind_items.pop()!;
 			}
 			return;
 		}
-		var i = self.defer_nodes.len;
+		var i = self.unwind_items.len;
 		while (i > start_idx) {
 			i--;
-			self.gen_statement(self.defer_nodes[i]);
+			self.emit_unwind_item(self.unwind_items[i]);
 		}
-		while (self.defer_nodes.len > start_idx) {
-			self.defer_nodes.pop()!;
+		while (self.unwind_items.len > start_idx) {
+			self.unwind_items.pop()!;
 		}
 	}
 
-	pub fn has_active_defers(*self) => !self.defer_nodes.empty();
+	pub fn has_active_defers(*self) => !self.unwind_items.empty();
 
 	pub fn gen_defers_unwind(&self, depth: usz) {
-		if (self.defer_nodes.empty()) return;
+		if (self.unwind_items.empty()) return;
 		val min_idx = if (depth < self.scope_starts.len) self.scope_starts[depth] else 0;
-		if (self.defer_nodes.len <= min_idx) return;
-		var i = self.defer_nodes.len;
+		if (self.unwind_items.len <= min_idx) return;
+		var i = self.unwind_items.len;
 		while (i > min_idx) {
 			i--;
-			self.gen_statement(self.defer_nodes[i]);
+			self.emit_unwind_item(self.unwind_items[i]);
 		}
 	}
 

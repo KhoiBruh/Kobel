@@ -74,3 +74,6 @@ pub object Heap {
 	pub fn free<T>(ptr: &T) => kobel_free(ptr as &u8);
 
 }
+
+// Consumes `value`, running its `deinit` immediately at the end of this call.
+pub fn drop<T>(value: T) {}

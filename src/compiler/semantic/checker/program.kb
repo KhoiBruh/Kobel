@@ -193,6 +193,7 @@ impl BodyChecker {
 					fn_node.line, fn_node.col, null
 				);
 				sym.is_vararg = is_vararg;
+				if (p.name != "self") sym.borrow_mode = p.receiver;
 				if (i == 0 && !mut_self_key.empty()) sym.decl_key = mut_self_key;
 				self.symtab.define(sym);
 			}

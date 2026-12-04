@@ -69,9 +69,6 @@ impl Parser {
 			}
 
 			val pname = self.consume(TokenType.IDENTIFIER, "Expected parameter name");
-			if (receiver != ReceiverKind.NONE && (!allow_self || pname.text != "self")) {
-				self.error(pname, "Prefix '*' and '&' are only supported for the 'self' receiver parameter");
-			}
 			val ptype = when {
 				self.match_token(TokenType.COLON) -> self.parse_type();
 				!allow_self || pname.text != "self" -> {
@@ -92,6 +89,11 @@ impl Parser {
 					self.error(self.peek(), "Variadic parameter '..T' must be the last parameter in the function declaration");
 				}
 
+				var next_recv = ReceiverKind.NONE;
+				when (self) {
+					.match_token(TokenType.AMPERSAND) -> next_recv = ReceiverKind.PTR_MUT;
+					.match_token(TokenType.STAR) -> next_recv = ReceiverKind.PTR_CONST;
+				}
 				val p_name = self.consume(TokenType.IDENTIFIER, "Expected parameter name");
 				if (allow_self && p_name.text == "self") {
 					self.error(p_name, "'self' is only allowed as the first parameter");
@@ -101,7 +103,7 @@ impl Parser {
 
 				val p_def = if (self.match_token(TokenType.EQUAL)) self.parse_expression(Precedence.NONE)
 				else null;
-				params += Param(p_name.text, p_type, ReceiverKind.NONE, p_def);
+				params += Param(p_name.text, p_type, next_recv, p_def);
 			}
 		}
 
@@ -136,7 +138,7 @@ impl Parser {
 		val return_type = if (self.match_token(TokenType.COLON)) self.parse_type() else null;
 		val body = self.parse_callable_body("Expected ';' or '{' for function body");
 		return self.node(
-			NodeData.FnDecl(name_tok.text, type_params, params, return_type, body, public, false, false, ""),
+			NodeData.FnDecl(name_tok.text, type_params, params, return_type, body, public, false, false, false, ""),
 			kw.line, kw.col
 		);
 	}
@@ -155,7 +157,7 @@ impl Parser {
 		val return_type = if (self.match_token(TokenType.COLON)) self.parse_type() else null;
 		val body = self.parse_callable_body("Expected ';' or '{' for operator body");
 		return self.node(
-			NodeData.FnDecl(op_name, type_params, params, return_type, body, public, true, false, ""),
+			NodeData.FnDecl(op_name, type_params, params, return_type, body, public, true, false, false, ""),
 			kw.line, kw.col
 		);
 	}
@@ -175,7 +177,30 @@ impl Parser {
 		val return_type = self.node(NodeData.NamedType("Self", List<&AstNode>()), kw.line, kw.col);
 		val body = self.parse_callable_body("Expected ';' or '{' for constructor body");
 		return self.node(
-			NodeData.FnDecl("init", type_params, params, return_type, body, public, false, true, ""),
+			NodeData.FnDecl("init", type_params, params, return_type, body, public, false, true, false, ""),
+			kw.line, kw.col
+		);
+	}
+
+	pub fn parse_deinit_decl(&self, public: bool): &AstNode {
+		val kw = self.advance(); // 'deinit'
+		if (public) {
+			self.error(kw, "Destructor 'deinit' cannot be declared 'pub'");
+		}
+		if (self.check(TokenType.OPEN_PAREN)) {
+			self.error(self.peek(), "Destructor 'deinit' cannot declare parameters; '&self' is implicit");
+			val _bad_params = self.parse_param_list(true, "Expected '('");
+		}
+		if (self.check(TokenType.COLON)) {
+			self.error(self.peek(), "Destructor 'deinit' cannot declare a return type");
+			self.advance();
+			val _bad_ret = self.parse_type();
+		}
+		val body = self.parse_block_stmt();
+		var params = List<Param>();
+		params += Param("self", null, ReceiverKind.PTR_MUT, null);
+		return self.node(
+			NodeData.FnDecl("deinit", List<GenericParam>(), params, null, body, false, false, false, true, ""),
 			kw.line, kw.col
 		);
 	}
@@ -284,6 +309,10 @@ impl Parser {
 				.check(TokenType.KW_FN) -> methods += self.parse_fn_decl(m_pub);
 				.check(TokenType.KW_OP) -> methods += self.parse_op_decl(m_pub);
 				.check(TokenType.KW_INIT) -> methods += self.parse_init_decl(m_pub);
+				.check(TokenType.KW_DEINIT) -> {
+					self.error(self.peek(), "Destructor 'deinit' cannot be declared inside a trait");
+					val _bad_deinit = self.parse_deinit_decl(m_pub);
+				}
 				else -> {
 					val tok = self.peek();
 					self.error(tok, "Expected method declaration inside trait");
@@ -336,6 +365,10 @@ impl Parser {
 				.check(TokenType.KW_OP) -> {
 					self.error(self.peek(), "Objects cannot declare operators; an object cannot be instantiated");
 					val _bad_op = self.parse_op_decl(m_pub);
+				}
+				.check(TokenType.KW_DEINIT) -> {
+					self.error(self.peek(), "Objects cannot declare 'deinit' destructors; an object cannot be instantiated");
+					val _bad_deinit = self.parse_deinit_decl(m_pub);
 				}
 				.check(TokenType.IDENTIFIER) && .peek_at(1).type == TokenType.COLON -> {
 					self.error(
@@ -407,6 +440,12 @@ impl Parser {
 				.check(TokenType.KW_FN) -> methods += self.parse_fn_decl(m_pub);
 				.check(TokenType.KW_OP) -> methods += self.parse_op_decl(m_pub);
 				.check(TokenType.KW_INIT) -> methods += self.parse_init_decl(m_pub);
+				.check(TokenType.KW_DEINIT) -> {
+					if (!trait_name.empty()) {
+						self.error(self.peek(), "Destructor 'deinit' cannot be declared inside a trait implementation");
+					}
+					methods += self.parse_deinit_decl(m_pub);
+				}
 				else -> {
 					val tok = self.peek();
 					self.error(tok, "Expected method declaration inside impl");

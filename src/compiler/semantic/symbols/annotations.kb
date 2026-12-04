@@ -89,7 +89,9 @@ pub struct SemanticTable {
 	pub checked_mut_self_fns: HashMap<str, bool> = HashMap(),
 	pub mutated_decl_keys: HashMap<str, bool> = HashMap(),
 	// Postfix `!` locations ("U:<fid>:<line>:<col>") on pointers already proven non-null
-	pub unnecessary_unwraps: HashMap<str, bool> = HashMap()
+	pub unnecessary_unwraps: HashMap<str, bool> = HashMap(),
+	// VarDeclStmt node addresses whose `needs_drop` local requires a runtime drop-flag
+	pub drop_flag_vars: HashMap<usz, bool> = HashMap()
 }
 
 impl SemanticTable {
@@ -129,6 +131,8 @@ impl SemanticTable {
 		self.mutated_decl_keys = HashMap();
 		self.unnecessary_unwraps.free();
 		self.unnecessary_unwraps = HashMap();
+		self.drop_flag_vars.free();
+		self.drop_flag_vars = HashMap();
 	}
 
 }

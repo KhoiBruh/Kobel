@@ -108,6 +108,13 @@ impl CCodeGen {
 			ty_str = self.c_type_or(init_e, "int32_t");
 		}
 
+		val resolved_var_ty = var_ty ?: (
+			if (t_ann != null) self.node_type(t_ann)
+			else if (vd.initializer != null) self.node_type(vd.initializer)
+			else null
+		);
+		val var_drop_fn = resolved_var_ty?.drop_c_name() ?: "";
+		val var_needs_drop = !var_drop_fn.empty();
 		val init_e = vd.initializer?.unwrap_group();
 
 		if (init_e is WhenExpr as we && we.has_blocks()) {
@@ -116,6 +123,10 @@ impl CCodeGen {
 			self.out += vd.name;
 			self.out += ";\n";
 			self.gen_when_with_target(we, vd.name, false);
+			if (var_needs_drop) {
+				self.out += "bool __kobel_alive_${vd.name} = true;\n";
+				self.add_drop(vd.name, var_drop_fn);
+			}
 			return;
 		}
 
@@ -125,6 +136,10 @@ impl CCodeGen {
 			self.out += vd.name;
 			self.out += ";\n";
 			self.gen_catch_with_target(ce, vd.name);
+			if (var_needs_drop) {
+				self.out += "bool __kobel_alive_${vd.name} = true;\n";
+				self.add_drop(vd.name, var_drop_fn);
+			}
 			return;
 		}
 
@@ -132,22 +147,27 @@ impl CCodeGen {
 			init_e is BinaryExpr as bin &&
 			bin.op == TokenType.QUESTION_COLON
 		) {
-			val resolved_var_ty = var_ty ?: (
-				if (t_ann != null) self.node_type(t_ann)
-				else self.node_type(vd.initializer)
-			);
 			self.gen_var_elvis_init(vd, init_e!, ty_str, self.is_str_type(resolved_var_ty));
+			if (var_needs_drop) {
+				self.out += "bool __kobel_alive_${vd.name} = true;\n";
+				self.add_drop(vd.name, var_drop_fn);
+			}
 			return;
 		}
 
 		if (vd.initializer != null) {
-			val init_s = self.gen_expr(vd.initializer);
+			val init_s = if (var_needs_drop) self.gen_move_expr(vd.initializer)
+				else self.gen_expr(vd.initializer);
 			self.out += ty_str;
 			self.out += ' ';
 			self.out += vd.name;
 			self.out += " = ";
 			self.out += init_s;
 			self.out += ";\n";
+			if (var_needs_drop) {
+				self.out += "bool __kobel_alive_${vd.name} = true;\n";
+				self.add_drop(vd.name, var_drop_fn);
+			}
 			return;
 		}
 
@@ -155,6 +175,10 @@ impl CCodeGen {
 		self.out += ' ';
 		self.out += vd.name;
 		self.out += ";\n";
+		if (var_needs_drop) {
+			self.out += "bool __kobel_alive_${vd.name} = false;\n";
+			self.add_drop(vd.name, var_drop_fn);
+		}
 	}
 
 	// Emit a `lhs = a ?: b ?: c` initializer or assignment chain as NULL checks.
@@ -601,7 +625,7 @@ impl CCodeGen {
 			self.out += "{\n";
 			self.out += ret_ty;
 			self.out += " __ret_tmp = ";
-			self.out += self.gen_expr(ret_val);
+			self.out += self.gen_move_expr(ret_val);
 			self.out += ";\n";
 			self.gen_defers_unwind(0);
 			self.out += "return __ret_tmp;\n";
@@ -633,6 +657,21 @@ impl CCodeGen {
 				if (asg.op == TokenType.EQUAL && asg_val is CatchExpr as ce) {
 					self.gen_catch_with_target(ce, self.gen_expr(asg.target));
 					return;
+				}
+				if (asg.op == TokenType.EQUAL) {
+					val tgt_unwrapped = asg.target.unwrap_group();
+					if (tgt_unwrapped is IdentifierExpr as tid && self.has_drop_var(tid.name)) {
+						val drop_fn = self.drop_fn_for_var(tid.name);
+						val tgt_ty_c = self.c_type_or(asg.target, "int32_t");
+						val rhs_s = self.gen_move_expr(asg.value);
+						self.out += "{\n";
+						self.out += "${tgt_ty_c} __assign_tmp = ${rhs_s};\n";
+						self.out += "if (__kobel_alive_${tid.name}) ${drop_fn}(&${tid.name});\n";
+						self.out += "${tid.name} = __assign_tmp;\n";
+						self.out += "__kobel_alive_${tid.name} = true;\n";
+						self.out += "}\n";
+						return;
+					}
 				}
 			}
 

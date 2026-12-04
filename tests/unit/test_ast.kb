@@ -139,7 +139,7 @@ fn test_declaration_nodes(): bool {
 	val body = arena.node(NodeData.BlockStmt(body_stmts), 1, 1);
 
 	val fn_node = arena.node(
-		NodeData.FnDecl("add", List<GenericParam>(), params, ty_i32, body, true, false, false, ""),
+		NodeData.FnDecl("add", List<GenericParam>(), params, ty_i32, body, true, false, false, false, ""),
 		1,
 		1
 	);
@@ -159,8 +159,8 @@ fn test_program_iterable(): bool {
 	var arena = Arena();
 	defer arena.free();
 	var decls = List<&AstNode>();
-	val d1 = arena.node(NodeData.FnDecl("f1", List<GenericParam>(), List<Param>(), null, null, true, false, false, ""), 1, 1);
-	val d2 = arena.node(NodeData.FnDecl("f2", List<GenericParam>(), List<Param>(), null, null, true, false, false, ""), 2, 1);
+	val d1 = arena.node(NodeData.FnDecl("f1", List<GenericParam>(), List<Param>(), null, null, true, false, false, false, ""), 1, 1);
+	val d2 = arena.node(NodeData.FnDecl("f2", List<GenericParam>(), List<Param>(), null, null, true, false, false, false, ""), 2, 1);
 	decls += d1;
 	decls += d2;
 	val prog_node = arena.node(NodeData.Program(decls), 1, 1);
@@ -207,7 +207,7 @@ fn test_arena_ast_methods(): bool {
 		} else return false;
 	} else return false;
 
-	val fn_node = arena.node(NodeData.FnDecl("test_fn", List<GenericParam>(), List<Param>(), null, null, true, false, false, ""), 2, 1);
+	val fn_node = arena.node(NodeData.FnDecl("test_fn", List<GenericParam>(), List<Param>(), null, null, true, false, false, false, ""), 2, 1);
 	if (fn_node is FnDecl as fn_d) {
 		if (fn_d.name != "test_fn") return false;
 		if (!fn_d.public) return false;

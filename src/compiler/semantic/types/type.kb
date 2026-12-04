@@ -258,6 +258,16 @@ impl Type {
 
 	pub fn is_float(*self) => self.kind in [DataType.F32, DataType.F64];
 
+	pub fn needs_drop(*self): bool => when (self) {
+		is TypePayload.Struct as s -> s.info.needs_drop();
+		else -> false;
+	};
+
+	pub fn drop_c_name(*self): str => when (self) {
+		is TypePayload.Struct as s -> if (s.info.needs_drop()) "__kobel_drop_${s.info.c_name}" else "";
+		else -> "";
+	};
+
 	pub fn is_enum(*self) => self is TypePayload.Enum;
 
 	pub fn is_fault(*self): bool => when (self) {
