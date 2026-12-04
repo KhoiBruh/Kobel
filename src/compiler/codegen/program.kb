@@ -683,7 +683,7 @@ impl CCodeGen {
 		for (p in f.params) {
 			if (p.name != "self" && p.receiver in [ReceiverKind.PTR_CONST, ReceiverKind.PTR_MUT]) {
 				self.current_borrow_params += p.name;
-			} else if (p.receiver == ReceiverKind.NONE && p.type_node != null) {
+			} else if (p.receiver == ReceiverKind.NONE && p.type_node != null && p.type_node !is VariadicType) {
 				val p_sem_ty = self.node_type(p.type_node);
 				if (p_sem_ty?.needs_drop()) {
 					if (!has_owned_drop_params) {

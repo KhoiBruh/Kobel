@@ -1565,9 +1565,12 @@ pub fn run(): i64 => helper(41);
 
 	var snap_pool = HeapPool.create();
 	val prev = snap_pool.push();
-	val pooled_a = AnalysisResult(vpath, src1, "", false, null, &vfs);
-	assert_true(pooled_a.has_symtab, "pooled AnalysisResult must succeed");
-	val live_before = snap_pool.live_bytes();
+	var live_before: usz = 0;
+	{
+		val pooled_a = AnalysisResult(vpath, src1, "", false, null, &vfs);
+		assert_true(pooled_a.has_symtab, "pooled AnalysisResult must succeed");
+		live_before = snap_pool.live_bytes();
+	}
 	HeapPool.pop(prev);
 	assert_true(live_before > 0, "snapshot pool must hold analysis allocations");
 	snap_pool.destroy();

@@ -107,7 +107,7 @@ impl HashSet<T: Hash> {
 		) self.grow();
 	}
 
-	pub fn extend(&self, other: Self) {
+	pub fn extend(&self, *other: Self) {
 		if (other.cap == 0) return;
 		for (i in 0..<other.cap) {
 			if (other.occupied[i]) self.add(other.keys[i]);
@@ -223,11 +223,14 @@ impl HashSet<T: Hash> {
 		self.cap = new_cap;
 	}
 
-	pub fn free(self) {
+	pub fn free(self) {}
+
+	deinit {
 		if (self.cap > 0) {
 			Heap.free(self.keys);
 			Heap.free(self.hashes);
 			Heap.free(self.occupied);
+			self.cap = 0;
 		}
 	}
 

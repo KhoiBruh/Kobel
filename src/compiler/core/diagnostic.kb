@@ -242,7 +242,6 @@ impl DiagnosticBag {
 
 	pub fn free(self) {
 		self.items.free();
-		self.seen.free();
 	}
 
 }

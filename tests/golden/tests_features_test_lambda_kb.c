@@ -1654,14 +1654,33 @@ __for_i = __for_i + 1;
 std__collections__List_i32 std__collections__List_i32_filter(std__collections__List_i32* self, kobel_closure predicate) {
 std__collections__List_i32 res = std__collections__List_i32_init(NULL, 0);
 {
-size_t __for_n = std__collections__List_i32_count(self);
-size_t __for_i = 0;
-while (__for_i < __for_n) {
-int32_t data = std__collections__List_i32_at(self, __for_i);
-if (((bool (*)(void*, int32_t))predicate.fn)(predicate.env, data)) {
-std__collections__List_i32_plus_assign(&res, data);
+size_t __for_e = self->len;
+size_t __for_i = __for_e;
+__for_i = 0;
+bool __for_up = __for_i <= __for_e;
+bool __for_go = false;
+if (__for_up) {
+__for_go = __for_i < __for_e;
+} else {
+__for_go = __for_i > __for_e;
 }
+while (__for_go) {
+size_t i = __for_i;
+if (((bool (*)(void*, int32_t))predicate.fn)(predicate.env, self->data[i])) {
+std__collections__List_i32_plus_assign(&res, self->data[i]);
+}
+if (__for_up) {
+__for_go = __for_i + 1 < __for_e;
+} else {
+__for_go = __for_i - 1 > __for_e;
+}
+if (__for_go) {
+if (__for_up) {
 __for_i = __for_i + 1;
+} else {
+__for_i = __for_i - 1;
+}
+}
 }
 }
 return res;

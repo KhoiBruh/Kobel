@@ -212,14 +212,15 @@ impl LanguageServer {
 		var i: usz = 0;
 		while (i < self.cache.len) {
 			if (self.cache.data[i].uri == uri) {
-				var item = self.cache.data[i];
-				self.cache.remove_at(i)!;
-				if (item.analysis.has_symtab) {
+				if (self.cache.data[i].analysis.has_symtab) {
+					val item = self.cache.data[i];
+					self.cache.remove_at(i)!;
 					HeapPool.pop(prev);
 					self.stash_good_entry(item);
 					val _ = HeapPool.push_default();
 				} else {
-					item.pool.destroy();
+					self.cache.data[i].pool.destroy();
+					self.cache.remove_at(i)!;
 				}
 			} else {
 				i++;
@@ -258,15 +259,17 @@ impl LanguageServer {
 				}
 			}
 			if (affected) {
-				val prev = HeapPool.push_default();
-				var item = self.cache.data[i];
-				self.cache.remove_at(i)!;
-				HeapPool.pop(prev);
-				if (item.uri == changed_uri && item.analysis.has_symtab) {
+				val should_stash = self.cache.data[i].uri == changed_uri && self.cache.data[i].analysis.has_symtab;
+				if (should_stash) {
+					val prev = HeapPool.push_default();
+					val item = self.cache.data[i];
+					self.cache.remove_at(i)!;
+					HeapPool.pop(prev);
 					self.stash_good_entry(item);
 				} else {
 					val p2 = HeapPool.push_default();
-					item.pool.destroy();
+					self.cache.data[i].pool.destroy();
+					self.cache.remove_at(i)!;
 					HeapPool.pop(p2);
 				}
 			} else {
@@ -332,6 +335,7 @@ impl LanguageServer {
 		Heap.drop_str(self.workspace_root);
 		self.workspace_root = "";
 		HeapPool.pop(prev);
+		self.kblint_rules = KblintRuleSet();
 		self.kblint_pool.destroy();
 		self.req_pool.destroy();
 	}

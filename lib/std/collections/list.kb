@@ -200,7 +200,7 @@ impl List<T> {
 	}
 
 	pub fn first_or(*self, default_val: T, predicate: (T) -> bool): T {
-		for (data in self) if (predicate(data)) return data;
+		for (i in 0..<self.len) if (predicate(self.data[i])) return self.data[i];
 		return default_val;
 	}
 
@@ -247,7 +247,7 @@ impl List<T> {
 
 	pub fn filter(*self, predicate: (T) -> bool): List<T> {
 		var res = List<T>();
-		for (data in self) if (predicate(data)) res += data;
+		for (i in 0..<self.len) if (predicate(self.data[i])) res += self.data[i];
 		return res;
 	}
 

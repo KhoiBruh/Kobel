@@ -295,7 +295,6 @@ impl KblintRuleSet {
 	pub fn free(&self) {
 		self.expr_rules.free();
 		self.stmt_rules.free();
-		self.disabled_codes.free();
 		self.arena.free();
 	}
 

@@ -294,7 +294,6 @@ impl ModuleLoader {
 		self.modules.free();
 		self.ordered.free();
 		self.errors.free();
-		self.known.free();
 		self.sources.free();
 	}
 

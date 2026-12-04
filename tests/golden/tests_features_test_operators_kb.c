@@ -1072,6 +1072,7 @@ std__collections__HashSet_str std__collections__HashSet_str_init(size_t init_cap
 bool std__collections__HashSet_str_add(std__collections__HashSet_str* self, kobel_str key);
 void std__collections__HashSet_str_grow(std__collections__HashSet_str* self);
 void std__collections__HashSet_str_free(std__collections__HashSet_str self);
+void std__collections__HashSet_str_deinit(std__collections__HashSet_str* self);
 bool std__collections__HashSet_str_plus_assign(std__collections__HashSet_str* self, kobel_str key);
 bool std__collections__HashSet_str_contains(std__collections__HashSet_str* self, kobel_str key);
 size_t std__collections__HashSet_str_count(std__collections__HashSet_str* self);
@@ -1107,8 +1108,13 @@ void std__memory__Heap_free_usz(size_t* ptr);
 void std__memory__Heap_free_bool(bool* ptr);
 
 static void __kobel_drop_std__string__StringBuilder(std__string__StringBuilder* self);
+static void __kobel_drop_std__collections__HashSet_str(std__collections__HashSet_str* self);
 static void __kobel_drop_std__string__StringBuilder(std__string__StringBuilder* self) {
     std__string__StringBuilder_deinit(self);
+}
+
+static void __kobel_drop_std__collections__HashSet_str(std__collections__HashSet_str* self) {
+    std__collections__HashSet_str_deinit(self);
 }
 
 size_t std__traits__hash_str(kobel_str s) {
@@ -1469,6 +1475,7 @@ std__collections__HashMap_str_i32_free(map);
 
 void test__test_operators__test_hash_set_ops(void) {
 std__collections__HashSet_str set = std__collections__HashSet_str_init(0);
+bool __kobel_alive_set = true;
 std__collections__HashSet_str_plus_assign(&set, KOBEL_STR("alpha"));
 std__collections__HashSet_str_plus_assign(&set, KOBEL_STR("beta"));
 std__collections__HashSet_str_plus_assign(&set, KOBEL_STR("gamma"));
@@ -1488,7 +1495,8 @@ __for_i = __for_i + 1;
 }
 }
 testsupport__assert__assert_eq_i32(count, 3, KOBEL_STR("HashSet iteration count == 3"));
-std__collections__HashSet_str_free(set);
+std__collections__HashSet_str_free((__kobel_alive_set = false, set));
+if (__kobel_alive_set) __kobel_drop_std__collections__HashSet_str(&set);
 }
 
 void test__test_operators__test_string_builder_ops(void) {
@@ -1522,6 +1530,7 @@ std__string__StringBuilder sb = std__string__StringBuilder_init(32);
 bool __kobel_alive_sb = true;
 std__collections__List_i32 list = std__collections__List_i32_init(NULL, 0);
 std__collections__HashSet_str set = std__collections__HashSet_str_init(0);
+bool __kobel_alive_set = true;
 std__collections__HashMap_str_i32 map = std__collections__HashMap_str_i32_init(0);
 test__test_operators__append_via_ptr(&sb, &list, &set, &map);
 testsupport__assert__assert_true(kobel_streq(std__string__StringBuilder_to_str(&sb), KOBEL_STR("ptr_99")), KOBEL_STR("pointer receiver sb += worked"));
@@ -1533,7 +1542,8 @@ testsupport__assert__assert_true(std__collections__HashMap_str_i32_contains(&map
 std__collections__HashMap_str_i32* map_ptr = &map;
 testsupport__assert__assert_eq_i32(*std__collections__HashMap_str_i32_get(map_ptr, KOBEL_STR("ptr_k")), 123, KOBEL_STR("*(&map)['ptr_k'] == 123"));
 std__collections__HashMap_str_i32_free(map);
-std__collections__HashSet_str_free(set);
+std__collections__HashSet_str_free((__kobel_alive_set = false, set));
+if (__kobel_alive_set) __kobel_drop_std__collections__HashSet_str(&set);
 std__collections__List_i32_free(list);
 std__string__StringBuilder_free((__kobel_alive_sb = false, sb));
 if (__kobel_alive_sb) __kobel_drop_std__string__StringBuilder(&sb);
@@ -1817,10 +1827,16 @@ self->cap = new_cap;
 }
 
 void std__collections__HashSet_str_free(std__collections__HashSet_str self) {
-if (self.cap > 0) {
-std__memory__Heap_free_str(self.keys);
-std__memory__Heap_free_usz(self.hashes);
-std__memory__Heap_free_bool(self.occupied);
+    bool __kobel_alive_self = true;
+if (__kobel_alive_self) __kobel_drop_std__collections__HashSet_str(&self);
+}
+
+void std__collections__HashSet_str_deinit(std__collections__HashSet_str* self) {
+if (self->cap > 0) {
+std__memory__Heap_free_str(self->keys);
+std__memory__Heap_free_usz(self->hashes);
+std__memory__Heap_free_bool(self->occupied);
+self->cap = 0;
 }
 }
 

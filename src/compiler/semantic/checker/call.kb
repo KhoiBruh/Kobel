@@ -546,6 +546,11 @@ impl BodyChecker {
 								sym.is_moved = true;
 							}
 						}
+					} else if (obj_expr is MemberExpr && obj_raw_ty.needs_drop()) {
+						self.report_error(
+							node,
+							"Cannot call move method '${mem.member}' on a field with 'deinit'; its owner drops it automatically"
+						);
 					}
 				}
 			}

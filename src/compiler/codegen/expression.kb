@@ -732,7 +732,11 @@ impl CCodeGen {
 			else -> "=";
 		};
 		val tgt = self.gen_expr_prec(asgn.target, PREC_POSTFIX);
-		val val_s = self.gen_expr(asgn.value);
+		val val_s = if (asgn.op == TokenType.EQUAL && self.node_type(asgn.value)?.needs_drop()) {
+			self.gen_move_expr(asgn.value)
+		} else {
+			self.gen_expr(asgn.value)
+		};
 		return wrap_prec("${tgt} ${op_str} ${val_s}", PREC_ASSIGN, min_prec);
 	}
 

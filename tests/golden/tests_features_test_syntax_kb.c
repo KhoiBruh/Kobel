@@ -1123,6 +1123,7 @@ std__collections__HashSet_str std__collections__HashSet_str_init(size_t init_cap
 bool std__collections__HashSet_str_add(std__collections__HashSet_str* self, kobel_str key);
 void std__collections__HashSet_str_grow(std__collections__HashSet_str* self);
 void std__collections__HashSet_str_free(std__collections__HashSet_str self);
+void std__collections__HashSet_str_deinit(std__collections__HashSet_str* self);
 bool std__collections__HashSet_str_plus_assign(std__collections__HashSet_str* self, kobel_str key);
 bool std__collections__HashSet_str_contains(std__collections__HashSet_str* self, kobel_str key);
 uint8_t* std__memory__Heap_create_u8(size_t count);
@@ -1145,6 +1146,11 @@ bool* std__memory__Heap_create_bool(size_t count);
 __kobel_eu_mut_ptr_bool__std__memory__MemErr std__memory__Heap_try_create_bool(size_t count);
 void std__memory__Heap_free_usz(size_t* ptr);
 void std__memory__Heap_free_bool(bool* ptr);
+
+static void __kobel_drop_std__collections__HashSet_str(std__collections__HashSet_str* self);
+static void __kobel_drop_std__collections__HashSet_str(std__collections__HashSet_str* self) {
+    std__collections__HashSet_str_deinit(self);
+}
 
 size_t std__traits__hash_str(kobel_str s) {
 size_t h = 5381;
@@ -2178,11 +2184,13 @@ return __ret_tmp;
 }
 }
 std__collections__HashSet_str set = std__collections__HashSet_str_init(0);
+bool __kobel_alive_set = true;
 std__collections__HashSet_str_plus_assign(&set, KOBEL_STR("alpha"));
 if (!std__collections__HashSet_str_contains(&set, KOBEL_STR("alpha"))) {
 {
 bool __ret_tmp = false;
-std__collections__HashSet_str_free(set);
+std__collections__HashSet_str_free((__kobel_alive_set = false, set));
+if (__kobel_alive_set) __kobel_drop_std__collections__HashSet_str(&set);
 std__collections__HashMap_str_i32_free(map);
 std__collections__List_str_free(list);
 return __ret_tmp;
@@ -2191,7 +2199,8 @@ return __ret_tmp;
 if (std__collections__HashSet_str_contains(&set, KOBEL_STR("beta"))) {
 {
 bool __ret_tmp = false;
-std__collections__HashSet_str_free(set);
+std__collections__HashSet_str_free((__kobel_alive_set = false, set));
+if (__kobel_alive_set) __kobel_drop_std__collections__HashSet_str(&set);
 std__collections__HashMap_str_i32_free(map);
 std__collections__List_str_free(list);
 return __ret_tmp;
@@ -2199,7 +2208,8 @@ return __ret_tmp;
 }
 {
 bool __ret_tmp = true;
-std__collections__HashSet_str_free(set);
+std__collections__HashSet_str_free((__kobel_alive_set = false, set));
+if (__kobel_alive_set) __kobel_drop_std__collections__HashSet_str(&set);
 std__collections__HashMap_str_i32_free(map);
 std__collections__List_str_free(list);
 return __ret_tmp;
@@ -2714,10 +2724,16 @@ self->cap = new_cap;
 }
 
 void std__collections__HashSet_str_free(std__collections__HashSet_str self) {
-if (self.cap > 0) {
-std__memory__Heap_free_str(self.keys);
-std__memory__Heap_free_usz(self.hashes);
-std__memory__Heap_free_bool(self.occupied);
+    bool __kobel_alive_self = true;
+if (__kobel_alive_self) __kobel_drop_std__collections__HashSet_str(&self);
+}
+
+void std__collections__HashSet_str_deinit(std__collections__HashSet_str* self) {
+if (self->cap > 0) {
+std__memory__Heap_free_str(self->keys);
+std__memory__Heap_free_usz(self->hashes);
+std__memory__Heap_free_bool(self->occupied);
+self->cap = 0;
 }
 }
 

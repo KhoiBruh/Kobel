@@ -41,9 +41,6 @@ impl ReachableSet {
 	pub fn has_const(*self, name: str) => !self.active || name in self.consts;
 
 	pub fn free(self) {
-		self.fns.free();
-		self.types.free();
-		self.consts.free();
 		for (eu in self.error_unions) eu.deps.free();
 		self.error_unions.free();
 	}
@@ -78,10 +75,8 @@ impl DceWalker {
 		self.struct_map.free();
 		self.enum_map.free();
 		self.fault_map.free();
-		self.all_types.free();
 		self.variant_to_enum.free();
 		self.const_map.free();
-		self.eu_seen.free();
 		self.fn_queue.free();
 		self.type_queue.free();
 		self.const_queue.free();
@@ -502,16 +497,13 @@ impl CCodeGen {
 			}
 			w.drain();
 			val eus = w.error_unions;
-			w.fns.free();
-			w.types.free();
-			w.consts.free();
 			return ReachableSet(false, HashSet<str>(), HashSet<str>(), HashSet<str>(), eus);
 		}
 		w.mark_fn("main");
 		w.drain();
-		val fns = w.fns;
-		val types = w.types;
-		val consts = w.consts;
+		val fns = w.fns.clone();
+		val types = w.types.clone();
+		val consts = w.consts.clone();
 		val eus = w.error_unions;
 		return ReachableSet(true, fns, types, consts, eus);
 	}

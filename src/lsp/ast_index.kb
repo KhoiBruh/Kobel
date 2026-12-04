@@ -206,7 +206,7 @@ pub struct SemanticIndex {
 
 impl SemanticIndex {
 
-	pub fn free(self) {
+	pub fn free(*self) {
 		for (d in self.defs) {
 			d.param_names.free();
 			d.param_types.free();
@@ -218,7 +218,6 @@ impl SemanticIndex {
 		self.refs_by_file.free();
 		for ((_k, v) in self.refs_by_key) v.free();
 		self.refs_by_key.free();
-		self.seen_refs.free();
 		for ((_k, v) in self.imports_by_file) v.free();
 		self.imports_by_file.free();
 		for ((_k, v) in self.missing_impls_by_file) {
