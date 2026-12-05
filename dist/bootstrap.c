@@ -1276,6 +1276,7 @@ typedef struct std__collections__HashMap_str_ptr_compiler__ast__AstNode std__col
 typedef struct std__collections__List_lsp__LintEditSpec std__collections__List_lsp__LintEditSpec;
 typedef struct std__collections__HashSet_usz std__collections__HashSet_usz;
 typedef struct std__collections__List_lsp__AnalysisCacheEntry std__collections__List_lsp__AnalysisCacheEntry;
+typedef struct std__collections__Array_str std__collections__Array_str;
 typedef struct std__collections__List_compiler__loader__ModuleFile std__collections__List_compiler__loader__ModuleFile;
 typedef struct std__collections__Pair_std__collections__List_compiler__ast__WhenArm_std__collections__List_compiler__ast__WhenArm std__collections__Pair_std__collections__List_compiler__ast__WhenArm_std__collections__List_compiler__ast__WhenArm;
 typedef struct std__collections__List_compiler__semantic__lowering__PendingResolve std__collections__List_compiler__semantic__lowering__PendingResolve;
@@ -1286,7 +1287,6 @@ typedef struct std__collections__Pair_compiler__lexer__Token_compiler__lexer__To
 typedef struct std__collections__List_compiler__semantic__symbols__Symbol std__collections__List_compiler__semantic__symbols__Symbol;
 typedef struct std__collections__List_ptr_compiler__codegen__ErrorUnionDesc std__collections__List_ptr_compiler__codegen__ErrorUnionDesc;
 typedef struct std__collections__List_ptr_compiler__semantic__types__StructType std__collections__List_ptr_compiler__semantic__types__StructType;
-typedef struct std__collections__Array_str std__collections__Array_str;
 typedef struct std__collections__HashMap_str_lsp__JsonArrRef std__collections__HashMap_str_lsp__JsonArrRef;
 typedef struct std__range__Range_char std__range__Range_char;
 typedef struct std__range__Range_usz std__range__Range_usz;
@@ -3007,6 +3007,11 @@ struct std__collections__List_lsp__AnalysisCacheEntry {
     size_t cap;
 };
 
+struct std__collections__Array_str {
+    kobel_str* data;
+    size_t len;
+};
+
 struct std__collections__List_compiler__loader__ModuleFile {
     compiler__loader__ModuleFile* data;
     size_t len;
@@ -3063,11 +3068,6 @@ struct std__collections__List_ptr_compiler__semantic__types__StructType {
     compiler__semantic__types__StructType** data;
     size_t len;
     size_t cap;
-};
-
-struct std__collections__Array_str {
-    kobel_str* data;
-    size_t len;
 };
 
 struct std__collections__HashMap_str_lsp__JsonArrRef {
@@ -5889,7 +5889,7 @@ struct lsp__LanguageServer {
 };
 
 struct main__Kobel {
-    std__collections__List_str args;
+    std__collections__Array_str args;
 };
 
 struct __kobel_eu_lsp__DefInfo__lsp__IndexErr {
@@ -7350,7 +7350,7 @@ lsp__JsonValue* lsp__LanguageServer_memory_stats_json(lsp__LanguageServer* self)
 void lsp__LanguageServer_cleanup_all(lsp__LanguageServer* self);
 bool lsp__LanguageServer_handle_one_message(lsp__LanguageServer* self);
 void lsp__LanguageServer_run(lsp__LanguageServer* self);
-main__Kobel main__Kobel_init(int32_t argc, const char** argv);
+main__Kobel main__Kobel_init(std__collections__Array_str args);
 __kobel_eu_none__compiler__driver__CompilerErr main__Kobel_run(main__Kobel* self);
 void main__Kobel_print_usage(main__Kobel* self);
 void main__Kobel_print_version(main__Kobel* self);
@@ -7364,7 +7364,7 @@ __kobel_eu_none__compiler__driver__CompilerErr main__Kobel_run_emit_c(main__Kobe
 __kobel_eu_none__compiler__driver__CompilerErr main__Kobel_run_fmt(main__Kobel* self);
 void main__Kobel_run_lsp(main__Kobel* self);
 __kobel_eu_none__compiler__driver__CompilerErr main__Kobel_run_compile(main__Kobel* self);
-static __kobel_main_result __kobel_user_main(int32_t argc, const char** argv);
+static __kobel_main_result __kobel_user_main(std__collections__Array_str args);
 size_t std__collections__List_mut_ptr_compiler__ast__AstNode_count(std__collections__List_mut_ptr_compiler__ast__AstNode* self);
 compiler__ast__AstNode* std__collections__List_mut_ptr_compiler__ast__AstNode_at(std__collections__List_mut_ptr_compiler__ast__AstNode* self, size_t i);
 std__collections__List_mut_ptr_compiler__ast__AstNode std__collections__List_mut_ptr_compiler__ast__AstNode_init(compiler__ast__AstNode** items_data, size_t items_len);
@@ -8079,6 +8079,10 @@ __kobel_eu_lsp__AnalysisCacheEntry__std__collections__CollectionErr std__collect
 __kobel_eu_usz__std__collections__CollectionErr std__collections__List_lsp__AnalysisCacheEntry_index_where(std__collections__List_lsp__AnalysisCacheEntry* self, kobel_closure predicate);
 void std__collections__List_lsp__AnalysisCacheEntry_reset(std__collections__List_lsp__AnalysisCacheEntry* self);
 void std__collections__List_lsp__AnalysisCacheEntry_deinit(std__collections__List_lsp__AnalysisCacheEntry* self);
+size_t std__collections__Array_str_count(std__collections__Array_str* self);
+kobel_str std__collections__Array_str_at(std__collections__Array_str* self, size_t i);
+std__collections__Array_str std__collections__Array_str_init(kobel_str* items_data, size_t items_len);
+kobel_str std__collections__Array_str_get(std__collections__Array_str* self, size_t i);
 size_t std__collections__List_compiler__loader__ModuleFile_count(std__collections__List_compiler__loader__ModuleFile* self);
 compiler__loader__ModuleFile std__collections__List_compiler__loader__ModuleFile_at(std__collections__List_compiler__loader__ModuleFile* self, size_t i);
 std__collections__List_compiler__loader__ModuleFile std__collections__List_compiler__loader__ModuleFile_init(compiler__loader__ModuleFile* items_data, size_t items_len);
@@ -8154,9 +8158,6 @@ void std__collections__List_ptr_compiler__semantic__types__StructType_grow(std__
 void std__collections__List_ptr_compiler__semantic__types__StructType_reset(std__collections__List_ptr_compiler__semantic__types__StructType* self);
 void std__collections__List_ptr_compiler__semantic__types__StructType_deinit(std__collections__List_ptr_compiler__semantic__types__StructType* self);
 void std__collections__List_ptr_compiler__semantic__types__StructType_plus_assign(std__collections__List_ptr_compiler__semantic__types__StructType* self, compiler__semantic__types__StructType* value);
-size_t std__collections__Array_str_count(std__collections__Array_str* self);
-kobel_str std__collections__Array_str_at(std__collections__Array_str* self, size_t i);
-std__collections__Array_str std__collections__Array_str_init(kobel_str* items_data, size_t items_len);
 std__collections__HashMap_str_lsp__JsonArrRef std__collections__HashMap_str_lsp__JsonArrRef_init(size_t init_cap);
 void std__collections__HashMap_str_lsp__JsonArrRef_grow(std__collections__HashMap_str_lsp__JsonArrRef* self);
 void std__collections__HashMap_str_lsp__JsonArrRef_reset(std__collections__HashMap_str_lsp__JsonArrRef* self);
@@ -8694,7 +8695,6 @@ static void __kobel_drop_lsp__SourceMapper(lsp__SourceMapper* self);
 static void __kobel_drop_lsp__LintCollector(lsp__LintCollector* self);
 static void __kobel_drop_lsp__AnalysisCacheEntry(lsp__AnalysisCacheEntry* self);
 static void __kobel_drop_lsp__LanguageServer(lsp__LanguageServer* self);
-static void __kobel_drop_main__Kobel(main__Kobel* self);
 static void __kobel_drop_std__collections__List_mut_ptr_compiler__ast__AstNode(std__collections__List_mut_ptr_compiler__ast__AstNode* self);
 static void __kobel_drop_std__collections__List_compiler__ast__WhenArm(std__collections__List_compiler__ast__WhenArm* self);
 static void __kobel_drop_std__collections__List_compiler__ast__InterpPart(std__collections__List_compiler__ast__InterpPart* self);
@@ -9151,10 +9151,6 @@ static void __kobel_drop_lsp__LanguageServer(lsp__LanguageServer* self) {
     __kobel_drop_std__collections__List_lsp__AnalysisCacheEntry(&self->cache);
     __kobel_drop_compiler__loader__SourceCache(&self->vfs);
     __kobel_drop_lsp__DocumentStore(&self->docs);
-}
-
-static void __kobel_drop_main__Kobel(main__Kobel* self) {
-    __kobel_drop_std__collections__List_str(&self->args);
 }
 
 static void __kobel_drop_std__collections__List_mut_ptr_compiler__ast__AstNode(std__collections__List_mut_ptr_compiler__ast__AstNode* self) {
@@ -34720,25 +34716,19 @@ bool compiler__semantic__checker__BodyChecker_is_valid_main_params(compiler__sem
 if (std__collections__List_ptr_compiler__semantic__types__Type_empty(param_types)) {
 return true;
 }
-if (param_types->len != 2) {
+if (param_types->len != 1) {
 return false;
 }
 compiler__semantic__types__Type* p0 = std__collections__List_ptr_compiler__semantic__types__Type_get(param_types, 0);
-compiler__semantic__types__Type* p1 = std__collections__List_ptr_compiler__semantic__types__Type_get(param_types, 1);
-if (p0->kind != 5) {
-return false;
-}
 {
-compiler__semantic__types__TypePayload__Pointer* p1_ptr = NULL;
-if (p1 != NULL && p1->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (p1_ptr = (compiler__semantic__types__TypePayload__Pointer*)(&p1->data.u.Pointer), 1)) {
-if (!p1_ptr->mutable || p1_ptr->nullable) {
-return false;
+compiler__semantic__types__TypePayload__Struct* s = NULL;
+if (p0 != NULL && p0->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (s = (compiler__semantic__types__TypePayload__Struct*)(&p0->data.u.Struct), 1)) {
+compiler__semantic__symbols__InstanceRecord* rec = compiler__semantic__symbols__GenericRegistry_find_record_by_cname(&(*self->symtab).gen, (*s->info).c_name);
+if (rec != NULL && kobel_streq((*rec->template).name, KOBEL_STR("Array")) && rec->args.len == 1) {
+return (*std__collections__List_ptr_compiler__semantic__types__Type_get(&rec->args, 0)).kind == 15;
 }
-{
-compiler__semantic__types__TypePayload__Pointer* inner = NULL;
-if (p1_ptr->pointee != NULL && p1_ptr->pointee->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (inner = (compiler__semantic__types__TypePayload__Pointer*)(&p1_ptr->pointee->data.u.Pointer), 1)) {
-return !inner->mutable && !inner->nullable && (*inner->pointee).kind == 2;
-}
+if (kobel_streq((*s->info).name, KOBEL_STR("Array_str")) || str_ends_with((*s->info).c_name, KOBEL_STR("Array_str"))) {
+return true;
 }
 }
 }
@@ -34769,7 +34759,7 @@ return;
 }
 if (kobel_streq(fn_name, KOBEL_STR("main"))) {
 if (!compiler__semantic__checker__BodyChecker_is_valid_main_params(self, &fn_info->param_types)) {
-compiler__semantic__checker__BodyChecker_report_error(self, fn_node, KOBEL_STR("Entry point 'main' must take no parameters or '(argc: i32, argv: &*char)'"));
+compiler__semantic__checker__BodyChecker_report_error(self, fn_node, KOBEL_STR("Entry point 'main' must take no parameters or '(args: Array<str>)'"));
 }
 {
 compiler__semantic__types__TypePayload__ErrorUnion* eu = NULL;
@@ -35745,7 +35735,7 @@ compiler__semantic__checker__BodyChecker_leave_module(self, prev_mod);
 if (self->infer_blocked) {
 self->infer_blocked = saved_blocked;
 while (self->errors.len > err_mark) {
-__kobel_unwrap___kobel_eu_compiler__core__Diagnostic__std__collections__CollectionErr(std__collections__List_compiler__core__Diagnostic_pop(&self->errors), "src/compiler/semantic/checker/program.kb", 754, 57, "BodyChecker_try_infer_arrow");
+__kobel_unwrap___kobel_eu_compiler__core__Diagnostic__std__collections__CollectionErr(std__collections__List_compiler__core__Diagnostic_pop(&self->errors), "src/compiler/semantic/checker/program.kb", 755, 57, "BodyChecker_try_infer_arrow");
 }
 return false;
 }
@@ -40411,15 +40401,30 @@ self->current_fn_display_name = KOBEL_STR("");
 std__collections__List_str_clear(&self->current_borrow_params);
 std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("}\n\n"));
 if (is_wrapped_main) {
-bool has_cli_args = f->params.len == 2;
+bool has_cli_args = f->params.len == 1;
 kobel_str sig = has_cli_args ? KOBEL_STR("int main(int argc, char** argv)") : KOBEL_STR("int main(void)");
-kobel_str args_pass = has_cli_args ? KOBEL_STR("(int32_t)argc, (const char**)argv") : KOBEL_STR("");
+kobel_str args_pass = has_cli_args ? KOBEL_STR("__kobel_args") : KOBEL_STR("");
 std__string__StringBuilder_plus_assign_2(&self->out, kobel_concat(2, sig, KOBEL_STR(" {\n")));
+if (has_cli_args) {
+kobel_str arr_c_ty = std__collections__List_compiler__ast__Param_get(&f->params, 0).type_node != NULL ? compiler__codegen__CCodeGen_c_type_from_type_node(self, std__collections__List_compiler__ast__Param_get(&f->params, 0).type_node) : KOBEL_STR("std__collections__Array_str");
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    size_t __kobel_argc = argc > 0 ? (size_t)argc : 0;\n"));
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    kobel_str* __kobel_args_buf = __kobel_argc > 0 ? (kobel_str*)malloc(__kobel_argc * sizeof(kobel_str)) : NULL;\n"));
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    for (size_t __i = 0; __i < __kobel_argc; __i++) {\n"));
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("        __kobel_args_buf[__i] = kobel_from_cstr(argv[__i]);\n"));
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    }\n"));
+std__string__StringBuilder_plus_assign_2(&self->out, kobel_concat(3, KOBEL_STR("    "), arr_c_ty, KOBEL_STR(" __kobel_args = { .data = __kobel_args_buf, .len = __kobel_argc };\n")));
+}
 if (is_plain_main) {
 std__string__StringBuilder_plus_assign_2(&self->out, kobel_concat(3, KOBEL_STR("    __kobel_user_main("), args_pass, KOBEL_STR(");\n")));
+if (has_cli_args) {
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    free(__kobel_args_buf);\n"));
+}
 std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    return 0;\n"));
 } else if (is_any_fault_main) {
 std__string__StringBuilder_plus_assign_2(&self->out, kobel_concat(3, KOBEL_STR("    __kobel_main_result __eu_main = __kobel_user_main("), args_pass, KOBEL_STR(");\n")));
+if (has_cli_args) {
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    free(__kobel_args_buf);\n"));
+}
 std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    if (!__eu_main.is_ok) {\n"));
 std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("        __kobel_report_fault(\"unhandled error in main\", __eu_main.code, __eu_main.origin, __eu_main.fail_at);\n"));
 std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("        return 1;\n"));
@@ -40429,6 +40434,9 @@ std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    return 0;\n"
 kobel_str sep = has_cli_args ? KOBEL_STR(", ") : KOBEL_STR("");
 std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    kobel_loc __main_fail_loc = { NULL, 0, 0, \"main\" };\n"));
 std__string__StringBuilder_plus_assign_2(&self->out, kobel_concat(6, KOBEL_STR("    "), ret_ty, KOBEL_STR(" __eu_main = __kobel_user_main(&__main_fail_loc"), sep, args_pass, KOBEL_STR(");\n")));
+if (has_cli_args) {
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    free(__kobel_args_buf);\n"));
+}
 std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    if (!__eu_main.is_ok) {\n"));
 std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("        __kobel_report_fault(\"unhandled error in main\", __eu_main.u.err.__err_code, __eu_main.u.err.__origin, __main_fail_loc);\n"));
 std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("        return 1;\n"));
@@ -42379,6 +42387,9 @@ compiler__loader__ModuleLoader_ensure_module(&loader, KOBEL_STR("std.string"), 0
 if (compiler__loader__ModuleLoader_has_module(&loader, KOBEL_STR("std.range"))) {
 compiler__loader__ModuleLoader_ensure_module(&loader, KOBEL_STR("std.range"), 0, 0, KOBEL_STR(""));
 }
+if (compiler__loader__ModuleLoader_has_module(&loader, KOBEL_STR("std.collections"))) {
+compiler__loader__ModuleLoader_ensure_module(&loader, KOBEL_STR("std.collections"), 0, 0, KOBEL_STR(""));
+}
 compiler__ast__AstNode* prog;
 {
 __kobel_eu_mut_ptr_compiler__ast__AstNode__compiler__loader__LoaderErr __eu_src_166 = compiler__loader__ModuleLoader_load_program(&loader, input_path, src);
@@ -42391,7 +42402,7 @@ compiler__driver__print_diagnostics(&loader.errors, input_path, &loader);
 std__io__println(kobel_concat(2, KOBEL_STR("Error: Could not parse source file: "), input_path));
 }
 {
-__kobel_eu_none__compiler__driver__CompilerErr __ret_tmp = (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 1, .__err_code = 36U, .__origin = { "src/compiler/driver/pipeline.kb", 114, 22, "CompileOptions_compile_with_arena" } } } };
+__kobel_eu_none__compiler__driver__CompilerErr __ret_tmp = (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 1, .__err_code = 36U, .__origin = { "src/compiler/driver/pipeline.kb", 115, 22, "CompileOptions_compile_with_arena" } } } };
 if (__kobel_alive_loader) __kobel_drop_compiler__loader__ModuleLoader(&loader);
 return __ret_tmp;
 }
@@ -42401,7 +42412,7 @@ __catch_end_166:;
 if (!std__collections__List_compiler__core__Diagnostic_empty(&loader.errors)) {
 compiler__driver__print_diagnostics(&loader.errors, input_path, &loader);
 {
-__kobel_eu_none__compiler__driver__CompilerErr __ret_tmp = (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 1, .__err_code = 36U, .__origin = { "src/compiler/driver/pipeline.kb", 118, 22, "CompileOptions_compile_with_arena" } } } };
+__kobel_eu_none__compiler__driver__CompilerErr __ret_tmp = (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 1, .__err_code = 36U, .__origin = { "src/compiler/driver/pipeline.kb", 119, 22, "CompileOptions_compile_with_arena" } } } };
 if (__kobel_alive_loader) __kobel_drop_compiler__loader__ModuleLoader(&loader);
 return __ret_tmp;
 }
@@ -42423,7 +42434,7 @@ compiler__semantic__declaration__DeclarationCollector_collect_program(&decl_p, p
 if (!std__collections__List_compiler__core__Diagnostic_empty(&decl_p.errors)) {
 compiler__driver__print_diagnostics(&decl_p.errors, input_path, &loader);
 {
-__kobel_eu_none__compiler__driver__CompilerErr __ret_tmp = (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 2, .__err_code = 37U, .__origin = { "src/compiler/driver/pipeline.kb", 131, 22, "CompileOptions_compile_with_arena" } } } };
+__kobel_eu_none__compiler__driver__CompilerErr __ret_tmp = (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 2, .__err_code = 37U, .__origin = { "src/compiler/driver/pipeline.kb", 132, 22, "CompileOptions_compile_with_arena" } } } };
 if (__kobel_alive_decl_p) __kobel_drop_compiler__semantic__declaration__DeclarationCollector(&decl_p);
 if (__kobel_alive_symtab) __kobel_drop_compiler__semantic__symbols__SymbolTable(&symtab);
 if (__kobel_alive_loader) __kobel_drop_compiler__loader__ModuleLoader(&loader);
@@ -42442,7 +42453,7 @@ compiler__driver__print_warnings(&body_p.warnings, input_path, &loader);
 if (!std__collections__List_compiler__core__Diagnostic_empty(&body_p.errors)) {
 compiler__driver__print_diagnostics(&body_p.errors, input_path, &loader);
 {
-__kobel_eu_none__compiler__driver__CompilerErr __ret_tmp = (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 2, .__err_code = 37U, .__origin = { "src/compiler/driver/pipeline.kb", 142, 22, "CompileOptions_compile_with_arena" } } } };
+__kobel_eu_none__compiler__driver__CompilerErr __ret_tmp = (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 2, .__err_code = 37U, .__origin = { "src/compiler/driver/pipeline.kb", 143, 22, "CompileOptions_compile_with_arena" } } } };
 if (__kobel_alive_body_p) __kobel_drop_compiler__semantic__checker__BodyChecker(&body_p);
 if (__kobel_alive_decl_p) __kobel_drop_compiler__semantic__declaration__DeclarationCollector(&decl_p);
 if (__kobel_alive_symtab) __kobel_drop_compiler__semantic__symbols__SymbolTable(&symtab);
@@ -42467,7 +42478,7 @@ std__filesystem__FsErr err = __eu_src_167.u.err;
 (void)err;
 std__io__println(kobel_concat(5, KOBEL_STR("Error: Failed to write output file '"), self->emit_c_path, KOBEL_STR("' ("), __kobel_fault_str_std__filesystem__FsErr(err), KOBEL_STR(")")));
 {
-__kobel_eu_none__compiler__driver__CompilerErr __ret_tmp = (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 3, .__err_code = 38U, .__origin = { "src/compiler/driver/pipeline.kb", 158, 23, "CompileOptions_compile_with_arena" } } } };
+__kobel_eu_none__compiler__driver__CompilerErr __ret_tmp = (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 3, .__err_code = 38U, .__origin = { "src/compiler/driver/pipeline.kb", 159, 23, "CompileOptions_compile_with_arena" } } } };
 if (__kobel_alive_codegen) __kobel_drop_compiler__codegen__CCodeGen(&codegen);
 if (__kobel_alive_body_p) __kobel_drop_compiler__semantic__checker__BodyChecker(&body_p);
 if (__kobel_alive_decl_p) __kobel_drop_compiler__semantic__declaration__DeclarationCollector(&decl_p);
@@ -42505,7 +42516,7 @@ std__filesystem__FsErr err = __eu_src_168.u.err;
 (void)err;
 std__io__println(kobel_concat(5, KOBEL_STR("Error: Failed to create output directory '"), out_dir.raw, KOBEL_STR("' ("), __kobel_fault_str_std__filesystem__FsErr(err), KOBEL_STR(")")));
 {
-__kobel_eu_none__compiler__driver__CompilerErr __ret_tmp = (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 3, .__err_code = 38U, .__origin = { "src/compiler/driver/pipeline.kb", 173, 23, "CompileOptions_compile_with_arena" } } } };
+__kobel_eu_none__compiler__driver__CompilerErr __ret_tmp = (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 3, .__err_code = 38U, .__origin = { "src/compiler/driver/pipeline.kb", 174, 23, "CompileOptions_compile_with_arena" } } } };
 if (__kobel_alive_codegen) __kobel_drop_compiler__codegen__CCodeGen(&codegen);
 if (__kobel_alive_body_p) __kobel_drop_compiler__semantic__checker__BodyChecker(&body_p);
 if (__kobel_alive_decl_p) __kobel_drop_compiler__semantic__declaration__DeclarationCollector(&decl_p);
@@ -42526,7 +42537,7 @@ std__filesystem__FsErr err = __eu_src_169.u.err;
 (void)err;
 std__io__println(kobel_concat(3, KOBEL_STR("Error: Failed to create build directory ("), __kobel_fault_str_std__filesystem__FsErr(err), KOBEL_STR(")")));
 {
-__kobel_eu_none__compiler__driver__CompilerErr __ret_tmp = (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 3, .__err_code = 38U, .__origin = { "src/compiler/driver/pipeline.kb", 181, 23, "CompileOptions_compile_with_arena" } } } };
+__kobel_eu_none__compiler__driver__CompilerErr __ret_tmp = (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 3, .__err_code = 38U, .__origin = { "src/compiler/driver/pipeline.kb", 182, 23, "CompileOptions_compile_with_arena" } } } };
 if (__kobel_alive_codegen) __kobel_drop_compiler__codegen__CCodeGen(&codegen);
 if (__kobel_alive_body_p) __kobel_drop_compiler__semantic__checker__BodyChecker(&body_p);
 if (__kobel_alive_decl_p) __kobel_drop_compiler__semantic__declaration__DeclarationCollector(&decl_p);
@@ -42557,7 +42568,7 @@ std__filesystem__FsErr err = __eu_src_171.u.err;
 (void)err;
 std__io__println(kobel_concat(5, KOBEL_STR("Error: Failed to write temporary C file '"), c_tmp_p.raw, KOBEL_STR("' ("), __kobel_fault_str_std__filesystem__FsErr(err), KOBEL_STR(")")));
 {
-__kobel_eu_none__compiler__driver__CompilerErr __ret_tmp = (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 3, .__err_code = 38U, .__origin = { "src/compiler/driver/pipeline.kb", 193, 22, "CompileOptions_compile_with_arena" } } } };
+__kobel_eu_none__compiler__driver__CompilerErr __ret_tmp = (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 3, .__err_code = 38U, .__origin = { "src/compiler/driver/pipeline.kb", 194, 22, "CompileOptions_compile_with_arena" } } } };
 if (__kobel_alive_codegen) __kobel_drop_compiler__codegen__CCodeGen(&codegen);
 if (__kobel_alive_body_p) __kobel_drop_compiler__semantic__checker__BodyChecker(&body_p);
 if (__kobel_alive_decl_p) __kobel_drop_compiler__semantic__declaration__DeclarationCollector(&decl_p);
@@ -42591,7 +42602,7 @@ __catch_end_173:;
 std__io__println(kobel_concat(5, KOBEL_STR("Error: Could not launch backend C compiler '"), self->c_compiler, KOBEL_STR("' ("), __kobel_fault_str_std__process__ProcessErr(err), KOBEL_STR(")")));
 std__io__println(kobel_concat(3, KOBEL_STR("  cmd was '"), compile_cmd, KOBEL_STR("'")));
 {
-__kobel_eu_none__compiler__driver__CompilerErr __ret_tmp = (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 4, .__err_code = 39U, .__origin = { "src/compiler/driver/pipeline.kb", 206, 22, "CompileOptions_compile_with_arena" } } } };
+__kobel_eu_none__compiler__driver__CompilerErr __ret_tmp = (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 4, .__err_code = 39U, .__origin = { "src/compiler/driver/pipeline.kb", 207, 22, "CompileOptions_compile_with_arena" } } } };
 if (__kobel_alive_codegen) __kobel_drop_compiler__codegen__CCodeGen(&codegen);
 if (__kobel_alive_body_p) __kobel_drop_compiler__semantic__checker__BodyChecker(&body_p);
 if (__kobel_alive_decl_p) __kobel_drop_compiler__semantic__declaration__DeclarationCollector(&decl_p);
@@ -42618,7 +42629,7 @@ std__io__println(kobel_concat(2, KOBEL_STR("Error: Backend C compiler produced n
 }
 std__io__println(kobel_concat(3, KOBEL_STR("  cmd was '"), compile_cmd, KOBEL_STR("'")));
 {
-__kobel_eu_none__compiler__driver__CompilerErr __ret_tmp = (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 4, .__err_code = 39U, .__origin = { "src/compiler/driver/pipeline.kb", 216, 22, "CompileOptions_compile_with_arena" } } } };
+__kobel_eu_none__compiler__driver__CompilerErr __ret_tmp = (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 4, .__err_code = 39U, .__origin = { "src/compiler/driver/pipeline.kb", 217, 22, "CompileOptions_compile_with_arena" } } } };
 if (__kobel_alive_codegen) __kobel_drop_compiler__codegen__CCodeGen(&codegen);
 if (__kobel_alive_body_p) __kobel_drop_compiler__semantic__checker__BodyChecker(&body_p);
 if (__kobel_alive_decl_p) __kobel_drop_compiler__semantic__declaration__DeclarationCollector(&decl_p);
@@ -42644,7 +42655,7 @@ std__filesystem__FsErr err = __eu_src_176.u.err;
 (void)err;
 std__io__println(kobel_concat(5, KOBEL_STR("Error: Could not back up existing executable '"), out_path, KOBEL_STR("' ("), __kobel_fault_str_std__filesystem__FsErr(err), KOBEL_STR(")")));
 {
-__kobel_eu_none__compiler__driver__CompilerErr __ret_tmp = (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 5, .__err_code = 40U, .__origin = { "src/compiler/driver/pipeline.kb", 226, 23, "CompileOptions_compile_with_arena" } } } };
+__kobel_eu_none__compiler__driver__CompilerErr __ret_tmp = (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 5, .__err_code = 40U, .__origin = { "src/compiler/driver/pipeline.kb", 227, 23, "CompileOptions_compile_with_arena" } } } };
 if (__kobel_alive_codegen) __kobel_drop_compiler__codegen__CCodeGen(&codegen);
 if (__kobel_alive_body_p) __kobel_drop_compiler__semantic__checker__BodyChecker(&body_p);
 if (__kobel_alive_decl_p) __kobel_drop_compiler__semantic__declaration__DeclarationCollector(&decl_p);
@@ -42671,7 +42682,7 @@ __catch_end_178:;
 }
 std__io__println(kobel_concat(5, KOBEL_STR("Error: Could not move the new executable into place: "), out_path, KOBEL_STR(" ("), __kobel_fault_str_std__filesystem__FsErr(err), KOBEL_STR(")")));
 {
-__kobel_eu_none__compiler__driver__CompilerErr __ret_tmp = (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 5, .__err_code = 40U, .__origin = { "src/compiler/driver/pipeline.kb", 232, 22, "CompileOptions_compile_with_arena" } } } };
+__kobel_eu_none__compiler__driver__CompilerErr __ret_tmp = (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 5, .__err_code = 40U, .__origin = { "src/compiler/driver/pipeline.kb", 233, 22, "CompileOptions_compile_with_arena" } } } };
 if (__kobel_alive_codegen) __kobel_drop_compiler__codegen__CCodeGen(&codegen);
 if (__kobel_alive_body_p) __kobel_drop_compiler__semantic__checker__BodyChecker(&body_p);
 if (__kobel_alive_decl_p) __kobel_drop_compiler__semantic__declaration__DeclarationCollector(&decl_p);
@@ -58474,19 +58485,8 @@ break;
 lsp__LanguageServer_cleanup_all(self);
 }
 
-main__Kobel main__Kobel_init(int32_t argc, const char** argv) {
-std__collections__List_str args = std__collections__List_str_init(NULL, 0);
-bool __kobel_alive_args = true;
-int32_t i = 0;
-while (i < argc) {
-std__collections__List_str_plus_assign(&args, kobel_from_cstr((const char*)argv[i]));
-i++;
-}
-{
-main__Kobel __ret_tmp = (main__Kobel){ (__kobel_alive_args = false, args) };
-if (__kobel_alive_args) __kobel_drop_std__collections__List_str(&args);
-return __ret_tmp;
-}
+main__Kobel main__Kobel_init(std__collections__Array_str args) {
+    return (main__Kobel){ args };
 }
 
 __kobel_eu_none__compiler__driver__CompilerErr main__Kobel_run(main__Kobel* self) {
@@ -58494,7 +58494,7 @@ if (self->args.len < 2) {
 main__Kobel_print_usage(self);
 return (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = true };
 }
-kobel_str command = std__collections__List_str_get(&self->args, 1);
+kobel_str command = std__collections__Array_str_get(&self->args, 1);
 if (kobel_streq(command, KOBEL_STR("build"))) {
 __kobel_eu_none__compiler__driver__CompilerErr __eu_prop_47 = main__Kobel_run_build(self);
 if (!__eu_prop_47.is_ok) {
@@ -58577,7 +58577,7 @@ __for_go = __for_i > __for_e;
 }
 while (__for_go) {
 size_t i = __for_i;
-std__collections__List_str_plus_assign(&extra_args, std__collections__List_str_get(&self->args, i));
+std__collections__List_str_plus_assign(&extra_args, std__collections__Array_str_get(&self->args, i));
 if (__for_up) {
 __for_go = __for_i + 1 < __for_e;
 } else {
@@ -58605,7 +58605,7 @@ if (__kobel_alive_extra_args) __kobel_drop_std__collections__List_str(&extra_arg
 }
 
 __kobel_eu_none__compiler__driver__CompilerErr main__Kobel_run_test(main__Kobel* self) {
-kobel_str filter = self->args.len >= 3 ? std__collections__List_str_get(&self->args, 2) : KOBEL_STR("");
+kobel_str filter = self->args.len >= 3 ? std__collections__Array_str_get(&self->args, 2) : KOBEL_STR("");
 __kobel_eu_none__compiler__driver__CompilerErr __eu_prop_56 = compiler__Compiler_test(KOBEL_STR("kobel.toml"), filter);
 if (!__eu_prop_56.is_ok) {
 return (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = __eu_prop_56.u.err } };
@@ -58614,7 +58614,7 @@ return (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { 
 }
 
 __kobel_eu_none__compiler__driver__CompilerErr main__Kobel_run_snap(main__Kobel* self) {
-bool update = self->args.len >= 3 && kobel_streq(std__collections__List_str_get(&self->args, 2), KOBEL_STR("--update"));
+bool update = self->args.len >= 3 && kobel_streq(std__collections__Array_str_get(&self->args, 2), KOBEL_STR("--update"));
 __kobel_eu_none__compiler__driver__CompilerErr __eu_prop_57 = compiler__Compiler_snap(KOBEL_STR("kobel.toml"), update);
 if (!__eu_prop_57.is_ok) {
 return (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = __eu_prop_57.u.err } };
@@ -58632,7 +58632,7 @@ if (!__eu_prop_58.is_ok) {
 return (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = __eu_prop_58.u.err } };
 }
 config__ProjectConfig cfg = __eu_prop_58.u.ok;
-kobel_str out_path = self->args.len >= 3 ? std__collections__List_str_get(&self->args, 2) : KOBEL_STR("dist/bootstrap.c");
+kobel_str out_path = self->args.len >= 3 ? std__collections__Array_str_get(&self->args, 2) : KOBEL_STR("dist/bootstrap.c");
 compiler__Compiler compiler = compiler__Compiler_init((compiler__driver__CompileOptions){ KOBEL_STR(""), KOBEL_STR(""), KOBEL_STR(""), KOBEL_STR("cl"), false, std__collections__List_str_init(NULL, 0), false });
 bool __kobel_alive_compiler = true;
 __kobel_eu_none__compiler__driver__CompilerErr __eu_prop_59 = compiler__Compiler_emit_c(&compiler, cfg.entry, out_path);
@@ -58650,14 +58650,14 @@ if (__kobel_alive_compiler) __kobel_drop_compiler__Compiler(&compiler);
 __kobel_eu_none__compiler__driver__CompilerErr main__Kobel_run_fmt(main__Kobel* self) {
 if (self->args.len < 3) {
 std__io__println(KOBEL_STR("Usage: kobel fmt [-w] <files...>"));
-return (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 7, .__err_code = 42U, .__origin = { "src/main.kb", 119, 22, "Kobel_run_fmt" } } } };
+return (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 7, .__err_code = 42U, .__origin = { "src/main.kb", 111, 22, "Kobel_run_fmt" } } } };
 }
 bool write_in_place = false;
 std__collections__List_str files = std__collections__List_str_init(NULL, 0);
 bool __kobel_alive_files = true;
 size_t i = 2;
 while (i < self->args.len) {
-kobel_str arg = std__collections__List_str_get(&self->args, i);
+kobel_str arg = std__collections__Array_str_get(&self->args, i);
 if (kobel_streq(arg, KOBEL_STR("-w")) || kobel_streq(arg, KOBEL_STR("--write"))) {
 write_in_place = true;
 } else if (kobel_streq(arg, KOBEL_STR("-h")) || kobel_streq(arg, KOBEL_STR("--help"))) {
@@ -58675,7 +58675,7 @@ i++;
 if (std__collections__List_str_empty(&files)) {
 std__io__println(KOBEL_STR("Error: No files specified to format"));
 {
-__kobel_eu_none__compiler__driver__CompilerErr __ret_tmp = (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 0, .__err_code = 35U, .__origin = { "src/main.kb", 141, 22, "Kobel_run_fmt" } } } };
+__kobel_eu_none__compiler__driver__CompilerErr __ret_tmp = (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 0, .__err_code = 35U, .__origin = { "src/main.kb", 133, 22, "Kobel_run_fmt" } } } };
 if (__kobel_alive_files) __kobel_drop_std__collections__List_str(&files);
 return __ret_tmp;
 }
@@ -58684,7 +58684,7 @@ return __ret_tmp;
 __kobel_eu_none__fmt__FmtErr __eu_src_267 = fmt__Formatter_format_files((__kobel_alive_files = false, files), write_in_place, (fmt__FormatOptions){ 4, true, 100, true });
 if (!__eu_src_267.is_ok) {
 {
-__kobel_eu_none__compiler__driver__CompilerErr __ret_tmp = (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 3, .__err_code = 38U, .__origin = { "src/main.kb", 144, 70, "Kobel_run_fmt" } } } };
+__kobel_eu_none__compiler__driver__CompilerErr __ret_tmp = (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 3, .__err_code = 38U, .__origin = { "src/main.kb", 136, 70, "Kobel_run_fmt" } } } };
 if (__kobel_alive_files) __kobel_drop_std__collections__List_str(&files);
 return __ret_tmp;
 }
@@ -58705,22 +58705,22 @@ compiler__driver__CompileOptions opts = (compiler__driver__CompileOptions){ KOBE
 bool __kobel_alive_opts = true;
 size_t i = 1;
 while (i < self->args.len) {
-kobel_str arg = std__collections__List_str_get(&self->args, i);
+kobel_str arg = std__collections__Array_str_get(&self->args, i);
 if (kobel_streq(arg, KOBEL_STR("-o"))) {
 i++;
 if (i < self->args.len) {
-opts.output_bin = std__collections__List_str_get(&self->args, i);
+opts.output_bin = std__collections__Array_str_get(&self->args, i);
 }
 } else if (kobel_streq(arg, KOBEL_STR("-emit-c"))) {
 i++;
 if (i < self->args.len) {
-opts.emit_c_path = std__collections__List_str_get(&self->args, i);
+opts.emit_c_path = std__collections__Array_str_get(&self->args, i);
 opts.only_emit_c = true;
 }
 } else if (kobel_streq(arg, KOBEL_STR("-cc"))) {
 i++;
 if (i < self->args.len) {
-opts.c_compiler = std__collections__List_str_get(&self->args, i);
+opts.c_compiler = std__collections__Array_str_get(&self->args, i);
 }
 } else {
 if (!str_empty(arg) && !str_starts_with(arg, KOBEL_STR("-"))) {
@@ -58732,7 +58732,7 @@ i++;
 if (str_empty(opts.input_path)) {
 main__Kobel_print_usage(self);
 {
-__kobel_eu_none__compiler__driver__CompilerErr __ret_tmp = (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 0, .__err_code = 35U, .__origin = { "src/main.kb", 185, 22, "Kobel_run_compile" } } } };
+__kobel_eu_none__compiler__driver__CompilerErr __ret_tmp = (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 0, .__err_code = 35U, .__origin = { "src/main.kb", 177, 22, "Kobel_run_compile" } } } };
 if (__kobel_alive_opts) __kobel_drop_compiler__driver__CompileOptions(&opts);
 return __ret_tmp;
 }
@@ -58753,23 +58753,24 @@ if (__kobel_alive_opts) __kobel_drop_compiler__driver__CompileOptions(&opts);
     return (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = true };
 }
 
-static __kobel_main_result __kobel_user_main(int32_t argc, const char** argv) {
-main__Kobel app = main__Kobel_init(argc, argv);
-bool __kobel_alive_app = true;
+static __kobel_main_result __kobel_user_main(std__collections__Array_str args) {
+main__Kobel app = main__Kobel_init(args);
 __kobel_eu_none__compiler__driver__CompilerErr __eu_prop_61 = main__Kobel_run(&app);
 if (!__eu_prop_61.is_ok) {
-{
-__kobel_main_result __ret_tmp = (__kobel_main_result){ .is_ok = false, .code = __eu_prop_61.u.err.__err_code, .origin = __eu_prop_61.u.err.__origin, .fail_at = { "src/main.kb", 196, 2, "main" } };
-if (__kobel_alive_app) __kobel_drop_main__Kobel(&app);
-return __ret_tmp;
+return (__kobel_main_result){ .is_ok = false, .code = __eu_prop_61.u.err.__err_code, .origin = __eu_prop_61.u.err.__origin, .fail_at = { "src/main.kb", 188, 2, "main" } };
 }
-}
-if (__kobel_alive_app) __kobel_drop_main__Kobel(&app);
     return (__kobel_main_result){ .is_ok = true };
 }
 
 int main(int argc, char** argv) {
-    __kobel_main_result __eu_main = __kobel_user_main((int32_t)argc, (const char**)argv);
+    size_t __kobel_argc = argc > 0 ? (size_t)argc : 0;
+    kobel_str* __kobel_args_buf = __kobel_argc > 0 ? (kobel_str*)malloc(__kobel_argc * sizeof(kobel_str)) : NULL;
+    for (size_t __i = 0; __i < __kobel_argc; __i++) {
+        __kobel_args_buf[__i] = kobel_from_cstr(argv[__i]);
+    }
+    std__collections__Array_str __kobel_args = { .data = __kobel_args_buf, .len = __kobel_argc };
+    __kobel_main_result __eu_main = __kobel_user_main(__kobel_args);
+    free(__kobel_args_buf);
     if (!__eu_main.is_ok) {
         __kobel_report_fault("unhandled error in main", __eu_main.code, __eu_main.origin, __eu_main.fail_at);
         return 1;
@@ -70978,6 +70979,22 @@ void std__collections__List_lsp__AnalysisCacheEntry_deinit(std__collections__Lis
 std__collections__List_lsp__AnalysisCacheEntry_reset(self);
 }
 
+size_t std__collections__Array_str_count(std__collections__Array_str* self) {
+    return self->len;
+}
+
+kobel_str std__collections__Array_str_at(std__collections__Array_str* self, size_t i) {
+    return self->data[i];
+}
+
+std__collections__Array_str std__collections__Array_str_init(kobel_str* items_data, size_t items_len) {
+    return (std__collections__Array_str){ items_data, items_len };
+}
+
+kobel_str std__collections__Array_str_get(std__collections__Array_str* self, size_t i) {
+    return self->data[i];
+}
+
 size_t std__collections__List_compiler__loader__ModuleFile_count(std__collections__List_compiler__loader__ModuleFile* self) {
     return self->len;
 }
@@ -71722,18 +71739,6 @@ std__collections__List_ptr_compiler__semantic__types__StructType_reset(self);
 
 void std__collections__List_ptr_compiler__semantic__types__StructType_plus_assign(std__collections__List_ptr_compiler__semantic__types__StructType* self, compiler__semantic__types__StructType* value) {
     std__collections__List_ptr_compiler__semantic__types__StructType_add(self, value);
-}
-
-size_t std__collections__Array_str_count(std__collections__Array_str* self) {
-    return self->len;
-}
-
-kobel_str std__collections__Array_str_at(std__collections__Array_str* self, size_t i) {
-    return self->data[i];
-}
-
-std__collections__Array_str std__collections__Array_str_init(kobel_str* items_data, size_t items_len) {
-    return (std__collections__Array_str){ items_data, items_len };
 }
 
 std__collections__HashMap_str_lsp__JsonArrRef std__collections__HashMap_str_lsp__JsonArrRef_init(size_t init_cap) {

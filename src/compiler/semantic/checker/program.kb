@@ -90,14 +90,15 @@ impl BodyChecker {
 
 	fn is_valid_main_params(*self, *param_types: List<*Type>): bool {
 		if (param_types.empty()) return true;
-		if (param_types.len != 2) return false;
+		if (param_types.len != 1) return false;
 		val p0 = param_types[0];
-		val p1 = param_types[1];
-		if (p0.kind != DataType.I32) return false;
-		if (p1 is TypePayload.Pointer as p1_ptr) {
-			if (!p1_ptr.mutable || p1_ptr.nullable) return false;
-			if (p1_ptr.pointee is TypePayload.Pointer as inner) {
-				return !inner.mutable && !inner.nullable && inner.pointee.kind == DataType.CHAR;
+		if (p0 is TypePayload.Struct as s) {
+			val rec = self.symtab.gen.find_record_by_cname(s.info.c_name);
+			if (rec != null && rec.template.name == "Array" && rec.args.len == 1) {
+				return rec.args[0].kind == DataType.STR;
+			}
+			if (s.info.name == "Array_str" || s.info.c_name.ends_with("Array_str")) {
+				return true;
 			}
 		}
 		return false;
@@ -119,7 +120,7 @@ impl BodyChecker {
 				if (!self.is_valid_main_params(fn_info.param_types)) {
 					self.report_error(
 						fn_node,
-						"Entry point 'main' must take no parameters or '(argc: i32, argv: &*char)'"
+						"Entry point 'main' must take no parameters or '(args: Array<str>)'"
 					);
 				}
 				if (fn_info.return_type is TypePayload.ErrorUnion as eu) {

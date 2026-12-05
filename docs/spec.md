@@ -631,9 +631,10 @@ pub fn main() {
     println("Hello, World!");
 }
 
-// Entry point accepting CLI arguments or propagating any fault with `?`:
-pub fn main(argc: i32, argv: &*char) {
-    run_app(argc, argv)?;
+// Entry point accepting CLI arguments (`args[0]` is the program path/name)
+// or propagating any fault with `?`:
+pub fn main(args: Array<str>) {
+    run_app(args)?;
 }
 
 // Or explicitly constrained to a single fault set:
@@ -642,7 +643,7 @@ pub fn main(): !ParseErr {
 }
 ```
 
-`fn main(): i32` and `fn main(): i32 ! E` are disallowed. Returning a value other than `none` or a `fault` from `main` is a compile error; any unhandled `fault` exiting `main` reports its implicit error code, mapped description, origin site, and failure site to `stderr` before exiting non-zero.
+`Array` is available in the prelude (no manual `use std.collections.Array;` required). Legacy C-style `fn main(argc: i32, argv: &*char)`, `fn main(): i32`, and `fn main(): i32 ! E` are disallowed. Returning a value other than `none` or a `fault` from `main` is a compile error; any unhandled `fault` exiting `main` reports its implicit error code, mapped description, origin site, and failure site to `stderr` before exiting non-zero.
 
 ---
 

@@ -793,15 +793,26 @@ impl CCodeGen {
 		self.out += "}\n\n";
 
 		if (is_wrapped_main) {
-			val has_cli_args = f.params.len == 2;
+			val has_cli_args = f.params.len == 1;
 			val sig = if (has_cli_args) "int main(int argc, char** argv)" else "int main(void)";
-			val args_pass = if (has_cli_args) "(int32_t)argc, (const char**)argv" else "";
+			val args_pass = if (has_cli_args) "__kobel_args" else "";
 			self.out += "${sig} {\n";
+			if (has_cli_args) {
+				val arr_c_ty = if (f.params[0].type_node != null) self.c_type_from_type_node(f.params[0].type_node) else "std__collections__Array_str";
+				self.out += "    size_t __kobel_argc = argc > 0 ? (size_t)argc : 0;\n";
+				self.out += "    kobel_str* __kobel_args_buf = __kobel_argc > 0 ? (kobel_str*)malloc(__kobel_argc * sizeof(kobel_str)) : NULL;\n";
+				self.out += "    for (size_t __i = 0; __i < __kobel_argc; __i++) {\n";
+				self.out += "        __kobel_args_buf[__i] = kobel_from_cstr(argv[__i]);\n";
+				self.out += "    }\n";
+				self.out += "    ${arr_c_ty} __kobel_args = { .data = __kobel_args_buf, .len = __kobel_argc };\n";
+			}
 			if (is_plain_main) {
 				self.out += "    __kobel_user_main(${args_pass});\n";
+				if (has_cli_args) self.out += "    free(__kobel_args_buf);\n";
 				self.out += "    return 0;\n";
 			} else if (is_any_fault_main) {
 				self.out += "    __kobel_main_result __eu_main = __kobel_user_main(${args_pass});\n";
+				if (has_cli_args) self.out += "    free(__kobel_args_buf);\n";
 				self.out += "    if (!__eu_main.is_ok) {\n";
 				self.out += "        __kobel_report_fault(\"unhandled error in main\", __eu_main.code, __eu_main.origin, __eu_main.fail_at);\n";
 				self.out += "        return 1;\n";
@@ -811,6 +822,7 @@ impl CCodeGen {
 				val sep = if (has_cli_args) ", " else "";
 				self.out += "    kobel_loc __main_fail_loc = { NULL, 0, 0, \"main\" };\n";
 				self.out += "    ${ret_ty} __eu_main = __kobel_user_main(&__main_fail_loc${sep}${args_pass});\n";
+				if (has_cli_args) self.out += "    free(__kobel_args_buf);\n";
 				self.out += "    if (!__eu_main.is_ok) {\n";
 				self.out += "        __kobel_report_fault(\"unhandled error in main\", __eu_main.u.err.__err_code, __eu_main.u.err.__origin, __main_fail_loc);\n";
 				self.out += "        return 1;\n";
