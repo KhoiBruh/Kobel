@@ -129,7 +129,7 @@ impl TypeResolver {
 		if (e?.resolved != null) {
 			val r = self.clone_expr(e.resolved, subst);
 			if (e.ty != null) self.symtab.set_node_type(r, e.ty);
-			if (e.has_is_info) self.symtab.set_is_pattern(r, e.is_info);
+			if (e.is_info != null) self.symtab.set_is_pattern(r, e.is_info.read());
 			if (e.is_predicate) self.symtab.set_predicate_pattern(r);
 			return r;
 		}
@@ -295,9 +295,9 @@ impl TypeResolver {
 		if (e != null) {
 			if (e.ty != null) self.symtab.set_node_type(out, e.ty);
 			if (e.method != null) self.symtab.set_resolved_method(out, e.method);
-			if (e.has_is_info) self.symtab.set_is_pattern(out, e.is_info);
+			if (e.is_info != null) self.symtab.set_is_pattern(out, e.is_info.read());
 			if (e.is_predicate) self.symtab.set_predicate_pattern(out);
-			if (e.has_lambda_info) {
+			if (e.lambda_info != null) {
 				var linfo = e.lambda_info.clone();
 				linfo.id = self.symtab.alloc_lambda_id();
 				self.symtab.set_lambda_info(out, linfo);

@@ -1942,6 +1942,21 @@ struct compiler__semantic__symbols__LambdaCapture {
     bool is_mutable;
 };
 
+struct compiler__semantic__symbols__AnnotationEntry {
+    compiler__semantic__types__Type* ty;
+    compiler__semantic__types__MethodInfo* method;
+    compiler__ast__AstNode* resolved;
+    compiler__ast__AstNode* obj_replace;
+    compiler__semantic__types__Type* var_ty;
+    compiler__ast__AstNode* init_override;
+    compiler__semantic__symbols__IsPatternInfo* is_info;
+    compiler__semantic__symbols__LambdaInfo* lambda_info;
+    kobel_str ident_name;
+    bool has_ident_name;
+    bool is_predicate;
+    bool is_closure_call;
+};
+
 struct compiler__semantic__symbols__GenericTemplate {
     kobel_str name;
     kobel_str module;
@@ -5419,24 +5434,6 @@ struct compiler__semantic__symbols__LambdaInfo {
     std__collections__List_compiler__semantic__symbols__LambdaCapture captures;
 };
 
-struct compiler__semantic__symbols__AnnotationEntry {
-    compiler__ast__AstNode* node;
-    compiler__semantic__types__Type* ty;
-    compiler__semantic__types__MethodInfo* method;
-    compiler__ast__AstNode* resolved;
-    compiler__semantic__symbols__IsPatternInfo is_info;
-    bool has_is_info;
-    compiler__ast__AstNode* obj_replace;
-    compiler__semantic__types__Type* var_ty;
-    compiler__ast__AstNode* init_override;
-    kobel_str ident_name;
-    bool has_ident_name;
-    bool is_predicate;
-    compiler__semantic__symbols__LambdaInfo lambda_info;
-    bool has_lambda_info;
-    bool is_closure_call;
-};
-
 struct compiler__semantic__symbols__SemanticTable {
     std__collections__HashMap_usz_ptr_compiler__semantic__types__Type node_types;
     std__collections__HashMap_usz_ptr_compiler__semantic__types__MethodInfo resolved_methods;
@@ -8167,6 +8164,8 @@ compiler__semantic__types__EnumMemberInfo* std__memory__Arena_create_val_compile
 compiler__semantic__types__TraitMethod* std__memory__Arena_create_val_compiler__semantic__types__TraitMethod(std__memory__Arena* self, compiler__semantic__types__TraitMethod value);
 compiler__semantic__types__TraitInfo* std__memory__Arena_create_val_compiler__semantic__types__TraitInfo(std__memory__Arena* self, compiler__semantic__types__TraitInfo value);
 std__collections__List_ptr_compiler__semantic__types__Type std__collections__std__collections__List_compiler__semantic__types__StructField_map_ptr_compiler__semantic__types__Type(std__collections__List_compiler__semantic__types__StructField* self, kobel_closure transform);
+compiler__semantic__symbols__IsPatternInfo* std__memory__Arena_create_val_compiler__semantic__symbols__IsPatternInfo(std__memory__Arena* self, compiler__semantic__symbols__IsPatternInfo value);
+compiler__semantic__symbols__LambdaInfo* std__memory__Arena_create_val_compiler__semantic__symbols__LambdaInfo(std__memory__Arena* self, compiler__semantic__symbols__LambdaInfo value);
 compiler__semantic__symbols__AnnotationEntry* std__memory__Arena_create_val_compiler__semantic__symbols__AnnotationEntry(std__memory__Arena* self, compiler__semantic__symbols__AnnotationEntry value);
 std__collections__HashMap_usz_mut_ptr_compiler__semantic__symbols__AnnotationEntry* std__memory__Arena_create_val_std__collections__HashMap_usz_mut_ptr_compiler__semantic__symbols__AnnotationEntry(std__memory__Arena* self, std__collections__HashMap_usz_mut_ptr_compiler__semantic__symbols__AnnotationEntry value);
 std__collections__List_ptr_compiler__semantic__types__Type std__collections__std__collections__List_compiler__ast__GenericParam_map_ptr_compiler__semantic__types__Type(std__collections__List_compiler__ast__GenericParam* self, kobel_closure transform);
@@ -8200,6 +8199,8 @@ compiler__semantic__types__EnumInfo* std__memory__Arena_create_compiler__semanti
 compiler__semantic__types__EnumMemberInfo* std__memory__Arena_create_compiler__semantic__types__EnumMemberInfo(std__memory__Arena* self);
 compiler__semantic__types__TraitMethod* std__memory__Arena_create_compiler__semantic__types__TraitMethod(std__memory__Arena* self);
 compiler__semantic__types__TraitInfo* std__memory__Arena_create_compiler__semantic__types__TraitInfo(std__memory__Arena* self);
+compiler__semantic__symbols__IsPatternInfo* std__memory__Arena_create_compiler__semantic__symbols__IsPatternInfo(std__memory__Arena* self);
+compiler__semantic__symbols__LambdaInfo* std__memory__Arena_create_compiler__semantic__symbols__LambdaInfo(std__memory__Arena* self);
 compiler__semantic__symbols__AnnotationEntry* std__memory__Arena_create_compiler__semantic__symbols__AnnotationEntry(std__memory__Arena* self);
 std__collections__HashMap_usz_mut_ptr_compiler__semantic__symbols__AnnotationEntry* std__memory__Arena_create_std__collections__HashMap_usz_mut_ptr_compiler__semantic__symbols__AnnotationEntry(std__memory__Arena* self);
 compiler__semantic__checker__ArrowCandidate* std__memory__Arena_create_compiler__semantic__checker__ArrowCandidate(std__memory__Arena* self);
@@ -8610,7 +8611,6 @@ static void __kobel_drop_compiler__semantic__types__EnumInfo(compiler__semantic_
 static void __kobel_drop_compiler__semantic__types__TraitInfo(compiler__semantic__types__TraitInfo* self);
 static void __kobel_drop_compiler__semantic__types__PrimTypes(compiler__semantic__types__PrimTypes* self);
 static void __kobel_drop_compiler__semantic__symbols__LambdaInfo(compiler__semantic__symbols__LambdaInfo* self);
-static void __kobel_drop_compiler__semantic__symbols__AnnotationEntry(compiler__semantic__symbols__AnnotationEntry* self);
 static void __kobel_drop_compiler__semantic__symbols__SemanticTable(compiler__semantic__symbols__SemanticTable* self);
 static void __kobel_drop_compiler__semantic__symbols__GenericSubst(compiler__semantic__symbols__GenericSubst* self);
 static void __kobel_drop_compiler__semantic__symbols__InstanceRecord(compiler__semantic__symbols__InstanceRecord* self);
@@ -8827,10 +8827,6 @@ static void __kobel_drop_compiler__semantic__types__PrimTypes(compiler__semantic
 
 static void __kobel_drop_compiler__semantic__symbols__LambdaInfo(compiler__semantic__symbols__LambdaInfo* self) {
     __kobel_drop_std__collections__List_compiler__semantic__symbols__LambdaCapture(&self->captures);
-}
-
-static void __kobel_drop_compiler__semantic__symbols__AnnotationEntry(compiler__semantic__symbols__AnnotationEntry* self) {
-    __kobel_drop_compiler__semantic__symbols__LambdaInfo(&self->lambda_info);
 }
 
 static void __kobel_drop_compiler__semantic__symbols__SemanticTable(compiler__semantic__symbols__SemanticTable* self) {
@@ -18798,8 +18794,8 @@ compiler__ast__AstNode* r = compiler__semantic__resolution__TypeResolver_clone_e
 if (e->ty != NULL) {
 compiler__semantic__symbols__SymbolTable_set_node_type(self->symtab, r, e->ty);
 }
-if (e->has_is_info) {
-compiler__semantic__symbols__SymbolTable_set_is_pattern(self->symtab, r, e->is_info);
+if (e->is_info != NULL) {
+compiler__semantic__symbols__SymbolTable_set_is_pattern(self->symtab, r, *e->is_info);
 }
 if (e->is_predicate) {
 compiler__semantic__symbols__SymbolTable_set_predicate_pattern(self->symtab, r);
@@ -18902,14 +18898,14 @@ compiler__semantic__symbols__SymbolTable_set_node_type(self->symtab, out, e->ty)
 if (e->method != NULL) {
 compiler__semantic__symbols__SymbolTable_set_resolved_method(self->symtab, out, e->method);
 }
-if (e->has_is_info) {
-compiler__semantic__symbols__SymbolTable_set_is_pattern(self->symtab, out, e->is_info);
+if (e->is_info != NULL) {
+compiler__semantic__symbols__SymbolTable_set_is_pattern(self->symtab, out, *e->is_info);
 }
 if (e->is_predicate) {
 compiler__semantic__symbols__SymbolTable_set_predicate_pattern(self->symtab, out);
 }
-if (e->has_lambda_info) {
-compiler__semantic__symbols__LambdaInfo linfo = compiler__semantic__symbols__LambdaInfo_clone(&e->lambda_info);
+if (e->lambda_info != NULL) {
+compiler__semantic__symbols__LambdaInfo linfo = compiler__semantic__symbols__LambdaInfo_clone(e->lambda_info);
 bool __kobel_alive_linfo = true;
 linfo.id = compiler__semantic__symbols__SymbolTable_alloc_lambda_id(self->symtab);
 compiler__semantic__symbols__SymbolTable_set_lambda_info(self->symtab, out, (__kobel_alive_linfo = false, linfo));
@@ -31065,9 +31061,7 @@ compiler__semantic__symbols__SymbolTable_set_resolved_method(self->symtab, node,
 
 void compiler__semantic__checker__BodyChecker_set_is_pattern(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__semantic__symbols__IsPatternInfo info) {
 if (self->current_rec != NULL) {
-compiler__semantic__symbols__AnnotationEntry* e = compiler__semantic__checker__BodyChecker_ann_entry(self, node);
-e->is_info = info;
-e->has_is_info = true;
+(*compiler__semantic__checker__BodyChecker_ann_entry(self, node)).is_info = std__memory__Arena_create_val_compiler__semantic__symbols__IsPatternInfo(self->arena, info);
 }
 compiler__semantic__symbols__SymbolTable_set_is_pattern(self->symtab, node, info);
 }
@@ -31083,9 +31077,7 @@ compiler__semantic__symbols__SymbolTable_set_predicate_pattern(self->symtab, nod
 void compiler__semantic__checker__BodyChecker_set_lambda_info(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__semantic__symbols__LambdaInfo info) {
     bool __kobel_alive_info = true;
 if (self->current_rec != NULL) {
-compiler__semantic__symbols__AnnotationEntry* e = compiler__semantic__checker__BodyChecker_ann_entry(self, node);
-e->lambda_info = compiler__semantic__symbols__LambdaInfo_clone(&info);
-e->has_lambda_info = true;
+(*compiler__semantic__checker__BodyChecker_ann_entry(self, node)).lambda_info = std__memory__Arena_create_val_compiler__semantic__symbols__LambdaInfo(self->arena, compiler__semantic__symbols__LambdaInfo_clone(&info));
 }
 compiler__semantic__symbols__SymbolTable_set_lambda_info(self->symtab, node, (__kobel_alive_info = false, info));
 if (__kobel_alive_info) __kobel_drop_compiler__semantic__symbols__LambdaInfo(&info);
@@ -31164,7 +31156,7 @@ compiler__semantic__symbols__AnnotationEntry* ex = compiler__semantic__symbols__
 if (ex != NULL) {
 return ex;
 }
-compiler__semantic__symbols__AnnotationEntry* e = std__memory__Arena_create_val_compiler__semantic__symbols__AnnotationEntry(self->arena, (compiler__semantic__symbols__AnnotationEntry){ node, NULL, NULL, NULL, (compiler__semantic__symbols__IsPatternInfo){ KOBEL_STR(""), KOBEL_STR(""), false, KOBEL_STR(""), false, KOBEL_STR(""), KOBEL_STR(""), KOBEL_STR("") }, false, NULL, NULL, NULL, KOBEL_STR(""), false, false, (compiler__semantic__symbols__LambdaInfo){ 0, NULL, std__collections__List_compiler__semantic__symbols__LambdaCapture_init(NULL, 0) }, false, false });
+compiler__semantic__symbols__AnnotationEntry* e = std__memory__Arena_create_val_compiler__semantic__symbols__AnnotationEntry(self->arena, (compiler__semantic__symbols__AnnotationEntry){ NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, KOBEL_STR(""), false, false, false });
 if (rec->ann_map == NULL) {
 rec->ann_map = std__memory__Arena_create_val_std__collections__HashMap_usz_mut_ptr_compiler__semantic__symbols__AnnotationEntry(self->arena, std__collections__HashMap_usz_mut_ptr_compiler__semantic__symbols__AnnotationEntry_init(0));
 }
@@ -31218,7 +31210,7 @@ self->current_rec = saved;
 __kobel_eu_usz__std__collections__CollectionErr compiler__semantic__checker__BodyChecker_type_param_index(compiler__semantic__checker__BodyChecker* self, kobel_str name) {
 compiler__semantic__declaration__DeclarationCollector* d = self->decl;
 if (d == NULL) {
-return (__kobel_eu_usz__std__collections__CollectionErr){ .is_ok = false, .u = { .err = (std__collections__CollectionErr){ .tag = 0, .__err_code = 2U, .__origin = { "src/compiler/semantic/checker/checker.kb", 654, 44, "BodyChecker_type_param_index" } } } };
+return (__kobel_eu_usz__std__collections__CollectionErr){ .is_ok = false, .u = { .err = (std__collections__CollectionErr){ .tag = 0, .__err_code = 2U, .__origin = { "src/compiler/semantic/checker/checker.kb", 650, 44, "BodyChecker_type_param_index" } } } };
 }
 return std__collections__List_str_index_of(&d->subst_names, name);
 }
@@ -72250,16 +72242,28 @@ return __ret_tmp;
 }
 }
 
-compiler__semantic__symbols__AnnotationEntry* std__memory__Arena_create_val_compiler__semantic__symbols__AnnotationEntry(std__memory__Arena* self, compiler__semantic__symbols__AnnotationEntry value) {
+compiler__semantic__symbols__IsPatternInfo* std__memory__Arena_create_val_compiler__semantic__symbols__IsPatternInfo(std__memory__Arena* self, compiler__semantic__symbols__IsPatternInfo value) {
+compiler__semantic__symbols__IsPatternInfo* ptr = std__memory__Arena_create_compiler__semantic__symbols__IsPatternInfo(self);
+*ptr = value;
+return ptr;
+}
+
+compiler__semantic__symbols__LambdaInfo* std__memory__Arena_create_val_compiler__semantic__symbols__LambdaInfo(std__memory__Arena* self, compiler__semantic__symbols__LambdaInfo value) {
     bool __kobel_alive_value = true;
-compiler__semantic__symbols__AnnotationEntry* ptr = std__memory__Arena_create_compiler__semantic__symbols__AnnotationEntry(self);
+compiler__semantic__symbols__LambdaInfo* ptr = std__memory__Arena_create_compiler__semantic__symbols__LambdaInfo(self);
 *ptr = (__kobel_alive_value = false, value);
 {
-compiler__semantic__symbols__AnnotationEntry* __ret_tmp = ptr;
-if (__kobel_alive_value) __kobel_drop_compiler__semantic__symbols__AnnotationEntry(&value);
+compiler__semantic__symbols__LambdaInfo* __ret_tmp = ptr;
+if (__kobel_alive_value) __kobel_drop_compiler__semantic__symbols__LambdaInfo(&value);
 return __ret_tmp;
 }
-if (__kobel_alive_value) __kobel_drop_compiler__semantic__symbols__AnnotationEntry(&value);
+if (__kobel_alive_value) __kobel_drop_compiler__semantic__symbols__LambdaInfo(&value);
+}
+
+compiler__semantic__symbols__AnnotationEntry* std__memory__Arena_create_val_compiler__semantic__symbols__AnnotationEntry(std__memory__Arena* self, compiler__semantic__symbols__AnnotationEntry value) {
+compiler__semantic__symbols__AnnotationEntry* ptr = std__memory__Arena_create_compiler__semantic__symbols__AnnotationEntry(self);
+*ptr = value;
+return ptr;
 }
 
 std__collections__HashMap_usz_mut_ptr_compiler__semantic__symbols__AnnotationEntry* std__memory__Arena_create_val_std__collections__HashMap_usz_mut_ptr_compiler__semantic__symbols__AnnotationEntry(std__memory__Arena* self, std__collections__HashMap_usz_mut_ptr_compiler__semantic__symbols__AnnotationEntry value) {
@@ -72616,8 +72620,16 @@ compiler__semantic__types__TraitInfo* std__memory__Arena_create_compiler__semant
     return (compiler__semantic__types__TraitInfo*)std__memory__Arena_alloc_bytes(self, 112, 8);
 }
 
+compiler__semantic__symbols__IsPatternInfo* std__memory__Arena_create_compiler__semantic__symbols__IsPatternInfo(std__memory__Arena* self) {
+    return (compiler__semantic__symbols__IsPatternInfo*)std__memory__Arena_alloc_bytes(self, 112, 8);
+}
+
+compiler__semantic__symbols__LambdaInfo* std__memory__Arena_create_compiler__semantic__symbols__LambdaInfo(std__memory__Arena* self) {
+    return (compiler__semantic__symbols__LambdaInfo*)std__memory__Arena_alloc_bytes(self, 40, 8);
+}
+
 compiler__semantic__symbols__AnnotationEntry* std__memory__Arena_create_compiler__semantic__symbols__AnnotationEntry(std__memory__Arena* self) {
-    return (compiler__semantic__symbols__AnnotationEntry*)std__memory__Arena_alloc_bytes(self, 248, 8);
+    return (compiler__semantic__symbols__AnnotationEntry*)std__memory__Arena_alloc_bytes(self, 88, 8);
 }
 
 std__collections__HashMap_usz_mut_ptr_compiler__semantic__symbols__AnnotationEntry* std__memory__Arena_create_std__collections__HashMap_usz_mut_ptr_compiler__semantic__symbols__AnnotationEntry(std__memory__Arena* self) {

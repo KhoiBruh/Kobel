@@ -527,9 +527,7 @@ impl BodyChecker {
 
 	pub fn set_is_pattern(&self, node: *AstNode, info: IsPatternInfo) {
 		if (self.current_rec != null) {
-			var e = self.ann_entry(node);
-			e.is_info = info;
-			e.has_is_info = true;
+			self.ann_entry(node).is_info = self.arena.create_val(info);
 		}
 		self.symtab.set_is_pattern(node, info);
 	}
@@ -544,9 +542,7 @@ impl BodyChecker {
 
 	pub fn set_lambda_info(&self, node: *AstNode, info: LambdaInfo) {
 		if (self.current_rec != null) {
-			var e = self.ann_entry(node);
-			e.lambda_info = info.clone();
-			e.has_lambda_info = true;
+			self.ann_entry(node).lambda_info = self.arena.create_val(info.clone());
 		}
 		self.symtab.set_lambda_info(node, info);
 	}
@@ -611,7 +607,7 @@ impl BodyChecker {
 		val rec = self.current_rec!;
 		val ex = rec.find_ann(node);
 		if (ex != null) return ex;
-		val e = self.arena.create_val(AnnotationEntry(node));
+		val e = self.arena.create_val(AnnotationEntry());
 		if (rec.ann_map == null) {
 			rec.ann_map = self.arena.create_val(HashMap<usz, &AnnotationEntry>());
 		}

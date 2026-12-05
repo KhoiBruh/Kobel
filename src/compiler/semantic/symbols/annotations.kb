@@ -56,20 +56,17 @@ impl LambdaInfo {
  * shares the generic template's AST.
  */
 pub struct AnnotationEntry {
-	pub node: *AstNode,
 	pub ty: ?*Type = null,
 	pub method: ?*MethodInfo = null,
 	pub resolved: ?&AstNode = null,
-	pub is_info: IsPatternInfo = IsPatternInfo(),
-	pub has_is_info: bool = false,
 	pub obj_replace: ?&AstNode = null,
 	pub var_ty: ?*Type = null,
 	pub init_override: ?&AstNode = null,
+	pub is_info: ?*IsPatternInfo = null,
+	pub lambda_info: ?*LambdaInfo = null,
 	pub ident_name: str = "",
 	pub has_ident_name: bool = false,
 	pub is_predicate: bool = false,
-	pub lambda_info: LambdaInfo = LambdaInfo(),
-	pub has_lambda_info: bool = false,
 	pub is_closure_call: bool = false
 }
 
