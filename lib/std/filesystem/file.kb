@@ -1,6 +1,5 @@
 mod std.filesystem;
 
-use std.string.str_from_bytes;
 use std.memory.*;
 
 /*
@@ -138,7 +137,7 @@ impl File {
 		}
 		buf.write(read_bytes, 0);
 
-		return str_from_bytes(buf, read_bytes);
+		return str(buf, read_bytes);
 	}
 
 }

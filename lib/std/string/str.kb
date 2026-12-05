@@ -15,21 +15,8 @@ use std.memory.*;
  * ============================================================================
  */
 
-// Raw layout of a `str` value (`kobel_str` in C99).
-struct StrRaw {
-	data: *char,
-	len: usz
-}
-
 pub fault SearchErr {
 	NotFound("Pattern or matching character not found in string")
-}
-
-// Wraps a heap byte buffer of `len` bytes into a `str` value without copying.
-pub fn str_from_bytes(buf: &u8, len: usz): str {
-	var r = StrRaw(buf as *char, len);
-	val sp = &r as *str;
-	return sp.read();
 }
 
 fn common_whitespace_prefix(*lines: List<str>, start_idx: usz, end_idx: usz): str {
@@ -118,7 +105,7 @@ impl str {
 		}
 
 		buf.write(w, 0);
-		return str_from_bytes(buf, w);
+		return str(buf, w);
 	}
 
 	pub fn map_chars(*self, transform: (char) -> char): str {
@@ -128,7 +115,7 @@ impl str {
 		for (i in 0..<self.len) buf.write(i, transform(self[i]).code() as u8);
 
 		buf.write(self.len, 0);
-		return str_from_bytes(buf, self.len);
+		return str(buf, self.len);
 	}
 
 	pub fn blank(*self) => self.all { c ->  c.is_whitespace() };
@@ -196,7 +183,7 @@ impl str {
 		}
 
 		buf.write(w, 0);
-		return str_from_bytes(buf, w);
+		return str(buf, w);
 	}
 
 	pub fn join(*self, *list: List<str>): str {
@@ -222,7 +209,7 @@ impl str {
 		}
 
 		buf.write(w, 0);
-		return str_from_bytes(buf, w);
+		return str(buf, w);
 	}
 
 	/*

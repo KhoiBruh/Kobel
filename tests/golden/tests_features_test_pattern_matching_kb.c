@@ -779,7 +779,6 @@ typedef struct {
 typedef struct std__memory__MemErr std__memory__MemErr;
 typedef struct std__memory__MemErr__OutOfMemory std__memory__MemErr__OutOfMemory;
 #define std__memory__MemErr__OutOfMemory__TAG 0
-typedef struct std__string__StrRaw std__string__StrRaw;
 typedef struct std__string__SearchErr std__string__SearchErr;
 typedef struct std__string__SearchErr__NotFound std__string__SearchErr__NotFound;
 #define std__string__SearchErr__NotFound__TAG 0
@@ -855,11 +854,6 @@ static inline kobel_str __kobel_fault_str_std__memory__MemErr(std__memory__MemEr
         default: return KOBEL_STR("MemErr");
     }
 }
-
-struct std__string__StrRaw {
-    const char* data;
-    size_t len;
-};
 
 struct std__string__SearchErr__NotFound {
     char __empty;
@@ -949,16 +943,15 @@ static inline uint8_t* __kobel_unwrap___kobel_eu_mut_ptr_u8__std__memory__MemErr
 }
 
 __kobel_eu_mut_ptr_u8__std__memory__MemErr std__memory__Heap_try_alloc(size_t size);
-kobel_str std__string__str_from_bytes(uint8_t* buf, size_t len);
-bool str_empty(kobel_str self);
-bool str_starts_with(kobel_str self, kobel_str prefix);
-bool str_ends_with(kobel_str self, kobel_str suffix);
-__kobel_eu_usz__std__string__SearchErr str_index_of(kobel_str self, kobel_str sub);
 kobel_str std__traits__fmt_u64(uint64_t n0);
 kobel_str std__traits__fmt_i64(int64_t v);
 kobel_str std__traits__fmt_bool(bool b);
 kobel_str bool_to_str(bool self);
 kobel_str i32_to_str(int32_t self);
+bool str_empty(kobel_str self);
+bool str_starts_with(kobel_str self, kobel_str prefix);
+bool str_ends_with(kobel_str self, kobel_str suffix);
+__kobel_eu_usz__std__string__SearchErr str_index_of(kobel_str self, kobel_str sub);
 void std__io__println(kobel_str s);
 void std__process__Process_exit(int32_t code);
 int32_t tests__features__test_pattern_matching__eval(tests__features__test_pattern_matching__Node* node);
@@ -993,10 +986,46 @@ uint8_t* __eu_elvis_1 = kobel_alloc(req);
 return __eu_elvis_1 != NULL ? (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = true, .u = { .ok = __eu_elvis_1 } } : (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = false, .u = { .err = (std__memory__MemErr){ .tag = 0, .__err_code = 1U, .__origin = { "lib/std/memory/heap.kb", 28, 36, "Heap_try_alloc" } } } };
 }
 
-kobel_str std__string__str_from_bytes(uint8_t* buf, size_t len) {
-std__string__StrRaw r = (std__string__StrRaw){ (const char*)buf, len };
-kobel_str* sp = (kobel_str*)&r;
-return *sp;
+kobel_str std__traits__fmt_u64(uint64_t n0) {
+if (n0 < 10) {
+return ((uint8_t)n0) == 0 ? KOBEL_STR("0") : ((uint8_t)n0) == 1 ? KOBEL_STR("1") : ((uint8_t)n0) == 2 ? KOBEL_STR("2") : ((uint8_t)n0) == 3 ? KOBEL_STR("3") : ((uint8_t)n0) == 4 ? KOBEL_STR("4") : ((uint8_t)n0) == 5 ? KOBEL_STR("5") : ((uint8_t)n0) == 6 ? KOBEL_STR("6") : ((uint8_t)n0) == 7 ? KOBEL_STR("7") : ((uint8_t)n0) == 8 ? KOBEL_STR("8") : KOBEL_STR("9");
+}
+uint64_t n = n0;
+size_t digits = 1;
+uint64_t probe = n;
+while (probe >= 10) {
+probe /= 10;
+digits++;
+}
+uint8_t* buf = std__memory__Heap_create_u8(digits + 1);
+buf[digits] = 0;
+size_t i = digits;
+while (i > 0) {
+i--;
+buf[i] = (uint8_t)(48 + n % 10);
+n /= 10;
+}
+return ((kobel_str){ (const char*)buf, (size_t)digits });
+}
+
+kobel_str std__traits__fmt_i64(int64_t v) {
+if (v < 0) {
+uint64_t mag = (uint64_t)(0 - (v + 1)) + 1;
+return kobel_concat(2, KOBEL_STR("-"), std__traits__fmt_u64(mag));
+}
+return std__traits__fmt_u64((uint64_t)v);
+}
+
+kobel_str std__traits__fmt_bool(bool b) {
+    return b ? KOBEL_STR("true") : KOBEL_STR("false");
+}
+
+kobel_str bool_to_str(bool self) {
+    return std__traits__fmt_bool(self);
+}
+
+kobel_str i32_to_str(int32_t self) {
+    return std__traits__fmt_i64(self);
 }
 
 bool str_empty(kobel_str self) {
@@ -1083,7 +1112,7 @@ if (str_empty(sub)) {
 return (__kobel_eu_usz__std__string__SearchErr){ .is_ok = true, .u = { .ok = 0 } };
 }
 if (self.len < sub.len) {
-return (__kobel_eu_usz__std__string__SearchErr){ .is_ok = false, .u = { .err = (std__string__SearchErr){ .tag = 0, .__err_code = 5U, .__origin = { "lib/std/string/str.kb", 159, 43, "str_index_of" } } } };
+return (__kobel_eu_usz__std__string__SearchErr){ .is_ok = false, .u = { .err = (std__string__SearchErr){ .tag = 0, .__err_code = 5U, .__origin = { "lib/std/string/str.kb", 146, 43, "str_index_of" } } } };
 }
 size_t max_start = self.len - sub.len;
 {
@@ -1148,49 +1177,7 @@ __for_i = __for_i - 1;
 }
 }
 }
-return (__kobel_eu_usz__std__string__SearchErr){ .is_ok = false, .u = { .err = (std__string__SearchErr){ .tag = 0, .__err_code = 5U, .__origin = { "lib/std/string/str.kb", 174, 19, "str_index_of" } } } };
-}
-
-kobel_str std__traits__fmt_u64(uint64_t n0) {
-if (n0 < 10) {
-return ((uint8_t)n0) == 0 ? KOBEL_STR("0") : ((uint8_t)n0) == 1 ? KOBEL_STR("1") : ((uint8_t)n0) == 2 ? KOBEL_STR("2") : ((uint8_t)n0) == 3 ? KOBEL_STR("3") : ((uint8_t)n0) == 4 ? KOBEL_STR("4") : ((uint8_t)n0) == 5 ? KOBEL_STR("5") : ((uint8_t)n0) == 6 ? KOBEL_STR("6") : ((uint8_t)n0) == 7 ? KOBEL_STR("7") : ((uint8_t)n0) == 8 ? KOBEL_STR("8") : KOBEL_STR("9");
-}
-uint64_t n = n0;
-size_t digits = 1;
-uint64_t probe = n;
-while (probe >= 10) {
-probe /= 10;
-digits++;
-}
-uint8_t* buf = std__memory__Heap_create_u8(digits + 1);
-buf[digits] = 0;
-size_t i = digits;
-while (i > 0) {
-i--;
-buf[i] = (uint8_t)(48 + n % 10);
-n /= 10;
-}
-return std__string__str_from_bytes(buf, digits);
-}
-
-kobel_str std__traits__fmt_i64(int64_t v) {
-if (v < 0) {
-uint64_t mag = (uint64_t)(0 - (v + 1)) + 1;
-return kobel_concat(2, KOBEL_STR("-"), std__traits__fmt_u64(mag));
-}
-return std__traits__fmt_u64((uint64_t)v);
-}
-
-kobel_str std__traits__fmt_bool(bool b) {
-    return b ? KOBEL_STR("true") : KOBEL_STR("false");
-}
-
-kobel_str bool_to_str(bool self) {
-    return std__traits__fmt_bool(self);
-}
-
-kobel_str i32_to_str(int32_t self) {
-    return std__traits__fmt_i64(self);
+return (__kobel_eu_usz__std__string__SearchErr){ .is_ok = false, .u = { .err = (std__string__SearchErr){ .tag = 0, .__err_code = 5U, .__origin = { "lib/std/string/str.kb", 161, 19, "str_index_of" } } } };
 }
 
 void std__io__println(kobel_str s) {

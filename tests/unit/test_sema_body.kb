@@ -1348,9 +1348,45 @@ fn test_pointer_cast_and_implicit_conv_restrictions() {
 		"Casting null to i32 must be rejected"
 	);
 
+	check_single_error(
+		"fn f() { val p: *u8 = \"hi\"; }",
+		"Implicit conversion from str to *u8 must be rejected"
+	);
+	check_single_error(
+		"fn f() { val p: *char = \"hi\"; }",
+		"Implicit conversion from str to *char must be rejected"
+	);
+	check_single_error(
+		"fn f(p: *char) { val s: str = p; }",
+		"Implicit conversion from *char to str must be rejected"
+	);
+	check_single_error(
+		"fn f(p: *u8) { val s: str = p; }",
+		"Implicit conversion from *u8 to str must be rejected"
+	);
+	check_single_error(
+		"fn f(p: *char): str => p as str;",
+		"Casting *char to str with 'as' must be rejected"
+	);
+	check_single_error(
+		"fn f(s: str): *char => s as *char;",
+		"Casting str to *char with 'as' must be rejected"
+	);
+	check_single_error(
+		"fn f(p: ?*char): str => str(p);",
+		"Constructing str from nullable pointer must be rejected"
+	);
+	check_single_error(
+		"fn f(p: ?*u8): str => str(p, 3);",
+		"Constructing str(ptr, len) from nullable pointer must be rejected"
+	);
+	check_single_error(
+		"fn f(p: *u8, n: i32): str => str(p, n);",
+		"Constructing str(ptr, len) with signed i32 length must be rejected"
+	);
 	check_valid_body(
 		"""
-		fn f(p: *i32, q: &i32) {
+		fn f(p: *i32, q: &i32, cp: *char, bp: *u8) {
 		    val n1: ?&i32 = null;
 		    val n2: ?&u8 = null;
 		    val n3: ?*u8 = null;
@@ -1358,15 +1394,17 @@ fn test_pointer_cast_and_implicit_conv_restrictions() {
 		    val m_null: ?&u8 = q as ?&u8;
 		    val r1: *u8 = q as *u8;
 		    val r2: *u8 = p as *u8;
-		    val s1: *u8 = "hi";
-		    val s2: *char = "hi";
+		    val s1: *char = "hi".c_str();
+		    val s2: *char = "hi".data;
+		    val from_c: str = str(cp);
+		    val from_b: str = str(bp, 4);
 		    if (n1 != null && n2 != null && n3 != null && m_null != null) {
 		        val x = m1 as *u8;
-		        val y = (r1 == r2) && (x == s1) && (s1 != null) && (s2 != null);
+		        val y = (r1 == r2) && (x != null) && (s1 != null) && (s2 != null) && (from_c == from_b);
 		    }
 		}
 		""",
-		"Typed null initialization, explicit *T/*u8/&u8 casts, and str -> *char/*u8 must be allowed"
+		"Typed null initialization, explicit *T/*u8/&u8 casts, .c_str()/.data, and str(ptr)/str(ptr, len) must be allowed"
 	);
 
 	println("  [PASS] test_pointer_cast_and_implicit_conv_restrictions");

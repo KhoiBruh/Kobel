@@ -786,7 +786,6 @@ typedef struct std__collections__CollectionErr__Empty std__collections__Collecti
 #define std__collections__CollectionErr__Empty__TAG 1
 typedef struct std__collections__CollectionErr__OutOfBounds std__collections__CollectionErr__OutOfBounds;
 #define std__collections__CollectionErr__OutOfBounds__TAG 2
-typedef struct std__string__StrRaw std__string__StrRaw;
 typedef struct tests__features__test_collections__Point2D tests__features__test_collections__Point2D;
 typedef struct tests__features__test_collections__CustomIndexBox tests__features__test_collections__CustomIndexBox;
 typedef struct std__collections__List_str std__collections__List_str;
@@ -893,11 +892,6 @@ static inline kobel_str __kobel_fault_str_std__collections__CollectionErr(std__c
         default: return KOBEL_STR("CollectionErr");
     }
 }
-
-struct std__string__StrRaw {
-    const char* data;
-    size_t len;
-};
 
 struct tests__features__test_collections__Point2D {
     int32_t x;
@@ -1118,7 +1112,6 @@ size_t std__traits__hash_str(kobel_str s);
 size_t str_hash(kobel_str self);
 size_t i32_hash(int32_t self);
 __kobel_eu_mut_ptr_u8__std__memory__MemErr std__memory__Heap_try_alloc(size_t size);
-kobel_str std__string__str_from_bytes(uint8_t* buf, size_t len);
 kobel_str std__traits__fmt_u64(uint64_t n0);
 kobel_str std__traits__fmt_i64(int64_t v);
 kobel_str std__traits__fmt_char(char c);
@@ -1339,12 +1332,6 @@ uint8_t* __eu_elvis_1 = kobel_alloc(req);
 return __eu_elvis_1 != NULL ? (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = true, .u = { .ok = __eu_elvis_1 } } : (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = false, .u = { .err = (std__memory__MemErr){ .tag = 0, .__err_code = 1U, .__origin = { "lib/std/memory/heap.kb", 28, 36, "Heap_try_alloc" } } } };
 }
 
-kobel_str std__string__str_from_bytes(uint8_t* buf, size_t len) {
-std__string__StrRaw r = (std__string__StrRaw){ (const char*)buf, len };
-kobel_str* sp = (kobel_str*)&r;
-return *sp;
-}
-
 kobel_str std__traits__fmt_u64(uint64_t n0) {
 if (n0 < 10) {
 return ((uint8_t)n0) == 0 ? KOBEL_STR("0") : ((uint8_t)n0) == 1 ? KOBEL_STR("1") : ((uint8_t)n0) == 2 ? KOBEL_STR("2") : ((uint8_t)n0) == 3 ? KOBEL_STR("3") : ((uint8_t)n0) == 4 ? KOBEL_STR("4") : ((uint8_t)n0) == 5 ? KOBEL_STR("5") : ((uint8_t)n0) == 6 ? KOBEL_STR("6") : ((uint8_t)n0) == 7 ? KOBEL_STR("7") : ((uint8_t)n0) == 8 ? KOBEL_STR("8") : KOBEL_STR("9");
@@ -1364,7 +1351,7 @@ i--;
 buf[i] = (uint8_t)(48 + n % 10);
 n /= 10;
 }
-return std__string__str_from_bytes(buf, digits);
+return ((kobel_str){ (const char*)buf, (size_t)digits });
 }
 
 kobel_str std__traits__fmt_i64(int64_t v) {
@@ -1383,7 +1370,7 @@ return c == '0' ? KOBEL_STR("0") : c == '1' ? KOBEL_STR("1") : c == '2' ? KOBEL_
 uint8_t* buf = std__memory__Heap_create_u8(2);
 buf[0] = (uint8_t)code;
 buf[1] = 0;
-return std__string__str_from_bytes(buf, 1);
+return ((kobel_str){ (const char*)buf, (size_t)1 });
 }
 
 kobel_str std__traits__fmt_bool(bool b) {
@@ -1427,7 +1414,7 @@ __for_i = __for_i - 1;
 }
 }
 buf[n] = 0;
-return std__string__str_from_bytes(buf, n);
+return ((kobel_str){ (const char*)buf, (size_t)n });
 }
 
 kobel_str std__traits__fmt_f64(double v) {

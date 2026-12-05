@@ -427,21 +427,7 @@ impl Type {
 		// 1. Lossless numeric widening
 		if (self.is_numeric() && source.is_numeric()) return self.can_widen_numeric(source);
 
-		// 3. Passing/assigning str to read-only *char or *u8
-		if (self is TypePayload.Pointer as t_ptr && source.kind == DataType.STR) {
-			if (
-				!t_ptr.mutable
-				&& t_ptr.pointee.kind in [DataType.CHAR, DataType.U8]
-			) return true;
-		}
-
-		// 4. Assigning a non-nullable char/u8 pointer to str
-		if (self.kind == DataType.STR && source is TypePayload.Pointer as s_ptr) {
-			if (s_ptr.nullable) return false;
-			if (s_ptr.pointee.kind in [DataType.CHAR, DataType.U8]) return true;
-		}
-
-		// 5. Pointer mutability (&T -> *T) and nullability (*T -> ?*T)
+		// 2. Pointer mutability (&T -> *T) and nullability (*T -> ?*T)
 		if (
 			self is TypePayload.Pointer as t_ptr
 			&& source is TypePayload.Pointer as s_ptr

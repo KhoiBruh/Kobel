@@ -293,23 +293,42 @@ impl BodyChecker {
 	}
 
 	fn check_str_ctor(&self, node: &AstNode, str_ty: *Type, call: &CallExpr): *Type {
-		if (call.args.len != 1) {
-			self.report_error(node, "Constructor 'str' requires exactly 1 argument");
+		if (call.args.len != 1 && call.args.len != 2) {
+			self.report_error(node, "Constructor 'str' requires 1 argument (ptr) or 2 arguments (ptr, len)");
 			return str_ty;
 		}
-		val arg = call.args[0];
-		val arg_ty = self.check_expr(arg);
+		val ptr_arg = call.args[0];
+		val ptr_ty = self.check_expr(ptr_arg);
 		var valid = false;
-		if (arg_ty is TypePayload.Pointer as p) {
-			val pt = p.pointee;
-			valid = pt.kind in [DataType.CHAR, DataType.U8, DataType.I8];
+		if (ptr_ty is TypePayload.Pointer as p) {
+			if (p.nullable) {
+				self.report_error(
+					ptr_arg,
+					"Cannot initialize 'str' from nullable pointer '${self.type_display(ptr_ty)}'; check for null or unwrap with '!' first"
+				);
+				valid = true;
+			} else {
+				val pt = p.pointee;
+				valid = pt.kind in [DataType.CHAR, DataType.U8, DataType.I8];
+			}
 		}
 		if (!valid) {
 			self.report_error(
-				arg,
-				"Cannot initialize 'str' with value of type '${self.type_display(arg_ty)}' " +
-				"(expected '*char' or '*u8')"
+				ptr_arg,
+				"Cannot initialize 'str' with value of type '${self.type_display(ptr_ty)}' " +
+				"(expected '*char', '*u8', or '*i8')"
 			);
+		}
+		if (call.args.len == 2) {
+			val len_arg = call.args[1];
+			val usz_ty = self.prims().t_usz();
+			val len_ty = self.check_expr(len_arg, usz_ty);
+			if (!usz_ty.can_assign(len_ty)) {
+				self.report_error(
+					len_arg,
+					"Length argument to 'str(ptr, len)' must be 'usz', got '${self.type_display(len_ty)}'"
+				);
+			}
 		}
 		self.annotate_type(call.callee, str_ty);
 		return str_ty;

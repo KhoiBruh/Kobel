@@ -79,6 +79,7 @@
               "FROM users "
               "WHERE active = 1;";
   ```
+- **C pointer interop (explicit only):** `str` never implicitly converts to or from `*char` / `*u8` (and `as` between `str` and pointers is forbidden). Use `s.c_str()` (null-terminated `*char`) or `s.data` (raw `*char`) to obtain a pointer, and `str(ptr)` (null-terminated) or `str(ptr, len)` (explicit `usz` byte length) to construct a `str` from a non-null `*char` / `*u8` / `*i8`.
 
 ### Nullable Types and Pointers
 

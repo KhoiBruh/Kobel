@@ -7,7 +7,6 @@ use compiler.lexer.TokenType;
 use compiler.lexer.Token;
 use compiler.lexer.Lexer;
 use std.collections.List;
-use std.string.str_from_bytes;
 use std.memory.*;
 
 fn test_keywords(): bool {
@@ -178,7 +177,7 @@ fn test_bom_prefix(): bool {
 	buf.write(1, 187);
 	buf.write(2, 191);
 	buf.write(3, 0);
-	val code = str_from_bytes(buf, 3) + "val x = 1;";
+	val code = str(buf, 3) + "val x = 1;";
 	var lex: Lexer = Lexer(code);
 	var tokens: List<Token> = lex.tokenize();
 	if (tokens.len != 6) {

@@ -1,7 +1,6 @@
 mod std.traits;
 
 use std.memory.*;
-use std.string.str_from_bytes;
 
 /*
  * ============================================================================
@@ -55,7 +54,7 @@ fn fmt_u64(n0: u64): str {
 		n /= 10;
 	}
 
-	return str_from_bytes(buf, digits);
+	return str(buf, digits);
 }
 
 fn fmt_i64(v: i64): str {
@@ -87,7 +86,7 @@ fn fmt_char(c: char): str {
 	val buf = Heap.create<u8>(2);
 	buf.write(0, code as u8);
 	buf.write(1, 0);
-	return str_from_bytes(buf, 1);
+	return str(buf, 1);
 }
 
 fn fmt_bool(b: bool) => if (b) "true" else "false";
@@ -101,7 +100,7 @@ fn fmt_zeros(n: usz): str {
 	for (i in 0..<n) buf.write(i, '0'.code() as u8);
 	buf.write(n, 0);
 
-	return str_from_bytes(buf, n);
+	return str(buf, n);
 }
 
 /*

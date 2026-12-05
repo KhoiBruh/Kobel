@@ -147,5 +147,5 @@ pub fn read_message(): str ! ProtocolErr {
 		buf.write(i, ch as u8);
 	}
 	buf.write(content_length, 0);
-	return str_from_bytes(buf, content_length);
+	return str(buf, content_length);
 }

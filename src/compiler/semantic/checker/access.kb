@@ -884,6 +884,12 @@ impl BodyChecker {
 			if (src_ty?.is_integer() && ty?.kind == DataType.CHAR) {
 				self.report_error(node, "Cannot cast integer to 'char' with 'as'. Use 'char(code)' instead");
 			}
+			if (src_ty?.kind == DataType.STR && ty?.kind == DataType.POINTER) {
+				self.report_error(node, "Cannot cast 'str' to pointer with 'as'. Use '.c_str()' or '.data' instead");
+			}
+			if (src_ty?.kind == DataType.POINTER && ty?.kind == DataType.STR) {
+				self.report_error(node, "Cannot cast pointer to 'str' with 'as'. Use 'str(ptr)' or 'str(ptr, len)' instead");
+			}
 			if (
 				src_ty != null
 				&& ty != null

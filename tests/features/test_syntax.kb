@@ -5,6 +5,7 @@ use std.collections.Array;
 use std.collections.List;
 use std.collections.HashMap;
 use std.collections.HashSet;
+use std.memory.Heap;
 use std.process.Process;
 
 // ============================================================================
@@ -339,8 +340,7 @@ fn test_null_safety(): bool {
 	c.count = 0;
 
 	// 6. String Elvis
-	val p_null_char: ?*char = null;
-	val s_null: str = p_null_char as str;
+	val s_null: str = str(Heap.null_ptr<char>(), 0);
 	val s1: str = s_null ?: "fallback";
 	if (s1 != "fallback") return false;
 

@@ -142,7 +142,7 @@ impl StringBuilder {
 	 */
 	pub fn as_view(*self): str {
 		self.buf.write(self.len, 0);
-		return str_from_bytes(self.buf, self.len);
+		return str(self.buf, self.len);
 	}
 
 	fn grow(&self, min_cap: usz) {
@@ -197,7 +197,7 @@ impl Stringer for StringBuilder {
 		val str_data = Heap.create<u8>(self.len + 1);
 		if (self.len > 0) memcpy(str_data, self.buf, self.len);
 		str_data.write(self.len, 0);
-		return str_from_bytes(str_data, self.len);
+		return str(str_data, self.len);
 	}
 
 }

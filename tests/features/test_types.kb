@@ -569,9 +569,10 @@ fn main() {
 
 // 19. Force Unwrap Operator (!)
 fn test_force_unwrap(t: &Tally) {
-	val maybe_ptr: ?*char = "hello";
+	val maybe_ptr: ?*char = "hello".c_str();
 	val forced_ptr: *char = maybe_ptr!;
 	check_i(if (forced_ptr.read(0) == 'h') 1 else 0, 1, "Force unwrap pointer success", t);
+	check_str(str(forced_ptr, 3), "hel", "str(ptr, len) explicit slice", t);
 }
 
 // 20. Pointer offset/read(i)/write(i, v) and container pointer auto-deref indexing

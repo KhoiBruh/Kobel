@@ -562,6 +562,11 @@ impl CCodeGen {
 		if (callee is IdentifierExpr as id && id.name == "str" && call.args.len == 1) {
 			return "kobel_from_cstr((const char*)${self.gen_expr_prec(call.args[0], PREC_UNARY)})";
 		}
+		if (callee is IdentifierExpr as id && id.name == "str" && call.args.len == 2) {
+			val ptr_c = self.gen_expr_prec(call.args[0], PREC_UNARY);
+			val len_c = self.gen_expr_prec(call.args[1], PREC_ASSIGN);
+			return "((kobel_str){ (const char*)${ptr_c}, (size_t)${len_c} })";
+		}
 
 		val callee_str = self.gen_expr_prec(call.callee, PREC_POSTFIX);
 

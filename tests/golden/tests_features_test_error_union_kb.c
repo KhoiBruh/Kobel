@@ -779,7 +779,6 @@ typedef struct {
 typedef struct std__memory__MemErr std__memory__MemErr;
 typedef struct std__memory__MemErr__OutOfMemory std__memory__MemErr__OutOfMemory;
 #define std__memory__MemErr__OutOfMemory__TAG 0
-typedef struct std__string__StrRaw std__string__StrRaw;
 typedef struct testsupport__errdefs__NetErr testsupport__errdefs__NetErr;
 typedef struct testsupport__errdefs__NetErr__Timeout testsupport__errdefs__NetErr__Timeout;
 #define testsupport__errdefs__NetErr__Timeout__TAG 0
@@ -873,11 +872,6 @@ static inline kobel_str __kobel_fault_str_std__memory__MemErr(std__memory__MemEr
         default: return KOBEL_STR("MemErr");
     }
 }
-
-struct std__string__StrRaw {
-    const char* data;
-    size_t len;
-};
 
 struct testsupport__errdefs__NetErr__Timeout {
     char __empty;
@@ -1100,12 +1094,11 @@ struct test__error_union__Holder_eu_i32_test__error_union__IoErr {
 };
 
 __kobel_eu_mut_ptr_u8__std__memory__MemErr std__memory__Heap_try_alloc(size_t size);
-kobel_str std__string__str_from_bytes(uint8_t* buf, size_t len);
-bool str_empty(kobel_str self);
 kobel_str std__traits__fmt_u64(uint64_t n0);
 kobel_str std__traits__fmt_i64(int64_t v);
 kobel_str i32_to_str(int32_t self);
 kobel_str usz_to_str(size_t self);
+bool str_empty(kobel_str self);
 void std__io__print(kobel_str string);
 void std__io__println(kobel_str s);
 void std__process__Process_exit(int32_t code);
@@ -1144,16 +1137,6 @@ uint8_t* __eu_elvis_1 = kobel_alloc(req);
 return __eu_elvis_1 != NULL ? (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = true, .u = { .ok = __eu_elvis_1 } } : (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = false, .u = { .err = (std__memory__MemErr){ .tag = 0, .__err_code = 1U, .__origin = { "lib/std/memory/heap.kb", 28, 36, "Heap_try_alloc" } } } };
 }
 
-kobel_str std__string__str_from_bytes(uint8_t* buf, size_t len) {
-std__string__StrRaw r = (std__string__StrRaw){ (const char*)buf, len };
-kobel_str* sp = (kobel_str*)&r;
-return *sp;
-}
-
-bool str_empty(kobel_str self) {
-    return self.len == 0;
-}
-
 kobel_str std__traits__fmt_u64(uint64_t n0) {
 if (n0 < 10) {
 return ((uint8_t)n0) == 0 ? KOBEL_STR("0") : ((uint8_t)n0) == 1 ? KOBEL_STR("1") : ((uint8_t)n0) == 2 ? KOBEL_STR("2") : ((uint8_t)n0) == 3 ? KOBEL_STR("3") : ((uint8_t)n0) == 4 ? KOBEL_STR("4") : ((uint8_t)n0) == 5 ? KOBEL_STR("5") : ((uint8_t)n0) == 6 ? KOBEL_STR("6") : ((uint8_t)n0) == 7 ? KOBEL_STR("7") : ((uint8_t)n0) == 8 ? KOBEL_STR("8") : KOBEL_STR("9");
@@ -1173,7 +1156,7 @@ i--;
 buf[i] = (uint8_t)(48 + n % 10);
 n /= 10;
 }
-return std__string__str_from_bytes(buf, digits);
+return ((kobel_str){ (const char*)buf, (size_t)digits });
 }
 
 kobel_str std__traits__fmt_i64(int64_t v) {
@@ -1190,6 +1173,10 @@ kobel_str i32_to_str(int32_t self) {
 
 kobel_str usz_to_str(size_t self) {
     return std__traits__fmt_u64((uint64_t)self);
+}
+
+bool str_empty(kobel_str self) {
+    return self.len == 0;
 }
 
 void std__io__print(kobel_str string) {

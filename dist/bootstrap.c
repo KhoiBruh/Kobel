@@ -790,7 +790,6 @@ typedef struct std__collections__CollectionErr__Empty std__collections__Collecti
 #define std__collections__CollectionErr__Empty__TAG 1
 typedef struct std__collections__CollectionErr__OutOfBounds std__collections__CollectionErr__OutOfBounds;
 #define std__collections__CollectionErr__OutOfBounds__TAG 2
-typedef struct std__string__StrRaw std__string__StrRaw;
 typedef struct std__string__SearchErr std__string__SearchErr;
 typedef struct std__string__SearchErr__NotFound std__string__SearchErr__NotFound;
 #define std__string__SearchErr__NotFound__TAG 0
@@ -1573,11 +1572,6 @@ static inline kobel_str __kobel_fault_str_std__collections__CollectionErr(std__c
         default: return KOBEL_STR("CollectionErr");
     }
 }
-
-struct std__string__StrRaw {
-    const char* data;
-    size_t len;
-};
 
 struct std__string__SearchErr__NotFound {
     char __empty;
@@ -6019,12 +6013,19 @@ void std__memory__HeapPool_pop(uint8_t* prev);
 void std__memory__HeapPool_reset(std__memory__HeapPool* self);
 void std__memory__HeapPool_destroy(std__memory__HeapPool* self);
 size_t std__memory__HeapPool_live_bytes(std__memory__HeapPool* self);
+kobel_str std__traits__fmt_u64(uint64_t n0);
+kobel_str std__traits__fmt_i64(int64_t v);
+kobel_str std__traits__fmt_char(char c);
+kobel_str char_to_str(char self);
+kobel_str i32_to_str(int32_t self);
+kobel_str i64_to_str(int64_t self);
+kobel_str u32_to_str(uint32_t self);
+kobel_str usz_to_str(size_t self);
 bool char_is_digit(char self);
 bool char_is_alpha(char self);
 bool char_is_alphanumeric(char self);
 bool char_is_whitespace(char self);
 char char_lower(char self);
-kobel_str std__string__str_from_bytes(uint8_t* buf, size_t len);
 kobel_str std__string__common_whitespace_prefix(std__collections__List_str* lines, size_t start_idx, size_t end_idx);
 bool str_empty(kobel_str self);
 bool str_any(kobel_str self, kobel_closure predicate);
@@ -6066,14 +6067,6 @@ void std__string__StringBuilder_plus_assign_2_3(std__string__StringBuilder* self
 void std__string__StringBuilder_plus_assign_2_7(std__string__StringBuilder* self, size_t n);
 void std__string__StringBuilder_plus_assign_2_8(std__string__StringBuilder* self, bool b);
 kobel_str std__string__StringBuilder_to_str(std__string__StringBuilder* self);
-kobel_str std__traits__fmt_u64(uint64_t n0);
-kobel_str std__traits__fmt_i64(int64_t v);
-kobel_str std__traits__fmt_char(char c);
-kobel_str char_to_str(char self);
-kobel_str i32_to_str(int32_t self);
-kobel_str i64_to_str(int64_t self);
-kobel_str u32_to_str(uint32_t self);
-kobel_str usz_to_str(size_t self);
 void std__io__print(kobel_str string);
 void std__io__println(kobel_str s);
 std__filesystem__FsErr std__filesystem__fs_err_from_code(int32_t code);
@@ -9701,6 +9694,67 @@ size_t std__memory__HeapPool_live_bytes(std__memory__HeapPool* self) {
     return kobel_pool_live_bytes(self->handle);
 }
 
+kobel_str std__traits__fmt_u64(uint64_t n0) {
+if (n0 < 10) {
+return ((uint8_t)n0) == 0 ? KOBEL_STR("0") : ((uint8_t)n0) == 1 ? KOBEL_STR("1") : ((uint8_t)n0) == 2 ? KOBEL_STR("2") : ((uint8_t)n0) == 3 ? KOBEL_STR("3") : ((uint8_t)n0) == 4 ? KOBEL_STR("4") : ((uint8_t)n0) == 5 ? KOBEL_STR("5") : ((uint8_t)n0) == 6 ? KOBEL_STR("6") : ((uint8_t)n0) == 7 ? KOBEL_STR("7") : ((uint8_t)n0) == 8 ? KOBEL_STR("8") : KOBEL_STR("9");
+}
+uint64_t n = n0;
+size_t digits = 1;
+uint64_t probe = n;
+while (probe >= 10) {
+probe /= 10;
+digits++;
+}
+uint8_t* buf = std__memory__Heap_create_u8(digits + 1);
+buf[digits] = 0;
+size_t i = digits;
+while (i > 0) {
+i--;
+buf[i] = (uint8_t)(48 + n % 10);
+n /= 10;
+}
+return ((kobel_str){ (const char*)buf, (size_t)digits });
+}
+
+kobel_str std__traits__fmt_i64(int64_t v) {
+if (v < 0) {
+uint64_t mag = (uint64_t)(0 - (v + 1)) + 1;
+return kobel_concat(2, KOBEL_STR("-"), std__traits__fmt_u64(mag));
+}
+return std__traits__fmt_u64((uint64_t)v);
+}
+
+kobel_str std__traits__fmt_char(char c) {
+int32_t code = (int32_t)(uint8_t)c;
+if (code >= 48 && code <= 57) {
+return c == '0' ? KOBEL_STR("0") : c == '1' ? KOBEL_STR("1") : c == '2' ? KOBEL_STR("2") : c == '3' ? KOBEL_STR("3") : c == '4' ? KOBEL_STR("4") : c == '5' ? KOBEL_STR("5") : c == '6' ? KOBEL_STR("6") : c == '7' ? KOBEL_STR("7") : c == '8' ? KOBEL_STR("8") : KOBEL_STR("9");
+}
+uint8_t* buf = std__memory__Heap_create_u8(2);
+buf[0] = (uint8_t)code;
+buf[1] = 0;
+return ((kobel_str){ (const char*)buf, (size_t)1 });
+}
+
+kobel_str char_to_str(char self) {
+    return std__traits__fmt_char(self);
+}
+
+kobel_str i32_to_str(int32_t self) {
+    return std__traits__fmt_i64(self);
+}
+
+kobel_str i64_to_str(int64_t self) {
+    return std__traits__fmt_i64(self);
+}
+
+kobel_str u32_to_str(uint32_t self) {
+    return std__traits__fmt_u64(self);
+}
+
+kobel_str usz_to_str(size_t self) {
+    return std__traits__fmt_u64((uint64_t)self);
+}
+
 bool char_is_digit(char self) {
     return std__range__Range_char_contains(&(std__range__Range_char){ '0', '9', true }, self);
 }
@@ -9719,12 +9773,6 @@ bool char_is_whitespace(char self) {
 
 char char_lower(char self) {
     return std__range__Range_char_contains(&(std__range__Range_char){ 'A', 'Z', true }, self) ? (char)((int32_t)(uint8_t)self + 32) : self;
-}
-
-kobel_str std__string__str_from_bytes(uint8_t* buf, size_t len) {
-std__string__StrRaw r = (std__string__StrRaw){ (const char*)buf, len };
-kobel_str* sp = (kobel_str*)&r;
-return *sp;
 }
 
 kobel_str std__string__common_whitespace_prefix(std__collections__List_str* lines, size_t start_idx, size_t end_idx) {
@@ -9853,7 +9901,7 @@ return n;
 
 __kobel_eu_usz__std__string__SearchErr str_last_index_where(kobel_str self, kobel_closure predicate) {
 if (self.len == 0) {
-return (__kobel_eu_usz__std__string__SearchErr){ .is_ok = false, .u = { .err = (std__string__SearchErr){ .tag = 0, .__err_code = 5U, .__origin = { "lib/std/string/str.kb", 98, 38, "str_last_index_where" } } } };
+return (__kobel_eu_usz__std__string__SearchErr){ .is_ok = false, .u = { .err = (std__string__SearchErr){ .tag = 0, .__err_code = 5U, .__origin = { "lib/std/string/str.kb", 85, 38, "str_last_index_where" } } } };
 }
 size_t i = self.len - 1;
 while (true) {
@@ -9865,7 +9913,7 @@ break;
 }
 i--;
 }
-return (__kobel_eu_usz__std__string__SearchErr){ .is_ok = false, .u = { .err = (std__string__SearchErr){ .tag = 0, .__err_code = 5U, .__origin = { "lib/std/string/str.kb", 107, 19, "str_last_index_where" } } } };
+return (__kobel_eu_usz__std__string__SearchErr){ .is_ok = false, .u = { .err = (std__string__SearchErr){ .tag = 0, .__err_code = 5U, .__origin = { "lib/std/string/str.kb", 94, 19, "str_last_index_where" } } } };
 }
 
 kobel_str str_filter(kobel_str self, kobel_closure predicate) {
@@ -9884,7 +9932,7 @@ __for_i = __for_i + 1;
 }
 }
 buf[w] = 0;
-return std__string__str_from_bytes(buf, w);
+return ((kobel_str){ (const char*)buf, (size_t)w });
 }
 
 kobel_str str_map_chars(kobel_str self, kobel_closure transform) {
@@ -9921,7 +9969,7 @@ __for_i = __for_i - 1;
 }
 }
 buf[self.len] = 0;
-return std__string__str_from_bytes(buf, self.len);
+return ((kobel_str){ (const char*)buf, (size_t)self.len });
 }
 
 static bool __lambda_fn_1(void* __raw_env, char c) {
@@ -10013,7 +10061,7 @@ if (str_empty(sub)) {
 return (__kobel_eu_usz__std__string__SearchErr){ .is_ok = true, .u = { .ok = 0 } };
 }
 if (self.len < sub.len) {
-return (__kobel_eu_usz__std__string__SearchErr){ .is_ok = false, .u = { .err = (std__string__SearchErr){ .tag = 0, .__err_code = 5U, .__origin = { "lib/std/string/str.kb", 159, 43, "str_index_of" } } } };
+return (__kobel_eu_usz__std__string__SearchErr){ .is_ok = false, .u = { .err = (std__string__SearchErr){ .tag = 0, .__err_code = 5U, .__origin = { "lib/std/string/str.kb", 146, 43, "str_index_of" } } } };
 }
 size_t max_start = self.len - sub.len;
 {
@@ -10078,7 +10126,7 @@ __for_i = __for_i - 1;
 }
 }
 }
-return (__kobel_eu_usz__std__string__SearchErr){ .is_ok = false, .u = { .err = (std__string__SearchErr){ .tag = 0, .__err_code = 5U, .__origin = { "lib/std/string/str.kb", 174, 19, "str_index_of" } } } };
+return (__kobel_eu_usz__std__string__SearchErr){ .is_ok = false, .u = { .err = (std__string__SearchErr){ .tag = 0, .__err_code = 5U, .__origin = { "lib/std/string/str.kb", 161, 19, "str_index_of" } } } };
 }
 
 kobel_str str_strip_suffix(kobel_str self, size_t n) {
@@ -10165,7 +10213,7 @@ __for_i = __for_i - 1;
 }
 }
 buf[w] = 0;
-return std__string__str_from_bytes(buf, w);
+return ((kobel_str){ (const char*)buf, (size_t)w });
 }
 
 kobel_str str_suffix_tail(kobel_str self) {
@@ -10588,68 +10636,7 @@ if (self->len > 0) {
 memcpy(str_data, self->buf, self->len);
 }
 str_data[self->len] = 0;
-return std__string__str_from_bytes(str_data, self->len);
-}
-
-kobel_str std__traits__fmt_u64(uint64_t n0) {
-if (n0 < 10) {
-return ((uint8_t)n0) == 0 ? KOBEL_STR("0") : ((uint8_t)n0) == 1 ? KOBEL_STR("1") : ((uint8_t)n0) == 2 ? KOBEL_STR("2") : ((uint8_t)n0) == 3 ? KOBEL_STR("3") : ((uint8_t)n0) == 4 ? KOBEL_STR("4") : ((uint8_t)n0) == 5 ? KOBEL_STR("5") : ((uint8_t)n0) == 6 ? KOBEL_STR("6") : ((uint8_t)n0) == 7 ? KOBEL_STR("7") : ((uint8_t)n0) == 8 ? KOBEL_STR("8") : KOBEL_STR("9");
-}
-uint64_t n = n0;
-size_t digits = 1;
-uint64_t probe = n;
-while (probe >= 10) {
-probe /= 10;
-digits++;
-}
-uint8_t* buf = std__memory__Heap_create_u8(digits + 1);
-buf[digits] = 0;
-size_t i = digits;
-while (i > 0) {
-i--;
-buf[i] = (uint8_t)(48 + n % 10);
-n /= 10;
-}
-return std__string__str_from_bytes(buf, digits);
-}
-
-kobel_str std__traits__fmt_i64(int64_t v) {
-if (v < 0) {
-uint64_t mag = (uint64_t)(0 - (v + 1)) + 1;
-return kobel_concat(2, KOBEL_STR("-"), std__traits__fmt_u64(mag));
-}
-return std__traits__fmt_u64((uint64_t)v);
-}
-
-kobel_str std__traits__fmt_char(char c) {
-int32_t code = (int32_t)(uint8_t)c;
-if (code >= 48 && code <= 57) {
-return c == '0' ? KOBEL_STR("0") : c == '1' ? KOBEL_STR("1") : c == '2' ? KOBEL_STR("2") : c == '3' ? KOBEL_STR("3") : c == '4' ? KOBEL_STR("4") : c == '5' ? KOBEL_STR("5") : c == '6' ? KOBEL_STR("6") : c == '7' ? KOBEL_STR("7") : c == '8' ? KOBEL_STR("8") : KOBEL_STR("9");
-}
-uint8_t* buf = std__memory__Heap_create_u8(2);
-buf[0] = (uint8_t)code;
-buf[1] = 0;
-return std__string__str_from_bytes(buf, 1);
-}
-
-kobel_str char_to_str(char self) {
-    return std__traits__fmt_char(self);
-}
-
-kobel_str i32_to_str(int32_t self) {
-    return std__traits__fmt_i64(self);
-}
-
-kobel_str i64_to_str(int64_t self) {
-    return std__traits__fmt_i64(self);
-}
-
-kobel_str u32_to_str(uint32_t self) {
-    return std__traits__fmt_u64(self);
-}
-
-kobel_str usz_to_str(size_t self) {
-    return std__traits__fmt_u64((uint64_t)self);
+return ((kobel_str){ (const char*)str_data, (size_t)self->len });
 }
 
 void std__io__print(kobel_str string) {
@@ -10661,7 +10648,7 @@ void std__io__println(kobel_str s) {
 }
 
 std__filesystem__FsErr std__filesystem__fs_err_from_code(int32_t code) {
-    return code == 1 ? (std__filesystem__FsErr){ .tag = 0, .__err_code = 6U, .__origin = { "lib/std/filesystem/file.kb", 39, 12, "fs_err_from_code" } } : code == 2 ? (std__filesystem__FsErr){ .tag = 1, .__err_code = 7U, .__origin = { "lib/std/filesystem/file.kb", 40, 12, "fs_err_from_code" } } : code == 3 ? (std__filesystem__FsErr){ .tag = 2, .__err_code = 8U, .__origin = { "lib/std/filesystem/file.kb", 41, 12, "fs_err_from_code" } } : code == 4 ? (std__filesystem__FsErr){ .tag = 3, .__err_code = 9U, .__origin = { "lib/std/filesystem/file.kb", 42, 12, "fs_err_from_code" } } : code == 5 ? (std__filesystem__FsErr){ .tag = 4, .__err_code = 10U, .__origin = { "lib/std/filesystem/file.kb", 43, 12, "fs_err_from_code" } } : code == 6 ? (std__filesystem__FsErr){ .tag = 5, .__err_code = 11U, .__origin = { "lib/std/filesystem/file.kb", 44, 12, "fs_err_from_code" } } : code == 7 ? (std__filesystem__FsErr){ .tag = 10, .__err_code = 16U, .__origin = { "lib/std/filesystem/file.kb", 45, 12, "fs_err_from_code" } } : (std__filesystem__FsErr){ .tag = 11, .__err_code = 17U, .__origin = { "lib/std/filesystem/file.kb", 46, 15, "fs_err_from_code" } };
+    return code == 1 ? (std__filesystem__FsErr){ .tag = 0, .__err_code = 6U, .__origin = { "lib/std/filesystem/file.kb", 38, 12, "fs_err_from_code" } } : code == 2 ? (std__filesystem__FsErr){ .tag = 1, .__err_code = 7U, .__origin = { "lib/std/filesystem/file.kb", 39, 12, "fs_err_from_code" } } : code == 3 ? (std__filesystem__FsErr){ .tag = 2, .__err_code = 8U, .__origin = { "lib/std/filesystem/file.kb", 40, 12, "fs_err_from_code" } } : code == 4 ? (std__filesystem__FsErr){ .tag = 3, .__err_code = 9U, .__origin = { "lib/std/filesystem/file.kb", 41, 12, "fs_err_from_code" } } : code == 5 ? (std__filesystem__FsErr){ .tag = 4, .__err_code = 10U, .__origin = { "lib/std/filesystem/file.kb", 42, 12, "fs_err_from_code" } } : code == 6 ? (std__filesystem__FsErr){ .tag = 5, .__err_code = 11U, .__origin = { "lib/std/filesystem/file.kb", 43, 12, "fs_err_from_code" } } : code == 7 ? (std__filesystem__FsErr){ .tag = 10, .__err_code = 16U, .__origin = { "lib/std/filesystem/file.kb", 44, 12, "fs_err_from_code" } } : (std__filesystem__FsErr){ .tag = 11, .__err_code = 17U, .__origin = { "lib/std/filesystem/file.kb", 45, 15, "fs_err_from_code" } };
 }
 
 __kobel_eu_std__filesystem__File__std__filesystem__FsErr std__filesystem__File_open(kobel_str path, kobel_str mode) {
@@ -10686,36 +10673,36 @@ std__filesystem__File_close(self);
 
 __kobel_eu_none__std__filesystem__FsErr std__filesystem__File_write_all(std__filesystem__File* self, kobel_str content) {
 if (self->handle == NULL) {
-return (__kobel_eu_none__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 6, .__err_code = 12U, .__origin = { "lib/std/filesystem/file.kb", 111, 40, "File_write_all" } } } };
+return (__kobel_eu_none__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 6, .__err_code = 12U, .__origin = { "lib/std/filesystem/file.kb", 110, 40, "File_write_all" } } } };
 }
 if (str_empty(content)) {
 return (__kobel_eu_none__std__filesystem__FsErr){ .is_ok = true };
 }
 size_t written = kobel_fs_fwrite(content.data, 1, content.len, self->handle);
 if (written != content.len) {
-return (__kobel_eu_none__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 8, .__err_code = 14U, .__origin = { "lib/std/filesystem/file.kb", 114, 43, "File_write_all" } } } };
+return (__kobel_eu_none__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 8, .__err_code = 14U, .__origin = { "lib/std/filesystem/file.kb", 113, 43, "File_write_all" } } } };
 }
     return (__kobel_eu_none__std__filesystem__FsErr){ .is_ok = true };
 }
 
 __kobel_eu_str__std__filesystem__FsErr std__filesystem__File_read_all(std__filesystem__File* self) {
 if (self->handle == NULL) {
-return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 6, .__err_code = 12U, .__origin = { "lib/std/filesystem/file.kb", 118, 40, "File_read_all" } } } };
+return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 6, .__err_code = 12U, .__origin = { "lib/std/filesystem/file.kb", 117, 40, "File_read_all" } } } };
 }
 int64_t cur = kobel_fs_ftell(self->handle);
 if (cur < 0) {
-return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 9, .__err_code = 15U, .__origin = { "lib/std/filesystem/file.kb", 121, 28, "File_read_all" } } } };
+return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 9, .__err_code = 15U, .__origin = { "lib/std/filesystem/file.kb", 120, 28, "File_read_all" } } } };
 }
 if (kobel_fs_fseek(self->handle, 0, 2) != 0) {
-return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 9, .__err_code = 15U, .__origin = { "lib/std/filesystem/file.kb", 122, 59, "File_read_all" } } } };
+return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 9, .__err_code = 15U, .__origin = { "lib/std/filesystem/file.kb", 121, 59, "File_read_all" } } } };
 }
 int64_t end_pos = kobel_fs_ftell(self->handle);
 if (end_pos < 0) {
 kobel_fs_fseek(self->handle, cur, 0);
-return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 9, .__err_code = 15U, .__origin = { "lib/std/filesystem/file.kb", 126, 16, "File_read_all" } } } };
+return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 9, .__err_code = 15U, .__origin = { "lib/std/filesystem/file.kb", 125, 16, "File_read_all" } } } };
 }
 if (kobel_fs_fseek(self->handle, cur, 0) != 0) {
-return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 9, .__err_code = 15U, .__origin = { "lib/std/filesystem/file.kb", 128, 61, "File_read_all" } } } };
+return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 9, .__err_code = 15U, .__origin = { "lib/std/filesystem/file.kb", 127, 61, "File_read_all" } } } };
 }
 if (end_pos <= cur) {
 return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = true, .u = { .ok = KOBEL_STR("") } };
@@ -10727,16 +10714,16 @@ __kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_src_1 = std__memory__Heap_try_cr
 if (__eu_src_1.is_ok) {
 buf = __eu_src_1.u.ok;
 } else {
-return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 10, .__err_code = 16U, .__origin = { "lib/std/filesystem/file.kb", 132, 56, "File_read_all" } } } };
+return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 10, .__err_code = 16U, .__origin = { "lib/std/filesystem/file.kb", 131, 56, "File_read_all" } } } };
 }
 }
 size_t read_bytes = kobel_fs_fread(buf, 1, sz, self->handle);
 if (kobel_fs_stream_err(self->handle) != 0) {
 std__memory__Heap_free_u8(buf);
-return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 7, .__err_code = 13U, .__origin = { "lib/std/filesystem/file.kb", 137, 16, "File_read_all" } } } };
+return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 7, .__err_code = 13U, .__origin = { "lib/std/filesystem/file.kb", 136, 16, "File_read_all" } } } };
 }
 buf[read_bytes] = 0;
-return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = true, .u = { .ok = std__string__str_from_bytes(buf, read_bytes) } };
+return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = true, .u = { .ok = ((kobel_str){ (const char*)buf, (size_t)read_bytes }) } };
 }
 
 bool std__filesystem__str_is_sep(char c) {
@@ -17741,25 +17728,6 @@ return (*eu->ok).kind != 0 && compiler__semantic__types__Type_can_assign(eu->ok,
 }
 if (compiler__semantic__types__Type_is_numeric(self) && compiler__semantic__types__Type_is_numeric(source)) {
 return compiler__semantic__types__Type_can_widen_numeric(self, source);
-}
-{
-compiler__semantic__types__TypePayload__Pointer* t_ptr = NULL;
-if (self != NULL && self->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (t_ptr = (compiler__semantic__types__TypePayload__Pointer*)(&self->data.u.Pointer), 1) && source->kind == 15) {
-if (!t_ptr->mutable && ((*t_ptr->pointee).kind == 2 || (*t_ptr->pointee).kind == 8)) {
-return true;
-}
-}
-}
-{
-compiler__semantic__types__TypePayload__Pointer* s_ptr = NULL;
-if (self->kind == 15 && source != NULL && source->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (s_ptr = (compiler__semantic__types__TypePayload__Pointer*)(&source->data.u.Pointer), 1)) {
-if (s_ptr->nullable) {
-return false;
-}
-if ((*s_ptr->pointee).kind == 2 || (*s_ptr->pointee).kind == 8) {
-return true;
-}
-}
 }
 {
 compiler__semantic__types__TypePayload__Pointer* t_ptr = NULL;
@@ -28109,6 +28077,12 @@ compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Can
 if (src_ty != NULL && compiler__semantic__types__Type_is_integer(src_ty) && ty != NULL && ty->kind == 2) {
 compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Cannot cast integer to 'char' with 'as'. Use 'char(code)' instead"));
 }
+if (src_ty != NULL && src_ty->kind == 15 && ty != NULL && ty->kind == 16) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Cannot cast 'str' to pointer with 'as'. Use '.c_str()' or '.data' instead"));
+}
+if (src_ty != NULL && src_ty->kind == 16 && ty != NULL && ty->kind == 15) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Cannot cast pointer to 'str' with 'as'. Use 'str(ptr)' or 'str(ptr, len)' instead"));
+}
 {
 compiler__semantic__types__TypePayload__Pointer* src_ptr = NULL;
 compiler__semantic__types__TypePayload__Pointer* dst_ptr = NULL;
@@ -28426,22 +28400,35 @@ return char_ty;
 }
 
 compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_str_ctor(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__semantic__types__Type* str_ty, compiler__ast__NodeData__CallExpr* call) {
-if (call->args.len != 1) {
-compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Constructor 'str' requires exactly 1 argument"));
+if (call->args.len != 1 && call->args.len != 2) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Constructor 'str' requires 1 argument (ptr) or 2 arguments (ptr, len)"));
 return str_ty;
 }
-compiler__ast__AstNode* arg = std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 0);
-compiler__semantic__types__Type* arg_ty = compiler__semantic__checker__BodyChecker_check_expr(self, arg, NULL);
+compiler__ast__AstNode* ptr_arg = std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 0);
+compiler__semantic__types__Type* ptr_ty = compiler__semantic__checker__BodyChecker_check_expr(self, ptr_arg, NULL);
 bool valid = false;
 {
 compiler__semantic__types__TypePayload__Pointer* p = NULL;
-if (arg_ty != NULL && arg_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (p = (compiler__semantic__types__TypePayload__Pointer*)(&arg_ty->data.u.Pointer), 1)) {
+if (ptr_ty != NULL && ptr_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (p = (compiler__semantic__types__TypePayload__Pointer*)(&ptr_ty->data.u.Pointer), 1)) {
+if (p->nullable) {
+compiler__semantic__checker__BodyChecker_report_error(self, ptr_arg, kobel_concat(3, KOBEL_STR("Cannot initialize 'str' from nullable pointer '"), compiler__semantic__checker__BodyChecker_type_display(self, ptr_ty), KOBEL_STR("'; check for null or unwrap with '!' first")));
+valid = true;
+} else {
 compiler__semantic__types__Type* pt = p->pointee;
 valid = pt->kind == 2 || pt->kind == 8 || pt->kind == 3;
 }
 }
+}
 if (!valid) {
-compiler__semantic__checker__BodyChecker_report_error(self, arg, kobel_concat(2, kobel_concat(3, KOBEL_STR("Cannot initialize 'str' with value of type '"), compiler__semantic__checker__BodyChecker_type_display(self, arg_ty), KOBEL_STR("' ")), KOBEL_STR("(expected '*char' or '*u8')")));
+compiler__semantic__checker__BodyChecker_report_error(self, ptr_arg, kobel_concat(2, kobel_concat(3, KOBEL_STR("Cannot initialize 'str' with value of type '"), compiler__semantic__checker__BodyChecker_type_display(self, ptr_ty), KOBEL_STR("' ")), KOBEL_STR("(expected '*char', '*u8', or '*i8')")));
+}
+if (call->args.len == 2) {
+compiler__ast__AstNode* len_arg = std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 1);
+compiler__semantic__types__Type* usz_ty = compiler__semantic__types__PrimTypes_t_usz(compiler__semantic__checker__BodyChecker_prims(self));
+compiler__semantic__types__Type* len_ty = compiler__semantic__checker__BodyChecker_check_expr(self, len_arg, usz_ty);
+if (!compiler__semantic__types__Type_can_assign(usz_ty, len_ty)) {
+compiler__semantic__checker__BodyChecker_report_error(self, len_arg, kobel_concat(3, KOBEL_STR("Length argument to 'str(ptr, len)' must be 'usz', got '"), compiler__semantic__checker__BodyChecker_type_display(self, len_ty), KOBEL_STR("'")));
+}
 }
 compiler__semantic__checker__BodyChecker_annotate_type(self, call->callee, str_ty);
 return str_ty;
@@ -28748,7 +28735,7 @@ size_t min_user_args = fn_info->param_types.len >= 2 ? fn_info->param_types.len 
 if (call->args.len < min_user_args) {
 compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(3, KOBEL_STR("Argument count mismatch in method call '"), mem->member, KOBEL_STR("'")));
 } else {
-compiler__semantic__types__Type* elem_ty = __kobel_unwrap___kobel_eu_ptr_compiler__semantic__types__Type__std__collections__CollectionErr(std__collections__List_ptr_compiler__semantic__types__Type_last(&fn_info->param_types), "src/compiler/semantic/checker/call.kb", 565, 45, "BodyChecker_bind_method_call");
+compiler__semantic__types__Type* elem_ty = __kobel_unwrap___kobel_eu_ptr_compiler__semantic__types__Type__std__collections__CollectionErr(std__collections__List_ptr_compiler__semantic__types__Type_last(&fn_info->param_types), "src/compiler/semantic/checker/call.kb", 584, 45, "BodyChecker_bind_method_call");
 {
 size_t __for_e = min_user_args;
 size_t __for_i = __for_e;
@@ -38217,6 +38204,14 @@ return compiler__codegen__wrap_prec(kobel_concat(2, KOBEL_STR("(char)"), compile
 compiler__ast__NodeData__IdentifierExpr* id = NULL;
 if (callee != NULL && callee->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG && (id = (compiler__ast__NodeData__IdentifierExpr*)(&callee->data.u.IdentifierExpr), 1) && kobel_streq(id->name, KOBEL_STR("str")) && call->args.len == 1) {
 return kobel_concat(3, KOBEL_STR("kobel_from_cstr((const char*)"), compiler__codegen__CCodeGen_gen_expr_prec(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 0), compiler__codegen__PREC_UNARY), KOBEL_STR(")"));
+}
+}
+{
+compiler__ast__NodeData__IdentifierExpr* id = NULL;
+if (callee != NULL && callee->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG && (id = (compiler__ast__NodeData__IdentifierExpr*)(&callee->data.u.IdentifierExpr), 1) && kobel_streq(id->name, KOBEL_STR("str")) && call->args.len == 2) {
+kobel_str ptr_c = compiler__codegen__CCodeGen_gen_expr_prec(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 0), compiler__codegen__PREC_UNARY);
+kobel_str len_c = compiler__codegen__CCodeGen_gen_expr_prec(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 1), compiler__codegen__PREC_ASSIGN);
+return kobel_concat(5, KOBEL_STR("((kobel_str){ (const char*)"), ptr_c, KOBEL_STR(", (size_t)"), len_c, KOBEL_STR(" })"));
 }
 }
 kobel_str callee_str = compiler__codegen__CCodeGen_gen_expr_prec(self, call->callee, compiler__codegen__PREC_POSTFIX);
@@ -56614,7 +56609,7 @@ __for_i = __for_i - 1;
 }
 }
 buf[content_length] = 0;
-return (__kobel_eu_str__lsp__ProtocolErr){ .is_ok = true, .u = { .ok = std__string__str_from_bytes(buf, content_length) } };
+return (__kobel_eu_str__lsp__ProtocolErr){ .is_ok = true, .u = { .ok = ((kobel_str){ (const char*)buf, (size_t)content_length }) } };
 }
 
 lsp__JsonValue* lsp__make_lsp_range(size_t line1, size_t col1, size_t end_line1, size_t end_col1) {
