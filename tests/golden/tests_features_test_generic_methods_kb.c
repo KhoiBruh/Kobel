@@ -468,7 +468,7 @@ static inline int32_t kobel_errno_kind(void) {
 	}
 }
 
-static void* kobel_fs_fopen(kobel_str path, kobel_str mode, int32_t* err_out) {
+static uint8_t* kobel_fs_fopen(kobel_str path, kobel_str mode, int32_t* err_out) {
 	if (!path.data || path.len == 0 || !mode.data || mode.len == 0) {
 		if (err_out) *err_out = 6;
 		return NULL;
@@ -502,12 +502,36 @@ static void* kobel_fs_fopen(kobel_str path, kobel_str mode, int32_t* err_out) {
 		return NULL;
 	}
 	if (err_out) *err_out = 0;
-	return (void*)f;
+	return (uint8_t*)f;
 }
 
-static inline int32_t kobel_fs_stream_err(void* f) {
+static inline int32_t kobel_fs_stream_err(const uint8_t* f) {
 	if (!f) return 9;
 	return ferror((FILE*)f) ? 8 : 0;
+}
+
+static inline int32_t kobel_fs_fclose(const uint8_t* f) {
+	return fclose((FILE*)f);
+}
+
+static inline size_t kobel_fs_fread(uint8_t* ptr, size_t size, size_t count, const uint8_t* f) {
+	return fread(ptr, size, count, (FILE*)f);
+}
+
+static inline size_t kobel_fs_fwrite(const char* ptr, size_t size, size_t count, const uint8_t* f) {
+	return fwrite(ptr, size, count, (FILE*)f);
+}
+
+static inline int32_t kobel_fs_fseek(const uint8_t* f, int64_t offset, int32_t origin) {
+	return fseek((FILE*)f, (long)offset, origin);
+}
+
+static inline int64_t kobel_fs_ftell(const uint8_t* f) {
+	return (int64_t)ftell((FILE*)f);
+}
+
+static inline int32_t kobel_fs_fflush(const uint8_t* f) {
+	return fflush((FILE*)f);
 }
 
 static int32_t kobel_fs_remove(kobel_str p) {

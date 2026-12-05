@@ -191,7 +191,7 @@ impl str {
 		var w = 0;
 
 		for (0..<n) {
-			memcpy(buf.offset(w), self.data as *none, self.len);
+			memcpy(buf.offset(w), self.data as *u8, self.len);
 			w += self.len;
 		}
 
@@ -211,12 +211,12 @@ impl str {
 		for (i in 0..<list.len) {
 			val item = list.data.read(i);
 			if (item.len > 0) {
-				memcpy(buf.offset(w), item.data as *none, item.len);
+				memcpy(buf.offset(w), item.data as *u8, item.len);
 				w += item.len;
 			}
 
 			if (i + 1 < list.len && self.len > 0) {
-				memcpy(buf.offset(w), self.data as *none, self.len);
+				memcpy(buf.offset(w), self.data as *u8, self.len);
 				w += self.len;
 			}
 		}

@@ -406,11 +406,11 @@ impl Type {
 		if (self.is_float() && source.is_float()) return true;
 		if (self.is_float() && source.is_integer()) return true;
 
-		// 3. Passing/assigning str to read-only *char, *u8, *none
+		// 3. Passing/assigning str to read-only *char or *u8
 		if (self is TypePayload.Pointer as t_ptr && source.kind == DataType.STR) {
 			if (
 				!t_ptr.mutable
-				&& t_ptr.pointee.kind in [DataType.CHAR, DataType.U8, DataType.NONE]
+				&& t_ptr.pointee.kind in [DataType.CHAR, DataType.U8]
 			) return true;
 		}
 
@@ -420,7 +420,7 @@ impl Type {
 			if (s_ptr.pointee.kind in [DataType.CHAR, DataType.U8]) return true;
 		}
 
-		// 5. Pointer mutability (&T -> *T), nullability (*T -> ?*T), and raw byte pointers
+		// 5. Pointer mutability (&T -> *T) and nullability (*T -> ?*T)
 		if (
 			self is TypePayload.Pointer as t_ptr
 			&& source is TypePayload.Pointer as s_ptr
@@ -433,11 +433,6 @@ impl Type {
 			) return true;
 
 			if (s_ptr.pointee.kind == DataType.NONE) return t_ptr.nullable;
-
-			if (
-				(!t_ptr.mutable || s_ptr.mutable)
-				&& t_ptr.pointee.kind in [DataType.U8, DataType.NONE]
-			) return true;
 		}
 
 		return false;

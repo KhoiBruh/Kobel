@@ -142,9 +142,16 @@ impl TypeResolver {
 			}
 
 			is PointerType as ptr_ast -> {
+				val errs_before = self.errors.len;
 				val pointee = self.resolve_ast_type(ptr_ast.pointee);
 				if (pointee.kind == DataType.FN) {
 					self.report_error(node, "Pointer to a lambda/closure type is not allowed");
+				}
+				if (pointee.kind == DataType.NONE && self.errors.len == errs_before) {
+					self.report_error(
+						node,
+						"Pointer to 'none' is not allowed; use '*u8' or '&u8' for raw/opaque pointers instead"
+					);
 				}
 				if (ptr_ast.nullable) yield self.arena.nullable_pointer_type(pointee, ptr_ast.mutable);
 				yield self.arena.pointer_type(pointee, ptr_ast.mutable);

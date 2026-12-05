@@ -473,6 +473,12 @@ impl BodyChecker {
 
 		if (lt.kind == DataType.STR && rt.kind == DataType.STR) return self.prims().t_bool();
 
+		if (lt is TypePayload.Pointer as lp && rt is TypePayload.Pointer as rp) {
+			if (lp.pointee.kind == DataType.NONE || rp.pointee.kind == DataType.NONE) {
+				return self.prims().t_bool();
+			}
+		}
+
 		if (lt is TypePayload.Struct as ls) {
 			self.ensure(lt.can_assign(rt) || rt.can_assign(lt), node, "Cannot compare different types");
 			val s_info = ls.info;
@@ -934,9 +940,9 @@ impl BodyChecker {
 				then_ty is TypePayload.Pointer as t_ptr
 				&& else_ty is TypePayload.Pointer as e_ptr
 			) {
-				if (e_ptr.pointee.kind == DataType.NONE && !t_ptr.nullable) {
+				if (e_ptr.pointee.kind == DataType.NONE) {
 					then_ty = self.arena.nullable_pointer_type(t_ptr.pointee, t_ptr.mutable);
-				} else if (t_ptr.pointee.kind == DataType.NONE && !e_ptr.nullable) {
+				} else if (t_ptr.pointee.kind == DataType.NONE) {
 					then_ty = self.arena.nullable_pointer_type(e_ptr.pointee, e_ptr.mutable);
 				} else if (t_ptr.nullable != e_ptr.nullable && t_ptr.pointee.equals(e_ptr.pointee)) {
 					val mutable = t_ptr.mutable || e_ptr.mutable;

@@ -4,8 +4,8 @@ use std.memory.*;
 use std.traits.*;
 
 extern "libc" {
-	fn memcpy(dst: &u8, src: *none, n: usz): *none;
-	fn memset(dst: &u8, c: i32, n: usz): *none;
+	fn memcpy(dst: &u8, src: *u8, n: usz): &u8;
+	fn memset(dst: &u8, c: i32, n: usz): &u8;
 }
 
 /*
@@ -48,7 +48,7 @@ impl StringBuilder {
 		if (s_len == 0) return;
 
 		if (self.len + s_len + 1 >= self.cap) self.grow(self.len + s_len + 1);
-		memcpy(self.buf.offset(self.len), s.data, s_len);
+		memcpy(self.buf.offset(self.len), s.data as *u8, s_len);
 		self.len += s_len;
 	}
 

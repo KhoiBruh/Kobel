@@ -69,8 +69,6 @@ pub object Heap {
 	pub fn default_live_bytes(): usz => kobel_default_heap_bytes();
 
 	// Free a block obtained from create/alloc/resize.
-	pub fn free(ptr: &none) => kobel_free(ptr as &u8);
-
 	pub fn free<T>(ptr: &T) => kobel_free(ptr as &u8);
 
 }

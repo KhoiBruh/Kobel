@@ -11,8 +11,11 @@ use std.collections.*;
 // ============================================================================
 extern "libc" {
 	fn getchar(): i32;
-	fn fflush(stream: ?*none): i32;
 	fn _setmode(fd: i32, mode: i32): i32;
+}
+
+extern "C" {
+	fn kobel_fs_fflush(stream: ?*u8): i32;
 }
 
 pub fn init_stdio() {
@@ -26,7 +29,7 @@ pub fn init_stdio() {
 // ============================================================================
 pub fn send_raw(payload: str) {
 	print("Content-Length: ${payload.len}\r\n\r\n${payload}");
-	fflush(null);
+	kobel_fs_fflush(null);
 }
 
 pub fn send_response(id: *JsonValue, result: *JsonValue) {

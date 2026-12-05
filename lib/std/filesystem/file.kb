@@ -9,18 +9,15 @@ use std.memory.*;
  * ============================================================================
  */
 
-extern "libc" {
-	fn fclose(stream: ?*none): i32;
-	fn fread(ptr: &u8, size: usz, count: usz, stream: ?*none): usz;
-	fn fwrite(ptr: *char, size: usz, count: usz, stream: ?*none): usz;
-	fn fseek(stream: ?*none, offset: i64, origin: i32): i32;
-	fn ftell(stream: ?*none): i64;
-	fn fflush(stream: ?*none): i32;
-}
-
 extern "C" {
-	fn kobel_fs_fopen(path: str, mode: str, err_out: &i32): ?*none;
-	fn kobel_fs_stream_err(f: ?*none): i32;
+	fn kobel_fs_fopen(path: str, mode: str, err_out: &i32): ?*u8;
+	fn kobel_fs_stream_err(f: ?*u8): i32;
+	fn kobel_fs_fclose(stream: ?*u8): i32;
+	fn kobel_fs_fread(ptr: &u8, size: usz, count: usz, stream: ?*u8): usz;
+	fn kobel_fs_fwrite(ptr: *char, size: usz, count: usz, stream: ?*u8): usz;
+	fn kobel_fs_fseek(stream: ?*u8, offset: i64, origin: i32): i32;
+	fn kobel_fs_ftell(stream: ?*u8): i64;
+	fn kobel_fs_fflush(stream: ?*u8): i32;
 }
 
 pub fault FsErr {
@@ -50,7 +47,7 @@ pub fn fs_err_from_code(code: i32): FsErr => when (code) {
 };
 
 pub struct File {
-	pub handle: ?*none
+	pub handle: ?*u8
 }
 
 impl File {
@@ -70,7 +67,7 @@ impl File {
 
 	pub fn close(&self) {
 		if (self.handle != null) {
-			fclose(self.handle);
+			kobel_fs_fclose(self.handle);
 			self.handle = null;
 		}
 	}
@@ -81,17 +78,17 @@ impl File {
 
 	pub fn flush(*self): !FsErr {
 		if (self.handle == null) return FsErr.NotOpen;
-		if (fflush(self.handle) != 0) return FsErr.IoFailed;
+		if (kobel_fs_fflush(self.handle) != 0) return FsErr.IoFailed;
 	}
 
 	pub fn seek(*self, offset: i64, origin: i32): !FsErr {
 		if (self.handle == null) return FsErr.NotOpen;
-		if (fseek(self.handle, offset, origin) != 0) return FsErr.SeekFailed;
+		if (kobel_fs_fseek(self.handle, offset, origin) != 0) return FsErr.SeekFailed;
 	}
 
 	pub fn tell(*self): i64 ! FsErr {
 		if (self.handle == null) return FsErr.NotOpen;
-		val pos = ftell(self.handle);
+		val pos = kobel_fs_ftell(self.handle);
 		if (pos < 0) return FsErr.SeekFailed;
 		return pos;
 	}
@@ -99,12 +96,12 @@ impl File {
 	pub fn size(*self): i64 ! FsErr {
 		if (self.handle == null) return FsErr.NotOpen;
 
-		val cur = ftell(self.handle);
+		val cur = kobel_fs_ftell(self.handle);
 		if (cur < 0) return FsErr.SeekFailed;
-		if (fseek(self.handle, 0, 2) != 0) return FsErr.SeekFailed;
+		if (kobel_fs_fseek(self.handle, 0, 2) != 0) return FsErr.SeekFailed;
 
-		val total = ftell(self.handle);
-		fseek(self.handle, cur, 0);
+		val total = kobel_fs_ftell(self.handle);
+		kobel_fs_fseek(self.handle, cur, 0);
 		if (total < 0) return FsErr.SeekFailed;
 
 		return total;
@@ -113,28 +110,28 @@ impl File {
 	pub fn write_all(*self, content: str): !FsErr {
 		if (self.handle == null) return FsErr.NotOpen;
 		if (content.empty()) return;
-		val written = fwrite(content.data, 1, content.len, self.handle);
+		val written = kobel_fs_fwrite(content.data, 1, content.len, self.handle);
 		if (written != content.len) return FsErr.WriteFailed;
 	}
 
 	pub fn read_all(*self): str ! FsErr {
 		if (self.handle == null) return FsErr.NotOpen;
 
-		val cur = ftell(self.handle);
+		val cur = kobel_fs_ftell(self.handle);
 		if (cur < 0) return FsErr.SeekFailed;
-		if (fseek(self.handle, 0, 2) != 0) return FsErr.SeekFailed;
-		val end_pos = ftell(self.handle);
+		if (kobel_fs_fseek(self.handle, 0, 2) != 0) return FsErr.SeekFailed;
+		val end_pos = kobel_fs_ftell(self.handle);
 		if (end_pos < 0) {
-			fseek(self.handle, cur, 0);
+			kobel_fs_fseek(self.handle, cur, 0);
 			return FsErr.SeekFailed;
 		}
-		if (fseek(self.handle, cur, 0) != 0) return FsErr.SeekFailed;
+		if (kobel_fs_fseek(self.handle, cur, 0) != 0) return FsErr.SeekFailed;
 		if (end_pos <= cur) return "";
 
 		val sz = (end_pos - cur) as usz;
 		val buf = Heap.try_create<u8>(sz + 1) !: return FsErr.OutOfMemory;
 
-		val read_bytes = fread(buf, 1, sz, self.handle);
+		val read_bytes = kobel_fs_fread(buf, 1, sz, self.handle);
 		if (kobel_fs_stream_err(self.handle) != 0) {
 			Heap.free(buf);
 			return FsErr.ReadFailed;

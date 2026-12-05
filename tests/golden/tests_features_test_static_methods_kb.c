@@ -468,7 +468,7 @@ static inline int32_t kobel_errno_kind(void) {
 	}
 }
 
-static void* kobel_fs_fopen(kobel_str path, kobel_str mode, int32_t* err_out) {
+static uint8_t* kobel_fs_fopen(kobel_str path, kobel_str mode, int32_t* err_out) {
 	if (!path.data || path.len == 0 || !mode.data || mode.len == 0) {
 		if (err_out) *err_out = 6;
 		return NULL;
@@ -502,12 +502,36 @@ static void* kobel_fs_fopen(kobel_str path, kobel_str mode, int32_t* err_out) {
 		return NULL;
 	}
 	if (err_out) *err_out = 0;
-	return (void*)f;
+	return (uint8_t*)f;
 }
 
-static inline int32_t kobel_fs_stream_err(void* f) {
+static inline int32_t kobel_fs_stream_err(const uint8_t* f) {
 	if (!f) return 9;
 	return ferror((FILE*)f) ? 8 : 0;
+}
+
+static inline int32_t kobel_fs_fclose(const uint8_t* f) {
+	return fclose((FILE*)f);
+}
+
+static inline size_t kobel_fs_fread(uint8_t* ptr, size_t size, size_t count, const uint8_t* f) {
+	return fread(ptr, size, count, (FILE*)f);
+}
+
+static inline size_t kobel_fs_fwrite(const char* ptr, size_t size, size_t count, const uint8_t* f) {
+	return fwrite(ptr, size, count, (FILE*)f);
+}
+
+static inline int32_t kobel_fs_fseek(const uint8_t* f, int64_t offset, int32_t origin) {
+	return fseek((FILE*)f, (long)offset, origin);
+}
+
+static inline int64_t kobel_fs_ftell(const uint8_t* f) {
+	return (int64_t)ftell((FILE*)f);
+}
+
+static inline int32_t kobel_fs_fflush(const uint8_t* f) {
+	return fflush((FILE*)f);
 }
 
 static int32_t kobel_fs_remove(kobel_str p) {
@@ -937,7 +961,7 @@ static inline kobel_str __kobel_fault_str_std__filesystem__FsErr(std__filesystem
 }
 
 struct std__filesystem__File {
-    void* handle;
+    uint8_t* handle;
 };
 
 struct std__filesystem__Path {
@@ -1063,12 +1087,12 @@ bool str_empty(kobel_str self) {
 }
 
 std__filesystem__FsErr std__filesystem__fs_err_from_code(int32_t code) {
-    return code == 1 ? (std__filesystem__FsErr){ .tag = 0, .__err_code = 6U, .__origin = { "lib/std/filesystem/file.kb", 42, 12, "fs_err_from_code" } } : code == 2 ? (std__filesystem__FsErr){ .tag = 1, .__err_code = 7U, .__origin = { "lib/std/filesystem/file.kb", 43, 12, "fs_err_from_code" } } : code == 3 ? (std__filesystem__FsErr){ .tag = 2, .__err_code = 8U, .__origin = { "lib/std/filesystem/file.kb", 44, 12, "fs_err_from_code" } } : code == 4 ? (std__filesystem__FsErr){ .tag = 3, .__err_code = 9U, .__origin = { "lib/std/filesystem/file.kb", 45, 12, "fs_err_from_code" } } : code == 5 ? (std__filesystem__FsErr){ .tag = 4, .__err_code = 10U, .__origin = { "lib/std/filesystem/file.kb", 46, 12, "fs_err_from_code" } } : code == 6 ? (std__filesystem__FsErr){ .tag = 5, .__err_code = 11U, .__origin = { "lib/std/filesystem/file.kb", 47, 12, "fs_err_from_code" } } : code == 7 ? (std__filesystem__FsErr){ .tag = 10, .__err_code = 16U, .__origin = { "lib/std/filesystem/file.kb", 48, 12, "fs_err_from_code" } } : (std__filesystem__FsErr){ .tag = 11, .__err_code = 17U, .__origin = { "lib/std/filesystem/file.kb", 49, 15, "fs_err_from_code" } };
+    return code == 1 ? (std__filesystem__FsErr){ .tag = 0, .__err_code = 6U, .__origin = { "lib/std/filesystem/file.kb", 39, 12, "fs_err_from_code" } } : code == 2 ? (std__filesystem__FsErr){ .tag = 1, .__err_code = 7U, .__origin = { "lib/std/filesystem/file.kb", 40, 12, "fs_err_from_code" } } : code == 3 ? (std__filesystem__FsErr){ .tag = 2, .__err_code = 8U, .__origin = { "lib/std/filesystem/file.kb", 41, 12, "fs_err_from_code" } } : code == 4 ? (std__filesystem__FsErr){ .tag = 3, .__err_code = 9U, .__origin = { "lib/std/filesystem/file.kb", 42, 12, "fs_err_from_code" } } : code == 5 ? (std__filesystem__FsErr){ .tag = 4, .__err_code = 10U, .__origin = { "lib/std/filesystem/file.kb", 43, 12, "fs_err_from_code" } } : code == 6 ? (std__filesystem__FsErr){ .tag = 5, .__err_code = 11U, .__origin = { "lib/std/filesystem/file.kb", 44, 12, "fs_err_from_code" } } : code == 7 ? (std__filesystem__FsErr){ .tag = 10, .__err_code = 16U, .__origin = { "lib/std/filesystem/file.kb", 45, 12, "fs_err_from_code" } } : (std__filesystem__FsErr){ .tag = 11, .__err_code = 17U, .__origin = { "lib/std/filesystem/file.kb", 46, 15, "fs_err_from_code" } };
 }
 
 __kobel_eu_std__filesystem__File__std__filesystem__FsErr std__filesystem__File_open(kobel_str path, kobel_str mode) {
 int32_t err_code = 0;
-void* f = kobel_fs_fopen(path, mode, &err_code);
+uint8_t* f = kobel_fs_fopen(path, mode, &err_code);
 if (f == NULL) {
 return (__kobel_eu_std__filesystem__File__std__filesystem__FsErr){ .is_ok = false, .u = { .err = std__filesystem__fs_err_from_code(err_code) } };
 }
@@ -1077,7 +1101,7 @@ return (__kobel_eu_std__filesystem__File__std__filesystem__FsErr){ .is_ok = true
 
 void std__filesystem__File_close(std__filesystem__File* self) {
 if (self->handle != NULL) {
-fclose(self->handle);
+kobel_fs_fclose(self->handle);
 self->handle = NULL;
 }
 }
@@ -1088,36 +1112,36 @@ std__filesystem__File_close(self);
 
 __kobel_eu_none__std__filesystem__FsErr std__filesystem__File_write_all(std__filesystem__File* self, kobel_str content) {
 if (self->handle == NULL) {
-return (__kobel_eu_none__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 6, .__err_code = 12U, .__origin = { "lib/std/filesystem/file.kb", 114, 40, "File_write_all" } } } };
+return (__kobel_eu_none__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 6, .__err_code = 12U, .__origin = { "lib/std/filesystem/file.kb", 111, 40, "File_write_all" } } } };
 }
 if (str_empty(content)) {
 return (__kobel_eu_none__std__filesystem__FsErr){ .is_ok = true };
 }
-size_t written = fwrite(content.data, 1, content.len, self->handle);
+size_t written = kobel_fs_fwrite(content.data, 1, content.len, self->handle);
 if (written != content.len) {
-return (__kobel_eu_none__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 8, .__err_code = 14U, .__origin = { "lib/std/filesystem/file.kb", 117, 43, "File_write_all" } } } };
+return (__kobel_eu_none__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 8, .__err_code = 14U, .__origin = { "lib/std/filesystem/file.kb", 114, 43, "File_write_all" } } } };
 }
     return (__kobel_eu_none__std__filesystem__FsErr){ .is_ok = true };
 }
 
 __kobel_eu_str__std__filesystem__FsErr std__filesystem__File_read_all(std__filesystem__File* self) {
 if (self->handle == NULL) {
-return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 6, .__err_code = 12U, .__origin = { "lib/std/filesystem/file.kb", 121, 40, "File_read_all" } } } };
+return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 6, .__err_code = 12U, .__origin = { "lib/std/filesystem/file.kb", 118, 40, "File_read_all" } } } };
 }
-int64_t cur = ftell(self->handle);
+int64_t cur = kobel_fs_ftell(self->handle);
 if (cur < 0) {
-return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 9, .__err_code = 15U, .__origin = { "lib/std/filesystem/file.kb", 124, 28, "File_read_all" } } } };
+return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 9, .__err_code = 15U, .__origin = { "lib/std/filesystem/file.kb", 121, 28, "File_read_all" } } } };
 }
-if (fseek(self->handle, 0, 2) != 0) {
-return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 9, .__err_code = 15U, .__origin = { "lib/std/filesystem/file.kb", 125, 50, "File_read_all" } } } };
+if (kobel_fs_fseek(self->handle, 0, 2) != 0) {
+return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 9, .__err_code = 15U, .__origin = { "lib/std/filesystem/file.kb", 122, 59, "File_read_all" } } } };
 }
-int64_t end_pos = ftell(self->handle);
+int64_t end_pos = kobel_fs_ftell(self->handle);
 if (end_pos < 0) {
-fseek(self->handle, cur, 0);
-return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 9, .__err_code = 15U, .__origin = { "lib/std/filesystem/file.kb", 129, 16, "File_read_all" } } } };
+kobel_fs_fseek(self->handle, cur, 0);
+return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 9, .__err_code = 15U, .__origin = { "lib/std/filesystem/file.kb", 126, 16, "File_read_all" } } } };
 }
-if (fseek(self->handle, cur, 0) != 0) {
-return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 9, .__err_code = 15U, .__origin = { "lib/std/filesystem/file.kb", 131, 52, "File_read_all" } } } };
+if (kobel_fs_fseek(self->handle, cur, 0) != 0) {
+return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 9, .__err_code = 15U, .__origin = { "lib/std/filesystem/file.kb", 128, 61, "File_read_all" } } } };
 }
 if (end_pos <= cur) {
 return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = true, .u = { .ok = KOBEL_STR("") } };
@@ -1129,13 +1153,13 @@ __kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_src_1 = std__memory__Heap_try_cr
 if (__eu_src_1.is_ok) {
 buf = __eu_src_1.u.ok;
 } else {
-return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 10, .__err_code = 16U, .__origin = { "lib/std/filesystem/file.kb", 135, 56, "File_read_all" } } } };
+return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 10, .__err_code = 16U, .__origin = { "lib/std/filesystem/file.kb", 132, 56, "File_read_all" } } } };
 }
 }
-size_t read_bytes = fread(buf, 1, sz, self->handle);
+size_t read_bytes = kobel_fs_fread(buf, 1, sz, self->handle);
 if (kobel_fs_stream_err(self->handle) != 0) {
 std__memory__Heap_free_u8(buf);
-return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 7, .__err_code = 13U, .__origin = { "lib/std/filesystem/file.kb", 140, 16, "File_read_all" } } } };
+return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = false, .u = { .err = (std__filesystem__FsErr){ .tag = 7, .__err_code = 13U, .__origin = { "lib/std/filesystem/file.kb", 137, 16, "File_read_all" } } } };
 }
 buf[read_bytes] = 0;
 return (__kobel_eu_str__std__filesystem__FsErr){ .is_ok = true, .u = { .ok = std__string__str_from_bytes(buf, read_bytes) } };
