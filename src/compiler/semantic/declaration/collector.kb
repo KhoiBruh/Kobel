@@ -746,19 +746,23 @@ impl DeclarationCollector {
 				}
 			}
 
-			for (a in t.assoc_types) {
-				var seen_before = false;
-				for (a2 in t.assoc_types) {
-					if (a2 == a) {
-						if (seen_before) {
-							self.report_error(node, "Duplicate associated type '${a}' in trait '${t.name}'");
+			if (t.meta != null) {
+				for (a in t.meta.assoc_types) {
+					var seen_before = false;
+					for (a2 in t.meta.assoc_types) {
+						if (a2 == a) {
+							if (seen_before) {
+								self.report_error(node, "Duplicate associated type '${a}' in trait '${t.name}'");
+							}
+							seen_before = true;
 						}
-						seen_before = true;
 					}
 				}
 			}
 
-			val trait_info = self.arena.create_val(TraitInfo(t.name, t.bases.clone(), methods, List<str>(), t.assoc_types.clone()));
+			val bases_c = if (t.meta != null) t.meta.bases.clone() else List<str>();
+			val assoc_c = if (t.meta != null) t.meta.assoc_types.clone() else List<str>();
+			val trait_info = self.arena.create_val(TraitInfo(t.name, bases_c, methods, List<str>(), assoc_c));
 			self.symtab.register_trait(trait_info);
 		}
 	}

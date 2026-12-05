@@ -72,7 +72,8 @@ impl LoweringPass {
 
 	pub fn lower_eu_fn_decl(&self, fn_node: &AstNode, f: &FnDecl) {
 		val prev_mod = self.symtab.current_module;
-		if (!f.module.empty()) self.symtab.set_current_module(f.module);
+		val fn_mod = self.symtab.get_fn_module(fn_node);
+		if (!fn_mod.empty()) self.symtab.set_current_module(fn_mod);
 		defer self.symtab.set_current_module(prev_mod);
 
 		val prev_ret = self.current_fn_ret_type;

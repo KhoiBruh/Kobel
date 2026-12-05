@@ -14,28 +14,28 @@ use std.collections.*;
 
 pub struct Span {
 	pub file_id: u32 = 0,
-	pub line: usz = 0,
-	pub col: usz = 0,
-	pub length: usz = 1
+	pub line: u32 = 0,
+	pub col: u32 = 0,
+	pub length: u32 = 1
 }
 
 impl Span {
 
 	pub init(file_id: u32 = 0, line: usz = 0, col: usz = 0, length: usz = 1)
-		=> Self(file_id, line, col, if (length == 0) 1 else length);
+		=> Self(file_id, line as u32, col as u32, (if (length == 0) 1 else length) as u32);
 
 	pub fn is_valid(*self) => self.line > 0;
 
 	pub op unpack(*self, line: &usz, col: &usz) {
-		line.write(self.line);
-		col.write(self.col);
+		line.write(self.line as usz);
+		col.write(self.col as usz);
 	}
 
 	pub op unpack(*self, file_id: &u32, line: &usz, col: &usz, length: &usz) {
 		file_id.write(self.file_id);
-		line.write(self.line);
-		col.write(self.col);
-		length.write(self.length);
+		line.write(self.line as usz);
+		col.write(self.col as usz);
+		length.write(self.length as usz);
 	}
 
 }

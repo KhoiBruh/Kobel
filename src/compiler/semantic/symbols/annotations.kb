@@ -94,7 +94,9 @@ pub struct SemanticTable {
 	// Postfix `!` locations ("U:<fid>:<line>:<col>") on pointers already proven non-null
 	pub unnecessary_unwraps: HashMap<str, bool> = HashMap(),
 	// VarDeclStmt node addresses whose `needs_drop` local requires a runtime drop-flag
-	pub drop_flag_vars: HashMap<usz, bool> = HashMap()
+	pub drop_flag_vars: HashMap<usz, bool> = HashMap(),
+	// Originating module for cloned/instantiated FnDecl nodes
+	pub fn_modules: HashMap<usz, str> = HashMap()
 }
 
 impl SemanticTable {
@@ -118,6 +120,7 @@ impl SemanticTable {
 		self.mutated_decl_keys.reset();
 		self.unnecessary_unwraps.reset();
 		self.drop_flag_vars.reset();
+		self.fn_modules.reset();
 	}
 
 }

@@ -243,7 +243,7 @@ impl TypeResolver {
 				NodeData.EnumCtorExpr(
 					ec.c_name, ec.tag_field, ec.tag_value, ec.payload_path,
 					self.clone_expr_list(ec.args, subst),
-					ec.err_code, ec.origin_file, ec.origin_line, ec.origin_col, ec.origin_fn
+					ec.err_code, ec.origin
 				),
 				node.line, node.col
 			);
@@ -628,16 +628,18 @@ impl TypeResolver {
 				yield Param(p.name, pt, p.receiver, dflt);
 			};
 			val rt = if (f.return_type != null) self.clone_type(f.return_type, subst) else null;
-			return self.arena.node(
+			val cloned_fn = self.arena.node(
 				NodeData.FnDecl(
 					new_name,
 					List<GenericParam>(),
 					params, rt,
 					if (f.body != null) self.clone_stmt(f.body, subst) else null,
-					f.public, f.operator, f.initializer, f.is_deinit, self.current_module
+					f.public, f.operator, f.initializer, f.is_deinit
 				),
 				node.line, node.col
 			);
+			self.symtab.set_fn_module(cloned_fn, self.current_module);
+			return cloned_fn;
 		}
 		return self.arena.node(NodeData.NONE, node.line, node.col);
 	}

@@ -135,11 +135,15 @@ impl CCodeGen {
 			// A payload-enum or fault value: tag (plus implicit error code & origin for faults) + union payload.
 			is EnumCtorExpr -> {
 				if (node.err_code > 0) {
-					val f_esc = c_escape_str(node.origin_file);
-					val fn_esc = c_escape_str(node.origin_fn);
+					val o_file = node.origin?.file ?: "";
+					val o_line: usz = node.origin?.line ?: 0;
+					val o_col: usz = node.origin?.col ?: 0;
+					val o_fn = node.origin?.fn_name ?: "";
+					val f_esc = c_escape_str(o_file);
+					val fn_esc = c_escape_str(o_fn);
 					val hdr = ".${node.tag_field} = ${node.tag_value}, "
 						".__err_code = ${node.err_code}U, "
-						".__origin = { \"${f_esc}\", ${node.origin_line}, ${node.origin_col}, \"${fn_esc}\" }";
+						".__origin = { \"${f_esc}\", ${o_line}, ${o_col}, \"${fn_esc}\" }";
 					if (node.payload_path.empty()) {
 						yield "(${node.c_name}){ ${hdr} }";
 					}

@@ -155,10 +155,10 @@ impl Formatter {
 	// of the language semantics, so reconstructing it is not safe.
 	fn original_string(*self, node: *AstNode): str {
 		if (self.source.empty() || node.span.length == 0 || node.span.line == 0) return "";
-		val off = self.source_offset(node.span.line, node.span.col);
+		val off = self.source_offset(node.span.line as usz, node.span.col as usz);
 		if (off < 0) return "";
 		val start = off as usz;
-		val end = start + node.span.length;
+		val end = start + (node.span.length as usz);
 		if (end > self.source.len) return "";
 		val text = self.source.slice(start, end);
 		if (text.starts_with("\"\"\"") && text.ends_with("\"\"\"")) return text;
@@ -912,18 +912,21 @@ impl Formatter {
 				self.format_type_params(im.type_params);
 				self.buf += " {";
 
-				if (im.assoc_bindings.len > 0 || im.methods.len > 0) {
+				val has_assoc = im.assoc_bindings != null && !im.assoc_bindings.empty();
+				if (has_assoc || im.methods.len > 0) {
 					self.buf.indent();
-					for (b in im.assoc_bindings) {
-						self.buf.newline();
-						self.buf += "type ";
-						self.buf += b.name;
-						self.buf += " = ";
-						self.format_type(b.type_node);
-						self.buf += ";";
+					if (im.assoc_bindings != null) {
+						for (b in im.assoc_bindings) {
+							self.buf.newline();
+							self.buf += "type ";
+							self.buf += b.name;
+							self.buf += " = ";
+							self.format_type(b.type_node);
+							self.buf += ";";
+						}
 					}
 					for (i in 0..<im.methods.len) {
-						if (i > 0 || im.assoc_bindings.len > 0) self.buf.double_newline();
+						if (i > 0 || has_assoc) self.buf.double_newline();
 						else self.buf.newline();
 						self.format_decl(im.methods[i]);
 					}
@@ -961,19 +964,22 @@ impl Formatter {
 				self.buf += "trait ";
 				self.buf += tr.name;
 				self.format_type_params(tr.type_params);
-				if (tr.bases.len > 0) {
+				if (tr.meta != null && tr.meta.bases.len > 0) {
 					self.buf += " : ";
-					self.buf += ", ".join(tr.bases);
+					self.buf += ", ".join(tr.meta.bases);
 				}
 				self.buf += " {";
 
-				if (tr.assoc_types.len > 0 || tr.methods.len > 0) {
+				val has_assoc = tr.meta != null && tr.meta.assoc_types.len > 0;
+				if (has_assoc || tr.methods.len > 0) {
 					self.buf.indent();
-					for (a_name in tr.assoc_types) {
-						self.buf.newline();
-						self.buf += "type ";
-						self.buf += a_name;
-						self.buf += ";";
+					if (tr.meta != null) {
+						for (a_name in tr.meta.assoc_types) {
+							self.buf.newline();
+							self.buf += "type ";
+							self.buf += a_name;
+							self.buf += ";";
+						}
 					}
 					for (m in tr.methods) {
 						self.buf.newline();

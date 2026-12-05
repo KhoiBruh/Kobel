@@ -585,7 +585,8 @@ impl CCodeGen {
 	fn fn_display_name_for_c(*self, fn_node: *AstNode, f: *FnDecl): str {
 		val fn_name = self.decl_c_name(fn_node, f.name);
 		if (fn_name == "main") return "main";
-		return short_symbol_name(fn_name, f.module);
+		val fn_mod = if (self.symtab != null) self.symtab.get_fn_module(fn_node) else "";
+		return short_symbol_name(fn_name, fn_mod);
 	}
 
 	// `self_c_type` is the C name of the enclosing struct when generating an impl

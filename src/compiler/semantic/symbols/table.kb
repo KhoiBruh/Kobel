@@ -190,6 +190,17 @@ impl SymbolTable {
 		return self.sem.closure_calls.get(node.addr()) != null;
 	}
 
+	pub fn set_fn_module(*self, node: ?*AstNode, module: str) {
+		if (node == null || module.empty()) return;
+		self.sem.fn_modules[node.addr()] = module;
+	}
+
+	pub fn get_fn_module(*self, node: ?*AstNode): str {
+		if (node == null) return "";
+		val p = self.sem.fn_modules.get(node.addr()) ?: return "";
+		return p.read();
+	}
+
 	pub fn set_ident_name(*self, node: ?*AstNode, name: str) {
 		if (node == null) return;
 		self.sem.ident_names[node.addr()] = name;

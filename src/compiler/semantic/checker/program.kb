@@ -46,7 +46,8 @@ impl BodyChecker {
 			val fn_info = fn_opt ?: return;
 
 			val saved_mod = self.symtab.current_module;
-			if (!f.module.empty()) self.symtab.set_current_module(f.module);
+			val fn_mod = self.symtab.get_fn_module(fn_node);
+			if (!fn_mod.empty()) self.symtab.set_current_module(fn_mod);
 
 			var self_ty: ?*Type = null;
 			if (
@@ -84,7 +85,7 @@ impl BodyChecker {
 	fn display_fn_name(*self, fn_node: *AstNode, f: *FnDecl): str {
 		val fn_name = self.symtab.node_c_name(fn_node, f.name);
 		if (fn_name == "main") return "main";
-		return short_symbol_name(fn_name, f.module);
+		return short_symbol_name(fn_name, self.symtab.get_fn_module(fn_node));
 	}
 
 	fn is_valid_main_params(*self, *param_types: List<*Type>): bool {

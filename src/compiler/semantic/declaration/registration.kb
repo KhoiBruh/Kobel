@@ -544,8 +544,9 @@ impl DeclarationCollector {
 	fn register_assoc_bindings(&self, node: *AstNode, im: *ImplDecl, st_type: *Type, struct_name: str) {
 		var trait_info: ?*TraitInfo = null;
 		if (!im.trait_name.empty()) trait_info = self.symtab.find_trait(im.trait_name);
+		val bindings = im.assoc_bindings;
 		if (trait_info == null) {
-			if (!im.assoc_bindings.empty()) {
+			if (bindings != null && !bindings.empty()) {
 				self.report_error(node,
 					"Associated types can only be bound in an impl of a known trait"
 				);
@@ -553,7 +554,8 @@ impl DeclarationCollector {
 			return;
 		}
 
-		for (b in im.assoc_bindings) {
+		if (bindings != null) {
+		for (b in bindings) {
 			val declared = trait_info.assoc_types.any { a -> a == b.name };
 
 			if (!declared) {
@@ -575,6 +577,7 @@ impl DeclarationCollector {
 				continue;
 			}
 			self.symtab.set_assoc_type(struct_name, b.name, bound);
+		}
 		}
 
 		for (required in trait_info.assoc_types) {

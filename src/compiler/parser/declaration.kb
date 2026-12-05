@@ -138,7 +138,7 @@ impl Parser {
 		val return_type = if (self.match_token(TokenType.COLON)) self.parse_type() else null;
 		val body = self.parse_callable_body("Expected ';' or '{' for function body");
 		return self.node(
-			NodeData.FnDecl(name_tok.text, type_params, params, return_type, body, public, false, false, false, ""),
+			NodeData.FnDecl(name_tok.text, type_params, params, return_type, body, public, false, false, false),
 			kw.line, kw.col
 		);
 	}
@@ -157,7 +157,7 @@ impl Parser {
 		val return_type = if (self.match_token(TokenType.COLON)) self.parse_type() else null;
 		val body = self.parse_callable_body("Expected ';' or '{' for operator body");
 		return self.node(
-			NodeData.FnDecl(op_name, type_params, params, return_type, body, public, true, false, false, ""),
+			NodeData.FnDecl(op_name, type_params, params, return_type, body, public, true, false, false),
 			kw.line, kw.col
 		);
 	}
@@ -177,7 +177,7 @@ impl Parser {
 		val return_type = self.node(NodeData.NamedType("Self", List<&AstNode>()), kw.line, kw.col);
 		val body = self.parse_callable_body("Expected ';' or '{' for constructor body");
 		return self.node(
-			NodeData.FnDecl("init", type_params, params, return_type, body, public, false, true, false, ""),
+			NodeData.FnDecl("init", type_params, params, return_type, body, public, false, true, false),
 			kw.line, kw.col
 		);
 	}
@@ -200,7 +200,7 @@ impl Parser {
 		var params = List<Param>();
 		params += Param("self", null, ReceiverKind.PTR_MUT, null);
 		return self.node(
-			NodeData.FnDecl("deinit", List<GenericParam>(), params, null, body, false, false, false, true, ""),
+			NodeData.FnDecl("deinit", List<GenericParam>(), params, null, body, false, false, false, true),
 			kw.line, kw.col
 		);
 	}
@@ -322,8 +322,9 @@ impl Parser {
 		}
 
 		self.consume(TokenType.CLOSE_BRACE, "Expected '}' after trait body");
+		val meta: ?*TraitMeta = if (!bases.empty() || !assoc.empty()) self.arena_ptr().create_val(TraitMeta(bases, assoc)) else null;
 		return self.node(
-			NodeData.TraitDecl(name_tok.text, type_params, bases, methods, public, assoc),
+			NodeData.TraitDecl(name_tok.text, type_params, methods, public, meta),
 			kw.line, kw.col
 		);
 	}
@@ -455,8 +456,9 @@ impl Parser {
 		}
 
 		self.consume(TokenType.CLOSE_BRACE, "Expected '}' after impl body");
+		val assoc_ptr: ?*List<AssocBinding> = if (!bindings.empty()) self.arena_ptr().create_val(bindings) else null;
 		return self.node(
-			NodeData.ImplDecl(struct_name, type_params, trait_name, methods, bindings),
+			NodeData.ImplDecl(struct_name, type_params, trait_name, methods, assoc_ptr),
 			kw.line, kw.col
 		);
 	}

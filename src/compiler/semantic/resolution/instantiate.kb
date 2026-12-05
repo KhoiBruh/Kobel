@@ -186,10 +186,11 @@ impl TypeResolver {
 									NodeData.FnDecl(
 										mf.name, mf.type_params, m_params,
 										m_rt, m_body, mf.public,
-										mf.operator, mf.initializer, mf.is_deinit, impl_tmpl.module
+										mf.operator, mf.initializer, mf.is_deinit
 									),
 									m.line, m.col
 								);
+								self.symtab.set_fn_module(gm_node, impl_tmpl.module);
 								self.symtab.gen.fn_templates += self.generic_template(mf.name, gm_node, true, cname);
 								self.subst.push(impl_tmpl.param_names(), args, self.prims().t_none());
 								continue;
@@ -202,10 +203,14 @@ impl TypeResolver {
 						}
 					}
 
-					var bindings = List<AssocBinding>();
-					for (b in im.assoc_bindings) {
-						val bty = self.resolve_ast_type(b.type_node);
-						bindings += AssocBinding(b.name, self.arena.ast_type_from_type(bty));
+					var bindings_ptr: ?*List<AssocBinding> = null;
+					if (im.assoc_bindings != null && !im.assoc_bindings.empty()) {
+						var bindings = List<AssocBinding>();
+						for (b in im.assoc_bindings) {
+							val bty = self.resolve_ast_type(b.type_node);
+							bindings += AssocBinding(b.name, self.arena.ast_type_from_type(bty));
+						}
+						bindings_ptr = self.arena.create_val(bindings);
 					}
 
 					self.subst.pop(mark2);
@@ -214,7 +219,7 @@ impl TypeResolver {
 					val iview = self.arena.node(
 						NodeData.ImplDecl(
 							cname, List<GenericParam>(),
-							im.trait_name, methods, bindings
+							im.trait_name, methods, bindings_ptr
 						),
 						impl_tmpl.node.line, impl_tmpl.node.col
 					);
@@ -286,10 +291,11 @@ impl TypeResolver {
 				NodeData.FnDecl(
 					cname, List<GenericParam>(), params,
 					rt, f.body, f.public,
-					f.operator, f.initializer, f.is_deinit, self.current_module
+					f.operator, f.initializer, f.is_deinit
 				),
 				fn_node.line, fn_node.col
 			);
+			self.symtab.set_fn_module(view_node, self.current_module);
 			self.symtab.set_ident_name(view_node, cname);
 			return view_node;
 		}
@@ -477,14 +483,16 @@ impl TypeResolver {
 	fn register_assoc_bindings(&self, node: *AstNode, im: *ImplDecl, st_type: *Type, struct_name: str) {
 		var trait_info: ?*TraitInfo = null;
 		if (!im.trait_name.empty()) trait_info = self.symtab.find_trait(im.trait_name);
+		val bindings = im.assoc_bindings;
 		if (trait_info == null) {
-			if (!im.assoc_bindings.empty()) {
+			if (bindings != null && !bindings.empty()) {
 				self.report_error(node, "Associated types can only be bound in an impl of a known trait");
 			}
 			return;
 		}
 
-		for (b in im.assoc_bindings) {
+		if (bindings != null) {
+		for (b in bindings) {
 			val declared = trait_info.assoc_types.any { a -> a == b.name };
 			if (!declared) {
 				self.report_error(node, "Trait '${trait_info!.name}' has no associated type '${b.name}'");
@@ -499,6 +507,7 @@ impl TypeResolver {
 				continue;
 			}
 			self.symtab.set_assoc_type(struct_name, b.name, bound);
+		}
 		}
 
 		for (required in trait_info.assoc_types) {

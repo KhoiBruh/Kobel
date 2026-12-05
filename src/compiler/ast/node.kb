@@ -37,6 +37,18 @@ impl Hash for NodeId {
 	pub fn hash(*self) => self.id.hash();
 }
 
+pub struct FaultOrigin {
+	pub file: str = "",
+	pub line: usz = 0,
+	pub col: usz = 0,
+	pub fn_name: str = ""
+}
+
+pub struct TraitMeta {
+	pub bases: List<str> = List(),
+	pub assoc_types: List<str> = List()
+}
+
 pub enum NodeData {
 	NONE,
 	// Type annotations
@@ -73,10 +85,7 @@ pub enum NodeData {
 		payload_path: str,
 		args: List<&AstNode>,
 		err_code: u32,
-		origin_file: str,
-		origin_line: usz,
-		origin_col: usz,
-		origin_fn: str
+		origin: ?*FaultOrigin
 	),
 	CatchExpr(expr: &AstNode, err_name: str, handler: &AstNode),
 	ErrorUnionWrapExpr(
@@ -108,10 +117,10 @@ pub enum NodeData {
 	// Declarations
 	ModuleDecl(path: List<str>, full_path: str),
 	UseDecl(path: List<str>, full_path: str, symbol_name: str, alias: str, wildcard: bool),
-	FnDecl(name: str, type_params: List<GenericParam>, params: List<Param>, return_type: ?&AstNode, body: ?&AstNode, public: bool, operator: bool, initializer: bool, is_deinit: bool, module: str),
+	FnDecl(name: str, type_params: List<GenericParam>, params: List<Param>, return_type: ?&AstNode, body: ?&AstNode, public: bool, operator: bool, initializer: bool, is_deinit: bool),
 	StructDecl(name: str, type_params: List<GenericParam>, fields: List<StructField>, public: bool, forward: bool, emit_typedef: bool),
-	TraitDecl(name: str, type_params: List<GenericParam>, bases: List<str>, methods: List<&AstNode>, public: bool, assoc_types: List<str>),
-	ImplDecl(struct_name: str, type_params: List<GenericParam>, trait_name: str, methods: List<&AstNode>, assoc_bindings: List<AssocBinding>),
+	TraitDecl(name: str, type_params: List<GenericParam>, methods: List<&AstNode>, public: bool, meta: ?*TraitMeta),
+	ImplDecl(struct_name: str, type_params: List<GenericParam>, trait_name: str, methods: List<&AstNode>, assoc_bindings: ?*List<AssocBinding>),
 	ObjectDecl(name: str, consts: List<&AstNode>, methods: List<&AstNode>, public: bool),
 	EnumDecl(name: str, underlying_type: ?&AstNode, members: List<EnumMember>, public: bool),
 	FaultDecl(name: str, members: List<EnumMember>, public: bool),
@@ -123,9 +132,9 @@ pub enum NodeData {
 pub struct AstNode {
 	pub line: usz,
 	pub col: usz,
-	pub data: NodeData,
+	pub span: Span = Span.empty(),
 	pub id: NodeId = NodeId(0),
-	pub span: Span = Span.empty()
+	pub data: NodeData
 }
 
 impl AstNode {
@@ -144,7 +153,7 @@ impl Arena {
 		line: usz = 0, col: usz = 0
 	): &AstNode {
 		val span = Span(0, line, col, 0);
-		var node = self.create_val(AstNode(line, col, data, NodeId(0), span));
+		var node = self.create_val(AstNode(line, col, span, NodeId(0), data));
 		val raw_id = (node.addr() / 8) as u32;
 		node.id = NodeId(if (raw_id == 0) 1 else raw_id);
 		return node;
@@ -154,7 +163,7 @@ impl Arena {
 		&self, data: NodeData,
 		span: Span, id: NodeId = NodeId(0)
 	) => self.create_val(
-		AstNode(span.line, span.col, data, id, span)
+		AstNode(span.line as usz, span.col as usz, span, id, data)
 	);
 
 }

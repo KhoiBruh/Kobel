@@ -101,7 +101,7 @@ impl Parser {
 	pub fn error(&self, tok: Token, msg: str) {
 		val span = Span(
 			self.file_id, tok.line, tok.col,
-			if (tok.span.length > 0) tok.span.length else 1
+			if (tok.span.length > 0) tok.span.length as usz else 1
 		);
 		self.errors += Diagnostic(Severity.ERROR, span, "", msg, "");
 	}

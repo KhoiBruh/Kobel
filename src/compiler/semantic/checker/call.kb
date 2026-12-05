@@ -1192,13 +1192,12 @@ impl BodyChecker {
 
 			val payload_path = if (field_types.empty()) "" else mi.payload_path;
 			val err_code: u32 = if (ei.is_fault) mi.err_code else 0;
-			val o_file = if (ei.is_fault) self.node_file_path(node) else "";
-			val o_line: usz = if (ei.is_fault) node.line else 0;
-			val o_col: usz = if (ei.is_fault) node.col else 0;
-			val o_fn = if (ei.is_fault) self.current_fn_display_name else "";
+			val origin: ?*FaultOrigin = if (ei.is_fault)
+				self.arena.create_val(FaultOrigin(self.node_file_path(node), node.line, node.col, self.current_fn_display_name))
+				else null;
 			var ctor = self.arena.node(NodeData.EnumCtorExpr(
 				ei.c_name, ei.tag_field, mi.value, payload_path, call.args,
-				err_code, o_file, o_line, o_col, o_fn
+				err_code, origin
 			), node.line, node.col);
 			ctor.span = node.span;
 			self.set_resolved(node, ctor);
@@ -1539,7 +1538,8 @@ impl BodyChecker {
 				};
 				val n_info = n_opt ?: return callee_ty;
 				var init_mod = s_info.module;
-				if (nm.ast_node is FnDecl as fd && !fd.module.empty()) init_mod = fd.module;
+				val fn_mod = self.symtab.get_fn_module(nm.ast_node);
+				if (!fn_mod.empty()) init_mod = fn_mod;
 				if (n_info.is_variadic) {
 					val min_args = n_info.param_types.len - 1;
 					val elem_ty = n_info.param_types[min_args];
