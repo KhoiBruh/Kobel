@@ -221,7 +221,7 @@ impl Parser {
 				while (!self.is_end()) {
 					val next_tok = self.peek();
 					val prec = self.get_infix_precedence(next_tok.type);
-					if (prec <= Precedence.NONE) break;
+					if (prec.value <= Precedence.NONE.value) break;
 					iter = self.parse_infix(iter, prec);
 				}
 

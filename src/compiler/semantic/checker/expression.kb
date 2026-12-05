@@ -359,7 +359,7 @@ impl BodyChecker {
 	}
 
 	fn check_arith_op(&self, node: *AstNode, bin: *BinaryExpr, lt: *Type, rt: *Type): *Type {
-		if (bin.op == TokenType.PLUS && lt.kind == DataType.STR) return self.prims().t_str();
+		if (bin.op == TokenType.PLUS && lt.kind == DataType.STR && !lt.is_enum()) return self.prims().t_str();
 		if (lt.is_numeric() && rt.is_numeric()) {
 			val common = lt.common_numeric_type(rt);
 			if (common != null) return common;
@@ -370,12 +370,12 @@ impl BodyChecker {
 			return lt;
 		}
 
-		if (lt.kind == DataType.CHAR) {
+		if (lt.kind == DataType.CHAR && !lt.is_enum()) {
 			if (bin.op == TokenType.PLUS && rt.is_integer()) return lt;
 			if (bin.op == TokenType.MINUS && rt.is_integer()) return lt;
-			if (bin.op == TokenType.MINUS && rt.kind == DataType.CHAR) return self.prims().t_i32();
+			if (bin.op == TokenType.MINUS && rt.kind == DataType.CHAR && !rt.is_enum()) return self.prims().t_i32();
 		}
-		if (rt.kind == DataType.CHAR && bin.op == TokenType.PLUS && lt.is_integer()) {
+		if (rt.kind == DataType.CHAR && !rt.is_enum() && bin.op == TokenType.PLUS && lt.is_integer()) {
 			return rt;
 		}
 
@@ -473,7 +473,9 @@ impl BodyChecker {
 			return self.prims().t_bool();
 		}
 
-		if (lt.kind == DataType.STR && rt.kind == DataType.STR) return self.prims().t_bool();
+		if (lt.kind == DataType.STR && rt.kind == DataType.STR && !lt.is_enum() && !rt.is_enum()) {
+			return self.prims().t_bool();
+		}
 
 		if (lt is TypePayload.Pointer as lp && rt is TypePayload.Pointer as rp) {
 			if (lp.pointee.kind == DataType.NONE || rp.pointee.kind == DataType.NONE) {
@@ -498,7 +500,7 @@ impl BodyChecker {
 
 	fn check_ordering_op(&self, node: *AstNode, lt: *Type, rt: *Type): *Type {
 		val is_num_comp = lt.is_numeric() && rt.is_numeric();
-		val is_char_comp = lt.kind == DataType.CHAR && rt.kind == DataType.CHAR;
+		val is_char_comp = lt.kind == DataType.CHAR && rt.kind == DataType.CHAR && !lt.is_enum() && !rt.is_enum();
 		if (is_num_comp) {
 			if (lt.common_numeric_type(rt) == null) {
 				self.report_error(

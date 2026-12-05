@@ -851,7 +851,7 @@ impl Parser {
 		while (!self.is_end()) {
 			val next_tok = self.peek();
 			val prec = self.get_infix_precedence(next_tok.type);
-			if (prec <= min_prec) break;
+			if (prec.value <= min_prec.value) break;
 			left = self.parse_infix(left, prec);
 		}
 

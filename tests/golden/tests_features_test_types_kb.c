@@ -2019,14 +2019,14 @@ tests__features__test_types__check_str(g, KOBEL_STR("GET"), KOBEL_STR("HttpMetho
 tests__features__test_types__check_str(p, KOBEL_STR("POST"), KOBEL_STR("HttpMethod.POST.value explicit"), t);
 tests__features__test_types__check_str(c, KOBEL_STR("custom"), KOBEL_STR("HttpMethod.CUSTOM.value"), t);
 kobel_str s = g;
-tests__features__test_types__check_str(s, KOBEL_STR("GET"), KOBEL_STR("HttpMethod -> str assignment"), t);
+tests__features__test_types__check_str(s, KOBEL_STR("GET"), KOBEL_STR("HttpMethod.value -> str assignment"), t);
 tests__features__test_types__HttpMethod m_ctor = KOBEL_STR("POST");
 tests__features__test_types__check_str(m_ctor, KOBEL_STR("POST"), KOBEL_STR("HttpMethod constructor"), t);
 tests__features__test_types__AsciiCode a_ctor = '@';
 tests__features__test_types__check_i(a_ctor == '@' ? 1 : 0, 1, KOBEL_STR("AsciiCode constructor"), t);
-tests__features__test_types__check_str(tests__features__test_types__takes_raw_str(c), KOBEL_STR("custom"), KOBEL_STR("HttpMethod passed to str param"), t);
-tests__features__test_types__check_i(kobel_streq(g, KOBEL_STR("GET")) ? 1 : 0, 1, KOBEL_STR("HttpMethod == str"), t);
-tests__features__test_types__check_i('@' == '@' ? 1 : 0, 1, KOBEL_STR("AsciiCode == char"), t);
+tests__features__test_types__check_str(tests__features__test_types__takes_raw_str(c), KOBEL_STR("custom"), KOBEL_STR("HttpMethod.value passed to str param"), t);
+tests__features__test_types__check_i(kobel_streq(g, KOBEL_STR("GET")) && !kobel_streq(g, p) ? 1 : 0, 1, KOBEL_STR("HttpMethod == HttpMethod"), t);
+tests__features__test_types__check_i('@' == a_ctor ? 1 : 0, 1, KOBEL_STR("AsciiCode == AsciiCode"), t);
 tests__features__test_types__check_str(g, KOBEL_STR("GET"), KOBEL_STR("HttpMethod in string interpolation"), t);
 tests__features__test_types__RatioNum r = 0.5;
 tests__features__test_types__check_str(f64_to_str(r), KOBEL_STR("0.5"), KOBEL_STR("RatioNum.HALF.value"), t);

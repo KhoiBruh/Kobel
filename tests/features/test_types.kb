@@ -422,18 +422,18 @@ fn test_raw_value_enums(t: &Tally) {
 	check_str(p.value, "POST", "HttpMethod.POST.value explicit", t);
 	check_str(c.value, "custom", "HttpMethod.CUSTOM.value", t);
 
-	// Coercion / Cast
-	val s: str = g;
-	check_str(s, "GET", "HttpMethod -> str assignment", t);
+	// Explicit .value extraction and Enum(...) construction
+	val s: str = g.value;
+	check_str(s, "GET", "HttpMethod.value -> str assignment", t);
 	val m_ctor = HttpMethod("POST");
 	check_str(m_ctor.value, "POST", "HttpMethod constructor", t);
 	val a_ctor = AsciiCode('@');
 	check_i(if (a_ctor.value == '@') 1 else 0, 1, "AsciiCode constructor", t);
-	check_str(takes_raw_str(c), "custom", "HttpMethod passed to str param", t);
+	check_str(takes_raw_str(c.value), "custom", "HttpMethod.value passed to str param", t);
 
 	// Comparison
-	check_i(if (g == "GET") 1 else 0, 1, "HttpMethod == str", t);
-	check_i(if (AsciiCode.AT == '@') 1 else 0, 1, "AsciiCode == char", t);
+	check_i(if (g == HttpMethod.GET && g != p) 1 else 0, 1, "HttpMethod == HttpMethod", t);
+	check_i(if (AsciiCode.AT == a_ctor) 1 else 0, 1, "AsciiCode == AsciiCode", t);
 	check_str("${g}", "GET", "HttpMethod in string interpolation", t);
 
 	val r = RatioNum.HALF;

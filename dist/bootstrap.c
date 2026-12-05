@@ -17445,11 +17445,11 @@ return __ret_tmp;
 }
 
 bool compiler__semantic__types__Type_is_signed_integer(compiler__semantic__types__Type* self) {
-    return self->kind == 3 || self->kind == 4 || self->kind == 5 || self->kind == 6 || self->kind == 7;
+    return !compiler__semantic__types__Type_is_enum(self) && (self->kind == 3 || self->kind == 4 || self->kind == 5 || self->kind == 6 || self->kind == 7);
 }
 
 bool compiler__semantic__types__Type_is_unsigned_integer(compiler__semantic__types__Type* self) {
-    return self->kind == 8 || self->kind == 9 || self->kind == 10 || self->kind == 11 || self->kind == 12;
+    return !compiler__semantic__types__Type_is_enum(self) && (self->kind == 8 || self->kind == 9 || self->kind == 10 || self->kind == 11 || self->kind == 12);
 }
 
 bool compiler__semantic__types__Type_is_integer(compiler__semantic__types__Type* self) {
@@ -17457,7 +17457,7 @@ bool compiler__semantic__types__Type_is_integer(compiler__semantic__types__Type*
 }
 
 bool compiler__semantic__types__Type_is_float(compiler__semantic__types__Type* self) {
-    return self->kind == 13 || self->kind == 14;
+    return !compiler__semantic__types__Type_is_enum(self) && (self->kind == 13 || self->kind == 14);
 }
 
 bool compiler__semantic__types__Type_needs_drop(compiler__semantic__types__Type* self) {
@@ -17741,18 +17741,6 @@ if (compiler__semantic__types__Type_equals(eu->err, source)) {
 return true;
 }
 return (*eu->ok).kind != 0 && compiler__semantic__types__Type_can_assign(eu->ok, source);
-}
-}
-{
-compiler__semantic__types__TypePayload__Enum* e_t = NULL;
-if (self != NULL && self->data.tag == compiler__semantic__types__TypePayload__Enum__TAG && (e_t = (compiler__semantic__types__TypePayload__Enum*)(&self->data.u.Enum), 1) && !(*e_t->info).is_payload && !(source != NULL && source->data.tag == compiler__semantic__types__TypePayload__Enum__TAG) && compiler__semantic__types__Type_can_assign((*e_t->info).underlying, source)) {
-return true;
-}
-}
-{
-compiler__semantic__types__TypePayload__Enum* e_s = NULL;
-if (source != NULL && source->data.tag == compiler__semantic__types__TypePayload__Enum__TAG && (e_s = (compiler__semantic__types__TypePayload__Enum*)(&source->data.u.Enum), 1) && !(*e_s->info).is_payload && !(self != NULL && self->data.tag == compiler__semantic__types__TypePayload__Enum__TAG) && compiler__semantic__types__Type_can_assign(self, (*e_s->info).underlying)) {
-return true;
 }
 }
 if (compiler__semantic__types__Type_is_numeric(self) && compiler__semantic__types__Type_is_numeric(source)) {
@@ -32012,7 +32000,7 @@ return lt;
 }
 
 compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_arith_op(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__BinaryExpr* bin, compiler__semantic__types__Type* lt, compiler__semantic__types__Type* rt) {
-if (bin->op == 6 && lt->kind == 15) {
+if (bin->op == 6 && lt->kind == 15 && !compiler__semantic__types__Type_is_enum(lt)) {
 return compiler__semantic__types__PrimTypes_t_str(compiler__semantic__checker__BodyChecker_prims(self));
 }
 if (compiler__semantic__types__Type_is_numeric(lt) && compiler__semantic__types__Type_is_numeric(rt)) {
@@ -32023,18 +32011,18 @@ return common;
 compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(5, KOBEL_STR("Incompatible numeric types '"), compiler__semantic__checker__BodyChecker_type_display(self, lt), KOBEL_STR("' and '"), compiler__semantic__checker__BodyChecker_type_display(self, rt), KOBEL_STR("'; cast explicitly with 'as'")));
 return lt;
 }
-if (lt->kind == 2) {
+if (lt->kind == 2 && !compiler__semantic__types__Type_is_enum(lt)) {
 if (bin->op == 6 && compiler__semantic__types__Type_is_integer(rt)) {
 return lt;
 }
 if (bin->op == 7 && compiler__semantic__types__Type_is_integer(rt)) {
 return lt;
 }
-if (bin->op == 7 && rt->kind == 2) {
+if (bin->op == 7 && rt->kind == 2 && !compiler__semantic__types__Type_is_enum(rt)) {
 return compiler__semantic__types__PrimTypes_t_i32(compiler__semantic__checker__BodyChecker_prims(self));
 }
 }
-if (rt->kind == 2 && bin->op == 6 && compiler__semantic__types__Type_is_integer(lt)) {
+if (rt->kind == 2 && !compiler__semantic__types__Type_is_enum(rt) && bin->op == 6 && compiler__semantic__types__Type_is_integer(lt)) {
 return rt;
 }
 {
@@ -32143,7 +32131,7 @@ if (__kobel_alive_eq_args) __kobel_drop_std__collections__List_ptr_compiler__sem
 compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(2, kobel_concat(3, KOBEL_STR("Cannot compare fault '"), compiler__semantic__checker__BodyChecker_type_display(self, flt_ty), KOBEL_STR("' with '==' or '!=' directly; ")), KOBEL_STR("use 'is' or 'when' pattern matching")));
 return compiler__semantic__types__PrimTypes_t_bool(compiler__semantic__checker__BodyChecker_prims(self));
 }
-if (lt->kind == 15 && rt->kind == 15) {
+if (lt->kind == 15 && rt->kind == 15 && !compiler__semantic__types__Type_is_enum(lt) && !compiler__semantic__types__Type_is_enum(rt)) {
 return compiler__semantic__types__PrimTypes_t_bool(compiler__semantic__checker__BodyChecker_prims(self));
 }
 {
@@ -32181,7 +32169,7 @@ return compiler__semantic__types__PrimTypes_t_bool(compiler__semantic__checker__
 
 compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_ordering_op(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__semantic__types__Type* lt, compiler__semantic__types__Type* rt) {
 bool is_num_comp = compiler__semantic__types__Type_is_numeric(lt) && compiler__semantic__types__Type_is_numeric(rt);
-bool is_char_comp = lt->kind == 2 && rt->kind == 2;
+bool is_char_comp = lt->kind == 2 && rt->kind == 2 && !compiler__semantic__types__Type_is_enum(lt) && !compiler__semantic__types__Type_is_enum(rt);
 if (is_num_comp) {
 if (compiler__semantic__types__Type_common_numeric_type(lt, rt) == NULL) {
 compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(5, KOBEL_STR("Cannot compare incompatible numeric types '"), compiler__semantic__checker__BodyChecker_type_display(self, lt), KOBEL_STR("' and '"), compiler__semantic__checker__BodyChecker_type_display(self, rt), KOBEL_STR("'; cast explicitly with 'as'")));

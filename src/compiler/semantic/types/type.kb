@@ -244,19 +244,19 @@ impl Type {
 		return null;
 	}
 
-	pub fn is_signed_integer(*self) => self.kind in [
+	pub fn is_signed_integer(*self) => !self.is_enum() && self.kind in [
 		DataType.I8, DataType.I16, DataType.I32,
 		DataType.I64, DataType.ISZ
 	];
 
-	pub fn is_unsigned_integer(*self) => self.kind in [
+	pub fn is_unsigned_integer(*self) => !self.is_enum() && self.kind in [
 		DataType.U8, DataType.U16, DataType.U32,
 		DataType.U64, DataType.USZ
 	];
 
 	pub fn is_integer(*self) => self.is_signed_integer() || self.is_unsigned_integer();
 
-	pub fn is_float(*self) => self.kind in [DataType.F32, DataType.F64];
+	pub fn is_float(*self) => !self.is_enum() && self.kind in [DataType.F32, DataType.F64];
 
 	pub fn needs_drop(*self): bool => when (self) {
 		is TypePayload.Struct as s -> s.info.needs_drop();
@@ -423,21 +423,6 @@ impl Type {
 
 			return eu.ok.kind != DataType.NONE && eu.ok.can_assign(source);
 		}
-
-		// Enum raw-value coercion to/from its underlying primitive type.
-		if (
-			self is TypePayload.Enum as e_t
-			&& !e_t.info.is_payload
-			&& source !is TypePayload.Enum
-			&& e_t.info.underlying.can_assign(source)
-		) return true;
-
-		if (
-			source is TypePayload.Enum as e_s
-			&& !e_s.info.is_payload
-			&& self !is TypePayload.Enum
-			&& self.can_assign(e_s.info.underlying)
-		) return true;
 
 		// 1. Lossless numeric widening
 		if (self.is_numeric() && source.is_numeric()) return self.can_widen_numeric(source);

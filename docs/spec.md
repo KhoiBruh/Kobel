@@ -227,8 +227,11 @@ enum Status {
 }
 
 val s = Status.OK;
-val code = s.value;    // underlying integer value
+val code = s.value;    // explicit underlying value extraction
+val s2 = Status(404);  // explicit construction from underlying value
 ```
+
+Plain enums are distinct types from their underlying primitive type: implicit conversion to/from the underlying type, direct arithmetic/bitwise/ordering operations, and comparing an enum with a raw primitive are compile errors. Use `.value` and `EnumName(raw)` explicitly (while `==`, `!=`, `in`, and `when` work directly on enum values).
 
 ### Payload Enums (Tagged Unions)
 

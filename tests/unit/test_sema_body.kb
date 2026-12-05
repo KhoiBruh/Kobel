@@ -1684,6 +1684,51 @@ fn test_lossless_numeric_widening_restrictions() {
 	println("  [PASS] test_lossless_numeric_widening_restrictions");
 }
 
+fn test_plain_enum_strict_typing() {
+	check_single_error(
+		"enum Status { OK = 200, ERR = 500 }\nfn f(): i32 => Status.OK;",
+		"Implicit enum -> i32 must be rejected"
+	);
+	check_single_error(
+		"enum Status { OK = 200, ERR = 500 }\nfn f(): Status => 200;",
+		"Implicit i32 -> enum must be rejected"
+	);
+	check_single_error(
+		"enum Status { OK = 200, ERR = 500 }\nfn f(s: Status): bool => s == 200;",
+		"Comparing enum with raw i32 must be rejected"
+	);
+	check_single_error(
+		"enum Status { OK = 200, ERR = 500 }\nfn f(s: Status): i32 => s + 1;",
+		"Arithmetic on enum must be rejected"
+	);
+	check_single_error(
+		"enum Status { OK = 200, ERR = 500 }\nfn f(a: Status, b: Status): bool => a < b;",
+		"Ordering comparison on enum must be rejected"
+	);
+	check_single_error(
+		"enum Status { OK = 200, ERR = 500 }\nfn f(a: Status, b: Status): i32 => a | b;",
+		"Bitwise operation on enum must be rejected"
+	);
+	check_single_error(
+		"enum Method: str { GET }\nfn f(m: Method): bool => m == \"GET\";",
+		"Comparing str enum with raw str must be rejected"
+	);
+	check_valid_body(
+		"""
+		enum Status { OK = 200, ERR = 500 }
+		fn f(s: Status): i32 {
+		    val other = Status(200);
+		    val eq = s == other && s != Status.ERR && s in [.OK, .ERR];
+		    val n: i32 = s.value + 1;
+		    val ord = s.value < Status.ERR.value;
+		    return if (eq && ord) n else 0;
+		}
+		""",
+		"Explicit .value, Enum(raw), ==, !=, and in on plain enum must pass"
+	);
+	println("  [PASS] test_plain_enum_strict_typing");
+}
+
 fn main() {
 	println("[RUNNING] Bootstrap Semantic BodyChecker tests...");
 	test_nullable_pointer_restrictions();
@@ -1692,6 +1737,7 @@ fn main() {
 	test_pointer_cast_and_implicit_conv_restrictions();
 	test_raw_pointer_indexing_forbidden_and_autoderef();
 	test_lossless_numeric_widening_restrictions();
+	test_plain_enum_strict_typing();
 	test_error_union_restrictions();
 	test_object_and_empty_struct_restrictions();
 	test_when_subject_and_implicit_dot_restrictions();
