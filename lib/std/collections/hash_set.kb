@@ -39,7 +39,7 @@ impl HashSet<T: Hash> {
 		val hashes = Heap.create<usz>(cap);
 		val occ = Heap.create<bool>(cap);
 
-		for (i in 0..<cap) occ[i] = false;
+		for (i in 0..<cap) occ.write(i, false);
 		return Self(keys, hashes, occ, 0, cap);
 	}
 
@@ -52,14 +52,14 @@ impl HashSet<T: Hash> {
 		val h = key.hash();
 		var idx = h & mask;
 
-		while (self.occupied[idx]) {
-			if (self.hashes[idx] == h && self.keys[idx] == key) return false;
+		while (self.occupied.read(idx)) {
+			if (self.hashes.read(idx) == h && self.keys.read(idx) == key) return false;
 			idx = (idx + 1) & mask;
 		}
 
-		self.keys[idx] = key;
-		self.hashes[idx] = h;
-		self.occupied[idx] = true;
+		self.keys.write(idx, key);
+		self.hashes.write(idx, h);
+		self.occupied.write(idx, true);
 		self.len++;
 		return true;
 	}
@@ -71,20 +71,20 @@ impl HashSet<T: Hash> {
 		val h = key.hash();
 		var idx = h & mask;
 
-		while (self.occupied[idx]) {
-			if (self.hashes[idx] == h && self.keys[idx] == key) {
+		while (self.occupied.read(idx)) {
+			if (self.hashes.read(idx) == h && self.keys.read(idx) == key) {
 				var i = idx;
 				var j = (idx + 1) & mask;
-				while (self.occupied[j]) {
-					val k = self.hashes[j] & mask;
+				while (self.occupied.read(j)) {
+					val k = self.hashes.read(j) & mask;
 					if (self.dist(k, j) > self.dist(k, i)) {
-						self.keys[i] = self.keys[j];
-						self.hashes[i] = self.hashes[j];
+						self.keys.write(i, self.keys.read(j));
+						self.hashes.write(i, self.hashes.read(j));
 						i = j;
 					}
 					j = (j + 1) & mask;
 				}
-				self.occupied[i] = false;
+				self.occupied.write(i, false);
 				self.len--;
 				return true;
 			}
@@ -94,7 +94,7 @@ impl HashSet<T: Hash> {
 	}
 
 	pub fn clear(&self) {
-		if (self.cap > 0) for (i in 0..<self.cap) self.occupied[i] = false;
+		if (self.cap > 0) for (i in 0..<self.cap) self.occupied.write(i, false);
 		self.len = 0;
 	}
 
@@ -110,7 +110,7 @@ impl HashSet<T: Hash> {
 	pub fn extend(&self, *other: Self) {
 		if (other.cap == 0) return;
 		for (i in 0..<other.cap) {
-			if (other.occupied[i]) self.add(other.keys[i]);
+			if (other.occupied.read(i)) self.add(other.keys.read(i));
 		}
 	}
 
@@ -120,12 +120,12 @@ impl HashSet<T: Hash> {
 		val keys = Heap.create<T>(cap);
 		val hashes = Heap.create<usz>(cap);
 		val occ = Heap.create<bool>(cap);
-		for (i in 0..<cap) occ[i] = false;
+		for (i in 0..<cap) occ.write(i, false);
 
 		var res = Self(keys, hashes, occ, 0, cap);
 		if (self.cap > 0) {
 			for (i in 0..<self.cap) {
-				if (self.occupied[i]) res.add(self.keys[i]);
+				if (self.occupied.read(i)) res.add(self.keys.read(i));
 			}
 		}
 		return res;
@@ -136,7 +136,7 @@ impl HashSet<T: Hash> {
 		if (self.cap == 0) return res;
 
 		for (i in 0..<self.cap) {
-			if (self.occupied[i]) res += self.keys[i];
+			if (self.occupied.read(i)) res += self.keys.read(i);
 		}
 		return res;
 	}
@@ -144,7 +144,7 @@ impl HashSet<T: Hash> {
 	pub fn each(*self, action: (T) -> none) {
 		if (self.cap == 0) return;
 		for (i in 0..<self.cap) {
-			if (self.occupied[i]) action(self.keys[i]);
+			if (self.occupied.read(i)) action(self.keys.read(i));
 		}
 	}
 
@@ -152,8 +152,8 @@ impl HashSet<T: Hash> {
 		var res = HashSet<T>();
 		if (self.cap == 0) return res;
 		for (i in 0..<self.cap) {
-			if (self.occupied[i]) {
-				val item = self.keys[i];
+			if (self.occupied.read(i)) {
+				val item = self.keys.read(i);
 				if (predicate(item)) res.add(item);
 			}
 		}
@@ -163,7 +163,7 @@ impl HashSet<T: Hash> {
 	pub fn any(*self, predicate: (T) -> bool): bool {
 		if (self.cap == 0) return false;
 		for (i in 0..<self.cap) {
-			if (self.occupied[i] && predicate(self.keys[i])) return true;
+			if (self.occupied.read(i) && predicate(self.keys.read(i))) return true;
 		}
 		return false;
 	}
@@ -171,7 +171,7 @@ impl HashSet<T: Hash> {
 	pub fn all(*self, predicate: (T) -> bool): bool {
 		if (self.cap == 0) return true;
 		for (i in 0..<self.cap) {
-			if (self.occupied[i] && !predicate(self.keys[i])) return false;
+			if (self.occupied.read(i) && !predicate(self.keys.read(i))) return false;
 		}
 		return true;
 	}
@@ -180,7 +180,7 @@ impl HashSet<T: Hash> {
 		var n: usz = 0;
 		if (self.cap == 0) return n;
 		for (i in 0..<self.cap) {
-			if (self.occupied[i] && predicate(self.keys[i])) n++;
+			if (self.occupied.read(i) && predicate(self.keys.read(i))) n++;
 		}
 		return n;
 	}
@@ -197,18 +197,18 @@ impl HashSet<T: Hash> {
 		val hashes = Heap.create<usz>(new_cap);
 		val new_occ = Heap.create<bool>(new_cap);
 
-		for (j in 0..<new_cap) new_occ[j] = false;
+		for (j in 0..<new_cap) new_occ.write(j, false);
 
 		if (old_cap > 0) {
 			for (i in 0..<old_cap) {
-				if (old_occ[i]) {
-					val h = old_hashes[i];
+				if (old_occ.read(i)) {
+					val h = old_hashes.read(i);
 					var idx = h & new_mask;
-					while (new_occ[idx]) idx = (idx + 1) & new_mask;
+					while (new_occ.read(idx)) idx = (idx + 1) & new_mask;
 
-					keys[idx] = old_keys[i];
-					hashes[idx] = h;
-					new_occ[idx] = true;
+					keys.write(idx, old_keys.read(i));
+					hashes.write(idx, h);
+					new_occ.write(idx, true);
 				}
 			}
 
@@ -240,8 +240,8 @@ impl HashSet<T: Hash> {
 		val h = key.hash();
 		var idx = h & mask;
 
-		while (self.occupied[idx]) {
-			if (self.hashes[idx] == h && self.keys[idx] == key) return true;
+		while (self.occupied.read(idx)) {
+			if (self.hashes.read(idx) == h && self.keys.read(idx) == key) return true;
 			idx = (idx + 1) & mask;
 		}
 
@@ -258,13 +258,13 @@ impl Iterable for HashSet<T: Hash> {
 	pub fn at(*self, i: usz): T {
 		var seen = 0;
 		for (idx in 0..<self.cap) {
-			if (self.occupied[idx]) {
-				if (seen == i) return self.keys[idx];
+			if (self.occupied.read(idx)) {
+				if (seen == i) return self.keys.read(idx);
 				seen++;
 			}
 		}
 
-		return self.keys[0];
+		return self.keys.read(0);
 	}
 
 }

@@ -59,11 +59,11 @@ fn test_arena(): bool {
 	Heap.free(h_val);
 
 	val arr = Heap.create<i32>(5);
-	arr[0] = 10;
-	arr[4] = 50;
-	if (arr[0] != 10 || arr[4] != 50) return false;
+	arr.write(0, 10);
+	arr.write(4, 50);
+	if (arr.read(0) != 10 || arr.read(4) != 50) return false;
 	val arr2 = Heap.resize<i32>(arr, 10);
-	if (arr2[0] != 10 || arr2[4] != 50) return false;
+	if (arr2.read(0) != 10 || arr2.read(4) != 50) return false;
 	Heap.free(arr2);
 
 	return true;

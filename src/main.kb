@@ -28,7 +28,7 @@ impl Kobel {
 		var args = List<str>();
 		var i = 0;
 		while (i < argc) {
-			args += str(argv[i]);
+			args += str(argv.read(i));
 			i++;
 		}
 		return Self(args);

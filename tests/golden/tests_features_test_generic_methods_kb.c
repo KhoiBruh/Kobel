@@ -977,7 +977,7 @@ std__memory__Arena_new_block(self, size);
 aligned_used = 0;
 }
 std__memory__ArenaBlock* cur_blk = st->current;
-uint8_t* ptr = &cur_blk->data[aligned_used];
+uint8_t* ptr = cur_blk->data + aligned_used;
 cur_blk->used = aligned_used + size;
 return ptr;
 }

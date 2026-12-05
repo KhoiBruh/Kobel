@@ -1543,12 +1543,58 @@ fn test_object_and_empty_struct_restrictions() {
 	println("  [PASS] test_object_and_empty_struct_restrictions");
 }
 
+fn test_raw_pointer_indexing_forbidden_and_autoderef() {
+	check_single_error(
+		"fn f(p: *i32): i32 => p[0];",
+		"Indexing raw *i32 pointer must be rejected"
+	);
+	check_single_error(
+		"fn f(p: &u8) { p[0] = 1; }",
+		"Index-assigning raw &u8 pointer must be rejected"
+	);
+	check_single_error(
+		"struct Plain { pub x: i32 }\nfn f(p: *Plain) { val v = p[0]; }",
+		"Indexing pointer to struct without op get must be rejected"
+	);
+	check_single_error(
+		"fn f(p: *i32) { p.write(0, 42); }",
+		"Calling 2-arg write on read-only pointer must be rejected"
+	);
+	check_single_error(
+		"struct Box { pub x: i32 }\nimpl Box { pub op get(*self, i: i32): i32 => self.x; pub op set(&self, i: i32, v: i32) { self.x = v; } }\nfn f(b: *Box) { b[0] = 5; }",
+		"Index-assigning through read-only *Box pointer must be rejected"
+	);
+	check_single_error(
+		"struct Box { pub x: i32 }\nimpl Box { pub op get(*self, i: i32): i32 => self.x; }\nfn f(b: ?*Box): i32 => b[0];",
+		"Indexing nullable pointer to indexable struct must be rejected"
+	);
+	check_valid_body(
+		"""
+		struct Box { pub x: i32 }
+		impl Box {
+			pub op get(*self, i: i32): i32 => self.x + i;
+			pub op set(&self, i: i32, v: i32) { self.x = v + i; }
+		}
+		fn f(ro: *Box, rw: &Box, p: &i32, sp: *str): i32 {
+			rw[1] = 10;
+			p.write(0, 5);
+			val q: &i32 = p.offset(1);
+			val c = sp[0];
+			return ro[0] + p.read(0) + q.read() + (if (c == 'a') 1 else 0);
+		}
+		""",
+		"Pointer offset/read(i)/write(i,v) and container pointer auto-deref must pass"
+	);
+	println("  [PASS] test_raw_pointer_indexing_forbidden_and_autoderef");
+}
+
 fn main() {
 	println("[RUNNING] Bootstrap Semantic BodyChecker tests...");
 	test_nullable_pointer_restrictions();
 	test_address_of_and_auto_ref_mutability();
 	test_lvalue_and_pointer_write_mutability();
 	test_pointer_cast_and_implicit_conv_restrictions();
+	test_raw_pointer_indexing_forbidden_and_autoderef();
 	test_error_union_restrictions();
 	test_object_and_empty_struct_restrictions();
 	test_when_subject_and_implicit_dot_restrictions();

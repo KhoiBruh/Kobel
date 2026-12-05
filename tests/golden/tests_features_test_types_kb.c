@@ -785,11 +785,12 @@ typedef struct std__collections__List_i32 std__collections__List_i32;
 typedef struct tests__features__test_types__Pair_i32 tests__features__test_types__Pair_i32;
 typedef struct std__collections__HashMap_str_i32 std__collections__HashMap_str_i32;
 typedef struct std__collections__List_usz std__collections__List_usz;
+typedef struct std__collections__Array_i32 std__collections__Array_i32;
+typedef struct __kobel_eu_mut_ptr_bool__std__memory__MemErr __kobel_eu_mut_ptr_bool__std__memory__MemErr;
 typedef struct __kobel_eu_mut_ptr_u8__std__memory__MemErr __kobel_eu_mut_ptr_u8__std__memory__MemErr;
 typedef struct __kobel_eu_mut_ptr_usz__std__memory__MemErr __kobel_eu_mut_ptr_usz__std__memory__MemErr;
 typedef struct __kobel_eu_mut_ptr_str__std__memory__MemErr __kobel_eu_mut_ptr_str__std__memory__MemErr;
 typedef struct __kobel_eu_mut_ptr_i32__std__memory__MemErr __kobel_eu_mut_ptr_i32__std__memory__MemErr;
-typedef struct __kobel_eu_mut_ptr_bool__std__memory__MemErr __kobel_eu_mut_ptr_bool__std__memory__MemErr;
 typedef struct __kobel_eu_mut_ptr_std__memory__ArenaBlock__std__memory__MemErr __kobel_eu_mut_ptr_std__memory__ArenaBlock__std__memory__MemErr;
 typedef struct __kobel_eu_mut_ptr_std__memory__ArenaState__std__memory__MemErr __kobel_eu_mut_ptr_std__memory__ArenaState__std__memory__MemErr;
 
@@ -952,6 +953,28 @@ struct std__collections__List_usz {
     size_t cap;
 };
 
+struct std__collections__Array_i32 {
+    int32_t* data;
+    size_t len;
+};
+
+struct __kobel_eu_mut_ptr_bool__std__memory__MemErr {
+    bool is_ok;
+    union {
+        bool* ok;
+        std__memory__MemErr err;
+    } u;
+};
+
+static inline bool* __kobel_unwrap___kobel_eu_mut_ptr_bool__std__memory__MemErr(__kobel_eu_mut_ptr_bool__std__memory__MemErr r, const char* file, size_t line, size_t col, const char* fn) {
+    if (!r.is_ok) {
+        kobel_loc at = { file, line, col, fn };
+        __kobel_report_fault("unwrapped error", r.u.err.__err_code, r.u.err.__origin, at);
+        exit(1);
+    }
+    return r.u.ok;
+}
+
 struct __kobel_eu_mut_ptr_u8__std__memory__MemErr {
     bool is_ok;
     union {
@@ -1012,23 +1035,6 @@ struct __kobel_eu_mut_ptr_i32__std__memory__MemErr {
 };
 
 static inline int32_t* __kobel_unwrap___kobel_eu_mut_ptr_i32__std__memory__MemErr(__kobel_eu_mut_ptr_i32__std__memory__MemErr r, const char* file, size_t line, size_t col, const char* fn) {
-    if (!r.is_ok) {
-        kobel_loc at = { file, line, col, fn };
-        __kobel_report_fault("unwrapped error", r.u.err.__err_code, r.u.err.__origin, at);
-        exit(1);
-    }
-    return r.u.ok;
-}
-
-struct __kobel_eu_mut_ptr_bool__std__memory__MemErr {
-    bool is_ok;
-    union {
-        bool* ok;
-        std__memory__MemErr err;
-    } u;
-};
-
-static inline bool* __kobel_unwrap___kobel_eu_mut_ptr_bool__std__memory__MemErr(__kobel_eu_mut_ptr_bool__std__memory__MemErr r, const char* file, size_t line, size_t col, const char* fn) {
     if (!r.is_ok) {
         kobel_loc at = { file, line, col, fn };
         __kobel_report_fault("unwrapped error", r.u.err.__err_code, r.u.err.__origin, at);
@@ -1161,6 +1167,7 @@ kobel_str tests__features__test_types__infer_interp_hole_call(void);
 void tests__features__test_types__test_return_and_const_inference(tests__features__test_types__Tally* t);
 static void __kobel_user_main(void);
 void tests__features__test_types__test_force_unwrap(tests__features__test_types__Tally* t);
+void tests__features__test_types__test_pointer_methods_and_container_autoderef(tests__features__test_types__Tally* t);
 std__collections__List_str std__collections__List_str_init(kobel_str* items_data, size_t items_len);
 void std__collections__List_str_add(std__collections__List_str* self, kobel_str value);
 void std__collections__List_str_grow(std__collections__List_str* self);
@@ -1174,6 +1181,7 @@ void std__collections__List_i32_grow(std__collections__List_i32* self);
 void std__collections__List_i32_reset(std__collections__List_i32* self);
 void std__collections__List_i32_deinit(std__collections__List_i32* self);
 int32_t std__collections__List_i32_get(std__collections__List_i32* self, size_t index);
+void std__collections__List_i32_set(std__collections__List_i32* self, size_t index, int32_t value);
 void std__collections__List_i32_plus_assign(std__collections__List_i32* self, int32_t value);
 kobel_str tests__features__test_types__announce_tests__features__test_types__Person(tests__features__test_types__Person item);
 int32_t tests__features__test_types__total_tests__features__test_types__Box(tests__features__test_types__Box item);
@@ -1190,6 +1198,7 @@ void std__collections__HashMap_str_i32_grow(std__collections__HashMap_str_i32* s
 void std__collections__HashMap_str_i32_reset(std__collections__HashMap_str_i32* self);
 void std__collections__HashMap_str_i32_deinit(std__collections__HashMap_str_i32* self);
 void std__collections__HashMap_str_i32_set(std__collections__HashMap_str_i32* self, kobel_str key, int32_t value);
+int32_t* std__collections__HashMap_str_i32_get(std__collections__HashMap_str_i32* self, kobel_str key);
 std__collections__List_usz std__collections__List_usz_init(size_t* items_data, size_t items_len);
 void std__collections__List_usz_add(std__collections__List_usz* self, size_t value);
 void std__collections__List_usz_grow(std__collections__List_usz* self);
@@ -1197,6 +1206,8 @@ void std__collections__List_usz_reset(std__collections__List_usz* self);
 void std__collections__List_usz_deinit(std__collections__List_usz* self);
 size_t std__collections__List_usz_get(std__collections__List_usz* self, size_t index);
 void std__collections__List_usz_plus_assign(std__collections__List_usz* self, size_t value);
+std__collections__Array_i32 std__collections__Array_i32_init(int32_t* items_data, size_t items_len);
+int32_t std__collections__Array_i32_get(std__collections__Array_i32* self, size_t i);
 std__memory__ArenaState* std__memory__Heap_create_val_std__memory__ArenaState(std__memory__ArenaState value);
 uint8_t* std__memory__Heap_create_u8(size_t count);
 __kobel_eu_mut_ptr_u8__std__memory__MemErr std__memory__Heap_try_create_u8(size_t count);
@@ -1209,6 +1220,9 @@ uint8_t* std__memory__Heap_resize_u8(uint8_t* ptr, size_t count);
 __kobel_eu_mut_ptr_u8__std__memory__MemErr std__memory__Heap_try_resize_u8(uint8_t* ptr, size_t count);
 int32_t* std__memory__Arena_create_i32(std__memory__Arena* self);
 int32_t* std__memory__Arena_create_val_i32(std__memory__Arena* self, int32_t value);
+int32_t* std__memory__Heap_create_i32(size_t count);
+__kobel_eu_mut_ptr_i32__std__memory__MemErr std__memory__Heap_try_create_i32(size_t count);
+void std__memory__Heap_free_i32(int32_t* ptr);
 std__memory__ArenaState* std__memory__Heap_create_std__memory__ArenaState(size_t count);
 __kobel_eu_mut_ptr_std__memory__ArenaState__std__memory__MemErr std__memory__Heap_try_create_std__memory__ArenaState(size_t count);
 kobel_str* std__memory__Heap_null_ptr_str(void);
@@ -1217,8 +1231,6 @@ __kobel_eu_mut_ptr_str__std__memory__MemErr std__memory__Heap_try_create_str(siz
 kobel_str* std__memory__Heap_resize_str(kobel_str* ptr, size_t count);
 __kobel_eu_mut_ptr_str__std__memory__MemErr std__memory__Heap_try_resize_str(kobel_str* ptr, size_t count);
 int32_t* std__memory__Heap_null_ptr_i32(void);
-int32_t* std__memory__Heap_create_i32(size_t count);
-__kobel_eu_mut_ptr_i32__std__memory__MemErr std__memory__Heap_try_create_i32(size_t count);
 int32_t* std__memory__Heap_resize_i32(int32_t* ptr, size_t count);
 __kobel_eu_mut_ptr_i32__std__memory__MemErr std__memory__Heap_try_resize_i32(int32_t* ptr, size_t count);
 size_t* std__memory__Heap_null_ptr_usz(void);
@@ -1230,7 +1242,6 @@ __kobel_eu_mut_ptr_bool__std__memory__MemErr std__memory__Heap_try_create_bool(s
 size_t* std__memory__Heap_resize_usz(size_t* ptr, size_t count);
 __kobel_eu_mut_ptr_usz__std__memory__MemErr std__memory__Heap_try_resize_usz(size_t* ptr, size_t count);
 void std__memory__Heap_free_str(kobel_str* ptr);
-void std__memory__Heap_free_i32(int32_t* ptr);
 void std__memory__Heap_free_usz(size_t* ptr);
 void std__memory__Heap_free_bool(bool* ptr);
 
@@ -1327,7 +1338,7 @@ std__memory__Arena_new_block(self, size);
 aligned_used = 0;
 }
 std__memory__ArenaBlock* cur_blk = st->current;
-uint8_t* ptr = &cur_blk->data[aligned_used];
+uint8_t* ptr = cur_blk->data + aligned_used;
 cur_blk->used = aligned_used + size;
 return ptr;
 }
@@ -1419,7 +1430,7 @@ return;
 if (self->len + s_len + 1 >= self->cap) {
 std__string__StringBuilder_grow(self, self->len + s_len + 1);
 }
-memcpy(&self->buf[self->len], s.data, s_len);
+memcpy(self->buf + self->len, s.data, s_len);
 self->len += s_len;
 }
 
@@ -2094,6 +2105,7 @@ tests__features__test_types__test_raw_value_enums(&t);
 tests__features__test_types__test_cast_standardization(&t);
 tests__features__test_types__test_return_and_const_inference(&t);
 tests__features__test_types__test_force_unwrap(&t);
+tests__features__test_types__test_pointer_methods_and_container_autoderef(&t);
 if (t.fails != 0) {
 std__io__println(KOBEL_STR("[FAILED] Bootstrap trait tests"));
 std__process__Process_exit(1);
@@ -2110,6 +2122,45 @@ void tests__features__test_types__test_force_unwrap(tests__features__test_types_
 const char* maybe_ptr = "hello";
 const char* forced_ptr = maybe_ptr;
 tests__features__test_types__check_i(forced_ptr[0] == 'h' ? 1 : 0, 1, KOBEL_STR("Force unwrap pointer success"), t);
+}
+
+void tests__features__test_types__test_pointer_methods_and_container_autoderef(tests__features__test_types__Tally* t) {
+int32_t* buf = std__memory__Heap_create_i32(4);
+buf[0] = 10;
+buf[1] = 20;
+buf[2] = 30;
+buf[3] = 40;
+tests__features__test_types__check_i(buf[0], 10, KOBEL_STR("ptr.read(0)"), t);
+tests__features__test_types__check_i(buf[3], 40, KOBEL_STR("ptr.read(3)"), t);
+int32_t* mid = buf + 2;
+tests__features__test_types__check_i(*mid, 30, KOBEL_STR("ptr.offset(2).read()"), t);
+tests__features__test_types__check_i(*(mid + -1), 20, KOBEL_STR("ptr.offset(-1).read()"), t);
+mid[-2] = 99;
+tests__features__test_types__check_i(buf[0], 99, KOBEL_STR("ptr.write with negative offset"), t);
+std__collections__List_i32 list = std__collections__List_i32_init(NULL, 0);
+bool __kobel_alive_list = true;
+std__collections__List_i32_add(&list, 100);
+std__collections__List_i32_add(&list, 200);
+std__collections__List_i32* list_ro = &list;
+std__collections__List_i32* list_rw = &list;
+tests__features__test_types__check_i(std__collections__List_i32_get(list_ro, 0), 100, KOBEL_STR("*List auto-deref get"), t);
+std__collections__List_i32_set(list_rw, 1, 250);
+tests__features__test_types__check_i(std__collections__List_i32_get(list_ro, 1), 250, KOBEL_STR("&List auto-deref set"), t);
+std__collections__Array_i32 arr = std__collections__Array_i32_init((int32_t[]){ 7, 8, 9 }, 3);
+std__collections__Array_i32* arr_ptr = &arr;
+tests__features__test_types__check_i(std__collections__Array_i32_get(arr_ptr, 2), 9, KOBEL_STR("*Array<T> auto-deref get"), t);
+std__collections__HashMap_str_i32 map = std__collections__HashMap_str_i32_init(0);
+bool __kobel_alive_map = true;
+std__collections__HashMap_str_i32* map_rw = &map;
+std__collections__HashMap_str_i32_set(map_rw, KOBEL_STR("a"), 42);
+std__collections__HashMap_str_i32* map_ro = &map;
+tests__features__test_types__check_i(*std__collections__HashMap_str_i32_get(map_ro, KOBEL_STR("a")), 42, KOBEL_STR("*HashMap / &HashMap auto-deref"), t);
+kobel_str s = KOBEL_STR("Kobel");
+kobel_str* sp = &s;
+tests__features__test_types__check_i((sp)->data[0] == 'K' && (sp)->data[4] == 'l' ? 1 : 0, 1, KOBEL_STR("*str auto-deref get"), t);
+if (__kobel_alive_map) __kobel_drop_std__collections__HashMap_str_i32(&map);
+if (__kobel_alive_list) __kobel_drop_std__collections__List_i32(&list);
+std__memory__Heap_free_i32(buf);
 }
 
 std__collections__List_str std__collections__List_str_init(kobel_str* items_data, size_t items_len) {
@@ -2258,6 +2309,10 @@ std__collections__List_i32_reset(self);
 
 int32_t std__collections__List_i32_get(std__collections__List_i32* self, size_t index) {
     return self->data[index];
+}
+
+void std__collections__List_i32_set(std__collections__List_i32* self, size_t index, int32_t value) {
+    self->data[index] = value;
 }
 
 void std__collections__List_i32_plus_assign(std__collections__List_i32* self, int32_t value) {
@@ -2486,6 +2541,22 @@ self->occupied[idx] = true;
 self->len++;
 }
 
+int32_t* std__collections__HashMap_str_i32_get(std__collections__HashMap_str_i32* self, kobel_str key) {
+if (self->len == 0 || self->cap == 0) {
+return NULL;
+}
+size_t mask = self->cap - 1;
+size_t h = str_hash(key);
+size_t idx = h & mask;
+while (self->occupied[idx]) {
+if (self->hashes[idx] == h && kobel_streq(self->keys[idx], key)) {
+return self->values + idx;
+}
+idx = idx + 1 & mask;
+}
+return NULL;
+}
+
 std__collections__List_usz std__collections__List_usz_init(size_t* items_data, size_t items_len) {
 if (items_len == 0) {
 return (std__collections__List_usz){ std__memory__Heap_null_ptr_usz(), 0, 0 };
@@ -2562,6 +2633,14 @@ void std__collections__List_usz_plus_assign(std__collections__List_usz* self, si
     std__collections__List_usz_add(self, value);
 }
 
+std__collections__Array_i32 std__collections__Array_i32_init(int32_t* items_data, size_t items_len) {
+    return (std__collections__Array_i32){ items_data, items_len };
+}
+
+int32_t std__collections__Array_i32_get(std__collections__Array_i32* self, size_t i) {
+    return self->data[i];
+}
+
 std__memory__ArenaState* std__memory__Heap_create_val_std__memory__ArenaState(std__memory__ArenaState value) {
 std__memory__ArenaState* ptr = std__memory__Heap_create_std__memory__ArenaState(1);
 *ptr = value;
@@ -2632,17 +2711,35 @@ int32_t* ptr = std__memory__Arena_create_i32(self);
 return ptr;
 }
 
+int32_t* std__memory__Heap_create_i32(size_t count) {
+    return __kobel_unwrap___kobel_eu_mut_ptr_i32__std__memory__MemErr(std__memory__Heap_try_create_i32(count), "lib/std/memory/heap.kb", 47, 63, "Heap_create_i32");
+}
+
+__kobel_eu_mut_ptr_i32__std__memory__MemErr std__memory__Heap_try_create_i32(size_t count) {
+size_t bytes = count * 4;
+__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_4 = std__memory__Heap_try_alloc(bytes);
+if (!__eu_prop_4.is_ok) {
+return (__kobel_eu_mut_ptr_i32__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_4.u.err } };
+}
+uint8_t* raw = __eu_prop_4.u.ok;
+return (__kobel_eu_mut_ptr_i32__std__memory__MemErr){ .is_ok = true, .u = { .ok = (int32_t*)raw } };
+}
+
+void std__memory__Heap_free_i32(int32_t* ptr) {
+    kobel_free((uint8_t*)ptr);
+}
+
 std__memory__ArenaState* std__memory__Heap_create_std__memory__ArenaState(size_t count) {
     return __kobel_unwrap___kobel_eu_mut_ptr_std__memory__ArenaState__std__memory__MemErr(std__memory__Heap_try_create_std__memory__ArenaState(count), "lib/std/memory/heap.kb", 47, 63, "Heap_create_std__memory__ArenaState");
 }
 
 __kobel_eu_mut_ptr_std__memory__ArenaState__std__memory__MemErr std__memory__Heap_try_create_std__memory__ArenaState(size_t count) {
 size_t bytes = count * 16;
-__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_4 = std__memory__Heap_try_alloc(bytes);
-if (!__eu_prop_4.is_ok) {
-return (__kobel_eu_mut_ptr_std__memory__ArenaState__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_4.u.err } };
+__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_5 = std__memory__Heap_try_alloc(bytes);
+if (!__eu_prop_5.is_ok) {
+return (__kobel_eu_mut_ptr_std__memory__ArenaState__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_5.u.err } };
 }
-uint8_t* raw = __eu_prop_4.u.ok;
+uint8_t* raw = __eu_prop_5.u.ok;
 return (__kobel_eu_mut_ptr_std__memory__ArenaState__std__memory__MemErr){ .is_ok = true, .u = { .ok = (std__memory__ArenaState*)raw } };
 }
 
@@ -2656,11 +2753,11 @@ kobel_str* std__memory__Heap_create_str(size_t count) {
 
 __kobel_eu_mut_ptr_str__std__memory__MemErr std__memory__Heap_try_create_str(size_t count) {
 size_t bytes = count * 16;
-__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_5 = std__memory__Heap_try_alloc(bytes);
-if (!__eu_prop_5.is_ok) {
-return (__kobel_eu_mut_ptr_str__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_5.u.err } };
+__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_6 = std__memory__Heap_try_alloc(bytes);
+if (!__eu_prop_6.is_ok) {
+return (__kobel_eu_mut_ptr_str__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_6.u.err } };
 }
-uint8_t* raw = __eu_prop_5.u.ok;
+uint8_t* raw = __eu_prop_6.u.ok;
 return (__kobel_eu_mut_ptr_str__std__memory__MemErr){ .is_ok = true, .u = { .ok = (kobel_str*)raw } };
 }
 
@@ -2680,20 +2777,6 @@ return (__kobel_eu_mut_ptr_str__std__memory__MemErr){ .is_ok = true, .u = { .ok 
 
 int32_t* std__memory__Heap_null_ptr_i32(void) {
     return (int32_t*)kobel_null_ptr();
-}
-
-int32_t* std__memory__Heap_create_i32(size_t count) {
-    return __kobel_unwrap___kobel_eu_mut_ptr_i32__std__memory__MemErr(std__memory__Heap_try_create_i32(count), "lib/std/memory/heap.kb", 47, 63, "Heap_create_i32");
-}
-
-__kobel_eu_mut_ptr_i32__std__memory__MemErr std__memory__Heap_try_create_i32(size_t count) {
-size_t bytes = count * 4;
-__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_6 = std__memory__Heap_try_alloc(bytes);
-if (!__eu_prop_6.is_ok) {
-return (__kobel_eu_mut_ptr_i32__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_6.u.err } };
-}
-uint8_t* raw = __eu_prop_6.u.ok;
-return (__kobel_eu_mut_ptr_i32__std__memory__MemErr){ .is_ok = true, .u = { .ok = (int32_t*)raw } };
 }
 
 int32_t* std__memory__Heap_resize_i32(int32_t* ptr, size_t count) {
@@ -2761,10 +2844,6 @@ return (__kobel_eu_mut_ptr_usz__std__memory__MemErr){ .is_ok = true, .u = { .ok 
 }
 
 void std__memory__Heap_free_str(kobel_str* ptr) {
-    kobel_free((uint8_t*)ptr);
-}
-
-void std__memory__Heap_free_i32(int32_t* ptr) {
     kobel_free((uint8_t*)ptr);
 }
 

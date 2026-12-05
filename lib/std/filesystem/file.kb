@@ -139,7 +139,7 @@ impl File {
 			Heap.free(buf);
 			return FsErr.ReadFailed;
 		}
-		buf[read_bytes] = 0;
+		buf.write(read_bytes, 0);
 
 		return str_from_bytes(buf, read_bytes);
 	}

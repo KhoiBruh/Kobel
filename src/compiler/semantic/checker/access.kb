@@ -309,27 +309,24 @@ impl BodyChecker {
 				);
 			}
 
-			if (
-				target_ty.kind in [DataType.ARRAY, DataType.STR] ||
-				(target_ty.kind == DataType.POINTER && index_ty.is_integer())
-			) {
+			val base_ty = when (target_ty) {
+				is TypePayload.Pointer as p -> p.pointee;
+				else -> target_ty;
+			};
+
+			if (base_ty.kind in [DataType.ARRAY, DataType.STR]) {
 				self.ensure(index_ty.is_integer(), node, "Index must be integer");
-				if (target_ty.kind == DataType.STR) return self.prims().t_char();
-				return when (target_ty) {
+				if (base_ty.kind == DataType.STR) return self.prims().t_char();
+				return when (base_ty) {
 					is TypePayload.Array as a -> a.elem;
-					is TypePayload.Pointer as p -> p.pointee;
 					else -> self.prims().t_none();
 				};
 			}
 
-			val t_struct_ty = when (target_ty) {
-				is TypePayload.Pointer as p -> p.pointee;
-				else -> target_ty;
-			};
-			if (t_struct_ty is TypePayload.Struct as ts) {
+			if (base_ty is TypePayload.Struct as ts) {
 				val s_info = ts.info;
 				var arg_types = List<*Type>();
-				arg_types += t_struct_ty;
+				arg_types += base_ty;
 				arg_types += index_ty;
 				val mi = s_info.find_operator("get", arg_types)
 					?: s_info.find_method_arity("get", 2)
@@ -349,9 +346,13 @@ impl BodyChecker {
 				}
 			}
 
-			if (target_ty is TypePayload.Pointer as tp) {
-				self.ensure(index_ty.is_integer(), node, "Index must be integer");
-				return tp.pointee;
+			if (target_ty.kind == DataType.POINTER) {
+				self.report_error(
+					node,
+					"Cannot index raw pointer '${self.type_display(target_ty)}'; " +
+					"use '.read(i)', '.write(i, value)', or '.offset(i)' instead"
+				);
+				return self.prims().t_none();
 			}
 
 			self.report_error(node, "Index access on non-indexable type");
@@ -722,8 +723,6 @@ impl BodyChecker {
 		val s_info = s_opt ?: return null;
 
 		val idx_ty_raw = self.check_expr(idx.index);
-		if (t_is_ptr && idx_ty_raw.is_integer()) return null;
-
 		val val_ty_raw = if (rhs != null) self.check_expr(rhs) else null;
 
 		var arg_types = List<*Type>();

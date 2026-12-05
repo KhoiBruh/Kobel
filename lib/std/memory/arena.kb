@@ -44,7 +44,7 @@ impl Allocator for Arena {
 		}
 
 		val cur_blk = st.current!;
-		val ptr = &cur_blk.data[aligned_used];
+		val ptr = cur_blk.data.offset(aligned_used);
 		cur_blk.used = aligned_used + size;
 		return ptr;
 	}

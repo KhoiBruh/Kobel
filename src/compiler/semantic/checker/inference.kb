@@ -169,14 +169,15 @@ impl BodyChecker {
 			is NamedType as nt -> {
 				if (nt.type_args.empty()) {
 					val k = type_params.index_where { tp -> tp.name == nt.name } !: return;
-					if (inferred[k].kind == DataType.NONE) {
-						inferred[k] = arg_ty;
+					val cur = inferred.read(k);
+					if (cur.kind == DataType.NONE) {
+						inferred.write(k, arg_ty);
 					} else {
-						val can_widen = !inferred[k].equals(arg_ty) &&
-							inferred[k].is_integer() &&
+						val can_widen = !cur.equals(arg_ty) &&
+							cur.is_integer() &&
 							arg_ty.is_integer() &&
-							arg_ty.size > inferred[k].size;
-						if (can_widen) inferred[k] = arg_ty;
+							arg_ty.size > cur.size;
+						if (can_widen) inferred.write(k, arg_ty);
 					}
 					return;
 				} else if (arg_ty is TypePayload.Struct as s) {

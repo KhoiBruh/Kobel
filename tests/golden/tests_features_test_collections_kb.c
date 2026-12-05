@@ -1152,7 +1152,7 @@ void std__collections__List_i32_reset(std__collections__List_i32* self);
 void std__collections__List_i32_deinit(std__collections__List_i32* self);
 int32_t std__collections__List_i32_get(std__collections__List_i32* self, size_t index);
 bool std__collections__List_i32_contains(std__collections__List_i32* self, int32_t value);
-int32_t std__collections__List_i32_set(std__collections__List_i32* self, size_t index, int32_t value);
+void std__collections__List_i32_set(std__collections__List_i32* self, size_t index, int32_t value);
 void std__collections__List_i32_plus_assign(std__collections__List_i32* self, int32_t value);
 std__collections__List_std__collections__List_i32 std__collections__List_std__collections__List_i32_init(std__collections__List_i32* items_data, size_t items_len);
 void std__collections__List_std__collections__List_i32_reset(std__collections__List_std__collections__List_i32* self);
@@ -3071,8 +3071,8 @@ bool std__collections__List_i32_contains(std__collections__List_i32* self, int32
     return std__collections__List_i32_index_of(self, value).is_ok == true;
 }
 
-int32_t std__collections__List_i32_set(std__collections__List_i32* self, size_t index, int32_t value) {
-    return self->data[index] = value;
+void std__collections__List_i32_set(std__collections__List_i32* self, size_t index, int32_t value) {
+    self->data[index] = value;
 }
 
 void std__collections__List_i32_plus_assign(std__collections__List_i32* self, int32_t value) {
@@ -3443,7 +3443,7 @@ size_t h = str_hash(key);
 size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && kobel_streq(self->keys[idx], key)) {
-return &self->values[idx];
+return self->values + idx;
 }
 idx = idx + 1 & mask;
 }
@@ -3699,7 +3699,7 @@ size_t h = i32_hash(key);
 size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && self->keys[idx] == key) {
-return &self->values[idx];
+return self->values + idx;
 }
 idx = idx + 1 & mask;
 }
@@ -4022,7 +4022,7 @@ size_t h = tests__features__test_collections__Point2D_hash(&key);
 size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && kobel_memeq(&self->keys[idx], &key, 8)) {
-return &self->values[idx];
+return self->values + idx;
 }
 idx = idx + 1 & mask;
 }

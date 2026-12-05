@@ -174,10 +174,10 @@ fn test_line_col_tracking(): bool {
 // bytes are built here so the test file itself stays plain ASCII.
 fn test_bom_prefix(): bool {
 	val buf = Heap.create<u8>(4);
-	buf[0] = 239;
-	buf[1] = 187;
-	buf[2] = 191;
-	buf[3] = 0;
+	buf.write(0, 239);
+	buf.write(1, 187);
+	buf.write(2, 191);
+	buf.write(3, 0);
 	val code = str_from_bytes(buf, 3) + "val x = 1;";
 	var lex: Lexer = Lexer(code);
 	var tokens: List<Token> = lex.tokenize();

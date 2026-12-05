@@ -134,19 +134,19 @@ impl LanguageServer {
 			val idx = *idx_ptr;
 			if (idx + 1 < self.cache.len) {
 				val prev_def = HeapPool.push_default();
-				val item = self.cache.data[idx];
+				val item = self.cache.data.read(idx);
 				self.cache.remove_at(idx)!;
 				self.cache.add(item);
 				HeapPool.pop(prev_def);
 			}
-			return &self.cache.data[self.cache.len - 1].analysis;
+			return &self.cache.data.offset(self.cache.len - 1).analysis;
 		}
 
 		self.invalidate_uri(uri);
 		// Keep up to MAX_CACHE_ENTRIES recent analyses resident for instant tab switching.
 		val prev_evict = HeapPool.push_default();
 		while (self.cache.len >= MAX_CACHE_ENTRIES) {
-			self.cache.data[0].pool.destroy();
+			self.cache.data.offset(0).pool.destroy();
 			self.cache.remove_at(0)!;
 		}
 		HeapPool.pop(prev_evict);
@@ -164,22 +164,23 @@ impl LanguageServer {
 		val prev_add = HeapPool.push_default();
 		self.cache.add(AnalysisCacheEntry(owned_uri, owned_path, doc.version, need_ws, snap_pool, created));
 		HeapPool.pop(prev_add);
-		return &self.cache.data[self.cache.len - 1].analysis;
+		return &self.cache.data.offset(self.cache.len - 1).analysis;
 	}
 
 	fn stash_good_entry(&self, entry: AnalysisCacheEntry) {
 		val prev = HeapPool.push_default();
 		var i: usz = 0;
 		while (i < self.good_cache.len) {
-			if (self.good_cache.data[i].uri == entry.uri) {
-				self.good_cache.data[i].pool.destroy();
+			val e = self.good_cache.data.offset(i);
+			if (e.uri == entry.uri) {
+				e.pool.destroy();
 				self.good_cache.remove_at(i)!;
 			} else {
 				i++;
 			}
 		}
 		while (self.good_cache.len >= MAX_GOOD_CACHE) {
-			self.good_cache.data[0].pool.destroy();
+			self.good_cache.data.offset(0).pool.destroy();
 			self.good_cache.remove_at(0)!;
 		}
 		self.good_cache.add(entry);
@@ -190,8 +191,9 @@ impl LanguageServer {
 		val prev = HeapPool.push_default();
 		var i: usz = 0;
 		while (i < self.good_cache.len) {
-			if (self.good_cache.data[i].uri == uri) {
-				self.good_cache.data[i].pool.destroy();
+			val e = self.good_cache.data.offset(i);
+			if (e.uri == uri) {
+				e.pool.destroy();
 				self.good_cache.remove_at(i)!;
 			} else {
 				i++;
@@ -202,7 +204,8 @@ impl LanguageServer {
 
 	fn find_good_analysis(*self, uri: str): ?*AnalysisResult {
 		for (i in 0..<self.good_cache.len) {
-			if (self.good_cache.data[i].uri == uri) return &self.good_cache.data[i].analysis;
+			val e = self.good_cache.data.offset(i);
+			if (e.uri == uri) return &e.analysis;
 		}
 		return null;
 	}
@@ -211,15 +214,16 @@ impl LanguageServer {
 		val prev = HeapPool.push_default();
 		var i: usz = 0;
 		while (i < self.cache.len) {
-			if (self.cache.data[i].uri == uri) {
-				if (self.cache.data[i].analysis.has_symtab) {
-					val item = self.cache.data[i];
+			val e = self.cache.data.offset(i);
+			if (e.uri == uri) {
+				if (e.analysis.has_symtab) {
+					val item = e.read();
 					self.cache.remove_at(i)!;
 					HeapPool.pop(prev);
 					self.stash_good_entry(item);
 					val _ = HeapPool.push_default();
 				} else {
-					self.cache.data[i].pool.destroy();
+					e.pool.destroy();
 					self.cache.remove_at(i)!;
 				}
 			} else {
@@ -235,7 +239,7 @@ impl LanguageServer {
 	fn invalidate_dependents(&self, changed_uri: str, changed_path: str) {
 		var changed_mod = "";
 		for (i in 0..<self.cache.len) {
-			val e = &self.cache.data[i];
+			val e = self.cache.data.offset(i);
 			if (e.uri == changed_uri || (!changed_path.empty() && paths_equal(e.path, changed_path))) {
 				if (!e.analysis.module_name.empty()) {
 					changed_mod = e.analysis.module_name;
@@ -246,7 +250,7 @@ impl LanguageServer {
 
 		var i: usz = 0;
 		while (i < self.cache.len) {
-			val e = &self.cache.data[i];
+			val e = self.cache.data.offset(i);
 			var affected = e.uri == changed_uri
 				|| (!changed_path.empty() && paths_equal(e.path, changed_path))
 				|| (!changed_mod.empty() && e.analysis.module_name == changed_mod);
@@ -259,16 +263,16 @@ impl LanguageServer {
 				}
 			}
 			if (affected) {
-				val should_stash = self.cache.data[i].uri == changed_uri && self.cache.data[i].analysis.has_symtab;
+				val should_stash = e.uri == changed_uri && e.analysis.has_symtab;
 				if (should_stash) {
 					val prev = HeapPool.push_default();
-					val item = self.cache.data[i];
+					val item = e.read();
 					self.cache.remove_at(i)!;
 					HeapPool.pop(prev);
 					self.stash_good_entry(item);
 				} else {
 					val p2 = HeapPool.push_default();
-					self.cache.data[i].pool.destroy();
+					e.pool.destroy();
 					self.cache.remove_at(i)!;
 					HeapPool.pop(p2);
 				}
@@ -282,11 +286,11 @@ impl LanguageServer {
 	fn trim_cache(&self, keep: usz) {
 		val prev = HeapPool.push_default();
 		while (self.cache.len > keep) {
-			self.cache.data[0].pool.destroy();
+			self.cache.data.offset(0).pool.destroy();
 			self.cache.remove_at(0)!;
 		}
 		while (self.good_cache.len > keep) {
-			self.good_cache.data[0].pool.destroy();
+			self.good_cache.data.offset(0).pool.destroy();
 			self.good_cache.remove_at(0)!;
 		}
 		HeapPool.pop(prev);
@@ -296,11 +300,11 @@ impl LanguageServer {
 	fn invalidate_cache(&self) {
 		val prev = HeapPool.push_default();
 		for (i in 0..<self.cache.len) {
-			self.cache.data[i].pool.destroy();
+			self.cache.data.offset(i).pool.destroy();
 		}
 		self.cache.reset();
 		for (i in 0..<self.good_cache.len) {
-			self.good_cache.data[i].pool.destroy();
+			self.good_cache.data.offset(i).pool.destroy();
 		}
 		self.good_cache.reset();
 		HeapPool.pop(prev);
@@ -697,7 +701,7 @@ impl LanguageServer {
 				val query = params.get_str("query", "");
 				if (!self.cache.empty()) {
 					val last_idx = self.cache.len - 1;
-					send_response(id, self.cache.data[last_idx].analysis.workspace_symbols(query));
+					send_response(id, self.cache.data.offset(last_idx).analysis.workspace_symbols(query));
 				} else {
 					val entry = resolve_project_entry(self.workspace_root);
 					if (!entry.empty()) {

@@ -950,7 +950,7 @@ void std__collections__List_u32_grow(std__collections__List_u32* self);
 void std__collections__List_u32_reset(std__collections__List_u32* self);
 void std__collections__List_u32_deinit(std__collections__List_u32* self);
 uint32_t std__collections__List_u32_get(std__collections__List_u32* self, size_t index);
-uint32_t std__collections__List_u32_set(std__collections__List_u32* self, size_t index, uint32_t value);
+void std__collections__List_u32_set(std__collections__List_u32* self, size_t index, uint32_t value);
 void std__collections__List_u32_plus_assign(std__collections__List_u32* self, uint32_t value);
 int32_t std__collections__List_i32_at(std__collections__List_i32* self, size_t i);
 std__collections__List_i32 std__collections__List_i32_init(int32_t* items_data, size_t items_len);
@@ -1306,8 +1306,8 @@ uint32_t std__collections__List_u32_get(std__collections__List_u32* self, size_t
     return self->data[index];
 }
 
-uint32_t std__collections__List_u32_set(std__collections__List_u32* self, size_t index, uint32_t value) {
-    return self->data[index] = value;
+void std__collections__List_u32_set(std__collections__List_u32* self, size_t index, uint32_t value) {
+    self->data[index] = value;
 }
 
 void std__collections__List_u32_plus_assign(std__collections__List_u32* self, uint32_t value) {
@@ -1391,7 +1391,7 @@ void std__collections__List_i32_plus_assign(std__collections__List_i32* self, in
 }
 
 std__collections__List_i32* std__collections__List_std__collections__List_i32_at_ptr(std__collections__List_std__collections__List_i32* self, size_t i) {
-    return &self->data[i];
+    return self->data + i;
 }
 
 std__collections__List_std__collections__List_i32 std__collections__List_std__collections__List_i32_init(std__collections__List_i32* items_data, size_t items_len) {

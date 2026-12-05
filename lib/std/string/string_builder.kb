@@ -39,7 +39,7 @@ impl StringBuilder {
 
 	pub fn append_char(&self, c: char) {
 		if (self.len + 2 >= self.cap) self.grow(self.len + 2);
-		self.buf[self.len] = c.code();
+		self.buf.write(self.len, c.code());
 		self.len++;
 	}
 
@@ -48,7 +48,7 @@ impl StringBuilder {
 		if (s_len == 0) return;
 
 		if (self.len + s_len + 1 >= self.cap) self.grow(self.len + s_len + 1);
-		memcpy(&self.buf[self.len], s.data, s_len);
+		memcpy(self.buf.offset(self.len), s.data, s_len);
 		self.len += s_len;
 	}
 
@@ -106,7 +106,7 @@ impl StringBuilder {
 		if (n == 0) return;
 
 		if (self.len + n + 1 >= self.cap) self.grow(self.len + n + 1);
-		memset(&self.buf[self.len], c.code(), n);
+		memset(self.buf.offset(self.len), c.code(), n);
 		self.len += n;
 	}
 
@@ -131,7 +131,7 @@ impl StringBuilder {
 
 	pub fn empty(*self) => self.len == 0;
 
-	pub fn last_char(*self) => if (self.len == 0) '\0' else char(self.buf[self.len - 1]);
+	pub fn last_char(*self) => if (self.len == 0) '\0' else char(self.buf.read(self.len - 1));
 
 	pub fn clear(&self) => self.len = 0;
 
@@ -141,7 +141,7 @@ impl StringBuilder {
 	 * `free()`.
 	 */
 	pub fn as_view(*self): str {
-		self.buf[self.len] = 0;
+		self.buf.write(self.len, 0);
 		return str_from_bytes(self.buf, self.len);
 	}
 
@@ -178,9 +178,9 @@ impl StringBuilder {
 
 	pub op plus_assign(&self, b: bool) => self.append_bool(b);
 
-	pub op get(*self, i: usz) => char(self.buf[i]);
+	pub op get(*self, i: usz) => char(self.buf.read(i));
 
-	pub op set(&self, i: usz, c: char) => self.buf[i] = c.code();
+	pub op set(&self, i: usz, c: char) => self.buf.write(i, c.code());
 
 }
 
@@ -188,7 +188,7 @@ impl StringBuilder {
 impl Iterable for StringBuilder {
 	pub fn count(*self) => self.len;
 
-	pub fn at(*self, i: usz) => char(self.buf[i]);
+	pub fn at(*self, i: usz) => char(self.buf.read(i));
 }
 
 impl Stringer for StringBuilder {
@@ -196,7 +196,7 @@ impl Stringer for StringBuilder {
 	pub fn to_str(*self): str {
 		val str_data = Heap.create<u8>(self.len + 1);
 		if (self.len > 0) memcpy(str_data, self.buf, self.len);
-		str_data[self.len] = 0;
+		str_data.write(self.len, 0);
 		return str_from_bytes(str_data, self.len);
 	}
 

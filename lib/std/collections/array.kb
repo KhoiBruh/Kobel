@@ -29,7 +29,7 @@ pub struct Array<T> {
 impl Iterable for Array<T> {
 	pub fn count(*self) => self.len;
 
-	pub fn at(*self, i: usz) => self.data[i];
+	pub fn at(*self, i: usz) => self.data.read(i);
 }
 
 impl Array<T> {
@@ -40,19 +40,19 @@ impl Array<T> {
 
 	pub fn first(*self): T ! CollectionErr {
 		if (self.len == 0) return CollectionErr.Empty;
-		return self.data[0];
+		return self.data.read(0);
 	}
 
 	pub fn last(*self): T ! CollectionErr {
 		if (self.len == 0) return CollectionErr.Empty;
-		return self.data[self.len - 1];
+		return self.data.read(self.len - 1);
 	}
 
-	pub op get(*self, i: usz) => self.data[i];
+	pub op get(*self, i: usz) => self.data.read(i);
 
 	pub op contains(*self, value: T): bool {
 		for (i in 0..<self.len) {
-			if (self.data[i] == value) return true;
+			if (self.data.read(i) == value) return true;
 		}
 		return false;
 	}
@@ -61,7 +61,7 @@ impl Array<T> {
 		val s = if (start > self.len) self.len else start;
 		val e = if (end > self.len) self.len else end;
 		val new_len = if (e > s) e - s else 0;
-		val new_ptr = if (new_len > 0) (&self.data[s]) as *T else self.data;
+		val new_ptr = if (new_len > 0) self.data.offset(s) else self.data;
 		return Self(new_ptr, new_len);
 	}
 

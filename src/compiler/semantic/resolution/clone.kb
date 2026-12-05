@@ -594,7 +594,7 @@ impl TypeResolver {
 			is WhenStmt as w -> {
 				var arms = List<WhenArm>();
 				for (i in 0..<w.arms.len) {
-					val arm = &w.arms.data[i];
+					val arm = w.arms.data.offset(i);
 					arms += WhenArm(
 						self.clone_expr_list(arm.patterns, subst),
 						arm.is_else,

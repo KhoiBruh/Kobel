@@ -1125,7 +1125,7 @@ return;
 if (self->len + s_len + 1 >= self->cap) {
 std__string__StringBuilder_grow(self, self->len + s_len + 1);
 }
-memcpy(&self->buf[self->len], s.data, s_len);
+memcpy(self->buf + self->len, s.data, s_len);
 self->len += s_len;
 }
 

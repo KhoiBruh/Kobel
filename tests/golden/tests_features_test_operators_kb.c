@@ -1027,7 +1027,7 @@ void std__string__StringBuilder_plus_assign_2(std__string__StringBuilder* self, 
 void std__string__StringBuilder_plus_assign_2_2(std__string__StringBuilder* self, char c);
 void std__string__StringBuilder_plus_assign_2_4(std__string__StringBuilder* self, int32_t n);
 char std__string__StringBuilder_get(std__string__StringBuilder* self, size_t i);
-uint8_t std__string__StringBuilder_set(std__string__StringBuilder* self, size_t i, char c);
+void std__string__StringBuilder_set(std__string__StringBuilder* self, size_t i, char c);
 kobel_str std__string__StringBuilder_to_str(std__string__StringBuilder* self);
 kobel_str std__traits__fmt_u64(uint64_t n0);
 kobel_str std__traits__fmt_i64(int64_t v);
@@ -1066,7 +1066,7 @@ void std__collections__List_i32_reset(std__collections__List_i32* self);
 void std__collections__List_i32_deinit(std__collections__List_i32* self);
 int32_t std__collections__List_i32_get(std__collections__List_i32* self, size_t index);
 bool std__collections__List_i32_contains(std__collections__List_i32* self, int32_t value);
-int32_t std__collections__List_i32_set(std__collections__List_i32* self, size_t index, int32_t value);
+void std__collections__List_i32_set(std__collections__List_i32* self, size_t index, int32_t value);
 void std__collections__List_i32_plus_assign(std__collections__List_i32* self, int32_t value);
 std__collections__HashSet_str std__collections__HashSet_str_init(size_t init_cap);
 bool std__collections__HashSet_str_add(std__collections__HashSet_str* self, kobel_str key);
@@ -1202,7 +1202,7 @@ return;
 if (self->len + s_len + 1 >= self->cap) {
 std__string__StringBuilder_grow(self, self->len + s_len + 1);
 }
-memcpy(&self->buf[self->len], s.data, s_len);
+memcpy(self->buf + self->len, s.data, s_len);
 self->len += s_len;
 }
 
@@ -1273,8 +1273,8 @@ char std__string__StringBuilder_get(std__string__StringBuilder* self, size_t i) 
     return (char)self->buf[i];
 }
 
-uint8_t std__string__StringBuilder_set(std__string__StringBuilder* self, size_t i, char c) {
-    return self->buf[i] = (int32_t)(uint8_t)c;
+void std__string__StringBuilder_set(std__string__StringBuilder* self, size_t i, char c) {
+    self->buf[i] = (int32_t)(uint8_t)c;
 }
 
 kobel_str std__string__StringBuilder_to_str(std__string__StringBuilder* self) {
@@ -1681,8 +1681,8 @@ bool std__collections__List_i32_contains(std__collections__List_i32* self, int32
     return std__collections__List_i32_index_of(self, value).is_ok == true;
 }
 
-int32_t std__collections__List_i32_set(std__collections__List_i32* self, size_t index, int32_t value) {
-    return self->data[index] = value;
+void std__collections__List_i32_set(std__collections__List_i32* self, size_t index, int32_t value) {
+    self->data[index] = value;
 }
 
 void std__collections__List_i32_plus_assign(std__collections__List_i32* self, int32_t value) {
@@ -2087,7 +2087,7 @@ size_t h = str_hash(key);
 size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && kobel_streq(self->keys[idx], key)) {
-return &self->values[idx];
+return self->values + idx;
 }
 idx = idx + 1 & mask;
 }

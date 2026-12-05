@@ -141,8 +141,8 @@ pub fn read_message(): str ! ProtocolErr {
 			Heap.free(buf);
 			return ProtocolErr.TruncatedBody;
 		}
-		buf[i] = ch as u8;
+		buf.write(i, ch as u8);
 	}
-	buf[content_length] = 0;
+	buf.write(content_length, 0);
 	return str_from_bytes(buf, content_length);
 }

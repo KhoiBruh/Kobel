@@ -7357,7 +7357,7 @@ void std__collections__List_mut_ptr_compiler__ast__AstNode_reset(std__collection
 void std__collections__List_mut_ptr_compiler__ast__AstNode_deinit(std__collections__List_mut_ptr_compiler__ast__AstNode* self);
 compiler__ast__AstNode* std__collections__List_mut_ptr_compiler__ast__AstNode_get(std__collections__List_mut_ptr_compiler__ast__AstNode* self, size_t index);
 bool std__collections__List_mut_ptr_compiler__ast__AstNode_contains(std__collections__List_mut_ptr_compiler__ast__AstNode* self, compiler__ast__AstNode* value);
-compiler__ast__AstNode* std__collections__List_mut_ptr_compiler__ast__AstNode_set(std__collections__List_mut_ptr_compiler__ast__AstNode* self, size_t index, compiler__ast__AstNode* value);
+void std__collections__List_mut_ptr_compiler__ast__AstNode_set(std__collections__List_mut_ptr_compiler__ast__AstNode* self, size_t index, compiler__ast__AstNode* value);
 void std__collections__List_mut_ptr_compiler__ast__AstNode_plus_assign(std__collections__List_mut_ptr_compiler__ast__AstNode* self, compiler__ast__AstNode* value);
 size_t std__collections__List_compiler__ast__WhenArm_count(std__collections__List_compiler__ast__WhenArm* self);
 compiler__ast__WhenArm* std__collections__List_compiler__ast__WhenArm_at_ptr(std__collections__List_compiler__ast__WhenArm* self, size_t i);
@@ -7379,7 +7379,7 @@ void std__collections__List_compiler__ast__InterpPart_grow(std__collections__Lis
 void std__collections__List_compiler__ast__InterpPart_reset(std__collections__List_compiler__ast__InterpPart* self);
 void std__collections__List_compiler__ast__InterpPart_deinit(std__collections__List_compiler__ast__InterpPart* self);
 compiler__ast__InterpPart std__collections__List_compiler__ast__InterpPart_get(std__collections__List_compiler__ast__InterpPart* self, size_t index);
-compiler__ast__InterpPart std__collections__List_compiler__ast__InterpPart_set(std__collections__List_compiler__ast__InterpPart* self, size_t index, compiler__ast__InterpPart value);
+void std__collections__List_compiler__ast__InterpPart_set(std__collections__List_compiler__ast__InterpPart* self, size_t index, compiler__ast__InterpPart value);
 void std__collections__List_compiler__ast__InterpPart_plus_assign(std__collections__List_compiler__ast__InterpPart* self, compiler__ast__InterpPart value);
 size_t std__collections__List_compiler__ast__Param_count(std__collections__List_compiler__ast__Param* self);
 compiler__ast__Param std__collections__List_compiler__ast__Param_at(std__collections__List_compiler__ast__Param* self, size_t i);
@@ -7391,7 +7391,7 @@ void std__collections__List_compiler__ast__Param_grow(std__collections__List_com
 void std__collections__List_compiler__ast__Param_reset(std__collections__List_compiler__ast__Param* self);
 void std__collections__List_compiler__ast__Param_deinit(std__collections__List_compiler__ast__Param* self);
 compiler__ast__Param std__collections__List_compiler__ast__Param_get(std__collections__List_compiler__ast__Param* self, size_t index);
-compiler__ast__Param std__collections__List_compiler__ast__Param_set(std__collections__List_compiler__ast__Param* self, size_t index, compiler__ast__Param value);
+void std__collections__List_compiler__ast__Param_set(std__collections__List_compiler__ast__Param* self, size_t index, compiler__ast__Param value);
 void std__collections__List_compiler__ast__Param_plus_assign(std__collections__List_compiler__ast__Param* self, compiler__ast__Param value);
 size_t std__collections__List_str_count(std__collections__List_str* self);
 kobel_str std__collections__List_str_at(std__collections__List_str* self, size_t i);
@@ -7410,7 +7410,7 @@ void std__collections__List_str_reset(std__collections__List_str* self);
 void std__collections__List_str_deinit(std__collections__List_str* self);
 kobel_str std__collections__List_str_get(std__collections__List_str* self, size_t index);
 bool std__collections__List_str_contains(std__collections__List_str* self, kobel_str value);
-kobel_str std__collections__List_str_set(std__collections__List_str* self, size_t index, kobel_str value);
+void std__collections__List_str_set(std__collections__List_str* self, size_t index, kobel_str value);
 void std__collections__List_str_plus_assign(std__collections__List_str* self, kobel_str value);
 size_t std__collections__List_compiler__ast__GenericParam_count(std__collections__List_compiler__ast__GenericParam* self);
 compiler__ast__GenericParam* std__collections__List_compiler__ast__GenericParam_at_ptr(std__collections__List_compiler__ast__GenericParam* self, size_t i);
@@ -7540,7 +7540,7 @@ __kobel_eu_usz__std__collections__CollectionErr std__collections__List_compiler_
 void std__collections__List_compiler__lexer__Token_reset(std__collections__List_compiler__lexer__Token* self);
 void std__collections__List_compiler__lexer__Token_deinit(std__collections__List_compiler__lexer__Token* self);
 compiler__lexer__Token std__collections__List_compiler__lexer__Token_get(std__collections__List_compiler__lexer__Token* self, size_t index);
-compiler__lexer__Token std__collections__List_compiler__lexer__Token_set(std__collections__List_compiler__lexer__Token* self, size_t index, compiler__lexer__Token value);
+void std__collections__List_compiler__lexer__Token_set(std__collections__List_compiler__lexer__Token* self, size_t index, compiler__lexer__Token value);
 void std__collections__List_compiler__lexer__Token_plus_assign(std__collections__List_compiler__lexer__Token* self, compiler__lexer__Token value);
 void std__collections__Pair_str_compiler__loader__OverrideEntry_unpack(std__collections__Pair_str_compiler__loader__OverrideEntry* self, kobel_str* first, compiler__loader__OverrideEntry* second);
 std__collections__HashMap_str_compiler__loader__OverrideEntry std__collections__HashMap_str_compiler__loader__OverrideEntry_init(size_t init_cap);
@@ -7574,7 +7574,7 @@ bool std__collections__List_compiler__loader__LoadedModule_any(std__collections_
 void std__collections__List_compiler__loader__LoadedModule_reset(std__collections__List_compiler__loader__LoadedModule* self);
 void std__collections__List_compiler__loader__LoadedModule_deinit(std__collections__List_compiler__loader__LoadedModule* self);
 compiler__loader__LoadedModule std__collections__List_compiler__loader__LoadedModule_get(std__collections__List_compiler__loader__LoadedModule* self, size_t index);
-compiler__loader__LoadedModule std__collections__List_compiler__loader__LoadedModule_set(std__collections__List_compiler__loader__LoadedModule* self, size_t index, compiler__loader__LoadedModule value);
+void std__collections__List_compiler__loader__LoadedModule_set(std__collections__List_compiler__loader__LoadedModule* self, size_t index, compiler__loader__LoadedModule value);
 void std__collections__List_compiler__loader__LoadedModule_plus_assign(std__collections__List_compiler__loader__LoadedModule* self, compiler__loader__LoadedModule value);
 size_t std__collections__List_ptr_compiler__semantic__types__MethodInfo_count(std__collections__List_ptr_compiler__semantic__types__MethodInfo* self);
 compiler__semantic__types__MethodInfo* std__collections__List_ptr_compiler__semantic__types__MethodInfo_at(std__collections__List_ptr_compiler__semantic__types__MethodInfo* self, size_t i);
@@ -7595,7 +7595,7 @@ void std__collections__List_compiler__semantic__types__StructField_grow(std__col
 void std__collections__List_compiler__semantic__types__StructField_reset(std__collections__List_compiler__semantic__types__StructField* self);
 void std__collections__List_compiler__semantic__types__StructField_deinit(std__collections__List_compiler__semantic__types__StructField* self);
 compiler__semantic__types__StructField std__collections__List_compiler__semantic__types__StructField_get(std__collections__List_compiler__semantic__types__StructField* self, size_t index);
-compiler__semantic__types__StructField std__collections__List_compiler__semantic__types__StructField_set(std__collections__List_compiler__semantic__types__StructField* self, size_t index, compiler__semantic__types__StructField value);
+void std__collections__List_compiler__semantic__types__StructField_set(std__collections__List_compiler__semantic__types__StructField* self, size_t index, compiler__semantic__types__StructField value);
 void std__collections__List_compiler__semantic__types__StructField_plus_assign(std__collections__List_compiler__semantic__types__StructField* self, compiler__semantic__types__StructField value);
 size_t std__collections__List_ptr_compiler__semantic__types__EnumMemberInfo_count(std__collections__List_ptr_compiler__semantic__types__EnumMemberInfo* self);
 compiler__semantic__types__EnumMemberInfo* std__collections__List_ptr_compiler__semantic__types__EnumMemberInfo_at(std__collections__List_ptr_compiler__semantic__types__EnumMemberInfo* self, size_t i);
@@ -7615,7 +7615,7 @@ __kobel_eu_usz__std__collections__CollectionErr std__collections__List_ptr_compi
 void std__collections__List_ptr_compiler__semantic__types__TraitMethod_reset(std__collections__List_ptr_compiler__semantic__types__TraitMethod* self);
 void std__collections__List_ptr_compiler__semantic__types__TraitMethod_deinit(std__collections__List_ptr_compiler__semantic__types__TraitMethod* self);
 compiler__semantic__types__TraitMethod* std__collections__List_ptr_compiler__semantic__types__TraitMethod_get(std__collections__List_ptr_compiler__semantic__types__TraitMethod* self, size_t index);
-compiler__semantic__types__TraitMethod* std__collections__List_ptr_compiler__semantic__types__TraitMethod_set(std__collections__List_ptr_compiler__semantic__types__TraitMethod* self, size_t index, compiler__semantic__types__TraitMethod* value);
+void std__collections__List_ptr_compiler__semantic__types__TraitMethod_set(std__collections__List_ptr_compiler__semantic__types__TraitMethod* self, size_t index, compiler__semantic__types__TraitMethod* value);
 void std__collections__List_ptr_compiler__semantic__types__TraitMethod_plus_assign(std__collections__List_ptr_compiler__semantic__types__TraitMethod* self, compiler__semantic__types__TraitMethod* value);
 size_t std__collections__List_compiler__semantic__symbols__LambdaCapture_count(std__collections__List_compiler__semantic__symbols__LambdaCapture* self);
 compiler__semantic__symbols__LambdaCapture std__collections__List_compiler__semantic__symbols__LambdaCapture_at(std__collections__List_compiler__semantic__symbols__LambdaCapture* self, size_t i);
@@ -7918,7 +7918,7 @@ void std__collections__List_lsp__DefInfo_add(std__collections__List_lsp__DefInfo
 void std__collections__List_lsp__DefInfo_grow(std__collections__List_lsp__DefInfo* self);
 void std__collections__List_lsp__DefInfo_reset(std__collections__List_lsp__DefInfo* self);
 void std__collections__List_lsp__DefInfo_deinit(std__collections__List_lsp__DefInfo* self);
-lsp__DefInfo std__collections__List_lsp__DefInfo_set(std__collections__List_lsp__DefInfo* self, size_t index, lsp__DefInfo value);
+void std__collections__List_lsp__DefInfo_set(std__collections__List_lsp__DefInfo* self, size_t index, lsp__DefInfo value);
 void std__collections__List_lsp__DefInfo_plus_assign(std__collections__List_lsp__DefInfo* self, lsp__DefInfo value);
 std__collections__HashMap_str_usz std__collections__HashMap_str_usz_init(size_t init_cap);
 void std__collections__HashMap_str_usz_grow(std__collections__HashMap_str_usz* self);
@@ -8011,7 +8011,7 @@ void std__collections__List_ptr_lsp__JsonValue_grow(std__collections__List_ptr_l
 void std__collections__List_ptr_lsp__JsonValue_reset(std__collections__List_ptr_lsp__JsonValue* self);
 void std__collections__List_ptr_lsp__JsonValue_deinit(std__collections__List_ptr_lsp__JsonValue* self);
 lsp__JsonValue* std__collections__List_ptr_lsp__JsonValue_get(std__collections__List_ptr_lsp__JsonValue* self, size_t index);
-lsp__JsonValue* std__collections__List_ptr_lsp__JsonValue_set(std__collections__List_ptr_lsp__JsonValue* self, size_t index, lsp__JsonValue* value);
+void std__collections__List_ptr_lsp__JsonValue_set(std__collections__List_ptr_lsp__JsonValue* self, size_t index, lsp__JsonValue* value);
 void std__collections__List_ptr_lsp__JsonValue_plus_assign(std__collections__List_ptr_lsp__JsonValue* self, lsp__JsonValue* value);
 size_t std__collections__List_lsp__KblintRule_count(std__collections__List_lsp__KblintRule* self);
 lsp__KblintRule std__collections__List_lsp__KblintRule_at(std__collections__List_lsp__KblintRule* self, size_t i);
@@ -8081,7 +8081,7 @@ void std__collections__List_compiler__semantic__checker__MoveStateEntry_grow(std
 void std__collections__List_compiler__semantic__checker__MoveStateEntry_reset(std__collections__List_compiler__semantic__checker__MoveStateEntry* self);
 void std__collections__List_compiler__semantic__checker__MoveStateEntry_deinit(std__collections__List_compiler__semantic__checker__MoveStateEntry* self);
 compiler__semantic__checker__MoveStateEntry std__collections__List_compiler__semantic__checker__MoveStateEntry_get(std__collections__List_compiler__semantic__checker__MoveStateEntry* self, size_t index);
-compiler__semantic__checker__MoveStateEntry std__collections__List_compiler__semantic__checker__MoveStateEntry_set(std__collections__List_compiler__semantic__checker__MoveStateEntry* self, size_t index, compiler__semantic__checker__MoveStateEntry value);
+void std__collections__List_compiler__semantic__checker__MoveStateEntry_set(std__collections__List_compiler__semantic__checker__MoveStateEntry* self, size_t index, compiler__semantic__checker__MoveStateEntry value);
 void std__collections__List_compiler__semantic__checker__MoveStateEntry_plus_assign(std__collections__List_compiler__semantic__checker__MoveStateEntry* self, compiler__semantic__checker__MoveStateEntry value);
 size_t std__collections__List_ptr_compiler__semantic__checker__ArrowCandidate_count(std__collections__List_ptr_compiler__semantic__checker__ArrowCandidate* self);
 compiler__semantic__checker__ArrowCandidate* std__collections__List_ptr_compiler__semantic__checker__ArrowCandidate_at(std__collections__List_ptr_compiler__semantic__checker__ArrowCandidate* self, size_t i);
@@ -9560,7 +9560,7 @@ std__memory__Arena_new_block(self, size);
 aligned_used = 0;
 }
 std__memory__ArenaBlock* cur_blk = st->current;
-uint8_t* ptr = &cur_blk->data[aligned_used];
+uint8_t* ptr = cur_blk->data + aligned_used;
 cur_blk->used = aligned_used + size;
 return ptr;
 }
@@ -9848,7 +9848,7 @@ return (__kobel_eu_usz__std__string__SearchErr){ .is_ok = false, .u = { .err = (
 
 kobel_str str_filter(kobel_str self, kobel_closure predicate) {
 uint8_t* buf = std__memory__Heap_create_u8(self.len + 1);
-size_t w = 0;
+int32_t w = 0;
 {
 size_t __for_n = self.len;
 size_t __for_i = 0;
@@ -10121,11 +10121,11 @@ while (__for_go) {
 size_t i = __for_i;
 kobel_str item = list->data[i];
 if (item.len > 0) {
-memcpy(&buf[w], (void*)item.data, item.len);
+memcpy(buf + w, (void*)item.data, item.len);
 w += item.len;
 }
 if (i + 1 < list->len && self.len > 0) {
-memcpy(&buf[w], (void*)self.data, self.len);
+memcpy(buf + w, (void*)self.data, self.len);
 w += self.len;
 }
 if (__for_up) {
@@ -10422,7 +10422,7 @@ return;
 if (self->len + s_len + 1 >= self->cap) {
 std__string__StringBuilder_grow(self, self->len + s_len + 1);
 }
-memcpy(&self->buf[self->len], s.data, s_len);
+memcpy(self->buf + self->len, s.data, s_len);
 self->len += s_len;
 }
 
@@ -10471,7 +10471,7 @@ return;
 if (self->len + n + 1 >= self->cap) {
 std__string__StringBuilder_grow(self, self->len + n + 1);
 }
-memset(&self->buf[self->len], (int32_t)(uint8_t)c, n);
+memset(self->buf + self->len, (int32_t)(uint8_t)c, n);
 self->len += n;
 }
 
@@ -11589,14 +11589,14 @@ compiler__core__SourceFile* compiler__core__SourceMap_get_file(compiler__core__S
 if (file_id == 0 || file_id > self->files.len) {
 return NULL;
 }
-return &self->files.data[file_id - 1];
+return self->files.data + (file_id - 1);
 }
 
 compiler__core__SourceFile* compiler__core__SourceMap_get_file_mut(compiler__core__SourceMap* self, uint32_t file_id) {
 if (file_id == 0 || file_id > self->files.len) {
 return NULL;
 }
-return &self->files.data[file_id - 1];
+return self->files.data + (file_id - 1);
 }
 
 compiler__core__SourceFile* compiler__core__SourceMap_find_by_path(compiler__core__SourceMap* self, kobel_str path) {
@@ -19349,7 +19349,7 @@ __for_go = __for_i > __for_e;
 }
 while (__for_go) {
 size_t i = __for_i;
-compiler__ast__WhenArm* arm = &w->arms.data[i];
+compiler__ast__WhenArm* arm = w->arms.data + i;
 std__collections__List_compiler__ast__WhenArm_plus_assign(&arms, (compiler__ast__WhenArm){ compiler__semantic__resolution__TypeResolver_clone_expr_list(self, &arm->patterns, subst), arm->is_else, compiler__semantic__resolution__TypeResolver_clone_stmt(self, arm->body, subst), arm->line, arm->col });
 if (__for_up) {
 __for_go = __for_i + 1 < __for_e;
@@ -25982,10 +25982,18 @@ compiler__ast__AstNode* len_mem = std__memory__Arena_node(self->arena, (compiler
 std__collections__List_mut_ptr_compiler__ast__AstNode_plus_assign(pre, compiler__semantic__lowering__LoopLowerer_loop_var(self, false, KOBEL_STR("__for_n"), compiler__semantic__lowering__LoopLowerer_for_usz_type(self, line, col), len_mem, line, col));
 std__collections__List_mut_ptr_compiler__ast__AstNode_plus_assign(pre, compiler__semantic__lowering__LoopLowerer_loop_var(self, true, KOBEL_STR("__for_i"), compiler__semantic__lowering__LoopLowerer_for_usz_type(self, line, col), compiler__semantic__lowering__LoopLowerer_for_num(self, KOBEL_STR("0"), line, col), line, col));
 compiler__ast__AstNode* data_mem = std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 12, .u.MemberExpr = { fs->iterable, KOBEL_STR("data"), false } }, line, col);
-compiler__ast__AstNode* idx_expr = std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 13, .u.IndexExpr = { data_mem, compiler__semantic__lowering__LoopLowerer_for_id(self, KOBEL_STR("__for_i"), line, col) } }, line, col);
+compiler__ast__AstNode* read_mem = std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 12, .u.MemberExpr = { data_mem, KOBEL_STR("read"), false } }, line, col);
+std__collections__List_mut_ptr_compiler__ast__AstNode read_args = std__collections__List_mut_ptr_compiler__ast__AstNode_init(NULL, 0);
+bool __kobel_alive_read_args = true;
+std__collections__List_mut_ptr_compiler__ast__AstNode_plus_assign(&read_args, compiler__semantic__lowering__LoopLowerer_for_id(self, KOBEL_STR("__for_i"), line, col));
+compiler__ast__AstNode* idx_expr = std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 11, .u.CallExpr = { read_mem, (__kobel_alive_read_args = false, read_args), std__collections__List_mut_ptr_compiler__ast__AstNode_init(NULL, 0) } }, line, col);
 std__collections__List_mut_ptr_compiler__ast__AstNode_plus_assign(head, compiler__semantic__lowering__LoopLowerer_loop_var_or_destruct(self, fs->var_name, idx_expr, line, col));
 std__collections__List_mut_ptr_compiler__ast__AstNode_plus_assign(step, compiler__semantic__lowering__LoopLowerer_for_bump(self, 6, line, col));
-return std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 9, .u.BinaryExpr = { compiler__semantic__lowering__LoopLowerer_for_id(self, KOBEL_STR("__for_i"), line, col), 12, compiler__semantic__lowering__LoopLowerer_for_id(self, KOBEL_STR("__for_n"), line, col) } }, line, col);
+{
+compiler__ast__AstNode* __ret_tmp = std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 9, .u.BinaryExpr = { compiler__semantic__lowering__LoopLowerer_for_id(self, KOBEL_STR("__for_i"), line, col), 12, compiler__semantic__lowering__LoopLowerer_for_id(self, KOBEL_STR("__for_n"), line, col) } }, line, col);
+if (__kobel_alive_read_args) __kobel_drop_std__collections__List_mut_ptr_compiler__ast__AstNode(&read_args);
+return __ret_tmp;
+}
 }
 
 compiler__ast__AstNode* compiler__semantic__lowering__LoopLowerer_desugar_for_range(compiler__semantic__lowering__LoopLowerer* self, std__collections__List_mut_ptr_compiler__ast__AstNode* pre, std__collections__List_mut_ptr_compiler__ast__AstNode* head, std__collections__List_mut_ptr_compiler__ast__AstNode* step, compiler__ast__NodeData__ForStmt* fs, size_t line, size_t col) {
@@ -27452,36 +27460,33 @@ if (target_ty != NULL && target_ty->data.tag == compiler__semantic__types__TypeP
 compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(2, kobel_concat(3, KOBEL_STR("Cannot index nullable pointer '"), compiler__semantic__checker__BodyChecker_type_display(self, target_ty), KOBEL_STR("'; ")), KOBEL_STR("check for null or unwrap with '!' first")));
 }
 }
-if ((target_ty->kind == 17 || target_ty->kind == 15) || (target_ty->kind == 16 && compiler__semantic__types__Type_is_integer(index_ty))) {
+compiler__semantic__types__Type* base_ty;
+if (target_ty != NULL && target_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG) {
+compiler__semantic__types__TypePayload__Pointer* p = (compiler__semantic__types__TypePayload__Pointer*)(&target_ty->data.u.Pointer);
+base_ty = p->pointee;
+} else {
+base_ty = target_ty;
+}
+__when_end_97:;
+if (base_ty->kind == 17 || base_ty->kind == 15) {
 compiler__semantic__checker__BodyChecker_ensure(self, compiler__semantic__types__Type_is_integer(index_ty), node, KOBEL_STR("Index must be integer"));
-if (target_ty->kind == 15) {
+if (base_ty->kind == 15) {
 return compiler__semantic__types__PrimTypes_t_char(compiler__semantic__checker__BodyChecker_prims(self));
 }
-if (target_ty != NULL && target_ty->data.tag == compiler__semantic__types__TypePayload__Array__TAG) {
-compiler__semantic__types__TypePayload__Array* a = (compiler__semantic__types__TypePayload__Array*)(&target_ty->data.u.Array);
+if (base_ty != NULL && base_ty->data.tag == compiler__semantic__types__TypePayload__Array__TAG) {
+compiler__semantic__types__TypePayload__Array* a = (compiler__semantic__types__TypePayload__Array*)(&base_ty->data.u.Array);
 return a->elem;
-} else if (target_ty != NULL && target_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG) {
-compiler__semantic__types__TypePayload__Pointer* p = (compiler__semantic__types__TypePayload__Pointer*)(&target_ty->data.u.Pointer);
-return p->pointee;
 } else {
 return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
 }
 }
-compiler__semantic__types__Type* t_struct_ty;
-if (target_ty != NULL && target_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG) {
-compiler__semantic__types__TypePayload__Pointer* p = (compiler__semantic__types__TypePayload__Pointer*)(&target_ty->data.u.Pointer);
-t_struct_ty = p->pointee;
-} else {
-t_struct_ty = target_ty;
-}
-__when_end_98:;
 {
 compiler__semantic__types__TypePayload__Struct* ts = NULL;
-if (t_struct_ty != NULL && t_struct_ty->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (ts = (compiler__semantic__types__TypePayload__Struct*)(&t_struct_ty->data.u.Struct), 1)) {
+if (base_ty != NULL && base_ty->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (ts = (compiler__semantic__types__TypePayload__Struct*)(&base_ty->data.u.Struct), 1)) {
 compiler__semantic__types__StructType* s_info = ts->info;
 std__collections__List_ptr_compiler__semantic__types__Type arg_types = std__collections__List_ptr_compiler__semantic__types__Type_init(NULL, 0);
 bool __kobel_alive_arg_types = true;
-std__collections__List_ptr_compiler__semantic__types__Type_plus_assign(&arg_types, t_struct_ty);
+std__collections__List_ptr_compiler__semantic__types__Type_plus_assign(&arg_types, base_ty);
 std__collections__List_ptr_compiler__semantic__types__Type_plus_assign(&arg_types, index_ty);
 compiler__semantic__types__MethodInfo* mi = compiler__semantic__types__StructType_find_operator(s_info, KOBEL_STR("get"), (__kobel_alive_arg_types = false, arg_types));
 if (mi == NULL) mi = compiler__semantic__types__StructType_find_method_arity(s_info, KOBEL_STR("get"), 2);
@@ -27511,12 +27516,9 @@ return __ret_tmp;
 if (__kobel_alive_arg_types) __kobel_drop_std__collections__List_ptr_compiler__semantic__types__Type(&arg_types);
 }
 }
-{
-compiler__semantic__types__TypePayload__Pointer* tp = NULL;
-if (target_ty != NULL && target_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (tp = (compiler__semantic__types__TypePayload__Pointer*)(&target_ty->data.u.Pointer), 1)) {
-compiler__semantic__checker__BodyChecker_ensure(self, compiler__semantic__types__Type_is_integer(index_ty), node, KOBEL_STR("Index must be integer"));
-return tp->pointee;
-}
+if (target_ty->kind == 16) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(2, kobel_concat(3, KOBEL_STR("Cannot index raw pointer '"), compiler__semantic__checker__BodyChecker_type_display(self, target_ty), KOBEL_STR("'; ")), KOBEL_STR("use '.read(i)', '.write(i, value)', or '.offset(i)' instead")));
+return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
 }
 compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Index access on non-indexable type"));
 return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
@@ -27882,9 +27884,6 @@ if (s_info == NULL) {
 return NULL;
 }
 compiler__semantic__types__Type* idx_ty_raw = compiler__semantic__checker__BodyChecker_check_expr(self, idx->index, NULL);
-if (t_is_ptr && compiler__semantic__types__Type_is_integer(idx_ty_raw)) {
-return NULL;
-}
 compiler__semantic__types__Type* val_ty_raw = rhs != NULL ? compiler__semantic__checker__BodyChecker_check_expr(self, rhs, NULL) : NULL;
 std__collections__List_ptr_compiler__semantic__types__Type arg_types = std__collections__List_ptr_compiler__semantic__types__Type_init(NULL, 0);
 bool __kobel_alive_arg_types = true;
@@ -29208,24 +29207,51 @@ if (!obj_ptr->mutable) {
 compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(3, KOBEL_STR("Cannot call mutating method 'write' on read-only pointer of type '"), compiler__semantic__types__Type_to_str(obj_raw_ty), KOBEL_STR("'")));
 return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
 }
-if (call->args.len != 1) {
-compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Method 'write' takes exactly 1 argument"));
+if (call->args.len != 1 && call->args.len != 2) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Method 'write' takes 1 argument (value) or 2 arguments (index, value)"));
 return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
 }
 compiler__semantic__types__Type* pointee_ty = obj_ptr->pointee;
-compiler__semantic__types__Type* arg_ty = compiler__semantic__checker__BodyChecker_check_expr(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 0), pointee_ty);
-if (!compiler__semantic__types__Type_can_assign(pointee_ty, arg_ty)) {
-compiler__semantic__checker__BodyChecker_report_error(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 0), kobel_concat(2, kobel_concat(3, KOBEL_STR("Type mismatch in 'write': cannot write value of type '"), compiler__semantic__types__Type_to_str(arg_ty), KOBEL_STR("' ")), kobel_concat(3, KOBEL_STR("into pointer to '"), compiler__semantic__types__Type_to_str(pointee_ty), KOBEL_STR("'"))));
+compiler__ast__AstNode* val_arg = std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 0);
+if (call->args.len == 2) {
+compiler__semantic__types__Type* idx_ty = compiler__semantic__checker__BodyChecker_check_expr(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 0), NULL);
+compiler__semantic__checker__BodyChecker_ensure(self, compiler__semantic__types__Type_is_integer(idx_ty), std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 0), KOBEL_STR("Index in 'write' must be an integer"));
+val_arg = std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 1);
 }
+compiler__semantic__types__Type* arg_ty = compiler__semantic__checker__BodyChecker_check_expr(self, val_arg, pointee_ty);
+if (!compiler__semantic__types__Type_can_assign(pointee_ty, arg_ty)) {
+compiler__semantic__checker__BodyChecker_report_error(self, val_arg, kobel_concat(2, kobel_concat(3, KOBEL_STR("Type mismatch in 'write': cannot write value of type '"), compiler__semantic__types__Type_to_str(arg_ty), KOBEL_STR("' ")), kobel_concat(3, KOBEL_STR("into pointer to '"), compiler__semantic__types__Type_to_str(pointee_ty), KOBEL_STR("'"))));
+}
+compiler__semantic__checker__BodyChecker_mark_node_mutated(self, obj_node);
+compiler__semantic__checker__BodyChecker_consume_if_needs_drop(self, val_arg, pointee_ty, val_arg);
 return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
 }
 if (obj_ptr != NULL && kobel_streq(mem->member, KOBEL_STR("read"))) {
-if (call->args.len != 0) {
-compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Method 'read' takes no arguments"));
+if (call->args.len > 1) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Method 'read' takes 0 arguments or 1 integer index"));
+} else if (call->args.len == 1) {
+compiler__semantic__types__Type* idx_ty = compiler__semantic__checker__BodyChecker_check_expr(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 0), NULL);
+compiler__semantic__checker__BodyChecker_ensure(self, compiler__semantic__types__Type_is_integer(idx_ty), std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 0), KOBEL_STR("Index in 'read' must be an integer"));
 }
 compiler__semantic__types__Type* ret_ty = obj_ptr->pointee;
 if (mem->is_safe) {
 ret_ty = compiler__semantic__checker__BodyChecker_apply_safe_call_return(self, node, KOBEL_STR("read"), ret_ty);
+}
+return ret_ty;
+}
+if (obj_ptr != NULL && kobel_streq(mem->member, KOBEL_STR("offset"))) {
+if (call->args.len != 1) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Method 'offset' takes exactly 1 integer argument"));
+} else {
+compiler__semantic__types__Type* idx_ty = compiler__semantic__checker__BodyChecker_check_expr(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 0), NULL);
+compiler__semantic__checker__BodyChecker_ensure(self, compiler__semantic__types__Type_is_integer(idx_ty), std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 0), KOBEL_STR("Argument to 'offset' must be an integer"));
+}
+if (obj_ptr->mutable) {
+compiler__semantic__checker__BodyChecker_mark_node_mutated(self, obj_node);
+}
+compiler__semantic__types__Type* ret_ty = std__memory__Arena_pointer_type(self->arena, obj_ptr->pointee, obj_ptr->mutable);
+if (mem->is_safe) {
+ret_ty = compiler__semantic__checker__BodyChecker_apply_safe_call_return(self, node, KOBEL_STR("offset"), ret_ty);
 }
 return ret_ty;
 }
@@ -33209,10 +33235,11 @@ k = __eu_src_134.u.ok;
 return;
 }
 }
-if ((*inferred[k]).kind == 0) {
+compiler__semantic__types__Type* cur = inferred[k];
+if (cur->kind == 0) {
 inferred[k] = arg_ty;
 } else {
-bool can_widen = !compiler__semantic__types__Type_equals(inferred[k], arg_ty) && compiler__semantic__types__Type_is_integer(inferred[k]) && compiler__semantic__types__Type_is_integer(arg_ty) && arg_ty->size > (*inferred[k]).size;
+bool can_widen = !compiler__semantic__types__Type_equals(cur, arg_ty) && compiler__semantic__types__Type_is_integer(cur) && compiler__semantic__types__Type_is_integer(arg_ty) && arg_ty->size > cur->size;
 if (can_widen) {
 inferred[k] = arg_ty;
 }
@@ -37624,6 +37651,17 @@ return kobel_concat(4, id_name, KOBEL_STR("_data["), idx, KOBEL_STR("]"));
 if (compiler__codegen__CCodeGen_is_str_value(self, node->target)) {
 return kobel_concat(4, tgt, KOBEL_STR(".data["), idx, KOBEL_STR("]"));
 }
+{
+compiler__semantic__types__TypePayload__Pointer* tp = NULL;
+if (tgt_ty != NULL && tgt_ty != NULL && tgt_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (tp = (compiler__semantic__types__TypePayload__Pointer*)(&tgt_ty->data.u.Pointer), 1)) {
+if ((*tp->pointee).kind == 15) {
+return kobel_concat(5, KOBEL_STR("("), tgt, KOBEL_STR(")->data["), idx, KOBEL_STR("]"));
+}
+if ((*tp->pointee).kind == 17) {
+return kobel_concat(5, KOBEL_STR("(*"), compiler__codegen__CCodeGen_gen_expr_prec(self, node->target, compiler__codegen__PREC_UNARY), KOBEL_STR(")["), idx, KOBEL_STR("]"));
+}
+}
+}
 return kobel_concat(4, tgt, KOBEL_STR("["), idx, KOBEL_STR("]"));
 } else if (node != NULL && node->data.tag == compiler__ast__NodeData__AssignExpr__TAG) {
 void* __orig_node = (void*)node;
@@ -38033,7 +38071,18 @@ return compiler__codegen__wrap_prec(kobel_concat(4, obj_cmp, KOBEL_STR(" != NULL
 kobel_str obj_str = compiler__codegen__CCodeGen_gen_expr_prec(self, mem_obj, compiler__codegen__PREC_UNARY);
 return compiler__codegen__wrap_prec(kobel_concat(2, KOBEL_STR("(uintptr_t)"), obj_str), compiler__codegen__PREC_UNARY, min_prec);
 }
-if (kobel_streq(mem->member, KOBEL_STR("write")) && compiler__codegen__CCodeGen_is_pointer_value(self, mem_obj) && call->args.len == 1) {
+if (kobel_streq(mem->member, KOBEL_STR("write")) && compiler__codegen__CCodeGen_is_pointer_value(self, mem_obj) && (call->args.len == 1 || call->args.len == 2)) {
+if (call->args.len == 2) {
+kobel_str idx_str = compiler__codegen__CCodeGen_gen_expr(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 0));
+kobel_str val_str = compiler__codegen__CCodeGen_gen_move_expr(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 1));
+if (mem->is_safe) {
+kobel_str obj_cmp = compiler__codegen__CCodeGen_gen_expr_prec(self, mem_obj, compiler__codegen__PREC_EQ + 1);
+kobel_str obj_post = compiler__codegen__CCodeGen_gen_expr_prec(self, mem_obj, compiler__codegen__PREC_POSTFIX);
+return compiler__codegen__wrap_prec(kobel_concat(8, obj_cmp, KOBEL_STR(" != NULL ? ("), obj_post, KOBEL_STR("["), idx_str, KOBEL_STR("] = "), val_str, KOBEL_STR(") : 0")), compiler__codegen__PREC_TERNARY, min_prec);
+}
+kobel_str obj_post = compiler__codegen__CCodeGen_gen_expr_prec(self, mem_obj, compiler__codegen__PREC_POSTFIX);
+return compiler__codegen__wrap_prec(kobel_concat(5, obj_post, KOBEL_STR("["), idx_str, KOBEL_STR("] = "), val_str), compiler__codegen__PREC_ASSIGN, min_prec);
+}
 if (mem->is_safe) {
 kobel_str obj_cmp = compiler__codegen__CCodeGen_gen_expr_prec(self, mem_obj, compiler__codegen__PREC_EQ + 1);
 kobel_str obj_deref = compiler__codegen__CCodeGen_gen_expr_prec(self, mem_obj, compiler__codegen__PREC_UNARY);
@@ -38044,7 +38093,17 @@ kobel_str obj_str = compiler__codegen__CCodeGen_gen_expr_prec(self, mem_obj, com
 kobel_str val_str = compiler__codegen__CCodeGen_gen_move_expr(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 0));
 return compiler__codegen__wrap_prec(kobel_concat(4, KOBEL_STR("*"), obj_str, KOBEL_STR(" = "), val_str), compiler__codegen__PREC_ASSIGN, min_prec);
 }
-if (kobel_streq(mem->member, KOBEL_STR("read")) && compiler__codegen__CCodeGen_is_pointer_value(self, mem_obj) && std__collections__List_mut_ptr_compiler__ast__AstNode_empty(&call->args)) {
+if (kobel_streq(mem->member, KOBEL_STR("read")) && compiler__codegen__CCodeGen_is_pointer_value(self, mem_obj) && call->args.len <= 1) {
+if (call->args.len == 1) {
+kobel_str idx_str = compiler__codegen__CCodeGen_gen_expr(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 0));
+if (mem->is_safe) {
+kobel_str obj_cmp = compiler__codegen__CCodeGen_gen_expr_prec(self, mem_obj, compiler__codegen__PREC_EQ + 1);
+kobel_str obj_post = compiler__codegen__CCodeGen_gen_expr_prec(self, mem_obj, compiler__codegen__PREC_POSTFIX);
+return compiler__codegen__wrap_prec(kobel_concat(6, obj_cmp, KOBEL_STR(" != NULL ? "), obj_post, KOBEL_STR("["), idx_str, KOBEL_STR("] : 0")), compiler__codegen__PREC_TERNARY, min_prec);
+}
+kobel_str obj_post = compiler__codegen__CCodeGen_gen_expr_prec(self, mem_obj, compiler__codegen__PREC_POSTFIX);
+return compiler__codegen__wrap_prec(kobel_concat(4, obj_post, KOBEL_STR("["), idx_str, KOBEL_STR("]")), compiler__codegen__PREC_POSTFIX, min_prec);
+}
 if (mem->is_safe) {
 kobel_str obj_cmp = compiler__codegen__CCodeGen_gen_expr_prec(self, mem_obj, compiler__codegen__PREC_EQ + 1);
 kobel_str obj_deref = compiler__codegen__CCodeGen_gen_expr_prec(self, mem_obj, compiler__codegen__PREC_UNARY);
@@ -38052,6 +38111,16 @@ return compiler__codegen__wrap_prec(kobel_concat(4, obj_cmp, KOBEL_STR(" != NULL
 }
 kobel_str obj_str = compiler__codegen__CCodeGen_gen_expr_prec(self, mem_obj, compiler__codegen__PREC_UNARY);
 return compiler__codegen__wrap_prec(kobel_concat(2, KOBEL_STR("*"), obj_str), compiler__codegen__PREC_UNARY, min_prec);
+}
+if (kobel_streq(mem->member, KOBEL_STR("offset")) && compiler__codegen__CCodeGen_is_pointer_value(self, mem_obj) && call->args.len == 1) {
+kobel_str idx_str = compiler__codegen__CCodeGen_gen_expr_prec(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 0), compiler__codegen__PREC_ADD + 1);
+if (mem->is_safe) {
+kobel_str obj_cmp = compiler__codegen__CCodeGen_gen_expr_prec(self, mem_obj, compiler__codegen__PREC_EQ + 1);
+kobel_str obj_add = compiler__codegen__CCodeGen_gen_expr_prec(self, mem_obj, compiler__codegen__PREC_ADD);
+return compiler__codegen__wrap_prec(kobel_concat(6, obj_cmp, KOBEL_STR(" != NULL ? ("), obj_add, KOBEL_STR(" + "), idx_str, KOBEL_STR(") : NULL")), compiler__codegen__PREC_TERNARY, min_prec);
+}
+kobel_str obj_add = compiler__codegen__CCodeGen_gen_expr_prec(self, mem_obj, compiler__codegen__PREC_ADD);
+return compiler__codegen__wrap_prec(kobel_concat(3, obj_add, KOBEL_STR(" + "), idx_str), compiler__codegen__PREC_ADD, min_prec);
 }
 if (kobel_streq(mem->member, KOBEL_STR("code")) && compiler__codegen__CCodeGen_is_char_value(self, mem_obj)) {
 kobel_str obj_str = compiler__codegen__CCodeGen_gen_expr_prec(self, mem_obj, compiler__codegen__PREC_UNARY);
@@ -57522,13 +57591,13 @@ std__collections__List_lsp__AnalysisCacheEntry_add(&self->cache, (__kobel_alive_
 std__memory__HeapPool_pop(prev_def);
 if (__kobel_alive_item) __kobel_drop_lsp__AnalysisCacheEntry(&item);
 }
-return &self->cache.data[self->cache.len - 1].analysis;
+return &(*(self->cache.data + (self->cache.len - 1))).analysis;
 }
 }
 lsp__LanguageServer_invalidate_uri(self, uri);
 uint8_t* prev_evict = std__memory__HeapPool_push_default();
 while (self->cache.len >= lsp__MAX_CACHE_ENTRIES) {
-std__memory__HeapPool_destroy(&self->cache.data[0].pool);
+std__memory__HeapPool_destroy(&(*(self->cache.data + 0)).pool);
 __kobel_unwrap___kobel_eu_lsp__AnalysisCacheEntry__std__collections__CollectionErr(std__collections__List_lsp__AnalysisCacheEntry_remove_at(&self->cache, 0), "src/lsp/server.kb", 150, 27, "LanguageServer_get_analysis");
 }
 std__memory__HeapPool_pop(prev_evict);
@@ -57544,7 +57613,7 @@ uint8_t* prev_add = std__memory__HeapPool_push_default();
 std__collections__List_lsp__AnalysisCacheEntry_add(&self->cache, (lsp__AnalysisCacheEntry){ owned_uri, owned_path, doc.version, need_ws, snap_pool, (__kobel_alive_created = false, created) });
 std__memory__HeapPool_pop(prev_add);
 {
-lsp__AnalysisResult* __ret_tmp = &self->cache.data[self->cache.len - 1].analysis;
+lsp__AnalysisResult* __ret_tmp = &(*(self->cache.data + (self->cache.len - 1))).analysis;
 if (__kobel_alive_created) __kobel_drop_lsp__AnalysisResult(&created);
 return __ret_tmp;
 }
@@ -57555,16 +57624,17 @@ void lsp__LanguageServer_stash_good_entry(lsp__LanguageServer* self, lsp__Analys
 uint8_t* prev = std__memory__HeapPool_push_default();
 size_t i = 0;
 while (i < self->good_cache.len) {
-if (kobel_streq(self->good_cache.data[i].uri, entry.uri)) {
-std__memory__HeapPool_destroy(&self->good_cache.data[i].pool);
-__kobel_unwrap___kobel_eu_lsp__AnalysisCacheEntry__std__collections__CollectionErr(std__collections__List_lsp__AnalysisCacheEntry_remove_at(&self->good_cache, i), "src/lsp/server.kb", 176, 33, "LanguageServer_stash_good_entry");
+lsp__AnalysisCacheEntry* e = self->good_cache.data + i;
+if (kobel_streq(e->uri, entry.uri)) {
+std__memory__HeapPool_destroy(&e->pool);
+__kobel_unwrap___kobel_eu_lsp__AnalysisCacheEntry__std__collections__CollectionErr(std__collections__List_lsp__AnalysisCacheEntry_remove_at(&self->good_cache, i), "src/lsp/server.kb", 177, 33, "LanguageServer_stash_good_entry");
 } else {
 i++;
 }
 }
 while (self->good_cache.len >= lsp__MAX_GOOD_CACHE) {
-std__memory__HeapPool_destroy(&self->good_cache.data[0].pool);
-__kobel_unwrap___kobel_eu_lsp__AnalysisCacheEntry__std__collections__CollectionErr(std__collections__List_lsp__AnalysisCacheEntry_remove_at(&self->good_cache, 0), "src/lsp/server.kb", 183, 32, "LanguageServer_stash_good_entry");
+std__memory__HeapPool_destroy(&(*(self->good_cache.data + 0)).pool);
+__kobel_unwrap___kobel_eu_lsp__AnalysisCacheEntry__std__collections__CollectionErr(std__collections__List_lsp__AnalysisCacheEntry_remove_at(&self->good_cache, 0), "src/lsp/server.kb", 184, 32, "LanguageServer_stash_good_entry");
 }
 std__collections__List_lsp__AnalysisCacheEntry_add(&self->good_cache, (__kobel_alive_entry = false, entry));
 std__memory__HeapPool_pop(prev);
@@ -57575,9 +57645,10 @@ void lsp__LanguageServer_drop_good_uri(lsp__LanguageServer* self, kobel_str uri)
 uint8_t* prev = std__memory__HeapPool_push_default();
 size_t i = 0;
 while (i < self->good_cache.len) {
-if (kobel_streq(self->good_cache.data[i].uri, uri)) {
-std__memory__HeapPool_destroy(&self->good_cache.data[i].pool);
-__kobel_unwrap___kobel_eu_lsp__AnalysisCacheEntry__std__collections__CollectionErr(std__collections__List_lsp__AnalysisCacheEntry_remove_at(&self->good_cache, i), "src/lsp/server.kb", 195, 33, "LanguageServer_drop_good_uri");
+lsp__AnalysisCacheEntry* e = self->good_cache.data + i;
+if (kobel_streq(e->uri, uri)) {
+std__memory__HeapPool_destroy(&e->pool);
+__kobel_unwrap___kobel_eu_lsp__AnalysisCacheEntry__std__collections__CollectionErr(std__collections__List_lsp__AnalysisCacheEntry_remove_at(&self->good_cache, i), "src/lsp/server.kb", 197, 33, "LanguageServer_drop_good_uri");
 } else {
 i++;
 }
@@ -57599,8 +57670,9 @@ __for_go = __for_i > __for_e;
 }
 while (__for_go) {
 size_t i = __for_i;
-if (kobel_streq(self->good_cache.data[i].uri, uri)) {
-return &self->good_cache.data[i].analysis;
+lsp__AnalysisCacheEntry* e = self->good_cache.data + i;
+if (kobel_streq(e->uri, uri)) {
+return &e->analysis;
 }
 if (__for_up) {
 __for_go = __for_i + 1 < __for_e;
@@ -57623,18 +57695,19 @@ void lsp__LanguageServer_invalidate_uri(lsp__LanguageServer* self, kobel_str uri
 uint8_t* prev = std__memory__HeapPool_push_default();
 size_t i = 0;
 while (i < self->cache.len) {
-if (kobel_streq(self->cache.data[i].uri, uri)) {
-if (self->cache.data[i].analysis.has_symtab) {
-lsp__AnalysisCacheEntry item = self->cache.data[i];
+lsp__AnalysisCacheEntry* e = self->cache.data + i;
+if (kobel_streq(e->uri, uri)) {
+if (e->analysis.has_symtab) {
+lsp__AnalysisCacheEntry item = *e;
 bool __kobel_alive_item = true;
-__kobel_unwrap___kobel_eu_lsp__AnalysisCacheEntry__std__collections__CollectionErr(std__collections__List_lsp__AnalysisCacheEntry_remove_at(&self->cache, i), "src/lsp/server.kb", 217, 29, "LanguageServer_invalidate_uri");
+__kobel_unwrap___kobel_eu_lsp__AnalysisCacheEntry__std__collections__CollectionErr(std__collections__List_lsp__AnalysisCacheEntry_remove_at(&self->cache, i), "src/lsp/server.kb", 221, 29, "LanguageServer_invalidate_uri");
 std__memory__HeapPool_pop(prev);
 lsp__LanguageServer_stash_good_entry(self, (__kobel_alive_item = false, item));
 uint8_t* _ = std__memory__HeapPool_push_default();
 if (__kobel_alive_item) __kobel_drop_lsp__AnalysisCacheEntry(&item);
 } else {
-std__memory__HeapPool_destroy(&self->cache.data[i].pool);
-__kobel_unwrap___kobel_eu_lsp__AnalysisCacheEntry__std__collections__CollectionErr(std__collections__List_lsp__AnalysisCacheEntry_remove_at(&self->cache, i), "src/lsp/server.kb", 223, 29, "LanguageServer_invalidate_uri");
+std__memory__HeapPool_destroy(&e->pool);
+__kobel_unwrap___kobel_eu_lsp__AnalysisCacheEntry__std__collections__CollectionErr(std__collections__List_lsp__AnalysisCacheEntry_remove_at(&self->cache, i), "src/lsp/server.kb", 227, 29, "LanguageServer_invalidate_uri");
 }
 } else {
 i++;
@@ -57661,7 +57734,7 @@ __for_go = __for_i > __for_e;
 }
 while (__for_go) {
 size_t i = __for_i;
-lsp__AnalysisCacheEntry* e = &self->cache.data[i];
+lsp__AnalysisCacheEntry* e = self->cache.data + i;
 if (kobel_streq(e->uri, changed_uri) || (!str_empty(changed_path) && lsp__paths_equal(e->path, changed_path))) {
 if (!str_empty(e->analysis.module_name)) {
 changed_mod = e->analysis.module_name;
@@ -57684,7 +57757,7 @@ __for_i = __for_i - 1;
 }
 size_t i = 0;
 while (i < self->cache.len) {
-lsp__AnalysisCacheEntry* e = &self->cache.data[i];
+lsp__AnalysisCacheEntry* e = self->cache.data + i;
 bool affected = kobel_streq(e->uri, changed_uri) || (!str_empty(changed_path) && lsp__paths_equal(e->path, changed_path)) || (!str_empty(changed_mod) && kobel_streq(e->analysis.module_name, changed_mod));
 if (!affected && !str_empty(changed_path)) {
 {
@@ -57701,19 +57774,19 @@ __for_i = __for_i + 1;
 }
 }
 if (affected) {
-bool should_stash = kobel_streq(self->cache.data[i].uri, changed_uri) && self->cache.data[i].analysis.has_symtab;
+bool should_stash = kobel_streq(e->uri, changed_uri) && e->analysis.has_symtab;
 if (should_stash) {
 uint8_t* prev = std__memory__HeapPool_push_default();
-lsp__AnalysisCacheEntry item = self->cache.data[i];
+lsp__AnalysisCacheEntry item = *e;
 bool __kobel_alive_item = true;
-__kobel_unwrap___kobel_eu_lsp__AnalysisCacheEntry__std__collections__CollectionErr(std__collections__List_lsp__AnalysisCacheEntry_remove_at(&self->cache, i), "src/lsp/server.kb", 266, 29, "LanguageServer_invalidate_dependents");
+__kobel_unwrap___kobel_eu_lsp__AnalysisCacheEntry__std__collections__CollectionErr(std__collections__List_lsp__AnalysisCacheEntry_remove_at(&self->cache, i), "src/lsp/server.kb", 270, 29, "LanguageServer_invalidate_dependents");
 std__memory__HeapPool_pop(prev);
 lsp__LanguageServer_stash_good_entry(self, (__kobel_alive_item = false, item));
 if (__kobel_alive_item) __kobel_drop_lsp__AnalysisCacheEntry(&item);
 } else {
 uint8_t* p2 = std__memory__HeapPool_push_default();
-std__memory__HeapPool_destroy(&self->cache.data[i].pool);
-__kobel_unwrap___kobel_eu_lsp__AnalysisCacheEntry__std__collections__CollectionErr(std__collections__List_lsp__AnalysisCacheEntry_remove_at(&self->cache, i), "src/lsp/server.kb", 272, 29, "LanguageServer_invalidate_dependents");
+std__memory__HeapPool_destroy(&e->pool);
+__kobel_unwrap___kobel_eu_lsp__AnalysisCacheEntry__std__collections__CollectionErr(std__collections__List_lsp__AnalysisCacheEntry_remove_at(&self->cache, i), "src/lsp/server.kb", 276, 29, "LanguageServer_invalidate_dependents");
 std__memory__HeapPool_pop(p2);
 }
 } else {
@@ -57728,12 +57801,12 @@ compiler__loader__SourceCache_flush_retired(&self->vfs);
 void lsp__LanguageServer_trim_cache(lsp__LanguageServer* self, size_t keep) {
 uint8_t* prev = std__memory__HeapPool_push_default();
 while (self->cache.len > keep) {
-std__memory__HeapPool_destroy(&self->cache.data[0].pool);
-__kobel_unwrap___kobel_eu_lsp__AnalysisCacheEntry__std__collections__CollectionErr(std__collections__List_lsp__AnalysisCacheEntry_remove_at(&self->cache, 0), "src/lsp/server.kb", 286, 27, "LanguageServer_trim_cache");
+std__memory__HeapPool_destroy(&(*(self->cache.data + 0)).pool);
+__kobel_unwrap___kobel_eu_lsp__AnalysisCacheEntry__std__collections__CollectionErr(std__collections__List_lsp__AnalysisCacheEntry_remove_at(&self->cache, 0), "src/lsp/server.kb", 290, 27, "LanguageServer_trim_cache");
 }
 while (self->good_cache.len > keep) {
-std__memory__HeapPool_destroy(&self->good_cache.data[0].pool);
-__kobel_unwrap___kobel_eu_lsp__AnalysisCacheEntry__std__collections__CollectionErr(std__collections__List_lsp__AnalysisCacheEntry_remove_at(&self->good_cache, 0), "src/lsp/server.kb", 290, 32, "LanguageServer_trim_cache");
+std__memory__HeapPool_destroy(&(*(self->good_cache.data + 0)).pool);
+__kobel_unwrap___kobel_eu_lsp__AnalysisCacheEntry__std__collections__CollectionErr(std__collections__List_lsp__AnalysisCacheEntry_remove_at(&self->good_cache, 0), "src/lsp/server.kb", 294, 32, "LanguageServer_trim_cache");
 }
 std__memory__HeapPool_pop(prev);
 if (std__collections__List_lsp__AnalysisCacheEntry_empty(&self->cache) && std__collections__List_lsp__AnalysisCacheEntry_empty(&self->good_cache)) {
@@ -57756,7 +57829,7 @@ __for_go = __for_i > __for_e;
 }
 while (__for_go) {
 size_t i = __for_i;
-std__memory__HeapPool_destroy(&self->cache.data[i].pool);
+std__memory__HeapPool_destroy(&(*(self->cache.data + i)).pool);
 if (__for_up) {
 __for_go = __for_i + 1 < __for_e;
 } else {
@@ -57785,7 +57858,7 @@ __for_go = __for_i > __for_e;
 }
 while (__for_go) {
 size_t i = __for_i;
-std__memory__HeapPool_destroy(&self->good_cache.data[i].pool);
+std__memory__HeapPool_destroy(&(*(self->good_cache.data + i)).pool);
 if (__for_up) {
 __for_go = __for_i + 1 < __for_e;
 } else {
@@ -58228,7 +58301,7 @@ lsp__send_response(id, lsp__JsonValue_arr());
 kobel_str query = lsp__JsonValue_get_str(params, KOBEL_STR("query"), KOBEL_STR(""));
 if (!std__collections__List_lsp__AnalysisCacheEntry_empty(&self->cache)) {
 size_t last_idx = self->cache.len - 1;
-lsp__send_response(id, lsp__AnalysisResult_workspace_symbols(&self->cache.data[last_idx].analysis, query));
+lsp__send_response(id, lsp__AnalysisResult_workspace_symbols(&(*(self->cache.data + last_idx)).analysis, query));
 } else {
 kobel_str entry = lsp__resolve_project_entry(self->workspace_root);
 if (!str_empty(entry)) {
@@ -58873,8 +58946,8 @@ bool std__collections__List_mut_ptr_compiler__ast__AstNode_contains(std__collect
     return std__collections__List_mut_ptr_compiler__ast__AstNode_index_of(self, value).is_ok == true;
 }
 
-compiler__ast__AstNode* std__collections__List_mut_ptr_compiler__ast__AstNode_set(std__collections__List_mut_ptr_compiler__ast__AstNode* self, size_t index, compiler__ast__AstNode* value) {
-    return self->data[index] = value;
+void std__collections__List_mut_ptr_compiler__ast__AstNode_set(std__collections__List_mut_ptr_compiler__ast__AstNode* self, size_t index, compiler__ast__AstNode* value) {
+    self->data[index] = value;
 }
 
 void std__collections__List_mut_ptr_compiler__ast__AstNode_plus_assign(std__collections__List_mut_ptr_compiler__ast__AstNode* self, compiler__ast__AstNode* value) {
@@ -58886,11 +58959,11 @@ size_t std__collections__List_compiler__ast__WhenArm_count(std__collections__Lis
 }
 
 compiler__ast__WhenArm* std__collections__List_compiler__ast__WhenArm_at_ptr(std__collections__List_compiler__ast__WhenArm* self, size_t i) {
-    return &self->data[i];
+    return self->data + i;
 }
 
 compiler__ast__WhenArm* std__collections__List_compiler__ast__WhenArm_at_mut(std__collections__List_compiler__ast__WhenArm* self, size_t i) {
-    return &self->data[i];
+    return self->data + i;
 }
 
 std__collections__List_compiler__ast__WhenArm std__collections__List_compiler__ast__WhenArm_init(compiler__ast__WhenArm* items_data, size_t items_len) {
@@ -58969,7 +59042,7 @@ __for_go = __for_i > __for_e;
 }
 while (__for_go) {
 size_t i = __for_i;
-if (((bool (*)(void*, compiler__ast__WhenArm*))predicate.fn)(predicate.env, &self->data[i])) {
+if (((bool (*)(void*, compiler__ast__WhenArm*))predicate.fn)(predicate.env, self->data + i)) {
 return true;
 }
 if (__for_up) {
@@ -59003,7 +59076,7 @@ __for_go = __for_i > __for_e;
 }
 while (__for_go) {
 size_t i = __for_i;
-if (!((bool (*)(void*, compiler__ast__WhenArm*))predicate.fn)(predicate.env, &self->data[i])) {
+if (!((bool (*)(void*, compiler__ast__WhenArm*))predicate.fn)(predicate.env, self->data + i)) {
 return false;
 }
 if (__for_up) {
@@ -59121,8 +59194,8 @@ compiler__ast__InterpPart std__collections__List_compiler__ast__InterpPart_get(s
     return self->data[index];
 }
 
-compiler__ast__InterpPart std__collections__List_compiler__ast__InterpPart_set(std__collections__List_compiler__ast__InterpPart* self, size_t index, compiler__ast__InterpPart value) {
-    return self->data[index] = value;
+void std__collections__List_compiler__ast__InterpPart_set(std__collections__List_compiler__ast__InterpPart* self, size_t index, compiler__ast__InterpPart value) {
+    self->data[index] = value;
 }
 
 void std__collections__List_compiler__ast__InterpPart_plus_assign(std__collections__List_compiler__ast__InterpPart* self, compiler__ast__InterpPart value) {
@@ -59220,8 +59293,8 @@ compiler__ast__Param std__collections__List_compiler__ast__Param_get(std__collec
     return self->data[index];
 }
 
-compiler__ast__Param std__collections__List_compiler__ast__Param_set(std__collections__List_compiler__ast__Param* self, size_t index, compiler__ast__Param value) {
-    return self->data[index] = value;
+void std__collections__List_compiler__ast__Param_set(std__collections__List_compiler__ast__Param* self, size_t index, compiler__ast__Param value) {
+    self->data[index] = value;
 }
 
 void std__collections__List_compiler__ast__Param_plus_assign(std__collections__List_compiler__ast__Param* self, compiler__ast__Param value) {
@@ -59509,8 +59582,8 @@ bool std__collections__List_str_contains(std__collections__List_str* self, kobel
     return std__collections__List_str_index_of(self, value).is_ok == true;
 }
 
-kobel_str std__collections__List_str_set(std__collections__List_str* self, size_t index, kobel_str value) {
-    return self->data[index] = value;
+void std__collections__List_str_set(std__collections__List_str* self, size_t index, kobel_str value) {
+    self->data[index] = value;
 }
 
 void std__collections__List_str_plus_assign(std__collections__List_str* self, kobel_str value) {
@@ -59522,7 +59595,7 @@ size_t std__collections__List_compiler__ast__GenericParam_count(std__collections
 }
 
 compiler__ast__GenericParam* std__collections__List_compiler__ast__GenericParam_at_ptr(std__collections__List_compiler__ast__GenericParam* self, size_t i) {
-    return &self->data[i];
+    return self->data + i;
 }
 
 std__collections__List_compiler__ast__GenericParam std__collections__List_compiler__ast__GenericParam_init(compiler__ast__GenericParam* items_data, size_t items_len) {
@@ -59847,7 +59920,7 @@ size_t std__collections__List_compiler__ast__EnumMember_count(std__collections__
 }
 
 compiler__ast__EnumMember* std__collections__List_compiler__ast__EnumMember_at_ptr(std__collections__List_compiler__ast__EnumMember* self, size_t i) {
-    return &self->data[i];
+    return self->data + i;
 }
 
 std__collections__List_compiler__ast__EnumMember std__collections__List_compiler__ast__EnumMember_init(compiler__ast__EnumMember* items_data, size_t items_len) {
@@ -59926,7 +59999,7 @@ __for_go = __for_i > __for_e;
 }
 while (__for_go) {
 size_t i = __for_i;
-if (((bool (*)(void*, compiler__ast__EnumMember*))predicate.fn)(predicate.env, &self->data[i])) {
+if (((bool (*)(void*, compiler__ast__EnumMember*))predicate.fn)(predicate.env, self->data + i)) {
 return true;
 }
 if (__for_up) {
@@ -60343,7 +60416,7 @@ size_t h = str_hash(key);
 size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && kobel_streq(self->keys[idx], key)) {
-return &self->values[idx];
+return self->values + idx;
 }
 idx = idx + 1 & mask;
 }
@@ -61159,7 +61232,7 @@ size_t h = str_hash(key);
 size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && kobel_streq(self->keys[idx], key)) {
-return &self->values[idx];
+return self->values + idx;
 }
 idx = idx + 1 & mask;
 }
@@ -61445,8 +61518,8 @@ compiler__lexer__Token std__collections__List_compiler__lexer__Token_get(std__co
     return self->data[index];
 }
 
-compiler__lexer__Token std__collections__List_compiler__lexer__Token_set(std__collections__List_compiler__lexer__Token* self, size_t index, compiler__lexer__Token value) {
-    return self->data[index] = value;
+void std__collections__List_compiler__lexer__Token_set(std__collections__List_compiler__lexer__Token* self, size_t index, compiler__lexer__Token value) {
+    self->data[index] = value;
 }
 
 void std__collections__List_compiler__lexer__Token_plus_assign(std__collections__List_compiler__lexer__Token* self, compiler__lexer__Token value) {
@@ -61671,7 +61744,7 @@ size_t h = str_hash(key);
 size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && kobel_streq(self->keys[idx], key)) {
-return &self->values[idx];
+return self->values + idx;
 }
 idx = idx + 1 & mask;
 }
@@ -61938,7 +62011,7 @@ size_t h = str_hash(key);
 size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && kobel_streq(self->keys[idx], key)) {
-return &self->values[idx];
+return self->values + idx;
 }
 idx = idx + 1 & mask;
 }
@@ -62105,8 +62178,8 @@ compiler__loader__LoadedModule std__collections__List_compiler__loader__LoadedMo
     return self->data[index];
 }
 
-compiler__loader__LoadedModule std__collections__List_compiler__loader__LoadedModule_set(std__collections__List_compiler__loader__LoadedModule* self, size_t index, compiler__loader__LoadedModule value) {
-    return self->data[index] = value;
+void std__collections__List_compiler__loader__LoadedModule_set(std__collections__List_compiler__loader__LoadedModule* self, size_t index, compiler__loader__LoadedModule value) {
+    self->data[index] = value;
 }
 
 void std__collections__List_compiler__loader__LoadedModule_plus_assign(std__collections__List_compiler__loader__LoadedModule* self, compiler__loader__LoadedModule value) {
@@ -62354,8 +62427,8 @@ compiler__semantic__types__StructField std__collections__List_compiler__semantic
     return self->data[index];
 }
 
-compiler__semantic__types__StructField std__collections__List_compiler__semantic__types__StructField_set(std__collections__List_compiler__semantic__types__StructField* self, size_t index, compiler__semantic__types__StructField value) {
-    return self->data[index] = value;
+void std__collections__List_compiler__semantic__types__StructField_set(std__collections__List_compiler__semantic__types__StructField* self, size_t index, compiler__semantic__types__StructField value) {
+    self->data[index] = value;
 }
 
 void std__collections__List_compiler__semantic__types__StructField_plus_assign(std__collections__List_compiler__semantic__types__StructField* self, compiler__semantic__types__StructField value) {
@@ -62560,8 +62633,8 @@ compiler__semantic__types__TraitMethod* std__collections__List_ptr_compiler__sem
     return self->data[index];
 }
 
-compiler__semantic__types__TraitMethod* std__collections__List_ptr_compiler__semantic__types__TraitMethod_set(std__collections__List_ptr_compiler__semantic__types__TraitMethod* self, size_t index, compiler__semantic__types__TraitMethod* value) {
-    return self->data[index] = value;
+void std__collections__List_ptr_compiler__semantic__types__TraitMethod_set(std__collections__List_ptr_compiler__semantic__types__TraitMethod* self, size_t index, compiler__semantic__types__TraitMethod* value) {
+    self->data[index] = value;
 }
 
 void std__collections__List_ptr_compiler__semantic__types__TraitMethod_plus_assign(std__collections__List_ptr_compiler__semantic__types__TraitMethod* self, compiler__semantic__types__TraitMethod* value) {
@@ -63056,7 +63129,7 @@ size_t h = usz_hash(key);
 size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && self->keys[idx] == key) {
-return &self->values[idx];
+return self->values + idx;
 }
 idx = idx + 1 & mask;
 }
@@ -63242,7 +63315,7 @@ size_t h = usz_hash(key);
 size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && self->keys[idx] == key) {
-return &self->values[idx];
+return self->values + idx;
 }
 idx = idx + 1 & mask;
 }
@@ -63428,7 +63501,7 @@ size_t h = usz_hash(key);
 size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && self->keys[idx] == key) {
-return &self->values[idx];
+return self->values + idx;
 }
 idx = idx + 1 & mask;
 }
@@ -63694,7 +63767,7 @@ size_t h = usz_hash(key);
 size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && self->keys[idx] == key) {
-return &self->values[idx];
+return self->values + idx;
 }
 idx = idx + 1 & mask;
 }
@@ -63880,7 +63953,7 @@ size_t h = usz_hash(key);
 size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && self->keys[idx] == key) {
-return &self->values[idx];
+return self->values + idx;
 }
 idx = idx + 1 & mask;
 }
@@ -64200,7 +64273,7 @@ size_t h = usz_hash(key);
 size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && self->keys[idx] == key) {
-return &self->values[idx];
+return self->values + idx;
 }
 idx = idx + 1 & mask;
 }
@@ -64389,7 +64462,7 @@ size_t h = usz_hash(key);
 size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && self->keys[idx] == key) {
-return &self->values[idx];
+return self->values + idx;
 }
 idx = idx + 1 & mask;
 }
@@ -64575,7 +64648,7 @@ size_t h = usz_hash(key);
 size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && self->keys[idx] == key) {
-return &self->values[idx];
+return self->values + idx;
 }
 idx = idx + 1 & mask;
 }
@@ -64777,7 +64850,7 @@ size_t h = usz_hash(key);
 size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && self->keys[idx] == key) {
-return &self->values[idx];
+return self->values + idx;
 }
 idx = idx + 1 & mask;
 }
@@ -65165,7 +65238,7 @@ size_t h = usz_hash(key);
 size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && self->keys[idx] == key) {
-return &self->values[idx];
+return self->values + idx;
 }
 idx = idx + 1 & mask;
 }
@@ -65541,7 +65614,7 @@ size_t h = str_hash(key);
 size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && kobel_streq(self->keys[idx], key)) {
-return &self->values[idx];
+return self->values + idx;
 }
 idx = idx + 1 & mask;
 }
@@ -65743,7 +65816,7 @@ size_t h = str_hash(key);
 size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && kobel_streq(self->keys[idx], key)) {
-return &self->values[idx];
+return self->values + idx;
 }
 idx = idx + 1 & mask;
 }
@@ -66089,7 +66162,7 @@ size_t h = str_hash(key);
 size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && kobel_streq(self->keys[idx], key)) {
-return &self->values[idx];
+return self->values + idx;
 }
 idx = idx + 1 & mask;
 }
@@ -66477,7 +66550,7 @@ size_t h = str_hash(key);
 size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && kobel_streq(self->keys[idx], key)) {
-return &self->values[idx];
+return self->values + idx;
 }
 idx = idx + 1 & mask;
 }
@@ -66735,7 +66808,7 @@ size_t h = str_hash(key);
 size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && kobel_streq(self->keys[idx], key)) {
-return &self->values[idx];
+return self->values + idx;
 }
 idx = idx + 1 & mask;
 }
@@ -66921,7 +66994,7 @@ size_t h = str_hash(key);
 size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && kobel_streq(self->keys[idx], key)) {
-return &self->values[idx];
+return self->values + idx;
 }
 idx = idx + 1 & mask;
 }
@@ -67107,7 +67180,7 @@ size_t h = str_hash(key);
 size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && kobel_streq(self->keys[idx], key)) {
-return &self->values[idx];
+return self->values + idx;
 }
 idx = idx + 1 & mask;
 }
@@ -67199,7 +67272,7 @@ size_t std__collections__List_compiler__codegen__ErrorUnionDesc_count(std__colle
 }
 
 compiler__codegen__ErrorUnionDesc* std__collections__List_compiler__codegen__ErrorUnionDesc_at_ptr(std__collections__List_compiler__codegen__ErrorUnionDesc* self, size_t i) {
-    return &self->data[i];
+    return self->data + i;
 }
 
 std__collections__List_compiler__codegen__ErrorUnionDesc std__collections__List_compiler__codegen__ErrorUnionDesc_init(compiler__codegen__ErrorUnionDesc* items_data, size_t items_len) {
@@ -67461,7 +67534,7 @@ size_t h = str_hash(key);
 size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && kobel_streq(self->keys[idx], key)) {
-return &self->values[idx];
+return self->values + idx;
 }
 idx = idx + 1 & mask;
 }
@@ -67833,7 +67906,7 @@ size_t std__collections__List_lsp__LspDiagnostic_count(std__collections__List_ls
 }
 
 lsp__LspDiagnostic* std__collections__List_lsp__LspDiagnostic_at_ptr(std__collections__List_lsp__LspDiagnostic* self, size_t i) {
-    return &self->data[i];
+    return self->data + i;
 }
 
 std__collections__List_lsp__LspDiagnostic std__collections__List_lsp__LspDiagnostic_init(lsp__LspDiagnostic* items_data, size_t items_len) {
@@ -67917,7 +67990,7 @@ size_t std__collections__List_lsp__LintFix_count(std__collections__List_lsp__Lin
 }
 
 lsp__LintFix* std__collections__List_lsp__LintFix_at_ptr(std__collections__List_lsp__LintFix* self, size_t i) {
-    return &self->data[i];
+    return self->data + i;
 }
 
 std__collections__List_lsp__LintFix std__collections__List_lsp__LintFix_init(lsp__LintFix* items_data, size_t items_len) {
@@ -68048,7 +68121,7 @@ size_t h = str_hash(key);
 size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && kobel_streq(self->keys[idx], key)) {
-return &self->values[idx];
+return self->values + idx;
 }
 idx = idx + 1 & mask;
 }
@@ -68194,7 +68267,7 @@ size_t h = str_hash(key);
 size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && kobel_streq(self->keys[idx], key)) {
-return &self->values[idx];
+return self->values + idx;
 }
 idx = idx + 1 & mask;
 }
@@ -68282,11 +68355,11 @@ size_t std__collections__List_lsp__DefInfo_count(std__collections__List_lsp__Def
 }
 
 lsp__DefInfo* std__collections__List_lsp__DefInfo_at_ptr(std__collections__List_lsp__DefInfo* self, size_t i) {
-    return &self->data[i];
+    return self->data + i;
 }
 
 lsp__DefInfo* std__collections__List_lsp__DefInfo_at_mut(std__collections__List_lsp__DefInfo* self, size_t i) {
-    return &self->data[i];
+    return self->data + i;
 }
 
 std__collections__List_lsp__DefInfo std__collections__List_lsp__DefInfo_init(lsp__DefInfo* items_data, size_t items_len) {
@@ -68359,11 +68432,10 @@ void std__collections__List_lsp__DefInfo_deinit(std__collections__List_lsp__DefI
 std__collections__List_lsp__DefInfo_reset(self);
 }
 
-lsp__DefInfo std__collections__List_lsp__DefInfo_set(std__collections__List_lsp__DefInfo* self, size_t index, lsp__DefInfo value) {
+void std__collections__List_lsp__DefInfo_set(std__collections__List_lsp__DefInfo* self, size_t index, lsp__DefInfo value) {
     bool __kobel_alive_value = true;
-    lsp__DefInfo __ret_tmp = self->data[index] = (__kobel_alive_value = false, value);
+    self->data[index] = (__kobel_alive_value = false, value);
 if (__kobel_alive_value) __kobel_drop_lsp__DefInfo(&value);
-    return __ret_tmp;
 }
 
 void std__collections__List_lsp__DefInfo_plus_assign(std__collections__List_lsp__DefInfo* self, lsp__DefInfo value) {
@@ -68551,7 +68623,7 @@ size_t h = str_hash(key);
 size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && kobel_streq(self->keys[idx], key)) {
-return &self->values[idx];
+return self->values + idx;
 }
 idx = idx + 1 & mask;
 }
@@ -68714,7 +68786,7 @@ size_t h = str_hash(key);
 size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && kobel_streq(self->keys[idx], key)) {
-return &self->values[idx];
+return self->values + idx;
 }
 idx = idx + 1 & mask;
 }
@@ -68860,7 +68932,7 @@ size_t h = str_hash(key);
 size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && kobel_streq(self->keys[idx], key)) {
-return &self->values[idx];
+return self->values + idx;
 }
 idx = idx + 1 & mask;
 }
@@ -68876,7 +68948,7 @@ lsp__ImportInfo std__collections__List_lsp__ImportInfo_at(std__collections__List
 }
 
 lsp__ImportInfo* std__collections__List_lsp__ImportInfo_at_mut(std__collections__List_lsp__ImportInfo* self, size_t i) {
-    return &self->data[i];
+    return self->data + i;
 }
 
 std__collections__List_lsp__ImportInfo std__collections__List_lsp__ImportInfo_init(lsp__ImportInfo* items_data, size_t items_len) {
@@ -69003,7 +69075,7 @@ size_t h = str_hash(key);
 size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && kobel_streq(self->keys[idx], key)) {
-return &self->values[idx];
+return self->values + idx;
 }
 idx = idx + 1 & mask;
 }
@@ -69149,7 +69221,7 @@ size_t h = str_hash(key);
 size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && kobel_streq(self->keys[idx], key)) {
-return &self->values[idx];
+return self->values + idx;
 }
 idx = idx + 1 & mask;
 }
@@ -69161,7 +69233,7 @@ size_t std__collections__List_lsp__ImplMissingInfo_count(std__collections__List_
 }
 
 lsp__ImplMissingInfo* std__collections__List_lsp__ImplMissingInfo_at_ptr(std__collections__List_lsp__ImplMissingInfo* self, size_t i) {
-    return &self->data[i];
+    return self->data + i;
 }
 
 std__collections__List_lsp__ImplMissingInfo std__collections__List_lsp__ImplMissingInfo_init(lsp__ImplMissingInfo* items_data, size_t items_len) {
@@ -69292,7 +69364,7 @@ size_t h = str_hash(key);
 size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && kobel_streq(self->keys[idx], key)) {
-return &self->values[idx];
+return self->values + idx;
 }
 idx = idx + 1 & mask;
 }
@@ -69438,7 +69510,7 @@ size_t h = str_hash(key);
 size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && kobel_streq(self->keys[idx], key)) {
-return &self->values[idx];
+return self->values + idx;
 }
 idx = idx + 1 & mask;
 }
@@ -69627,7 +69699,7 @@ size_t h = str_hash(key);
 size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && kobel_streq(self->keys[idx], key)) {
-return &self->values[idx];
+return self->values + idx;
 }
 idx = idx + 1 & mask;
 }
@@ -69635,11 +69707,11 @@ return NULL;
 }
 
 lsp__LocalScope* std__collections__List_lsp__LocalScope_at_ptr(std__collections__List_lsp__LocalScope* self, size_t i) {
-    return &self->data[i];
+    return self->data + i;
 }
 
 lsp__LocalScope* std__collections__List_lsp__LocalScope_at_mut(std__collections__List_lsp__LocalScope* self, size_t i) {
-    return &self->data[i];
+    return self->data + i;
 }
 
 std__collections__List_lsp__LocalScope std__collections__List_lsp__LocalScope_init(lsp__LocalScope* items_data, size_t items_len) {
@@ -69953,7 +70025,7 @@ size_t h = str_hash(key);
 size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && kobel_streq(self->keys[idx], key)) {
-return &self->values[idx];
+return self->values + idx;
 }
 idx = idx + 1 & mask;
 }
@@ -70082,8 +70154,8 @@ lsp__JsonValue* std__collections__List_ptr_lsp__JsonValue_get(std__collections__
     return self->data[index];
 }
 
-lsp__JsonValue* std__collections__List_ptr_lsp__JsonValue_set(std__collections__List_ptr_lsp__JsonValue* self, size_t index, lsp__JsonValue* value) {
-    return self->data[index] = value;
+void std__collections__List_ptr_lsp__JsonValue_set(std__collections__List_ptr_lsp__JsonValue* self, size_t index, lsp__JsonValue* value) {
+    self->data[index] = value;
 }
 
 void std__collections__List_ptr_lsp__JsonValue_plus_assign(std__collections__List_ptr_lsp__JsonValue* self, lsp__JsonValue* value) {
@@ -70349,7 +70421,7 @@ size_t h = str_hash(key);
 size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && kobel_streq(self->keys[idx], key)) {
-return &self->values[idx];
+return self->values + idx;
 }
 idx = idx + 1 & mask;
 }
@@ -70664,7 +70736,7 @@ size_t std__collections__List_lsp__AnalysisCacheEntry_count(std__collections__Li
 }
 
 lsp__AnalysisCacheEntry* std__collections__List_lsp__AnalysisCacheEntry_at_ptr(std__collections__List_lsp__AnalysisCacheEntry* self, size_t i) {
-    return &self->data[i];
+    return self->data + i;
 }
 
 std__collections__List_lsp__AnalysisCacheEntry std__collections__List_lsp__AnalysisCacheEntry_init(lsp__AnalysisCacheEntry* items_data, size_t items_len) {
@@ -71104,8 +71176,8 @@ compiler__semantic__checker__MoveStateEntry std__collections__List_compiler__sem
     return self->data[index];
 }
 
-compiler__semantic__checker__MoveStateEntry std__collections__List_compiler__semantic__checker__MoveStateEntry_set(std__collections__List_compiler__semantic__checker__MoveStateEntry* self, size_t index, compiler__semantic__checker__MoveStateEntry value) {
-    return self->data[index] = value;
+void std__collections__List_compiler__semantic__checker__MoveStateEntry_set(std__collections__List_compiler__semantic__checker__MoveStateEntry* self, size_t index, compiler__semantic__checker__MoveStateEntry value) {
+    self->data[index] = value;
 }
 
 void std__collections__List_compiler__semantic__checker__MoveStateEntry_plus_assign(std__collections__List_compiler__semantic__checker__MoveStateEntry* self, compiler__semantic__checker__MoveStateEntry value) {
@@ -71754,7 +71826,7 @@ size_t h = str_hash(key);
 size_t idx = h & mask;
 while (self->occupied[idx]) {
 if (self->hashes[idx] == h && kobel_streq(self->keys[idx], key)) {
-return &self->values[idx];
+return self->values + idx;
 }
 idx = idx + 1 & mask;
 }
