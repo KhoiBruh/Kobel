@@ -843,6 +843,7 @@ impl BodyChecker {
 
 	pub fn check_cast_expr(&self, node: &AstNode): *Type {
 		if (node is CastExpr as cst) {
+			val errs_before = self.errors.len;
 			val src_ty = if (cst.expr != null) self.check_expr(cst.expr) else self.prims().t_none();
 			val ty = self.resolve_type(cst.target_type);
 			self.set_ann_ty(cst.target_type, ty);
@@ -855,47 +856,11 @@ impl BodyChecker {
 				return ty;
 			}
 
-			if (src_ty is TypePayload.Enum as se) {
-				self.report_error(
-					node,
-					"Cannot cast enum '${se.info.name}' with 'as'. " +
-					"Use '.value' to access its underlying value"
-				);
-			}
-			if (src_ty?.kind == DataType.ERROR_UNION || ty?.kind == DataType.ERROR_UNION || src_ty?.is_fault() || ty?.is_fault()) {
-				self.report_error(node, "Cannot cast fault or error union with 'as'");
-			}
-			if (ty is TypePayload.Enum as te) {
-				self.report_error(
-					node,
-					"Cannot cast to enum type '${te.info.name}' with 'as'. " +
-					"Use constructor '${te.info.name}(value)' instead"
-				);
-			}
-			if (src_ty?.kind == DataType.POINTER && ty?.is_integer()) {
-				self.report_error(node, "Cannot cast pointer to integer with 'as'. Use '.addr()' instead");
-			}
-			if (src_ty?.is_integer() && ty?.kind == DataType.POINTER) {
-				self.report_error(node, "Cannot cast integer to pointer with 'as'");
-			}
-			if (src_ty?.kind == DataType.CHAR && ty?.is_integer()) {
-				self.report_error(node, "Cannot cast 'char' with 'as'. Use '.code()' instead");
-			}
-			if (src_ty?.is_integer() && ty?.kind == DataType.CHAR) {
-				self.report_error(node, "Cannot cast integer to 'char' with 'as'. Use 'char(code)' instead");
-			}
-			if (src_ty?.kind == DataType.STR && ty?.kind == DataType.POINTER) {
-				self.report_error(node, "Cannot cast 'str' to pointer with 'as'. Use '.c_str()' or '.data' instead");
-			}
-			if (src_ty?.kind == DataType.POINTER && ty?.kind == DataType.STR) {
-				self.report_error(node, "Cannot cast pointer to 'str' with 'as'. Use 'str(ptr)' or 'str(ptr, len)' instead");
-			}
-			if (
-				src_ty != null
-				&& ty != null
-				&& src_ty is TypePayload.Pointer as src_ptr
-				&& ty is TypePayload.Pointer as dst_ptr
-			) {
+			// Whitelist 1: Numeric <-> Numeric (any int/float)
+			if (src_ty.is_numeric() && ty.is_numeric()) return ty;
+
+			// Whitelist 2: Pointer -> Pointer (preserving nullability and mutability)
+			if (src_ty is TypePayload.Pointer as src_ptr && ty is TypePayload.Pointer as dst_ptr) {
 				if (src_ptr.nullable && !dst_ptr.nullable) {
 					self.report_error(
 						node,
@@ -910,6 +875,62 @@ impl BodyChecker {
 						"to mutable pointer '${self.type_display(ty)}'"
 					);
 				}
+				return ty;
+			}
+
+			// Targeted diagnostics for common disallowed casts
+			if (src_ty is TypePayload.Enum as se) {
+				self.report_error(
+					node,
+					"Cannot cast enum '${se.info.name}' with 'as'. " +
+					"Use '.value' to access its underlying value"
+				);
+				return ty;
+			}
+			if (ty is TypePayload.Enum as te) {
+				self.report_error(
+					node,
+					"Cannot cast to enum type '${te.info.name}' with 'as'. " +
+					"Use constructor '${te.info.name}(value)' instead"
+				);
+				return ty;
+			}
+			if (src_ty.kind == DataType.ERROR_UNION || ty.kind == DataType.ERROR_UNION || src_ty.is_fault() || ty.is_fault()) {
+				self.report_error(node, "Cannot cast fault or error union with 'as'");
+				return ty;
+			}
+			if (src_ty.kind == DataType.POINTER && ty.is_integer()) {
+				self.report_error(node, "Cannot cast pointer to integer with 'as'. Use '.addr()' instead");
+				return ty;
+			}
+			if (src_ty.is_integer() && ty.kind == DataType.POINTER) {
+				self.report_error(node, "Cannot cast integer to pointer with 'as'");
+				return ty;
+			}
+			if (src_ty.kind == DataType.CHAR && ty.is_integer()) {
+				self.report_error(node, "Cannot cast 'char' with 'as'. Use '.code()' instead");
+				return ty;
+			}
+			if (src_ty.is_integer() && ty.kind == DataType.CHAR) {
+				self.report_error(node, "Cannot cast integer to 'char' with 'as'. Use 'char(code)' instead");
+				return ty;
+			}
+			if (src_ty.kind == DataType.STR && ty.kind == DataType.POINTER) {
+				self.report_error(node, "Cannot cast 'str' to pointer with 'as'. Use '.c_str()' or '.data' instead");
+				return ty;
+			}
+			if (src_ty.kind == DataType.POINTER && ty.kind == DataType.STR) {
+				self.report_error(node, "Cannot cast pointer to 'str' with 'as'. Use 'str(ptr)' or 'str(ptr, len)' instead");
+				return ty;
+			}
+
+			// Avoid cascading error if operand or target type already failed to resolve
+			if (self.errors.len == errs_before) {
+				self.report_error(
+					node,
+					"Cannot cast '${self.type_display(src_ty)}' to '${self.type_display(ty)}' with 'as'; " +
+					"'as' only supports numeric conversions and pointer-to-pointer casts"
+				);
 			}
 			return ty;
 		}

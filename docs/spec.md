@@ -100,8 +100,11 @@
   val name = node?.name ?: "anonymous";
   val next = node?.next ?: return false;
   ```
-- **Casts:**
-  - `x as T`: Casts `x` to type `T`. Type checking and downcasting are performed via pattern matching and smart casting with `is` / `!is` (`if (x is T)`, `if (x is [A, B])`, `if (x !is T) ... else ...`, or `when (x) { is T -> ...; is [A, B] -> ...; !is U -> ... }`). Untyped `null` literals and `fault` / error union values cannot be cast with `as`.
+- **Casts (`as`):**
+  - `x as T` is strictly whitelisted to two categories:
+    1. **Numeric ↔ Numeric:** any integer or floating-point type to any integer or floating-point type (e.g., `i64 as i32`, `f64 as u64`, `usz as i64`).
+    2. **Pointer → Pointer:** preserving nullability and mutability (cannot drop `?` and cannot cast read-only `*T` to mutable `&U`).
+  - All other `as` casts (`bool <-> int`, `struct`, `enum`, `char <-> int`, `str <-> ptr`, `ptr <-> int`, `null`, `fault` / error union) are compile errors; use `.value` / `Enum(v)`, `.code()` / `char(c)`, `.c_str()` / `.data` / `str(ptr)` / `str(ptr, len)`, `.addr()`, `is` / `!is`, or `if (b) 1 else 0` instead.
 
 ---
 

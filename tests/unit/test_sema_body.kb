@@ -1384,6 +1384,30 @@ fn test_pointer_cast_and_implicit_conv_restrictions() {
 		"fn f(p: *u8, n: i32): str => str(p, n);",
 		"Constructing str(ptr, len) with signed i32 length must be rejected"
 	);
+	check_single_error(
+		"fn f(b: bool): i32 => b as i32;",
+		"Casting bool to i32 with 'as' must be rejected"
+	);
+	check_single_error(
+		"fn f(n: i32): bool => n as bool;",
+		"Casting i32 to bool with 'as' must be rejected"
+	);
+	check_single_error(
+		"struct Point { pub x: i32 }\nfn f(p: Point): i32 => p as i32;",
+		"Casting struct to i32 with 'as' must be rejected"
+	);
+	check_single_error(
+		"struct A { pub x: i32 }\nstruct B { pub y: i32 }\nfn f(a: A): B => a as B;",
+		"Casting struct A to struct B with 'as' must be rejected"
+	);
+	check_single_error(
+		"fn f(s: str): i32 => s as i32;",
+		"Casting str to i32 with 'as' must be rejected"
+	);
+	check_single_error(
+		"fn f(b: bool): *i32 => b as *i32;",
+		"Casting bool to pointer with 'as' must be rejected"
+	);
 	check_valid_body(
 		"""
 		fn f(p: *i32, q: &i32, cp: *char, bp: *u8) {

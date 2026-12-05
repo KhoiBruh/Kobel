@@ -28043,6 +28043,7 @@ compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_
 {
 compiler__ast__NodeData__CastExpr* cst = NULL;
 if (node != NULL && node->data.tag == compiler__ast__NodeData__CastExpr__TAG && (cst = (compiler__ast__NodeData__CastExpr*)(&node->data.u.CastExpr), 1)) {
+size_t errs_before = self->errors.len;
 compiler__semantic__types__Type* src_ty = cst->expr != NULL ? compiler__semantic__checker__BodyChecker_check_expr(self, cst->expr, NULL) : compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
 compiler__semantic__types__Type* ty = compiler__semantic__checker__BodyChecker_resolve_type(self, cst->target_type);
 compiler__semantic__checker__BodyChecker_set_ann_ty(self, cst->target_type, ty);
@@ -28050,49 +28051,65 @@ if (cst->expr != NULL && compiler__semantic__checker__BodyChecker_is_null_litera
 compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Cannot cast 'null' with 'as'. Use an explicit type annotation instead"));
 return ty;
 }
-{
-compiler__semantic__types__TypePayload__Enum* se = NULL;
-if (src_ty != NULL && src_ty->data.tag == compiler__semantic__types__TypePayload__Enum__TAG && (se = (compiler__semantic__types__TypePayload__Enum*)(&src_ty->data.u.Enum), 1)) {
-compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(2, kobel_concat(3, KOBEL_STR("Cannot cast enum '"), (*se->info).name, KOBEL_STR("' with 'as'. ")), KOBEL_STR("Use '.value' to access its underlying value")));
-}
-}
-if ((src_ty != NULL && src_ty->kind == 20) || (ty != NULL && ty->kind == 20) || (src_ty != NULL && compiler__semantic__types__Type_is_fault(src_ty)) || (ty != NULL && compiler__semantic__types__Type_is_fault(ty))) {
-compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Cannot cast fault or error union with 'as'"));
-}
-{
-compiler__semantic__types__TypePayload__Enum* te = NULL;
-if (ty != NULL && ty->data.tag == compiler__semantic__types__TypePayload__Enum__TAG && (te = (compiler__semantic__types__TypePayload__Enum*)(&ty->data.u.Enum), 1)) {
-compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(2, kobel_concat(3, KOBEL_STR("Cannot cast to enum type '"), (*te->info).name, KOBEL_STR("' with 'as'. ")), kobel_concat(3, KOBEL_STR("Use constructor '"), (*te->info).name, KOBEL_STR("(value)' instead"))));
-}
-}
-if (src_ty != NULL && src_ty->kind == 16 && ty != NULL && compiler__semantic__types__Type_is_integer(ty)) {
-compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Cannot cast pointer to integer with 'as'. Use '.addr()' instead"));
-}
-if (src_ty != NULL && compiler__semantic__types__Type_is_integer(src_ty) && ty != NULL && ty->kind == 16) {
-compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Cannot cast integer to pointer with 'as'"));
-}
-if (src_ty != NULL && src_ty->kind == 2 && ty != NULL && compiler__semantic__types__Type_is_integer(ty)) {
-compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Cannot cast 'char' with 'as'. Use '.code()' instead"));
-}
-if (src_ty != NULL && compiler__semantic__types__Type_is_integer(src_ty) && ty != NULL && ty->kind == 2) {
-compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Cannot cast integer to 'char' with 'as'. Use 'char(code)' instead"));
-}
-if (src_ty != NULL && src_ty->kind == 15 && ty != NULL && ty->kind == 16) {
-compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Cannot cast 'str' to pointer with 'as'. Use '.c_str()' or '.data' instead"));
-}
-if (src_ty != NULL && src_ty->kind == 16 && ty != NULL && ty->kind == 15) {
-compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Cannot cast pointer to 'str' with 'as'. Use 'str(ptr)' or 'str(ptr, len)' instead"));
+if (compiler__semantic__types__Type_is_numeric(src_ty) && compiler__semantic__types__Type_is_numeric(ty)) {
+return ty;
 }
 {
 compiler__semantic__types__TypePayload__Pointer* src_ptr = NULL;
 compiler__semantic__types__TypePayload__Pointer* dst_ptr = NULL;
-if (src_ty != NULL && ty != NULL && src_ty != NULL && src_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (src_ptr = (compiler__semantic__types__TypePayload__Pointer*)(&src_ty->data.u.Pointer), 1) && ty != NULL && ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (dst_ptr = (compiler__semantic__types__TypePayload__Pointer*)(&ty->data.u.Pointer), 1)) {
+if (src_ty != NULL && src_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (src_ptr = (compiler__semantic__types__TypePayload__Pointer*)(&src_ty->data.u.Pointer), 1) && ty != NULL && ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (dst_ptr = (compiler__semantic__types__TypePayload__Pointer*)(&ty->data.u.Pointer), 1)) {
 if (src_ptr->nullable && !dst_ptr->nullable) {
 compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(2, kobel_concat(2, kobel_concat(3, KOBEL_STR("Cannot cast nullable pointer '"), compiler__semantic__checker__BodyChecker_type_display(self, src_ty), KOBEL_STR("' to non-nullable pointer ")), kobel_concat(3, KOBEL_STR("'"), compiler__semantic__checker__BodyChecker_type_display(self, ty), KOBEL_STR("'. Use nullable pointer type "))), kobel_concat(3, KOBEL_STR("'?"), compiler__semantic__checker__BodyChecker_type_display(self, ty), KOBEL_STR("' or force unwrap '!' instead"))));
 } else if (!src_ptr->mutable && dst_ptr->mutable) {
 compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(2, kobel_concat(3, KOBEL_STR("Cannot cast read-only pointer '"), compiler__semantic__checker__BodyChecker_type_display(self, src_ty), KOBEL_STR("' ")), kobel_concat(3, KOBEL_STR("to mutable pointer '"), compiler__semantic__checker__BodyChecker_type_display(self, ty), KOBEL_STR("'"))));
 }
+return ty;
 }
+}
+{
+compiler__semantic__types__TypePayload__Enum* se = NULL;
+if (src_ty != NULL && src_ty->data.tag == compiler__semantic__types__TypePayload__Enum__TAG && (se = (compiler__semantic__types__TypePayload__Enum*)(&src_ty->data.u.Enum), 1)) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(2, kobel_concat(3, KOBEL_STR("Cannot cast enum '"), (*se->info).name, KOBEL_STR("' with 'as'. ")), KOBEL_STR("Use '.value' to access its underlying value")));
+return ty;
+}
+}
+{
+compiler__semantic__types__TypePayload__Enum* te = NULL;
+if (ty != NULL && ty->data.tag == compiler__semantic__types__TypePayload__Enum__TAG && (te = (compiler__semantic__types__TypePayload__Enum*)(&ty->data.u.Enum), 1)) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(2, kobel_concat(3, KOBEL_STR("Cannot cast to enum type '"), (*te->info).name, KOBEL_STR("' with 'as'. ")), kobel_concat(3, KOBEL_STR("Use constructor '"), (*te->info).name, KOBEL_STR("(value)' instead"))));
+return ty;
+}
+}
+if (src_ty->kind == 20 || ty->kind == 20 || compiler__semantic__types__Type_is_fault(src_ty) || compiler__semantic__types__Type_is_fault(ty)) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Cannot cast fault or error union with 'as'"));
+return ty;
+}
+if (src_ty->kind == 16 && compiler__semantic__types__Type_is_integer(ty)) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Cannot cast pointer to integer with 'as'. Use '.addr()' instead"));
+return ty;
+}
+if (compiler__semantic__types__Type_is_integer(src_ty) && ty->kind == 16) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Cannot cast integer to pointer with 'as'"));
+return ty;
+}
+if (src_ty->kind == 2 && compiler__semantic__types__Type_is_integer(ty)) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Cannot cast 'char' with 'as'. Use '.code()' instead"));
+return ty;
+}
+if (compiler__semantic__types__Type_is_integer(src_ty) && ty->kind == 2) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Cannot cast integer to 'char' with 'as'. Use 'char(code)' instead"));
+return ty;
+}
+if (src_ty->kind == 15 && ty->kind == 16) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Cannot cast 'str' to pointer with 'as'. Use '.c_str()' or '.data' instead"));
+return ty;
+}
+if (src_ty->kind == 16 && ty->kind == 15) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Cannot cast pointer to 'str' with 'as'. Use 'str(ptr)' or 'str(ptr, len)' instead"));
+return ty;
+}
+if (self->errors.len == errs_before) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(2, kobel_concat(5, KOBEL_STR("Cannot cast '"), compiler__semantic__checker__BodyChecker_type_display(self, src_ty), KOBEL_STR("' to '"), compiler__semantic__checker__BodyChecker_type_display(self, ty), KOBEL_STR("' with 'as'; ")), KOBEL_STR("'as' only supports numeric conversions and pointer-to-pointer casts")));
 }
 return ty;
 }
