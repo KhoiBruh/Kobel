@@ -1214,7 +1214,7 @@ void std__string__StringBuilder_append_char(std__string__StringBuilder* self, ch
 if (self->len + 2 >= self->cap) {
 std__string__StringBuilder_grow(self, self->len + 2);
 }
-self->buf[self->len] = (int32_t)(uint8_t)c;
+self->buf[self->len] = (uint8_t)(int32_t)(uint8_t)c;
 self->len++;
 }
 
@@ -1298,7 +1298,7 @@ char std__string__StringBuilder_get(std__string__StringBuilder* self, size_t i) 
 }
 
 void std__string__StringBuilder_set(std__string__StringBuilder* self, size_t i, char c) {
-    self->buf[i] = (int32_t)(uint8_t)c;
+    self->buf[i] = (uint8_t)(int32_t)(uint8_t)c;
 }
 
 kobel_str std__string__StringBuilder_to_str(std__string__StringBuilder* self) {

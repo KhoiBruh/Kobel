@@ -6365,6 +6365,8 @@ bool compiler__semantic__types__Type_is_numeric(compiler__semantic__types__Type*
 bool compiler__semantic__types__Type_is_list(compiler__semantic__types__Type* self);
 void compiler__semantic__types__Type_layout_struct(compiler__semantic__types__Type* self);
 bool compiler__semantic__types__Type_equals(compiler__semantic__types__Type* self, compiler__semantic__types__Type* b);
+bool compiler__semantic__types__Type_can_widen_numeric(compiler__semantic__types__Type* self, compiler__semantic__types__Type* source);
+compiler__semantic__types__Type* compiler__semantic__types__Type_common_numeric_type(compiler__semantic__types__Type* self, compiler__semantic__types__Type* other);
 bool compiler__semantic__types__Type_can_assign(compiler__semantic__types__Type* self, compiler__semantic__types__Type* source);
 kobel_str compiler__semantic__types__Type_to_str(compiler__semantic__types__Type* self);
 compiler__semantic__symbols__LambdaInfo compiler__semantic__symbols__LambdaInfo_clone(compiler__semantic__symbols__LambdaInfo* self);
@@ -6490,7 +6492,7 @@ bool compiler__semantic__resolution__template_matches(compiler__semantic__symbol
 void compiler__semantic__resolution__TypeResolver_register_template(compiler__semantic__resolution__TypeResolver* self, compiler__ast__AstNode* node);
 void compiler__semantic__resolution__TypeResolver_validate_fn_lambda_rules(compiler__semantic__resolution__TypeResolver* self, compiler__ast__AstNode* node, compiler__ast__NodeData__FnDecl* f);
 void compiler__semantic__resolution__TypeResolver_collect_generic_container_methods(compiler__semantic__resolution__TypeResolver* self, std__collections__List_mut_ptr_compiler__ast__AstNode* methods, kobel_str owner_name, bool is_object);
-void compiler__semantic__resolution__TypeResolver_normalize_generic_self_param(compiler__semantic__resolution__TypeResolver* self, compiler__ast__NodeData__FnDecl* f, kobel_str struct_name, int32_t line, int32_t col);
+void compiler__semantic__resolution__TypeResolver_normalize_generic_self_param(compiler__semantic__resolution__TypeResolver* self, compiler__ast__NodeData__FnDecl* f, kobel_str struct_name, size_t line, size_t col);
 compiler__semantic__symbols__GenericTemplate* compiler__semantic__resolution__TypeResolver_generic_template(compiler__semantic__resolution__TypeResolver* self, kobel_str name, compiler__ast__AstNode* node, bool is_method, kobel_str self_type);
 bool compiler__semantic__resolution__TypeResolver_template_in_module(compiler__semantic__resolution__TypeResolver* self, kobel_str module, kobel_str name);
 compiler__semantic__symbols__Symbol* compiler__semantic__resolution__TypeResolver_find_instance_symbol(compiler__semantic__resolution__TypeResolver* self, kobel_str name);
@@ -8174,7 +8176,7 @@ __kobel_eu_mut_ptr_std__memory__ArenaBlock__std__memory__MemErr std__memory__Hea
 void std__memory__Heap_free_u8(uint8_t* ptr);
 void std__memory__Heap_free_std__memory__ArenaBlock(std__memory__ArenaBlock* ptr);
 void std__memory__Heap_free_std__memory__ArenaState(std__memory__ArenaState* ptr);
-int32_t std__collections__std__collections__List_str_fold_i32(std__collections__List_str* self, int32_t initial, kobel_closure operation);
+size_t std__collections__std__collections__List_str_fold_usz(std__collections__List_str* self, size_t initial, kobel_closure operation);
 uint8_t* std__memory__Heap_resize_u8(uint8_t* ptr, size_t count);
 __kobel_eu_mut_ptr_u8__std__memory__MemErr std__memory__Heap_try_resize_u8(uint8_t* ptr, size_t count);
 bool std__range__Range_usz_is_ascending(std__range__Range_usz* self);
@@ -9872,14 +9874,14 @@ return (__kobel_eu_usz__std__string__SearchErr){ .is_ok = false, .u = { .err = (
 
 kobel_str str_filter(kobel_str self, kobel_closure predicate) {
 uint8_t* buf = std__memory__Heap_create_u8(self.len + 1);
-int32_t w = 0;
+size_t w = 0;
 {
 size_t __for_n = self.len;
 size_t __for_i = 0;
 while (__for_i < __for_n) {
 char ch = self.data[__for_i];
 if (((bool (*)(void*, char))predicate.fn)(predicate.env, ch)) {
-buf[w] = (int32_t)(uint8_t)ch;
+buf[w] = (uint8_t)(int32_t)(uint8_t)ch;
 w++;
 }
 __for_i = __for_i + 1;
@@ -9907,7 +9909,7 @@ __for_go = __for_i > __for_e;
 }
 while (__for_go) {
 size_t i = __for_i;
-buf[i] = (int32_t)(uint8_t)((char (*)(void*, char))transform.fn)(transform.env, self.data[i]);
+buf[i] = (uint8_t)(int32_t)(uint8_t)((char (*)(void*, char))transform.fn)(transform.env, self.data[i]);
 if (__for_up) {
 __for_go = __for_i + 1 < __for_e;
 } else {
@@ -10114,7 +10116,7 @@ kobel_str str_replace_char(kobel_str self, char from, char to) {
     return str_map_chars(self, (kobel_closure){ (void*)__lambda_fn_3, (void*)&(struct __lambda_env_3){ from, to } });
 }
 
-static int32_t __lambda_fn_7(void* __raw_env, int32_t acc, kobel_str item) {
+static size_t __lambda_fn_7(void* __raw_env, size_t acc, kobel_str item) {
     (void)__raw_env;
     return acc + item.len;
 }
@@ -10126,10 +10128,10 @@ return KOBEL_STR("");
 if (list->len == 1) {
 return list->data[0];
 }
-int32_t total = std__collections__std__collections__List_str_fold_i32(list, 0, (kobel_closure){ (void*)__lambda_fn_7, NULL });
+size_t total = std__collections__std__collections__List_str_fold_usz(list, ((size_t)0ULL), (kobel_closure){ (void*)__lambda_fn_7, NULL });
 total += self.len * (list->len - 1);
 uint8_t* buf = std__memory__Heap_create_u8(total + 1);
-int32_t w = 0;
+size_t w = 0;
 {
 size_t __for_e = list->len;
 size_t __for_i = __for_e;
@@ -10270,7 +10272,7 @@ return kobel_slice(self, start, end);
 std__collections__List_str str_split(kobel_str self, char delim) {
 std__collections__List_str parts = std__collections__List_str_init(NULL, 0);
 bool __kobel_alive_parts = true;
-int32_t start = 0;
+size_t start = 0;
 {
 size_t __for_e = self.len;
 size_t __for_i = __for_e;
@@ -10434,7 +10436,7 @@ void std__string__StringBuilder_append_char(std__string__StringBuilder* self, ch
 if (self->len + 2 >= self->cap) {
 std__string__StringBuilder_grow(self, self->len + 2);
 }
-self->buf[self->len] = (int32_t)(uint8_t)c;
+self->buf[self->len] = (uint8_t)(int32_t)(uint8_t)c;
 self->len++;
 }
 
@@ -10629,7 +10631,7 @@ if (code >= 48 && code <= 57) {
 return c == '0' ? KOBEL_STR("0") : c == '1' ? KOBEL_STR("1") : c == '2' ? KOBEL_STR("2") : c == '3' ? KOBEL_STR("3") : c == '4' ? KOBEL_STR("4") : c == '5' ? KOBEL_STR("5") : c == '6' ? KOBEL_STR("6") : c == '7' ? KOBEL_STR("7") : c == '8' ? KOBEL_STR("8") : KOBEL_STR("9");
 }
 uint8_t* buf = std__memory__Heap_create_u8(2);
-buf[0] = code;
+buf[0] = (uint8_t)code;
 buf[1] = 0;
 return std__string__str_from_bytes(buf, 1);
 }
@@ -10651,7 +10653,7 @@ kobel_str u32_to_str(uint32_t self) {
 }
 
 kobel_str usz_to_str(size_t self) {
-    return std__traits__fmt_u64(self);
+    return std__traits__fmt_u64((uint64_t)self);
 }
 
 void std__io__print(kobel_str string) {
@@ -17226,8 +17228,8 @@ int32_t compiler__semantic__types__prim_c_size(kobel_str name) {
 }
 
 compiler__semantic__types__Type compiler__semantic__types__Type_primitive(compiler__semantic__types__DataType kind) {
-int32_t size = kind == 0 ? 0 : kind == 1 || kind == 2 || kind == 3 || kind == 8 ? 1 : kind == 4 || kind == 9 ? 2 : kind == 5 || kind == 10 || kind == 13 ? 4 : kind == 6 || kind == 7 || kind == 11 || kind == 12 || kind == 14 ? 8 : kind == 15 ? 16 : 8;
-int32_t align = kind == 0 || kind == 1 || kind == 2 || kind == 3 || kind == 8 ? 1 : kind == 4 || kind == 9 ? 2 : kind == 5 || kind == 10 || kind == 13 ? 4 : kind == 6 || kind == 7 || kind == 11 || kind == 12 || kind == 14 || kind == 15 ? 8 : 8;
+size_t size = kind == 0 ? 0 : kind == 1 || kind == 2 || kind == 3 || kind == 8 ? 1 : kind == 4 || kind == 9 ? 2 : kind == 5 || kind == 10 || kind == 13 ? 4 : kind == 6 || kind == 7 || kind == 11 || kind == 12 || kind == 14 ? 8 : kind == 15 ? 16 : 8;
+size_t align = kind == 0 || kind == 1 || kind == 2 || kind == 3 || kind == 8 ? 1 : kind == 4 || kind == 9 ? 2 : kind == 5 || kind == 10 || kind == 13 ? 4 : kind == 6 || kind == 7 || kind == 11 || kind == 12 || kind == 14 || kind == 15 ? 8 : 8;
 return (compiler__semantic__types__Type){ kind, size, align, (compiler__semantic__types__TypePayload){ .tag = 0 }, NULL };
 }
 
@@ -17666,6 +17668,65 @@ return b != NULL && b->data.tag == compiler__semantic__types__TypePayload__NONE_
 }
 }
 
+bool compiler__semantic__types__Type_can_widen_numeric(compiler__semantic__types__Type* self, compiler__semantic__types__Type* source) {
+if (compiler__semantic__types__Type_equals(self, source)) {
+return true;
+}
+if (compiler__semantic__types__Type_is_signed_integer(self) && compiler__semantic__types__Type_is_signed_integer(source)) {
+if (self->kind == 7) {
+return source->kind == 3 || source->kind == 4 || source->kind == 5 || source->kind == 7;
+}
+if (source->kind == 7) {
+return false;
+}
+return source->size <= self->size;
+}
+if (compiler__semantic__types__Type_is_unsigned_integer(self) && compiler__semantic__types__Type_is_unsigned_integer(source)) {
+if (self->kind == 12) {
+return source->kind == 8 || source->kind == 9 || source->kind == 10 || source->kind == 12;
+}
+if (source->kind == 12) {
+return false;
+}
+return source->size <= self->size;
+}
+if (compiler__semantic__types__Type_is_signed_integer(self) && compiler__semantic__types__Type_is_unsigned_integer(source)) {
+if (self->kind == 7) {
+return source->kind == 8 || source->kind == 9;
+}
+if (source->kind == 12) {
+return false;
+}
+return source->size < self->size;
+}
+if (compiler__semantic__types__Type_is_float(self) && compiler__semantic__types__Type_is_float(source)) {
+return source->size <= self->size;
+}
+if (compiler__semantic__types__Type_is_float(self) && compiler__semantic__types__Type_is_integer(source)) {
+if (source->kind == 7 || source->kind == 12) {
+return false;
+}
+if (self->kind == 13) {
+return source->size <= 2;
+}
+return source->size <= 4;
+}
+return false;
+}
+
+compiler__semantic__types__Type* compiler__semantic__types__Type_common_numeric_type(compiler__semantic__types__Type* self, compiler__semantic__types__Type* other) {
+if (!compiler__semantic__types__Type_is_numeric(self) || !compiler__semantic__types__Type_is_numeric(other)) {
+return NULL;
+}
+if (compiler__semantic__types__Type_can_widen_numeric(self, other)) {
+return self;
+}
+if (compiler__semantic__types__Type_can_widen_numeric(other, self)) {
+return other;
+}
+return NULL;
+}
+
 bool compiler__semantic__types__Type_can_assign(compiler__semantic__types__Type* self, compiler__semantic__types__Type* source) {
 if (compiler__semantic__types__Type_equals(self, source)) {
 return true;
@@ -17694,14 +17755,8 @@ if (source != NULL && source->data.tag == compiler__semantic__types__TypePayload
 return true;
 }
 }
-if (compiler__semantic__types__Type_is_integer(self) && compiler__semantic__types__Type_is_integer(source)) {
-return true;
-}
-if (compiler__semantic__types__Type_is_float(self) && compiler__semantic__types__Type_is_float(source)) {
-return true;
-}
-if (compiler__semantic__types__Type_is_float(self) && compiler__semantic__types__Type_is_integer(source)) {
-return true;
+if (compiler__semantic__types__Type_is_numeric(self) && compiler__semantic__types__Type_is_numeric(source)) {
+return compiler__semantic__types__Type_can_widen_numeric(self, source);
 }
 {
 compiler__semantic__types__TypePayload__Pointer* t_ptr = NULL;
@@ -20452,7 +20507,7 @@ __for_i = __for_i + 1;
 }
 }
 
-void compiler__semantic__resolution__TypeResolver_normalize_generic_self_param(compiler__semantic__resolution__TypeResolver* self, compiler__ast__NodeData__FnDecl* f, kobel_str struct_name, int32_t line, int32_t col) {
+void compiler__semantic__resolution__TypeResolver_normalize_generic_self_param(compiler__semantic__resolution__TypeResolver* self, compiler__ast__NodeData__FnDecl* f, kobel_str struct_name, size_t line, size_t col) {
 {
 size_t __for_e = f->params.len;
 size_t __for_i = __for_e;
@@ -20799,7 +20854,7 @@ std__collections__List_mut_ptr_compiler__ast__AstNode_plus_assign(&(*self->symta
 }
 
 void compiler__semantic__resolution__TypeResolver_drain_instances(compiler__semantic__resolution__TypeResolver* self) {
-int32_t i = 0;
+size_t i = 0;
 while (i + 1 < (*self->symtab).gen.instances.len) {
 compiler__ast__AstNode* marker = std__collections__List_mut_ptr_compiler__ast__AstNode_get(&(*self->symtab).gen.instances, i);
 compiler__ast__AstNode* decl = std__collections__List_mut_ptr_compiler__ast__AstNode_get(&(*self->symtab).gen.instances, i + 1);
@@ -27523,7 +27578,7 @@ compiler__semantic__types__TypePayload__Fn* fn_info = NULL;
 if (mi_fn_ty != NULL && mi_fn_ty->data.tag == compiler__semantic__types__TypePayload__Fn__TAG && (fn_info = (compiler__semantic__types__TypePayload__Fn*)(&mi_fn_ty->data.u.Fn), 1)) {
 compiler__semantic__types__Type* param_ty = std__collections__List_ptr_compiler__semantic__types__Type_get(&fn_info->param_types, 1);
 if (compiler__semantic__checker__BodyChecker_is_untyped_literal(self, idx->index)) {
-compiler__semantic__checker__BodyChecker_check_expr(self, idx->index, param_ty);
+index_ty = compiler__semantic__checker__BodyChecker_check_expr(self, idx->index, param_ty);
 }
 compiler__semantic__checker__BodyChecker_ensure(self, compiler__semantic__types__Type_can_assign(param_ty, index_ty), node, KOBEL_STR("Argument type mismatch in index access"));
 if (compiler__semantic__checker__BodyChecker_arrow_pending(self, mi->ast_node)) {
@@ -27793,6 +27848,29 @@ bool __kobel_alive_arg_types = true;
 std__collections__List_ptr_compiler__semantic__types__Type_plus_assign(&arg_types, t_struct_ty);
 std__collections__List_ptr_compiler__semantic__types__Type_plus_assign(&arg_types, val_ty);
 compiler__semantic__types__MethodInfo* mi = compiler__semantic__types__StructType_find_operator(s_info, op_name, (__kobel_alive_arg_types = false, arg_types));
+if (mi == NULL && compiler__semantic__checker__BodyChecker_is_untyped_literal(self, asgn->value)) {
+{
+size_t __for_n = std__collections__List_ptr_compiler__semantic__types__MethodInfo_count(&s_info->methods);
+size_t __for_i = 0;
+while (__for_i < __for_n) {
+compiler__semantic__types__MethodInfo* m = std__collections__List_ptr_compiler__semantic__types__MethodInfo_at(&s_info->methods, __for_i);
+{
+compiler__semantic__types__TypePayload__Fn* fn_t = NULL;
+if (m->operator && kobel_streq(m->name, op_name) && m->fn_type != NULL && m->fn_type->data.tag == compiler__semantic__types__TypePayload__Fn__TAG && (fn_t = (compiler__semantic__types__TypePayload__Fn*)(&m->fn_type->data.u.Fn), 1) && fn_t->param_types.len == 2) {
+compiler__semantic__types__Type* p_ty = std__collections__List_ptr_compiler__semantic__types__Type_get(&fn_t->param_types, 1);
+if (compiler__semantic__types__Type_is_numeric(p_ty)) {
+compiler__semantic__types__Type* rechecked = compiler__semantic__checker__BodyChecker_check_expr(self, asgn->value, p_ty);
+if (compiler__semantic__types__Type_can_assign(p_ty, rechecked)) {
+mi = m;
+break;
+}
+}
+}
+}
+__for_i = __for_i + 1;
+}
+}
+}
 if (mi != NULL) {
 if (t_ptr == NULL) {
 compiler__semantic__checker__BodyChecker_check_lvalue_mutability(self, target_expr, node, false);
@@ -27956,7 +28034,7 @@ compiler__ast__AstNode* get_expr = std__memory__Arena_node(self->arena, (compile
 val_expr = std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 9, .u.BinaryExpr = { get_expr, op, operand } }, node->line, node->col);
 }
 if (compiler__semantic__checker__BodyChecker_is_untyped_literal(self, idx->index)) {
-compiler__semantic__checker__BodyChecker_check_expr(self, idx->index, idx_param_ty);
+idx_ty_raw = compiler__semantic__checker__BodyChecker_check_expr(self, idx->index, idx_param_ty);
 }
 compiler__semantic__checker__BodyChecker_ensure(self, compiler__semantic__types__Type_can_assign(idx_param_ty, idx_ty_raw), node, kobel_concat(2, KOBEL_STR("Index type mismatch in index "), what));
 compiler__semantic__types__Type* val_ty = op != 5 ? compiler__semantic__checker__BodyChecker_check_expr(self, val_expr, val_param_ty) : rhs != NULL && compiler__semantic__checker__BodyChecker_is_untyped_literal(self, rhs) ? compiler__semantic__checker__BodyChecker_check_expr(self, rhs, val_param_ty) : val_ty_raw;
@@ -31938,24 +32016,11 @@ if (bin->op == 6 && lt->kind == 15) {
 return compiler__semantic__types__PrimTypes_t_str(compiler__semantic__checker__BodyChecker_prims(self));
 }
 if (compiler__semantic__types__Type_is_numeric(lt) && compiler__semantic__types__Type_is_numeric(rt)) {
-if (compiler__semantic__types__Type_is_float(lt) && !compiler__semantic__types__Type_is_float(rt)) {
-return lt;
+compiler__semantic__types__Type* common = compiler__semantic__types__Type_common_numeric_type(lt, rt);
+if (common != NULL) {
+return common;
 }
-if (!compiler__semantic__types__Type_is_float(lt) && compiler__semantic__types__Type_is_float(rt)) {
-return rt;
-}
-if (lt->size > rt->size) {
-return lt;
-}
-if (rt->size > lt->size) {
-return rt;
-}
-if (compiler__semantic__types__Type_is_unsigned_integer(lt) && compiler__semantic__types__Type_is_signed_integer(rt)) {
-return lt;
-}
-if (compiler__semantic__types__Type_is_signed_integer(lt) && compiler__semantic__types__Type_is_unsigned_integer(rt)) {
-return rt;
-}
+compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(5, KOBEL_STR("Incompatible numeric types '"), compiler__semantic__checker__BodyChecker_type_display(self, lt), KOBEL_STR("' and '"), compiler__semantic__checker__BodyChecker_type_display(self, rt), KOBEL_STR("'; cast explicitly with 'as'")));
 return lt;
 }
 if (lt->kind == 2) {
@@ -32009,18 +32074,11 @@ if (compiler__semantic__types__Type_is_integer(lt) && compiler__semantic__types_
 if (bin->op == 28 || bin->op == 29) {
 return lt;
 }
-if (lt->size > rt->size) {
-return lt;
+compiler__semantic__types__Type* common = compiler__semantic__types__Type_common_numeric_type(lt, rt);
+if (common != NULL) {
+return common;
 }
-if (rt->size > lt->size) {
-return rt;
-}
-if (compiler__semantic__types__Type_is_unsigned_integer(lt) && compiler__semantic__types__Type_is_signed_integer(rt)) {
-return lt;
-}
-if (compiler__semantic__types__Type_is_signed_integer(lt) && compiler__semantic__types__Type_is_unsigned_integer(rt)) {
-return rt;
-}
+compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(5, KOBEL_STR("Incompatible integer types '"), compiler__semantic__checker__BodyChecker_type_display(self, lt), KOBEL_STR("' and '"), compiler__semantic__checker__BodyChecker_type_display(self, rt), KOBEL_STR("' in bitwise operation; cast explicitly with 'as'")));
 return lt;
 }
 {
@@ -32124,7 +32182,13 @@ return compiler__semantic__types__PrimTypes_t_bool(compiler__semantic__checker__
 compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_ordering_op(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__semantic__types__Type* lt, compiler__semantic__types__Type* rt) {
 bool is_num_comp = compiler__semantic__types__Type_is_numeric(lt) && compiler__semantic__types__Type_is_numeric(rt);
 bool is_char_comp = lt->kind == 2 && rt->kind == 2;
-compiler__semantic__checker__BodyChecker_ensure(self, is_num_comp || is_char_comp, node, KOBEL_STR("Comparison requires numeric or char operands"));
+if (is_num_comp) {
+if (compiler__semantic__types__Type_common_numeric_type(lt, rt) == NULL) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(5, KOBEL_STR("Cannot compare incompatible numeric types '"), compiler__semantic__checker__BodyChecker_type_display(self, lt), KOBEL_STR("' and '"), compiler__semantic__checker__BodyChecker_type_display(self, rt), KOBEL_STR("'; cast explicitly with 'as'")));
+}
+return compiler__semantic__types__PrimTypes_t_bool(compiler__semantic__checker__BodyChecker_prims(self));
+}
+compiler__semantic__checker__BodyChecker_ensure(self, is_char_comp, node, KOBEL_STR("Comparison requires numeric or char operands"));
 return compiler__semantic__types__PrimTypes_t_bool(compiler__semantic__checker__BodyChecker_prims(self));
 }
 
@@ -32345,10 +32409,11 @@ bool is_char_range = l_ty->kind == 2 && r_ty->kind == 2;
 compiler__semantic__checker__BodyChecker_ensure(self, is_num_range || is_char_range, node, KOBEL_STR("Range operands must both be integers or both be chars"));
 compiler__semantic__types__Type* elem_ty = l_ty;
 if (is_num_range) {
-if (r_ty->size > l_ty->size) {
-elem_ty = r_ty;
-} else if (compiler__semantic__types__Type_is_signed_integer(l_ty) && compiler__semantic__types__Type_is_unsigned_integer(r_ty)) {
-elem_ty = r_ty;
+compiler__semantic__types__Type* common = compiler__semantic__types__Type_common_numeric_type(l_ty, r_ty);
+if (common != NULL) {
+elem_ty = common;
+} else {
+compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(5, KOBEL_STR("Range bounds have incompatible numeric types '"), compiler__semantic__checker__BodyChecker_type_display(self, l_ty), KOBEL_STR("' and '"), compiler__semantic__checker__BodyChecker_type_display(self, r_ty), KOBEL_STR("'; cast explicitly with 'as'")));
 }
 }
 std__collections__List_mut_ptr_compiler__ast__AstNode targs = std__collections__List_mut_ptr_compiler__ast__AstNode_init(NULL, 0);
@@ -32628,6 +32693,8 @@ then_ty = else_ty;
 then_ty = std__memory__Arena_error_union_type(self->arena, else_ty, then_ty);
 } else if (compiler__semantic__types__Type_is_fault(else_ty) && !compiler__semantic__types__Type_is_fault(then_ty) && !(then_ty->kind == 0 || then_ty->kind == 19 || then_ty->kind == 20)) {
 then_ty = std__memory__Arena_error_union_type(self->arena, then_ty, else_ty);
+} else if (!compiler__semantic__types__Type_can_assign(then_ty, else_ty) && compiler__semantic__types__Type_can_assign(else_ty, then_ty)) {
+then_ty = else_ty;
 }
 }
 }
@@ -42885,8 +42952,8 @@ std__collections__List_fmt__Comment comments = std__collections__List_fmt__Comme
 bool __kobel_alive_comments = true;
 size_t i = 0;
 size_t len = src.len;
-int32_t line = 1;
-int32_t col = 1;
+size_t line = 1;
+size_t col = 1;
 while (i < len) {
 char c = src.data[i];
 if (c == '\n') {
@@ -42978,8 +43045,8 @@ continue;
 }
 if (c == '/' && i + 1 < len && src.data[i + 1] == '/') {
 size_t start_i = i;
-int32_t start_col = col;
-int32_t start_line = line;
+size_t start_col = col;
+size_t start_line = line;
 i += 2;
 col += 2;
 while (i < len && !(src.data[i] == '\n' || src.data[i] == '\r')) {
@@ -42992,8 +43059,8 @@ continue;
 }
 if (c == '/' && i + 1 < len && src.data[i + 1] == '*') {
 size_t start_i = i;
-int32_t start_col = col;
-int32_t start_line = line;
+size_t start_col = col;
+size_t start_line = line;
 i += 2;
 col += 2;
 while (i + 1 < len) {
@@ -44671,11 +44738,11 @@ lsp__JsonValue* lsp__LspDiagnostic_to_json(lsp__LspDiagnostic* self) {
 lsp__JsonValue* obj = lsp__JsonValue_obj();
 lsp__JsonValue* range = lsp__JsonValue_obj();
 lsp__JsonValue* start_pos = lsp__JsonValue_obj();
-lsp__JsonValue_set(start_pos, KOBEL_STR("line"), lsp__JsonValue_num(self->line));
-lsp__JsonValue_set(start_pos, KOBEL_STR("character"), lsp__JsonValue_num(self->col));
+lsp__JsonValue_set(start_pos, KOBEL_STR("line"), lsp__JsonValue_num((int64_t)self->line));
+lsp__JsonValue_set(start_pos, KOBEL_STR("character"), lsp__JsonValue_num((int64_t)self->col));
 lsp__JsonValue* end_pos = lsp__JsonValue_obj();
-lsp__JsonValue_set(end_pos, KOBEL_STR("line"), lsp__JsonValue_num(self->end_line));
-lsp__JsonValue_set(end_pos, KOBEL_STR("character"), lsp__JsonValue_num(self->end_col));
+lsp__JsonValue_set(end_pos, KOBEL_STR("line"), lsp__JsonValue_num((int64_t)self->end_line));
+lsp__JsonValue_set(end_pos, KOBEL_STR("character"), lsp__JsonValue_num((int64_t)self->end_col));
 lsp__JsonValue_set(range, KOBEL_STR("start"), start_pos);
 lsp__JsonValue_set(range, KOBEL_STR("end"), end_pos);
 lsp__JsonValue_set(obj, KOBEL_STR("range"), range);
@@ -46917,11 +46984,11 @@ return arr;
 lsp__JsonValue* lsp__make_symbol_range(size_t l0, size_t c0, size_t end_c0) {
 lsp__JsonValue* range = lsp__JsonValue_obj();
 lsp__JsonValue* s_pos = lsp__JsonValue_obj();
-lsp__JsonValue_set(s_pos, KOBEL_STR("line"), lsp__JsonValue_num(l0));
-lsp__JsonValue_set(s_pos, KOBEL_STR("character"), lsp__JsonValue_num(c0));
+lsp__JsonValue_set(s_pos, KOBEL_STR("line"), lsp__JsonValue_num((int64_t)l0));
+lsp__JsonValue_set(s_pos, KOBEL_STR("character"), lsp__JsonValue_num((int64_t)c0));
 lsp__JsonValue* e_pos = lsp__JsonValue_obj();
-lsp__JsonValue_set(e_pos, KOBEL_STR("line"), lsp__JsonValue_num(l0));
-lsp__JsonValue_set(e_pos, KOBEL_STR("character"), lsp__JsonValue_num(end_c0));
+lsp__JsonValue_set(e_pos, KOBEL_STR("line"), lsp__JsonValue_num((int64_t)l0));
+lsp__JsonValue_set(e_pos, KOBEL_STR("character"), lsp__JsonValue_num((int64_t)end_c0));
 lsp__JsonValue_set(range, KOBEL_STR("start"), s_pos);
 lsp__JsonValue_set(range, KOBEL_STR("end"), e_pos);
 return range;
@@ -50962,8 +51029,8 @@ return;
 }
 size_t c0 = end_col1 > 0 ? end_col1 - 1 : 0;
 lsp__JsonValue* pos = lsp__JsonValue_obj();
-lsp__JsonValue_set(pos, KOBEL_STR("line"), lsp__JsonValue_num(l0));
-lsp__JsonValue_set(pos, KOBEL_STR("character"), lsp__JsonValue_num(c0));
+lsp__JsonValue_set(pos, KOBEL_STR("line"), lsp__JsonValue_num((int64_t)l0));
+lsp__JsonValue_set(pos, KOBEL_STR("character"), lsp__JsonValue_num((int64_t)c0));
 lsp__JsonValue* hint = lsp__JsonValue_obj();
 lsp__JsonValue_set(hint, KOBEL_STR("position"), pos);
 lsp__JsonValue_set(hint, KOBEL_STR("label"), lsp__JsonValue_str(kobel_concat(2, KOBEL_STR(": "), ty_str)));
@@ -53604,7 +53671,7 @@ return false;
 lsp__SourceMapper lsp__SourceMapper_init(kobel_str src) {
 std__collections__List_usz starts = std__collections__List_usz_init(NULL, 0);
 bool __kobel_alive_starts = true;
-std__collections__List_usz_plus_assign(&starts, 0);
+std__collections__List_usz_plus_assign(&starts, ((size_t)0ULL));
 {
 size_t __for_e = src.len;
 size_t __for_i = __for_e;
@@ -56463,7 +56530,7 @@ while (__for_go) {
 size_t j = __for_i;
 char c = line.data[j];
 if (std__range__Range_char_contains(&(std__range__Range_char){ '0', '9', true }, c)) {
-n = n * 10 + ((int32_t)(uint8_t)c - 48);
+n = n * 10 + (size_t)((int32_t)(uint8_t)c - 48);
 has_digit = true;
 } else if (!char_is_whitespace(c)) {
 {
@@ -71954,8 +72021,8 @@ void std__memory__Heap_free_std__memory__ArenaState(std__memory__ArenaState* ptr
     kobel_free((uint8_t*)ptr);
 }
 
-int32_t std__collections__std__collections__List_str_fold_i32(std__collections__List_str* self, int32_t initial, kobel_closure operation) {
-int32_t acc = initial;
+size_t std__collections__std__collections__List_str_fold_usz(std__collections__List_str* self, size_t initial, kobel_closure operation) {
+size_t acc = initial;
 {
 size_t __for_e = self->len;
 size_t __for_i = __for_e;
@@ -71969,7 +72036,7 @@ __for_go = __for_i > __for_e;
 }
 while (__for_go) {
 size_t i = __for_i;
-acc = ((int32_t (*)(void*, int32_t, kobel_str))operation.fn)(operation.env, acc, self->data[i]);
+acc = ((size_t (*)(void*, size_t, kobel_str))operation.fn)(operation.env, acc, self->data[i]);
 if (__for_up) {
 __for_go = __for_i + 1 < __for_e;
 } else {

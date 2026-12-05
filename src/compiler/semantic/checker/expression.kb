@@ -361,12 +361,12 @@ impl BodyChecker {
 	fn check_arith_op(&self, node: *AstNode, bin: *BinaryExpr, lt: *Type, rt: *Type): *Type {
 		if (bin.op == TokenType.PLUS && lt.kind == DataType.STR) return self.prims().t_str();
 		if (lt.is_numeric() && rt.is_numeric()) {
-			if (lt.is_float() && !rt.is_float()) return lt;
-			if (!lt.is_float() && rt.is_float()) return rt;
-			if (lt.size > rt.size) return lt;
-			if (rt.size > lt.size) return rt;
-			if (lt.is_unsigned_integer() && rt.is_signed_integer()) return lt;
-			if (lt.is_signed_integer() && rt.is_unsigned_integer()) return rt;
+			val common = lt.common_numeric_type(rt);
+			if (common != null) return common;
+			self.report_error(
+				node,
+				"Incompatible numeric types '${self.type_display(lt)}' and '${self.type_display(rt)}'; cast explicitly with 'as'"
+			);
 			return lt;
 		}
 
@@ -408,10 +408,12 @@ impl BodyChecker {
 	fn check_bitwise_op(&self, node: *AstNode, bin: *BinaryExpr, lt: *Type, rt: *Type): *Type {
 		if (lt.is_integer() && rt.is_integer()) {
 			if (bin.op in [TokenType.LESS_LESS, TokenType.GREATER_GREATER]) return lt;
-			if (lt.size > rt.size) return lt;
-			if (rt.size > lt.size) return rt;
-			if (lt.is_unsigned_integer() && rt.is_signed_integer()) return lt;
-			if (lt.is_signed_integer() && rt.is_unsigned_integer()) return rt;
+			val common = lt.common_numeric_type(rt);
+			if (common != null) return common;
+			self.report_error(
+				node,
+				"Incompatible integer types '${self.type_display(lt)}' and '${self.type_display(rt)}' in bitwise operation; cast explicitly with 'as'"
+			);
 			return lt;
 		}
 
@@ -497,7 +499,16 @@ impl BodyChecker {
 	fn check_ordering_op(&self, node: *AstNode, lt: *Type, rt: *Type): *Type {
 		val is_num_comp = lt.is_numeric() && rt.is_numeric();
 		val is_char_comp = lt.kind == DataType.CHAR && rt.kind == DataType.CHAR;
-		self.ensure(is_num_comp || is_char_comp, node, "Comparison requires numeric or char operands");
+		if (is_num_comp) {
+			if (lt.common_numeric_type(rt) == null) {
+				self.report_error(
+					node,
+					"Cannot compare incompatible numeric types '${self.type_display(lt)}' and '${self.type_display(rt)}'; cast explicitly with 'as'"
+				);
+			}
+			return self.prims().t_bool();
+		}
+		self.ensure(is_char_comp, node, "Comparison requires numeric or char operands");
 		return self.prims().t_bool();
 	}
 
@@ -726,8 +737,15 @@ impl BodyChecker {
 
 		var elem_ty = l_ty;
 		if (is_num_range) {
-			if (r_ty.size > l_ty.size) elem_ty = r_ty;
-			else if (l_ty.is_signed_integer() && r_ty.is_unsigned_integer()) elem_ty = r_ty;
+			val common = l_ty.common_numeric_type(r_ty);
+			if (common != null) {
+				elem_ty = common;
+			} else {
+				self.report_error(
+					node,
+					"Range bounds have incompatible numeric types '${self.type_display(l_ty)}' and '${self.type_display(r_ty)}'; cast explicitly with 'as'"
+				);
+			}
 		}
 
 		var targs = List<&AstNode>();
@@ -961,6 +979,8 @@ impl BodyChecker {
 					then_ty = self.arena.error_union_type(else_ty, then_ty);
 				} else if (else_ty.is_fault() && !then_ty.is_fault() && then_ty.kind !in [DataType.NONE, DataType.FN, DataType.ERROR_UNION]) {
 					then_ty = self.arena.error_union_type(then_ty, else_ty);
+				} else if (!then_ty.can_assign(else_ty) && else_ty.can_assign(then_ty)) {
+					then_ty = else_ty;
 				}
 			}
 

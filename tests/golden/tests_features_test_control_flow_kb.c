@@ -1137,7 +1137,7 @@ void std__string__StringBuilder_append_char(std__string__StringBuilder* self, ch
 if (self->len + 2 >= self->cap) {
 std__string__StringBuilder_grow(self, self->len + 2);
 }
-self->buf[self->len] = (int32_t)(uint8_t)c;
+self->buf[self->len] = (uint8_t)(int32_t)(uint8_t)c;
 self->len++;
 }
 

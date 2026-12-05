@@ -39,7 +39,7 @@ impl StringBuilder {
 
 	pub fn append_char(&self, c: char) {
 		if (self.len + 2 >= self.cap) self.grow(self.len + 2);
-		self.buf.write(self.len, c.code());
+		self.buf.write(self.len, c.code() as u8);
 		self.len++;
 	}
 
@@ -180,7 +180,7 @@ impl StringBuilder {
 
 	pub op get(*self, i: usz) => char(self.buf.read(i));
 
-	pub op set(&self, i: usz, c: char) => self.buf.write(i, c.code());
+	pub op set(&self, i: usz, c: char) => self.buf.write(i, c.code() as u8);
 
 }
 

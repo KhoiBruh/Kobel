@@ -261,15 +261,15 @@ fn test_generic_trait_impl(t: &Tally) {
 fn test_list_ctor(t: &Tally) {
 	{
 		var xs = List<i32>();
-		check_i(xs.len, 0, "List<i32>() starts empty", t);
+		check_i(xs.len as i32, 0, "List<i32>() starts empty", t);
 		xs += 7;
-		check_i(xs.len, 1, "List<i32>() is usable", t);
+		check_i(xs.len as i32, 1, "List<i32>() is usable", t);
 		check_i(xs[0], 7, "List<i32>() holds the value", t);
 	}
 
 	{
 		var ys = List<i32>(16);
-		check_i(ys.len, 1, "List<i32>(16) initializes with 1 item", t);
+		check_i(ys.len as i32, 1, "List<i32>(16) initializes with 1 item", t);
 		check_i(ys[0], 16, "List<i32>(16) holds 16", t);
 	}
 }

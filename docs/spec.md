@@ -53,6 +53,17 @@
 | String | `str` | Length-tagged string |
 | None | `none` | Unit / no return value |
 
+### Numeric Conversions
+
+- **Lossless widening only:** Implicit numeric conversions (in assignments, parameters, returns, and binary operations) are allowed **only** when no value or precision can be lost:
+  - Signed → signed: `i8 -> i16 -> i32 -> i64`, and `i8/i16/i32 -> isz`.
+  - Unsigned → unsigned: `u8 -> u16 -> u32 -> u64`, and `u8/u16/u32 -> usz`.
+  - Unsigned → strictly wider signed: `u8 -> i16/i32/i64/isz`, `u16 -> i32/i64/isz`, `u32 -> i64`.
+  - Float → wider float: `f32 -> f64`.
+  - Integer → float: `i8/u8/i16/u16 -> f32/f64` and `i32/u32 -> f64`.
+- **Portable `isz` / `usz`:** `isz` and `usz` are distinct pointer-width types; converting between `usz <-> u64` or `isz <-> i64` requires an explicit `as` cast.
+- **Explicit `as` required:** Any narrowing conversion (`i64 -> i32`, `f64 -> f32`), signed/unsigned mismatch (`i32 -> u32`, `i32 + usz`, `i32 < u32`), or lossy int-to-float conversion (`i64 -> f64`, `i32 -> f32`) is a compile error and requires `as`. Untyped numeric literals still adapt contextually.
+
 ### String Features
 
 - **String interpolation:** Inside `"..."`, `${expression}` interpolates any value whose type implements the `Stringer` trait (primitives, numbers, and custom types):

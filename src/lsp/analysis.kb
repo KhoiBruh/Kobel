@@ -96,12 +96,12 @@ impl LspDiagnostic {
 
 		val range = JsonValue.obj();
 		val start_pos = JsonValue.obj();
-		start_pos["line"] = JsonValue.num(self.line);
-		start_pos["character"] = JsonValue.num(self.col);
+		start_pos["line"] = JsonValue.num(self.line as i64);
+		start_pos["character"] = JsonValue.num(self.col as i64);
 
 		val end_pos = JsonValue.obj();
-		end_pos["line"] = JsonValue.num(self.end_line);
-		end_pos["character"] = JsonValue.num(self.end_col);
+		end_pos["line"] = JsonValue.num(self.end_line as i64);
+		end_pos["character"] = JsonValue.num(self.end_col as i64);
 		range["start"] = start_pos;
 		range["end"] = end_pos;
 
@@ -1722,11 +1722,11 @@ impl AnalysisResult {
 fn make_symbol_range(l0: usz, c0: usz, end_c0: usz): *JsonValue {
 	val range = JsonValue.obj();
 	val s_pos = JsonValue.obj();
-	s_pos["line"] = JsonValue.num(l0);
-	s_pos["character"] = JsonValue.num(c0);
+	s_pos["line"] = JsonValue.num(l0 as i64);
+	s_pos["character"] = JsonValue.num(c0 as i64);
 	val e_pos = JsonValue.obj();
-	e_pos["line"] = JsonValue.num(l0);
-	e_pos["character"] = JsonValue.num(end_c0);
+	e_pos["line"] = JsonValue.num(l0 as i64);
+	e_pos["character"] = JsonValue.num(end_c0 as i64);
 	range["start"] = s_pos;
 	range["end"] = e_pos;
 	return range;

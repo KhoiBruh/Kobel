@@ -1330,7 +1330,7 @@ size_t str_hash(kobel_str self) {
 }
 
 size_t i32_hash(int32_t self) {
-    return std__traits__hash_int(self);
+    return std__traits__hash_int((size_t)self);
 }
 
 __kobel_eu_mut_ptr_u8__std__memory__MemErr std__memory__Heap_try_alloc(size_t size) {
@@ -1381,7 +1381,7 @@ if (code >= 48 && code <= 57) {
 return c == '0' ? KOBEL_STR("0") : c == '1' ? KOBEL_STR("1") : c == '2' ? KOBEL_STR("2") : c == '3' ? KOBEL_STR("3") : c == '4' ? KOBEL_STR("4") : c == '5' ? KOBEL_STR("5") : c == '6' ? KOBEL_STR("6") : c == '7' ? KOBEL_STR("7") : c == '8' ? KOBEL_STR("8") : KOBEL_STR("9");
 }
 uint8_t* buf = std__memory__Heap_create_u8(2);
-buf[0] = code;
+buf[0] = (uint8_t)code;
 buf[1] = 0;
 return std__string__str_from_bytes(buf, 1);
 }
@@ -1411,7 +1411,7 @@ __for_go = __for_i > __for_e;
 }
 while (__for_go) {
 size_t i = __for_i;
-buf[i] = (int32_t)(uint8_t)'0';
+buf[i] = (uint8_t)(int32_t)(uint8_t)'0';
 if (__for_up) {
 __for_go = __for_i + 1 < __for_e;
 } else {
@@ -1447,11 +1447,11 @@ if (x < 0) {
 sign = KOBEL_STR("-");
 x = 0 - x;
 }
-int32_t prec = 6;
+size_t prec = 6;
 double scale = 1.0;
 {
-int32_t __for_e = prec;
-int32_t __for_i = __for_e;
+size_t __for_e = prec;
+size_t __for_i = __for_e;
 __for_i = 0;
 bool __for_up = __for_i <= __for_e;
 bool __for_go = false;
@@ -1461,7 +1461,7 @@ __for_go = __for_i < __for_e;
 __for_go = __for_i > __for_e;
 }
 while (__for_go) {
-int32_t k = __for_i;
+size_t k = __for_i;
 scale *= 10.0;
 if (__for_up) {
 __for_go = __for_i + 1 < __for_e;
@@ -1517,7 +1517,7 @@ kobel_str i32_to_str(int32_t self) {
 }
 
 kobel_str usz_to_str(size_t self) {
-    return std__traits__fmt_u64(self);
+    return std__traits__fmt_u64((uint64_t)self);
 }
 
 kobel_str f64_to_str(double self) {

@@ -1442,7 +1442,7 @@ void std__string__StringBuilder_append_char(std__string__StringBuilder* self, ch
 if (self->len + 2 >= self->cap) {
 std__string__StringBuilder_grow(self, self->len + 2);
 }
-self->buf[self->len] = (int32_t)(uint8_t)c;
+self->buf[self->len] = (uint8_t)(int32_t)(uint8_t)c;
 self->len++;
 }
 
@@ -1585,7 +1585,7 @@ __for_go = __for_i > __for_e;
 }
 while (__for_go) {
 size_t i = __for_i;
-buf[i] = (int32_t)(uint8_t)'0';
+buf[i] = (uint8_t)(int32_t)(uint8_t)'0';
 if (__for_up) {
 __for_go = __for_i + 1 < __for_e;
 } else {
@@ -1621,11 +1621,11 @@ if (x < 0) {
 sign = KOBEL_STR("-");
 x = 0 - x;
 }
-int32_t prec = 6;
+size_t prec = 6;
 double scale = 1.0;
 {
-int32_t __for_e = prec;
-int32_t __for_i = __for_e;
+size_t __for_e = prec;
+size_t __for_i = __for_e;
 __for_i = 0;
 bool __for_up = __for_i <= __for_e;
 bool __for_go = false;
@@ -1635,7 +1635,7 @@ __for_go = __for_i < __for_e;
 __for_go = __for_i > __for_e;
 }
 while (__for_go) {
-int32_t k = __for_i;
+size_t k = __for_i;
 scale *= 10.0;
 if (__for_up) {
 __for_go = __for_i + 1 < __for_e;
@@ -1880,16 +1880,16 @@ void tests__features__test_types__test_list_ctor(tests__features__test_types__Ta
 {
 std__collections__List_i32 xs = std__collections__List_i32_init(NULL, 0);
 bool __kobel_alive_xs = true;
-tests__features__test_types__check_i(xs.len, 0, KOBEL_STR("List<i32>() starts empty"), t);
+tests__features__test_types__check_i((int32_t)xs.len, 0, KOBEL_STR("List<i32>() starts empty"), t);
 std__collections__List_i32_plus_assign(&xs, 7);
-tests__features__test_types__check_i(xs.len, 1, KOBEL_STR("List<i32>() is usable"), t);
+tests__features__test_types__check_i((int32_t)xs.len, 1, KOBEL_STR("List<i32>() is usable"), t);
 tests__features__test_types__check_i(std__collections__List_i32_get(&xs, 0), 7, KOBEL_STR("List<i32>() holds the value"), t);
 if (__kobel_alive_xs) __kobel_drop_std__collections__List_i32(&xs);
 }
 {
 std__collections__List_i32 ys = std__collections__List_i32_init((int32_t[]){ 16 }, 1);
 bool __kobel_alive_ys = true;
-tests__features__test_types__check_i(ys.len, 1, KOBEL_STR("List<i32>(16) initializes with 1 item"), t);
+tests__features__test_types__check_i((int32_t)ys.len, 1, KOBEL_STR("List<i32>(16) initializes with 1 item"), t);
 tests__features__test_types__check_i(std__collections__List_i32_get(&ys, 0), 16, KOBEL_STR("List<i32>(16) holds 16"), t);
 if (__kobel_alive_ys) __kobel_drop_std__collections__List_i32(&ys);
 }

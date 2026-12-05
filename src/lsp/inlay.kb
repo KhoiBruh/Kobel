@@ -170,8 +170,8 @@ impl InlayCollector {
 		val c0 = if (end_col1 > 0) end_col1 - 1 else 0;
 
 		val pos = JsonValue.obj();
-		pos["line"] = JsonValue.num(l0);
-		pos["character"] = JsonValue.num(c0);
+		pos["line"] = JsonValue.num(l0 as i64);
+		pos["character"] = JsonValue.num(c0 as i64);
 
 		val hint = JsonValue.obj();
 		hint["position"] = pos;

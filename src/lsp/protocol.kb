@@ -120,7 +120,7 @@ pub fn read_message(): str ! ProtocolErr {
 				for (j in prefix.len..<line.len) {
 					val c = line[j];
 					if (c in '0'..'9') {
-						n = n * 10 + (c.code() - 48);
+						n = n * 10 + ((c.code() - 48) as usz);
 						has_digit = true;
 					} else if (!c.is_whitespace()) {
 						return ProtocolErr.InvalidContentLength;

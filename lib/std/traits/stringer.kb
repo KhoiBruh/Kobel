@@ -85,7 +85,7 @@ fn fmt_char(c: char): str {
 	}
 
 	val buf = Heap.create<u8>(2);
-	buf.write(0, code);
+	buf.write(0, code as u8);
 	buf.write(1, 0);
 	return str_from_bytes(buf, 1);
 }
@@ -98,7 +98,7 @@ fn fmt_zeros(n: usz): str {
 	if (n <= 6) return "000000".slice(0, n);
 
 	val buf = Heap.create<u8>(n + 1);
-	for (i in 0..<n) buf.write(i, '0'.code());
+	for (i in 0..<n) buf.write(i, '0'.code() as u8);
 	buf.write(n, 0);
 
 	return str_from_bytes(buf, n);
@@ -125,7 +125,7 @@ fn fmt_f64(v: f64): str {
 		x = 0 - x;
 	}
 
-	val prec = 6;
+	val prec: usz = 6;
 	var scale = 1.0;
 	for (k in 0..<prec) scale *= 10.0;
 
@@ -182,7 +182,7 @@ impl Stringer for i64 {
 }
 
 impl Stringer for isz {
-	fn to_str(*self) => fmt_i64(self);
+	fn to_str(*self) => fmt_i64(self as i64);
 }
 
 impl Stringer for u8 {
@@ -202,7 +202,7 @@ impl Stringer for u64 {
 }
 
 impl Stringer for usz {
-	fn to_str(*self) => fmt_u64(self);
+	fn to_str(*self) => fmt_u64(self as u64);
 }
 
 impl Stringer for f32 {

@@ -68,8 +68,8 @@ impl Comment {
 		var comments = List<Comment>();
 		var i = 0;
 		val len = src.len;
-		var line = 1;
-		var col = 1;
+		var line: usz = 1;
+		var col: usz = 1;
 
 		while (i < len) {
 			val c = src[i];

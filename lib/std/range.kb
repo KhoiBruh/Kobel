@@ -53,8 +53,68 @@ impl Iterable for Range<T> {
 	}
 
 	pub fn at(*self, i: usz): T {
-		if (self.is_ascending()) return (self.start + (i as isz)) as T;
-		return (self.start - (i as isz)) as T;
+		if (self.is_ascending()) return self.start.step_forward(i);
+		return self.start.step_backward(i);
 	}
 
+}
+
+pub trait RangeStep {
+	fn step_forward(*self, n: usz): Self;
+	fn step_backward(*self, n: usz): Self;
+}
+
+impl RangeStep for i8 {
+	fn step_forward(*self, n: usz): i8 => self + (n as i8);
+	fn step_backward(*self, n: usz): i8 => self - (n as i8);
+}
+
+impl RangeStep for i16 {
+	fn step_forward(*self, n: usz): i16 => self + (n as i16);
+	fn step_backward(*self, n: usz): i16 => self - (n as i16);
+}
+
+impl RangeStep for i32 {
+	fn step_forward(*self, n: usz): i32 => self + (n as i32);
+	fn step_backward(*self, n: usz): i32 => self - (n as i32);
+}
+
+impl RangeStep for i64 {
+	fn step_forward(*self, n: usz): i64 => self + (n as i64);
+	fn step_backward(*self, n: usz): i64 => self - (n as i64);
+}
+
+impl RangeStep for isz {
+	fn step_forward(*self, n: usz): isz => self + (n as isz);
+	fn step_backward(*self, n: usz): isz => self - (n as isz);
+}
+
+impl RangeStep for u8 {
+	fn step_forward(*self, n: usz): u8 => self + (n as u8);
+	fn step_backward(*self, n: usz): u8 => self - (n as u8);
+}
+
+impl RangeStep for u16 {
+	fn step_forward(*self, n: usz): u16 => self + (n as u16);
+	fn step_backward(*self, n: usz): u16 => self - (n as u16);
+}
+
+impl RangeStep for u32 {
+	fn step_forward(*self, n: usz): u32 => self + (n as u32);
+	fn step_backward(*self, n: usz): u32 => self - (n as u32);
+}
+
+impl RangeStep for u64 {
+	fn step_forward(*self, n: usz): u64 => self + (n as u64);
+	fn step_backward(*self, n: usz): u64 => self - (n as u64);
+}
+
+impl RangeStep for usz {
+	fn step_forward(*self, n: usz): usz => self + n;
+	fn step_backward(*self, n: usz): usz => self - n;
+}
+
+impl RangeStep for char {
+	fn step_forward(*self, n: usz): char => self + n;
+	fn step_backward(*self, n: usz): char => self - n;
 }

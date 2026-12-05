@@ -1603,6 +1603,87 @@ fn test_raw_pointer_indexing_forbidden_and_autoderef() {
 	println("  [PASS] test_raw_pointer_indexing_forbidden_and_autoderef");
 }
 
+fn test_lossless_numeric_widening_restrictions() {
+	check_single_error(
+		"fn f(x: i64): i32 => x;",
+		"Narrowing i64 to i32 must be rejected"
+	);
+	check_single_error(
+		"fn f(x: f64): f32 => x;",
+		"Narrowing f64 to f32 must be rejected"
+	);
+	check_single_error(
+		"fn f(x: i32): u32 => x;",
+		"Signed to unsigned i32 -> u32 must be rejected"
+	);
+	check_single_error(
+		"fn f(x: u32): i32 => x;",
+		"Same-width unsigned to signed u32 -> i32 must be rejected"
+	);
+	check_single_error(
+		"fn f(x: usz): u64 => x;",
+		"Portable usz -> u64 must require explicit cast"
+	);
+	check_single_error(
+		"fn f(x: u64): usz => x;",
+		"Portable u64 -> usz must require explicit cast"
+	);
+	check_single_error(
+		"fn f(x: isz): i64 => x;",
+		"Portable isz -> i64 must require explicit cast"
+	);
+	check_single_error(
+		"fn f(x: i64): isz => x;",
+		"Portable i64 -> isz must require explicit cast"
+	);
+	check_single_error(
+		"fn f(x: i64): f64 => x;",
+		"Lossy i64 -> f64 must require explicit cast"
+	);
+	check_single_error(
+		"fn f(x: i32): f32 => x;",
+		"Lossy i32 -> f32 must require explicit cast"
+	);
+	check_single_error(
+		"fn f(a: i32, b: usz): usz => a + b;",
+		"Mixed signed/unsigned arithmetic i32 + usz must be rejected"
+	);
+	check_single_error(
+		"fn f(a: i32, b: u32): bool => a < b;",
+		"Mixed signed/unsigned comparison i32 < u32 must be rejected"
+	);
+	check_single_error(
+		"fn f(a: i32, b: u32): bool => a == b;",
+		"Mixed signed/unsigned equality i32 == u32 must be rejected"
+	);
+	check_single_error(
+		"fn f(a: i32, b: usz): i32 => a & b;",
+		"Mixed signed/unsigned bitwise i32 & usz must be rejected"
+	);
+	check_valid_body(
+		"""
+		fn f(a: i8, b: u8, c: u16, d: u32, e: i32, g: f32) {
+		    val w1: i32 = a;
+		    val w2: i16 = b;
+		    val w3: i32 = c;
+		    val w4: i64 = d;
+		    val w5: usz = d;
+		    val w6: isz = e;
+		    val w7: isz = c;
+		    val w8: f64 = g;
+		    val w9: f64 = e;
+		    val w10: f32 = c;
+		    val sum: i64 = w1 + w4;
+		    val cmp = b < e && w1 == a && g < w8;
+		    val sh = e << b;
+		    val ex: i32 = (w5 as i32) + (w6 as i32) + (sum as i32) + sh + (if (cmp) 1 else 0) + (w2 as i32) + (w3 as i32) + (w7 as i32) + (w9 as i32) + (w10 as i32);
+		}
+		""",
+		"All lossless numeric widenings, shifts, and explicit casts must pass"
+	);
+	println("  [PASS] test_lossless_numeric_widening_restrictions");
+}
+
 fn main() {
 	println("[RUNNING] Bootstrap Semantic BodyChecker tests...");
 	test_nullable_pointer_restrictions();
@@ -1610,6 +1691,7 @@ fn main() {
 	test_lvalue_and_pointer_write_mutability();
 	test_pointer_cast_and_implicit_conv_restrictions();
 	test_raw_pointer_indexing_forbidden_and_autoderef();
+	test_lossless_numeric_widening_restrictions();
 	test_error_union_restrictions();
 	test_object_and_empty_struct_restrictions();
 	test_when_subject_and_implicit_dot_restrictions();

@@ -1036,7 +1036,7 @@ kobel_str i32_to_str(int32_t self) {
 }
 
 kobel_str usz_to_str(size_t self) {
-    return std__traits__fmt_u64(self);
+    return std__traits__fmt_u64((uint64_t)self);
 }
 
 void std__io__print(kobel_str string) {

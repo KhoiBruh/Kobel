@@ -894,6 +894,12 @@ kobel_str std__traits__fmt_u64(uint64_t n0);
 kobel_str std__traits__fmt_i64(int64_t v);
 kobel_str i32_to_str(int32_t self);
 kobel_str usz_to_str(size_t self);
+int32_t i32_step_forward(int32_t self, size_t n);
+int32_t i32_step_backward(int32_t self, size_t n);
+size_t usz_step_forward(size_t self, size_t n);
+size_t usz_step_backward(size_t self, size_t n);
+char char_step_forward(char self, size_t n);
+char char_step_backward(char self, size_t n);
 void std__io__print(kobel_str string);
 void std__io__println(kobel_str s);
 void std__process__Process_exit(int32_t code);
@@ -976,7 +982,31 @@ kobel_str i32_to_str(int32_t self) {
 }
 
 kobel_str usz_to_str(size_t self) {
-    return std__traits__fmt_u64(self);
+    return std__traits__fmt_u64((uint64_t)self);
+}
+
+int32_t i32_step_forward(int32_t self, size_t n) {
+    return self + (int32_t)n;
+}
+
+int32_t i32_step_backward(int32_t self, size_t n) {
+    return self - (int32_t)n;
+}
+
+size_t usz_step_forward(size_t self, size_t n) {
+    return self + n;
+}
+
+size_t usz_step_backward(size_t self, size_t n) {
+    return self - n;
+}
+
+char char_step_forward(char self, size_t n) {
+    return self + n;
+}
+
+char char_step_backward(char self, size_t n) {
+    return self - n;
 }
 
 void std__io__print(kobel_str string) {
@@ -1878,9 +1908,9 @@ return self->inclusive ? diff + 1 : diff;
 
 char std__range__Range_char_at(std__range__Range_char* self, size_t i) {
 if (std__range__Range_char_is_ascending(self)) {
-return (char)(self->start + (intptr_t)i);
+return char_step_forward(self->start, i);
 }
-return (char)(self->start - (intptr_t)i);
+return char_step_backward(self->start, i);
 }
 
 uint8_t* std__memory__Heap_create_u8(size_t count) {
@@ -1929,9 +1959,9 @@ return self->inclusive ? diff + 1 : diff;
 
 int32_t std__range__Range_i32_at(std__range__Range_i32* self, size_t i) {
 if (std__range__Range_i32_is_ascending(self)) {
-return (int32_t)(self->start + (intptr_t)i);
+return i32_step_forward(self->start, i);
 }
-return (int32_t)(self->start - (intptr_t)i);
+return i32_step_backward(self->start, i);
 }
 
 bool std__range__Range_usz_is_ascending(std__range__Range_usz* self) {
@@ -1962,9 +1992,9 @@ return self->inclusive ? diff + 1 : diff;
 
 size_t std__range__Range_usz_at(std__range__Range_usz* self, size_t i) {
 if (std__range__Range_usz_is_ascending(self)) {
-return (size_t)(self->start + (intptr_t)i);
+return usz_step_forward(self->start, i);
 }
-return (size_t)(self->start - (intptr_t)i);
+return usz_step_backward(self->start, i);
 }
 
 bool std__range__Range_i64_is_ascending(std__range__Range_i64* self) {

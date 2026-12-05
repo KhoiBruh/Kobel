@@ -290,7 +290,7 @@ impl BodyChecker {
 	pub fn check_index_expr(&self, node: &AstNode): *Type {
 		if (node is IndexExpr as idx) {
 			val target_ty = self.check_expr(idx.target);
-			val index_ty = self.check_expr(idx.index);
+			var index_ty = self.check_expr(idx.index);
 
 			if (target_ty.kind == DataType.ERROR_UNION) {
 				self.report_error(
@@ -336,7 +336,7 @@ impl BodyChecker {
 					val mi_fn_ty = mi.fn_type;
 					if (mi_fn_ty is TypePayload.Fn as fn_info) {
 						val param_ty = fn_info.param_types[1];
-						if (self.is_untyped_literal(idx.index)) self.check_expr(idx.index, param_ty);
+						if (self.is_untyped_literal(idx.index)) index_ty = self.check_expr(idx.index, param_ty);
 						self.ensure(param_ty.can_assign(index_ty), node, "Argument type mismatch in index access");
 
 						if (self.arrow_pending(mi.ast_node)) self.infer_blocked = true;
@@ -599,7 +599,21 @@ impl BodyChecker {
 						var arg_types = List<*Type>();
 						arg_types += t_struct_ty;
 						arg_types += val_ty;
-						val mi = s_info.find_operator(op_name, arg_types);
+						var mi = s_info.find_operator(op_name, arg_types);
+						if (mi == null && self.is_untyped_literal(asgn.value)) {
+							for (m in s_info.methods) {
+								if (m.operator && m.name == op_name && m.fn_type is TypePayload.Fn as fn_t && fn_t.param_types.len == 2) {
+									val p_ty = fn_t.param_types[1];
+									if (p_ty.is_numeric()) {
+										val rechecked = self.check_expr(asgn.value, p_ty);
+										if (p_ty.can_assign(rechecked)) {
+											mi = m;
+											break;
+										}
+									}
+								}
+							}
+						}
 						if (mi != null) {
 							if (t_ptr == null) self.check_lvalue_mutability(target_expr, node, false);
 							else if (t_ptr.nullable) {
@@ -722,7 +736,7 @@ impl BodyChecker {
 		};
 		val s_info = s_opt ?: return null;
 
-		val idx_ty_raw = self.check_expr(idx.index);
+		var idx_ty_raw = self.check_expr(idx.index);
 		val val_ty_raw = if (rhs != null) self.check_expr(rhs) else null;
 
 		var arg_types = List<*Type>();
@@ -767,7 +781,7 @@ impl BodyChecker {
 			val_expr = self.arena.node(NodeData.BinaryExpr(get_expr, op, operand), node.line, node.col);
 		}
 
-		if (self.is_untyped_literal(idx.index)) self.check_expr(idx.index, idx_param_ty);
+		if (self.is_untyped_literal(idx.index)) idx_ty_raw = self.check_expr(idx.index, idx_param_ty);
 		self.ensure(idx_param_ty.can_assign(idx_ty_raw), node, "Index type mismatch in index ${what}");
 
 		val val_ty = if (op != TokenType.EQUAL) self.check_expr(val_expr, val_param_ty)

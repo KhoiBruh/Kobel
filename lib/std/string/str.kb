@@ -109,10 +109,10 @@ impl str {
 
 	pub fn filter(*self, predicate: (char) -> bool): str {
 		val buf = Heap.create<u8>(self.len + 1);
-		var w = 0;
+		var w: usz = 0;
 		for (ch in self) {
 			if (predicate(ch)) {
-				buf.write(w, ch.code());
+				buf.write(w, ch.code() as u8);
 				w++;
 			}
 		}
@@ -125,7 +125,7 @@ impl str {
 		if (self.empty()) return self;
 
 		val buf = Heap.create<u8>(self.len + 1);
-		for (i in 0..<self.len) buf.write(i, transform(self[i]).code());
+		for (i in 0..<self.len) buf.write(i, transform(self[i]).code() as u8);
 
 		buf.write(self.len, 0);
 		return str_from_bytes(buf, self.len);
@@ -188,7 +188,7 @@ impl str {
 		if (n == 0 || self.empty()) return "";
 
 		val buf = Heap.create<u8>(self.len * n + 1);
-		var w = 0;
+		var w: usz = 0;
 
 		for (0..<n) {
 			memcpy(buf.offset(w), self.data as *u8, self.len);
@@ -203,11 +203,11 @@ impl str {
 		if (list.empty()) return "";
 		if (list.len == 1) return list.data.read(0);
 
-		var total = list.fold(0) { acc, item -> acc + item.len };
+		var total = list.fold(0UZ) { acc, item -> acc + item.len };
 		total += self.len * (list.len - 1);
 
 		val buf = Heap.create<u8>(total + 1);
-		var w = 0;
+		var w: usz = 0;
 		for (i in 0..<list.len) {
 			val item = list.data.read(i);
 			if (item.len > 0) {
@@ -303,7 +303,7 @@ impl str {
 
 	pub fn split(*self, delim: char): List<str> {
 		var parts = List<str>();
-		var start = 0;
+		var start: usz = 0;
 		for (i in 0..<self.len) {
 			if (self[i] == delim) {
 				parts += self.slice(start, i);

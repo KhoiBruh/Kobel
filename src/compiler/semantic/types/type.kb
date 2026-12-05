@@ -61,7 +61,7 @@ pub struct Type {
 impl Type {
 
 	pub fn primitive(kind: DataType): Type {
-		val size = when (kind) {
+		val size: usz = when (kind) {
 			DataType.NONE -> 0;
 			DataType.BOOL, DataType.CHAR, DataType.I8, DataType.U8 -> 1;
 			DataType.I16, DataType.U16 -> 2;
@@ -70,7 +70,7 @@ impl Type {
 			DataType.STR -> 16;
 			else -> 8;
 		};
-		val align = when (kind) {
+		val align: usz = when (kind) {
 			DataType.NONE, DataType.BOOL, DataType.CHAR, DataType.I8, DataType.U8 -> 1;
 			DataType.I16, DataType.U16 -> 2;
 			DataType.I32, DataType.U32, DataType.F32 -> 4;
@@ -374,6 +374,46 @@ impl Type {
 		};
 	}
 
+	// Lossless numeric widening (portable isz/usz; never narrows or mixes signs unsafely).
+	pub fn can_widen_numeric(*self, source: *Type): bool {
+		if (self.equals(source)) return true;
+
+		if (self.is_signed_integer() && source.is_signed_integer()) {
+			if (self.kind == DataType.ISZ) return source.kind in [DataType.I8, DataType.I16, DataType.I32, DataType.ISZ];
+			if (source.kind == DataType.ISZ) return false;
+			return source.size <= self.size;
+		}
+
+		if (self.is_unsigned_integer() && source.is_unsigned_integer()) {
+			if (self.kind == DataType.USZ) return source.kind in [DataType.U8, DataType.U16, DataType.U32, DataType.USZ];
+			if (source.kind == DataType.USZ) return false;
+			return source.size <= self.size;
+		}
+
+		if (self.is_signed_integer() && source.is_unsigned_integer()) {
+			if (self.kind == DataType.ISZ) return source.kind in [DataType.U8, DataType.U16];
+			if (source.kind == DataType.USZ) return false;
+			return source.size < self.size;
+		}
+
+		if (self.is_float() && source.is_float()) return source.size <= self.size;
+
+		if (self.is_float() && source.is_integer()) {
+			if (source.kind in [DataType.ISZ, DataType.USZ]) return false;
+			if (self.kind == DataType.F32) return source.size <= 2;
+			return source.size <= 4;
+		}
+
+		return false;
+	}
+
+	pub fn common_numeric_type(*self, other: *Type): ?*Type {
+		if (!self.is_numeric() || !other.is_numeric()) return null;
+		if (self.can_widen_numeric(other)) return self;
+		if (other.can_widen_numeric(self)) return other;
+		return null;
+	}
+
 	pub fn can_assign(*self, source: *Type): bool {
 		if (self.equals(source)) return true;
 
@@ -399,12 +439,8 @@ impl Type {
 			&& self.can_assign(e_s.info.underlying)
 		) return true;
 
-		// 1. Integer coercion
-		if (self.is_integer() && source.is_integer()) return true;
-
-		// 2. Float coercion
-		if (self.is_float() && source.is_float()) return true;
-		if (self.is_float() && source.is_integer()) return true;
+		// 1. Lossless numeric widening
+		if (self.is_numeric() && source.is_numeric()) return self.can_widen_numeric(source);
 
 		// 3. Passing/assigning str to read-only *char or *u8
 		if (self is TypePayload.Pointer as t_ptr && source.kind == DataType.STR) {

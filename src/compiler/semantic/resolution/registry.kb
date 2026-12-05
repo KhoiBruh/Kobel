@@ -96,7 +96,7 @@ impl TypeResolver {
 		}
 	}
 
-	fn normalize_generic_self_param(&self, f: &FnDecl, struct_name: str, line: i32, col: i32) {
+	fn normalize_generic_self_param(&self, f: &FnDecl, struct_name: str, line: usz, col: usz) {
 		for (i in 0..<f.params.len) {
 			val p = f.params[i];
 			if (p.name != "self" || p.type_node != null) continue;
@@ -280,7 +280,7 @@ impl TypeResolver {
 	}
 
 	pub fn drain_instances(&self) {
-		var i = 0;
+		var i: usz = 0;
 		while (i + 1 < self.symtab.gen.instances.len) {
 			val marker = self.symtab.gen.instances[i];
 			val decl = self.symtab.gen.instances[i + 1];
