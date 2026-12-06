@@ -134,23 +134,11 @@ impl Token {
 
 	pub fn is_eof(*self) => self.type == TokenType.END_OF_FILE;
 
-	pub op unpack(*self, line: &usz, col: &usz) {
-		line.write(self.line);
-		col.write(self.col);
-	}
+	pub op unpack(*self): (usz, usz) => (self.line, self.col);
 
-	pub op unpack(*self, tok_type: &TokenType, line: &usz, col: &usz) {
-		tok_type.write(self.type);
-		line.write(self.line);
-		col.write(self.col);
-	}
+	pub op unpack(*self): (TokenType, usz, usz) => (self.type, self.line, self.col);
 
-	pub op unpack(*self, tok_type: &TokenType, text: &str, line: &usz, col: &usz) {
-		tok_type.write(self.type);
-		text.write(self.text);
-		line.write(self.line);
-		col.write(self.col);
-	}
+	pub op unpack(*self): (TokenType, str, usz, usz) => (self.type, self.text, self.line, self.col);
 
 	pub fn is_unknown(*self) => self.type == TokenType.UNKNOWN;
 

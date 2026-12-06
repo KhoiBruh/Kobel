@@ -138,13 +138,10 @@ fn inlay_destruct_field_type(symtab: *SymbolTable, init_node: *AstNode, idx: usz
 		val st = sp.info;
 		val unpack_m = st.find_method("unpack");
 		if (unpack_m != null && unpack_m.fn_type is TypePayload.Fn as fn_info) {
-			// `op unpack(*self, a: &T1, b: &T2)` -> parameter at idx + 1 is `&Ti`
-			val p_idx = idx + 1;
-			if (p_idx < fn_info.param_types.len) {
-				val pt = fn_info.param_types[p_idx];
-				if (pt is TypePayload.Pointer as ptr) return ptr.pointee;
-				return pt;
+			if (fn_info.return_type is TypePayload.Tuple as tup && idx < tup.elements.len) {
+				return tup.elements[idx];
 			}
+			if (fn_info.return_type.kind != DataType.NONE) return fn_info.return_type;
 		}
 		if (idx < st.fields.len) return st.fields[idx].type_ptr;
 	}

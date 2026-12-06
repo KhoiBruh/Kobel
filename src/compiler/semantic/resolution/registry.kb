@@ -57,9 +57,15 @@ impl TypeResolver {
 		if (f.return_type != null && f.return_type is FnType) {
 			self.report_error(f.return_type, "Function cannot return a lambda/closure type");
 		}
+		if (f.return_type != null && f.return_type is TupleType && !(f.operator && f.name == "unpack")) {
+			self.report_error(f.return_type, "Tuple return type '(...)' is only supported on 'op unpack'");
+		}
 		var fn_param_count = 0;
 		for (i in 0..<f.params.len) {
 			val p = f.params[i];
+			if (p.type_node != null && p.type_node is TupleType) {
+				self.report_error(p.type_node, "Tuple type '(...)' is only supported as the return type of 'op unpack'");
+			}
 			if (p.type_node != null && p.type_node is FnType) {
 				fn_param_count++;
 				if (p.default_val != null) {

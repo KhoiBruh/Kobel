@@ -27,7 +27,8 @@ pub enum DataType {
 	ARRAY,
 	STRUCT,
 	FN,
-	ERROR_UNION
+	ERROR_UNION,
+	TUPLE
 }
 
 /*
@@ -41,7 +42,8 @@ pub enum TypePayload {
 	Struct(info: &StructType),
 	Fn(param_types: List<*Type>, return_type: *Type, is_variadic: bool),
 	Enum(info: *EnumInfo),
-	ErrorUnion(ok: *Type, err: *Type, c_name: str)
+	ErrorUnion(ok: *Type, err: *Type, c_name: str),
+	Tuple(elements: List<*Type>)
 }
 
 pub struct Type {
@@ -163,6 +165,9 @@ impl Arena {
 			TypePayload.ErrorUnion(ok, err, c_name)
 		);
 	}
+
+	pub fn tuple_type(&self, elements: List<*Type>): &Type
+		=> self.type_payload(DataType.TUPLE, 0, 1, TypePayload.Tuple(elements));
 
 }
 
@@ -370,6 +375,16 @@ impl Type {
 				}
 				yield false;
 			}
+			is TypePayload.Tuple as t_a -> {
+				if (b is TypePayload.Tuple as t_b) {
+					if (t_a.elements.len != t_b.elements.len) yield false;
+					for (i in 0..<t_a.elements.len) {
+						if (!t_a.elements[i].equals(t_b.elements[i])) yield false;
+					}
+					yield true;
+				}
+				yield false;
+			}
 			else -> b is TypePayload.NONE;
 		};
 	}
@@ -471,6 +486,14 @@ impl Stringer for Type {
 		is TypePayload.ErrorUnion as eu -> {
 			if (eu.ok.kind == DataType.NONE) yield "!${eu.err.to_str()}";
 			yield "${eu.ok.to_str()} ! ${eu.err.to_str()}";
+		}
+		is TypePayload.Tuple as tup -> {
+			var res = "(";
+			for (i in 0..<tup.elements.len) {
+				if (i > 0) res = "${res}, ";
+				res = "${res}${tup.elements[i].to_str()}";
+			}
+			yield "${res})";
 		}
 		else -> primitive_type_name(self);
 	};

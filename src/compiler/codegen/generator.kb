@@ -23,16 +23,9 @@ impl ConditionAlias {
 
 	pub init(name: str, c_type: str, decl: str) => Self(name, c_type, decl);
 
-	pub op unpack(*self, name: &str, c_type: &str) {
-		name.write(self.name);
-		c_type.write(self.c_type);
-	}
+	pub op unpack(*self): (str, str) => (self.name, self.c_type);
 
-	pub op unpack(*self, name: &str, c_type: &str, decl: &str) {
-		name.write(self.name);
-		c_type.write(self.c_type);
-		decl.write(self.decl);
-	}
+	pub op unpack(*self): (str, str, str) => (self.name, self.c_type, self.decl);
 
 }
 

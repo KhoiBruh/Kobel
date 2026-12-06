@@ -319,10 +319,7 @@ pub struct KV {
 }
 
 impl KV {
-	pub op unpack(*self, ok: &str, ov: &i64) {
-		ok.write(self.k);
-		ov.write(self.v);
-	}
+	pub op unpack(*self): (str, i64) => (self.k, self.v);
 }
 
 enum Kind {

@@ -181,6 +181,18 @@ impl TypeResolver {
 				yield self.arena.fn_type(p_types, ret_ty);
 			}
 
+			is TupleType as tup_ast -> {
+				var elems = List<*Type>();
+				for (el in tup_ast.elements) {
+					val resolved_el = self.resolve_ast_type(el);
+					if (resolved_el.kind == DataType.TUPLE) {
+						self.report_error(el, "Nested tuple types are not allowed");
+					}
+					elems += resolved_el;
+				}
+				yield self.arena.tuple_type(elems);
+			}
+
 			is VariadicType as var_ast -> self.resolve_ast_type(var_ast.element_type);
 
 			is ErrorUnionType as eu -> {

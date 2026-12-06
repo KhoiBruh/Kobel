@@ -104,6 +104,10 @@ impl TypeResolver {
 				self.rewrite_generics(ft.return_type);
 				yield true;
 			}
+			is TupleType as tt -> {
+				for (el in tt.elements) self.rewrite_generics(el);
+				yield true;
+			}
 			is ErrorUnionType as eu -> {
 				if (eu.ok_type != null) self.rewrite_generics(eu.ok_type);
 				self.rewrite_generics(eu.err_type);
@@ -192,6 +196,10 @@ impl TypeResolver {
 				yield true;
 			}
 			is GroupExpr as g -> self.rewrite_child(g.expr);
+			is TupleExpr as te -> {
+				for (el in te.elements) self.rewrite_generics(el);
+				yield true;
+			}
 			is IfExpr as ie -> {
 				self.rewrite_generics(ie.condition);
 				self.rewrite_generics(ie.then_branch);

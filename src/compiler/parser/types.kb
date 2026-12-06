@@ -46,7 +46,7 @@ impl Parser {
 			return self.node(NodeData.PointerType(true, false, pointee), line, col);
 		}
 
-		// 3. Function type: (T1, T2) -> R
+		// 3. Function type `(T1, T2) -> R` or tuple return type `(T1, T2)` (for `op unpack`)
 		if (self.match_token(TokenType.OPEN_PAREN)) {
 			var param_types = List<&AstNode>();
 			if (!self.check(TokenType.CLOSE_PAREN)) {
@@ -55,10 +55,20 @@ impl Parser {
 					param_types += self.parse_type();
 				}
 			}
-			self.consume(TokenType.CLOSE_PAREN, "Expected ')' after function parameter types");
-			self.consume(TokenType.ARROW, "Expected '->' after function parameter types");
-			val ret_type = self.parse_type();
-			return self.node(NodeData.FnType(param_types, ret_type), line, col);
+			self.consume(TokenType.CLOSE_PAREN, "Expected ')' after parenthesized types");
+			if (self.match_token(TokenType.ARROW)) {
+				val ret_type = self.parse_type();
+				return self.node(NodeData.FnType(param_types, ret_type), line, col);
+			}
+			if (param_types.len >= 2) {
+				return self.node(NodeData.TupleType(param_types), line, col);
+			}
+			if (param_types.len == 1) return param_types[0];
+			self.error(self.peek(), "Expected '->' after empty parameter list '()'");
+			return self.node(
+				NodeData.FnType(param_types, self.node(NodeData.NamedType("none", List<&AstNode>()), line, col)),
+				line, col
+			);
 		}
 
 		// 4. Named type / Path: Foo, std.collections.List, List<T>

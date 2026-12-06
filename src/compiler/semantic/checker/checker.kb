@@ -72,6 +72,7 @@ pub struct BodyChecker {
 	pub catch_yield_expected: ?*Type = null,
 	pub catch_yield_seen: bool = false,
 	pub in_main_fn: bool = false,
+	pub in_unpack_fn: bool = false,
 	pub current_fn_display_name: str = "",
 	pub non_null_paths: List<str> = List(),
 	pub non_null_marks: List<usz> = List(),
@@ -669,6 +670,7 @@ impl BodyChecker {
 			}
 			DataType.STRUCT, DataType.ERROR_UNION -> ty.size;
 			DataType.FN -> 16;
+			DataType.TUPLE -> 0;
 		};
 	}
 
@@ -710,6 +712,7 @@ impl BodyChecker {
 			is IsExpr -> self.check_is_expr(node);
 			is CatchExpr -> self.check_catch_expr(node, expected);
 			is LambdaExpr -> self.check_lambda_expr(node, expected);
+			is TupleExpr -> self.check_tuple_expr(node, expected);
 			else -> self.prims().t_none();
 		};
 	}

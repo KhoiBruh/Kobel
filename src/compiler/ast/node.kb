@@ -57,6 +57,7 @@ pub enum NodeData {
 	ArrayType(element_type: &AstNode, size: usz),
 	VariadicType(element_type: &AstNode),
 	FnType(param_types: List<&AstNode>, return_type: &AstNode),
+	TupleType(elements: List<&AstNode>),
 	ErrorUnionType(ok_type: ?&AstNode, err_type: &AstNode),
 
 	// Expressions
@@ -71,6 +72,7 @@ pub enum NodeData {
 	UpdateExpr(op: TokenType, target: &AstNode),
 	CastExpr(expr: ?&AstNode, target_type: &AstNode),
 	GroupExpr(expr: &AstNode),
+	TupleExpr(elements: List<&AstNode>),
 	ArrayLiteralExpr(elements: List<&AstNode>),
 	IfExpr(condition: &AstNode, then_branch: &AstNode, else_branch: &AstNode),
 	WhenExpr(condition: ?&AstNode, arms: List<WhenArm>),
@@ -139,10 +141,7 @@ pub struct AstNode {
 
 impl AstNode {
 
-	pub op unpack(*self, line: &usz, col: &usz) {
-		line.write(self.line);
-		col.write(self.col);
-	}
+	pub op unpack(*self): (usz, usz) => (self.line, self.col);
 
 }
 

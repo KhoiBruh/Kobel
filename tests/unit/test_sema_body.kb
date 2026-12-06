@@ -687,10 +687,7 @@ fn test_destructure_nullable_pointer_error() {
 		    pub y: i32
 		}
 		impl Point {
-		    pub op unpack(*self, x: &i32, y: &i32) {
-		        x.write(self.x);
-		        y.write(self.y);
-		    }
+		    pub op unpack(*self): (i32, i32) => (self.x, self.y);
 		}
 		fn test(p: ?*Point) {
 		    val (x, y) = p;
@@ -1799,6 +1796,44 @@ fn test_plain_enum_strict_typing() {
 	println("  [PASS] test_plain_enum_strict_typing");
 }
 
+fn test_tuple_unpack_restrictions() {
+	check_single_error(
+		"struct P { pub x: i32, pub y: i32 }\nimpl P { pub op unpack(*self, x: &i32, y: &i32) { x.write(self.x); y.write(self.y); } }",
+		"Out-pointer op unpack with 2 out-params must be rejected"
+	);
+	check_single_error(
+		"struct W { pub v: i32 }\nimpl W { pub op unpack(*self, v: &i32) { v.write(self.v); } }",
+		"Out-pointer op unpack with 1 out-param must be rejected"
+	);
+	check_single_error(
+		"fn f(): (i32, i32) => (1, 2);",
+		"Tuple return type on regular function must be rejected"
+	);
+	check_single_error(
+		"fn f() { val x = (1, 2); }",
+		"Tuple expression outside op unpack must be rejected"
+	);
+	check_valid_body(
+		"""
+		struct Point { pub x: i32, pub y: i32 }
+		impl Point {
+		    pub op unpack(*self): (i32, i32) => (self.x, self.y);
+		    pub op unpack(*self): (i32, i32, i32) {
+		        val s = self.x + self.y;
+		        return (self.x, self.y, s);
+		    }
+		}
+		fn f(p: Point): i32 {
+		    val (a, b) = p;
+		    val (x, y, s) = p;
+		    return a + b + x + y + s;
+		}
+		""",
+		"Tuple-returning op unpack (arrow and block, overloaded arities) must pass"
+	);
+	println("  [PASS] test_tuple_unpack_restrictions");
+}
+
 fn main() {
 	println("[RUNNING] Bootstrap Semantic BodyChecker tests...");
 	test_nullable_pointer_restrictions();
@@ -1808,6 +1843,7 @@ fn main() {
 	test_raw_pointer_indexing_forbidden_and_autoderef();
 	test_lossless_numeric_widening_restrictions();
 	test_plain_enum_strict_typing();
+	test_tuple_unpack_restrictions();
 	test_error_union_restrictions();
 	test_object_and_empty_struct_restrictions();
 	test_when_subject_and_implicit_dot_restrictions();

@@ -49,10 +49,7 @@ pub struct ModuleFile {
 
 impl ModuleFile {
 
-	pub op unpack(*self, path: &str, source: &str) {
-		path.write(self.path);
-		source.write(self.source);
-	}
+	pub op unpack(*self): (str, str) => (self.path, self.source);
 
 }
 

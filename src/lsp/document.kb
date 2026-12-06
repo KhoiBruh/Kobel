@@ -22,16 +22,9 @@ pub struct Document {
 
 impl Document {
 
-	pub op unpack(*self, path: &str, text: &str) {
-		path.write(self.path);
-		text.write(self.text);
-	}
+	pub op unpack(*self): (str, str) => (self.path, self.text);
 
-	pub op unpack(*self, uri: &str, path: &str, text: &str) {
-		uri.write(self.uri);
-		path.write(self.path);
-		text.write(self.text);
-	}
+	pub op unpack(*self): (str, str, str) => (self.uri, self.path, self.text);
 
 }
 

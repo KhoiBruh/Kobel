@@ -211,6 +211,11 @@ impl Formatter {
 				self.buf += ") -> ";
 				self.format_type(ft.return_type);
 			}
+			is TupleType as tt -> {
+				self.buf += "(";
+				self.format_type_list(tt.elements);
+				self.buf += ")";
+			}
 			is ErrorUnionType as eu -> {
 				if (eu.ok_type != null) {
 					self.format_type(eu.ok_type);
@@ -396,6 +401,14 @@ impl Formatter {
 			is GroupExpr as g -> {
 				self.buf += "(";
 				self.format_expr(g.expr);
+				self.buf += ")";
+			}
+			is TupleExpr as te -> {
+				self.buf += "(";
+				for (i in 0..<te.elements.len) {
+					if (i > 0) self.buf += ", ";
+					self.format_expr(te.elements[i]);
+				}
 				self.buf += ")";
 			}
 			is ArrayLiteralExpr as al -> {

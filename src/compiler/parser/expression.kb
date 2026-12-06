@@ -514,9 +514,20 @@ impl Parser {
 			TokenType.KW_NULL -> self.node(NodeData.LiteralExpr(Literal.NULL_VAL, "null"), line, col);
 			TokenType.IDENTIFIER, TokenType.KW_OP -> self.node(NodeData.IdentifierExpr(tok.text), line, col);
 
-			// Grouping: (expr)
+			// Grouping `(expr)` or tuple return expression `(e1, e2, ...)` (for `op unpack`)
 			TokenType.OPEN_PAREN -> {
 				val inner = self.parse_expression(Precedence.NONE);
+				if (self.match_token(TokenType.COMMA)) {
+					var elements = List<&AstNode>();
+					elements += inner;
+					elements += self.parse_expression(Precedence.NONE);
+					while (self.match_token(TokenType.COMMA)) {
+						if (self.check(TokenType.CLOSE_PAREN)) break;
+						elements += self.parse_expression(Precedence.NONE);
+					}
+					self.consume(TokenType.CLOSE_PAREN, "Expected ')' after tuple expression");
+					yield self.node(NodeData.TupleExpr(elements), line, col);
+				}
 				self.consume(TokenType.CLOSE_PAREN, "Expected ')' after grouping expression");
 				yield self.node(NodeData.GroupExpr(inner), line, col);
 			}

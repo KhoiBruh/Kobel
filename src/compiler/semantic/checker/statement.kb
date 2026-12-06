@@ -126,19 +126,19 @@ impl BodyChecker {
 			var found_mi: ?*MethodInfo = null;
 			var is_indexed = false;
 
-			// Check Form A: unpack(self, p1, p2, ... pn) where n == ds.names.len
-			// Every unpacked parameter in Form A must be a pointer type (&T or *T).
+			// Check Form A: pure value/tuple-return `op unpack(*self): T` or `op unpack(*self): (T1, ..., Tn)`
 			for (m in s_info.methods) {
 				if (m.operator && m.name == "unpack" && m.fn_type is TypePayload.Fn as fn_t) {
-					if (fn_t.param_types.len == ds.names.len + 1) {
-						var all_ptrs = true;
-						for (i in 1..<fn_t.param_types.len) {
-							if (fn_t.param_types[i].kind != DataType.POINTER) {
-								all_ptrs = false;
-								break;
-							}
+					if (fn_t.param_types.len == 1) {
+						if (fn_t.return_type is TypePayload.Tuple as tup && tup.elements.len == ds.names.len) {
+							found_mi = m;
+							is_indexed = false;
+							break;
 						}
-						if (all_ptrs) {
+						if (
+							ds.names.len == 1
+							&& fn_t.return_type.kind !in [DataType.NONE, DataType.TUPLE]
+						) {
 							found_mi = m;
 							is_indexed = false;
 							break;
@@ -147,7 +147,7 @@ impl BodyChecker {
 				}
 			}
 
-			// If Form A not found, check Form B: unpack(self, idx: integer): T
+			// If Form A not found, check Form B: indexed `op unpack(*self, idx: integer): T`
 			if (found_mi == null) {
 				for (m in s_info.methods) {
 					if (
@@ -197,14 +197,10 @@ impl BodyChecker {
 						self.ensure(ok, node, "Variable '${name}' is already defined in this scope");
 					}
 				}
-			} else {
+			} else if (fn_t.return_type is TypePayload.Tuple as tup) {
 				for (i in 0..<ds.names.len) {
 					if (ds.names[i] != "_") {
-						val param_t = fn_t.param_types[i + 1];
-						val var_t = when (param_t) {
-							is TypePayload.Pointer as p -> p.pointee;
-							else -> param_t;
-						};
+						val var_t = tup.elements[i];
 						val sym = Symbol(
 							ds.names[i], ds.names[i], SymbolKind.VAR,
 							var_t, ds.mutable, false, node.line, node.col, null
@@ -213,6 +209,13 @@ impl BodyChecker {
 						self.ensure(ok, node, "Variable '${ds.names[i]}' is already defined in this scope");
 					}
 				}
+			} else if (ds.names.len == 1 && ds.names[0] != "_") {
+				val sym = Symbol(
+					ds.names[0], ds.names[0], SymbolKind.VAR,
+					fn_t.return_type, ds.mutable, false, node.line, node.col, null
+				);
+				val ok = self.symtab.define(sym);
+				self.ensure(ok, node, "Variable '${ds.names[0]}' is already defined in this scope");
 			}
 		}
 	}

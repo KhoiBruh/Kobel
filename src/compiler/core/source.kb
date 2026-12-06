@@ -26,17 +26,10 @@ impl Span {
 
 	pub fn is_valid(*self) => self.line > 0;
 
-	pub op unpack(*self, line: &usz, col: &usz) {
-		line.write(self.line as usz);
-		col.write(self.col as usz);
-	}
+	pub op unpack(*self): (usz, usz) => (self.line as usz, self.col as usz);
 
-	pub op unpack(*self, file_id: &u32, line: &usz, col: &usz, length: &usz) {
-		file_id.write(self.file_id);
-		line.write(self.line as usz);
-		col.write(self.col as usz);
-		length.write(self.length as usz);
-	}
+	pub op unpack(*self): (u32, usz, usz, usz)
+		=> (self.file_id, self.line as usz, self.col as usz, self.length as usz);
 
 }
 

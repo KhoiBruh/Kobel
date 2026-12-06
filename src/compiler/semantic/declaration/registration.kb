@@ -227,8 +227,19 @@ impl DeclarationCollector {
 				}
 			}
 			"unpack" -> {
-				if (f.params.len < 2) {
-					self.report_error(m_node, "Operator 'unpack' must take at least 1 parameter besides 'self'");
+				if (f.params.len > 2) {
+					self.report_error(
+						m_node,
+						"Out-pointer 'op unpack' is removed; return values directly via 'op unpack(*self): (A, B) => (a, b)' or use indexed 'op unpack(*self, idx: usz): T'"
+					);
+				} else if (f.params.len == 2) {
+					val p1 = f.params[1];
+					if (p1.type_node is PointerType || p1.receiver != ReceiverKind.NONE) {
+						self.report_error(
+							m_node,
+							"Out-pointer 'op unpack' is removed; return values directly via 'op unpack(*self): (A, B) => (a, b)' or use indexed 'op unpack(*self, idx: usz): T'"
+						);
+					}
 				}
 			}
 		}
@@ -320,6 +331,15 @@ impl DeclarationCollector {
 		}
 
 		if (expr is GroupExpr as g) return self.infer_expr_type_quick(f, g.expr);
+
+		if (expr is TupleExpr as te) {
+			var elems = List<*Type>();
+			for (el in te.elements) {
+				val el_ty = self.infer_expr_type_quick(f, el) ?: return null;
+				elems += el_ty;
+			}
+			return self.arena.tuple_type(elems);
+		}
 
 		return null;
 	}

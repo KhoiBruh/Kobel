@@ -144,15 +144,18 @@ impl BodyChecker {
 			val saved_catch_exp = self.catch_yield_expected;
 			val saved_catch_seen = self.catch_yield_seen;
 			val saved_in_main = self.in_main_fn;
+			val saved_in_unpack = self.in_unpack_fn;
 			val saved_fn_disp = self.current_fn_display_name;
 			self.current_fn_return_type = fn_info.return_type;
 			self.inferring_fn_return = (!has_ret_type && fn_name != "main");
 			self.catch_yield_expected = null;
 			self.catch_yield_seen = false;
 			self.in_main_fn = (fn_name == "main");
+			self.in_unpack_fn = (f.operator && f.name == "unpack");
 			self.current_fn_display_name = self.display_fn_name(fn_node, f);
 			defer {
 				self.in_main_fn = saved_in_main;
+				self.in_unpack_fn = saved_in_unpack;
 				self.current_fn_display_name = saved_fn_disp;
 			}
 

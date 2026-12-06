@@ -330,16 +330,11 @@ impl CCodeGen {
 				val vtype_str = c_type_from_type(fn_t.return_type);
 				self.out += "${vtype_str} ${vname} = ${mi.c_name}(${pass_recv}, ${i});\n";
 			}
-		} else {
+		} else if (fn_t.return_type is TypePayload.Tuple as tup) {
 			for (i in 0..<ds.names.len) {
 				val raw_name = ds.names[i];
 				val vname = if (raw_name == "_") "__destruct_unused_${destruct_id}_${i}" else raw_name;
-				val param_t = fn_t.param_types[i + 1];
-				val var_t = when (param_t) {
-					is TypePayload.Pointer as p -> p.pointee;
-					else -> param_t;
-				};
-				val vtype_str = c_type_from_type(var_t);
+				val vtype_str = c_type_from_type(tup.elements[i]);
 				self.out += "${vtype_str} ${vname};\n";
 			}
 			self.out += "${mi.c_name}(${pass_recv}";
@@ -349,6 +344,14 @@ impl CCodeGen {
 				self.out += ", &${vname}";
 			}
 			self.out += ");\n";
+		} else if (ds.names.len == 1) {
+			val raw_name = ds.names[0];
+			if (raw_name == "_") {
+				self.out += "(void)${mi.c_name}(${pass_recv});\n";
+			} else {
+				val vtype_str = c_type_from_type(fn_t.return_type);
+				self.out += "${vtype_str} ${raw_name} = ${mi.c_name}(${pass_recv});\n";
+			}
 		}
 	}
 
@@ -546,6 +549,19 @@ impl CCodeGen {
 
 		val ret_val = ret.value;
 		val unwrapped_ret = ret_val?.unwrap_group();
+		if (unwrapped_ret is TupleExpr as te) {
+			for (ti in 0..<te.elements.len) {
+				self.out += "*__kobel_out_${ti} = ";
+				self.out += self.gen_move_expr(te.elements[ti]);
+				self.out += ";\n";
+			}
+			if (self.has_active_defers()) {
+				self.mark_current_scope_jumped();
+				self.gen_defers_unwind(0);
+			}
+			self.out += "return;\n";
+			return;
+		}
 		if (unwrapped_ret is WhenExpr as we && we.has_blocks()) {
 			self.gen_when_with_target(we, "", true);
 			return;

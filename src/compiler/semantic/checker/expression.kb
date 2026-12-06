@@ -21,6 +21,29 @@ use compiler.semantic.lowering.*;
 
 impl BodyChecker {
 
+	pub fn check_tuple_expr(&self, node: &AstNode, expected: ?*Type = null): *Type {
+		if (node is TupleExpr as te) {
+			if (!self.in_unpack_fn) {
+				self.report_error(node, "Tuple expression '(...)' is only supported as the return value of 'op unpack'");
+			}
+			val exp_tup: ?*TypePayload.Tuple = when (expected) {
+				is TypePayload.Tuple as et -> et;
+				else -> null;
+			};
+			var elem_types = List<*Type>();
+			for (i in 0..<te.elements.len) {
+				val el_exp: ?*Type = if (exp_tup != null && i < exp_tup.elements.len) exp_tup.elements[i] else null;
+				val el_ty = self.check_expr(te.elements[i], el_exp);
+				if (el_ty.kind == DataType.TUPLE) {
+					self.report_error(te.elements[i], "Nested tuple expressions are not allowed");
+				}
+				elem_types += el_ty;
+			}
+			return self.arena.tuple_type(elem_types);
+		}
+		return self.prims().t_none();
+	}
+
 	pub fn is_untyped_literal(*self, node: *AstNode): bool {
 		if (node == null) return false;
 

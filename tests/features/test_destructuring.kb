@@ -12,9 +12,7 @@ pub struct Wrapper {
 impl Wrapper {
 	pub init(value: i32) => Self(value);
 
-	pub op unpack(*self, out: &i32) {
-		out.write(self.value);
-	}
+	pub op unpack(*self): i32 => self.value;
 }
 
 pub struct Point2D {
@@ -25,10 +23,7 @@ pub struct Point2D {
 impl Point2D {
 	pub init(x: i32, y: i32) => Self(x, y);
 
-	pub op unpack(*self, x: &i32, y: &i32) {
-		x.write(self.x);
-		y.write(self.y);
-	}
+	pub op unpack(*self): (i32, i32) => (self.x, self.y);
 }
 
 pub struct Tuple3<A, B, C> {
@@ -40,11 +35,7 @@ pub struct Tuple3<A, B, C> {
 impl Tuple3<A, B, C> {
 	pub init(a: A, b: B, c: C) => Self(a, b, c);
 
-	pub op unpack(*self, a: &A, b: &B, c: &C) {
-		a.write(self.a);
-		b.write(self.b);
-		c.write(self.c);
-	}
+	pub op unpack(*self): (A, B, C) => (self.a, self.b, self.c);
 }
 
 pub struct Triple {

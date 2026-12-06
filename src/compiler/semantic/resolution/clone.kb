@@ -104,6 +104,11 @@ impl TypeResolver {
 				node.line, node.col
 			);
 
+			is TupleType as tt -> self.arena.node(
+				NodeData.TupleType(self.clone_type_args(tt.elements, subst)),
+				node.line, node.col
+			);
+
 			is ErrorUnionType as eu -> self.arena.node(
 				NodeData.ErrorUnionType(
 					if (eu.ok_type != null) self.clone_type(eu.ok_type, subst) else null,
@@ -195,6 +200,11 @@ impl TypeResolver {
 
 			is GroupExpr as g -> self.arena.node(
 				NodeData.GroupExpr(self.clone_expr(g.expr, subst)),
+				node.line, node.col
+			);
+
+			is TupleExpr as te -> self.arena.node(
+				NodeData.TupleExpr(self.clone_expr_list(te.elements, subst)),
 				node.line, node.col
 			);
 

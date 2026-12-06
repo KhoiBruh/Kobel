@@ -61,16 +61,9 @@ pub struct Symbol {
 
 impl Symbol {
 
-	pub op unpack(*self, name: &str, type_ptr: &*Type) {
-		name.write(self.name);
-		type_ptr.write(self.type_ptr);
-	}
+	pub op unpack(*self): (str, *Type) => (self.name, self.type_ptr);
 
-	pub op unpack(*self, name: &str, kind: &SymbolKind, type_ptr: &*Type) {
-		name.write(self.name);
-		kind.write(self.kind);
-		type_ptr.write(self.type_ptr);
-	}
+	pub op unpack(*self): (str, SymbolKind, *Type) => (self.name, self.kind, self.type_ptr);
 
 }
 

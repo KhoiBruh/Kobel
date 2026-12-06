@@ -593,7 +593,7 @@ impl CCodeGen {
 	// method ("" for free functions). It types the untyped `self` receiver.
 	pub fn gen_fn_decl(&self, fn_node: *AstNode, f: *FnDecl, is_proto: bool, self_c_type: str) {
 		val fn_c_name = self.decl_c_name(fn_node, f.name);
-		val ret_sem_ty = self.fn_ret_sem_type(fn_node, f);
+		val ret_sem_ty = self.fn_ret_sem_type(fn_node, f, self_c_type);
 		val ret_ty = self.fn_ret_c_type(fn_node, f, ret_sem_ty);
 		val f_body = f.body;
 		if (!is_proto && f_body == null) return;
@@ -605,7 +605,8 @@ impl CCodeGen {
 		val is_plain_main = fn_c_name == "main" && !is_any_fault_main && !is_eu_main
 			&& self.is_void_type(ret_sem_ty);
 		val is_wrapped_main = is_any_fault_main || is_eu_main || is_plain_main;
-		val eff_ret_ty = if (is_any_fault_main) "__kobel_main_result" else ret_ty;
+		val is_tuple_ret = ret_sem_ty is TypePayload.Tuple;
+		val eff_ret_ty = if (is_any_fault_main) "__kobel_main_result" else if (is_tuple_ret) "void" else ret_ty;
 		val c_fn_name = if (is_wrapped_main) "__kobel_user_main" else fn_c_name;
 		if (is_wrapped_main) self.out += "static ";
 
@@ -664,6 +665,13 @@ impl CCodeGen {
 				self.out += p.name;
 			}
 		}
+		if (ret_sem_ty is TypePayload.Tuple as tup) {
+			for (ti in 0..<tup.elements.len) {
+				if (!f.params.empty() || ti > 0) self.out += ", ";
+				val el_c = c_type_from_type(tup.elements[ti]);
+				self.out += "${el_c}* __kobel_out_${ti}";
+			}
+		}
 		self.out += ')';
 
 		if (is_proto) {
@@ -716,7 +724,16 @@ impl CCodeGen {
 			is ExprStmt as es -> {
 				val es_e = es.expr;
 				var is_special = false;
-				if (!self.is_void_type(ret_sem_ty) && es_e != null) {
+				if (is_tuple_ret && es_e != null && es_e.unwrap_group() is TupleExpr as te) {
+					for (ti in 0..<te.elements.len) {
+						self.out += "    *__kobel_out_${ti} = ";
+						self.out += self.gen_move_expr(te.elements[ti]);
+						self.out += ";\n";
+					}
+					if (has_owned_drop_params) self.exit_defer_scope();
+					is_special = true;
+				}
+				if (!is_special && !self.is_void_type(ret_sem_ty) && es_e != null) {
 					val es_candidate = es_e.unwrap_group();
 					if (es_candidate is WhenExpr as we && we.has_blocks()) {
 						self.gen_when_with_target(we, "", true);
@@ -837,8 +854,17 @@ impl CCodeGen {
 // Full Program Code Generation
 // ============================================================================
 
-	pub fn fn_ret_sem_type(*self, fn_node: *AstNode, f: *FnDecl): ?*Type {
+	pub fn fn_ret_sem_type(*self, fn_node: *AstNode, f: *FnDecl, self_c_type: str = ""): ?*Type {
 		val fn_c_name = self.decl_c_name(fn_node, f.name);
+		if (!self_c_type.empty()) {
+			val st = self.symtab?.find_mut_struct_type(self_c_type);
+			if (st != null && st is TypePayload.Struct as sp) {
+				val mi = sp.info.find_method_c(fn_c_name);
+				if (mi != null && mi.fn_type is TypePayload.Fn as mfn && mfn.return_type.kind != DataType.NONE) {
+					return mfn.return_type;
+				}
+			}
+		}
 		val var_ret = self.var_type_of(fn_node);
 		if (fn_c_name == "main" && f.return_type == null && var_ret == null) {
 			return self.symtab?.prims?.t_none();

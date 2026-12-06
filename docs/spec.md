@@ -398,13 +398,18 @@ for (val (k, v) in &hashmap) { ... }
 ```
 
 A struct implements destructuring by defining `pub op unpack`:
-- **Out-pointer form** (supports heterogeneous element types):
+- **Value / tuple return form** (supports heterogeneous element types and arity overloading; out-pointer `op unpack` is forbidden):
   ```kobel
-  pub op unpack(*self, k: &K, v: &V) {
-      k.write(self.key);
-      v.write(self.value);
+  pub op unpack(*self): (K, V) => (self.key, self.value);
+  // Or single-element unpack:
+  pub op unpack(*self): i32 => self.value;
+  // Or multi-statement block:
+  pub op unpack(*self): (i32, i32) {
+      val sum = self.x + self.y;
+      return (self.x, sum);
   }
   ```
+  Tuple syntax `(A, B)` / `(e1, e2)` is scoped to `op unpack` return types and return expressions.
 - **Indexed form** (homogeneous element type):
   ```kobel
   pub op unpack(*self, idx: usz): i32 {

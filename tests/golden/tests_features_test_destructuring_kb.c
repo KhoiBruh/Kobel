@@ -1029,9 +1029,9 @@ void std__process__Process_exit(int32_t code);
 void testsupport__assert__assert_true(bool cond, kobel_str msg);
 void testsupport__assert__assert_eq_i32(int32_t actual, int32_t expected, kobel_str msg);
 test__test_destructuring__Wrapper test__test_destructuring__Wrapper_init(int32_t value);
-void test__test_destructuring__Wrapper_unpack(test__test_destructuring__Wrapper* self, int32_t* out);
+int32_t test__test_destructuring__Wrapper_unpack(test__test_destructuring__Wrapper* self);
 test__test_destructuring__Point2D test__test_destructuring__Point2D_init(int32_t x, int32_t y);
-void test__test_destructuring__Point2D_unpack(test__test_destructuring__Point2D* self, int32_t* x, int32_t* y);
+void test__test_destructuring__Point2D_unpack(test__test_destructuring__Point2D* self, int32_t* __kobel_out_0, int32_t* __kobel_out_1);
 test__test_destructuring__Triple test__test_destructuring__Triple_init(int32_t v0, int32_t v1, int32_t v2);
 int32_t test__test_destructuring__Triple_unpack(test__test_destructuring__Triple* self, size_t idx);
 void test__test_destructuring__test_val_destructuring(void);
@@ -1045,8 +1045,8 @@ void test__test_destructuring__test_hashmap_entries_destructuring(void);
 void test__test_destructuring__test_nullable_destructuring(void);
 static void __kobel_user_main(void);
 test__test_destructuring__Tuple3_i32_str_bool test__test_destructuring__Tuple3_i32_str_bool_init(int32_t a, kobel_str b, bool c);
-void test__test_destructuring__Tuple3_i32_str_bool_unpack(test__test_destructuring__Tuple3_i32_str_bool* self, int32_t* a, kobel_str* b, bool* c);
-void std__collections__Pair_str_i32_unpack(std__collections__Pair_str_i32* self, kobel_str* first, int32_t* second);
+void test__test_destructuring__Tuple3_i32_str_bool_unpack(test__test_destructuring__Tuple3_i32_str_bool* self, int32_t* __kobel_out_0, kobel_str* __kobel_out_1, bool* __kobel_out_2);
+void std__collections__Pair_str_i32_unpack(std__collections__Pair_str_i32* self, kobel_str* __kobel_out_0, int32_t* __kobel_out_1);
 size_t std__collections__List_std__collections__Pair_str_i32_count(std__collections__List_std__collections__Pair_str_i32* self);
 std__collections__Pair_str_i32 std__collections__List_std__collections__Pair_str_i32_at(std__collections__List_std__collections__Pair_str_i32* self, size_t i);
 std__collections__List_std__collections__Pair_str_i32 std__collections__List_std__collections__Pair_str_i32_init(std__collections__Pair_str_i32* items_data, size_t items_len);
@@ -1229,17 +1229,17 @@ test__test_destructuring__Wrapper test__test_destructuring__Wrapper_init(int32_t
     return (test__test_destructuring__Wrapper){ value };
 }
 
-void test__test_destructuring__Wrapper_unpack(test__test_destructuring__Wrapper* self, int32_t* out) {
-*out = self->value;
+int32_t test__test_destructuring__Wrapper_unpack(test__test_destructuring__Wrapper* self) {
+    return self->value;
 }
 
 test__test_destructuring__Point2D test__test_destructuring__Point2D_init(int32_t x, int32_t y) {
     return (test__test_destructuring__Point2D){ x, y };
 }
 
-void test__test_destructuring__Point2D_unpack(test__test_destructuring__Point2D* self, int32_t* x, int32_t* y) {
-*x = self->x;
-*y = self->y;
+void test__test_destructuring__Point2D_unpack(test__test_destructuring__Point2D* self, int32_t* __kobel_out_0, int32_t* __kobel_out_1) {
+    *__kobel_out_0 = self->x;
+    *__kobel_out_1 = self->y;
 }
 
 test__test_destructuring__Triple test__test_destructuring__Triple_init(int32_t v0, int32_t v1, int32_t v2) {
@@ -1264,8 +1264,7 @@ test__test_destructuring__Point2D_unpack(&pt, &px, &py);
 testsupport__assert__assert_eq_i32(px, 10, KOBEL_STR("px == 10"));
 testsupport__assert__assert_eq_i32(py, 20, KOBEL_STR("py == 20"));
 test__test_destructuring__Wrapper w = test__test_destructuring__Wrapper_init(99);
-int32_t wv;
-test__test_destructuring__Wrapper_unpack(&w, &wv);
+int32_t wv = test__test_destructuring__Wrapper_unpack(&w);
 testsupport__assert__assert_eq_i32(wv, 99, KOBEL_STR("wv == 99"));
 test__test_destructuring__Point2D __destruct_tmp_3 = test__test_destructuring__Point2D_init(55, 66);
 int32_t ex;
@@ -1502,15 +1501,15 @@ test__test_destructuring__Tuple3_i32_str_bool test__test_destructuring__Tuple3_i
     return (test__test_destructuring__Tuple3_i32_str_bool){ a, b, c };
 }
 
-void test__test_destructuring__Tuple3_i32_str_bool_unpack(test__test_destructuring__Tuple3_i32_str_bool* self, int32_t* a, kobel_str* b, bool* c) {
-*a = self->a;
-*b = self->b;
-*c = self->c;
+void test__test_destructuring__Tuple3_i32_str_bool_unpack(test__test_destructuring__Tuple3_i32_str_bool* self, int32_t* __kobel_out_0, kobel_str* __kobel_out_1, bool* __kobel_out_2) {
+    *__kobel_out_0 = self->a;
+    *__kobel_out_1 = self->b;
+    *__kobel_out_2 = self->c;
 }
 
-void std__collections__Pair_str_i32_unpack(std__collections__Pair_str_i32* self, kobel_str* first, int32_t* second) {
-*first = self->first;
-*second = self->second;
+void std__collections__Pair_str_i32_unpack(std__collections__Pair_str_i32* self, kobel_str* __kobel_out_0, int32_t* __kobel_out_1) {
+    *__kobel_out_0 = self->first;
+    *__kobel_out_1 = self->second;
 }
 
 size_t std__collections__List_std__collections__Pair_str_i32_count(std__collections__List_std__collections__Pair_str_i32* self) {
