@@ -57,6 +57,28 @@ impl Array<T> {
 		self.len = len;
 	}
 
+	pub fn reset_uninit(&self, len: usz) {
+		if (self.len > 0) Heap.free(self.data);
+		if (len == 0) {
+			self.data = Heap.null_ptr<T>();
+			self.len = 0;
+			return;
+		}
+		self.data = Heap.create<T>(len);
+		self.len = len;
+	}
+
+	pub fn try_reset_uninit(&self, len: usz): none ! MemErr {
+		if (self.len > 0) {
+			Heap.free(self.data);
+			self.data = Heap.null_ptr<T>();
+			self.len = 0;
+		}
+		if (len == 0) return;
+		self.data = Heap.try_create<T>(len)?;
+		self.len = len;
+	}
+
 	deinit {
 		if (self.len > 0) {
 			Heap.free(self.data);
@@ -78,6 +100,21 @@ impl Array<T> {
 
 	pub fn fill(&self, value: T) {
 		for (i in 0..<self.len) self.data.write(i, value);
+	}
+
+	pub fn copy_from(&self, dst_offset: usz, src: Slice<T>) {
+		if (src.len == 0 || dst_offset >= self.len) return;
+		val avail = self.len - dst_offset;
+		val count = if (src.len < avail) src.len else avail;
+		for (i in 0..<count) self.data.write(dst_offset + i, src.data.read(i));
+	}
+
+	// Transfer ownership of the heap buffer to the caller; `deinit` becomes a no-op.
+	pub fn release(&self): &T {
+		val ptr = self.data;
+		self.data = Heap.null_ptr<T>();
+		self.len = 0;
+		return ptr;
 	}
 
 	pub fn at_ptr(*self, i: usz): *T => self.data.offset(i);
@@ -117,6 +154,18 @@ impl Array<T> {
 pub fn array_filled<T>(len: usz, value: T): Array<T> {
 	var a = Array<T>();
 	a.reset_filled(len, value);
+	return a;
+}
+
+pub fn array_uninit<T>(len: usz): Array<T> {
+	var a = Array<T>();
+	a.reset_uninit(len);
+	return a;
+}
+
+pub fn try_array_uninit<T>(len: usz): Array<T> ! MemErr {
+	var a = Array<T>();
+	a.try_reset_uninit(len)?;
 	return a;
 }
 

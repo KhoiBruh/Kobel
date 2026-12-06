@@ -1,5 +1,6 @@
 mod std.filesystem;
 
+use std.collections.try_array_uninit;
 use std.memory.*;
 
 /*
@@ -128,16 +129,13 @@ impl File {
 		if (end_pos <= cur) return "";
 
 		val sz = (end_pos - cur) as usz;
-		val buf = Heap.try_create<u8>(sz + 1) !: return FsErr.OutOfMemory;
+		var buf = try_array_uninit<u8>(sz + 1) !: return FsErr.OutOfMemory;
 
-		val read_bytes = kobel_fs_fread(buf, 1, sz, self.handle);
-		if (kobel_fs_stream_err(self.handle) != 0) {
-			Heap.free(buf);
-			return FsErr.ReadFailed;
-		}
-		buf.write(read_bytes, 0);
+		val read_bytes = kobel_fs_fread(buf.data, 1, sz, self.handle);
+		if (kobel_fs_stream_err(self.handle) != 0) return FsErr.ReadFailed;
+		buf[read_bytes] = 0;
 
-		return str(buf, read_bytes);
+		return str(buf.release(), read_bytes);
 	}
 
 }

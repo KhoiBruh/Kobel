@@ -1,11 +1,12 @@
 mod test.test_deinit;
 
 use std.io.println;
+use std.collections.*;
 use std.memory.*;
 use testsupport.assert.*;
 
 pub struct Trace {
-	pub log: &i32,
+	pub log: &Array<i32>,
 	pub count: &i32
 }
 
@@ -25,7 +26,7 @@ impl Handle {
 
 	deinit {
 		val n = *self.trace.count;
-		self.trace.log.write(n, self.id);
+		self.trace.log[n as usz] = self.id;
 		self.trace.count.write(n + 1);
 	}
 }
@@ -48,7 +49,7 @@ impl Wrapper {
 
 	deinit {
 		val n = *self.inner.trace.count;
-		self.inner.trace.log.write(n, self.tag);
+		self.inner.trace.log[n as usz] = self.tag;
 		self.inner.trace.count.write(n + 1);
 	}
 }
@@ -73,16 +74,15 @@ fn make_handle(id: i32, trace: Trace): Handle {
 }
 
 fn test_scope_order_and_defer() {
-	var buf = Heap.create<i32>(16);
-	defer Heap.free(buf);
+	var buf = array_filled<i32>(16, 0);
 	var count = 0;
-	val tr = Trace(buf, &count);
+	val tr = Trace(&buf, &count);
 
 	{
 		val a = Handle(1, tr);
 		defer {
 			val n = *tr.count;
-			tr.log.write(n, 99);
+			tr.log[n as usz] = 99;
 			tr.count.write(n + 1);
 		}
 		val b = Handle(2, tr);
@@ -92,16 +92,15 @@ fn test_scope_order_and_defer() {
 
 	// LIFO order: drop b (2) -> defer (99) -> drop a (1)
 	assert_eq_i32(count, 3, "scope drop + defer count");
-	assert_eq_i32(buf.read(0), 2, "drop b first");
-	assert_eq_i32(buf.read(1), 99, "defer middle");
-	assert_eq_i32(buf.read(2), 1, "drop a last");
+	assert_eq_i32(buf[0], 2, "drop b first");
+	assert_eq_i32(buf[1], 99, "defer middle");
+	assert_eq_i32(buf[2], 1, "drop a last");
 }
 
 fn test_move_and_conditional_drop_flag() {
-	var buf = Heap.create<i32>(16);
-	defer Heap.free(buf);
+	var buf = array_filled<i32>(16, 0);
 	var count = 0;
-	val tr = Trace(buf, &count);
+	val tr = Trace(&buf, &count);
 
 	// Unconditional move via var init
 	{
@@ -111,7 +110,7 @@ fn test_move_and_conditional_drop_flag() {
 		assert_eq_i32(read_id(b), 10, "moved value intact");
 	}
 	assert_eq_i32(count, 1, "dropped exactly once after move");
-	assert_eq_i32(buf.read(0), 10, "moved id");
+	assert_eq_i32(buf[0], 10, "moved id");
 
 	// Conditional move (branch taken -> moved in callee, NOT dropped again at scope end)
 	count = 0;
@@ -137,14 +136,13 @@ fn test_move_and_conditional_drop_flag() {
 		assert_eq_i32(count, 0, "still alive before scope end");
 	}
 	assert_eq_i32(count, 1, "dropped at scope end when branch not taken");
-	assert_eq_i32(buf.read(0), 30, "id 30 dropped");
+	assert_eq_i32(buf[0], 30, "id 30 dropped");
 }
 
 fn test_borrow_params_and_overwrite_and_early_drop() {
-	var buf = Heap.create<i32>(16);
-	defer Heap.free(buf);
+	var buf = array_filled<i32>(16, 0);
 	var count = 0;
-	val tr = Trace(buf, &count);
+	val tr = Trace(&buf, &count);
 
 	{
 		var h = make_handle(5, tr);
@@ -155,21 +153,20 @@ fn test_borrow_params_and_overwrite_and_early_drop() {
 		// Overwrite drops old handle (12) before assigning new handle (50)
 		h = Handle(50, tr);
 		assert_eq_i32(count, 1, "overwrite dropped old handle");
-		assert_eq_i32(buf.read(0), 12, "old handle 12 dropped");
+		assert_eq_i32(buf[0], 12, "old handle 12 dropped");
 
 		// Early release via std.memory.drop
 		drop(h);
 		assert_eq_i32(count, 2, "early drop ran immediately");
-		assert_eq_i32(buf.read(1), 50, "handle 50 dropped early");
+		assert_eq_i32(buf[1], 50, "handle 50 dropped early");
 	}
 	assert_eq_i32(count, 2, "no extra drop at scope end after early drop");
 }
 
 fn test_recursive_field_drops() {
-	var buf = Heap.create<i32>(16);
-	defer Heap.free(buf);
+	var buf = array_filled<i32>(16, 0);
 	var count = 0;
-	val tr = Trace(buf, &count);
+	val tr = Trace(&buf, &count);
 
 	{
 		val p = PairHandle(Handle(100, tr), Handle(200, tr));
@@ -177,8 +174,8 @@ fn test_recursive_field_drops() {
 		assert_eq_i32(p.second.get_id(), 200, "pair second");
 	}
 	assert_eq_i32(count, 2, "both fields dropped");
-	assert_eq_i32(buf.read(0), 200, "second field dropped first");
-	assert_eq_i32(buf.read(1), 100, "first field dropped second");
+	assert_eq_i32(buf[0], 200, "second field dropped first");
+	assert_eq_i32(buf[1], 100, "first field dropped second");
 
 	count = 0;
 	{
@@ -186,8 +183,8 @@ fn test_recursive_field_drops() {
 		assert_eq_i32(w.tag, 777, "wrapper tag");
 	}
 	assert_eq_i32(count, 2, "wrapper deinit + inner field drop");
-	assert_eq_i32(buf.read(0), 777, "wrapper deinit runs before field drop");
-	assert_eq_i32(buf.read(1), 888, "inner field dropped after wrapper deinit");
+	assert_eq_i32(buf[0], 777, "wrapper deinit runs before field drop");
+	assert_eq_i32(buf[1], 888, "inner field dropped after wrapper deinit");
 }
 
 pub fn main() {

@@ -39,7 +39,7 @@ impl BodyChecker {
 		var inferred = fn_decl.type_params.map { _ -> self.prims().t_none() };
 
 		if (is_method && self_ty != null && fn_decl.params.len > 0 && fn_decl.params[0].type_node != null) {
-			self.match_type_param(fn_decl.params[0].type_node!, self_ty, fn_decl.type_params, inferred.data);
+			self.match_type_param(fn_decl.params[0].type_node!, self_ty, fn_decl.type_params, inferred);
 		}
 
 		// Pass 1: Infer from non-lambda arguments first.
@@ -53,7 +53,7 @@ impl BodyChecker {
 			val arg_ty = self.check_expr(call_args[i]);
 			if (arg_ty == null || arg_ty.kind == DataType.NONE) continue;
 
-			self.match_type_param(p.type_node, arg_ty, fn_decl.type_params, inferred.data);
+			self.match_type_param(p.type_node, arg_ty, fn_decl.type_params, inferred);
 		}
 
 		// Pass 2: Infer from lambda arguments using already-known type parameters.
@@ -75,7 +75,7 @@ impl BodyChecker {
 				val lam_ty = self.check_expr(call_args[i], partial_fn_ty);
 				self.lambda_inferring_return = prev_inf_ret;
 				if (self.errors.len == saved_errs && lam_ty?.kind == DataType.FN) {
-					self.match_type_param(p.type_node, lam_ty, fn_decl.type_params, inferred.data);
+					self.match_type_param(p.type_node, lam_ty, fn_decl.type_params, inferred);
 				}
 			}
 		}
@@ -150,7 +150,7 @@ impl BodyChecker {
 			val arg_ty = self.check_expr(call_args[i]);
 			if (arg_ty == null || arg_ty.kind == DataType.NONE) continue;
 
-			self.match_type_param(f.type_node, arg_ty, decl.type_params, inferred.data);
+			self.match_type_param(f.type_node, arg_ty, decl.type_params, inferred);
 		}
 
 		return self.finalize_inferred_type_args(inferred);
@@ -161,7 +161,7 @@ impl BodyChecker {
 		param_ty_node: *AstNode,
 		arg_ty: *Type,
 		*type_params: List<GenericParam>,
-		inferred: &*Type
+		&inferred: List<*Type>
 	) {
 		if (param_ty_node == null || arg_ty == null) return;
 
@@ -169,15 +169,15 @@ impl BodyChecker {
 			is NamedType as nt -> {
 				if (nt.type_args.empty()) {
 					val k = type_params.index_where { tp -> tp.name == nt.name } !: return;
-					val cur = inferred.read(k);
+					val cur = inferred[k];
 					if (cur.kind == DataType.NONE) {
-						inferred.write(k, arg_ty);
+						inferred[k] = arg_ty;
 					} else {
 						val can_widen = !cur.equals(arg_ty) &&
 							cur.is_integer() &&
 							arg_ty.is_integer() &&
 							arg_ty.size > cur.size;
-						if (can_widen) inferred.write(k, arg_ty);
+						if (can_widen) inferred[k] = arg_ty;
 					}
 					return;
 				} else if (arg_ty is TypePayload.Struct as s) {

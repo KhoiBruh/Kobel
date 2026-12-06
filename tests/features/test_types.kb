@@ -624,6 +624,18 @@ fn test_pointer_methods_and_container_autoderef(t: &Tally) {
 	val list_sl: Slice<i32> = list.as_slice();
 	check_i(list_sl[0] + list_sl[1], 350, "List<T>.as_slice", t);
 
+	var raw_arr = array_uninit<u8>(6);
+	raw_arr.copy_from(0, "Hi".as_bytes());
+	raw_arr.copy_from(2, "!".as_bytes());
+	raw_arr[3] = 0;
+	val built_s = str(raw_arr.release(), 3);
+	check_i(if (built_s == "Hi!" && raw_arr.empty()) 1 else 0, 1, "Array uninit + copy_from + release", t);
+
+	var fallible_arr = try_array_uninit<i32>(2)!;
+	fallible_arr[0] = 11;
+	fallible_arr[1] = 22;
+	check_i(fallible_arr[0] + fallible_arr[1], 33, "try_array_uninit", t);
+
 	var map = HashMap<str, i32>();
 	val map_rw: &HashMap<str, i32> = &map;
 	map_rw["a"] = 42;

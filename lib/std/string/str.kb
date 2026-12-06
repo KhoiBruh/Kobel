@@ -1,7 +1,7 @@
 mod std.string;
 
 use std.ascii.*;
-use std.collections.List;
+use std.collections.*;
 use std.memory.*;
 
 /*
@@ -95,27 +95,27 @@ impl str {
 	}
 
 	pub fn filter(*self, predicate: (char) -> bool): str {
-		val buf = Heap.create<u8>(self.len + 1);
+		var buf = array_uninit<u8>(self.len + 1);
 		var w: usz = 0;
 		for (ch in self) {
 			if (predicate(ch)) {
-				buf.write(w, ch.code() as u8);
+				buf[w] = ch.code() as u8;
 				w++;
 			}
 		}
 
-		buf.write(w, 0);
-		return str(buf, w);
+		buf[w] = 0;
+		return str(buf.release(), w);
 	}
 
 	pub fn map_chars(*self, transform: (char) -> char): str {
 		if (self.empty()) return self;
 
-		val buf = Heap.create<u8>(self.len + 1);
-		for (i in 0..<self.len) buf.write(i, transform(self[i]).code() as u8);
+		var buf = array_uninit<u8>(self.len + 1);
+		for (i in 0..<self.len) buf[i] = transform(self[i]).code() as u8;
 
-		buf.write(self.len, 0);
-		return str(buf, self.len);
+		buf[self.len] = 0;
+		return str(buf.release(), self.len);
 	}
 
 	pub fn blank(*self) => self.all { c ->  c.is_whitespace() };
@@ -174,42 +174,44 @@ impl str {
 	pub fn repeat(*self, n: usz): str {
 		if (n == 0 || self.empty()) return "";
 
-		val buf = Heap.create<u8>(self.len * n + 1);
+		var buf = array_uninit<u8>(self.len * n + 1);
+		val bytes = self.as_bytes();
 		var w: usz = 0;
 
 		for (0..<n) {
-			memcpy(buf.offset(w), self.data as *u8, self.len);
+			buf.copy_from(w, bytes);
 			w += self.len;
 		}
 
-		buf.write(w, 0);
-		return str(buf, w);
+		buf[w] = 0;
+		return str(buf.release(), w);
 	}
 
 	pub fn join(*self, *list: List<str>): str {
 		if (list.empty()) return "";
-		if (list.len == 1) return list.data.read(0);
+		if (list.len == 1) return list[0];
 
 		var total = list.fold(0UZ) { acc, item -> acc + item.len };
 		total += self.len * (list.len - 1);
 
-		val buf = Heap.create<u8>(total + 1);
+		var buf = array_uninit<u8>(total + 1);
+		val sep_bytes = self.as_bytes();
 		var w: usz = 0;
 		for (i in 0..<list.len) {
-			val item = list.data.read(i);
+			val item = list[i];
 			if (item.len > 0) {
-				memcpy(buf.offset(w), item.data as *u8, item.len);
+				buf.copy_from(w, item.as_bytes());
 				w += item.len;
 			}
 
 			if (i + 1 < list.len && self.len > 0) {
-				memcpy(buf.offset(w), self.data as *u8, self.len);
+				buf.copy_from(w, sep_bytes);
 				w += self.len;
 			}
 		}
 
-		buf.write(w, 0);
-		return str(buf, w);
+		buf[w] = 0;
+		return str(buf.release(), w);
 	}
 
 	/*
@@ -368,6 +370,8 @@ impl str {
 	}
 
 	pub fn trim_indent(*self) => self.multiline_trim_indent();
+
+	pub fn as_bytes(*self): Slice<u8> => Slice<u8>(self.data as *u8, self.len);
 
 	// ============================================================================
 	// Overloaded Operators

@@ -3,7 +3,6 @@ mod lsp;
 use std.io.*;
 use std.string.*;
 use std.ascii.*;
-use std.memory.Heap;
 use std.collections.*;
 
 // ============================================================================
@@ -137,15 +136,12 @@ pub fn read_message(): str ! ProtocolErr {
 	if (content_length == 0 || content_length > 16777216) return ProtocolErr.InvalidContentLength;
 
 	// 2. Read exactly content_length bytes
-	val buf = Heap.try_create<u8>(content_length + 1) !: return ProtocolErr.InvalidContentLength;
+	var buf = try_array_uninit<u8>(content_length + 1) !: return ProtocolErr.InvalidContentLength;
 	for (i in 0..<content_length) {
 		val ch = getchar();
-		if (ch < 0) {
-			Heap.free(buf);
-			return ProtocolErr.TruncatedBody;
-		}
-		buf.write(i, ch as u8);
+		if (ch < 0) return ProtocolErr.TruncatedBody;
+		buf[i] = ch as u8;
 	}
-	buf.write(content_length, 0);
-	return str(buf, content_length);
+	buf[content_length] = 0;
+	return str(buf.release(), content_length);
 }
