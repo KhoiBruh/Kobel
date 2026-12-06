@@ -1354,11 +1354,11 @@ int32_t* std__memory__Heap_create_i32(size_t count) {
 
 __kobel_eu_mut_ptr_i32__std__memory__MemErr std__memory__Heap_try_create_i32(size_t count) {
 size_t bytes = count * 4;
-__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_6 = std__memory__Heap_try_alloc(bytes);
-if (!__eu_prop_6.is_ok) {
-return (__kobel_eu_mut_ptr_i32__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_6.u.err } };
+__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_5 = std__memory__Heap_try_alloc(bytes);
+if (!__eu_prop_5.is_ok) {
+return (__kobel_eu_mut_ptr_i32__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_5.u.err } };
 }
-uint8_t* raw = __eu_prop_6.u.ok;
+uint8_t* raw = __eu_prop_5.u.ok;
 return (__kobel_eu_mut_ptr_i32__std__memory__MemErr){ .is_ok = true, .u = { .ok = (int32_t*)raw } };
 }
 

@@ -495,8 +495,8 @@ fn test_safe_calls(): bool {
 
 	var mut_slot: ?*SafeNode = null;
 	val mut_ref: &?*SafeNode = &mut_slot;
-	mut_ref.write(0, &leaf);
-	if ((mut_ref.read(0)?.name ?: "") != "leaf") return false;
+	mut_ref.write(&leaf);
+	if ((mut_ref.read()?.name ?: "") != "leaf") return false;
 
 	val mut_ptr: ?&SafeNode = &leaf;
 	if ((mut_ptr?.name ?: "") != "leaf") return false;

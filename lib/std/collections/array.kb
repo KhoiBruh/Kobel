@@ -24,7 +24,7 @@ pub struct Array<T> {
 impl Iterable for Array<T> {
 	pub fn count(*self) => self.len;
 
-	pub fn at(*self, i: usz) => self.data.read(i);
+	pub fn at(*self, i: usz) => raw_read(self.data, i);
 }
 
 impl Array<T> {
@@ -33,14 +33,14 @@ impl Array<T> {
 		val n = items.len;
 		if (n == 0) return Self(Heap.null_ptr<T>(), 0);
 		val buf = Heap.create<T>(n);
-		for (i in 0..<n) buf.write(i, items[i]);
+		for (i in 0..<n) raw_write(buf, i, items[i]);
 		return Self(buf, n);
 	}
 
 	pub fn filled(len: usz, value: T): Array<T> {
 		if (len == 0) return Self(Heap.null_ptr<T>(), 0);
 		val buf = Heap.create<T>(len);
-		for (i in 0..<len) buf.write(i, value);
+		for (i in 0..<len) raw_write(buf, i, value);
 		return Self(buf, len);
 	}
 
@@ -52,7 +52,7 @@ impl Array<T> {
 			return;
 		}
 		val buf = Heap.create<T>(len);
-		for (i in 0..<len) buf.write(i, value);
+		for (i in 0..<len) raw_write(buf, i, value);
 		self.data = buf;
 		self.len = len;
 	}
@@ -79,6 +79,22 @@ impl Array<T> {
 		self.len = len;
 	}
 
+	// Grow or shrink backing storage in place via `Heap.resize` (preserves existing elements up to min(old, new)).
+	pub fn resize(&self, new_len: usz) {
+		if (new_len == 0) {
+			if (self.len > 0) Heap.free(self.data);
+			self.data = Heap.null_ptr<T>();
+			self.len = 0;
+			return;
+		}
+		if (self.len == 0) {
+			self.data = Heap.create<T>(new_len);
+		} else {
+			self.data = Heap.resize<T>(self.data, new_len);
+		}
+		self.len = new_len;
+	}
+
 	deinit {
 		if (self.len > 0) {
 			Heap.free(self.data);
@@ -90,23 +106,23 @@ impl Array<T> {
 
 	pub fn first(*self): T ! CollectionErr {
 		if (self.len == 0) return CollectionErr.Empty;
-		return self.data.read(0);
+		return raw_read(self.data, 0);
 	}
 
 	pub fn last(*self): T ! CollectionErr {
 		if (self.len == 0) return CollectionErr.Empty;
-		return self.data.read(self.len - 1);
+		return raw_read(self.data, self.len - 1);
 	}
 
 	pub fn fill(&self, value: T) {
-		for (i in 0..<self.len) self.data.write(i, value);
+		for (i in 0..<self.len) raw_write(self.data, i, value);
 	}
 
 	pub fn copy_from(&self, dst_offset: usz, src: Slice<T>) {
 		if (src.len == 0 || dst_offset >= self.len) return;
 		val avail = self.len - dst_offset;
 		val count = if (src.len < avail) src.len else avail;
-		for (i in 0..<count) self.data.write(dst_offset + i, src.data.read(i));
+		for (i in 0..<count) raw_write(self.data, dst_offset + i, raw_read(src.data, i));
 	}
 
 	// Transfer ownership of the heap buffer to the caller; `deinit` becomes a no-op.
@@ -117,9 +133,9 @@ impl Array<T> {
 		return ptr;
 	}
 
-	pub fn at_ptr(*self, i: usz): *T => self.data.offset(i);
+	pub fn at_ptr(*self, i: usz): *T => raw_offset(self.data, i);
 
-	pub fn at_mut(&self, i: usz): &T => self.data.offset(i);
+	pub fn at_mut(&self, i: usz): &T => raw_offset(self.data, i);
 
 	pub fn as_slice(*self): Slice<T> => Slice<T>(self.data, self.len);
 
@@ -127,24 +143,24 @@ impl Array<T> {
 		val s = if (start > self.len) self.len else start;
 		val e = if (end > self.len) self.len else end;
 		val new_len = if (e > s) e - s else 0;
-		val new_ptr: *T = if (new_len > 0) self.data.offset(s) else self.data;
+		val new_ptr: *T = if (new_len > 0) raw_offset(self.data, s) else self.data;
 		return Slice<T>(new_ptr, new_len);
 	}
 
 	pub fn clone(*self): Array<T> {
 		if (self.len == 0) return Self(Heap.null_ptr<T>(), 0);
 		val buf = Heap.create<T>(self.len);
-		for (i in 0..<self.len) buf.write(i, self.data.read(i));
+		for (i in 0..<self.len) raw_write(buf, i, raw_read(self.data, i));
 		return Self(buf, self.len);
 	}
 
-	pub op get(*self, i: usz) => self.data.read(i);
+	pub op get(*self, i: usz) => raw_read(self.data, i);
 
-	pub op set(&self, i: usz, value: T) => self.data.write(i, value);
+	pub op set(&self, i: usz, value: T) => raw_write(self.data, i, value);
 
 	pub op contains(*self, value: T): bool {
 		for (i in 0..<self.len) {
-			if (self.data.read(i) == value) return true;
+			if (raw_read(self.data, i) == value) return true;
 		}
 		return false;
 	}
@@ -183,7 +199,7 @@ pub struct Slice<T> {
 impl Iterable for Slice<T> {
 	pub fn count(*self) => self.len;
 
-	pub fn at(*self, i: usz) => self.data.read(i);
+	pub fn at(*self, i: usz) => raw_read(self.data, i);
 }
 
 impl Slice<T> {
@@ -194,19 +210,19 @@ impl Slice<T> {
 
 	pub fn first(*self): T ! CollectionErr {
 		if (self.len == 0) return CollectionErr.Empty;
-		return self.data.read(0);
+		return raw_read(self.data, 0);
 	}
 
 	pub fn last(*self): T ! CollectionErr {
 		if (self.len == 0) return CollectionErr.Empty;
-		return self.data.read(self.len - 1);
+		return raw_read(self.data, self.len - 1);
 	}
 
-	pub op get(*self, i: usz) => self.data.read(i);
+	pub op get(*self, i: usz) => raw_read(self.data, i);
 
 	pub op contains(*self, value: T): bool {
 		for (i in 0..<self.len) {
-			if (self.data.read(i) == value) return true;
+			if (raw_read(self.data, i) == value) return true;
 		}
 		return false;
 	}
@@ -215,7 +231,7 @@ impl Slice<T> {
 		val s = if (start > self.len) self.len else start;
 		val e = if (end > self.len) self.len else end;
 		val new_len = if (e > s) e - s else 0;
-		val new_ptr = if (new_len > 0) self.data.offset(s) else self.data;
+		val new_ptr = if (new_len > 0) raw_offset(self.data, s) else self.data;
 		return Self(new_ptr, new_len);
 	}
 

@@ -1,90 +1,80 @@
 mod std.collections;
 
-use std.memory.*;
 use std.traits.*;
 
 /*
  * ============================================================================
  * HashSet<T: Hash> — open-addressed hash set with Robin Hood backward-shift
- * deletion.
- *
- * Uses linear probing without tombstones. `len` is the public element count;
- * the backing arrays and capacity are internal.
+ * deletion, backed by owned `Array<T>` buffers that drop automatically.
  * ============================================================================
  */
 pub struct HashSet<T: Hash> {
-	keys: &T,
-	hashes: &usz,
-	occupied: &bool,
-	pub len: usz = 0,
-	cap: usz = 0
+	keys: Array<T>,
+	hashes: Array<usz>,
+	occupied: Array<bool>,
+	pub len: usz = 0
 }
 
 impl HashSet<T: Hash> {
 
 	pub init(init_cap: usz = 0) {
 		if (init_cap == 0) {
-			return Self(
-				Heap.null_ptr<T>(),
-				Heap.null_ptr<usz>(),
-				Heap.null_ptr<bool>(),
-				0,
-				0
-			);
+			return Self(Array<T>(), Array<usz>(), Array<bool>(), 0);
 		}
 		var cap: usz = 8;
 		while (cap < init_cap) cap <<= 1;
 
-		val keys = Heap.create<T>(cap);
-		val hashes = Heap.create<usz>(cap);
-		val occ = Heap.create<bool>(cap);
-
-		for (i in 0..<cap) occ.write(i, false);
-		return Self(keys, hashes, occ, 0, cap);
+		return Self(
+			array_uninit<T>(cap),
+			array_uninit<usz>(cap),
+			array_filled<bool>(cap, false),
+			0
+		);
 	}
 
-	fn dist(*self, from: usz, to: usz): usz => (to - from) & (self.cap - 1);
+	fn dist(*self, from: usz, to: usz): usz => (to - from) & (self.occupied.len - 1);
 
 	pub fn add(&self, key: T): bool {
-		if (self.cap == 0 || self.len * 10 >= self.cap * 7) self.grow();
+		if (self.occupied.len == 0 || self.len * 10 >= self.occupied.len * 7) self.grow();
 
-		val mask = self.cap - 1;
+		val mask = self.occupied.len - 1;
 		val h = key.hash();
 		var idx = h & mask;
 
-		while (self.occupied.read(idx)) {
-			if (self.hashes.read(idx) == h && self.keys.read(idx) == key) return false;
+		while (self.occupied[idx]) {
+			if (self.hashes[idx] == h && self.keys[idx] == key) return false;
 			idx = (idx + 1) & mask;
 		}
 
-		self.keys.write(idx, key);
-		self.hashes.write(idx, h);
-		self.occupied.write(idx, true);
+		self.keys[idx] = key;
+		self.hashes[idx] = h;
+		self.occupied[idx] = true;
 		self.len++;
 		return true;
 	}
 
 	pub fn remove(&self, key: T): bool {
-		if (self.len == 0 || self.cap == 0) return false;
+		val cap = self.occupied.len;
+		if (self.len == 0 || cap == 0) return false;
 
-		val mask = self.cap - 1;
+		val mask = cap - 1;
 		val h = key.hash();
 		var idx = h & mask;
 
-		while (self.occupied.read(idx)) {
-			if (self.hashes.read(idx) == h && self.keys.read(idx) == key) {
+		while (self.occupied[idx]) {
+			if (self.hashes[idx] == h && self.keys[idx] == key) {
 				var i = idx;
 				var j = (idx + 1) & mask;
-				while (self.occupied.read(j)) {
-					val k = self.hashes.read(j) & mask;
+				while (self.occupied[j]) {
+					val k = self.hashes[j] & mask;
 					if (self.dist(k, j) > self.dist(k, i)) {
-						self.keys.write(i, self.keys.read(j));
-						self.hashes.write(i, self.hashes.read(j));
+						self.keys[i] = self.keys[j];
+						self.hashes[i] = self.hashes[j];
 						i = j;
 					}
 					j = (j + 1) & mask;
 				}
-				self.occupied.write(i, false);
+				self.occupied[i] = false;
 				self.len--;
 				return true;
 			}
@@ -94,7 +84,7 @@ impl HashSet<T: Hash> {
 	}
 
 	pub fn clear(&self) {
-		if (self.cap > 0) for (i in 0..<self.cap) self.occupied.write(i, false);
+		self.occupied.fill(false);
 		self.len = 0;
 	}
 
@@ -102,58 +92,51 @@ impl HashSet<T: Hash> {
 
 	pub fn reserve(&self, min_elements: usz) {
 		while (
-			self.cap == 0
-			|| min_elements * 10 >= self.cap * 7
+			self.occupied.len == 0
+			|| min_elements * 10 >= self.occupied.len * 7
 		) self.grow();
 	}
 
 	pub fn extend(&self, *other: Self) {
-		if (other.cap == 0) return;
-		for (i in 0..<other.cap) {
-			if (other.occupied.read(i)) self.add(other.keys.read(i));
+		for (i in 0..<other.occupied.len) {
+			if (other.occupied[i]) self.add(other.keys[i]);
 		}
 	}
 
 	pub fn clone(*self): Self {
 		if (self.len == 0) return HashSet<T>();
-		val cap = if (self.cap >= 8) self.cap else 16;
-		val keys = Heap.create<T>(cap);
-		val hashes = Heap.create<usz>(cap);
-		val occ = Heap.create<bool>(cap);
-		for (i in 0..<cap) occ.write(i, false);
-
-		var res = Self(keys, hashes, occ, 0, cap);
-		if (self.cap > 0) {
-			for (i in 0..<self.cap) {
-				if (self.occupied.read(i)) res.add(self.keys.read(i));
-			}
+		val cap = if (self.occupied.len >= 8) self.occupied.len else 16;
+		var res = Self(
+			array_uninit<T>(cap),
+			array_uninit<usz>(cap),
+			array_filled<bool>(cap, false),
+			0
+		);
+		for (i in 0..<self.occupied.len) {
+			if (self.occupied[i]) res.add(self.keys[i]);
 		}
 		return res;
 	}
 
 	pub fn to_list(*self): List<T> {
 		var res = List<T>();
-		if (self.cap == 0) return res;
-
-		for (i in 0..<self.cap) {
-			if (self.occupied.read(i)) res += self.keys.read(i);
+		for (i in 0..<self.occupied.len) {
+			if (self.occupied[i]) res += self.keys[i];
 		}
 		return res;
 	}
 
 	pub fn each(*self, action: (T) -> none) {
-		if (self.cap == 0) return;
-		for (i in 0..<self.cap) {
-			if (self.occupied.read(i)) action(self.keys.read(i));
+		for (i in 0..<self.occupied.len) {
+			if (self.occupied[i]) action(self.keys[i]);
 		}
 	}
 
 	pub fn filter(*self, predicate: (T) -> bool): Self {
 		var res = HashSet<T>();
-		if (self.cap == 0) return res;
-		for (i in 0..<self.cap) {
-			if (self.occupied.read(i)) {
-				val item = self.keys.read(i);
+		for (i in 0..<self.occupied.len) {
+			if (self.occupied[i]) {
+				val item = self.keys[i];
 				if (predicate(item)) res.add(item);
 			}
 		}
@@ -161,87 +144,63 @@ impl HashSet<T: Hash> {
 	}
 
 	pub fn any(*self, predicate: (T) -> bool): bool {
-		if (self.cap == 0) return false;
-		for (i in 0..<self.cap) {
-			if (self.occupied.read(i) && predicate(self.keys.read(i))) return true;
+		for (i in 0..<self.occupied.len) {
+			if (self.occupied[i] && predicate(self.keys[i])) return true;
 		}
 		return false;
 	}
 
 	pub fn all(*self, predicate: (T) -> bool): bool {
-		if (self.cap == 0) return true;
-		for (i in 0..<self.cap) {
-			if (self.occupied.read(i) && !predicate(self.keys.read(i))) return false;
+		for (i in 0..<self.occupied.len) {
+			if (self.occupied[i] && !predicate(self.keys[i])) return false;
 		}
 		return true;
 	}
 
 	pub fn count_where(*self, predicate: (T) -> bool): usz {
 		var n: usz = 0;
-		if (self.cap == 0) return n;
-		for (i in 0..<self.cap) {
-			if (self.occupied.read(i) && predicate(self.keys.read(i))) n++;
+		for (i in 0..<self.occupied.len) {
+			if (self.occupied[i] && predicate(self.keys[i])) n++;
 		}
 		return n;
 	}
 
 	fn grow(&self) {
-		val old_cap = self.cap;
-		val old_keys = self.keys;
-		val old_hashes = self.hashes;
-		val old_occ = self.occupied;
-
+		val old_cap = self.occupied.len;
 		val new_cap = if (old_cap < 8) 16 else old_cap << 1;
 		val new_mask = new_cap - 1;
-		val keys = Heap.create<T>(new_cap);
-		val hashes = Heap.create<usz>(new_cap);
-		val new_occ = Heap.create<bool>(new_cap);
+		var new_keys = array_uninit<T>(new_cap);
+		var new_hashes = array_uninit<usz>(new_cap);
+		var new_occ = array_filled<bool>(new_cap, false);
 
-		for (j in 0..<new_cap) new_occ.write(j, false);
+		for (i in 0..<old_cap) {
+			if (self.occupied[i]) {
+				val h = self.hashes[i];
+				var idx = h & new_mask;
+				while (new_occ[idx]) idx = (idx + 1) & new_mask;
 
-		if (old_cap > 0) {
-			for (i in 0..<old_cap) {
-				if (old_occ.read(i)) {
-					val h = old_hashes.read(i);
-					var idx = h & new_mask;
-					while (new_occ.read(idx)) idx = (idx + 1) & new_mask;
-
-					keys.write(idx, old_keys.read(i));
-					hashes.write(idx, h);
-					new_occ.write(idx, true);
-				}
+				new_keys[idx] = self.keys[i];
+				new_hashes[idx] = h;
+				new_occ[idx] = true;
 			}
-
-			Heap.free(old_keys);
-			Heap.free(old_hashes);
-			Heap.free(old_occ);
 		}
 
-		self.keys = keys;
-		self.hashes = hashes;
+		self.keys = new_keys;
+		self.hashes = new_hashes;
 		self.occupied = new_occ;
-		self.cap = new_cap;
-	}
-
-	deinit {
-		if (self.cap > 0) {
-			Heap.free(self.keys);
-			Heap.free(self.hashes);
-			Heap.free(self.occupied);
-			self.cap = 0;
-		}
 	}
 
 	pub op plus_assign(&self, key: T) => self.add(key);
 
 	pub op contains(*self, key: T): bool {
-		if (self.len == 0 || self.cap == 0) return false;
-		val mask = self.cap - 1;
+		val cap = self.occupied.len;
+		if (self.len == 0 || cap == 0) return false;
+		val mask = cap - 1;
 		val h = key.hash();
 		var idx = h & mask;
 
-		while (self.occupied.read(idx)) {
-			if (self.hashes.read(idx) == h && self.keys.read(idx) == key) return true;
+		while (self.occupied[idx]) {
+			if (self.hashes[idx] == h && self.keys[idx] == key) return true;
 			idx = (idx + 1) & mask;
 		}
 
@@ -256,15 +215,15 @@ impl Iterable for HashSet<T: Hash> {
 	pub fn count(*self) => self.len;
 
 	pub fn at(*self, i: usz): T {
-		var seen = 0;
-		for (idx in 0..<self.cap) {
-			if (self.occupied.read(idx)) {
-				if (seen == i) return self.keys.read(idx);
+		var seen: usz = 0;
+		for (idx in 0..<self.occupied.len) {
+			if (self.occupied[idx]) {
+				if (seen == i) return self.keys[idx];
 				seen++;
 			}
 		}
 
-		return self.keys.read(0);
+		return self.keys[0];
 	}
 
 }

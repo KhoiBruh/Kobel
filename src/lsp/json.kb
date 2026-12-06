@@ -81,10 +81,10 @@ impl JsonValue {
 	pub fn free_tree(v: ?*JsonValue) {
 		val node = v ?: return;
 		for (el in node.arr_val) JsonValue.free_tree(el);
-		if (node.arr_val.data != null) Heap.free(node.arr_val.data);
-		if (node.obj_keys.data != null) Heap.free(node.obj_keys.data);
+		if (node.arr_val.capacity() > 0) Heap.free(node.arr_val.raw_data());
+		if (node.obj_keys.capacity() > 0) Heap.free(node.obj_keys.raw_data());
 		for (ov in node.obj_vals) JsonValue.free_tree(ov);
-		if (node.obj_vals.data != null) Heap.free(node.obj_vals.data);
+		if (node.obj_vals.capacity() > 0) Heap.free(node.obj_vals.raw_data());
 	}
 	pub fn object() => JsonValue.obj();
 

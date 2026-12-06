@@ -1643,8 +1643,24 @@ fn test_raw_pointer_indexing_forbidden_and_autoderef() {
 		"Indexing pointer to struct without op get must be rejected"
 	);
 	check_single_error(
-		"fn f(p: *i32) { p.write(0, 42); }",
-		"Calling 2-arg write on read-only pointer must be rejected"
+		"fn f(p: *i32) { raw_write(p, 0, 42); }",
+		"Calling raw_write on read-only pointer must be rejected"
+	);
+	check_single_error(
+		"fn f(p: &i32) { p.write(0, 42); }",
+		"Calling 2-arg write on pointer must be rejected"
+	);
+	check_single_error(
+		"fn f(p: *i32): i32 => p.read(0);",
+		"Calling 1-arg read on pointer must be rejected"
+	);
+	check_single_error(
+		"fn f(p: &i32): &i32 => p.offset(1);",
+		"Calling offset method on pointer must be rejected"
+	);
+	check_single_error(
+		"fn f(p: ?*i32): i32 => raw_read(p, 0);",
+		"Calling raw_read on nullable pointer must be rejected"
 	);
 	check_single_error(
 		"struct Box { pub x: i32 }\nimpl Box { pub op get(*self, i: i32): i32 => self.x; pub op set(&self, i: i32, v: i32) { self.x = v; } }\nfn f(b: *Box) { b[0] = 5; }",
@@ -1663,13 +1679,13 @@ fn test_raw_pointer_indexing_forbidden_and_autoderef() {
 		}
 		fn f(ro: *Box, rw: &Box, p: &i32, sp: *str): i32 {
 			rw[1] = 10;
-			p.write(0, 5);
-			val q: &i32 = p.offset(1);
+			raw_write(p, 0, 5);
+			val q: &i32 = raw_offset(p, 1);
 			val c = sp[0];
-			return ro[0] + p.read(0) + q.read() + (if (c == 'a') 1 else 0);
+			return ro[0] + raw_read(p, 0) + q.read() + (if (c == 'a') 1 else 0);
 		}
 		""",
-		"Pointer offset/read(i)/write(i,v) and container pointer auto-deref must pass"
+		"raw_read/raw_write/raw_offset and container pointer auto-deref must pass"
 	);
 	println("  [PASS] test_raw_pointer_indexing_forbidden_and_autoderef");
 }

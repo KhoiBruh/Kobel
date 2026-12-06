@@ -1,26 +1,21 @@
 mod std.string;
 
-use std.memory.*;
+use std.collections.*;
 use std.traits.*;
-
-extern "libc" {
-	fn memcpy(dst: &u8, src: *u8, n: usz): &u8;
-	fn memset(dst: &u8, c: i32, n: usz): &u8;
-}
 
 /*
  * ============================================================================
  * StringBuilder — growable UTF-8 / ASCII byte buffer for string construction
  *
- * `len` is the public byte length; `buf` and `cap` are internal. Always keeps
- * at least one spare byte beyond `len` so `as_view()` can NUL-terminate in
- * place without reallocating.
+ * `len` is the public byte length; `buf` is an owned `Array<u8>` that drops
+ * automatically. Always keeps at least one spare byte beyond `len` and
+ * maintains a trailing NUL byte at `buf[len]` so `as_view()` is O(1) without
+ * mutating or reallocating.
  * ============================================================================
  */
 pub struct StringBuilder {
-	buf: &u8,
-	pub len: usz,
-	cap: usz
+	buf: Array<u8>,
+	pub len: usz
 }
 
 impl StringBuilder {
@@ -28,28 +23,31 @@ impl StringBuilder {
 	pub init(init_cap: usz = 32) {
 		var cap = init_cap;
 		if (cap < 16) cap = 16;
-		val raw = Heap.create<u8>(cap);
-		return Self(raw, 0, cap);
+		var buf = array_uninit<u8>(cap);
+		buf[0] = 0;
+		return Self(buf, 0);
 	}
 
 	pub fn reserve(&self, additional: usz) {
 		val needed = self.len + additional + 1;
-		if (needed >= self.cap) self.grow(needed);
+		if (needed >= self.buf.len) self.grow(needed);
 	}
 
 	pub fn append_char(&self, c: char) {
-		if (self.len + 2 >= self.cap) self.grow(self.len + 2);
-		self.buf.write(self.len, c.code() as u8);
+		if (self.len + 2 >= self.buf.len) self.grow(self.len + 2);
+		self.buf[self.len] = c.code() as u8;
 		self.len++;
+		self.buf[self.len] = 0;
 	}
 
 	pub fn append_str(&self, s: str) {
 		val s_len = s.len;
 		if (s_len == 0) return;
 
-		if (self.len + s_len + 1 >= self.cap) self.grow(self.len + s_len + 1);
-		memcpy(self.buf.offset(self.len), s.data as *u8, s_len);
+		if (self.len + s_len + 1 >= self.buf.len) self.grow(self.len + s_len + 1);
+		self.buf.copy_from(self.len, s.as_bytes());
 		self.len += s_len;
+		self.buf[self.len] = 0;
 	}
 
 	pub fn append_u64(&self, n: u64) {
@@ -105,9 +103,11 @@ impl StringBuilder {
 	pub fn append_repeat(&self, c: char, n: usz) {
 		if (n == 0) return;
 
-		if (self.len + n + 1 >= self.cap) self.grow(self.len + n + 1);
-		memset(self.buf.offset(self.len), c.code(), n);
+		if (self.len + n + 1 >= self.buf.len) self.grow(self.len + n + 1);
+		val b = c.code() as u8;
+		for (i in 0..<n) self.buf[self.len + i] = b;
 		self.len += n;
+		self.buf[self.len] = 0;
 	}
 
 	/*
@@ -131,35 +131,25 @@ impl StringBuilder {
 
 	pub fn empty(*self) => self.len == 0;
 
-	pub fn last_char(*self) => if (self.len == 0) '\0' else char(self.buf.read(self.len - 1));
+	pub fn last_char(*self) => if (self.len == 0) '\0' else char(self.buf[self.len - 1]);
 
-	pub fn clear(&self) => self.len = 0;
-
-	/*
-	 * Returns a zero-copy `str` view over the builder's current buffer after
-	 * writing a trailing NUL byte. Valid until the next mutating operation or
-	 * `free()`.
-	 */
-	pub fn as_view(*self): str {
-		self.buf.write(self.len, 0);
-		return str(self.buf, self.len);
+	pub fn clear(&self) {
+		self.len = 0;
+		self.buf[0] = 0;
 	}
 
+	/*
+	 * Returns a zero-copy `str` view over the builder's current buffer.
+	 * Valid until the next mutating operation or destruction of `self`.
+	 */
+	pub fn as_view(*self): str => str(self.buf.data, self.len);
+
 	fn grow(&self, min_cap: usz) {
-		var new_cap = if (self.cap < 16) 16 else self.cap * 2;
+		var new_cap = if (self.buf.len < 16) 16 else self.buf.len * 2;
 		while (new_cap < min_cap) {
 			new_cap *= 2;
 		}
-		val new_raw = Heap.resize<u8>(self.buf, new_cap);
-		self.buf = new_raw;
-		self.cap = new_cap;
-	}
-
-	deinit {
-		if (self.cap > 0) {
-			Heap.free(self.buf);
-			self.cap = 0;
-		}
+		self.buf.resize(new_cap);
 	}
 
 	pub op plus_assign(&self, s: str) => self.append_str(s);
@@ -178,9 +168,11 @@ impl StringBuilder {
 
 	pub op plus_assign(&self, b: bool) => self.append_bool(b);
 
-	pub op get(*self, i: usz) => char(self.buf.read(i));
+	pub op get(*self, i: usz) => char(self.buf[i]);
 
-	pub op set(&self, i: usz, c: char) => self.buf.write(i, c.code() as u8);
+	pub op set(&self, i: usz, c: char) {
+		self.buf[i] = c.code() as u8;
+	}
 
 }
 
@@ -188,16 +180,16 @@ impl StringBuilder {
 impl Iterable for StringBuilder {
 	pub fn count(*self) => self.len;
 
-	pub fn at(*self, i: usz) => char(self.buf.read(i));
+	pub fn at(*self, i: usz) => char(self.buf[i]);
 }
 
 impl Stringer for StringBuilder {
 
 	pub fn to_str(*self): str {
-		val str_data = Heap.create<u8>(self.len + 1);
-		if (self.len > 0) memcpy(str_data, self.buf, self.len);
-		str_data.write(self.len, 0);
-		return str(str_data, self.len);
+		var out = array_uninit<u8>(self.len + 1);
+		out.copy_from(0, self.buf.slice(0, self.len));
+		out[self.len] = 0;
+		return str(out.release(), self.len);
 	}
 
 }

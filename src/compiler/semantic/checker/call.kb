@@ -30,6 +30,10 @@ impl BodyChecker {
 			if (call.callee is IdentifierExpr as id && id.name == "str") {
 				return self.check_str_ctor(node, self.prims().t_str(), call);
 			}
+			// Low-level pointer memory intrinsics: raw_read(p, i), raw_write(p, i, v), raw_offset(p, i)
+			if (call.callee is IdentifierExpr as id && id.name in ["raw_read", "raw_write", "raw_offset"]) {
+				return self.check_raw_ptr_intrinsic(node, id.name, call);
+			}
 
 			// Check member call queries: T.size(), s.slice(...) or instance/primitive methods
 			val callee = call.callee;
@@ -276,6 +280,61 @@ impl BodyChecker {
 
 		self.set_resolved(node, arg);
 		return enum_ty;
+	}
+
+	fn check_raw_ptr_intrinsic(&self, node: &AstNode, name: str, call: &CallExpr): *Type {
+		val expected_args: usz = if (name == "raw_write") 3 else 2;
+		if (call.args.len != expected_args) {
+			self.report_error(node, "Intrinsic '${name}' takes exactly ${expected_args} arguments");
+			return self.prims().t_none();
+		}
+
+		val ptr_ty = self.check_expr(call.args[0]);
+		if (ptr_ty is TypePayload.Pointer as p) {
+			if (p.nullable) {
+				self.report_error(
+					call.args[0],
+					"Cannot call '${name}' on nullable pointer '${ptr_ty.to_str()}'"
+				);
+				return self.prims().t_none();
+			}
+
+			val idx_ty = self.check_expr(call.args[1]);
+			self.ensure(idx_ty.is_integer(), call.args[1], "Index in '${name}' must be an integer");
+
+			if (name == "raw_read") return p.pointee;
+
+			if (name == "raw_offset") {
+				if (p.mutable) self.mark_node_mutated(call.args[0]);
+				return self.arena.pointer_type(p.pointee, p.mutable);
+			}
+
+			// raw_write(ptr, idx, value)
+			if (!p.mutable) {
+				self.report_error(
+					call.args[0],
+					"Cannot call 'raw_write' on read-only pointer '${ptr_ty.to_str()}'"
+				);
+				return self.prims().t_none();
+			}
+			val val_ty = self.check_expr(call.args[2], p.pointee);
+			if (!p.pointee.can_assign(val_ty)) {
+				self.report_error(
+					call.args[2],
+					"Type mismatch in 'raw_write': cannot write value of type '${val_ty.to_str()}' " +
+					"into pointer to '${p.pointee.to_str()}'"
+				);
+			}
+			self.mark_node_mutated(call.args[0]);
+			self.consume_if_needs_drop(call.args[2], p.pointee, call.args[2]);
+			return self.prims().t_none();
+		}
+
+		self.report_error(
+			call.args[0],
+			"First argument to '${name}' must be a pointer, got '${ptr_ty.to_str()}'"
+		);
+		return self.prims().t_none();
 	}
 
 	fn check_char_ctor(&self, node: &AstNode, char_ty: *Type, call: &CallExpr): *Type {
@@ -959,17 +1018,15 @@ impl BodyChecker {
 				);
 				return self.prims().t_none();
 			}
-			if (call.args.len != 1 && call.args.len != 2) {
-				self.report_error(node, "Method 'write' takes 1 argument (value) or 2 arguments (index, value)");
+			if (call.args.len != 1) {
+				self.report_error(
+					node,
+					"Method 'write' takes exactly 1 argument (value); use 'Array<T>' or 'raw_write(ptr, i, value)' for indexed writes"
+				);
 				return self.prims().t_none();
 			}
 			val pointee_ty = obj_ptr.pointee;
-			var val_arg = call.args[0];
-			if (call.args.len == 2) {
-				val idx_ty = self.check_expr(call.args[0]);
-				self.ensure(idx_ty.is_integer(), call.args[0], "Index in 'write' must be an integer");
-				val_arg = call.args[1];
-			}
+			val val_arg = call.args[0];
 			val arg_ty = self.check_expr(val_arg, pointee_ty);
 			if (!pointee_ty.can_assign(arg_ty)) {
 				self.report_error(
@@ -984,27 +1041,14 @@ impl BodyChecker {
 		}
 
 		if (obj_ptr != null && mem.member == "read") {
-			if (call.args.len > 1) {
-				self.report_error(node, "Method 'read' takes 0 arguments or 1 integer index");
-			} else if (call.args.len == 1) {
-				val idx_ty = self.check_expr(call.args[0]);
-				self.ensure(idx_ty.is_integer(), call.args[0], "Index in 'read' must be an integer");
+			if (call.args.len != 0) {
+				self.report_error(
+					node,
+					"Method 'read' takes 0 arguments; use 'Array<T>' or 'raw_read(ptr, i)' for indexed reads"
+				);
 			}
 			var ret_ty = obj_ptr.pointee;
 			if (mem.is_safe) ret_ty = self.apply_safe_call_return(node, "read", ret_ty);
-			return ret_ty;
-		}
-
-		if (obj_ptr != null && mem.member == "offset") {
-			if (call.args.len != 1) {
-				self.report_error(node, "Method 'offset' takes exactly 1 integer argument");
-			} else {
-				val idx_ty = self.check_expr(call.args[0]);
-				self.ensure(idx_ty.is_integer(), call.args[0], "Argument to 'offset' must be an integer");
-			}
-			if (obj_ptr.mutable) self.mark_node_mutated(obj_node);
-			var ret_ty: *Type = self.arena.pointer_type(obj_ptr.pointee, obj_ptr.mutable);
-			if (mem.is_safe) ret_ty = self.apply_safe_call_return(node, "offset", ret_ty);
 			return ret_ty;
 		}
 

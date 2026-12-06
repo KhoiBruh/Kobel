@@ -571,26 +571,26 @@ fn main() {
 fn test_force_unwrap(t: &Tally) {
 	val maybe_ptr: ?*char = "hello".c_str();
 	val forced_ptr: *char = maybe_ptr!;
-	check_i(if (forced_ptr.read(0) == 'h') 1 else 0, 1, "Force unwrap pointer success", t);
+	check_i(if (forced_ptr.read() == 'h') 1 else 0, 1, "Force unwrap pointer success", t);
 	check_str(str(forced_ptr, 3), "hel", "str(ptr, len) explicit slice", t);
 }
 
-// 20. Pointer offset/read(i)/write(i, v) and container pointer auto-deref indexing
+// 20. Low-level raw_read/raw_write/raw_offset and container pointer auto-deref indexing
 fn test_pointer_methods_and_container_autoderef(t: &Tally) {
 	val buf = Heap.create<i32>(4);
 	defer Heap.free(buf);
-	buf.write(0, 10);
-	buf.write(1, 20);
-	buf.write(2, 30);
-	buf.write(3, 40);
-	check_i(buf.read(0), 10, "ptr.read(0)", t);
-	check_i(buf.read(3), 40, "ptr.read(3)", t);
+	raw_write(buf, 0, 10);
+	raw_write(buf, 1, 20);
+	raw_write(buf, 2, 30);
+	raw_write(buf, 3, 40);
+	check_i(raw_read(buf, 0), 10, "raw_read(buf, 0)", t);
+	check_i(raw_read(buf, 3), 40, "raw_read(buf, 3)", t);
 
-	val mid = buf.offset(2);
-	check_i(mid.read(), 30, "ptr.offset(2).read()", t);
-	check_i(mid.offset(-1).read(), 20, "ptr.offset(-1).read()", t);
-	mid.write(-2, 99);
-	check_i(buf.read(0), 99, "ptr.write with negative offset", t);
+	val mid = raw_offset(buf, 2);
+	check_i(mid.read(), 30, "raw_offset(buf, 2).read()", t);
+	check_i(raw_offset(mid, -1).read(), 20, "raw_offset(mid, -1).read()", t);
+	raw_write(mid, -2, 99);
+	check_i(raw_read(buf, 0), 99, "raw_write with negative offset", t);
 
 	// Container pointer auto-deref: *List<T>, &List<T>, *Array<T>, *HashMap<K, V>, *str
 	var list = List<i32>();

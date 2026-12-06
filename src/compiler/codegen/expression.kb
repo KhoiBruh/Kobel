@@ -467,6 +467,14 @@ impl CCodeGen {
 			TokenType.AMPERSAND -> {
 				val inner = un.operand.unwrap_group();
 				if (inner is IdentifierExpr as id && self.is_borrow_param(id.name)) yield id.name;
+				val is_rvalue = inner is CallExpr
+					|| (inner is IndexExpr && self.symtab?.get_resolved_method(inner) != null);
+				if (is_rvalue) {
+					val ity = self.node_type(inner);
+					if (ity != null && ity.kind != DataType.NONE) {
+						yield "((${c_type_from_type(ity)}[1]){${self.gen_expr(un.operand)}})";
+					}
+				}
 				yield "&${opnd}";
 			}
 			else -> opnd;
@@ -499,18 +507,7 @@ impl CCodeGen {
 				val obj_str = self.gen_expr_prec(mem_obj, PREC_UNARY);
 				return wrap_prec("(uintptr_t)${obj_str}", PREC_UNARY, min_prec);
 			}
-			if (mem.member == "write" && self.is_pointer_value(mem_obj) && (call.args.len == 1 || call.args.len == 2)) {
-				if (call.args.len == 2) {
-					val idx_str = self.gen_expr(call.args[0]);
-					val val_str = self.gen_move_expr(call.args[1]);
-					if (mem.is_safe) {
-						val obj_cmp = self.gen_expr_prec(mem_obj, PREC_EQ + 1);
-						val obj_post = self.gen_expr_prec(mem_obj, PREC_POSTFIX);
-						return wrap_prec("${obj_cmp} != NULL ? (${obj_post}[${idx_str}] = ${val_str}) : 0", PREC_TERNARY, min_prec);
-					}
-					val obj_post = self.gen_expr_prec(mem_obj, PREC_POSTFIX);
-					return wrap_prec("${obj_post}[${idx_str}] = ${val_str}", PREC_ASSIGN, min_prec);
-				}
+			if (mem.member == "write" && self.is_pointer_value(mem_obj) && call.args.len == 1) {
 				if (mem.is_safe) {
 					val obj_cmp = self.gen_expr_prec(mem_obj, PREC_EQ + 1);
 					val obj_deref = self.gen_expr_prec(mem_obj, PREC_UNARY);
@@ -521,17 +518,7 @@ impl CCodeGen {
 				val val_str = self.gen_move_expr(call.args[0]);
 				return wrap_prec("*${obj_str} = ${val_str}", PREC_ASSIGN, min_prec);
 			}
-			if (mem.member == "read" && self.is_pointer_value(mem_obj) && call.args.len <= 1) {
-				if (call.args.len == 1) {
-					val idx_str = self.gen_expr(call.args[0]);
-					if (mem.is_safe) {
-						val obj_cmp = self.gen_expr_prec(mem_obj, PREC_EQ + 1);
-						val obj_post = self.gen_expr_prec(mem_obj, PREC_POSTFIX);
-						return wrap_prec("${obj_cmp} != NULL ? ${obj_post}[${idx_str}] : 0", PREC_TERNARY, min_prec);
-					}
-					val obj_post = self.gen_expr_prec(mem_obj, PREC_POSTFIX);
-					return wrap_prec("${obj_post}[${idx_str}]", PREC_POSTFIX, min_prec);
-				}
+			if (mem.member == "read" && self.is_pointer_value(mem_obj) && call.args.len == 0) {
 				if (mem.is_safe) {
 					val obj_cmp = self.gen_expr_prec(mem_obj, PREC_EQ + 1);
 					val obj_deref = self.gen_expr_prec(mem_obj, PREC_UNARY);
@@ -540,22 +527,28 @@ impl CCodeGen {
 				val obj_str = self.gen_expr_prec(mem_obj, PREC_UNARY);
 				return wrap_prec("*${obj_str}", PREC_UNARY, min_prec);
 			}
-			if (mem.member == "offset" && self.is_pointer_value(mem_obj) && call.args.len == 1) {
-				val idx_str = self.gen_expr_prec(call.args[0], PREC_ADD + 1);
-				if (mem.is_safe) {
-					val obj_cmp = self.gen_expr_prec(mem_obj, PREC_EQ + 1);
-					val obj_add = self.gen_expr_prec(mem_obj, PREC_ADD);
-					return wrap_prec("${obj_cmp} != NULL ? (${obj_add} + ${idx_str}) : NULL", PREC_TERNARY, min_prec);
-				}
-				val obj_add = self.gen_expr_prec(mem_obj, PREC_ADD);
-				return wrap_prec("${obj_add} + ${idx_str}", PREC_ADD, min_prec);
-			}
 			if (mem.member == "code" && self.is_char_value(mem_obj)) {
 				val obj_str = self.gen_expr_prec(mem_obj, PREC_UNARY);
 				return wrap_prec("(int32_t)(uint8_t)${obj_str}", PREC_UNARY, min_prec);
 			}
 		}
 
+		if (callee is IdentifierExpr as id && id.name == "raw_read" && call.args.len == 2) {
+			val ptr_str = self.gen_expr_prec(call.args[0], PREC_POSTFIX);
+			val idx_str = self.gen_expr(call.args[1]);
+			return wrap_prec("${ptr_str}[${idx_str}]", PREC_POSTFIX, min_prec);
+		}
+		if (callee is IdentifierExpr as id && id.name == "raw_write" && call.args.len == 3) {
+			val ptr_str = self.gen_expr_prec(call.args[0], PREC_POSTFIX);
+			val idx_str = self.gen_expr(call.args[1]);
+			val val_str = self.gen_move_expr(call.args[2]);
+			return wrap_prec("${ptr_str}[${idx_str}] = ${val_str}", PREC_ASSIGN, min_prec);
+		}
+		if (callee is IdentifierExpr as id && id.name == "raw_offset" && call.args.len == 2) {
+			val ptr_str = self.gen_expr_prec(call.args[0], PREC_ADD);
+			val idx_str = self.gen_expr_prec(call.args[1], PREC_ADD + 1);
+			return wrap_prec("${ptr_str} + ${idx_str}", PREC_ADD, min_prec);
+		}
 		if (callee is IdentifierExpr as id && id.name == "char" && call.args.len == 1) {
 			return wrap_prec("(char)${self.gen_expr_prec(call.args[0], PREC_UNARY)}", PREC_UNARY, min_prec);
 		}

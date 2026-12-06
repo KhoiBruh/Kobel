@@ -350,7 +350,7 @@ impl BodyChecker {
 				self.report_error(
 					node,
 					"Cannot index raw pointer '${self.type_display(target_ty)}'; " +
-					"use '.read(i)', '.write(i, value)', or '.offset(i)' instead"
+					"use 'Array<T>', 'Slice<T>', or 'raw_read(p, i)' / 'raw_write(p, i, value)' instead"
 				);
 				return self.prims().t_none();
 			}

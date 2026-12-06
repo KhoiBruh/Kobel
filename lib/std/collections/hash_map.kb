@@ -1,95 +1,90 @@
 mod std.collections;
 
-use std.memory.*;
 use std.traits.*;
 
-// A hash map with generic key `K: Hash` and value `V`.
-//
-// Uses open-addressing with linear probing and Robin Hood backward-shift deletion
-// to keep the probing sequence contiguous without tombstones.
+/*
+ * HashMap<K: Hash, V> — open-addressed hash map with linear probing and
+ * Robin Hood backward-shift deletion. Backed by owned `Array<T>` buffers
+ * that drop automatically.
+ */
 pub struct HashMap<K: Hash, V> {
-	keys: &K,
-	values: &V,
-	hashes: &usz,
-	occupied: &bool,
-	pub len: usz = 0,
-	cap: usz = 0
+	keys: Array<K>,
+	values: Array<V>,
+	hashes: Array<usz>,
+	occupied: Array<bool>,
+	pub len: usz = 0
 }
 
 impl HashMap<K: Hash, V> {
 
 	pub init(init_cap: usz = 0) {
 		if (init_cap == 0) {
-			return Self(
-				Heap.null_ptr<K>(),
-				Heap.null_ptr<V>(),
-				Heap.null_ptr<usz>(),
-				Heap.null_ptr<bool>(),
-				0,
-				0
-			);
+			return Self(Array<K>(), Array<V>(), Array<usz>(), Array<bool>(), 0);
 		}
 		var cap: usz = 8;
 		while (cap < init_cap) cap <<= 1;
-		val keys = Heap.create<K>(cap);
-		val values = Heap.create<V>(cap);
-		val hashes = Heap.create<usz>(cap);
-		val occ = Heap.create<bool>(cap);
-
-		for (i in 0..<cap) occ.write(i, false);
-		return Self(keys, values, hashes, occ, 0, cap);
+		return Self(
+			array_uninit<K>(cap),
+			array_uninit<V>(cap),
+			array_uninit<usz>(cap),
+			array_filled<bool>(cap, false),
+			0
+		);
 	}
 
-	fn dist(*self, from: usz, to: usz): usz => (to - from) & (self.cap - 1);
+	fn dist(*self, from: usz, to: usz): usz => (to - from) & (self.occupied.len - 1);
 
 	pub fn get_mut(&self, key: K): ?&V {
-		if (self.len == 0 || self.cap == 0) return null;
-		val mask = self.cap - 1;
+		val cap = self.occupied.len;
+		if (self.len == 0 || cap == 0) return null;
+		val mask = cap - 1;
 		val h = key.hash();
 		var idx = h & mask;
 
-		while (self.occupied.read(idx)) {
-			if (self.hashes.read(idx) == h && self.keys.read(idx) == key) return self.values.offset(idx);
+		while (self.occupied[idx]) {
+			if (self.hashes[idx] == h && self.keys[idx] == key) return self.values.at_mut(idx);
 			idx = (idx + 1) & mask;
 		}
 		return null;
 	}
 
 	pub fn get_or(*self, key: K, value: V): V {
-		if (self.len == 0 || self.cap == 0) return value;
-		val mask = self.cap - 1;
+		val cap = self.occupied.len;
+		if (self.len == 0 || cap == 0) return value;
+		val mask = cap - 1;
 		val h = key.hash();
 		var idx = h & mask;
 
-		while (self.occupied.read(idx)) {
-			if (self.hashes.read(idx) == h && self.keys.read(idx) == key) return self.values.read(idx);
+		while (self.occupied[idx]) {
+			if (self.hashes[idx] == h && self.keys[idx] == key) return self.values[idx];
 			idx = (idx + 1) & mask;
 		}
 		return value;
 	}
 
 	pub fn remove(&self, key: K): bool {
-		if (self.len == 0 || self.cap == 0) return false;
+		val cap = self.occupied.len;
+		if (self.len == 0 || cap == 0) return false;
 
-		val mask = self.cap - 1;
+		val mask = cap - 1;
 		val h = key.hash();
 		var idx = h & mask;
 
-		while (self.occupied.read(idx)) {
-			if (self.hashes.read(idx) == h && self.keys.read(idx) == key) {
+		while (self.occupied[idx]) {
+			if (self.hashes[idx] == h && self.keys[idx] == key) {
 				var i = idx;
 				var j = (idx + 1) & mask;
-				while (self.occupied.read(j)) {
-					val k = self.hashes.read(j) & mask;
+				while (self.occupied[j]) {
+					val k = self.hashes[j] & mask;
 					if (self.dist(k, i) < self.dist(k, j)) {
-						self.keys.write(i, self.keys.read(j));
-						self.values.write(i, self.values.read(j));
-						self.hashes.write(i, self.hashes.read(j));
+						self.keys[i] = self.keys[j];
+						self.values[i] = self.values[j];
+						self.hashes[i] = self.hashes[j];
 						i = j;
 					}
 					j = (j + 1) & mask;
 				}
-				self.occupied.write(i, false);
+				self.occupied[i] = false;
 				self.len--;
 				return true;
 			}
@@ -99,8 +94,7 @@ impl HashMap<K: Hash, V> {
 	}
 
 	pub fn clear(&self) {
-		if (self.cap <= 0) return;
-		for (i in 0..<self.cap) self.occupied.write(i, false);
+		self.occupied.fill(false);
 		self.len = 0;
 	}
 
@@ -108,118 +102,90 @@ impl HashMap<K: Hash, V> {
 
 	pub fn keys(*self): List<K> {
 		var res = List<K>();
-		if (self.cap == 0) return res;
-		for (i in 0..<self.cap) {
-			if (self.occupied.read(i)) res += self.keys.read(i);
+		for (i in 0..<self.occupied.len) {
+			if (self.occupied[i]) res += self.keys[i];
 		}
 		return res;
 	}
 
 	pub fn values(*self): List<V> {
 		var res = List<V>();
-		if (self.cap == 0) return res;
-		for (i in 0..<self.cap) {
-			if (self.occupied.read(i)) res += self.values.read(i);
+		for (i in 0..<self.occupied.len) {
+			if (self.occupied[i]) res += self.values[i];
 		}
 		return res;
 	}
 
 	pub fn entries(*self): List<Pair<K, V>> {
 		var res = List<Pair<K, V>>();
-		if (self.cap == 0) return res;
-		for (i in 0..<self.cap) {
-			if (self.occupied.read(i)) res += Pair(self.keys.read(i), self.values.read(i));
+		for (i in 0..<self.occupied.len) {
+			if (self.occupied[i]) res += Pair(self.keys[i], self.values[i]);
 		}
 		return res;
 	}
 
 	pub fn each(*self, action: (K, V) -> none) {
-		if (self.cap == 0) return;
-		for (i in 0..<self.cap) {
-			if (self.occupied.read(i)) action(self.keys.read(i), self.values.read(i));
+		for (i in 0..<self.occupied.len) {
+			if (self.occupied[i]) action(self.keys[i], self.values[i]);
 		}
 	}
 
 	pub fn any(*self, predicate: (K, V) -> bool): bool {
-		if (self.cap == 0) return false;
-		for (i in 0..<self.cap) {
-			if (self.occupied.read(i) && predicate(self.keys.read(i), self.values.read(i))) return true;
+		for (i in 0..<self.occupied.len) {
+			if (self.occupied[i] && predicate(self.keys[i], self.values[i])) return true;
 		}
 		return false;
 	}
 
 	pub fn all(*self, predicate: (K, V) -> bool): bool {
-		if (self.cap == 0) return true;
-		for (i in 0..<self.cap) {
-			if (self.occupied.read(i) && !predicate(self.keys.read(i), self.values.read(i))) return false;
+		for (i in 0..<self.occupied.len) {
+			if (self.occupied[i] && !predicate(self.keys[i], self.values[i])) return false;
 		}
 		return true;
 	}
 
 	pub fn count_where(*self, predicate: (K, V) -> bool): usz {
-		var n = 0;
-		if (self.cap == 0) return n;
-		for (i in 0..<self.cap) {
-			if (self.occupied.read(i) && predicate(self.keys.read(i), self.values.read(i))) n++;
+		var n: usz = 0;
+		for (i in 0..<self.occupied.len) {
+			if (self.occupied[i] && predicate(self.keys[i], self.values[i])) n++;
 		}
 		return n;
 	}
 
 	fn grow(&self) {
-		val old_cap = self.cap;
-		val old_keys = self.keys;
-		val old_vals = self.values;
-		val old_hashes = self.hashes;
-		val old_occ = self.occupied;
-
+		val old_cap = self.occupied.len;
 		val new_cap = if (old_cap < 8) 16 else old_cap << 1;
 		val new_mask = new_cap - 1;
-		val keys = Heap.create<K>(new_cap);
-		val values = Heap.create<V>(new_cap);
-		val hashes = Heap.create<usz>(new_cap);
-		val new_occ = Heap.create<bool>(new_cap);
+		var new_keys = array_uninit<K>(new_cap);
+		var new_values = array_uninit<V>(new_cap);
+		var new_hashes = array_uninit<usz>(new_cap);
+		var new_occ = array_filled<bool>(new_cap, false);
 
-		for (j in 0..<new_cap) new_occ.write(j, false);
+		for (i in 0..<old_cap) {
+			if (self.occupied[i]) {
+				val h = self.hashes[i];
+				var idx = h & new_mask;
+				while (new_occ[idx]) idx = (idx + 1) & new_mask;
 
-		if (old_cap > 0) {
-			for (i in 0..<old_cap) {
-				if (old_occ.read(i)) {
-					val h = old_hashes.read(i);
-					var idx = h & new_mask;
-					while (new_occ.read(idx)) idx = (idx + 1) & new_mask;
-
-					keys.write(idx, old_keys.read(i));
-					values.write(idx, old_vals.read(i));
-					hashes.write(idx, h);
-					new_occ.write(idx, true);
-				}
+				new_keys[idx] = self.keys[i];
+				new_values[idx] = self.values[i];
+				new_hashes[idx] = h;
+				new_occ[idx] = true;
 			}
-			Heap.free(old_keys);
-			Heap.free(old_vals);
-			Heap.free(old_hashes);
-			Heap.free(old_occ);
 		}
 
-		self.keys = keys;
-		self.values = values;
-		self.hashes = hashes;
+		self.keys = new_keys;
+		self.values = new_values;
+		self.hashes = new_hashes;
 		self.occupied = new_occ;
-		self.cap = new_cap;
 	}
 
 	pub fn reset(&self) {
-		if (self.cap > 0) {
-			Heap.free(self.keys);
-			Heap.free(self.values);
-			Heap.free(self.hashes);
-			Heap.free(self.occupied);
-			self.cap = 0;
-			self.len = 0;
-		}
-	}
-
-	deinit {
-		self.reset();
+		self.keys.resize(0);
+		self.values.resize(0);
+		self.hashes.resize(0);
+		self.occupied.resize(0);
+		self.len = 0;
 	}
 
 	// ========================================================================
@@ -227,48 +193,50 @@ impl HashMap<K: Hash, V> {
 	// ========================================================================
 
 	pub op set(&self, key: K, value: V) {
-		if (self.cap == 0 || self.len * 10 >= self.cap * 7) self.grow();
+		if (self.occupied.len == 0 || self.len * 10 >= self.occupied.len * 7) self.grow();
 
-		val mask = self.cap - 1;
+		val mask = self.occupied.len - 1;
 		val h = key.hash();
 		var idx = h & mask;
 
-		while (self.occupied.read(idx)) {
-			if (self.hashes.read(idx) == h && self.keys.read(idx) == key) {
-				self.values.write(idx, value);
+		while (self.occupied[idx]) {
+			if (self.hashes[idx] == h && self.keys[idx] == key) {
+				self.values[idx] = value;
 				return;
 			}
 			idx = (idx + 1) & mask;
 		}
 
-		self.keys.write(idx, key);
-		self.values.write(idx, value);
-		self.hashes.write(idx, h);
-		self.occupied.write(idx, true);
+		self.keys[idx] = key;
+		self.values[idx] = value;
+		self.hashes[idx] = h;
+		self.occupied[idx] = true;
 		self.len++;
 	}
 
 	pub op get(*self, key: K): ?*V {
-		if (self.len == 0 || self.cap == 0) return null;
-		val mask = self.cap - 1;
+		val cap = self.occupied.len;
+		if (self.len == 0 || cap == 0) return null;
+		val mask = cap - 1;
 		val h = key.hash();
 		var idx = h & mask;
 
-		while (self.occupied.read(idx)) {
-			if (self.hashes.read(idx) == h && self.keys.read(idx) == key) return self.values.offset(idx);
+		while (self.occupied[idx]) {
+			if (self.hashes[idx] == h && self.keys[idx] == key) return self.values.at_ptr(idx);
 			idx = (idx + 1) & mask;
 		}
 		return null;
 	}
 
 	pub op contains(*self, key: K): bool {
-		if (self.len == 0 || self.cap == 0) return false;
-		val mask = self.cap - 1;
+		val cap = self.occupied.len;
+		if (self.len == 0 || cap == 0) return false;
+		val mask = cap - 1;
 		val h = key.hash();
 		var idx = h & mask;
 
-		while (self.occupied.read(idx)) {
-			if (self.hashes.read(idx) == h && self.keys.read(idx) == key) return true;
+		while (self.occupied[idx]) {
+			if (self.hashes[idx] == h && self.keys[idx] == key) return true;
 			idx = (idx + 1) & mask;
 		}
 		return false;
@@ -281,15 +249,15 @@ impl Iterable for HashMap<K: Hash, V> {
 	pub fn count(*self) => self.len;
 
 	pub fn at(*self, i: usz): Pair<K, V> {
-		var seen = 0;
-		for (idx in 0..<self.cap) {
-			if (self.occupied.read(idx)) {
-				if (seen == i) return Pair(self.keys.read(idx), self.values.read(idx));
+		var seen: usz = 0;
+		for (idx in 0..<self.occupied.len) {
+			if (self.occupied[idx]) {
+				if (seen == i) return Pair(self.keys[idx], self.values[idx]);
 				seen++;
 			}
 		}
 
-		return Pair(self.keys.read(0), self.values.read(0));
+		return Pair(self.keys[0], self.values[0]);
 	}
 
 }

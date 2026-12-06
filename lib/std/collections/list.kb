@@ -1,168 +1,147 @@
 mod std.collections;
 
-use std.memory.*;
 use std.traits.*;
 
 /*
-	List<T> - dynamic array, heap-allocated
-
-	C ABI layout:
-		data:   &T  - pointer to heap of elements
-		len:    usz - current element count
-		cap:    usz - max capacity before need to realloc
-
-	Usage:
-		var list = List<i32>();
-		list += 42;
-		val x = list[0];
-*/
-
-// `cap` is private: another module cannot build a List from its fields and must
-// go through a constructor (`List<T>()` or `List<T>(elements...)`).
-//
-// `data` and `len` stay `pub` on purpose: the `for (x in seq)` lowering reads
-// `seq.len` / `seq.data` directly (see docs section 6.2), so they are part of
-// the container iteration contract rather than private state.
+ * List<T> — growable heap-allocated dynamic array backed by `Array<T>`.
+ *
+ * `buf` owns the capacity storage and drops automatically on destruction;
+ * `len` tracks the active element count (`0 <= len <= buf.len`).
+ */
 pub struct List<T> {
-	pub data: &T,
-	pub len: usz,
-	cap: usz
+	buf: Array<T>,
+	pub len: usz
 }
 
-// `for (x in list)` support: `for` calls `count()` and `at(i)`.
+// `for (x in list)` support: `for` calls `count()` and `at(i)` (or `at_ptr(i)`).
 impl Iterable for List<T> {
 	pub fn count(*self) => self.len;
 
-	pub fn at(*self, i: usz) => self.data.read(i);
+	pub fn at(*self, i: usz) => self.buf[i];
 
-	pub fn at_ptr(*self, i: usz): *T => self.data.offset(i);
+	pub fn at_ptr(*self, i: usz): *T => self.buf.at_ptr(i);
 
-	pub fn at_mut(&self, i: usz): &T => self.data.offset(i);
+	pub fn at_mut(&self, i: usz): &T => self.buf.at_mut(i);
 }
 
 impl List<T> {
 
 	pub init(items: ..T) {
-		if (items.len == 0) return Self(Heap.null_ptr<T>(), 0, 0);
+		if (items.len == 0) return Self(Array<T>(), 0);
 		val cap = if (items.len < 4) 4 else items.len;
-		val buf = Heap.create<T>(cap);
-		for (i in 0..<items.len) {
-			buf.write(i, items[i]);
-		}
-		return Self(buf, items.len, cap);
+		var buf = array_uninit<T>(cap);
+		for (i in 0..<items.len) buf[i] = items[i];
+		return Self(buf, items.len);
 	}
 
 	pub fn first(*self): T ! CollectionErr {
 		if (self.len == 0) return CollectionErr.Empty;
-		return self.data.read(0);
+		return self.buf[0];
 	}
 
 	pub fn last(*self): T ! CollectionErr {
 		if (self.len == 0) return CollectionErr.Empty;
-		return self.data.read(self.len - 1);
+		return self.buf[self.len - 1];
 	}
 
 	pub fn empty(*self) => self.len == 0;
 
+	pub fn capacity(*self): usz => self.buf.len;
+
+	pub fn raw_data(*self): &T => self.buf.data;
+
 	pub fn add(&self, value: T) {
-		if (self.len == self.cap) self.grow();
-		self.data.write(self.len, value);
+		if (self.len == self.buf.len) self.grow();
+		self.buf[self.len] = value;
 		self.len++;
 	}
 
 	pub fn pop(&self): T ! CollectionErr {
 		if (self.len == 0) return CollectionErr.Empty;
 		self.len--;
-		return self.data.read(self.len);
+		return self.buf[self.len];
 	}
 
 	pub fn extend(&self, *other: Self) {
-		for (i in 0..<other.len) self += other.data.read(i);
+		for (i in 0..<other.len) self += other.buf[i];
 	}
 
 	pub fn clear(&self) => self.len = 0;
 
 	fn grow(&self) {
-		if (self.cap == 0) {
-			self.data = Heap.create<T>(4);
-			self.cap = 4;
-			return;
-		}
-		val new_cap = self.cap * 2;
-		self.data = Heap.resize<T>(self.data, new_cap);
-		self.cap = new_cap;
+		val new_cap = if (self.buf.len == 0) 4 else self.buf.len * 2;
+		self.buf.resize(new_cap);
 	}
 
 	pub fn reserve(&self, min_cap: usz) {
-		if (min_cap > self.cap) {
-			var new_cap = if (self.cap > 0) self.cap else 4;
+		if (min_cap > self.buf.len) {
+			var new_cap = if (self.buf.len > 0) self.buf.len else 4;
 			while (new_cap < min_cap) new_cap *= 2;
-			self.data = if (self.cap > 0) Heap.resize<T>(self.data, new_cap) else Heap.create<T>(new_cap);
-			self.cap = new_cap;
+			self.buf.resize(new_cap);
 		}
 	}
 
 	pub fn remove_at(&self, index: usz): T ! CollectionErr {
 		if (index >= self.len) return CollectionErr.OutOfBounds;
-		val item = self.data.read(index);
+		val item = self.buf[index];
 		for (i in index..<(self.len - 1)) {
-			self.data.write(i, self.data.read(i + 1));
+			self.buf[i] = self.buf[i + 1];
 		}
 		self.len--;
 		return item;
 	}
 
 	pub fn insert(&self, index: usz, value: T) {
-		if (self.len == self.cap) self.grow();
+		if (self.len == self.buf.len) self.grow();
 		var i = self.len;
 		while (i > index) {
-			self.data.write(i, self.data.read(i - 1));
+			self.buf[i] = self.buf[i - 1];
 			i--;
 		}
-		self.data.write(index, value);
+		self.buf[index] = value;
 		self.len++;
 	}
 
 	pub fn clone(*self): Self {
-		if (self.len == 0) return Self(Heap.null_ptr<T>(), 0, 0);
-		val cap = if (self.cap > 0) self.cap else self.len;
-		var res = Self(Heap.create<T>(cap), 0, cap);
-		for (i in 0..<self.len) res += self.data.read(i);
+		if (self.len == 0) return Self(Array<T>(), 0);
+		val cap = if (self.buf.len > 0) self.buf.len else self.len;
+		var res = Self(array_uninit<T>(cap), 0);
+		for (i in 0..<self.len) res += self.buf[i];
 		return res;
 	}
 
 	pub fn pop_or(&self, value: T) => self.pop() !: value;
 
 	pub fn swap(&self, a: usz, b: usz) {
-		val tmp = self.data.read(a);
-		self.data.write(a, self.data.read(b));
-		self.data.write(b, tmp);
+		val tmp = self.buf[a];
+		self.buf[a] = self.buf[b];
+		self.buf[b] = tmp;
 	}
 
 	pub fn reverse(&self) {
 		if (self.len <= 1) return;
-		var left = 0;
+		var left: usz = 0;
 		var right = self.len - 1;
 		while (left < right) {
-			val tmp = self.data.read(left);
-			self.data.write(left, self.data.read(right));
-			self.data.write(right, tmp);
+			val tmp = self.buf[left];
+			self.buf[left] = self.buf[right];
+			self.buf[right] = tmp;
 			left++;
 			right--;
 		}
 	}
 
 	pub fn sub(*self, start: usz, count: usz): Self {
-		if (count == 0 || start >= self.len) return Self(Heap.null_ptr<T>(), 0, 0);
+		if (count == 0 || start >= self.len) return Self(Array<T>(), 0);
 		val end = if (start + count > self.len) self.len else start + count;
 		val actual = end - start;
-		var res = Self(Heap.create<T>(actual), 0, actual);
-		for (i in start..<end) res += self.data.read(i);
+		var res = Self(array_uninit<T>(actual), 0);
+		for (i in start..<end) res += self.buf[i];
 		return res;
 	}
 
 	pub fn index_of(*self, value: T): usz ! CollectionErr {
-		for (i in 0..<self.len) if (self.data.read(i) == value) return i;
+		for (i in 0..<self.len) if (self.buf[i] == value) return i;
 		return CollectionErr.NotFound;
 	}
 
@@ -171,7 +150,7 @@ impl List<T> {
 
 		var i = self.len - 1;
 		while (true) {
-			if (self.data.read(i) == value) return i;
+			if (self.buf[i] == value) return i;
 			if (i == 0) break;
 			i--;
 		}
@@ -180,7 +159,7 @@ impl List<T> {
 	}
 
 	pub fn index_where(*self, predicate: (T) -> bool): usz ! CollectionErr {
-		for (i in 0..<self.len) if (predicate(self.data.read(i))) return i;
+		for (i in 0..<self.len) if (predicate(self.buf[i])) return i;
 		return CollectionErr.NotFound;
 	}
 
@@ -189,7 +168,7 @@ impl List<T> {
 
 		var i = self.len - 1;
 		while (true) {
-			if (predicate(self.data.read(i))) return i;
+			if (predicate(self.buf[i])) return i;
 			if (i == 0) break;
 			i--;
 		}
@@ -198,12 +177,12 @@ impl List<T> {
 	}
 
 	pub fn find_ptr(*self, predicate: (T) -> bool): ?*T {
-		for (i in 0..<self.len) if (predicate(self.data.read(i))) return self.data.offset(i);
+		for (i in 0..<self.len) if (predicate(self.buf[i])) return self.buf.at_ptr(i);
 		return null;
 	}
 
 	pub fn first_or(*self, default_val: T, predicate: (T) -> bool): T {
-		for (i in 0..<self.len) if (predicate(self.data.read(i))) return self.data.read(i);
+		for (i in 0..<self.len) if (predicate(self.buf[i])) return self.buf[i];
 		return default_val;
 	}
 
@@ -216,12 +195,12 @@ impl List<T> {
 	pub fn remove_all(&self, value: T) => self.remove_where { x -> x == value };
 
 	pub fn remove_where(&self, predicate: (T) -> bool): usz {
-		var write = 0;
-		var removed = 0;
+		var write: usz = 0;
+		var removed: usz = 0;
 		for (i in 0..<self.len) {
-			if (predicate(self.data.read(i))) removed++;
+			if (predicate(self.buf[i])) removed++;
 			else {
-				if (write != i) self.data.write(write, self.data.read(i));
+				if (write != i) self.buf[write] = self.buf[i];
 				write++;
 			}
 		}
@@ -231,11 +210,11 @@ impl List<T> {
 	}
 
 	pub fn retain(&self, predicate: (T) -> bool): usz {
-		var write = 0;
-		var removed = 0;
+		var write: usz = 0;
+		var removed: usz = 0;
 		for (i in 0..<self.len) {
-			if (predicate(self.data.read(i))) {
-				if (write != i) self.data.write(write, self.data.read(i));
+			if (predicate(self.buf[i])) {
+				if (write != i) self.buf[write] = self.buf[i];
 				write++;
 			} else removed++;
 		}
@@ -245,80 +224,69 @@ impl List<T> {
 	}
 
 	pub fn each(*self, action: (T) -> none) {
-		for (i in 0..<self.len) action(self.data.read(i));
+		for (i in 0..<self.len) action(self.buf[i]);
 	}
 
 	pub fn filter(*self, predicate: (T) -> bool): List<T> {
 		var res = List<T>();
-		for (i in 0..<self.len) if (predicate(self.data.read(i))) res += self.data.read(i);
+		for (i in 0..<self.len) if (predicate(self.buf[i])) res += self.buf[i];
 		return res;
 	}
 
 	pub fn any(*self, predicate: (T) -> bool): bool {
-		for (i in 0..<self.len) if (predicate(self.data.read(i))) return true;
+		for (i in 0..<self.len) if (predicate(self.buf[i])) return true;
 		return false;
 	}
 
 	pub fn any_ptr(*self, predicate: (*T) -> bool): bool {
-		for (i in 0..<self.len) if (predicate(self.data.offset(i))) return true;
+		for (i in 0..<self.len) if (predicate(self.buf.at_ptr(i))) return true;
 		return false;
 	}
 
 	pub fn all(*self, predicate: (T) -> bool): bool {
-		for (i in 0..<self.len) if (!predicate(self.data.read(i))) return false;
+		for (i in 0..<self.len) if (!predicate(self.buf[i])) return false;
 		return true;
 	}
 
 	pub fn all_ptr(*self, predicate: (*T) -> bool): bool {
-		for (i in 0..<self.len) if (!predicate(self.data.offset(i))) return false;
+		for (i in 0..<self.len) if (!predicate(self.buf.at_ptr(i))) return false;
 		return true;
 	}
 
 	pub fn count_where(*self, predicate: (T) -> bool): usz {
-		var n = 0;
-		for (i in 0..<self.len) if (predicate(self.data.read(i))) n++;
+		var n: usz = 0;
+		for (i in 0..<self.len) if (predicate(self.buf[i])) n++;
 		return n;
 	}
 
 	pub fn map<U>(*self, transform: (T) -> U): List<U> {
 		var res = List<U>();
-		for (i in 0..<self.len) res += transform(self.data.read(i));
+		for (i in 0..<self.len) res += transform(self.buf[i]);
 		return res;
 	}
 
 	pub fn fold<U>(*self, initial: U, operation: (U, T) -> U): U {
 		var acc = initial;
-		for (i in 0..<self.len) acc = operation(acc, self.data.read(i));
+		for (i in 0..<self.len) acc = operation(acc, self.buf[i]);
 		return acc;
 	}
 
 	pub fn reset(&self) {
-		if (self.cap > 0) {
-			Heap.free(self.data);
-			self.cap = 0;
-			self.len = 0;
-		}
+		self.buf.resize(0);
+		self.len = 0;
 	}
 
-	deinit {
-		self.reset();
-	}
+	pub fn as_slice(*self): Slice<T> => self.buf.slice(0, self.len);
 
-	pub fn as_slice(*self): Slice<T> => Slice<T>(self.data, self.len);
+	pub fn slice(*self, start: usz, end: usz): Slice<T> => self.as_slice().slice(start, end);
 
-	pub fn slice(*self, start: usz, end: usz): Slice<T> {
-		val s = if (start > self.len) self.len else start;
-		val e = if (end > self.len) self.len else end;
-		val new_len = if (e > s) e - s else 0;
-		val new_ptr: *T = if (new_len > 0) self.data.offset(s) else self.data;
-		return Slice<T>(new_ptr, new_len);
-	}
-
-	pub op get(*self, index: usz) => self.data.read(index);
+	pub op get(*self, index: usz) => self.buf[index];
 
 	pub op contains(*self, value: T) => self.index_of(value) is usz;
 
-	pub op set(&self, index: usz, value: T) => self.data.write(index, value);
+	pub op set(&self, index: usz, value: T) {
+		self.buf[index] = value;
+	}
 
 	pub op plus_assign(&self, value: T) => self.add(value);
 

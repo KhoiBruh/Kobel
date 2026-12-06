@@ -306,13 +306,14 @@ impl LoopLowerer {
 			self.for_num("0", line, col), line, col
 		);
 
-		// val <v> = <iterable>.data.read(__for_i);
+		// val <v> = raw_read(<iterable>.data, __for_i);
 		val data_mem = self.arena.node(NodeData.MemberExpr(fs.iterable!, "data", false), line, col);
-		val read_mem = self.arena.node(NodeData.MemberExpr(data_mem, "read", false), line, col);
+		val raw_read_id = self.for_id("raw_read", line, col);
 		var read_args = List<&AstNode>();
+		read_args += data_mem;
 		read_args += self.for_id("__for_i", line, col);
 		val idx_expr = self.arena.node(
-			NodeData.CallExpr(read_mem, read_args, List<&AstNode>()),
+			NodeData.CallExpr(raw_read_id, read_args, List<&AstNode>()),
 			line, col
 		);
 		head += self.loop_var_or_destruct(fs.var_name, idx_expr, line, col);
