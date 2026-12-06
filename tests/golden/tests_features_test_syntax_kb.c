@@ -1131,6 +1131,7 @@ void std__collections__List_str_deinit(std__collections__List_str* self);
 bool std__collections__List_str_contains(std__collections__List_str* self, kobel_str value);
 void std__collections__List_str_plus_assign(std__collections__List_str* self, kobel_str value);
 std__collections__Array_str std__collections__Array_str_init(kobel_str* items_data, size_t items_len);
+void std__collections__Array_str_deinit(std__collections__Array_str* self);
 kobel_str std__collections__Array_str_get(std__collections__Array_str* self, size_t i);
 std__collections__HashMap_str_i32 std__collections__HashMap_str_i32_init(size_t init_cap);
 void std__collections__HashMap_str_i32_grow(std__collections__HashMap_str_i32* self);
@@ -1152,6 +1153,7 @@ kobel_str* std__memory__Heap_create_str(size_t count);
 __kobel_eu_mut_ptr_str__std__memory__MemErr std__memory__Heap_try_create_str(size_t count);
 kobel_str* std__memory__Heap_resize_str(kobel_str* ptr, size_t count);
 __kobel_eu_mut_ptr_str__std__memory__MemErr std__memory__Heap_try_resize_str(kobel_str* ptr, size_t count);
+void std__memory__Heap_free_str(kobel_str* ptr);
 int32_t* std__memory__Heap_create_i32(size_t count);
 __kobel_eu_mut_ptr_i32__std__memory__MemErr std__memory__Heap_try_create_i32(size_t count);
 int32_t* std__memory__Heap_null_ptr_i32(void);
@@ -1161,13 +1163,13 @@ size_t* std__memory__Heap_create_usz(size_t count);
 __kobel_eu_mut_ptr_usz__std__memory__MemErr std__memory__Heap_try_create_usz(size_t count);
 bool* std__memory__Heap_create_bool(size_t count);
 __kobel_eu_mut_ptr_bool__std__memory__MemErr std__memory__Heap_try_create_bool(size_t count);
-void std__memory__Heap_free_str(kobel_str* ptr);
 void std__memory__Heap_free_usz(size_t* ptr);
 void std__memory__Heap_free_bool(bool* ptr);
 void std__memory__Heap_free_i32(int32_t* ptr);
 
 static void __kobel_drop_tests__features__test_syntax__ConfigWithDefaults(tests__features__test_syntax__ConfigWithDefaults* self);
 static void __kobel_drop_std__collections__List_str(std__collections__List_str* self);
+static void __kobel_drop_std__collections__Array_str(std__collections__Array_str* self);
 static void __kobel_drop_std__collections__HashMap_str_i32(std__collections__HashMap_str_i32* self);
 static void __kobel_drop_std__collections__HashSet_str(std__collections__HashSet_str* self);
 static void __kobel_drop_tests__features__test_syntax__ConfigWithDefaults(tests__features__test_syntax__ConfigWithDefaults* self) {
@@ -1176,6 +1178,10 @@ static void __kobel_drop_tests__features__test_syntax__ConfigWithDefaults(tests_
 
 static void __kobel_drop_std__collections__List_str(std__collections__List_str* self) {
     std__collections__List_str_deinit(self);
+}
+
+static void __kobel_drop_std__collections__Array_str(std__collections__Array_str* self) {
+    std__collections__Array_str_deinit(self);
 }
 
 static void __kobel_drop_std__collections__HashMap_str_i32(std__collections__HashMap_str_i32* self) {
@@ -2163,10 +2169,19 @@ if (!kobel_streq(s4, KOBEL_STR("Hello Kobel! You have 3 messages."))) {
 return false;
 }
 std__collections__Array_str arr = std__collections__Array_str_init((kobel_str[]){ KOBEL_STR("foobar"), KOBEL_STR("baz") }, 2);
+bool __kobel_alive_arr = true;
 if (arr.len != 2 || !kobel_streq(std__collections__Array_str_get(&arr, 0), KOBEL_STR("foobar")) || !kobel_streq(std__collections__Array_str_get(&arr, 1), KOBEL_STR("baz"))) {
-return false;
+{
+bool __ret_tmp = false;
+if (__kobel_alive_arr) __kobel_drop_std__collections__Array_str(&arr);
+return __ret_tmp;
 }
-return true;
+}
+{
+bool __ret_tmp = true;
+if (__kobel_alive_arr) __kobel_drop_std__collections__Array_str(&arr);
+return __ret_tmp;
+}
 }
 
 bool tests__features__test_syntax__test_multiline_strings(void) {
@@ -2456,7 +2471,47 @@ void std__collections__List_str_plus_assign(std__collections__List_str* self, ko
 }
 
 std__collections__Array_str std__collections__Array_str_init(kobel_str* items_data, size_t items_len) {
-    return (std__collections__Array_str){ items_data, items_len };
+size_t n = items_len;
+if (n == 0) {
+return (std__collections__Array_str){ std__memory__Heap_null_ptr_str(), 0 };
+}
+kobel_str* buf = std__memory__Heap_create_str(n);
+{
+size_t __for_e = n;
+size_t __for_i = __for_e;
+__for_i = 0;
+bool __for_up = __for_i <= __for_e;
+bool __for_go = false;
+if (__for_up) {
+__for_go = __for_i < __for_e;
+} else {
+__for_go = __for_i > __for_e;
+}
+while (__for_go) {
+size_t i = __for_i;
+buf[i] = items_data[i];
+if (__for_up) {
+__for_go = __for_i + 1 < __for_e;
+} else {
+__for_go = __for_i - 1 > __for_e;
+}
+if (__for_go) {
+if (__for_up) {
+__for_i = __for_i + 1;
+} else {
+__for_i = __for_i - 1;
+}
+}
+}
+}
+return (std__collections__Array_str){ buf, n };
+}
+
+void std__collections__Array_str_deinit(std__collections__Array_str* self) {
+if (self->len > 0) {
+std__memory__Heap_free_str(self->data);
+self->len = 0;
+}
 }
 
 kobel_str std__collections__Array_str_get(std__collections__Array_str* self, size_t i) {
@@ -2876,6 +2931,10 @@ return (__kobel_eu_mut_ptr_str__std__memory__MemErr){ .is_ok = false, .u = { .er
 return (__kobel_eu_mut_ptr_str__std__memory__MemErr){ .is_ok = true, .u = { .ok = (kobel_str*)raw } };
 }
 
+void std__memory__Heap_free_str(kobel_str* ptr) {
+    kobel_free((uint8_t*)ptr);
+}
+
 int32_t* std__memory__Heap_create_i32(size_t count) {
     return __kobel_unwrap___kobel_eu_mut_ptr_i32__std__memory__MemErr(std__memory__Heap_try_create_i32(count), "lib/std/memory/heap.kb", 47, 63, "Heap_create_i32");
 }
@@ -2928,10 +2987,6 @@ return (__kobel_eu_mut_ptr_bool__std__memory__MemErr){ .is_ok = false, .u = { .e
 }
 uint8_t* raw = __eu_prop_9.u.ok;
 return (__kobel_eu_mut_ptr_bool__std__memory__MemErr){ .is_ok = true, .u = { .ok = (bool*)raw } };
-}
-
-void std__memory__Heap_free_str(kobel_str* ptr) {
-    kobel_free((uint8_t*)ptr);
 }
 
 void std__memory__Heap_free_usz(size_t* ptr) {

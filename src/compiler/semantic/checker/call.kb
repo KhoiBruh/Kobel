@@ -41,7 +41,10 @@ impl BodyChecker {
 				if (mem.member == "size" && self.is_type_size_query(mem, call)) {
 					return self.lower_size_query(node, mem);
 				}
-				if (mem.member == "slice") return self.check_slice_call(node, callee, mem, call);
+				if (mem.member == "slice") {
+					val slice_ty = self.check_slice_call(node, callee, mem, call);
+					if (slice_ty != null) return slice_ty;
+				}
 
 				// `Shape.Circle(1.5)`: a payload-enum variant.
 				val enum_ty = self.check_enum_ctor_call(node, mem, call);
@@ -381,10 +384,10 @@ impl BodyChecker {
 		return self.prims().t_usz();
 	}
 
-	fn check_slice_call(&self, node: &AstNode, callee: *AstNode, mem: &MemberExpr, call: &CallExpr): *Type {
+	fn check_slice_call(&self, node: &AstNode, callee: *AstNode, mem: &MemberExpr, call: &CallExpr): ?*Type {
 		val obj_expr = self.member_object_of(callee, mem);
 		val slice_recv = self.check_expr(obj_expr);
-		self.ensure(slice_recv.kind == DataType.STR, node, "slice() requires a str receiver");
+		if (slice_recv.kind != DataType.STR) return null;
 		for (arg in call.args) {
 			val at = self.check_expr(arg);
 			self.ensure(at.is_integer(), node, "slice() bounds must be integers");

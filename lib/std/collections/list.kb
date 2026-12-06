@@ -304,6 +304,16 @@ impl List<T> {
 		self.reset();
 	}
 
+	pub fn as_slice(*self): Slice<T> => Slice<T>(self.data, self.len);
+
+	pub fn slice(*self, start: usz, end: usz): Slice<T> {
+		val s = if (start > self.len) self.len else start;
+		val e = if (end > self.len) self.len else end;
+		val new_len = if (e > s) e - s else 0;
+		val new_ptr: *T = if (new_len > 0) self.data.offset(s) else self.data;
+		return Slice<T>(new_ptr, new_len);
+	}
+
 	pub op get(*self, index: usz) => self.data.read(index);
 
 	pub op contains(*self, value: T) => self.index_of(value) is usz;

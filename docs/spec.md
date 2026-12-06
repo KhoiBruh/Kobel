@@ -602,7 +602,9 @@ Standard library modules live in `lib/std/`:
 - `std.string`: String utilities (`SearchErr`: `index_of`, `index_where`, `last_index_where` returning `usz ! SearchErr`).
 - `std.filesystem`: Typed filesystem error union `FsErr`, stream `File` (`File.open`, `read_all`, `write_all`, `seek`, `tell`, `size`, `flush`), and `Path` (`read_text`, `write_text`, `append_text`, `remove`, `rename_to`, `create_dir`, `create_dir_all`, `list_dir`, `entries`, `open_read`, `open_write`, `open_append`).
 - `std.collections`: Generic dynamic containers & `CollectionErr`:
-  - `List<T>`: Dynamic resizable array (`first`, `last`, `pop`, `remove_at`, `index_of`, `last_index_of`, `index_where`, `last_index_where` returning `!CollectionErr`).
+  - `Array<T>`: Owned fixed-size heap array with automatic `deinit` (`Array<T>(1, 2, 3)`, `array_filled<T>(n, val)`, `a[i]`, `a[i] = v`, `fill`, `clone`, `as_slice`, `slice`).
+  - `Slice<T>`: Non-owning read-only contiguous view (16 bytes, trivially copyable; `s[i]`, `first`, `last`, `slice`, `contains`, `Iterable`).
+  - `List<T>`: Dynamic resizable array (`first`, `last`, `pop`, `remove_at`, `index_of`, `last_index_of`, `index_where`, `last_index_where` returning `!CollectionErr`, `as_slice`, `slice`).
   - `HashMap<K: Hash, V>`: Hash table.
   - `HashSet<T: Hash>`: Set collection.
   - `StringBuilder`: Efficient string assembly.
@@ -642,7 +644,7 @@ pub fn main() {
 
 // Entry point accepting CLI arguments (`args[0]` is the program path/name)
 // or propagating any fault with `?`:
-pub fn main(args: Array<str>) {
+pub fn main(args: Slice<str>) {
     run_app(args)?;
 }
 
@@ -652,7 +654,7 @@ pub fn main(): !ParseErr {
 }
 ```
 
-`Array` is available in the prelude (no manual `use std.collections.Array;` required). Legacy C-style `fn main(argc: i32, argv: &*char)`, `fn main(): i32`, and `fn main(): i32 ! E` are disallowed. Returning a value other than `none` or a `fault` from `main` is a compile error; any unhandled `fault` exiting `main` reports its implicit error code, mapped description, origin site, and failure site to `stderr` before exiting non-zero.
+`Slice` and `Array` are available in the prelude (no manual `use std.collections.*;` required). Legacy C-style `fn main(argc: i32, argv: &*char)`, `fn main(): i32`, and `fn main(): i32 ! E` are disallowed. Returning a value other than `none` or a `fault` from `main` is a compile error; any unhandled `fault` exiting `main` reports its implicit error code, mapped description, origin site, and failure site to `stderr` before exiting non-zero.
 
 ---
 

@@ -602,9 +602,27 @@ fn test_pointer_methods_and_container_autoderef(t: &Tally) {
 	list_rw[1] = 250;
 	check_i(list_ro[1], 250, "&List auto-deref set", t);
 
-	val arr = Array<i32>(7, 8, 9);
+	var arr = Array<i32>(7, 8, 9);
 	val arr_ptr: *Array<i32> = &arr;
 	check_i(arr_ptr[2], 9, "*Array<T> auto-deref get", t);
+	arr[1] = 88;
+	check_i(arr[1], 88, "Array<T> op set", t);
+
+	var filled = array_filled<i32>(4, 5);
+	check_i(filled.len as i32, 4, "Array<T>.filled len", t);
+	check_i(filled[0] + filled[3], 10, "Array<T>.filled values", t);
+	filled.fill(9);
+	check_i(filled[2], 9, "Array<T>.fill", t);
+	val arr_clone = filled.clone();
+	check_i(arr_clone[1], 9, "Array<T>.clone", t);
+
+	val sl: Slice<i32> = arr.as_slice();
+	val sub: Slice<i32> = sl.slice(1, 3);
+	check_i(sub.len as i32, 2, "Slice<T>.slice len", t);
+	check_i(sub[0], 88, "Slice<T>[0]", t);
+	check_i(sub[1], 9, "Slice<T>[1]", t);
+	val list_sl: Slice<i32> = list.as_slice();
+	check_i(list_sl[0] + list_sl[1], 350, "List<T>.as_slice", t);
 
 	var map = HashMap<str, i32>();
 	val map_rw: &HashMap<str, i32> = &map;

@@ -803,6 +803,8 @@ typedef struct std__collections__List_tests__features__test_control_flow__Bundle
 typedef struct __kobel_eu_mut_ptr_u8__std__memory__MemErr __kobel_eu_mut_ptr_u8__std__memory__MemErr;
 typedef struct __kobel_eu_mut_ptr_i32__std__memory__MemErr __kobel_eu_mut_ptr_i32__std__memory__MemErr;
 typedef struct __kobel_eu_mut_ptr_tests__features__test_control_flow__Bundle__std__memory__MemErr __kobel_eu_mut_ptr_tests__features__test_control_flow__Bundle__std__memory__MemErr;
+typedef struct __kobel_eu_mut_ptr_tests__features__test_control_flow__Vec2__std__memory__MemErr __kobel_eu_mut_ptr_tests__features__test_control_flow__Vec2__std__memory__MemErr;
+typedef struct __kobel_eu_mut_ptr_str__std__memory__MemErr __kobel_eu_mut_ptr_str__std__memory__MemErr;
 
 
 static inline kobel_fault_meta __kobel_lookup_fault(uint32_t code) {
@@ -986,6 +988,40 @@ static inline tests__features__test_control_flow__Bundle* __kobel_unwrap___kobel
     return r.u.ok;
 }
 
+struct __kobel_eu_mut_ptr_tests__features__test_control_flow__Vec2__std__memory__MemErr {
+    bool is_ok;
+    union {
+        tests__features__test_control_flow__Vec2* ok;
+        std__memory__MemErr err;
+    } u;
+};
+
+static inline tests__features__test_control_flow__Vec2* __kobel_unwrap___kobel_eu_mut_ptr_tests__features__test_control_flow__Vec2__std__memory__MemErr(__kobel_eu_mut_ptr_tests__features__test_control_flow__Vec2__std__memory__MemErr r, const char* file, size_t line, size_t col, const char* fn) {
+    if (!r.is_ok) {
+        kobel_loc at = { file, line, col, fn };
+        __kobel_report_fault("unwrapped error", r.u.err.__err_code, r.u.err.__origin, at);
+        exit(1);
+    }
+    return r.u.ok;
+}
+
+struct __kobel_eu_mut_ptr_str__std__memory__MemErr {
+    bool is_ok;
+    union {
+        kobel_str* ok;
+        std__memory__MemErr err;
+    } u;
+};
+
+static inline kobel_str* __kobel_unwrap___kobel_eu_mut_ptr_str__std__memory__MemErr(__kobel_eu_mut_ptr_str__std__memory__MemErr r, const char* file, size_t line, size_t col, const char* fn) {
+    if (!r.is_ok) {
+        kobel_loc at = { file, line, col, fn };
+        __kobel_report_fault("unwrapped error", r.u.err.__err_code, r.u.err.__origin, at);
+        exit(1);
+    }
+    return r.u.ok;
+}
+
 struct tests__features__test_control_flow__Bag {
     std__collections__List_i32 items;
 };
@@ -1053,12 +1089,15 @@ int32_t tests__features__test_control_flow__count_items_i32(std__collections__Li
 size_t std__collections__Array_i32_count(std__collections__Array_i32* self);
 int32_t std__collections__Array_i32_at(std__collections__Array_i32* self, size_t i);
 std__collections__Array_i32 std__collections__Array_i32_init(int32_t* items_data, size_t items_len);
+void std__collections__Array_i32_deinit(std__collections__Array_i32* self);
 int32_t std__collections__Array_i32_get(std__collections__Array_i32* self, size_t i);
 std__collections__Array_str std__collections__Array_str_init(kobel_str* items_data, size_t items_len);
+void std__collections__Array_str_deinit(std__collections__Array_str* self);
 kobel_str std__collections__Array_str_get(std__collections__Array_str* self, size_t i);
 size_t std__collections__Array_tests__features__test_control_flow__Vec2_count(std__collections__Array_tests__features__test_control_flow__Vec2* self);
 tests__features__test_control_flow__Vec2 std__collections__Array_tests__features__test_control_flow__Vec2_at(std__collections__Array_tests__features__test_control_flow__Vec2* self, size_t i);
 std__collections__Array_tests__features__test_control_flow__Vec2 std__collections__Array_tests__features__test_control_flow__Vec2_init(tests__features__test_control_flow__Vec2* items_data, size_t items_len);
+void std__collections__Array_tests__features__test_control_flow__Vec2_deinit(std__collections__Array_tests__features__test_control_flow__Vec2* self);
 size_t std__collections__List_tests__features__test_control_flow__Bundle_count(std__collections__List_tests__features__test_control_flow__Bundle* self);
 tests__features__test_control_flow__Bundle std__collections__List_tests__features__test_control_flow__Bundle_at(std__collections__List_tests__features__test_control_flow__Bundle* self, size_t i);
 std__collections__List_tests__features__test_control_flow__Bundle std__collections__List_tests__features__test_control_flow__Bundle_init(tests__features__test_control_flow__Bundle* items_data, size_t items_len);
@@ -1072,22 +1111,33 @@ __kobel_eu_mut_ptr_u8__std__memory__MemErr std__memory__Heap_try_create_u8(size_
 void std__memory__Heap_free_u8(uint8_t* ptr);
 uint8_t* std__memory__Heap_resize_u8(uint8_t* ptr, size_t count);
 __kobel_eu_mut_ptr_u8__std__memory__MemErr std__memory__Heap_try_resize_u8(uint8_t* ptr, size_t count);
+kobel_str* std__memory__Heap_null_ptr_str(void);
+kobel_str* std__memory__Heap_create_str(size_t count);
+__kobel_eu_mut_ptr_str__std__memory__MemErr std__memory__Heap_try_create_str(size_t count);
 int32_t* std__memory__Heap_null_ptr_i32(void);
 int32_t* std__memory__Heap_create_i32(size_t count);
 __kobel_eu_mut_ptr_i32__std__memory__MemErr std__memory__Heap_try_create_i32(size_t count);
 int32_t* std__memory__Heap_resize_i32(int32_t* ptr, size_t count);
 __kobel_eu_mut_ptr_i32__std__memory__MemErr std__memory__Heap_try_resize_i32(int32_t* ptr, size_t count);
+void std__memory__Heap_free_i32(int32_t* ptr);
+void std__memory__Heap_free_str(kobel_str* ptr);
+tests__features__test_control_flow__Vec2* std__memory__Heap_null_ptr_tests__features__test_control_flow__Vec2(void);
+tests__features__test_control_flow__Vec2* std__memory__Heap_create_tests__features__test_control_flow__Vec2(size_t count);
+__kobel_eu_mut_ptr_tests__features__test_control_flow__Vec2__std__memory__MemErr std__memory__Heap_try_create_tests__features__test_control_flow__Vec2(size_t count);
+void std__memory__Heap_free_tests__features__test_control_flow__Vec2(tests__features__test_control_flow__Vec2* ptr);
 tests__features__test_control_flow__Bundle* std__memory__Heap_null_ptr_tests__features__test_control_flow__Bundle(void);
 tests__features__test_control_flow__Bundle* std__memory__Heap_create_tests__features__test_control_flow__Bundle(size_t count);
 __kobel_eu_mut_ptr_tests__features__test_control_flow__Bundle__std__memory__MemErr std__memory__Heap_try_create_tests__features__test_control_flow__Bundle(size_t count);
 tests__features__test_control_flow__Bundle* std__memory__Heap_resize_tests__features__test_control_flow__Bundle(tests__features__test_control_flow__Bundle* ptr, size_t count);
 __kobel_eu_mut_ptr_tests__features__test_control_flow__Bundle__std__memory__MemErr std__memory__Heap_try_resize_tests__features__test_control_flow__Bundle(tests__features__test_control_flow__Bundle* ptr, size_t count);
-void std__memory__Heap_free_i32(int32_t* ptr);
 void std__memory__Heap_free_tests__features__test_control_flow__Bundle(tests__features__test_control_flow__Bundle* ptr);
 
 static void __kobel_drop_std__string__StringBuilder(std__string__StringBuilder* self);
 static void __kobel_drop_tests__features__test_control_flow__Bag(tests__features__test_control_flow__Bag* self);
 static void __kobel_drop_std__collections__List_i32(std__collections__List_i32* self);
+static void __kobel_drop_std__collections__Array_i32(std__collections__Array_i32* self);
+static void __kobel_drop_std__collections__Array_str(std__collections__Array_str* self);
+static void __kobel_drop_std__collections__Array_tests__features__test_control_flow__Vec2(std__collections__Array_tests__features__test_control_flow__Vec2* self);
 static void __kobel_drop_std__collections__List_tests__features__test_control_flow__Bundle(std__collections__List_tests__features__test_control_flow__Bundle* self);
 static void __kobel_drop_std__string__StringBuilder(std__string__StringBuilder* self) {
     std__string__StringBuilder_deinit(self);
@@ -1099,6 +1149,18 @@ static void __kobel_drop_tests__features__test_control_flow__Bag(tests__features
 
 static void __kobel_drop_std__collections__List_i32(std__collections__List_i32* self) {
     std__collections__List_i32_deinit(self);
+}
+
+static void __kobel_drop_std__collections__Array_i32(std__collections__Array_i32* self) {
+    std__collections__Array_i32_deinit(self);
+}
+
+static void __kobel_drop_std__collections__Array_str(std__collections__Array_str* self) {
+    std__collections__Array_str_deinit(self);
+}
+
+static void __kobel_drop_std__collections__Array_tests__features__test_control_flow__Vec2(std__collections__Array_tests__features__test_control_flow__Vec2* self) {
+    std__collections__Array_tests__features__test_control_flow__Vec2_deinit(self);
 }
 
 static void __kobel_drop_std__collections__List_tests__features__test_control_flow__Bundle(std__collections__List_tests__features__test_control_flow__Bundle* self) {
@@ -2136,6 +2198,7 @@ tests__features__test_control_flow__check(ptr_sum == 30, KOBEL_STR("Iterable: po
 
 void tests__features__test_control_flow__test_array_literal(tests__features__test_control_flow__Tally* t) {
 std__collections__Array_i32 a = std__collections__Array_i32_init((int32_t[]){ 1, 2, 3 }, 3);
+bool __kobel_alive_a = true;
 tests__features__test_control_flow__check(a.len == 3, KOBEL_STR("Array<i32>: .len is the element count"), t);
 tests__features__test_control_flow__check(std__collections__Array_i32_get(&a, 0) == 1 && std__collections__Array_i32_get(&a, 2) == 3, KOBEL_STR("Array<i32>: indexed access"), t);
 int32_t sum = 0;
@@ -2150,8 +2213,10 @@ __for_i = __for_i + 1;
 }
 tests__features__test_control_flow__check(sum == 6, KOBEL_STR("for over Array<i32>"), t);
 std__collections__Array_str words = std__collections__Array_str_init((kobel_str[]){ KOBEL_STR("ab"), KOBEL_STR("cde") }, 2);
+bool __kobel_alive_words = true;
 tests__features__test_control_flow__check(std__collections__Array_str_get(&words, 1).len == 3, KOBEL_STR("Array<str> elements"), t);
 std__collections__Array_tests__features__test_control_flow__Vec2 pts = std__collections__Array_tests__features__test_control_flow__Vec2_init((tests__features__test_control_flow__Vec2[]){ (tests__features__test_control_flow__Vec2){ 1, 2 }, (tests__features__test_control_flow__Vec2){ 3, 4 } }, 2);
+bool __kobel_alive_pts = true;
 int32_t total = 0;
 {
 size_t __for_n = std__collections__Array_tests__features__test_control_flow__Vec2_count(&pts);
@@ -2164,7 +2229,12 @@ __for_i = __for_i + 1;
 }
 tests__features__test_control_flow__check(total == 10, KOBEL_STR("for over Array<Vec2>"), t);
 std__collections__Array_i32 inferred = std__collections__Array_i32_init((int32_t[]){ 7, 8 }, 2);
+bool __kobel_alive_inferred = true;
 tests__features__test_control_flow__check(inferred.len == 2 && std__collections__Array_i32_get(&inferred, 1) == 8, KOBEL_STR("Array<i32> element check"), t);
+if (__kobel_alive_inferred) __kobel_drop_std__collections__Array_i32(&inferred);
+if (__kobel_alive_pts) __kobel_drop_std__collections__Array_tests__features__test_control_flow__Vec2(&pts);
+if (__kobel_alive_words) __kobel_drop_std__collections__Array_str(&words);
+if (__kobel_alive_a) __kobel_drop_std__collections__Array_i32(&a);
 }
 
 void tests__features__test_control_flow__test_in_candidate_list(tests__features__test_control_flow__Tally* t) {
@@ -2510,7 +2580,47 @@ int32_t std__collections__Array_i32_at(std__collections__Array_i32* self, size_t
 }
 
 std__collections__Array_i32 std__collections__Array_i32_init(int32_t* items_data, size_t items_len) {
-    return (std__collections__Array_i32){ items_data, items_len };
+size_t n = items_len;
+if (n == 0) {
+return (std__collections__Array_i32){ std__memory__Heap_null_ptr_i32(), 0 };
+}
+int32_t* buf = std__memory__Heap_create_i32(n);
+{
+size_t __for_e = n;
+size_t __for_i = __for_e;
+__for_i = 0;
+bool __for_up = __for_i <= __for_e;
+bool __for_go = false;
+if (__for_up) {
+__for_go = __for_i < __for_e;
+} else {
+__for_go = __for_i > __for_e;
+}
+while (__for_go) {
+size_t i = __for_i;
+buf[i] = items_data[i];
+if (__for_up) {
+__for_go = __for_i + 1 < __for_e;
+} else {
+__for_go = __for_i - 1 > __for_e;
+}
+if (__for_go) {
+if (__for_up) {
+__for_i = __for_i + 1;
+} else {
+__for_i = __for_i - 1;
+}
+}
+}
+}
+return (std__collections__Array_i32){ buf, n };
+}
+
+void std__collections__Array_i32_deinit(std__collections__Array_i32* self) {
+if (self->len > 0) {
+std__memory__Heap_free_i32(self->data);
+self->len = 0;
+}
 }
 
 int32_t std__collections__Array_i32_get(std__collections__Array_i32* self, size_t i) {
@@ -2518,7 +2628,47 @@ int32_t std__collections__Array_i32_get(std__collections__Array_i32* self, size_
 }
 
 std__collections__Array_str std__collections__Array_str_init(kobel_str* items_data, size_t items_len) {
-    return (std__collections__Array_str){ items_data, items_len };
+size_t n = items_len;
+if (n == 0) {
+return (std__collections__Array_str){ std__memory__Heap_null_ptr_str(), 0 };
+}
+kobel_str* buf = std__memory__Heap_create_str(n);
+{
+size_t __for_e = n;
+size_t __for_i = __for_e;
+__for_i = 0;
+bool __for_up = __for_i <= __for_e;
+bool __for_go = false;
+if (__for_up) {
+__for_go = __for_i < __for_e;
+} else {
+__for_go = __for_i > __for_e;
+}
+while (__for_go) {
+size_t i = __for_i;
+buf[i] = items_data[i];
+if (__for_up) {
+__for_go = __for_i + 1 < __for_e;
+} else {
+__for_go = __for_i - 1 > __for_e;
+}
+if (__for_go) {
+if (__for_up) {
+__for_i = __for_i + 1;
+} else {
+__for_i = __for_i - 1;
+}
+}
+}
+}
+return (std__collections__Array_str){ buf, n };
+}
+
+void std__collections__Array_str_deinit(std__collections__Array_str* self) {
+if (self->len > 0) {
+std__memory__Heap_free_str(self->data);
+self->len = 0;
+}
 }
 
 kobel_str std__collections__Array_str_get(std__collections__Array_str* self, size_t i) {
@@ -2534,7 +2684,47 @@ tests__features__test_control_flow__Vec2 std__collections__Array_tests__features
 }
 
 std__collections__Array_tests__features__test_control_flow__Vec2 std__collections__Array_tests__features__test_control_flow__Vec2_init(tests__features__test_control_flow__Vec2* items_data, size_t items_len) {
-    return (std__collections__Array_tests__features__test_control_flow__Vec2){ items_data, items_len };
+size_t n = items_len;
+if (n == 0) {
+return (std__collections__Array_tests__features__test_control_flow__Vec2){ std__memory__Heap_null_ptr_tests__features__test_control_flow__Vec2(), 0 };
+}
+tests__features__test_control_flow__Vec2* buf = std__memory__Heap_create_tests__features__test_control_flow__Vec2(n);
+{
+size_t __for_e = n;
+size_t __for_i = __for_e;
+__for_i = 0;
+bool __for_up = __for_i <= __for_e;
+bool __for_go = false;
+if (__for_up) {
+__for_go = __for_i < __for_e;
+} else {
+__for_go = __for_i > __for_e;
+}
+while (__for_go) {
+size_t i = __for_i;
+buf[i] = items_data[i];
+if (__for_up) {
+__for_go = __for_i + 1 < __for_e;
+} else {
+__for_go = __for_i - 1 > __for_e;
+}
+if (__for_go) {
+if (__for_up) {
+__for_i = __for_i + 1;
+} else {
+__for_i = __for_i - 1;
+}
+}
+}
+}
+return (std__collections__Array_tests__features__test_control_flow__Vec2){ buf, n };
+}
+
+void std__collections__Array_tests__features__test_control_flow__Vec2_deinit(std__collections__Array_tests__features__test_control_flow__Vec2* self) {
+if (self->len > 0) {
+std__memory__Heap_free_tests__features__test_control_flow__Vec2(self->data);
+self->len = 0;
+}
 }
 
 size_t std__collections__List_tests__features__test_control_flow__Bundle_count(std__collections__List_tests__features__test_control_flow__Bundle* self) {
@@ -2649,6 +2839,24 @@ return (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = false, .u = { .err
 return (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = true, .u = { .ok = (uint8_t*)raw } };
 }
 
+kobel_str* std__memory__Heap_null_ptr_str(void) {
+    return (kobel_str*)kobel_null_ptr();
+}
+
+kobel_str* std__memory__Heap_create_str(size_t count) {
+    return __kobel_unwrap___kobel_eu_mut_ptr_str__std__memory__MemErr(std__memory__Heap_try_create_str(count), "lib/std/memory/heap.kb", 47, 63, "Heap_create_str");
+}
+
+__kobel_eu_mut_ptr_str__std__memory__MemErr std__memory__Heap_try_create_str(size_t count) {
+size_t bytes = count * 16;
+__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_5 = std__memory__Heap_try_alloc(bytes);
+if (!__eu_prop_5.is_ok) {
+return (__kobel_eu_mut_ptr_str__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_5.u.err } };
+}
+uint8_t* raw = __eu_prop_5.u.ok;
+return (__kobel_eu_mut_ptr_str__std__memory__MemErr){ .is_ok = true, .u = { .ok = (kobel_str*)raw } };
+}
+
 int32_t* std__memory__Heap_null_ptr_i32(void) {
     return (int32_t*)kobel_null_ptr();
 }
@@ -2681,6 +2889,36 @@ return (__kobel_eu_mut_ptr_i32__std__memory__MemErr){ .is_ok = false, .u = { .er
 return (__kobel_eu_mut_ptr_i32__std__memory__MemErr){ .is_ok = true, .u = { .ok = (int32_t*)raw } };
 }
 
+void std__memory__Heap_free_i32(int32_t* ptr) {
+    kobel_free((uint8_t*)ptr);
+}
+
+void std__memory__Heap_free_str(kobel_str* ptr) {
+    kobel_free((uint8_t*)ptr);
+}
+
+tests__features__test_control_flow__Vec2* std__memory__Heap_null_ptr_tests__features__test_control_flow__Vec2(void) {
+    return (tests__features__test_control_flow__Vec2*)kobel_null_ptr();
+}
+
+tests__features__test_control_flow__Vec2* std__memory__Heap_create_tests__features__test_control_flow__Vec2(size_t count) {
+    return __kobel_unwrap___kobel_eu_mut_ptr_tests__features__test_control_flow__Vec2__std__memory__MemErr(std__memory__Heap_try_create_tests__features__test_control_flow__Vec2(count), "lib/std/memory/heap.kb", 47, 63, "Heap_create_tests__features__test_control_flow__Vec2");
+}
+
+__kobel_eu_mut_ptr_tests__features__test_control_flow__Vec2__std__memory__MemErr std__memory__Heap_try_create_tests__features__test_control_flow__Vec2(size_t count) {
+size_t bytes = count * 8;
+__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_7 = std__memory__Heap_try_alloc(bytes);
+if (!__eu_prop_7.is_ok) {
+return (__kobel_eu_mut_ptr_tests__features__test_control_flow__Vec2__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_7.u.err } };
+}
+uint8_t* raw = __eu_prop_7.u.ok;
+return (__kobel_eu_mut_ptr_tests__features__test_control_flow__Vec2__std__memory__MemErr){ .is_ok = true, .u = { .ok = (tests__features__test_control_flow__Vec2*)raw } };
+}
+
+void std__memory__Heap_free_tests__features__test_control_flow__Vec2(tests__features__test_control_flow__Vec2* ptr) {
+    kobel_free((uint8_t*)ptr);
+}
+
 tests__features__test_control_flow__Bundle* std__memory__Heap_null_ptr_tests__features__test_control_flow__Bundle(void) {
     return (tests__features__test_control_flow__Bundle*)kobel_null_ptr();
 }
@@ -2691,11 +2929,11 @@ tests__features__test_control_flow__Bundle* std__memory__Heap_create_tests__feat
 
 __kobel_eu_mut_ptr_tests__features__test_control_flow__Bundle__std__memory__MemErr std__memory__Heap_try_create_tests__features__test_control_flow__Bundle(size_t count) {
 size_t bytes = count * 24;
-__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_7 = std__memory__Heap_try_alloc(bytes);
-if (!__eu_prop_7.is_ok) {
-return (__kobel_eu_mut_ptr_tests__features__test_control_flow__Bundle__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_7.u.err } };
+__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_8 = std__memory__Heap_try_alloc(bytes);
+if (!__eu_prop_8.is_ok) {
+return (__kobel_eu_mut_ptr_tests__features__test_control_flow__Bundle__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_8.u.err } };
 }
-uint8_t* raw = __eu_prop_7.u.ok;
+uint8_t* raw = __eu_prop_8.u.ok;
 return (__kobel_eu_mut_ptr_tests__features__test_control_flow__Bundle__std__memory__MemErr){ .is_ok = true, .u = { .ok = (tests__features__test_control_flow__Bundle*)raw } };
 }
 
@@ -2711,10 +2949,6 @@ if (raw == NULL) {
 return (__kobel_eu_mut_ptr_tests__features__test_control_flow__Bundle__std__memory__MemErr){ .is_ok = false, .u = { .err = (std__memory__MemErr){ .tag = 0, .__err_code = 1U, .__origin = { "lib/std/memory/heap.kb", 42, 60, "Heap_try_resize_tests__features__test_control_flow__Bundle" } } } };
 }
 return (__kobel_eu_mut_ptr_tests__features__test_control_flow__Bundle__std__memory__MemErr){ .is_ok = true, .u = { .ok = (tests__features__test_control_flow__Bundle*)raw } };
-}
-
-void std__memory__Heap_free_i32(int32_t* ptr) {
-    kobel_free((uint8_t*)ptr);
 }
 
 void std__memory__Heap_free_tests__features__test_control_flow__Bundle(tests__features__test_control_flow__Bundle* ptr) {

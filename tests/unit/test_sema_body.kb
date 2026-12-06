@@ -1533,12 +1533,16 @@ fn test_error_union_restrictions() {
 		"Legacy C-style fn main(argc: i32, argv: &*char) must be rejected"
 	);
 	check_single_error(
-		"struct Array<T> { pub data: *T, pub len: usz }\nfn main(args: Array<i32>) {}",
-		"fn main(args: Array<i32>) must be rejected"
+		"struct Slice<T> { pub data: *T, pub len: usz }\nfn main(args: Slice<i32>) {}",
+		"fn main(args: Slice<i32>) must be rejected"
+	);
+	check_single_error(
+		"struct Array<T> { pub data: &T, pub len: usz }\nfn main(args: Array<str>) {}",
+		"fn main(args: Array<str>) must be rejected in favor of Slice<str>"
 	);
 	check_valid_body(
-		"struct Array<T> { pub data: *T, pub len: usz }\nfn main(args: Array<str>) {}",
-		"fn main(args: Array<str>) without return type must pass"
+		"struct Slice<T> { pub data: *T, pub len: usz }\nfn main(args: Slice<str>) {}",
+		"fn main(args: Slice<str>) without return type must pass"
 	);
 	println("  [PASS] test_error_union_restrictions");
 }

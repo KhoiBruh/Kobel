@@ -94,10 +94,10 @@ impl BodyChecker {
 		val p0 = param_types[0];
 		if (p0 is TypePayload.Struct as s) {
 			val rec = self.symtab.gen.find_record_by_cname(s.info.c_name);
-			if (rec != null && rec.template.name == "Array" && rec.args.len == 1) {
+			if (rec != null && rec.template.name == "Slice" && rec.args.len == 1) {
 				return rec.args[0].kind == DataType.STR;
 			}
-			if (s.info.name == "Array_str" || s.info.c_name.ends_with("Array_str")) {
+			if (s.info.name == "Slice_str" || s.info.c_name.ends_with("Slice_str")) {
 				return true;
 			}
 		}
@@ -120,7 +120,7 @@ impl BodyChecker {
 				if (!self.is_valid_main_params(fn_info.param_types)) {
 					self.report_error(
 						fn_node,
-						"Entry point 'main' must take no parameters or '(args: Array<str>)'"
+						"Entry point 'main' must take no parameters or '(args: Slice<str>)'"
 					);
 				}
 				if (fn_info.return_type is TypePayload.ErrorUnion as eu) {

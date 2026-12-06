@@ -19,12 +19,12 @@ use lsp.*;
  */
 
 pub struct Kobel {
-	pub args: Array<str>
+	pub args: Slice<str>
 }
 
 impl Kobel {
 
-	pub init(args: Array<str>) => Self(args);
+	pub init(args: Slice<str>) => Self(args);
 
 	pub fn run(*self): !CompilerErr {
 		if (self.args.len < 2) {
@@ -183,7 +183,7 @@ impl Kobel {
 
 }
 
-fn main(args: Array<str>) {
+fn main(args: Slice<str>) {
 	val app = Kobel(args);
 	app.run()?;
 }

@@ -1,19 +1,14 @@
 mod std.collections;
 
+use std.memory.*;
 use std.traits.*;
 
 /*
- * Array<T> - Stack-allocated or slice view of contiguous elements.
+ * Array<T> - Owned fixed-size heap array (`&T` + `len`) with automatic `deinit`.
  *
- * C ABI layout:
- *   data: *T  - pointer to contiguous elements
- *   len:  usz - number of elements
- *
- * Usage:
- *   val a = Array<i32>(1, 2, 3, 4, 5);
- *   val x = a[0];
- *   val n = a.len;
- *   for (item in a) { ... }
+ * Move-only container (like `List<T>`). Supports indexed read/write (`a[i]`,
+ * `a[i] = v`), `Array<T>(1, 2, 3)`, `Array<T>.filled(n, val)`, `fill`, `clone`,
+ * `as_slice`, `slice`, and `for (item in a)` iteration.
  */
 pub fault CollectionErr {
 	NotFound("Element not found in collection"),
@@ -22,7 +17,7 @@ pub fault CollectionErr {
 }
 
 pub struct Array<T> {
-	pub data: *T,
+	pub data: &T,
 	pub len: usz
 }
 
@@ -34,7 +29,117 @@ impl Iterable for Array<T> {
 
 impl Array<T> {
 
-	pub init(items: ..T) => Self(items.data, items.len);
+	pub init(items: ..T) {
+		val n = items.len;
+		if (n == 0) return Self(Heap.null_ptr<T>(), 0);
+		val buf = Heap.create<T>(n);
+		for (i in 0..<n) buf.write(i, items[i]);
+		return Self(buf, n);
+	}
+
+	pub fn filled(len: usz, value: T): Array<T> {
+		if (len == 0) return Self(Heap.null_ptr<T>(), 0);
+		val buf = Heap.create<T>(len);
+		for (i in 0..<len) buf.write(i, value);
+		return Self(buf, len);
+	}
+
+	pub fn reset_filled(&self, len: usz, value: T) {
+		if (self.len > 0) Heap.free(self.data);
+		if (len == 0) {
+			self.data = Heap.null_ptr<T>();
+			self.len = 0;
+			return;
+		}
+		val buf = Heap.create<T>(len);
+		for (i in 0..<len) buf.write(i, value);
+		self.data = buf;
+		self.len = len;
+	}
+
+	deinit {
+		if (self.len > 0) {
+			Heap.free(self.data);
+			self.len = 0;
+		}
+	}
+
+	pub fn empty(*self) => self.len == 0;
+
+	pub fn first(*self): T ! CollectionErr {
+		if (self.len == 0) return CollectionErr.Empty;
+		return self.data.read(0);
+	}
+
+	pub fn last(*self): T ! CollectionErr {
+		if (self.len == 0) return CollectionErr.Empty;
+		return self.data.read(self.len - 1);
+	}
+
+	pub fn fill(&self, value: T) {
+		for (i in 0..<self.len) self.data.write(i, value);
+	}
+
+	pub fn at_ptr(*self, i: usz): *T => self.data.offset(i);
+
+	pub fn at_mut(&self, i: usz): &T => self.data.offset(i);
+
+	pub fn as_slice(*self): Slice<T> => Slice<T>(self.data, self.len);
+
+	pub fn slice(*self, start: usz, end: usz): Slice<T> {
+		val s = if (start > self.len) self.len else start;
+		val e = if (end > self.len) self.len else end;
+		val new_len = if (e > s) e - s else 0;
+		val new_ptr: *T = if (new_len > 0) self.data.offset(s) else self.data;
+		return Slice<T>(new_ptr, new_len);
+	}
+
+	pub fn clone(*self): Array<T> {
+		if (self.len == 0) return Self(Heap.null_ptr<T>(), 0);
+		val buf = Heap.create<T>(self.len);
+		for (i in 0..<self.len) buf.write(i, self.data.read(i));
+		return Self(buf, self.len);
+	}
+
+	pub op get(*self, i: usz) => self.data.read(i);
+
+	pub op set(&self, i: usz, value: T) => self.data.write(i, value);
+
+	pub op contains(*self, value: T): bool {
+		for (i in 0..<self.len) {
+			if (self.data.read(i) == value) return true;
+		}
+		return false;
+	}
+
+}
+
+pub fn array_filled<T>(len: usz, value: T): Array<T> {
+	var a = Array<T>();
+	a.reset_filled(len, value);
+	return a;
+}
+
+/*
+ * Slice<T> - Non-owning read-only view of contiguous elements (`*T` + `len`).
+ *
+ * Trivially copyable (16 bytes, no `deinit`). Used for sub-slices of `Array<T>`
+ * / `List<T>` and CLI arguments in `fn main(args: Slice<str>)`.
+ */
+pub struct Slice<T> {
+	pub data: *T,
+	pub len: usz
+}
+
+impl Iterable for Slice<T> {
+	pub fn count(*self) => self.len;
+
+	pub fn at(*self, i: usz) => self.data.read(i);
+}
+
+impl Slice<T> {
+
+	pub init(data: *T, len: usz) => Self(data, len);
 
 	pub fn empty(*self) => self.len == 0;
 
@@ -57,7 +162,7 @@ impl Array<T> {
 		return false;
 	}
 
-	pub fn slice(*self, start: usz, end: usz): Array<T> {
+	pub fn slice(*self, start: usz, end: usz): Slice<T> {
 		val s = if (start > self.len) self.len else start;
 		val e = if (end > self.len) self.len else end;
 		val new_len = if (e > s) e - s else 0;
