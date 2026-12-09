@@ -422,7 +422,7 @@ impl ModuleLoader {
 			if (!declared.empty() && declared != module_name) {
 				val context = if (!parent_mod.empty()) " (imported from '${parent_mod}')" else "";
 				self.errors += Diagnostic.error(
-					Span(0, line as u32, col as u32, 1), f_path,
+					Span(0, line, col, 1), f_path,
 					"module declared as '${declared}' but imported as '${module_name}'${context}"
 				);
 				continue;

@@ -14,22 +14,19 @@ use std.collections.*;
 
 pub struct Span {
 	pub file_id: u32 = 0,
-	pub line: u32 = 0,
-	pub col: u32 = 0,
-	pub length: u32 = 1
+	pub line: usz = 0,
+	pub col: usz = 0,
+	pub length: usz = 1
 }
 
 impl Span {
 
-	pub init(file_id: u32 = 0, line: usz = 0, col: usz = 0, length: usz = 1)
-		=> Self(file_id, line as u32, col as u32, (if (length == 0) 1 else length) as u32);
-
 	pub fn is_valid(*self) => self.line > 0;
 
-	pub op unpack(*self): (usz, usz) => (self.line as usz, self.col as usz);
+	pub op unpack(*self): (usz, usz) => (self.line, self.col);
 
 	pub op unpack(*self): (u32, usz, usz, usz)
-		=> (self.file_id, self.line as usz, self.col as usz, self.length as usz);
+		=> (self.file_id, self.line, self.col, self.length);
 
 }
 
@@ -42,22 +39,13 @@ pub struct SourceFile {
 
 impl SourceFile {
 
-	pub init(id: u32, path: str, module_name: str, content: str)
-		=> Self(id, path, module_name, content);
-
-	pub fn line_count(*self): usz {
-		if (self.content.empty()) return 0;
-		var count: usz = 1;
-		for (c in self.content) {
-			if (c == '\n') count++;
-		}
-		return count;
-	}
+	pub fn line_count(*self) => self.content.count_where { c -> c == '\n' };
 
 	pub fn line_text(*self, line_num: usz): str {
 		if (line_num == 0 || self.content.empty()) return "";
-		var curr_line: usz = 1;
-		var line_start: usz = 0;
+
+		var curr_line = 1;
+		var line_start = 0;
 		for (i in 0..<self.content.len) {
 			val c = self.content[i];
 			if (c == '\n') {
@@ -72,6 +60,7 @@ impl SourceFile {
 				line_start = i + 1;
 			}
 		}
+
 		if (curr_line == line_num && line_start <= self.content.len) {
 			var line_end = self.content.len;
 			if (line_end > line_start && self.content[line_end - 1] == '\r') {
@@ -79,6 +68,7 @@ impl SourceFile {
 			}
 			return self.content.slice(line_start, line_end);
 		}
+
 		return "";
 	}
 
