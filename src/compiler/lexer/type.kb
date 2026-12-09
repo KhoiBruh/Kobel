@@ -1,0 +1,102 @@
+mod compiler.lexer;
+
+pub enum TokenType {
+	// Single-character punctuation & operators
+	SEMI_COLON,    // ;
+	COLON,         // :
+	COMMA,         // ,
+	DOT,           // .
+	BANG,          // !
+	EQUAL,         // =
+	PLUS,          // +
+	MINUS,         // -
+	STAR,          // *
+	SLASH,         // /
+	PERCENT,       // %
+	GREATER,       // >
+	LESS,          // <
+	OPEN_BRACKET,  // [
+	CLOSE_BRACKET, // ]
+	OPEN_PAREN,    // (
+	CLOSE_PAREN,   // )
+	OPEN_BRACE,    // {
+	CLOSE_BRACE,   // }
+	AMPERSAND,     // &
+	PIPE,          // |
+	CARET,         // ^
+	TILDE,         // ~
+	QUESTION,      // ?
+
+	// Multi-character operators & punctuation
+	EQUAL_EQUAL,           // ==
+	BANG_EQUAL,            // !=
+	LESS_EQUAL,            // <=
+	GREATER_EQUAL,         // >=
+	LESS_LESS,             // <<
+	GREATER_GREATER,       // >>
+	AND_AND,               // &&
+	OR_OR,                 // ||
+	FAT_ARROW,             // =>
+	ARROW,                 // ->
+	DOT_DOT,               // ..
+	DOT_DOT_LESS,          // ..<
+	PLUS_PLUS,             // ++
+	MINUS_MINUS,           // --
+	PLUS_EQUAL,            // +=
+	MINUS_EQUAL,           // -=
+	STAR_EQUAL,            // *=
+	SLASH_EQUAL,           // /=
+	PERCENT_EQUAL,         // %=
+	AMPERSAND_EQUAL,       // &=
+	PIPE_EQUAL,            // |=
+	CARET_EQUAL,           // ^=
+	LESS_LESS_EQUAL,       // <<=
+	GREATER_GREATER_EQUAL, // >>=
+	QUESTION_COLON,        // ?:
+	QUESTION_DOT,          // ?.
+	BANG_COLON,            // !:
+
+	// Literals & identifiers
+	CHAR,
+	NUMBER,
+	STRING,
+	IDENTIFIER,
+
+	// Keywords
+	KW_EXTERN,
+	KW_STRUCT,
+	KW_ENUM,
+	KW_FN,
+	KW_RETURN,
+	KW_CONST,
+	KW_NULL,
+	KW_TRUE,
+	KW_FALSE,
+	KW_VAL,
+	KW_VAR,
+	KW_AS,
+	KW_WHILE,
+	KW_BREAK,
+	KW_CONTINUE,
+	KW_IF,
+	KW_ELSE,
+	KW_WHEN,
+	KW_MOD,
+	KW_USE,
+	KW_PUB,
+	KW_TRAIT,
+	KW_IMPL,
+	KW_FOR,
+	KW_IN,
+	KW_YIELD,
+	KW_OP,
+	KW_DEFER,
+	KW_IS,
+	KW_INIT,
+	KW_DEINIT,
+	KW_FAULT,
+
+	// Specials
+	END_OF_FILE,
+	UNKNOWN
+}
