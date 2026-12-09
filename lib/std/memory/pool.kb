@@ -44,7 +44,7 @@ impl HeapPool {
 
 	// Releases 100% of allocations in this pool back to the OS and invalidates the handle.
 	pub fn destroy(&self) {
-		if (self.handle != null) return;
+		if (self.handle == null) return;
 		kobel_pool_destroy(self.handle);
 		self.handle = null;
 	}

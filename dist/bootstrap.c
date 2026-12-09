@@ -10922,10 +10922,11 @@ void std__memory__HeapPool_reset(std__memory__HeapPool* self) {
 }
 
 void std__memory__HeapPool_destroy(std__memory__HeapPool* self) {
-if (self->handle != NULL) {
+if (self->handle == NULL) {
+return;
+}
 kobel_pool_destroy(self->handle);
 self->handle = NULL;
-}
 }
 
 size_t std__memory__HeapPool_live_bytes(std__memory__HeapPool* self) {
