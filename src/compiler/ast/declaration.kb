@@ -9,7 +9,7 @@ use std.traits.Iterable;
  * ============================================================================
  */
 
-pub enum ReceiverKind {
+pub enum Receiver {
 	NONE,
 	PTR_CONST,
 	PTR_MUT,
@@ -19,7 +19,7 @@ pub enum ReceiverKind {
 pub struct Param {
 	pub name: str,
 	pub type_node: ?&AstNode = null,
-	pub receiver: ReceiverKind = ReceiverKind.NONE,
+	pub receiver: Receiver = Receiver.NONE,
 	pub default_val: ?&AstNode = null
 }
 
@@ -78,15 +78,3 @@ impl Iterable for Program {
 	pub fn count(*self) => self.declarations.len;
 	pub fn at(*self, i: usz) => self.declarations[i];
 }
-
-/*
- * Whether a declaration carries generic parameters (`struct S<T>`, `fn f<T>`,
- * `impl S<T>`). Lives here, next to the payload structs, so it reads their real
- * fields directly.
- */
-pub fn decl_is_template(node: *AstNode) => when (node) {
-	is StructDecl -> node.type_params.len > 0;
-	is FnDecl -> node.type_params.len > 0;
-	is ImplDecl -> node.type_params.len > 0;
-	else -> false;
-};

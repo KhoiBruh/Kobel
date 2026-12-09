@@ -62,10 +62,10 @@ impl Parser {
 		var params = List<Param>();
 
 		if (!self.check(TokenType.CLOSE_PAREN)) {
-			var receiver = ReceiverKind.NONE;
+			var receiver = Receiver.NONE;
 			when (self) {
-				.match_token(TokenType.AMPERSAND) -> receiver = ReceiverKind.PTR_MUT;
-				.match_token(TokenType.STAR) -> receiver = ReceiverKind.PTR_CONST;
+				.match_token(TokenType.AMPERSAND) -> receiver = Receiver.PTR_MUT;
+				.match_token(TokenType.STAR) -> receiver = Receiver.PTR_CONST;
 			}
 
 			val pname = self.consume(TokenType.IDENTIFIER, "Expected parameter name");
@@ -77,8 +77,8 @@ impl Parser {
 				}
 				else -> null;
 			};
-			if (allow_self && pname.text == "self" && receiver == ReceiverKind.NONE && ptype == null) {
-				receiver = ReceiverKind.MOVE;
+			if (allow_self && pname.text == "self" && receiver == Receiver.NONE && ptype == null) {
+				receiver = Receiver.MOVE;
 			}
 
 			val p_default = if (self.match_token(TokenType.EQUAL)) self.parse_expression(Precedence.NONE) else null;
@@ -89,10 +89,10 @@ impl Parser {
 					self.error(self.peek(), "Variadic parameter '..T' must be the last parameter in the function declaration");
 				}
 
-				var next_recv = ReceiverKind.NONE;
+				var next_recv = Receiver.NONE;
 				when (self) {
-					.match_token(TokenType.AMPERSAND) -> next_recv = ReceiverKind.PTR_MUT;
-					.match_token(TokenType.STAR) -> next_recv = ReceiverKind.PTR_CONST;
+					.match_token(TokenType.AMPERSAND) -> next_recv = Receiver.PTR_MUT;
+					.match_token(TokenType.STAR) -> next_recv = Receiver.PTR_CONST;
 				}
 				val p_name = self.consume(TokenType.IDENTIFIER, "Expected parameter name");
 				if (allow_self && p_name.text == "self") {
@@ -198,7 +198,7 @@ impl Parser {
 		}
 		val body = self.parse_block_stmt();
 		var params = List<Param>();
-		params += Param("self", null, ReceiverKind.PTR_MUT, null);
+		params += Param("self", null, Receiver.PTR_MUT, null);
 		return self.node(
 			NodeData.FnDecl("deinit", List<GenericParam>(), params, null, body, false, false, false, true),
 			kw.line, kw.col

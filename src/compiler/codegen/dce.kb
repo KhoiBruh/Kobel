@@ -76,7 +76,7 @@ impl DceWalker {
 	fn index_program(&self, prog: *Program): bool {
 		var has_main = false;
 		for (decl in prog) {
-			if (decl_is_template(decl)) continue;
+			if (decl.is_template()) continue;
 			when (decl) {
 				is FnDecl as f -> {
 					val fname = self.cg.decl_c_name(decl, f.name);
@@ -450,7 +450,7 @@ impl CCodeGen {
 		if (!w.index_program(prog)) {
 			// Walk all indexed items anyway so `error_unions` descriptors stay complete.
 			for (decl in prog) {
-				if (decl_is_template(decl)) continue;
+				if (decl.is_template()) continue;
 				when (decl) {
 					is FnDecl as f -> w.mark_fn(self.decl_c_name(decl, f.name));
 					is ImplDecl as im -> {

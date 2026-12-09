@@ -260,12 +260,12 @@ impl BodyChecker {
 		}
 	}
 
-	pub fn fn_param_borrow_mode(*self, fn_node: ?*AstNode, idx: usz): ReceiverKind {
+	pub fn fn_param_borrow_mode(*self, fn_node: ?*AstNode, idx: usz): Receiver {
 		if (fn_node is FnDecl as f && idx < f.params.len) {
 			val p = f.params[idx];
 			if (p.name != "self") return p.receiver;
 		}
-		return ReceiverKind.NONE;
+		return Receiver.NONE;
 	}
 
 	pub fn consume_if_needs_drop(&self, expr: ?*AstNode, ty: ?*Type, site: *AstNode) {
@@ -276,7 +276,7 @@ impl BodyChecker {
 			is IdentifierExpr as id -> {
 				val sym = self.symtab.lookup_local_mut(id.name);
 				if (sym != null) {
-					if (sym.borrow_mode != ReceiverKind.NONE) {
+					if (sym.borrow_mode != Receiver.NONE) {
 						self.report_error(site, "Cannot move out of borrowed parameter '${id.name}'");
 					} else if (sym.is_moved) {
 						self.report_error(site, "Use of moved value '${id.name}'");
@@ -346,7 +346,7 @@ impl BodyChecker {
 			if (dot is usz as dp) base_name = root.slice(0, *dp);
 			val sym = self.symtab.lookup_local_mut(base_name);
 			if (sym != null && sym.type_ptr.kind != DataType.POINTER) {
-				if (sym.kind == SymbolKind.VAR || sym.borrow_mode != ReceiverKind.NONE) {
+				if (sym.kind == SymbolKind.VAR || sym.borrow_mode != Receiver.NONE) {
 					self.report_error(node, "Cannot return pointer to local variable '${base_name}'");
 				}
 			}

@@ -891,7 +891,7 @@ impl DeclarationCollector {
 			if (d is ModuleDecl as m) {
 				self.current_module = m.full_path;
 				self.symtab.set_current_module(m.full_path);
-			} else if (!is_template_decl(d)) {
+			} else if (!d.is_template()) {
 				self.rewrite_generics(d);
 			}
 		}

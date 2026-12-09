@@ -121,7 +121,7 @@ pub struct Token {
 	pub text: str,
 	pub line: usz,
 	pub col: usz,
-	pub span: Span = Span.empty()
+	pub span: Span = Span()
 }
 
 impl Token {

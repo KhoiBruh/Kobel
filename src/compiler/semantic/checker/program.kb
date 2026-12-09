@@ -183,7 +183,7 @@ impl BodyChecker {
 				!is_trait_impl &&
 				f.body != null &&
 				!f.params.empty() &&
-				f.params[0].receiver == ReceiverKind.PTR_MUT
+				f.params[0].receiver == Receiver.PTR_MUT
 			) self.decl_loc_key("F", fn_node) else "";
 
 			for (i in 0..<f.params.len) {
@@ -195,7 +195,7 @@ impl BodyChecker {
 					is_vararg = true;
 				}
 				var sym = Symbol(
-					p.name, p.name, SymbolKind.PARAM, p_ty, p.receiver == ReceiverKind.PTR_MUT, false,
+					p.name, p.name, SymbolKind.PARAM, p_ty, p.receiver == Receiver.PTR_MUT, false,
 					fn_node.line, fn_node.col, null
 				);
 				sym.is_vararg = is_vararg;
@@ -257,7 +257,7 @@ impl BodyChecker {
 				}
 			}
 
-			if (!f.params.empty() && f.params[0].receiver == ReceiverKind.PTR_MUT) {
+			if (!f.params.empty() && f.params[0].receiver == Receiver.PTR_MUT) {
 				val sym = self.symtab.lookup(f.params[0].name);
 				if (!mut_self_key.empty()) {
 					self.symtab.sem.checked_mut_self_fns[mut_self_key] = true;
@@ -716,7 +716,7 @@ impl BodyChecker {
 			val mut_self_key = if (
 				!c.is_trait_impl &&
 				!f.params.empty() &&
-				f.params[0].receiver == ReceiverKind.PTR_MUT
+				f.params[0].receiver == Receiver.PTR_MUT
 			) self.decl_loc_key("F", c.node) else "";
 
 			self.symtab.enter_scope(true);
@@ -724,7 +724,7 @@ impl BodyChecker {
 				val p = f.params[i];
 				val p_ty = if (i < fn_info.param_types.len) fn_info.param_types[i] else self.prims().t_none();
 				var sym = Symbol(
-					p.name, p.name, SymbolKind.PARAM, p_ty, p.receiver == ReceiverKind.PTR_MUT, false,
+					p.name, p.name, SymbolKind.PARAM, p_ty, p.receiver == Receiver.PTR_MUT, false,
 					c.node.line, c.node.col, null
 				);
 				if (i == 0 && !mut_self_key.empty()) sym.decl_key = mut_self_key;

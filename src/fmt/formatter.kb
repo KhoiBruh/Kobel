@@ -126,8 +126,8 @@ impl Formatter {
 
 	pub fn format_param(&self, p: Param) {
 		when (p.receiver) {
-			ReceiverKind.PTR_MUT -> self.buf += "&${p.name}";
-			ReceiverKind.PTR_CONST -> self.buf += "*${p.name}";
+			Receiver.PTR_MUT -> self.buf += "&${p.name}";
+			Receiver.PTR_CONST -> self.buf += "*${p.name}";
 			else -> self.buf += p.name;
 		}
 		if (p.type_node != null) {

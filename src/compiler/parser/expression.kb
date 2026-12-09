@@ -464,7 +464,7 @@ impl Parser {
 					self.error(self.previous(), "Lambda parameters cannot have default values");
 					self.parse_expression(Precedence.NONE);
 				}
-				params += Param(name_tok.text, type_node, ReceiverKind.NONE, null);
+				params += Param(name_tok.text, type_node, Receiver.NONE, null);
 				if (!self.match_token(TokenType.COMMA)) break;
 			}
 		}

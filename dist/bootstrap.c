@@ -853,7 +853,7 @@ typedef struct compiler__core__SourceMap compiler__core__SourceMap;
 typedef struct compiler__lexer__Lexer compiler__lexer__Lexer;
 typedef int32_t compiler__lexer__TokenType;
 typedef struct compiler__lexer__Token compiler__lexer__Token;
-typedef int32_t compiler__ast__ReceiverKind;
+typedef int32_t compiler__ast__Receiver;
 typedef struct compiler__ast__Param compiler__ast__Param;
 typedef struct compiler__ast__GenericParam compiler__ast__GenericParam;
 typedef struct compiler__ast__StructField compiler__ast__StructField;
@@ -1877,7 +1877,7 @@ struct compiler__lexer__Token {
 struct compiler__ast__Param {
     kobel_str name;
     compiler__ast__AstNode* type_node;
-    compiler__ast__ReceiverKind receiver;
+    compiler__ast__Receiver receiver;
     compiler__ast__AstNode* default_val;
 };
 
@@ -2080,7 +2080,7 @@ struct compiler__semantic__symbols__Symbol {
     bool mutated;
     bool is_moved;
     bool is_vararg;
-    compiler__ast__ReceiverKind borrow_mode;
+    compiler__ast__Receiver borrow_mode;
     bool needs_drop_flag;
     kobel_str decl_key;
     compiler__ast__AstNode* untyped_int_decl;
@@ -6574,8 +6574,8 @@ size_t compiler__ast__NodeData__ExternBlock_count(compiler__ast__NodeData__Exter
 compiler__ast__AstNode* compiler__ast__NodeData__ExternBlock_at(compiler__ast__NodeData__ExternBlock* self, size_t i);
 size_t compiler__ast__NodeData__Program_count(compiler__ast__NodeData__Program* self);
 compiler__ast__AstNode* compiler__ast__NodeData__Program_at(compiler__ast__NodeData__Program* self, size_t i);
-bool compiler__ast__decl_is_template(compiler__ast__AstNode* node);
 compiler__ast__AstNode* compiler__ast__AstNode_unwrap_group(compiler__ast__AstNode* self);
+bool compiler__ast__AstNode_is_template(compiler__ast__AstNode* self);
 void compiler__ast__AstNode_unpack(compiler__ast__AstNode* self, size_t* __kobel_out_0, size_t* __kobel_out_1);
 compiler__ast__AstNode* std__memory__Arena_node(std__memory__Arena* self, compiler__ast__NodeData data, size_t line, size_t col);
 bool compiler__parser__Parser_is_valid_op_name(compiler__parser__Parser* self, kobel_str name);
@@ -6762,7 +6762,6 @@ compiler__semantic__symbols__LambdaInfo compiler__semantic__symbols__LambdaInfo_
 std__collections__List_str compiler__semantic__symbols__GenericTemplate_param_names(compiler__semantic__symbols__GenericTemplate* self);
 std__collections__List_compiler__ast__GenericParam* compiler__semantic__symbols__GenericTemplate_params(compiler__semantic__symbols__GenericTemplate* self);
 compiler__ast__AstNode* compiler__semantic__symbols__GenericSubst_lookup(compiler__semantic__symbols__GenericSubst* self, kobel_str name);
-bool compiler__semantic__symbols__is_template_decl(compiler__ast__AstNode* node);
 compiler__semantic__symbols__AnnotationEntry* compiler__semantic__symbols__InstanceRecord_find_ann(compiler__semantic__symbols__InstanceRecord* self, compiler__ast__AstNode* node);
 void compiler__semantic__symbols__GenericRegistry_add_inst(compiler__semantic__symbols__GenericRegistry* self, compiler__semantic__symbols__Symbol* sym);
 compiler__semantic__symbols__Symbol* compiler__semantic__symbols__GenericRegistry_find_instance_symbol(compiler__semantic__symbols__GenericRegistry* self, kobel_str name);
@@ -7109,7 +7108,7 @@ compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_instan
 void compiler__semantic__checker__BodyChecker_ensure_callee_ready(compiler__semantic__checker__BodyChecker* self, compiler__semantic__symbols__Symbol* sym);
 compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_enum_ctor_call(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__MemberExpr* mem, compiler__ast__NodeData__CallExpr* call);
 compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_fn_call(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__semantic__types__Type* callee_ty, compiler__ast__NodeData__CallExpr* call);
-void compiler__semantic__checker__BodyChecker_check_fn_arg(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__CallExpr* call, size_t i, compiler__semantic__types__Type* param_ty, compiler__ast__ReceiverKind bmode, std__collections__List_str* alias_roots, std__collections__List_bool* alias_muts);
+void compiler__semantic__checker__BodyChecker_check_fn_arg(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__CallExpr* call, size_t i, compiler__semantic__types__Type* param_ty, compiler__ast__Receiver bmode, std__collections__List_str* alias_roots, std__collections__List_bool* alias_muts);
 compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_lambda_expr(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__semantic__types__Type* expected);
 compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_arg_in_module(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* arg, compiler__semantic__types__Type* expected, kobel_str def_mod, bool is_default);
 compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_struct_ctor(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__semantic__types__Type* callee_ty, compiler__ast__NodeData__CallExpr* call, bool callee_is_self);
@@ -7134,7 +7133,7 @@ std__collections__List_compiler__semantic__checker__MoveStateEntry compiler__sem
 void compiler__semantic__checker__BodyChecker_restore_move_state(compiler__semantic__checker__BodyChecker* self, std__collections__List_compiler__semantic__checker__MoveStateEntry* snap);
 void compiler__semantic__checker__BodyChecker_merge_move_state(compiler__semantic__checker__BodyChecker* self, std__collections__List_compiler__semantic__checker__MoveStateEntry* a, std__collections__List_compiler__semantic__checker__MoveStateEntry* b);
 void compiler__semantic__checker__BodyChecker_accumulate_move_state(compiler__semantic__checker__BodyChecker* self, std__collections__List_compiler__semantic__checker__MoveStateEntry* merged, std__collections__List_compiler__semantic__checker__MoveStateEntry* branch);
-compiler__ast__ReceiverKind compiler__semantic__checker__BodyChecker_fn_param_borrow_mode(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* fn_node, size_t idx);
+compiler__ast__Receiver compiler__semantic__checker__BodyChecker_fn_param_borrow_mode(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* fn_node, size_t idx);
 void compiler__semantic__checker__BodyChecker_consume_if_needs_drop(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* expr, compiler__semantic__types__Type* ty, compiler__ast__AstNode* site);
 kobel_str compiler__semantic__checker__BodyChecker_borrow_root_path(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* expr);
 bool compiler__semantic__checker__BodyChecker_paths_alias(compiler__semantic__checker__BodyChecker* self, kobel_str a, kobel_str b);
@@ -7303,7 +7302,7 @@ kobel_str compiler__codegen__CCodeGen_gen_binary_expr(compiler__codegen__CCodeGe
 kobel_str compiler__codegen__CCodeGen_gen_assoc_bin_part(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* node, compiler__lexer__TokenType op, kobel_str op_str, int32_t child_min);
 kobel_str compiler__codegen__CCodeGen_gen_unary_expr(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* ast_node, compiler__ast__NodeData__UnaryExpr* un, int32_t min_prec);
 kobel_str compiler__codegen__CCodeGen_gen_call_expr(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* ast_node, compiler__ast__NodeData__CallExpr* call, int32_t min_prec);
-compiler__ast__ReceiverKind compiler__codegen__CCodeGen_callee_param_borrow_mode(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* fn_node, size_t idx);
+compiler__ast__Receiver compiler__codegen__CCodeGen_callee_param_borrow_mode(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* fn_node, size_t idx);
 kobel_str compiler__codegen__CCodeGen_gen_call_arg(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* arg, compiler__ast__AstNode* callee_fn_node, size_t idx);
 kobel_str compiler__codegen__CCodeGen_gen_member_expr(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* ast_node, compiler__ast__NodeData__MemberExpr* mem, int32_t min_prec);
 kobel_str compiler__codegen__CCodeGen_gen_assign_expr(compiler__codegen__CCodeGen* self, compiler__ast__NodeData__AssignExpr* asgn, int32_t min_prec);
@@ -14562,24 +14561,6 @@ compiler__ast__AstNode* compiler__ast__NodeData__Program_at(compiler__ast__NodeD
     return std__collections__List_mut_ptr_compiler__ast__AstNode_get(&self->declarations, i);
 }
 
-bool compiler__ast__decl_is_template(compiler__ast__AstNode* node) {
-if (node != NULL && node->data.tag == compiler__ast__NodeData__StructDecl__TAG) {
-void* __orig_node = (void*)node;
-compiler__ast__NodeData__StructDecl* node = (compiler__ast__NodeData__StructDecl*)((&((compiler__ast__AstNode*)__orig_node)->data.u.StructDecl));
-return node->type_params.len > 0;
-} else if (node != NULL && node->data.tag == compiler__ast__NodeData__FnDecl__TAG) {
-void* __orig_node = (void*)node;
-compiler__ast__NodeData__FnDecl* node = (compiler__ast__NodeData__FnDecl*)((&((compiler__ast__AstNode*)__orig_node)->data.u.FnDecl));
-return node->type_params.len > 0;
-} else if (node != NULL && node->data.tag == compiler__ast__NodeData__ImplDecl__TAG) {
-void* __orig_node = (void*)node;
-compiler__ast__NodeData__ImplDecl* node = (compiler__ast__NodeData__ImplDecl*)((&((compiler__ast__AstNode*)__orig_node)->data.u.ImplDecl));
-return node->type_params.len > 0;
-} else {
-return false;
-}
-}
-
 compiler__ast__AstNode* compiler__ast__AstNode_unwrap_group(compiler__ast__AstNode* self) {
 compiler__ast__AstNode* cur = self;
 while (true) {
@@ -14593,6 +14574,24 @@ break;
 }
 }
 return cur;
+}
+
+bool compiler__ast__AstNode_is_template(compiler__ast__AstNode* self) {
+if (self != NULL && self->data.tag == compiler__ast__NodeData__StructDecl__TAG) {
+void* __orig_self = (void*)self;
+compiler__ast__NodeData__StructDecl* self = (compiler__ast__NodeData__StructDecl*)((&((compiler__ast__AstNode*)__orig_self)->data.u.StructDecl));
+return self->type_params.len > 0;
+} else if (self != NULL && self->data.tag == compiler__ast__NodeData__FnDecl__TAG) {
+void* __orig_self = (void*)self;
+compiler__ast__NodeData__FnDecl* self = (compiler__ast__NodeData__FnDecl*)((&((compiler__ast__AstNode*)__orig_self)->data.u.FnDecl));
+return self->type_params.len > 0;
+} else if (self != NULL && self->data.tag == compiler__ast__NodeData__ImplDecl__TAG) {
+void* __orig_self = (void*)self;
+compiler__ast__NodeData__ImplDecl* self = (compiler__ast__NodeData__ImplDecl*)((&((compiler__ast__AstNode*)__orig_self)->data.u.ImplDecl));
+return self->type_params.len > 0;
+} else {
+return false;
+}
 }
 
 void compiler__ast__AstNode_unpack(compiler__ast__AstNode* self, size_t* __kobel_out_0, size_t* __kobel_out_1) {
@@ -14661,7 +14660,7 @@ compiler__parser__Parser_consume(self, 15, open_msg);
 std__collections__List_compiler__ast__Param params = std__collections__List_compiler__ast__Param_init(NULL, 0);
 bool __kobel_alive_params = true;
 if (!compiler__parser__Parser_check(self, 16)) {
-compiler__ast__ReceiverKind receiver = 0;
+compiler__ast__Receiver receiver = 0;
 if (compiler__parser__Parser_match_token(self, 19)) {
 receiver = 2;
 } else if (compiler__parser__Parser_match_token(self, 8)) {
@@ -14688,7 +14687,7 @@ while (compiler__parser__Parser_match_token(self, 2)) {
 if (__kobel_unwrap___kobel_eu_compiler__ast__Param__std__collections__CollectionErr(std__collections__List_compiler__ast__Param_last(&params), "src/compiler/parser/declaration.kb", 88, 22, "Parser_parse_param_list").type_node != NULL && __kobel_unwrap___kobel_eu_compiler__ast__Param__std__collections__CollectionErr(std__collections__List_compiler__ast__Param_last(&params), "src/compiler/parser/declaration.kb", 88, 22, "Parser_parse_param_list").type_node->data.tag == compiler__ast__NodeData__VariadicType__TAG) {
 compiler__parser__Parser_error(self, compiler__parser__Parser_peek(self), KOBEL_STR("Variadic parameter '..T' must be the last parameter in the function declaration"));
 }
-compiler__ast__ReceiverKind next_recv = 0;
+compiler__ast__Receiver next_recv = 0;
 if (compiler__parser__Parser_match_token(self, 19)) {
 next_recv = 2;
 } else if (compiler__parser__Parser_match_token(self, 8)) {
@@ -19285,10 +19284,6 @@ return NULL;
 }
 }
 return std__collections__List_mut_ptr_compiler__ast__AstNode_get(&self->args, idx);
-}
-
-bool compiler__semantic__symbols__is_template_decl(compiler__ast__AstNode* node) {
-    return compiler__ast__decl_is_template(node);
 }
 
 compiler__semantic__symbols__AnnotationEntry* compiler__semantic__symbols__InstanceRecord_find_ann(compiler__semantic__symbols__InstanceRecord* self, compiler__ast__AstNode* node) {
@@ -24234,7 +24229,7 @@ compiler__ast__NodeData__ModuleDecl* m = NULL;
 if (d != NULL && d->data.tag == compiler__ast__NodeData__ModuleDecl__TAG && (m = (compiler__ast__NodeData__ModuleDecl*)(&d->data.u.ModuleDecl), 1)) {
 self->current_module = m->full_path;
 compiler__semantic__symbols__SymbolTable_set_current_module(self->symtab, m->full_path);
-} else if (!compiler__semantic__symbols__is_template_decl(d)) {
+} else if (!compiler__ast__AstNode_is_template(d)) {
 compiler__semantic__declaration__DeclarationCollector_rewrite_generics(self, d);
 }
 }
@@ -30413,7 +30408,7 @@ while (__for_go) {
 size_t i = __for_i;
 compiler__semantic__types__Type* param_ty = std__collections__List_ptr_compiler__semantic__types__Type_get(&fn_info->param_types, i + 1);
 compiler__ast__AstNode* arg_n = std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, i);
-compiler__ast__ReceiverKind bmode = compiler__semantic__checker__BodyChecker_fn_param_borrow_mode(self, mi->ast_node, i + 1);
+compiler__ast__Receiver bmode = compiler__semantic__checker__BodyChecker_fn_param_borrow_mode(self, mi->ast_node, i + 1);
 {
 compiler__semantic__types__TypePayload__Pointer* pp = NULL;
 if (param_ty != NULL && param_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (pp = (compiler__semantic__types__TypePayload__Pointer*)(&param_ty->data.u.Pointer), 1) && pp->mutable) {
@@ -31367,7 +31362,7 @@ __for_go = __for_i > __for_e;
 }
 while (__for_go) {
 size_t i = __for_i;
-compiler__ast__ReceiverKind bmode = compiler__semantic__checker__BodyChecker_fn_param_borrow_mode(self, callee_fn_node, i);
+compiler__ast__Receiver bmode = compiler__semantic__checker__BodyChecker_fn_param_borrow_mode(self, callee_fn_node, i);
 compiler__semantic__checker__BodyChecker_check_fn_arg(self, node, call, i, std__collections__List_ptr_compiler__semantic__types__Type_get(&fn_info->param_types, i), bmode, &alias_roots, &alias_muts);
 if (__for_up) {
 __for_go = __for_i + 1 < __for_e;
@@ -31433,7 +31428,7 @@ __for_go = __for_i > __for_e;
 }
 while (__for_go) {
 size_t i = __for_i;
-compiler__ast__ReceiverKind bmode = compiler__semantic__checker__BodyChecker_fn_param_borrow_mode(self, callee_fn_node, i);
+compiler__ast__Receiver bmode = compiler__semantic__checker__BodyChecker_fn_param_borrow_mode(self, callee_fn_node, i);
 compiler__semantic__checker__BodyChecker_check_fn_arg(self, node, call, i, std__collections__List_ptr_compiler__semantic__types__Type_get(&fn_info->param_types, i), bmode, &alias_roots, &alias_muts);
 if (__for_up) {
 __for_go = __for_i + 1 < __for_e;
@@ -31459,7 +31454,7 @@ return __ret_tmp;
 }
 }
 
-void compiler__semantic__checker__BodyChecker_check_fn_arg(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__CallExpr* call, size_t i, compiler__semantic__types__Type* param_ty, compiler__ast__ReceiverKind bmode, std__collections__List_str* alias_roots, std__collections__List_bool* alias_muts) {
+void compiler__semantic__checker__BodyChecker_check_fn_arg(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__CallExpr* call, size_t i, compiler__semantic__types__Type* param_ty, compiler__ast__Receiver bmode, std__collections__List_str* alias_roots, std__collections__List_bool* alias_muts) {
 compiler__ast__AstNode* arg_n = std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, i);
 {
 compiler__semantic__types__TypePayload__Pointer* pp = NULL;
@@ -31857,7 +31852,7 @@ while (__for_go) {
 size_t i = __for_i;
 compiler__semantic__types__Type* param_ty = std__collections__List_ptr_compiler__semantic__types__Type_get(&n_info->param_types, i);
 compiler__ast__AstNode* arg_n = std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, i);
-compiler__ast__ReceiverKind bmode = compiler__semantic__checker__BodyChecker_fn_param_borrow_mode(self, nm->ast_node, i);
+compiler__ast__Receiver bmode = compiler__semantic__checker__BodyChecker_fn_param_borrow_mode(self, nm->ast_node, i);
 compiler__semantic__types__Type* arg_ty = compiler__semantic__checker__BodyChecker_check_arg_in_module(self, arg_n, param_ty, init_mod, i >= orig_argc);
 compiler__semantic__checker__BodyChecker_ensure(self, compiler__semantic__types__Type_can_assign(param_ty, arg_ty), node, KOBEL_STR("Argument type mismatch in call to constructor"));
 if (bmode == 1) {
@@ -32310,7 +32305,7 @@ __for_i = __for_i - 1;
 }
 }
 
-compiler__ast__ReceiverKind compiler__semantic__checker__BodyChecker_fn_param_borrow_mode(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* fn_node, size_t idx) {
+compiler__ast__Receiver compiler__semantic__checker__BodyChecker_fn_param_borrow_mode(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* fn_node, size_t idx) {
 {
 compiler__ast__NodeData__FnDecl* f = NULL;
 if (fn_node != NULL && fn_node->data.tag == compiler__ast__NodeData__FnDecl__TAG && (f = (compiler__ast__NodeData__FnDecl*)(&fn_node->data.u.FnDecl), 1) && idx < f->params.len) {
@@ -38379,7 +38374,7 @@ size_t __for_n = compiler__ast__NodeData__Program_count(prog);
 size_t __for_i = 0;
 while (__for_i < __for_n) {
 compiler__ast__AstNode* decl = compiler__ast__NodeData__Program_at(prog, __for_i);
-if (compiler__ast__decl_is_template(decl)) {
+if (compiler__ast__AstNode_is_template(decl)) {
 __for_i = __for_i + 1;
 continue;
 }
@@ -39088,7 +39083,7 @@ size_t __for_n = compiler__ast__NodeData__Program_count(prog);
 size_t __for_i = 0;
 while (__for_i < __for_n) {
 compiler__ast__AstNode* decl = compiler__ast__NodeData__Program_at(prog, __for_i);
-if (compiler__ast__decl_is_template(decl)) {
+if (compiler__ast__AstNode_is_template(decl)) {
 __for_i = __for_i + 1;
 continue;
 }
@@ -40003,7 +39998,7 @@ return __ret_tmp;
 }
 }
 
-compiler__ast__ReceiverKind compiler__codegen__CCodeGen_callee_param_borrow_mode(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* fn_node, size_t idx) {
+compiler__ast__Receiver compiler__codegen__CCodeGen_callee_param_borrow_mode(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* fn_node, size_t idx) {
 {
 compiler__ast__NodeData__FnDecl* f = NULL;
 if (fn_node != NULL && fn_node->data.tag == compiler__ast__NodeData__FnDecl__TAG && (f = (compiler__ast__NodeData__FnDecl*)(&fn_node->data.u.FnDecl), 1) && idx < f->params.len) {
@@ -40017,7 +40012,7 @@ return 0;
 }
 
 kobel_str compiler__codegen__CCodeGen_gen_call_arg(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* arg, compiler__ast__AstNode* callee_fn_node, size_t idx) {
-compiler__ast__ReceiverKind bmode = compiler__codegen__CCodeGen_callee_param_borrow_mode(self, callee_fn_node, idx);
+compiler__ast__Receiver bmode = compiler__codegen__CCodeGen_callee_param_borrow_mode(self, callee_fn_node, idx);
 if (bmode == 1 || bmode == 2) {
 compiler__ast__AstNode* cur = compiler__ast__AstNode_unwrap_group(arg);
 {
@@ -40817,7 +40812,7 @@ size_t __for_n = compiler__ast__NodeData__Program_count(prog);
 size_t __for_i = 0;
 while (__for_i < __for_n) {
 compiler__ast__AstNode* decl = compiler__ast__NodeData__Program_at(prog, __for_i);
-if (compiler__ast__decl_is_template(decl)) {
+if (compiler__ast__AstNode_is_template(decl)) {
 __for_i = __for_i + 1;
 continue;
 }
@@ -40914,7 +40909,7 @@ size_t __for_n = compiler__ast__NodeData__Program_count(prog);
 size_t __for_i = 0;
 while (__for_i < __for_n) {
 compiler__ast__AstNode* decl = compiler__ast__NodeData__Program_at(prog, __for_i);
-if (compiler__ast__decl_is_template(decl)) {
+if (compiler__ast__AstNode_is_template(decl)) {
 __for_i = __for_i + 1;
 continue;
 }
@@ -41136,7 +41131,7 @@ size_t __for_n = compiler__ast__NodeData__Program_count(prog);
 size_t __for_i = 0;
 while (__for_i < __for_n) {
 compiler__ast__AstNode* decl = compiler__ast__NodeData__Program_at(prog, __for_i);
-if (compiler__ast__decl_is_template(decl)) {
+if (compiler__ast__AstNode_is_template(decl)) {
 __for_i = __for_i + 1;
 continue;
 }
@@ -41256,7 +41251,7 @@ size_t __for_n = compiler__ast__NodeData__Program_count(prog);
 size_t __for_i = 0;
 while (__for_i < __for_n) {
 compiler__ast__AstNode* decl = compiler__ast__NodeData__Program_at(prog, __for_i);
-if (compiler__ast__decl_is_template(decl)) {
+if (compiler__ast__AstNode_is_template(decl)) {
 __for_i = __for_i + 1;
 continue;
 }
@@ -41588,7 +41583,7 @@ while (__for_i < __for_n) {
 compiler__ast__AstNode* decl = compiler__ast__NodeData__Program_at(prog, __for_i);
 {
 compiler__ast__NodeData__FaultDecl* flt = NULL;
-if (!compiler__ast__decl_is_template(decl) && decl != NULL && decl->data.tag == compiler__ast__NodeData__FaultDecl__TAG && (flt = (compiler__ast__NodeData__FaultDecl*)(&decl->data.u.FaultDecl), 1) && compiler__codegen__ReachableSet_has_type(live, compiler__codegen__CCodeGen_decl_c_name(self, decl, flt->name))) {
+if (!compiler__ast__AstNode_is_template(decl) && decl != NULL && decl->data.tag == compiler__ast__NodeData__FaultDecl__TAG && (flt = (compiler__ast__NodeData__FaultDecl*)(&decl->data.u.FaultDecl), 1) && compiler__codegen__ReachableSet_has_type(live, compiler__codegen__CCodeGen_decl_c_name(self, decl, flt->name))) {
 has_faults = true;
 break;
 }
@@ -41607,7 +41602,7 @@ size_t __for_n = compiler__ast__NodeData__Program_count(prog);
 size_t __for_i = 0;
 while (__for_i < __for_n) {
 compiler__ast__AstNode* decl = compiler__ast__NodeData__Program_at(prog, __for_i);
-if (compiler__ast__decl_is_template(decl)) {
+if (compiler__ast__AstNode_is_template(decl)) {
 __for_i = __for_i + 1;
 continue;
 }

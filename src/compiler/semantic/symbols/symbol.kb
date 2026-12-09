@@ -49,7 +49,7 @@ pub struct Symbol {
 	pub mutated: bool = false,
 	pub is_moved: bool = false,
 	pub is_vararg: bool = false,
-	pub borrow_mode: ReceiverKind = ReceiverKind.NONE,
+	pub borrow_mode: Receiver = Receiver.NONE,
 	pub needs_drop_flag: bool = false,
 	// Canonical declaration coordinate key ("V:<fid>:<line>:<col>" / "F:...") for mutability tracking across scopes
 	pub decl_key: str = "",

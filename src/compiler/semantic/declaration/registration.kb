@@ -121,8 +121,8 @@ impl DeclarationCollector {
 			var pt: *Type = self.prims().t_none();
 			if (p.name == "self" && p.type_node == null) {
 				pt = when (p.receiver) {
-					ReceiverKind.PTR_MUT -> self.arena.pointer_type(st_type, true);
-					ReceiverKind.PTR_CONST -> self.arena.pointer_type(st_type, false);
+					Receiver.PTR_MUT -> self.arena.pointer_type(st_type, true);
+					Receiver.PTR_CONST -> self.arena.pointer_type(st_type, false);
 					else -> st_type;
 				};
 			} else if (p.type_node != null) {
@@ -153,7 +153,7 @@ impl DeclarationCollector {
 		used_names += m_c_name;
 
 		val is_static = f.params.empty() || f.params[0].name != "self";
-		val is_move = !is_static && f.params[0].receiver == ReceiverKind.MOVE;
+		val is_move = !is_static && f.params[0].receiver == Receiver.MOVE;
 		if (f.is_deinit) {
 			if (!st_info.deinit_c_name.empty()) {
 				self.report_error(m_node, "Struct '${st_info.name}' already defines a 'deinit' destructor");
@@ -190,7 +190,7 @@ impl DeclarationCollector {
 			return;
 		}
 
-		val mutable_self = f.params[0].receiver == ReceiverKind.PTR_MUT;
+		val mutable_self = f.params[0].receiver == Receiver.PTR_MUT;
 		when (f.name) {
 			"plus", "minus", "mul", "div", "rem",
 			"bit_and", "bit_or", "bit_xor", "shl", "shr",
@@ -234,7 +234,7 @@ impl DeclarationCollector {
 					);
 				} else if (f.params.len == 2) {
 					val p1 = f.params[1];
-					if (p1.type_node is PointerType || p1.receiver != ReceiverKind.NONE) {
+					if (p1.type_node is PointerType || p1.receiver != Receiver.NONE) {
 						self.report_error(
 							m_node,
 							"Out-pointer 'op unpack' is removed; return values directly via 'op unpack(*self): (A, B) => (a, b)' or use indexed 'op unpack(*self, idx: usz): T'"

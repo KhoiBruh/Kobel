@@ -641,17 +641,17 @@ impl CCodeGen {
 		return "${callee_str}(${joined_args})";
 	}
 
-	fn callee_param_borrow_mode(*self, fn_node: ?*AstNode, idx: usz): ReceiverKind {
+	fn callee_param_borrow_mode(*self, fn_node: ?*AstNode, idx: usz): Receiver {
 		if (fn_node is FnDecl as f && idx < f.params.len) {
 			val p = f.params[idx];
 			if (p.name != "self") return p.receiver;
 		}
-		return ReceiverKind.NONE;
+		return Receiver.NONE;
 	}
 
 	fn gen_call_arg(&self, arg: *AstNode, callee_fn_node: ?*AstNode, idx: usz): str {
 		val bmode = self.callee_param_borrow_mode(callee_fn_node, idx);
-		if (bmode in [ReceiverKind.PTR_CONST, ReceiverKind.PTR_MUT]) {
+		if (bmode in [Receiver.PTR_CONST, Receiver.PTR_MUT]) {
 			val cur = arg.unwrap_group();
 			if (cur is IdentifierExpr as id && self.is_borrow_param(id.name)) {
 				return id.name;

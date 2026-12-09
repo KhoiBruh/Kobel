@@ -66,8 +66,6 @@ impl GenericSubst {
 
 }
 
-pub fn is_template_decl(node: *AstNode) => decl_is_template(node);
-
 pub enum InstanceKind {
 	STRUCT,
 	FUNCTION

@@ -356,9 +356,9 @@ pub fn format_fn_signature(
 
 	val params_str = ", ".join(params.map { p ->
 		when (p.receiver) {
-			ReceiverKind.PTR_MUT -> "&self";
-			ReceiverKind.PTR_CONST -> "*self";
-			ReceiverKind.MOVE -> "self";
+			Receiver.PTR_MUT -> "&self";
+			Receiver.PTR_CONST -> "*self";
+			Receiver.MOVE -> "self";
 			else -> "${p.name}: ${format_type_node(p.type_node)}";
 		}
 	});

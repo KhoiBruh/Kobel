@@ -27,7 +27,7 @@ impl CCodeGen {
 
 			// 2. First collect struct names, function names and return types
 			for (decl in prog) {
-				if (decl_is_template(decl)) continue;
+				if (decl.is_template()) continue;
 				when (decl) {
 					is StructDecl as s -> {
 						val s_name = self.decl_c_name(decl, s.name);
@@ -97,7 +97,7 @@ impl CCodeGen {
 			var eu_items = List<*ErrorUnionDesc>();
 			var pending = HashSet<str>();
 			for (decl in prog) {
-				if (decl_is_template(decl)) continue;
+				if (decl.is_template()) continue;
 				when (decl) {
 					is StructDecl as s -> {
 						val s_name = self.decl_c_name(decl, s.name);
@@ -196,7 +196,7 @@ impl CCodeGen {
 
 			// 4. Function Prototypes
 			for (decl in prog) {
-				if (decl_is_template(decl)) continue;
+				if (decl.is_template()) continue;
 				when (decl) {
 					is FnDecl as f -> {
 						if (live.has_fn(self.decl_c_name(decl, f.name))) {
@@ -279,7 +279,7 @@ impl CCodeGen {
 
 			// 5. Function Implementations
 			for (decl in prog) {
-				if (decl_is_template(decl)) continue;
+				if (decl.is_template()) continue;
 				when (decl) {
 					is FnDecl as f -> {
 						if (live.has_fn(self.decl_c_name(decl, f.name))) {
@@ -469,7 +469,7 @@ impl CCodeGen {
 		if (!has_faults) {
 			for (decl in prog) {
 				if (
-					!decl_is_template(decl) &&
+					!decl.is_template() &&
 					decl is FaultDecl as flt &&
 					live.has_type(self.decl_c_name(decl, flt.name))
 				) {
@@ -483,7 +483,7 @@ impl CCodeGen {
 		self.out += "static inline kobel_fault_meta __kobel_lookup_fault(uint32_t code) {\n";
 		self.out += "    switch (code) {\n";
 		for (decl in prog) {
-			if (decl_is_template(decl)) continue;
+			if (decl.is_template()) continue;
 			if (decl is FaultDecl as flt) {
 				val flt_name = self.decl_c_name(decl, flt.name);
 				if (!live.has_type(flt_name)) continue;
@@ -641,7 +641,7 @@ impl CCodeGen {
 				if (p.name == "self" && p.type_node == null) {
 					if (!self_c_type.empty()) {
 						p_ty = when (p.receiver) {
-							ReceiverKind.PTR_CONST, ReceiverKind.PTR_MUT -> "${self_c_type}*";
+							Receiver.PTR_CONST, Receiver.PTR_MUT -> "${self_c_type}*";
 							else -> self_c_type;
 						};
 					} else {
@@ -657,7 +657,7 @@ impl CCodeGen {
 					}
 				} else if (p.name != "self") {
 					when (p.receiver) {
-						ReceiverKind.PTR_CONST, ReceiverKind.PTR_MUT -> p_ty = "${p_ty}*";
+						Receiver.PTR_CONST, Receiver.PTR_MUT -> p_ty = "${p_ty}*";
 					}
 				}
 				self.out += p_ty;
@@ -694,9 +694,9 @@ impl CCodeGen {
 
 		var has_owned_drop_params = false;
 		for (p in f.params) {
-			if (p.name != "self" && p.receiver in [ReceiverKind.PTR_CONST, ReceiverKind.PTR_MUT]) {
+			if (p.name != "self" && p.receiver in [Receiver.PTR_CONST, Receiver.PTR_MUT]) {
 				self.current_borrow_params += p.name;
-			} else if (p.receiver == ReceiverKind.NONE && p.type_node != null && p.type_node !is VariadicType) {
+			} else if (p.receiver == Receiver.NONE && p.type_node != null && p.type_node !is VariadicType) {
 				val p_sem_ty = self.node_type(p.type_node);
 				if (p_sem_ty?.needs_drop()) {
 					if (!has_owned_drop_params) {
@@ -706,7 +706,7 @@ impl CCodeGen {
 					self.out += "    bool __kobel_alive_${p.name} = true;\n";
 					self.add_drop(p.name, p_sem_ty.drop_c_name());
 				}
-			} else if (p.name == "self" && p.receiver == ReceiverKind.MOVE && !self_c_type.empty()) {
+			} else if (p.name == "self" && p.receiver == Receiver.MOVE && !self_c_type.empty()) {
 				val self_ty = self.symtab?.find_mut_struct_type(self_c_type);
 				if (self_ty != null && self_ty.needs_drop()) {
 					if (!has_owned_drop_params) {

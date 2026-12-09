@@ -620,7 +620,7 @@ impl BodyChecker {
 					if (obj_expr is IdentifierExpr as id) {
 						val sym = self.symtab.lookup_local_mut(id.name);
 						if (sym != null) {
-							if (sym.borrow_mode != ReceiverKind.NONE) {
+							if (sym.borrow_mode != Receiver.NONE) {
 								self.report_error(node, "Cannot move out of borrowed parameter '${id.name}'");
 							} else if (sym.is_moved) {
 								self.report_error(node, "Use of moved value '${id.name}'");
@@ -700,11 +700,11 @@ impl BodyChecker {
 					"Argument type mismatch in method call '${mem.member}'"
 				);
 				when (bmode) {
-					ReceiverKind.PTR_CONST -> {
+					Receiver.PTR_CONST -> {
 						alias_roots += self.borrow_root_path(arg_n);
 						alias_muts += false;
 					}
-					ReceiverKind.PTR_MUT -> {
+					Receiver.PTR_MUT -> {
 						self.check_lvalue_mutability(arg_n, node, false);
 						self.mark_node_mutated(arg_n);
 						alias_roots += self.borrow_root_path(arg_n);
@@ -1351,7 +1351,7 @@ impl BodyChecker {
 		call: &CallExpr,
 		i: usz,
 		param_ty: *Type,
-		bmode: ReceiverKind,
+		bmode: Receiver,
 		alias_roots: &List<str>,
 		alias_muts: &List<bool>
 	) {
@@ -1394,11 +1394,11 @@ impl BodyChecker {
 			return;
 		}
 		when (bmode) {
-			ReceiverKind.PTR_CONST -> {
+			Receiver.PTR_CONST -> {
 				alias_roots += self.borrow_root_path(arg_n);
 				alias_muts += false;
 			}
-			ReceiverKind.PTR_MUT -> {
+			Receiver.PTR_MUT -> {
 				self.check_lvalue_mutability(arg_n, node, false);
 				self.mark_node_mutated(arg_n);
 				alias_roots += self.borrow_root_path(arg_n);
@@ -1654,11 +1654,11 @@ impl BodyChecker {
 						val arg_ty = self.check_arg_in_module(arg_n, param_ty, init_mod, i >= orig_argc);
 						self.ensure(param_ty.can_assign(arg_ty), node, "Argument type mismatch in call to constructor");
 						when (bmode) {
-							ReceiverKind.PTR_CONST -> {
+							Receiver.PTR_CONST -> {
 								init_roots += self.borrow_root_path(arg_n);
 								init_muts += false;
 							}
-							ReceiverKind.PTR_MUT -> {
+							Receiver.PTR_MUT -> {
 								self.check_lvalue_mutability(arg_n, node, false);
 								self.mark_node_mutated(arg_n);
 								init_roots += self.borrow_root_path(arg_n);

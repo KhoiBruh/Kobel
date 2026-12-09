@@ -809,7 +809,7 @@ impl LintCollector {
 
 	fn check_mut_self_fn(&self, fn_node: *AstNode, f: *FnDecl) {
 		if (!self.has_symtab || self.file_id == 0 || f.body == null) return;
-		if (f.params.empty() || f.params[0].receiver != ReceiverKind.PTR_MUT) return;
+		if (f.params.empty() || f.params[0].receiver != Receiver.PTR_MUT) return;
 		val f_key = "F:${self.file_id}:${fn_node.line}:${fn_node.col}";
 		val st = self.symtab ?: return;
 		val sem = st.sem;
