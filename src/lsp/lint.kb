@@ -254,8 +254,8 @@ fn dedent_block_interior(inner_raw: str, outer_indent: str): str {
 // ============================================================================
 
 fn token_end_pos(tok: Token): Pair<usz, usz> {
-	var ln = tok.line;
-	var col = tok.col;
+	var ln = tok.span.line;
+	var col = tok.span.col;
 	for (c in tok.text) {
 		if (c == '\n') {
 			ln++;
@@ -279,7 +279,7 @@ fn find_token_index_at_or_after(*tokens: List<Token>, line1: usz, col1: usz): us
 	var i = find_token_index_at_line(tokens, line1);
 	while (i < tokens.len) {
 		val tok = tokens[i];
-		if (cmp_pos(tok.line, tok.col, line1, col1) >= 0) return i;
+		if (cmp_pos(tok.span.line, tok.span.col, line1, col1) >= 0) return i;
 		i++;
 	}
 	return tokens.len;
@@ -289,7 +289,7 @@ fn find_token_index_exact(*tokens: List<Token>, line1: usz, col1: usz): usz ! In
 	val idx = find_token_index_at_or_after(tokens, line1, col1);
 	if (idx < tokens.len) {
 		val tok = tokens[idx];
-		if (tok.line == line1 && tok.col == col1) return idx;
+		if (tok.span.line == line1 && tok.span.col == col1) return idx;
 	}
 	return IndexErr.NotFound;
 }
@@ -337,13 +337,13 @@ fn expr_start_pos(node: *AstNode): Pair<usz, usz> => when (node) {
 	is AssignExpr as a -> expr_start_pos(a.target);
 	is CatchExpr as c -> expr_start_pos(c.expr);
 	is MemberExpr as m -> if (is_empty_ident(m.object))
-		Pair(node.line, node.col)
+		Pair(node.span.line, node.span.col)
 	else expr_start_pos(m.object);
 
 	is IndexExpr as ix -> expr_start_pos(ix.target);
 	is CallExpr as cl -> expr_start_pos(cl.callee);
-	is CastExpr as cs -> if (cs.expr != null) expr_start_pos(cs.expr) else Pair(node.line, node.col);
-	is IsExpr as ise -> if (ise.expr != null) expr_start_pos(ise.expr) else Pair(node.line, node.col);
+	is CastExpr as cs -> if (cs.expr != null) expr_start_pos(cs.expr) else Pair(node.span.line, node.span.col);
+	is IsExpr as ise -> if (ise.expr != null) expr_start_pos(ise.expr) else Pair(node.span.line, node.span.col);
 	is UpdateExpr as u -> expr_start_pos(u.target);
 	is UnaryExpr as un -> {
 		if (un.is_postfix) yield expr_start_pos(un.operand);
@@ -353,10 +353,10 @@ fn expr_start_pos(node: *AstNode): Pair<usz, usz> => when (node) {
 			)
 		) yield expr_start_pos(un.operand);
 
-		yield Pair(node.line, node.col);
+		yield Pair(node.span.line, node.span.col);
 	}
 
-	else -> Pair(node.line, node.col);
+	else -> Pair(node.span.line, node.span.col);
 };
 
 fn matching_delim_end_pos(
@@ -372,8 +372,8 @@ fn matching_delim_end_pos(
 }
 
 fn type_end_pos(*tokens: List<Token>, node: *AstNode): Pair<usz, usz> {
-	val sl = if (node.line > 0) node.line else 1;
-	val sc = if (node.col > 0) node.col else 1;
+	val sl = if (node.span.line > 0) node.span.line else 1;
+	val sc = if (node.span.col > 0) node.span.col else 1;
 	return when (node) {
 		is PointerType as pt -> type_end_pos(tokens, pt.pointee);
 		is VariadicType as vt -> type_end_pos(tokens, vt.element_type);
@@ -409,8 +409,8 @@ fn type_end_pos(*tokens: List<Token>, node: *AstNode): Pair<usz, usz> {
 }
 
 fn expr_end_pos(*tokens: List<Token>, node: *AstNode): Pair<usz, usz> {
-	val sl = if (node.line > 0) node.line else 1;
-	val sc = if (node.col > 0) node.col else 1;
+	val sl = if (node.span.line > 0) node.span.line else 1;
+	val sc = if (node.span.col > 0) node.span.col else 1;
 	return when (node) {
 		is BinaryExpr as b -> expr_end_pos(tokens, b.right);
 		is AssignExpr as a -> expr_end_pos(tokens, a.value);
@@ -596,8 +596,8 @@ fn negate_condition_text(
 ): str {
 	val trimmed = raw_text.trim();
 	val un = cond.unwrap_group();
-	val u_l = un.line;
-	val u_c = un.col;
+	val u_l = un.span.line;
+	val u_c = un.span.col;
 	if (un is UnaryExpr as u && u.op == TokenType.BANG && !u.is_postfix) {
 		// `!(!expr)` cancels out cleanly, whereas `a !in b` / `a !is T` must not drop `!`
 		val tok_res = find_token_index_exact(tokens, u_l, u_c);
@@ -779,9 +779,9 @@ impl LintCollector {
 	}
 
 	fn find_if_cond_parens(*self, if_node: *AstNode): Pair<Token, Token> ! IndexErr {
-		var idx = find_token_index_at_or_after(self.tokens, if_node.line, if_node.col);
+		var idx = find_token_index_at_or_after(self.tokens, if_node.span.line, if_node.span.col);
 		while (idx < self.tokens.len && self.tokens[idx].type != TokenType.OPEN_PAREN) {
-			if (idx > find_token_index_at_or_after(self.tokens, if_node.line, if_node.col) + 4) {
+			if (idx > find_token_index_at_or_after(self.tokens, if_node.span.line, if_node.span.col) + 4) {
 				return IndexErr.NotFound;
 			}
 			idx++;
@@ -793,7 +793,7 @@ impl LintCollector {
 	}
 
 	fn source_fn_name(*self, fn_node: *AstNode, f: *FnDecl): str {
-		var i = find_token_index_at_or_after(self.tokens, fn_node.line, fn_node.col);
+		var i = find_token_index_at_or_after(self.tokens, fn_node.span.line, fn_node.span.col);
 		while (i < self.tokens.len) {
 			val t = self.tokens[i];
 			if (t.type in [TokenType.OPEN_PAREN, TokenType.OPEN_BRACE, TokenType.FAT_ARROW]) break;
@@ -810,13 +810,13 @@ impl LintCollector {
 	fn check_mut_self_fn(&self, fn_node: *AstNode, f: *FnDecl) {
 		if (!self.has_symtab || self.file_id == 0 || f.body == null) return;
 		if (f.params.empty() || f.params[0].receiver != Receiver.PTR_MUT) return;
-		val f_key = "F:${self.file_id}:${fn_node.line}:${fn_node.col}";
+		val f_key = "F:${self.file_id}:${fn_node.span.line}:${fn_node.span.col}";
 		val st = self.symtab ?: return;
 		val sem = st.sem;
 		if (f_key !in sem.checked_mut_self_fns || f_key in sem.mutated_decl_keys) return;
 		val disp_name = self.source_fn_name(fn_node, f);
 
-		var i = find_token_index_at_or_after(self.tokens, fn_node.line, fn_node.col);
+		var i = find_token_index_at_or_after(self.tokens, fn_node.span.line, fn_node.span.col);
 		while (i + 1 < self.tokens.len) {
 			val t = self.tokens[i];
 			if (t.type in [TokenType.OPEN_BRACE, TokenType.FAT_ARROW]) break;
@@ -827,9 +827,9 @@ impl LintCollector {
 			) {
 				val self_end = token_end_pos(self.tokens[i + 1]);
 				var edits = List<LintEditSpec>();
-				edits += LintEditSpec(t.line, t.col, t.line, t.col + 1, "*");
+				edits += LintEditSpec(t.span.line, t.span.col, t.span.line, t.span.col + 1, "*");
 				self.emit(
-					t.line, t.col, self_end.first, self_end.second,
+					t.span.line, t.span.col, self_end.first, self_end.second,
 					"Receiver 'self' in '${disp_name}' is declared mutable with '&self', but is never mutated; use '*self'",
 					"unnecessary-mut-receiver",
 					false,
@@ -845,18 +845,18 @@ impl LintCollector {
 	fn check_var_mutability(&self, stmt_node: *AstNode, vd: *VarDeclStmt) {
 		if (!vd.mutable || vd.initializer == null) return;
 		if (!self.has_symtab || self.file_id == 0) return;
-		val v_key = "V:${self.file_id}:${stmt_node.line}:${stmt_node.col}";
+		val v_key = "V:${self.file_id}:${stmt_node.span.line}:${stmt_node.span.col}";
 		val st = self.symtab ?: return;
 		val sem = st.sem;
 		if (v_key !in sem.checked_var_decls || v_key in sem.mutated_decl_keys) return;
 
-		val tok_idx = find_token_index_exact(self.tokens, stmt_node.line, stmt_node.col) !: return;
+		val tok_idx = find_token_index_exact(self.tokens, stmt_node.span.line, stmt_node.span.col) !: return;
 		if (self.tokens[tok_idx].type != TokenType.KW_VAR) return;
 		val var_tok = self.tokens[tok_idx];
 		var edits = List<LintEditSpec>();
-		edits += LintEditSpec(var_tok.line, var_tok.col, var_tok.line, var_tok.col + 3, "val");
+		edits += LintEditSpec(var_tok.span.line, var_tok.span.col, var_tok.span.line, var_tok.span.col + 3, "val");
 		self.emit(
-			var_tok.line, var_tok.col, var_tok.line, var_tok.col + 3,
+			var_tok.span.line, var_tok.span.col, var_tok.span.line, var_tok.span.col + 3,
 			"Variable '${vd.name}' is declared with 'var', but is never mutated; use 'val'",
 			"unnecessary-mut",
 			false,
@@ -871,7 +871,7 @@ impl LintCollector {
 			val only = blk.statements[0];
 			if (only is ReturnStmt as ret && ret.value != null) {
 				val (blk_end_l, blk_end_c) = stmt_end_pos(self.tokens, f.body);
-				val (lbrace_l, lbrace_c) = Pair(f.body.line, f.body.col);
+				val (lbrace_l, lbrace_c) = Pair(f.body.span.line, f.body.span.col);
 				val (val_sl, val_sc) = expr_start_pos(ret.value);
 				val (ret_end_l, ret_end_c) = stmt_end_pos(self.tokens, only);
 				if (self.mapper.has_comment_pos(lbrace_l, lbrace_c, val_sl, val_sc)) return;
@@ -881,8 +881,8 @@ impl LintCollector {
 				val expr_raw = self.mapper.slice_pos(val_sl, val_sc, val_el, val_ec).trim();
 				if (expr_raw.empty()) return;
 
-				val fn_indent = self.mapper.line_indent(fn_node.line);
-				val ret_indent = self.mapper.line_indent(only.line);
+				val fn_indent = self.mapper.line_indent(fn_node.span.line);
+				val ret_indent = self.mapper.line_indent(only.span.line);
 				val header_text = self.mapper.line_text(lbrace_l);
 				val header_prefix_len = if (lbrace_c > 1 && lbrace_c - 1 <= header_text.len) lbrace_c - 1 else header_text.len;
 
@@ -922,7 +922,7 @@ impl LintCollector {
 				var edits = List<LintEditSpec>();
 				edits += LintEditSpec(lbrace_l, lbrace_c, blk_end_l, blk_end_c, replacement);
 				self.emit(
-					only.line, only.col, ret_end_l, ret_end_c,
+					only.span.line, only.span.col, ret_end_l, ret_end_c,
 					"Function '${disp_name}' has a single return statement; use expression body '=>'",
 					"prefer-expression-body",
 					false,
@@ -947,13 +947,13 @@ impl LintCollector {
 			if (last_stmt is ReturnStmt as ret && ret.value == null) {
 				val (end_line1, end_col1) = stmt_end_pos(self.tokens, last_stmt);
 				var edits = List<LintEditSpec>();
-				if (self.mapper.is_full_line_span(last_stmt.line, last_stmt.col, end_line1, end_col1) && end_line1 < self.mapper.line_count()) {
-					edits += LintEditSpec(last_stmt.line, 1, end_line1 + 1, 1, "");
+				if (self.mapper.is_full_line_span(last_stmt.span.line, last_stmt.span.col, end_line1, end_col1) && end_line1 < self.mapper.line_count()) {
+					edits += LintEditSpec(last_stmt.span.line, 1, end_line1 + 1, 1, "");
 				} else {
-					edits += LintEditSpec(last_stmt.line, last_stmt.col, end_line1, end_col1, "");
+					edits += LintEditSpec(last_stmt.span.line, last_stmt.span.col, end_line1, end_col1, "");
 				}
 				self.emit(
-					last_stmt.line, last_stmt.col, end_line1, end_col1,
+					last_stmt.span.line, last_stmt.span.col, end_line1, end_col1,
 					"Redundant trailing 'return;'",
 					"redundant-trailing-return",
 					true,
@@ -975,7 +975,7 @@ impl LintCollector {
 					var edits = List<LintEditSpec>();
 					edits += LintEditSpec(then_el, then_ec, eb_el, eb_ec, "");
 					self.emit(
-						else_tok.line, else_tok.col, eb_el, eb_ec,
+						else_tok.span.line, else_tok.span.col, eb_el, eb_ec,
 						"Empty 'else' branch",
 						"empty-branch",
 						true,
@@ -989,19 +989,19 @@ impl LintCollector {
 
 		if (ifs.else_branch == null && ifs.then_branch is BlockStmt as tb && tb.statements.empty()) {
 			val (then_el, then_ec) = stmt_end_pos(self.tokens, ifs.then_branch);
-			if (!self.mapper.has_comment_pos(if_node.line, if_node.col, then_el, then_ec)) {
+			if (!self.mapper.has_comment_pos(if_node.span.line, if_node.span.col, then_el, then_ec)) {
 				var edits = List<LintEditSpec>();
 				var fix_title = "";
 				if (!expr_has_side_effect(ifs.condition)) {
 					fix_title = "Remove empty 'if' statement";
-					if (self.mapper.is_full_line_span(if_node.line, if_node.col, then_el, then_ec) && then_el < self.mapper.line_count()) {
-						edits += LintEditSpec(if_node.line, 1, then_el + 1, 1, "");
+					if (self.mapper.is_full_line_span(if_node.span.line, if_node.span.col, then_el, then_ec) && then_el < self.mapper.line_count()) {
+						edits += LintEditSpec(if_node.span.line, 1, then_el + 1, 1, "");
 					} else {
-						edits += LintEditSpec(if_node.line, if_node.col, then_el, then_ec, "");
+						edits += LintEditSpec(if_node.span.line, if_node.span.col, then_el, then_ec, "");
 					}
 				}
 				self.emit(
-					if_node.line, if_node.col, then_el, then_ec,
+					if_node.span.line, if_node.span.col, then_el, then_ec,
 					"Empty 'if' block",
 					"empty-branch",
 					true,
@@ -1022,16 +1022,16 @@ impl LintCollector {
 
 			val (s1_el, s1_ec) = stmt_end_pos(self.tokens, s1);
 			val (lp, rp) = self.find_if_cond_parens(s0) !: return false;
-			if (self.mapper.has_comment_pos(rp.line, rp.col + 1, s1_el, s1_ec)) return false;
+			if (self.mapper.has_comment_pos(rp.span.line, rp.span.col + 1, s1_el, s1_ec)) return false;
 
-			val cond_raw = self.mapper.slice_pos(lp.line, lp.col + 1, rp.line, rp.col).trim();
+			val cond_raw = self.mapper.slice_pos(lp.span.line, lp.span.col + 1, rp.span.line, rp.span.col).trim();
 			if (cond_raw.empty()) return false;
 
 			val simplified = if (b1 == 1) cond_raw else negate_condition_text(ifs.condition, cond_raw, self.tokens, &self.mapper);
 			var edits = List<LintEditSpec>();
-			edits += LintEditSpec(s0.line, s0.col, s1_el, s1_ec, "return ${simplified};");
+			edits += LintEditSpec(s0.span.line, s0.span.col, s1_el, s1_ec, "return ${simplified};");
 			self.emit(
-				s0.line, s0.col, s1_el, s1_ec,
+				s0.span.line, s0.span.col, s1_el, s1_ec,
 				"If-return can be simplified to 'return ${simplified};'",
 				"redundant-boolean-return",
 				false,
@@ -1056,7 +1056,7 @@ impl LintCollector {
 		if (else_i >= self.tokens.len || self.tokens[else_i].type != TokenType.KW_ELSE) return;
 		val else_tok = self.tokens[else_i];
 		val (eb_el, eb_ec) = stmt_end_pos(self.tokens, ifs.else_branch);
-		val if_indent = self.mapper.line_indent(if_node.line);
+		val if_indent = self.mapper.line_indent(if_node.span.line);
 
 		var edits = List<LintEditSpec>();
 		val eb_node = ifs.else_branch;
@@ -1068,11 +1068,11 @@ impl LintCollector {
 				);
 				if (
 					rbrace_res is usz as rbrace_idx_ptr &&
-					!self.mapper.has_comment_pos(then_el, then_ec, lbrace.line, lbrace.col + 1)
+					!self.mapper.has_comment_pos(then_el, then_ec, lbrace.span.line, lbrace.span.col + 1)
 				) {
 					val rbrace = self.tokens[*rbrace_idx_ptr];
 					val inner_raw = self.mapper.slice_pos(
-						lbrace.line, lbrace.col + 1, rbrace.line, rbrace.col
+						lbrace.span.line, lbrace.span.col + 1, rbrace.span.line, rbrace.span.col
 					);
 					val dedented = dedent_block_interior(inner_raw, if_indent);
 					if (!dedented.empty()) {
@@ -1080,12 +1080,12 @@ impl LintCollector {
 					}
 				}
 			}
-		} else if (!self.mapper.has_comment_pos(then_el, then_ec, eb_node.line, eb_node.col)) {
-			edits += LintEditSpec(then_el, then_ec, eb_node.line, eb_node.col, "\n${if_indent}");
+		} else if (!self.mapper.has_comment_pos(then_el, then_ec, eb_node.span.line, eb_node.span.col)) {
+			edits += LintEditSpec(then_el, then_ec, eb_node.span.line, eb_node.span.col, "\n${if_indent}");
 		}
 
 		self.emit(
-			else_tok.line, else_tok.col, else_tok.line, else_tok.col + 4,
+			else_tok.span.line, else_tok.span.col, else_tok.span.line, else_tok.span.col + 4,
 			"Redundant 'else' after diverging branch",
 			"redundant-else",
 			true,
@@ -1119,10 +1119,10 @@ impl LintCollector {
 
 			val (o_lp, o_rp) = self.find_if_cond_parens(outer_node) !: return;
 			val (i_lp, i_rp) = self.find_if_cond_parens(inner_node) !: return;
-			if (self.mapper.has_comment_pos(o_rp.line, o_rp.col + 1, inner_node.line, inner_node.col)) return;
+			if (self.mapper.has_comment_pos(o_rp.span.line, o_rp.span.col + 1, inner_node.span.line, inner_node.span.col)) return;
 
-			val c1_raw = self.mapper.slice_pos(o_lp.line, o_lp.col + 1, o_rp.line, o_rp.col).trim();
-			val c2_raw = self.mapper.slice_pos(i_lp.line, i_lp.col + 1, i_rp.line, i_rp.col).trim();
+			val c1_raw = self.mapper.slice_pos(o_lp.span.line, o_lp.span.col + 1, o_rp.span.line, o_rp.span.col).trim();
+			val c2_raw = self.mapper.slice_pos(i_lp.span.line, i_lp.span.col + 1, i_rp.span.line, i_rp.span.col).trim();
 			if (c1_raw.empty() || c2_raw.empty()) return;
 
 			var edits = List<LintEditSpec>();
@@ -1133,30 +1133,30 @@ impl LintCollector {
 				val (outer_el, outer_ec) = stmt_end_pos(self.tokens, outer_node);
 				val (inner_el, inner_ec) = stmt_end_pos(self.tokens, inner_node);
 				if (!wrapped) {
-					edits += LintEditSpec(o_lp.line, o_lp.col + 1, i_rp.line, i_rp.col, merged);
+					edits += LintEditSpec(o_lp.span.line, o_lp.span.col + 1, i_rp.span.line, i_rp.span.col, merged);
 				} else if (!self.mapper.has_comment_pos(inner_el, inner_ec, outer_el, outer_ec)) {
 					val body_node = inner.then_branch;
-					val if_indent = self.mapper.line_indent(outer_node.line);
-					val bl_l = body_node.line;
-					val bl_c = body_node.col;
+					val if_indent = self.mapper.line_indent(outer_node.span.line);
+					val bl_l = body_node.span.line;
+					val bl_c = body_node.span.col;
 					val (be_l, be_c) = stmt_end_pos(self.tokens, body_node);
 					if (body_node is BlockStmt) {
 						val inner_raw = self.mapper.slice_pos(bl_l, bl_c + 1, be_l, if (be_c > 1) be_c - 1 else be_c);
 						val dedented = dedent_block_interior(inner_raw, if_indent);
 						val new_body = if (dedented.empty()) "{}"
 							else "{\n${dedented}\n${if_indent}}";
-						edits += LintEditSpec(o_lp.line, o_lp.col + 1, outer_el, outer_ec, "${merged}) ${new_body}");
+						edits += LintEditSpec(o_lp.span.line, o_lp.span.col + 1, outer_el, outer_ec, "${merged}) ${new_body}");
 					} else {
-						val body_txt = self.mapper.slice_pos(i_rp.line, i_rp.col + 1, inner_el, inner_ec).trim();
+						val body_txt = self.mapper.slice_pos(i_rp.span.line, i_rp.span.col + 1, inner_el, inner_ec).trim();
 						if (!body_txt.empty()) {
-							edits += LintEditSpec(o_lp.line, o_lp.col + 1, outer_el, outer_ec, "${merged}) ${body_txt}");
+							edits += LintEditSpec(o_lp.span.line, o_lp.span.col + 1, outer_el, outer_ec, "${merged}) ${body_txt}");
 						}
 					}
 				}
 			}
 
 			self.emit(
-				inner_node.line, inner_node.col, inner_node.line, inner_node.col + 2,
+				inner_node.span.line, inner_node.span.col, inner_node.span.line, inner_node.span.col + 2,
 				"Nested 'if' can be combined with outer 'if' using '&&'",
 				"collapsible-if",
 				false,
@@ -1183,20 +1183,20 @@ impl LintCollector {
 			val (init_sl, init_sc) = expr_start_pos(vd.initializer);
 			val (init_el, init_ec) = expr_end_pos(self.tokens, vd.initializer);
 			// Keep multiline initializers (e.g. multi-line `when` / `!:`) intact for readability
-			if (init_sl != init_el || init_sl != s0.line) return false;
+			if (init_sl != init_el || init_sl != s0.span.line) return false;
 
 			val (s0_el, s0_ec) = stmt_end_pos(self.tokens, s0);
 			val (s1_el, s1_ec) = stmt_end_pos(self.tokens, s1);
-			if (self.mapper.has_comment_pos(s0.line, s0.col, s1.line, s1.col)) return false;
-			if (self.mapper.has_comment_pos(s1.line, s1.col, s1_el, s1_ec)) return false;
+			if (self.mapper.has_comment_pos(s0.span.line, s0.span.col, s1.span.line, s1.span.col)) return false;
+			if (self.mapper.has_comment_pos(s1.span.line, s1.span.col, s1_el, s1_ec)) return false;
 
 			val init_txt = self.mapper.slice_pos(init_sl, init_sc, init_el, init_ec).trim();
 			if (init_txt.empty()) return false;
 
 			var edits = List<LintEditSpec>();
-			edits += LintEditSpec(s0.line, s0.col, s1_el, s1_ec, "return ${init_txt};");
+			edits += LintEditSpec(s0.span.line, s0.span.col, s1_el, s1_ec, "return ${init_txt};");
 			self.emit(
-				s0.line, s0.col, s0_el, s0_ec,
+				s0.span.line, s0.span.col, s0_el, s0_ec,
 				"Variable '${vd.name}' is immediately returned; inline as 'return ${init_txt};'",
 				"redundant-return-var",
 				false,
@@ -1211,15 +1211,15 @@ impl LintCollector {
 	fn check_unnecessary_unwrap(&self, expr: *AstNode, un: *UnaryExpr) {
 		if (!un.is_postfix || un.op != TokenType.BANG) return;
 		if (!self.has_symtab || self.file_id == 0) return;
-		val u_key = "U:${self.file_id}:${expr.line}:${expr.col}";
+		val u_key = "U:${self.file_id}:${expr.span.line}:${expr.span.col}";
 		val st = self.symtab ?: return;
 		if (!st.sem.unnecessary_unwraps.get_or(u_key, false)) return;
-		val tok_idx = find_token_index_exact(self.tokens, expr.line, expr.col) !: return;
+		val tok_idx = find_token_index_exact(self.tokens, expr.span.line, expr.span.col) !: return;
 		if (self.tokens[tok_idx].type != TokenType.BANG) return;
 		var edits = List<LintEditSpec>();
-		edits += LintEditSpec(expr.line, expr.col, expr.line, expr.col + 1, "");
+		edits += LintEditSpec(expr.span.line, expr.span.col, expr.span.line, expr.span.col + 1, "");
 		self.emit(
-			expr.line, expr.col, expr.line, expr.col + 1,
+			expr.span.line, expr.span.col, expr.span.line, expr.span.col + 1,
 			"Unnecessary non-null assertion '!'; expression is already known to be non-null",
 			"unnecessary-non-null-assert",
 			true,
@@ -1247,7 +1247,7 @@ impl LintCollector {
 		var seen = HashSet<str>();
 		for (decl in prog) {
 			if (decl is UseDecl as u) {
-				if (u.full_path.empty() || decl.line == 0) continue;
+				if (u.full_path.empty() || decl.span.line == 0) continue;
 				val key = if (u.wildcard) "*:${u.full_path}" else "${u.full_path}:${u.alias}";
 				val is_dup = key in seen;
 				var parent_mod = "";
@@ -1270,7 +1270,7 @@ impl LintCollector {
 					continue;
 				}
 
-				val start_i = find_token_index_at_or_after(self.tokens, decl.line, decl.col);
+				val start_i = find_token_index_at_or_after(self.tokens, decl.span.line, decl.span.col);
 				if (start_i >= self.tokens.len) continue;
 				var semi_i = start_i;
 				while (semi_i < self.tokens.len && self.tokens[semi_i].type != TokenType.SEMI_COLON) {
@@ -1282,12 +1282,12 @@ impl LintCollector {
 				val (end_line1, end_col1) = token_end_pos(self.tokens[semi_i]);
 				var edits = List<LintEditSpec>();
 				if (
-					self.mapper.is_full_line_span(decl.line, decl.col, end_line1, end_col1)
+					self.mapper.is_full_line_span(decl.span.line, decl.span.col, end_line1, end_col1)
 					&& end_line1 < self.mapper.line_count()
 				) {
-					edits += LintEditSpec(decl.line, 1, end_line1 + 1, 1, "");
+					edits += LintEditSpec(decl.span.line, 1, end_line1 + 1, 1, "");
 				} else {
-					edits += LintEditSpec(decl.line, decl.col, end_line1, end_col1, "");
+					edits += LintEditSpec(decl.span.line, decl.span.col, end_line1, end_col1, "");
 				}
 				val desc = u.full_path;
 				val msg = if (is_dup)
@@ -1295,7 +1295,7 @@ impl LintCollector {
 				else
 					"Redundant import '${u.full_path}' is already covered by 'use ${parent_mod}.*;'";
 				self.emit(
-					decl.line, decl.col, end_line1, end_col1,
+					decl.span.line, decl.span.col, end_line1, end_col1,
 					msg,
 					"duplicate-import",
 					true,
@@ -1319,13 +1319,13 @@ impl LintCollector {
 		val as_i = find_token_index_at_or_after(self.tokens, esl, esc);
 		if (as_i >= self.tokens.len || self.tokens[as_i].type != TokenType.KW_AS) return;
 		val as_tok = self.tokens[as_i];
-		val ty_txt = self.mapper.slice_pos(cs.target_type.line, cs.target_type.col, cel, cec).trim();
+		val ty_txt = self.mapper.slice_pos(cs.target_type.span.line, cs.target_type.span.col, cel, cec).trim();
 		if (ty_txt.empty()) return;
 
 		var edits = List<LintEditSpec>();
 		edits += LintEditSpec(esl, esc, cel, cec, "");
 		self.emit(
-			as_tok.line, as_tok.col, cel, cec,
+			as_tok.span.line, as_tok.span.col, cel, cec,
 			"Redundant cast 'as ${ty_txt}'; expression already has this type",
 			"redundant-cast",
 			true,
@@ -1362,7 +1362,7 @@ impl LintCollector {
 		var cond_expr = "";
 		if (pat_cur is IsExpr as ise) {
 			val (tyel, tyec) = type_end_pos(self.tokens, ise.target_type);
-			val ty_txt = self.mapper.slice_pos(ise.target_type.line, ise.target_type.col, tyel, tyec).trim();
+			val ty_txt = self.mapper.slice_pos(ise.target_type.span.line, ise.target_type.span.col, tyel, tyec).trim();
 			if (ty_txt.empty() || "\n" in ty_txt) return;
 			cond_expr = if (ise.alias.empty()) "${cond_txt} is ${ty_txt}" else "${cond_txt} is ${ty_txt} as ${ise.alias}";
 		} else {
@@ -1376,9 +1376,9 @@ impl LintCollector {
 		val (wel, wec) = expr_end_pos(self.tokens, expr);
 		val repl = "if (${cond_expr}) ${then_txt} else ${else_txt}";
 		var edits = List<LintEditSpec>();
-		edits += LintEditSpec(expr.line, expr.col, wel, wec, repl);
+		edits += LintEditSpec(expr.span.line, expr.span.col, wel, wec, repl);
 		self.emit(
-			expr.line, expr.col, wel, wec,
+			expr.span.line, expr.span.col, wel, wec,
 			"Single-arm 'when' expression can be simplified to 'if / else'",
 			"single-arm-when",
 			false,
@@ -1610,17 +1610,17 @@ impl LintCollector {
 			ins_l = sl;
 			ins_c = sc;
 		}
-		val indent = self.mapper.line_indent(vd_node.line);
+		val indent = self.mapper.line_indent(vd_node.span.line);
 		val defer_stmt = "\n${indent}defer ${vd.name}.${release_fn}();";
 
-		var name_l = vd_node.line;
-		var name_c = vd_node.col;
-		var name_end_c = vd_node.col + vd.name.len;
-		var tok_idx = find_token_index_at_or_after(self.tokens, vd_node.line, vd_node.col);
-		while (tok_idx < self.tokens.len && self.tokens[tok_idx].line == vd_node.line) {
+		var name_l = vd_node.span.line;
+		var name_c = vd_node.span.col;
+		var name_end_c = vd_node.span.col + vd.name.len;
+		var tok_idx = find_token_index_at_or_after(self.tokens, vd_node.span.line, vd_node.span.col);
+		while (tok_idx < self.tokens.len && self.tokens[tok_idx].span.line == vd_node.span.line) {
 			if (self.tokens[tok_idx].type == TokenType.IDENTIFIER && self.tokens[tok_idx].text == vd.name) {
-				name_l = self.tokens[tok_idx].line;
-				name_c = self.tokens[tok_idx].col;
+				name_l = self.tokens[tok_idx].span.line;
+				name_c = self.tokens[tok_idx].span.col;
 				name_end_c = name_c + vd.name.len;
 				break;
 			}
@@ -1637,7 +1637,7 @@ impl LintCollector {
 			"Add 'defer ${vd.name}.${release_fn}();'",
 			edits,
 			"quickfix",
-			vd_node.line, vd_node.col, ins_l, ins_c
+			vd_node.span.line, vd_node.span.col, ins_l, ins_c
 		);
 	}
 

@@ -196,7 +196,7 @@ impl BodyChecker {
 				}
 				var sym = Symbol(
 					p.name, p.name, SymbolKind.PARAM, p_ty, p.receiver == Receiver.PTR_MUT, false,
-					fn_node.line, fn_node.col, null
+					fn_node.span.line, fn_node.span.col, null
 				);
 				sym.is_vararg = is_vararg;
 				if (p.name != "self") sym.borrow_mode = p.receiver;
@@ -725,7 +725,7 @@ impl BodyChecker {
 				val p_ty = if (i < fn_info.param_types.len) fn_info.param_types[i] else self.prims().t_none();
 				var sym = Symbol(
 					p.name, p.name, SymbolKind.PARAM, p_ty, p.receiver == Receiver.PTR_MUT, false,
-					c.node.line, c.node.col, null
+					c.node.span.line, c.node.span.col, null
 				);
 				if (i == 0 && !mut_self_key.empty()) sym.decl_key = mut_self_key;
 				self.symtab.define(sym);

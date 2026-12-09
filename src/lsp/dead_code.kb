@@ -68,7 +68,7 @@ fn stmt_always_diverges_lsp(node: ?*AstNode): bool {
 
 fn node_max_line(node: ?*AstNode): usz {
 	if (node == null) return 0;
-	var best = node.line;
+	var best = node.span.line;
 	when (node) {
 		is BlockStmt as b -> for (s in b.statements) {
 			val sl = node_max_line(s);
@@ -143,8 +143,8 @@ fn node_max_line(node: ?*AstNode): usz {
 }
 
 fn stmt_end_pos(*tokens: List<Token>, stmt: *AstNode): Pair<usz, usz> {
-	val sl = if (stmt.line > 0) stmt.line else 1;
-	val sc = if (stmt.col > 0) stmt.col else 1;
+	val sl = if (stmt.span.line > 0) stmt.span.line else 1;
+	val sc = if (stmt.span.col > 0) stmt.span.col else 1;
 	val is_compound = stmt is [BlockStmt, IfStmt, WhileStmt, ForStmt, WhenStmt, DeferStmt];
 
 	var i = find_token_index_at_line(tokens, sl);
@@ -153,7 +153,7 @@ fn stmt_end_pos(*tokens: List<Token>, stmt: *AstNode): Pair<usz, usz> {
 	var saw_brace = false;
 	while (i < n) {
 		val tok = tokens[i];
-		if (tok.line < sl || (tok.line == sl && tok.col < sc)) {
+		if (tok.span.line < sl || (tok.span.line == sl && tok.span.col < sc)) {
 			i++;
 			continue;
 		}
@@ -168,14 +168,14 @@ fn stmt_end_pos(*tokens: List<Token>, stmt: *AstNode): Pair<usz, usz> {
 					i++;
 					continue;
 				}
-				return Pair(tok.line, tok.col + tok.text.len);
+				return Pair(tok.span.line, tok.span.col + tok.text.len);
 			}
 		} else if (tok.type == TokenType.SEMI_COLON && brace_depth == 0) {
 			if (stmt is IfStmt && i + 1 < n && tokens[i + 1].type == TokenType.KW_ELSE) {
 				i++;
 				continue;
 			}
-			return Pair(tok.line, tok.col + 1);
+			return Pair(tok.span.line, tok.span.col + 1);
 		}
 		i++;
 	}
@@ -255,8 +255,8 @@ fn scan_unreachable_in_stmt(node: ?*AstNode, *tokens: List<Token>, out: &List<Ls
 			if (has_diverged && div_idx + 1 < blk.statements.len) {
 				val first_dead = blk.statements[div_idx + 1];
 				val last_dead = blk.statements[blk.statements.len - 1];
-				val l0 = if (first_dead.line > 0) first_dead.line - 1 else 0;
-				val c0 = if (first_dead.col > 0) first_dead.col - 1 else 0;
+				val l0 = if (first_dead.span.line > 0) first_dead.span.line - 1 else 0;
+				val c0 = if (first_dead.span.col > 0) first_dead.span.col - 1 else 0;
 				val (end_l1, end_c1) = stmt_end_pos(tokens, last_dead);
 				val end_l0 = if (end_l1 > 0) end_l1 - 1 else l0;
 				var end_c0 = if (end_c1 > 0) end_c1 - 1 else c0 + 1;

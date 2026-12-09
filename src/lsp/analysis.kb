@@ -185,9 +185,9 @@ pub struct AnalysisResult {
 
 pub fn find_token_at(*tokens: List<Token>, target_line: usz, target_col: usz): Token ! IndexErr {
 	for (tok in tokens) {
-		if (tok.line == target_line) {
+		if (tok.span.line == target_line) {
 			val len = tok.text.len;
-			if (target_col >= tok.col && target_col <= (tok.col + len)) return tok;
+			if (target_col >= tok.span.col && target_col <= (tok.span.col + len)) return tok;
 		}
 	}
 	return IndexErr.NotFound;
@@ -416,8 +416,8 @@ impl AnalysisResult {
 
 		for (tok in tokens) {
 			if (tok.type == TokenType.UNKNOWN) {
-				val l0 = if (tok.line > 0) tok.line - 1 else 0;
-				val c0 = if (tok.col > 0) tok.col - 1 else 0;
+				val l0 = if (tok.span.line > 0) tok.span.line - 1 else 0;
+				val c0 = if (tok.span.col > 0) tok.span.col - 1 else 0;
 				diagnostics += LspDiagnostic(l0, c0, l0, c0 + 1, 1, "Unrecognized character or syntax");
 			}
 		}
@@ -462,9 +462,9 @@ impl AnalysisResult {
 
 		var loader = ModuleLoader(entry_dir, extra_roots, &arena);
 		loader.cache = vfs;
-		if (loader.has_module("std.traits")) loader.ensure_module("std.traits");
-		if (loader.has_module("std.string")) loader.ensure_module("std.string");
-		if (loader.has_module("std.range")) loader.ensure_module("std.range");
+		if (loader.has_module("std.traits")) loader.ensure_module("std.traits", Span());
+		if (loader.has_module("std.string")) loader.ensure_module("std.string", Span());
+		if (loader.has_module("std.range")) loader.ensure_module("std.range", Span());
 
 		var full_prog: ?&AstNode = null;
 		val was_known = loader.is_known(doc_mod);
@@ -473,7 +473,7 @@ impl AnalysisResult {
 		if (!was_known) {
 			for ((f_path, _) in pkg_files) {
 				if (paths_equal(f_path, owned_path)) {
-					loader.ensure_module(doc_mod);
+					loader.ensure_module(doc_mod, Span());
 					use_in_place = true;
 					break;
 				}
@@ -543,7 +543,7 @@ impl AnalysisResult {
 						var entry_mod = epp.declared_module_name();
 						if (entry_mod.empty()) entry_mod = proj_entry.base_name().path_to_module();
 						if (!loader.is_known(entry_mod)) {
-							loader.ensure_module(entry_mod);
+							loader.ensure_module(entry_mod, Span());
 							full_prog = loader.build_merged_program();
 						}
 					}
@@ -827,7 +827,7 @@ impl AnalysisResult {
 						if (ht.type == TokenType.CLOSE_PAREN) p_depth++;
 						else if (ht.type == TokenType.OPEN_PAREN) { if (p_depth > 0) p_depth--; }
 						else if (p_depth == 0 && ht.type in [TokenType.KW_FN, TokenType.KW_INIT, TokenType.KW_OP]) {
-							return ht.line;
+							return ht.span.line;
 						} else if (p_depth == 0 && ht.type in [TokenType.SEMI_COLON, TokenType.OPEN_BRACE, TokenType.CLOSE_BRACE]) {
 							break;
 						}
@@ -883,11 +883,11 @@ impl AnalysisResult {
 		prefix_len: usz
 	): str {
 		if (tok.text == "self") {
-			val ref_res = self.index.find_ref_at(self.file_path, tok.line, tok.col);
+			val ref_res = self.index.find_ref_at(self.file_path, tok.span.line, tok.span.col);
 			if (ref_res is RefInfo as r && !r.type_str.empty()) return r.type_str;
 			return Self.find_enclosing_impl_type(tokens, prefix_len);
 		}
-		val ref_res = self.index.find_ref_at(self.file_path, tok.line, tok.col);
+		val ref_res = self.index.find_ref_at(self.file_path, tok.span.line, tok.span.col);
 		if (ref_res is RefInfo as r && !r.target_key.empty()) {
 			val def_res = self.index.get_def(r.target_key);
 			if (def_res is DefInfo as d) {
@@ -906,7 +906,7 @@ impl AnalysisResult {
 			if (d.name != tok.text) continue;
 			if (d.role in [SymRole.LOCAL, SymRole.PARAM]) {
 				if (!paths_equal(d.file_path, self.file_path)) continue;
-				if (d.line <= tok.line && d.line >= fn_line && d.line >= best_local_line) {
+				if (d.line <= tok.span.line && d.line >= fn_line && d.line >= best_local_line) {
 					best_local_line = d.line;
 					best_local_ty = d.type_str;
 				}
@@ -1079,19 +1079,19 @@ impl AnalysisResult {
 		workspace_root: str
 	): bool {
 		// Check if line1 starts with `use`
-		val first_idx = tokens.index_where { t -> t.line == line1 } !: return false;
+		val first_idx = tokens.index_where { t -> t.span.line == line1 } !: return false;
 		if (tokens[first_idx].type != TokenType.KW_USE) return false;
 
 		// Build typed module prefix between `use` and cursor
 		var sb = StringBuilder();
 		var i = first_idx + 1;
-		while (i < tokens.len && tokens[i].line == line1) {
+		while (i < tokens.len && tokens[i].span.line == line1) {
 			val t = tokens[i];
-			if (t.col >= col1) break;
+			if (t.span.col >= col1) break;
 			if (t.type == TokenType.DOT) {
 				sb += ".";
 			} else if (t.type == TokenType.IDENTIFIER) {
-				if (t.col + t.text.len < col1) sb += t.text;
+				if (t.span.col + t.text.len < col1) sb += t.text;
 			}
 			i++;
 		}
@@ -1168,7 +1168,7 @@ impl AnalysisResult {
 		// `impl Trait for <Type>`
 		if (t.type == TokenType.KW_FOR) {
 			var k = idx;
-			while (k > 0 && tokens[k - 1].line == t.line) {
+			while (k > 0 && tokens[k - 1].span.line == t.span.line) {
 				k--;
 				if (tokens[k].type == TokenType.KW_IMPL) return true;
 			}
@@ -1176,7 +1176,7 @@ impl AnalysisResult {
 		// Error-union fault type: `: T ! <Fault>` or `: !<Fault>`
 		if (t.type == TokenType.BANG && idx > 0) {
 			var k = idx;
-			while (k > 0 && tokens[k - 1].line == t.line) {
+			while (k > 0 && tokens[k - 1].span.line == t.span.line) {
 				k--;
 				if (tokens[k].type == TokenType.COLON) return true;
 				if (tokens[k].type in [TokenType.EQUAL, TokenType.OPEN_PAREN, TokenType.OPEN_BRACE, TokenType.SEMI_COLON]) break;
@@ -1324,16 +1324,16 @@ impl AnalysisResult {
 
 		// Locate last token strictly before cursor (and handle partial identifier currently being typed)
 		var prefix_len: usz = 0;
-		val last_res = cur_tokens.last_index_where { t -> t.line < line1 || (t.line == line1 && t.col < col1) };
+		val last_res = cur_tokens.last_index_where { t -> t.span.line < line1 || (t.span.line == line1 && t.span.col < col1) };
 		if (last_res is usz as last_idx_ptr) {
 			val last_idx = *last_idx_ptr;
 			prefix_len = last_idx + 1;
 			val lt = cur_tokens[last_idx];
 			if (
-				lt.line == line1 &&
+				lt.span.line == line1 &&
 				lt.type == TokenType.IDENTIFIER &&
-				lt.col <= col1 &&
-				col1 <= lt.col + lt.text.len
+				lt.span.col <= col1 &&
+				col1 <= lt.span.col + lt.text.len
 			) {
 				prefix_len = last_idx;
 			}
@@ -1345,7 +1345,7 @@ impl AnalysisResult {
 		// 1. Context: Member completion after `.` or `?.` (supports chained calls/fields/indexing & nullable ptrs)
 		if (
 			prefix_len > 0 &&
-			cur_tokens[prefix_len - 1].line == line1 &&
+			cur_tokens[prefix_len - 1].span.line == line1 &&
 			cur_tokens[prefix_len - 1].type in [TokenType.DOT, TokenType.QUESTION_DOT]
 		) {
 			val raw_ty = self.resolve_chain_type_at(cur_tokens, prefix_len - 1, fn_line);
@@ -1438,8 +1438,8 @@ impl AnalysisResult {
 		if (fn_line > 0) {
 			for (tok_idx in 0..<cur_tokens.len) {
 				val t = cur_tokens[tok_idx];
-				if (t.line < fn_line) continue;
-				if (t.line >= line1) break;
+				if (t.span.line < fn_line) continue;
+				if (t.span.line >= line1) break;
 				if (t.type in [TokenType.KW_VAL, TokenType.KW_VAR] && tok_idx + 1 < cur_tokens.len) {
 					val nt = cur_tokens[tok_idx + 1];
 					if (nt.type == TokenType.IDENTIFIER && nt.text != "_" && nt.text !in added) {
@@ -1520,7 +1520,7 @@ impl AnalysisResult {
 
 		// Walk backwards through tokens before cursor to find enclosing `(`
 		val last_idx = cur_tokens.last_index_where { t ->
-			t.line < line1 || (t.line == line1 && t.col < col1)
+			t.span.line < line1 || (t.span.line == line1 && t.span.col < col1)
 		} !: return JsonValue.null_val();
 
 		var paren_depth: i32 = 0;
@@ -1580,7 +1580,7 @@ impl AnalysisResult {
 			&& cur_tokens[callee_idx - 1].type in [TokenType.DOT, TokenType.QUESTION_DOT];
 
 		var def_opt: ?*DefInfo = null;
-		val ref_res = self.index.find_ref_at(self.file_path, callee_tok.line, callee_tok.col);
+		val ref_res = self.index.find_ref_at(self.file_path, callee_tok.span.line, callee_tok.span.col);
 		if (ref_res is RefInfo as ref_hit) {
 			val def_res = self.index.get_def(ref_hit.target_key);
 			if (def_res is DefInfo as found_def) def_opt = found_def;
@@ -1761,8 +1761,8 @@ impl AnalysisResult {
 
 		if (prog_node is Program as prog) {
 			for (decl in prog) {
-				val dl = decl.line;
-				val dc = decl.col;
+				val dl = decl.span.line;
+				val dc = decl.span.col;
 				when (decl) {
 					is ModuleDecl -> {
 						arr += make_doc_symbol(decl.full_path, DocSymbol.MODULE.value, dl, dc);
@@ -1773,29 +1773,29 @@ impl AnalysisResult {
 					is StructDecl -> {
 						val kids = JsonValue.arr();
 						for (f in decl.fields) {
-							kids += make_doc_symbol(f.name, DocSymbol.FIELD.value, f.type_node.line, 1);
+							kids += make_doc_symbol(f.name, DocSymbol.FIELD.value, f.type_node.span.line, 1);
 						}
 						arr += make_doc_symbol(decl.name, DocSymbol.STRUCT.value, dl, dc, kids);
 					}
 					is EnumDecl -> {
 						val kids = JsonValue.arr();
 						for (m in decl.members) {
-							kids += make_doc_symbol(m.name, DocSymbol.ENUM_MEMBER.value, m.line, m.col);
+							kids += make_doc_symbol(m.name, DocSymbol.ENUM_MEMBER.value, m.span.line, m.span.col);
 						}
 						arr += make_doc_symbol(decl.name, DocSymbol.ENUM.value, dl, dc, kids);
 					}
 					is FaultDecl -> {
 						val kids = JsonValue.arr();
 						for (m in decl.members) {
-							kids += make_doc_symbol(m.name, DocSymbol.ENUM_MEMBER.value, m.line, m.col);
+							kids += make_doc_symbol(m.name, DocSymbol.ENUM_MEMBER.value, m.span.line, m.span.col);
 						}
 						arr += make_doc_symbol(decl.name, DocSymbol.ENUM.value, dl, dc, kids);
 					}
 					is TraitDecl -> {
 						val kids = JsonValue.arr();
 						for (m in decl.methods) {
-							val ml = m.line;
-							val mc = m.col;
+							val ml = m.span.line;
+							val mc = m.span.col;
 							if (m is FnDecl as mf) {
 								kids += make_doc_symbol(mf.name, DocSymbol.METHOD.value, ml, mc);
 							}
@@ -1805,8 +1805,8 @@ impl AnalysisResult {
 					is ImplDecl -> {
 						val kids = JsonValue.arr();
 						for (m in decl.methods) {
-							val ml = m.line;
-							val mc = m.col;
+							val ml = m.span.line;
+							val mc = m.span.col;
 							if (m is FnDecl as mf) {
 								val mname = if (mf.initializer) "init" else if (mf.operator) "op ${mf.name}" else mf.name;
 								kids += make_doc_symbol(mname, DocSymbol.METHOD.value, ml, mc);
@@ -1820,12 +1820,12 @@ impl AnalysisResult {
 						val kids = JsonValue.arr();
 						for (cnode in decl.consts) {
 							if (cnode is ConstDecl as oc) {
-								kids += make_doc_symbol(oc.name, DocSymbol.CONSTANT.value, cnode.line, cnode.col);
+								kids += make_doc_symbol(oc.name, DocSymbol.CONSTANT.value, cnode.span.line, cnode.span.col);
 							}
 						}
 						for (m in decl.methods) {
-							val ml = m.line;
-							val mc = m.col;
+							val ml = m.span.line;
+							val mc = m.span.col;
 							if (m is FnDecl as mf) {
 								kids += make_doc_symbol(mf.name, DocSymbol.METHOD.value, ml, mc);
 							}

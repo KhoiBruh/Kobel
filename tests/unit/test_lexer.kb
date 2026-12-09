@@ -163,9 +163,9 @@ fn test_line_col_tracking(): bool {
 	var lex: Lexer = Lexer(code);
 	var tokens: List<Token> = lex.tokenize();
 	val t0: Token = tokens[0];
-	if (t0.text != "val" || t0.line != 1 || t0.col != 1) return false;
+	if (t0.text != "val" || t0.span.line != 1 || t0.span.col != 1) return false;
 	val t5: Token = tokens[5];
-	if (t5.text != "val" || t5.line != 2 || t5.col != 1) return false;
+	if (t5.text != "val" || t5.span.line != 2 || t5.span.col != 1) return false;
 	return true;
 }
 
@@ -233,10 +233,10 @@ fn test_token_spans_and_helpers(): bool {
 	// Multiline string starts at line 1, col 11 (not line 4!)
 	val t_str = tokens[3];
 	if (!t_str.is_literal()) return false;
-	if (t_str.line != 1 || t_str.col != 11 || t_str.span.line != 1 || t_str.span.col != 11) return false;
+	if (t_str.span.line != 1 || t_str.span.col != 11 || t_str.span.line != 1 || t_str.span.col != 11) return false;
 	// `var` after multiline string is on line 5, col 1
 	val t_var = tokens[5];
-	if (t_var.line != 5 || t_var.col != 1 || t_var.span.line != 5) return false;
+	if (t_var.span.line != 5 || t_var.span.col != 1 || t_var.span.line != 5) return false;
 	return true;
 }
 

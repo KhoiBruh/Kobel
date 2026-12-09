@@ -186,24 +186,24 @@ impl InlayCollector {
 		val ty_s = inlay_type_str(self.symtab, ty);
 		if (ty_s.empty()) return;
 
-		val tok = find_ident_token_after(self.tokens, node.line, node.col, vd.name);
-		if (tok.line == 0) return;
-		self.add_type_hint(tok.line, tok.col + tok.text.len, ty_s);
+		val tok = find_ident_token_after(self.tokens, node.span.line, node.span.col, vd.name);
+		if (tok.span.line == 0) return;
+		self.add_type_hint(tok.span.line, tok.span.col + tok.text.len, ty_s);
 	}
 
 	fn emit_destruct_hints(&self, node: *AstNode, dd: *DestructDeclStmt) {
-		var cur_l = node.line;
-		var cur_c = node.col;
+		var cur_l = node.span.line;
+		var cur_c = node.span.col;
 		for (i in 0..<dd.names.len) {
 			val nm = dd.names[i];
 			if (nm.empty() || nm == "_") continue;
 			val tok = find_ident_token_after(self.tokens, cur_l, cur_c, nm);
-			if (tok.line == 0) continue;
-			cur_l = tok.line;
-			cur_c = tok.col + tok.text.len;
+			if (tok.span.line == 0) continue;
+			cur_l = tok.span.line;
+			cur_c = tok.span.col + tok.text.len;
 			val fty = inlay_destruct_field_type(self.symtab, dd.initializer, i);
 			val ty_s = inlay_type_str(self.symtab, fty);
-			if (!ty_s.empty()) self.add_type_hint(tok.line, tok.col + tok.text.len, ty_s);
+			if (!ty_s.empty()) self.add_type_hint(tok.span.line, tok.span.col + tok.text.len, ty_s);
 		}
 	}
 
@@ -213,16 +213,16 @@ impl InlayCollector {
 		val elem_ty = inlay_for_elem_type(self.symtab, fs);
 		val ty_s = inlay_type_str(self.symtab, elem_ty);
 		if (ty_s.empty()) return;
-		val tok = find_ident_token_after(self.tokens, node.line, node.col, vn);
-		if (tok.line == 0) return;
-		self.add_type_hint(tok.line, tok.col + tok.text.len, ty_s);
+		val tok = find_ident_token_after(self.tokens, node.span.line, node.span.col, vn);
+		if (tok.span.line == 0) return;
+		self.add_type_hint(tok.span.line, tok.span.col + tok.text.len, ty_s);
 	}
 
 	fn emit_fn_return_hint(&self, fn_node: *AstNode, f: *FnDecl) {
 		if (f.initializer || f.body == null) return;
 
 		// Locate the closing ')' of the function parameter list; only emit when `=>` follows directly
-		var idx = find_token_index_at_or_after(self.tokens, fn_node.line, fn_node.col);
+		var idx = find_token_index_at_or_after(self.tokens, fn_node.span.line, fn_node.span.col);
 		var found_open = false;
 		while (idx < self.tokens.len) {
 			val tt = self.tokens[idx].type;
@@ -255,7 +255,7 @@ impl InlayCollector {
 		if (ty_s.empty()) return;
 
 		val rp = self.tokens[close_i];
-		self.add_type_hint(rp.line, rp.col + 1, ty_s);
+		self.add_type_hint(rp.span.line, rp.span.col + 1, ty_s);
 	}
 
 	fn emit_lambda_param_hints(&self, node: *AstNode, lam: *LambdaExpr) {
@@ -263,8 +263,8 @@ impl InlayCollector {
 		val linfo = self.symtab.get_lambda_info(node);
 		val fn_ty = linfo.fn_type ?: return;
 		if (fn_ty is TypePayload.Fn as fn_info) {
-			var cur_l = node.line;
-			var cur_c = node.col;
+			var cur_l = node.span.line;
+			var cur_c = node.span.col;
 			for (i in 0..<lam.params.len) {
 				val p = lam.params[i];
 				if (p.name.empty() || p.name == "_") continue;
@@ -273,10 +273,10 @@ impl InlayCollector {
 				val ty_s = inlay_type_str(self.symtab, fn_info.param_types[i]);
 				if (ty_s.empty()) continue;
 				val tok = find_ident_token_after(self.tokens, cur_l, cur_c, p.name);
-				if (tok.line == 0) continue;
-				cur_l = tok.line;
-				cur_c = tok.col + tok.text.len;
-				self.add_type_hint(tok.line, tok.col + tok.text.len, ty_s);
+				if (tok.span.line == 0) continue;
+				cur_l = tok.span.line;
+				cur_c = tok.span.col + tok.text.len;
+				self.add_type_hint(tok.span.line, tok.span.col + tok.text.len, ty_s);
 			}
 		}
 	}
@@ -334,8 +334,8 @@ impl InlayCollector {
 					if (src_ty is TypePayload.ErrorUnion as eu) {
 						val err_s = inlay_type_str(self.symtab, eu.err);
 						if (!err_s.empty()) {
-							val tok = find_ident_token_after(self.tokens, node.line, node.col, ce.err_name);
-							if (tok.line > 0) self.add_type_hint(tok.line, tok.col + tok.text.len, err_s);
+							val tok = find_ident_token_after(self.tokens, node.span.line, node.span.col, ce.err_name);
+							if (tok.span.line > 0) self.add_type_hint(tok.span.line, tok.span.col + tok.text.len, err_s);
 						}
 					}
 				}

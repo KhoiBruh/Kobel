@@ -2,6 +2,8 @@ mod compiler.ast;
 
 use std.collections.List;
 
+use compiler.core.Span;
+
 /*
  * ============================================================================
  * compiler.ast.expression — Expression literal kinds, pattern arms, and parts
@@ -23,8 +25,7 @@ pub struct WhenArm {
 	pub patterns: List<&AstNode>,
 	pub is_else: bool,
 	pub body: &AstNode,
-	pub line: usz,
-	pub col: usz
+	pub span: Span = Span()
 }
 
 /*

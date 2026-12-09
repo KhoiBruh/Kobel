@@ -130,8 +130,6 @@ pub enum NodeData {
 }
 
 pub struct AstNode {
-	pub line: usz,
-	pub col: usz,
 	pub span: Span = Span(),
 	pub id: NodeId = NodeId(0),
 	pub data: NodeData
@@ -161,18 +159,14 @@ impl AstNode {
 		else -> false;
 	};
 
-	pub op unpack(*self): (usz, usz) => (self.line, self.col);
+	pub op unpack(*self): (usz, usz) => (self.span.line, self.span.col);
 
 }
 
 impl Arena {
 
-	pub fn node(
-		&self, data: NodeData,
-		line: usz = 0, col: usz = 0
-	): &AstNode {
-		val span = Span(0, line, col, 0);
-		var node = self.create_val(AstNode(line, col, span, NodeId(0), data));
+	pub fn node(&self, data: NodeData, span: Span): &AstNode {
+		var node = self.create_val(AstNode(span, NodeId(0), data));
 		val raw_id = (node.addr() / 8) as u32;
 		node.id = NodeId(if (raw_id == 0) 1 else raw_id);
 		return node;

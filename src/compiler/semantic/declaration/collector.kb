@@ -281,7 +281,7 @@ impl DeclarationCollector {
 		}
 		self.symtab.register_struct_type(s_type);
 		val ok = self.symtab.define_global(
-			Symbol(s.name, c_name, SymbolKind.STRUCT, s_type, false, s.public, node.line, node.col, node)
+			Symbol(s.name, c_name, SymbolKind.STRUCT, s_type, false, s.public, node.span.line, node.span.col, node)
 		);
 		if (!ok) self.report_error(node, "Duplicate struct declaration '${s.name}'");
 	}
@@ -297,7 +297,7 @@ impl DeclarationCollector {
 			st.is_object = true;
 		}
 		val ok = self.symtab.define_global(
-			Symbol(obj.name, c_name, SymbolKind.OBJECT, o_type, false, obj.public, node.line, node.col, node)
+			Symbol(obj.name, c_name, SymbolKind.OBJECT, o_type, false, obj.public, node.span.line, node.span.col, node)
 		);
 		if (!ok) self.report_error(node, "Duplicate object declaration '${obj.name}'");
 	}
@@ -370,7 +370,7 @@ impl DeclarationCollector {
 				// declaration, so that module needs its own handle on the type.
 				self.symtab.define_global(Symbol(
 					def_name, fwd_st.c_name, SymbolKind.STRUCT, fwd_type,
-					false, s.public, node.line, node.col, node
+					false, s.public, node.span.line, node.span.col, node
 				));
 				return;
 			}
@@ -385,7 +385,7 @@ impl DeclarationCollector {
 			s_info.c_name = c_name;
 			self.symtab.register_struct_type(s_type);
 			val ok = self.symtab.define_global(
-				Symbol(s.name, c_name, SymbolKind.STRUCT, s_type, false, s.public, node.line, node.col, node)
+				Symbol(s.name, c_name, SymbolKind.STRUCT, s_type, false, s.public, node.span.line, node.span.col, node)
 			);
 			if (!ok) self.report_error(node, "Duplicate struct declaration '${s.name}'");
 
@@ -430,7 +430,7 @@ impl DeclarationCollector {
 			self.symtab.register_fn_type(fn_type);
 			val c_name = self.c_name_for(f.name);
 			val ok = self.symtab.define_global(
-				Symbol(f.name, c_name, SymbolKind.FN, fn_type, false, f.public, node.line, node.col, node)
+				Symbol(f.name, c_name, SymbolKind.FN, fn_type, false, f.public, node.span.line, node.span.col, node)
 			);
 			if (!ok) self.report_error(node, "Duplicate function declaration '${f.name}'");
 
@@ -475,7 +475,7 @@ impl DeclarationCollector {
 			val carrier = self.arena.create_val(Type(under_type.kind, under_type.size, under_type.align, TypePayload.Enum(info)));
 
 			val ok = self.symtab.define_global(
-				Symbol(e.name, c_name, SymbolKind.ENUM, carrier, false, e.public, node.line, node.col, node)
+				Symbol(e.name, c_name, SymbolKind.ENUM, carrier, false, e.public, node.span.line, node.span.col, node)
 			);
 			if (!ok) self.report_error(node, "Duplicate enum declaration '${e.name}'");
 
@@ -616,15 +616,15 @@ impl DeclarationCollector {
 			}
 
 			self.symtab.define_global(
-				Symbol(v_name, v_c, SymbolKind.STRUCT, v_ty, false, public, m.line, m.col, node)
+				Symbol(v_name, v_c, SymbolKind.STRUCT, v_ty, false, public, m.span.line, m.span.col, node)
 			);
 			if (self.symtab.lookup(m.name) == null) {
 				self.symtab.define_global(
-					Symbol(m.name, v_c, SymbolKind.STRUCT, v_ty, false, public, m.line, m.col, node)
+					Symbol(m.name, v_c, SymbolKind.STRUCT, v_ty, false, public, m.span.line, m.span.col, node)
 				);
 			}
 			self.symtab.define_global(
-				Symbol("${v_name}__TAG", "${v_c}__TAG", SymbolKind.CONST, tag_ty, false, false, m.line, m.col, null)
+				Symbol("${v_name}__TAG", "${v_c}__TAG", SymbolKind.CONST, tag_ty, false, false, m.span.line, m.span.col, null)
 			);
 
 			val err_code: u32 = if (is_fault) self.symtab.alloc_fault_code() else 0;
@@ -663,7 +663,7 @@ impl DeclarationCollector {
 		self.symtab.register_enum_info(info);
 
 		val ok = self.symtab.define_global(
-			Symbol(name, c_name, SymbolKind.STRUCT, enum_ty, false, public, node.line, node.col, node)
+			Symbol(name, c_name, SymbolKind.STRUCT, enum_ty, false, public, node.span.line, node.span.col, node)
 		);
 		if (!ok) {
 			val kind_lbl = if (is_fault) "fault" else "enum";
@@ -700,7 +700,7 @@ impl DeclarationCollector {
 			val full_name = if (owner_prefix.empty()) c.name else "${owner_prefix}__${c.name}";
 			val c_name = self.c_name_for(full_name);
 			val ok = self.symtab.define_global(
-				Symbol(full_name, c_name, SymbolKind.CONST, c_type, false, c.public, node.line, node.col, node)
+				Symbol(full_name, c_name, SymbolKind.CONST, c_type, false, c.public, node.span.line, node.span.col, node)
 			);
 			if (!ok) self.report_error(node, "Duplicate const declaration '${c.name}'");
 

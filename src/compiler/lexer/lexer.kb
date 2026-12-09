@@ -117,10 +117,8 @@ impl Lexer {
 		return true;
 	}
 
-	pub fn record_error(&self, line: usz, col: usz, msg: str) {
-		self.errors += Diagnostic.error(
-			Span(self.file_id, line, col), "", msg
-		);
+	pub fn record_error(&self, span: Span, msg: str) {
+		self.errors += Diagnostic.error(span, "", msg);
 	}
 
 	pub fn make_token(
@@ -134,7 +132,7 @@ impl Lexer {
 	): Token {
 		val text = self.sub(start_cursor);
 		val span = Span(self.file_id, start_line, start_col, text.len);
-		return Token(type, text, start_line, start_col, span);
+		return Token(type, text, span);
 	}
 
 	pub fn newline(&self) {
@@ -172,7 +170,7 @@ impl Lexer {
 		val text = self.sub(start_cursor);
 		val kw = lookup_keyword(text);
 		val sp = Span(self.file_id, self.line, start_col, text.len);
-		return Token(kw, text, self.line, start_col, sp);
+		return Token(kw, text, sp);
 	}
 
 	pub fn scan_decimal_digits_and_fraction(&self) {
@@ -292,7 +290,7 @@ impl Lexer {
 		}
 
 		if (!closed) {
-			self.record_error(start_line, start_col, "Unterminated string literal");
+			self.record_error(Span(self.file_id, start_line, start_col), "Unterminated string literal");
 			return self.make_token_at(TokenType.UNKNOWN, start_cursor, start_line, start_col);
 		}
 
@@ -338,7 +336,7 @@ impl Lexer {
 		}
 
 		if (!closed) {
-			self.record_error(start_line, start_col, "Unterminated multiline string literal");
+			self.record_error(Span(self.file_id, start_line, start_col), "Unterminated multiline string literal");
 			return self.make_token_at(TokenType.UNKNOWN, start_cursor, start_line, start_col);
 		}
 
@@ -484,7 +482,7 @@ impl Lexer {
 		val start_line = self.line;
 		if (self.is_end() || self.peek() == '\'') {
 			if (!self.is_end() && self.peek() == '\'') self.next();
-			self.record_error(start_line, start_col, "Empty or unterminated character literal");
+			self.record_error(Span(self.file_id, start_line, start_col), "Empty or unterminated character literal");
 			return self.make_token_at(TokenType.UNKNOWN, start_cursor, start_line, start_col);
 		}
 
@@ -496,7 +494,7 @@ impl Lexer {
 			return self.make_token_at(TokenType.CHAR, start_cursor, start_line, start_col);
 		}
 
-		self.record_error(start_line, start_col, "Unterminated character literal");
+		self.record_error(Span(self.file_id, start_line, start_col), "Unterminated character literal");
 		return self.make_token_at(TokenType.UNKNOWN, start_cursor, start_line, start_col);
 	}
 
@@ -505,7 +503,7 @@ impl Lexer {
 			self.skip_space();
 			if (self.is_end()) {
 				val eof_sp = Span(self.file_id, self.line, self.col);
-				return Token(TokenType.END_OF_FILE, "", self.line, self.col, eof_sp);
+				return Token(TokenType.END_OF_FILE, "", eof_sp);
 			}
 
 			val start_cursor = self.cursor;
@@ -594,7 +592,7 @@ impl Lexer {
 							self.next();
 						}
 						if (!closed_comment) {
-							self.record_error(start_line, start_col, "Unterminated block comment");
+							self.record_error(Span(self.file_id, start_line, start_col), "Unterminated block comment");
 						}
 						continue;
 					}
@@ -655,14 +653,14 @@ impl Lexer {
 				'0'..'9' -> self.scan_number(start_cursor, start_col);
 
 				else -> {
-					self.record_error(start_line, start_col, "Unexpected character '${c}'");
+					self.record_error(Span(self.file_id, start_line, start_col), "Unexpected character '${c}'");
 					yield self.make_token_at(TokenType.UNKNOWN, start_cursor, start_line, start_col);
 				}
 			};
 		}
 
 		val unk_sp = Span(self.file_id, self.line, self.col);
-		return Token(TokenType.UNKNOWN, "", self.line, self.col, unk_sp);
+		return Token(TokenType.UNKNOWN, "", unk_sp);
 	}
 
 	pub fn tokenize(&self): List<Token> {

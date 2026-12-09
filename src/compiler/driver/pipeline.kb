@@ -101,10 +101,10 @@ impl CompileOptions {
 		 * implementations live in `std.traits`. Load `std.traits` and `std.string`
 		 * whenever available so primitive formatting methods exist automatically.
 		 */
-		if (loader.has_module("std.traits")) loader.ensure_module("std.traits");
-		if (loader.has_module("std.string")) loader.ensure_module("std.string");
-		if (loader.has_module("std.range")) loader.ensure_module("std.range");
-		if (loader.has_module("std.collections")) loader.ensure_module("std.collections");
+		if (loader.has_module("std.traits")) loader.ensure_module("std.traits", Span());
+		if (loader.has_module("std.string")) loader.ensure_module("std.string", Span());
+		if (loader.has_module("std.range")) loader.ensure_module("std.range", Span());
+		if (loader.has_module("std.collections")) loader.ensure_module("std.collections", Span());
 
 		val prog = loader.load_program(input_path, src) !: {
 			if (!loader.errors.empty()) {

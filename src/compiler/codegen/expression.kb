@@ -451,7 +451,7 @@ impl CCodeGen {
 				val f_esc = c_escape_str(self.node_file_path(ast_node));
 				val fn_esc = c_escape_str(self.current_fn_display_name);
 				return wrap_prec(
-					"__kobel_unwrap_${eu.c_name}(${arg}, \"${f_esc}\", ${ast_node.line}, ${ast_node.col}, \"${fn_esc}\")",
+					"__kobel_unwrap_${eu.c_name}(${arg}, \"${f_esc}\", ${ast_node.span.line}, ${ast_node.span.col}, \"${fn_esc}\")",
 					PREC_POSTFIX, min_prec
 				);
 			}

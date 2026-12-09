@@ -45,15 +45,9 @@ impl Parser {
 
 	pub fn arena_ptr(&self): &Arena => self.arena_ref ?: &self.owned_arena;
 
-	pub fn node(&self, data: NodeData, line: usz = 0, col: usz = 0): &AstNode {
-		var n = self.arena_ptr().node(data, line, col);
+	pub fn node(&self, data: NodeData, span: Span): &AstNode {
+		var n = self.arena_ptr().node(data, span);
 		n.span.file_id = self.file_id;
-		return n;
-	}
-
-	pub fn node_at(&self, data: NodeData, tok: Token): &AstNode {
-		var n = self.arena_ptr().node(data, tok.line, tok.col);
-		n.span = tok.span;
 		return n;
 	}
 
@@ -100,8 +94,8 @@ impl Parser {
 	// Record a parse error at the token's span; the loader fills in the file path.
 	pub fn error(&self, tok: Token, msg: str) {
 		val span = Span(
-			self.file_id, tok.line, tok.col,
-			if (tok.span.length > 0) tok.span.length as usz else 1
+			self.file_id, tok.span.line, tok.span.col,
+			if (tok.span.length > 0) tok.span.length else 1
 		);
 		self.errors += Diagnostic(Severity.ERROR, span, "", msg, "");
 	}
@@ -121,12 +115,12 @@ impl Parser {
 		if (self.check(TokenType.GREATER_GREATER)) {
 			val tok = self.peek();
 			val first = Token(
-				TokenType.GREATER, ">", tok.line, tok.col,
-				Span(self.file_id, tok.line, tok.col, 1)
+				TokenType.GREATER, ">",
+				Span(self.file_id, tok.span.line, tok.span.col, 1)
 			);
 			val second = Token(
-				TokenType.GREATER, ">", tok.line, tok.col + 1,
-				Span(self.file_id, tok.line, tok.col + 1, 1)
+				TokenType.GREATER, ">",
+				Span(self.file_id, tok.span.line, tok.span.col + 1, 1)
 			);
 			self.tokens[self.current] = second;
 			return first;

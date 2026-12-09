@@ -113,7 +113,7 @@ impl TypeResolver {
 					Symbol(
 						cname, cname, SymbolKind.STRUCT,
 						s_type, false, decl.public,
-						tmpl.node.line, tmpl.node.col, tmpl.node
+						tmpl.node.span.line, tmpl.node.span.col, tmpl.node
 					)
 				)
 			);
@@ -162,10 +162,10 @@ impl TypeResolver {
 								for (p in mf.params) {
 									var pt: ?&AstNode = null;
 									if (p.name == "self" && p.type_node == null) {
-										val named = self.arena.node(NodeData.NamedType(cname, List<&AstNode>()), m.line, m.col);
+										val named = self.arena.node(NodeData.NamedType(cname, List<&AstNode>()), m.span);
 										pt = when (p.receiver) {
-											Receiver.PTR_MUT -> self.arena.node(NodeData.PointerType(true, false, named), m.line, m.col);
-											Receiver.PTR_CONST -> self.arena.node(NodeData.PointerType(false, false, named), m.line, m.col);
+											Receiver.PTR_MUT -> self.arena.node(NodeData.PointerType(true, false, named), m.span);
+											Receiver.PTR_CONST -> self.arena.node(NodeData.PointerType(false, false, named), m.span);
 											else -> named;
 										};
 									} else if (p.type_node != null) {
@@ -188,7 +188,7 @@ impl TypeResolver {
 										m_rt, m_body, mf.public,
 										mf.operator, mf.initializer, mf.is_deinit
 									),
-									m.line, m.col
+									m.span
 								);
 								self.symtab.set_fn_module(gm_node, impl_tmpl.module);
 								self.symtab.gen.fn_templates += self.generic_template(mf.name, gm_node, true, cname);
@@ -221,7 +221,7 @@ impl TypeResolver {
 							cname, List<GenericParam>(),
 							im.trait_name, methods, bindings_ptr
 						),
-						impl_tmpl.node.line, impl_tmpl.node.col
+						impl_tmpl.node.span
 					);
 
 					self.register_instance_impl(iview);
@@ -230,7 +230,7 @@ impl TypeResolver {
 				self.leave_module(prev_mod2);
 			}
 
-			val view = self.struct_decl_view(cname, fields, decl.public, tmpl.node.line, tmpl.node.col);
+			val view = self.struct_decl_view(cname, fields, decl.public, tmpl.node.span);
 			self.queue_decl(tmpl.module, view);
 			val rec = self.arena.create_val(InstanceRecord(InstanceKind.STRUCT, tmpl, args, cname, view));
 			self.symtab.gen.add_record(rec);
@@ -260,7 +260,7 @@ impl TypeResolver {
 						self.symtab.set_node_type(elem_ast, ty);
 						pt = self.arena.node(
 							NodeData.VariadicType(elem_ast),
-							p.type_node.line, p.type_node.col
+							p.type_node.span
 						);
 						self.symtab.set_node_type(pt, ty);
 					} else {
@@ -293,7 +293,7 @@ impl TypeResolver {
 					rt, f.body, f.public,
 					f.operator, f.initializer, f.is_deinit
 				),
-				fn_node.line, fn_node.col
+				fn_node.span
 			);
 			self.symtab.set_fn_module(view_node, self.current_module);
 			self.symtab.set_ident_name(view_node, cname);
@@ -351,7 +351,7 @@ impl TypeResolver {
 
 	fn struct_decl_view(
 		&self, name: str, *fields: List<StructField>,
-		public: bool, line: usz, col: usz
+		public: bool, span: Span
 	): &AstNode {
 		val ast_fields = fields.map { f ->
 			val ty_ast = self.arena.ast_type_from_type(f.type_ptr);
@@ -361,7 +361,7 @@ impl TypeResolver {
 
 		val view_node = self.arena.node(
 			NodeData.StructDecl(name, List<GenericParam>(), ast_fields, public, false, true),
-			line, col
+			span
 		);
 		self.symtab.set_ident_name(view_node, name);
 		return view_node;
@@ -454,7 +454,7 @@ impl TypeResolver {
 				self.arena.create_val(
 					Symbol(
 						final_name, final_name, SymbolKind.FN, fn_type, false,
-						f.public, node.line, node.col, node
+						f.public, node.span.line, node.span.col, node
 					)
 				)
 			);

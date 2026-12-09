@@ -80,11 +80,11 @@ pub struct LoopLowerer {
 
 impl LoopLowerer {
 
-	fn loop_block(&self, stmts: List<&AstNode>, line: usz, col: usz): &AstNode =>
-		self.arena.node(NodeData.BlockStmt(stmts), line, col);
+	fn loop_block(&self, stmts: List<&AstNode>, span: Span): &AstNode =>
+		self.arena.node(NodeData.BlockStmt(stmts), span);
 
-	fn loop_expr(&self, expr: &AstNode, line: usz, col: usz): &AstNode =>
-		self.arena.node(NodeData.ExprStmt(expr), line, col);
+	fn loop_expr(&self, expr: &AstNode, span: Span): &AstNode =>
+		self.arena.node(NodeData.ExprStmt(expr), span);
 
 	fn loop_var(
 		&self,
@@ -92,16 +92,14 @@ impl LoopLowerer {
 		name: str,
 		ty: ?&AstNode,
 		initializer: ?&AstNode,
-		line: usz,
-		col: usz
-	): &AstNode => self.arena.node(NodeData.VarDeclStmt(mutable, name, ty, initializer), line, col);
+		span: Span
+	): &AstNode => self.arena.node(NodeData.VarDeclStmt(mutable, name, ty, initializer), span);
 
 	fn loop_var_or_destruct(
 		&self,
 		var_name: str,
 		elem_expr: &AstNode,
-		line: usz,
-		col: usz
+		span: Span
 	): &AstNode {
 		val is_var_destruct = var_name.starts_with("var (") && var_name.ends_with(")");
 		val is_val_destruct = var_name.starts_with("(") && var_name.ends_with(")");
@@ -110,10 +108,10 @@ impl LoopLowerer {
 			val names = parse_destruct_names(raw);
 			return self.arena.node(
 				NodeData.DestructDeclStmt(is_var_destruct, names, elem_expr),
-				line, col
+				span
 			);
 		}
-		return self.loop_var(false, var_name, null, elem_expr, line, col);
+		return self.loop_var(false, var_name, null, elem_expr, span);
 	}
 
 	fn loop_if(
@@ -121,44 +119,43 @@ impl LoopLowerer {
 		cond: &AstNode,
 		then_b: &AstNode,
 		else_b: ?&AstNode,
-		line: usz,
-		col: usz
-	): &AstNode => self.arena.node(NodeData.IfStmt(cond, then_b, else_b), line, col);
+		span: Span
+	): &AstNode => self.arena.node(NodeData.IfStmt(cond, then_b, else_b), span);
 
-	fn loop_while(&self, cond: &AstNode, body: &AstNode, line: usz, col: usz): &AstNode =>
-		self.arena.node(NodeData.WhileStmt(cond, body), line, col);
+	fn loop_while(&self, cond: &AstNode, body: &AstNode, span: Span): &AstNode =>
+		self.arena.node(NodeData.WhileStmt(cond, body), span);
 
-	pub fn for_usz_type(&self, line: usz, col: usz): &AstNode =>
-		self.arena.node(NodeData.NamedType("usz", List<&AstNode>()), line, col);
+	pub fn for_usz_type(&self, span: Span): &AstNode =>
+		self.arena.node(NodeData.NamedType("usz", List<&AstNode>()), span);
 
-	pub fn for_id(&self, name: str, line: usz, col: usz): &AstNode =>
-		self.arena.node(NodeData.IdentifierExpr(name), line, col);
+	pub fn for_id(&self, name: str, span: Span): &AstNode =>
+		self.arena.node(NodeData.IdentifierExpr(name), span);
 
-	pub fn for_num(&self, text: str, line: usz, col: usz): &AstNode =>
-		self.arena.node(NodeData.LiteralExpr(Literal.INTEGER, text), line, col);
+	pub fn for_num(&self, text: str, span: Span): &AstNode =>
+		self.arena.node(NodeData.LiteralExpr(Literal.INTEGER, text), span);
 
 	// `__for_i <cmp> __for_e`
-	pub fn for_i_cmp(&self, op: TokenType, line: usz, col: usz): &AstNode {
-		val lhs = self.for_id("__for_i", line, col);
-		val rhs = self.for_id("__for_e", line, col);
-		return self.arena.node(NodeData.BinaryExpr(lhs, op, rhs), line, col);
+	pub fn for_i_cmp(&self, op: TokenType, span: Span): &AstNode {
+		val lhs = self.for_id("__for_i", span);
+		val rhs = self.for_id("__for_e", span);
+		return self.arena.node(NodeData.BinaryExpr(lhs, op, rhs), span);
 	}
 
 	// `__for_go = <value>;`
-	pub fn for_set_go(&self, value: &AstNode, line: usz, col: usz): &AstNode {
-		val lhs = self.for_id("__for_go", line, col);
-		val asgn = self.arena.node(NodeData.AssignExpr(lhs, TokenType.EQUAL, value), line, col);
-		return self.loop_expr(asgn, line, col);
+	pub fn for_set_go(&self, value: &AstNode, span: Span): &AstNode {
+		val lhs = self.for_id("__for_go", span);
+		val asgn = self.arena.node(NodeData.AssignExpr(lhs, TokenType.EQUAL, value), span);
+		return self.loop_expr(asgn, span);
 	}
 
 	// `__for_i = __for_i <+|-> 1;`
-	pub fn for_bump(&self, op: TokenType, line: usz, col: usz): &AstNode {
-		val target = self.for_id("__for_i", line, col);
-		val lhs = self.for_id("__for_i", line, col);
-		val one = self.for_num("1", line, col);
-		val bin = self.arena.node(NodeData.BinaryExpr(lhs, op, one), line, col);
-		val asgn = self.arena.node(NodeData.AssignExpr(target, TokenType.EQUAL, bin), line, col);
-		return self.loop_expr(asgn, line, col);
+	pub fn for_bump(&self, op: TokenType, span: Span): &AstNode {
+		val target = self.for_id("__for_i", span);
+		val lhs = self.for_id("__for_i", span);
+		val one = self.for_num("1", span);
+		val bin = self.arena.node(NodeData.BinaryExpr(lhs, op, one), span);
+		val asgn = self.arena.node(NodeData.AssignExpr(target, TokenType.EQUAL, bin), span);
+		return self.loop_expr(asgn, span);
 	}
 
 	// `if (__for_up) { <up_stmt> } else { <down_stmt> }`
@@ -166,18 +163,16 @@ impl LoopLowerer {
 		&self,
 		up_stmt: &AstNode,
 		down_stmt: &AstNode,
-		line: usz,
-		col: usz
+		span: Span
 	): &AstNode {
 		var up_stmts = List<&AstNode>();
 		up_stmts += up_stmt;
 		var down_stmts = List<&AstNode>();
 		down_stmts += down_stmt;
 		return self.loop_if(
-			self.for_id("__for_up", line, col),
-			self.loop_block(up_stmts, line, col),
-			self.loop_block(down_stmts, line, col),
-			line, col
+			self.for_id("__for_up", span),
+			self.loop_block(up_stmts, span),
+			self.loop_block(down_stmts, span), span
 		);
 	}
 
@@ -191,8 +186,7 @@ impl LoopLowerer {
 	) {
 		val target = node ?: return;
 		val orig_node = target;
-		val n_line = target.line;
-		val n_col = target.col;
+		val n_span = target.span;
 		when (target) {
 			is BlockStmt -> for (stmt in target.statements) self.for_inject_step(stmt, step, pending);
 			is IfStmt -> {
@@ -206,8 +200,8 @@ impl LoopLowerer {
 			is ContinueStmt -> {
 				var stmts = List<&AstNode>();
 				for (s in step) stmts += s;
-				stmts += self.arena.node(NodeData.ContinueStmt, n_line, n_col);
-				val block = self.loop_block(stmts, n_line, n_col);
+				stmts += self.arena.node(NodeData.ContinueStmt, n_span);
+				val block = self.loop_block(stmts, n_span);
 				pending += PendingResolve(orig_node, block);
 			}
 			else -> self.for_inject_step_expr(target, step, pending);
@@ -247,42 +241,41 @@ impl LoopLowerer {
 		head: &List<&AstNode>,
 		step: &List<&AstNode>,
 		fs: &ForStmt,
-		line: usz,
-		col: usz,
+		span: Span,
 		use_at_ptr: bool = false
 	): &AstNode {
 		// val __for_n: usz = <iterable>.count();
-		val count_mem = self.arena.node(NodeData.MemberExpr(fs.iterable!, "count", false), line, col);
+		val count_mem = self.arena.node(NodeData.MemberExpr(fs.iterable!, "count", false), span);
 		val count_call = self.arena.node(
 			NodeData.CallExpr(count_mem, List<&AstNode>(), List<&AstNode>()),
-			line, col
+			span
 		);
-		pre += self.loop_var(false, "__for_n", self.for_usz_type(line, col), count_call, line, col);
+		pre += self.loop_var(false, "__for_n", self.for_usz_type(span), count_call, span);
 
 		// var __for_i: usz = 0;
 		pre += self.loop_var(
-			true, "__for_i", self.for_usz_type(line, col),
-			self.for_num("0", line, col), line, col
+			true, "__for_i", self.for_usz_type(span),
+			self.for_num("0", span), span
 		);
 
 		// val <v> = <iterable>.at(__for_i);  (or .at_ptr(__for_i) when element needs_drop)
 		var at_args = List<&AstNode>();
-		at_args += self.for_id("__for_i", line, col);
+		at_args += self.for_id("__for_i", span);
 		val at_name = if (use_at_ptr) "at_ptr" else "at";
-		val at_mem = self.arena.node(NodeData.MemberExpr(fs.iterable!, at_name, false), line, col);
-		val at_call = self.arena.node(NodeData.CallExpr(at_mem, at_args, List<&AstNode>()), line, col);
-		head += self.loop_var_or_destruct(fs.var_name, at_call, line, col);
+		val at_mem = self.arena.node(NodeData.MemberExpr(fs.iterable!, at_name, false), span);
+		val at_call = self.arena.node(NodeData.CallExpr(at_mem, at_args, List<&AstNode>()), span);
+		head += self.loop_var_or_destruct(fs.var_name, at_call, span);
 
-		step += self.for_bump(TokenType.PLUS, line, col);
+		step += self.for_bump(TokenType.PLUS, span);
 
 		// __for_i < __for_n
 		return self.arena.node(
 			NodeData.BinaryExpr(
-				self.for_id("__for_i", line, col),
+				self.for_id("__for_i", span),
 				TokenType.LESS,
-				self.for_id("__for_n", line, col)
+				self.for_id("__for_n", span)
 			),
-			line, col
+			span
 		);
 	}
 
@@ -293,41 +286,40 @@ impl LoopLowerer {
 		head: &List<&AstNode>,
 		step: &List<&AstNode>,
 		fs: &ForStmt,
-		line: usz,
-		col: usz
+		span: Span
 	): &AstNode {
 		// val __for_n: usz = <iterable>.len;
-		val len_mem = self.arena.node(NodeData.MemberExpr(fs.iterable!, "len", false), line, col);
-		pre += self.loop_var(false, "__for_n", self.for_usz_type(line, col), len_mem, line, col);
+		val len_mem = self.arena.node(NodeData.MemberExpr(fs.iterable!, "len", false), span);
+		pre += self.loop_var(false, "__for_n", self.for_usz_type(span), len_mem, span);
 
 		// var __for_i: usz = 0;
 		pre += self.loop_var(
-			true, "__for_i", self.for_usz_type(line, col),
-			self.for_num("0", line, col), line, col
+			true, "__for_i", self.for_usz_type(span),
+			self.for_num("0", span), span
 		);
 
 		// val <v> = raw_read(<iterable>.data, __for_i);
-		val data_mem = self.arena.node(NodeData.MemberExpr(fs.iterable!, "data", false), line, col);
-		val raw_read_id = self.for_id("raw_read", line, col);
+		val data_mem = self.arena.node(NodeData.MemberExpr(fs.iterable!, "data", false), span);
+		val raw_read_id = self.for_id("raw_read", span);
 		var read_args = List<&AstNode>();
 		read_args += data_mem;
-		read_args += self.for_id("__for_i", line, col);
+		read_args += self.for_id("__for_i", span);
 		val idx_expr = self.arena.node(
 			NodeData.CallExpr(raw_read_id, read_args, List<&AstNode>()),
-			line, col
+			span
 		);
-		head += self.loop_var_or_destruct(fs.var_name, idx_expr, line, col);
+		head += self.loop_var_or_destruct(fs.var_name, idx_expr, span);
 
-		step += self.for_bump(TokenType.PLUS, line, col);
+		step += self.for_bump(TokenType.PLUS, span);
 
 		// __for_i < __for_n
 		return self.arena.node(
 			NodeData.BinaryExpr(
-				self.for_id("__for_i", line, col),
+				self.for_id("__for_i", span),
 				TokenType.LESS,
-				self.for_id("__for_n", line, col)
+				self.for_id("__for_n", span)
 			),
-			line, col
+			span
 		);
 	}
 
@@ -339,101 +331,94 @@ impl LoopLowerer {
 		head: &List<&AstNode>,
 		step: &List<&AstNode>,
 		fs: &ForStmt,
-		line: usz,
-		col: usz
+		span: Span
 	): &AstNode {
 		// val __for_e = <end>;
-		pre += self.loop_var(false, "__for_e", null, fs.range_end, line, col);
+		pre += self.loop_var(false, "__for_e", null, fs.range_end, span);
 
 		// var __for_i = __for_e;  then __for_i = <start>;
-		pre += self.loop_var(true, "__for_i", null, self.for_id("__for_e", line, col), line, col);
+		pre += self.loop_var(true, "__for_i", null, self.for_id("__for_e", span), span);
 		val init_asgn = self.arena.node(
-			NodeData.AssignExpr(self.for_id("__for_i", line, col), TokenType.EQUAL, fs.range_start!),
-			line, col
+			NodeData.AssignExpr(self.for_id("__for_i", span), TokenType.EQUAL, fs.range_start!),
+			span
 		);
-		pre += self.loop_expr(init_asgn, line, col);
+		pre += self.loop_expr(init_asgn, span);
 
 		// val __for_up = __for_i <= __for_e;
-		val cmp_up = self.for_i_cmp(TokenType.LESS_EQUAL, line, col);
-		pre += self.loop_var(false, "__for_up", null, cmp_up, line, col);
+		val cmp_up = self.for_i_cmp(TokenType.LESS_EQUAL, span);
+		pre += self.loop_var(false, "__for_up", null, cmp_up, span);
 
 		if (fs.is_open) {
 			pre += self.for_by_dir(
-				self.for_bump(TokenType.PLUS, line, col),
-				self.for_bump(TokenType.MINUS, line, col),
-				line, col
+				self.for_bump(TokenType.PLUS, span),
+				self.for_bump(TokenType.MINUS, span), span
 			);
 		}
 
-		val false_lit = self.arena.node(NodeData.LiteralExpr(Literal.BOOLEAN, "false"), line, col);
-		pre += self.loop_var(true, "__for_go", null, false_lit, line, col);
+		val false_lit = self.arena.node(NodeData.LiteralExpr(Literal.BOOLEAN, "false"), span);
+		pre += self.loop_var(true, "__for_go", null, false_lit, span);
 
 		if (fs.is_open || fs.is_half_open) {
 			pre += self.for_by_dir(
-				self.for_set_go(self.for_i_cmp(TokenType.LESS, line, col), line, col),
-				self.for_set_go(self.for_i_cmp(TokenType.GREATER, line, col), line, col),
-				line, col
+				self.for_set_go(self.for_i_cmp(TokenType.LESS, span), span),
+				self.for_set_go(self.for_i_cmp(TokenType.GREATER, span), span), span
 			);
 		} else {
 			pre += self.for_by_dir(
-				self.for_set_go(self.for_i_cmp(TokenType.LESS_EQUAL, line, col), line, col),
-				self.for_set_go(self.for_i_cmp(TokenType.GREATER_EQUAL, line, col), line, col),
-				line, col
+				self.for_set_go(self.for_i_cmp(TokenType.LESS_EQUAL, span), span),
+				self.for_set_go(self.for_i_cmp(TokenType.GREATER_EQUAL, span), span), span
 			);
 		}
 
 		// val <v> = __for_i; (omitted for variable-less count loops like `for (0..<n)`)
 		if (!fs.var_name.empty()) {
-			head += self.loop_var_or_destruct(fs.var_name, self.for_id("__for_i", line, col), line, col);
+			head += self.loop_var_or_destruct(fs.var_name, self.for_id("__for_i", span), span);
 		}
 
 		// Next element check
 		if (fs.is_open || fs.is_half_open) {
 			val up_inc = self.arena.node(
 				NodeData.BinaryExpr(
-					self.for_id("__for_i", line, col),
+					self.for_id("__for_i", span),
 					TokenType.PLUS,
-					self.for_num("1", line, col)
+					self.for_num("1", span)
 				),
-				line, col
+				span
 			);
 			val up_chk = self.arena.node(
-				NodeData.BinaryExpr(up_inc, TokenType.LESS, self.for_id("__for_e", line, col)),
-				line, col
+				NodeData.BinaryExpr(up_inc, TokenType.LESS, self.for_id("__for_e", span)),
+				span
 			);
 			val dn_dec = self.arena.node(
 				NodeData.BinaryExpr(
-					self.for_id("__for_i", line, col),
+					self.for_id("__for_i", span),
 					TokenType.MINUS,
-					self.for_num("1", line, col)
+					self.for_num("1", span)
 				),
-				line, col
+				span
 			);
 			val dn_chk = self.arena.node(
-				NodeData.BinaryExpr(dn_dec, TokenType.GREATER, self.for_id("__for_e", line, col)),
-				line, col
+				NodeData.BinaryExpr(dn_dec, TokenType.GREATER, self.for_id("__for_e", span)),
+				span
 			);
 			step += self.for_by_dir(
-				self.for_set_go(up_chk, line, col),
-				self.for_set_go(dn_chk, line, col),
-				line, col
+				self.for_set_go(up_chk, span),
+				self.for_set_go(dn_chk, span), span
 			);
 		} else {
 			step += self.for_by_dir(
-				self.for_set_go(self.for_i_cmp(TokenType.LESS, line, col), line, col),
-				self.for_set_go(self.for_i_cmp(TokenType.GREATER, line, col), line, col),
-				line, col
+				self.for_set_go(self.for_i_cmp(TokenType.LESS, span), span),
+				self.for_set_go(self.for_i_cmp(TokenType.GREATER, span), span), span
 			);
 		}
 
 		val bump_dir = self.for_by_dir(
-			self.for_bump(TokenType.PLUS, line, col),
-			self.for_bump(TokenType.MINUS, line, col),
-			line, col
+			self.for_bump(TokenType.PLUS, span),
+			self.for_bump(TokenType.MINUS, span), span
 		);
-		step += self.loop_if(self.for_id("__for_go", line, col), bump_dir, null, line, col);
+		step += self.loop_if(self.for_id("__for_go", span), bump_dir, null, span);
 
-		return self.for_id("__for_go", line, col);
+		return self.for_id("__for_go", span);
 	}
 
 	// Builds the block that replaces a STMT_FOR: hidden locals plus a while-loop.
@@ -446,15 +431,15 @@ impl LoopLowerer {
 		pending: &List<PendingResolve>,
 		use_at_ptr: bool = false
 	): &AstNode {
-		val (line, col) = node;
+		val span = node.span;
 
 		var pre = List<&AstNode>();
 		var head = List<&AstNode>();
 		var step = List<&AstNode>();
 		val cond = when {
-			fs.is_range -> self.desugar_for_range(&pre, &head, &step, fs, line, col);
-			use_iter_trait -> self.desugar_for_iter_method(&pre, &head, &step, fs, line, col, use_at_ptr);
-			else -> self.desugar_for_iterable(&pre, &head, &step, fs, line, col);
+			fs.is_range -> self.desugar_for_range(&pre, &head, &step, fs, span);
+			use_iter_trait -> self.desugar_for_iter_method(&pre, &head, &step, fs, span, use_at_ptr);
+			else -> self.desugar_for_iterable(&pre, &head, &step, fs, span);
 		};
 
 		var body_stmts = List<&AstNode>();
@@ -470,8 +455,8 @@ impl LoopLowerer {
 		// A `continue` inside the body must still advance the counter.
 		self.for_inject_step(fs.body, &step, pending);
 
-		pre += self.loop_while(cond, self.loop_block(body_stmts, line, col), line, col);
-		return self.loop_block(pre, line, col);
+		pre += self.loop_while(cond, self.loop_block(body_stmts, span), span);
+		return self.loop_block(pre, span);
 	}
 
 }

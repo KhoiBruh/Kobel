@@ -143,10 +143,10 @@ impl BodyChecker {
 			val sym = self.symtab.lookup(cname);
 			if (sym?.type_ptr?.kind == DataType.FN) {
 				self.ensure_callee_ready(sym);
-				val callee_id = self.arena.node(NodeData.IdentifierExpr(cname), node.line, node.col);
+				val callee_id = self.arena.node(NodeData.IdentifierExpr(cname), node.span);
 				val new_call = self.arena.node(
 					NodeData.CallExpr(callee_id, call.args, List<&AstNode>()),
-					node.line, node.col
+					node.span
 				);
 				if (new_call is CallExpr as new_cc) {
 					self.set_resolved(node, new_call);
@@ -160,10 +160,10 @@ impl BodyChecker {
 			val cty = self.instantiate_template_struct(st, call.type_args);
 			if (cty is TypePayload.Struct as cs) {
 				val cname = cs.info.name;
-				val callee_id = self.arena.node(NodeData.IdentifierExpr(cname), node.line, node.col);
+				val callee_id = self.arena.node(NodeData.IdentifierExpr(cname), node.span);
 				val new_call = self.arena.node(
 					NodeData.CallExpr(callee_id, call.args, List<&AstNode>()),
-					node.line, node.col
+					node.span
 				);
 				if (new_call is CallExpr as new_cc) {
 					self.set_resolved(node, new_call);
@@ -197,10 +197,10 @@ impl BodyChecker {
 				val sym = self.symtab.lookup(cname);
 				if (sym?.type_ptr?.kind == DataType.FN) {
 					self.ensure_callee_ready(sym);
-					val callee_id = self.arena.node(NodeData.IdentifierExpr(cname), node.line, node.col);
+					val callee_id = self.arena.node(NodeData.IdentifierExpr(cname), node.span);
 					val new_call = self.arena.node(
 						NodeData.CallExpr(callee_id, call.args, List<&AstNode>()),
-						node.line, node.col
+						node.span
 					);
 					if (new_call is CallExpr as new_cc) {
 						self.set_resolved(node, new_call);
@@ -241,10 +241,10 @@ impl BodyChecker {
 			val r_cty = resolved_cty;
 			if (r_cty != null && r_cty is TypePayload.Struct as rs) {
 				val cname = rs.info.name;
-				val callee_id = self.arena.node(NodeData.IdentifierExpr(cname), node.line, node.col);
+				val callee_id = self.arena.node(NodeData.IdentifierExpr(cname), node.span);
 				val new_call = self.arena.node(
 					NodeData.CallExpr(callee_id, call.args, List<&AstNode>()),
-					node.line, node.col
+					node.span
 				);
 				if (new_call is CallExpr as new_cc) {
 					self.set_resolved(node, new_call);
@@ -419,7 +419,7 @@ impl BodyChecker {
 				val size_text = self.type_c_size_text(arg_ty);
 				val sz_node = self.arena.node(
 					NodeData.SizeOfParam(idx, size_text),
-					node.line, node.col
+					node.span
 				);
 				self.set_resolved(node, sz_node);
 				return self.prims().t_usz();
@@ -429,7 +429,7 @@ impl BodyChecker {
 			if (csize > 0) {
 				val lit = self.arena.node(
 					NodeData.LiteralExpr(Literal.INTEGER, "${csize}"),
-					node.line, node.col
+					node.span
 				);
 				self.set_resolved(node, lit);
 				return self.prims().t_usz();
@@ -798,10 +798,10 @@ impl BodyChecker {
 				if (sym.ast_node != null) self.append_defaults(sym.ast_node, call.args.len, call);
 				self.ensure_callee_ready(sym);
 
-				val callee = self.arena.node(NodeData.IdentifierExpr(cname), node.line, node.col);
+				val callee = self.arena.node(NodeData.IdentifierExpr(cname), node.span);
 				val new_call = self.arena.node(
 					NodeData.CallExpr(callee, call.args, List<&AstNode>()),
-					node.line, node.col
+					node.span
 				);
 
 				if (call.args.len != fn_info.param_types.len) {
@@ -1118,7 +1118,7 @@ impl BodyChecker {
 		if (obj_ty.kind == DataType.STRUCT && !obj_is_ptr) {
 			val ref_arg = self.arena.node(
 				NodeData.UnaryExpr(TokenType.AMPERSAND, obj_node, false),
-				node.line, node.col
+				node.span
 			);
 			args += ref_arg;
 		} else {
@@ -1126,10 +1126,10 @@ impl BodyChecker {
 		}
 		for (a in call.args) args += a;
 
-		val callee = self.arena.node(NodeData.IdentifierExpr(cname), node.line, node.col);
+		val callee = self.arena.node(NodeData.IdentifierExpr(cname), node.span);
 		val new_call = self.arena.node(
 			NodeData.CallExpr(callee, args, List<&AstNode>()),
-			node.line, node.col
+			node.span
 		);
 
 		if (new_call is CallExpr as new_cc) {
@@ -1283,12 +1283,12 @@ impl BodyChecker {
 			val payload_path = if (field_types.empty()) "" else mi.payload_path;
 			val err_code: u32 = if (ei.is_fault) mi.err_code else 0;
 			val origin: ?*FaultOrigin = if (ei.is_fault)
-				self.arena.create_val(FaultOrigin(self.node_file_path(node), node.line, node.col, self.current_fn_display_name))
+				self.arena.create_val(FaultOrigin(self.node_file_path(node), node.span.line, node.span.col, self.current_fn_display_name))
 				else null;
 			var ctor = self.arena.node(NodeData.EnumCtorExpr(
 				ei.c_name, ei.tag_field, mi.value, payload_path, call.args,
 				err_code, origin
-			), node.line, node.col);
+			), node.span);
 			ctor.span = node.span;
 			self.set_resolved(node, ctor);
 			return e_sym.type_ptr;
@@ -1383,7 +1383,7 @@ impl BodyChecker {
 					self.annotate_type(arg_copy, arg_ty);
 					val ref_arg = self.arena.node(
 						NodeData.UnaryExpr(TokenType.AMPERSAND, arg_copy, false),
-						arg_n.line, arg_n.col
+						arg_n.span
 					);
 					self.annotate_type(ref_arg, param_ty);
 					self.set_resolved(arg_n, ref_arg);
@@ -1495,7 +1495,7 @@ impl BodyChecker {
 				val p = lam.params[i];
 				val p_ty = resolved_param_types[i];
 				val ok = self.symtab.define(
-					Symbol(p.name, p.name, SymbolKind.PARAM, p_ty, false, false, node.line, node.col, null)
+					Symbol(p.name, p.name, SymbolKind.PARAM, p_ty, false, false, node.span.line, node.span.col, null)
 				);
 				if (!ok) {
 					self.report_error(node, "Duplicate lambda parameter '${p.name}'");
@@ -1717,7 +1717,7 @@ impl BodyChecker {
 
 		val ctor_expr = self.arena.node(
 			NodeData.StructCtorExpr(s_info.c_name, call.args),
-			node.line, node.col
+			node.span
 		);
 		self.set_resolved(node, ctor_expr);
 		return callee_ty;

@@ -21,6 +21,8 @@ pub struct Span {
 
 impl Span {
 
+	init(line: usz, col: usz) => Self(0, line, col);
+
 	pub fn is_valid(*self) => self.line > 0;
 
 	pub op unpack(*self): (usz, usz) => (self.line, self.col);

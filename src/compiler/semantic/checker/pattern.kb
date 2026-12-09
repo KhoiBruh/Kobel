@@ -679,7 +679,7 @@ impl BodyChecker {
 			if (!qualified_name.empty()) {
 				val synth_node = self.arena.node(
 					NodeData.NamedType(qualified_name, nt.type_args),
-					target_node.line, target_node.col
+					target_node.span
 				);
 				target_ty = self.resolve_type(synth_node);
 			} else {

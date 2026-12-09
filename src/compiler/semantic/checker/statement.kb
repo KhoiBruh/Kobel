@@ -82,7 +82,7 @@ impl BodyChecker {
 			}
 			if (has_init) self.consume_if_needs_drop(vd.initializer, var_ty, node);
 
-			var sym = Symbol(vd.name, vd.name, SymbolKind.VAR, var_ty, vd.mutable, false, node.line, node.col, null);
+			var sym = Symbol(vd.name, vd.name, SymbolKind.VAR, var_ty, vd.mutable, false, node.span.line, node.span.col, null);
 			if (is_untyped_int_var) {
 				sym.untyped_int_decl = node;
 				sym.untyped_int_init = vd.initializer;
@@ -191,7 +191,7 @@ impl BodyChecker {
 					if (name != "_") {
 						val sym = Symbol(
 							name, name, SymbolKind.VAR,
-							elem_t, ds.mutable, false, node.line, node.col, null
+							elem_t, ds.mutable, false, node.span.line, node.span.col, null
 						);
 						val ok = self.symtab.define(sym);
 						self.ensure(ok, node, "Variable '${name}' is already defined in this scope");
@@ -203,7 +203,7 @@ impl BodyChecker {
 						val var_t = tup.elements[i];
 						val sym = Symbol(
 							ds.names[i], ds.names[i], SymbolKind.VAR,
-							var_t, ds.mutable, false, node.line, node.col, null
+							var_t, ds.mutable, false, node.span.line, node.span.col, null
 						);
 						val ok = self.symtab.define(sym);
 						self.ensure(ok, node, "Variable '${ds.names[i]}' is already defined in this scope");
@@ -212,7 +212,7 @@ impl BodyChecker {
 			} else if (ds.names.len == 1 && ds.names[0] != "_") {
 				val sym = Symbol(
 					ds.names[0], ds.names[0], SymbolKind.VAR,
-					fn_t.return_type, ds.mutable, false, node.line, node.col, null
+					fn_t.return_type, ds.mutable, false, node.span.line, node.span.col, null
 				);
 				val ok = self.symtab.define(sym);
 				self.ensure(ok, node, "Variable '${ds.names[0]}' is already defined in this scope");
@@ -746,10 +746,10 @@ impl BodyChecker {
 					val tmpl = self.find_struct_template_for(cid.name) ?: return null;
 					val prefix = "${tmpl.module.mangle_symbol(tmpl.name)}_";
 					if (!s.c_name.starts_with(prefix)) return null;
-					val callee = self.arena.node(NodeData.IdentifierExpr(s.c_name), init_node.line, init_node.col);
+					val callee = self.arena.node(NodeData.IdentifierExpr(s.c_name), init_node.span);
 					return self.arena.node(
 						NodeData.CallExpr(callee, call.args, List<&AstNode>()),
-						init_node.line, init_node.col
+						init_node.span
 					);
 				}
 			}

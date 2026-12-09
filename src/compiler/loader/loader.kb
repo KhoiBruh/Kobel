@@ -297,11 +297,11 @@ impl ModuleLoader {
 
 	pub fn arena_ptr(&self): &Arena => self.arena_ref ?: &self.owned_arena;
 
-	pub fn module_decl(&self, path: List<str>, full_path: str, line: usz, col: usz)
-		=> self.arena_ptr().node(NodeData.ModuleDecl(path, full_path), line, col);
+	pub fn module_decl(&self, path: List<str>, full_path: str, span: Span)
+		=> self.arena_ptr().node(NodeData.ModuleDecl(path, full_path), span);
 
-	pub fn program(&self, declarations: List<&AstNode>, line: usz, col: usz)
-		=> self.arena_ptr().node(NodeData.Program(declarations), line, col);
+	pub fn program(&self, declarations: List<&AstNode>, span: Span)
+		=> self.arena_ptr().node(NodeData.Program(declarations), span);
 
 	pub fn count(*self) => self.ordered.len;
 
@@ -398,7 +398,7 @@ impl ModuleLoader {
 
 	pub fn is_known(*self, module_name: str) => module_name in self.known;
 
-	pub fn ensure_module(&self, module_name: str, line: usz = 0, col: usz = 0, parent_mod: str = "") {
+	pub fn ensure_module(&self, module_name: str, span: Span, parent_mod: str = "") {
 		if (self.is_known(module_name)) return;
 
 		self.known += module_name;
@@ -410,7 +410,7 @@ impl ModuleLoader {
 				else -> "Module '${module_name}' not found "
 					"(searched the entry directory, -I roots, lib/, src/)";
 			};
-			self.errors += Diagnostic.error(Span(0, line, col, 1), parent_mod, msg);
+			self.errors += Diagnostic.error(span, parent_mod, msg);
 			return;
 		};
 
@@ -422,7 +422,7 @@ impl ModuleLoader {
 			if (!declared.empty() && declared != module_name) {
 				val context = if (!parent_mod.empty()) " (imported from '${parent_mod}')" else "";
 				self.errors += Diagnostic.error(
-					Span(0, line, col, 1), f_path,
+					span, f_path,
 					"module declared as '${declared}' but imported as '${module_name}'${context}"
 				);
 				continue;
@@ -442,7 +442,7 @@ impl ModuleLoader {
 						.path.len >= 2 -> str_join_dots(u.path, u.path.len - 1);
 						else -> "";
 					};
-					if (!mod_name.empty()) self.ensure_module(mod_name, decl.line, decl.col, parent_mod);
+					if (!mod_name.empty()) self.ensure_module(mod_name, decl.span, parent_mod);
 				}
 			}
 		}
@@ -479,14 +479,14 @@ impl ModuleLoader {
 		for (lm in self.ordered) {
 			val prog = lm.program ?: continue;
 			// Insert `mod <module name>;` so the passes know which symbol belongs to which module
-			decls += self.module_decl(lm.name.split('.'), lm.name, 0, 0);
+			decls += self.module_decl(lm.name.split('.'), lm.name, Span());
 
 			if (prog is Program as p) {
 				for (d in p) decls += d;
 			}
 		}
 
-		return self.program(decls, 0, 0);
+		return self.program(decls, Span());
 	}
 
 	pub fn cleanup(&self) {

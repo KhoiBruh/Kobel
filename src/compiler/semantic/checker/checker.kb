@@ -151,8 +151,8 @@ impl BodyChecker {
 	}
 
 	pub fn decl_loc_key(*self, prefix: str, node: *AstNode): str {
-		if (node.span.file_id == 0 || node.line == 0) return "";
-		return "${prefix}:${node.span.file_id}:${node.line}:${node.col}";
+		if (node.span.file_id == 0 || node.span.line == 0) return "";
+		return "${prefix}:${node.span.file_id}:${node.span.line}:${node.span.col}";
 	}
 
 	pub fn push_non_null_scope(&self) {

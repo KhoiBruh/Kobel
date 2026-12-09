@@ -5,6 +5,7 @@ use std.collections.*;
 use std.traits.*;
 
 use compiler.ast.*;
+use compiler.core.Span;
 use compiler.semantic.types.*;
 use compiler.semantic.symbols.*;
 
@@ -95,24 +96,24 @@ impl TypeResolver {
 						}
 					}
 				} else {
-					self.normalize_generic_self_param(f, owner_name, m.line, m.col);
+					self.normalize_generic_self_param(f, owner_name, m.span);
 				}
 				self.symtab.gen.fn_templates += self.generic_template(f.name, m, true, owner_name);
 			}
 		}
 	}
 
-	fn normalize_generic_self_param(&self, f: &FnDecl, struct_name: str, line: usz, col: usz) {
+	fn normalize_generic_self_param(&self, f: &FnDecl, struct_name: str, span: Span) {
 		for (i in 0..<f.params.len) {
 			val p = f.params[i];
 			if (p.name != "self" || p.type_node != null) continue;
 
 			val prim = resolve_primitive_name(self.symtab.prims!, struct_name);
-			val named = self.arena.node(NodeData.NamedType(struct_name, List<&AstNode>()), line, col);
+			val named = self.arena.node(NodeData.NamedType(struct_name, List<&AstNode>()), span);
 			val self_ty_node = if (prim != null) named
 				else when (p.receiver) {
-					Receiver.PTR_MUT -> self.arena.node(NodeData.PointerType(true, false, named), line, col);
-					Receiver.PTR_CONST -> self.arena.node(NodeData.PointerType(false, false, named), line, col);
+					Receiver.PTR_MUT -> self.arena.node(NodeData.PointerType(true, false, named), span);
+					Receiver.PTR_CONST -> self.arena.node(NodeData.PointerType(false, false, named), span);
 					else -> named;
 				};
 			f.params[i] = Param(p.name, self_ty_node, p.receiver, p.default_val);
@@ -278,7 +279,7 @@ impl TypeResolver {
 	pub fn queue_decl(&self, module: str, node: &AstNode) {
 		val marker = self.arena.node(
 			NodeData.ModuleDecl(module.split('.'), module),
-			node.line, node.col
+			node.span
 		);
 
 		self.symtab.gen.instances += marker;

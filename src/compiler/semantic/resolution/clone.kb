@@ -64,7 +64,7 @@ impl TypeResolver {
 						if (cty is TypePayload.Struct as cs) {
 							val inst_node = self.arena.node(
 								NodeData.NamedType(cs.info.name, List<&AstNode>()),
-								node.line, node.col
+								node.span
 							);
 							self.symtab.set_node_type(inst_node, cty);
 							yield inst_node;
@@ -73,27 +73,27 @@ impl TypeResolver {
 				}
 
 				val targs = self.clone_type_args(nt.type_args, subst);
-				yield self.arena.node(NodeData.NamedType(nt.name, targs), node.line, node.col);
+				yield self.arena.node(NodeData.NamedType(nt.name, targs), node.span);
 			}
 
 			is PointerType as pt -> self.arena.node(
 				NodeData.PointerType(pt.mutable, pt.nullable, self.clone_type(pt.pointee, subst)),
-				node.line, node.col
+				node.span
 			);
 
 			is ArrayType as at -> self.arena.node(
 				NodeData.ArrayType(self.clone_type(at.element_type, subst), at.size),
-				node.line, node.col
+				node.span
 			);
 
 			is ArrayLiteralExpr as al -> self.arena.node(
 				NodeData.ArrayLiteralExpr(self.clone_type_args(al.elements, subst)),
-				node.line, node.col
+				node.span
 			);
 
 			is VariadicType as vt -> self.arena.node(
 				NodeData.VariadicType(self.clone_type(vt.element_type, subst)),
-				node.line, node.col
+				node.span
 			);
 
 			is FnType as ft -> self.arena.node(
@@ -101,12 +101,12 @@ impl TypeResolver {
 					self.clone_type_args(ft.param_types, subst),
 					self.clone_type(ft.return_type, subst)
 				),
-				node.line, node.col
+				node.span
 			);
 
 			is TupleType as tt -> self.arena.node(
 				NodeData.TupleType(self.clone_type_args(tt.elements, subst)),
-				node.line, node.col
+				node.span
 			);
 
 			is ErrorUnionType as eu -> self.arena.node(
@@ -114,12 +114,12 @@ impl TypeResolver {
 					if (eu.ok_type != null) self.clone_type(eu.ok_type, subst) else null,
 					self.clone_type(eu.err_type, subst)
 				),
-				node.line, node.col
+				node.span
 			);
 
 			else -> self.arena.node(
 				NodeData.NamedType("none", List<&AstNode>()),
-				node.line, node.col
+				node.span
 			);
 		};
 	}
@@ -143,7 +143,7 @@ impl TypeResolver {
 		var out = when (target) {
 			is LiteralExpr as l -> self.arena.node(
 				NodeData.LiteralExpr(l.literal_kind, l.raw_text),
-				node.line, node.col
+				node.span
 			);
 
 			is IdentifierExpr as id -> self.arena.node(
@@ -151,17 +151,17 @@ impl TypeResolver {
 					if (e != null && e.has_ident_name) e.ident_name
 					else self.symtab.node_c_name(node, id.name)
 				),
-				node.line, node.col
+				node.span
 			);
 
 			is BinaryExpr as b -> self.arena.node(
 				NodeData.BinaryExpr(self.clone_expr(b.left, subst), b.op, self.clone_expr(b.right, subst)),
-				node.line, node.col
+				node.span
 			);
 
 			is UnaryExpr as u -> self.arena.node(
 				NodeData.UnaryExpr(u.op, self.clone_expr(u.operand, subst), u.is_postfix),
-				node.line, node.col
+				node.span
 			);
 
 			is CallExpr -> self.clone_call_expr(node, subst);
@@ -171,23 +171,23 @@ impl TypeResolver {
 				val cloned_obj = self.clone_expr(obj_src, subst);
 				yield self.arena.node(
 					NodeData.MemberExpr(cloned_obj, m.member, m.is_safe),
-					node.line, node.col
+					node.span
 				);
 			}
 
 			is IndexExpr as ix -> self.arena.node(
 				NodeData.IndexExpr(self.clone_expr(ix.target, subst), self.clone_expr(ix.index, subst)),
-				node.line, node.col
+				node.span
 			);
 
 			is AssignExpr as a -> self.arena.node(
 				NodeData.AssignExpr(self.clone_expr(a.target, subst), a.op, self.clone_expr(a.value, subst)),
-				node.line, node.col
+				node.span
 			);
 
 			is UpdateExpr as u -> self.arena.node(
 				NodeData.UpdateExpr(u.op, self.clone_expr(u.target, subst)),
-				node.line, node.col
+				node.span
 			);
 
 			is CastExpr as cst -> self.arena.node(
@@ -195,17 +195,17 @@ impl TypeResolver {
 					if (cst.expr != null) self.clone_expr(cst.expr, subst) else null,
 					self.clone_type(cst.target_type, subst)
 				),
-				node.line, node.col
+				node.span
 			);
 
 			is GroupExpr as g -> self.arena.node(
 				NodeData.GroupExpr(self.clone_expr(g.expr, subst)),
-				node.line, node.col
+				node.span
 			);
 
 			is TupleExpr as te -> self.arena.node(
 				NodeData.TupleExpr(self.clone_expr_list(te.elements, subst)),
-				node.line, node.col
+				node.span
 			);
 
 			is IfExpr as ie -> self.arena.node(
@@ -214,12 +214,12 @@ impl TypeResolver {
 					self.clone_expr(ie.then_branch, subst),
 					self.clone_expr(ie.else_branch, subst)
 				),
-				node.line, node.col
+				node.span
 			);
 
 			is ArrayLiteralExpr as al -> self.arena.node(
 				NodeData.ArrayLiteralExpr(self.clone_expr_list(al.elements, subst)),
-				node.line, node.col
+				node.span
 			);
 
 			is WhenExpr as we -> self.arena.node(
@@ -227,12 +227,12 @@ impl TypeResolver {
 					if (we.condition != null) self.clone_expr(we.condition, subst) else null,
 					self.clone_when_arms(node, subst)
 				),
-				node.line, node.col
+				node.span
 			);
 
 			is InterpExpr -> self.arena.node(
 				NodeData.InterpExpr(self.clone_interp_parts(node, subst)),
-				node.line, node.col
+				node.span
 			);
 
 			is IsExpr as is_e -> {
@@ -240,13 +240,13 @@ impl TypeResolver {
 				val expr_clone = if (subj_src != null) self.clone_expr(subj_src, subst) else null;
 				yield self.arena.node(
 					NodeData.IsExpr(expr_clone, self.clone_type(is_e.target_type, subst), is_e.alias),
-					node.line, node.col
+					node.span
 				);
 			}
 
 			is StructCtorExpr as sc -> self.arena.node(
 				NodeData.StructCtorExpr(sc.c_name, self.clone_expr_list(sc.args, subst)),
-				node.line, node.col
+				node.span
 			);
 
 			is EnumCtorExpr as ec -> self.arena.node(
@@ -255,7 +255,7 @@ impl TypeResolver {
 					self.clone_expr_list(ec.args, subst),
 					ec.err_code, ec.origin
 				),
-				node.line, node.col
+				node.span
 			);
 
 			is CatchExpr as ce -> self.arena.node(
@@ -264,7 +264,7 @@ impl TypeResolver {
 					ce.err_name,
 					self.clone_expr(ce.handler, subst)
 				),
-				node.line, node.col
+				node.span
 			);
 
 			is ErrorUnionWrapExpr as w -> self.arena.node(
@@ -273,12 +273,12 @@ impl TypeResolver {
 					if (w.value != null) self.clone_expr(w.value, subst) else null,
 					w.is_any_fault, w.fail_file, w.fail_line, w.fail_col
 				),
-				node.line, node.col
+				node.span
 			);
 
 			is SizeOfParam as sop -> self.arena.node(
 				NodeData.SizeOfParam(sop.param_index, sop.size_text),
-				node.line, node.col
+				node.span
 			);
 
 			is LambdaExpr as lam -> {
@@ -292,13 +292,13 @@ impl TypeResolver {
 					self.clone_expr(lam.body, subst);
 				yield self.arena.node(
 					NodeData.LambdaExpr(c_params, c_body, lam.is_trailing, lam.had_empty_parens),
-					node.line, node.col
+					node.span
 				);
 			}
 
 			else -> self.arena.node(
 				NodeData.IdentifierExpr("<unsupported-expr>"),
-				node.line, node.col
+				node.span
 			);
 		};
 
@@ -344,12 +344,12 @@ impl TypeResolver {
 			val args = self.clone_expr_list(c.args, subst);
 			var res = self.arena.node(
 				NodeData.CallExpr(self.clone_expr(c.callee, subst), args, List<&AstNode>()),
-				node.line, node.col
+				node.span
 			);
 			res.span = node.span;
 			return res;
 		}
-		return self.arena.node(NodeData.NONE, node.line, node.col);
+		return self.arena.node(NodeData.NONE, node.span);
 	}
 
 	fn clone_size_query(&self, node: *AstNode, subst: ?*GenericSubst = null): ?&AstNode {
@@ -362,7 +362,7 @@ impl TypeResolver {
 			val sa = subst?.lookup(obj_id.name) ?: return null;
 			return self.arena.node(
 				NodeData.LiteralExpr(Literal.INTEGER, "${self.ast_type_size(sa)}"),
-				node.line, node.col
+				node.span
 			);
 		}
 
@@ -394,32 +394,32 @@ impl TypeResolver {
 				val cname = self.instantiate_fn(ft, targs);
 				val callee = self.arena.node(
 					NodeData.IdentifierExpr(cname),
-					node.line, node.col
+					node.span
 				);
 
 				val call_node = self.arena.node(
 					NodeData.CallExpr(callee, new_args, List<&AstNode>()),
-					node.line, node.col
+					node.span
 				);
 
 				if (!is_static && mem.is_safe) {
 					val null_lit = self.arena.node(
 						NodeData.LiteralExpr(Literal.NULL_VAL, "null"),
-						node.line, node.col
+						node.span
 					);
 					val cond = self.arena.node(
 						NodeData.BinaryExpr(mem_obj, TokenType.BANG_EQUAL, null_lit),
-						node.line, node.col
+						node.span
 					);
 
 					val else_null = self.arena.node(
 						NodeData.LiteralExpr(Literal.NULL_VAL, "null"),
-						node.line, node.col
+						node.span
 					);
 
 					return self.arena.node(
 						NodeData.IfExpr(cond, call_node, else_null),
-						node.line, node.col
+						node.span
 					);
 				}
 
@@ -433,10 +433,10 @@ impl TypeResolver {
 					val cname = self.instantiate_fn(ft, targs);
 					var cargs = List<&AstNode>();
 					for (a in c.args) cargs += self.clone_expr(a, subst);
-					val callee = self.arena.node(NodeData.IdentifierExpr(cname), node.line, node.col);
+					val callee = self.arena.node(NodeData.IdentifierExpr(cname), node.span);
 					return self.arena.node(
 						NodeData.CallExpr(callee, cargs, List<&AstNode>()),
-						node.line, node.col
+						node.span
 					);
 				}
 
@@ -457,19 +457,19 @@ impl TypeResolver {
 							val cargs = self.clone_expr_list(c.args, subst);
 							val callee = self.arena.node(
 								NodeData.IdentifierExpr(cs.info.name),
-								node.line, node.col
+								node.span
 							);
 							return self.arena.node(
 								NodeData.CallExpr(callee, cargs, List<&AstNode>()),
-								node.line, node.col
+								node.span
 							);
 						}
 					}
 					val cargs = self.clone_expr_list(c.args, subst);
-					val callee = self.arena.node(NodeData.IdentifierExpr(cid.name), node.line, node.col);
+					val callee = self.arena.node(NodeData.IdentifierExpr(cid.name), node.span);
 					return self.arena.node(
 						NodeData.CallExpr(callee, cargs, targs),
-						node.line, node.col
+						node.span
 					);
 				}
 			}
@@ -494,7 +494,7 @@ impl TypeResolver {
 				else
 					self.clone_expr(arm.body, subst);
 
-				arms += WhenArm(pats, arm.is_else, arm_body, arm.line, arm.col);
+				arms += WhenArm(pats, arm.is_else, arm_body, arm.span);
 			}
 		}
 
@@ -523,12 +523,12 @@ impl TypeResolver {
 		var out_stmt = when (target) {
 			is BlockStmt as b -> self.arena.node(
 				NodeData.BlockStmt(b.statements.map { s -> self.clone_stmt(s, subst) }),
-				node.line, node.col
+				node.span
 			);
 
 			is ExprStmt as e -> self.arena.node(
 				NodeData.ExprStmt(self.clone_expr(e.expr, subst)),
-				node.line, node.col
+				node.span
 			);
 
 			is VarDeclStmt as v -> {
@@ -547,7 +547,7 @@ impl TypeResolver {
 
 				yield self.arena.node(
 					NodeData.VarDeclStmt(v.mutable, v.name, ta, init_expr),
-					node.line, node.col
+					node.span
 				);
 			}
 
@@ -556,7 +556,7 @@ impl TypeResolver {
 					d.mutable, d.names.clone(),
 					self.clone_expr(d.initializer, subst)
 				),
-				node.line, node.col
+				node.span
 			);
 
 			is IfStmt as s -> self.arena.node(
@@ -565,7 +565,7 @@ impl TypeResolver {
 					self.clone_stmt(s.then_branch, subst),
 					if (s.else_branch != null) self.clone_stmt(s.else_branch, subst) else null
 				),
-				node.line, node.col
+				node.span
 			);
 
 			is WhileStmt as w -> self.arena.node(
@@ -573,7 +573,7 @@ impl TypeResolver {
 					self.clone_expr(w.condition, subst),
 					self.clone_stmt(w.body, subst)
 				),
-				node.line, node.col
+				node.span
 			);
 
 			is ForStmt as f -> self.arena.node(
@@ -584,22 +584,22 @@ impl TypeResolver {
 					if (f.range_end != null) self.clone_expr(f.range_end, subst) else null,
 					self.clone_stmt(f.body, subst)
 				),
-				node.line, node.col
+				node.span
 			);
 
 			is ReturnStmt as r -> self.arena.node(
 				NodeData.ReturnStmt(if (r.value != null) self.clone_expr(r.value, subst) else null),
-				node.line, node.col
+				node.span
 			);
 
 			is YieldStmt as y -> self.arena.node(
 				NodeData.YieldStmt(if (y.value != null) self.clone_expr(y.value, subst) else null),
-				node.line, node.col
+				node.span
 			);
 
-			is BreakStmt -> self.arena.node(NodeData.BreakStmt, node.line, node.col);
+			is BreakStmt -> self.arena.node(NodeData.BreakStmt, node.span);
 
-			is ContinueStmt -> self.arena.node(NodeData.ContinueStmt, node.line, node.col);
+			is ContinueStmt -> self.arena.node(NodeData.ContinueStmt, node.span);
 
 			is WhenStmt as w -> {
 				var arms = List<WhenArm>();
@@ -609,22 +609,22 @@ impl TypeResolver {
 						self.clone_expr_list(arm.patterns, subst),
 						arm.is_else,
 						self.clone_stmt(arm.body, subst),
-						arm.line, arm.col
+						arm.span
 					);
 				}
 
 				yield self.arena.node(
 					NodeData.WhenStmt(if (w.condition != null) self.clone_expr(w.condition, subst) else null, arms),
-					node.line, node.col
+					node.span
 				);
 			}
 
 			is DeferStmt as d -> self.arena.node(
 				NodeData.DeferStmt(self.clone_stmt(d.body, subst)),
-				node.line, node.col
+				node.span
 			);
 
-			else -> self.arena.node(NodeData.ExprStmt(self.clone_expr(target, subst)), node.line, node.col);
+			else -> self.arena.node(NodeData.ExprStmt(self.clone_expr(target, subst)), node.span);
 		};
 		out_stmt.span = node.span;
 		return out_stmt;
@@ -646,12 +646,12 @@ impl TypeResolver {
 					if (f.body != null) self.clone_stmt(f.body, subst) else null,
 					f.public, f.operator, f.initializer, f.is_deinit
 				),
-				node.line, node.col
+				node.span
 			);
 			self.symtab.set_fn_module(cloned_fn, self.current_module);
 			return cloned_fn;
 		}
-		return self.arena.node(NodeData.NONE, node.line, node.col);
+		return self.arena.node(NodeData.NONE, node.span);
 	}
 
 	pub fn materialize_body(&self, rec: *InstanceRecord): &AstNode {
@@ -662,7 +662,7 @@ impl TypeResolver {
 			body = self.clone_stmt(f.body, null);
 		}
 		self.mat_rec = saved;
-		return body ?: self.arena.node(NodeData.BlockStmt(List<&AstNode>()), 0, 0);
+		return body ?: self.arena.node(NodeData.BlockStmt(List<&AstNode>()), Span());
 	}
 
 }

@@ -581,11 +581,11 @@ impl BodyChecker {
 						args += bin.right;
 						val mem = self.arena.node(
 							NodeData.MemberExpr(bin.left, "in_list", false),
-							node.line, node.col
+							node.span
 						);
 						val call_node = self.arena.node(
 							NodeData.CallExpr(mem, args, List<&AstNode>()),
-							node.line, node.col
+							node.span
 						);
 						self.set_resolved(node, call_node);
 						return self.check_expr(call_node);
@@ -596,10 +596,10 @@ impl BodyChecker {
 
 		var args = List<&AstNode>();
 		args += bin.left;
-		val mem = self.arena.node(NodeData.MemberExpr(bin.right, "contains", false), node.line, node.col);
+		val mem = self.arena.node(NodeData.MemberExpr(bin.right, "contains", false), node.span);
 		val call_node = self.arena.node(
 			NodeData.CallExpr(mem, args, List<&AstNode>()),
-			node.line, node.col
+			node.span
 		);
 		self.set_resolved(node, call_node);
 		return self.check_expr(call_node);
@@ -695,11 +695,11 @@ impl BodyChecker {
 					val base_s = bs.info;
 					val dummy_t = self.arena.node(
 						NodeData.NamedType(base_s.c_name, List<&AstNode>()),
-						unwrapped_el.line, unwrapped_el.col
+						unwrapped_el.span
 					);
 					val is_node = self.arena.node(
 						NodeData.IsExpr(bin.left, dummy_t, ""),
-						unwrapped_el.line, unwrapped_el.col
+						unwrapped_el.span
 					);
 					val pat_info = IsPatternInfo(
 						ei.tag_field, base_s.c_name, is_ptr,
@@ -714,7 +714,7 @@ impl BodyChecker {
 				}
 				val lit = self.arena.node(
 					NodeData.LiteralExpr(mi.lit_kind, mi.raw_text),
-					unwrapped_el.line, unwrapped_el.col
+					unwrapped_el.span
 				);
 				val carrier = self.arena.create_val(
 					Type(ei.underlying.kind, ei.underlying.size, ei.underlying.align, TypePayload.Enum(ei))
@@ -1041,7 +1041,7 @@ impl BodyChecker {
 		if (!ce.err_name.empty()) {
 			self.symtab.enter_scope(false);
 			self.symtab.define(
-				Symbol(ce.err_name, ce.err_name, SymbolKind.VAR, err_ty, false, false, node.line, node.col, null)
+				Symbol(ce.err_name, ce.err_name, SymbolKind.VAR, err_ty, false, false, node.span.line, node.span.col, null)
 			);
 		}
 		defer {

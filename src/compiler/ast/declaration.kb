@@ -3,6 +3,8 @@ mod compiler.ast;
 use std.collections.List;
 use std.traits.Iterable;
 
+use compiler.core.Span;
+
 /*
  * ============================================================================
  * compiler.ast.declaration — AST structures for module and symbol declarations
@@ -50,8 +52,7 @@ pub struct EnumField {
 pub struct EnumMember {
 	pub name: str,
 	pub value: ?&AstNode = null,
-	pub line: usz,
-	pub col: usz,
+	pub span: Span = Span(),
 	/*
 	 * Empty for a plain (integer) enum member; non-empty when the member carries
 	 * data, which makes the whole declaration a payload enum.

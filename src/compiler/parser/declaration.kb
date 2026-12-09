@@ -115,7 +115,7 @@ impl Parser {
 		.match_token(TokenType.FAT_ARROW) -> {
 			val expr = self.parse_expression(Precedence.NONE);
 			self.consume(TokenType.SEMI_COLON, "Expected ';' after expression body");
-			yield self.node(NodeData.ExprStmt(expr), expr.line, expr.col);
+			yield self.node(NodeData.ExprStmt(expr), expr.span);
 		}
 
 		.check(TokenType.OPEN_BRACE) -> self.parse_block_stmt();
@@ -139,7 +139,7 @@ impl Parser {
 		val body = self.parse_callable_body("Expected ';' or '{' for function body");
 		return self.node(
 			NodeData.FnDecl(name_tok.text, type_params, params, return_type, body, public, false, false, false),
-			kw.line, kw.col
+			kw.span
 		);
 	}
 
@@ -158,7 +158,7 @@ impl Parser {
 		val body = self.parse_callable_body("Expected ';' or '{' for operator body");
 		return self.node(
 			NodeData.FnDecl(op_name, type_params, params, return_type, body, public, true, false, false),
-			kw.line, kw.col
+			kw.span
 		);
 	}
 
@@ -174,11 +174,11 @@ impl Parser {
 			self.parse_type();
 		}
 
-		val return_type = self.node(NodeData.NamedType("Self", List<&AstNode>()), kw.line, kw.col);
+		val return_type = self.node(NodeData.NamedType("Self", List<&AstNode>()), kw.span);
 		val body = self.parse_callable_body("Expected ';' or '{' for constructor body");
 		return self.node(
 			NodeData.FnDecl("init", type_params, params, return_type, body, public, false, true, false),
-			kw.line, kw.col
+			kw.span
 		);
 	}
 
@@ -201,7 +201,7 @@ impl Parser {
 		params += Param("self", null, Receiver.PTR_MUT, null);
 		return self.node(
 			NodeData.FnDecl("deinit", List<GenericParam>(), params, null, body, false, false, false, true),
-			kw.line, kw.col
+			kw.span
 		);
 	}
 
@@ -218,7 +218,7 @@ impl Parser {
 			);
 			return self.node(
 				NodeData.StructDecl(name_tok.text, type_params, List<StructField>(), public, true, true),
-				kw.line, kw.col
+				kw.span
 			);
 		}
 
@@ -272,7 +272,7 @@ impl Parser {
 		}
 		return self.node(
 			NodeData.StructDecl(name_tok.text, type_params, fields, public, false, true),
-			kw.line, kw.col
+			kw.span
 		);
 	}
 
@@ -325,7 +325,7 @@ impl Parser {
 		val meta: ?*TraitMeta = if (!bases.empty() || !assoc.empty()) self.arena_ptr().create_val(TraitMeta(bases, assoc)) else null;
 		return self.node(
 			NodeData.TraitDecl(name_tok.text, type_params, methods, public, meta),
-			kw.line, kw.col
+			kw.span
 		);
 	}
 
@@ -347,7 +347,7 @@ impl Parser {
 			self.error(name_tok, "Object declaration '${name_tok.text}' requires a body '{ ... }'");
 			return self.node(
 				NodeData.ObjectDecl(name_tok.text, consts, methods, public),
-				kw.line, kw.col
+				kw.span
 			);
 		}
 
@@ -396,7 +396,7 @@ impl Parser {
 		self.consume(TokenType.CLOSE_BRACE, "Expected '}' after object body");
 		return self.node(
 			NodeData.ObjectDecl(name_tok.text, consts, methods, public),
-			kw.line, kw.col
+			kw.span
 		);
 	}
 
@@ -459,7 +459,7 @@ impl Parser {
 		val assoc_ptr: ?*List<AssocBinding> = if (!bindings.empty()) self.arena_ptr().create_val(bindings) else null;
 		return self.node(
 			NodeData.ImplDecl(struct_name, type_params, trait_name, methods, assoc_ptr),
-			kw.line, kw.col
+			kw.span
 		);
 	}
 
@@ -535,7 +535,7 @@ impl Parser {
 				val parsed_val = self.parse_expression(Precedence.NONE);
 				if (allow_value) m_val = parsed_val;
 			}
-			members += EnumMember(m_tok.text, m_val, m_tok.line, m_tok.col, payload, desc);
+			members += EnumMember(m_tok.text, m_val, m_tok.span, payload, desc);
 
 			self.match_token(TokenType.COMMA);
 			if (self.current == start_pos) self.advance();
@@ -553,7 +553,7 @@ impl Parser {
 		val members = self.parse_variant_members(true, "enum");
 		return self.node(
 			NodeData.EnumDecl(name_tok.text, underlying_type, members, public),
-			kw.line, kw.col
+			kw.span
 		);
 	}
 
@@ -570,7 +570,7 @@ impl Parser {
 		}
 		return self.node(
 			NodeData.FaultDecl(name_tok.text, members, public),
-			kw.line, kw.col
+			kw.span
 		);
 	}
 
@@ -585,7 +585,7 @@ impl Parser {
 
 		return self.node(
 			NodeData.ConstDecl(name_tok.text, type_node, val_node, public),
-			kw.line, kw.col
+			kw.span
 		);
 	}
 
@@ -603,7 +603,7 @@ impl Parser {
 		}
 
 		self.consume(TokenType.SEMI_COLON, "Expected ';' after module declaration");
-		return self.node(NodeData.ModuleDecl(path, full_path), kw.line, kw.col);
+		return self.node(NodeData.ModuleDecl(path, full_path), kw.span);
 	}
 
 	pub fn parse_use_decl(&self): &AstNode {
@@ -634,7 +634,7 @@ impl Parser {
 		self.consume(TokenType.SEMI_COLON, "Expected ';' after use declaration");
 		return self.node(
 			NodeData.UseDecl(path, full_path, symbol_name, alias, wildcard),
-			kw.line, kw.col
+			kw.span
 		);
 	}
 
@@ -652,7 +652,7 @@ impl Parser {
 		}
 
 		self.consume(TokenType.CLOSE_BRACE, "Expected '}' after extern declarations");
-		return self.node(NodeData.ExternBlock(abi, declarations), kw.line, kw.col);
+		return self.node(NodeData.ExternBlock(abi, declarations), kw.span);
 	}
 
 	pub fn parse_declaration(&self): ?&AstNode {
@@ -701,7 +701,7 @@ impl Parser {
 		}
 		declarations.extend(self.struct_consts);
 
-		return self.node(NodeData.Program(declarations), 1, 1);
+		return self.node(NodeData.Program(declarations), Span(0, 1, 1, 1));
 	}
 
 }

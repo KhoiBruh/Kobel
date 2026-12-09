@@ -45,7 +45,7 @@ impl LoweringPass {
 	fn single_stmt_block(&self, s: &AstNode): &AstNode {
 		var stmts = List<&AstNode>();
 		stmts += s;
-		return self.arena.node(NodeData.BlockStmt(stmts), s.line, s.col);
+		return self.arena.node(NodeData.BlockStmt(stmts), s.span);
 	}
 
 	fn resolve_ast_type_via_symtab(*self, node: ?&AstNode): ?*Type {
@@ -109,27 +109,27 @@ impl LoweringPass {
 				val val_ty = self.type_of(val_low) ?: self.type_of(wrapped);
 				if (val_ty?.is_fault()) {
 					val err_w = self.wrap_main_fault_expr(val_low, es.expr, &stmts);
-					stmts += self.arena.node(NodeData.ReturnStmt(err_w), es.expr.line, es.expr.col);
+					stmts += self.arena.node(NodeData.ReturnStmt(err_w), es.expr.span);
 				} else {
 					if (!self.is_postfix_q(wrapped)) {
-						stmts += self.arena.node(NodeData.ExprStmt(val_low), es.expr.line, es.expr.col);
+						stmts += self.arena.node(NodeData.ExprStmt(val_low), es.expr.span);
 					}
 					stmts += self.arena.node(
-						NodeData.ReturnStmt(self.make_main_ok_wrap(es.expr.line, es.expr.col)),
-						es.expr.line, es.expr.col
+						NodeData.ReturnStmt(self.make_main_ok_wrap(es.expr.span)),
+						es.expr.span
 					);
 				}
-				f.body = self.arena.node(NodeData.BlockStmt(stmts), body.line, body.col);
+				f.body = self.arena.node(NodeData.BlockStmt(stmts), body.span);
 				return;
 			}
 			if (ret_ty != null && ret_ty is TypePayload.ErrorUnion as eu) {
 				val expr_ty = self.type_of(es.expr);
 				if (eu.ok.kind == DataType.NONE && (expr_ty?.kind ?: DataType.NONE) == DataType.NONE) {
-					val ok_wrap = self.make_eu_wrap(eu.c_name, true, null, ret_ty, es.expr.line, es.expr.col);
+					val ok_wrap = self.make_eu_wrap(eu.c_name, true, null, ret_ty, es.expr.span);
 					var stmts = List<&AstNode>();
 					stmts += body;
-					stmts += self.arena.node(NodeData.ReturnStmt(ok_wrap), es.expr.line, es.expr.col);
-					val wrapped_blk = self.arena.node(NodeData.BlockStmt(stmts), body.line, body.col);
+					stmts += self.arena.node(NodeData.ReturnStmt(ok_wrap), es.expr.span);
+					val wrapped_blk = self.arena.node(NodeData.BlockStmt(stmts), body.span);
 					if (wrapped_blk is BlockStmt as nblk) self.lower_eu_block(nblk);
 					f.body = wrapped_blk;
 					return;
@@ -144,13 +144,13 @@ impl LoweringPass {
 				val val_low = self.lower_eu_expr(wrapped, &prelude, true);
 				for (ps in prelude) stmts += ps;
 				if (ret_ty?.kind != DataType.NONE) {
-					stmts += self.arena.node(NodeData.ReturnStmt(val_low), es.expr.line, es.expr.col);
+					stmts += self.arena.node(NodeData.ReturnStmt(val_low), es.expr.span);
 				} else {
 					if (!self.is_postfix_q(wrapped)) {
-						stmts += self.arena.node(NodeData.ExprStmt(val_low), es.expr.line, es.expr.col);
+						stmts += self.arena.node(NodeData.ExprStmt(val_low), es.expr.span);
 					}
 				}
-				val hoisted_blk = self.arena.node(NodeData.BlockStmt(stmts), body.line, body.col);
+				val hoisted_blk = self.arena.node(NodeData.BlockStmt(stmts), body.span);
 				f.body = hoisted_blk;
 				return;
 			}
@@ -160,19 +160,19 @@ impl LoweringPass {
 
 	fn make_eu_wrap(
 		&self, c_type: str, is_ok: bool, value: ?&AstNode,
-		eu_ty: *Type, line: usz, col: usz
+		eu_ty: *Type, span: Span
 	): &AstNode {
 		val w = self.arena.node(
 			NodeData.ErrorUnionWrapExpr(c_type, is_ok, value, false, "", 0, 0),
-			line, col
+			span
 		);
 		self.symtab.set_node_type(w, eu_ty);
 		return w;
 	}
 
-	fn make_main_ok_wrap(&self, line: usz, col: usz) => self.arena.node(
+	fn make_main_ok_wrap(&self, span: Span) => self.arena.node(
 		NodeData.ErrorUnionWrapExpr("__kobel_main_result", true, null, true, "", 0, 0),
-		line, col
+		span
 	);
 
 	fn make_main_err_wrap(&self, fault_expr: &AstNode, loc_node: *AstNode): &AstNode {
@@ -180,9 +180,9 @@ impl LoweringPass {
 		val w = self.arena.node(
 			NodeData.ErrorUnionWrapExpr(
 				"__kobel_main_result", false, fault_expr, true,
-				fail_file, loc_node.line, loc_node.col
+				fail_file, loc_node.span.line, loc_node.span.col
 			),
-			loc_node.line, loc_node.col
+			loc_node.span
 		);
 		w.span = loc_node.span;
 		return w;
@@ -198,9 +198,9 @@ impl LoweringPass {
 		val ty_ast = if (f_ty != null) self.arena.ast_type_from_type(f_ty) else null;
 		prelude.add(self.arena.node(
 			NodeData.VarDeclStmt(false, tmp_name, ty_ast, fault_expr),
-			loc_node.line, loc_node.col
+			loc_node.span
 		));
-		val tmp_id = self.arena.node(NodeData.IdentifierExpr(tmp_name), loc_node.line, loc_node.col);
+		val tmp_id = self.arena.node(NodeData.IdentifierExpr(tmp_name), loc_node.span);
 		if (f_ty != null) self.symtab.set_node_type(tmp_id, f_ty);
 		return self.make_main_err_wrap(tmp_id, loc_node);
 	}
@@ -248,13 +248,13 @@ impl LoweringPass {
 
 		if (cur_ty?.equals(target_ty)) return expr;
 
-		if (cur_ty?.equals(eu.err)) return self.make_eu_wrap(eu.c_name, false, expr, target_ty, expr.line, expr.col);
+		if (cur_ty?.equals(eu.err)) return self.make_eu_wrap(eu.c_name, false, expr, target_ty, expr.span);
 
 		if (eu.ok.kind == DataType.NONE && (cur_ty?.kind ?: DataType.NONE) == DataType.NONE) {
-			return self.make_eu_wrap(eu.c_name, true, null, target_ty, expr.line, expr.col);
+			return self.make_eu_wrap(eu.c_name, true, null, target_ty, expr.span);
 		}
 
-		return self.make_eu_wrap(eu.c_name, true, expr, target_ty, expr.line, expr.col);
+		return self.make_eu_wrap(eu.c_name, true, expr, target_ty, expr.span);
 	}
 
 	fn wrap_block_yields_for_eu(&self, blk: &BlockStmt, target_ty: *Type) {
@@ -323,7 +323,7 @@ impl LoweringPass {
 			var stmts = List<&AstNode>();
 			for (ps in pre) stmts += ps;
 			stmts += low;
-			return self.arena.node(NodeData.BlockStmt(stmts), stmt_node.line, stmt_node.col);
+			return self.arena.node(NodeData.BlockStmt(stmts), stmt_node.span);
 		}
 		return low;
 	}
@@ -507,11 +507,11 @@ impl LoweringPass {
 					if (lam_ret != null && lam_ret is TypePayload.ErrorUnion as eu) {
 						val bty = self.type_of(lam.body);
 						if (eu.ok.kind == DataType.NONE && (bty?.kind ?: DataType.NONE) == DataType.NONE) {
-							val ok_wrap = self.make_eu_wrap(eu.c_name, true, null, lam_ret, lam.body.line, lam.body.col);
+							val ok_wrap = self.make_eu_wrap(eu.c_name, true, null, lam_ret, lam.body.span);
 							var stmts = List<&AstNode>();
-							stmts += self.arena.node(NodeData.ExprStmt(lam.body), lam.body.line, lam.body.col);
-							stmts += self.arena.node(NodeData.YieldStmt(ok_wrap), lam.body.line, lam.body.col);
-							val lblk = self.arena.node(NodeData.BlockStmt(stmts), lam.body.line, lam.body.col);
+							stmts += self.arena.node(NodeData.ExprStmt(lam.body), lam.body.span);
+							stmts += self.arena.node(NodeData.YieldStmt(ok_wrap), lam.body.span);
+							val lblk = self.arena.node(NodeData.BlockStmt(stmts), lam.body.span);
 							if (lblk is BlockStmt as lblk_s) self.lower_eu_block(lblk_s);
 							lam.body = lblk;
 						} else {
@@ -524,11 +524,11 @@ impl LoweringPass {
 						val low_b = self.lower_eu_expr(lam.body, &pre, true);
 						for (ps in pre) stmts += ps;
 						if (lam_ret?.kind != DataType.NONE) {
-							stmts += self.arena.node(NodeData.YieldStmt(low_b), lam.body.line, lam.body.col);
+							stmts += self.arena.node(NodeData.YieldStmt(low_b), lam.body.span);
 						} else {
-							stmts += self.arena.node(NodeData.ExprStmt(low_b), lam.body.line, lam.body.col);
+							stmts += self.arena.node(NodeData.ExprStmt(low_b), lam.body.span);
 						}
-						lam.body = self.arena.node(NodeData.BlockStmt(stmts), lam.body.line, lam.body.col);
+						lam.body = self.arena.node(NodeData.BlockStmt(stmts), lam.body.span);
 					}
 				}
 				self.current_fn_ret_type = prev_ret;
@@ -598,28 +598,28 @@ impl LoweringPass {
 			head_pats += head_arm.patterns[0];
 			var rest_pats = List<&AstNode>();
 			for (j in 1..<head_arm.patterns.len) rest_pats += head_arm.patterns[j];
-			kept += WhenArm(head_pats, false, head_arm.body, head_arm.line, head_arm.col);
-			tail_arms += WhenArm(rest_pats, false, head_arm.body, head_arm.line, head_arm.col);
+			kept += WhenArm(head_pats, false, head_arm.body, head_arm.span);
+			tail_arms += WhenArm(rest_pats, false, head_arm.body, head_arm.span);
 			for (i in 1..<arms.len) {
 				val a = arms.at_ptr(i);
-				tail_arms += WhenArm(a.patterns.clone(), a.is_else, a.body, a.line, a.col);
+				tail_arms += WhenArm(a.patterns.clone(), a.is_else, a.body, a.span);
 			}
 			return Pair(kept, tail_arms);
 		}
 		for (i in 0..<split_idx) {
 			val a = arms.at_ptr(i);
-			kept += WhenArm(a.patterns.clone(), a.is_else, a.body, a.line, a.col);
+			kept += WhenArm(a.patterns.clone(), a.is_else, a.body, a.span);
 		}
 		for (i in split_idx..<arms.len) {
 			val a = arms.at_ptr(i);
-			tail_arms += WhenArm(a.patterns.clone(), a.is_else, a.body, a.line, a.col);
+			tail_arms += WhenArm(a.patterns.clone(), a.is_else, a.body, a.span);
 		}
 		return Pair(kept, tail_arms);
 	}
 
-	fn build_when_else_tail(&self, line: usz, col: usz, stmts: List<&AstNode>): WhenArm {
-		val else_blk = self.arena.node(NodeData.BlockStmt(stmts), line, col);
-		return WhenArm(List<&AstNode>(), true, else_blk, line, col);
+	fn build_when_else_tail(&self, span: Span, stmts: List<&AstNode>): WhenArm {
+		val else_blk = self.arena.node(NodeData.BlockStmt(stmts), span);
+		return WhenArm(List<&AstNode>(), true, else_blk, span);
 	}
 
 	fn lower_when_arm_body(&self, arm: &WhenArm) {
@@ -632,11 +632,11 @@ impl LoweringPass {
 			for (ps in ap) astmts += ps;
 			val aty = self.type_of(arm.body);
 			if (aty?.kind != DataType.NONE) {
-				astmts += self.arena.node(NodeData.YieldStmt(low_ab), arm.body.line, arm.body.col);
+				astmts += self.arena.node(NodeData.YieldStmt(low_ab), arm.body.span);
 			} else if (!self.is_postfix_q(arm.body)) {
-				astmts += self.arena.node(NodeData.ExprStmt(low_ab), arm.body.line, arm.body.col);
+				astmts += self.arena.node(NodeData.ExprStmt(low_ab), arm.body.span);
 			}
-			arm.body = self.arena.node(NodeData.BlockStmt(astmts), arm.body.line, arm.body.col);
+			arm.body = self.arena.node(NodeData.BlockStmt(astmts), arm.body.span);
 		}
 	}
 
@@ -645,7 +645,7 @@ impl LoweringPass {
 		var stmts = List<&AstNode>();
 		for (ps in prelude) stmts += ps;
 		stmts += stmt;
-		return self.arena.node(NodeData.BlockStmt(stmts), stmt.line, stmt.col);
+		return self.arena.node(NodeData.BlockStmt(stmts), stmt.span);
 	}
 
 	fn lower_eu_block(&self, blk: &BlockStmt) {
@@ -681,7 +681,7 @@ impl LoweringPass {
 				val op_wrapped = self.wrap_expr_for_eu(pu.operand);
 				val low_op = self.lower_eu_expr(op_wrapped, &pre, false);
 				self.emit_propagate_to_prelude(stmt, low_op, pu, &pre);
-				return self.arena.node(NodeData.BlockStmt(pre), stmt.line, stmt.col);
+				return self.arena.node(NodeData.BlockStmt(pre), stmt.span);
 			}
 		}
 		val low_st = self.lower_eu_stmt_single(stmt, &pre);
@@ -742,7 +742,7 @@ impl LoweringPass {
 							ret.value = self.wrap_main_fault_expr(ret.value, node, prelude);
 						}
 					} else {
-						ret.value = self.make_main_ok_wrap(node.line, node.col);
+						ret.value = self.make_main_ok_wrap(node.span);
 					}
 					return node;
 				}
@@ -756,7 +756,7 @@ impl LoweringPass {
 					val ret_ty = self.current_fn_ret_type;
 					if (ret_ty != null && ret_ty is TypePayload.ErrorUnion as eu) {
 						ret.value = self.make_eu_wrap(
-							eu.c_name, true, null, ret_ty, node.line, node.col
+							eu.c_name, true, null, ret_ty, node.span
 						);
 					}
 				}
@@ -789,9 +789,9 @@ impl LoweringPass {
 				if (self.expr_needs_eu_lower(wh.condition)) {
 					var cond_pre = List<&AstNode>();
 					val low_c = self.lower_eu_expr(wh.condition, &cond_pre, false);
-					val neg_c = self.arena.node(NodeData.UnaryExpr(TokenType.BANG, low_c, false), wh.condition.line, wh.condition.col);
-					val brk = self.arena.node(NodeData.BreakStmt, wh.condition.line, wh.condition.col);
-					val exit_if = self.arena.node(NodeData.IfStmt(neg_c, self.single_stmt_block(brk), null), wh.condition.line, wh.condition.col);
+					val neg_c = self.arena.node(NodeData.UnaryExpr(TokenType.BANG, low_c, false), wh.condition.span);
+					val brk = self.arena.node(NodeData.BreakStmt, wh.condition.span);
+					val exit_if = self.arena.node(NodeData.IfStmt(neg_c, self.single_stmt_block(brk), null), wh.condition.span);
 					var loop_stmts = List<&AstNode>();
 					for (ps in cond_pre) loop_stmts += ps;
 					loop_stmts += exit_if;
@@ -801,8 +801,8 @@ impl LoweringPass {
 					} else {
 						loop_stmts += low_body;
 					}
-					wh.condition = self.arena.node(NodeData.LiteralExpr(Literal.BOOLEAN, "true"), wh.condition.line, wh.condition.col);
-					wh.body = self.arena.node(NodeData.BlockStmt(loop_stmts), wh.body.line, wh.body.col);
+					wh.condition = self.arena.node(NodeData.LiteralExpr(Literal.BOOLEAN, "true"), wh.condition.span);
+					wh.body = self.arena.node(NodeData.BlockStmt(loop_stmts), wh.body.span);
 					return node;
 				}
 				wh.body = self.lower_eu_branch(wh.body);
@@ -835,14 +835,14 @@ impl LoweringPass {
 					val first_tail = tail_arms.at_ptr(0);
 					val inner_ws = self.arena.node(
 						NodeData.WhenStmt(ws.condition, tail_arms),
-						first_tail.line, first_tail.col
+						first_tail.span
 					);
 					var tail_pre = List<&AstNode>();
 					val low_ws = self.lower_eu_stmt_single(inner_ws, &tail_pre);
 					var tail_stmts = List<&AstNode>();
 					for (ps in tail_pre) tail_stmts += ps;
 					tail_stmts += low_ws;
-					kept += self.build_when_else_tail(first_tail.line, first_tail.col, tail_stmts);
+					kept += self.build_when_else_tail(first_tail.span, tail_stmts);
 					ws.arms = kept;
 				}
 				return node;
@@ -874,20 +874,20 @@ impl LoweringPass {
 		val tmp_name = "__eu_prop_${id_n}";
 		val tmp_decl = self.arena.node(
 			NodeData.VarDeclStmt(false, tmp_name, self.arena.ast_type_from_type(eu_ty), op_low),
-			node.line, node.col
+			node.span
 		);
 		prelude.add(tmp_decl);
 
-		val tmp_id = self.arena.node(NodeData.IdentifierExpr(tmp_name), node.line, node.col);
+		val tmp_id = self.arena.node(NodeData.IdentifierExpr(tmp_name), node.span);
 		self.symtab.set_node_type(tmp_id, eu_ty);
 
-		val is_ok_mem = self.arena.node(NodeData.MemberExpr(tmp_id, "is_ok", false), node.line, node.col);
+		val is_ok_mem = self.arena.node(NodeData.MemberExpr(tmp_id, "is_ok", false), node.span);
 		self.symtab.set_node_type(is_ok_mem, self.symtab.prims!.t_bool());
-		val cond = self.arena.node(NodeData.UnaryExpr(TokenType.BANG, is_ok_mem, false), node.line, node.col);
+		val cond = self.arena.node(NodeData.UnaryExpr(TokenType.BANG, is_ok_mem, false), node.span);
 		self.symtab.set_node_type(cond, self.symtab.prims!.t_bool());
 
-		val u_err_mem = self.arena.node(NodeData.MemberExpr(tmp_id, "u", false), node.line, node.col);
-		val err_mem = self.arena.node(NodeData.MemberExpr(u_err_mem, "err", false), node.line, node.col);
+		val u_err_mem = self.arena.node(NodeData.MemberExpr(tmp_id, "u", false), node.span);
+		val err_mem = self.arena.node(NodeData.MemberExpr(u_err_mem, "err", false), node.span);
 		self.symtab.set_node_type(err_mem, eu.err);
 		var wrap_err = err_mem;
 		if (self.in_any_fault_main) {
@@ -896,18 +896,18 @@ impl LoweringPass {
 			val ret_ty = self.current_fn_ret_type;
 			if (ret_ty != null && ret_ty is TypePayload.ErrorUnion as ret_eu) {
 				wrap_err = self.make_eu_wrap(
-					ret_eu.c_name, false, err_mem, ret_ty, node.line, node.col
+					ret_eu.c_name, false, err_mem, ret_ty, node.span
 				);
 			}
 		}
-		var ret_stmt = self.arena.node(NodeData.ReturnStmt(wrap_err), node.line, node.col);
+		var ret_stmt = self.arena.node(NodeData.ReturnStmt(wrap_err), node.span);
 		ret_stmt.span = node.span;
 		val then_blk = self.single_stmt_block(ret_stmt);
-		prelude.add(self.arena.node(NodeData.IfStmt(cond, then_blk, null), node.line, node.col));
+		prelude.add(self.arena.node(NodeData.IfStmt(cond, then_blk, null), node.span));
 
 		if (eu.ok.kind == DataType.NONE) return null;
-		val u_ok_mem = self.arena.node(NodeData.MemberExpr(tmp_id, "u", false), node.line, node.col);
-		val ok_mem = self.arena.node(NodeData.MemberExpr(u_ok_mem, "ok", false), node.line, node.col);
+		val u_ok_mem = self.arena.node(NodeData.MemberExpr(tmp_id, "u", false), node.span);
+		val ok_mem = self.arena.node(NodeData.MemberExpr(u_ok_mem, "ok", false), node.span);
 		self.symtab.set_node_type(ok_mem, eu.ok);
 		return ok_mem;
 	}
@@ -943,13 +943,13 @@ impl LoweringPass {
 					var stmts = List<&AstNode>();
 					for (ps in h_pre) stmts += ps;
 					if (res_ty?.kind != DataType.NONE) {
-						stmts += self.arena.node(NodeData.YieldStmt(low_h), ce.handler.line, ce.handler.col);
+						stmts += self.arena.node(NodeData.YieldStmt(low_h), ce.handler.span);
 					} else {
 						if (!self.is_postfix_q(ce.handler)) {
-							stmts += self.arena.node(NodeData.ExprStmt(low_h), ce.handler.line, ce.handler.col);
+							stmts += self.arena.node(NodeData.ExprStmt(low_h), ce.handler.span);
 						}
 					}
-					ce.handler = self.arena.node(NodeData.BlockStmt(stmts), ce.handler.line, ce.handler.col);
+					ce.handler = self.arena.node(NodeData.BlockStmt(stmts), ce.handler.span);
 				}
 
 				val same_eu_wrap = res_ty?.kind == DataType.ERROR_UNION && src_ty?.kind == DataType.ERROR_UNION;
@@ -958,30 +958,30 @@ impl LoweringPass {
 					val out_name = "__eu_catch_${id_n}";
 					val eu_decl = self.arena.node(
 						NodeData.VarDeclStmt(true, out_name, self.arena.ast_type_from_type(res_ty!), null),
-						node.line, node.col
+						node.span
 					);
 					prelude.add(eu_decl);
 					val tmp_src = "__eu_src_${id_n}";
 					prelude.add(self.arena.node(
 						NodeData.VarDeclStmt(false, tmp_src, self.arena.ast_type_from_type(src_ty!), ce.expr),
-						node.line, node.col
+						node.span
 					));
-					val src_id = self.arena.node(NodeData.IdentifierExpr(tmp_src), node.line, node.col);
+					val src_id = self.arena.node(NodeData.IdentifierExpr(tmp_src), node.span);
 					self.symtab.set_node_type(src_id, src_ty!);
-					val ok_cond = self.arena.node(NodeData.MemberExpr(src_id, "is_ok", false), node.line, node.col);
+					val ok_cond = self.arena.node(NodeData.MemberExpr(src_id, "is_ok", false), node.span);
 					val ok_mem = self.arena.node(
-						NodeData.MemberExpr(self.arena.node(NodeData.MemberExpr(src_id, "u", false), node.line, node.col), "ok", false),
-						node.line, node.col
+						NodeData.MemberExpr(self.arena.node(NodeData.MemberExpr(src_id, "u", false), node.span), "ok", false),
+						node.span
 					);
 					if (res_ty is TypePayload.ErrorUnion as ok_eu) {
 						self.symtab.set_node_type(ok_mem, ok_eu.ok);
 					}
-					val out_id_t = self.arena.node(NodeData.IdentifierExpr(out_name), node.line, node.col);
+					val out_id_t = self.arena.node(NodeData.IdentifierExpr(out_name), node.span);
 					self.symtab.set_node_type(out_id_t, res_ty!);
 					val wrapped_ok = self.wrap_for_eu(ok_mem, res_ty!);
 					val ok_asgn = self.arena.node(
-						NodeData.ExprStmt(self.arena.node(NodeData.AssignExpr(out_id_t, TokenType.EQUAL, wrapped_ok), node.line, node.col)),
-						node.line, node.col
+						NodeData.ExprStmt(self.arena.node(NodeData.AssignExpr(out_id_t, TokenType.EQUAL, wrapped_ok), node.span)),
+						node.span
 					);
 					var else_stmts = List<&AstNode>();
 					if (
@@ -991,33 +991,33 @@ impl LoweringPass {
 					) {
 						val err_ty = err_eu.err;
 						val err_mem = self.arena.node(
-							NodeData.MemberExpr(self.arena.node(NodeData.MemberExpr(src_id, "u", false), node.line, node.col), "err", false),
-							node.line, node.col
+							NodeData.MemberExpr(self.arena.node(NodeData.MemberExpr(src_id, "u", false), node.span), "err", false),
+							node.span
 						);
 						self.symtab.set_node_type(err_mem, err_ty);
 						else_stmts += self.arena.node(
 							NodeData.VarDeclStmt(false, ce.err_name, self.arena.ast_type_from_type(err_ty), err_mem),
-							node.line, node.col
+							node.span
 						);
 					}
-					val out_id_e = self.arena.node(NodeData.IdentifierExpr(out_name), node.line, node.col);
+					val out_id_e = self.arena.node(NodeData.IdentifierExpr(out_name), node.span);
 					self.symtab.set_node_type(out_id_e, res_ty!);
 					else_stmts += self.arena.node(
-						NodeData.ExprStmt(self.arena.node(NodeData.AssignExpr(out_id_e, TokenType.EQUAL, ce.handler), node.line, node.col)),
-						node.line, node.col
+						NodeData.ExprStmt(self.arena.node(NodeData.AssignExpr(out_id_e, TokenType.EQUAL, ce.handler), node.span)),
+						node.span
 					);
 					val if_st = self.arena.node(
 						NodeData.IfStmt(
 							ok_cond,
 							self.single_stmt_block(ok_asgn),
-							self.arena.node(NodeData.BlockStmt(else_stmts), node.line, node.col)
+							self.arena.node(NodeData.BlockStmt(else_stmts), node.span)
 						),
-						node.line, node.col
+						node.span
 					);
 					var wrap_blk = self.single_stmt_block(if_st);
 					if (wrap_blk is BlockStmt as wb) self.lower_eu_block(wb);
 					prelude.add(wrap_blk);
-					val out_id_r = self.arena.node(NodeData.IdentifierExpr(out_name), node.line, node.col);
+					val out_id_r = self.arena.node(NodeData.IdentifierExpr(out_name), node.span);
 					self.symtab.set_node_type(out_id_r, res_ty!);
 					return out_id_r;
 				}
@@ -1025,16 +1025,16 @@ impl LoweringPass {
 				if (allow_top_catch) return node;
 
 				if (res_ty == null || res_ty.kind == DataType.NONE) {
-					prelude.add(self.arena.node(NodeData.ExprStmt(node), node.line, node.col));
+					prelude.add(self.arena.node(NodeData.ExprStmt(node), node.span));
 					return node;
 				}
 				val cname = "__eu_catch_${self.next_eu_id()}";
 				val hoisted = self.arena.node(
 					NodeData.VarDeclStmt(true, cname, self.arena.ast_type_from_type(res_ty), node),
-					node.line, node.col
+					node.span
 				);
 				prelude.add(hoisted);
-				val cid = self.arena.node(NodeData.IdentifierExpr(cname), node.line, node.col);
+				val cid = self.arena.node(NodeData.IdentifierExpr(cname), node.span);
 				self.symtab.set_node_type(cid, res_ty);
 				return cid;
 			}
@@ -1048,13 +1048,13 @@ impl LoweringPass {
 						val ty_ast = if (l_ty != null) self.arena.ast_type_from_type(l_ty) else null;
 						prelude.add(self.arena.node(
 							NodeData.VarDeclStmt(false, tmp_name, ty_ast, low_l),
-							node.line, node.col
+							node.span
 						));
 						val tmp_cond = self.arena.node(
-							NodeData.IdentifierExpr(tmp_name), node.line, node.col
+							NodeData.IdentifierExpr(tmp_name), node.span
 						);
 						val tmp_ok = self.arena.node(
-							NodeData.IdentifierExpr(tmp_name), node.line, node.col
+							NodeData.IdentifierExpr(tmp_name), node.span
 						);
 						if (l_ty != null) {
 							self.symtab.set_node_type(tmp_cond, l_ty);
@@ -1065,12 +1065,12 @@ impl LoweringPass {
 							self.symtab.set_node_type(tmp_ok, ok_ty);
 						}
 						val null_lit = self.arena.node(
-							NodeData.LiteralExpr(Literal.NULL_VAL, "null"), node.line, node.col
+							NodeData.LiteralExpr(Literal.NULL_VAL, "null"), node.span
 						);
 						var lhs_check: &AstNode = tmp_cond;
 						if (l_ty?.kind == DataType.STR) {
 							val data_mem = self.arena.node(
-								NodeData.MemberExpr(tmp_cond, "data", false), node.line, node.col
+								NodeData.MemberExpr(tmp_cond, "data", false), node.span
 							);
 							val ch_ptr = self.arena.nullable_pointer_type(
 								self.symtab.prims!.t_char(), false
@@ -1080,16 +1080,16 @@ impl LoweringPass {
 						}
 						val cond = self.arena.node(
 							NodeData.BinaryExpr(lhs_check, TokenType.BANG_EQUAL, null_lit),
-							node.line, node.col
+							node.span
 						);
 						self.symtab.set_node_type(cond, self.symtab.prims!.t_bool());
 						val then_br = self.make_eu_wrap(
-							eu.c_name, true, tmp_ok, eu_ty, node.line, node.col
+							eu.c_name, true, tmp_ok, eu_ty, node.span
 						);
 						val low_r = self.lower_eu_expr(b.right, prelude, false);
 						val else_br = self.wrap_for_eu(low_r, eu_ty);
 						val if_n = self.arena.node(
-							NodeData.IfExpr(cond, then_br, else_br), node.line, node.col
+							NodeData.IfExpr(cond, then_br, else_br), node.span
 						);
 						self.symtab.set_node_type(if_n, eu_ty);
 						return if_n;
@@ -1101,29 +1101,29 @@ impl LoweringPass {
 					val bool_ty = self.symtab.prims!.t_bool();
 					val def_val = self.arena.node(
 						NodeData.LiteralExpr(Literal.BOOLEAN, if (b.op == TokenType.OR_OR) "true" else "false"),
-						node.line, node.col
+						node.span
 					);
 					prelude.add(self.arena.node(
 						NodeData.VarDeclStmt(true, cname, self.arena.ast_type_from_type(bool_ty), def_val),
-						node.line, node.col
+						node.span
 					));
 					var r_pre = List<&AstNode>();
 					val low_r = self.lower_eu_expr(b.right, &r_pre, false);
-					val cid_t = self.arena.node(NodeData.IdentifierExpr(cname), node.line, node.col);
+					val cid_t = self.arena.node(NodeData.IdentifierExpr(cname), node.span);
 					self.symtab.set_node_type(cid_t, bool_ty);
 					var r_stmts = List<&AstNode>();
 					for (ps in r_pre) r_stmts += ps;
 					r_stmts += self.arena.node(
-						NodeData.ExprStmt(self.arena.node(NodeData.AssignExpr(cid_t, TokenType.EQUAL, low_r), node.line, node.col)),
-						node.line, node.col
+						NodeData.ExprStmt(self.arena.node(NodeData.AssignExpr(cid_t, TokenType.EQUAL, low_r), node.span)),
+						node.span
 					);
 					val cond = if (b.op == TokenType.AND_AND) b.left
-						else self.arena.node(NodeData.UnaryExpr(TokenType.BANG, b.left, false), node.line, node.col);
+						else self.arena.node(NodeData.UnaryExpr(TokenType.BANG, b.left, false), node.span);
 					prelude.add(self.arena.node(
-						NodeData.IfStmt(cond, self.arena.node(NodeData.BlockStmt(r_stmts), node.line, node.col), null),
-						node.line, node.col
+						NodeData.IfStmt(cond, self.arena.node(NodeData.BlockStmt(r_stmts), node.span), null),
+						node.span
 					));
-					val cid_res = self.arena.node(NodeData.IdentifierExpr(cname), node.line, node.col);
+					val cid_res = self.arena.node(NodeData.IdentifierExpr(cname), node.span);
 					self.symtab.set_node_type(cid_res, bool_ty);
 					return cid_res;
 				}
@@ -1141,59 +1141,59 @@ impl LoweringPass {
 						val lt = self.lower_eu_expr(ie.then_branch, &t_pre, true);
 						for (ps in t_pre) t_stmts += ps;
 						if (!self.is_postfix_q(ie.then_branch)) {
-							t_stmts += self.arena.node(NodeData.ExprStmt(lt), ie.then_branch.line, ie.then_branch.col);
+							t_stmts += self.arena.node(NodeData.ExprStmt(lt), ie.then_branch.span);
 						}
 						var e_stmts = List<&AstNode>();
 						var e_pre = List<&AstNode>();
 						val le = self.lower_eu_expr(ie.else_branch, &e_pre, true);
 						for (ps in e_pre) e_stmts += ps;
 						if (!self.is_postfix_q(ie.else_branch)) {
-							e_stmts += self.arena.node(NodeData.ExprStmt(le), ie.else_branch.line, ie.else_branch.col);
+							e_stmts += self.arena.node(NodeData.ExprStmt(le), ie.else_branch.span);
 						}
 						prelude.add(self.arena.node(
 							NodeData.IfStmt(
 								ie.condition,
-								self.arena.node(NodeData.BlockStmt(t_stmts), ie.then_branch.line, ie.then_branch.col),
-								self.arena.node(NodeData.BlockStmt(e_stmts), ie.else_branch.line, ie.else_branch.col)
+								self.arena.node(NodeData.BlockStmt(t_stmts), ie.then_branch.span),
+								self.arena.node(NodeData.BlockStmt(e_stmts), ie.else_branch.span)
 							),
-							node.line, node.col
+							node.span
 						));
 						return node;
 					}
 					val cname = "__eu_if_${self.next_eu_id()}";
 					prelude.add(self.arena.node(
 						NodeData.VarDeclStmt(true, cname, self.arena.ast_type_from_type(res_ty), null),
-						node.line, node.col
+						node.span
 					));
 					var t_pre = List<&AstNode>();
 					val lt = self.lower_eu_expr(ie.then_branch, &t_pre, true);
-					val cid_t = self.arena.node(NodeData.IdentifierExpr(cname), node.line, node.col);
+					val cid_t = self.arena.node(NodeData.IdentifierExpr(cname), node.span);
 					self.symtab.set_node_type(cid_t, res_ty);
 					var t_stmts = List<&AstNode>();
 					for (ps in t_pre) t_stmts += ps;
 					t_stmts += self.arena.node(
-						NodeData.ExprStmt(self.arena.node(NodeData.AssignExpr(cid_t, TokenType.EQUAL, lt), node.line, node.col)),
-						ie.then_branch.line, ie.then_branch.col
+						NodeData.ExprStmt(self.arena.node(NodeData.AssignExpr(cid_t, TokenType.EQUAL, lt), node.span)),
+						ie.then_branch.span
 					);
 					var e_pre = List<&AstNode>();
 					val le = self.lower_eu_expr(ie.else_branch, &e_pre, true);
-					val cid_e = self.arena.node(NodeData.IdentifierExpr(cname), node.line, node.col);
+					val cid_e = self.arena.node(NodeData.IdentifierExpr(cname), node.span);
 					self.symtab.set_node_type(cid_e, res_ty);
 					var e_stmts = List<&AstNode>();
 					for (ps in e_pre) e_stmts += ps;
 					e_stmts += self.arena.node(
-						NodeData.ExprStmt(self.arena.node(NodeData.AssignExpr(cid_e, TokenType.EQUAL, le), node.line, node.col)),
-						ie.else_branch.line, ie.else_branch.col
+						NodeData.ExprStmt(self.arena.node(NodeData.AssignExpr(cid_e, TokenType.EQUAL, le), node.span)),
+						ie.else_branch.span
 					);
 					prelude.add(self.arena.node(
 						NodeData.IfStmt(
 							ie.condition,
-							self.arena.node(NodeData.BlockStmt(t_stmts), ie.then_branch.line, ie.then_branch.col),
-							self.arena.node(NodeData.BlockStmt(e_stmts), ie.else_branch.line, ie.else_branch.col)
+							self.arena.node(NodeData.BlockStmt(t_stmts), ie.then_branch.span),
+							self.arena.node(NodeData.BlockStmt(e_stmts), ie.else_branch.span)
 						),
-						node.line, node.col
+						node.span
 					));
-					val cid_res = self.arena.node(NodeData.IdentifierExpr(cname), node.line, node.col);
+					val cid_res = self.arena.node(NodeData.IdentifierExpr(cname), node.span);
 					self.symtab.set_node_type(cid_res, res_ty);
 					return cid_res;
 				}
@@ -1223,7 +1223,7 @@ impl LoweringPass {
 					val first_tail = tail_arms.at_ptr(0);
 					val inner_when = self.arena.node(
 						NodeData.WhenExpr(we.condition, tail_arms),
-						first_tail.line, first_tail.col
+						first_tail.span
 					);
 					if (res_ty != null) self.symtab.set_node_type(inner_when, res_ty);
 					var tail_pre = List<&AstNode>();
@@ -1233,24 +1233,24 @@ impl LoweringPass {
 					if (has_val_res) {
 						tail_stmts += self.arena.node(
 							NodeData.YieldStmt(inner_val),
-							first_tail.line, first_tail.col
+							first_tail.span
 						);
 					} else {
 						tail_stmts += self.arena.node(
 							NodeData.ExprStmt(inner_val),
-							first_tail.line, first_tail.col
+							first_tail.span
 						);
 					}
-					kept += self.build_when_else_tail(first_tail.line, first_tail.col, tail_stmts);
+					kept += self.build_when_else_tail(first_tail.span, tail_stmts);
 					we.arms = kept;
 				}
 				if (!allow_top_catch && self.when_has_blocks(we) && res_ty?.kind != DataType.NONE) {
 					val cname = "__eu_when_${self.next_eu_id()}";
 					prelude.add(self.arena.node(
 						NodeData.VarDeclStmt(false, cname, self.arena.ast_type_from_type(res_ty), node),
-						node.line, node.col
+						node.span
 					));
-					val cid = self.arena.node(NodeData.IdentifierExpr(cname), node.line, node.col);
+					val cid = self.arena.node(NodeData.IdentifierExpr(cname), node.span);
 					self.symtab.set_node_type(cid, res_ty);
 					return cid;
 				}

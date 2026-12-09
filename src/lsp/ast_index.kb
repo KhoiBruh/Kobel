@@ -227,7 +227,7 @@ fn find_token_index_at_line(*tokens: List<Token>, start_line: usz): usz {
 	var hi: usz = tokens.len;
 	while (lo < hi) {
 		val mid = lo + ((hi - lo) >> 1);
-		if (tokens[mid].line < start_line) lo = mid + 1;
+		if (tokens[mid].span.line < start_line) lo = mid + 1;
 		else hi = mid;
 	}
 	return lo;
@@ -240,8 +240,8 @@ fn find_param_token_after(
 	val n = tokens.len;
 	while (i < n) {
 		val tok = tokens[i];
-		if (tok.line > start_line + 12) break;
-		if (tok.line > start_line || tok.col >= start_col) {
+		if (tok.span.line > start_line + 12) break;
+		if (tok.span.line > start_line || tok.span.col >= start_col) {
 			if (tok.type == TokenType.IDENTIFIER && tok.text == name) {
 				if (i + 1 < n && tokens[i + 1].type == TokenType.COLON) return tok;
 			}
@@ -258,13 +258,13 @@ fn find_ident_token_after(
 	val n = tokens.len;
 	while (i < n) {
 		val tok = tokens[i];
-		if (tok.line > start_line + 12) break;
-		if (tok.line > start_line || tok.col >= start_col) {
+		if (tok.span.line > start_line + 12) break;
+		if (tok.span.line > start_line || tok.span.col >= start_col) {
 			if (tok.type == TokenType.IDENTIFIER && tok.text == name) return tok;
 		}
 		i++;
 	}
-	return Token(TokenType.UNKNOWN, "", 0, 0);
+	return Token(TokenType.UNKNOWN, "", Span(0, start_line, start_col, 1));
 }
 
 fn find_member_token_after(
@@ -275,8 +275,8 @@ fn find_member_token_after(
 	val n = tokens.len;
 	while (i < n) {
 		val tok = tokens[i];
-		if (tok.line > start_line + 3) break;
-		if (tok.line > start_line || tok.col >= start_col) {
+		if (tok.span.line > start_line + 3) break;
+		if (tok.span.line > start_line || tok.span.col >= start_col) {
 			if (tok.type in [TokenType.DOT, TokenType.QUESTION_DOT]) {
 				seen_dot = true;
 			} else if (seen_dot && tok.type == TokenType.IDENTIFIER && tok.text == member) {
@@ -294,10 +294,10 @@ fn find_line_end_col(*tokens: List<Token>, line: usz): usz {
 	val n = tokens.len;
 	while (i < n) {
 		val tok = tokens[i];
-		if (tok.line == line) {
-			val end_c = tok.col + tok.text.len;
+		if (tok.span.line == line) {
+			val end_c = tok.span.col + tok.text.len;
 			if (end_c > max_col) max_col = end_c;
-		} else if (tok.line > line) {
+		} else if (tok.span.line > line) {
 			break;
 		}
 		i++;
@@ -597,8 +597,8 @@ impl IndexWalker {
 		if (name.empty() || name == "_") return IndexErr.NotFound;
 		val tok = if (role == SymRole.PARAM) find_param_token_after(self.tokens, line, col, name)
 			else find_ident_token_after(self.tokens, line, col, name);
-		val r_line = if (tok.line > 0) tok.line else line;
-		val r_col = if (tok.col > 0) tok.col else col;
+		val r_line = if (tok.span.line > 0) tok.span.line else line;
+		val r_col = if (tok.span.col > 0) tok.span.col else col;
 		val prefix = if (role == SymRole.PARAM) "param" else "local";
 		val key = "${prefix}:${self.cur_file.normalize_path()}:${r_line}:${r_col}:${name}";
 		val kw = if (role == SymRole.PARAM) "param" else if (is_mut) "var" else "val";
@@ -802,8 +802,8 @@ impl IndexWalker {
 	fn walk_type_node(&self, node: ?*AstNode) {
 		if (node == null) return;
 		val raw_node = node;
-		val nl = node.line;
-		val nc = node.col;
+		val nl = node.span.line;
+		val nc = node.span.col;
 		when (node) {
 			is NamedType -> {
 				var resolved_c_name = "";
@@ -849,8 +849,8 @@ impl IndexWalker {
 				}
 				if (!key.empty()) {
 					val tok = find_ident_token_after(self.tokens, nl, nc, snap_name);
-					val r_line = if (tok.line > 0) tok.line else nl;
-					val r_col = if (tok.col > 0) tok.col else nc;
+					val r_line = if (tok.span.line > 0) tok.span.line else nl;
+					val r_col = if (tok.span.col > 0) tok.span.col else nc;
 					self.record_use(key, r_line, r_col, snap_name.len, snap_name);
 				}
 				for (ta in node.type_args) self.walk_type_node(ta);
@@ -874,8 +874,8 @@ impl IndexWalker {
 		if (prog is Program as p) {
 		for (decl in p) {
 			val raw_decl = decl;
-			val dl = decl.line;
-			val dc = decl.col;
+			val dl = decl.span.line;
+			val dc = decl.span.col;
 			when (decl) {
 				is ModuleDecl -> {
 					val key = "module:${decl.full_path}";
@@ -914,8 +914,8 @@ impl IndexWalker {
 					self.index.orig_node_names[raw_decl.addr()] = decl.name;
 					self.index.orig_node_keys[raw_decl.addr()] = key;
 					val tok = find_ident_token_after(self.tokens, dl, dc, decl.name);
-					val r_line = if (tok.line > 0) tok.line else dl;
-					val r_col = if (tok.col > 0) tok.col else dc;
+					val r_line = if (tok.span.line > 0) tok.span.line else dl;
+					val r_col = if (tok.span.col > 0) tok.span.col else dc;
 					self.index.add_def(DefInfo(
 						key, decl.name, SymRole.STRUCT, self.cur_file, self.cur_mod, "",
 						r_line, r_col, decl.name.len, "struct ${decl.name}", decl.name, decl.public
@@ -926,9 +926,9 @@ impl IndexWalker {
 					));
 					for (f in decl.fields) {
 						val f_key = "field:${self.cur_mod}:${decl.name}:${f.name}";
-						val f_tok = find_ident_token_after(self.tokens, f.type_node.line, 1, f.name);
-						val fl = if (f_tok.line > 0) f_tok.line else f.type_node.line;
-						val fc = if (f_tok.col > 0) f_tok.col else 1;
+						val f_tok = find_ident_token_after(self.tokens, f.type_node.span.line, 1, f.name);
+						val fl = if (f_tok.span.line > 0) f_tok.span.line else f.type_node.span.line;
+						val fc = if (f_tok.span.col > 0) f_tok.span.col else 1;
 						val ft = format_type_node(f.type_node);
 						self.index.add_def(DefInfo(
 							f_key, f.name, SymRole.FIELD, self.cur_file, self.cur_mod, decl.name,
@@ -947,8 +947,8 @@ impl IndexWalker {
 					self.index.orig_node_names[raw_decl.addr()] = decl.name;
 					self.index.orig_node_keys[raw_decl.addr()] = key;
 					val tok = find_ident_token_after(self.tokens, dl, dc, decl.name);
-					val r_line = if (tok.line > 0) tok.line else dl;
-					val r_col = if (tok.col > 0) tok.col else dc;
+					val r_line = if (tok.span.line > 0) tok.span.line else dl;
+					val r_col = if (tok.span.col > 0) tok.span.col else dc;
 					self.index.add_def(DefInfo(
 						key, decl.name, SymRole.TRAIT, self.cur_file, self.cur_mod, "",
 						r_line, r_col, decl.name.len, "trait ${decl.name}", decl.name, decl.public
@@ -967,8 +967,8 @@ impl IndexWalker {
 					self.index.orig_node_names[raw_decl.addr()] = decl.name;
 					self.index.orig_node_keys[raw_decl.addr()] = key;
 					val tok = find_ident_token_after(self.tokens, dl, dc, decl.name);
-					val r_line = if (tok.line > 0) tok.line else dl;
-					val r_col = if (tok.col > 0) tok.col else dc;
+					val r_line = if (tok.span.line > 0) tok.span.line else dl;
+					val r_col = if (tok.span.col > 0) tok.span.col else dc;
 					val ty_s = format_type_node(decl.type_node);
 					self.index.add_def(DefInfo(
 						key, decl.name, SymRole.CONST, self.cur_file, self.cur_mod, "",
@@ -995,8 +995,8 @@ impl IndexWalker {
 					self.index.orig_node_keys[raw_decl.addr()] = key;
 					self.index.struct_mod_by_name[decl.name] = self.cur_mod;
 					val tok = find_ident_token_after(self.tokens, dl, dc, decl.name);
-					val r_line = if (tok.line > 0) tok.line else dl;
-					val r_col = if (tok.col > 0) tok.col else dc;
+					val r_line = if (tok.span.line > 0) tok.span.line else dl;
+					val r_col = if (tok.span.col > 0) tok.span.col else dc;
 					self.index.add_def(DefInfo(
 						key, decl.name, SymRole.OBJECT, self.cur_file, self.cur_mod, "",
 						r_line, r_col, decl.name.len, "object ${decl.name}", decl.name, decl.public
@@ -1011,9 +1011,9 @@ impl IndexWalker {
 							val ck = "const:${self.cur_mod}:${decl.name}__${cd.name}";
 							self.index.orig_node_names[raw_c.addr()] = cd.name;
 							self.index.orig_node_keys[raw_c.addr()] = ck;
-							val ctok = find_ident_token_after(self.tokens, raw_c.line, raw_c.col, cd.name);
-							val cl = if (ctok.line > 0) ctok.line else raw_c.line;
-							val cc = if (ctok.col > 0) ctok.col else raw_c.col;
+							val ctok = find_ident_token_after(self.tokens, raw_c.span.line, raw_c.span.col, cd.name);
+							val cl = if (ctok.span.line > 0) ctok.span.line else raw_c.span.line;
+							val cc = if (ctok.span.col > 0) ctok.span.col else raw_c.span.col;
 							val cty = format_type_node(cd.type_node);
 							self.index.add_def(DefInfo(
 								ck, cd.name, SymRole.CONST, self.cur_file, self.cur_mod, decl.name,
@@ -1049,8 +1049,8 @@ impl IndexWalker {
 		is_trait_impl: bool = false,
 		is_extern: bool = false
 	) {
-		val fl = fn_node.line;
-		val fc = fn_node.col;
+		val fl = fn_node.span.line;
+		val fc = fn_node.span.col;
 		if (fn_node is FnDecl as f) {
 		val mod_owner = if (!container_mod.empty()) container_mod else self.cur_mod;
 		val key = if (container.empty()) "fn:${self.cur_mod}:${f.name}"
@@ -1063,8 +1063,8 @@ impl IndexWalker {
 
 		val search_name = if (f.initializer) "init" else f.name;
 		val tok = find_ident_token_after(self.tokens, fl, fc, search_name);
-		val r_line = if (tok.line > 0) tok.line else fl;
-		val r_col = if (tok.col > 0) tok.col else fc;
+		val r_line = if (tok.span.line > 0) tok.span.line else fl;
+		val r_col = if (tok.span.col > 0) tok.span.col else fc;
 
 		val sig = format_fn_signature(f.name, f.type_params, f.params, f.return_type, f.operator, f.initializer);
 		var p_names = List<str>();
@@ -1097,8 +1097,8 @@ impl IndexWalker {
 		if (prog is Program as p) {
 		for (decl in p) {
 			val raw_decl = decl;
-			val dl = decl.line;
-			val dc = decl.col;
+			val dl = decl.span.line;
+			val dc = decl.span.col;
 			when (decl) {
 				is UseDecl -> {
 					if (!decl.wildcard && !decl.symbol_name.empty()) {
@@ -1107,8 +1107,8 @@ impl IndexWalker {
 							val key = self.index.resolve_module_symbol_key(target_mod, decl.symbol_name);
 							if (!key.empty()) {
 								val tok = find_ident_token_after(self.tokens, dl, dc, decl.symbol_name);
-								val r_line = if (tok.line > 0) tok.line else dl;
-								val r_col = if (tok.col > 0) tok.col else dc;
+								val r_line = if (tok.span.line > 0) tok.span.line else dl;
+								val r_col = if (tok.span.col > 0) tok.span.col else dc;
 								self.index.add_ref(RefInfo(
 									key, self.cur_file, self.cur_mod, r_line, r_col, decl.symbol_name.len,
 									false, false, true, ""
@@ -1154,8 +1154,8 @@ impl IndexWalker {
 						val s_key = self.index.resolve_visible_symbol_key(self.cur_file, self.cur_mod, orig_sname);
 						if (!s_key.empty()) {
 							val stok = find_ident_token_after(self.tokens, dl, dc, orig_sname);
-							val sl = if (stok.line > 0) stok.line else dl;
-							val sc = if (stok.col > 0) stok.col else dc;
+							val sl = if (stok.span.line > 0) stok.span.line else dl;
+							val sc = if (stok.span.col > 0) stok.span.col else dc;
 							self.record_use(s_key, sl, sc, orig_sname.len);
 						}
 					}
@@ -1163,8 +1163,8 @@ impl IndexWalker {
 						val t_key = self.index.resolve_visible_symbol_key(self.cur_file, self.cur_mod, decl.trait_name);
 						if (!t_key.empty()) {
 							val ttok = find_ident_token_after(self.tokens, dl, dc, decl.trait_name);
-							val tl = if (ttok.line > 0) ttok.line else dl;
-							val tc = if (ttok.col > 0) ttok.col else dc;
+							val tl = if (ttok.span.line > 0) ttok.span.line else dl;
+							val tc = if (ttok.span.col > 0) ttok.span.col else dc;
 							self.record_use(t_key, tl, tc, decl.trait_name.len);
 						}
 						self.check_missing_trait_methods(raw_decl, dl, dc);
@@ -1257,8 +1257,8 @@ impl IndexWalker {
 	}
 
 	fn walk_fn_body(&self, fn_node: *AstNode) {
-		val fl = fn_node.line;
-		val fc = fn_node.col;
+		val fl = fn_node.span.line;
+		val fc = fn_node.span.col;
 		if (fn_node is FnDecl as f) {
 		val prev_owner = self.cur_owner_key;
 		val fn_key = self.index.orig_node_keys.get_or(fn_node.addr(), "");
@@ -1269,11 +1269,11 @@ impl IndexWalker {
 		var tok_idx = find_token_index_at_line(self.tokens, fl);
 		while (tok_idx < self.tokens.len) {
 			val t = self.tokens[tok_idx];
-			if (t.line > fl + 6) break;
-			if (t.line > fl || t.col >= fc) {
+			if (t.span.line > fl + 6) break;
+			if (t.span.line > fl || t.span.col >= fc) {
 				if (t.type == TokenType.OPEN_PAREN) {
-					p_line = t.line;
-					p_col = t.col + 1;
+					p_line = t.span.line;
+					p_col = t.span.col + 1;
 					break;
 				}
 			}
@@ -1286,9 +1286,9 @@ impl IndexWalker {
 				val pt = self.format_type_node_pretty(p.type_node);
 				self.bind_local(p.name, SymRole.PARAM, p_line, p_col, pt, false);
 				val p_tok = find_param_token_after(self.tokens, p_line, p_col, p.name);
-				if (p_tok.line > 0) {
-					p_line = p_tok.line;
-					p_col = p_tok.col + p.name.len;
+				if (p_tok.span.line > 0) {
+					p_line = p_tok.span.line;
+					p_col = p_tok.span.col + p.name.len;
 				}
 			}
 		}
@@ -1301,8 +1301,8 @@ impl IndexWalker {
 
 	fn walk_stmt(&self, node: ?*AstNode) {
 		if (node == null) return;
-		val nl = node.line;
-		val nc = node.col;
+		val nl = node.span.line;
+		val nc = node.span.col;
 		when (node) {
 			is BlockStmt -> {
 				self.push_scope();
@@ -1413,8 +1413,8 @@ impl IndexWalker {
 	fn walk_expr(&self, node: ?*AstNode) {
 		if (node == null) return;
 		val raw_node = node;
-		val nl = node.line;
-		val nc = node.col;
+		val nl = node.span.line;
+		val nc = node.span.col;
 		val ty_s = self.node_type_str(node);
 		when (node) {
 			is IdentifierExpr -> {
@@ -1452,8 +1452,8 @@ impl IndexWalker {
 			is MemberExpr -> {
 				self.walk_expr(node.object);
 				val m_tok = find_member_token_after(self.tokens, nl, nc, node.member);
-				val ml = if (m_tok.line > 0) m_tok.line else nl;
-				val mc = if (m_tok.col > 0) m_tok.col else nc;
+				val ml = if (m_tok.span.line > 0) m_tok.span.line else nl;
+				val mc = if (m_tok.span.col > 0) m_tok.span.col else nc;
 
 				var target_key = "";
 				// 1. Check resolved method from SemanticTable
@@ -1654,8 +1654,8 @@ impl IndexWalker {
 						if (!pretty_err.empty()) err_ty_s = pretty_err;
 					}
 					val e_tok = find_ident_token_after(self.tokens, nl, nc, node.err_name);
-					val el = if (e_tok.line > 0) e_tok.line else nl;
-					val ec = if (e_tok.col > 0) e_tok.col else nc;
+					val el = if (e_tok.span.line > 0) e_tok.span.line else nl;
+					val ec = if (e_tok.span.col > 0) e_tok.span.col else nc;
 					self.bind_local(node.err_name, SymRole.LOCAL, el, ec, err_ty_s, false);
 				}
 				self.walk_stmt(node.handler);
@@ -1679,8 +1679,8 @@ impl IndexWalker {
 		self.index.orig_node_names[raw_decl.addr()] = name;
 		self.index.orig_node_keys[raw_decl.addr()] = key;
 		val tok = find_ident_token_after(self.tokens, dl, dc, name);
-		val r_line = if (tok.line > 0) tok.line else dl;
-		val r_col = if (tok.col > 0) tok.col else dc;
+		val r_line = if (tok.span.line > 0) tok.span.line else dl;
+		val r_col = if (tok.span.col > 0) tok.span.col else dc;
 		self.index.add_def(DefInfo(
 			key, name, SymRole.ENUM, self.cur_file, self.cur_mod, "",
 			r_line, r_col, name.len, "${kw} ${name}", name, is_public
@@ -1691,9 +1691,9 @@ impl IndexWalker {
 		));
 		for (m in members) {
 			val m_key = "variant:${self.cur_mod}:${name}:${m.name}";
-			val m_tok = find_ident_token_after(self.tokens, m.line, m.col, m.name);
-			val ml = if (m_tok.line > 0) m_tok.line else m.line;
-			val mc = if (m_tok.col > 0) m_tok.col else m.col;
+			val m_tok = find_ident_token_after(self.tokens, m.span.line, m.span.col, m.name);
+			val ml = if (m_tok.span.line > 0) m_tok.span.line else m.span.line;
+			val mc = if (m_tok.span.col > 0) m_tok.span.col else m.span.col;
 			self.index.add_def(DefInfo(
 				m_key, m.name, SymRole.ENUM_VARIANT, self.cur_file, self.cur_mod, name,
 				ml, mc, m.name.len, "${name}.${m.name}", name, is_public
@@ -1708,8 +1708,8 @@ impl IndexWalker {
 			for (pf in m.payload) {
 				val f_key = "field:${self.cur_mod}:${v_container}:${pf.name}";
 				val f_tok = find_param_token_after(self.tokens, cur_l, cur_c, pf.name);
-				val fl = if (f_tok.line > 0) f_tok.line else pf.type_node.line;
-				val fc = if (f_tok.col > 0) f_tok.col else pf.type_node.col;
+				val fl = if (f_tok.span.line > 0) f_tok.span.line else pf.type_node.span.line;
+				val fc = if (f_tok.span.col > 0) f_tok.span.col else pf.type_node.span.col;
 				val ft = format_type_node(pf.type_node);
 				self.index.add_def(DefInfo(
 					f_key, pf.name, SymRole.FIELD, self.cur_file, self.cur_mod, v_container,

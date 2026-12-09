@@ -4,6 +4,7 @@ use std.collections.*;
 use std.memory.*;
 
 use compiler.ast.*;
+use compiler.core.Span;
 
 /*
  * ============================================================================
@@ -18,17 +19,17 @@ use compiler.ast.*;
 impl Arena {
 
 	fn ast_named_type(&self, name: str)
-		=> self.node(NodeData.NamedType(name, List<&AstNode>()));
+		=> self.node(NodeData.NamedType(name, List<&AstNode>()), Span());
 
 	pub fn ast_type_from_type(&self, ty: *Type): &AstNode => when (ty) {
 		is TypePayload.Enum as e -> self.ast_named_type(e.info.c_name);
 		is TypePayload.Pointer as pt -> self.node(
 			NodeData.PointerType(pt.mutable, pt.nullable, self.ast_type_from_type(pt.pointee)),
-			0, 0
+			Span()
 		);
 		is TypePayload.Array as at -> self.node(
 			NodeData.ArrayType(self.ast_type_from_type(at.elem), at.length),
-			0, 0
+			Span()
 		);
 		is TypePayload.Struct as st -> {
 			val st_info = st.info;
@@ -41,14 +42,14 @@ impl Arena {
 			for (pt in fn_info.param_types) p_nodes += self.ast_type_from_type(pt);
 			yield self.node(
 				NodeData.FnType(p_nodes, self.ast_type_from_type(fn_info.return_type)),
-				0, 0
+				Span()
 			);
 		}
 		is TypePayload.ErrorUnion as eu -> {
 			val ok_n = if (eu.ok.kind == DataType.NONE) null else self.ast_type_from_type(eu.ok);
 			yield self.node(
 				NodeData.ErrorUnionType(ok_n, self.ast_type_from_type(eu.err)),
-				0, 0
+				Span()
 			);
 		}
 		else -> self.ast_named_type(primitive_type_name(ty));

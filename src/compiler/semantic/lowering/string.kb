@@ -14,39 +14,40 @@ use std.collections.List;
 
 use compiler.lexer.TokenType;
 use compiler.ast.*;
+use compiler.core.Span;
 
 impl Arena {
 
 	// A call to a prelude helper without symbol table lookup.
-	pub fn interp_call(&self, name: str, arg: &AstNode, line: usz, col: usz): &AstNode {
+	pub fn interp_call(&self, name: str, arg: &AstNode, span: Span): &AstNode {
 		var args = List<&AstNode>();
 		args += arg;
-		val callee = self.node(NodeData.IdentifierExpr(name), line, col);
-		return self.node(NodeData.CallExpr(callee, args, List<&AstNode>()), line, col);
+		val callee = self.node(NodeData.IdentifierExpr(name), span);
+		return self.node(NodeData.CallExpr(callee, args, List<&AstNode>()), span);
 	}
 
 	// Two-operand concatenation: `kobel_concat(2, a, b)`.
-	pub fn interp_concat(&self, a: &AstNode, b_node: &AstNode, line: usz, col: usz): &AstNode {
+	pub fn interp_concat(&self, a: &AstNode, b_node: &AstNode, span: Span): &AstNode {
 		var args = List<&AstNode>();
-		args += self.node(NodeData.LiteralExpr(Literal.INTEGER, "2"), line, col);
+		args += self.node(NodeData.LiteralExpr(Literal.INTEGER, "2"), span);
 		args += a;
 		args += b_node;
-		val callee = self.node(NodeData.IdentifierExpr("kobel_concat"), line, col);
-		return self.node(NodeData.CallExpr(callee, args, List<&AstNode>()), line, col);
+		val callee = self.node(NodeData.IdentifierExpr("kobel_concat"), span);
+		return self.node(NodeData.CallExpr(callee, args, List<&AstNode>()), span);
 	}
 
 	// Joins `pieces` in a single variadic call: `kobel_concat(count, p0, p1, ...)`.
-	pub fn interp_concat_many(&self, pieces: List<&AstNode>, line: usz, col: usz): ?&AstNode {
+	pub fn interp_concat_many(&self, pieces: List<&AstNode>, span: Span): ?&AstNode {
 		if (pieces.empty()) return null;
 		if (pieces.len == 1) return pieces[0];
 
 		var args = List<&AstNode>();
-		args += self.node(NodeData.LiteralExpr(Literal.INTEGER, "${pieces.len}"), line, col);
+		args += self.node(NodeData.LiteralExpr(Literal.INTEGER, "${pieces.len}"), span);
 		for (p in pieces) {
 			args += p;
 		}
-		val callee = self.node(NodeData.IdentifierExpr("kobel_concat"), line, col);
-		return self.node(NodeData.CallExpr(callee, args, List<&AstNode>()), line, col);
+		val callee = self.node(NodeData.IdentifierExpr("kobel_concat"), span);
+		return self.node(NodeData.CallExpr(callee, args, List<&AstNode>()), span);
 	}
 
 	// Builds `kobel_streq(a, b)`, optionally negated for `!=`.
@@ -55,16 +56,15 @@ impl Arena {
 		is_neq: bool,
 		left: &AstNode,
 		right: &AstNode,
-		line: usz,
-		col: usz
+		span: Span
 	): &AstNode {
 		var eargs = List<&AstNode>();
 		eargs += left;
 		eargs += right;
-		val callee = self.node(NodeData.IdentifierExpr("kobel_streq"), line, col);
-		val eq_call = self.node(NodeData.CallExpr(callee, eargs, List<&AstNode>()), line, col);
+		val callee = self.node(NodeData.IdentifierExpr("kobel_streq"), span);
+		val eq_call = self.node(NodeData.CallExpr(callee, eargs, List<&AstNode>()), span);
 		if (is_neq) {
-			return self.node(NodeData.UnaryExpr(TokenType.BANG, eq_call, false), line, col);
+			return self.node(NodeData.UnaryExpr(TokenType.BANG, eq_call, false), span);
 		}
 		return eq_call;
 	}
@@ -76,17 +76,16 @@ impl Arena {
 		left: &AstNode,
 		right: &AstNode,
 		size: usz,
-		line: usz,
-		col: usz
+		span: Span
 	): &AstNode {
 		var eargs = List<&AstNode>();
-		eargs += self.node(NodeData.UnaryExpr(TokenType.AMPERSAND, left, false), line, col);
-		eargs += self.node(NodeData.UnaryExpr(TokenType.AMPERSAND, right, false), line, col);
-		eargs += self.node(NodeData.LiteralExpr(Literal.INTEGER, "${size}"), line, col);
-		val callee = self.node(NodeData.IdentifierExpr("kobel_memeq"), line, col);
-		val eq_call = self.node(NodeData.CallExpr(callee, eargs, List<&AstNode>()), line, col);
+		eargs += self.node(NodeData.UnaryExpr(TokenType.AMPERSAND, left, false), span);
+		eargs += self.node(NodeData.UnaryExpr(TokenType.AMPERSAND, right, false), span);
+		eargs += self.node(NodeData.LiteralExpr(Literal.INTEGER, "${size}"), span);
+		val callee = self.node(NodeData.IdentifierExpr("kobel_memeq"), span);
+		val eq_call = self.node(NodeData.CallExpr(callee, eargs, List<&AstNode>()), span);
 		if (is_neq) {
-			return self.node(NodeData.UnaryExpr(TokenType.BANG, eq_call, false), line, col);
+			return self.node(NodeData.UnaryExpr(TokenType.BANG, eq_call, false), span);
 		}
 		return eq_call;
 	}

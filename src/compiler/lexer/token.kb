@@ -119,26 +119,12 @@ pub enum TokenType {
 pub struct Token {
 	pub type: TokenType,
 	pub text: str,
-	pub line: usz,
-	pub col: usz,
 	pub span: Span = Span()
 }
 
 impl Token {
 
-	pub init(type: TokenType, text: str, line: usz, col: usz)
-		=> Self(type, text, line, col, Span(0, line, col, text.len));
-
-	pub init(type: TokenType, text: str, line: usz, col: usz, span: Span)
-		=> Self(type, text, line, col, span);
-
 	pub fn is_eof(*self) => self.type == TokenType.END_OF_FILE;
-
-	pub op unpack(*self): (usz, usz) => (self.line, self.col);
-
-	pub op unpack(*self): (TokenType, usz, usz) => (self.type, self.line, self.col);
-
-	pub op unpack(*self): (TokenType, str, usz, usz) => (self.type, self.text, self.line, self.col);
 
 	pub fn is_unknown(*self) => self.type == TokenType.UNKNOWN;
 
@@ -167,6 +153,12 @@ impl Token {
 		TokenType.AMPERSAND_EQUAL, TokenType.PIPE_EQUAL, TokenType.CARET_EQUAL,
 		TokenType.LESS_LESS_EQUAL, TokenType.GREATER_GREATER_EQUAL
 	];
+
+	pub op unpack(*self): (usz, usz) => (self.span.line, self.span.col);
+
+	pub op unpack(*self): (TokenType, usz, usz) => (self.type, self.span.line, self.span.col);
+
+	pub op unpack(*self): (TokenType, str, usz, usz) => (self.type, self.text, self.span.line, self.span.col);
 
 }
 

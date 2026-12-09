@@ -321,7 +321,7 @@ impl LoweringPass {
 		}
 
 		if (bin.op == TokenType.PLUS && self.is_str_expr(bin.left)) {
-			val cat = self.arena.interp_concat(bin.left, bin.right, node.line, node.col);
+			val cat = self.arena.interp_concat(bin.left, bin.right, node.span);
 			return self.lowered(node, cat);
 		}
 
@@ -333,7 +333,7 @@ impl LoweringPass {
 			val is_neq = bin.op == TokenType.BANG_EQUAL;
 			val eq = self.arena.make_str_eq(
 				is_neq, bin.left, bin.right,
-				node.line, node.col
+				node.span
 			);
 			return self.lowered(node, eq);
 		}
@@ -355,7 +355,7 @@ impl LoweringPass {
 					var eq_bin = BinaryExpr(bin.left, TokenType.EQUAL_EQUAL, el);
 					val eq_node = self.arena.node(
 						NodeData.BinaryExpr(bin.left, TokenType.EQUAL_EQUAL, el),
-						el.line, el.col
+						el.span
 					);
 					self.symtab.set_node_type(eq_node, prims.t_bool());
 					if (eq_mi != null) self.symtab.set_resolved_method(eq_node, eq_mi);
@@ -364,7 +364,7 @@ impl LoweringPass {
 					if (acc_prev != null) {
 						val or_node = self.arena.node(
 							NodeData.BinaryExpr(acc_prev, TokenType.OR_OR, low_eq),
-							node.line, node.col
+							node.span
 						);
 						self.symtab.set_node_type(or_node, prims.t_bool());
 						acc = or_node;
@@ -387,15 +387,15 @@ impl LoweringPass {
 			else {
 				val ref_arg = self.arena.node(
 					NodeData.UnaryExpr(TokenType.AMPERSAND, bin.right, false),
-					node.line, node.col
+					node.span
 				);
 				args += ref_arg;
 			}
 			args += bin.left;
-			val callee = self.arena.node(NodeData.IdentifierExpr(mi.c_name), node.line, node.col);
+			val callee = self.arena.node(NodeData.IdentifierExpr(mi.c_name), node.span);
 			val call = self.arena.node(
 				NodeData.CallExpr(callee, args, List<&AstNode>()),
-				node.line, node.col
+				node.span
 			);
 			return self.lowered(node, call);
 		}
@@ -405,19 +405,19 @@ impl LoweringPass {
 			var args = List<&AstNode>();
 			val ref_arg = self.arena.node(
 				NodeData.UnaryExpr(TokenType.AMPERSAND, bin.left, false),
-				node.line, node.col
+				node.span
 			);
 			args += ref_arg;
 			args += bin.right;
-			val callee = self.arena.node(NodeData.IdentifierExpr(mi.c_name), node.line, node.col);
+			val callee = self.arena.node(NodeData.IdentifierExpr(mi.c_name), node.span);
 			val call = self.arena.node(
 				NodeData.CallExpr(callee, args, List<&AstNode>()),
-				node.line, node.col
+				node.span
 			);
 			if (bin.op == TokenType.BANG_EQUAL) {
 				val not_call = self.arena.node(
 					NodeData.UnaryExpr(TokenType.BANG, call, false),
-					node.line, node.col
+					node.span
 				);
 				return self.lowered(node, not_call);
 			}
@@ -429,7 +429,7 @@ impl LoweringPass {
 			if (lt?.kind == DataType.STRUCT) {
 				val is_neq = bin.op == TokenType.BANG_EQUAL;
 				val eq = self.arena.make_mem_eq(
-					is_neq, bin.left, bin.right, lt.size, node.line, node.col
+					is_neq, bin.left, bin.right, lt.size, node.span
 				);
 				return self.lowered(node, eq);
 			}
@@ -447,22 +447,22 @@ impl LoweringPass {
 			else {
 				val ref_arg = self.arena.node(
 					NodeData.UnaryExpr(TokenType.AMPERSAND, asgn.target, false),
-					node.line, node.col
+					node.span
 				);
 				args += ref_arg;
 			}
 			args += asgn.value;
-			val callee = self.arena.node(NodeData.IdentifierExpr(mi.c_name), node.line, node.col);
+			val callee = self.arena.node(NodeData.IdentifierExpr(mi.c_name), node.span);
 			val call = self.arena.node(
 				NodeData.CallExpr(callee, args, List<&AstNode>()),
-				node.line, node.col
+				node.span
 			);
 			return self.lowered(node, call);
 		}
 
 		if (asgn.op != TokenType.PLUS_EQUAL) return node;
 		if (!self.is_str_expr(asgn.target)) return node;
-		val cat = self.arena.interp_concat(asgn.target, asgn.value, node.line, node.col);
+		val cat = self.arena.interp_concat(asgn.target, asgn.value, node.span);
 		val cat_ty = self.symtab.get_node_type(node);
 		if (cat_ty != null) self.symtab.set_node_type(cat, cat_ty);
 		asgn.value = cat;
@@ -471,30 +471,30 @@ impl LoweringPass {
 	}
 
 	fn lower_interp(&self, node: &AstNode, ie: &InterpExpr): &AstNode {
-		val (line, col) = node;
+		val span = node.span;
 		var pieces = List<&AstNode>();
 		for (part in ie.parts) {
 			when (part) {
 				is InterpPart.Literal as lit -> pieces += lit.node;
 				is InterpPart.Hole as hole -> {
 					var piece = hole.node;
-					val conv = self.to_str_expr(piece, line, col);
+					val conv = self.to_str_expr(piece, span);
 					if (conv != null) piece = conv;
 					pieces += piece;
 				}
 			}
 		}
-		val acc = self.arena.interp_concat_many(pieces, line, col)
-			?: self.arena.node(NodeData.LiteralExpr(Literal.STRING, "\"\""), line, col);
+		val acc = self.arena.interp_concat_many(pieces, span)
+			?: self.arena.node(NodeData.LiteralExpr(Literal.STRING, "\"\""), span);
 		return self.lowered(node, acc);
 	}
 
-	fn to_str_expr(&self, expr: &AstNode, line: usz, col: usz): ?&AstNode {
+	fn to_str_expr(&self, expr: &AstNode, span: Span): ?&AstNode {
 		val ty = self.type_of(expr) ?: return null;
 		if (ty.kind == DataType.STR) return expr;
 
 		val pmi = self.symtab.find_prim_method(ty.kind, "to_str");
-		if (pmi != null) return self.arena.interp_call(pmi.c_name, expr, line, col);
+		if (pmi != null) return self.arena.interp_call(pmi.c_name, expr, span);
 
 		var cur_ty = ty;
 		var is_ptr = false;
@@ -509,18 +509,18 @@ impl LoweringPass {
 				if (!is_ptr) {
 					arg = self.arena.node(
 						NodeData.UnaryExpr(TokenType.AMPERSAND, expr, false),
-						line, col
+						span
 					);
 				}
-				return self.arena.interp_call(mi.c_name, arg, line, col);
+				return self.arena.interp_call(mi.c_name, arg, span);
 			}
 			if (s.info.is_fault) {
 				val arg = if (is_ptr) self.arena.node(
 					NodeData.UnaryExpr(TokenType.STAR, expr, false),
-					line, col
+					span
 				) else expr;
 				return self.arena.interp_call(
-					"__kobel_fault_str_${s.info.c_name}", arg, line, col
+					"__kobel_fault_str_${s.info.c_name}", arg, span
 				);
 			}
 		}
@@ -537,7 +537,7 @@ impl LoweringPass {
 			if (mem.member == "size") {
 				val len_mem = self.arena.node(
 					NodeData.MemberExpr(obj, "len", false),
-					node.line, node.col
+					node.span
 				);
 				return self.lowered(node, len_mem);
 			}
@@ -550,14 +550,14 @@ impl LoweringPass {
 				if (mem.member in ["len", "size"]) {
 					val id_node = self.arena.node(
 						NodeData.IdentifierExpr("${id_name}_len"),
-						node.line, node.col
+						node.span
 					);
 					return self.lowered(node, id_node);
 				}
 				if (mem.member == "data") {
 					val id_node = self.arena.node(
 						NodeData.IdentifierExpr("${id_name}_data"),
-						node.line, node.col
+						node.span
 					);
 					return self.lowered(node, id_node);
 				}
@@ -565,7 +565,7 @@ impl LoweringPass {
 			if (mem.member in ["len", "size"]) {
 				val lit = self.arena.node(
 					NodeData.LiteralExpr(Literal.INTEGER, "${arr.length}"),
-					node.line, node.col
+					node.span
 				);
 				return self.lowered(node, lit);
 			}
@@ -581,13 +581,13 @@ impl LoweringPass {
 		var args = List<&AstNode>();
 		val ref_arg = self.arena.node(
 			NodeData.UnaryExpr(TokenType.AMPERSAND, un.operand, false),
-			node.line, node.col
+			node.span
 		);
 		args += ref_arg;
-		val callee = self.arena.node(NodeData.IdentifierExpr(mi.c_name), node.line, node.col);
+		val callee = self.arena.node(NodeData.IdentifierExpr(mi.c_name), node.span);
 		val call = self.arena.node(
 			NodeData.CallExpr(callee, args, List<&AstNode>()),
-			node.line, node.col
+			node.span
 		);
 		return self.lowered(node, call);
 	}
@@ -599,11 +599,11 @@ impl LoweringPass {
 				val id_name = self.symtab.node_c_name(idx.target, id.name);
 				val data_id = self.arena.node(
 					NodeData.IdentifierExpr("${id_name}_data"),
-					node.line, node.col
+					node.span
 				);
 				val new_idx = self.arena.node(
 					NodeData.IndexExpr(data_id, self.lower_expr(idx.index)),
-					node.line, node.col
+					node.span
 				);
 				return self.lowered(node, new_idx);
 			}
@@ -617,15 +617,15 @@ impl LoweringPass {
 		else {
 			val ref_arg = self.arena.node(
 				NodeData.UnaryExpr(TokenType.AMPERSAND, idx.target, false),
-				node.line, node.col
+				node.span
 			);
 			args += ref_arg;
 		}
 		args += idx.index;
-		val callee = self.arena.node(NodeData.IdentifierExpr(mi.c_name), node.line, node.col);
+		val callee = self.arena.node(NodeData.IdentifierExpr(mi.c_name), node.span);
 		val call = self.arena.node(
 			NodeData.CallExpr(callee, args, List<&AstNode>()),
-			node.line, node.col
+			node.span
 		);
 		return self.lowered(node, call);
 	}
@@ -637,10 +637,10 @@ impl LoweringPass {
 			val new_mi = self.symtab.get_resolved_method(node)!;
 			var ctor_args = List<&AstNode>();
 			for (arg in call.args) ctor_args += arg;
-			val fn_id = self.arena.node(NodeData.IdentifierExpr(new_mi.c_name), node.line, node.col);
+			val fn_id = self.arena.node(NodeData.IdentifierExpr(new_mi.c_name), node.span);
 			val ctor_call = self.arena.node(
 				NodeData.CallExpr(fn_id, ctor_args, List<&AstNode>()),
-				node.line, node.col
+				node.span
 			);
 			return self.lowered(node, ctor_call);
 		}
@@ -653,11 +653,11 @@ impl LoweringPass {
 				for (arg in call.args) static_args += arg;
 				val fn_id = self.arena.node(
 					NodeData.IdentifierExpr(mi.c_name),
-					node.line, node.col
+					node.span
 				);
 				val direct = self.arena.node(
 					NodeData.CallExpr(fn_id, static_args, List<&AstNode>()),
-					node.line, node.col
+					node.span
 				);
 				return self.lowered(node, direct);
 			}
@@ -674,7 +674,7 @@ impl LoweringPass {
 
 			var new_args = List<&AstNode>();
 			if (is_by_value) {
-				val val_arg = if (obj_is_ptr) self.arena.node(NodeData.UnaryExpr(TokenType.STAR, recv, false), node.line, node.col) else recv;
+				val val_arg = if (obj_is_ptr) self.arena.node(NodeData.UnaryExpr(TokenType.STAR, recv, false), node.span) else recv;
 				new_args += val_arg;
 			} else {
 				val by_ref = inner_ty?.kind == DataType.STRUCT;
@@ -683,34 +683,34 @@ impl LoweringPass {
 					val op = if (by_ref) TokenType.AMPERSAND else TokenType.STAR;
 					val ref_arg = self.arena.node(
 						NodeData.UnaryExpr(op, recv, false),
-						node.line, node.col
+						node.span
 					);
 					new_args += ref_arg;
 				}
 			}
 			for (arg in call.args) new_args += arg;
 
-			val fn_id = self.arena.node(NodeData.IdentifierExpr(mi.c_name), node.line, node.col);
+			val fn_id = self.arena.node(NodeData.IdentifierExpr(mi.c_name), node.span);
 			val direct = self.arena.node(
 				NodeData.CallExpr(fn_id, new_args, List<&AstNode>()),
-				node.line, node.col
+				node.span
 			);
 			if (!mem.is_safe) return self.lowered(node, direct);
 
 			val call_ty = self.type_of(node);
 			val null_lit = self.arena.node(
 				NodeData.LiteralExpr(Literal.NULL_VAL, "null"),
-				node.line, node.col
+				node.span
 			);
 			val cond = self.arena.node(
 				NodeData.BinaryExpr(recv, TokenType.BANG_EQUAL, null_lit),
-				node.line, node.col
+				node.span
 			);
 
 			if (call_ty?.kind == DataType.BOOL) {
 				val maybe = self.arena.node(
 					NodeData.BinaryExpr(cond, TokenType.AND_AND, direct),
-					node.line, node.col
+					node.span
 				);
 				return self.lowered(node, maybe);
 			}
@@ -720,28 +720,28 @@ impl LoweringPass {
 					NodeData.CallExpr(
 						self.arena.node(
 							NodeData.IdentifierExpr("kobel_null_str"),
-							node.line, node.col
+							node.span
 						),
 						List<&AstNode>(), List<&AstNode>()
 					),
-					node.line, node.col
+					node.span
 				);
 
 				?.is_integer() ||
 				?.is_enum() ||
 				?.kind == DataType.CHAR -> self.arena.node(
-					NodeData.LiteralExpr(Literal.INTEGER, "0"), node.line, node.col
+					NodeData.LiteralExpr(Literal.INTEGER, "0"), node.span
 				);
 
 				?.kind == DataType.F32 ||
 				?.kind == DataType.F64 -> self.arena.node(
-					NodeData.LiteralExpr(Literal.FLOAT, "0.0"), node.line, node.col
+					NodeData.LiteralExpr(Literal.FLOAT, "0.0"), node.span
 				);
 
 				else -> null_lit;
 			};
 
-			val maybe = self.arena.node(NodeData.IfExpr(cond, direct, fallback), node.line, node.col);
+			val maybe = self.arena.node(NodeData.IfExpr(cond, direct, fallback), node.span);
 			return self.lowered(node, maybe);
 		}
 
@@ -761,7 +761,7 @@ impl LoweringPass {
 			else {
 				val zero = self.arena.node(
 					NodeData.LiteralExpr(Literal.INTEGER, "0"),
-					node.line, node.col
+					node.span
 				);
 				args += zero;
 			}
@@ -770,22 +770,22 @@ impl LoweringPass {
 				args += call.args[1];
 				val callee_id = self.arena.node(
 					NodeData.IdentifierExpr("kobel_slice"),
-					node.line, node.col
+					node.span
 				);
 				val slice_call = self.arena.node(
 					NodeData.CallExpr(callee_id, args, List<&AstNode>()),
-					node.line, node.col
+					node.span
 				);
 				return self.lowered(node, slice_call);
 			}
 
 			val callee_id = self.arena.node(
 				NodeData.IdentifierExpr("kobel_slice1"),
-				node.line, node.col
+				node.span
 			);
 			val slice1_call = self.arena.node(
 				NodeData.CallExpr(callee_id, args, List<&AstNode>()),
-				node.line, node.col
+				node.span
 			);
 			return self.lowered(node, slice1_call);
 		}

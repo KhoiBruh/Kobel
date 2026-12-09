@@ -48,7 +48,7 @@ impl BodyChecker {
 			} else if (!mem.is_safe && obj_ty.kind == DataType.POINTER && obj_expr !is IdentifierExpr) {
 				val deref = self.arena.node(
 					NodeData.UnaryExpr(TokenType.STAR, obj_expr, false),
-					node.line, node.col
+					node.span
 				);
 				self.set_ann_obj(node, deref);
 				obj_expr = deref;
@@ -163,18 +163,18 @@ impl BodyChecker {
 					}
 					val err_code: u32 = if (ei.is_fault) mi.err_code else 0;
 					val origin: ?*FaultOrigin = if (ei.is_fault)
-						self.arena.create_val(FaultOrigin(self.node_file_path(node), node.line, node.col, self.current_fn_display_name))
+						self.arena.create_val(FaultOrigin(self.node_file_path(node), node.span.line, node.span.col, self.current_fn_display_name))
 						else null;
 					var ctor = self.arena.node(NodeData.EnumCtorExpr(
 						ei.c_name, ei.tag_field, mi.value, "",
 						List<&AstNode>(), err_code, origin
-					), node.line, node.col);
+					), node.span);
 					ctor.span = node.span;
 					self.set_resolved(node, ctor);
 					return e_sym.type_ptr;
 				}
 
-				val lit = self.arena.node(NodeData.LiteralExpr(mi.lit_kind, mi.raw_text), node.line, node.col);
+				val lit = self.arena.node(NodeData.LiteralExpr(mi.lit_kind, mi.raw_text), node.span);
 				self.set_resolved(node, lit);
 				val carrier = self.arena.create_val(
 					Type(ei.underlying.kind, ei.underlying.size, ei.underlying.align, TypePayload.Enum(ei))
@@ -223,7 +223,7 @@ impl BodyChecker {
 					}
 					val id_expr = self.arena.node(
 						NodeData.IdentifierExpr(c_sym.c_name),
-						node.line, node.col
+						node.span
 					);
 					self.set_resolved(node, id_expr);
 					return c_sym.type_ptr;
@@ -769,16 +769,16 @@ impl BodyChecker {
 		val operand = if (rhs != null) rhs
 			else if (val_param_ty.is_float()) self.arena.node(
 				NodeData.LiteralExpr(Literal.FLOAT, "1.0"),
-				node.line, node.col
+				node.span
 			) else self.arena.node(
 				NodeData.LiteralExpr(Literal.INTEGER, "1"),
-				node.line, node.col
+				node.span
 			);
 
 		var val_expr: &AstNode = operand;
 		if (op != TokenType.EQUAL) {
-			val get_expr = self.arena.node(NodeData.IndexExpr(idx.target, idx.index), node.line, node.col);
-			val_expr = self.arena.node(NodeData.BinaryExpr(get_expr, op, operand), node.line, node.col);
+			val get_expr = self.arena.node(NodeData.IndexExpr(idx.target, idx.index), node.span);
+			val_expr = self.arena.node(NodeData.BinaryExpr(get_expr, op, operand), node.span);
 		}
 
 		if (self.is_untyped_literal(idx.index)) idx_ty_raw = self.check_expr(idx.index, idx_param_ty);
@@ -796,17 +796,17 @@ impl BodyChecker {
 		var new_args = List<&AstNode>();
 		val target_arg = if (t_is_ptr) idx.target else self.arena.node(
 			NodeData.UnaryExpr(TokenType.AMPERSAND, idx.target, false),
-			node.line, node.col
+			node.span
 		);
 		new_args += target_arg;
 		new_args += idx.index;
 		new_args += val_expr;
 
 		if (!mi.c_name.empty()) self.symtab.gen.used_methods += mi.c_name;
-		val callee = self.arena.node(NodeData.IdentifierExpr(mi.c_name), node.line, node.col);
+		val callee = self.arena.node(NodeData.IdentifierExpr(mi.c_name), node.span);
 		val call_node = self.arena.node(
 			NodeData.CallExpr(callee, new_args, List<&AstNode>()),
-			node.line, node.col
+			node.span
 		);
 		self.set_resolved(node, call_node);
 		return val_param_ty;

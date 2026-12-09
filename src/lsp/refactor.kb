@@ -472,12 +472,12 @@ pub fn code_actions_json(
 
 		// Find `var` token on def.line before def.col
 		for (tok in tokens) {
-			if (tok.line == def.line && tok.type == TokenType.KW_VAR && tok.col < def.col) {
-				all_var_edits += make_text_edit(tok.line, tok.col, tok.line, tok.col + 3, "val");
+			if (tok.span.line == def.line && tok.type == TokenType.KW_VAR && tok.span.col < def.col) {
+				all_var_edits += make_text_edit(tok.span.line, tok.span.col, tok.span.line, tok.span.col + 3, "val");
 				all_var_count++;
 				if (def.line >= req_start1 && def.line <= req_end1) {
 					val edits = JsonValue.arr();
-					edits += make_text_edit(tok.line, tok.col, tok.line, tok.col + 3, "val");
+					edits += make_text_edit(tok.span.line, tok.span.col, tok.span.line, tok.span.col + 3, "val");
 					actions += make_code_action(
 						"Convert 'var ${def.name}' to 'val ${def.name}'",
 						"quickfix", uri, edits, true
@@ -578,7 +578,7 @@ pub fn code_actions_json(
 			if (def.type_str.empty() || def.type_str in ["none", "any", "?"]) continue;
 
 			val tok_idx = tokens.index_where { tok ->
-				tok.line == def.line && tok.col == def.col && tok.type == TokenType.IDENTIFIER && tok.text == def.name
+				tok.span.line == def.line && tok.span.col == def.col && tok.type == TokenType.IDENTIFIER && tok.text == def.name
 			} !: continue;
 			if (tok_idx + 1 < tokens.len && tokens[tok_idx + 1].type == TokenType.EQUAL) {
 				val ins_col = def.col + def.name.len;

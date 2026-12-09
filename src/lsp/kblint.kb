@@ -620,7 +620,7 @@ fn kblint_match_node(
 		if (target is IdentifierExpr as tid) {
 			if (pid.name == tid.name || tid.name.ends_with("__${pid.name}")) return true;
 			val (tel, tec) = expr_end_pos(tokens, target);
-			return mapper.slice_pos(target.line, target.col, tel, tec).trim() == pid.name;
+			return mapper.slice_pos(target.span.line, target.span.col, tel, tec).trim() == pid.name;
 		}
 		return false;
 	}
@@ -628,7 +628,7 @@ fn kblint_match_node(
 		val mname = kblint_meta_var_name(pnt.name);
 		if (!mname.empty()) {
 			val (tel, tec) = type_end_pos(tokens, target);
-			val ty_txt = mapper.slice_pos(target.line, target.col, tel, tec).trim();
+			val ty_txt = mapper.slice_pos(target.span.line, target.span.col, tel, tec).trim();
 			if (ty_txt.empty()) return false;
 			if (!kblint_bind_node(bindings, mname, target)) return false;
 			return kblint_bind_text(bindings, mname, ty_txt);
@@ -665,7 +665,7 @@ fn kblint_match_node(
 			if (target is UnaryExpr as tu && pu.op == tu.op && pu.is_postfix == tu.is_postfix) {
 				// For prefix `!`, verify the source token is literally `!` (not synthetic `!in`/`!is`)
 				if (!pu.is_postfix && pu.op == TokenType.BANG) {
-					val tok_idx = find_token_index_exact(tokens, target.line, target.col) !: yield false;
+					val tok_idx = find_token_index_exact(tokens, target.span.line, target.span.col) !: yield false;
 					if (tokens[tok_idx].type != TokenType.BANG) yield false;
 				}
 				yield kblint_match_node(pu.operand, tu.operand, tokens, mapper, bindings);
@@ -1080,7 +1080,7 @@ impl LintCollector {
 					if (!rule.fix_tpl.empty()) {
 						val repl = kblint_render_template(rule.fix_tpl, &bindings, self.tokens, &self.mapper);
 						if (!repl.empty()) {
-							edits += LintEditSpec(node.line, node.col, el, ec, repl);
+							edits += LintEditSpec(node.span.line, node.span.col, el, ec, repl);
 							fix_title = if (!rule.title_tpl.empty())
 								kblint_render_template(rule.title_tpl, &bindings, self.tokens, &self.mapper)
 							else
@@ -1088,7 +1088,7 @@ impl LintCollector {
 						}
 					}
 					self.emit(
-						node.line, node.col, el, ec,
+						node.span.line, node.span.col, el, ec,
 						msg, rule.code, rule.unnecessary,
 						fix_title, edits
 					);
