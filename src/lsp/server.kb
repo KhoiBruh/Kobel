@@ -77,7 +77,7 @@ pub struct AnalysisCacheEntry {
 	pub path: str = "",
 	pub version: i64 = -1,
 	pub is_ws: bool = false,
-	pub pool: HeapPool = HeapPool.empty(),
+	pub pool: HeapPool = HeapPool(),
 	pub analysis: AnalysisResult = AnalysisResult()
 }
 

@@ -26,17 +26,15 @@ pub struct HeapPool {
 
 impl HeapPool {
 
-	pub fn create(): Self => Self(kobel_pool_create());
+	pub fn create() => Self(kobel_pool_create());
 
-	pub fn empty(): Self => Self(null);
-
-	pub fn valid(*self): bool => self.handle != null;
+	pub fn valid(*self) => self.handle != null;
 
 	// Activates this pool for subsequent allocations; returns previous handle for `pop`.
-	pub fn push(*self): ?&u8 => kobel_pool_push(self.handle);
+	pub fn push(*self) => kobel_pool_push(self.handle);
 
 	// Temporarily routes allocations to the default (persistent) heap.
-	pub fn push_default(): ?&u8 => kobel_pool_push(null);
+	pub fn push_default() => kobel_pool_push(null);
 
 	// Restores the pool handle returned by `push` or `push_default`.
 	pub fn pop(prev: ?&u8) => kobel_pool_pop(prev);
@@ -46,12 +44,11 @@ impl HeapPool {
 
 	// Releases 100% of allocations in this pool back to the OS and invalidates the handle.
 	pub fn destroy(&self) {
-		if (self.handle != null) {
-			kobel_pool_destroy(self.handle);
-			self.handle = null;
-		}
+		if (self.handle != null) return;
+		kobel_pool_destroy(self.handle);
+		self.handle = null;
 	}
 
-	pub fn live_bytes(*self): usz => kobel_pool_live_bytes(self.handle);
+	pub fn live_bytes(*self) => kobel_pool_live_bytes(self.handle);
 
 }
