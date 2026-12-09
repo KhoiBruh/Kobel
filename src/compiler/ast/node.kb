@@ -164,12 +164,10 @@ impl AstNode {
 }
 
 impl Arena {
-
 	pub fn node(&self, data: NodeData, span: Span): &AstNode {
 		var node = self.create_val(AstNode(span, NodeId(0), data));
 		val raw_id = (node.addr() / 8) as u32;
 		node.id = NodeId(if (raw_id == 0) 1 else raw_id);
 		return node;
 	}
-
 }
