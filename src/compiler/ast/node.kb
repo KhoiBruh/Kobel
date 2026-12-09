@@ -158,11 +158,4 @@ impl Arena {
 		return node;
 	}
 
-	pub fn node_spanned(
-		&self, data: NodeData,
-		span: Span, id: NodeId = NodeId(0)
-	) => self.create_val(
-		AstNode(span.line as usz, span.col as usz, span, id, data)
-	);
-
 }

@@ -8862,7 +8862,6 @@ void std__collections__HashMap_str_lsp__JsonArrRef_set(std__collections__HashMap
 lsp__JsonArrRef* std__collections__HashMap_str_lsp__JsonArrRef_get(std__collections__HashMap_str_lsp__JsonArrRef* self, kobel_str key);
 bool std__range__Range_char_is_ascending(std__range__Range_char* self);
 bool std__range__Range_char_contains(std__range__Range_char* self, char item);
-compiler__ast__AstNode* std__memory__Arena_create_val_compiler__ast__AstNode(std__memory__Arena* self, compiler__ast__AstNode value);
 compiler__semantic__types__Type* std__memory__Arena_create_val_compiler__semantic__types__Type(std__memory__Arena* self, compiler__semantic__types__Type value);
 compiler__semantic__symbols__GenericSubst* std__memory__Arena_create_val_compiler__semantic__symbols__GenericSubst(std__memory__Arena* self, compiler__semantic__symbols__GenericSubst value);
 std__memory__ArenaState* std__memory__Heap_create_val_std__memory__ArenaState(std__memory__ArenaState value);
@@ -8876,6 +8875,7 @@ void std__memory__Heap_free_std__memory__ArenaState(std__memory__ArenaState* ptr
 size_t std__collections__std__collections__List_str_fold_usz(std__collections__List_str* self, size_t initial, kobel_closure operation);
 bool std__range__Range_usz_is_ascending(std__range__Range_usz* self);
 bool std__range__Range_usz_contains(std__range__Range_usz* self, size_t item);
+compiler__ast__AstNode* std__memory__Arena_create_val_compiler__ast__AstNode(std__memory__Arena* self, compiler__ast__AstNode value);
 compiler__ast__TraitMeta* std__memory__Arena_create_val_compiler__ast__TraitMeta(std__memory__Arena* self, compiler__ast__TraitMeta value);
 std__collections__List_compiler__ast__AssocBinding* std__memory__Arena_create_val_std__collections__List_compiler__ast__AssocBinding(std__memory__Arena* self, std__collections__List_compiler__ast__AssocBinding value);
 compiler__semantic__types__StructType* std__memory__Arena_create_val_compiler__semantic__types__StructType(std__memory__Arena* self, compiler__semantic__types__StructType value);
@@ -8916,11 +8916,11 @@ __kobel_eu_mut_ptr_lsp__JsonValue__std__memory__MemErr std__memory__Heap_try_cre
 void std__memory__Heap_free_ptr_lsp__JsonValue(lsp__JsonValue** ptr);
 void std__memory__Heap_free_str(kobel_str* ptr);
 void std__memory__Heap_free_lsp__JsonValue(lsp__JsonValue* ptr);
-compiler__ast__AstNode* std__memory__Arena_create_compiler__ast__AstNode(std__memory__Arena* self);
 compiler__semantic__types__Type* std__memory__Arena_create_compiler__semantic__types__Type(std__memory__Arena* self);
 compiler__semantic__symbols__GenericSubst* std__memory__Arena_create_compiler__semantic__symbols__GenericSubst(std__memory__Arena* self);
 std__memory__ArenaState* std__memory__Heap_create_std__memory__ArenaState(size_t count);
 __kobel_eu_mut_ptr_std__memory__ArenaState__std__memory__MemErr std__memory__Heap_try_create_std__memory__ArenaState(size_t count);
+compiler__ast__AstNode* std__memory__Arena_create_compiler__ast__AstNode(std__memory__Arena* self);
 compiler__ast__TraitMeta* std__memory__Arena_create_compiler__ast__TraitMeta(std__memory__Arena* self);
 std__collections__List_compiler__ast__AssocBinding* std__memory__Arena_create_std__collections__List_compiler__ast__AssocBinding(std__memory__Arena* self);
 compiler__semantic__types__StructType* std__memory__Arena_create_compiler__semantic__types__StructType(std__memory__Arena* self);
@@ -76480,12 +76480,6 @@ return item <= self->start && item >= self->end;
 return item <= self->start && item > self->end;
 }
 
-compiler__ast__AstNode* std__memory__Arena_create_val_compiler__ast__AstNode(std__memory__Arena* self, compiler__ast__AstNode value) {
-compiler__ast__AstNode* ptr = std__memory__Arena_create_compiler__ast__AstNode(self);
-*ptr = value;
-return ptr;
-}
-
 compiler__semantic__types__Type* std__memory__Arena_create_val_compiler__semantic__types__Type(std__memory__Arena* self, compiler__semantic__types__Type value) {
 compiler__semantic__types__Type* ptr = std__memory__Arena_create_compiler__semantic__types__Type(self);
 *ptr = value;
@@ -76598,6 +76592,12 @@ if (self->inclusive) {
 return item <= self->start && item >= self->end;
 }
 return item <= self->start && item > self->end;
+}
+
+compiler__ast__AstNode* std__memory__Arena_create_val_compiler__ast__AstNode(std__memory__Arena* self, compiler__ast__AstNode value) {
+compiler__ast__AstNode* ptr = std__memory__Arena_create_compiler__ast__AstNode(self);
+*ptr = value;
+return ptr;
 }
 
 compiler__ast__TraitMeta* std__memory__Arena_create_val_compiler__ast__TraitMeta(std__memory__Arena* self, compiler__ast__TraitMeta value) {
@@ -77330,10 +77330,6 @@ void std__memory__Heap_free_lsp__JsonValue(lsp__JsonValue* ptr) {
     kobel_free((uint8_t*)ptr);
 }
 
-compiler__ast__AstNode* std__memory__Arena_create_compiler__ast__AstNode(std__memory__Arena* self) {
-    return (compiler__ast__AstNode*)std__memory__Arena_alloc_bytes(self, 144, 8);
-}
-
 compiler__semantic__types__Type* std__memory__Arena_create_compiler__semantic__types__Type(std__memory__Arena* self) {
     return (compiler__semantic__types__Type*)std__memory__Arena_alloc_bytes(self, 80, 8);
 }
@@ -77354,6 +77350,10 @@ return (__kobel_eu_mut_ptr_std__memory__ArenaState__std__memory__MemErr){ .is_ok
 }
 uint8_t* raw = __eu_prop_67.u.ok;
 return (__kobel_eu_mut_ptr_std__memory__ArenaState__std__memory__MemErr){ .is_ok = true, .u = { .ok = (std__memory__ArenaState*)raw } };
+}
+
+compiler__ast__AstNode* std__memory__Arena_create_compiler__ast__AstNode(std__memory__Arena* self) {
+    return (compiler__ast__AstNode*)std__memory__Arena_alloc_bytes(self, 144, 8);
 }
 
 compiler__ast__TraitMeta* std__memory__Arena_create_compiler__ast__TraitMeta(std__memory__Arena* self) {
