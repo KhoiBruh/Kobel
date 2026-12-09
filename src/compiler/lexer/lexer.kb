@@ -16,42 +16,6 @@ use compiler.core.Span;
  * ============================================================================
  */
 
-pub fn lookup_keyword(text: str) => when (text) {
-	"extern" -> TokenType.KW_EXTERN;
-	"struct" -> TokenType.KW_STRUCT;
-	"enum" -> TokenType.KW_ENUM;
-	"fault" -> TokenType.KW_FAULT;
-	"fn" -> TokenType.KW_FN;
-	"return" -> TokenType.KW_RETURN;
-	"const" -> TokenType.KW_CONST;
-	"null" -> TokenType.KW_NULL;
-	"true" -> TokenType.KW_TRUE;
-	"false" -> TokenType.KW_FALSE;
-	"val" -> TokenType.KW_VAL;
-	"var" -> TokenType.KW_VAR;
-	"as" -> TokenType.KW_AS;
-	"while" -> TokenType.KW_WHILE;
-	"break" -> TokenType.KW_BREAK;
-	"continue" -> TokenType.KW_CONTINUE;
-	"if" -> TokenType.KW_IF;
-	"else" -> TokenType.KW_ELSE;
-	"when" -> TokenType.KW_WHEN;
-	"mod" -> TokenType.KW_MOD;
-	"use" -> TokenType.KW_USE;
-	"pub" -> TokenType.KW_PUB;
-	"trait" -> TokenType.KW_TRAIT;
-	"impl" -> TokenType.KW_IMPL;
-	"for" -> TokenType.KW_FOR;
-	"in" -> TokenType.KW_IN;
-	"yield" -> TokenType.KW_YIELD;
-	"is" -> TokenType.KW_IS;
-	"init" -> TokenType.KW_INIT;
-	"deinit" -> TokenType.KW_DEINIT;
-	"op" -> TokenType.KW_OP;
-	"defer" -> TokenType.KW_DEFER;
-	else -> TokenType.IDENTIFIER;
-};
-
 fn strip_utf8_bom(src: str): str {
 	if (src.len >= 3) {
 		/*
@@ -69,11 +33,11 @@ fn strip_utf8_bom(src: str): str {
 
 pub struct Lexer {
 	pub src: str,
-	pub cursor: usz = 0,
-	pub line: usz = 1,
-	pub col: usz = 1,
-	pub file_id: u32 = 0,
-	pub errors: List<Diagnostic> = List()
+	pub cursor: usz,
+	pub line: usz,
+	pub col: usz,
+	pub file_id: u32,
+	pub errors: List<Diagnostic>
 }
 
 impl Lexer {
@@ -83,14 +47,17 @@ impl Lexer {
 	 * part of the language, so drop it before the first token instead of letting it
 	 * lex as an unknown token at line 1 column 1.
 	 */
-	pub init(src: str, file_id: u32 = 0)
-		=> Self(strip_utf8_bom(src), 0, 1, 1, file_id, List<Diagnostic>());
+	pub init(src: str, file_id: u32 = 0) {
+		val raw = strip_utf8_bom(src);
+
+		return Self(raw, 0, 1, 1, file_id, List());
+	}
 
 	pub fn is_end(*self) => self.cursor >= self.src.len;
 
 	pub fn peek(*self) => if (self.is_end()) '\0' else self.src[self.cursor];
 
-	pub fn peek_at(*self, offset: usz): char {
+	pub fn peek(*self, offset: usz): char {
 		val idx = self.cursor + offset;
 		if (idx >= self.src.len) return '\0';
 
@@ -121,14 +88,10 @@ impl Lexer {
 		self.errors += Diagnostic.error(span, "", msg);
 	}
 
-	pub fn make_token(
+	pub fn token(
 		*self, type: TokenType,
-		start_cursor: usz, start_col: usz
-	) => self.make_token_at(type, start_cursor, self.line, start_col);
-
-	pub fn make_token_at(
-		*self, type: TokenType,
-		start_cursor: usz, start_line: usz, start_col: usz
+		start_cursor: usz, start_col: usz,
+		start_line: usz = self.line
 	): Token {
 		val text = self.sub(start_cursor);
 		val span = Span(self.file_id, start_line, start_col, text.len);
@@ -149,355 +112,6 @@ impl Lexer {
 		self.col = 1;
 	}
 
-	pub fn skip_space(&self) {
-		while (!self.is_end()) {
-			val c = self.peek();
-			when (c) {
-				' ', '\t' -> self.next();
-				'\r', '\n' -> self.newline();
-				else -> break;
-			}
-		}
-	}
-
-	pub fn scan_identifier(&self, start_cursor: usz, start_col: usz): Token {
-		while (!self.is_end()) {
-			val c = self.peek();
-			if (c !in ['a'..'z', 'A'..'Z', '0'..'9', '_']) break;
-			self.next();
-		}
-
-		val text = self.sub(start_cursor);
-		val kw = lookup_keyword(text);
-		val sp = Span(self.file_id, self.line, start_col, text.len);
-		return Token(kw, text, sp);
-	}
-
-	pub fn scan_decimal_digits_and_fraction(&self) {
-		while (!self.is_end()) {
-			val c = self.peek();
-			if (c !in ['0'..'9', '_']) break;
-			self.next();
-		}
-
-		if (
-			self.peek() == '.'
-			&& self.cursor + 1 < self.src.len
-			&& self.src[self.cursor + 1].is_digit()
-		) {
-			self.next(); // consume '.'
-			while (!self.is_end()) {
-				val c = self.peek();
-				if (c !in ['0'..'9', '_']) break;
-				self.next();
-			}
-		}
-	}
-
-	pub fn scan_number(&self, start_cursor: usz, start_col: usz): Token {
-		val first = self.src[start_cursor];
-		if (first == '0' && !self.is_end()) {
-			val p = self.peek();
-			when (p) {
-				'x', 'X' -> {
-					self.next(); // consume 'x' or 'X'
-					while (!self.is_end()) {
-						val c = self.peek();
-						if (c !in ['0'..'9', 'a'..'f', 'A'..'F', '_']) break;
-						self.next();
-					}
-				}
-				'b', 'B' -> {
-					self.next(); // consume 'b' or 'B'
-					while (!self.is_end()) {
-						val c = self.peek();
-						if (c !in ['0'..'1', '_']) break;
-						self.next();
-					}
-				}
-				'o', 'O' -> {
-					self.next(); // consume 'o' or 'O'
-					while (!self.is_end()) {
-						val c = self.peek();
-						if (c !in ['0'..'7', '_']) break;
-						self.next();
-					}
-				}
-				else -> self.scan_decimal_digits_and_fraction();
-			}
-		} else self.scan_decimal_digits_and_fraction();
-
-		// Optional separator before suffix: e.g. 100_L or 0xFF_UL
-		if (self.peek() == '_' && self.cursor + 1 < self.src.len) {
-			val next_c = self.src[self.cursor + 1];
-			if (next_c in ['S', 'L', 'B', 'Z', 'U', 'D', 'F']) self.next();
-		}
-
-		// Optional type suffixes: S, L, B, Z, U, US, UL, UB, UZ, D, F
-		if (!self.is_end()) {
-			val c1 = self.peek();
-			if (c1 == 'U' && self.cursor + 1 < self.src.len) {
-				val c2 = self.src[self.cursor + 1];
-				if (c2 in ['S', 'L', 'B', 'Z']) {
-					self.next();
-					self.next();
-				} else self.next();
-			} else if (c1 in ['S', 'L', 'B', 'Z', 'U', 'D', 'F']) self.next();
-		}
-
-		return self.make_token(TokenType.NUMBER, start_cursor, start_col);
-	}
-
-	pub fn scan_string(&self, start_cursor: usz, start_col: usz): Token {
-		val start_line = self.line;
-		var closed = false;
-		while (!self.is_end()) {
-			val c = self.peek();
-			when (c) {
-				'"' -> {
-					self.next();
-					closed = true;
-					break;
-				}
-				'\\' -> {
-					self.next(); // consume '\'
-					if (!self.is_end()) {
-						val esc = self.peek();
-						when (esc) {
-							'\r', '\n' -> self.newline();
-							else -> self.next();
-						}
-					}
-					continue;
-				}
-				'\r', '\n' -> {
-					self.newline();
-					continue;
-				}
-				/*
-				* `${...}` is an interpolation hole: skip it (nesting-aware) so the
-				* closing quote of the string is found correctly. Where the braces
-				* are, and what the hole contains, is the parser's business.
-				*/
-				'$' -> if (self.peek_at(1) == '{') {
-					self.next(); // '$'
-					self.skip_hole();
-					continue;
-				}
-			}
-
-			self.next();
-		}
-
-		if (!closed) {
-			self.record_error(Span(self.file_id, start_line, start_col), "Unterminated string literal");
-			return self.make_token_at(TokenType.UNKNOWN, start_cursor, start_line, start_col);
-		}
-
-		return self.make_token_at(TokenType.STRING, start_cursor, start_line, start_col);
-	}
-
-	pub fn scan_multiline_string(&self, start_cursor: usz, start_col: usz): Token {
-		val start_line = self.line;
-		var closed = false;
-		while (!self.is_end()) {
-			val c = self.peek();
-			when (c) {
-				'"' -> if (self.peek_at(1) == '"' && self.peek_at(2) == '"') {
-					self.next();
-					self.next();
-					self.next();
-					closed = true;
-					break;
-				}
-				'\\' -> {
-					self.next(); // consume '\'
-					if (!self.is_end()) {
-						val esc = self.peek();
-						when (esc) {
-							'\r', '\n' -> self.newline();
-							else -> self.next();
-						}
-					}
-					continue;
-				}
-				'\r', '\n' -> {
-					self.newline();
-					continue;
-				}
-				'$' -> if (self.peek_at(1) == '{') {
-					self.next(); // '$'
-					self.skip_hole();
-					continue;
-				}
-			}
-
-			self.next();
-		}
-
-		if (!closed) {
-			self.record_error(Span(self.file_id, start_line, start_col), "Unterminated multiline string literal");
-			return self.make_token_at(TokenType.UNKNOWN, start_cursor, start_line, start_col);
-		}
-
-		return self.make_token_at(TokenType.STRING, start_cursor, start_line, start_col);
-	}
-
-	/*
-	 * Consumes a `${ ... }` hole body; the cursor sits on the '{'.
-	 * Nested braces, string literals, char literals and nested `${...}` are all
-	 * honoured so the matching '}' is the right one.
-	 */
-	pub fn skip_hole(&self) {
-		var depth = 0;
-		while (!self.is_end()) {
-			val c = self.peek();
-			when (c) {
-				'{' -> {
-					depth++;
-					self.next();
-					continue;
-				}
-				'}' -> {
-					depth--;
-					self.next();
-					if (depth <= 0) return;
-					continue;
-				}
-				'"' -> {
-					if (self.peek_at(1) == '"' && self.peek_at(2) == '"') {
-						self.skip_multiline_string_raw();
-					} else {
-						self.skip_string_raw();
-					}
-					continue;
-				}
-				'\'' -> {
-					self.skip_char_raw();
-					continue;
-				}
-				'\r', '\n' -> {
-					self.newline();
-					continue;
-				}
-				else -> self.next();
-			}
-		}
-	}
-
-	pub fn skip_multiline_string_raw(&self) {
-		self.next(); // 1st quote
-		self.next(); // 2nd quote
-		self.next(); // 3rd quote
-		while (!self.is_end()) {
-			val c = self.peek();
-			when (c) {
-				'"' -> if (self.peek_at(1) == '"' && self.peek_at(2) == '"') {
-					self.next();
-					self.next();
-					self.next();
-					return;
-				}
-				'\\' -> {
-					self.next();
-					if (!self.is_end()) {
-						val esc = self.peek();
-						when (esc) {
-							'\r', '\n' -> self.newline();
-							else -> self.next();
-						}
-					}
-					continue;
-				}
-				'$' -> if (self.peek_at(1) == '{') {
-					self.next(); // '$'
-					self.skip_hole();
-					continue;
-				}
-				'\r', '\n' -> {
-					self.newline();
-					continue;
-				}
-			}
-
-			self.next();
-		}
-	}
-
-	/*
-	 * Skips a string literal that starts on the current '"' (may itself be
-	 * interpolated).
-	 */
-	pub fn skip_string_raw(&self) {
-		self.next(); // opening quote
-		while (!self.is_end()) {
-			val c = self.peek();
-			when (c) {
-				'"' -> {
-					self.next();
-					return;
-				}
-				'\\' -> {
-					self.next();
-					if (!self.is_end()) self.next();
-					continue;
-				}
-				'$' -> if (self.peek_at(1) == '{') {
-					self.next(); // '$'
-					self.skip_hole();
-					continue;
-				}
-				'\r', '\n' -> {
-					self.newline();
-					continue;
-				}
-			}
-
-			self.next();
-		}
-	}
-
-	// Skips a char literal that starts on the current '\''.
-	pub fn skip_char_raw(&self) {
-		self.next(); // opening quote
-		while (!self.is_end()) {
-			val c = self.peek();
-			when (c) {
-				'\\' -> {
-					self.next();
-					if (!self.is_end()) self.next();
-					continue;
-				}
-				'\'' -> {
-					self.next();
-					return;
-				}
-			}
-
-			self.next();
-		}
-	}
-
-	pub fn scan_char(&self, start_cursor: usz, start_col: usz): Token {
-		val start_line = self.line;
-		if (self.is_end() || self.peek() == '\'') {
-			if (!self.is_end() && self.peek() == '\'') self.next();
-			self.record_error(Span(self.file_id, start_line, start_col), "Empty or unterminated character literal");
-			return self.make_token_at(TokenType.UNKNOWN, start_cursor, start_line, start_col);
-		}
-
-		if (self.peek() == '\\') self.next();
-		if (!self.is_end()) self.next();
-
-		if (self.peek() == '\'') {
-			self.next();
-			return self.make_token_at(TokenType.CHAR, start_cursor, start_line, start_col);
-		}
-
-		self.record_error(Span(self.file_id, start_line, start_col), "Unterminated character literal");
-		return self.make_token_at(TokenType.UNKNOWN, start_cursor, start_line, start_col);
-	}
-
 	pub fn next_token(&self): Token {
 		while (true) {
 			self.skip_space();
@@ -512,37 +126,37 @@ impl Lexer {
 			val c = self.next();
 
 			return when (c) {
-				',' -> self.make_token(TokenType.COMMA, start_cursor, start_col);
+				',' -> self.token(TokenType.COMMA, start_cursor, start_col);
 				'.' -> {
 					if (self.match('.')) {
-						if (self.match('<')) yield self.make_token(TokenType.DOT_DOT_LESS, start_cursor, start_col);
-						yield self.make_token(TokenType.DOT_DOT, start_cursor, start_col);
+						if (self.match('<')) yield self.token(TokenType.DOT_DOT_LESS, start_cursor, start_col);
+						yield self.token(TokenType.DOT_DOT, start_cursor, start_col);
 					}
-					yield self.make_token(TokenType.DOT, start_cursor, start_col);
+					yield self.token(TokenType.DOT, start_cursor, start_col);
 				}
-				':' -> self.make_token(TokenType.COLON, start_cursor, start_col);
-				';' -> self.make_token(TokenType.SEMI_COLON, start_cursor, start_col);
-				'(' -> self.make_token(TokenType.OPEN_PAREN, start_cursor, start_col);
-				')' -> self.make_token(TokenType.CLOSE_PAREN, start_cursor, start_col);
-				'{' -> self.make_token(TokenType.OPEN_BRACE, start_cursor, start_col);
-				'}' -> self.make_token(TokenType.CLOSE_BRACE, start_cursor, start_col);
-				'[' -> self.make_token(TokenType.OPEN_BRACKET, start_cursor, start_col);
-				']' -> self.make_token(TokenType.CLOSE_BRACKET, start_cursor, start_col);
+				':' -> self.token(TokenType.COLON, start_cursor, start_col);
+				';' -> self.token(TokenType.SEMI_COLON, start_cursor, start_col);
+				'(' -> self.token(TokenType.OPEN_PAREN, start_cursor, start_col);
+				')' -> self.token(TokenType.CLOSE_PAREN, start_cursor, start_col);
+				'{' -> self.token(TokenType.OPEN_BRACE, start_cursor, start_col);
+				'}' -> self.token(TokenType.CLOSE_BRACE, start_cursor, start_col);
+				'[' -> self.token(TokenType.OPEN_BRACKET, start_cursor, start_col);
+				']' -> self.token(TokenType.CLOSE_BRACKET, start_cursor, start_col);
 				'%' -> {
-					if (self.match('=')) yield self.make_token(TokenType.PERCENT_EQUAL, start_cursor, start_col);
-					yield self.make_token(TokenType.PERCENT, start_cursor, start_col);
+					if (self.match('=')) yield self.token(TokenType.PERCENT_EQUAL, start_cursor, start_col);
+					yield self.token(TokenType.PERCENT, start_cursor, start_col);
 				}
 				'+' -> {
-					if (self.match('+')) yield self.make_token(TokenType.PLUS_PLUS, start_cursor, start_col);
-					if (self.match('=')) yield self.make_token(TokenType.PLUS_EQUAL, start_cursor, start_col);
-					yield self.make_token(TokenType.PLUS, start_cursor, start_col);
+					if (self.match('+')) yield self.token(TokenType.PLUS_PLUS, start_cursor, start_col);
+					if (self.match('=')) yield self.token(TokenType.PLUS_EQUAL, start_cursor, start_col);
+					yield self.token(TokenType.PLUS, start_cursor, start_col);
 				}
 				'*' -> {
-					if (self.match('=')) yield self.make_token(TokenType.STAR_EQUAL, start_cursor, start_col);
-					yield self.make_token(TokenType.STAR, start_cursor, start_col);
+					if (self.match('=')) yield self.token(TokenType.STAR_EQUAL, start_cursor, start_col);
+					yield self.token(TokenType.STAR, start_cursor, start_col);
 				}
 				'"' -> {
-					if (self.peek() == '"' && self.peek_at(1) == '"') {
+					if (self.peek() == '"' && self.peek(1) == '"') {
 						self.next();
 						self.next();
 						yield self.scan_multiline_string(start_cursor, start_col);
@@ -552,16 +166,16 @@ impl Lexer {
 				'\'' -> self.scan_char(start_cursor, start_col);
 
 				'=' -> {
-					if (self.match('=')) yield self.make_token(TokenType.EQUAL_EQUAL, start_cursor, start_col);
-					if (self.match('>')) yield self.make_token(TokenType.FAT_ARROW, start_cursor, start_col);
-					yield self.make_token(TokenType.EQUAL, start_cursor, start_col);
+					if (self.match('=')) yield self.token(TokenType.EQUAL_EQUAL, start_cursor, start_col);
+					if (self.match('>')) yield self.token(TokenType.FAT_ARROW, start_cursor, start_col);
+					yield self.token(TokenType.EQUAL, start_cursor, start_col);
 				}
 
 				'-' -> {
-					if (self.match('-')) yield self.make_token(TokenType.MINUS_MINUS, start_cursor, start_col);
-					if (self.match('=')) yield self.make_token(TokenType.MINUS_EQUAL, start_cursor, start_col);
-					if (self.match('>')) yield self.make_token(TokenType.ARROW, start_cursor, start_col);
-					yield self.make_token(TokenType.MINUS, start_cursor, start_col);
+					if (self.match('-')) yield self.token(TokenType.MINUS_MINUS, start_cursor, start_col);
+					if (self.match('=')) yield self.token(TokenType.MINUS_EQUAL, start_cursor, start_col);
+					if (self.match('>')) yield self.token(TokenType.ARROW, start_cursor, start_col);
+					yield self.token(TokenType.MINUS, start_cursor, start_col);
 				}
 
 				'/' -> {
@@ -591,62 +205,65 @@ impl Lexer {
 							}
 							self.next();
 						}
-						if (!closed_comment) {
-							self.record_error(Span(self.file_id, start_line, start_col), "Unterminated block comment");
-						}
+
+						if (!closed_comment) self.record_error(
+							Span(self.file_id, start_line, start_col),
+							"Unterminated block comment"
+						);
+
 						continue;
 					}
-					if (self.match('=')) yield self.make_token(TokenType.SLASH_EQUAL, start_cursor, start_col);
-					yield self.make_token(TokenType.SLASH, start_cursor, start_col);
+					if (self.match('=')) yield self.token(TokenType.SLASH_EQUAL, start_cursor, start_col);
+					yield self.token(TokenType.SLASH, start_cursor, start_col);
 				}
 
 				'<' -> {
 					if (self.match('<')) {
-						if (self.match('=')) yield self.make_token(TokenType.LESS_LESS_EQUAL, start_cursor, start_col);
-						yield self.make_token(TokenType.LESS_LESS, start_cursor, start_col);
+						if (self.match('=')) yield self.token(TokenType.LESS_LESS_EQUAL, start_cursor, start_col);
+						yield self.token(TokenType.LESS_LESS, start_cursor, start_col);
 					}
-					if (self.match('=')) yield self.make_token(TokenType.LESS_EQUAL, start_cursor, start_col);
-					yield self.make_token(TokenType.LESS, start_cursor, start_col);
+					if (self.match('=')) yield self.token(TokenType.LESS_EQUAL, start_cursor, start_col);
+					yield self.token(TokenType.LESS, start_cursor, start_col);
 				}
 
 				'>' -> {
 					if (self.match('>')) {
-						if (self.match('=')) yield self.make_token(TokenType.GREATER_GREATER_EQUAL, start_cursor, start_col);
-						yield self.make_token(TokenType.GREATER_GREATER, start_cursor, start_col);
+						if (self.match('=')) yield self.token(TokenType.GREATER_GREATER_EQUAL, start_cursor, start_col);
+						yield self.token(TokenType.GREATER_GREATER, start_cursor, start_col);
 					}
-					if (self.match('=')) yield self.make_token(TokenType.GREATER_EQUAL, start_cursor, start_col);
-					yield self.make_token(TokenType.GREATER, start_cursor, start_col);
+					if (self.match('=')) yield self.token(TokenType.GREATER_EQUAL, start_cursor, start_col);
+					yield self.token(TokenType.GREATER, start_cursor, start_col);
 				}
 
 				'&' -> {
-					if (self.match('&')) yield self.make_token(TokenType.AND_AND, start_cursor, start_col);
-					if (self.match('=')) yield self.make_token(TokenType.AMPERSAND_EQUAL, start_cursor, start_col);
-					yield self.make_token(TokenType.AMPERSAND, start_cursor, start_col);
+					if (self.match('&')) yield self.token(TokenType.AND_AND, start_cursor, start_col);
+					if (self.match('=')) yield self.token(TokenType.AMPERSAND_EQUAL, start_cursor, start_col);
+					yield self.token(TokenType.AMPERSAND, start_cursor, start_col);
 				}
 
 				'!' -> {
-					if (self.match('=')) yield self.make_token(TokenType.BANG_EQUAL, start_cursor, start_col);
-					if (self.match(':')) yield self.make_token(TokenType.BANG_COLON, start_cursor, start_col);
-					yield self.make_token(TokenType.BANG, start_cursor, start_col);
+					if (self.match('=')) yield self.token(TokenType.BANG_EQUAL, start_cursor, start_col);
+					if (self.match(':')) yield self.token(TokenType.BANG_COLON, start_cursor, start_col);
+					yield self.token(TokenType.BANG, start_cursor, start_col);
 				}
 
 				'|' -> {
-					if (self.match('|')) yield self.make_token(TokenType.OR_OR, start_cursor, start_col);
-					if (self.match('=')) yield self.make_token(TokenType.PIPE_EQUAL, start_cursor, start_col);
-					yield self.make_token(TokenType.PIPE, start_cursor, start_col);
+					if (self.match('|')) yield self.token(TokenType.OR_OR, start_cursor, start_col);
+					if (self.match('=')) yield self.token(TokenType.PIPE_EQUAL, start_cursor, start_col);
+					yield self.token(TokenType.PIPE, start_cursor, start_col);
 				}
 
 				'^' -> {
-					if (self.match('=')) yield self.make_token(TokenType.CARET_EQUAL, start_cursor, start_col);
-					yield self.make_token(TokenType.CARET, start_cursor, start_col);
+					if (self.match('=')) yield self.token(TokenType.CARET_EQUAL, start_cursor, start_col);
+					yield self.token(TokenType.CARET, start_cursor, start_col);
 				}
 
-				'~' -> self.make_token(TokenType.TILDE, start_cursor, start_col);
+				'~' -> self.token(TokenType.TILDE, start_cursor, start_col);
 
 				'?' -> {
-					if (self.match(':')) yield self.make_token(TokenType.QUESTION_COLON, start_cursor, start_col);
-					if (self.match('.')) yield self.make_token(TokenType.QUESTION_DOT, start_cursor, start_col);
-					yield self.make_token(TokenType.QUESTION, start_cursor, start_col);
+					if (self.match(':')) yield self.token(TokenType.QUESTION_COLON, start_cursor, start_col);
+					if (self.match('.')) yield self.token(TokenType.QUESTION_DOT, start_cursor, start_col);
+					yield self.token(TokenType.QUESTION, start_cursor, start_col);
 				}
 
 				'a'..'z', 'A'..'Z', '_' -> self.scan_identifier(start_cursor, start_col);
@@ -654,7 +271,7 @@ impl Lexer {
 
 				else -> {
 					self.record_error(Span(self.file_id, start_line, start_col), "Unexpected character '${c}'");
-					yield self.make_token_at(TokenType.UNKNOWN, start_cursor, start_line, start_col);
+					yield self.token(TokenType.UNKNOWN, start_cursor, start_col, start_line);
 				}
 			};
 		}

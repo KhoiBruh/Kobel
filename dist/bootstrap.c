@@ -845,14 +845,14 @@ typedef struct std__process__ProcessErr__EmptyCommand std__process__ProcessErr__
 #define std__process__ProcessErr__EmptyCommand__TAG 0
 typedef struct std__process__ProcessErr__SpawnFailed std__process__ProcessErr__SpawnFailed;
 #define std__process__ProcessErr__SpawnFailed__TAG 1
-typedef int64_t compiler__core__Severity;
+typedef int32_t compiler__core__Severity;
 typedef struct compiler__core__Diagnostic compiler__core__Diagnostic;
 typedef struct compiler__core__Span compiler__core__Span;
 typedef struct compiler__core__SourceFile compiler__core__SourceFile;
 typedef struct compiler__core__SourceMap compiler__core__SourceMap;
 typedef struct compiler__lexer__Lexer compiler__lexer__Lexer;
-typedef int32_t compiler__lexer__TokenType;
 typedef struct compiler__lexer__Token compiler__lexer__Token;
+typedef uint8_t compiler__lexer__TokenType;
 typedef int32_t compiler__ast__Receiver;
 typedef struct compiler__ast__Param compiler__ast__Param;
 typedef struct compiler__ast__GenericParam compiler__ast__GenericParam;
@@ -6494,7 +6494,6 @@ std__collections__Pair_str_str config__Toml_at(config__Toml* self, size_t i);
 __kobel_eu_i32__std__process__ProcessErr std__process__Process_exec(kobel_str cmd);
 void std__process__Process_exit(int32_t code);
 bool std__system__System_is_windows(void);
-compiler__core__Diagnostic compiler__core__Diagnostic_init(compiler__core__Severity severity, compiler__core__Span span, kobel_str file_path, kobel_str message, kobel_str hint);
 compiler__core__Diagnostic compiler__core__Diagnostic_error(compiler__core__Span span, kobel_str file_path, kobel_str message, kobel_str hint);
 compiler__core__Diagnostic compiler__core__Diagnostic_warning(compiler__core__Span span, kobel_str file_path, kobel_str message, kobel_str hint);
 kobel_str compiler__core__Diagnostic_key(compiler__core__Diagnostic* self);
@@ -6527,34 +6526,34 @@ kobel_str compiler__driver__snap_name(kobel_str path);
 bool compiler__driver__snapshot_as_text(kobel_str src);
 __kobel_eu_none__compiler__driver__CompilerErr compiler__driver__cmd_snap(kobel_str manifest_path, bool update);
 __kobel_eu_none__compiler__driver__CompilerErr compiler__driver__cmd_fixpoint(kobel_str manifest_path);
-compiler__lexer__TokenType compiler__lexer__lookup_keyword(kobel_str text);
 kobel_str compiler__lexer__strip_utf8_bom(kobel_str src);
 compiler__lexer__Lexer compiler__lexer__Lexer_init(kobel_str src, uint32_t file_id);
 bool compiler__lexer__Lexer_is_end(compiler__lexer__Lexer* self);
-char compiler__lexer__Lexer_peek(compiler__lexer__Lexer* self);
-char compiler__lexer__Lexer_peek_at(compiler__lexer__Lexer* self, size_t offset);
+char compiler__lexer__Lexer_peek_1(compiler__lexer__Lexer* self);
+char compiler__lexer__Lexer_peek_2(compiler__lexer__Lexer* self, size_t offset);
 kobel_str compiler__lexer__Lexer_sub(compiler__lexer__Lexer* self, size_t start);
 char compiler__lexer__Lexer_next(compiler__lexer__Lexer* self);
 bool compiler__lexer__Lexer_match(compiler__lexer__Lexer* self, char expected);
 void compiler__lexer__Lexer_record_error(compiler__lexer__Lexer* self, compiler__core__Span span, kobel_str msg);
-compiler__lexer__Token compiler__lexer__Lexer_make_token(compiler__lexer__Lexer* self, compiler__lexer__TokenType type, size_t start_cursor, size_t start_col);
-compiler__lexer__Token compiler__lexer__Lexer_make_token_at(compiler__lexer__Lexer* self, compiler__lexer__TokenType type, size_t start_cursor, size_t start_line, size_t start_col);
+compiler__lexer__Token compiler__lexer__Lexer_token(compiler__lexer__Lexer* self, compiler__lexer__TokenType type, size_t start_cursor, size_t start_col, size_t start_line);
 void compiler__lexer__Lexer_newline(compiler__lexer__Lexer* self);
-void compiler__lexer__Lexer_skip_space(compiler__lexer__Lexer* self);
+compiler__lexer__Token compiler__lexer__Lexer_next_token(compiler__lexer__Lexer* self);
+std__collections__List_compiler__lexer__Token compiler__lexer__Lexer_tokenize(compiler__lexer__Lexer* self);
 compiler__lexer__Token compiler__lexer__Lexer_scan_identifier(compiler__lexer__Lexer* self, size_t start_cursor, size_t start_col);
 void compiler__lexer__Lexer_scan_decimal_digits_and_fraction(compiler__lexer__Lexer* self);
 compiler__lexer__Token compiler__lexer__Lexer_scan_number(compiler__lexer__Lexer* self, size_t start_cursor, size_t start_col);
+compiler__lexer__Token compiler__lexer__Lexer_scan_char(compiler__lexer__Lexer* self, size_t start_cursor, size_t start_col);
 compiler__lexer__Token compiler__lexer__Lexer_scan_string(compiler__lexer__Lexer* self, size_t start_cursor, size_t start_col);
 compiler__lexer__Token compiler__lexer__Lexer_scan_multiline_string(compiler__lexer__Lexer* self, size_t start_cursor, size_t start_col);
+void compiler__lexer__Lexer_skip_space(compiler__lexer__Lexer* self);
 void compiler__lexer__Lexer_skip_hole(compiler__lexer__Lexer* self);
-void compiler__lexer__Lexer_skip_multiline_string_raw(compiler__lexer__Lexer* self);
-void compiler__lexer__Lexer_skip_string_raw(compiler__lexer__Lexer* self);
 void compiler__lexer__Lexer_skip_char_raw(compiler__lexer__Lexer* self);
-compiler__lexer__Token compiler__lexer__Lexer_scan_char(compiler__lexer__Lexer* self, size_t start_cursor, size_t start_col);
-compiler__lexer__Token compiler__lexer__Lexer_next_token(compiler__lexer__Lexer* self);
-std__collections__List_compiler__lexer__Token compiler__lexer__Lexer_tokenize(compiler__lexer__Lexer* self);
+void compiler__lexer__Lexer_skip_string_raw(compiler__lexer__Lexer* self);
+void compiler__lexer__Lexer_skip_multiline_string_raw(compiler__lexer__Lexer* self);
 void compiler__lexer__Token_unpack_1(compiler__lexer__Token* self, size_t* __kobel_out_0, size_t* __kobel_out_1);
 void compiler__lexer__Token_unpack_1_2(compiler__lexer__Token* self, compiler__lexer__TokenType* __kobel_out_0, size_t* __kobel_out_1, size_t* __kobel_out_2);
+kobel_str compiler__lexer__token_lexeme(compiler__lexer__TokenType t);
+compiler__lexer__TokenType compiler__lexer__token_from_keyword(kobel_str text);
 kobel_str compiler__ast__NodeData__Program_declared_module_name(compiler__ast__NodeData__Program* self);
 size_t compiler__ast__NodeData__ExternBlock_count(compiler__ast__NodeData__ExternBlock* self);
 compiler__ast__AstNode* compiler__ast__NodeData__ExternBlock_at(compiler__ast__NodeData__ExternBlock* self, size_t i);
@@ -7422,7 +7421,6 @@ void fmt__CommentTable_emit_remaining(fmt__CommentTable* self, fmt__FormatBuffer
 std__collections__List_fmt__Comment fmt__Comment_extract(kobel_str src);
 kobel_str fmt__strip_cr(kobel_str src);
 bool fmt__is_inline_stmt(compiler__ast__AstNode* node);
-kobel_str fmt__op_to_str(compiler__lexer__TokenType op);
 fmt__Formatter fmt__Formatter_init(fmt__FormatOptions options, fmt__CommentTable comments, kobel_str source);
 kobel_str fmt__Formatter_to_str(fmt__Formatter* self);
 kobel_str fmt__Formatter_render_expr(fmt__Formatter* self, compiler__ast__AstNode* node);
@@ -12478,16 +12476,12 @@ bool std__system__System_is_windows(void) {
     return getenv(kobel_cstr(KOBEL_STR("SystemRoot"))) != NULL || getenv(kobel_cstr(KOBEL_STR("WINDIR"))) != NULL;
 }
 
-compiler__core__Diagnostic compiler__core__Diagnostic_init(compiler__core__Severity severity, compiler__core__Span span, kobel_str file_path, kobel_str message, kobel_str hint) {
-    return (compiler__core__Diagnostic){ severity, span, file_path, message, hint };
-}
-
 compiler__core__Diagnostic compiler__core__Diagnostic_error(compiler__core__Span span, kobel_str file_path, kobel_str message, kobel_str hint) {
-    return compiler__core__Diagnostic_init(0, span, file_path, message, hint);
+    return (compiler__core__Diagnostic){ 0, span, file_path, message, hint };
 }
 
 compiler__core__Diagnostic compiler__core__Diagnostic_warning(compiler__core__Span span, kobel_str file_path, kobel_str message, kobel_str hint) {
-    return compiler__core__Diagnostic_init(1, span, file_path, message, hint);
+    return (compiler__core__Diagnostic){ 1, span, file_path, message, hint };
 }
 
 kobel_str compiler__core__Diagnostic_key(compiler__core__Diagnostic* self) {
@@ -13851,10 +13845,6 @@ return __ret_tmp;
     return (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = true };
 }
 
-compiler__lexer__TokenType compiler__lexer__lookup_keyword(kobel_str text) {
-    return kobel_streq(text, KOBEL_STR("extern")) ? 55 : kobel_streq(text, KOBEL_STR("struct")) ? 56 : kobel_streq(text, KOBEL_STR("enum")) ? 57 : kobel_streq(text, KOBEL_STR("fault")) ? 86 : kobel_streq(text, KOBEL_STR("fn")) ? 58 : kobel_streq(text, KOBEL_STR("return")) ? 59 : kobel_streq(text, KOBEL_STR("const")) ? 60 : kobel_streq(text, KOBEL_STR("null")) ? 61 : kobel_streq(text, KOBEL_STR("true")) ? 62 : kobel_streq(text, KOBEL_STR("false")) ? 63 : kobel_streq(text, KOBEL_STR("val")) ? 64 : kobel_streq(text, KOBEL_STR("var")) ? 65 : kobel_streq(text, KOBEL_STR("as")) ? 66 : kobel_streq(text, KOBEL_STR("while")) ? 67 : kobel_streq(text, KOBEL_STR("break")) ? 68 : kobel_streq(text, KOBEL_STR("continue")) ? 69 : kobel_streq(text, KOBEL_STR("if")) ? 70 : kobel_streq(text, KOBEL_STR("else")) ? 71 : kobel_streq(text, KOBEL_STR("when")) ? 72 : kobel_streq(text, KOBEL_STR("mod")) ? 73 : kobel_streq(text, KOBEL_STR("use")) ? 74 : kobel_streq(text, KOBEL_STR("pub")) ? 75 : kobel_streq(text, KOBEL_STR("trait")) ? 76 : kobel_streq(text, KOBEL_STR("impl")) ? 77 : kobel_streq(text, KOBEL_STR("for")) ? 78 : kobel_streq(text, KOBEL_STR("in")) ? 79 : kobel_streq(text, KOBEL_STR("yield")) ? 80 : kobel_streq(text, KOBEL_STR("is")) ? 83 : kobel_streq(text, KOBEL_STR("init")) ? 84 : kobel_streq(text, KOBEL_STR("deinit")) ? 85 : kobel_streq(text, KOBEL_STR("op")) ? 81 : kobel_streq(text, KOBEL_STR("defer")) ? 82 : 54;
-}
-
 kobel_str compiler__lexer__strip_utf8_bom(kobel_str src) {
 if (src.len >= 3) {
 if ((int32_t)(uint8_t)src.data[0] == 239 && (int32_t)(uint8_t)src.data[1] == 187 && (int32_t)(uint8_t)src.data[2] == 191) {
@@ -13865,18 +13855,19 @@ return src;
 }
 
 compiler__lexer__Lexer compiler__lexer__Lexer_init(kobel_str src, uint32_t file_id) {
-    return (compiler__lexer__Lexer){ compiler__lexer__strip_utf8_bom(src), 0, 1, 1, file_id, std__collections__List_compiler__core__Diagnostic_init(NULL, 0) };
+kobel_str raw = compiler__lexer__strip_utf8_bom(src);
+return (compiler__lexer__Lexer){ raw, 0, 1, 1, file_id, std__collections__List_compiler__core__Diagnostic_init(NULL, 0) };
 }
 
 bool compiler__lexer__Lexer_is_end(compiler__lexer__Lexer* self) {
     return self->cursor >= self->src.len;
 }
 
-char compiler__lexer__Lexer_peek(compiler__lexer__Lexer* self) {
+char compiler__lexer__Lexer_peek_1(compiler__lexer__Lexer* self) {
     return compiler__lexer__Lexer_is_end(self) ? '\0' : self->src.data[self->cursor];
 }
 
-char compiler__lexer__Lexer_peek_at(compiler__lexer__Lexer* self, size_t offset) {
+char compiler__lexer__Lexer_peek_2(compiler__lexer__Lexer* self, size_t offset) {
 size_t idx = self->cursor + offset;
 if (idx >= self->src.len) {
 return '\0';
@@ -13914,21 +13905,17 @@ void compiler__lexer__Lexer_record_error(compiler__lexer__Lexer* self, compiler_
 std__collections__List_compiler__core__Diagnostic_plus_assign(&self->errors, compiler__core__Diagnostic_error(span, KOBEL_STR(""), msg, KOBEL_STR("")));
 }
 
-compiler__lexer__Token compiler__lexer__Lexer_make_token(compiler__lexer__Lexer* self, compiler__lexer__TokenType type, size_t start_cursor, size_t start_col) {
-    return compiler__lexer__Lexer_make_token_at(self, type, start_cursor, self->line, start_col);
-}
-
-compiler__lexer__Token compiler__lexer__Lexer_make_token_at(compiler__lexer__Lexer* self, compiler__lexer__TokenType type, size_t start_cursor, size_t start_line, size_t start_col) {
+compiler__lexer__Token compiler__lexer__Lexer_token(compiler__lexer__Lexer* self, compiler__lexer__TokenType type, size_t start_cursor, size_t start_col, size_t start_line) {
 kobel_str text = compiler__lexer__Lexer_sub(self, start_cursor);
 compiler__core__Span span = (compiler__core__Span){ self->file_id, start_line, start_col, text.len };
 return (compiler__lexer__Token){ type, text, span };
 }
 
 void compiler__lexer__Lexer_newline(compiler__lexer__Lexer* self) {
-char c = compiler__lexer__Lexer_peek(self);
+char c = compiler__lexer__Lexer_peek_1(self);
 if (c == '\r') {
 compiler__lexer__Lexer_next(self);
-if (!compiler__lexer__Lexer_is_end(self) && compiler__lexer__Lexer_peek(self) == '\n') {
+if (!compiler__lexer__Lexer_is_end(self) && compiler__lexer__Lexer_peek_1(self) == '\n') {
 self->cursor++;
 }
 } else if (c == '\n') {
@@ -13936,335 +13923,6 @@ self->cursor++;
 }
 self->line++;
 self->col = 1;
-}
-
-void compiler__lexer__Lexer_skip_space(compiler__lexer__Lexer* self) {
-while (!compiler__lexer__Lexer_is_end(self)) {
-char c = compiler__lexer__Lexer_peek(self);
-if (c == ' ' || c == '\t') {
-compiler__lexer__Lexer_next(self);
-} else if (c == '\r' || c == '\n') {
-compiler__lexer__Lexer_newline(self);
-} else {
-break;
-}
-}
-}
-
-compiler__lexer__Token compiler__lexer__Lexer_scan_identifier(compiler__lexer__Lexer* self, size_t start_cursor, size_t start_col) {
-while (!compiler__lexer__Lexer_is_end(self)) {
-char c = compiler__lexer__Lexer_peek(self);
-if (!((c >= 'a' && c <= 'z') || (c <= 'a' && c >= 'z') || (c >= 'A' && c <= 'Z') || (c <= 'A' && c >= 'Z') || (c >= '0' && c <= '9') || (c <= '0' && c >= '9') || c == '_')) {
-break;
-}
-compiler__lexer__Lexer_next(self);
-}
-kobel_str text = compiler__lexer__Lexer_sub(self, start_cursor);
-compiler__lexer__TokenType kw = compiler__lexer__lookup_keyword(text);
-compiler__core__Span sp = (compiler__core__Span){ self->file_id, self->line, start_col, text.len };
-return (compiler__lexer__Token){ kw, text, sp };
-}
-
-void compiler__lexer__Lexer_scan_decimal_digits_and_fraction(compiler__lexer__Lexer* self) {
-while (!compiler__lexer__Lexer_is_end(self)) {
-char c = compiler__lexer__Lexer_peek(self);
-if (!((c >= '0' && c <= '9') || (c <= '0' && c >= '9') || c == '_')) {
-break;
-}
-compiler__lexer__Lexer_next(self);
-}
-if (compiler__lexer__Lexer_peek(self) == '.' && self->cursor + 1 < self->src.len && char_is_digit(self->src.data[self->cursor + 1])) {
-compiler__lexer__Lexer_next(self);
-while (!compiler__lexer__Lexer_is_end(self)) {
-char c = compiler__lexer__Lexer_peek(self);
-if (!((c >= '0' && c <= '9') || (c <= '0' && c >= '9') || c == '_')) {
-break;
-}
-compiler__lexer__Lexer_next(self);
-}
-}
-}
-
-compiler__lexer__Token compiler__lexer__Lexer_scan_number(compiler__lexer__Lexer* self, size_t start_cursor, size_t start_col) {
-char first = self->src.data[start_cursor];
-if (first == '0' && !compiler__lexer__Lexer_is_end(self)) {
-char p = compiler__lexer__Lexer_peek(self);
-if (p == 'x' || p == 'X') {
-compiler__lexer__Lexer_next(self);
-while (!compiler__lexer__Lexer_is_end(self)) {
-char c = compiler__lexer__Lexer_peek(self);
-if (!((c >= '0' && c <= '9') || (c <= '0' && c >= '9') || (c >= 'a' && c <= 'f') || (c <= 'a' && c >= 'f') || (c >= 'A' && c <= 'F') || (c <= 'A' && c >= 'F') || c == '_')) {
-break;
-}
-compiler__lexer__Lexer_next(self);
-}
-} else if (p == 'b' || p == 'B') {
-compiler__lexer__Lexer_next(self);
-while (!compiler__lexer__Lexer_is_end(self)) {
-char c = compiler__lexer__Lexer_peek(self);
-if (!((c >= '0' && c <= '1') || (c <= '0' && c >= '1') || c == '_')) {
-break;
-}
-compiler__lexer__Lexer_next(self);
-}
-} else if (p == 'o' || p == 'O') {
-compiler__lexer__Lexer_next(self);
-while (!compiler__lexer__Lexer_is_end(self)) {
-char c = compiler__lexer__Lexer_peek(self);
-if (!((c >= '0' && c <= '7') || (c <= '0' && c >= '7') || c == '_')) {
-break;
-}
-compiler__lexer__Lexer_next(self);
-}
-} else {
-compiler__lexer__Lexer_scan_decimal_digits_and_fraction(self);
-}
-} else {
-compiler__lexer__Lexer_scan_decimal_digits_and_fraction(self);
-}
-if (compiler__lexer__Lexer_peek(self) == '_' && self->cursor + 1 < self->src.len) {
-char next_c = self->src.data[self->cursor + 1];
-if (next_c == 'S' || next_c == 'L' || next_c == 'B' || next_c == 'Z' || next_c == 'U' || next_c == 'D' || next_c == 'F') {
-compiler__lexer__Lexer_next(self);
-}
-}
-if (!compiler__lexer__Lexer_is_end(self)) {
-char c1 = compiler__lexer__Lexer_peek(self);
-if (c1 == 'U' && self->cursor + 1 < self->src.len) {
-char c2 = self->src.data[self->cursor + 1];
-if (c2 == 'S' || c2 == 'L' || c2 == 'B' || c2 == 'Z') {
-compiler__lexer__Lexer_next(self);
-compiler__lexer__Lexer_next(self);
-} else {
-compiler__lexer__Lexer_next(self);
-}
-} else if (c1 == 'S' || c1 == 'L' || c1 == 'B' || c1 == 'Z' || c1 == 'U' || c1 == 'D' || c1 == 'F') {
-compiler__lexer__Lexer_next(self);
-}
-}
-return compiler__lexer__Lexer_make_token(self, 52, start_cursor, start_col);
-}
-
-compiler__lexer__Token compiler__lexer__Lexer_scan_string(compiler__lexer__Lexer* self, size_t start_cursor, size_t start_col) {
-size_t start_line = self->line;
-bool closed = false;
-while (!compiler__lexer__Lexer_is_end(self)) {
-char c = compiler__lexer__Lexer_peek(self);
-if (c == '"') {
-compiler__lexer__Lexer_next(self);
-closed = true;
-break;
-} else if (c == '\\') {
-compiler__lexer__Lexer_next(self);
-if (!compiler__lexer__Lexer_is_end(self)) {
-char esc = compiler__lexer__Lexer_peek(self);
-if (esc == '\r' || esc == '\n') {
-compiler__lexer__Lexer_newline(self);
-} else {
-compiler__lexer__Lexer_next(self);
-}
-}
-continue;
-} else if (c == '\r' || c == '\n') {
-compiler__lexer__Lexer_newline(self);
-continue;
-} else if (c == '$') {
-if (compiler__lexer__Lexer_peek_at(self, 1) == '{') {
-compiler__lexer__Lexer_next(self);
-compiler__lexer__Lexer_skip_hole(self);
-continue;
-}
-}
-compiler__lexer__Lexer_next(self);
-}
-if (!closed) {
-compiler__lexer__Lexer_record_error(self, (compiler__core__Span){ self->file_id, start_line, start_col, 1 }, KOBEL_STR("Unterminated string literal"));
-return compiler__lexer__Lexer_make_token_at(self, 88, start_cursor, start_line, start_col);
-}
-return compiler__lexer__Lexer_make_token_at(self, 53, start_cursor, start_line, start_col);
-}
-
-compiler__lexer__Token compiler__lexer__Lexer_scan_multiline_string(compiler__lexer__Lexer* self, size_t start_cursor, size_t start_col) {
-size_t start_line = self->line;
-bool closed = false;
-while (!compiler__lexer__Lexer_is_end(self)) {
-char c = compiler__lexer__Lexer_peek(self);
-if (c == '"') {
-if (compiler__lexer__Lexer_peek_at(self, 1) == '"' && compiler__lexer__Lexer_peek_at(self, 2) == '"') {
-compiler__lexer__Lexer_next(self);
-compiler__lexer__Lexer_next(self);
-compiler__lexer__Lexer_next(self);
-closed = true;
-break;
-}
-} else if (c == '\\') {
-compiler__lexer__Lexer_next(self);
-if (!compiler__lexer__Lexer_is_end(self)) {
-char esc = compiler__lexer__Lexer_peek(self);
-if (esc == '\r' || esc == '\n') {
-compiler__lexer__Lexer_newline(self);
-} else {
-compiler__lexer__Lexer_next(self);
-}
-}
-continue;
-} else if (c == '\r' || c == '\n') {
-compiler__lexer__Lexer_newline(self);
-continue;
-} else if (c == '$') {
-if (compiler__lexer__Lexer_peek_at(self, 1) == '{') {
-compiler__lexer__Lexer_next(self);
-compiler__lexer__Lexer_skip_hole(self);
-continue;
-}
-}
-compiler__lexer__Lexer_next(self);
-}
-if (!closed) {
-compiler__lexer__Lexer_record_error(self, (compiler__core__Span){ self->file_id, start_line, start_col, 1 }, KOBEL_STR("Unterminated multiline string literal"));
-return compiler__lexer__Lexer_make_token_at(self, 88, start_cursor, start_line, start_col);
-}
-return compiler__lexer__Lexer_make_token_at(self, 53, start_cursor, start_line, start_col);
-}
-
-void compiler__lexer__Lexer_skip_hole(compiler__lexer__Lexer* self) {
-int32_t depth = 0;
-while (!compiler__lexer__Lexer_is_end(self)) {
-char c = compiler__lexer__Lexer_peek(self);
-if (c == '{') {
-depth++;
-compiler__lexer__Lexer_next(self);
-continue;
-} else if (c == '}') {
-depth--;
-compiler__lexer__Lexer_next(self);
-if (depth <= 0) {
-return;
-}
-continue;
-} else if (c == '"') {
-if (compiler__lexer__Lexer_peek_at(self, 1) == '"' && compiler__lexer__Lexer_peek_at(self, 2) == '"') {
-compiler__lexer__Lexer_skip_multiline_string_raw(self);
-} else {
-compiler__lexer__Lexer_skip_string_raw(self);
-}
-continue;
-} else if (c == '\'') {
-compiler__lexer__Lexer_skip_char_raw(self);
-continue;
-} else if (c == '\r' || c == '\n') {
-compiler__lexer__Lexer_newline(self);
-continue;
-} else {
-compiler__lexer__Lexer_next(self);
-}
-}
-}
-
-void compiler__lexer__Lexer_skip_multiline_string_raw(compiler__lexer__Lexer* self) {
-compiler__lexer__Lexer_next(self);
-compiler__lexer__Lexer_next(self);
-compiler__lexer__Lexer_next(self);
-while (!compiler__lexer__Lexer_is_end(self)) {
-char c = compiler__lexer__Lexer_peek(self);
-if (c == '"') {
-if (compiler__lexer__Lexer_peek_at(self, 1) == '"' && compiler__lexer__Lexer_peek_at(self, 2) == '"') {
-compiler__lexer__Lexer_next(self);
-compiler__lexer__Lexer_next(self);
-compiler__lexer__Lexer_next(self);
-return;
-}
-} else if (c == '\\') {
-compiler__lexer__Lexer_next(self);
-if (!compiler__lexer__Lexer_is_end(self)) {
-char esc = compiler__lexer__Lexer_peek(self);
-if (esc == '\r' || esc == '\n') {
-compiler__lexer__Lexer_newline(self);
-} else {
-compiler__lexer__Lexer_next(self);
-}
-}
-continue;
-} else if (c == '$') {
-if (compiler__lexer__Lexer_peek_at(self, 1) == '{') {
-compiler__lexer__Lexer_next(self);
-compiler__lexer__Lexer_skip_hole(self);
-continue;
-}
-} else if (c == '\r' || c == '\n') {
-compiler__lexer__Lexer_newline(self);
-continue;
-}
-compiler__lexer__Lexer_next(self);
-}
-}
-
-void compiler__lexer__Lexer_skip_string_raw(compiler__lexer__Lexer* self) {
-compiler__lexer__Lexer_next(self);
-while (!compiler__lexer__Lexer_is_end(self)) {
-char c = compiler__lexer__Lexer_peek(self);
-if (c == '"') {
-compiler__lexer__Lexer_next(self);
-return;
-} else if (c == '\\') {
-compiler__lexer__Lexer_next(self);
-if (!compiler__lexer__Lexer_is_end(self)) {
-compiler__lexer__Lexer_next(self);
-}
-continue;
-} else if (c == '$') {
-if (compiler__lexer__Lexer_peek_at(self, 1) == '{') {
-compiler__lexer__Lexer_next(self);
-compiler__lexer__Lexer_skip_hole(self);
-continue;
-}
-} else if (c == '\r' || c == '\n') {
-compiler__lexer__Lexer_newline(self);
-continue;
-}
-compiler__lexer__Lexer_next(self);
-}
-}
-
-void compiler__lexer__Lexer_skip_char_raw(compiler__lexer__Lexer* self) {
-compiler__lexer__Lexer_next(self);
-while (!compiler__lexer__Lexer_is_end(self)) {
-char c = compiler__lexer__Lexer_peek(self);
-if (c == '\\') {
-compiler__lexer__Lexer_next(self);
-if (!compiler__lexer__Lexer_is_end(self)) {
-compiler__lexer__Lexer_next(self);
-}
-continue;
-} else if (c == '\'') {
-compiler__lexer__Lexer_next(self);
-return;
-}
-compiler__lexer__Lexer_next(self);
-}
-}
-
-compiler__lexer__Token compiler__lexer__Lexer_scan_char(compiler__lexer__Lexer* self, size_t start_cursor, size_t start_col) {
-size_t start_line = self->line;
-if (compiler__lexer__Lexer_is_end(self) || compiler__lexer__Lexer_peek(self) == '\'') {
-if (!compiler__lexer__Lexer_is_end(self) && compiler__lexer__Lexer_peek(self) == '\'') {
-compiler__lexer__Lexer_next(self);
-}
-compiler__lexer__Lexer_record_error(self, (compiler__core__Span){ self->file_id, start_line, start_col, 1 }, KOBEL_STR("Empty or unterminated character literal"));
-return compiler__lexer__Lexer_make_token_at(self, 88, start_cursor, start_line, start_col);
-}
-if (compiler__lexer__Lexer_peek(self) == '\\') {
-compiler__lexer__Lexer_next(self);
-}
-if (!compiler__lexer__Lexer_is_end(self)) {
-compiler__lexer__Lexer_next(self);
-}
-if (compiler__lexer__Lexer_peek(self) == '\'') {
-compiler__lexer__Lexer_next(self);
-return compiler__lexer__Lexer_make_token_at(self, 51, start_cursor, start_line, start_col);
-}
-compiler__lexer__Lexer_record_error(self, (compiler__core__Span){ self->file_id, start_line, start_col, 1 }, KOBEL_STR("Unterminated character literal"));
-return compiler__lexer__Lexer_make_token_at(self, 88, start_cursor, start_line, start_col);
 }
 
 compiler__lexer__Token compiler__lexer__Lexer_next_token(compiler__lexer__Lexer* self) {
@@ -14279,51 +13937,51 @@ size_t start_line = self->line;
 size_t start_col = self->col;
 char c = compiler__lexer__Lexer_next(self);
 if (c == ',') {
-return compiler__lexer__Lexer_make_token(self, 2, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 2, start_cursor, start_col, self->line);
 } else if (c == '.') {
 if (compiler__lexer__Lexer_match(self, '.')) {
 if (compiler__lexer__Lexer_match(self, '<')) {
-return compiler__lexer__Lexer_make_token(self, 35, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 35, start_cursor, start_col, self->line);
 }
-return compiler__lexer__Lexer_make_token(self, 34, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 34, start_cursor, start_col, self->line);
 }
-return compiler__lexer__Lexer_make_token(self, 3, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 3, start_cursor, start_col, self->line);
 } else if (c == ':') {
-return compiler__lexer__Lexer_make_token(self, 1, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 1, start_cursor, start_col, self->line);
 } else if (c == ';') {
-return compiler__lexer__Lexer_make_token(self, 0, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 0, start_cursor, start_col, self->line);
 } else if (c == '(') {
-return compiler__lexer__Lexer_make_token(self, 15, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 15, start_cursor, start_col, self->line);
 } else if (c == ')') {
-return compiler__lexer__Lexer_make_token(self, 16, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 16, start_cursor, start_col, self->line);
 } else if (c == '{') {
-return compiler__lexer__Lexer_make_token(self, 17, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 17, start_cursor, start_col, self->line);
 } else if (c == '}') {
-return compiler__lexer__Lexer_make_token(self, 18, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 18, start_cursor, start_col, self->line);
 } else if (c == '[') {
-return compiler__lexer__Lexer_make_token(self, 13, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 13, start_cursor, start_col, self->line);
 } else if (c == ']') {
-return compiler__lexer__Lexer_make_token(self, 14, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 14, start_cursor, start_col, self->line);
 } else if (c == '%') {
 if (compiler__lexer__Lexer_match(self, '=')) {
-return compiler__lexer__Lexer_make_token(self, 42, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 42, start_cursor, start_col, self->line);
 }
-return compiler__lexer__Lexer_make_token(self, 10, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 10, start_cursor, start_col, self->line);
 } else if (c == '+') {
 if (compiler__lexer__Lexer_match(self, '+')) {
-return compiler__lexer__Lexer_make_token(self, 36, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 36, start_cursor, start_col, self->line);
 }
 if (compiler__lexer__Lexer_match(self, '=')) {
-return compiler__lexer__Lexer_make_token(self, 38, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 38, start_cursor, start_col, self->line);
 }
-return compiler__lexer__Lexer_make_token(self, 6, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 6, start_cursor, start_col, self->line);
 } else if (c == '*') {
 if (compiler__lexer__Lexer_match(self, '=')) {
-return compiler__lexer__Lexer_make_token(self, 40, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 40, start_cursor, start_col, self->line);
 }
-return compiler__lexer__Lexer_make_token(self, 8, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 8, start_cursor, start_col, self->line);
 } else if (c == '"') {
-if (compiler__lexer__Lexer_peek(self) == '"' && compiler__lexer__Lexer_peek_at(self, 1) == '"') {
+if (compiler__lexer__Lexer_peek_1(self) == '"' && compiler__lexer__Lexer_peek_2(self, 1) == '"') {
 compiler__lexer__Lexer_next(self);
 compiler__lexer__Lexer_next(self);
 return compiler__lexer__Lexer_scan_multiline_string(self, start_cursor, start_col);
@@ -14333,26 +13991,26 @@ return compiler__lexer__Lexer_scan_string(self, start_cursor, start_col);
 return compiler__lexer__Lexer_scan_char(self, start_cursor, start_col);
 } else if (c == '=') {
 if (compiler__lexer__Lexer_match(self, '=')) {
-return compiler__lexer__Lexer_make_token(self, 24, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 24, start_cursor, start_col, self->line);
 }
 if (compiler__lexer__Lexer_match(self, '>')) {
-return compiler__lexer__Lexer_make_token(self, 32, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 32, start_cursor, start_col, self->line);
 }
-return compiler__lexer__Lexer_make_token(self, 5, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 5, start_cursor, start_col, self->line);
 } else if (c == '-') {
 if (compiler__lexer__Lexer_match(self, '-')) {
-return compiler__lexer__Lexer_make_token(self, 37, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 37, start_cursor, start_col, self->line);
 }
 if (compiler__lexer__Lexer_match(self, '=')) {
-return compiler__lexer__Lexer_make_token(self, 39, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 39, start_cursor, start_col, self->line);
 }
 if (compiler__lexer__Lexer_match(self, '>')) {
-return compiler__lexer__Lexer_make_token(self, 33, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 33, start_cursor, start_col, self->line);
 }
-return compiler__lexer__Lexer_make_token(self, 7, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 7, start_cursor, start_col, self->line);
 } else if (c == '/') {
 if (compiler__lexer__Lexer_match(self, '/')) {
-while (!compiler__lexer__Lexer_is_end(self) && !(compiler__lexer__Lexer_peek(self) == '\n' || compiler__lexer__Lexer_peek(self) == '\r')) {
+while (!compiler__lexer__Lexer_is_end(self) && !(compiler__lexer__Lexer_peek_1(self) == '\n' || compiler__lexer__Lexer_peek_1(self) == '\r')) {
 compiler__lexer__Lexer_next(self);
 }
 continue;
@@ -14360,11 +14018,11 @@ continue;
 if (compiler__lexer__Lexer_match(self, '*')) {
 bool closed_comment = false;
 while (!compiler__lexer__Lexer_is_end(self)) {
-if (compiler__lexer__Lexer_peek(self) == '\r' || compiler__lexer__Lexer_peek(self) == '\n') {
+if (compiler__lexer__Lexer_peek_1(self) == '\r' || compiler__lexer__Lexer_peek_1(self) == '\n') {
 compiler__lexer__Lexer_newline(self);
 continue;
 }
-if (compiler__lexer__Lexer_peek(self) == '*' && self->cursor + 1 < self->src.len && self->src.data[self->cursor + 1] == '/') {
+if (compiler__lexer__Lexer_peek_1(self) == '*' && self->cursor + 1 < self->src.len && self->src.data[self->cursor + 1] == '/') {
 compiler__lexer__Lexer_next(self);
 compiler__lexer__Lexer_next(self);
 closed_comment = true;
@@ -14378,77 +14036,77 @@ compiler__lexer__Lexer_record_error(self, (compiler__core__Span){ self->file_id,
 continue;
 }
 if (compiler__lexer__Lexer_match(self, '=')) {
-return compiler__lexer__Lexer_make_token(self, 41, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 41, start_cursor, start_col, self->line);
 }
-return compiler__lexer__Lexer_make_token(self, 9, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 9, start_cursor, start_col, self->line);
 } else if (c == '<') {
 if (compiler__lexer__Lexer_match(self, '<')) {
 if (compiler__lexer__Lexer_match(self, '=')) {
-return compiler__lexer__Lexer_make_token(self, 46, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 46, start_cursor, start_col, self->line);
 }
-return compiler__lexer__Lexer_make_token(self, 28, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 28, start_cursor, start_col, self->line);
 }
 if (compiler__lexer__Lexer_match(self, '=')) {
-return compiler__lexer__Lexer_make_token(self, 26, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 26, start_cursor, start_col, self->line);
 }
-return compiler__lexer__Lexer_make_token(self, 12, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 12, start_cursor, start_col, self->line);
 } else if (c == '>') {
 if (compiler__lexer__Lexer_match(self, '>')) {
 if (compiler__lexer__Lexer_match(self, '=')) {
-return compiler__lexer__Lexer_make_token(self, 47, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 47, start_cursor, start_col, self->line);
 }
-return compiler__lexer__Lexer_make_token(self, 29, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 29, start_cursor, start_col, self->line);
 }
 if (compiler__lexer__Lexer_match(self, '=')) {
-return compiler__lexer__Lexer_make_token(self, 27, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 27, start_cursor, start_col, self->line);
 }
-return compiler__lexer__Lexer_make_token(self, 11, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 11, start_cursor, start_col, self->line);
 } else if (c == '&') {
 if (compiler__lexer__Lexer_match(self, '&')) {
-return compiler__lexer__Lexer_make_token(self, 30, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 30, start_cursor, start_col, self->line);
 }
 if (compiler__lexer__Lexer_match(self, '=')) {
-return compiler__lexer__Lexer_make_token(self, 43, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 43, start_cursor, start_col, self->line);
 }
-return compiler__lexer__Lexer_make_token(self, 19, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 19, start_cursor, start_col, self->line);
 } else if (c == '!') {
 if (compiler__lexer__Lexer_match(self, '=')) {
-return compiler__lexer__Lexer_make_token(self, 25, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 25, start_cursor, start_col, self->line);
 }
 if (compiler__lexer__Lexer_match(self, ':')) {
-return compiler__lexer__Lexer_make_token(self, 50, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 50, start_cursor, start_col, self->line);
 }
-return compiler__lexer__Lexer_make_token(self, 4, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 4, start_cursor, start_col, self->line);
 } else if (c == '|') {
 if (compiler__lexer__Lexer_match(self, '|')) {
-return compiler__lexer__Lexer_make_token(self, 31, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 31, start_cursor, start_col, self->line);
 }
 if (compiler__lexer__Lexer_match(self, '=')) {
-return compiler__lexer__Lexer_make_token(self, 44, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 44, start_cursor, start_col, self->line);
 }
-return compiler__lexer__Lexer_make_token(self, 20, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 20, start_cursor, start_col, self->line);
 } else if (c == '^') {
 if (compiler__lexer__Lexer_match(self, '=')) {
-return compiler__lexer__Lexer_make_token(self, 45, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 45, start_cursor, start_col, self->line);
 }
-return compiler__lexer__Lexer_make_token(self, 21, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 21, start_cursor, start_col, self->line);
 } else if (c == '~') {
-return compiler__lexer__Lexer_make_token(self, 22, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 22, start_cursor, start_col, self->line);
 } else if (c == '?') {
 if (compiler__lexer__Lexer_match(self, ':')) {
-return compiler__lexer__Lexer_make_token(self, 48, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 48, start_cursor, start_col, self->line);
 }
 if (compiler__lexer__Lexer_match(self, '.')) {
-return compiler__lexer__Lexer_make_token(self, 49, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 49, start_cursor, start_col, self->line);
 }
-return compiler__lexer__Lexer_make_token(self, 23, start_cursor, start_col);
+return compiler__lexer__Lexer_token(self, 23, start_cursor, start_col, self->line);
 } else if ((c >= 'a' && c <= 'z') || (c <= 'a' && c >= 'z') || (c >= 'A' && c <= 'Z') || (c <= 'A' && c >= 'Z') || c == '_') {
 return compiler__lexer__Lexer_scan_identifier(self, start_cursor, start_col);
 } else if ((c >= '0' && c <= '9') || (c <= '0' && c >= '9')) {
 return compiler__lexer__Lexer_scan_number(self, start_cursor, start_col);
 } else {
 compiler__lexer__Lexer_record_error(self, (compiler__core__Span){ self->file_id, start_line, start_col, 1 }, kobel_concat(3, KOBEL_STR("Unexpected character '"), char_to_str(c), KOBEL_STR("'")));
-return compiler__lexer__Lexer_make_token_at(self, 88, start_cursor, start_line, start_col);
+return compiler__lexer__Lexer_token(self, 88, start_cursor, start_col, start_line);
 }
 }
 compiler__core__Span unk_sp = (compiler__core__Span){ self->file_id, self->line, self->col, 1 };
@@ -14472,6 +14130,335 @@ return __ret_tmp;
 }
 }
 
+compiler__lexer__Token compiler__lexer__Lexer_scan_identifier(compiler__lexer__Lexer* self, size_t start_cursor, size_t start_col) {
+while (!compiler__lexer__Lexer_is_end(self)) {
+char c = compiler__lexer__Lexer_peek_1(self);
+if (!((c >= 'a' && c <= 'z') || (c <= 'a' && c >= 'z') || (c >= 'A' && c <= 'Z') || (c <= 'A' && c >= 'Z') || (c >= '0' && c <= '9') || (c <= '0' && c >= '9') || c == '_')) {
+break;
+}
+compiler__lexer__Lexer_next(self);
+}
+kobel_str text = compiler__lexer__Lexer_sub(self, start_cursor);
+compiler__lexer__TokenType kw = compiler__lexer__token_from_keyword(text);
+compiler__core__Span sp = (compiler__core__Span){ self->file_id, self->line, start_col, text.len };
+return (compiler__lexer__Token){ kw, text, sp };
+}
+
+void compiler__lexer__Lexer_scan_decimal_digits_and_fraction(compiler__lexer__Lexer* self) {
+while (!compiler__lexer__Lexer_is_end(self)) {
+char c = compiler__lexer__Lexer_peek_1(self);
+if (!((c >= '0' && c <= '9') || (c <= '0' && c >= '9') || c == '_')) {
+break;
+}
+compiler__lexer__Lexer_next(self);
+}
+if (compiler__lexer__Lexer_peek_1(self) == '.' && self->cursor + 1 < self->src.len && char_is_digit(self->src.data[self->cursor + 1])) {
+compiler__lexer__Lexer_next(self);
+while (!compiler__lexer__Lexer_is_end(self)) {
+char c = compiler__lexer__Lexer_peek_1(self);
+if (!((c >= '0' && c <= '9') || (c <= '0' && c >= '9') || c == '_')) {
+break;
+}
+compiler__lexer__Lexer_next(self);
+}
+}
+}
+
+compiler__lexer__Token compiler__lexer__Lexer_scan_number(compiler__lexer__Lexer* self, size_t start_cursor, size_t start_col) {
+char first = self->src.data[start_cursor];
+if (first == '0' && !compiler__lexer__Lexer_is_end(self)) {
+char p = compiler__lexer__Lexer_peek_1(self);
+if (p == 'x' || p == 'X') {
+compiler__lexer__Lexer_next(self);
+while (!compiler__lexer__Lexer_is_end(self)) {
+char c = compiler__lexer__Lexer_peek_1(self);
+if (!((c >= '0' && c <= '9') || (c <= '0' && c >= '9') || (c >= 'a' && c <= 'f') || (c <= 'a' && c >= 'f') || (c >= 'A' && c <= 'F') || (c <= 'A' && c >= 'F') || c == '_')) {
+break;
+}
+compiler__lexer__Lexer_next(self);
+}
+} else if (p == 'b' || p == 'B') {
+compiler__lexer__Lexer_next(self);
+while (!compiler__lexer__Lexer_is_end(self)) {
+char c = compiler__lexer__Lexer_peek_1(self);
+if (!((c >= '0' && c <= '1') || (c <= '0' && c >= '1') || c == '_')) {
+break;
+}
+compiler__lexer__Lexer_next(self);
+}
+} else if (p == 'o' || p == 'O') {
+compiler__lexer__Lexer_next(self);
+while (!compiler__lexer__Lexer_is_end(self)) {
+char c = compiler__lexer__Lexer_peek_1(self);
+if (!((c >= '0' && c <= '7') || (c <= '0' && c >= '7') || c == '_')) {
+break;
+}
+compiler__lexer__Lexer_next(self);
+}
+} else {
+compiler__lexer__Lexer_scan_decimal_digits_and_fraction(self);
+}
+} else {
+compiler__lexer__Lexer_scan_decimal_digits_and_fraction(self);
+}
+if (compiler__lexer__Lexer_peek_1(self) == '_' && self->cursor + 1 < self->src.len) {
+char next_c = self->src.data[self->cursor + 1];
+if (next_c == 'S' || next_c == 'L' || next_c == 'B' || next_c == 'Z' || next_c == 'U' || next_c == 'D' || next_c == 'F') {
+compiler__lexer__Lexer_next(self);
+}
+}
+if (!compiler__lexer__Lexer_is_end(self)) {
+char c1 = compiler__lexer__Lexer_peek_1(self);
+if (c1 == 'U' && self->cursor + 1 < self->src.len) {
+char c2 = self->src.data[self->cursor + 1];
+if (c2 == 'S' || c2 == 'L' || c2 == 'B' || c2 == 'Z') {
+compiler__lexer__Lexer_next(self);
+compiler__lexer__Lexer_next(self);
+} else {
+compiler__lexer__Lexer_next(self);
+}
+} else if (c1 == 'S' || c1 == 'L' || c1 == 'B' || c1 == 'Z' || c1 == 'U' || c1 == 'D' || c1 == 'F') {
+compiler__lexer__Lexer_next(self);
+}
+}
+return compiler__lexer__Lexer_token(self, 52, start_cursor, start_col, self->line);
+}
+
+compiler__lexer__Token compiler__lexer__Lexer_scan_char(compiler__lexer__Lexer* self, size_t start_cursor, size_t start_col) {
+size_t start_line = self->line;
+if (compiler__lexer__Lexer_is_end(self) || compiler__lexer__Lexer_peek_1(self) == '\'') {
+if (!compiler__lexer__Lexer_is_end(self) && compiler__lexer__Lexer_peek_1(self) == '\'') {
+compiler__lexer__Lexer_next(self);
+}
+compiler__lexer__Lexer_record_error(self, (compiler__core__Span){ self->file_id, start_line, start_col, 1 }, KOBEL_STR("Empty or unterminated character literal"));
+return compiler__lexer__Lexer_token(self, 88, start_cursor, start_col, start_line);
+}
+if (compiler__lexer__Lexer_peek_1(self) == '\\') {
+compiler__lexer__Lexer_next(self);
+}
+if (!compiler__lexer__Lexer_is_end(self)) {
+compiler__lexer__Lexer_next(self);
+}
+if (compiler__lexer__Lexer_peek_1(self) == '\'') {
+compiler__lexer__Lexer_next(self);
+return compiler__lexer__Lexer_token(self, 51, start_cursor, start_col, start_line);
+}
+compiler__lexer__Lexer_record_error(self, (compiler__core__Span){ self->file_id, start_line, start_col, 1 }, KOBEL_STR("Unterminated character literal"));
+return compiler__lexer__Lexer_token(self, 88, start_cursor, start_col, start_line);
+}
+
+compiler__lexer__Token compiler__lexer__Lexer_scan_string(compiler__lexer__Lexer* self, size_t start_cursor, size_t start_col) {
+size_t start_line = self->line;
+bool closed = false;
+while (!compiler__lexer__Lexer_is_end(self)) {
+char c = compiler__lexer__Lexer_peek_1(self);
+if (c == '"') {
+compiler__lexer__Lexer_next(self);
+closed = true;
+break;
+} else if (c == '\\') {
+compiler__lexer__Lexer_next(self);
+if (!compiler__lexer__Lexer_is_end(self)) {
+char esc = compiler__lexer__Lexer_peek_1(self);
+if (esc == '\r' || esc == '\n') {
+compiler__lexer__Lexer_newline(self);
+} else {
+compiler__lexer__Lexer_next(self);
+}
+}
+continue;
+} else if (c == '\r' || c == '\n') {
+compiler__lexer__Lexer_newline(self);
+continue;
+} else if (c == '$') {
+if (compiler__lexer__Lexer_peek_2(self, 1) == '{') {
+compiler__lexer__Lexer_next(self);
+compiler__lexer__Lexer_skip_hole(self);
+continue;
+}
+}
+compiler__lexer__Lexer_next(self);
+}
+if (!closed) {
+compiler__lexer__Lexer_record_error(self, (compiler__core__Span){ self->file_id, start_line, start_col, 1 }, KOBEL_STR("Unterminated string literal"));
+return compiler__lexer__Lexer_token(self, 88, start_cursor, start_col, start_line);
+}
+return compiler__lexer__Lexer_token(self, 53, start_cursor, start_col, start_line);
+}
+
+compiler__lexer__Token compiler__lexer__Lexer_scan_multiline_string(compiler__lexer__Lexer* self, size_t start_cursor, size_t start_col) {
+size_t start_line = self->line;
+bool closed = false;
+while (!compiler__lexer__Lexer_is_end(self)) {
+char c = compiler__lexer__Lexer_peek_1(self);
+if (c == '"') {
+if (compiler__lexer__Lexer_peek_2(self, 1) == '"' && compiler__lexer__Lexer_peek_2(self, 2) == '"') {
+compiler__lexer__Lexer_next(self);
+compiler__lexer__Lexer_next(self);
+compiler__lexer__Lexer_next(self);
+closed = true;
+break;
+}
+} else if (c == '\\') {
+compiler__lexer__Lexer_next(self);
+if (!compiler__lexer__Lexer_is_end(self)) {
+char esc = compiler__lexer__Lexer_peek_1(self);
+if (esc == '\r' || esc == '\n') {
+compiler__lexer__Lexer_newline(self);
+} else {
+compiler__lexer__Lexer_next(self);
+}
+}
+continue;
+} else if (c == '\r' || c == '\n') {
+compiler__lexer__Lexer_newline(self);
+continue;
+} else if (c == '$') {
+if (compiler__lexer__Lexer_peek_2(self, 1) == '{') {
+compiler__lexer__Lexer_next(self);
+compiler__lexer__Lexer_skip_hole(self);
+continue;
+}
+}
+compiler__lexer__Lexer_next(self);
+}
+if (!closed) {
+compiler__lexer__Lexer_record_error(self, (compiler__core__Span){ self->file_id, start_line, start_col, 1 }, KOBEL_STR("Unterminated multiline string literal"));
+return compiler__lexer__Lexer_token(self, 88, start_cursor, start_col, start_line);
+}
+return compiler__lexer__Lexer_token(self, 53, start_cursor, start_col, start_line);
+}
+
+void compiler__lexer__Lexer_skip_space(compiler__lexer__Lexer* self) {
+while (!compiler__lexer__Lexer_is_end(self)) {
+char c = compiler__lexer__Lexer_peek_1(self);
+if (c == ' ' || c == '\t') {
+compiler__lexer__Lexer_next(self);
+} else if (c == '\r' || c == '\n') {
+compiler__lexer__Lexer_newline(self);
+} else {
+break;
+}
+}
+}
+
+void compiler__lexer__Lexer_skip_hole(compiler__lexer__Lexer* self) {
+int32_t depth = 0;
+while (!compiler__lexer__Lexer_is_end(self)) {
+char c = compiler__lexer__Lexer_peek_1(self);
+if (c == '{') {
+depth++;
+compiler__lexer__Lexer_next(self);
+continue;
+} else if (c == '}') {
+depth--;
+compiler__lexer__Lexer_next(self);
+if (depth <= 0) {
+return;
+}
+continue;
+} else if (c == '"') {
+if (compiler__lexer__Lexer_peek_2(self, 1) == '"' && compiler__lexer__Lexer_peek_2(self, 2) == '"') {
+compiler__lexer__Lexer_skip_multiline_string_raw(self);
+} else {
+compiler__lexer__Lexer_skip_string_raw(self);
+}
+continue;
+} else if (c == '\'') {
+compiler__lexer__Lexer_skip_char_raw(self);
+continue;
+} else if (c == '\r' || c == '\n') {
+compiler__lexer__Lexer_newline(self);
+continue;
+} else {
+compiler__lexer__Lexer_next(self);
+}
+}
+}
+
+void compiler__lexer__Lexer_skip_char_raw(compiler__lexer__Lexer* self) {
+compiler__lexer__Lexer_next(self);
+while (!compiler__lexer__Lexer_is_end(self)) {
+char c = compiler__lexer__Lexer_peek_1(self);
+if (c == '\\') {
+compiler__lexer__Lexer_next(self);
+if (!compiler__lexer__Lexer_is_end(self)) {
+compiler__lexer__Lexer_next(self);
+}
+continue;
+} else if (c == '\'') {
+compiler__lexer__Lexer_next(self);
+return;
+}
+compiler__lexer__Lexer_next(self);
+}
+}
+
+void compiler__lexer__Lexer_skip_string_raw(compiler__lexer__Lexer* self) {
+compiler__lexer__Lexer_next(self);
+while (!compiler__lexer__Lexer_is_end(self)) {
+char c = compiler__lexer__Lexer_peek_1(self);
+if (c == '"') {
+compiler__lexer__Lexer_next(self);
+return;
+} else if (c == '\\') {
+compiler__lexer__Lexer_next(self);
+if (!compiler__lexer__Lexer_is_end(self)) {
+compiler__lexer__Lexer_next(self);
+}
+continue;
+} else if (c == '$') {
+if (compiler__lexer__Lexer_peek_2(self, 1) == '{') {
+compiler__lexer__Lexer_next(self);
+compiler__lexer__Lexer_skip_hole(self);
+continue;
+}
+} else if (c == '\r' || c == '\n') {
+compiler__lexer__Lexer_newline(self);
+continue;
+}
+compiler__lexer__Lexer_next(self);
+}
+}
+
+void compiler__lexer__Lexer_skip_multiline_string_raw(compiler__lexer__Lexer* self) {
+compiler__lexer__Lexer_next(self);
+compiler__lexer__Lexer_next(self);
+compiler__lexer__Lexer_next(self);
+while (!compiler__lexer__Lexer_is_end(self)) {
+char c = compiler__lexer__Lexer_peek_1(self);
+if (c == '"') {
+if (compiler__lexer__Lexer_peek_2(self, 1) == '"' && compiler__lexer__Lexer_peek_2(self, 2) == '"') {
+compiler__lexer__Lexer_next(self);
+compiler__lexer__Lexer_next(self);
+compiler__lexer__Lexer_next(self);
+return;
+}
+} else if (c == '\\') {
+compiler__lexer__Lexer_next(self);
+if (!compiler__lexer__Lexer_is_end(self)) {
+char esc = compiler__lexer__Lexer_peek_1(self);
+if (esc == '\r' || esc == '\n') {
+compiler__lexer__Lexer_newline(self);
+} else {
+compiler__lexer__Lexer_next(self);
+}
+}
+continue;
+} else if (c == '$') {
+if (compiler__lexer__Lexer_peek_2(self, 1) == '{') {
+compiler__lexer__Lexer_next(self);
+compiler__lexer__Lexer_skip_hole(self);
+continue;
+}
+} else if (c == '\r' || c == '\n') {
+compiler__lexer__Lexer_newline(self);
+continue;
+}
+compiler__lexer__Lexer_next(self);
+}
+}
+
 void compiler__lexer__Token_unpack_1(compiler__lexer__Token* self, size_t* __kobel_out_0, size_t* __kobel_out_1) {
     *__kobel_out_0 = self->span.line;
     *__kobel_out_1 = self->span.col;
@@ -14481,6 +14468,14 @@ void compiler__lexer__Token_unpack_1_2(compiler__lexer__Token* self, compiler__l
     *__kobel_out_0 = self->type;
     *__kobel_out_1 = self->span.line;
     *__kobel_out_2 = self->span.col;
+}
+
+kobel_str compiler__lexer__token_lexeme(compiler__lexer__TokenType t) {
+    return t == 0 ? KOBEL_STR(";") : t == 1 ? KOBEL_STR(":") : t == 2 ? KOBEL_STR(",") : t == 3 ? KOBEL_STR(".") : t == 4 ? KOBEL_STR("!") : t == 5 ? KOBEL_STR("=") : t == 6 ? KOBEL_STR("+") : t == 7 ? KOBEL_STR("-") : t == 8 ? KOBEL_STR("*") : t == 9 ? KOBEL_STR("/") : t == 10 ? KOBEL_STR("%") : t == 11 ? KOBEL_STR(">") : t == 12 ? KOBEL_STR("<") : t == 13 ? KOBEL_STR("[") : t == 14 ? KOBEL_STR("]") : t == 15 ? KOBEL_STR("(") : t == 16 ? KOBEL_STR(")") : t == 17 ? KOBEL_STR("{") : t == 18 ? KOBEL_STR("}") : t == 19 ? KOBEL_STR("&") : t == 20 ? KOBEL_STR("|") : t == 21 ? KOBEL_STR("^") : t == 22 ? KOBEL_STR("~") : t == 23 ? KOBEL_STR("?") : t == 24 ? KOBEL_STR("==") : t == 25 ? KOBEL_STR("!=") : t == 26 ? KOBEL_STR("<=") : t == 27 ? KOBEL_STR(">=") : t == 28 ? KOBEL_STR("<<") : t == 29 ? KOBEL_STR(">>") : t == 30 ? KOBEL_STR("&&") : t == 31 ? KOBEL_STR("||") : t == 32 ? KOBEL_STR("=>") : t == 33 ? KOBEL_STR("->") : t == 34 ? KOBEL_STR("..") : t == 35 ? KOBEL_STR("..<") : t == 36 ? KOBEL_STR("++") : t == 37 ? KOBEL_STR("--") : t == 38 ? KOBEL_STR("+=") : t == 39 ? KOBEL_STR("-=") : t == 40 ? KOBEL_STR("*=") : t == 41 ? KOBEL_STR("/=") : t == 42 ? KOBEL_STR("%=") : t == 43 ? KOBEL_STR("&=") : t == 44 ? KOBEL_STR("|=") : t == 45 ? KOBEL_STR("^=") : t == 46 ? KOBEL_STR("<<=") : t == 47 ? KOBEL_STR(">>=") : t == 48 ? KOBEL_STR("?:") : t == 49 ? KOBEL_STR("?.") : t == 50 ? KOBEL_STR("!:") : t == 55 ? KOBEL_STR("extern") : t == 56 ? KOBEL_STR("struct") : t == 57 ? KOBEL_STR("enum") : t == 58 ? KOBEL_STR("fn") : t == 59 ? KOBEL_STR("return") : t == 60 ? KOBEL_STR("const") : t == 61 ? KOBEL_STR("null") : t == 62 ? KOBEL_STR("true") : t == 63 ? KOBEL_STR("false") : t == 64 ? KOBEL_STR("val") : t == 65 ? KOBEL_STR("var") : t == 66 ? KOBEL_STR("as") : t == 67 ? KOBEL_STR("while") : t == 68 ? KOBEL_STR("break") : t == 69 ? KOBEL_STR("continue") : t == 70 ? KOBEL_STR("if") : t == 71 ? KOBEL_STR("else") : t == 72 ? KOBEL_STR("when") : t == 73 ? KOBEL_STR("mod") : t == 74 ? KOBEL_STR("use") : t == 75 ? KOBEL_STR("pub") : t == 76 ? KOBEL_STR("trait") : t == 77 ? KOBEL_STR("impl") : t == 78 ? KOBEL_STR("for") : t == 79 ? KOBEL_STR("in") : t == 80 ? KOBEL_STR("yield") : t == 81 ? KOBEL_STR("op") : t == 82 ? KOBEL_STR("defer") : t == 83 ? KOBEL_STR("is") : t == 84 ? KOBEL_STR("init") : t == 85 ? KOBEL_STR("deinit") : t == 86 ? KOBEL_STR("fault") : KOBEL_STR("");
+}
+
+compiler__lexer__TokenType compiler__lexer__token_from_keyword(kobel_str text) {
+    return kobel_streq(text, KOBEL_STR("extern")) ? 55 : kobel_streq(text, KOBEL_STR("struct")) ? 56 : kobel_streq(text, KOBEL_STR("enum")) ? 57 : kobel_streq(text, KOBEL_STR("fault")) ? 86 : kobel_streq(text, KOBEL_STR("fn")) ? 58 : kobel_streq(text, KOBEL_STR("return")) ? 59 : kobel_streq(text, KOBEL_STR("const")) ? 60 : kobel_streq(text, KOBEL_STR("null")) ? 61 : kobel_streq(text, KOBEL_STR("true")) ? 62 : kobel_streq(text, KOBEL_STR("false")) ? 63 : kobel_streq(text, KOBEL_STR("val")) ? 64 : kobel_streq(text, KOBEL_STR("var")) ? 65 : kobel_streq(text, KOBEL_STR("as")) ? 66 : kobel_streq(text, KOBEL_STR("while")) ? 67 : kobel_streq(text, KOBEL_STR("break")) ? 68 : kobel_streq(text, KOBEL_STR("continue")) ? 69 : kobel_streq(text, KOBEL_STR("if")) ? 70 : kobel_streq(text, KOBEL_STR("else")) ? 71 : kobel_streq(text, KOBEL_STR("when")) ? 72 : kobel_streq(text, KOBEL_STR("mod")) ? 73 : kobel_streq(text, KOBEL_STR("use")) ? 74 : kobel_streq(text, KOBEL_STR("pub")) ? 75 : kobel_streq(text, KOBEL_STR("trait")) ? 76 : kobel_streq(text, KOBEL_STR("impl")) ? 77 : kobel_streq(text, KOBEL_STR("for")) ? 78 : kobel_streq(text, KOBEL_STR("in")) ? 79 : kobel_streq(text, KOBEL_STR("yield")) ? 80 : kobel_streq(text, KOBEL_STR("is")) ? 83 : kobel_streq(text, KOBEL_STR("init")) ? 84 : kobel_streq(text, KOBEL_STR("deinit")) ? 85 : kobel_streq(text, KOBEL_STR("op")) ? 81 : kobel_streq(text, KOBEL_STR("defer")) ? 82 : 54;
 }
 
 kobel_str compiler__ast__NodeData__Program_declared_module_name(compiler__ast__NodeData__Program* self) {
@@ -16475,7 +16470,7 @@ return false;
 
 void compiler__parser__Parser_error(compiler__parser__Parser* self, compiler__lexer__Token tok, kobel_str msg) {
 compiler__core__Span span = (compiler__core__Span){ self->file_id, tok.span.line, tok.span.col, tok.span.length > 0 ? tok.span.length : 1 };
-std__collections__List_compiler__core__Diagnostic_plus_assign(&self->errors, compiler__core__Diagnostic_init(0, span, KOBEL_STR(""), msg, KOBEL_STR("")));
+std__collections__List_compiler__core__Diagnostic_plus_assign(&self->errors, (compiler__core__Diagnostic){ 0, span, KOBEL_STR(""), msg, KOBEL_STR("") });
 }
 
 compiler__lexer__Token compiler__parser__Parser_consume(compiler__parser__Parser* self, compiler__lexer__TokenType t, kobel_str msg) {
@@ -44780,10 +44775,6 @@ return true;
 }
 }
 
-kobel_str fmt__op_to_str(compiler__lexer__TokenType op) {
-    return op == 6 ? KOBEL_STR("+") : op == 7 ? KOBEL_STR("-") : op == 8 ? KOBEL_STR("*") : op == 9 ? KOBEL_STR("/") : op == 10 ? KOBEL_STR("%") : op == 24 ? KOBEL_STR("==") : op == 25 ? KOBEL_STR("!=") : op == 12 ? KOBEL_STR("<") : op == 26 ? KOBEL_STR("<=") : op == 11 ? KOBEL_STR(">") : op == 27 ? KOBEL_STR(">=") : op == 28 ? KOBEL_STR("<<") : op == 29 ? KOBEL_STR(">>") : op == 30 ? KOBEL_STR("&&") : op == 31 ? KOBEL_STR("||") : op == 5 ? KOBEL_STR("=") : op == 38 ? KOBEL_STR("+=") : op == 39 ? KOBEL_STR("-=") : op == 40 ? KOBEL_STR("*=") : op == 41 ? KOBEL_STR("/=") : op == 42 ? KOBEL_STR("%=") : op == 43 ? KOBEL_STR("&=") : op == 44 ? KOBEL_STR("|=") : op == 45 ? KOBEL_STR("^=") : op == 46 ? KOBEL_STR("<<=") : op == 47 ? KOBEL_STR(">>=") : op == 48 ? KOBEL_STR("?:") : op == 49 ? KOBEL_STR("?.") : op == 34 ? KOBEL_STR("..") : op == 35 ? KOBEL_STR("..<") : op == 4 ? KOBEL_STR("!") : op == 50 ? KOBEL_STR("!:") : op == 36 ? KOBEL_STR("++") : op == 37 ? KOBEL_STR("--") : op == 19 ? KOBEL_STR("&") : op == 20 ? KOBEL_STR("|") : op == 21 ? KOBEL_STR("^") : op == 22 ? KOBEL_STR("~") : op == 23 ? KOBEL_STR("?") : op == 79 ? KOBEL_STR("in") : KOBEL_STR("");
-}
-
 fmt__Formatter fmt__Formatter_init(fmt__FormatOptions options, fmt__CommentTable comments, kobel_str source) {
     bool __kobel_alive_comments = true;
     fmt__Formatter __ret_tmp = (fmt__Formatter){ fmt__FormatBuffer_init(options), (__kobel_alive_comments = false, comments), options, source };
@@ -44992,7 +44983,7 @@ fmt__Formatter_format_expr(self, b->left);
 if (!is_range) {
 fmt__FormatBuffer_space(&self->buf);
 }
-fmt__FormatBuffer_plus_assign_2(&self->buf, fmt__op_to_str(b->op));
+fmt__FormatBuffer_plus_assign_2(&self->buf, compiler__lexer__token_lexeme(b->op));
 if (!is_range) {
 fmt__FormatBuffer_space(&self->buf);
 }
@@ -45001,9 +44992,9 @@ fmt__Formatter_format_expr(self, b->right);
 compiler__ast__NodeData__UnaryExpr* u = (compiler__ast__NodeData__UnaryExpr*)(&node->data.u.UnaryExpr);
 if (u->is_postfix) {
 fmt__Formatter_format_expr(self, u->operand);
-fmt__FormatBuffer_plus_assign_2(&self->buf, fmt__op_to_str(u->op));
+fmt__FormatBuffer_plus_assign_2(&self->buf, compiler__lexer__token_lexeme(u->op));
 } else {
-fmt__FormatBuffer_plus_assign_2(&self->buf, fmt__op_to_str(u->op));
+fmt__FormatBuffer_plus_assign_2(&self->buf, compiler__lexer__token_lexeme(u->op));
 bool needs_parens = (u->operand != NULL && u->operand->data.tag == compiler__ast__NodeData__BinaryExpr__TAG) || (u->operand != NULL && u->operand->data.tag == compiler__ast__NodeData__AssignExpr__TAG);
 {
 compiler__ast__NodeData__IsExpr* is_e = NULL;
@@ -45029,7 +45020,7 @@ fmt__FormatBuffer_plus_assign_2(&self->buf, KOBEL_STR(">"));
 }
 bool has_trailing_lambda = false;
 if (!std__collections__List_mut_ptr_compiler__ast__AstNode_empty(&c->args)) {
-compiler__ast__AstNode* last_arg = __kobel_unwrap___kobel_eu_mut_ptr_compiler__ast__AstNode__std__collections__CollectionErr(std__collections__List_mut_ptr_compiler__ast__AstNode_last(&c->args), "src/fmt/formatter.kb", 281, 34, "Formatter_format_expr");
+compiler__ast__AstNode* last_arg = __kobel_unwrap___kobel_eu_mut_ptr_compiler__ast__AstNode__std__collections__CollectionErr(std__collections__List_mut_ptr_compiler__ast__AstNode_last(&c->args), "src/fmt/formatter.kb", 237, 34, "Formatter_format_expr");
 {
 compiler__ast__NodeData__LambdaExpr* lam = NULL;
 if (last_arg != NULL && last_arg->data.tag == compiler__ast__NodeData__LambdaExpr__TAG && (lam = (compiler__ast__NodeData__LambdaExpr*)(&last_arg->data.u.LambdaExpr), 1) && lam->is_trailing) {
@@ -45090,7 +45081,7 @@ fmt__FormatBuffer_plus_assign_2(&self->buf, KOBEL_STR(") "));
 } else {
 fmt__FormatBuffer_plus_assign_2(&self->buf, KOBEL_STR(" "));
 }
-fmt__Formatter_format_expr(self, __kobel_unwrap___kobel_eu_mut_ptr_compiler__ast__AstNode__std__collections__CollectionErr(std__collections__List_mut_ptr_compiler__ast__AstNode_last(&c->args), "src/fmt/formatter.kb", 313, 36, "Formatter_format_expr"));
+fmt__Formatter_format_expr(self, __kobel_unwrap___kobel_eu_mut_ptr_compiler__ast__AstNode__std__collections__CollectionErr(std__collections__List_mut_ptr_compiler__ast__AstNode_last(&c->args), "src/fmt/formatter.kb", 269, 36, "Formatter_format_expr"));
 } else {
 fmt__FormatBuffer_plus_assign_2(&self->buf, KOBEL_STR("("));
 bool call_broke = false;
@@ -45232,13 +45223,13 @@ fmt__FormatBuffer_plus_assign_2(&self->buf, KOBEL_STR("]"));
 compiler__ast__NodeData__AssignExpr* a = (compiler__ast__NodeData__AssignExpr*)(&node->data.u.AssignExpr);
 fmt__Formatter_format_expr(self, a->target);
 fmt__FormatBuffer_space(&self->buf);
-fmt__FormatBuffer_plus_assign_2(&self->buf, fmt__op_to_str(a->op));
+fmt__FormatBuffer_plus_assign_2(&self->buf, compiler__lexer__token_lexeme(a->op));
 fmt__FormatBuffer_space(&self->buf);
 fmt__Formatter_format_expr(self, a->value);
 } else if (node != NULL && node->data.tag == compiler__ast__NodeData__UpdateExpr__TAG) {
 compiler__ast__NodeData__UpdateExpr* u = (compiler__ast__NodeData__UpdateExpr*)(&node->data.u.UpdateExpr);
 fmt__Formatter_format_expr(self, u->target);
-fmt__FormatBuffer_plus_assign_2(&self->buf, fmt__op_to_str(u->op));
+fmt__FormatBuffer_plus_assign_2(&self->buf, compiler__lexer__token_lexeme(u->op));
 } else if (node != NULL && node->data.tag == compiler__ast__NodeData__CastExpr__TAG) {
 compiler__ast__NodeData__CastExpr* cst = (compiler__ast__NodeData__CastExpr*)(&node->data.u.CastExpr);
 if (cst->expr != NULL) {
@@ -46286,13 +46277,13 @@ if (__eu_src_183.is_ok) {
 src = __eu_src_183.u.ok;
 } else {
 std__io__println(kobel_concat(3, KOBEL_STR("Error: cannot read '"), path, KOBEL_STR("' for formatting")));
-return (__kobel_eu_none__fmt__FmtErr){ .is_ok = false, .u = { .err = (fmt__FmtErr){ .tag = 1, .__err_code = 47U, .__origin = { "src/fmt/formatter.kb", 1081, 17, "Formatter_format_file_with_arena" } } } };
+return (__kobel_eu_none__fmt__FmtErr){ .is_ok = false, .u = { .err = (fmt__FmtErr){ .tag = 1, .__err_code = 47U, .__origin = { "src/fmt/formatter.kb", 1037, 17, "Formatter_format_file_with_arena" } } } };
 }
 __catch_end_183:;
 }
 if (str_empty(src)) {
 std__io__println(kobel_concat(3, KOBEL_STR("Error: cannot format '"), path, KOBEL_STR("': file is empty")));
-return (__kobel_eu_none__fmt__FmtErr){ .is_ok = false, .u = { .err = (fmt__FmtErr){ .tag = 2, .__err_code = 48U, .__origin = { "src/fmt/formatter.kb", 1085, 17, "Formatter_format_file_with_arena" } } } };
+return (__kobel_eu_none__fmt__FmtErr){ .is_ok = false, .u = { .err = (fmt__FmtErr){ .tag = 2, .__err_code = 48U, .__origin = { "src/fmt/formatter.kb", 1041, 17, "Formatter_format_file_with_arena" } } } };
 }
 kobel_str formatted;
 {
@@ -46301,7 +46292,7 @@ if (__eu_src_184.is_ok) {
 formatted = __eu_src_184.u.ok;
 } else {
 std__io__println(kobel_concat(3, KOBEL_STR("Error: cannot format '"), path, KOBEL_STR("': source has syntax errors")));
-return (__kobel_eu_none__fmt__FmtErr){ .is_ok = false, .u = { .err = (fmt__FmtErr){ .tag = 3, .__err_code = 49U, .__origin = { "src/fmt/formatter.kb", 1090, 17, "Formatter_format_file_with_arena" } } } };
+return (__kobel_eu_none__fmt__FmtErr){ .is_ok = false, .u = { .err = (fmt__FmtErr){ .tag = 3, .__err_code = 49U, .__origin = { "src/fmt/formatter.kb", 1046, 17, "Formatter_format_file_with_arena" } } } };
 }
 __catch_end_184:;
 }
@@ -46310,7 +46301,7 @@ if (write_in_place) {
 __kobel_eu_none__std__filesystem__FsErr __eu_src_185 = std__filesystem__Path_write_text(&fp, formatted);
 if (!__eu_src_185.is_ok) {
 std__io__println(kobel_concat(2, KOBEL_STR("Error: Failed to write to "), path));
-return (__kobel_eu_none__fmt__FmtErr){ .is_ok = false, .u = { .err = (fmt__FmtErr){ .tag = 4, .__err_code = 50U, .__origin = { "src/fmt/formatter.kb", 1096, 18, "Formatter_format_file_with_arena" } } } };
+return (__kobel_eu_none__fmt__FmtErr){ .is_ok = false, .u = { .err = (fmt__FmtErr){ .tag = 4, .__err_code = 50U, .__origin = { "src/fmt/formatter.kb", 1052, 18, "Formatter_format_file_with_arena" } } } };
 }
 __catch_end_185:;
 }
@@ -46326,14 +46317,14 @@ __kobel_eu_none__fmt__FmtErr fmt__Formatter_format_files(std__collections__List_
 if (std__collections__List_str_empty(&files)) {
 std__io__println(KOBEL_STR("Error: No files specified to format"));
 {
-__kobel_eu_none__fmt__FmtErr __ret_tmp = (__kobel_eu_none__fmt__FmtErr){ .is_ok = false, .u = { .err = (fmt__FmtErr){ .tag = 0, .__err_code = 46U, .__origin = { "src/fmt/formatter.kb", 1120, 17, "Formatter_format_files" } } } };
+__kobel_eu_none__fmt__FmtErr __ret_tmp = (__kobel_eu_none__fmt__FmtErr){ .is_ok = false, .u = { .err = (fmt__FmtErr){ .tag = 0, .__err_code = 46U, .__origin = { "src/fmt/formatter.kb", 1076, 17, "Formatter_format_files" } } } };
 if (__kobel_alive_files) __kobel_drop_std__collections__List_str(&files);
 return __ret_tmp;
 }
 }
 std__memory__Arena arena = std__memory__Arena_init(262144);
 bool __kobel_alive_arena = true;
-fmt__FmtErr first_err = (fmt__FmtErr){ .tag = 5, .__err_code = 51U, .__origin = { "src/fmt/formatter.kb", 1124, 25, "Formatter_format_files" } };
+fmt__FmtErr first_err = (fmt__FmtErr){ .tag = 5, .__err_code = 51U, .__origin = { "src/fmt/formatter.kb", 1080, 25, "Formatter_format_files" } };
 size_t fail_count = 0;
 {
 size_t __for_n = std__collections__List_str_count(&files);
@@ -46366,7 +46357,7 @@ return __ret_tmp;
 }
 if (fail_count > 1) {
 {
-__kobel_eu_none__fmt__FmtErr __ret_tmp = (__kobel_eu_none__fmt__FmtErr){ .is_ok = false, .u = { .err = (fmt__FmtErr){ .tag = 5, .__err_code = 51U, .__origin = { "src/fmt/formatter.kb", 1134, 36, "Formatter_format_files" } } } };
+__kobel_eu_none__fmt__FmtErr __ret_tmp = (__kobel_eu_none__fmt__FmtErr){ .is_ok = false, .u = { .err = (fmt__FmtErr){ .tag = 5, .__err_code = 51U, .__origin = { "src/fmt/formatter.kb", 1090, 36, "Formatter_format_files" } } } };
 if (__kobel_alive_arena) __kobel_drop_std__memory__Arena(&arena);
 if (__kobel_alive_files) __kobel_drop_std__collections__List_str(&files);
 return __ret_tmp;
@@ -46390,7 +46381,7 @@ while (__for_i < __for_n) {
 compiler__lexer__Token tok = std__collections__List_compiler__lexer__Token_at(&tokens, __for_i);
 if (tok.type == 88) {
 {
-__kobel_eu_str__fmt__FmtErr __ret_tmp = (__kobel_eu_str__fmt__FmtErr){ .is_ok = false, .u = { .err = (fmt__FmtErr){ .tag = 3, .__err_code = 49U, .__origin = { "src/fmt/formatter.kb", 1172, 17, "format_source_checked_with_arena" } } } };
+__kobel_eu_str__fmt__FmtErr __ret_tmp = (__kobel_eu_str__fmt__FmtErr){ .is_ok = false, .u = { .err = (fmt__FmtErr){ .tag = 3, .__err_code = 49U, .__origin = { "src/fmt/formatter.kb", 1128, 17, "format_source_checked_with_arena" } } } };
 if (__kobel_alive_tokens) __kobel_drop_std__collections__List_compiler__lexer__Token(&tokens);
 if (__kobel_alive_lex) __kobel_drop_compiler__lexer__Lexer(&lex);
 return __ret_tmp;
@@ -46404,7 +46395,7 @@ bool __kobel_alive_parser = true;
 compiler__ast__AstNode* program = compiler__parser__Parser_parse_program(&parser);
 if (!std__collections__List_compiler__core__Diagnostic_empty(&parser.errors)) {
 {
-__kobel_eu_str__fmt__FmtErr __ret_tmp = (__kobel_eu_str__fmt__FmtErr){ .is_ok = false, .u = { .err = (fmt__FmtErr){ .tag = 3, .__err_code = 49U, .__origin = { "src/fmt/formatter.kb", 1179, 16, "format_source_checked_with_arena" } } } };
+__kobel_eu_str__fmt__FmtErr __ret_tmp = (__kobel_eu_str__fmt__FmtErr){ .is_ok = false, .u = { .err = (fmt__FmtErr){ .tag = 3, .__err_code = 49U, .__origin = { "src/fmt/formatter.kb", 1135, 16, "format_source_checked_with_arena" } } } };
 if (__kobel_alive_parser) __kobel_drop_compiler__parser__Parser(&parser);
 if (__kobel_alive_tokens) __kobel_drop_std__collections__List_compiler__lexer__Token(&tokens);
 if (__kobel_alive_lex) __kobel_drop_compiler__lexer__Lexer(&lex);

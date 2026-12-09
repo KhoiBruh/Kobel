@@ -1,0 +1,151 @@
+mod compiler.lexer;
+
+impl Lexer {
+
+    pub fn skip_space(&self) {
+		while (!self.is_end()) {
+			val c = self.peek();
+			when (c) {
+				' ', '\t' -> self.next();
+				'\r', '\n' -> self.newline();
+				else -> break;
+			}
+		}
+	}
+
+	/*
+	 * Consumes a `${ ... }` hole body; the cursor sits on the '{'.
+	 * Nested braces, string literals, char literals and nested `${...}` are all
+	 * honoured so the matching '}' is the right one.
+	 */
+	pub fn skip_hole(&self) {
+		var depth = 0;
+		while (!self.is_end()) {
+			val c = self.peek();
+			when (c) {
+				'{' -> {
+					depth++;
+					self.next();
+					continue;
+				}
+				'}' -> {
+					depth--;
+					self.next();
+					if (depth <= 0) return;
+					continue;
+				}
+				'"' -> {
+					if (self.peek(1) == '"' && self.peek(2) == '"') {
+						self.skip_multiline_string_raw();
+					} else {
+						self.skip_string_raw();
+					}
+					continue;
+				}
+				'\'' -> {
+					self.skip_char_raw();
+					continue;
+				}
+				'\r', '\n' -> {
+					self.newline();
+					continue;
+				}
+				else -> self.next();
+			}
+		}
+	}
+
+    // Skips a char literal that starts on the current '\''.
+	pub fn skip_char_raw(&self) {
+		self.next(); // opening quote
+		while (!self.is_end()) {
+			val c = self.peek();
+			when (c) {
+				'\\' -> {
+					self.next();
+					if (!self.is_end()) self.next();
+					continue;
+				}
+				'\'' -> {
+					self.next();
+					return;
+				}
+			}
+
+			self.next();
+		}
+	}
+
+    /*
+	 * Skips a string literal that starts on the current '"' (may itself be
+	 * interpolated).
+	 */
+	pub fn skip_string_raw(&self) {
+		self.next(); // opening quote
+		while (!self.is_end()) {
+			val c = self.peek();
+			when (c) {
+				'"' -> {
+					self.next();
+					return;
+				}
+				'\\' -> {
+					self.next();
+					if (!self.is_end()) self.next();
+					continue;
+				}
+				'$' -> if (self.peek(1) == '{') {
+					self.next(); // '$'
+					self.skip_hole();
+					continue;
+				}
+				'\r', '\n' -> {
+					self.newline();
+					continue;
+				}
+			}
+
+			self.next();
+		}
+	}
+
+	pub fn skip_multiline_string_raw(&self) {
+		self.next(); // 1st quote
+		self.next(); // 2nd quote
+		self.next(); // 3rd quote
+		while (!self.is_end()) {
+			val c = self.peek();
+			when (c) {
+				'"' -> if (self.peek(1) == '"' && self.peek(2) == '"') {
+					self.next();
+					self.next();
+					self.next();
+					return;
+				}
+				'\\' -> {
+					self.next();
+					if (!self.is_end()) {
+						val esc = self.peek();
+						when (esc) {
+							'\r', '\n' -> self.newline();
+							else -> self.next();
+						}
+					}
+					continue;
+				}
+				'$' -> if (self.peek(1) == '{') {
+					self.next(); // '$'
+					self.skip_hole();
+					continue;
+				}
+				'\r', '\n' -> {
+					self.newline();
+					continue;
+				}
+			}
+
+			self.next();
+		}
+	}
+
+}

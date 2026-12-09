@@ -42,50 +42,6 @@ fn is_inline_stmt(node: ?*AstNode): bool {
 	};
 }
 
-pub fn op_to_str(op: TokenType) => when (op) {
-	TokenType.PLUS -> "+";
-	TokenType.MINUS -> "-";
-	TokenType.STAR -> "*";
-	TokenType.SLASH -> "/";
-	TokenType.PERCENT -> "%";
-	TokenType.EQUAL_EQUAL -> "==";
-	TokenType.BANG_EQUAL -> "!=";
-	TokenType.LESS -> "<";
-	TokenType.LESS_EQUAL -> "<=";
-	TokenType.GREATER -> ">";
-	TokenType.GREATER_EQUAL -> ">=";
-	TokenType.LESS_LESS -> "<<";
-	TokenType.GREATER_GREATER -> ">>";
-	TokenType.AND_AND -> "&&";
-	TokenType.OR_OR -> "||";
-	TokenType.EQUAL -> "=";
-	TokenType.PLUS_EQUAL -> "+=";
-	TokenType.MINUS_EQUAL -> "-=";
-	TokenType.STAR_EQUAL -> "*=";
-	TokenType.SLASH_EQUAL -> "/=";
-	TokenType.PERCENT_EQUAL -> "%=";
-	TokenType.AMPERSAND_EQUAL -> "&=";
-	TokenType.PIPE_EQUAL -> "|=";
-	TokenType.CARET_EQUAL -> "^=";
-	TokenType.LESS_LESS_EQUAL -> "<<=";
-	TokenType.GREATER_GREATER_EQUAL -> ">>=";
-	TokenType.QUESTION_COLON -> "?:";
-	TokenType.QUESTION_DOT -> "?.";
-	TokenType.DOT_DOT -> "..";
-	TokenType.DOT_DOT_LESS -> "..<";
-	TokenType.BANG -> "!";
-	TokenType.BANG_COLON -> "!:";
-	TokenType.PLUS_PLUS -> "++";
-	TokenType.MINUS_MINUS -> "--";
-	TokenType.AMPERSAND -> "&";
-	TokenType.PIPE -> "|";
-	TokenType.CARET -> "^";
-	TokenType.TILDE -> "~";
-	TokenType.QUESTION -> "?";
-	TokenType.KW_IN -> "in";
-	else -> "";
-};
-
 // ============================================================================
 // Formatter Implementation
 // ============================================================================
@@ -251,16 +207,16 @@ impl Formatter {
 				val is_range = b.op in [TokenType.DOT_DOT, TokenType.DOT_DOT_LESS];
 				self.format_expr(b.left);
 				if (!is_range) self.buf.space();
-				self.buf += op_to_str(b.op);
+				self.buf += token_lexeme(b.op);
 				if (!is_range) self.buf.space();
 				self.format_expr(b.right);
 			}
 			is UnaryExpr as u -> {
 				if (u.is_postfix) {
 					self.format_expr(u.operand);
-					self.buf += op_to_str(u.op);
+					self.buf += token_lexeme(u.op);
 				} else {
-					self.buf += op_to_str(u.op);
+					self.buf += token_lexeme(u.op);
 					var needs_parens = u.operand is [BinaryExpr, AssignExpr];
 					if (!needs_parens && u.operand is IsExpr as is_e && is_e.expr != null) needs_parens = true;
 					if (needs_parens) self.buf += "(";
@@ -385,13 +341,13 @@ impl Formatter {
 			is AssignExpr as a -> {
 				self.format_expr(a.target);
 				self.buf.space();
-				self.buf += op_to_str(a.op);
+				self.buf += token_lexeme(a.op);
 				self.buf.space();
 				self.format_expr(a.value);
 			}
 			is UpdateExpr as u -> {
 				self.format_expr(u.target);
-				self.buf += op_to_str(u.op);
+				self.buf += token_lexeme(u.op);
 			}
 			is CastExpr as cst -> {
 				if (cst.expr != null) self.format_expr(cst.expr);

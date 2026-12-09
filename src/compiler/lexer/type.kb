@@ -1,6 +1,6 @@
 mod compiler.lexer;
 
-pub enum TokenType {
+pub enum TokenType: u8 {
 	// Single-character punctuation & operators
 	SEMI_COLON,    // ;
 	COLON,         // :
@@ -100,3 +100,134 @@ pub enum TokenType {
 	END_OF_FILE,
 	UNKNOWN
 }
+
+/*
+ * The source lexeme of punctuation, operator and keyword tokens.
+ * Single source of truth for token text: formatter and LSP read it
+ * instead of keeping private conversion tables. Variants without a
+ * fixed lexeme (literals, identifiers, specials) map to "".
+ */
+pub fn token_lexeme(t: TokenType) => when (t) {
+	TokenType.SEMI_COLON -> ";";
+	TokenType.COLON -> ":";
+	TokenType.COMMA -> ",";
+	TokenType.DOT -> ".";
+	TokenType.BANG -> "!";
+	TokenType.EQUAL -> "=";
+	TokenType.PLUS -> "+";
+	TokenType.MINUS -> "-";
+	TokenType.STAR -> "*";
+	TokenType.SLASH -> "/";
+	TokenType.PERCENT -> "%";
+	TokenType.GREATER -> ">";
+	TokenType.LESS -> "<";
+	TokenType.OPEN_BRACKET -> "[";
+	TokenType.CLOSE_BRACKET -> "]";
+	TokenType.OPEN_PAREN -> "(";
+	TokenType.CLOSE_PAREN -> ")";
+	TokenType.OPEN_BRACE -> "{";
+	TokenType.CLOSE_BRACE -> "}";
+	TokenType.AMPERSAND -> "&";
+	TokenType.PIPE -> "|";
+	TokenType.CARET -> "^";
+	TokenType.TILDE -> "~";
+	TokenType.QUESTION -> "?";
+	TokenType.EQUAL_EQUAL -> "==";
+	TokenType.BANG_EQUAL -> "!=";
+	TokenType.LESS_EQUAL -> "<=";
+	TokenType.GREATER_EQUAL -> ">=";
+	TokenType.LESS_LESS -> "<<";
+	TokenType.GREATER_GREATER -> ">>";
+	TokenType.AND_AND -> "&&";
+	TokenType.OR_OR -> "||";
+	TokenType.FAT_ARROW -> "=>";
+	TokenType.ARROW -> "->";
+	TokenType.DOT_DOT -> "..";
+	TokenType.DOT_DOT_LESS -> "..<";
+	TokenType.PLUS_PLUS -> "++";
+	TokenType.MINUS_MINUS -> "--";
+	TokenType.PLUS_EQUAL -> "+=";
+	TokenType.MINUS_EQUAL -> "-=";
+	TokenType.STAR_EQUAL -> "*=";
+	TokenType.SLASH_EQUAL -> "/=";
+	TokenType.PERCENT_EQUAL -> "%=";
+	TokenType.AMPERSAND_EQUAL -> "&=";
+	TokenType.PIPE_EQUAL -> "|=";
+	TokenType.CARET_EQUAL -> "^=";
+	TokenType.LESS_LESS_EQUAL -> "<<=";
+	TokenType.GREATER_GREATER_EQUAL -> ">>=";
+	TokenType.QUESTION_COLON -> "?:";
+	TokenType.QUESTION_DOT -> "?.";
+	TokenType.BANG_COLON -> "!:";
+	TokenType.KW_EXTERN -> "extern";
+	TokenType.KW_STRUCT -> "struct";
+	TokenType.KW_ENUM -> "enum";
+	TokenType.KW_FN -> "fn";
+	TokenType.KW_RETURN -> "return";
+	TokenType.KW_CONST -> "const";
+	TokenType.KW_NULL -> "null";
+	TokenType.KW_TRUE -> "true";
+	TokenType.KW_FALSE -> "false";
+	TokenType.KW_VAL -> "val";
+	TokenType.KW_VAR -> "var";
+	TokenType.KW_AS -> "as";
+	TokenType.KW_WHILE -> "while";
+	TokenType.KW_BREAK -> "break";
+	TokenType.KW_CONTINUE -> "continue";
+	TokenType.KW_IF -> "if";
+	TokenType.KW_ELSE -> "else";
+	TokenType.KW_WHEN -> "when";
+	TokenType.KW_MOD -> "mod";
+	TokenType.KW_USE -> "use";
+	TokenType.KW_PUB -> "pub";
+	TokenType.KW_TRAIT -> "trait";
+	TokenType.KW_IMPL -> "impl";
+	TokenType.KW_FOR -> "for";
+	TokenType.KW_IN -> "in";
+	TokenType.KW_YIELD -> "yield";
+	TokenType.KW_OP -> "op";
+	TokenType.KW_DEFER -> "defer";
+	TokenType.KW_IS -> "is";
+	TokenType.KW_INIT -> "init";
+	TokenType.KW_DEINIT -> "deinit";
+	TokenType.KW_FAULT -> "fault";
+	else -> "";
+};
+
+// Inverse of `lexeme()` for keywords: identifier text to keyword token
+// type, or IDENTIFIER when the text is not a keyword.
+pub fn token_from_keyword(text: str) => when (text) {
+	"extern" -> TokenType.KW_EXTERN;
+	"struct" -> TokenType.KW_STRUCT;
+	"enum" -> TokenType.KW_ENUM;
+	"fault" -> TokenType.KW_FAULT;
+	"fn" -> TokenType.KW_FN;
+	"return" -> TokenType.KW_RETURN;
+	"const" -> TokenType.KW_CONST;
+	"null" -> TokenType.KW_NULL;
+	"true" -> TokenType.KW_TRUE;
+	"false" -> TokenType.KW_FALSE;
+	"val" -> TokenType.KW_VAL;
+	"var" -> TokenType.KW_VAR;
+	"as" -> TokenType.KW_AS;
+	"while" -> TokenType.KW_WHILE;
+	"break" -> TokenType.KW_BREAK;
+	"continue" -> TokenType.KW_CONTINUE;
+	"if" -> TokenType.KW_IF;
+	"else" -> TokenType.KW_ELSE;
+	"when" -> TokenType.KW_WHEN;
+	"mod" -> TokenType.KW_MOD;
+	"use" -> TokenType.KW_USE;
+	"pub" -> TokenType.KW_PUB;
+	"trait" -> TokenType.KW_TRAIT;
+	"impl" -> TokenType.KW_IMPL;
+	"for" -> TokenType.KW_FOR;
+	"in" -> TokenType.KW_IN;
+	"yield" -> TokenType.KW_YIELD;
+	"is" -> TokenType.KW_IS;
+	"init" -> TokenType.KW_INIT;
+	"deinit" -> TokenType.KW_DEINIT;
+	"op" -> TokenType.KW_OP;
+	"defer" -> TokenType.KW_DEFER;
+	else -> TokenType.IDENTIFIER;
+};
