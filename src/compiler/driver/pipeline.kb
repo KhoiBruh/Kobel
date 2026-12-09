@@ -36,32 +36,6 @@ pub fault CompilerErr {
 	FixpointMismatch("Self-hosted compiler fixpoint output diverged")
 }
 
-/*
- * The backend compiler is invoked exactly as configured; Kobel does not
- * discover a toolchain, load vcvars or translate per-compiler flags.
- *
- * The one environment value it does set is the child's temp directory. IDEs and
- * sandboxed shells routinely deny the user's %TEMP% to a process spawned by
- * another process, which makes every backend fail with "cannot create
- * temporary file"; pointing TMP/TEMP (TMPDIR on POSIX) at build/ keeps the
- * scratch space writable and inside the project.
- */
-pub fn c_compile_cmd(c_path: str, exe_path: str, cc: str, quiet: bool): str {
-	val cc_bin = if ((" " in cc) && !cc.starts_with("\"")) "\"${cc}\"" else cc;
-	val exe_arg = if (" " in exe_path) "\"${exe_path}\"" else exe_path;
-	val c_arg = if (" " in c_path) "\"${c_path}\"" else c_path;
-
-	if (System.is_windows()) {
-		var cmd = "set \"TMP=%CD%\\build\" && set \"TEMP=%CD%\\build\""
-			" && ${cc_bin} -o ${exe_arg} ${c_arg}";
-		if (quiet) cmd = "${cmd} >nul 2>nul";
-		return cmd;
-	}
-
-	var cmd = "TMPDIR=\"build\" ${cc_bin} -o ${exe_arg} ${c_arg}";
-	if (quiet) cmd = "${cmd} >/dev/null 2>&1";
-	return cmd;
-}
 
 pub struct CompileOptions {
 	pub input_path: str = "",
@@ -82,19 +56,19 @@ impl CompileOptions {
 
 	// Run all compilation passes using a single shared arena owned by the caller.
 	pub fn compile_with_arena(*self, arena: &Arena): !CompilerErr {
-		val input_path = self.input_path;
-		val in_p = Path(input_path);
-		val src = in_p.read_text() !: err -> {
-			println("Error: Could not read source file '${input_path}' (${err})");
+		val input = self.input_path;
+		val in_path = Path(input);
+		val source = in_path.read_text() !: err -> {
+			println("Error: Could not read source file '${input}' (${err})");
 			return CompilerErr.SourceReadFailed;
 		};
-		if (src.empty()) {
-			println("Error: Source file is empty: ${input_path}");
+		if (source.empty()) {
+			println("Error: Source file is empty: ${input}");
 			return CompilerErr.SourceReadFailed;
 		}
 
 		if (!self.quiet) println("[1/4] Loading modules (lex + parse)...");
-		var loader = ModuleLoader(input_path.dir_of(), self.extra_roots, arena);
+		var loader = ModuleLoader(input.dir_of(), self.extra_roots, arena);
 
 		/*
 		 * String interpolation lowers to the `Stringer` trait, whose built-in
@@ -106,18 +80,20 @@ impl CompileOptions {
 		if (loader.has_module("std.range")) loader.ensure_module("std.range", Span());
 		if (loader.has_module("std.collections")) loader.ensure_module("std.collections", Span());
 
-		val prog = loader.load_program(input_path, src) !: {
+		val program = loader.load_program(input, source) !: {
 			if (!loader.errors.empty()) {
-				print_diagnostics(loader.errors, input_path, &loader);
+				print_diagnostics(loader.errors, input, &loader);
 			} else {
-				println("Error: Could not parse source file: ${input_path}");
+				println("Error: Could not parse source file: ${input}");
 			}
 			return CompilerErr.LexParseFailed;
 		};
+
 		if (!loader.errors.empty()) {
-			print_diagnostics(loader.errors, input_path, &loader);
+			print_diagnostics(loader.errors, input, &loader);
 			return CompilerErr.LexParseFailed;
 		}
+
 		val mod_count = loader.count();
 		if (!self.quiet) println("  ${mod_count} module(s) loaded");
 		loader.cleanup();
@@ -125,32 +101,33 @@ impl CompileOptions {
 		if (!self.quiet) println("[2/4] Semantic analysis (declarations)...");
 		var symtab = SymbolTable(arena);
 		symtab.sources = &loader.sources;
+
 		var decl_p = DeclarationCollector(&symtab, arena);
-		decl_p.collect_program(prog);
+		decl_p.collect_program(program);
 		if (!decl_p.errors.empty()) {
-			print_diagnostics(decl_p.errors, input_path, &loader);
+			print_diagnostics(decl_p.errors, input, &loader);
 			return CompilerErr.SemanticFailed;
 		}
 
 		if (!self.quiet) println("[3/4] Semantic analysis (bodies)...");
-		var body_p = BodyChecker(&symtab, &decl_p);
-		body_p.check_program(prog);
-		if (!body_p.warnings.empty() && !self.quiet) {
-			print_warnings(body_p.warnings, input_path, &loader);
+		var body_pass = BodyChecker(&symtab, &decl_p);
+		body_pass.check_program(program);
+		if (!body_pass.warnings.empty() && !self.quiet) {
+			print_diagnostics(body_pass.warnings, input, &loader);
 		}
-		if (!body_p.errors.empty()) {
-			print_diagnostics(body_p.errors, input_path, &loader);
+		if (!body_pass.errors.empty()) {
+			print_diagnostics(body_pass.errors, input, &loader);
 			return CompilerErr.SemanticFailed;
 		}
 
 		// Sugar that needs no further checking is lowered in a separate pass, so
 		// the checker never rewrites a node's kind in place.
-		var lower_p = LoweringPass(&symtab, arena, &decl_p);
-		lower_p.lower_program(prog);
+		var lower_pass = LoweringPass(&symtab, arena, &decl_p);
+		lower_pass.lower_program(program);
 
 		if (!self.quiet) println("[4/4] Generating C99 code...");
 		var codegen = CCodeGen(&symtab);
-		val c_code = codegen.gen_program(prog);
+		val c_code = codegen.gen_program(program);
 
 		if (self.only_emit_c) {
 			val emit_p = Path(self.emit_c_path);
@@ -162,82 +139,7 @@ impl CompileOptions {
 			return;
 		}
 
-		// Native binary compilation
-		var out_path = self.output_bin;
-		if (out_path.empty()) out_path = "${input_path.strip_kb()}.exe";
-
-		val out_p = Path(out_path);
-		val out_dir = out_p.parent();
-		if (!out_dir.empty() && !out_dir.exists()) {
-			out_dir.create_dir_all() !: err -> {
-				println("Error: Failed to create output directory '${out_dir.raw}' (${err})");
-				return CompilerErr.OutputWriteFailed;
-			};
-		}
-
-		val build_dir = Path("build");
-		if (!build_dir.exists()) {
-			build_dir.create_dir_all() !: err -> {
-				println("Error: Failed to create build directory (${err})");
-				return CompilerErr.OutputWriteFailed;
-			};
-		}
-
-		val base_name = out_p.file_name();
-		val c_tmp_p = build_dir.join("${base_name}.tmp.c");
-		val obj_tmp_p = build_dir.join("${base_name}.tmp.obj");
-		val stage_p = Path("${out_path}.new");
-		if (stage_p.exists()) stage_p.remove() !: {};
-
-		c_tmp_p.write_text(c_code) !: err -> {
-			println("Error: Failed to write temporary C file '${c_tmp_p.raw}' (${err})");
-			return CompilerErr.OutputWriteFailed;
-		};
-
-		if (!self.quiet) println("[BUILDING] Invoking backend compiler (${self.c_compiler})...");
-
-		// Build to a staging path: a failed backend must never remove the working
-		// executable, and the linker must not have to overwrite a running image.
-		val compile_cmd = c_compile_cmd(c_tmp_p.raw, stage_p.raw, self.c_compiler, self.quiet);
-
-		val exit_code = Process.exec(compile_cmd) !: err -> {
-			if (stage_p.exists()) stage_p.remove() !: {};
-			println("Error: Could not launch backend C compiler '${self.c_compiler}' (${err})");
-			println("  cmd was '${compile_cmd}'");
-			return CompilerErr.BackendFailed;
-		};
-		if (exit_code != 0 || !stage_p.exists()) {
-			if (stage_p.exists()) stage_p.remove() !: {};
-			if (exit_code != 0) {
-				println("Error: Backend C compiler failed with exit code ${exit_code}:");
-			} else {
-				println("Error: Backend C compiler produced no executable: ${stage_p.raw}");
-			}
-			println("  cmd was '${compile_cmd}'");
-			return CompilerErr.BackendFailed;
-		}
-
-		// Swap the new binary in. `<out>.old` is only a parking spot for the
-		// previous image; if the swap fails the old executable is restored.
-		val old_p = Path("${out_path}.old");
-		if (out_p.exists()) {
-			if (old_p.exists()) old_p.remove() !: {};
-			out_p.rename_to(old_p) !: err -> {
-				println("Error: Could not back up existing executable '${out_path}' (${err})");
-				return CompilerErr.ExecutableInstallFailed;
-			};
-		}
-		stage_p.rename_to(out_p) !: err -> {
-			if (old_p.exists() && !out_p.exists()) old_p.rename_to(out_p) !: {};
-			println("Error: Could not move the new executable into place: ${out_path} (${err})");
-			return CompilerErr.ExecutableInstallFailed;
-		};
-
-		if (c_tmp_p.exists()) c_tmp_p.remove() !: {};
-		if (obj_tmp_p.exists()) obj_tmp_p.remove() !: {};
-		if (old_p.exists()) old_p.remove() !: {};
-
-		if (!self.quiet) println("[SUCCESS] Executable created: ${out_path}");
+		self.link_executable(c_code)?;
 	}
 
 }

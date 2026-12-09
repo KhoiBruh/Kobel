@@ -3,6 +3,8 @@ mod compiler.loader;
 use std.filesystem.*;
 use std.collections.*;
 
+use compiler.core.sort_strings;
+
 /*
  * ============================================================================
  * compiler.loader.resolve — Module file resolution against the search roots
@@ -32,27 +34,6 @@ pub fn detect_project_root(start_dir: str): str ! LoaderErr {
 	}
 
 	return LoaderErr.ProjectRootNotFound;
-}
-
-fn str_less(a: str, b: str): bool {
-	val min_len = if (a.len < b.len) a.len else b.len;
-	for (i in 0..<min_len) {
-		if (a[i] < b[i]) return true;
-		if (a[i] > b[i]) return false;
-	}
-	return a.len < b.len;
-}
-
-fn sort_strings(items: &List<str>) {
-	for (i in 0..<items.len) {
-		for (j in (i + 1)..<items.len) {
-			if (str_less((*items)[j], (*items)[i])) {
-				val tmp = (*items)[i];
-				(*items)[i] = (*items)[j];
-				(*items)[j] = tmp;
-			}
-		}
-	}
 }
 
 // ============================================================================

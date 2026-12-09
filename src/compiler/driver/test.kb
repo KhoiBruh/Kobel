@@ -1,0 +1,113 @@
+mod compiler.driver;
+
+use std.io.*;
+use std.filesystem.*;
+use std.process.*;
+use std.system.*;
+use std.collections.*;
+
+use compiler.core.*;
+
+use config.*;
+
+/*
+ * ============================================================================
+ * compiler.driver.test
+ *
+ * Native project command: discover and run the test suite.
+ * ============================================================================
+ */
+
+pub fn discover_test_files(test_dir: str) => collect_kb_files(test_dir, "test_");
+
+pub fn cmd_test(manifest_path: str, filter: str): !CompilerErr {
+	val config = load_project_config_optional(manifest_path)?;
+
+	val all_tests = discover_test_files(config.test_dir);
+	val active_tests = all_tests.filter { t -> filter.empty() || filter in t };
+
+	println("============================================================");
+	if (filter.empty()) println("  Running Kobel Test Suite (${active_tests.len} tests)");
+	else println("  Running Kobel Test Suite (filter: '${filter}', ${active_tests.len} tests)");
+	println("============================================================");
+
+	if (active_tests.empty()) {
+		println("No tests matched filter '${filter}'.");
+		return;
+	}
+
+	var pass_count = 0;
+	var fail_count = 0;
+	var failed_names = List<str>();
+
+	val build_dir = Path("build");
+	ensure_dir(build_dir, "build directory")?;
+
+	for (test in active_tests) {
+		print("[*] ${test} ... ");
+
+		val test_path = Path(test);
+		val test_name = test_path.stem();
+		val test_bin_path = build_dir.join("${test_name}.test_bin.exe");
+
+		var opts = CompileOptions();
+		opts.input_path = test;
+		opts.output_bin = test_bin_path.raw;
+		opts.c_compiler = config.cc;
+		opts.quiet = true;
+		// Shared fixtures live under `tests/testsupport`, importable as
+		// `testsupport.*` from every suite.
+		opts.extra_roots += config.test_dir;
+
+		var compile_ok = true;
+		opts.compile() !: {
+			compile_ok = false;
+		};
+		if (!compile_ok) {
+			println("FAIL (compilation error)");
+			fail_count++;
+			failed_names += test;
+			continue;
+		}
+
+		val run_cmd = exe_cmd_str(
+			test_bin_path, if (System.is_windows()) " >nul 2>nul" else " >/dev/null 2>&1", false
+		);
+		var spawn_ok = true;
+		val test_res = Process.exec(run_cmd) !: {
+			spawn_ok = false;
+			yield -1;
+		};
+
+		// Clean up the temporary test binary
+		if (test_bin_path.exists()) test_bin_path.remove() !: {};
+
+		if (spawn_ok && test_res == 0) {
+			println("PASS");
+			pass_count++;
+		} else {
+			println("FAIL (exit code ${test_res})");
+			fail_count++;
+			failed_names += test;
+		}
+	}
+
+	println("""
+		============================================================
+		                      TEST SUMMARY
+		============================================================
+		Passed: ${pass_count}
+		Failed: ${fail_count}
+		Total:  ${active_tests.len}
+	""");
+
+	if (fail_count > 0) {
+		println("");
+		println("[ERROR] The following tests failed:");
+		for (name in failed_names) println("  - ${name}");
+		return CompilerErr.TestsFailed;
+	}
+
+	println("");
+	println("[SUCCESS] All tests passed successfully!");
+}

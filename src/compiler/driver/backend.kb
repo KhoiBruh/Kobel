@@ -1,0 +1,138 @@
+mod compiler.driver;
+
+use std.io.*;
+use std.filesystem.*;
+use std.process.*;
+use std.system.*;
+
+/*
+ * The backend compiler is invoked exactly as configured; Kobel does not
+ * discover a toolchain, load vcvars or translate per-compiler flags.
+ *
+ * The one environment value it does set is the child's temp directory. IDEs and
+ * sandboxed shells routinely deny the user's %TEMP% to a process spawned by
+ * another process, which makes every backend fail with "cannot create
+ * temporary file"; pointing TMP/TEMP (TMPDIR on POSIX) at build/ keeps the
+ * scratch space writable and inside the project.
+ */
+pub fn c_compile_cmd(c_path: str, exe_path: str, cc: str, quiet: bool): str {
+	val cc_bin = if ((" " in cc) && !cc.starts_with("\"")) "\"${cc}\"" else cc;
+	val exe_arg = if (" " in exe_path) "\"${exe_path}\"" else exe_path;
+	val c_arg = if (" " in c_path) "\"${c_path}\"" else c_path;
+
+	if (System.is_windows()) {
+		var cmd = "set \"TMP=%CD%\\build\" && set \"TEMP=%CD%\\build\""
+			" && ${cc_bin} -o ${exe_arg} ${c_arg}";
+		if (quiet) cmd = "${cmd} >nul 2>nul";
+		return cmd;
+	}
+
+	var cmd = "TMPDIR=\"build\" ${cc_bin} -o ${exe_arg} ${c_arg}";
+	if (quiet) cmd = "${cmd} >/dev/null 2>&1";
+	return cmd;
+}
+
+pub fn ensure_dir(path: Path, what: str): !CompilerErr {
+	if (path.exists()) return;
+	path.create_dir_all() !: err -> {
+		println("Error: Failed to create ${what} (${err}).");
+		return CompilerErr.OutputWriteFailed;
+	};
+}
+
+pub fn exe_cmd_str(path: Path, redirect: str, prefix_dot: bool): str {
+	if (System.is_windows()) {
+		var windows_path = path.to_win_path().raw;
+		if (
+			prefix_dot
+			&& !windows_path.starts_with(".")
+			&& !windows_path.starts_with("\\")
+			&& ":" !in windows_path
+		) windows_path = ".\\${windows_path}";
+		if (" " in windows_path) windows_path = "\"${windows_path}\"";
+
+		return "${windows_path}${redirect}";
+	}
+
+	var posix_path = path.to_posix_path().raw;
+	if (
+		!posix_path.starts_with(".")
+		&& !posix_path.starts_with("/")
+	) posix_path = "./${posix_path}";
+	if (" " in posix_path) posix_path = "\"${posix_path}\"";
+
+	return "${posix_path}${redirect}";
+}
+
+impl CompileOptions {
+
+	pub fn link_executable(*self, c_code: str): !CompilerErr {
+		// Native binary compilation
+		var out = self.output_bin;
+		if (out.empty()) out = "${self.input_path.strip_kb()}.exe";
+
+		val out_path = Path(out);
+		val out_dir = out_path.parent();
+		if (!out_dir.empty()) ensure_dir(out_dir, "output directory '${out_dir.raw}'")?;
+
+		val build_dir = Path("build");
+		ensure_dir(build_dir, "build directory")?;
+
+		val base_name = out_path.file_name();
+		val c_tmp = build_dir.join("${base_name}.tmp.c");
+		val obj_tmp = build_dir.join("${base_name}.tmp.obj");
+		val stage = Path("${out}.new");
+		if (stage.exists()) stage.remove() !: {};
+
+		c_tmp.write_text(c_code) !: err -> {
+			println("Error: Failed to write temporary C file '${c_tmp.raw}' (${err})");
+			return CompilerErr.OutputWriteFailed;
+		};
+
+		if (!self.quiet) println("[BUILDING] Invoking backend compiler (${self.c_compiler})...");
+
+		// Build to a staging path: a failed backend must never remove the working
+		// executable, and the linker must not have to overwrite a running image.
+		val compile_cmd = c_compile_cmd(c_tmp.raw, stage.raw, self.c_compiler, self.quiet);
+
+		val exit_code = Process.exec(compile_cmd) !: err -> {
+			if (stage.exists()) stage.remove() !: {};
+			println("Error: Could not launch backend C compiler '${self.c_compiler}' (${err})");
+			println("  cmd was '${compile_cmd}'");
+			return CompilerErr.BackendFailed;
+		};
+		if (exit_code != 0 || !stage.exists()) {
+			if (stage.exists()) stage.remove() !: {};
+			if (exit_code != 0) {
+				println("Error: Backend C compiler failed with exit code ${exit_code}:");
+			} else {
+				println("Error: Backend C compiler produced no executable: ${stage.raw}");
+			}
+			println("  cmd was '${compile_cmd}'");
+			return CompilerErr.BackendFailed;
+		}
+
+		// Swap the new binary in. `<out>.old` is only a parking spot for the
+		// previous image; if the swap fails the old executable is restored.
+		val old_p = Path("${out}.old");
+		if (out_path.exists()) {
+			if (old_p.exists()) old_p.remove() !: {};
+			out_path.rename_to(old_p) !: err -> {
+				println("Error: Could not back up existing executable '${out}' (${err})");
+				return CompilerErr.ExecutableInstallFailed;
+			};
+		}
+		stage.rename_to(out_path) !: err -> {
+			if (old_p.exists() && !out_path.exists()) old_p.rename_to(out_path) !: {};
+			println("Error: Could not move the new executable into place: ${out} (${err})");
+			return CompilerErr.ExecutableInstallFailed;
+		};
+
+		if (c_tmp.exists()) c_tmp.remove() !: {};
+		if (obj_tmp.exists()) obj_tmp.remove() !: {};
+		if (old_p.exists()) old_p.remove() !: {};
+
+		if (!self.quiet) println("[SUCCESS] Executable created: ${out}");
+	}
+
+}

@@ -19,13 +19,11 @@ use compiler.driver.*;
  */
 
 pub struct Compiler {
-	pub options: CompileOptions,
-	pub arena: Arena
+	pub options: CompileOptions = CompileOptions(),
+	pub arena: Arena = Arena(524288)
 }
 
 impl Compiler {
-
-	pub init(options: CompileOptions = CompileOptions()) => Self(options, Arena(524288));
 
 	// ------------------------------------------------------------------------
 	// Compilation Pipeline
@@ -43,24 +41,24 @@ impl Compiler {
 	// Project Commands Dispatch
 	// ------------------------------------------------------------------------
 
-	pub fn build(manifest_path: str = "kobel.toml"): !CompilerErr => cmd_build(manifest_path);
+	pub fn build(manifest_path: str = "kobel.toml") => cmd_build(manifest_path);
 
 	pub fn run_project(
 		manifest_path: str = "kobel.toml",
 		extra_args: List<str> = List<str>()
-	): !CompilerErr => cmd_run(manifest_path, extra_args);
+	) => cmd_run(manifest_path, extra_args);
 
 	pub fn test(
 		manifest_path: str = "kobel.toml",
 		filter: str = ""
-	): !CompilerErr => cmd_test(manifest_path, filter);
+	) => cmd_test(manifest_path, filter);
 
 	pub fn snap(
 		manifest_path: str = "kobel.toml",
 		update: bool = false
-	): !CompilerErr => cmd_snap(manifest_path, update);
+	) => cmd_snap(manifest_path, update);
 
-	pub fn fixpoint(manifest_path: str = "kobel.toml"): !CompilerErr => cmd_fixpoint(manifest_path);
+	pub fn fixpoint(manifest_path: str = "kobel.toml") => cmd_fixpoint(manifest_path);
 
 	pub fn emit_c(
 		&self,

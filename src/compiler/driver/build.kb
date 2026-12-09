@@ -1,0 +1,89 @@
+mod compiler.driver;
+
+use std.io.*;
+use std.filesystem.*;
+use std.process.*;
+use std.system.*;
+use std.collections.*;
+
+use compiler.core.*;
+
+use config.*;
+
+/*
+ * ============================================================================
+ * compiler.driver.build
+ *
+ * Native project commands: `build` and incremental `run`.
+ * ============================================================================
+ */
+
+pub fn cmd_build(manifest_path: str): !CompilerErr {
+	val config = load_project_config_required(manifest_path)?;
+	println("Building ${config.name} v${config.version} [${config.entry} -> ${config.output}]...");
+
+	var options = CompileOptions();
+	options.input_path = config.entry;
+	options.output_bin = config.output;
+	options.c_compiler = config.cc;
+	options.compile()?;
+
+	val build_dir = Path("build");
+	ensure_dir(build_dir, "build directory")?;
+
+	val stamp_path = build_dir.join(".kobel_stamp");
+	val stamp = compute_project_stamp(config, manifest_path);
+	stamp_path.write_text(stamp) !: err -> {
+		println("Error: Failed to write build stamp (${err}).");
+		return CompilerErr.OutputWriteFailed;
+	};
+
+	println("[SUCCESS] Build complete: ${config.output}");
+}
+
+pub fn cmd_run(manifest_path: str, extra_args: List<str>): !CompilerErr {
+	val config = load_project_config_required(manifest_path)?;
+	val build_dir = Path("build");
+	ensure_dir(build_dir, "build directory")?;
+
+	val stamp_path = build_dir.join(".kobel_stamp");
+	val current_stamp = compute_project_stamp(config, manifest_path);
+
+	val out_p = Path(config.output);
+	val needs_build = when {
+		!out_p.exists() -> {
+			println("Target '${config.output}' not found. Building first...");
+			yield true;
+		}
+		!stamp_path.exists() -> {
+			println("No previous build stamp found. Rebuilding...");
+			yield true;
+		}
+		else -> {
+			val saved_raw = stamp_path.read_text() !: "";
+			val saved_stamp = saved_raw.trim();
+			if (saved_stamp != current_stamp) {
+				println("Source changes detected. Rebuilding...");
+				yield true;
+			}
+
+			yield false;
+		}
+	};
+
+	if (needs_build) cmd_build(manifest_path)?;
+	else println("No changes detected. Running '${config.output}'...");
+
+	// Prepare run command safely without triggering Windows cmd /c quote stripping
+	var run_cmd = exe_cmd_str(Path(config.output), "", true);
+	for (arg in extra_args) {
+		run_cmd = if (" " in arg) "${run_cmd} \"${arg}\""
+		else "${run_cmd} ${arg}";
+	}
+
+	val run_res = Process.exec(run_cmd) !: err -> {
+		println("Error: Failed to launch target '${config.output}' (${err}).");
+		return CompilerErr.SubprocessFailed;
+	};
+	if (run_res != 0) return CompilerErr.SubprocessFailed;
+}

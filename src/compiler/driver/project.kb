@@ -1,0 +1,80 @@
+mod compiler.driver;
+
+use std.io.*;
+use std.filesystem.*;
+use std.process.*;
+use std.system.*;
+use std.collections.*;
+
+use compiler.core.*;
+
+use config.*;
+
+/*
+ * ============================================================================
+ * compiler.driver.project
+ *
+ * Project helpers shared by the build/run/test/snap commands.
+ * ============================================================================
+ */
+
+pub fn collect_kb_files(dir: str, prefix: str): List<str> {
+	var files = List<str>();
+	val dir_path = Path(dir);
+	if (!dir_path.is_dir()) return files;
+
+	val entries = dir_path.list_dir() !: return files;
+	if (entries.empty()) return files;
+
+	var sorted = List<str>();
+	sorted.extend(entries);
+	sort_strings(&sorted);
+
+	for (path in sorted) {
+		val full_path = dir_path.join(path);
+		if (path.ends_with(".kb")) {
+			if (prefix.empty() || path.starts_with(prefix)) files += full_path.to_posix_path().raw;
+		} else if ("." !in path) {
+			files.extend(collect_kb_files(full_path.raw, prefix));
+		}
+	}
+
+	return files;
+}
+
+pub fn compute_project_stamp(config: ProjectConfig, manifest_path: str): str {
+	val manifest = Path(manifest_path);
+	var stamp_seed = manifest.read_text() !: "";
+	val entry_path = Path(config.entry);
+	val entry_dir = entry_path.parent();
+	val root_dir = if (!entry_dir.empty()) entry_dir.raw else "src";
+
+	val files = collect_kb_files(root_dir, "");
+	if (!files.empty()) {
+		for (path in files) {
+			val fp = Path(path);
+			val content = fp.read_text() !: "";
+			stamp_seed = "${stamp_seed}:${content.hash_stamp()}";
+		}
+	} else {
+		val entry_path = Path(config.entry);
+		stamp_seed += entry_path.read_text() !: "";
+	}
+
+	return stamp_seed.hash_stamp();
+}
+
+pub fn load_project_config_required(manifest_path: str): ProjectConfig ! CompilerErr => ProjectConfig.load(manifest_path) !: err -> {
+	println("Error: Could not load '${manifest_path}' (${err}).");
+	return CompilerErr.ManifestNotFound;
+};
+
+pub fn load_project_config_optional(manifest_path: str): ProjectConfig ! CompilerErr {
+	val manifest = Path(manifest_path);
+	if (!manifest.exists()) return ProjectConfig();
+
+	return ProjectConfig.load(manifest_path) !: err -> {
+		println("Error: Invalid '${manifest_path}' (${err}).");
+		return CompilerErr.ManifestNotFound;
+	};
+}
