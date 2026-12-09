@@ -993,7 +993,7 @@ impl Parser {
 				var sub = Parser(sub_tokens, self.arena_ptr());
 				val hole = sub.parse_expression(Precedence.NONE);
 				if (!sub.errors.empty()) {
-					for (d in sub.errors) self.errors += Diagnostic.error(d.span(), d.file_path, "in interpolation hole: ${d.message}");
+					for (d in sub.errors) self.errors += Diagnostic.error(d.span, d.file_path, "in interpolation hole: ${d.message}");
 				}
 				parts += InterpPart.Hole(hole);
 				i = h_end + 1;
@@ -1060,7 +1060,7 @@ impl Parser {
 				var sub = Parser(sub_tokens, self.arena_ptr());
 				val hole = sub.parse_expression(Precedence.NONE);
 				if (sub.errors.len > 0) {
-					for (d in sub.errors) self.errors += Diagnostic.error(d.span(), d.file_path, "in interpolation hole: ${d.message}");
+					for (d in sub.errors) self.errors += Diagnostic.error(d.span, d.file_path, "in interpolation hole: ${d.message}");
 				}
 				parts += InterpPart.Hole(hole);
 				i = h_end + 1;

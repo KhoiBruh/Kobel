@@ -1841,17 +1841,6 @@ static inline kobel_str __kobel_fault_str_std__process__ProcessErr(std__process_
     }
 }
 
-struct compiler__core__Diagnostic {
-    compiler__core__Severity severity;
-    uint32_t file_id;
-    size_t line;
-    size_t col;
-    size_t length;
-    kobel_str file_path;
-    kobel_str message;
-    kobel_str hint;
-};
-
 struct compiler__core__Span {
     uint32_t file_id;
     size_t line;
@@ -4308,23 +4297,6 @@ static inline compiler__semantic__checker__MoveStateEntry* __kobel_unwrap___kobe
     return r.u.ok;
 }
 
-struct __kobel_eu_compiler__core__Diagnostic__std__collections__CollectionErr {
-    bool is_ok;
-    union {
-        compiler__core__Diagnostic ok;
-        std__collections__CollectionErr err;
-    } u;
-};
-
-static inline compiler__core__Diagnostic __kobel_unwrap___kobel_eu_compiler__core__Diagnostic__std__collections__CollectionErr(__kobel_eu_compiler__core__Diagnostic__std__collections__CollectionErr r, const char* file, size_t line, size_t col, const char* fn) {
-    if (!r.is_ok) {
-        kobel_loc at = { file, line, col, fn };
-        __kobel_report_fault("unwrapped error", r.u.err.__err_code, r.u.err.__origin, at);
-        exit(1);
-    }
-    return r.u.ok;
-}
-
 struct __kobel_eu_mut_ptr_compiler__semantic__lowering__PendingResolve__std__memory__MemErr {
     bool is_ok;
     union {
@@ -5348,6 +5320,14 @@ struct config__Toml {
     std__collections__HashMap_str_str entries;
 };
 
+struct compiler__core__Diagnostic {
+    compiler__core__Severity severity;
+    compiler__core__Span span;
+    kobel_str file_path;
+    kobel_str message;
+    kobel_str hint;
+};
+
 struct compiler__core__SourceMap {
     std__collections__List_compiler__core__SourceFile files;
     std__collections__HashMap_str_u32 path_index;
@@ -6275,6 +6255,23 @@ struct main__Kobel {
     std__collections__Slice_str args;
 };
 
+struct __kobel_eu_compiler__core__Diagnostic__std__collections__CollectionErr {
+    bool is_ok;
+    union {
+        compiler__core__Diagnostic ok;
+        std__collections__CollectionErr err;
+    } u;
+};
+
+static inline compiler__core__Diagnostic __kobel_unwrap___kobel_eu_compiler__core__Diagnostic__std__collections__CollectionErr(__kobel_eu_compiler__core__Diagnostic__std__collections__CollectionErr r, const char* file, size_t line, size_t col, const char* fn) {
+    if (!r.is_ok) {
+        kobel_loc at = { file, line, col, fn };
+        __kobel_report_fault("unwrapped error", r.u.err.__err_code, r.u.err.__origin, at);
+        exit(1);
+    }
+    return r.u.ok;
+}
+
 struct __kobel_eu_lsp__DefInfo__lsp__IndexErr {
     bool is_ok;
     union {
@@ -6500,7 +6497,6 @@ bool std__system__System_is_windows(void);
 compiler__core__Diagnostic compiler__core__Diagnostic_init(compiler__core__Severity severity, compiler__core__Span span, kobel_str file_path, kobel_str message, kobel_str hint);
 compiler__core__Diagnostic compiler__core__Diagnostic_error(compiler__core__Span span, kobel_str file_path, kobel_str message, kobel_str hint);
 compiler__core__Diagnostic compiler__core__Diagnostic_warning(compiler__core__Span span, kobel_str file_path, kobel_str message, kobel_str hint);
-compiler__core__Span compiler__core__Diagnostic_span(compiler__core__Diagnostic* self);
 kobel_str compiler__core__Diagnostic_key(compiler__core__Diagnostic* self);
 kobel_str compiler__core__Diagnostic_render(compiler__core__Diagnostic* self, compiler__core__SourceMap* sources);
 kobel_str str_module_to_rel(kobel_str self);
@@ -12483,7 +12479,7 @@ bool std__system__System_is_windows(void) {
 }
 
 compiler__core__Diagnostic compiler__core__Diagnostic_init(compiler__core__Severity severity, compiler__core__Span span, kobel_str file_path, kobel_str message, kobel_str hint) {
-    return (compiler__core__Diagnostic){ severity, span.file_id, span.line, span.col, span.length, file_path, message, hint };
+    return (compiler__core__Diagnostic){ severity, span, file_path, message, hint };
 }
 
 compiler__core__Diagnostic compiler__core__Diagnostic_error(compiler__core__Span span, kobel_str file_path, kobel_str message, kobel_str hint) {
@@ -12494,12 +12490,8 @@ compiler__core__Diagnostic compiler__core__Diagnostic_warning(compiler__core__Sp
     return compiler__core__Diagnostic_init(1, span, file_path, message, hint);
 }
 
-compiler__core__Span compiler__core__Diagnostic_span(compiler__core__Diagnostic* self) {
-    return (compiler__core__Span){ self->file_id, self->line, self->col, self->length };
-}
-
 kobel_str compiler__core__Diagnostic_key(compiler__core__Diagnostic* self) {
-    return kobel_concat(7, self->file_path, KOBEL_STR(":"), usz_to_str(self->line), KOBEL_STR(":"), usz_to_str(self->col), KOBEL_STR(":"), self->message);
+    return kobel_concat(7, self->file_path, KOBEL_STR(":"), usz_to_str(self->span.line), KOBEL_STR(":"), usz_to_str(self->span.col), KOBEL_STR(":"), self->message);
 }
 
 kobel_str compiler__core__Diagnostic_render(compiler__core__Diagnostic* self, compiler__core__SourceMap* sources) {
@@ -12524,21 +12516,21 @@ std__string__StringBuilder_plus_assign_2(&sb, KOBEL_STR("-->"));
 std__string__StringBuilder_plus_assign_2(&sb, c_reset);
 std__string__StringBuilder_plus_assign_2_2(&sb, ' ');
 std__string__StringBuilder_plus_assign_2(&sb, self->file_path);
-if (self->line > 0) {
+if (self->span.line > 0) {
 std__string__StringBuilder_plus_assign_2_2(&sb, ':');
-std__string__StringBuilder_plus_assign_2_7(&sb, self->line);
+std__string__StringBuilder_plus_assign_2_7(&sb, self->span.line);
 std__string__StringBuilder_plus_assign_2_2(&sb, ':');
-std__string__StringBuilder_plus_assign_2_7(&sb, self->col);
+std__string__StringBuilder_plus_assign_2_7(&sb, self->span.col);
 }
 std__string__StringBuilder_plus_assign_2_2(&sb, '\n');
 }
 kobel_str raw_line = KOBEL_STR("");
 bool have_line = false;
-if (self->line > 0) {
+if (self->span.line > 0) {
 if (sources != NULL) {
-compiler__core__SourceFile* sf = self->file_id > 0 ? compiler__core__SourceMap_get_file(sources, self->file_id) : compiler__core__SourceMap_find_by_path(sources, self->file_path);
-if (sf != NULL && self->line <= compiler__core__SourceFile_line_count(sf)) {
-raw_line = compiler__core__SourceFile_line_text(sf, self->line);
+compiler__core__SourceFile* sf = self->span.file_id > 0 ? compiler__core__SourceMap_get_file(sources, self->span.file_id) : compiler__core__SourceMap_find_by_path(sources, self->file_path);
+if (sf != NULL && self->span.line <= compiler__core__SourceFile_line_count(sf)) {
+raw_line = compiler__core__SourceFile_line_text(sf, self->span.line);
 have_line = true;
 }
 }
@@ -12557,8 +12549,8 @@ content = KOBEL_STR("");
 if (!str_empty(content)) {
 std__collections__List_str lines = str_split_lines(content);
 bool __kobel_alive_lines = true;
-if (std__range__Range_usz_contains(&(std__range__Range_usz){ 1, lines.len, true }, self->line)) {
-raw_line = std__collections__List_str_get(&lines, self->line - 1);
+if (std__range__Range_usz_contains(&(std__range__Range_usz){ 1, lines.len, true }, self->span.line)) {
+raw_line = std__collections__List_str_get(&lines, self->span.line - 1);
 have_line = true;
 }
 if (__kobel_alive_lines) __kobel_drop_std__collections__List_str(&lines);
@@ -12567,7 +12559,7 @@ if (__kobel_alive_lines) __kobel_drop_std__collections__List_str(&lines);
 }
 }
 if (have_line) {
-kobel_str line_str = usz_to_str(self->line);
+kobel_str line_str = usz_to_str(self->span.line);
 size_t gutter_w = line_str.len < 2 ? 2 : line_str.len;
 std__string__StringBuilder_plus_assign_2_2(&sb, ' ');
 if (gutter_w > line_str.len) {
@@ -12597,7 +12589,7 @@ std__string__StringBuilder_plus_assign_2(&sb, c_blue);
 std__string__StringBuilder_plus_assign_2_2(&sb, '|');
 std__string__StringBuilder_plus_assign_2(&sb, c_reset);
 std__string__StringBuilder_plus_assign_2_2(&sb, ' ');
-size_t limit = self->col > 1 ? self->col - 1 : 0;
+size_t limit = self->span.col > 1 ? self->span.col - 1 : 0;
 {
 size_t __for_e = limit;
 size_t __for_i = __for_e;
@@ -12632,7 +12624,7 @@ __for_i = __for_i - 1;
 }
 kobel_str caret_color = self->severity == 1 ? c_yellow : c_red;
 std__string__StringBuilder_plus_assign_2(&sb, caret_color);
-size_t caret_len = self->length > 1 ? self->length : 1;
+size_t caret_len = self->span.length > 1 ? self->span.length : 1;
 std__string__StringBuilder_append_repeat(&sb, '^', caret_len);
 std__string__StringBuilder_plus_assign_2(&sb, c_reset);
 std__string__StringBuilder_plus_assign_2_2(&sb, '\n');
@@ -16284,7 +16276,7 @@ size_t __for_n = std__collections__List_compiler__core__Diagnostic_count(&sub.er
 size_t __for_i = 0;
 while (__for_i < __for_n) {
 compiler__core__Diagnostic d = std__collections__List_compiler__core__Diagnostic_at(&sub.errors, __for_i);
-std__collections__List_compiler__core__Diagnostic_plus_assign(&self->errors, compiler__core__Diagnostic_error(compiler__core__Diagnostic_span(&d), d.file_path, kobel_concat(2, KOBEL_STR("in interpolation hole: "), d.message), KOBEL_STR("")));
+std__collections__List_compiler__core__Diagnostic_plus_assign(&self->errors, compiler__core__Diagnostic_error(d.span, d.file_path, kobel_concat(2, KOBEL_STR("in interpolation hole: "), d.message), KOBEL_STR("")));
 __for_i = __for_i + 1;
 }
 }
@@ -16377,7 +16369,7 @@ size_t __for_n = std__collections__List_compiler__core__Diagnostic_count(&sub.er
 size_t __for_i = 0;
 while (__for_i < __for_n) {
 compiler__core__Diagnostic d = std__collections__List_compiler__core__Diagnostic_at(&sub.errors, __for_i);
-std__collections__List_compiler__core__Diagnostic_plus_assign(&self->errors, compiler__core__Diagnostic_error(compiler__core__Diagnostic_span(&d), d.file_path, kobel_concat(2, KOBEL_STR("in interpolation hole: "), d.message), KOBEL_STR("")));
+std__collections__List_compiler__core__Diagnostic_plus_assign(&self->errors, compiler__core__Diagnostic_error(d.span, d.file_path, kobel_concat(2, KOBEL_STR("in interpolation hole: "), d.message), KOBEL_STR("")));
 __for_i = __for_i + 1;
 }
 }
@@ -17862,8 +17854,8 @@ size_t __for_i = 0;
 while (__for_i < __for_n) {
 compiler__core__Diagnostic d = std__collections__List_compiler__core__Diagnostic_at(diags, __for_i);
 compiler__core__Diagnostic diag = d;
-if (diag.file_id > 0 && loader != NULL) {
-compiler__core__SourceFile* sf = compiler__core__SourceMap_get_file(&loader->sources, diag.file_id);
+if (diag.span.file_id > 0 && loader != NULL) {
+compiler__core__SourceFile* sf = compiler__core__SourceMap_get_file(&loader->sources, diag.span.file_id);
 if (sf != NULL) {
 diag.file_path = sf->path;
 }
@@ -17896,8 +17888,8 @@ size_t __for_i = 0;
 while (__for_i < __for_n) {
 compiler__core__Diagnostic w = std__collections__List_compiler__core__Diagnostic_at(warnings, __for_i);
 compiler__core__Diagnostic diag = w;
-if (diag.file_id > 0 && loader != NULL) {
-compiler__core__SourceFile* sf = compiler__core__SourceMap_get_file(&loader->sources, diag.file_id);
+if (diag.span.file_id > 0 && loader != NULL) {
+compiler__core__SourceFile* sf = compiler__core__SourceMap_get_file(&loader->sources, diag.span.file_id);
 if (sf != NULL) {
 diag.file_path = sf->path;
 }
@@ -46439,13 +46431,13 @@ return __ret_tmp;
 }
 
 lsp__LspDiagnostic lsp__LspDiagnostic_init(compiler__core__Diagnostic diag, kobel_str source) {
-size_t line = diag.line > 0 ? diag.line : 1;
-size_t col = diag.col > 0 ? diag.col : 1;
+size_t line = diag.span.line > 0 ? diag.span.line : 1;
+size_t col = diag.span.col > 0 ? diag.span.col : 1;
 size_t l0 = line - 1;
 size_t c0 = col > 0 ? col - 1 : 0;
 size_t end_col = c0 + 1;
-if (diag.length > 1) {
-end_col = c0 + diag.length;
+if (diag.span.length > 1) {
+end_col = c0 + diag.span.length;
 }
 int32_t severity = diag.severity == 1 ? 2 : 1;
 return (lsp__LspDiagnostic){ l0, c0, l0, end_col, severity, diag.message, KOBEL_STR(""), std__collections__List_i64_init(NULL, 0), KOBEL_STR("kobel") };
@@ -46524,8 +46516,8 @@ bool lsp__is_error_for_doc(compiler__core__Diagnostic diag, kobel_str doc_mod, k
 }
 
 bool lsp__is_diag_for_doc(compiler__core__Diagnostic diag, compiler__loader__ModuleLoader* loader, kobel_str doc_mod, kobel_str doc_path) {
-if (diag.file_id > 0) {
-compiler__core__SourceFile* sf = compiler__core__SourceMap_get_file(&loader->sources, diag.file_id);
+if (diag.span.file_id > 0) {
+compiler__core__SourceFile* sf = compiler__core__SourceMap_get_file(&loader->sources, diag.span.file_id);
 if (sf != NULL) {
 return lsp__paths_equal(sf->path, doc_path);
 }
@@ -47094,7 +47086,7 @@ if (!lsp__is_diag_for_doc(w, &loader, doc_mod, owned_path)) {
 __for_i = __for_i + 1;
 continue;
 }
-if (str_contains(w.message, KOBEL_STR("with '&self', but is never mutated")) && std__collections__HashSet_usz_contains(&mut_self_lines, w.line)) {
+if (str_contains(w.message, KOBEL_STR("with '&self', but is never mutated")) && std__collections__HashSet_usz_contains(&mut_self_lines, w.span.line)) {
 __for_i = __for_i + 1;
 continue;
 }

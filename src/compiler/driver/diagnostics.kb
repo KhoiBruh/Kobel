@@ -54,8 +54,8 @@ pub fn print_diagnostics(*diags: List<Diagnostic>, default_file: str, loader: ?*
 
 	for (d in diags) {
 		var diag = d;
-		if (diag.file_id > 0 && loader != null) {
-			val sf = loader.sources.get_file(diag.file_id);
+		if (diag.span.file_id > 0 && loader != null) {
+			val sf = loader.sources.get_file(diag.span.file_id);
 			if (sf != null) diag.file_path = sf.path;
 		}
 		diag.file_path = resolve_file_path(diag.file_path, default_file, loader);
@@ -80,8 +80,8 @@ pub fn print_warnings(*warnings: List<Diagnostic>, default_file: str, loader: ?*
 
 	for (w in warnings) {
 		var diag = w;
-		if (diag.file_id > 0 && loader != null) {
-			val sf = loader.sources.get_file(diag.file_id);
+		if (diag.span.file_id > 0 && loader != null) {
+			val sf = loader.sources.get_file(diag.span.file_id);
 			if (sf != null) diag.file_path = sf.path;
 		}
 		diag.file_path = resolve_file_path(diag.file_path, default_file, loader);

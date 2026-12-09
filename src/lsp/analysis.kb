@@ -79,13 +79,13 @@ pub struct LspDiagnostic {
 impl LspDiagnostic {
 
 	pub init(diag: Diagnostic, source: str) {
-		val line = if (diag.line > 0) diag.line else 1;
-		val col = if (diag.col > 0) diag.col else 1;
+		val line = if (diag.span.line > 0) diag.span.line else 1;
+		val col = if (diag.span.col > 0) diag.span.col else 1;
 		val l0 = line - 1;
 		val c0 = if (col > 0) col - 1 else 0;
 
 		var end_col = c0 + 1;
-		if (diag.length > 1) end_col = c0 + (diag.length);
+		if (diag.span.length > 1) end_col = c0 + (diag.span.length);
 
 		val severity = if (diag.severity == Severity.WARNING) 2 else 1;
 		return Self(l0, c0, l0, end_col, severity, diag.message);
@@ -157,8 +157,8 @@ pub fn is_error_for_doc(diag: Diagnostic, doc_mod: str, doc_path: str) =>
 	match_doc_prefix(diag.file_path, doc_mod, doc_path);
 
 pub fn is_diag_for_doc(diag: Diagnostic, loader: *ModuleLoader, doc_mod: str, doc_path: str): bool {
-	if (diag.file_id > 0) {
-		val sf = loader.sources.get_file(diag.file_id);
+	if (diag.span.file_id > 0) {
+		val sf = loader.sources.get_file(diag.span.file_id);
 		if (sf != null) return paths_equal(sf.path, doc_path);
 	}
 	return is_error_for_doc(diag, doc_mod, doc_path);
@@ -615,7 +615,7 @@ impl AnalysisResult {
 			}
 			for (w in body_p.warnings) {
 				if (!is_diag_for_doc(w, &loader, doc_mod, owned_path)) continue;
-				if ("with '&self', but is never mutated" in w.message && w.line in mut_self_lines) continue;
+				if ("with '&self', but is never mutated" in w.message && w.span.line in mut_self_lines) continue;
 				diagnostics += LspDiagnostic(w, owned_source);
 			}
 
