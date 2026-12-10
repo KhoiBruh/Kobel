@@ -40,7 +40,8 @@ fn test_end_to_end_codegen() {
 	val tokens = lexer.tokenize();
 
 	// 2. Parser
-	var parser = Parser(tokens);
+	var arena = Arena();
+	var parser = Parser(tokens, &arena);
 	val prog = parser.parse_program();
 	assert_eq_usz(parser.errors.len, 0, "Parser must have 0 syntax errors");
 
@@ -113,7 +114,7 @@ fn test_dce_prunes_unused_and_keeps_reachable() {
 	var arena = Arena(65536);
 
 	var lexer = Lexer(src);
-	var parser = Parser(lexer.tokenize());
+	var parser = Parser(lexer.tokenize(), &arena);
 	val prog = parser.parse_program();
 	assert_eq_usz(parser.errors.len, 0, "DCE test source must parse cleanly");
 
@@ -156,7 +157,8 @@ fn test_dce_keeps_all_without_main() {
 	""";
 
 	var lexer = Lexer(src);
-	var parser = Parser(lexer.tokenize());
+	var arena = Arena();
+	var parser = Parser(lexer.tokenize(), &arena);
 	val prog = parser.parse_program();
 	assert_eq_usz(parser.errors.len, 0, "Library snippet must parse cleanly");
 
@@ -202,7 +204,7 @@ fn test_minimal_parens_precedence() {
 	var arena = Arena(65536);
 
 	var lexer = Lexer(src);
-	var parser = Parser(lexer.tokenize());
+	var parser = Parser(lexer.tokenize(), &arena);
 	val prog = parser.parse_program();
 	assert_eq_usz(parser.errors.len, 0, "Precedence test source must parse cleanly");
 
@@ -254,7 +256,7 @@ fn test_error_union_codegen_and_dce() {
 	var arena = Arena(65536);
 
 	var lexer = Lexer(src, 1);
-	var parser = Parser(lexer.tokenize());
+	var parser = Parser(lexer.tokenize(), &arena);
 	val prog = parser.parse_program();
 	assert_eq_usz(parser.errors.len, 0, "EU codegen test must parse cleanly");
 
@@ -303,7 +305,7 @@ fn test_error_union_codegen_and_dce() {
 		}
 	""";
 	var l2 = Lexer(any_src, 1);
-	var p2 = Parser(l2.tokenize());
+	var p2 = Parser(l2.tokenize(), &arena);
 	val prog2 = p2.parse_program();
 	assert_eq_usz(p2.errors.len, 0, "Any-fault main codegen test must parse cleanly");
 	var sources2 = SourceMap();

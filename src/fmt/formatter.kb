@@ -577,8 +577,17 @@ impl Formatter {
 			}
 			is ForStmt as f -> {
 				self.buf += "for (";
-				if (!f.var_name.empty()) {
-					self.buf += f.var_name;
+				if (!f.var_names.empty()) {
+					if (f.is_destruct) {
+						self.buf += if (f.mutable) "var (" else "(";
+						for (i in 0..<f.var_names.len) {
+							if (i > 0) self.buf += ", ";
+							self.buf += f.var_names[i];
+						}
+						self.buf += ")";
+					} else {
+						self.buf += f.var_names[0];
+					}
 					self.buf += " in ";
 				}
 				if (f.is_range) {

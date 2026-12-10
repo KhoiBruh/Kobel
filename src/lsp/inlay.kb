@@ -208,8 +208,9 @@ impl InlayCollector {
 	}
 
 	fn emit_for_hint(&self, node: *AstNode, fs: *ForStmt) {
-		val vn = fs.var_name;
-		if (vn.empty() || vn == "_" || "(" in vn) return;
+		if (fs.is_destruct || fs.var_names.empty()) return;
+		val vn = fs.var_names[0];
+		if (vn == "_") return;
 		val elem_ty = inlay_for_elem_type(self.symtab, fs);
 		val ty_s = inlay_type_str(self.symtab, elem_ty);
 		if (ty_s.empty()) return;

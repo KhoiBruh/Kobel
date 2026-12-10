@@ -43,33 +43,6 @@ pub fn for_is_lvalue(node: ?*AstNode) => when (node) {
 	else -> false;
 };
 
-pub fn parse_destruct_names(text: str): List<str> {
-	var names = List<str>();
-	var in_token = false;
-	var start: usz = 0;
-	for (i in 0..<text.len) {
-		val ch = text[i];
-		when (ch) {
-			'(', ')', ' ', '\t', ',' -> {
-				if (in_token) {
-					names += text.slice(start, i);
-					in_token = false;
-				}
-			}
-			else -> {
-				if (!in_token) {
-					start = i;
-					in_token = true;
-				}
-			}
-		}
-	}
-	if (in_token) {
-		names += text.slice(start);
-	}
-	return names;
-}
-
 /*
  * Loop lowering borrows an `&Arena` for node construction; it must not add methods to the
  * stdlib Arena type (module path = file path, and std stays compiler-agnostic).
@@ -97,21 +70,19 @@ impl LoopLowerer {
 
 	fn loop_var_or_destruct(
 		&self,
-		var_name: str,
+		fs: &ForStmt,
 		elem_expr: &AstNode,
 		span: Span
 	): &AstNode {
-		val is_var_destruct = var_name.starts_with("var (") && var_name.ends_with(")");
-		val is_val_destruct = var_name.starts_with("(") && var_name.ends_with(")");
-		if (is_var_destruct || is_val_destruct) {
-			val raw = if (is_var_destruct) var_name.slice(4) else var_name;
-			val names = parse_destruct_names(raw);
+		if (fs.is_destruct) {
+			var names = List<str>();
+			for (name in fs.var_names) names += name;
 			return self.arena.node(
-				NodeData.DestructDeclStmt(is_var_destruct, names, elem_expr),
+				NodeData.DestructDeclStmt(fs.mutable, names, elem_expr),
 				span
 			);
 		}
-		return self.loop_var(false, var_name, null, elem_expr, span);
+		return self.loop_var(false, fs.var_names[0], null, elem_expr, span);
 	}
 
 	fn loop_if(
@@ -264,7 +235,7 @@ impl LoopLowerer {
 		val at_name = if (use_at_ptr) "at_ptr" else "at";
 		val at_mem = self.arena.node(NodeData.MemberExpr(fs.iterable!, at_name, false), span);
 		val at_call = self.arena.node(NodeData.CallExpr(at_mem, at_args, List<&AstNode>()), span);
-		head += self.loop_var_or_destruct(fs.var_name, at_call, span);
+		head += self.loop_var_or_destruct(fs, at_call, span);
 
 		step += self.for_bump(TokenType.PLUS, span);
 
@@ -308,7 +279,7 @@ impl LoopLowerer {
 			NodeData.CallExpr(raw_read_id, read_args, List<&AstNode>()),
 			span
 		);
-		head += self.loop_var_or_destruct(fs.var_name, idx_expr, span);
+		head += self.loop_var_or_destruct(fs, idx_expr, span);
 
 		step += self.for_bump(TokenType.PLUS, span);
 
@@ -371,8 +342,8 @@ impl LoopLowerer {
 		}
 
 		// val <v> = __for_i; (omitted for variable-less count loops like `for (0..<n)`)
-		if (!fs.var_name.empty()) {
-			head += self.loop_var_or_destruct(fs.var_name, self.for_id("__for_i", span), span);
+		if (!fs.var_names.empty()) {
+			head += self.loop_var_or_destruct(fs, self.for_id("__for_i", span), span);
 		}
 
 		// Next element check

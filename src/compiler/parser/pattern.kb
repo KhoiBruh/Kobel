@@ -1,0 +1,130 @@
+mod compiler.parser;
+
+use std.collections.*;
+use std.string.*;
+
+use compiler.core.*;
+use compiler.lexer.*;
+use compiler.ast.*;
+
+/*
+ * ============================================================================
+ * compiler.parser.pattern — `is` patterns and `when` arms
+ *
+ * Shared by when-expressions (expression.kb) and when-statements
+ * (statement.kb): the arm skeleton is identical, only the arm body parser
+ * differs (expression/block vs statement), selected by `is_stmt`.
+ * ============================================================================
+ */
+
+impl Parser {
+
+	fn parse_is_type_item(&self): &AstNode {
+		if (self.match_token(TokenType.DOT)) {
+			val (line, col) = self.previous();
+			val item = self.consume(TokenType.IDENTIFIER, "Expected variant name after '.'");
+			return self.node(NodeData.NamedType(".${item.text}", List<&AstNode>()), Span(line, col));
+		}
+
+		return self.parse_type();
+	}
+
+	fn parse_is_target(&self): &AstNode {
+		if (self.match_token(TokenType.OPEN_BRACKET)) {
+			val (line, col) = self.previous();
+			var types = List<&AstNode>();
+
+			if (!self.check(TokenType.CLOSE_BRACKET)) {
+				types += self.parse_is_type_item();
+				while (self.match_token(TokenType.COMMA)) {
+					if (self.check(TokenType.CLOSE_BRACKET)) break;
+					types += self.parse_is_type_item();
+				}
+			}
+
+			self.consume(TokenType.CLOSE_BRACKET, "Expected ']' after type list");
+			return self.node(NodeData.ArrayLiteralExpr(types), Span(line, col));
+		}
+
+		return self.parse_is_type_item();
+	}
+
+	// is_pattern := 'is' is_target ['as' IDENT]
+	// `left` is the tested expression, or null for a standalone pattern.
+	fn parse_is_pattern(&self, left: ?&AstNode, span: Span): &AstNode {
+		val target = self.parse_is_target();
+
+		var alias = "";
+		if (self.match_token(TokenType.KW_AS)) {
+			val token = self.consume(TokenType.IDENTIFIER, "Expected identifier after 'as'");
+			alias = token.text;
+		}
+
+		if (target is ArrayLiteralExpr && !alias.empty()) {
+			self.errors += Diagnostic.error(
+				Span(self.file_id, span.line, span.col), "",
+				"Cannot bind an 'as' alias with a type list '[...]'"
+			);
+		}
+
+		return self.node(NodeData.IsExpr(left, target, alias), span);
+	}
+
+	pub fn parse_when_patterns(&self): List<&AstNode> {
+		var patterns = List<&AstNode>();
+		val first = self.parse_expression(Precedence.NONE);
+		patterns += first;
+
+		while (self.match_token(TokenType.COMMA)) {
+			if (first is IsExpr && !self.check(TokenType.KW_IS)) {
+				val (line, col) = self.peek();
+				patterns += self.parse_is_pattern(null, Span(line, col));
+			} else {
+				patterns += self.parse_expression(Precedence.NONE);
+			}
+		}
+
+		return patterns;
+	}
+
+	// when_arms := (('else' | patterns) '->' body separator)*
+	// The closing '}' is consumed by the caller. In statement mode the body
+	// is a statement and ';' is optional; in expression mode the body is a
+	// block or a single expression and ';' is required after expressions.
+	pub fn parse_when_arms(&self, is_stmt: bool): List<WhenArm> {
+		var arms = List<WhenArm>();
+		while (!self.check(TokenType.CLOSE_BRACE) && !self.is_end()) {
+			val span = self.peek().span;
+			var is_else = false;
+			var patterns = List<&AstNode>();
+
+			if (self.match_token(TokenType.KW_ELSE)) is_else = true;
+			else patterns = self.parse_when_patterns();
+
+			self.consume(TokenType.ARROW, "Expected '->' after when arm pattern");
+
+			var is_block = false;
+			var body: &AstNode;
+			if (is_stmt) body = self.parse_statement();
+			else {
+				is_block = self.check(TokenType.OPEN_BRACE);
+				body = if (is_block) self.parse_block_stmt()
+					else self.parse_expression(Precedence.NONE);
+			}
+
+			arms += WhenArm(patterns, is_else, body, span);
+
+			if (self.check(TokenType.COMMA)) {
+				self.error(self.peek(), "Expected ';' after when arm, not ',' (commas are only allowed for grouping conditions before '->')");
+				self.advance();
+			} else if (!is_stmt && !is_block) {
+				self.consume(TokenType.SEMI_COLON, "Expected ';' after when arm");
+			} else {
+				self.match_token(TokenType.SEMI_COLON);
+			}
+		}
+
+		return arms;
+	}
+
+}

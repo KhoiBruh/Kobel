@@ -1,0 +1,222 @@
+mod compiler.parser;
+
+use std.collections.*;
+use std.string.*;
+
+use compiler.core.*;
+use compiler.lexer.*;
+use compiler.ast.*;
+
+/*
+ * ============================================================================
+ * compiler.parser.scan — Pure token-scan lookaheads
+ *
+ * Free functions over (tokens, idx): they only inspect the token stream
+ * (lambda-brace detection, generic-argument detection, trailing-lambda body
+ * shape) without building AST or touching parser state, so they can be
+ * reasoned about and tested in isolation from the recursive-descent
+ * machinery in parser/expression/statement.kb.
+ * ============================================================================
+ */
+
+// Check whether the token at `idx` is `{ [params] -> ... }` (a lambda block).
+pub fn is_lambda_brace(*tokens: List<Token>, index: usz): bool {
+	if (index >= tokens.len) return false;
+
+	val open_token = tokens[index];
+	if (open_token.type != TokenType.OPEN_BRACE) return false;
+
+	var current = index + 1;
+	if (current >= tokens.len) return false;
+
+	val first = tokens[current];
+	if (first.type == TokenType.ARROW) return true;
+
+	while (current < tokens.len) {
+		val peek_token = tokens[current];
+		if (peek_token.type in [TokenType.KW_VAR, TokenType.KW_VAL]) current++;
+		if (current >= tokens.len) return false;
+
+		val id_token = tokens[current];
+		if (id_token.type != TokenType.IDENTIFIER) return false;
+		current++;
+
+		if (current < tokens.len && tokens[current].type == TokenType.COLON) {
+			current++;
+
+			var depth = 0;
+			while (current < tokens.len) {
+				val t_token = tokens[current];
+				if (depth == 0 && t_token.type in [TokenType.COMMA, TokenType.ARROW]) break;
+
+				when (t_token.type) {
+					TokenType.LESS, TokenType.OPEN_PAREN,
+					TokenType.OPEN_BRACKET -> depth++;
+
+					TokenType.GREATER, TokenType.CLOSE_PAREN,
+					TokenType.CLOSE_BRACKET -> {
+						if (depth == 0) return false;
+						depth--;
+					}
+
+					TokenType.GREATER_GREATER -> {
+						if (depth < 2) return false;
+						depth -= 2;
+					}
+
+					TokenType.SEMI_COLON, TokenType.OPEN_BRACE,
+					TokenType.CLOSE_BRACE, TokenType.END_OF_FILE -> return false;
+				}
+
+				current++;
+			}
+		}
+
+		if (current >= tokens.len) return false;
+
+		val sep_tok = tokens[current];
+		if (sep_tok.type == TokenType.ARROW) return true;
+
+		if (sep_tok.type == TokenType.COMMA) {
+			current++;
+			continue;
+		}
+
+		return false;
+	}
+
+	return false;
+}
+
+// Check whether the position at `idx` (pointing at '<') looks like type
+// arguments ending with '>(' or '> { ... -> ... }' (a generic call).
+pub fn is_generic_args_ahead(*tokens: List<Token>, index: usz): bool {
+	if (index >= tokens.len || tokens[index].type != TokenType.LESS) return false;
+
+	var depth = 1;
+	for (i in (index + 1)..<tokens.len) {
+		val token = tokens[i];
+		when (token.type) {
+			TokenType.LESS -> depth++;
+
+			TokenType.GREATER -> {
+				depth--;
+				if (depth == 0) {
+					if (i + 1 >= tokens.len) return false;
+
+					val next = tokens[i + 1];
+					return when (next.type) {
+						TokenType.OPEN_PAREN -> true;
+						TokenType.OPEN_BRACE -> is_lambda_brace(tokens, i + 1);
+						else -> false;
+					};
+				}
+			}
+
+			TokenType.GREATER_GREATER -> {
+				if (depth <= 2) {
+					if (depth == 2) {
+						if (i + 1 >= tokens.len) return false;
+
+						val next = tokens[i + 1];
+						when (next.type) {
+							TokenType.OPEN_PAREN -> return true;
+							TokenType.OPEN_BRACE -> return is_lambda_brace(tokens, i + 1);
+						}
+					}
+
+					return false;
+				}
+
+				depth -= 2;
+			}
+
+			TokenType.SEMI_COLON, TokenType.OPEN_BRACE,
+			TokenType.CLOSE_BRACE, TokenType.END_OF_FILE -> return false;
+		}
+	}
+
+	return false;
+}
+
+// Check whether a lambda body starting at `idx` (right after `->`) is a
+// multi-statement block rather than a single expression. Statements (`val`,
+// `yield`, ...) at brace depth 0 mean block; braces belonging to a nested
+// `when` or lambda are opaque and their contents are skipped.
+pub fn is_lambda_body_block(*tokens: List<Token>, index: usz): bool {
+	if (index >= tokens.len) return false;
+
+	val first = tokens[index];
+	if (
+		first.type in [
+			TokenType.KW_VAL, TokenType.KW_VAR, TokenType.KW_YIELD,
+			TokenType.KW_RETURN, TokenType.KW_DEFER, TokenType.KW_WHILE,
+			TokenType.KW_FOR, TokenType.KW_BREAK, TokenType.KW_CONTINUE,
+			TokenType.CLOSE_BRACE
+		]
+	) return true;
+
+	var brace_depth = 0;
+	// Depth at which an opaque braced sub-expression (`when` or nested lambda)
+	// started; statements/yield inside it belong to the inner construct, not us.
+	var opaque_brace_depth = 0;
+	var pending_when = false;
+	var when_paren_depth = 0;
+	var paren_depth = 0;
+
+	for (i in index..<tokens.len) {
+		val tok = tokens[i];
+		if (opaque_brace_depth > 0) {
+			when (tok.type) {
+				TokenType.OPEN_BRACE -> brace_depth++;
+
+				TokenType.CLOSE_BRACE -> {
+					if (brace_depth == opaque_brace_depth) opaque_brace_depth = 0;
+					brace_depth--;
+				}
+
+				TokenType.END_OF_FILE -> return false;
+			}
+
+			continue;
+		}
+
+		when (tok.type) {
+			TokenType.KW_WHEN -> {
+				pending_when = true;
+				when_paren_depth = paren_depth;
+			}
+			TokenType.OPEN_PAREN -> paren_depth++;
+			TokenType.CLOSE_PAREN -> {
+				if (paren_depth > 0) paren_depth--;
+				if (
+					pending_when
+					&& paren_depth < when_paren_depth
+				) pending_when = false;
+			}
+			TokenType.OPEN_BRACE -> {
+				brace_depth++;
+				if (
+					pending_when
+					&& paren_depth == when_paren_depth
+				) {
+					opaque_brace_depth = brace_depth;
+					pending_when = false;
+				} else if (is_lambda_brace(tokens, i)) {
+					opaque_brace_depth = brace_depth;
+					pending_when = false;
+				}
+			}
+			TokenType.CLOSE_BRACE -> {
+				if (brace_depth == 0) return false;
+				brace_depth--;
+			}
+			TokenType.SEMI_COLON, TokenType.KW_YIELD, TokenType.KW_RETURN,
+			TokenType.KW_VAL, TokenType.KW_VAR, TokenType.KW_DEFER,
+			TokenType.KW_WHILE, TokenType.KW_FOR -> return true;
+			TokenType.END_OF_FILE -> return false;
+		}
+	}
+
+	return false;
+}

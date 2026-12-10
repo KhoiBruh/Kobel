@@ -578,7 +578,7 @@ impl TypeResolver {
 
 			is ForStmt as f -> self.arena.node(
 				NodeData.ForStmt(
-					f.var_name, f.is_range, f.is_open, f.is_half_open,
+					f.var_names.clone(), f.mutable, f.is_destruct, f.is_range, f.is_open, f.is_half_open,
 					if (f.iterable != null) self.clone_expr(f.iterable, subst) else null,
 					if (f.range_start != null) self.clone_expr(f.range_start, subst) else null,
 					if (f.range_end != null) self.clone_expr(f.range_end, subst) else null,

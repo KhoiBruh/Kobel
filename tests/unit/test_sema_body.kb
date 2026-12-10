@@ -2,6 +2,7 @@ mod test.bootstrap_sema_body;
 
 use std.io.print;
 use std.io.println;
+use std.memory.Arena;
 
 use compiler.ast.*;
 use compiler.lexer.Lexer;
@@ -53,7 +54,8 @@ fn test_valid_program() {
 	var lexer = Lexer(src);
 	val tokens = lexer.tokenize();
 
-	var parser = Parser(tokens);
+	var arena = Arena();
+	var parser = Parser(tokens, &arena);
 	val prog = parser.parse_program();
 
 	var bp_symtab = SymbolTable();
@@ -78,7 +80,8 @@ fn test_undeclared_identifier() {
 	var lexer = Lexer(src);
 	val tokens = lexer.tokenize();
 
-	var parser = Parser(tokens);
+	var arena = Arena();
+	var parser = Parser(tokens, &arena);
 	val prog = parser.parse_program();
 
 	var bp_symtab = SymbolTable();
@@ -103,7 +106,8 @@ fn test_type_mismatch() {
 	var lexer = Lexer(src);
 	val tokens = lexer.tokenize();
 
-	var parser = Parser(tokens);
+	var arena = Arena();
+	var parser = Parser(tokens, &arena);
 	val prog = parser.parse_program();
 
 	var bp_symtab = SymbolTable();
@@ -130,7 +134,8 @@ fn test_condition_not_bool() {
 	var lexer = Lexer(src);
 	val tokens = lexer.tokenize();
 
-	var parser = Parser(tokens);
+	var arena = Arena();
+	var parser = Parser(tokens, &arena);
 	val prog = parser.parse_program();
 
 	var bp_symtab = SymbolTable();
@@ -155,7 +160,8 @@ fn test_return_type_mismatch() {
 	var lexer = Lexer(src);
 	val tokens = lexer.tokenize();
 
-	var parser = Parser(tokens);
+	var arena = Arena();
+	var parser = Parser(tokens, &arena);
 	val prog = parser.parse_program();
 
 	var bp_symtab = SymbolTable();
@@ -179,7 +185,8 @@ fn test_val_immutability() {
 		}
 	""";
 	var l1 = Lexer(src1);
-	var p1 = Parser(l1.tokenize());
+	var arena = Arena();
+	var p1 = Parser(l1.tokenize(), &arena);
 	var bp1_symtab = SymbolTable();
 	var bp1 = BodyChecker(&bp1_symtab);
 	bp1.check_program(p1.parse_program());
@@ -193,7 +200,7 @@ fn test_val_immutability() {
 		}
 	""";
 	var l2 = Lexer(src2);
-	var p2 = Parser(l2.tokenize());
+	var p2 = Parser(l2.tokenize(), &arena);
 	var bp2_symtab = SymbolTable();
 	var bp2 = BodyChecker(&bp2_symtab);
 	bp2.check_program(p2.parse_program());
@@ -207,7 +214,7 @@ fn test_val_immutability() {
 		}
 	""";
 	var l3 = Lexer(src3);
-	var p3 = Parser(l3.tokenize());
+	var p3 = Parser(l3.tokenize(), &arena);
 	var bp3_symtab = SymbolTable();
 	var bp3 = BodyChecker(&bp3_symtab);
 	bp3.check_program(p3.parse_program());
@@ -220,7 +227,7 @@ fn test_val_immutability() {
 		}
 	""";
 	var l4 = Lexer(src4);
-	var p4 = Parser(l4.tokenize());
+	var p4 = Parser(l4.tokenize(), &arena);
 	var bp4_symtab = SymbolTable();
 	var bp4 = BodyChecker(&bp4_symtab);
 	bp4.check_program(p4.parse_program());
@@ -236,7 +243,7 @@ fn test_val_immutability() {
 		}
 	""";
 	var l5 = Lexer(src5);
-	var p5 = Parser(l5.tokenize());
+	var p5 = Parser(l5.tokenize(), &arena);
 	var bp5_symtab = SymbolTable();
 	var bp5 = BodyChecker(&bp5_symtab);
 	bp5.check_program(p5.parse_program());
@@ -259,7 +266,7 @@ fn test_val_immutability() {
 		}
 	""";
 	var l6 = Lexer(src6);
-	var p6 = Parser(l6.tokenize());
+	var p6 = Parser(l6.tokenize(), &arena);
 	var bp6_symtab = SymbolTable();
 	var bp6 = BodyChecker(&bp6_symtab);
 	bp6.check_program(p6.parse_program());
@@ -279,7 +286,7 @@ fn test_val_immutability() {
 		}
 	""";
 	var l7 = Lexer(src7);
-	var p7 = Parser(l7.tokenize());
+	var p7 = Parser(l7.tokenize(), &arena);
 	var bp7_symtab = SymbolTable();
 	var bp7 = BodyChecker(&bp7_symtab);
 	bp7.check_program(p7.parse_program());
@@ -294,7 +301,7 @@ fn test_val_immutability() {
 		}
 	""";
 	var l8 = Lexer(src8);
-	var p8 = Parser(l8.tokenize());
+	var p8 = Parser(l8.tokenize(), &arena);
 	var bp8_symtab = SymbolTable();
 	var bp8 = BodyChecker(&bp8_symtab);
 	bp8.check_program(p8.parse_program());
@@ -307,7 +314,7 @@ fn test_val_immutability() {
 		}
 	""";
 	var l9 = Lexer(src9);
-	var p9 = Parser(l9.tokenize());
+	var p9 = Parser(l9.tokenize(), &arena);
 	var bp9_symtab = SymbolTable();
 	var bp9 = BodyChecker(&bp9_symtab);
 	bp9.check_program(p9.parse_program());
@@ -327,7 +334,7 @@ fn test_val_immutability() {
 		}
 	""";
 	var l10 = Lexer(src10);
-	var p10 = Parser(l10.tokenize());
+	var p10 = Parser(l10.tokenize(), &arena);
 	var bp10_symtab = SymbolTable();
 	var bp10 = BodyChecker(&bp10_symtab);
 	bp10.check_program(p10.parse_program());
@@ -344,7 +351,7 @@ fn test_val_immutability() {
 		}
 	""";
 	var l11 = Lexer(src11);
-	var p11 = Parser(l11.tokenize());
+	var p11 = Parser(l11.tokenize(), &arena);
 	var bp11_symtab = SymbolTable();
 	var bp11 = BodyChecker(&bp11_symtab);
 	bp11.check_program(p11.parse_program());
@@ -366,7 +373,7 @@ fn test_val_immutability() {
 		}
 	""";
 	var l12 = Lexer(src12);
-	var p12 = Parser(l12.tokenize());
+	var p12 = Parser(l12.tokenize(), &arena);
 	var bp12_symtab = SymbolTable();
 	var bp12 = BodyChecker(&bp12_symtab);
 	bp12.check_program(p12.parse_program());
@@ -387,7 +394,7 @@ fn test_val_immutability() {
 		}
 	""";
 	var l13 = Lexer(src13);
-	var p13 = Parser(l13.tokenize());
+	var p13 = Parser(l13.tokenize(), &arena);
 	var bp13_symtab = SymbolTable();
 	var bp13 = BodyChecker(&bp13_symtab);
 	bp13.check_program(p13.parse_program());
@@ -416,7 +423,7 @@ fn test_val_immutability() {
 		}
 	""";
 	var l14 = Lexer(src14);
-	var p14 = Parser(l14.tokenize());
+	var p14 = Parser(l14.tokenize(), &arena);
 	val prog14 = p14.parse_program();
 	var bp14_symtab = SymbolTable();
 	var bp14 = BodyChecker(&bp14_symtab);
@@ -459,7 +466,8 @@ fn test_elvis_jump_restriction() {
 		}
 	""";
 	var l1 = Lexer(src1);
-	var p1 = Parser(l1.tokenize());
+	var arena = Arena();
+	var p1 = Parser(l1.tokenize(), &arena);
 	var bp1_symtab = SymbolTable();
 	var bp1 = BodyChecker(&bp1_symtab);
 	bp1.check_program(p1.parse_program());
@@ -474,7 +482,7 @@ fn test_elvis_jump_restriction() {
 		}
 	""";
 	var l2 = Lexer(src2);
-	var p2 = Parser(l2.tokenize());
+	var p2 = Parser(l2.tokenize(), &arena);
 	var bp2_symtab = SymbolTable();
 	var bp2 = BodyChecker(&bp2_symtab);
 	bp2.check_program(p2.parse_program());
@@ -488,7 +496,7 @@ fn test_elvis_jump_restriction() {
 		}
 	""";
 	var l3 = Lexer(src3);
-	var p3 = Parser(l3.tokenize());
+	var p3 = Parser(l3.tokenize(), &arena);
 	var bp3_symtab = SymbolTable();
 	var bp3 = BodyChecker(&bp3_symtab);
 	bp3.check_program(p3.parse_program());
@@ -502,7 +510,7 @@ fn test_elvis_jump_restriction() {
 		}
 	""";
 	var l4 = Lexer(src4);
-	var p4 = Parser(l4.tokenize());
+	var p4 = Parser(l4.tokenize(), &arena);
 	var bp4_symtab = SymbolTable();
 	var bp4 = BodyChecker(&bp4_symtab);
 	bp4.check_program(p4.parse_program());
@@ -516,7 +524,7 @@ fn test_elvis_jump_restriction() {
 		}
 	""";
 	var l5 = Lexer(src5);
-	var p5 = Parser(l5.tokenize());
+	var p5 = Parser(l5.tokenize(), &arena);
 	var bp5_symtab = SymbolTable();
 	var bp5 = BodyChecker(&bp5_symtab);
 	bp5.check_program(p5.parse_program());
@@ -529,7 +537,7 @@ fn test_elvis_jump_restriction() {
 		}
 	""";
 	var l6 = Lexer(src6);
-	var p6 = Parser(l6.tokenize());
+	var p6 = Parser(l6.tokenize(), &arena);
 	var bp6_symtab = SymbolTable();
 	var bp6 = BodyChecker(&bp6_symtab);
 	bp6.check_program(p6.parse_program());
@@ -546,7 +554,8 @@ fn test_defer_restrictions() {
 		}
 	""";
 	var l1 = Lexer(src1);
-	var p1 = Parser(l1.tokenize());
+	var arena = Arena();
+	var p1 = Parser(l1.tokenize(), &arena);
 	var bp1_symtab = SymbolTable();
 	var bp1 = BodyChecker(&bp1_symtab);
 	bp1.check_program(p1.parse_program());
@@ -561,7 +570,7 @@ fn test_defer_restrictions() {
 		}
 	""";
 	var l2 = Lexer(src2);
-	var p2 = Parser(l2.tokenize());
+	var p2 = Parser(l2.tokenize(), &arena);
 	var bp2_symtab = SymbolTable();
 	var bp2 = BodyChecker(&bp2_symtab);
 	bp2.check_program(p2.parse_program());
@@ -576,7 +585,7 @@ fn test_defer_restrictions() {
 		}
 	""";
 	var l3 = Lexer(src3);
-	var p3 = Parser(l3.tokenize());
+	var p3 = Parser(l3.tokenize(), &arena);
 	var bp3_symtab = SymbolTable();
 	var bp3 = BodyChecker(&bp3_symtab);
 	bp3.check_program(p3.parse_program());
@@ -591,7 +600,7 @@ fn test_defer_restrictions() {
 		}
 	""";
 	var l4 = Lexer(src4);
-	var p4 = Parser(l4.tokenize());
+	var p4 = Parser(l4.tokenize(), &arena);
 	var bp4_symtab = SymbolTable();
 	var bp4 = BodyChecker(&bp4_symtab);
 	bp4.check_program(p4.parse_program());
@@ -611,7 +620,8 @@ fn test_interpolation_requires_to_str() {
 		}
 	""";
 	var l1 = Lexer(src1);
-	var p1 = Parser(l1.tokenize());
+	var arena = Arena();
+	var p1 = Parser(l1.tokenize(), &arena);
 	var bp1_symtab = SymbolTable();
 	var bp1 = BodyChecker(&bp1_symtab);
 	bp1.check_program(p1.parse_program());
@@ -630,7 +640,7 @@ fn test_interpolation_requires_to_str() {
 		}
 	""";
 	var l2 = Lexer(src2);
-	var p2 = Parser(l2.tokenize());
+	var p2 = Parser(l2.tokenize(), &arena);
 	var bp2_symtab = SymbolTable();
 	var bp2 = BodyChecker(&bp2_symtab);
 	bp2.check_program(p2.parse_program());
@@ -651,7 +661,8 @@ fn test_cast_null_to_non_null_pointer_rejected() {
 		}
 	""";
 	var l = Lexer(src);
-	var p = Parser(l.tokenize());
+	var arena = Arena();
+	var p = Parser(l.tokenize(), &arena);
 	var bp_symtab = SymbolTable();
 	var bp = BodyChecker(&bp_symtab);
 	bp.check_program(p.parse_program());
@@ -670,7 +681,8 @@ fn test_unused_mutability_warning() {
 		}
 	""";
 	var l = Lexer(src);
-	var p = Parser(l.tokenize());
+	var arena = Arena();
+	var p = Parser(l.tokenize(), &arena);
 	var bp_symtab = SymbolTable();
 	var bp = BodyChecker(&bp_symtab);
 	bp.check_program(p.parse_program());
@@ -694,7 +706,8 @@ fn test_destructure_nullable_pointer_error() {
 		}
 	""";
 	var l = Lexer(src);
-	var p = Parser(l.tokenize());
+	var arena = Arena();
+	var p = Parser(l.tokenize(), &arena);
 	var bp_symtab = SymbolTable();
 	var bp = BodyChecker(&bp_symtab);
 	bp.check_program(p.parse_program());
@@ -713,7 +726,8 @@ fn test_when_subject_and_implicit_dot_restrictions() {
 		};
 	""";
 	var l1 = Lexer(src1);
-	var p1 = Parser(l1.tokenize());
+	var arena = Arena();
+	var p1 = Parser(l1.tokenize(), &arena);
 	var bp1_symtab = SymbolTable();
 	var bp1 = BodyChecker(&bp1_symtab);
 	bp1.check_program(p1.parse_program());
@@ -724,7 +738,7 @@ fn test_when_subject_and_implicit_dot_restrictions() {
 		fn test(s: str): bool => .empty();
 	""";
 	var l2 = Lexer(src2);
-	var p2 = Parser(l2.tokenize());
+	var p2 = Parser(l2.tokenize(), &arena);
 	var bp2_symtab = SymbolTable();
 	var bp2 = BodyChecker(&bp2_symtab);
 	bp2.check_program(p2.parse_program());
@@ -738,7 +752,7 @@ fn test_when_subject_and_implicit_dot_restrictions() {
 		};
 	""";
 	var l3 = Lexer(src3);
-	var p3 = Parser(l3.tokenize());
+	var p3 = Parser(l3.tokenize(), &arena);
 	var bp3_symtab = SymbolTable();
 	var bp3 = BodyChecker(&bp3_symtab);
 	bp3.check_program(p3.parse_program());
@@ -749,7 +763,8 @@ fn test_when_subject_and_implicit_dot_restrictions() {
 
 fn check_single_error(src: str, desc: str) {
 	var l = Lexer(src);
-	var p = Parser(l.tokenize());
+	var arena = Arena();
+	var p = Parser(l.tokenize(), &arena);
 	var bp_symtab = SymbolTable();
 	var bp = BodyChecker(&bp_symtab);
 	bp.check_program(p.parse_program());
@@ -929,7 +944,8 @@ fn test_not_is_semantics() {
 		}
 		""";
 	var l = Lexer(valid_prog);
-	var p = Parser(l.tokenize());
+	var arena = Arena();
+	var p = Parser(l.tokenize(), &arena);
 	val prog = p.parse_program();
 	assert_eq_usz(p.errors.len, 0, "Parse errors in valid !is program");
 
@@ -1014,7 +1030,8 @@ fn test_is_pointer_mutability_propagation_and_no_new_ctor() {
 		}
 	""";
 	var ok_lexer = Lexer(ok_src);
-	var ok_parser = Parser(ok_lexer.tokenize());
+	var arena = Arena();
+	var ok_parser = Parser(ok_lexer.tokenize(), &arena);
 	val ok_prog = ok_parser.parse_program();
 	assert_eq_usz(ok_parser.errors.len, 0, "Mutable is propagation sample must parse");
 	var ok_bp_symtab = SymbolTable();
@@ -1041,7 +1058,8 @@ fn test_is_pointer_mutability_propagation_and_no_new_ctor() {
 
 fn check_valid_body(src: str, desc: str) {
 	var l = Lexer(src);
-	var p = Parser(l.tokenize());
+	var arena = Arena();
+	var p = Parser(l.tokenize(), &arena);
 	val prog = p.parse_program();
 	assert_eq_usz(p.errors.len, 0, "${desc}: parser must accept snippet");
 	var bp_symtab = SymbolTable();

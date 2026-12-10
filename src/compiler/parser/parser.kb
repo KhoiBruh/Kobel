@@ -16,8 +16,10 @@ use compiler.ast.*;
 pub struct Parser {
 	pub tokens: List<Token>,
 	pub current: usz = 0,
-	owned_arena: Arena = Arena.empty(),
-	arena_ref: ?&Arena = null,
+	// Every AST node is allocated in this arena. It must outlive the parser
+	// (the loader owns one arena for the whole compilation; interp
+	// sub-parsers share their parent's arena).
+	arena: &Arena,
 	pub errors: List<Diagnostic> = List(),
 	pub struct_consts: List<&AstNode> = List(),
 	pub file_id: u32 = 0
@@ -25,37 +27,27 @@ pub struct Parser {
 
 impl Parser {
 
-	pub init(tokens: List<Token>) {
-		var p = Self(tokens, 0, Arena(), null);
-		if (!p.tokens.empty()) {
-			val first_tok = p.tokens[0];
-			p.file_id = first_tok.span.file_id;
-		}
-		return p;
-	}
-
 	pub init(tokens: List<Token>, arena: &Arena) {
-		var p = Self(tokens, 0, Arena.empty(), arena);
-		if (!p.tokens.empty()) {
-			val first_tok = p.tokens[0];
-			p.file_id = first_tok.span.file_id;
+		var parser = Self(tokens, 0, arena);
+		if (!parser.tokens.empty()) {
+			val first = parser.tokens[0];
+			parser.file_id = first.span.file_id;
 		}
-		return p;
-	}
 
-	pub fn arena_ptr(&self) => self.arena_ref ?: &self.owned_arena;
+		return parser;
+	}
 
 	pub fn node(&self, data: NodeData, span: Span): &AstNode {
-		var n = self.arena_ptr().node(data, span);
-		n.span.file_id = self.file_id;
-		return n;
+		var node = self.arena.node(data, span);
+		node.span.file_id = self.file_id;
+		return node;
 	}
 
 	pub fn is_end(*self): bool {
 		if (self.current >= self.tokens.len) return true;
 
-		val tok = self.tokens[self.current];
-		return tok.type == TokenType.END_OF_FILE;
+		val token = self.tokens[self.current];
+		return token.type == TokenType.END_OF_FILE;
 	}
 
 	pub fn peek(*self) =>
@@ -63,10 +55,11 @@ impl Parser {
 		else self.tokens[self.current];
 
 	// Token `offset` positions ahead of the cursor (0 == peek), clamped to the end.
-	pub fn peek_at(*self, offset: usz): Token {
-		val idx = self.current + offset;
-		if (idx >= self.tokens.len) return self.tokens.last()!;
-		return self.tokens[idx];
+	pub fn peek(*self, offset: usz): Token {
+		val index = self.current + offset;
+		if (index >= self.tokens.len) return self.tokens.last()!;
+
+		return self.tokens[index];
 	}
 
 	pub fn previous(*self) =>
@@ -78,11 +71,17 @@ impl Parser {
 		return self.previous();
 	}
 
-	pub fn check(*self, t: TokenType): bool {
+	pub fn check(*self, type: TokenType): bool {
 		if (self.is_end()) return false;
 
-		val tok = self.peek();
-		return tok.type == t;
+		val token = self.peek();
+		return token.type == type;
+	}
+
+	// Guarantee a loop body consumed at least one token, so error recovery
+	// cannot spin at the same position forever.
+	pub fn ensure_progress(&self, start: usz) {
+		if (self.current == start) self.advance();
 	}
 
 	pub fn match_token(&self, t: TokenType): bool {
@@ -103,13 +102,16 @@ impl Parser {
 		self.errors += Diagnostic(Severity.ERROR, span, "", msg, "");
 	}
 
-	pub fn consume(&self, t: TokenType, msg: str): Token {
-		if (self.check(t)) return self.advance();
-		if (t == TokenType.IDENTIFIER && self.check(TokenType.KW_OP)) return self.advance();
+	pub fn consume(&self, type: TokenType, msg: str): Token {
+		if (self.check(type)) return self.advance();
+		if (
+			type == TokenType.IDENTIFIER
+			&& self.check(TokenType.KW_OP)
+		) return self.advance();
 
-		val tok = self.peek();
-		self.error(tok, msg);
-		return tok;
+		val token = self.peek();
+		self.error(token, msg);
+		return token;
 	}
 
 	// Consume a closing '>' in a generic parameter or argument list,
@@ -118,21 +120,22 @@ impl Parser {
 		if (self.check(TokenType.GREATER)) return self.advance();
 
 		if (self.check(TokenType.GREATER_GREATER)) {
-			val tok = self.peek();
+			val token = self.peek();
 			val first = Token(
 				TokenType.GREATER, ">",
-				Span(self.file_id, tok.span.line, tok.span.col, 1)
+				Span(self.file_id, token.span.line, token.span.col)
 			);
 			val second = Token(
 				TokenType.GREATER, ">",
-				Span(self.file_id, tok.span.line, tok.span.col + 1, 1)
+				Span(self.file_id, token.span.line, token.span.col + 1)
 			);
 			self.tokens[self.current] = second;
 			return first;
 		}
 
-		val tok = self.peek();
-		self.error(tok, msg);
-		return tok;
+		val token = self.peek();
+		self.error(token, msg);
+		return token;
 	}
+
 }

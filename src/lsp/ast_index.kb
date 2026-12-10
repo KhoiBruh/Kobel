@@ -1355,20 +1355,14 @@ impl IndexWalker {
 				if (node.iterable != null) self.walk_expr(node.iterable);
 				if (node.range_start != null) self.walk_expr(node.range_start);
 				if (node.range_end != null) self.walk_expr(node.range_end);
-				val vn = node.var_name;
-				val is_var_destruct = vn.starts_with("var (") && vn.ends_with(")");
-				val is_val_destruct = vn.starts_with("(") && vn.ends_with(")");
-				if (is_var_destruct || is_val_destruct) {
-					val raw = if (is_var_destruct) vn.slice(5, vn.len - 1) else vn.slice(1, vn.len - 1);
-					val parts = raw.split(',');
-					for (part in parts) {
-						val part_name = part.trim();
+				if (node.is_destruct) {
+					for (part_name in node.var_names) {
 						if (!part_name.empty()) {
-							self.bind_local(part_name, SymRole.LOCAL, nl, nc, "any", is_var_destruct);
+							self.bind_local(part_name, SymRole.LOCAL, nl, nc, "any", node.mutable);
 						}
 					}
-				} else {
-					self.bind_local(vn, SymRole.LOCAL, nl, nc, "any", false);
+				} else if (!node.var_names.empty()) {
+					self.bind_local(node.var_names[0], SymRole.LOCAL, nl, nc, "any", false);
 				}
 				self.walk_stmt(node.body);
 				self.pop_scope();

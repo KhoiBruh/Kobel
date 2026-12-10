@@ -228,7 +228,7 @@ impl Parser {
 		if (text.starts_with("\"\"\"")) return self.parse_multiline_string(text, span);
 
 		if (!self.check(TokenType.STRING)) {
-			if (str_has_hole(text)) return self.parse_interp_string(text, span);
+			if (str_has_hole(text)) return self.parse_interp_text(text, span, false);
 			return self.node(NodeData.LiteralExpr(Literal.STRING, normalize_esc_dollar(text)), span);
 		}
 
@@ -243,7 +243,7 @@ impl Parser {
 		}
 
 		val combined = "\"${combined_inner}\"";
-		if (str_has_hole(combined)) return self.parse_interp_string(combined, span);
+		if (str_has_hole(combined)) return self.parse_interp_text(combined, span, false);
 
 		return self.node(
 			NodeData.LiteralExpr(Literal.STRING, normalize_esc_dollar(combined)),
@@ -256,18 +256,20 @@ impl Parser {
 		val inner = text.slice(3, text.len - 3);
 		val trimmed = inner.multiline_trim_indent();
 
-		if (str_has_hole(trimmed)) return self.parse_interp_multiline(trimmed, span);
+		if (str_has_hole(trimmed)) return self.parse_interp_text(trimmed, span, true);
 
 		val c_literal = multiline_escape_for_c(trimmed);
 		return self.node(NodeData.LiteralExpr(Literal.STRING, c_literal), span);
 	}
 
-	pub fn parse_interp_multiline(&self, text: str, span: Span): &AstNode {
+	// One scan loop for both plain and multiline strings. `multiline` selects
+	// the bounds (quotes included or not), the extra `"`/newline escapes, and
+	// the unterminated-hole error text; hole extraction is shared.
+	pub fn parse_interp_text(&self, text: str, span: Span, multiline: bool): &AstNode {
 		var parts = List<InterpPart>();
-		val end = text.len;
-		var i: usz = 0;
+		val end = if (multiline) text.len else text.len - 1;
+		var i: usz = if (multiline) 0 else 1;
 		var lit = StringBuilder();
-
 		var has_lit = false;
 
 		while (i < end) {
@@ -277,46 +279,36 @@ impl Parser {
 					val next_c = text[i + 1];
 					if (next_c == '$') {
 						lit += '$';
-						has_lit = true;
-						i += 2;
-						continue;
-					}
-					if (next_c == '\\') {
+					} else if (next_c == '\\') {
 						lit += "\\\\";
-						has_lit = true;
-						i += 2;
-						continue;
-					}
-					if (next_c == '"') {
+					} else if (multiline && next_c == '"') {
 						lit += "\\\"";
-						has_lit = true;
-						i += 2;
-						continue;
+					} else {
+						lit += '\\';
+						lit += next_c;
 					}
-					lit += '\\';
-					lit += next_c;
 					has_lit = true;
 					i += 2;
 					continue;
 				}
-				lit += "\\\\";
+				lit += if (multiline) "\\\\" else "\\";
 				has_lit = true;
 				i++;
 				continue;
 			}
-			if (c == '"') {
+			if (multiline && c == '"') {
 				lit += "\\\"";
 				has_lit = true;
 				i++;
 				continue;
 			}
-			if (c == '\n') {
+			if (multiline && c == '\n') {
 				lit += "\\n";
 				has_lit = true;
 				i++;
 				continue;
 			}
-			if (c == '\r') {
+			if (multiline && c == '\r') {
 				i++;
 				continue;
 			}
@@ -326,84 +318,27 @@ impl Parser {
 					lit.clear();
 					has_lit = false;
 				}
+
 				val h_start = i + 2;
 				val h_end = interp_find_close(text, h_start) !: {
-					self.errors += Diagnostic.error(Span(self.file_id, span.line, span.col), "", "Unterminated interpolation hole in multiline string literal");
-					return self.node(NodeData.LiteralExpr(Literal.STRING, "\"\""), span);
+					val msg = if (multiline) {
+						"Unterminated interpolation hole in multiline string literal"
+					} else {
+						"Unterminated interpolation hole in string literal"
+					};
+					self.errors += Diagnostic.error(Span(self.file_id, span.line, span.col), "", msg);
+					return self.node(
+						NodeData.LiteralExpr(Literal.STRING, if (multiline) "\"\"" else text),
+						span
+					);
 				};
+
 				val src = text.slice(h_start, h_end);
 				var sub_lexer = Lexer(src);
 				val sub_tokens = sub_lexer.tokenize();
-				var sub = Parser(sub_tokens, self.arena_ptr());
+				var sub = Parser(sub_tokens, self.arena);
 				val hole = sub.parse_expression(Precedence.NONE);
 				if (!sub.errors.empty()) {
-					for (d in sub.errors) self.errors += Diagnostic.error(d.span, d.file_path, "in interpolation hole: ${d.message}");
-				}
-				parts += InterpPart.Hole(hole);
-				i = h_end + 1;
-				continue;
-			}
-			lit += c;
-			has_lit = true;
-			i++;
-		}
-
-		if (has_lit) parts += InterpPart.Literal(self.node(NodeData.LiteralExpr(Literal.STRING, "\"${lit.to_str()}\""), span));
-		return self.node(NodeData.InterpExpr(parts), span);
-	}
-
-	pub fn parse_interp_string(&self, text: str, span: Span): &AstNode {
-		var parts = List<InterpPart>();
-		val end = text.len - 1;   // index of the closing quote
-		var i: usz = 1;           // skip the opening quote
-		var lit = StringBuilder();
-		var has_lit = false;
-
-		while (i < end) {
-			val c = text[i];
-			if (c == '\\') {
-				if (i + 1 < end && text[i + 1] == '\\') {
-					lit += "\\\\";
-					has_lit = true;
-					i += 2;
-					continue;
-				}
-				// `\$` is a literal '$'; every other escape is kept verbatim.
-				if (i + 1 < end && text[i + 1] == '$') {
-					lit += '$';
-				} else if (i + 1 < end) {
-					lit += '\\';
-					lit += text[i + 1];
-				} else {
-					lit += '\\';
-				}
-				has_lit = true;
-				i += 2;
-				continue;
-			}
-			if (c == '$' && i + 1 < end && text[i + 1] == '{') {
-				if (has_lit) {
-					parts += InterpPart.Literal(self.node(NodeData.LiteralExpr(Literal.STRING, "\"${lit.to_str()}\""), span));
-					lit.clear();
-					has_lit = false;
-				}
-
-				val h_start = i + 2;
-				val h_end = interp_find_close(text, h_start) !: {
-					self.errors += Diagnostic.error(
-						Span(self.file_id, span.line, span.col), "",
-						"Unterminated interpolation hole in string literal"
-					);
-
-					return self.node(NodeData.LiteralExpr(Literal.STRING, text), span);
-				};
-
-				val src = text.slice(h_start, h_end);
-				var sub_lexer = Lexer(src);
-				val sub_tokens = sub_lexer.tokenize();
-				var sub = Parser(sub_tokens, self.arena_ptr());
-				val hole = sub.parse_expression(Precedence.NONE);
-				if (sub.errors.len > 0) {
 					for (d in sub.errors) self.errors += Diagnostic.error(d.span, d.file_path, "in interpolation hole: ${d.message}");
 				}
 				parts += InterpPart.Hole(hole);

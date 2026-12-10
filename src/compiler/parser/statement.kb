@@ -14,7 +14,7 @@ use compiler.ast.*;
 impl Parser {
 
 	pub fn parse_block_stmt(&self): &AstNode {
-		val lbrace = self.consume(TokenType.OPEN_BRACE, "Expected '{'");
+		val open_brace = self.consume(TokenType.OPEN_BRACE, "Expected '{'");
 		var statements = List<&AstNode>();
 
 		while (
@@ -23,38 +23,44 @@ impl Parser {
 		) statements += self.parse_statement();
 
 		self.consume(TokenType.CLOSE_BRACE, "Expected '}' after block");
-		return self.node(NodeData.BlockStmt(statements), lbrace.span);
+		return self.node(NodeData.BlockStmt(statements), open_brace.span);
+	}
+
+	// name_list := IDENT (',' IDENT)* ','?   ('(' already consumed, ')' consumed here)
+	pub fn parse_name_list(&self): List<str> {
+		var names = List<str>();
+
+		val first = self.consume(TokenType.IDENTIFIER, "Expected variable name in destructuring pattern");
+		names += first.text;
+
+		while (self.match_token(TokenType.COMMA)) {
+			if (self.check(TokenType.CLOSE_PAREN)) break;
+			val next = self.consume(TokenType.IDENTIFIER, "Expected variable name in destructuring pattern");
+			names += next.text;
+		}
+
+		self.consume(TokenType.CLOSE_PAREN, "Expected ')' after destructuring pattern");
+		return names;
 	}
 
 	pub fn parse_var_decl_stmt(&self): &AstNode {
-		val kw = self.advance(); // val or var
-		val mutable = (kw.type == TokenType.KW_VAR);
+		val keyword = self.advance(); // val or var
+		val mutable = (keyword.type == TokenType.KW_VAR);
 
 		if (self.match_token(TokenType.OPEN_PAREN)) {
-			var names = List<str>();
-
-			val n1 = self.consume(TokenType.IDENTIFIER, "Expected variable name in destructuring pattern");
-			names += n1.text;
-
-			while (self.match_token(TokenType.COMMA)) {
-				if (self.check(TokenType.CLOSE_PAREN)) break;
-				val n = self.consume(TokenType.IDENTIFIER, "Expected variable name in destructuring pattern");
-				names += n.text;
-			}
-
-			self.consume(TokenType.CLOSE_PAREN, "Expected ')' after destructuring pattern");
+			val names = self.parse_name_list();
 			self.consume(TokenType.EQUAL, "Expected '=' in destructuring declaration");
 			val init_expr = self.parse_expression(Precedence.NONE);
 			self.consume(TokenType.SEMI_COLON, "Expected ';' after variable declaration");
 
 			return self.node(
 				NodeData.DestructDeclStmt(mutable, names, init_expr),
-				kw.span
+				keyword.span
 			);
 		}
 
-		val name_tok = self.consume(TokenType.IDENTIFIER, "Expected variable name");
-		val type_ann = if (self.match_token(TokenType.COLON)) self.parse_type()
+		val name = self.consume(TokenType.IDENTIFIER, "Expected variable name");
+		val type = if (self.match_token(TokenType.COLON)) self.parse_type()
 		else null;
 
 		val init_expr = if (self.match_token(TokenType.EQUAL)) self.parse_expression(Precedence.NONE)
@@ -62,13 +68,13 @@ impl Parser {
 
 		self.consume(TokenType.SEMI_COLON, "Expected ';' after variable declaration");
 		return self.node(
-			NodeData.VarDeclStmt(mutable, name_tok.text, type_ann, init_expr),
-			kw.span
+			NodeData.VarDeclStmt(mutable, name.text, type, init_expr),
+			keyword.span
 		);
 	}
 
 	pub fn parse_if_stmt(&self): &AstNode {
-		val kw = self.advance(); // 'if'
+		val keyword = self.advance(); // 'if'
 		self.consume(TokenType.OPEN_PAREN, "Expected '(' after 'if'");
 		val condition = self.parse_expression(Precedence.NONE);
 		self.consume(TokenType.CLOSE_PAREN, "Expected ')' after if condition");
@@ -79,100 +85,69 @@ impl Parser {
 
 		return self.node(
 			NodeData.IfStmt(condition, then_branch, else_branch),
-			kw.span
+			keyword.span
 		);
 	}
 
 	pub fn parse_while_stmt(&self): &AstNode {
-		val kw = self.advance(); // 'while'
+		val keyword = self.advance(); // 'while'
 		self.consume(TokenType.OPEN_PAREN, "Expected '(' after 'while'");
 		val condition = self.parse_expression(Precedence.NONE);
 		self.consume(TokenType.CLOSE_PAREN, "Expected ')' after while condition");
 
 		val body = self.parse_statement();
-		return self.node(NodeData.WhileStmt(condition, body), kw.span);
+		return self.node(NodeData.WhileStmt(condition, body), keyword.span);
 	}
 
 	// `for (x in <expr>) <stmt>` where `<expr>` is either an iterable value or one
 	// of the range forms `a..b` (closed) / `a>..<b` (open). Bounds are parsed with a
 	// precedence that stops before comparison operators so `a>..<b` keeps its `>`.
 	pub fn parse_for_stmt(&self): &AstNode {
-		val kw = self.advance(); // 'for'
+		val keyword = self.advance(); // 'for'
 		self.consume(TokenType.OPEN_PAREN, "Expected '(' after 'for'");
 
 		var has_var = true;
 		var is_paren_destruct = false;
 		if (self.check(TokenType.OPEN_PAREN)) {
-			var k: usz = 1;
-			while (self.peek_at(k).type != TokenType.END_OF_FILE && self.peek_at(k).type != TokenType.CLOSE_PAREN) {
-				k++;
-			}
+			var index = 1;
+
+			while (
+				self.peek(index).type != TokenType.END_OF_FILE
+				&& self.peek(index).type != TokenType.CLOSE_PAREN
+			) index++;
+
 			if (
-				self.peek_at(k).type == TokenType.CLOSE_PAREN &&
-				self.peek_at(k + 1).type == TokenType.KW_IN
-			) {
-				is_paren_destruct = true;
-			}
+				self.peek(index).type == TokenType.CLOSE_PAREN &&
+				self.peek(index + 1).type == TokenType.KW_IN
+			) is_paren_destruct = true;
 		}
 
-		val var_name = when {
-			self.match_token(TokenType.KW_VAL) -> {
-				self.consume(TokenType.OPEN_PAREN, "Expected '(' after 'val' in destructuring loop");
-				val n1 = self.consume(TokenType.IDENTIFIER, "Expected variable name in destructuring pattern");
-				var raw_names = "(${n1.text}";
-				while (self.match_token(TokenType.COMMA)) {
-					if (self.check(TokenType.CLOSE_PAREN)) break;
-					val n = self.consume(TokenType.IDENTIFIER, "Expected variable name in destructuring pattern");
-					raw_names += ", ";
-					raw_names += n.text;
-				}
-
-				self.consume(TokenType.CLOSE_PAREN, "Expected ')' after destructuring pattern");
-				raw_names += ")";
-				yield raw_names;
-			}
-
-			self.match_token(TokenType.KW_VAR) -> {
-				self.consume(TokenType.OPEN_PAREN, "Expected '(' after 'var' in destructuring loop");
-				val n1 = self.consume(TokenType.IDENTIFIER, "Expected variable name in destructuring pattern");
-				var raw_names = "var (${n1.text}";
-				while (self.match_token(TokenType.COMMA)) {
-					if (self.check(TokenType.CLOSE_PAREN)) break;
-					val n = self.consume(TokenType.IDENTIFIER, "Expected variable name in destructuring pattern");
-					raw_names += ", ";
-					raw_names += n.text;
-				}
-
-				self.consume(TokenType.CLOSE_PAREN, "Expected ')' after destructuring pattern");
-				raw_names += ")";
-				yield raw_names;
-			}
-
-			is_paren_destruct -> {
-				self.advance(); // '('
-				val n1 = self.consume(TokenType.IDENTIFIER, "Expected variable name in destructuring pattern");
-				var raw_names = "(${n1.text}";
-				while (self.match_token(TokenType.COMMA)) {
-					if (self.check(TokenType.CLOSE_PAREN)) break;
-					val n = self.consume(TokenType.IDENTIFIER, "Expected variable name in destructuring pattern");
-					raw_names += ", ";
-					raw_names += n.text;
-				}
-
-				self.consume(TokenType.CLOSE_PAREN, "Expected ')' after destructuring pattern");
-				raw_names += ")";
-				yield raw_names;
-			}
-
-			self.check(TokenType.IDENTIFIER) && self.peek_at(1).type == TokenType.KW_IN -> {
-				yield self.advance().text;
-			}
-
-			else -> {
-				has_var = false;
-				yield "";
-			}
-		};
+		// Loop variable: `x`, `val (a, b)`, `var (a, b)`, bare `(a, b)`, or
+		// absent (range-only loops like `for (0..<n)`).
+		var loop_names = List<str>();
+		var loop_mutable = false;
+		var is_destruct = false;
+		// NOTE: plain if/else chain, not `when (self)` — in a subject-when a
+		// bare-identifier arm compiles to `self == is_paren_destruct` (subject
+		// equality), so the bare-destructuring branch would never be taken.
+		if (self.match_token(TokenType.KW_VAL)) {
+			self.consume(TokenType.OPEN_PAREN, "Expected '(' after 'val' in destructuring loop");
+			loop_names = self.parse_name_list();
+			is_destruct = true;
+		} else if (self.match_token(TokenType.KW_VAR)) {
+			self.consume(TokenType.OPEN_PAREN, "Expected '(' after 'var' in destructuring loop");
+			loop_names = self.parse_name_list();
+			loop_mutable = true;
+			is_destruct = true;
+		} else if (is_paren_destruct) {
+			self.advance(); // '('
+			loop_names = self.parse_name_list();
+			is_destruct = true;
+		} else if (self.check(TokenType.IDENTIFIER) && self.peek(1).type == TokenType.KW_IN) {
+			loop_names += self.advance().text;
+		} else {
+			has_var = false;
+		}
 
 		if (has_var) self.consume(TokenType.KW_IN, "Expected 'in' after loop variable");
 
@@ -203,8 +178,7 @@ impl Parser {
 			}
 
 			.check(TokenType.GREATER) &&
-			.peek_at(1).type in [TokenType.DOT_DOT, TokenType.DOT_DOT_LESS]
-			-> {
+			.peek(1).type in [TokenType.DOT_DOT, TokenType.DOT_DOT_LESS] -> {
 				is_range = true;
 				is_open = true;
 				range_start = first;
@@ -217,13 +191,7 @@ impl Parser {
 			}
 
 			else -> {
-				var iter = first;
-				while (!self.is_end()) {
-					val next_tok = self.peek();
-					val prec = self.get_infix_precedence(next_tok.type);
-					if (prec.value <= Precedence.NONE.value) break;
-					iter = self.parse_infix(iter, prec);
-				}
+				val iter = self.continue_expression(first);
 
 				val unwrapped = iter.unwrap_group();
 
@@ -236,9 +204,7 @@ impl Parser {
 					range_start = bin.left;
 					range_end = bin.right;
 				} else {
-					if (!has_var) {
-						self.error(kw, "Expected 'in' after loop variable or a range expression (e.g. 'for (0..<n)')");
-					}
+					if (!has_var) self.error(keyword, "Expected 'in' after loop variable or a range expression (e.g. 'for (0..<n)')");
 					iterable = iter;
 				}
 			}
@@ -247,21 +213,22 @@ impl Parser {
 		self.consume(TokenType.CLOSE_PAREN, "Expected ')' after for header");
 		val body = self.parse_statement();
 		return self.node(NodeData.ForStmt(
-			var_name, is_range, is_open, is_half_open,
-			iterable, range_start, range_end, body), kw.span
+			loop_names, loop_mutable, is_destruct, is_range, is_open, is_half_open,
+			iterable, range_start, range_end, body), keyword.span
 		);
 	}
 
 	pub fn parse_return_stmt(&self): &AstNode {
-		val kw = self.advance(); // 'return'
+		val keyword = self.advance(); // 'return'
 		val value = if (!self.check(TokenType.SEMI_COLON)) self.parse_expression(Precedence.NONE) else null;
 
 		self.consume(TokenType.SEMI_COLON, "Expected ';' after return statement");
-		return self.node(NodeData.ReturnStmt(value), kw.span);
+		return self.node(NodeData.ReturnStmt(value), keyword.span);
 	}
 
+	// when_stmt := 'when' ['(' expr ')'] '{' arms '}'
 	pub fn parse_when_stmt(&self): &AstNode {
-		val kw = self.advance(); // 'when'
+		val keyword = self.advance(); // 'when'
 		// `when (cond) { ... }` or the boolean form `when { cond -> ... }`.
 		var condition: ?&AstNode = null;
 		if (self.match_token(TokenType.OPEN_PAREN)) {
@@ -270,40 +237,22 @@ impl Parser {
 		}
 		self.consume(TokenType.OPEN_BRACE, "Expected '{' before when statement arms");
 
-		var arms = List<WhenArm>();
-		while (!self.check(TokenType.CLOSE_BRACE) && !self.is_end()) {
-			val arm_span = self.peek().span;
-			var is_else = false;
-			var patterns = List<&AstNode>();
-
-			if (self.match_token(TokenType.KW_ELSE)) is_else = true;
-			else patterns = self.parse_when_patterns();
-
-			self.consume(TokenType.ARROW, "Expected '->' after when arm pattern");
-			val body = self.parse_statement();
-			arms += WhenArm(patterns, is_else, body, arm_span);
-
-			if (self.check(TokenType.COMMA)) {
-				self.error(self.peek(), "Expected ';' after when arm, not ',' (commas are only allowed for grouping conditions before '->')");
-				self.advance();
-			}
-			self.match_token(TokenType.SEMI_COLON);
-		}
+		val arms = self.parse_when_arms(true);
 
 		self.consume(TokenType.CLOSE_BRACE, "Expected '}' after when statement arms");
-		return self.node(NodeData.WhenStmt(condition, arms), kw.span);
+		return self.node(NodeData.WhenStmt(condition, arms), keyword.span);
 	}
 
 	pub fn parse_defer_stmt(&self): &AstNode {
-		val kw = self.advance(); // 'defer'
+		val keyword = self.advance(); // 'defer'
 		val body = self.parse_statement();
-		return self.node(NodeData.DeferStmt(body), kw.span);
+		return self.node(NodeData.DeferStmt(body), keyword.span);
 	}
 
 	pub fn parse_statement(&self): &AstNode {
-		val (type, line, col) = self.peek();
+		val start = self.peek();
 
-		return when (type) {
+		return when (start.type) {
 			TokenType.OPEN_BRACE -> self.parse_block_stmt();
 			TokenType.KW_VAL, TokenType.KW_VAR -> self.parse_var_decl_stmt();
 			TokenType.KW_IF -> self.parse_if_stmt();
@@ -315,12 +264,12 @@ impl Parser {
 			TokenType.KW_BREAK -> {
 				self.advance();
 				self.consume(TokenType.SEMI_COLON, "Expected ';' after break");
-				yield self.node(NodeData.BreakStmt, Span(0, line, col, 1));
+				yield self.node(NodeData.BreakStmt, start.span);
 			}
 			TokenType.KW_CONTINUE -> {
 				self.advance();
 				self.consume(TokenType.SEMI_COLON, "Expected ';' after continue");
-				yield self.node(NodeData.ContinueStmt, Span(0, line, col, 1));
+				yield self.node(NodeData.ContinueStmt, start.span);
 			}
 			TokenType.KW_YIELD -> {
 				self.advance();
@@ -328,12 +277,12 @@ impl Parser {
 				else null;
 
 				self.consume(TokenType.SEMI_COLON, "Expected ';' after yield");
-				yield self.node(NodeData.YieldStmt(value), Span(0, line, col, 1));
+				yield self.node(NodeData.YieldStmt(value), start.span);
 			}
 			else -> {
 				val expr = self.parse_expression(Precedence.NONE);
 				self.consume(TokenType.SEMI_COLON, "Expected ';' after expression statement");
-				yield self.node(NodeData.ExprStmt(expr), Span(0, line, col, 1));
+				yield self.node(NodeData.ExprStmt(expr), start.span);
 			}
 		};
 	}

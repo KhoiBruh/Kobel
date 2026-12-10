@@ -106,7 +106,7 @@ pub enum NodeData {
 	DestructDeclStmt(mutable: bool, names: List<str>, initializer: &AstNode),
 	IfStmt(condition: &AstNode, then_branch: &AstNode, else_branch: ?&AstNode),
 	WhileStmt(condition: &AstNode, body: &AstNode),
-	ForStmt(var_name: str, is_range: bool, is_open: bool, is_half_open: bool, iterable: ?&AstNode, range_start: ?&AstNode, range_end: ?&AstNode, body: &AstNode),
+	ForStmt(var_names: List<str>, mutable: bool, is_destruct: bool, is_range: bool, is_open: bool, is_half_open: bool, iterable: ?&AstNode, range_start: ?&AstNode, range_end: ?&AstNode, body: &AstNode),
 	ReturnStmt(value: ?&AstNode),
 	BreakStmt,
 	ContinueStmt,

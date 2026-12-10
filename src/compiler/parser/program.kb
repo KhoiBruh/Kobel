@@ -1,0 +1,68 @@
+mod compiler.parser;
+
+use std.collections.*;
+
+use compiler.lexer.*;
+use compiler.ast.*;
+
+/*
+ * ============================================================================
+ * compiler.parser.program — Program entry point and top-level dispatch
+ *
+ * parse_program := declaration*
+ * declaration   := ['pub'] (fn|op|init|struct|trait|impl|enum|fault|const|
+ *                            mod|use|extern|object) | statement
+ * ============================================================================
+ */
+
+impl Parser {
+
+	pub fn parse_declaration(&self): ?&AstNode {
+		var public = false;
+		if (self.match_token(TokenType.KW_PUB)) public = true;
+
+		val token = self.peek();
+		return when (token.type) {
+			TokenType.KW_FN -> self.parse_fn_decl(public);
+			TokenType.KW_STRUCT -> self.parse_struct_decl(public);
+			TokenType.KW_TRAIT -> self.parse_trait_decl(public);
+			TokenType.KW_IMPL -> self.parse_impl_decl();
+			TokenType.KW_ENUM -> self.parse_enum_decl(public);
+			TokenType.KW_FAULT -> self.parse_fault_decl(public);
+			TokenType.KW_CONST -> self.parse_const_decl(public);
+			TokenType.KW_MOD -> self.parse_module_decl();
+			TokenType.KW_USE -> self.parse_use_decl();
+			TokenType.KW_EXTERN -> self.parse_extern_block();
+			TokenType.KW_OP -> {
+				self.error(token, "Operator declarations can only be defined inside an 'impl' block");
+				self.advance();
+				yield null;
+			}
+			else -> {
+				if (
+					token.type == TokenType.IDENTIFIER
+					&& token.text == "object"
+					&& self.peek(1).type !in [TokenType.DOT, TokenType.OPEN_PAREN, TokenType.EQUAL]
+				) yield self.parse_object_decl(public);
+
+				// Top-level statement or syntax error
+				if (public) self.error(token, "'pub' modifier is not allowed on this statement");
+				val stmt = self.parse_statement();
+				yield stmt;
+			}
+		};
+	}
+
+	pub fn parse_program(&self): &AstNode {
+		var declarations = List<&AstNode>();
+
+		while (!self.is_end()) {
+			val declaration = self.parse_declaration();
+			if (declaration != null) declarations += declaration;
+		}
+		declarations.extend(self.struct_consts);
+
+		return self.node(NodeData.Program(declarations), Span(0, 1, 1, 1));
+	}
+
+}

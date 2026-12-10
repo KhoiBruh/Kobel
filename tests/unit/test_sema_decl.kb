@@ -2,6 +2,7 @@ mod test.bootstrap_sema_decl;
 
 use std.io.print;
 use std.io.println;
+use std.memory.Arena;
 
 use compiler.lexer.Lexer;
 use compiler.parser.*;
@@ -34,7 +35,8 @@ fn test_collect_program() {
 	var lexer = Lexer(src);
 	val tokens = lexer.tokenize();
 
-	var parser = Parser(tokens);
+	var arena = Arena();
+	var parser = Parser(tokens, &arena);
 	val program_node = parser.parse_program();
 
 	var decl_pass_symtab = SymbolTable();
@@ -107,7 +109,8 @@ fn test_duplicate_declarations() {
 	var lexer = Lexer(src);
 	val tokens = lexer.tokenize();
 
-	var parser = Parser(tokens);
+	var arena = Arena();
+	var parser = Parser(tokens, &arena);
 	val program_node = parser.parse_program();
 
 	var decl_pass_symtab = SymbolTable();
@@ -147,7 +150,8 @@ fn test_generic_bounds_checking() {
 
 	var lexer = Lexer(src);
 	val tokens = lexer.tokenize();
-	var parser = Parser(tokens);
+	var arena = Arena();
+	var parser = Parser(tokens, &arena);
 	val prog = parser.parse_program();
 
 	var decl_p_symtab = SymbolTable();
@@ -177,7 +181,8 @@ fn test_lambda_declaration_restrictions() {
 	""";
 
 	var lexer = Lexer(src);
-	var parser = Parser(lexer.tokenize());
+	var arena = Arena();
+	var parser = Parser(lexer.tokenize(), &arena);
 	val prog = parser.parse_program();
 
 	var decl_p_symtab = SymbolTable();
@@ -201,7 +206,8 @@ fn test_fault_and_error_union_decl() {
 		fn ping(): !IoErr { return; }
 	""";
 	var l_ok = Lexer(ok_src);
-	var p_ok = Parser(l_ok.tokenize());
+	var arena = Arena();
+	var p_ok = Parser(l_ok.tokenize(), &arena);
 	val prog_ok = p_ok.parse_program();
 	var d_ok_symtab = SymbolTable();
 	var d_ok = DeclarationCollector(&d_ok_symtab);
@@ -250,7 +256,7 @@ fn test_fault_and_error_union_decl() {
 		fn good_var_param(x: i32 ! NotAFault) {}
 	""";
 	var l_bad = Lexer(bad_src);
-	var p_bad = Parser(l_bad.tokenize());
+	var p_bad = Parser(l_bad.tokenize(), &arena);
 	val prog_bad = p_bad.parse_program();
 	var d_bad_symtab = SymbolTable();
 	var d_bad = DeclarationCollector(&d_bad_symtab);
