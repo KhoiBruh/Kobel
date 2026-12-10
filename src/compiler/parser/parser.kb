@@ -43,7 +43,7 @@ impl Parser {
 		return p;
 	}
 
-	pub fn arena_ptr(&self): &Arena => self.arena_ref ?: &self.owned_arena;
+	pub fn arena_ptr(&self) => self.arena_ref ?: &self.owned_arena;
 
 	pub fn node(&self, data: NodeData, span: Span): &AstNode {
 		var n = self.arena_ptr().node(data, span);
@@ -53,6 +53,7 @@ impl Parser {
 
 	pub fn is_end(*self): bool {
 		if (self.current >= self.tokens.len) return true;
+
 		val tok = self.tokens[self.current];
 		return tok.type == TokenType.END_OF_FILE;
 	}
@@ -79,6 +80,7 @@ impl Parser {
 
 	pub fn check(*self, t: TokenType): bool {
 		if (self.is_end()) return false;
+
 		val tok = self.peek();
 		return tok.type == t;
 	}
@@ -88,6 +90,7 @@ impl Parser {
 			self.advance();
 			return true;
 		}
+
 		return false;
 	}
 
@@ -103,6 +106,7 @@ impl Parser {
 	pub fn consume(&self, t: TokenType, msg: str): Token {
 		if (self.check(t)) return self.advance();
 		if (t == TokenType.IDENTIFIER && self.check(TokenType.KW_OP)) return self.advance();
+
 		val tok = self.peek();
 		self.error(tok, msg);
 		return tok;
@@ -112,6 +116,7 @@ impl Parser {
 	// splitting a lexed '>>' token into two '>' tokens when nested generics close.
 	pub fn consume_generic_gt(&self, msg: str): Token {
 		if (self.check(TokenType.GREATER)) return self.advance();
+
 		if (self.check(TokenType.GREATER_GREATER)) {
 			val tok = self.peek();
 			val first = Token(
@@ -125,140 +130,9 @@ impl Parser {
 			self.tokens[self.current] = second;
 			return first;
 		}
+
 		val tok = self.peek();
 		self.error(tok, msg);
 		return tok;
 	}
-
-	pub fn synchronize(&self) {
-		self.advance();
-
-		while (!self.is_end()) {
-			val prev = self.previous();
-			if (prev.type == TokenType.SEMI_COLON) return;
-
-			val cur = self.peek();
-			if (
-				cur.type in [
-					TokenType.KW_FN, TokenType.KW_STRUCT,
-					TokenType.KW_VAL, TokenType.KW_VAR,
-					TokenType.KW_IF, TokenType.KW_WHEN,
-					TokenType.KW_WHILE, TokenType.KW_FOR,
-					TokenType.KW_RETURN, TokenType.KW_PUB,
-					TokenType.KW_MOD, TokenType.KW_USE,
-					TokenType.KW_ENUM, TokenType.KW_FAULT,
-					TokenType.KW_TRAIT, TokenType.KW_IMPL,
-					TokenType.KW_EXTERN
-				]
-			) return;
-			self.advance();
-		}
-	}
-
-	// Check whether the token at `idx` is `{ [params] -> ... }` (a lambda block).
-	pub fn is_lambda_brace_at(*self, idx: usz): bool {
-		if (idx >= self.tokens.len) return false;
-		val open_tok = self.tokens[idx];
-		if (open_tok.type != TokenType.OPEN_BRACE) return false;
-
-		var cur = idx + 1;
-		if (cur >= self.tokens.len) return false;
-		val first_tok = self.tokens[cur];
-		if (first_tok.type == TokenType.ARROW) return true;
-
-		while (cur < self.tokens.len) {
-			val p_tok = self.tokens[cur];
-			if (p_tok.type in [TokenType.KW_VAR, TokenType.KW_VAL]) cur++;
-			if (cur >= self.tokens.len) return false;
-
-			val id_tok = self.tokens[cur];
-			if (id_tok.type != TokenType.IDENTIFIER) return false;
-			cur++;
-
-			if (cur < self.tokens.len && self.tokens[cur].type == TokenType.COLON) {
-				cur++;
-				var depth = 0;
-				while (cur < self.tokens.len) {
-					val t_tok = self.tokens[cur];
-					if (depth == 0 && t_tok.type in [TokenType.COMMA, TokenType.ARROW]) break;
-
-					when (t_tok.type) {
-						TokenType.LESS, TokenType.OPEN_PAREN,
-						TokenType.OPEN_BRACKET -> depth++;
-
-						TokenType.GREATER, TokenType.CLOSE_PAREN,
-						TokenType.CLOSE_BRACKET -> {
-							if (depth == 0) return false;
-							depth--;
-						}
-
-						TokenType.GREATER_GREATER -> {
-							if (depth < 2) return false;
-							depth -= 2;
-						}
-
-						TokenType.SEMI_COLON, TokenType.OPEN_BRACE,
-						TokenType.CLOSE_BRACE, TokenType.END_OF_FILE -> return false;
-					}
-					cur++;
-				}
-			}
-
-			if (cur >= self.tokens.len) return false;
-
-			val sep_tok = self.tokens[cur];
-			if (sep_tok.type == TokenType.ARROW) return true;
-
-			if (sep_tok.type == TokenType.COMMA) {
-				cur++;
-				continue;
-			}
-
-			return false;
-		}
-
-		return false;
-	}
-
-	pub fn is_lambda_brace_ahead(*self) => self.is_lambda_brace_at(self.current);
-
-	// Check whether the position after '<' looks like type arguments ending with '>(' or '> {'
-	pub fn is_generic_args_ahead(*self): bool {
-		if (!self.check(TokenType.LESS)) return false;
-
-		var depth = 1;
-		for (i in (self.current + 1)..<self.tokens.len) {
-			val tok = self.tokens[i];
-			when (tok.type) {
-				TokenType.LESS -> depth++;
-				TokenType.GREATER -> {
-					depth--;
-					if (depth == 0) {
-						if (i + 1 >= self.tokens.len) return false;
-						val next_t = self.tokens[i + 1].type;
-						if (next_t == TokenType.OPEN_PAREN) return true;
-						if (next_t == TokenType.OPEN_BRACE) return self.is_lambda_brace_at(i + 1);
-						return false;
-					}
-				}
-				TokenType.GREATER_GREATER -> {
-					if (depth <= 2) {
-						if (depth == 2) {
-							if (i + 1 >= self.tokens.len) return false;
-							val next_t = self.tokens[i + 1].type;
-							if (next_t == TokenType.OPEN_PAREN) return true;
-							if (next_t == TokenType.OPEN_BRACE) return self.is_lambda_brace_at(i + 1);
-						}
-						return false;
-					}
-					depth -= 2;
-				}
-				TokenType.SEMI_COLON, TokenType.OPEN_BRACE,
-				TokenType.CLOSE_BRACE, TokenType.END_OF_FILE -> return false;
-			}
-		}
-
-		return false;
-	}
-
 }
