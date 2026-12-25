@@ -18,9 +18,11 @@
 
 - **Blocks:** Delimited by curly braces `{ ... }`.
 - **Comments:** Line comments `// ...` and block comments `/* ... */`.
-- **Keywords:**
-  `as`, `break`, `const`, `continue`, `defer`, `else`, `enum`, `extern`, `false`, `fault`, `fn`, `for`, `if`, `impl`, `in`, `init`, `is`, `mod`, `null`, `op`, `pub`, `return`, `self`, `Self`, `struct`, `trait`, `true`, `use`, `val`, `var`, `when`, `while`, `yield` (plus contextual declaration keywords `object` and `type`).
-- **Identifiers:** `[A-Za-z_][A-Za-z0-9_]*`. Module segments must be valid identifiers (keywords cannot be module path segments).
+- **Keywords (hard):**
+  `as`, `break`, `continue`, `defer`, `deinit`, `else`, `enum`, `extern`, `false`, `fault`, `fn`, `for`, `if`, `in`, `init`, `is`, `null`, `return`, `true`, `use`, `val`, `var`, `when`, `while`, `yield`.
+- **Contextual keywords (lexed as `IDENTIFIER`):**
+  `struct`, `impl`, `trait`, `const`, `pub`, `mod`, `op`, `object`, `type`, `self`, `Self`. These act as declaration/modifier keywords in declaration positions and remain valid variable, parameter, field, member, and loop binding names inside functions and types.
+- **Identifiers:** `[A-Za-z_][A-Za-z0-9_]*`. Module segments must be valid identifiers (hard keywords cannot be module path segments).
 
 ### Literals
 

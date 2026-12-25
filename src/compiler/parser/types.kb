@@ -109,7 +109,7 @@ impl Parser {
 
 	// type_args := '<' [type (',' type)*] '>'   ('<' already consumed).
 	// The closing '>' goes through consume_generic_gt so a '>>' token is
-	// split when nested angle lists close back to back.
+	// split without mutating the token stream when nested angle lists close.
 	pub fn parse_type_angle_args(&self, allow_empty: bool, message: str): List<&AstNode> {
 		var args = List<&AstNode>();
 		if (allow_empty && self.check(TokenType.GREATER)) {
@@ -121,6 +121,40 @@ impl Parser {
 		while (self.match_token(TokenType.COMMA)) args += self.parse_type();
 		self.consume_generic_gt(message);
 		return args;
+	}
+
+	// Speculatively parse generic call type arguments `<T1, T2>` using the real
+	// `parse_type()` grammar. Writes the parsed arguments into `out` and returns
+	// true only when the closing '>' is followed by '(' or a lambda brace;
+	// otherwise restores cursor state so '<' is treated as a comparison operator.
+	pub fn try_parse_generic_call_args(&self, out: &List<&AstNode>): bool {
+		if (!self.check(TokenType.LESS)) return false;
+
+		val saved = self.save_state();
+		val saved_suppress = self.suppress_errors;
+		val saved_suppressed_count = self.suppressed_error_count;
+		val saved_splits = self.generic_gt_splits;
+		self.suppress_errors = true;
+
+		self.advance(); // '<'
+		val type_args = self.parse_type_angle_args(false, "");
+		val parse_ok = !type_args.empty()
+			&& self.suppressed_error_count == saved_suppressed_count;
+		val followed_by_call = parse_ok && (
+			self.check(TokenType.OPEN_PAREN)
+			|| (self.check(TokenType.OPEN_BRACE) && is_lambda_brace(self.tokens, self.current))
+		);
+
+		self.suppress_errors = saved_suppress;
+		if (!followed_by_call) {
+			self.suppressed_error_count = saved_suppressed_count;
+			self.generic_gt_splits = saved_splits;
+			self.restore_state(saved);
+			return false;
+		}
+
+		out.extend(type_args);
+		return true;
 	}
 
 }

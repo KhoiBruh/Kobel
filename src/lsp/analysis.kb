@@ -826,7 +826,7 @@ impl AnalysisResult {
 						val ht = tokens[h];
 						if (ht.type == TokenType.CLOSE_PAREN) p_depth++;
 						else if (ht.type == TokenType.OPEN_PAREN) { if (p_depth > 0) p_depth--; }
-						else if (p_depth == 0 && ht.type in [TokenType.KW_FN, TokenType.KW_INIT, TokenType.KW_OP]) {
+						else if (p_depth == 0 && (ht.type in [TokenType.KW_FN, TokenType.KW_INIT] || (ht.type == TokenType.IDENTIFIER && ht.text == "op"))) {
 							return ht.span.line;
 						} else if (p_depth == 0 && ht.type in [TokenType.SEMI_COLON, TokenType.OPEN_BRACE, TokenType.CLOSE_BRACE]) {
 							break;
@@ -860,10 +860,10 @@ impl AnalysisResult {
 						if (ht.type == TokenType.GREATER) angle_depth++;
 						else if (ht.type == TokenType.GREATER_GREATER) angle_depth += 2;
 						else if (ht.type == TokenType.LESS) { if (angle_depth > 0) angle_depth--; }
-						else if (angle_depth == 0 && ht.type == TokenType.IDENTIFIER && last_ident.empty()) {
-							last_ident = ht.text;
-						} else if (angle_depth == 0 && ht.type == TokenType.KW_IMPL) {
+						else if (angle_depth == 0 && ht.type == TokenType.IDENTIFIER && ht.text == "impl") {
 							return last_ident;
+						} else if (angle_depth == 0 && ht.type == TokenType.IDENTIFIER && last_ident.empty()) {
+							last_ident = ht.text;
 						} else if (angle_depth == 0 && ht.type in [TokenType.SEMI_COLON, TokenType.OPEN_BRACE, TokenType.CLOSE_BRACE]) {
 							break;
 						}
@@ -1164,13 +1164,13 @@ impl AnalysisResult {
 		if (cur_len == 0) return false;
 		val idx = cur_len - 1;
 		val t = tokens[idx];
-		if (t.type in [TokenType.COLON, TokenType.KW_IS, TokenType.KW_AS, TokenType.KW_IMPL]) return true;
+		if (t.type in [TokenType.COLON, TokenType.KW_IS, TokenType.KW_AS] || (t.type == TokenType.IDENTIFIER && t.text == "impl")) return true;
 		// `impl Trait for <Type>`
 		if (t.type == TokenType.KW_FOR) {
 			var k = idx;
 			while (k > 0 && tokens[k - 1].span.line == t.span.line) {
 				k--;
-				if (tokens[k].type == TokenType.KW_IMPL) return true;
+				if (tokens[k].type == TokenType.IDENTIFIER && tokens[k].text == "impl") return true;
 			}
 		}
 		// Error-union fault type: `: T ! <Fault>` or `: !<Fault>`
@@ -1257,11 +1257,11 @@ impl AnalysisResult {
 						else if (ht.type == TokenType.LESS) { if (a_depth > 0) a_depth--; }
 						else if (p_depth == 0 && a_depth == 0) {
 							when (ht.type) {
-								TokenType.KW_FN, TokenType.KW_INIT, TokenType.KW_OP -> return "";
-								TokenType.KW_IMPL -> return "impl";
-								TokenType.KW_TRAIT -> return "trait";
-								TokenType.KW_STRUCT -> return "struct";
-								TokenType.IDENTIFIER -> if (ht.text == "object") return "object";
+								TokenType.KW_FN, TokenType.KW_INIT -> return "";
+								TokenType.IDENTIFIER -> {
+									if (ht.text == "op") return "";
+									if (ht.text in ["impl", "trait", "struct", "object"]) return ht.text;
+								}
 								TokenType.SEMI_COLON, TokenType.OPEN_BRACE, TokenType.CLOSE_BRACE -> return "";
 								else -> {}
 							}

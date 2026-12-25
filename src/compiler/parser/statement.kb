@@ -17,10 +17,15 @@ impl Parser {
 		val open_brace = self.consume(TokenType.OPEN_BRACE, "Expected '{'");
 		var statements = List<&AstNode>();
 
-		while (
-			!self.is_end()
-			&& !self.check(TokenType.CLOSE_BRACE)
-		) statements += self.parse_statement();
+		while (!self.is_end() && !self.check(TokenType.CLOSE_BRACE)) {
+			val start = self.current;
+			val prev_errors = self.errors.len;
+			statements += self.parse_statement();
+			if (self.current == start && !self.pending_gt) {
+				if (self.errors.len > prev_errors) self.synchronize_stmt();
+				else self.ensure_progress(start);
+			}
+		}
 
 		self.consume(TokenType.CLOSE_BRACE, "Expected '}' after block");
 		return self.node(NodeData.BlockStmt(statements), open_brace.span);
@@ -151,7 +156,7 @@ impl Parser {
 
 		if (has_var) self.consume(TokenType.KW_IN, "Expected 'in' after loop variable");
 
-		val first = self.parse_expression(Precedence.RANGE);
+		val first = self.parse_expression_bp(RANGE_RBP);
 
 		var is_range = false;
 		var is_open = false;
@@ -160,53 +165,46 @@ impl Parser {
 		var range_start: ?&AstNode = null;
 		var range_end: ?&AstNode = null;
 
-		when (self) {
-			.match_token(TokenType.DOT_DOT_LESS) -> {
-				is_range = true;
-				is_half_open = true;
-				range_start = first;
-				range_end = self.parse_expression(Precedence.COMPARISON);
+		if (self.match_token(TokenType.DOT_DOT_LESS)) {
+			is_range = true;
+			is_half_open = true;
+			range_start = first;
+			range_end = self.parse_expression_bp(RANGE_RBP);
+		} else if (self.match_token(TokenType.DOT_DOT)) {
+			is_range = true;
+			range_start = first;
+			// `a..<b` excludes the end bound, so `for (i in 0..<seq.len)` is the
+			// index loop that never has to subtract one (which would wrap at 0).
+			if (self.match_token(TokenType.LESS)) is_half_open = true;
+			range_end = self.parse_expression_bp(RANGE_RBP);
+		} else if (
+			self.check(TokenType.GREATER)
+			&& self.peek(1).type in [TokenType.DOT_DOT, TokenType.DOT_DOT_LESS]
+		) {
+			is_range = true;
+			is_open = true;
+			range_start = first;
+			self.advance(); // '>'
+			if (!self.match_token(TokenType.DOT_DOT_LESS)) {
+				self.consume(TokenType.DOT_DOT, "Expected '..' in open range");
+				self.consume(TokenType.LESS, "Expected '<' to close an open range");
 			}
+			range_end = self.parse_expression_bp(RANGE_RBP);
+		} else {
+			val iter = self.continue_expression_bp(first, 0);
+			val unwrapped = iter.unwrap_group();
 
-			.match_token(TokenType.DOT_DOT) -> {
+			if (
+				unwrapped is BinaryExpr as bin &&
+				bin.op in [TokenType.DOT_DOT, TokenType.DOT_DOT_LESS]
+			) {
 				is_range = true;
-				range_start = first;
-				// `a..<b` excludes the end bound, so `for (i in 0..<seq.len)` is the
-				// index loop that never has to subtract one (which would wrap at 0).
-				if (self.match_token(TokenType.LESS)) is_half_open = true;
-				range_end = self.parse_expression(Precedence.COMPARISON);
-			}
-
-			.check(TokenType.GREATER) &&
-			.peek(1).type in [TokenType.DOT_DOT, TokenType.DOT_DOT_LESS] -> {
-				is_range = true;
-				is_open = true;
-				range_start = first;
-				self.advance(); // '>'
-				if (!self.match_token(TokenType.DOT_DOT_LESS)) {
-					self.consume(TokenType.DOT_DOT, "Expected '..' in open range");
-					self.consume(TokenType.LESS, "Expected '<' to close an open range");
-				}
-				range_end = self.parse_expression(Precedence.COMPARISON);
-			}
-
-			else -> {
-				val iter = self.continue_expression(first);
-
-				val unwrapped = iter.unwrap_group();
-
-				if (
-					unwrapped is BinaryExpr as bin &&
-					bin.op in [TokenType.DOT_DOT, TokenType.DOT_DOT_LESS]
-				) {
-					is_range = true;
-					is_half_open = bin.op == TokenType.DOT_DOT_LESS;
-					range_start = bin.left;
-					range_end = bin.right;
-				} else {
-					if (!has_var) self.error(keyword, "Expected 'in' after loop variable or a range expression (e.g. 'for (0..<n)')");
-					iterable = iter;
-				}
+				is_half_open = bin.op == TokenType.DOT_DOT_LESS;
+				range_start = bin.left;
+				range_end = bin.right;
+			} else {
+				if (!has_var) self.error(keyword, "Expected 'in' after loop variable or a range expression (e.g. 'for (0..<n)')");
+				iterable = iter;
 			}
 		}
 

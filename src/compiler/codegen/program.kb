@@ -387,7 +387,7 @@ impl CCodeGen {
 			self.out += "    ";
 			self.out += ty;
 			self.out += ' ';
-			self.out += f.name;
+			self.out += escape_c_ident(f.name);
 			self.out += ";\n";
 		}
 		self.out += "};\n\n";
@@ -432,7 +432,7 @@ impl CCodeGen {
 				self.out += "    ";
 				self.out += self.c_type_from_type_node(f.type_node);
 				self.out += ' ';
-				self.out += f.name;
+				self.out += escape_c_ident(f.name);
 				self.out += ";\n";
 			}
 			self.out += "};\n";
@@ -662,7 +662,7 @@ impl CCodeGen {
 				}
 				self.out += p_ty;
 				self.out += ' ';
-				self.out += p.name;
+				self.out += escape_c_ident(p.name);
 			}
 		}
 		if (ret_sem_ty is TypePayload.Tuple as tup) {
@@ -1015,7 +1015,7 @@ impl CCodeGen {
 					self.out += cap_c;
 					if (cap.is_mutable) self.out += '*';
 					self.out += ' ';
-					self.out += cap.name;
+					self.out += escape_c_ident(cap.name);
 					self.out += ";\n";
 				}
 				self.out += "};\n\n";
@@ -1032,7 +1032,7 @@ impl CCodeGen {
 				self.out += ", ";
 				self.out += p_c;
 				self.out += ' ';
-				self.out += p.name;
+				self.out += escape_c_ident(p.name);
 			}
 			self.out += ") {\n";
 			if (!info.captures.empty()) {

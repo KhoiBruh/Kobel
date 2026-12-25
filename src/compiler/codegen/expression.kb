@@ -203,14 +203,16 @@ impl CCodeGen {
 	}
 
 	pub fn gen_ident_expr(*self, name: str): str {
-		if (self.is_borrow_param(name)) return "(*${name})";
+		val c_name = escape_c_ident(name);
+		if (self.is_borrow_param(name)) return "(*${c_name})";
 		for (cap in self.active_lambda_captures) {
 			if (cap.name == name) {
-				if (cap.is_mutable) return "(*(__env->${name}))";
-				return "(__env->${name})";
+				val c_cap = escape_c_ident(name);
+				if (cap.is_mutable) return "(*(__env->${c_cap}))";
+				return "(__env->${c_cap})";
 			}
 		}
-		return name;
+		return c_name;
 	}
 
 	fn gen_lambda_expr(*self, ast_node: *AstNode): str {
@@ -698,10 +700,11 @@ impl CCodeGen {
 		}
 		// A member access on a pointer value needs `->`; the receiver of a
 		// non-identifier pointer is dereferenced by sema instead.
+		val c_member = escape_c_ident(mem.member);
 		var is_ptr = false;
 		val raw_obj = obj_node;
 		if (raw_obj is IdentifierExpr as id) {
-			if (self.is_borrow_param(id.name)) return "${id.name}->${mem.member}";
+			if (self.is_borrow_param(id.name)) return "${escape_c_ident(id.name)}->${c_member}";
 			is_ptr = self.is_pointer_value(obj_node);
 		}
 		val obj_str = self.gen_expr_prec(obj_node, PREC_POSTFIX);
@@ -710,16 +713,16 @@ impl CCodeGen {
 			if (mem_ty != null) {
 				val mk = mem_ty.kind;
 				if (mk == DataType.BOOL) {
-					return wrap_prec("${obj_str} != NULL && ${obj_str}->${mem.member}", PREC_AND, min_prec);
+					return wrap_prec("${obj_str} != NULL && ${obj_str}->${c_member}", PREC_AND, min_prec);
 				}
 				if (mk == DataType.STR) {
-					return wrap_prec("${obj_str} != NULL ? ${obj_str}->${mem.member} : kobel_null_str()", PREC_TERNARY, min_prec);
+					return wrap_prec("${obj_str} != NULL ? ${obj_str}->${c_member} : kobel_null_str()", PREC_TERNARY, min_prec);
 				}
 				if (mem_ty.is_integer() || mem_ty.is_enum() || mk == DataType.CHAR) {
-					return wrap_prec("${obj_str} != NULL ? ${obj_str}->${mem.member} : 0", PREC_TERNARY, min_prec);
+					return wrap_prec("${obj_str} != NULL ? ${obj_str}->${c_member} : 0", PREC_TERNARY, min_prec);
 				}
 				if (mk in [DataType.F32, DataType.F64]) {
-					return wrap_prec("${obj_str} != NULL ? ${obj_str}->${mem.member} : 0.0", PREC_TERNARY, min_prec);
+					return wrap_prec("${obj_str} != NULL ? ${obj_str}->${c_member} : 0.0", PREC_TERNARY, min_prec);
 				}
 			}
 			val unwrapped_obj = obj_node.unwrap_group();
@@ -733,26 +736,26 @@ impl CCodeGen {
 						if (f.name == mem.member) {
 							val fk = f.type_ptr.kind;
 							if (fk == DataType.BOOL) {
-								return wrap_prec("${obj_str} != NULL && ${obj_str}->${mem.member}", PREC_AND, min_prec);
+								return wrap_prec("${obj_str} != NULL && ${obj_str}->${c_member}", PREC_AND, min_prec);
 							}
 							if (fk == DataType.STR) {
-								return wrap_prec("${obj_str} != NULL ? ${obj_str}->${mem.member} : kobel_null_str()", PREC_TERNARY, min_prec);
+								return wrap_prec("${obj_str} != NULL ? ${obj_str}->${c_member} : kobel_null_str()", PREC_TERNARY, min_prec);
 							}
 							if (f.type_ptr.is_integer() || f.type_ptr.is_enum() || fk == DataType.CHAR) {
-								return wrap_prec("${obj_str} != NULL ? ${obj_str}->${mem.member} : 0", PREC_TERNARY, min_prec);
+								return wrap_prec("${obj_str} != NULL ? ${obj_str}->${c_member} : 0", PREC_TERNARY, min_prec);
 							}
 							if (fk in [DataType.F32, DataType.F64]) {
-								return wrap_prec("${obj_str} != NULL ? ${obj_str}->${mem.member} : 0.0", PREC_TERNARY, min_prec);
+								return wrap_prec("${obj_str} != NULL ? ${obj_str}->${c_member} : 0.0", PREC_TERNARY, min_prec);
 							}
-							return wrap_prec("${obj_str} != NULL ? ${obj_str}->${mem.member} : NULL", PREC_TERNARY, min_prec);
+							return wrap_prec("${obj_str} != NULL ? ${obj_str}->${c_member} : NULL", PREC_TERNARY, min_prec);
 						}
 					}
 				}
 			}
-			return wrap_prec("${obj_str} != NULL ? ${obj_str}->${mem.member} : NULL", PREC_TERNARY, min_prec);
+			return wrap_prec("${obj_str} != NULL ? ${obj_str}->${c_member} : NULL", PREC_TERNARY, min_prec);
 		}
-		if (is_ptr) return "${obj_str}->${mem.member}";
-		return "${obj_str}.${mem.member}";
+		if (is_ptr) return "${obj_str}->${c_member}";
+		return "${obj_str}.${c_member}";
 	}
 
 	// Assignments lower to the matching C compound-assignment operator.

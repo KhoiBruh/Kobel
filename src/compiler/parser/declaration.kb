@@ -219,9 +219,15 @@ impl Parser {
 
 		while (!self.check(TokenType.CLOSE_BRACE) && !self.is_end()) {
 			var f_pub = false;
-			if (self.match_token(TokenType.KW_PUB)) f_pub = true;
+			if (
+				self.check_ctx("pub")
+				&& self.peek(1).type !in [TokenType.COLON, TokenType.EQUAL, TokenType.COMMA, TokenType.SEMI_COLON, TokenType.CLOSE_BRACE]
+			) {
+				self.advance();
+				f_pub = true;
+			}
 
-			if (self.check(TokenType.KW_CONST)) {
+			if (self.check_ctx("const") && self.peek(1).type != TokenType.COLON) {
 				val c_decl = self.parse_const_decl(f_pub);
 				if (c_decl is ConstDecl as c) {
 					c.name = "${name_tok.text}__${c.name}";
@@ -230,14 +236,13 @@ impl Parser {
 				continue;
 			}
 
-			if (self.check(TokenType.KW_OP)) {
-				if (self.peek(1).type != TokenType.COLON) {
-					val tok = self.peek();
-					self.error(tok, "Operators must be defined inside an 'impl' block, not directly inside 'struct'");
-					self.advance();
-					continue;
-				}
-			} else if (!self.check(TokenType.IDENTIFIER)) {
+			if (self.check_ctx("op") && self.peek(1).type != TokenType.COLON) {
+				val tok = self.peek();
+				self.error(tok, "Operators must be defined inside an 'impl' block, not directly inside 'struct'");
+				self.advance();
+				continue;
+			}
+			if (!self.check(TokenType.IDENTIFIER)) {
 				val tok = self.peek();
 				self.error(tok, "Expected field name in struct declaration");
 				self.advance();
@@ -291,15 +296,15 @@ impl Parser {
 			var m_pub = false;
 
 			when (self) {
-				.match_token(TokenType.KW_PUB) -> m_pub = true;
-				.check(TokenType.IDENTIFIER) && .peek().text == "type" -> {
+				.match_ctx("pub") -> m_pub = true;
+				.check_ctx("type") -> {
 					self.advance(); // 'type'
 					val a_name = self.consume(TokenType.IDENTIFIER, "Expected associated type name");
 					self.consume(TokenType.SEMI_COLON, "Expected ';' after associated type");
 					assoc += a_name.text;
 				}
 				.check(TokenType.KW_FN) -> methods += self.parse_fn_decl(m_pub);
-				.check(TokenType.KW_OP) -> methods += self.parse_op_decl(m_pub);
+				.check_ctx("op") -> methods += self.parse_op_decl(m_pub);
 				.check(TokenType.KW_INIT) -> methods += self.parse_init_decl(m_pub);
 				.check(TokenType.KW_DEINIT) -> {
 					self.error(self.peek(), "Destructor 'deinit' cannot be declared inside a trait");
@@ -346,16 +351,16 @@ impl Parser {
 		self.consume(TokenType.OPEN_BRACE, "Expected '{' before object body");
 		while (!self.check(TokenType.CLOSE_BRACE) && !self.is_end()) {
 			var m_pub = false;
-			if (self.match_token(TokenType.KW_PUB)) m_pub = true;
+			if (self.match_ctx("pub")) m_pub = true;
 
 			when (self) {
 				.check(TokenType.KW_FN) -> methods += self.parse_fn_decl(m_pub);
-				.check(TokenType.KW_CONST) -> consts += self.parse_const_decl(m_pub);
+				.check_ctx("const") && .peek(1).type != TokenType.COLON -> consts += self.parse_const_decl(m_pub);
 				.check(TokenType.KW_INIT) -> {
 					self.error(self.peek(), "Objects cannot declare 'init' constructors; an object cannot be instantiated");
 					val _bad_init = self.parse_init_decl(m_pub);
 				}
-				.check(TokenType.KW_OP) -> {
+				.check_ctx("op") && .peek(1).type != TokenType.COLON -> {
 					self.error(self.peek(), "Objects cannot declare operators; an object cannot be instantiated");
 					val _bad_op = self.parse_op_decl(m_pub);
 				}
@@ -418,11 +423,10 @@ impl Parser {
 
 		while (!self.check(TokenType.CLOSE_BRACE) && !self.is_end()) {
 			var m_pub = false;
-			if (self.match_token(TokenType.KW_PUB)) m_pub = true;
+			if (self.match_ctx("pub")) m_pub = true;
 
 			when (self) {
-				.check(TokenType.IDENTIFIER) &&
-				.peek().text == "type" -> {
+				.check_ctx("type") -> {
 					self.advance(); // 'type'
 					val a_name = self.consume(TokenType.IDENTIFIER, "Expected associated type name");
 					self.consume(TokenType.EQUAL, "Expected '=' in associated type binding");
@@ -431,7 +435,7 @@ impl Parser {
 					bindings += AssocBinding(a_name.text, a_ty);
 				}
 				.check(TokenType.KW_FN) -> methods += self.parse_fn_decl(m_pub);
-				.check(TokenType.KW_OP) -> methods += self.parse_op_decl(m_pub);
+				.check_ctx("op") -> methods += self.parse_op_decl(m_pub);
 				.check(TokenType.KW_INIT) -> methods += self.parse_init_decl(m_pub);
 				.check(TokenType.KW_DEINIT) -> {
 					if (!trait_name.empty()) {

@@ -40,6 +40,7 @@ impl Kobel {
 			"snap" -> self.run_snap()?;
 			"fixpoint" -> self.run_fixpoint()?;
 			"emit-c" -> self.run_emit_c()?;
+			"inspect" -> self.run_inspect()?;
 			"fmt" -> self.run_fmt()?;
 			"lsp" -> self.run_lsp();
 			"version", "-v", "--version" -> self.print_version();
@@ -62,6 +63,7 @@ impl Kobel {
 		  snap [--update]   Check emitted C against tests/golden (or update it)
 		  fixpoint          Verify the compiler reproduces its own C output
 		  emit-c [file]     Emit generated C99 source (default: dist/bootstrap.c)
+		  inspect <f> [-o]  Generate standalone HTML token/AST inspector (default: build/inspect.html)
 		  fmt [-w] <files>  Format Kobel source code
 		  lsp               Start Language Server Protocol server
 		  version           Display compiler version
@@ -103,6 +105,31 @@ impl Kobel {
 		val out_path = if (self.args.len >= 3) self.args[2] else "dist/bootstrap.c";
 		var compiler = Compiler();
 		compiler.emit_c(cfg.entry, out_path)?;
+	}
+
+	fn run_inspect(*self): !CompilerErr {
+		if (self.args.len < 3) {
+			println("Usage: kobel inspect <source.kb> [-o out.html]");
+			return CompilerErr.SourceReadFailed;
+		}
+		var input_path = "";
+		var out_path = "";
+		var i: usz = 2;
+		while (i < self.args.len) {
+			val arg = self.args[i];
+			if (arg == "-o") {
+				i++;
+				if (i < self.args.len) out_path = self.args[i];
+			} else if (!arg.empty() && !arg.starts_with("-")) {
+				input_path = arg;
+			}
+			i++;
+		}
+		if (input_path.empty()) {
+			println("Usage: kobel inspect <source.kb> [-o out.html]");
+			return CompilerErr.SourceReadFailed;
+		}
+		Compiler.inspect(input_path, out_path)?;
 	}
 
 	fn run_fmt(*self): !CompilerErr {

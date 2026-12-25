@@ -334,9 +334,27 @@ impl Parser {
 				};
 
 				val src = text.slice(h_start, h_end);
-				var sub_lexer = Lexer(src);
+				// Compute the outer file line/col where `h_start` begins so diagnostics
+				// inside interpolation holes point at the real source location.
+				var hole_line = span.line;
+				var hole_col = if (multiline) span.col else (span.col + 1);
+				var pos: usz = if (multiline) 0 else 1;
+				while (pos < h_start && pos < text.len) {
+					if (text[pos] == '\n') {
+						hole_line++;
+						hole_col = 1;
+					} else if (text[pos] != '\r') {
+						hole_col++;
+					}
+					pos++;
+				}
+
+				var sub_lexer = Lexer(src, self.file_id);
 				val sub_tokens = sub_lexer.tokenize();
 				var sub = Parser(sub_tokens, self.arena);
+				sub.file_id = self.file_id;
+				sub.base_line = hole_line;
+				sub.base_col = hole_col;
 				val hole = sub.parse_expression(Precedence.NONE);
 				if (!sub.errors.empty()) {
 					for (d in sub.errors) self.errors += Diagnostic.error(d.span, d.file_path, "in interpolation hole: ${d.message}");

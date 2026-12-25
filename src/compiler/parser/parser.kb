@@ -10,31 +10,66 @@ use compiler.ast.*;
 /*
  * ============================================================================
  * compiler.parser — Recursive-descent and Pratt parser state and cursor API
+ *
+ * The token stream is strictly immutable: nested generic closing '>>' splits
+ * via `pending_gt` instead of mutating `tokens`. Speculative lookaheads save
+ * and restore `ParserState` with `suppress_errors = true`.
  * ============================================================================
  */
+
+pub struct ParserState {
+	pub current: usz,
+	pub pending_gt: bool,
+	pub pending_gt_span: Span,
+	pub last_span: Span
+}
 
 pub struct Parser {
 	pub tokens: List<Token>,
 	pub current: usz = 0,
+	// Tracks the second '>' when a '>>' token is split without mutating `tokens`.
+	pending_gt: bool = false,
+	pending_gt_span: Span = Span(),
+	last_span: Span = Span(),
 	// Every AST node is allocated in this arena. It must outlive the parser
 	// (the loader owns one arena for the whole compilation; interp
 	// sub-parsers share their parent's arena).
 	arena: &Arena,
 	pub errors: List<Diagnostic> = List(),
 	pub struct_consts: List<&AstNode> = List(),
-	pub file_id: u32 = 0
+	pub file_id: u32 = 0,
+	pub suppress_errors: bool = false,
+	pub suppressed_error_count: usz = 0,
+	pub base_line: usz = 0,
+	pub base_col: usz = 0,
+	pub generic_gt_splits: usz = 0
 }
 
 impl Parser {
 
 	pub init(tokens: List<Token>, arena: &Arena) {
-		var parser = Self(tokens, 0, arena);
+		var parser = Self(tokens, 0, false, Span(), Span(), arena);
 		if (!parser.tokens.empty()) {
 			val first = parser.tokens[0];
 			parser.file_id = first.span.file_id;
+			parser.last_span = first.span;
 		}
 
 		return parser;
+	}
+
+	pub fn save_state(*self) => ParserState(
+		self.current,
+		self.pending_gt,
+		self.pending_gt_span,
+		self.last_span
+	);
+
+	pub fn restore_state(&self, st: ParserState) {
+		self.current = st.current;
+		self.pending_gt = st.pending_gt;
+		self.pending_gt_span = st.pending_gt_span;
+		self.last_span = st.last_span;
 	}
 
 	pub fn node(&self, data: NodeData, span: Span): &AstNode {
@@ -43,31 +78,74 @@ impl Parser {
 		return node;
 	}
 
+	pub fn peek_span(*self) => self.peek().span;
+
+	pub fn previous_span(*self) => self.last_span;
+
+	// Build a span from `start` through the most recently consumed token.
+	pub fn span_from(*self, start: Span): Span {
+		val end = self.last_span;
+		val fid = if (start.file_id != 0) start.file_id else self.file_id;
+		if (end.line == start.line && end.col >= start.col) {
+			val end_right = end.col + (if (end.length > 0) end.length else 1);
+			val len = if (end_right > start.col) (end_right - start.col) else 1;
+			return Span(fid, start.line, start.col, len);
+		}
+
+		val fallback_len = if (start.length > 0) start.length else 1;
+		return Span(fid, start.line, start.col, fallback_len);
+	}
+
+	// True when token `b` starts immediately after `a` on the same line.
+	pub fn is_adjacent(*self, a: Token, b: Token): bool {
+		val a_len = if (a.span.length > 0) a.span.length else a.text.len;
+		return a.span.line == b.span.line && a.span.col + a_len == b.span.col;
+	}
+
 	pub fn is_end(*self): bool {
+		if (self.pending_gt) return false;
 		if (self.current >= self.tokens.len) return true;
 
 		val token = self.tokens[self.current];
 		return token.type == TokenType.END_OF_FILE;
 	}
 
-	pub fn peek(*self) =>
-		if (self.current >= self.tokens.len) self.tokens.last()!
-		else self.tokens[self.current];
+	pub fn peek(*self): Token {
+		if (self.pending_gt) return Token(TokenType.GREATER, ">", self.pending_gt_span);
+		if (self.current >= self.tokens.len) return self.tokens.last()!;
+		return self.tokens[self.current];
+	}
 
 	// Token `offset` positions ahead of the cursor (0 == peek), clamped to the end.
 	pub fn peek(*self, offset: usz): Token {
+		if (offset == 0) return self.peek();
 		val index = self.current + offset;
 		if (index >= self.tokens.len) return self.tokens.last()!;
 
 		return self.tokens[index];
 	}
 
-	pub fn previous(*self) =>
-		if (self.current == 0) self.tokens.first()!
-		else self.tokens[self.current - 1];
+	pub fn previous(*self): Token {
+		if (self.current == 0) return self.tokens.first()!;
+		return self.tokens[self.current - 1];
+	}
 
 	pub fn advance(&self): Token {
-		if (!self.is_end()) self.current++;
+		if (self.pending_gt) {
+			val tok = Token(TokenType.GREATER, ">", self.pending_gt_span);
+			self.pending_gt = false;
+			self.last_span = tok.span;
+			if (self.current < self.tokens.len) self.current++;
+			return tok;
+		}
+
+		if (!self.is_end()) {
+			val tok = self.tokens[self.current];
+			self.last_span = tok.span;
+			self.current++;
+			return tok;
+		}
+
 		return self.previous();
 	}
 
@@ -81,7 +159,7 @@ impl Parser {
 	// Guarantee a loop body consumed at least one token, so error recovery
 	// cannot spin at the same position forever.
 	pub fn ensure_progress(&self, start: usz) {
-		if (self.current == start) self.advance();
+		if (self.current == start && !self.pending_gt) self.advance();
 	}
 
 	pub fn match_token(&self, t: TokenType): bool {
@@ -93,49 +171,170 @@ impl Parser {
 		return false;
 	}
 
+	// Remap a span into the outer file when parsing inside an interpolation hole.
+	fn remap_span(*self, sp: Span): Span {
+		val len = if (sp.length > 0) sp.length else 1;
+		if (self.base_line == 0) return Span(self.file_id, sp.line, sp.col, len);
+
+		val out_line = self.base_line + (if (sp.line > 0) (sp.line - 1) else 0);
+		val out_col = if (sp.line <= 1) (self.base_col + (if (sp.col > 0) (sp.col - 1) else 0)) else sp.col;
+		return Span(self.file_id, out_line, out_col, len);
+	}
+
 	// Record a parse error at the token's span; the loader fills in the file path.
 	pub fn error(&self, tok: Token, msg: str) {
-		val span = Span(
-			self.file_id, tok.span.line, tok.span.col,
-			if (tok.span.length > 0) tok.span.length else 1
-		);
+		if (self.suppress_errors) {
+			self.suppressed_error_count++;
+			return;
+		}
+
+		val span = self.remap_span(tok.span);
 		self.errors += Diagnostic(Severity.ERROR, span, "", msg, "");
 	}
 
 	pub fn consume(&self, type: TokenType, msg: str): Token {
 		if (self.check(type)) return self.advance();
-		if (
-			type == TokenType.IDENTIFIER
-			&& self.check(TokenType.KW_OP)
-		) return self.advance();
 
 		val token = self.peek();
 		self.error(token, msg);
 		return token;
 	}
 
-	// Consume a closing '>' in a generic parameter or argument list,
-	// splitting a lexed '>>' token into two '>' tokens when nested generics close.
+	// Match a contextual keyword (lexed as IDENTIFIER) by exact text.
+	pub fn check_ctx(*self, word: str): bool {
+		if (self.is_end()) return false;
+		val tok = self.peek();
+		return tok.type == TokenType.IDENTIFIER && tok.text == word;
+	}
+
+	pub fn match_ctx(&self, word: str): bool {
+		if (self.check_ctx(word)) {
+			self.advance();
+			return true;
+		}
+
+		return false;
+	}
+
+	// Consume a closing '>' in a generic parameter or argument list without
+	// mutating the token stream when splitting a lexed '>>' token.
 	pub fn consume_generic_gt(&self, msg: str): Token {
+		if (self.pending_gt) return self.advance();
 		if (self.check(TokenType.GREATER)) return self.advance();
 
 		if (self.check(TokenType.GREATER_GREATER)) {
 			val token = self.peek();
-			val first = Token(
-				TokenType.GREATER, ">",
-				Span(self.file_id, token.span.line, token.span.col)
-			);
-			val second = Token(
-				TokenType.GREATER, ">",
-				Span(self.file_id, token.span.line, token.span.col + 1)
-			);
-			self.tokens[self.current] = second;
-			return first;
+			val first_span = Span(self.file_id, token.span.line, token.span.col, 1);
+			self.pending_gt = true;
+			self.pending_gt_span = Span(self.file_id, token.span.line, token.span.col + 1, 1);
+			self.last_span = first_span;
+			self.generic_gt_splits++;
+			return Token(TokenType.GREATER, ">", first_span);
 		}
 
 		val token = self.peek();
 		self.error(token, msg);
 		return token;
+	}
+
+	// True when the token after a top-level contextual declaration keyword
+	// starts a real declaration rather than an expression or assignment.
+	pub fn is_expr_continuation(*self, t: TokenType): bool => t in [
+		TokenType.DOT, TokenType.QUESTION_DOT, TokenType.OPEN_PAREN,
+		TokenType.OPEN_BRACKET, TokenType.EQUAL, TokenType.PLUS_EQUAL,
+		TokenType.MINUS_EQUAL, TokenType.STAR_EQUAL, TokenType.SLASH_EQUAL,
+		TokenType.PERCENT_EQUAL, TokenType.AMPERSAND_EQUAL, TokenType.PIPE_EQUAL,
+		TokenType.CARET_EQUAL, TokenType.LESS_LESS_EQUAL,
+		TokenType.GREATER_GREATER_EQUAL, TokenType.PLUS_PLUS,
+		TokenType.MINUS_MINUS, TokenType.SEMI_COLON, TokenType.COMMA,
+		TokenType.CLOSE_PAREN, TokenType.CLOSE_BRACE, TokenType.COLON,
+		TokenType.PLUS, TokenType.MINUS, TokenType.STAR, TokenType.SLASH,
+		TokenType.PERCENT, TokenType.EQUAL_EQUAL, TokenType.BANG_EQUAL,
+		TokenType.LESS, TokenType.LESS_EQUAL, TokenType.GREATER,
+		TokenType.GREATER_EQUAL, TokenType.AND_AND, TokenType.OR_OR,
+		TokenType.QUESTION_COLON, TokenType.BANG_COLON, TokenType.KW_IN,
+		TokenType.KW_IS, TokenType.KW_AS, TokenType.DOT_DOT,
+		TokenType.DOT_DOT_LESS, TokenType.PIPE, TokenType.AMPERSAND,
+		TokenType.CARET, TokenType.LESS_LESS, TokenType.GREATER_GREATER
+	];
+
+	pub fn is_decl_keyword_after_pub(*self): bool {
+		val nxt = self.peek(1);
+		if (
+			nxt.type in [
+				TokenType.KW_FN, TokenType.KW_ENUM, TokenType.KW_FAULT,
+				TokenType.KW_USE, TokenType.KW_EXTERN
+			]
+		) return true;
+
+		if (
+			nxt.type == TokenType.IDENTIFIER
+			&& nxt.text in ["struct", "trait", "impl", "const", "mod", "op", "object"]
+		) return !self.is_expr_continuation(self.peek(2).type);
+
+		return false;
+	}
+
+	pub fn is_decl_start(*self): bool {
+		val tok = self.peek();
+		if (
+			tok.type in [
+				TokenType.KW_FN, TokenType.KW_ENUM, TokenType.KW_FAULT,
+				TokenType.KW_USE, TokenType.KW_EXTERN
+			]
+		) return true;
+
+		if (tok.type == TokenType.IDENTIFIER) {
+			if (tok.text == "pub") return self.is_decl_keyword_after_pub();
+
+			if (
+				tok.text in [
+					"struct", "trait", "impl",
+					"const", "mod", "object"
+				]
+			) return !self.is_expr_continuation(self.peek(1).type);
+		}
+
+		return false;
+	}
+
+	// Advance to the next likely top-level declaration boundary after an error.
+	pub fn synchronize_decl(&self) {
+		while (!self.is_end()) {
+			val tok = self.peek();
+			if (tok.type == TokenType.SEMI_COLON) {
+				self.advance();
+				return;
+			}
+			if (tok.type == TokenType.CLOSE_BRACE) {
+				self.advance();
+				return;
+			}
+			if (self.is_decl_start()) return;
+			self.advance();
+		}
+	}
+
+	// Advance to the next statement boundary inside a block after an error.
+	pub fn synchronize_stmt(&self) {
+		while (!self.is_end()) {
+			val tok = self.peek();
+			if (tok.type == TokenType.SEMI_COLON) {
+				self.advance();
+				return;
+			}
+
+			if (
+				tok.type in [
+					TokenType.CLOSE_BRACE, TokenType.KW_VAL, TokenType.KW_VAR,
+					TokenType.KW_IF, TokenType.KW_WHILE, TokenType.KW_FOR,
+					TokenType.KW_RETURN, TokenType.KW_YIELD, TokenType.KW_WHEN,
+					TokenType.KW_DEFER, TokenType.KW_BREAK, TokenType.KW_CONTINUE
+				]
+			) return;
+
+			self.advance();
+		}
 	}
 
 }

@@ -726,6 +726,122 @@ fn test_interp_hole_parsing() {
 	println("  [PASS] test_interp_hole_parsing");
 }
 
+fn test_generic_vs_comparison_disambiguation() {
+	var arena = Arena();
+	var l1 = Lexer("a < b && c > (d)");
+	var p1 = Parser(l1.tokenize(), &arena);
+	val e1 = p1.parse_expression(Precedence.NONE);
+	assert_eq_usz(p1.errors.len, 0, "Comparison 'a < b && c > (d)' must parse cleanly");
+	assert_true(e1 is BinaryExpr, "Root must be BinaryExpr (&&), not CallExpr");
+	if (e1 is BinaryExpr as root) {
+		assert_true(root.op == TokenType.AND_AND, "Root op must be '&&'");
+		assert_true(root.left is BinaryExpr, "LHS of && must be BinaryExpr (<)");
+		assert_true(root.right is BinaryExpr, "RHS of && must be BinaryExpr (>)");
+	}
+
+	var l2 = Lexer("a < b + c > (d)");
+	var p2 = Parser(l2.tokenize(), &arena);
+	val e2 = p2.parse_expression(Precedence.NONE);
+	assert_eq_usz(p2.errors.len, 0, "Comparison 'a < b + c > (d)' must parse cleanly");
+	assert_true(e2 is BinaryExpr, "Root must be BinaryExpr (>), not CallExpr");
+
+	println("  [PASS] test_generic_vs_comparison_disambiguation");
+}
+
+fn test_right_assoc_catch_and_elvis() {
+	var arena = Arena();
+	var l1 = Lexer("a !: b !: c");
+	var p1 = Parser(l1.tokenize(), &arena);
+	val e1 = p1.parse_expression(Precedence.NONE);
+	assert_eq_usz(p1.errors.len, 0, "Chained !: must parse cleanly");
+	assert_true(e1 is CatchExpr, "Root must be CatchExpr");
+	if (e1 is CatchExpr as c1) {
+		assert_true(c1.handler is CatchExpr, "'a !: b !: c' must be right-associative");
+	}
+
+	var l2 = Lexer("a ?: b ?: c");
+	var p2 = Parser(l2.tokenize(), &arena);
+	val e2 = p2.parse_expression(Precedence.NONE);
+	assert_eq_usz(p2.errors.len, 0, "Chained ?: must parse cleanly");
+	assert_true(e2 is BinaryExpr, "Root must be BinaryExpr (?:)");
+	if (e2 is BinaryExpr as b1) {
+		assert_true(b1.op == TokenType.QUESTION_COLON, "Outer op must be '?:'");
+		assert_true(b1.right is BinaryExpr, "'a ?: b ?: c' must be right-associative");
+	}
+
+	var l3 = Lexer("a = b !: c");
+	var p3 = Parser(l3.tokenize(), &arena);
+	val e3 = p3.parse_expression(Precedence.NONE);
+	assert_eq_usz(p3.errors.len, 0, "'a = b !: c' must parse cleanly");
+	assert_true(e3 is AssignExpr, "Root must be AssignExpr");
+	if (e3 is AssignExpr as a3) {
+		assert_true(a3.value is CatchExpr, "RHS of '=' must be CatchExpr");
+	}
+
+	println("  [PASS] test_right_assoc_catch_and_elvis");
+}
+
+fn test_nested_gt_does_not_mutate_tokens() {
+	var arena = Arena();
+	var l = Lexer("f<List<i32>>(1)");
+	val tokens = l.tokenize();
+	var gg_idx: usz = 0;
+	var found_gg = false;
+	for (i in 0..<tokens.len) {
+		if (tokens[i].type == TokenType.GREATER_GREATER) {
+			gg_idx = i;
+			found_gg = true;
+			break;
+		}
+	}
+	assert_true(found_gg, "Lexer must produce GREATER_GREATER token for '>>'");
+
+	var p = Parser(tokens, &arena);
+	val e = p.parse_expression(Precedence.NONE);
+	assert_eq_usz(p.errors.len, 0, "Nested generic call must parse cleanly");
+	assert_true(e is CallExpr, "Parsed node must be CallExpr");
+	assert_eq_usz(p.generic_gt_splits, 1, "Parser must record 1 '>>' split");
+	assert_true(
+		p.tokens[gg_idx].type == TokenType.GREATER_GREATER,
+		"Token stream must remain immutable after splitting '>>'"
+	);
+
+	println("  [PASS] test_nested_gt_does_not_mutate_tokens");
+}
+
+fn test_interp_hole_error_span_remapped() {
+	val src = "fn f() {\n\tval s = \"hi \${@}\";\n}";
+	var arena = Arena();
+	var l = Lexer(src);
+	var p = Parser(l.tokenize(), &arena);
+	p.parse_program();
+	assert_true(!p.errors.empty(), "Bad token inside interpolation hole must report error");
+	val d = p.errors[0];
+	assert_eq_usz(d.span.line, 2, "Interpolation error line must remap to line 2");
+	assert_eq_usz(d.span.col, 16, "Interpolation error col must remap to col 16");
+
+	println("  [PASS] test_interp_hole_error_span_remapped");
+}
+
+fn test_error_recovery_no_hang() {
+	val src = """
+		fn bad( {
+			val x = ;
+			val y = 1 + ;
+			return y;
+		}
+		fn good(): i32 => 42;
+	""";
+	var arena = Arena();
+	var l = Lexer(src);
+	var p = Parser(l.tokenize(), &arena);
+	val prog = p.parse_program();
+	assert_true(!p.errors.empty(), "Malformed code must report parse errors");
+	assert_true(prog is Program, "Parser must still return Program node after errors");
+
+	println("  [PASS] test_error_recovery_no_hang");
+}
+
 fn main() {
 	println("[RUNNING] Bootstrap Parser tests...");
 	test_val_var_self_rejected();
@@ -745,5 +861,10 @@ fn main() {
 	test_for_header_parsing();
 	test_nested_generics_gt();
 	test_interp_hole_parsing();
+	test_generic_vs_comparison_disambiguation();
+	test_right_assoc_catch_and_elvis();
+	test_nested_gt_does_not_mutate_tokens();
+	test_interp_hole_error_span_remapped();
+	test_error_recovery_no_hang();
 	println("[ALL PASSED] Bootstrap Parser passed all tests successfully!");
 }

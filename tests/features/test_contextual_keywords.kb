@@ -1,0 +1,52 @@
+use std.io.println;
+
+pub struct Bag {
+	pub struct: i32,
+	pub impl: i32,
+	pub trait: i32,
+	pub const: i32,
+	pub pub: i32,
+	pub mod: i32,
+	pub op: i32
+}
+
+trait Summable {
+	type Value;
+	fn total(*self): Self.Value;
+}
+
+impl Summable for Bag {
+	type Value = i32;
+	fn total(*self): Self.Value
+		=> self.struct + self.impl + self.trait + self.const + self.pub + self.mod + self.op;
+}
+
+fn sum_params(struct: i32, impl: i32, trait: i32, const: i32, pub: i32, mod: i32): i32
+	=> struct + impl + trait + const + pub + mod;
+
+fn main() {
+	val struct = 1;
+	val impl = 2;
+	val trait = 3;
+	var const = 4;
+	val pub = 5;
+	val mod = 6;
+	val op = 7;
+
+	const += 10;
+	val b = Bag(struct, impl, trait, const, pub, mod, op);
+	val direct = b.struct + b.impl + b.trait + b.const + b.pub + b.mod + b.op;
+	val from_trait = b.total();
+	val from_params = sum_params(struct, impl, trait, const, pub, mod);
+
+	var loop_sum = 0;
+	for (mod in 0..<3) {
+		loop_sum += mod;
+	}
+
+	if (direct != 38 || from_trait != 38 || from_params != 31 || loop_sum != 3) {
+		println("FAIL");
+		return;
+	}
+	println("PASS");
+}

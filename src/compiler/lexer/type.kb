@@ -62,13 +62,12 @@ pub enum TokenType: u8 {
 	STRING,
 	IDENTIFIER,
 
-	// Keywords
+	// Keywords (contextual words `struct`, `impl`, `trait`, `const`, `pub`, `mod`,
+	// `op`, `object`, `type`, `self`, `Self` lex as IDENTIFIER)
 	KW_EXTERN,
-	KW_STRUCT,
 	KW_ENUM,
 	KW_FN,
 	KW_RETURN,
-	KW_CONST,
 	KW_NULL,
 	KW_TRUE,
 	KW_FALSE,
@@ -81,15 +80,10 @@ pub enum TokenType: u8 {
 	KW_IF,
 	KW_ELSE,
 	KW_WHEN,
-	KW_MOD,
 	KW_USE,
-	KW_PUB,
-	KW_TRAIT,
-	KW_IMPL,
 	KW_FOR,
 	KW_IN,
 	KW_YIELD,
-	KW_OP,
 	KW_DEFER,
 	KW_IS,
 	KW_INIT,
@@ -160,11 +154,9 @@ pub fn token_lexeme(t: TokenType) => when (t) {
 	TokenType.QUESTION_DOT -> "?.";
 	TokenType.BANG_COLON -> "!:";
 	TokenType.KW_EXTERN -> "extern";
-	TokenType.KW_STRUCT -> "struct";
 	TokenType.KW_ENUM -> "enum";
 	TokenType.KW_FN -> "fn";
 	TokenType.KW_RETURN -> "return";
-	TokenType.KW_CONST -> "const";
 	TokenType.KW_NULL -> "null";
 	TokenType.KW_TRUE -> "true";
 	TokenType.KW_FALSE -> "false";
@@ -177,15 +169,10 @@ pub fn token_lexeme(t: TokenType) => when (t) {
 	TokenType.KW_IF -> "if";
 	TokenType.KW_ELSE -> "else";
 	TokenType.KW_WHEN -> "when";
-	TokenType.KW_MOD -> "mod";
 	TokenType.KW_USE -> "use";
-	TokenType.KW_PUB -> "pub";
-	TokenType.KW_TRAIT -> "trait";
-	TokenType.KW_IMPL -> "impl";
 	TokenType.KW_FOR -> "for";
 	TokenType.KW_IN -> "in";
 	TokenType.KW_YIELD -> "yield";
-	TokenType.KW_OP -> "op";
 	TokenType.KW_DEFER -> "defer";
 	TokenType.KW_IS -> "is";
 	TokenType.KW_INIT -> "init";
@@ -198,12 +185,10 @@ pub fn token_lexeme(t: TokenType) => when (t) {
 // type, or IDENTIFIER when the text is not a keyword.
 pub fn token_from_keyword(text: str) => when (text) {
 	"extern" -> TokenType.KW_EXTERN;
-	"struct" -> TokenType.KW_STRUCT;
 	"enum" -> TokenType.KW_ENUM;
 	"fault" -> TokenType.KW_FAULT;
 	"fn" -> TokenType.KW_FN;
 	"return" -> TokenType.KW_RETURN;
-	"const" -> TokenType.KW_CONST;
 	"null" -> TokenType.KW_NULL;
 	"true" -> TokenType.KW_TRUE;
 	"false" -> TokenType.KW_FALSE;
@@ -216,18 +201,13 @@ pub fn token_from_keyword(text: str) => when (text) {
 	"if" -> TokenType.KW_IF;
 	"else" -> TokenType.KW_ELSE;
 	"when" -> TokenType.KW_WHEN;
-	"mod" -> TokenType.KW_MOD;
 	"use" -> TokenType.KW_USE;
-	"pub" -> TokenType.KW_PUB;
-	"trait" -> TokenType.KW_TRAIT;
-	"impl" -> TokenType.KW_IMPL;
 	"for" -> TokenType.KW_FOR;
 	"in" -> TokenType.KW_IN;
 	"yield" -> TokenType.KW_YIELD;
 	"is" -> TokenType.KW_IS;
 	"init" -> TokenType.KW_INIT;
 	"deinit" -> TokenType.KW_DEINIT;
-	"op" -> TokenType.KW_OP;
 	"defer" -> TokenType.KW_DEFER;
 	else -> TokenType.IDENTIFIER;
 };
