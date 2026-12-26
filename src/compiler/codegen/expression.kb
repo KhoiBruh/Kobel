@@ -134,7 +134,7 @@ impl CCodeGen {
 					if (self.node_type(a)?.needs_drop()) yield self.gen_move_expr(a);
 					yield self.gen_expr(a);
 				};
-				val joined = ", ".join(ctor_args);
+				val joined = ctor_args.join(", ");
 				yield "(${node.c_name}){ ${joined} }";
 			}
 
@@ -154,14 +154,14 @@ impl CCodeGen {
 						yield "(${node.c_name}){ ${hdr} }";
 					}
 					val ctor_args = node.args.map { a -> self.gen_move_expr(a) };
-					val joined = ", ".join(ctor_args);
+					val joined = ctor_args.join(", ");
 					yield "(${node.c_name}){ ${hdr}, .${node.payload_path} = { ${joined} } }";
 				}
 				if (node.payload_path.empty()) {
 					yield "(${node.c_name}){ .${node.tag_field} = ${node.tag_value} }";
 				}
 				val ctor_args = node.args.map { a -> self.gen_move_expr(a) };
-				val joined = ", ".join(ctor_args);
+				val joined = ctor_args.join(", ");
 				yield "(${node.c_name}){ .${node.tag_field} = ${node.tag_value}, "
 					".${node.payload_path} = { ${joined} } }";
 			}
@@ -225,7 +225,7 @@ impl CCodeGen {
 			val expr_s = self.gen_ident_expr(cap.name);
 			yield if (cap.is_mutable) "&${expr_s}" else expr_s;
 		};
-		val joined = ", ".join(cap_inits);
+		val joined = cap_inits.join(", ");
 		return "(kobel_closure){ (void*)__lambda_fn_${info.id}, (void*)&(struct __lambda_env_${info.id}){ ${joined} } }";
 	}
 
@@ -612,7 +612,7 @@ impl CCodeGen {
 				for (i in varg_fixed_count..<call.args.len) {
 					vargs += self.gen_expr(call.args[i]);
 				}
-				args_str += "(${varg_elem_c}[]){ ${", ".join(vargs)} }";
+				args_str += "(${varg_elem_c}[]){ ${vargs.join(", ")} }";
 				args_str += "${varg_count}";
 			} else {
 				args_str += "NULL";
@@ -623,7 +623,7 @@ impl CCodeGen {
 				args_str += self.gen_call_arg(call.args[i], callee_fn_node, i);
 			}
 		}
-		val joined_args = ", ".join(args_str);
+		val joined_args = args_str.join(", ");
 
 		if (
 			callee_ty != null

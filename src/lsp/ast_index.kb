@@ -325,7 +325,7 @@ pub fn format_type_node(node: ?*AstNode): str {
 	when (node) {
 		is NamedType -> {
 			if (node.type_args.empty()) return node.name;
-			val args_str = ", ".join(node.type_args.map { t -> format_type_node(t) });
+			val args_str = node.type_args.map { t -> format_type_node(t) }.join(", ");
 			return "${node.name}<${args_str}>";
 		}
 		is PointerType -> {
@@ -335,11 +335,11 @@ pub fn format_type_node(node: ?*AstNode): str {
 		is VariadicType -> return ".." + format_type_node(node.element_type);
 		is ArrayType -> return "[${format_type_node(node.element_type)}; ${node.size}]";
 		is ArrayLiteralExpr -> {
-			val elems_str = ", ".join(node.elements.map { el -> format_type_node(el) });
+			val elems_str = node.elements.map { el -> format_type_node(el) }.join(", ");
 			return "[${elems_str}]";
 		}
 		is FnType -> {
-			val params_str = ", ".join(node.param_types.map { pt -> format_type_node(pt) });
+			val params_str = node.param_types.map { pt -> format_type_node(pt) }.join(", ");
 			return "fn(${params_str}): ${format_type_node(node.return_type)}";
 		}
 		is ErrorUnionType -> {
@@ -365,18 +365,18 @@ pub fn format_fn_signature(
 
 	if (!type_params.empty()) {
 		sb += "<";
-		sb += ", ".join(type_params.map { tp -> tp.name });
+		sb.join(type_params.map { tp -> tp.name }, ", ");
 		sb += ">";
 	}
 
-	val params_str = ", ".join(params.map { p ->
+	val params_str = params.map { p ->
 		when (p.receiver) {
 			Receiver.PTR_MUT -> "&self";
 			Receiver.PTR_CONST -> "*self";
 			Receiver.MOVE -> "self";
 			else -> "${p.name}: ${format_type_node(p.type_node)}";
 		}
-	});
+	}.join(", ");
 	sb += "(${params_str})";
 	if (return_type != null) sb += ": ${format_type_node(return_type)}";
 	return sb.to_str();
@@ -682,10 +682,10 @@ impl IndexWalker {
 				val rec = rec_p.read();
 				val base = strip_module_prefix(rec.template.name);
 				if (!rec.args.empty()) {
-					val args_str = ", ".join(rec.args.map { a ->
+					val args_str = rec.args.map { a ->
 						val a_s = format_pretty_type(st, a);
 						yield if (a_s.empty()) "none" else a_s;
-					});
+					}.join(", ");
 					return "${base}<${args_str}>";
 				}
 				return base;
@@ -722,7 +722,7 @@ impl IndexWalker {
 				val lookup_name = if (!resolved_c_name.empty()) resolved_c_name else node.name;
 				val base = self.format_named_type_pretty(lookup_name);
 				if (node.type_args.empty()) return base;
-				val args_str = ", ".join(node.type_args.map { t -> self.format_type_node_pretty(t) });
+				val args_str = node.type_args.map { t -> self.format_type_node_pretty(t) }.join(", ");
 				return "${base}<${args_str}>";
 			}
 			is PointerType -> {
@@ -732,11 +732,11 @@ impl IndexWalker {
 			is VariadicType -> return ".." + self.format_type_node_pretty(node.element_type);
 			is ArrayType -> return "[${self.format_type_node_pretty(node.element_type)}; ${node.size}]";
 			is ArrayLiteralExpr -> {
-				val elems_str = ", ".join(node.elements.map { el -> self.format_type_node_pretty(el) });
+				val elems_str = node.elements.map { el -> self.format_type_node_pretty(el) }.join(", ");
 				return "[${elems_str}]";
 			}
 			is FnType -> {
-				val params_str = ", ".join(node.param_types.map { pt -> self.format_type_node_pretty(pt) });
+				val params_str = node.param_types.map { pt -> self.format_type_node_pretty(pt) }.join(", ");
 				return "fn(${params_str}): ${self.format_type_node_pretty(node.return_type)}";
 			}
 			is ErrorUnionType -> {

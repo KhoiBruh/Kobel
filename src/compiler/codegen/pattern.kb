@@ -135,10 +135,10 @@ impl CCodeGen {
 
 	fn gen_is_target_list_test(*self, obj_str: str, *elements: List<&AstNode>): str {
 		val multi = elements.len > 1;
-		return " || ".join(elements.map { t_node ->
+		return elements.map { t_node ->
 			val raw_t = self.gen_is_single_test(obj_str, t_node, t_node);
 			yield if (multi && self.pat_has_and(t_node)) "(${raw_t})" else raw_t;
-		});
+		}.join(" || ");
 	}
 
 	// Builds the test expression of a `when` arm: `c == p1 || c == p2`.

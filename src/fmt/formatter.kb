@@ -522,7 +522,7 @@ impl Formatter {
 			is DestructDeclStmt as d -> {
 				if (d.mutable) self.buf += "var (";
 				else self.buf += "val (";
-				self.buf += ", ".join(d.names);
+				self.buf += d.names.join(", ");
 				self.buf += ") = ";
 				self.format_expr(d.initializer);
 				self.buf += ";";
@@ -703,7 +703,7 @@ impl Formatter {
 			self.buf += tp.name;
 			if (tp.bounds.len > 0) {
 				self.buf += ": ";
-				self.buf += " + ".join(tp.bounds);
+				self.buf += tp.bounds.join(" + ");
 			}
 		}
 		self.buf += ">";
@@ -945,7 +945,7 @@ impl Formatter {
 				self.format_type_params(tr.type_params);
 				if (tr.meta != null && tr.meta.bases.len > 0) {
 					self.buf += " : ";
-					self.buf += ", ".join(tr.meta.bases);
+					self.buf += tr.meta.bases.join(", ");
 				}
 				self.buf += " {";
 

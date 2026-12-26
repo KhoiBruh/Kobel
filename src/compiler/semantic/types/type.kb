@@ -473,28 +473,18 @@ impl Stringer for Type {
 		is TypePayload.Array as arr -> "[${arr.elem.to_str()}]";
 		is TypePayload.Struct as s -> s.info.name;
 		is TypePayload.Fn as fn_info -> {
-			var res = "(";
-			for (i in 0..<fn_info.param_types.len) {
-				if (i > 0) res = "${res}, ";
-				if (fn_info.is_variadic && i == fn_info.param_types.len - 1) {
-					res = "${res}..";
-				}
-				res = "${res}${fn_info.param_types[i].to_str()}";
+			var parts = List<str>();
+			for (i, pt in fn_info.param_types) {
+				val prefix = if (fn_info.is_variadic && i == fn_info.param_types.len - 1) ".." else "";
+				parts += "${prefix}${pt.to_str()}";
 			}
-			yield "${res}) -> ${fn_info.return_type.to_str()}";
+			yield "(${parts.join(", ")}) -> ${fn_info.return_type.to_str()}";
 		}
 		is TypePayload.ErrorUnion as eu -> {
 			if (eu.ok.kind == DataType.NONE) yield "!${eu.err.to_str()}";
 			yield "${eu.ok.to_str()} ! ${eu.err.to_str()}";
 		}
-		is TypePayload.Tuple as tup -> {
-			var res = "(";
-			for (i in 0..<tup.elements.len) {
-				if (i > 0) res = "${res}, ";
-				res = "${res}${tup.elements[i].to_str()}";
-			}
-			yield "${res})";
-		}
+		is TypePayload.Tuple as tup -> "(${tup.elements.map { e -> e.to_str() }.join(", ")})";
 		else -> primitive_type_name(self);
 	};
 

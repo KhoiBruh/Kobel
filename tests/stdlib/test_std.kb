@@ -639,7 +639,45 @@ fn test_math_bounds(): bool {
 	return true;
 }
 
+fn test_join(): bool {
+	val empty = List<str>();
+	if (empty.join(", ") != "") return false;
+
+	var one = List<str>();
+	one += "solo";
+	if (one.join(", ") != "solo") return false;
+
+	var words = List<str>();
+	words += "a";
+	words += "b";
+	words += "c";
+	if (words.join(", ") != "a, b, c") return false;
+
+	var nums = List<i32>();
+	nums += 1;
+	nums += 2;
+	nums += 3;
+	if (nums.join("-") != "1-2-3") return false;
+
+	var tags = List<Tag>();
+	tags += Tag("x", 1);
+	tags += Tag("y", 2);
+	if (tags.join(" | ") != "x:1 | y:2") return false;
+
+	var sb = StringBuilder();
+	sb += "[";
+	sb.join(nums, ", ");
+	sb += "]";
+	if (sb.to_str() != "[1, 2, 3]") return false;
+	return true;
+}
+
 fn run_tests(): i32 {
+	if (!test_join()) {
+		println("FAIL: test_join");
+		return 1;
+	}
+	println("PASS: List.join & StringBuilder.join");
 	if (!test_math_bounds()) {
 		println("FAIL: test_math_bounds");
 		return 1;

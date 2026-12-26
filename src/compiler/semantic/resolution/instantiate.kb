@@ -390,7 +390,7 @@ impl TypeResolver {
 	};
 
 	fn type_token_list_of(*self, *args: List<*Type>): str =>
-		"_".join(args.map { a -> self.canonical_type_token(a) });
+		args.map { a -> self.canonical_type_token(a) }.join("_");
 
 	pub fn instantiate_fn(&self, tmpl: *GenericTemplate, *arg_asts: List<&AstNode>): str {
 		self.check_bounds(tmpl, arg_asts);

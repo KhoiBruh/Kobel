@@ -6514,7 +6514,6 @@ __kobel_eu_usz__std__string__SearchErr str_index_of(kobel_str self, kobel_str su
 kobel_str str_strip_suffix(kobel_str self, size_t n);
 kobel_str str_strip_char(kobel_str self, char c);
 kobel_str str_replace_char(kobel_str self, char from, char to);
-kobel_str str_join(kobel_str self, std__collections__List_str* list);
 kobel_str str_suffix_tail(kobel_str self);
 kobel_str str_num_suffix(kobel_str self);
 kobel_str str_trim(kobel_str self);
@@ -6539,6 +6538,7 @@ void std__string__StringBuilder_plus_assign_2_3(std__string__StringBuilder* self
 void std__string__StringBuilder_plus_assign_2_7(std__string__StringBuilder* self, size_t n);
 void std__string__StringBuilder_plus_assign_2_8(std__string__StringBuilder* self, bool b);
 kobel_str std__string__StringBuilder_to_str(std__string__StringBuilder* self);
+void str_write_to(kobel_str self, std__string__StringBuilder* sb);
 void std__io__print(kobel_str string);
 void std__io__println(kobel_str s);
 std__filesystem__FsErr std__filesystem__FsErr_from_code(int32_t code);
@@ -7995,6 +7995,7 @@ void std__collections__List_str_reset(std__collections__List_str* self);
 kobel_str std__collections__List_str_get(std__collections__List_str* self, size_t index);
 bool std__collections__List_str_contains(std__collections__List_str* self, kobel_str value);
 void std__collections__List_str_plus_assign(std__collections__List_str* self, kobel_str value);
+kobel_str std__collections__List_str_join(std__collections__List_str* self, kobel_str sep);
 std__collections__Array_compiler__ast__GenericParam std__collections__Array_compiler__ast__GenericParam_new(compiler__ast__GenericParam* items_data, size_t items_len);
 void std__collections__Array_compiler__ast__GenericParam_drop(std__collections__Array_compiler__ast__GenericParam* self);
 void std__collections__Array_compiler__ast__GenericParam_reset_uninit(std__collections__Array_compiler__ast__GenericParam* self, size_t len);
@@ -9075,7 +9076,6 @@ void std__memory__Heap_free_u8(uint8_t* ptr);
 void std__memory__Heap_free_std__memory__ArenaBlock(std__memory__ArenaBlock* ptr);
 void std__memory__Heap_free_std__memory__ArenaState(std__memory__ArenaState* ptr);
 size_t std__math__min_usz(size_t a, size_t b);
-size_t std__collections__std__collections__List_str_fold_usz(std__collections__List_str* self, size_t initial, kobel_closure operation);
 bool std__range__Range_usz_is_ascending(std__range__Range_usz* self);
 bool std__range__Range_usz_contains(std__range__Range_usz* self, size_t item);
 compiler__ast__AstNode* std__memory__Arena_create_val_compiler__ast__AstNode(std__memory__Arena* self, compiler__ast__AstNode value);
@@ -9083,6 +9083,7 @@ compiler__ast__TraitMeta* std__memory__Arena_create_val_compiler__ast__TraitMeta
 std__collections__List_compiler__ast__AssocBinding* std__memory__Arena_create_val_std__collections__List_compiler__ast__AssocBinding(std__memory__Arena* self, std__collections__List_compiler__ast__AssocBinding value);
 compiler__semantic__types__StructType* std__memory__Arena_create_val_compiler__semantic__types__StructType(std__memory__Arena* self, compiler__semantic__types__StructType value);
 compiler__semantic__types__PrimMethods* std__memory__Arena_create_val_compiler__semantic__types__PrimMethods(std__memory__Arena* self, compiler__semantic__types__PrimMethods value);
+std__collections__List_str std__collections__std__collections__List_ptr_compiler__semantic__types__Type_map_str(std__collections__List_ptr_compiler__semantic__types__Type* self, kobel_closure transform);
 compiler__semantic__symbols__Scope* std__memory__Arena_create_val_compiler__semantic__symbols__Scope(std__memory__Arena* self, compiler__semantic__symbols__Scope value);
 compiler__semantic__types__PrimTypes* std__memory__Arena_create_val_compiler__semantic__types__PrimTypes(std__memory__Arena* self, compiler__semantic__types__PrimTypes value);
 compiler__semantic__symbols__SemanticTable* std__memory__Arena_create_val_compiler__semantic__symbols__SemanticTable(std__memory__Arena* self, compiler__semantic__symbols__SemanticTable value);
@@ -9093,7 +9094,6 @@ std__collections__List_mut_ptr_compiler__ast__AstNode std__collections__std__col
 std__collections__List_mut_ptr_compiler__ast__AstNode std__collections__std__collections__List_ptr_compiler__semantic__types__Type_map_mut_ptr_compiler__ast__AstNode(std__collections__List_ptr_compiler__semantic__types__Type* self, kobel_closure transform);
 compiler__semantic__symbols__InstanceRecord* std__memory__Arena_create_val_compiler__semantic__symbols__InstanceRecord(std__memory__Arena* self, compiler__semantic__symbols__InstanceRecord value);
 std__collections__List_compiler__ast__StructField std__collections__std__collections__List_compiler__semantic__types__StructField_map_compiler__ast__StructField(std__collections__List_compiler__semantic__types__StructField* self, kobel_closure transform);
-std__collections__List_str std__collections__std__collections__List_ptr_compiler__semantic__types__Type_map_str(std__collections__List_ptr_compiler__semantic__types__Type* self, kobel_closure transform);
 std__collections__List_str std__collections__std__collections__List_ptr_compiler__semantic__types__MethodInfo_map_str(std__collections__List_ptr_compiler__semantic__types__MethodInfo* self, kobel_closure transform);
 compiler__semantic__types__MethodInfo* std__memory__Arena_create_val_compiler__semantic__types__MethodInfo(std__memory__Arena* self, compiler__semantic__types__MethodInfo value);
 compiler__semantic__symbols__GenericTemplate* std__memory__Arena_create_val_compiler__semantic__symbols__GenericTemplate(std__memory__Arena* self, compiler__semantic__symbols__GenericTemplate value);
@@ -9113,6 +9113,7 @@ compiler__semantic__checker__ArrowCandidate* std__memory__Arena_create_val_compi
 std__collections__List_str std__collections__std__collections__List_mut_ptr_compiler__ast__AstNode_map_str(std__collections__List_mut_ptr_compiler__ast__AstNode* self, kobel_closure transform);
 std__collections__List_str std__collections__std__collections__List_compiler__semantic__symbols__LambdaCapture_map_str(std__collections__List_compiler__semantic__symbols__LambdaCapture* self, kobel_closure transform);
 std__collections__List_str std__collections__std__collections__List_compiler__ast__GenericParam_map_str(std__collections__List_compiler__ast__GenericParam* self, kobel_closure transform);
+void std__string__StringBuilder_join_str(std__string__StringBuilder* self, std__collections__List_str* items, kobel_str sep);
 std__collections__List_str std__collections__std__collections__List_compiler__ast__Param_map_str(std__collections__List_compiler__ast__Param* self, kobel_closure transform);
 lsp__JsonValue* std__memory__Heap_create_lsp__JsonValue(size_t count);
 __kobel_eu_mut_ptr_lsp__JsonValue__std__memory__MemErr std__memory__Heap_try_create_lsp__JsonValue(size_t count);
@@ -9158,6 +9159,7 @@ kobel_str* std__memory__Heap_null_ptr_str(void);
 kobel_str* std__memory__Heap_create_str(size_t count);
 __kobel_eu_mut_ptr_str__std__memory__MemErr std__memory__Heap_try_create_str(size_t count);
 std__collections__Array_str std__collections__array_uninit_str(size_t len);
+void std__string__StringBuilder_append_str(std__string__StringBuilder* self, kobel_str value);
 void std__memory__Heap_free_compiler__ast__GenericParam(compiler__ast__GenericParam* ptr);
 std__collections__Array_compiler__ast__GenericParam std__collections__array_uninit_compiler__ast__GenericParam(size_t len);
 void std__memory__Heap_free_compiler__ast__StructField(compiler__ast__StructField* ptr);
@@ -11634,49 +11636,6 @@ kobel_str str_replace_char(kobel_str self, char from, char to) {
     return str_map_chars(self, (kobel_closure){ (void*)__lambda_fn_3, (void*)&(struct __lambda_env_3){ from, to } });
 }
 
-static size_t __lambda_fn_9(void* __raw_env, size_t acc, kobel_str item) {
-    (void)__raw_env;
-    return acc + item.len;
-}
-
-kobel_str str_join(kobel_str self, std__collections__List_str* list) {
-if (std__collections__List_str_empty(list)) {
-return KOBEL_STR("");
-}
-if (list->len == 1) {
-return std__collections__List_str_get(list, 0);
-}
-size_t total = std__collections__std__collections__List_str_fold_usz(list, ((size_t)0ULL), (kobel_closure){ (void*)__lambda_fn_9, NULL });
-total += self.len * (list->len - 1);
-std__collections__Array_u8 buf = std__collections__array_uninit_u8(total + 1);
-bool __kobel_alive_buf = true;
-std__collections__Slice_u8 sep_bytes = str_as_bytes(self);
-size_t w = 0;
-{
-size_t __for_n = std__collections__List_str_count(list);
-size_t __for_i = 0;
-while (__for_i < __for_n) {
-size_t i = __for_i;
-kobel_str item = std__collections__List_str_at(list, __for_i);
-if (item.len > 0) {
-std__collections__Array_u8_copy_from(&buf, w, str_as_bytes(item));
-w += item.len;
-}
-if (i + 1 < list->len && self.len > 0) {
-std__collections__Array_u8_copy_from(&buf, w, sep_bytes);
-w += self.len;
-}
-__for_i = __for_i + 1;
-}
-}
-std__collections__Array_u8_set(&buf, w, 0);
-{
-kobel_str __ret_tmp = ((kobel_str){ (const char*)std__collections__Array_u8_release(&buf), (size_t)w });
-if (__kobel_alive_buf) __kobel_drop_std__collections__Array_u8(&buf);
-return __ret_tmp;
-}
-}
-
 kobel_str str_suffix_tail(kobel_str self) {
 if (str_empty(self)) {
 return KOBEL_STR("");
@@ -12111,6 +12070,10 @@ kobel_str __ret_tmp = ((kobel_str){ (const char*)std__collections__Array_u8_rele
 if (__kobel_alive_out) __kobel_drop_std__collections__Array_u8(&out);
 return __ret_tmp;
 }
+}
+
+void str_write_to(kobel_str self, std__string__StringBuilder* sb) {
+    std__string__StringBuilder_write_str(sb, self);
 }
 
 void std__io__print(kobel_str string) {
@@ -20048,6 +20011,11 @@ return t_ptr->nullable;
 return false;
 }
 
+static kobel_str __lambda_fn_22(void* __raw_env, compiler__semantic__types__Type* e) {
+    (void)__raw_env;
+    return compiler__semantic__types__Type_to_str(e);
+}
+
 kobel_str compiler__semantic__types__Type_to_str(compiler__semantic__types__Type* self) {
 if (self != NULL && self->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG) {
 compiler__semantic__types__TypePayload__Pointer* ptr = (compiler__semantic__types__TypePayload__Pointer*)(&self->data.u.Pointer);
@@ -20064,42 +20032,24 @@ compiler__semantic__types__TypePayload__Struct* s = (compiler__semantic__types__
 return (*s->info).name;
 } else if (self != NULL && self->data.tag == compiler__semantic__types__TypePayload__Fn__TAG) {
 compiler__semantic__types__TypePayload__Fn* fn_info = (compiler__semantic__types__TypePayload__Fn*)(&self->data.u.Fn);
-kobel_str res = KOBEL_STR("(");
+std__collections__List_str parts = std__collections__List_str_new(NULL, 0);
+bool __kobel_alive_parts = true;
 {
-size_t __for_e = fn_info->param_types.len;
-size_t __for_i = __for_e;
-__for_i = 0;
-bool __for_up = __for_i <= __for_e;
-bool __for_go = false;
-if (__for_up) {
-__for_go = __for_i < __for_e;
-} else {
-__for_go = __for_i > __for_e;
-}
-while (__for_go) {
+size_t __for_n = std__collections__List_ptr_compiler__semantic__types__Type_count(&fn_info->param_types);
+size_t __for_i = 0;
+while (__for_i < __for_n) {
 size_t i = __for_i;
-if (i > 0) {
-res = kobel_concat(2, res, KOBEL_STR(", "));
-}
-if (fn_info->is_variadic && i == fn_info->param_types.len - 1) {
-res = kobel_concat(2, res, KOBEL_STR(".."));
-}
-res = kobel_concat(2, res, compiler__semantic__types__Type_to_str(std__collections__List_ptr_compiler__semantic__types__Type_get(&fn_info->param_types, i)));
-if (__for_up) {
-__for_go = __for_i + 1 < __for_e;
-} else {
-__for_go = __for_i - 1 > __for_e;
-}
-if (__for_go) {
-if (__for_up) {
+compiler__semantic__types__Type* pt = std__collections__List_ptr_compiler__semantic__types__Type_at(&fn_info->param_types, __for_i);
+kobel_str prefix = fn_info->is_variadic && i == fn_info->param_types.len - 1 ? KOBEL_STR("..") : KOBEL_STR("");
+std__collections__List_str_plus_assign(&parts, kobel_concat(2, prefix, compiler__semantic__types__Type_to_str(pt)));
 __for_i = __for_i + 1;
-} else {
-__for_i = __for_i - 1;
 }
 }
+{
+kobel_str __ret_tmp = kobel_concat(4, KOBEL_STR("("), std__collections__List_str_join(&parts, KOBEL_STR(", ")), KOBEL_STR(") -> "), compiler__semantic__types__Type_to_str(fn_info->return_type));
+if (__kobel_alive_parts) __kobel_drop_std__collections__List_str(&parts);
+return __ret_tmp;
 }
-}
-return kobel_concat(3, res, KOBEL_STR(") -> "), compiler__semantic__types__Type_to_str(fn_info->return_type));
 } else if (self != NULL && self->data.tag == compiler__semantic__types__TypePayload__ErrorUnion__TAG) {
 compiler__semantic__types__TypePayload__ErrorUnion* eu = (compiler__semantic__types__TypePayload__ErrorUnion*)(&self->data.u.ErrorUnion);
 if ((*eu->ok).kind == 0) {
@@ -20108,39 +20058,7 @@ return kobel_concat(2, KOBEL_STR("!"), compiler__semantic__types__Type_to_str(eu
 return kobel_concat(3, compiler__semantic__types__Type_to_str(eu->ok), KOBEL_STR(" ! "), compiler__semantic__types__Type_to_str(eu->err));
 } else if (self != NULL && self->data.tag == compiler__semantic__types__TypePayload__Tuple__TAG) {
 compiler__semantic__types__TypePayload__Tuple* tup = (compiler__semantic__types__TypePayload__Tuple*)(&self->data.u.Tuple);
-kobel_str res = KOBEL_STR("(");
-{
-size_t __for_e = tup->elements.len;
-size_t __for_i = __for_e;
-__for_i = 0;
-bool __for_up = __for_i <= __for_e;
-bool __for_go = false;
-if (__for_up) {
-__for_go = __for_i < __for_e;
-} else {
-__for_go = __for_i > __for_e;
-}
-while (__for_go) {
-size_t i = __for_i;
-if (i > 0) {
-res = kobel_concat(2, res, KOBEL_STR(", "));
-}
-res = kobel_concat(2, res, compiler__semantic__types__Type_to_str(std__collections__List_ptr_compiler__semantic__types__Type_get(&tup->elements, i)));
-if (__for_up) {
-__for_go = __for_i + 1 < __for_e;
-} else {
-__for_go = __for_i - 1 > __for_e;
-}
-if (__for_go) {
-if (__for_up) {
-__for_i = __for_i + 1;
-} else {
-__for_i = __for_i - 1;
-}
-}
-}
-}
-return kobel_concat(2, res, KOBEL_STR(")"));
+return kobel_concat(3, KOBEL_STR("("), std__collections__List_str_join(((std__collections__List_str[1]){std__collections__std__collections__List_ptr_compiler__semantic__types__Type_map_str(&tup->elements, (kobel_closure){ (void*)__lambda_fn_22, NULL })}), KOBEL_STR(", ")), KOBEL_STR(")"));
 } else {
 return compiler__semantic__types__primitive_type_name(self);
 }
@@ -20994,18 +20912,18 @@ bool compiler__semantic__symbols__SymbolTable_module_exists(compiler__semantic__
     return std__collections__HashMap_str_mut_ptr_compiler__semantic__symbols__ModuleScope_contains(&self->module_map, name);
 }
 
-struct __lambda_env_22 {
+struct __lambda_env_23 {
     kobel_str owner;
     kobel_str module_name;
 };
 
-static bool __lambda_fn_22(void* __raw_env, compiler__semantic__symbols__ImportBinding w) {
-    struct __lambda_env_22* __env = (struct __lambda_env_22*)__raw_env;
+static bool __lambda_fn_23(void* __raw_env, compiler__semantic__symbols__ImportBinding w) {
+    struct __lambda_env_23* __env = (struct __lambda_env_23*)__raw_env;
     return kobel_streq(w.owner_module, (__env->owner)) && kobel_streq(w.module_name, (__env->module_name));
 }
 
 bool compiler__semantic__symbols__SymbolTable_has_wildcard(compiler__semantic__symbols__SymbolTable* self, kobel_str owner, kobel_str module_name) {
-    return std__collections__List_compiler__semantic__symbols__ImportBinding_any(&self->wildcard_imports, (kobel_closure){ (void*)__lambda_fn_22, (void*)&(struct __lambda_env_22){ owner, module_name } });
+    return std__collections__List_compiler__semantic__symbols__ImportBinding_any(&self->wildcard_imports, (kobel_closure){ (void*)__lambda_fn_23, (void*)&(struct __lambda_env_23){ owner, module_name } });
 }
 
 void compiler__semantic__symbols__SymbolTable_set_assoc_type(compiler__semantic__symbols__SymbolTable* self, kobel_str struct_name, kobel_str assoc, compiler__semantic__types__Type* ty) {
@@ -21114,12 +21032,12 @@ return NULL;
 return compiler__semantic__symbols__InstanceRecord_find_ann(self->mat_rec, node);
 }
 
-struct __lambda_env_23 {
+struct __lambda_env_24 {
     compiler__semantic__resolution__TypeResolver** self;
 };
 
-static bool __lambda_fn_23(void* __raw_env, compiler__ast__AstNode* ca) {
-    struct __lambda_env_23* __env = (struct __lambda_env_23*)__raw_env;
+static bool __lambda_fn_24(void* __raw_env, compiler__ast__AstNode* ca) {
+    struct __lambda_env_24* __env = (struct __lambda_env_24*)__raw_env;
 {
 compiler__ast__NodeData__NamedType* t_nt = NULL;
 if (ca != NULL && ca->data.tag == compiler__ast__NodeData__NamedType__TAG && (t_nt = (compiler__ast__NodeData__NamedType*)(&ca->data.u.NamedType), 1)) {
@@ -21154,7 +21072,7 @@ return compiler__semantic__resolution__TypeResolver_clone_type(self, sa, NULL);
 if (nt->type_args.len > 0) {
 std__collections__List_mut_ptr_compiler__ast__AstNode args = compiler__semantic__resolution__TypeResolver_clone_type_args(self, &nt->type_args, subst);
 bool __kobel_alive_args = true;
-bool has_unsubstituted = std__collections__List_mut_ptr_compiler__ast__AstNode_any(&args, (kobel_closure){ (void*)__lambda_fn_23, (void*)&(struct __lambda_env_23){ &self } });
+bool has_unsubstituted = std__collections__List_mut_ptr_compiler__ast__AstNode_any(&args, (kobel_closure){ (void*)__lambda_fn_24, (void*)&(struct __lambda_env_24){ &self } });
 compiler__semantic__symbols__GenericTemplate* tmpl = !has_unsubstituted ? compiler__semantic__resolution__TypeResolver_find_struct_template(self, nt->name) : NULL;
 if (tmpl != NULL) {
 compiler__semantic__types__Type* cty = compiler__semantic__resolution__TypeResolver_instantiate_struct(self, tmpl, &args);
@@ -21206,13 +21124,13 @@ return std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 1,
 }
 }
 
-struct __lambda_env_24 {
+struct __lambda_env_25 {
     compiler__semantic__resolution__TypeResolver** self;
     compiler__semantic__symbols__GenericSubst* subst;
 };
 
-static compiler__ast__Param __lambda_fn_24(void* __raw_env, compiler__ast__Param p) {
-    struct __lambda_env_24* __env = (struct __lambda_env_24*)__raw_env;
+static compiler__ast__Param __lambda_fn_25(void* __raw_env, compiler__ast__Param p) {
+    struct __lambda_env_25* __env = (struct __lambda_env_25*)__raw_env;
 compiler__ast__AstNode* pt = p.type_node != NULL ? compiler__semantic__resolution__TypeResolver_clone_type((*(__env->self)), p.type_node, (__env->subst)) : NULL;
 return (compiler__ast__Param){ p.name, pt, p.receiver, NULL };
 }
@@ -21318,7 +21236,7 @@ compiler__ast__NodeData__SizeOfParam* sop = (compiler__ast__NodeData__SizeOfPara
 out = std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 30, .u.SizeOfParam = { sop->param_index, sop->size_text } }, node->span);
 } else if (target != NULL && target->data.tag == compiler__ast__NodeData__LambdaExpr__TAG) {
 compiler__ast__NodeData__LambdaExpr* lam = (compiler__ast__NodeData__LambdaExpr*)(&target->data.u.LambdaExpr);
-std__collections__List_compiler__ast__Param c_params = std__collections__std__collections__List_compiler__ast__Param_map_compiler__ast__Param(&lam->params, (kobel_closure){ (void*)__lambda_fn_24, (void*)&(struct __lambda_env_24){ &self, subst } });
+std__collections__List_compiler__ast__Param c_params = std__collections__std__collections__List_compiler__ast__Param_map_compiler__ast__Param(&lam->params, (kobel_closure){ (void*)__lambda_fn_25, (void*)&(struct __lambda_env_25){ &self, subst } });
 bool __kobel_alive_c_params = true;
 compiler__ast__AstNode* c_body = lam->body != NULL && lam->body->data.tag == compiler__ast__NodeData__BlockStmt__TAG ? compiler__semantic__resolution__TypeResolver_clone_stmt(self, lam->body, subst) : compiler__semantic__resolution__TypeResolver_clone_expr(self, lam->body, subst);
 out = std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 25, .u.LambdaExpr = { (__kobel_alive_c_params = false, c_params), c_body, lam->is_trailing, lam->had_empty_parens } }, node->span);
@@ -21413,12 +21331,12 @@ return std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 8,
 return NULL;
 }
 
-struct __lambda_env_25 {
+struct __lambda_env_26 {
     compiler__semantic__resolution__TypeResolver** self;
 };
 
-static bool __lambda_fn_25(void* __raw_env, compiler__ast__AstNode* ca) {
-    struct __lambda_env_25* __env = (struct __lambda_env_25*)__raw_env;
+static bool __lambda_fn_26(void* __raw_env, compiler__ast__AstNode* ca) {
+    struct __lambda_env_26* __env = (struct __lambda_env_26*)__raw_env;
 {
 compiler__ast__NodeData__NamedType* t_nt = NULL;
 if (ca != NULL && ca->data.tag == compiler__ast__NodeData__NamedType__TAG && (t_nt = (compiler__ast__NodeData__NamedType*)(&ca->data.u.NamedType), 1)) {
@@ -21533,7 +21451,7 @@ compiler__semantic__symbols__GenericTemplate* st = compiler__semantic__resolutio
 if (st != NULL) {
 std__collections__List_mut_ptr_compiler__ast__AstNode targs = compiler__semantic__resolution__TypeResolver_clone_type_args(self, &c->type_args, subst);
 bool __kobel_alive_targs = true;
-bool has_unsubstituted = std__collections__List_mut_ptr_compiler__ast__AstNode_any(&targs, (kobel_closure){ (void*)__lambda_fn_25, (void*)&(struct __lambda_env_25){ &self } });
+bool has_unsubstituted = std__collections__List_mut_ptr_compiler__ast__AstNode_any(&targs, (kobel_closure){ (void*)__lambda_fn_26, (void*)&(struct __lambda_env_26){ &self } });
 if (!has_unsubstituted) {
 compiler__semantic__types__Type* cty = compiler__semantic__resolution__TypeResolver_instantiate_struct(self, st, &targs);
 {
@@ -21568,20 +21486,6 @@ return __ret_tmp;
 return NULL;
 }
 
-struct __lambda_env_26 {
-    compiler__semantic__resolution__TypeResolver** self;
-    compiler__semantic__symbols__GenericSubst* subst;
-};
-
-static compiler__ast__AstNode* __lambda_fn_26(void* __raw_env, compiler__ast__AstNode* n) {
-    struct __lambda_env_26* __env = (struct __lambda_env_26*)__raw_env;
-    return compiler__semantic__resolution__TypeResolver_clone_expr((*(__env->self)), n, (__env->subst));
-}
-
-std__collections__List_mut_ptr_compiler__ast__AstNode compiler__semantic__resolution__TypeResolver_clone_expr_list(compiler__semantic__resolution__TypeResolver* self, std__collections__List_mut_ptr_compiler__ast__AstNode* nodes, compiler__semantic__symbols__GenericSubst* subst) {
-    return std__collections__std__collections__List_mut_ptr_compiler__ast__AstNode_map_mut_ptr_compiler__ast__AstNode(nodes, (kobel_closure){ (void*)__lambda_fn_26, (void*)&(struct __lambda_env_26){ &self, subst } });
-}
-
 struct __lambda_env_27 {
     compiler__semantic__resolution__TypeResolver** self;
     compiler__semantic__symbols__GenericSubst* subst;
@@ -21589,11 +21493,25 @@ struct __lambda_env_27 {
 
 static compiler__ast__AstNode* __lambda_fn_27(void* __raw_env, compiler__ast__AstNode* n) {
     struct __lambda_env_27* __env = (struct __lambda_env_27*)__raw_env;
+    return compiler__semantic__resolution__TypeResolver_clone_expr((*(__env->self)), n, (__env->subst));
+}
+
+std__collections__List_mut_ptr_compiler__ast__AstNode compiler__semantic__resolution__TypeResolver_clone_expr_list(compiler__semantic__resolution__TypeResolver* self, std__collections__List_mut_ptr_compiler__ast__AstNode* nodes, compiler__semantic__symbols__GenericSubst* subst) {
+    return std__collections__std__collections__List_mut_ptr_compiler__ast__AstNode_map_mut_ptr_compiler__ast__AstNode(nodes, (kobel_closure){ (void*)__lambda_fn_27, (void*)&(struct __lambda_env_27){ &self, subst } });
+}
+
+struct __lambda_env_28 {
+    compiler__semantic__resolution__TypeResolver** self;
+    compiler__semantic__symbols__GenericSubst* subst;
+};
+
+static compiler__ast__AstNode* __lambda_fn_28(void* __raw_env, compiler__ast__AstNode* n) {
+    struct __lambda_env_28* __env = (struct __lambda_env_28*)__raw_env;
     return compiler__semantic__resolution__TypeResolver_clone_type((*(__env->self)), n, (__env->subst));
 }
 
 std__collections__List_mut_ptr_compiler__ast__AstNode compiler__semantic__resolution__TypeResolver_clone_type_args(compiler__semantic__resolution__TypeResolver* self, std__collections__List_mut_ptr_compiler__ast__AstNode* nodes, compiler__semantic__symbols__GenericSubst* subst) {
-    return std__collections__std__collections__List_mut_ptr_compiler__ast__AstNode_map_mut_ptr_compiler__ast__AstNode(nodes, (kobel_closure){ (void*)__lambda_fn_27, (void*)&(struct __lambda_env_27){ &self, subst } });
+    return std__collections__std__collections__List_mut_ptr_compiler__ast__AstNode_map_mut_ptr_compiler__ast__AstNode(nodes, (kobel_closure){ (void*)__lambda_fn_28, (void*)&(struct __lambda_env_28){ &self, subst } });
 }
 
 std__collections__List_compiler__ast__WhenArm compiler__semantic__resolution__TypeResolver_clone_when_arms(compiler__semantic__resolution__TypeResolver* self, compiler__ast__AstNode* node, compiler__semantic__symbols__GenericSubst* subst) {
@@ -21656,13 +21574,13 @@ return __ret_tmp;
 }
 }
 
-struct __lambda_env_28 {
+struct __lambda_env_29 {
     compiler__semantic__resolution__TypeResolver** self;
     compiler__semantic__symbols__GenericSubst* subst;
 };
 
-static compiler__ast__AstNode* __lambda_fn_28(void* __raw_env, compiler__ast__AstNode* s) {
-    struct __lambda_env_28* __env = (struct __lambda_env_28*)__raw_env;
+static compiler__ast__AstNode* __lambda_fn_29(void* __raw_env, compiler__ast__AstNode* s) {
+    struct __lambda_env_29* __env = (struct __lambda_env_29*)__raw_env;
     return compiler__semantic__resolution__TypeResolver_clone_stmt((*(__env->self)), s, (__env->subst));
 }
 
@@ -21675,7 +21593,7 @@ compiler__ast__AstNode* target = node;
 compiler__ast__AstNode* out_stmt;
 if (target != NULL && target->data.tag == compiler__ast__NodeData__BlockStmt__TAG) {
 compiler__ast__NodeData__BlockStmt* b = (compiler__ast__NodeData__BlockStmt*)(&target->data.u.BlockStmt);
-out_stmt = std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 31, .u.BlockStmt = { std__collections__std__collections__List_mut_ptr_compiler__ast__AstNode_map_mut_ptr_compiler__ast__AstNode(&b->statements, (kobel_closure){ (void*)__lambda_fn_28, (void*)&(struct __lambda_env_28){ &self, subst } }) } }, node->span);
+out_stmt = std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 31, .u.BlockStmt = { std__collections__std__collections__List_mut_ptr_compiler__ast__AstNode_map_mut_ptr_compiler__ast__AstNode(&b->statements, (kobel_closure){ (void*)__lambda_fn_29, (void*)&(struct __lambda_env_29){ &self, subst } }) } }, node->span);
 } else if (target != NULL && target->data.tag == compiler__ast__NodeData__ExprStmt__TAG) {
 compiler__ast__NodeData__ExprStmt* e = (compiler__ast__NodeData__ExprStmt*)(&target->data.u.ExprStmt);
 out_stmt = std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 32, .u.ExprStmt = { compiler__semantic__resolution__TypeResolver_clone_expr(self, e->expr, subst) } }, node->span);
@@ -21771,13 +21689,13 @@ out_stmt->span = node->span;
 return out_stmt;
 }
 
-struct __lambda_env_29 {
+struct __lambda_env_30 {
     compiler__semantic__resolution__TypeResolver** self;
     compiler__semantic__symbols__GenericSubst* subst;
 };
 
-static compiler__ast__Param __lambda_fn_29(void* __raw_env, compiler__ast__Param p) {
-    struct __lambda_env_29* __env = (struct __lambda_env_29*)__raw_env;
+static compiler__ast__Param __lambda_fn_30(void* __raw_env, compiler__ast__Param p) {
+    struct __lambda_env_30* __env = (struct __lambda_env_30*)__raw_env;
 compiler__ast__AstNode* pt = p.type_node != NULL ? compiler__semantic__resolution__TypeResolver_clone_type((*(__env->self)), p.type_node, (__env->subst)) : NULL;
 compiler__ast__AstNode* dflt = p.default_val != NULL ? compiler__semantic__resolution__TypeResolver_clone_expr((*(__env->self)), p.default_val, (__env->subst)) : NULL;
 return (compiler__ast__Param){ p.name, pt, p.receiver, dflt };
@@ -21787,7 +21705,7 @@ compiler__ast__AstNode* compiler__semantic__resolution__TypeResolver_clone_fn(co
 {
 compiler__ast__NodeData__FnDecl* f = NULL;
 if (node != NULL && node->data.tag == compiler__ast__NodeData__FnDecl__TAG && (f = (compiler__ast__NodeData__FnDecl*)(&node->data.u.FnDecl), 1)) {
-std__collections__List_compiler__ast__Param params = std__collections__std__collections__List_compiler__ast__Param_map_compiler__ast__Param(&f->params, (kobel_closure){ (void*)__lambda_fn_29, (void*)&(struct __lambda_env_29){ &self, subst } });
+std__collections__List_compiler__ast__Param params = std__collections__std__collections__List_compiler__ast__Param_map_compiler__ast__Param(&f->params, (kobel_closure){ (void*)__lambda_fn_30, (void*)&(struct __lambda_env_30){ &self, subst } });
 bool __kobel_alive_params = true;
 compiler__ast__AstNode* rt = f->return_type != NULL ? compiler__semantic__resolution__TypeResolver_clone_type(self, f->return_type, subst) : NULL;
 compiler__ast__AstNode* cloned_fn = std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 46, .u.FnDecl = { new_name, std__collections__List_compiler__ast__GenericParam_new(NULL, 0), (__kobel_alive_params = false, params), rt, f->body != NULL ? compiler__semantic__resolution__TypeResolver_clone_stmt(self, f->body, subst) : NULL, f->public, f->operator, f->is_new, f->is_drop } }, node->span);
@@ -21869,19 +21787,19 @@ k++;
 return name;
 }
 
-struct __lambda_env_30 {
+struct __lambda_env_31 {
     compiler__semantic__types__TraitMethod* m;
 };
 
-static bool __lambda_fn_30(void* __raw_env, compiler__semantic__types__TraitMethod* e) {
-    struct __lambda_env_30* __env = (struct __lambda_env_30*)__raw_env;
+static bool __lambda_fn_31(void* __raw_env, compiler__semantic__types__TraitMethod* e) {
+    struct __lambda_env_31* __env = (struct __lambda_env_31*)__raw_env;
     return kobel_streq(e->name, (__env->m)->name) && e->arity == (__env->m)->arity && e->receiver == (__env->m)->receiver;
 }
 
 void compiler__semantic__resolution__trait_put_method(std__collections__List_ptr_compiler__semantic__types__TraitMethod* out, compiler__semantic__types__TraitMethod* m) {
 size_t idx;
 {
-__kobel_eu_usz__std__collections__CollectionErr __eu_src_56 = std__collections__List_ptr_compiler__semantic__types__TraitMethod_index_where(&*out, (kobel_closure){ (void*)__lambda_fn_30, (void*)&(struct __lambda_env_30){ m } });
+__kobel_eu_usz__std__collections__CollectionErr __eu_src_56 = std__collections__List_ptr_compiler__semantic__types__TraitMethod_index_where(&*out, (kobel_closure){ (void*)__lambda_fn_31, (void*)&(struct __lambda_env_31){ m } });
 if (__eu_src_56.is_ok) {
 idx = __eu_src_56.u.ok;
 } else {
@@ -21895,12 +21813,12 @@ return;
 std__collections__List_ptr_compiler__semantic__types__TraitMethod_plus_assign(out, m);
 }
 
-struct __lambda_env_31 {
+struct __lambda_env_32 {
     compiler__semantic__resolution__TypeResolver** self;
 };
 
-static compiler__ast__AstNode* __lambda_fn_31(void* __raw_env, compiler__semantic__types__Type* aty) {
-    struct __lambda_env_31* __env = (struct __lambda_env_31*)__raw_env;
+static compiler__ast__AstNode* __lambda_fn_32(void* __raw_env, compiler__semantic__types__Type* aty) {
+    struct __lambda_env_32* __env = (struct __lambda_env_32*)__raw_env;
     return std__memory__Arena_ast_type_from_type((*(__env->self))->arena, aty);
 }
 
@@ -22023,7 +21941,7 @@ self->current_self_type = s_type;
 size_t mark2 = compiler__semantic__resolution__TypeSubst_push(&self->subst, &((std__collections__List_str[1]){ compiler__semantic__symbols__GenericTemplate_param_names(impl_tmpl) }[0]), &args, compiler__semantic__types__PrimTypes_t_none(compiler__semantic__resolution__TypeResolver_prims(self)));
 std__collections__List_mut_ptr_compiler__ast__AstNode methods = std__collections__List_mut_ptr_compiler__ast__AstNode_new(NULL, 0);
 bool __kobel_alive_methods = true;
-std__collections__List_mut_ptr_compiler__ast__AstNode canon_arg_asts = std__collections__std__collections__List_ptr_compiler__semantic__types__Type_map_mut_ptr_compiler__ast__AstNode(&args, (kobel_closure){ (void*)__lambda_fn_31, (void*)&(struct __lambda_env_31){ &self } });
+std__collections__List_mut_ptr_compiler__ast__AstNode canon_arg_asts = std__collections__std__collections__List_ptr_compiler__semantic__types__Type_map_mut_ptr_compiler__ast__AstNode(&args, (kobel_closure){ (void*)__lambda_fn_32, (void*)&(struct __lambda_env_32){ &self } });
 bool __kobel_alive_canon_arg_asts = true;
 {
 size_t __for_n = std__collections__List_mut_ptr_compiler__ast__AstNode_count(&im->methods);
@@ -22265,19 +22183,19 @@ return sym->type_ptr;
 return NULL;
 }
 
-struct __lambda_env_32 {
+struct __lambda_env_33 {
     compiler__semantic__resolution__TypeResolver** self;
 };
 
-static compiler__ast__StructField __lambda_fn_32(void* __raw_env, compiler__semantic__types__StructField f) {
-    struct __lambda_env_32* __env = (struct __lambda_env_32*)__raw_env;
+static compiler__ast__StructField __lambda_fn_33(void* __raw_env, compiler__semantic__types__StructField f) {
+    struct __lambda_env_33* __env = (struct __lambda_env_33*)__raw_env;
 compiler__ast__AstNode* ty_ast = std__memory__Arena_ast_type_from_type((*(__env->self))->arena, f.type_ptr);
 compiler__semantic__symbols__SymbolTable_set_node_type((*(__env->self))->symtab, ty_ast, f.type_ptr);
 return (compiler__ast__StructField){ f.name, ty_ast, f.public, f.default_val };
 }
 
 compiler__ast__AstNode* compiler__semantic__resolution__TypeResolver_struct_decl_view(compiler__semantic__resolution__TypeResolver* self, kobel_str name, std__collections__List_compiler__semantic__types__StructField* fields, bool public, compiler__core__Span span) {
-std__collections__List_compiler__ast__StructField ast_fields = std__collections__std__collections__List_compiler__semantic__types__StructField_map_compiler__ast__StructField(fields, (kobel_closure){ (void*)__lambda_fn_32, (void*)&(struct __lambda_env_32){ &self } });
+std__collections__List_compiler__ast__StructField ast_fields = std__collections__std__collections__List_compiler__semantic__types__StructField_map_compiler__ast__StructField(fields, (kobel_closure){ (void*)__lambda_fn_33, (void*)&(struct __lambda_env_33){ &self } });
 bool __kobel_alive_ast_fields = true;
 compiler__ast__AstNode* view_node = std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 47, .u.StructDecl = { name, std__collections__List_compiler__ast__GenericParam_new(NULL, 0), (__kobel_alive_ast_fields = false, ast_fields), public, false, true } }, span);
 compiler__semantic__symbols__SymbolTable_set_ident_name(self->symtab, view_node, name);
@@ -22316,17 +22234,17 @@ return compiler__semantic__resolution__TypeResolver_type_token(self, ty);
 }
 }
 
-struct __lambda_env_33 {
+struct __lambda_env_34 {
     compiler__semantic__resolution__TypeResolver* self;
 };
 
-static kobel_str __lambda_fn_33(void* __raw_env, compiler__semantic__types__Type* a) {
-    struct __lambda_env_33* __env = (struct __lambda_env_33*)__raw_env;
+static kobel_str __lambda_fn_34(void* __raw_env, compiler__semantic__types__Type* a) {
+    struct __lambda_env_34* __env = (struct __lambda_env_34*)__raw_env;
     return compiler__semantic__resolution__TypeResolver_canonical_type_token((__env->self), a);
 }
 
 kobel_str compiler__semantic__resolution__TypeResolver_type_token_list_of(compiler__semantic__resolution__TypeResolver* self, std__collections__List_ptr_compiler__semantic__types__Type* args) {
-    return str_join(KOBEL_STR("_"), &((std__collections__List_str[1]){ std__collections__std__collections__List_ptr_compiler__semantic__types__Type_map_str(args, (kobel_closure){ (void*)__lambda_fn_33, (void*)&(struct __lambda_env_33){ self } }) }[0]));
+    return std__collections__List_str_join(((std__collections__List_str[1]){std__collections__std__collections__List_ptr_compiler__semantic__types__Type_map_str(args, (kobel_closure){ (void*)__lambda_fn_34, (void*)&(struct __lambda_env_34){ self } })}), KOBEL_STR("_"));
 }
 
 kobel_str compiler__semantic__resolution__TypeResolver_instantiate_fn(compiler__semantic__resolution__TypeResolver* self, compiler__semantic__symbols__GenericTemplate* tmpl, std__collections__List_mut_ptr_compiler__ast__AstNode* arg_asts) {
@@ -22469,12 +22387,12 @@ __for_i = __for_i + 1;
 }
 }
 
-struct __lambda_env_34 {
+struct __lambda_env_35 {
     compiler__ast__AssocBinding b;
 };
 
-static bool __lambda_fn_34(void* __raw_env, kobel_str a) {
-    struct __lambda_env_34* __env = (struct __lambda_env_34*)__raw_env;
+static bool __lambda_fn_35(void* __raw_env, kobel_str a) {
+    struct __lambda_env_35* __env = (struct __lambda_env_35*)__raw_env;
     return kobel_streq(a, (__env->b).name);
 }
 
@@ -22496,7 +22414,7 @@ size_t __for_n = std__collections__List_compiler__ast__AssocBinding_count(bindin
 size_t __for_i = 0;
 while (__for_i < __for_n) {
 compiler__ast__AssocBinding b = std__collections__List_compiler__ast__AssocBinding_at(bindings, __for_i);
-bool declared = std__collections__List_str_any(&trait_info->assoc_types, (kobel_closure){ (void*)__lambda_fn_34, (void*)&(struct __lambda_env_34){ b } });
+bool declared = std__collections__List_str_any(&trait_info->assoc_types, (kobel_closure){ (void*)__lambda_fn_35, (void*)&(struct __lambda_env_35){ b } });
 if (!declared) {
 compiler__semantic__resolution__TypeResolver_report_error(self, node, kobel_concat(5, KOBEL_STR("Trait '"), (*trait_info).name, KOBEL_STR("' has no associated type '"), b.name, KOBEL_STR("'")));
 }
@@ -22533,12 +22451,12 @@ __for_i = __for_i + 1;
 }
 }
 
-struct __lambda_env_35 {
+struct __lambda_env_36 {
     compiler__semantic__types__TraitMethod* tm;
 };
 
-static bool __lambda_fn_35(void* __raw_env, compiler__ast__AstNode* m) {
-    struct __lambda_env_35* __env = (struct __lambda_env_35*)__raw_env;
+static bool __lambda_fn_36(void* __raw_env, compiler__ast__AstNode* m) {
+    struct __lambda_env_36* __env = (struct __lambda_env_36*)__raw_env;
 {
 compiler__ast__NodeData__FnDecl* f = NULL;
 if (m != NULL && m->data.tag == compiler__ast__NodeData__FnDecl__TAG && (f = (compiler__ast__NodeData__FnDecl*)(&m->data.u.FnDecl), 1)) {
@@ -22565,7 +22483,7 @@ size_t __for_n = std__collections__List_ptr_compiler__semantic__types__TraitMeth
 size_t __for_i = 0;
 while (__for_i < __for_n) {
 compiler__semantic__types__TraitMethod* tm = std__collections__List_ptr_compiler__semantic__types__TraitMethod_at(&effective, __for_i);
-bool have = std__collections__List_mut_ptr_compiler__ast__AstNode_any(&im->methods, (kobel_closure){ (void*)__lambda_fn_35, (void*)&(struct __lambda_env_35){ tm } });
+bool have = std__collections__List_mut_ptr_compiler__ast__AstNode_any(&im->methods, (kobel_closure){ (void*)__lambda_fn_36, (void*)&(struct __lambda_env_36){ tm } });
 if (have) {
 __for_i = __for_i + 1;
 continue;
@@ -22585,7 +22503,7 @@ if (__kobel_alive_seen) __kobel_drop_std__collections__HashSet_str(&seen);
 if (__kobel_alive_effective) __kobel_drop_std__collections__List_ptr_compiler__semantic__types__TraitMethod(&effective);
 }
 
-static kobel_str __lambda_fn_36(void* __raw_env, compiler__semantic__types__MethodInfo* m) {
+static kobel_str __lambda_fn_37(void* __raw_env, compiler__semantic__types__MethodInfo* m) {
     (void)__raw_env;
     return m->c_name;
 }
@@ -22629,7 +22547,7 @@ compiler__semantic__resolution__TypeResolver_apply_trait(self, node, im, st_info
 }
 std__collections__List_str overloaded = compiler__semantic__resolution__overloaded_names(im);
 bool __kobel_alive_overloaded = true;
-std__collections__List_str used_names = std__collections__std__collections__List_ptr_compiler__semantic__types__MethodInfo_map_str(&st_info->methods, (kobel_closure){ (void*)__lambda_fn_36, NULL });
+std__collections__List_str used_names = std__collections__std__collections__List_ptr_compiler__semantic__types__MethodInfo_map_str(&st_info->methods, (kobel_closure){ (void*)__lambda_fn_37, NULL });
 bool __kobel_alive_used_names = true;
 {
 size_t __for_n = std__collections__List_mut_ptr_compiler__ast__AstNode_count(&im->methods);
@@ -22864,28 +22782,28 @@ compiler__semantic__symbols__GenericTemplate* compiler__semantic__resolution__Ty
     return std__memory__Arena_create_val_compiler__semantic__symbols__GenericTemplate(self->arena, (compiler__semantic__symbols__GenericTemplate){ name, self->current_module, node, is_method, self_type });
 }
 
-struct __lambda_env_37 {
-    kobel_str name;
-    kobel_str module;
-};
-
-static bool __lambda_fn_37(void* __raw_env, compiler__semantic__symbols__GenericTemplate* t) {
-    struct __lambda_env_37* __env = (struct __lambda_env_37*)__raw_env;
-    return kobel_streq(t->name, (__env->name)) && kobel_streq(t->module, (__env->module));
-}
-
 struct __lambda_env_38 {
     kobel_str name;
     kobel_str module;
 };
 
-static bool __lambda_fn_38(void* __raw_env, compiler__semantic__symbols__GenericTemplate* f) {
+static bool __lambda_fn_38(void* __raw_env, compiler__semantic__symbols__GenericTemplate* t) {
     struct __lambda_env_38* __env = (struct __lambda_env_38*)__raw_env;
+    return kobel_streq(t->name, (__env->name)) && kobel_streq(t->module, (__env->module));
+}
+
+struct __lambda_env_39 {
+    kobel_str name;
+    kobel_str module;
+};
+
+static bool __lambda_fn_39(void* __raw_env, compiler__semantic__symbols__GenericTemplate* f) {
+    struct __lambda_env_39* __env = (struct __lambda_env_39*)__raw_env;
     return kobel_streq(f->name, (__env->name)) && kobel_streq(f->module, (__env->module));
 }
 
 bool compiler__semantic__resolution__TypeResolver_template_in_module(compiler__semantic__resolution__TypeResolver* self, kobel_str module, kobel_str name) {
-    return std__collections__List_ptr_compiler__semantic__symbols__GenericTemplate_any(&(*self->symtab).gen.struct_templates, (kobel_closure){ (void*)__lambda_fn_37, (void*)&(struct __lambda_env_37){ name, module } }) || std__collections__List_ptr_compiler__semantic__symbols__GenericTemplate_any(&(*self->symtab).gen.fn_templates, (kobel_closure){ (void*)__lambda_fn_38, (void*)&(struct __lambda_env_38){ name, module } });
+    return std__collections__List_ptr_compiler__semantic__symbols__GenericTemplate_any(&(*self->symtab).gen.struct_templates, (kobel_closure){ (void*)__lambda_fn_38, (void*)&(struct __lambda_env_38){ name, module } }) || std__collections__List_ptr_compiler__semantic__symbols__GenericTemplate_any(&(*self->symtab).gen.fn_templates, (kobel_closure){ (void*)__lambda_fn_39, (void*)&(struct __lambda_env_39){ name, module } });
 }
 
 compiler__semantic__symbols__Symbol* compiler__semantic__resolution__TypeResolver_find_instance_symbol(compiler__semantic__resolution__TypeResolver* self, kobel_str name) {
@@ -24020,21 +23938,21 @@ __kobel_unwrap___kobel_eu_ptr_compiler__semantic__types__Type__std__collections_
 }
 }
 
-struct __lambda_env_39 {
+struct __lambda_env_40 {
     kobel_str name;
     size_t arity;
     compiler__ast__Receiver receiver;
 };
 
-static bool __lambda_fn_39(void* __raw_env, compiler__semantic__types__TraitMethod* m) {
-    struct __lambda_env_39* __env = (struct __lambda_env_39*)__raw_env;
+static bool __lambda_fn_40(void* __raw_env, compiler__semantic__types__TraitMethod* m) {
+    struct __lambda_env_40* __env = (struct __lambda_env_40*)__raw_env;
     return kobel_streq(m->name, (__env->name)) && m->arity == (__env->arity) && m->receiver == (__env->receiver);
 }
 
 compiler__semantic__types__TraitMethod* compiler__semantic__declaration__trait_method_in(std__collections__List_ptr_compiler__semantic__types__TraitMethod* list, kobel_str name, size_t arity, compiler__ast__Receiver receiver) {
 size_t idx;
 {
-__kobel_eu_usz__std__collections__CollectionErr __eu_src_67 = std__collections__List_ptr_compiler__semantic__types__TraitMethod_index_where(list, (kobel_closure){ (void*)__lambda_fn_39, (void*)&(struct __lambda_env_39){ name, arity, receiver } });
+__kobel_eu_usz__std__collections__CollectionErr __eu_src_67 = std__collections__List_ptr_compiler__semantic__types__TraitMethod_index_where(list, (kobel_closure){ (void*)__lambda_fn_40, (void*)&(struct __lambda_env_40){ name, arity, receiver } });
 if (__eu_src_67.is_ok) {
 idx = __eu_src_67.u.ok;
 } else {
@@ -24502,7 +24420,7 @@ if (__kobel_alive_param_types) __kobel_drop_std__collections__List_ptr_compiler_
 }
 }
 
-static bool __lambda_fn_40(void* __raw_env, compiler__ast__EnumMember* m) {
+static bool __lambda_fn_41(void* __raw_env, compiler__ast__EnumMember* m) {
     (void)__raw_env;
     return !std__collections__List_compiler__ast__EnumField_empty(&m->payload);
 }
@@ -24512,7 +24430,7 @@ void compiler__semantic__declaration__DeclarationCollector_collect_enum(compiler
 compiler__ast__NodeData__EnumDecl* e = NULL;
 if (node != NULL && node->data.tag == compiler__ast__NodeData__EnumDecl__TAG && (e = (compiler__ast__NodeData__EnumDecl*)(&node->data.u.EnumDecl), 1)) {
 compiler__semantic__types__Type* under_type = e->underlying_type != NULL ? compiler__semantic__declaration__DeclarationCollector_resolve_ast_type(self, e->underlying_type) : compiler__semantic__types__PrimTypes_t_prim(compiler__semantic__declaration__DeclarationCollector_prims(self), compiler__semantic__types__Type_i32());
-bool is_payload = std__collections__List_compiler__ast__EnumMember_any_ptr(&e->members, (kobel_closure){ (void*)__lambda_fn_40, NULL });
+bool is_payload = std__collections__List_compiler__ast__EnumMember_any_ptr(&e->members, (kobel_closure){ (void*)__lambda_fn_41, NULL });
 if (is_payload) {
 compiler__semantic__declaration__DeclarationCollector_collect_payload_enum(self, node, e, under_type);
 return;
@@ -25109,7 +25027,7 @@ __for_i = __for_i + 1;
 }
 }
 
-static bool __lambda_fn_41(void* __raw_env, compiler__ast__EnumMember* m) {
+static bool __lambda_fn_42(void* __raw_env, compiler__ast__EnumMember* m) {
     (void)__raw_env;
     return !std__collections__List_compiler__ast__EnumField_empty(&m->payload);
 }
@@ -25127,7 +25045,7 @@ compiler__ast__NodeData__ModuleDecl* t = (compiler__ast__NodeData__ModuleDecl*)(
 compiler__semantic__declaration__DeclarationCollector_collect_module(self, d);
 } else if (t != NULL && t->data.tag == compiler__ast__NodeData__EnumDecl__TAG) {
 compiler__ast__NodeData__EnumDecl* e = (compiler__ast__NodeData__EnumDecl*)(&t->data.u.EnumDecl);
-bool has_p = std__collections__List_compiler__ast__EnumMember_any_ptr(&e->members, (kobel_closure){ (void*)__lambda_fn_41, NULL });
+bool has_p = std__collections__List_compiler__ast__EnumMember_any_ptr(&e->members, (kobel_closure){ (void*)__lambda_fn_42, NULL });
 if (has_p == want_payload) {
 compiler__semantic__declaration__DeclarationCollector_collect_enum(self, d);
 }
@@ -25262,7 +25180,7 @@ compiler__semantic__declaration__DeclarationCollector_report_error(self, expr, K
 return 0;
 }
 
-static kobel_str __lambda_fn_42(void* __raw_env, compiler__semantic__types__MethodInfo* m) {
+static kobel_str __lambda_fn_43(void* __raw_env, compiler__semantic__types__MethodInfo* m) {
     (void)__raw_env;
     return m->c_name;
 }
@@ -25298,7 +25216,7 @@ compiler__semantic__declaration__DeclarationCollector_apply_trait(self, node, im
 }
 std__collections__List_str overloaded = compiler__semantic__resolution__overloaded_names(im);
 bool __kobel_alive_overloaded = true;
-std__collections__List_str used_names = std__collections__std__collections__List_ptr_compiler__semantic__types__MethodInfo_map_str(&st_info->methods, (kobel_closure){ (void*)__lambda_fn_42, NULL });
+std__collections__List_str used_names = std__collections__std__collections__List_ptr_compiler__semantic__types__MethodInfo_map_str(&st_info->methods, (kobel_closure){ (void*)__lambda_fn_43, NULL });
 bool __kobel_alive_used_names = true;
 {
 size_t __for_n = std__collections__List_mut_ptr_compiler__ast__AstNode_count(&im->methods);
@@ -25354,7 +25272,7 @@ return false;
 return true;
 }
 
-static kobel_str __lambda_fn_43(void* __raw_env, compiler__semantic__types__MethodInfo* m) {
+static kobel_str __lambda_fn_44(void* __raw_env, compiler__semantic__types__MethodInfo* m) {
     (void)__raw_env;
     return m->c_name;
 }
@@ -25368,7 +25286,7 @@ compiler__semantic__declaration__DeclarationCollector_apply_trait(self, node, im
 }
 std__collections__List_str overloaded = compiler__semantic__resolution__overloaded_names(im);
 bool __kobel_alive_overloaded = true;
-std__collections__List_str used_names = std__collections__std__collections__List_ptr_compiler__semantic__types__MethodInfo_map_str(&en_info->methods, (kobel_closure){ (void*)__lambda_fn_43, NULL });
+std__collections__List_str used_names = std__collections__std__collections__List_ptr_compiler__semantic__types__MethodInfo_map_str(&en_info->methods, (kobel_closure){ (void*)__lambda_fn_44, NULL });
 bool __kobel_alive_used_names = true;
 {
 size_t __for_n = std__collections__List_mut_ptr_compiler__ast__AstNode_count(&im->methods);
@@ -25948,7 +25866,7 @@ compiler__semantic__symbols__SymbolTable_set_ident_name(self->symtab, m_node, m_
 if (__kobel_alive_param_types) __kobel_drop_std__collections__List_ptr_compiler__semantic__types__Type(&param_types);
 }
 
-static kobel_str __lambda_fn_44(void* __raw_env, compiler__semantic__types__MethodInfo* m) {
+static kobel_str __lambda_fn_45(void* __raw_env, compiler__semantic__types__MethodInfo* m) {
     (void)__raw_env;
     return m->c_name;
 }
@@ -25956,7 +25874,7 @@ static kobel_str __lambda_fn_44(void* __raw_env, compiler__semantic__types__Meth
 void compiler__semantic__declaration__DeclarationCollector_collect_object_methods(compiler__semantic__declaration__DeclarationCollector* self, kobel_str orig_name, compiler__ast__NodeData__ObjectDecl* obj, kobel_str obj_c_name, compiler__semantic__types__StructType* obj_info) {
 std__collections__List_str overloaded = compiler__semantic__resolution__overloaded_method_names(&obj->methods);
 bool __kobel_alive_overloaded = true;
-std__collections__List_str used_names = std__collections__std__collections__List_ptr_compiler__semantic__types__MethodInfo_map_str(&obj_info->methods, (kobel_closure){ (void*)__lambda_fn_44, NULL });
+std__collections__List_str used_names = std__collections__std__collections__List_ptr_compiler__semantic__types__MethodInfo_map_str(&obj_info->methods, (kobel_closure){ (void*)__lambda_fn_45, NULL });
 bool __kobel_alive_used_names = true;
 {
 size_t __for_n = std__collections__List_mut_ptr_compiler__ast__AstNode_count(&obj->methods);
@@ -26070,12 +25988,12 @@ __for_i = __for_i + 1;
 }
 }
 
-struct __lambda_env_45 {
+struct __lambda_env_46 {
     compiler__ast__AssocBinding b;
 };
 
-static bool __lambda_fn_45(void* __raw_env, kobel_str a) {
-    struct __lambda_env_45* __env = (struct __lambda_env_45*)__raw_env;
+static bool __lambda_fn_46(void* __raw_env, kobel_str a) {
+    struct __lambda_env_46* __env = (struct __lambda_env_46*)__raw_env;
     return kobel_streq(a, (__env->b).name);
 }
 
@@ -26097,7 +26015,7 @@ size_t __for_n = std__collections__List_compiler__ast__AssocBinding_count(bindin
 size_t __for_i = 0;
 while (__for_i < __for_n) {
 compiler__ast__AssocBinding b = std__collections__List_compiler__ast__AssocBinding_at(bindings, __for_i);
-bool declared = std__collections__List_str_any(&trait_info->assoc_types, (kobel_closure){ (void*)__lambda_fn_45, (void*)&(struct __lambda_env_45){ b } });
+bool declared = std__collections__List_str_any(&trait_info->assoc_types, (kobel_closure){ (void*)__lambda_fn_46, (void*)&(struct __lambda_env_46){ b } });
 if (!declared) {
 compiler__semantic__declaration__DeclarationCollector_report_error(self, node, kobel_concat(5, KOBEL_STR("Trait '"), (*trait_info).name, KOBEL_STR("' has no associated type '"), b.name, KOBEL_STR("'")));
 }
@@ -26134,12 +26052,12 @@ __for_i = __for_i + 1;
 }
 }
 
-struct __lambda_env_46 {
+struct __lambda_env_47 {
     compiler__semantic__types__TraitMethod* tm;
 };
 
-static bool __lambda_fn_46(void* __raw_env, compiler__ast__AstNode* m) {
-    struct __lambda_env_46* __env = (struct __lambda_env_46*)__raw_env;
+static bool __lambda_fn_47(void* __raw_env, compiler__ast__AstNode* m) {
+    struct __lambda_env_47* __env = (struct __lambda_env_47*)__raw_env;
 {
 compiler__ast__NodeData__FnDecl* f = NULL;
 if (m != NULL && m->data.tag == compiler__ast__NodeData__FnDecl__TAG && (f = (compiler__ast__NodeData__FnDecl*)(&m->data.u.FnDecl), 1)) {
@@ -26166,7 +26084,7 @@ size_t __for_n = std__collections__List_ptr_compiler__semantic__types__TraitMeth
 size_t __for_i = 0;
 while (__for_i < __for_n) {
 compiler__semantic__types__TraitMethod* tm = std__collections__List_ptr_compiler__semantic__types__TraitMethod_at(&effective, __for_i);
-bool have = std__collections__List_mut_ptr_compiler__ast__AstNode_any(&im->methods, (kobel_closure){ (void*)__lambda_fn_46, (void*)&(struct __lambda_env_46){ tm } });
+bool have = std__collections__List_mut_ptr_compiler__ast__AstNode_any(&im->methods, (kobel_closure){ (void*)__lambda_fn_47, (void*)&(struct __lambda_env_47){ tm } });
 if (have) {
 __for_i = __for_i + 1;
 continue;
@@ -26202,18 +26120,18 @@ return u->is_postfix && u->op == 23;
 return false;
 }
 
-static bool __lambda_fn_47(void* __raw_env, compiler__ast__AstNode* p) {
+static bool __lambda_fn_48(void* __raw_env, compiler__ast__AstNode* p) {
     (void)__raw_env;
     return compiler__ast__AstNode_unwrap_group(p) != NULL && compiler__ast__AstNode_unwrap_group(p)->data.tag == compiler__ast__NodeData__IsExpr__TAG;
 }
 
-static bool __lambda_fn_48(void* __raw_env, compiler__ast__WhenArm* arm) {
+static bool __lambda_fn_49(void* __raw_env, compiler__ast__WhenArm* arm) {
     (void)__raw_env;
-    return (arm->body != NULL && arm->body->data.tag == compiler__ast__NodeData__BlockStmt__TAG) || std__collections__List_mut_ptr_compiler__ast__AstNode_any(&arm->patterns, (kobel_closure){ (void*)__lambda_fn_47, NULL });
+    return (arm->body != NULL && arm->body->data.tag == compiler__ast__NodeData__BlockStmt__TAG) || std__collections__List_mut_ptr_compiler__ast__AstNode_any(&arm->patterns, (kobel_closure){ (void*)__lambda_fn_48, NULL });
 }
 
 bool compiler__semantic__lowering__LoweringPass_when_has_blocks(compiler__semantic__lowering__LoweringPass* self, compiler__ast__NodeData__WhenExpr* we) {
-    return std__collections__List_compiler__ast__WhenArm_any_ptr(&we->arms, (kobel_closure){ (void*)__lambda_fn_48, NULL });
+    return std__collections__List_compiler__ast__WhenArm_any_ptr(&we->arms, (kobel_closure){ (void*)__lambda_fn_49, NULL });
 }
 
 compiler__ast__AstNode* compiler__semantic__lowering__LoweringPass_single_stmt_block(compiler__semantic__lowering__LoweringPass* self, compiler__ast__AstNode* s) {
@@ -27109,22 +27027,13 @@ if (__kobel_alive_linfo) __kobel_drop_compiler__semantic__symbols__LambdaInfo(&l
 return node;
 }
 
-struct __lambda_env_49 {
-    compiler__semantic__lowering__LoweringPass* self;
-};
-
-static bool __lambda_fn_49(void* __raw_env, compiler__ast__AstNode* a) {
-    struct __lambda_env_49* __env = (struct __lambda_env_49*)__raw_env;
-    return compiler__semantic__lowering__LoweringPass_expr_needs_eu_lower((__env->self), a);
-}
-
 struct __lambda_env_50 {
     compiler__semantic__lowering__LoweringPass* self;
 };
 
-static bool __lambda_fn_50(void* __raw_env, compiler__ast__AstNode* el) {
+static bool __lambda_fn_50(void* __raw_env, compiler__ast__AstNode* a) {
     struct __lambda_env_50* __env = (struct __lambda_env_50*)__raw_env;
-    return compiler__semantic__lowering__LoweringPass_expr_needs_eu_lower((__env->self), el);
+    return compiler__semantic__lowering__LoweringPass_expr_needs_eu_lower((__env->self), a);
 }
 
 struct __lambda_env_51 {
@@ -27140,9 +27049,9 @@ struct __lambda_env_52 {
     compiler__semantic__lowering__LoweringPass* self;
 };
 
-static bool __lambda_fn_52(void* __raw_env, compiler__ast__AstNode* a) {
+static bool __lambda_fn_52(void* __raw_env, compiler__ast__AstNode* el) {
     struct __lambda_env_52* __env = (struct __lambda_env_52*)__raw_env;
-    return compiler__semantic__lowering__LoweringPass_expr_needs_eu_lower((__env->self), a);
+    return compiler__semantic__lowering__LoweringPass_expr_needs_eu_lower((__env->self), el);
 }
 
 struct __lambda_env_53 {
@@ -27151,6 +27060,15 @@ struct __lambda_env_53 {
 
 static bool __lambda_fn_53(void* __raw_env, compiler__ast__AstNode* a) {
     struct __lambda_env_53* __env = (struct __lambda_env_53*)__raw_env;
+    return compiler__semantic__lowering__LoweringPass_expr_needs_eu_lower((__env->self), a);
+}
+
+struct __lambda_env_54 {
+    compiler__semantic__lowering__LoweringPass* self;
+};
+
+static bool __lambda_fn_54(void* __raw_env, compiler__ast__AstNode* a) {
+    struct __lambda_env_54* __env = (struct __lambda_env_54*)__raw_env;
     return compiler__semantic__lowering__LoweringPass_expr_needs_eu_lower((__env->self), a);
 }
 
@@ -27173,7 +27091,7 @@ compiler__ast__NodeData__BinaryExpr* b = (compiler__ast__NodeData__BinaryExpr*)(
 return (b->op == 48 && compiler__semantic__lowering__LoweringPass_type_of(self, node) != NULL && compiler__semantic__lowering__LoweringPass_type_of(self, node)->kind == 20) || compiler__semantic__lowering__LoweringPass_expr_needs_eu_lower(self, b->left) || compiler__semantic__lowering__LoweringPass_expr_needs_eu_lower(self, b->right);
 } else if (node != NULL && node->data.tag == compiler__ast__NodeData__CallExpr__TAG) {
 compiler__ast__NodeData__CallExpr* c = (compiler__ast__NodeData__CallExpr*)(&node->data.u.CallExpr);
-return compiler__semantic__lowering__LoweringPass_expr_needs_eu_lower(self, c->callee) || std__collections__List_mut_ptr_compiler__ast__AstNode_any(&c->args, (kobel_closure){ (void*)__lambda_fn_49, (void*)&(struct __lambda_env_49){ self } });
+return compiler__semantic__lowering__LoweringPass_expr_needs_eu_lower(self, c->callee) || std__collections__List_mut_ptr_compiler__ast__AstNode_any(&c->args, (kobel_closure){ (void*)__lambda_fn_50, (void*)&(struct __lambda_env_50){ self } });
 } else if (node != NULL && node->data.tag == compiler__ast__NodeData__MemberExpr__TAG) {
 compiler__ast__NodeData__MemberExpr* m = (compiler__ast__NodeData__MemberExpr*)(&node->data.u.MemberExpr);
 return compiler__semantic__lowering__LoweringPass_expr_needs_eu_lower(self, compiler__semantic__symbols__SymbolTable_get_obj_replace(self->symtab, node) != NULL ? compiler__semantic__symbols__SymbolTable_get_obj_replace(self->symtab, node) : m->object);
@@ -27191,10 +27109,10 @@ compiler__ast__NodeData__CastExpr* cst = (compiler__ast__NodeData__CastExpr*)(&n
 return compiler__semantic__lowering__LoweringPass_expr_needs_eu_lower(self, cst->expr);
 } else if (node != NULL && node->data.tag == compiler__ast__NodeData__TupleExpr__TAG) {
 compiler__ast__NodeData__TupleExpr* te = (compiler__ast__NodeData__TupleExpr*)(&node->data.u.TupleExpr);
-return std__collections__List_mut_ptr_compiler__ast__AstNode_any(&te->elements, (kobel_closure){ (void*)__lambda_fn_50, (void*)&(struct __lambda_env_50){ self } });
+return std__collections__List_mut_ptr_compiler__ast__AstNode_any(&te->elements, (kobel_closure){ (void*)__lambda_fn_51, (void*)&(struct __lambda_env_51){ self } });
 } else if (node != NULL && node->data.tag == compiler__ast__NodeData__ArrayLiteralExpr__TAG) {
 compiler__ast__NodeData__ArrayLiteralExpr* al = (compiler__ast__NodeData__ArrayLiteralExpr*)(&node->data.u.ArrayLiteralExpr);
-return std__collections__List_mut_ptr_compiler__ast__AstNode_any(&al->elements, (kobel_closure){ (void*)__lambda_fn_51, (void*)&(struct __lambda_env_51){ self } });
+return std__collections__List_mut_ptr_compiler__ast__AstNode_any(&al->elements, (kobel_closure){ (void*)__lambda_fn_52, (void*)&(struct __lambda_env_52){ self } });
 } else if (node != NULL && node->data.tag == compiler__ast__NodeData__IfExpr__TAG) {
 compiler__ast__NodeData__IfExpr* ie = (compiler__ast__NodeData__IfExpr*)(&node->data.u.IfExpr);
 return compiler__semantic__lowering__LoweringPass_expr_needs_eu_lower(self, ie->condition) || compiler__semantic__lowering__LoweringPass_expr_needs_eu_lower(self, ie->then_branch) || compiler__semantic__lowering__LoweringPass_expr_needs_eu_lower(self, ie->else_branch);
@@ -27223,10 +27141,10 @@ compiler__ast__NodeData__IsExpr* ise = (compiler__ast__NodeData__IsExpr*)(&node-
 return compiler__semantic__lowering__LoweringPass_expr_needs_eu_lower(self, compiler__semantic__symbols__SymbolTable_get_obj_replace(self->symtab, node) != NULL ? compiler__semantic__symbols__SymbolTable_get_obj_replace(self->symtab, node) : ise->expr);
 } else if (node != NULL && node->data.tag == compiler__ast__NodeData__StructCtorExpr__TAG) {
 compiler__ast__NodeData__StructCtorExpr* sc = (compiler__ast__NodeData__StructCtorExpr*)(&node->data.u.StructCtorExpr);
-return std__collections__List_mut_ptr_compiler__ast__AstNode_any(&sc->args, (kobel_closure){ (void*)__lambda_fn_52, (void*)&(struct __lambda_env_52){ self } });
+return std__collections__List_mut_ptr_compiler__ast__AstNode_any(&sc->args, (kobel_closure){ (void*)__lambda_fn_53, (void*)&(struct __lambda_env_53){ self } });
 } else if (node != NULL && node->data.tag == compiler__ast__NodeData__EnumCtorExpr__TAG) {
 compiler__ast__NodeData__EnumCtorExpr* ec = (compiler__ast__NodeData__EnumCtorExpr*)(&node->data.u.EnumCtorExpr);
-return std__collections__List_mut_ptr_compiler__ast__AstNode_any(&ec->args, (kobel_closure){ (void*)__lambda_fn_53, (void*)&(struct __lambda_env_53){ self } });
+return std__collections__List_mut_ptr_compiler__ast__AstNode_any(&ec->args, (kobel_closure){ (void*)__lambda_fn_54, (void*)&(struct __lambda_env_54){ self } });
 } else if (node != NULL && node->data.tag == compiler__ast__NodeData__ErrorUnionWrapExpr__TAG) {
 compiler__ast__NodeData__ErrorUnionWrapExpr* w = (compiler__ast__NodeData__ErrorUnionWrapExpr*)(&node->data.u.ErrorUnionWrapExpr);
 return compiler__semantic__lowering__LoweringPass_expr_needs_eu_lower(self, w->value);
@@ -27235,17 +27153,17 @@ return false;
 }
 }
 
-struct __lambda_env_54 {
+struct __lambda_env_55 {
     compiler__semantic__lowering__LoweringPass* self;
 };
 
-static bool __lambda_fn_54(void* __raw_env, compiler__ast__AstNode* p) {
-    struct __lambda_env_54* __env = (struct __lambda_env_54*)__raw_env;
+static bool __lambda_fn_55(void* __raw_env, compiler__ast__AstNode* p) {
+    struct __lambda_env_55* __env = (struct __lambda_env_55*)__raw_env;
     return compiler__semantic__lowering__LoweringPass_expr_needs_eu_lower((__env->self), p);
 }
 
 bool compiler__semantic__lowering__LoweringPass_arm_patterns_need_eu(compiler__semantic__lowering__LoweringPass* self, compiler__ast__WhenArm* arm) {
-    return std__collections__List_mut_ptr_compiler__ast__AstNode_any(&arm->patterns, (kobel_closure){ (void*)__lambda_fn_54, (void*)&(struct __lambda_env_54){ self } });
+    return std__collections__List_mut_ptr_compiler__ast__AstNode_any(&arm->patterns, (kobel_closure){ (void*)__lambda_fn_55, (void*)&(struct __lambda_env_55){ self } });
 }
 
 void compiler__semantic__lowering__LoweringPass_lower_when_head_patterns(compiler__semantic__lowering__LoweringPass* self, compiler__ast__WhenArm* arm, std__collections__List_mut_ptr_compiler__ast__AstNode* prelude) {
@@ -32114,7 +32032,7 @@ self->infer_blocked = true;
 }
 }
 
-static compiler__semantic__types__Type* __lambda_fn_55(void* __raw_env, compiler__semantic__types__StructField f) {
+static compiler__semantic__types__Type* __lambda_fn_56(void* __raw_env, compiler__semantic__types__StructField f) {
     (void)__raw_env;
     return f.type_ptr;
 }
@@ -32158,7 +32076,7 @@ compiler__semantic__types__Type* p_ty = mi->payload_ty;
 compiler__semantic__types__TypePayload__Struct* ps = NULL;
 if (p_ty != NULL && p_ty->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (ps = (compiler__semantic__types__TypePayload__Struct*)(&p_ty->data.u.Struct), 1)) {
 {
-std__collections__List_ptr_compiler__semantic__types__Type __assign_tmp = std__collections__std__collections__List_compiler__semantic__types__StructField_map_ptr_compiler__semantic__types__Type(&(*ps->info).fields, (kobel_closure){ (void*)__lambda_fn_55, NULL });
+std__collections__List_ptr_compiler__semantic__types__Type __assign_tmp = std__collections__std__collections__List_compiler__semantic__types__StructField_map_ptr_compiler__semantic__types__Type(&(*ps->info).fields, (kobel_closure){ (void*)__lambda_fn_56, NULL });
 if (__kobel_alive_field_types) __kobel_drop_std__collections__List_ptr_compiler__semantic__types__Type(&field_types);
 field_types = __assign_tmp;
 __kobel_alive_field_types = true;
@@ -34663,19 +34581,19 @@ return std__memory__Arena_nullable_pointer_type(self->arena, compiler__semantic_
 return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
 }
 
-struct __lambda_env_56 {
+struct __lambda_env_57 {
     compiler__semantic__symbols__Symbol* sym;
 };
 
-static bool __lambda_fn_56(void* __raw_env, compiler__semantic__symbols__LambdaCapture c) {
-    struct __lambda_env_56* __env = (struct __lambda_env_56*)__raw_env;
+static bool __lambda_fn_57(void* __raw_env, compiler__semantic__symbols__LambdaCapture c) {
+    struct __lambda_env_57* __env = (struct __lambda_env_57*)__raw_env;
     return kobel_streq(c.name, (__env->sym)->name);
 }
 
 void compiler__semantic__checker__BodyChecker_record_lambda_capture(compiler__semantic__checker__BodyChecker* self, compiler__semantic__symbols__Symbol* sym) {
 compiler__semantic__types__Type* cap_ty = sym->orig_type;
 if (cap_ty == NULL) cap_ty = sym->type_ptr;
-if (std__collections__List_compiler__semantic__symbols__LambdaCapture_any(&self->lambda_captures, (kobel_closure){ (void*)__lambda_fn_56, (void*)&(struct __lambda_env_56){ sym } })) {
+if (std__collections__List_compiler__semantic__symbols__LambdaCapture_any(&self->lambda_captures, (kobel_closure){ (void*)__lambda_fn_57, (void*)&(struct __lambda_env_57){ sym } })) {
 return;
 }
 std__collections__List_compiler__semantic__symbols__LambdaCapture_plus_assign(&self->lambda_captures, (compiler__semantic__symbols__LambdaCapture){ sym->name, cap_ty, sym->mutable });
@@ -35034,26 +34952,26 @@ return __ret_tmp;
 return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
 }
 
-struct __lambda_env_57 {
+struct __lambda_env_58 {
     compiler__semantic__checker__BodyChecker** self;
 };
 
-static bool __lambda_fn_57(void* __raw_env, compiler__ast__AstNode* s) {
-    struct __lambda_env_57* __env = (struct __lambda_env_57*)__raw_env;
+static bool __lambda_fn_58(void* __raw_env, compiler__ast__AstNode* s) {
+    struct __lambda_env_58* __env = (struct __lambda_env_58*)__raw_env;
     return compiler__semantic__checker__BodyChecker_stmt_always_diverges((*(__env->self)), s);
 }
 
-static bool __lambda_fn_58(void* __raw_env, compiler__ast__WhenArm* a) {
+static bool __lambda_fn_59(void* __raw_env, compiler__ast__WhenArm* a) {
     (void)__raw_env;
     return a->is_else;
 }
 
-struct __lambda_env_59 {
+struct __lambda_env_60 {
     compiler__semantic__checker__BodyChecker** self;
 };
 
-static bool __lambda_fn_59(void* __raw_env, compiler__ast__WhenArm* a) {
-    struct __lambda_env_59* __env = (struct __lambda_env_59*)__raw_env;
+static bool __lambda_fn_60(void* __raw_env, compiler__ast__WhenArm* a) {
+    struct __lambda_env_60* __env = (struct __lambda_env_60*)__raw_env;
     return compiler__semantic__checker__BodyChecker_stmt_always_diverges((*(__env->self)), a->body);
 }
 
@@ -35065,7 +34983,7 @@ if ((node != NULL && node->data.tag == compiler__ast__NodeData__ReturnStmt__TAG)
 return true;
 } else if (node != NULL && node->data.tag == compiler__ast__NodeData__BlockStmt__TAG) {
 compiler__ast__NodeData__BlockStmt* blk = (compiler__ast__NodeData__BlockStmt*)(&node->data.u.BlockStmt);
-return std__collections__List_mut_ptr_compiler__ast__AstNode_any(&blk->statements, (kobel_closure){ (void*)__lambda_fn_57, (void*)&(struct __lambda_env_57){ &self } });
+return std__collections__List_mut_ptr_compiler__ast__AstNode_any(&blk->statements, (kobel_closure){ (void*)__lambda_fn_58, (void*)&(struct __lambda_env_58){ &self } });
 } else if (node != NULL && node->data.tag == compiler__ast__NodeData__IfStmt__TAG) {
 compiler__ast__NodeData__IfStmt* ifs = (compiler__ast__NodeData__IfStmt*)(&node->data.u.IfStmt);
 return ifs->else_branch != NULL && compiler__semantic__checker__BodyChecker_stmt_always_diverges(self, ifs->then_branch) && compiler__semantic__checker__BodyChecker_stmt_always_diverges(self, ifs->else_branch);
@@ -35075,9 +34993,9 @@ if (std__collections__List_compiler__ast__WhenArm_empty(&ws->arms)) {
 return false;
 }
 compiler__semantic__types__Type* cond_ty = ws->condition != NULL ? compiler__semantic__checker__BodyChecker_node_type_of(self, ws->condition) : NULL;
-bool has_else = std__collections__List_compiler__ast__WhenArm_any_ptr(&ws->arms, (kobel_closure){ (void*)__lambda_fn_58, NULL });
+bool has_else = std__collections__List_compiler__ast__WhenArm_any_ptr(&ws->arms, (kobel_closure){ (void*)__lambda_fn_59, NULL });
 bool covered = has_else || compiler__semantic__checker__BodyChecker_is_when_arms_exhaustive(self, &ws->arms, cond_ty);
-return covered && std__collections__List_compiler__ast__WhenArm_all_ptr(&ws->arms, (kobel_closure){ (void*)__lambda_fn_59, (void*)&(struct __lambda_env_59){ &self } });
+return covered && std__collections__List_compiler__ast__WhenArm_all_ptr(&ws->arms, (kobel_closure){ (void*)__lambda_fn_60, (void*)&(struct __lambda_env_60){ &self } });
 } else {
 return false;
 }
@@ -35232,45 +35150,45 @@ compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Can
 return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
 }
 
-static bool __lambda_fn_60(void* __raw_env, compiler__semantic__types__Type* t) {
+static bool __lambda_fn_61(void* __raw_env, compiler__semantic__types__Type* t) {
     (void)__raw_env;
     return t->kind == 0;
-}
-
-struct __lambda_env_61 {
-    compiler__semantic__checker__BodyChecker** self;
-};
-
-static compiler__ast__AstNode* __lambda_fn_61(void* __raw_env, compiler__semantic__types__Type* t) {
-    struct __lambda_env_61* __env = (struct __lambda_env_61*)__raw_env;
-    return std__memory__Arena_ast_type_from_type((*(__env->self))->arena, t);
-}
-
-std__collections__List_mut_ptr_compiler__ast__AstNode compiler__semantic__checker__BodyChecker_finalize_inferred_type_args(compiler__semantic__checker__BodyChecker* self, std__collections__List_ptr_compiler__semantic__types__Type* inferred) {
-if (std__collections__List_ptr_compiler__semantic__types__Type_any(inferred, (kobel_closure){ (void*)__lambda_fn_60, NULL })) {
-return std__collections__List_mut_ptr_compiler__ast__AstNode_new(NULL, 0);
-}
-return std__collections__std__collections__List_ptr_compiler__semantic__types__Type_map_mut_ptr_compiler__ast__AstNode(inferred, (kobel_closure){ (void*)__lambda_fn_61, (void*)&(struct __lambda_env_61){ &self } });
 }
 
 struct __lambda_env_62 {
     compiler__semantic__checker__BodyChecker** self;
 };
 
-static compiler__semantic__types__Type* __lambda_fn_62(void* __raw_env, compiler__ast__GenericParam _) {
+static compiler__ast__AstNode* __lambda_fn_62(void* __raw_env, compiler__semantic__types__Type* t) {
     struct __lambda_env_62* __env = (struct __lambda_env_62*)__raw_env;
-    return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims((*(__env->self))));
+    return std__memory__Arena_ast_type_from_type((*(__env->self))->arena, t);
+}
+
+std__collections__List_mut_ptr_compiler__ast__AstNode compiler__semantic__checker__BodyChecker_finalize_inferred_type_args(compiler__semantic__checker__BodyChecker* self, std__collections__List_ptr_compiler__semantic__types__Type* inferred) {
+if (std__collections__List_ptr_compiler__semantic__types__Type_any(inferred, (kobel_closure){ (void*)__lambda_fn_61, NULL })) {
+return std__collections__List_mut_ptr_compiler__ast__AstNode_new(NULL, 0);
+}
+return std__collections__std__collections__List_ptr_compiler__semantic__types__Type_map_mut_ptr_compiler__ast__AstNode(inferred, (kobel_closure){ (void*)__lambda_fn_62, (void*)&(struct __lambda_env_62){ &self } });
 }
 
 struct __lambda_env_63 {
+    compiler__semantic__checker__BodyChecker** self;
+};
+
+static compiler__semantic__types__Type* __lambda_fn_63(void* __raw_env, compiler__ast__GenericParam _) {
+    struct __lambda_env_63* __env = (struct __lambda_env_63*)__raw_env;
+    return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims((*(__env->self))));
+}
+
+struct __lambda_env_64 {
     compiler__semantic__checker__BodyChecker** self;
     compiler__ast__NodeData__FnDecl* fn_decl;
     std__collections__List_ptr_compiler__semantic__types__Type* inferred;
     compiler__semantic__types__Type* self_ty;
 };
 
-static compiler__semantic__types__Type* __lambda_fn_63(void* __raw_env, compiler__ast__AstNode* pt) {
-    struct __lambda_env_63* __env = (struct __lambda_env_63*)__raw_env;
+static compiler__semantic__types__Type* __lambda_fn_64(void* __raw_env, compiler__ast__AstNode* pt) {
+    struct __lambda_env_64* __env = (struct __lambda_env_64*)__raw_env;
     return compiler__semantic__checker__BodyChecker_resolve_type_with_partial_tparams((*(__env->self)), pt, &(__env->fn_decl)->type_params, &(*(__env->inferred)), (__env->self_ty));
 }
 
@@ -35284,7 +35202,7 @@ self->inferring = prev_inferring;
 return __ret_tmp;
 }
 }
-std__collections__List_ptr_compiler__semantic__types__Type inferred = std__collections__std__collections__List_compiler__ast__GenericParam_map_ptr_compiler__semantic__types__Type(&fn_decl->type_params, (kobel_closure){ (void*)__lambda_fn_62, (void*)&(struct __lambda_env_62){ &self } });
+std__collections__List_ptr_compiler__semantic__types__Type inferred = std__collections__std__collections__List_compiler__ast__GenericParam_map_ptr_compiler__semantic__types__Type(&fn_decl->type_params, (kobel_closure){ (void*)__lambda_fn_63, (void*)&(struct __lambda_env_63){ &self } });
 bool __kobel_alive_inferred = true;
 if (is_method && self_ty != NULL && fn_decl->params.len > 0 && std__collections__List_compiler__ast__Param_get(&fn_decl->params, 0).type_node != NULL) {
 compiler__semantic__checker__BodyChecker_match_type_param(self, std__collections__List_compiler__ast__Param_get(&fn_decl->params, 0).type_node, self_ty, &fn_decl->type_params, &inferred);
@@ -35419,7 +35337,7 @@ continue;
 {
 compiler__ast__NodeData__FnType* ft = NULL;
 if (p.type_node != NULL && p.type_node->data.tag == compiler__ast__NodeData__FnType__TAG && (ft = (compiler__ast__NodeData__FnType*)(&p.type_node->data.u.FnType), 1)) {
-std__collections__List_ptr_compiler__semantic__types__Type partial_params = std__collections__std__collections__List_mut_ptr_compiler__ast__AstNode_map_ptr_compiler__semantic__types__Type(&ft->param_types, (kobel_closure){ (void*)__lambda_fn_63, (void*)&(struct __lambda_env_63){ &self, fn_decl, &inferred, self_ty } });
+std__collections__List_ptr_compiler__semantic__types__Type partial_params = std__collections__std__collections__List_mut_ptr_compiler__ast__AstNode_map_ptr_compiler__semantic__types__Type(&ft->param_types, (kobel_closure){ (void*)__lambda_fn_64, (void*)&(struct __lambda_env_64){ &self, fn_decl, &inferred, self_ty } });
 bool __kobel_alive_partial_params = true;
 compiler__semantic__types__Type* partial_ret = compiler__semantic__checker__BodyChecker_resolve_type_with_partial_tparams(self, ft->return_type, &fn_decl->type_params, &inferred, self_ty);
 compiler__semantic__types__Type* partial_fn_ty = std__memory__Arena_fn_type(self->arena, (__kobel_alive_partial_params = false, partial_params), partial_ret, false);
@@ -35456,12 +35374,12 @@ return __ret_tmp;
 }
 }
 
-struct __lambda_env_64 {
+struct __lambda_env_65 {
     compiler__ast__NodeData__NamedType* nt;
 };
 
-static bool __lambda_fn_64(void* __raw_env, compiler__ast__GenericParam tp) {
-    struct __lambda_env_64* __env = (struct __lambda_env_64*)__raw_env;
+static bool __lambda_fn_65(void* __raw_env, compiler__ast__GenericParam tp) {
+    struct __lambda_env_65* __env = (struct __lambda_env_65*)__raw_env;
     return kobel_streq(tp.name, (__env->nt)->name);
 }
 
@@ -35474,7 +35392,7 @@ compiler__ast__NodeData__NamedType* nt = NULL;
 if (node != NULL && node->data.tag == compiler__ast__NodeData__NamedType__TAG && (nt = (compiler__ast__NodeData__NamedType*)(&node->data.u.NamedType), 1) && std__collections__List_mut_ptr_compiler__ast__AstNode_empty(&nt->type_args)) {
 size_t tp_idx;
 {
-__kobel_eu_usz__std__collections__CollectionErr __eu_src_111 = std__collections__List_compiler__ast__GenericParam_index_where(type_params, (kobel_closure){ (void*)__lambda_fn_64, (void*)&(struct __lambda_env_64){ nt } });
+__kobel_eu_usz__std__collections__CollectionErr __eu_src_111 = std__collections__List_compiler__ast__GenericParam_index_where(type_params, (kobel_closure){ (void*)__lambda_fn_65, (void*)&(struct __lambda_env_65){ nt } });
 if (__eu_src_111.is_ok) {
 tp_idx = __eu_src_111.u.ok;
 } else {
@@ -35555,12 +35473,12 @@ return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__
 return res;
 }
 
-struct __lambda_env_65 {
+struct __lambda_env_66 {
     compiler__semantic__checker__BodyChecker** self;
 };
 
-static compiler__semantic__types__Type* __lambda_fn_65(void* __raw_env, compiler__ast__GenericParam _) {
-    struct __lambda_env_65* __env = (struct __lambda_env_65*)__raw_env;
+static compiler__semantic__types__Type* __lambda_fn_66(void* __raw_env, compiler__ast__GenericParam _) {
+    struct __lambda_env_66* __env = (struct __lambda_env_66*)__raw_env;
     return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims((*(__env->self))));
 }
 
@@ -35574,7 +35492,7 @@ self->inferring = prev_inferring;
 return __ret_tmp;
 }
 }
-std__collections__List_ptr_compiler__semantic__types__Type inferred = std__collections__std__collections__List_compiler__ast__GenericParam_map_ptr_compiler__semantic__types__Type(&decl->type_params, (kobel_closure){ (void*)__lambda_fn_65, (void*)&(struct __lambda_env_65){ &self } });
+std__collections__List_ptr_compiler__semantic__types__Type inferred = std__collections__std__collections__List_compiler__ast__GenericParam_map_ptr_compiler__semantic__types__Type(&decl->type_params, (kobel_closure){ (void*)__lambda_fn_66, (void*)&(struct __lambda_env_66){ &self } });
 bool __kobel_alive_inferred = true;
 {
 size_t __for_e = call_args->len;
@@ -35632,12 +35550,12 @@ return __ret_tmp;
 }
 }
 
-struct __lambda_env_66 {
+struct __lambda_env_67 {
     compiler__ast__NodeData__NamedType* nt;
 };
 
-static bool __lambda_fn_66(void* __raw_env, compiler__ast__GenericParam tp) {
-    struct __lambda_env_66* __env = (struct __lambda_env_66*)__raw_env;
+static bool __lambda_fn_67(void* __raw_env, compiler__ast__GenericParam tp) {
+    struct __lambda_env_67* __env = (struct __lambda_env_67*)__raw_env;
     return kobel_streq(tp.name, (__env->nt)->name);
 }
 
@@ -35652,7 +35570,7 @@ compiler__semantic__types__TypePayload__Struct* s = NULL;
 if (std__collections__List_mut_ptr_compiler__ast__AstNode_empty(&nt->type_args)) {
 size_t k;
 {
-__kobel_eu_usz__std__collections__CollectionErr __eu_src_114 = std__collections__List_compiler__ast__GenericParam_index_where(type_params, (kobel_closure){ (void*)__lambda_fn_66, (void*)&(struct __lambda_env_66){ nt } });
+__kobel_eu_usz__std__collections__CollectionErr __eu_src_114 = std__collections__List_compiler__ast__GenericParam_index_where(type_params, (kobel_closure){ (void*)__lambda_fn_67, (void*)&(struct __lambda_env_67){ nt } });
 if (__eu_src_114.is_ok) {
 k = __eu_src_114.u.ok;
 } else {
@@ -36983,15 +36901,6 @@ __for_i = __for_i + 1;
 return NULL;
 }
 
-struct __lambda_env_67 {
-    compiler__semantic__checker__BodyChecker* self;
-};
-
-static bool __lambda_fn_67(void* __raw_env, compiler__ast__AstNode* el) {
-    struct __lambda_env_67* __env = (struct __lambda_env_67*)__raw_env;
-    return compiler__semantic__checker__BodyChecker_expr_has_call((__env->self), el);
-}
-
 struct __lambda_env_68 {
     compiler__semantic__checker__BodyChecker* self;
 };
@@ -37005,8 +36914,17 @@ struct __lambda_env_69 {
     compiler__semantic__checker__BodyChecker* self;
 };
 
-static bool __lambda_fn_69(void* __raw_env, compiler__ast__AstNode* p) {
+static bool __lambda_fn_69(void* __raw_env, compiler__ast__AstNode* el) {
     struct __lambda_env_69* __env = (struct __lambda_env_69*)__raw_env;
+    return compiler__semantic__checker__BodyChecker_expr_has_call((__env->self), el);
+}
+
+struct __lambda_env_70 {
+    compiler__semantic__checker__BodyChecker* self;
+};
+
+static bool __lambda_fn_70(void* __raw_env, compiler__ast__AstNode* p) {
+    struct __lambda_env_70* __env = (struct __lambda_env_70*)__raw_env;
     return compiler__semantic__checker__BodyChecker_expr_has_call((__env->self), p);
 }
 
@@ -37037,10 +36955,10 @@ compiler__ast__NodeData__CastExpr* c = (compiler__ast__NodeData__CastExpr*)(&cur
 return compiler__semantic__checker__BodyChecker_expr_has_call(self, c->expr);
 } else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__TupleExpr__TAG) {
 compiler__ast__NodeData__TupleExpr* te = (compiler__ast__NodeData__TupleExpr*)(&cur->data.u.TupleExpr);
-return std__collections__List_mut_ptr_compiler__ast__AstNode_any(&te->elements, (kobel_closure){ (void*)__lambda_fn_67, (void*)&(struct __lambda_env_67){ self } });
+return std__collections__List_mut_ptr_compiler__ast__AstNode_any(&te->elements, (kobel_closure){ (void*)__lambda_fn_68, (void*)&(struct __lambda_env_68){ self } });
 } else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__ArrayLiteralExpr__TAG) {
 compiler__ast__NodeData__ArrayLiteralExpr* al = (compiler__ast__NodeData__ArrayLiteralExpr*)(&cur->data.u.ArrayLiteralExpr);
-return std__collections__List_mut_ptr_compiler__ast__AstNode_any(&al->elements, (kobel_closure){ (void*)__lambda_fn_68, (void*)&(struct __lambda_env_68){ self } });
+return std__collections__List_mut_ptr_compiler__ast__AstNode_any(&al->elements, (kobel_closure){ (void*)__lambda_fn_69, (void*)&(struct __lambda_env_69){ self } });
 } else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__CatchExpr__TAG) {
 compiler__ast__NodeData__CatchExpr* ce = (compiler__ast__NodeData__CatchExpr*)(&cur->data.u.CatchExpr);
 return compiler__semantic__checker__BodyChecker_expr_has_call(self, ce->expr) || compiler__semantic__checker__BodyChecker_expr_has_call(self, ce->handler);
@@ -37057,7 +36975,7 @@ size_t __for_n = std__collections__List_compiler__ast__WhenArm_count(&we->arms);
 size_t __for_i = 0;
 while (__for_i < __for_n) {
 compiler__ast__WhenArm* arm = std__collections__List_compiler__ast__WhenArm_at_ptr_2(&we->arms, __for_i);
-if (std__collections__List_mut_ptr_compiler__ast__AstNode_any(&arm->patterns, (kobel_closure){ (void*)__lambda_fn_69, (void*)&(struct __lambda_env_69){ self } })) {
+if (std__collections__List_mut_ptr_compiler__ast__AstNode_any(&arm->patterns, (kobel_closure){ (void*)__lambda_fn_70, (void*)&(struct __lambda_env_70){ self } })) {
 return true;
 }
 if (compiler__semantic__checker__BodyChecker_expr_has_call(self, arm->body)) {
@@ -37072,22 +36990,13 @@ return false;
 }
 }
 
-struct __lambda_env_70 {
-    compiler__semantic__checker__BodyChecker* self;
-};
-
-static bool __lambda_fn_70(void* __raw_env, compiler__ast__AstNode* arg) {
-    struct __lambda_env_70* __env = (struct __lambda_env_70*)__raw_env;
-    return compiler__semantic__checker__BodyChecker_expr_has_implicit_subject((__env->self), arg);
-}
-
 struct __lambda_env_71 {
     compiler__semantic__checker__BodyChecker* self;
 };
 
-static bool __lambda_fn_71(void* __raw_env, compiler__ast__AstNode* el) {
+static bool __lambda_fn_71(void* __raw_env, compiler__ast__AstNode* arg) {
     struct __lambda_env_71* __env = (struct __lambda_env_71*)__raw_env;
-    return compiler__semantic__checker__BodyChecker_expr_has_implicit_subject((__env->self), el);
+    return compiler__semantic__checker__BodyChecker_expr_has_implicit_subject((__env->self), arg);
 }
 
 struct __lambda_env_72 {
@@ -37103,8 +37012,17 @@ struct __lambda_env_73 {
     compiler__semantic__checker__BodyChecker* self;
 };
 
-static bool __lambda_fn_73(void* __raw_env, compiler__ast__AstNode* p) {
+static bool __lambda_fn_73(void* __raw_env, compiler__ast__AstNode* el) {
     struct __lambda_env_73* __env = (struct __lambda_env_73*)__raw_env;
+    return compiler__semantic__checker__BodyChecker_expr_has_implicit_subject((__env->self), el);
+}
+
+struct __lambda_env_74 {
+    compiler__semantic__checker__BodyChecker* self;
+};
+
+static bool __lambda_fn_74(void* __raw_env, compiler__ast__AstNode* p) {
+    struct __lambda_env_74* __env = (struct __lambda_env_74*)__raw_env;
     return compiler__semantic__checker__BodyChecker_expr_has_implicit_subject((__env->self), p);
 }
 
@@ -37130,7 +37048,7 @@ compiler__ast__NodeData__MemberExpr* m = (compiler__ast__NodeData__MemberExpr*)(
 return compiler__semantic__checker__BodyChecker_expr_has_implicit_subject(self, m->object);
 } else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__CallExpr__TAG) {
 compiler__ast__NodeData__CallExpr* c = (compiler__ast__NodeData__CallExpr*)(&cur->data.u.CallExpr);
-return compiler__semantic__checker__BodyChecker_expr_has_implicit_subject(self, c->callee) || std__collections__List_mut_ptr_compiler__ast__AstNode_any(&c->args, (kobel_closure){ (void*)__lambda_fn_70, (void*)&(struct __lambda_env_70){ self } });
+return compiler__semantic__checker__BodyChecker_expr_has_implicit_subject(self, c->callee) || std__collections__List_mut_ptr_compiler__ast__AstNode_any(&c->args, (kobel_closure){ (void*)__lambda_fn_71, (void*)&(struct __lambda_env_71){ self } });
 } else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__IndexExpr__TAG) {
 compiler__ast__NodeData__IndexExpr* ix = (compiler__ast__NodeData__IndexExpr*)(&cur->data.u.IndexExpr);
 return compiler__semantic__checker__BodyChecker_expr_has_implicit_subject(self, ix->target) || compiler__semantic__checker__BodyChecker_expr_has_implicit_subject(self, ix->index);
@@ -37139,10 +37057,10 @@ compiler__ast__NodeData__CastExpr* c = (compiler__ast__NodeData__CastExpr*)(&cur
 return compiler__semantic__checker__BodyChecker_expr_has_implicit_subject(self, c->expr);
 } else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__TupleExpr__TAG) {
 compiler__ast__NodeData__TupleExpr* te = (compiler__ast__NodeData__TupleExpr*)(&cur->data.u.TupleExpr);
-return std__collections__List_mut_ptr_compiler__ast__AstNode_any(&te->elements, (kobel_closure){ (void*)__lambda_fn_71, (void*)&(struct __lambda_env_71){ self } });
+return std__collections__List_mut_ptr_compiler__ast__AstNode_any(&te->elements, (kobel_closure){ (void*)__lambda_fn_72, (void*)&(struct __lambda_env_72){ self } });
 } else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__ArrayLiteralExpr__TAG) {
 compiler__ast__NodeData__ArrayLiteralExpr* al = (compiler__ast__NodeData__ArrayLiteralExpr*)(&cur->data.u.ArrayLiteralExpr);
-return std__collections__List_mut_ptr_compiler__ast__AstNode_any(&al->elements, (kobel_closure){ (void*)__lambda_fn_72, (void*)&(struct __lambda_env_72){ self } });
+return std__collections__List_mut_ptr_compiler__ast__AstNode_any(&al->elements, (kobel_closure){ (void*)__lambda_fn_73, (void*)&(struct __lambda_env_73){ self } });
 } else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__IsExpr__TAG) {
 compiler__ast__NodeData__IsExpr* ise = (compiler__ast__NodeData__IsExpr*)(&cur->data.u.IsExpr);
 return compiler__semantic__checker__BodyChecker_expr_has_implicit_subject(self, ise->expr);
@@ -37162,7 +37080,7 @@ size_t __for_n = std__collections__List_compiler__ast__WhenArm_count(&we->arms);
 size_t __for_i = 0;
 while (__for_i < __for_n) {
 compiler__ast__WhenArm* arm = std__collections__List_compiler__ast__WhenArm_at_ptr_2(&we->arms, __for_i);
-if (std__collections__List_mut_ptr_compiler__ast__AstNode_any(&arm->patterns, (kobel_closure){ (void*)__lambda_fn_73, (void*)&(struct __lambda_env_73){ self } })) {
+if (std__collections__List_mut_ptr_compiler__ast__AstNode_any(&arm->patterns, (kobel_closure){ (void*)__lambda_fn_74, (void*)&(struct __lambda_env_74){ self } })) {
 return true;
 }
 if (compiler__semantic__checker__BodyChecker_expr_has_implicit_subject(self, arm->body)) {
@@ -39708,7 +39626,7 @@ compiler__semantic__checker__BodyChecker_ensure(self, ret_ok, node, KOBEL_STR("N
 }
 }
 
-static bool __lambda_fn_74(void* __raw_env, compiler__ast__WhenArm* a) {
+static bool __lambda_fn_75(void* __raw_env, compiler__ast__WhenArm* a) {
     (void)__raw_env;
     return a->is_else;
 }
@@ -39766,7 +39684,7 @@ if (__kobel_alive_after_arm) __kobel_drop_std__collections__List_compiler__seman
 __for_i = __for_i + 1;
 }
 }
-bool has_else = std__collections__List_compiler__ast__WhenArm_any_ptr(&ws->arms, (kobel_closure){ (void*)__lambda_fn_74, NULL });
+bool has_else = std__collections__List_compiler__ast__WhenArm_any_ptr(&ws->arms, (kobel_closure){ (void*)__lambda_fn_75, NULL });
 bool covered = has_else || compiler__semantic__checker__BodyChecker_is_when_arms_exhaustive(self, &ws->arms, cond_ty);
 if (!covered) {
 if (!has_fallthrough) {
@@ -39896,35 +39814,35 @@ return compiler__semantic__types__TraitInfo_has_impl(t, (*s->info).name);
 return false;
 }
 
-static bool __lambda_fn_75(void* __raw_env, compiler__ast__AstNode* p) {
+static bool __lambda_fn_76(void* __raw_env, compiler__ast__AstNode* p) {
     (void)__raw_env;
     return compiler__ast__AstNode_unwrap_group(p) != NULL && compiler__ast__AstNode_unwrap_group(p)->data.tag == compiler__ast__NodeData__IsExpr__TAG;
 }
 
-static bool __lambda_fn_76(void* __raw_env, compiler__ast__WhenArm* arm) {
+static bool __lambda_fn_77(void* __raw_env, compiler__ast__WhenArm* arm) {
     (void)__raw_env;
-    return (arm->body != NULL && arm->body->data.tag == compiler__ast__NodeData__BlockStmt__TAG) || std__collections__List_mut_ptr_compiler__ast__AstNode_any(&arm->patterns, (kobel_closure){ (void*)__lambda_fn_75, NULL });
+    return (arm->body != NULL && arm->body->data.tag == compiler__ast__NodeData__BlockStmt__TAG) || std__collections__List_mut_ptr_compiler__ast__AstNode_any(&arm->patterns, (kobel_closure){ (void*)__lambda_fn_76, NULL });
 }
 
 bool compiler__ast__NodeData__WhenExpr_has_blocks(compiler__ast__NodeData__WhenExpr* self) {
-    return std__collections__List_compiler__ast__WhenArm_any_ptr(&self->arms, (kobel_closure){ (void*)__lambda_fn_76, NULL });
-}
-
-struct __lambda_env_77 {
-    compiler__codegen__ConditionAlias l;
-};
-
-static bool __lambda_fn_77(void* __raw_env, compiler__codegen__ConditionAlias item) {
-    struct __lambda_env_77* __env = (struct __lambda_env_77*)__raw_env;
-    return kobel_streq(item.name, (__env->l).name);
+    return std__collections__List_compiler__ast__WhenArm_any_ptr(&self->arms, (kobel_closure){ (void*)__lambda_fn_77, NULL });
 }
 
 struct __lambda_env_78 {
-    compiler__codegen__ConditionAlias r;
+    compiler__codegen__ConditionAlias l;
 };
 
 static bool __lambda_fn_78(void* __raw_env, compiler__codegen__ConditionAlias item) {
     struct __lambda_env_78* __env = (struct __lambda_env_78*)__raw_env;
+    return kobel_streq(item.name, (__env->l).name);
+}
+
+struct __lambda_env_79 {
+    compiler__codegen__ConditionAlias r;
+};
+
+static bool __lambda_fn_79(void* __raw_env, compiler__codegen__ConditionAlias item) {
+    struct __lambda_env_79* __env = (struct __lambda_env_79*)__raw_env;
     return kobel_streq(item.name, (__env->r).name);
 }
 
@@ -39951,7 +39869,7 @@ size_t __for_n = std__collections__List_compiler__codegen__ConditionAlias_count(
 size_t __for_i = 0;
 while (__for_i < __for_n) {
 compiler__codegen__ConditionAlias l = std__collections__List_compiler__codegen__ConditionAlias_at(&left, __for_i);
-if (!std__collections__List_compiler__codegen__ConditionAlias_any(&res, (kobel_closure){ (void*)__lambda_fn_77, (void*)&(struct __lambda_env_77){ l } })) {
+if (!std__collections__List_compiler__codegen__ConditionAlias_any(&res, (kobel_closure){ (void*)__lambda_fn_78, (void*)&(struct __lambda_env_78){ l } })) {
 std__collections__List_compiler__codegen__ConditionAlias_plus_assign(&res, l);
 }
 __for_i = __for_i + 1;
@@ -39962,7 +39880,7 @@ size_t __for_n = std__collections__List_compiler__codegen__ConditionAlias_count(
 size_t __for_i = 0;
 while (__for_i < __for_n) {
 compiler__codegen__ConditionAlias r = std__collections__List_compiler__codegen__ConditionAlias_at(&right, __for_i);
-if (!std__collections__List_compiler__codegen__ConditionAlias_any(&res, (kobel_closure){ (void*)__lambda_fn_78, (void*)&(struct __lambda_env_78){ r } })) {
+if (!std__collections__List_compiler__codegen__ConditionAlias_any(&res, (kobel_closure){ (void*)__lambda_fn_79, (void*)&(struct __lambda_env_79){ r } })) {
 std__collections__List_compiler__codegen__ConditionAlias_plus_assign(&res, r);
 }
 __for_i = __for_i + 1;
@@ -39992,40 +39910,40 @@ return __ret_tmp;
 }
 }
 
-struct __lambda_env_79 {
+struct __lambda_env_80 {
     compiler__codegen__ConditionAlias ca;
 };
 
-static bool __lambda_fn_79(void* __raw_env, compiler__codegen__ConditionAlias a) {
-    struct __lambda_env_79* __env = (struct __lambda_env_79*)__raw_env;
+static bool __lambda_fn_80(void* __raw_env, compiler__codegen__ConditionAlias a) {
+    struct __lambda_env_80* __env = (struct __lambda_env_80*)__raw_env;
     return kobel_streq((__env->ca).name, a.name) && !kobel_streq((__env->ca).c_type, a.c_type);
 }
 
-struct __lambda_env_80 {
+struct __lambda_env_81 {
     std__collections__List_compiler__codegen__ConditionAlias aliases;
 };
 
-static bool __lambda_fn_80(void* __raw_env, compiler__codegen__ConditionAlias ca) {
-    struct __lambda_env_80* __env = (struct __lambda_env_80*)__raw_env;
-    return std__collections__List_compiler__codegen__ConditionAlias_any(&(__env->aliases), (kobel_closure){ (void*)__lambda_fn_79, (void*)&(struct __lambda_env_79){ ca } });
+static bool __lambda_fn_81(void* __raw_env, compiler__codegen__ConditionAlias ca) {
+    struct __lambda_env_81* __env = (struct __lambda_env_81*)__raw_env;
+    return std__collections__List_compiler__codegen__ConditionAlias_any(&(__env->aliases), (kobel_closure){ (void*)__lambda_fn_80, (void*)&(struct __lambda_env_80){ ca } });
 }
 
 bool compiler__codegen__CCodeGen_has_alias_type_conflict(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* expr, std__collections__List_compiler__codegen__ConditionAlias* aliases) {
 std__collections__List_compiler__codegen__ConditionAlias cond_aliases = compiler__codegen__CCodeGen_collect_condition_aliases(self, expr);
 bool __kobel_alive_cond_aliases = true;
 {
-bool __ret_tmp = std__collections__List_compiler__codegen__ConditionAlias_any(&cond_aliases, (kobel_closure){ (void*)__lambda_fn_80, (void*)&(struct __lambda_env_80){ (*aliases) } });
+bool __ret_tmp = std__collections__List_compiler__codegen__ConditionAlias_any(&cond_aliases, (kobel_closure){ (void*)__lambda_fn_81, (void*)&(struct __lambda_env_81){ (*aliases) } });
 if (__kobel_alive_cond_aliases) __kobel_drop_std__collections__List_compiler__codegen__ConditionAlias(&cond_aliases);
 return __ret_tmp;
 }
 }
 
-struct __lambda_env_81 {
+struct __lambda_env_82 {
     compiler__codegen__ConditionAlias ea;
 };
 
-static bool __lambda_fn_81(void* __raw_env, compiler__codegen__ConditionAlias a) {
-    struct __lambda_env_81* __env = (struct __lambda_env_81*)__raw_env;
+static bool __lambda_fn_82(void* __raw_env, compiler__codegen__ConditionAlias a) {
+    struct __lambda_env_82* __env = (struct __lambda_env_82*)__raw_env;
     return kobel_streq(a.name, (__env->ea).name);
 }
 
@@ -40047,7 +39965,7 @@ size_t __for_n = std__collections__List_compiler__codegen__ConditionAlias_count(
 size_t __for_i = 0;
 while (__for_i < __for_n) {
 compiler__codegen__ConditionAlias ea = std__collections__List_compiler__codegen__ConditionAlias_at(&elif_aliases, __for_i);
-if (!std__collections__List_compiler__codegen__ConditionAlias_any(&aliases, (kobel_closure){ (void*)__lambda_fn_81, (void*)&(struct __lambda_env_81){ ea } })) {
+if (!std__collections__List_compiler__codegen__ConditionAlias_any(&aliases, (kobel_closure){ (void*)__lambda_fn_82, (void*)&(struct __lambda_env_82){ ea } })) {
 std__collections__List_compiler__codegen__ConditionAlias_plus_assign(&aliases, ea);
 }
 __for_i = __for_i + 1;
@@ -41456,25 +41374,16 @@ kobel_str compiler__codegen__CCodeGen_gen_expr(compiler__codegen__CCodeGen* self
     return compiler__codegen__CCodeGen_gen_expr_prec(self, node, compiler__codegen__PREC_NONE);
 }
 
-struct __lambda_env_82 {
-    compiler__codegen__CCodeGen** self;
-};
-
-static kobel_str __lambda_fn_82(void* __raw_env, compiler__ast__AstNode* a) {
-    struct __lambda_env_82* __env = (struct __lambda_env_82*)__raw_env;
-if (compiler__codegen__CCodeGen_node_type((*(__env->self)), a) != NULL && compiler__semantic__types__Type_needs_drop(compiler__codegen__CCodeGen_node_type((*(__env->self)), a))) {
-return compiler__codegen__CCodeGen_gen_move_expr((*(__env->self)), a);
-}
-return compiler__codegen__CCodeGen_gen_expr((*(__env->self)), a);
-}
-
 struct __lambda_env_83 {
     compiler__codegen__CCodeGen** self;
 };
 
 static kobel_str __lambda_fn_83(void* __raw_env, compiler__ast__AstNode* a) {
     struct __lambda_env_83* __env = (struct __lambda_env_83*)__raw_env;
-    return compiler__codegen__CCodeGen_gen_move_expr((*(__env->self)), a);
+if (compiler__codegen__CCodeGen_node_type((*(__env->self)), a) != NULL && compiler__semantic__types__Type_needs_drop(compiler__codegen__CCodeGen_node_type((*(__env->self)), a))) {
+return compiler__codegen__CCodeGen_gen_move_expr((*(__env->self)), a);
+}
+return compiler__codegen__CCodeGen_gen_expr((*(__env->self)), a);
 }
 
 struct __lambda_env_84 {
@@ -41483,6 +41392,15 @@ struct __lambda_env_84 {
 
 static kobel_str __lambda_fn_84(void* __raw_env, compiler__ast__AstNode* a) {
     struct __lambda_env_84* __env = (struct __lambda_env_84*)__raw_env;
+    return compiler__codegen__CCodeGen_gen_move_expr((*(__env->self)), a);
+}
+
+struct __lambda_env_85 {
+    compiler__codegen__CCodeGen** self;
+};
+
+static kobel_str __lambda_fn_85(void* __raw_env, compiler__ast__AstNode* a) {
+    struct __lambda_env_85* __env = (struct __lambda_env_85*)__raw_env;
     return compiler__codegen__CCodeGen_gen_move_expr((*(__env->self)), a);
 }
 
@@ -41588,9 +41506,9 @@ return compiler__codegen__CCodeGen_gen_is_expr(self, ast_node, node, min_prec);
 } else if (node != NULL && node->data.tag == compiler__ast__NodeData__StructCtorExpr__TAG) {
 void* __orig_node = (void*)node;
 compiler__ast__NodeData__StructCtorExpr* node = (compiler__ast__NodeData__StructCtorExpr*)((&((compiler__ast__AstNode*)__orig_node)->data.u.StructCtorExpr));
-std__collections__List_str ctor_args = std__collections__std__collections__List_mut_ptr_compiler__ast__AstNode_map_str(&node->args, (kobel_closure){ (void*)__lambda_fn_82, (void*)&(struct __lambda_env_82){ &self } });
+std__collections__List_str ctor_args = std__collections__std__collections__List_mut_ptr_compiler__ast__AstNode_map_str(&node->args, (kobel_closure){ (void*)__lambda_fn_83, (void*)&(struct __lambda_env_83){ &self } });
 bool __kobel_alive_ctor_args = true;
-kobel_str joined = str_join(KOBEL_STR(", "), &ctor_args);
+kobel_str joined = std__collections__List_str_join(&ctor_args, KOBEL_STR(", "));
 {
 kobel_str __ret_tmp = kobel_concat(5, KOBEL_STR("("), node->c_name, KOBEL_STR("){ "), joined, KOBEL_STR(" }"));
 if (__kobel_alive_ctor_args) __kobel_drop_std__collections__List_str(&ctor_args);
@@ -41612,9 +41530,9 @@ kobel_str hdr = kobel_concat(15, KOBEL_STR("."), node->tag_field, KOBEL_STR(" = 
 if (str_empty(node->payload_path)) {
 return kobel_concat(5, KOBEL_STR("("), node->c_name, KOBEL_STR("){ "), hdr, KOBEL_STR(" }"));
 }
-std__collections__List_str ctor_args = std__collections__std__collections__List_mut_ptr_compiler__ast__AstNode_map_str(&node->args, (kobel_closure){ (void*)__lambda_fn_83, (void*)&(struct __lambda_env_83){ &self } });
+std__collections__List_str ctor_args = std__collections__std__collections__List_mut_ptr_compiler__ast__AstNode_map_str(&node->args, (kobel_closure){ (void*)__lambda_fn_84, (void*)&(struct __lambda_env_84){ &self } });
 bool __kobel_alive_ctor_args = true;
-kobel_str joined = str_join(KOBEL_STR(", "), &ctor_args);
+kobel_str joined = std__collections__List_str_join(&ctor_args, KOBEL_STR(", "));
 {
 kobel_str __ret_tmp = kobel_concat(9, KOBEL_STR("("), node->c_name, KOBEL_STR("){ "), hdr, KOBEL_STR(", ."), node->payload_path, KOBEL_STR(" = { "), joined, KOBEL_STR(" } }"));
 if (__kobel_alive_ctor_args) __kobel_drop_std__collections__List_str(&ctor_args);
@@ -41624,9 +41542,9 @@ return __ret_tmp;
 if (str_empty(node->payload_path)) {
 return kobel_concat(7, KOBEL_STR("("), node->c_name, KOBEL_STR("){ ."), node->tag_field, KOBEL_STR(" = "), i64_to_str(node->tag_value), KOBEL_STR(" }"));
 }
-std__collections__List_str ctor_args = std__collections__std__collections__List_mut_ptr_compiler__ast__AstNode_map_str(&node->args, (kobel_closure){ (void*)__lambda_fn_84, (void*)&(struct __lambda_env_84){ &self } });
+std__collections__List_str ctor_args = std__collections__std__collections__List_mut_ptr_compiler__ast__AstNode_map_str(&node->args, (kobel_closure){ (void*)__lambda_fn_85, (void*)&(struct __lambda_env_85){ &self } });
 bool __kobel_alive_ctor_args = true;
-kobel_str joined = str_join(KOBEL_STR(", "), &ctor_args);
+kobel_str joined = std__collections__List_str_join(&ctor_args, KOBEL_STR(", "));
 {
 kobel_str __ret_tmp = kobel_concat(11, KOBEL_STR("("), node->c_name, KOBEL_STR("){ ."), node->tag_field, KOBEL_STR(" = "), i64_to_str(node->tag_value), KOBEL_STR(", ."), node->payload_path, KOBEL_STR(" = { "), joined, KOBEL_STR(" } }"));
 if (__kobel_alive_ctor_args) __kobel_drop_std__collections__List_str(&ctor_args);
@@ -41690,12 +41608,12 @@ __for_i = __for_i + 1;
 return c_name;
 }
 
-struct __lambda_env_85 {
+struct __lambda_env_86 {
     compiler__codegen__CCodeGen* self;
 };
 
-static kobel_str __lambda_fn_85(void* __raw_env, compiler__semantic__symbols__LambdaCapture cap) {
-    struct __lambda_env_85* __env = (struct __lambda_env_85*)__raw_env;
+static kobel_str __lambda_fn_86(void* __raw_env, compiler__semantic__symbols__LambdaCapture cap) {
+    struct __lambda_env_86* __env = (struct __lambda_env_86*)__raw_env;
 kobel_str expr_s = compiler__codegen__CCodeGen_gen_ident_expr((__env->self), cap.name);
 return cap.is_mutable ? kobel_concat(2, KOBEL_STR("&"), expr_s) : expr_s;
 }
@@ -41717,9 +41635,9 @@ if (__kobel_alive_info) __kobel_drop_compiler__semantic__symbols__LambdaInfo(&in
 return __ret_tmp;
 }
 }
-std__collections__List_str cap_inits = std__collections__std__collections__List_compiler__semantic__symbols__LambdaCapture_map_str(&info.captures, (kobel_closure){ (void*)__lambda_fn_85, (void*)&(struct __lambda_env_85){ self } });
+std__collections__List_str cap_inits = std__collections__std__collections__List_compiler__semantic__symbols__LambdaCapture_map_str(&info.captures, (kobel_closure){ (void*)__lambda_fn_86, (void*)&(struct __lambda_env_86){ self } });
 bool __kobel_alive_cap_inits = true;
-kobel_str joined = str_join(KOBEL_STR(", "), &cap_inits);
+kobel_str joined = std__collections__List_str_join(&cap_inits, KOBEL_STR(", "));
 {
 kobel_str __ret_tmp = kobel_concat(7, KOBEL_STR("(kobel_closure){ (void*)__lambda_fn_"), usz_to_str(info.id), KOBEL_STR(", (void*)&(struct __lambda_env_"), usz_to_str(info.id), KOBEL_STR("){ "), joined, KOBEL_STR(" } }"));
 if (__kobel_alive_cap_inits) __kobel_drop_std__collections__List_str(&cap_inits);
@@ -42164,7 +42082,7 @@ __for_i = __for_i - 1;
 }
 }
 }
-std__collections__List_str_plus_assign(&args_str, kobel_concat(5, KOBEL_STR("("), varg_elem_c, KOBEL_STR("[]){ "), str_join(KOBEL_STR(", "), &vargs), KOBEL_STR(" }")));
+std__collections__List_str_plus_assign(&args_str, kobel_concat(5, KOBEL_STR("("), varg_elem_c, KOBEL_STR("[]){ "), std__collections__List_str_join(&vargs, KOBEL_STR(", ")), KOBEL_STR(" }")));
 std__collections__List_str_plus_assign(&args_str, usz_to_str(varg_count));
 if (__kobel_alive_vargs) __kobel_drop_std__collections__List_str(&vargs);
 } else {
@@ -42201,7 +42119,7 @@ __for_i = __for_i - 1;
 }
 }
 }
-kobel_str joined_args = str_join(KOBEL_STR(", "), &args_str);
+kobel_str joined_args = std__collections__List_str_join(&args_str, KOBEL_STR(", "));
 {
 compiler__semantic__types__TypePayload__Fn* c_fn_info = NULL;
 if (callee_ty != NULL && callee_ty != NULL && callee_ty->data.tag == compiler__semantic__types__TypePayload__Fn__TAG && (c_fn_info = (compiler__semantic__types__TypePayload__Fn*)(&callee_ty->data.u.Fn), 1) && self->symtab != NULL && compiler__semantic__symbols__SymbolTable_is_closure_call(self->symtab, call->callee)) {
@@ -43608,14 +43526,14 @@ kobel_str body = str_strip_char(str_strip_suffix(raw, sfx.len), '_');
 return kobel_streq(sfx, KOBEL_STR("Z")) ? kobel_concat(3, KOBEL_STR("((intptr_t)"), body, KOBEL_STR("LL)")) : kobel_streq(sfx, KOBEL_STR("L")) ? kobel_concat(2, body, KOBEL_STR("LL")) : kobel_streq(sfx, KOBEL_STR("S")) ? kobel_concat(3, KOBEL_STR("((int16_t)"), body, KOBEL_STR(")")) : kobel_streq(sfx, KOBEL_STR("B")) ? kobel_concat(3, KOBEL_STR("((int8_t)"), body, KOBEL_STR(")")) : kobel_streq(sfx, KOBEL_STR("U")) ? kobel_concat(2, body, KOBEL_STR("U")) : kobel_streq(sfx, KOBEL_STR("UZ")) ? kobel_concat(3, KOBEL_STR("((size_t)"), body, KOBEL_STR("ULL)")) : kobel_streq(sfx, KOBEL_STR("UL")) ? kobel_concat(2, body, KOBEL_STR("ULL")) : kobel_streq(sfx, KOBEL_STR("UB")) ? kobel_concat(3, KOBEL_STR("((uint8_t)"), body, KOBEL_STR(")")) : kobel_streq(sfx, KOBEL_STR("US")) ? kobel_concat(3, KOBEL_STR("((uint16_t)"), body, KOBEL_STR(")")) : body;
 }
 
-static bool __lambda_fn_86(void* __raw_env, char c) {
+static bool __lambda_fn_87(void* __raw_env, char c) {
     (void)__raw_env;
     return c == '.' || c == 'e' || c == 'E';
 }
 
 kobel_str compiler__codegen__c_format_float_literal(kobel_str raw) {
 kobel_str text = str_strip_char(raw, '_');
-if (str_any(text, (kobel_closure){ (void*)__lambda_fn_86, NULL })) {
+if (str_any(text, (kobel_closure){ (void*)__lambda_fn_87, NULL })) {
 return text;
 }
 size_t len = text.len;
@@ -43679,7 +43597,7 @@ return __ret_tmp;
 }
 }
 
-static bool __lambda_fn_87(void* __raw_env, compiler__ast__WhenArm* arm) {
+static bool __lambda_fn_88(void* __raw_env, compiler__ast__WhenArm* arm) {
     (void)__raw_env;
     return arm->is_else;
 }
@@ -43689,7 +43607,7 @@ if (std__collections__List_compiler__ast__WhenArm_empty(&we->arms)) {
 return KOBEL_STR("0");
 }
 kobel_str cond = we->condition != NULL ? compiler__codegen__CCodeGen_gen_expr_prec(self, we->condition, compiler__codegen__PREC_POSTFIX) : KOBEL_STR("");
-bool has_else = std__collections__List_compiler__ast__WhenArm_any_ptr(&we->arms, (kobel_closure){ (void*)__lambda_fn_87, NULL });
+bool has_else = std__collections__List_compiler__ast__WhenArm_any_ptr(&we->arms, (kobel_closure){ (void*)__lambda_fn_88, NULL });
 if (we->arms.len == 1) {
 compiler__ast__WhenArm* only = std__collections__List_compiler__ast__WhenArm_at_ptr_2(&we->arms, 0);
 if (only->is_else || !has_else) {
@@ -43778,21 +43696,21 @@ int32_t r_prec = !str_empty(prefix) || compiler__codegen__CCodeGen_pat_has_and(s
 return compiler__codegen__wrap_prec(kobel_concat(2, prefix, tag_test), r_prec, min_prec);
 }
 
-struct __lambda_env_88 {
+struct __lambda_env_89 {
     compiler__codegen__CCodeGen* self;
     kobel_str obj_str;
     bool multi;
 };
 
-static kobel_str __lambda_fn_88(void* __raw_env, compiler__ast__AstNode* t_node) {
-    struct __lambda_env_88* __env = (struct __lambda_env_88*)__raw_env;
+static kobel_str __lambda_fn_89(void* __raw_env, compiler__ast__AstNode* t_node) {
+    struct __lambda_env_89* __env = (struct __lambda_env_89*)__raw_env;
 kobel_str raw_t = compiler__codegen__CCodeGen_gen_is_single_test((__env->self), (__env->obj_str), t_node, t_node);
 return (__env->multi) && compiler__codegen__CCodeGen_pat_has_and((__env->self), t_node) ? kobel_concat(3, KOBEL_STR("("), raw_t, KOBEL_STR(")")) : raw_t;
 }
 
 kobel_str compiler__codegen__CCodeGen_gen_is_target_list_test(compiler__codegen__CCodeGen* self, kobel_str obj_str, std__collections__List_mut_ptr_compiler__ast__AstNode* elements) {
 bool multi = elements->len > 1;
-return str_join(KOBEL_STR(" || "), &((std__collections__List_str[1]){ std__collections__std__collections__List_mut_ptr_compiler__ast__AstNode_map_str(elements, (kobel_closure){ (void*)__lambda_fn_88, (void*)&(struct __lambda_env_88){ self, obj_str, multi } }) }[0]));
+return std__collections__List_str_join(((std__collections__List_str[1]){std__collections__std__collections__List_mut_ptr_compiler__ast__AstNode_map_str(elements, (kobel_closure){ (void*)__lambda_fn_89, (void*)&(struct __lambda_env_89){ self, obj_str, multi } })}), KOBEL_STR(" || "));
 }
 
 kobel_str compiler__codegen__CCodeGen_gen_when_test(compiler__codegen__CCodeGen* self, kobel_str cond, std__collections__List_mut_ptr_compiler__ast__AstNode* patterns) {
@@ -45806,7 +45724,7 @@ if (__kobel_alive_loader) __kobel_drop_compiler__loader__ModuleLoader(&loader);
     return (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = true };
 }
 
-static bool __lambda_fn_89(void* __raw_env, kobel_str a, kobel_str b) {
+static bool __lambda_fn_90(void* __raw_env, kobel_str a, kobel_str b) {
     (void)__raw_env;
     return kobel_strcmp(a, b) < 0;
 }
@@ -45847,7 +45765,7 @@ return __ret_tmp;
 std__collections__List_str sorted = std__collections__List_str_new(NULL, 0);
 bool __kobel_alive_sorted = true;
 std__collections__List_str_extend(&sorted, &entries);
-std__collections__List_str_sort_by(&sorted, (kobel_closure){ (void*)__lambda_fn_89, NULL });
+std__collections__List_str_sort_by(&sorted, (kobel_closure){ (void*)__lambda_fn_90, NULL });
 {
 size_t __for_n = std__collections__List_str_count(&sorted);
 size_t __for_i = 0;
@@ -46346,12 +46264,12 @@ std__collections__List_str compiler__driver__discover_test_files(kobel_str test_
     return compiler__driver__collect_kb_files(test_dir, KOBEL_STR("test_"));
 }
 
-struct __lambda_env_90 {
+struct __lambda_env_91 {
     kobel_str filter;
 };
 
-static bool __lambda_fn_90(void* __raw_env, kobel_str t) {
-    struct __lambda_env_90* __env = (struct __lambda_env_90*)__raw_env;
+static bool __lambda_fn_91(void* __raw_env, kobel_str t) {
+    struct __lambda_env_91* __env = (struct __lambda_env_91*)__raw_env;
     return str_empty((__env->filter)) || str_contains(t, (__env->filter));
 }
 
@@ -46363,7 +46281,7 @@ return (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { 
 config__ProjectConfig config = __eu_prop_31.u.ok;
 std__collections__List_str all_tests = compiler__driver__discover_test_files(config.test_dir);
 bool __kobel_alive_all_tests = true;
-std__collections__List_str active_tests = std__collections__List_str_filter(&all_tests, (kobel_closure){ (void*)__lambda_fn_90, (void*)&(struct __lambda_env_90){ filter } });
+std__collections__List_str active_tests = std__collections__List_str_filter(&all_tests, (kobel_closure){ (void*)__lambda_fn_91, (void*)&(struct __lambda_env_91){ filter } });
 bool __kobel_alive_active_tests = true;
 std__io__println(KOBEL_STR("============================================================"));
 if (str_empty(filter)) {
@@ -47582,7 +47500,7 @@ fmt__FormatBuffer_plus_assign_2(&self->buf, KOBEL_STR("var ("));
 } else {
 fmt__FormatBuffer_plus_assign_2(&self->buf, KOBEL_STR("val ("));
 }
-fmt__FormatBuffer_plus_assign_2(&self->buf, str_join(KOBEL_STR(", "), &d->names));
+fmt__FormatBuffer_plus_assign_2(&self->buf, std__collections__List_str_join(&d->names, KOBEL_STR(", ")));
 fmt__FormatBuffer_plus_assign_2(&self->buf, KOBEL_STR(") = "));
 fmt__Formatter_format_expr(self, d->initializer);
 fmt__FormatBuffer_plus_assign_2(&self->buf, KOBEL_STR(";"));
@@ -47839,7 +47757,7 @@ compiler__ast__GenericParam* tp = std__collections__List_compiler__ast__GenericP
 fmt__FormatBuffer_plus_assign_2(&self->buf, tp->name);
 if (tp->bounds.len > 0) {
 fmt__FormatBuffer_plus_assign_2(&self->buf, KOBEL_STR(": "));
-fmt__FormatBuffer_plus_assign_2(&self->buf, str_join(KOBEL_STR(" + "), &tp->bounds));
+fmt__FormatBuffer_plus_assign_2(&self->buf, std__collections__List_str_join(&tp->bounds, KOBEL_STR(" + ")));
 }
 if (__for_up) {
 __for_go = __for_i + 1 < __for_e;
@@ -48251,7 +48169,7 @@ fmt__FormatBuffer_plus_assign_2(&self->buf, tr->name);
 fmt__Formatter_format_type_params(self, &tr->type_params);
 if (tr->meta != NULL && (*tr->meta).bases.len > 0) {
 fmt__FormatBuffer_plus_assign_2(&self->buf, KOBEL_STR(" : "));
-fmt__FormatBuffer_plus_assign_2(&self->buf, str_join(KOBEL_STR(", "), &(*tr->meta).bases));
+fmt__FormatBuffer_plus_assign_2(&self->buf, std__collections__List_str_join(&(*tr->meta).bases, KOBEL_STR(", ")));
 }
 fmt__FormatBuffer_plus_assign_2(&self->buf, KOBEL_STR(" {"));
 bool has_assoc = tr->meta != NULL && (*tr->meta).assoc_types.len > 0;
@@ -48746,12 +48664,12 @@ return fallback.raw;
 return KOBEL_STR("");
 }
 
-struct __lambda_env_91 {
+struct __lambda_env_92 {
     kobel_str owned_path;
 };
 
-static bool __lambda_fn_91(void* __raw_env, compiler__loader__LoadedModule lm) {
-    struct __lambda_env_91* __env = (struct __lambda_env_91*)__raw_env;
+static bool __lambda_fn_92(void* __raw_env, compiler__loader__LoadedModule lm) {
+    struct __lambda_env_92* __env = (struct __lambda_env_92*)__raw_env;
     return lsp__paths_equal(lm.path, (__env->owned_path));
 }
 
@@ -48897,7 +48815,7 @@ __for_i = __for_i + 1;
 }
 }
 if (use_in_place) {
-bool already_loaded_live = vfs != NULL && std__collections__List_compiler__loader__LoadedModule_any(&loader.ordered, (kobel_closure){ (void*)__lambda_fn_91, (void*)&(struct __lambda_env_91){ owned_path } });
+bool already_loaded_live = vfs != NULL && std__collections__List_compiler__loader__LoadedModule_any(&loader.ordered, (kobel_closure){ (void*)__lambda_fn_92, (void*)&(struct __lambda_env_92){ owned_path } });
 if (!already_loaded_live) {
 __kobel_eu_mut_ptr_compiler__ast__AstNode__compiler__loader__LoaderErr ov_res = compiler__loader__ModuleLoader_parse_source(&loader, owned_path, owned_source, doc_mod);
 {
@@ -49832,19 +49750,19 @@ __for_i = __for_i + 1;
 if (__kobel_alive_names) __kobel_drop_std__collections__List_str(&names);
 }
 
-struct __lambda_env_92 {
+struct __lambda_env_93 {
     size_t line1;
 };
 
-static bool __lambda_fn_92(void* __raw_env, compiler__lexer__Token t) {
-    struct __lambda_env_92* __env = (struct __lambda_env_92*)__raw_env;
+static bool __lambda_fn_93(void* __raw_env, compiler__lexer__Token t) {
+    struct __lambda_env_93* __env = (struct __lambda_env_93*)__raw_env;
     return t.span.line == (__env->line1);
 }
 
 bool lsp__AnalysisResult_complete_use_context(lsp__AnalysisResult* self, std__collections__List_compiler__lexer__Token* tokens, lsp__JsonValue* items, size_t line1, size_t col1, kobel_str workspace_root) {
 size_t first_idx;
 {
-__kobel_eu_usz__std__collections__CollectionErr __eu_src_193 = std__collections__List_compiler__lexer__Token_index_where(tokens, (kobel_closure){ (void*)__lambda_fn_92, (void*)&(struct __lambda_env_92){ line1 } });
+__kobel_eu_usz__std__collections__CollectionErr __eu_src_193 = std__collections__List_compiler__lexer__Token_index_where(tokens, (kobel_closure){ (void*)__lambda_fn_93, (void*)&(struct __lambda_env_93){ line1 } });
 if (__eu_src_193.is_ok) {
 first_idx = __eu_src_193.u.ok;
 } else {
@@ -50222,13 +50140,13 @@ lsp__JsonValue* lsp__AnalysisResult_complete_at(lsp__AnalysisResult* self, size_
     return lsp__AnalysisResult_complete_at_with_tokens(self, line0, col0, &self->tokens, KOBEL_STR(""));
 }
 
-struct __lambda_env_93 {
+struct __lambda_env_94 {
     size_t line1;
     size_t col1;
 };
 
-static bool __lambda_fn_93(void* __raw_env, compiler__lexer__Token t) {
-    struct __lambda_env_93* __env = (struct __lambda_env_93*)__raw_env;
+static bool __lambda_fn_94(void* __raw_env, compiler__lexer__Token t) {
+    struct __lambda_env_94* __env = (struct __lambda_env_94*)__raw_env;
     return t.span.line < (__env->line1) || (t.span.line == (__env->line1) && t.span.col < (__env->col1));
 }
 
@@ -50240,7 +50158,7 @@ if (lsp__AnalysisResult_complete_use_context(self, cur_tokens, items, line1, col
 return items;
 }
 size_t prefix_len = 0;
-__kobel_eu_usz__std__collections__CollectionErr last_res = std__collections__List_compiler__lexer__Token_last_index_where(cur_tokens, (kobel_closure){ (void*)__lambda_fn_93, (void*)&(struct __lambda_env_93){ line1, col1 } });
+__kobel_eu_usz__std__collections__CollectionErr last_res = std__collections__List_compiler__lexer__Token_last_index_where(cur_tokens, (kobel_closure){ (void*)__lambda_fn_94, (void*)&(struct __lambda_env_94){ line1, col1 } });
 {
 size_t* last_idx_ptr = NULL;
 if (last_res.is_ok == true && (last_idx_ptr = (size_t*)(&last_res.u.ok), 1)) {
@@ -50506,13 +50424,13 @@ return __ret_tmp;
 }
 }
 
-struct __lambda_env_94 {
+struct __lambda_env_95 {
     size_t line1;
     size_t col1;
 };
 
-static bool __lambda_fn_94(void* __raw_env, compiler__lexer__Token t) {
-    struct __lambda_env_94* __env = (struct __lambda_env_94*)__raw_env;
+static bool __lambda_fn_95(void* __raw_env, compiler__lexer__Token t) {
+    struct __lambda_env_95* __env = (struct __lambda_env_95*)__raw_env;
     return t.span.line < (__env->line1) || (t.span.line == (__env->line1) && t.span.col < (__env->col1));
 }
 
@@ -50521,7 +50439,7 @@ size_t line1 = line0 + 1;
 size_t col1 = col0 + 1;
 size_t last_idx;
 {
-__kobel_eu_usz__std__collections__CollectionErr __eu_src_197 = std__collections__List_compiler__lexer__Token_last_index_where(cur_tokens, (kobel_closure){ (void*)__lambda_fn_94, (void*)&(struct __lambda_env_94){ line1, col1 } });
+__kobel_eu_usz__std__collections__CollectionErr __eu_src_197 = std__collections__List_compiler__lexer__Token_last_index_where(cur_tokens, (kobel_closure){ (void*)__lambda_fn_95, (void*)&(struct __lambda_env_95){ line1, col1 } });
 if (__eu_src_197.is_ok) {
 last_idx = __eu_src_197.u.ok;
 } else {
@@ -50986,7 +50904,7 @@ return __ret_tmp;
 }
 }
 
-static bool __lambda_fn_95(void* __raw_env, char c) {
+static bool __lambda_fn_96(void* __raw_env, char c) {
     (void)__raw_env;
     return c == '\n';
 }
@@ -51008,7 +50926,7 @@ lsp__JsonValue* range = lsp__JsonValue_obj();
 lsp__JsonValue* start_pos = lsp__JsonValue_obj();
 lsp__JsonValue_set(start_pos, KOBEL_STR("line"), lsp__JsonValue_num(0));
 lsp__JsonValue_set(start_pos, KOBEL_STR("character"), lsp__JsonValue_num(0));
-size_t end_line = str_count_where(text, (kobel_closure){ (void*)__lambda_fn_95, NULL }) + 1;
+size_t end_line = str_count_where(text, (kobel_closure){ (void*)__lambda_fn_96, NULL }) + 1;
 lsp__JsonValue* end_pos = lsp__JsonValue_obj();
 lsp__JsonValue_set(end_pos, KOBEL_STR("line"), lsp__JsonValue_num((int64_t)end_line));
 lsp__JsonValue_set(end_pos, KOBEL_STR("character"), lsp__JsonValue_num(0));
@@ -51218,17 +51136,17 @@ i++;
 return max_col;
 }
 
-static kobel_str __lambda_fn_96(void* __raw_env, compiler__ast__AstNode* t) {
+static kobel_str __lambda_fn_97(void* __raw_env, compiler__ast__AstNode* t) {
     (void)__raw_env;
     return lsp__format_type_node(t);
 }
 
-static kobel_str __lambda_fn_97(void* __raw_env, compiler__ast__AstNode* el) {
+static kobel_str __lambda_fn_98(void* __raw_env, compiler__ast__AstNode* el) {
     (void)__raw_env;
     return lsp__format_type_node(el);
 }
 
-static kobel_str __lambda_fn_98(void* __raw_env, compiler__ast__AstNode* pt) {
+static kobel_str __lambda_fn_99(void* __raw_env, compiler__ast__AstNode* pt) {
     (void)__raw_env;
     return lsp__format_type_node(pt);
 }
@@ -51243,7 +51161,7 @@ compiler__ast__NodeData__NamedType* node = (compiler__ast__NodeData__NamedType*)
 if (std__collections__List_mut_ptr_compiler__ast__AstNode_empty(&node->type_args)) {
 return node->name;
 }
-kobel_str args_str = str_join(KOBEL_STR(", "), &((std__collections__List_str[1]){ std__collections__std__collections__List_mut_ptr_compiler__ast__AstNode_map_str(&node->type_args, (kobel_closure){ (void*)__lambda_fn_96, NULL }) }[0]));
+kobel_str args_str = std__collections__List_str_join(((std__collections__List_str[1]){std__collections__std__collections__List_mut_ptr_compiler__ast__AstNode_map_str(&node->type_args, (kobel_closure){ (void*)__lambda_fn_97, NULL })}), KOBEL_STR(", "));
 return kobel_concat(4, node->name, KOBEL_STR("<"), args_str, KOBEL_STR(">"));
 } else if (node != NULL && node->data.tag == compiler__ast__NodeData__PointerType__TAG) {
 void* __orig_node = (void*)node;
@@ -51261,12 +51179,12 @@ return kobel_concat(5, KOBEL_STR("["), lsp__format_type_node(node->element_type)
 } else if (node != NULL && node->data.tag == compiler__ast__NodeData__ArrayLiteralExpr__TAG) {
 void* __orig_node = (void*)node;
 compiler__ast__NodeData__ArrayLiteralExpr* node = (compiler__ast__NodeData__ArrayLiteralExpr*)((&((compiler__ast__AstNode*)__orig_node)->data.u.ArrayLiteralExpr));
-kobel_str elems_str = str_join(KOBEL_STR(", "), &((std__collections__List_str[1]){ std__collections__std__collections__List_mut_ptr_compiler__ast__AstNode_map_str(&node->elements, (kobel_closure){ (void*)__lambda_fn_97, NULL }) }[0]));
+kobel_str elems_str = std__collections__List_str_join(((std__collections__List_str[1]){std__collections__std__collections__List_mut_ptr_compiler__ast__AstNode_map_str(&node->elements, (kobel_closure){ (void*)__lambda_fn_98, NULL })}), KOBEL_STR(", "));
 return kobel_concat(3, KOBEL_STR("["), elems_str, KOBEL_STR("]"));
 } else if (node != NULL && node->data.tag == compiler__ast__NodeData__FnType__TAG) {
 void* __orig_node = (void*)node;
 compiler__ast__NodeData__FnType* node = (compiler__ast__NodeData__FnType*)((&((compiler__ast__AstNode*)__orig_node)->data.u.FnType));
-kobel_str params_str = str_join(KOBEL_STR(", "), &((std__collections__List_str[1]){ std__collections__std__collections__List_mut_ptr_compiler__ast__AstNode_map_str(&node->param_types, (kobel_closure){ (void*)__lambda_fn_98, NULL }) }[0]));
+kobel_str params_str = std__collections__List_str_join(((std__collections__List_str[1]){std__collections__std__collections__List_mut_ptr_compiler__ast__AstNode_map_str(&node->param_types, (kobel_closure){ (void*)__lambda_fn_99, NULL })}), KOBEL_STR(", "));
 return kobel_concat(4, KOBEL_STR("fn("), params_str, KOBEL_STR("): "), lsp__format_type_node(node->return_type));
 } else if (node != NULL && node->data.tag == compiler__ast__NodeData__ErrorUnionType__TAG) {
 void* __orig_node = (void*)node;
@@ -51280,12 +51198,12 @@ return KOBEL_STR("any");
 }
 }
 
-static kobel_str __lambda_fn_99(void* __raw_env, compiler__ast__GenericParam tp) {
+static kobel_str __lambda_fn_100(void* __raw_env, compiler__ast__GenericParam tp) {
     (void)__raw_env;
     return tp.name;
 }
 
-static kobel_str __lambda_fn_100(void* __raw_env, compiler__ast__Param p) {
+static kobel_str __lambda_fn_101(void* __raw_env, compiler__ast__Param p) {
     (void)__raw_env;
     return p.receiver == 2 ? KOBEL_STR("&self") : p.receiver == 1 ? KOBEL_STR("*self") : p.receiver == 3 ? KOBEL_STR("self") : kobel_concat(3, p.name, KOBEL_STR(": "), lsp__format_type_node(p.type_node));
 }
@@ -51302,10 +51220,10 @@ std__string__StringBuilder_plus_assign_2(&sb, kobel_concat(2, KOBEL_STR("fn "), 
 }
 if (!std__collections__List_compiler__ast__GenericParam_empty(type_params)) {
 std__string__StringBuilder_plus_assign_2(&sb, KOBEL_STR("<"));
-std__string__StringBuilder_plus_assign_2(&sb, str_join(KOBEL_STR(", "), &((std__collections__List_str[1]){ std__collections__std__collections__List_compiler__ast__GenericParam_map_str(type_params, (kobel_closure){ (void*)__lambda_fn_99, NULL }) }[0])));
+std__string__StringBuilder_join_str(&sb, &((std__collections__List_str[1]){ std__collections__std__collections__List_compiler__ast__GenericParam_map_str(type_params, (kobel_closure){ (void*)__lambda_fn_100, NULL }) }[0]), KOBEL_STR(", "));
 std__string__StringBuilder_plus_assign_2(&sb, KOBEL_STR(">"));
 }
-kobel_str params_str = str_join(KOBEL_STR(", "), &((std__collections__List_str[1]){ std__collections__std__collections__List_compiler__ast__Param_map_str(params, (kobel_closure){ (void*)__lambda_fn_100, NULL }) }[0]));
+kobel_str params_str = std__collections__List_str_join(((std__collections__List_str[1]){std__collections__std__collections__List_compiler__ast__Param_map_str(params, (kobel_closure){ (void*)__lambda_fn_101, NULL })}), KOBEL_STR(", "));
 std__string__StringBuilder_plus_assign_2(&sb, kobel_concat(3, KOBEL_STR("("), params_str, KOBEL_STR(")")));
 if (return_type != NULL) {
 std__string__StringBuilder_plus_assign_2(&sb, kobel_concat(2, KOBEL_STR(": "), lsp__format_type_node(return_type)));
@@ -51732,12 +51650,12 @@ return KOBEL_STR("");
 return lsp__format_pretty_type(st, ty);
 }
 
-struct __lambda_env_101 {
+struct __lambda_env_102 {
     compiler__semantic__symbols__SymbolTable* st;
 };
 
-static kobel_str __lambda_fn_101(void* __raw_env, compiler__semantic__types__Type* a) {
-    struct __lambda_env_101* __env = (struct __lambda_env_101*)__raw_env;
+static kobel_str __lambda_fn_102(void* __raw_env, compiler__semantic__types__Type* a) {
+    struct __lambda_env_102* __env = (struct __lambda_env_102*)__raw_env;
 kobel_str a_s = lsp__format_pretty_type((__env->st), a);
 return str_empty(a_s) ? KOBEL_STR("none") : a_s;
 }
@@ -51750,7 +51668,7 @@ if (rec_p != NULL) {
 compiler__semantic__symbols__InstanceRecord* rec = *rec_p;
 kobel_str base = lsp__strip_module_prefix((*rec->template).name);
 if (!std__collections__List_ptr_compiler__semantic__types__Type_empty(&rec->args)) {
-kobel_str args_str = str_join(KOBEL_STR(", "), &((std__collections__List_str[1]){ std__collections__std__collections__List_ptr_compiler__semantic__types__Type_map_str(&rec->args, (kobel_closure){ (void*)__lambda_fn_101, (void*)&(struct __lambda_env_101){ st } }) }[0]));
+kobel_str args_str = std__collections__List_str_join(((std__collections__List_str[1]){std__collections__std__collections__List_ptr_compiler__semantic__types__Type_map_str(&rec->args, (kobel_closure){ (void*)__lambda_fn_102, (void*)&(struct __lambda_env_102){ st } })}), KOBEL_STR(", "));
 return kobel_concat(4, base, KOBEL_STR("<"), args_str, KOBEL_STR(">"));
 }
 return base;
@@ -51783,30 +51701,30 @@ return def->name;
 return lsp__strip_module_prefix(name);
 }
 
-struct __lambda_env_102 {
-    lsp__IndexWalker* self;
-};
-
-static kobel_str __lambda_fn_102(void* __raw_env, compiler__ast__AstNode* t) {
-    struct __lambda_env_102* __env = (struct __lambda_env_102*)__raw_env;
-    return lsp__IndexWalker_format_type_node_pretty((__env->self), t);
-}
-
 struct __lambda_env_103 {
     lsp__IndexWalker* self;
 };
 
-static kobel_str __lambda_fn_103(void* __raw_env, compiler__ast__AstNode* el) {
+static kobel_str __lambda_fn_103(void* __raw_env, compiler__ast__AstNode* t) {
     struct __lambda_env_103* __env = (struct __lambda_env_103*)__raw_env;
-    return lsp__IndexWalker_format_type_node_pretty((__env->self), el);
+    return lsp__IndexWalker_format_type_node_pretty((__env->self), t);
 }
 
 struct __lambda_env_104 {
     lsp__IndexWalker* self;
 };
 
-static kobel_str __lambda_fn_104(void* __raw_env, compiler__ast__AstNode* pt) {
+static kobel_str __lambda_fn_104(void* __raw_env, compiler__ast__AstNode* el) {
     struct __lambda_env_104* __env = (struct __lambda_env_104*)__raw_env;
+    return lsp__IndexWalker_format_type_node_pretty((__env->self), el);
+}
+
+struct __lambda_env_105 {
+    lsp__IndexWalker* self;
+};
+
+static kobel_str __lambda_fn_105(void* __raw_env, compiler__ast__AstNode* pt) {
+    struct __lambda_env_105* __env = (struct __lambda_env_105*)__raw_env;
     return lsp__IndexWalker_format_type_node_pretty((__env->self), pt);
 }
 
@@ -51833,7 +51751,7 @@ kobel_str base = lsp__IndexWalker_format_named_type_pretty(self, lookup_name);
 if (std__collections__List_mut_ptr_compiler__ast__AstNode_empty(&node->type_args)) {
 return base;
 }
-kobel_str args_str = str_join(KOBEL_STR(", "), &((std__collections__List_str[1]){ std__collections__std__collections__List_mut_ptr_compiler__ast__AstNode_map_str(&node->type_args, (kobel_closure){ (void*)__lambda_fn_102, (void*)&(struct __lambda_env_102){ self } }) }[0]));
+kobel_str args_str = std__collections__List_str_join(((std__collections__List_str[1]){std__collections__std__collections__List_mut_ptr_compiler__ast__AstNode_map_str(&node->type_args, (kobel_closure){ (void*)__lambda_fn_103, (void*)&(struct __lambda_env_103){ self } })}), KOBEL_STR(", "));
 return kobel_concat(4, base, KOBEL_STR("<"), args_str, KOBEL_STR(">"));
 } else if (node != NULL && node->data.tag == compiler__ast__NodeData__PointerType__TAG) {
 void* __orig_node = (void*)node;
@@ -51851,12 +51769,12 @@ return kobel_concat(5, KOBEL_STR("["), lsp__IndexWalker_format_type_node_pretty(
 } else if (node != NULL && node->data.tag == compiler__ast__NodeData__ArrayLiteralExpr__TAG) {
 void* __orig_node = (void*)node;
 compiler__ast__NodeData__ArrayLiteralExpr* node = (compiler__ast__NodeData__ArrayLiteralExpr*)((&((compiler__ast__AstNode*)__orig_node)->data.u.ArrayLiteralExpr));
-kobel_str elems_str = str_join(KOBEL_STR(", "), &((std__collections__List_str[1]){ std__collections__std__collections__List_mut_ptr_compiler__ast__AstNode_map_str(&node->elements, (kobel_closure){ (void*)__lambda_fn_103, (void*)&(struct __lambda_env_103){ self } }) }[0]));
+kobel_str elems_str = std__collections__List_str_join(((std__collections__List_str[1]){std__collections__std__collections__List_mut_ptr_compiler__ast__AstNode_map_str(&node->elements, (kobel_closure){ (void*)__lambda_fn_104, (void*)&(struct __lambda_env_104){ self } })}), KOBEL_STR(", "));
 return kobel_concat(3, KOBEL_STR("["), elems_str, KOBEL_STR("]"));
 } else if (node != NULL && node->data.tag == compiler__ast__NodeData__FnType__TAG) {
 void* __orig_node = (void*)node;
 compiler__ast__NodeData__FnType* node = (compiler__ast__NodeData__FnType*)((&((compiler__ast__AstNode*)__orig_node)->data.u.FnType));
-kobel_str params_str = str_join(KOBEL_STR(", "), &((std__collections__List_str[1]){ std__collections__std__collections__List_mut_ptr_compiler__ast__AstNode_map_str(&node->param_types, (kobel_closure){ (void*)__lambda_fn_104, (void*)&(struct __lambda_env_104){ self } }) }[0]));
+kobel_str params_str = std__collections__List_str_join(((std__collections__List_str[1]){std__collections__std__collections__List_mut_ptr_compiler__ast__AstNode_map_str(&node->param_types, (kobel_closure){ (void*)__lambda_fn_105, (void*)&(struct __lambda_env_105){ self } })}), KOBEL_STR(", "));
 return kobel_concat(4, KOBEL_STR("fn("), params_str, KOBEL_STR("): "), lsp__IndexWalker_format_type_node_pretty(self, node->return_type));
 } else if (node != NULL && node->data.tag == compiler__ast__NodeData__ErrorUnionType__TAG) {
 void* __orig_node = (void*)node;
@@ -53578,17 +53496,17 @@ return true;
 return false;
 }
 
-static bool __lambda_fn_105(void* __raw_env, compiler__ast__AstNode* s) {
+static bool __lambda_fn_106(void* __raw_env, compiler__ast__AstNode* s) {
     (void)__raw_env;
     return lsp__stmt_always_diverges_lsp(s);
 }
 
-static bool __lambda_fn_106(void* __raw_env, compiler__ast__WhenArm* a) {
+static bool __lambda_fn_107(void* __raw_env, compiler__ast__WhenArm* a) {
     (void)__raw_env;
     return a->is_else;
 }
 
-static bool __lambda_fn_107(void* __raw_env, compiler__ast__WhenArm* a) {
+static bool __lambda_fn_108(void* __raw_env, compiler__ast__WhenArm* a) {
     (void)__raw_env;
     return lsp__stmt_always_diverges_lsp(a->body);
 }
@@ -53604,13 +53522,13 @@ compiler__ast__NodeData__ExprStmt* es = (compiler__ast__NodeData__ExprStmt*)(&no
 return lsp__is_diverging_call(es->expr);
 } else if (node != NULL && node->data.tag == compiler__ast__NodeData__BlockStmt__TAG) {
 compiler__ast__NodeData__BlockStmt* blk = (compiler__ast__NodeData__BlockStmt*)(&node->data.u.BlockStmt);
-return std__collections__List_mut_ptr_compiler__ast__AstNode_any(&blk->statements, (kobel_closure){ (void*)__lambda_fn_105, NULL });
+return std__collections__List_mut_ptr_compiler__ast__AstNode_any(&blk->statements, (kobel_closure){ (void*)__lambda_fn_106, NULL });
 } else if (node != NULL && node->data.tag == compiler__ast__NodeData__IfStmt__TAG) {
 compiler__ast__NodeData__IfStmt* ifs = (compiler__ast__NodeData__IfStmt*)(&node->data.u.IfStmt);
 return ifs->else_branch != NULL && lsp__stmt_always_diverges_lsp(ifs->then_branch) && lsp__stmt_always_diverges_lsp(ifs->else_branch);
 } else if (node != NULL && node->data.tag == compiler__ast__NodeData__WhenStmt__TAG) {
 compiler__ast__NodeData__WhenStmt* ws = (compiler__ast__NodeData__WhenStmt*)(&node->data.u.WhenStmt);
-return !std__collections__List_compiler__ast__WhenArm_empty(&ws->arms) && std__collections__List_compiler__ast__WhenArm_any_ptr(&ws->arms, (kobel_closure){ (void*)__lambda_fn_106, NULL }) && std__collections__List_compiler__ast__WhenArm_all_ptr(&ws->arms, (kobel_closure){ (void*)__lambda_fn_107, NULL });
+return !std__collections__List_compiler__ast__WhenArm_empty(&ws->arms) && std__collections__List_compiler__ast__WhenArm_any_ptr(&ws->arms, (kobel_closure){ (void*)__lambda_fn_107, NULL }) && std__collections__List_compiler__ast__WhenArm_all_ptr(&ws->arms, (kobel_closure){ (void*)__lambda_fn_108, NULL });
 } else {
 return false;
 }
@@ -54096,7 +54014,7 @@ __for_i = __for_i + 1;
 return false;
 }
 
-static bool __lambda_fn_108(void* __raw_env, char c) {
+static bool __lambda_fn_109(void* __raw_env, char c) {
     (void)__raw_env;
     return c == ':';
 }
@@ -54108,7 +54026,7 @@ return KOBEL_STR("");
 size_t prefix_end = 7;
 size_t last_colon;
 {
-__kobel_eu_usz__std__string__SearchErr __eu_src_206 = str_last_index_where(method_key, (kobel_closure){ (void*)__lambda_fn_108, NULL });
+__kobel_eu_usz__std__string__SearchErr __eu_src_206 = str_last_index_where(method_key, (kobel_closure){ (void*)__lambda_fn_109, NULL });
 if (__eu_src_206.is_ok) {
 last_colon = __eu_src_206.u.ok;
 } else {
@@ -54571,12 +54489,12 @@ return kobel_slice(name, last_sep, name.len);
 return name;
 }
 
-struct __lambda_env_109 {
+struct __lambda_env_110 {
     compiler__semantic__symbols__SymbolTable* symtab;
 };
 
-static kobel_str __lambda_fn_109(void* __raw_env, compiler__semantic__types__Type* a) {
-    struct __lambda_env_109* __env = (struct __lambda_env_109*)__raw_env;
+static kobel_str __lambda_fn_110(void* __raw_env, compiler__semantic__types__Type* a) {
+    struct __lambda_env_110* __env = (struct __lambda_env_110*)__raw_env;
 kobel_str a_s = lsp__format_pretty_type((__env->symtab), a);
 return str_empty(a_s) ? KOBEL_STR("none") : a_s;
 }
@@ -54615,7 +54533,7 @@ if (rec_p != NULL) {
 compiler__semantic__symbols__InstanceRecord* rec = *rec_p;
 kobel_str base = lsp__strip_module_prefix((*rec->template).name);
 if (!std__collections__List_ptr_compiler__semantic__types__Type_empty(&rec->args)) {
-kobel_str args_str = str_join(KOBEL_STR(", "), &((std__collections__List_str[1]){ std__collections__std__collections__List_ptr_compiler__semantic__types__Type_map_str(&rec->args, (kobel_closure){ (void*)__lambda_fn_109, (void*)&(struct __lambda_env_109){ symtab } }) }[0]));
+kobel_str args_str = std__collections__List_str_join(((std__collections__List_str[1]){std__collections__std__collections__List_ptr_compiler__semantic__types__Type_map_str(&rec->args, (kobel_closure){ (void*)__lambda_fn_110, (void*)&(struct __lambda_env_110){ symtab } })}), KOBEL_STR(", "));
 return kobel_concat(4, base, KOBEL_STR("<"), args_str, KOBEL_STR(">"));
 }
 return base;
@@ -57452,7 +57370,7 @@ i++;
 return kobel_slice(ln, 0, i);
 }
 
-static bool __lambda_fn_110(void* __raw_env, char c) {
+static bool __lambda_fn_111(void* __raw_env, char c) {
     (void)__raw_env;
     return c == ' ' || c == '\t';
 }
@@ -57460,10 +57378,10 @@ static bool __lambda_fn_110(void* __raw_env, char c) {
 bool lsp__SourceMapper_has_only_ws_before(lsp__SourceMapper* self, size_t line1, size_t col1) {
 kobel_str ln = lsp__SourceMapper_line_text(self, line1);
 size_t limit = col1 > 0 && col1 - 1 < ln.len ? col1 - 1 : ln.len;
-return str_all(kobel_slice(ln, 0, limit), (kobel_closure){ (void*)__lambda_fn_110, NULL });
+return str_all(kobel_slice(ln, 0, limit), (kobel_closure){ (void*)__lambda_fn_111, NULL });
 }
 
-static bool __lambda_fn_111(void* __raw_env, char c) {
+static bool __lambda_fn_112(void* __raw_env, char c) {
     (void)__raw_env;
     return c == ' ' || c == '\t' || c == '\r';
 }
@@ -57471,7 +57389,7 @@ static bool __lambda_fn_111(void* __raw_env, char c) {
 bool lsp__SourceMapper_has_only_ws_after(lsp__SourceMapper* self, size_t line1, size_t col1) {
 kobel_str ln = lsp__SourceMapper_line_text(self, line1);
 size_t start = col1 > 0 && col1 - 1 < ln.len ? col1 - 1 : ln.len;
-return str_all(kobel_slice(ln, start, ln.len), (kobel_closure){ (void*)__lambda_fn_111, NULL });
+return str_all(kobel_slice(ln, start, ln.len), (kobel_closure){ (void*)__lambda_fn_112, NULL });
 }
 
 bool lsp__SourceMapper_is_full_line_span(lsp__SourceMapper* self, size_t start_line1, size_t start_col1, size_t end_line1, size_t end_col1) {
@@ -59019,7 +58937,7 @@ lsp__LintCollector_emit(self, expr->span.line, expr->span.col, expr->span.line, 
 if (__kobel_alive_edits) __kobel_drop_std__collections__List_lsp__LintEditSpec(&edits);
 }
 
-static bool __lambda_fn_112(void* __raw_env, char c) {
+static bool __lambda_fn_113(void* __raw_env, char c) {
     (void)__raw_env;
     return c == '.';
 }
@@ -59062,7 +58980,7 @@ kobel_str parent_mod = KOBEL_STR("");
 if (!u->wildcard && str_empty(u->alias)) {
 size_t dot_pos;
 {
-__kobel_eu_usz__std__string__SearchErr __eu_src_241 = str_last_index_where(u->full_path, (kobel_closure){ (void*)__lambda_fn_112, NULL });
+__kobel_eu_usz__std__string__SearchErr __eu_src_241 = str_last_index_where(u->full_path, (kobel_closure){ (void*)__lambda_fn_113, NULL });
 if (__eu_src_241.is_ok) {
 dot_pos = __eu_src_241.u.ok;
 } else {
@@ -59407,24 +59325,14 @@ return KOBEL_STR("destroy");
 return KOBEL_STR("");
 }
 
-struct __lambda_env_113 {
-    lsp__LintCollector* self;
-    kobel_str name;
-};
-
-static bool __lambda_fn_113(void* __raw_env, compiler__ast__AstNode* a) {
-    struct __lambda_env_113* __env = (struct __lambda_env_113*)__raw_env;
-    return lsp__LintCollector_expr_mentions_ident((__env->self), a, (__env->name));
-}
-
 struct __lambda_env_114 {
     lsp__LintCollector* self;
     kobel_str name;
 };
 
-static bool __lambda_fn_114(void* __raw_env, compiler__ast__WhenArm* a) {
+static bool __lambda_fn_114(void* __raw_env, compiler__ast__AstNode* a) {
     struct __lambda_env_114* __env = (struct __lambda_env_114*)__raw_env;
-    return lsp__LintCollector_expr_mentions_ident((__env->self), a->body, (__env->name));
+    return lsp__LintCollector_expr_mentions_ident((__env->self), a, (__env->name));
 }
 
 struct __lambda_env_115 {
@@ -59432,8 +59340,18 @@ struct __lambda_env_115 {
     kobel_str name;
 };
 
-static bool __lambda_fn_115(void* __raw_env, compiler__ast__AstNode* e) {
+static bool __lambda_fn_115(void* __raw_env, compiler__ast__WhenArm* a) {
     struct __lambda_env_115* __env = (struct __lambda_env_115*)__raw_env;
+    return lsp__LintCollector_expr_mentions_ident((__env->self), a->body, (__env->name));
+}
+
+struct __lambda_env_116 {
+    lsp__LintCollector* self;
+    kobel_str name;
+};
+
+static bool __lambda_fn_116(void* __raw_env, compiler__ast__AstNode* e) {
+    struct __lambda_env_116* __env = (struct __lambda_env_116*)__raw_env;
     return lsp__LintCollector_expr_mentions_ident((__env->self), e, (__env->name));
 }
 
@@ -59462,7 +59380,7 @@ compiler__ast__NodeData__IndexExpr* idx = (compiler__ast__NodeData__IndexExpr*)(
 return lsp__LintCollector_expr_mentions_ident(self, idx->target, name) || lsp__LintCollector_expr_mentions_ident(self, idx->index, name);
 } else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__CallExpr__TAG) {
 compiler__ast__NodeData__CallExpr* cl = (compiler__ast__NodeData__CallExpr*)(&cur->data.u.CallExpr);
-return lsp__LintCollector_expr_mentions_ident(self, cl->callee, name) || std__collections__List_mut_ptr_compiler__ast__AstNode_any(&cl->args, (kobel_closure){ (void*)__lambda_fn_113, (void*)&(struct __lambda_env_113){ self, name } });
+return lsp__LintCollector_expr_mentions_ident(self, cl->callee, name) || std__collections__List_mut_ptr_compiler__ast__AstNode_any(&cl->args, (kobel_closure){ (void*)__lambda_fn_114, (void*)&(struct __lambda_env_114){ self, name } });
 } else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__AssignExpr__TAG) {
 compiler__ast__NodeData__AssignExpr* asg = (compiler__ast__NodeData__AssignExpr*)(&cur->data.u.AssignExpr);
 return lsp__LintCollector_expr_mentions_ident(self, asg->target, name) || lsp__LintCollector_expr_mentions_ident(self, asg->value, name);
@@ -59474,10 +59392,10 @@ compiler__ast__NodeData__IfExpr* ie = (compiler__ast__NodeData__IfExpr*)(&cur->d
 return lsp__LintCollector_expr_mentions_ident(self, ie->condition, name) || lsp__LintCollector_expr_mentions_ident(self, ie->then_branch, name) || lsp__LintCollector_expr_mentions_ident(self, ie->else_branch, name);
 } else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__WhenExpr__TAG) {
 compiler__ast__NodeData__WhenExpr* we = (compiler__ast__NodeData__WhenExpr*)(&cur->data.u.WhenExpr);
-return lsp__LintCollector_expr_mentions_ident(self, we->condition, name) || std__collections__List_compiler__ast__WhenArm_any_ptr(&we->arms, (kobel_closure){ (void*)__lambda_fn_114, (void*)&(struct __lambda_env_114){ self, name } });
+return lsp__LintCollector_expr_mentions_ident(self, we->condition, name) || std__collections__List_compiler__ast__WhenArm_any_ptr(&we->arms, (kobel_closure){ (void*)__lambda_fn_115, (void*)&(struct __lambda_env_115){ self, name } });
 } else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__ArrayLiteralExpr__TAG) {
 compiler__ast__NodeData__ArrayLiteralExpr* al = (compiler__ast__NodeData__ArrayLiteralExpr*)(&cur->data.u.ArrayLiteralExpr);
-return std__collections__List_mut_ptr_compiler__ast__AstNode_any(&al->elements, (kobel_closure){ (void*)__lambda_fn_115, (void*)&(struct __lambda_env_115){ self, name } });
+return std__collections__List_mut_ptr_compiler__ast__AstNode_any(&al->elements, (kobel_closure){ (void*)__lambda_fn_116, (void*)&(struct __lambda_env_116){ self, name } });
 } else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__CatchExpr__TAG) {
 compiler__ast__NodeData__CatchExpr* ce = (compiler__ast__NodeData__CatchExpr*)(&cur->data.u.CatchExpr);
 return lsp__LintCollector_expr_mentions_ident(self, ce->expr, name) || lsp__LintCollector_expr_mentions_ident(self, ce->handler, name);
@@ -59492,23 +59410,23 @@ return false;
 }
 }
 
-struct __lambda_env_116 {
-    lsp__LintCollector* self;
-    kobel_str name;
-};
-
-static bool __lambda_fn_116(void* __raw_env, compiler__ast__AstNode* s) {
-    struct __lambda_env_116* __env = (struct __lambda_env_116*)__raw_env;
-    return lsp__LintCollector_stmt_mentions_ident((__env->self), s, (__env->name));
-}
-
 struct __lambda_env_117 {
     lsp__LintCollector* self;
     kobel_str name;
 };
 
-static bool __lambda_fn_117(void* __raw_env, compiler__ast__WhenArm* a) {
+static bool __lambda_fn_117(void* __raw_env, compiler__ast__AstNode* s) {
     struct __lambda_env_117* __env = (struct __lambda_env_117*)__raw_env;
+    return lsp__LintCollector_stmt_mentions_ident((__env->self), s, (__env->name));
+}
+
+struct __lambda_env_118 {
+    lsp__LintCollector* self;
+    kobel_str name;
+};
+
+static bool __lambda_fn_118(void* __raw_env, compiler__ast__WhenArm* a) {
+    struct __lambda_env_118* __env = (struct __lambda_env_118*)__raw_env;
     return lsp__LintCollector_stmt_mentions_ident((__env->self), a->body, (__env->name));
 }
 
@@ -59519,7 +59437,7 @@ return false;
 }
 if (cur != NULL && cur->data.tag == compiler__ast__NodeData__BlockStmt__TAG) {
 compiler__ast__NodeData__BlockStmt* blk = (compiler__ast__NodeData__BlockStmt*)(&cur->data.u.BlockStmt);
-return std__collections__List_mut_ptr_compiler__ast__AstNode_any(&blk->statements, (kobel_closure){ (void*)__lambda_fn_116, (void*)&(struct __lambda_env_116){ self, name } });
+return std__collections__List_mut_ptr_compiler__ast__AstNode_any(&blk->statements, (kobel_closure){ (void*)__lambda_fn_117, (void*)&(struct __lambda_env_117){ self, name } });
 } else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__ExprStmt__TAG) {
 compiler__ast__NodeData__ExprStmt* es = (compiler__ast__NodeData__ExprStmt*)(&cur->data.u.ExprStmt);
 return lsp__LintCollector_expr_mentions_ident(self, es->expr, name);
@@ -59549,20 +59467,10 @@ compiler__ast__NodeData__DeferStmt* ds = (compiler__ast__NodeData__DeferStmt*)(&
 return lsp__LintCollector_stmt_mentions_ident(self, ds->body, name);
 } else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__WhenStmt__TAG) {
 compiler__ast__NodeData__WhenStmt* wh = (compiler__ast__NodeData__WhenStmt*)(&cur->data.u.WhenStmt);
-return lsp__LintCollector_expr_mentions_ident(self, wh->condition, name) || std__collections__List_compiler__ast__WhenArm_any_ptr(&wh->arms, (kobel_closure){ (void*)__lambda_fn_117, (void*)&(struct __lambda_env_117){ self, name } });
+return lsp__LintCollector_expr_mentions_ident(self, wh->condition, name) || std__collections__List_compiler__ast__WhenArm_any_ptr(&wh->arms, (kobel_closure){ (void*)__lambda_fn_118, (void*)&(struct __lambda_env_118){ self, name } });
 } else {
 return lsp__LintCollector_expr_mentions_ident(self, cur, name);
 }
-}
-
-struct __lambda_env_118 {
-    lsp__LintCollector* self;
-    kobel_str name;
-};
-
-static bool __lambda_fn_118(void* __raw_env, compiler__ast__AstNode* a) {
-    struct __lambda_env_118* __env = (struct __lambda_env_118*)__raw_env;
-    return lsp__LintCollector_expr_mentions_ident((__env->self), a, (__env->name));
 }
 
 struct __lambda_env_119 {
@@ -59572,7 +59480,7 @@ struct __lambda_env_119 {
 
 static bool __lambda_fn_119(void* __raw_env, compiler__ast__AstNode* a) {
     struct __lambda_env_119* __env = (struct __lambda_env_119*)__raw_env;
-    return lsp__LintCollector_expr_releases_or_transfers_var((__env->self), a, (__env->name));
+    return lsp__LintCollector_expr_mentions_ident((__env->self), a, (__env->name));
 }
 
 struct __lambda_env_120 {
@@ -59580,8 +59488,18 @@ struct __lambda_env_120 {
     kobel_str name;
 };
 
-static bool __lambda_fn_120(void* __raw_env, compiler__ast__WhenArm* a) {
+static bool __lambda_fn_120(void* __raw_env, compiler__ast__AstNode* a) {
     struct __lambda_env_120* __env = (struct __lambda_env_120*)__raw_env;
+    return lsp__LintCollector_expr_releases_or_transfers_var((__env->self), a, (__env->name));
+}
+
+struct __lambda_env_121 {
+    lsp__LintCollector* self;
+    kobel_str name;
+};
+
+static bool __lambda_fn_121(void* __raw_env, compiler__ast__WhenArm* a) {
+    struct __lambda_env_121* __env = (struct __lambda_env_121*)__raw_env;
     return lsp__LintCollector_stmt_releases_or_transfers_var((__env->self), a->body, (__env->name));
 }
 
@@ -59595,7 +59513,7 @@ compiler__ast__NodeData__GroupExpr* g = (compiler__ast__NodeData__GroupExpr*)(&c
 return lsp__LintCollector_expr_releases_or_transfers_var(self, g->expr, name);
 } else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__CallExpr__TAG) {
 compiler__ast__NodeData__CallExpr* cl = (compiler__ast__NodeData__CallExpr*)(&cur->data.u.CallExpr);
-if (std__collections__List_mut_ptr_compiler__ast__AstNode_any(&cl->args, (kobel_closure){ (void*)__lambda_fn_118, (void*)&(struct __lambda_env_118){ self, name } })) {
+if (std__collections__List_mut_ptr_compiler__ast__AstNode_any(&cl->args, (kobel_closure){ (void*)__lambda_fn_119, (void*)&(struct __lambda_env_119){ self, name } })) {
 return true;
 }
 {
@@ -59616,7 +59534,7 @@ return true;
 }
 }
 }
-return lsp__LintCollector_expr_releases_or_transfers_var(self, cl->callee, name) || std__collections__List_mut_ptr_compiler__ast__AstNode_any(&cl->args, (kobel_closure){ (void*)__lambda_fn_119, (void*)&(struct __lambda_env_119){ self, name } });
+return lsp__LintCollector_expr_releases_or_transfers_var(self, cl->callee, name) || std__collections__List_mut_ptr_compiler__ast__AstNode_any(&cl->args, (kobel_closure){ (void*)__lambda_fn_120, (void*)&(struct __lambda_env_120){ self, name } });
 } else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__AssignExpr__TAG) {
 compiler__ast__NodeData__AssignExpr* asg = (compiler__ast__NodeData__AssignExpr*)(&cur->data.u.AssignExpr);
 return lsp__LintCollector_expr_mentions_ident(self, asg->value, name) || lsp__LintCollector_expr_releases_or_transfers_var(self, asg->target, name) || lsp__LintCollector_expr_releases_or_transfers_var(self, asg->value, name);
@@ -59637,7 +59555,7 @@ compiler__ast__NodeData__IfExpr* ie = (compiler__ast__NodeData__IfExpr*)(&cur->d
 return lsp__LintCollector_expr_releases_or_transfers_var(self, ie->condition, name) || lsp__LintCollector_expr_releases_or_transfers_var(self, ie->then_branch, name) || lsp__LintCollector_expr_releases_or_transfers_var(self, ie->else_branch, name);
 } else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__WhenExpr__TAG) {
 compiler__ast__NodeData__WhenExpr* we = (compiler__ast__NodeData__WhenExpr*)(&cur->data.u.WhenExpr);
-return lsp__LintCollector_expr_releases_or_transfers_var(self, we->condition, name) || std__collections__List_compiler__ast__WhenArm_any_ptr(&we->arms, (kobel_closure){ (void*)__lambda_fn_120, (void*)&(struct __lambda_env_120){ self, name } });
+return lsp__LintCollector_expr_releases_or_transfers_var(self, we->condition, name) || std__collections__List_compiler__ast__WhenArm_any_ptr(&we->arms, (kobel_closure){ (void*)__lambda_fn_121, (void*)&(struct __lambda_env_121){ self, name } });
 } else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__CatchExpr__TAG) {
 compiler__ast__NodeData__CatchExpr* ce = (compiler__ast__NodeData__CatchExpr*)(&cur->data.u.CatchExpr);
 return lsp__LintCollector_expr_releases_or_transfers_var(self, ce->expr, name) || lsp__LintCollector_stmt_releases_or_transfers_var(self, ce->handler, name);
@@ -59649,23 +59567,23 @@ return false;
 }
 }
 
-struct __lambda_env_121 {
-    lsp__LintCollector* self;
-    kobel_str name;
-};
-
-static bool __lambda_fn_121(void* __raw_env, compiler__ast__AstNode* s) {
-    struct __lambda_env_121* __env = (struct __lambda_env_121*)__raw_env;
-    return lsp__LintCollector_stmt_releases_or_transfers_var((__env->self), s, (__env->name));
-}
-
 struct __lambda_env_122 {
     lsp__LintCollector* self;
     kobel_str name;
 };
 
-static bool __lambda_fn_122(void* __raw_env, compiler__ast__WhenArm* a) {
+static bool __lambda_fn_122(void* __raw_env, compiler__ast__AstNode* s) {
     struct __lambda_env_122* __env = (struct __lambda_env_122*)__raw_env;
+    return lsp__LintCollector_stmt_releases_or_transfers_var((__env->self), s, (__env->name));
+}
+
+struct __lambda_env_123 {
+    lsp__LintCollector* self;
+    kobel_str name;
+};
+
+static bool __lambda_fn_123(void* __raw_env, compiler__ast__WhenArm* a) {
+    struct __lambda_env_123* __env = (struct __lambda_env_123*)__raw_env;
     return lsp__LintCollector_stmt_releases_or_transfers_var((__env->self), a->body, (__env->name));
 }
 
@@ -59676,7 +59594,7 @@ return false;
 }
 if (cur != NULL && cur->data.tag == compiler__ast__NodeData__BlockStmt__TAG) {
 compiler__ast__NodeData__BlockStmt* blk = (compiler__ast__NodeData__BlockStmt*)(&cur->data.u.BlockStmt);
-return std__collections__List_mut_ptr_compiler__ast__AstNode_any(&blk->statements, (kobel_closure){ (void*)__lambda_fn_121, (void*)&(struct __lambda_env_121){ self, name } });
+return std__collections__List_mut_ptr_compiler__ast__AstNode_any(&blk->statements, (kobel_closure){ (void*)__lambda_fn_122, (void*)&(struct __lambda_env_122){ self, name } });
 } else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__ExprStmt__TAG) {
 compiler__ast__NodeData__ExprStmt* es = (compiler__ast__NodeData__ExprStmt*)(&cur->data.u.ExprStmt);
 return lsp__LintCollector_expr_releases_or_transfers_var(self, es->expr, name);
@@ -59706,7 +59624,7 @@ compiler__ast__NodeData__ForStmt* fs = (compiler__ast__NodeData__ForStmt*)(&cur-
 return lsp__LintCollector_expr_releases_or_transfers_var(self, fs->iterable, name) || lsp__LintCollector_stmt_releases_or_transfers_var(self, fs->body, name);
 } else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__WhenStmt__TAG) {
 compiler__ast__NodeData__WhenStmt* wh = (compiler__ast__NodeData__WhenStmt*)(&cur->data.u.WhenStmt);
-return lsp__LintCollector_expr_releases_or_transfers_var(self, wh->condition, name) || std__collections__List_compiler__ast__WhenArm_any_ptr(&wh->arms, (kobel_closure){ (void*)__lambda_fn_122, (void*)&(struct __lambda_env_122){ self, name } });
+return lsp__LintCollector_expr_releases_or_transfers_var(self, wh->condition, name) || std__collections__List_compiler__ast__WhenArm_any_ptr(&wh->arms, (kobel_closure){ (void*)__lambda_fn_123, (void*)&(struct __lambda_env_123){ self, name } });
 } else {
 return lsp__LintCollector_expr_releases_or_transfers_var(self, cur, name);
 }
@@ -60814,12 +60732,12 @@ return __ret_tmp;
 }
 }
 
-struct __lambda_env_123 {
+struct __lambda_env_124 {
     lsp__DefInfo* def;
 };
 
-static bool __lambda_fn_123(void* __raw_env, compiler__lexer__Token tok) {
-    struct __lambda_env_123* __env = (struct __lambda_env_123*)__raw_env;
+static bool __lambda_fn_124(void* __raw_env, compiler__lexer__Token tok) {
+    struct __lambda_env_124* __env = (struct __lambda_env_124*)__raw_env;
     return tok.span.line == (__env->def)->line && tok.span.col == (__env->def)->col && tok.type == 54 && kobel_streq(tok.text, (__env->def)->name);
 }
 
@@ -61256,7 +61174,7 @@ continue;
 }
 size_t tok_idx;
 {
-__kobel_eu_usz__std__collections__CollectionErr __eu_src_254 = std__collections__List_compiler__lexer__Token_index_where(tokens, (kobel_closure){ (void*)__lambda_fn_123, (void*)&(struct __lambda_env_123){ def } });
+__kobel_eu_usz__std__collections__CollectionErr __eu_src_254 = std__collections__List_compiler__lexer__Token_index_where(tokens, (kobel_closure){ (void*)__lambda_fn_124, (void*)&(struct __lambda_env_124){ def } });
 if (__eu_src_254.is_ok) {
 tok_idx = __eu_src_254.u.ok;
 } else {
@@ -61347,14 +61265,14 @@ std__memory__HeapPool_pop(prev);
 return &self->kblint_rules;
 }
 
-struct __lambda_env_124 {
+struct __lambda_env_125 {
     kobel_str uri;
     lsp__Document doc;
     bool need_ws;
 };
 
-static bool __lambda_fn_124(void* __raw_env, lsp__AnalysisCacheEntry entry) {
-    struct __lambda_env_124* __env = (struct __lambda_env_124*)__raw_env;
+static bool __lambda_fn_125(void* __raw_env, lsp__AnalysisCacheEntry entry) {
+    struct __lambda_env_125* __env = (struct __lambda_env_125*)__raw_env;
     return kobel_streq(entry.uri, (__env->uri)) && entry.version == (__env->doc).version && (!(__env->need_ws) || entry.is_ws);
 }
 
@@ -61368,7 +61286,7 @@ doc = __eu_src_256.u.ok;
 doc = (lsp__Document){ uri, doc_path, doc_text, -1 };
 }
 }
-__kobel_eu_usz__std__collections__CollectionErr hit_res = std__collections__List_lsp__AnalysisCacheEntry_index_where(&self->cache, (kobel_closure){ (void*)__lambda_fn_124, (void*)&(struct __lambda_env_124){ uri, doc, need_ws } });
+__kobel_eu_usz__std__collections__CollectionErr hit_res = std__collections__List_lsp__AnalysisCacheEntry_index_where(&self->cache, (kobel_closure){ (void*)__lambda_fn_125, (void*)&(struct __lambda_env_125){ uri, doc, need_ws } });
 {
 size_t* idx_ptr = NULL;
 if (hit_res.is_ok == true && (idx_ptr = (size_t*)(&hit_res.u.ok), 1)) {
@@ -61716,7 +61634,7 @@ std__memory__HeapPool_destroy(&self->kblint_pool);
 std__memory__HeapPool_destroy(&self->req_pool);
 }
 
-static bool __lambda_fn_125(void* __raw_env, char c) {
+static bool __lambda_fn_126(void* __raw_env, char c) {
     (void)__raw_env;
     return c == '\n';
 }
@@ -62146,7 +62064,7 @@ __kobel_eu_lsp__Document__lsp__DocumentErr doc_res = lsp__DocumentStore_get_doc(
 {
 lsp__Document* doc = NULL;
 if (doc_res.is_ok == true && (doc = (lsp__Document*)(&doc_res.u.ok), 1)) {
-size_t max_line = str_count_where(doc->text, (kobel_closure){ (void*)__lambda_fn_125, NULL }) + 1;
+size_t max_line = str_count_where(doc->text, (kobel_closure){ (void*)__lambda_fn_126, NULL }) + 1;
 size_t e_line = (size_t)lsp__JsonValue_get_num(lsp__JsonValue_get_obj(range_obj, KOBEL_STR("end")), KOBEL_STR("line"), (int64_t)max_line);
 lsp__AnalysisResult* analysis = lsp__LanguageServer_get_analysis(self, doc->uri, doc->path, doc->text, false);
 lsp__send_response(id, lsp__AnalysisResult_inlay_hints(analysis, s_line, e_line));
@@ -63811,6 +63729,32 @@ bool std__collections__List_str_contains(std__collections__List_str* self, kobel
 
 void std__collections__List_str_plus_assign(std__collections__List_str* self, kobel_str value) {
     std__collections__List_str_add(self, value);
+}
+
+kobel_str std__collections__List_str_join(std__collections__List_str* self, kobel_str sep) {
+if (std__collections__List_str_empty(self)) {
+return KOBEL_STR("");
+}
+std__string__StringBuilder sb = std__string__StringBuilder_new(32);
+bool __kobel_alive_sb = true;
+{
+size_t __for_n = std__collections__List_str_count(self);
+size_t __for_i = 0;
+while (__for_i < __for_n) {
+size_t i = __for_i;
+kobel_str item = std__collections__List_str_at(self, __for_i);
+if (i > 0) {
+std__string__StringBuilder_write_str(&sb, sep);
+}
+std__string__StringBuilder_append_str(&sb, item);
+__for_i = __for_i + 1;
+}
+}
+{
+kobel_str __ret_tmp = std__string__StringBuilder_to_str(&sb);
+if (__kobel_alive_sb) __kobel_drop_std__string__StringBuilder(&sb);
+return __ret_tmp;
+}
 }
 
 std__collections__Array_compiler__ast__GenericParam std__collections__Array_compiler__ast__GenericParam_new(compiler__ast__GenericParam* items_data, size_t items_len) {
@@ -78817,39 +78761,6 @@ size_t std__math__min_usz(size_t a, size_t b) {
     return a <= b ? a : b;
 }
 
-size_t std__collections__std__collections__List_str_fold_usz(std__collections__List_str* self, size_t initial, kobel_closure operation) {
-size_t acc = initial;
-{
-size_t __for_e = self->len;
-size_t __for_i = __for_e;
-__for_i = 0;
-bool __for_up = __for_i <= __for_e;
-bool __for_go = false;
-if (__for_up) {
-__for_go = __for_i < __for_e;
-} else {
-__for_go = __for_i > __for_e;
-}
-while (__for_go) {
-size_t i = __for_i;
-acc = ((size_t (*)(void*, size_t, kobel_str))operation.fn)(operation.env, acc, std__collections__Array_str_get(&self->buf, i));
-if (__for_up) {
-__for_go = __for_i + 1 < __for_e;
-} else {
-__for_go = __for_i - 1 > __for_e;
-}
-if (__for_go) {
-if (__for_up) {
-__for_i = __for_i + 1;
-} else {
-__for_i = __for_i - 1;
-}
-}
-}
-}
-return acc;
-}
-
 bool std__range__Range_usz_is_ascending(std__range__Range_usz* self) {
     return self->start <= self->end;
 }
@@ -78919,6 +78830,44 @@ if (__kobel_alive_value) __kobel_drop_compiler__semantic__types__PrimMethods(&va
 return __ret_tmp;
 }
 if (__kobel_alive_value) __kobel_drop_compiler__semantic__types__PrimMethods(&value);
+}
+
+std__collections__List_str std__collections__std__collections__List_ptr_compiler__semantic__types__Type_map_str(std__collections__List_ptr_compiler__semantic__types__Type* self, kobel_closure transform) {
+std__collections__List_str res = std__collections__List_str_new(NULL, 0);
+bool __kobel_alive_res = true;
+{
+size_t __for_e = self->len;
+size_t __for_i = __for_e;
+__for_i = 0;
+bool __for_up = __for_i <= __for_e;
+bool __for_go = false;
+if (__for_up) {
+__for_go = __for_i < __for_e;
+} else {
+__for_go = __for_i > __for_e;
+}
+while (__for_go) {
+size_t i = __for_i;
+std__collections__List_str_plus_assign(&res, ((kobel_str (*)(void*, compiler__semantic__types__Type*))transform.fn)(transform.env, std__collections__Array_ptr_compiler__semantic__types__Type_get(&self->buf, i)));
+if (__for_up) {
+__for_go = __for_i + 1 < __for_e;
+} else {
+__for_go = __for_i - 1 > __for_e;
+}
+if (__for_go) {
+if (__for_up) {
+__for_i = __for_i + 1;
+} else {
+__for_i = __for_i - 1;
+}
+}
+}
+}
+{
+std__collections__List_str __ret_tmp = (__kobel_alive_res = false, res);
+if (__kobel_alive_res) __kobel_drop_std__collections__List_str(&res);
+return __ret_tmp;
+}
 }
 
 compiler__semantic__symbols__Scope* std__memory__Arena_create_val_compiler__semantic__symbols__Scope(std__memory__Arena* self, compiler__semantic__symbols__Scope value) {
@@ -79135,44 +79084,6 @@ __for_i = __for_i - 1;
 {
 std__collections__List_compiler__ast__StructField __ret_tmp = (__kobel_alive_res = false, res);
 if (__kobel_alive_res) __kobel_drop_std__collections__List_compiler__ast__StructField(&res);
-return __ret_tmp;
-}
-}
-
-std__collections__List_str std__collections__std__collections__List_ptr_compiler__semantic__types__Type_map_str(std__collections__List_ptr_compiler__semantic__types__Type* self, kobel_closure transform) {
-std__collections__List_str res = std__collections__List_str_new(NULL, 0);
-bool __kobel_alive_res = true;
-{
-size_t __for_e = self->len;
-size_t __for_i = __for_e;
-__for_i = 0;
-bool __for_up = __for_i <= __for_e;
-bool __for_go = false;
-if (__for_up) {
-__for_go = __for_i < __for_e;
-} else {
-__for_go = __for_i > __for_e;
-}
-while (__for_go) {
-size_t i = __for_i;
-std__collections__List_str_plus_assign(&res, ((kobel_str (*)(void*, compiler__semantic__types__Type*))transform.fn)(transform.env, std__collections__Array_ptr_compiler__semantic__types__Type_get(&self->buf, i)));
-if (__for_up) {
-__for_go = __for_i + 1 < __for_e;
-} else {
-__for_go = __for_i - 1 > __for_e;
-}
-if (__for_go) {
-if (__for_up) {
-__for_i = __for_i + 1;
-} else {
-__for_i = __for_i - 1;
-}
-}
-}
-}
-{
-std__collections__List_str __ret_tmp = (__kobel_alive_res = false, res);
-if (__kobel_alive_res) __kobel_drop_std__collections__List_str(&res);
 return __ret_tmp;
 }
 }
@@ -79539,6 +79450,22 @@ return __ret_tmp;
 }
 }
 
+void std__string__StringBuilder_join_str(std__string__StringBuilder* self, std__collections__List_str* items, kobel_str sep) {
+{
+size_t __for_n = std__collections__List_str_count(items);
+size_t __for_i = 0;
+while (__for_i < __for_n) {
+size_t i = __for_i;
+kobel_str item = std__collections__List_str_at(items, __for_i);
+if (i > 0) {
+std__string__StringBuilder_write_str(self, sep);
+}
+str_write_to(item, self);
+__for_i = __for_i + 1;
+}
+}
+}
+
 std__collections__List_str std__collections__std__collections__List_compiler__ast__Param_map_str(std__collections__List_compiler__ast__Param* self, kobel_closure transform) {
 std__collections__List_str res = std__collections__List_str_new(NULL, 0);
 bool __kobel_alive_res = true;
@@ -79804,6 +79731,10 @@ std__collections__Array_str __ret_tmp = (__kobel_alive_a = false, a);
 if (__kobel_alive_a) __kobel_drop_std__collections__Array_str(&a);
 return __ret_tmp;
 }
+}
+
+void std__string__StringBuilder_append_str(std__string__StringBuilder* self, kobel_str value) {
+    str_write_to(value, self);
 }
 
 void std__memory__Heap_free_compiler__ast__GenericParam(compiler__ast__GenericParam* ptr) {

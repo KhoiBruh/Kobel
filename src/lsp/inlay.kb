@@ -66,10 +66,10 @@ pub fn format_pretty_type(symtab: *SymbolTable, ty: ?*Type): str {
 				val rec = rec_p.read();
 				val base = strip_module_prefix(rec.template.name);
 				if (!rec.args.empty()) {
-					val args_str = ", ".join(rec.args.map { a ->
+					val args_str = rec.args.map { a ->
 						val a_s = format_pretty_type(symtab, a);
 						yield if (a_s.empty()) "none" else a_s;
-					});
+					}.join(", ");
 					yield "${base}<${args_str}>";
 				}
 				yield base;

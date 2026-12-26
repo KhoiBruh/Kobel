@@ -13,5 +13,5 @@ pub fn max<T>(a: T, b: T) => if (a >= b) a else b;
 pub fn clamp<T>(value: T, low: T, high: T) => when {
 	value < low -> low;
 	value > high -> high;
-	else -> value
-}
+	else -> value;
+};
