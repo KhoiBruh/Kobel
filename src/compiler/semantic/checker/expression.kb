@@ -31,11 +31,11 @@ impl BodyChecker {
 				else -> null;
 			};
 			var elem_types = List<*Type>();
-			for (i in 0..<te.elements.len) {
+			for (i, el in te.elements) {
 				val el_exp: ?*Type = if (exp_tup != null && i < exp_tup.elements.len) exp_tup.elements[i] else null;
-				val el_ty = self.check_expr(te.elements[i], el_exp);
+				val el_ty = self.check_expr(el, el_exp);
 				if (el_ty.kind == DataType.TUPLE) {
-					self.report_error(te.elements[i], "Nested tuple expressions are not allowed");
+					self.report_error(el, "Nested tuple expressions are not allowed");
 				}
 				elem_types += el_ty;
 			}

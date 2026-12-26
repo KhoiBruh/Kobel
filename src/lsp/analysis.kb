@@ -358,8 +358,8 @@ fn contains_ci(haystack: str, needle: str): bool {
 	val limit = haystack.len - needle.len + 1;
 	for (i in 0..<limit) {
 		var ok = true;
-		for (j in 0..<needle.len) {
-			if (haystack[i + j].lower() != needle[j].lower()) {
+		for (j, nc in needle) {
+			if (haystack[i + j].lower() != nc.lower()) {
 				ok = false;
 				break;
 			}

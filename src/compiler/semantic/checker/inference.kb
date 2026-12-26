@@ -43,22 +43,22 @@ impl BodyChecker {
 		}
 
 		// Pass 1: Infer from non-lambda arguments first.
-		for (i in 0..<call_args.len) {
-			if (call_args[i] is LambdaExpr) continue;
+		for (i, arg in call_args) {
+			if (arg is LambdaExpr) continue;
 			val param_idx = if (is_method) i + 1 else i;
 			if (param_idx >= fn_decl.params.len) break;
 			val p = fn_decl.params[param_idx];
 			if (p.type_node == null) continue;
 
-			val arg_ty = self.check_expr(call_args[i]);
+			val arg_ty = self.check_expr(arg);
 			if (arg_ty == null || arg_ty.kind == DataType.NONE) continue;
 
 			self.match_type_param(p.type_node, arg_ty, fn_decl.type_params, inferred);
 		}
 
 		// Pass 2: Infer from lambda arguments using already-known type parameters.
-		for (i in 0..<call_args.len) {
-			if (call_args[i] !is LambdaExpr) continue;
+		for (i, arg in call_args) {
+			if (arg !is LambdaExpr) continue;
 			val param_idx = if (is_method) i + 1 else i;
 			if (param_idx >= fn_decl.params.len) break;
 			val p = fn_decl.params[param_idx];
@@ -72,7 +72,7 @@ impl BodyChecker {
 				val saved_errs = self.errors.len;
 				val prev_inf_ret = self.lambda_inferring_return;
 				self.lambda_inferring_return = (partial_ret.kind == DataType.NONE);
-				val lam_ty = self.check_expr(call_args[i], partial_fn_ty);
+				val lam_ty = self.check_expr(arg, partial_fn_ty);
 				self.lambda_inferring_return = prev_inf_ret;
 				if (self.errors.len == saved_errs && lam_ty?.kind == DataType.FN) {
 					self.match_type_param(p.type_node, lam_ty, fn_decl.type_params, inferred);
@@ -143,11 +143,11 @@ impl BodyChecker {
 
 		var inferred = decl.type_params.map { _ -> self.prims().t_none() };
 
-		for (i in 0..<call_args.len) {
+		for (i, arg in call_args) {
 			if (i >= decl.fields.len) break;
 			val f = decl.fields[i];
 
-			val arg_ty = self.check_expr(call_args[i]);
+			val arg_ty = self.check_expr(arg);
 			if (arg_ty == null || arg_ty.kind == DataType.NONE) continue;
 
 			self.match_type_param(f.type_node, arg_ty, decl.type_params, inferred);
@@ -184,8 +184,8 @@ impl BodyChecker {
 					val st = s.info;
 					val rec = self.symtab.gen.find_record_by_cname(st.c_name);
 					if (rec != null && rec.args.len == nt.type_args.len) {
-						for (j in 0..<nt.type_args.len) {
-							self.match_type_param(nt.type_args[j], rec.args[j], type_params, inferred);
+						for (j, ta in nt.type_args) {
+							self.match_type_param(ta, rec.args[j], type_params, inferred);
 						}
 					}
 				}
@@ -205,8 +205,8 @@ impl BodyChecker {
 			is FnType as ft -> {
 				if (arg_ty is TypePayload.Fn as fn_info) {
 					if (fn_info.param_types.len == ft.param_types.len) {
-						for (j in 0..<ft.param_types.len) {
-							self.match_type_param(ft.param_types[j], fn_info.param_types[j], type_params, inferred);
+						for (j, pt in ft.param_types) {
+							self.match_type_param(pt, fn_info.param_types[j], type_params, inferred);
 						}
 					}
 					self.match_type_param(ft.return_type, fn_info.return_type, type_params, inferred);

@@ -605,9 +605,8 @@ impl BodyChecker {
 				} else {
 					var init_roots = List<str>();
 					var init_muts = List<bool>();
-					for (i in 0..<call.args.len) {
+					for (i, arg_n in call.args) {
 						val param_ty = n_info.param_types[i];
-						val arg_n = call.args[i];
 						val bmode = self.fn_param_borrow_mode(nm.ast_node, i);
 						val arg_ty = self.check_arg_in_module(arg_n, param_ty, init_mod, i >= orig_argc);
 						self.ensure(param_ty.can_assign(arg_ty), node, "Argument type mismatch in call to constructor");
@@ -659,9 +658,8 @@ impl BodyChecker {
 		if (call.args.len != s_info.fields.len) {
 			self.report_error(node, "Argument count mismatch in struct constructor");
 		} else {
-			for (i in 0..<call.args.len) {
+			for (i, arg_n in call.args) {
 				val f_ty = s_info.fields[i].type_ptr;
-				val arg_n = call.args[i];
 				val arg_ty = self.check_arg_in_module(arg_n, f_ty, s_info.module, i >= orig_argc);
 				self.ensure(
 					f_ty.can_assign(arg_ty),

@@ -523,10 +523,10 @@ impl BodyChecker {
 					added += decl;
 					progressed = true;
 				}
-				for (k in 0..<impl_nodes.len) {
+				for (k, impl_n in impl_nodes) {
 					val mname = impl_mods[k];
 					if (!mname.empty()) self.symtab.set_current_module(mname);
-					if (self.check_impl_used_methods(impl_nodes[k])) progressed = true;
+					if (self.check_impl_used_methods(impl_n)) progressed = true;
 				}
 			}
 			if (added.empty()) return;

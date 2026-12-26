@@ -253,9 +253,8 @@ impl BodyChecker {
 		} else if (call.args.len + 1 != fn_info.param_types.len) {
 			self.report_error(node, "Argument count mismatch in method call '${mem.member}'");
 		} else {
-			for (i in 0..<call.args.len) {
+			for (i, arg_n in call.args) {
 				val param_ty = fn_info.param_types[i + 1];
-				val arg_n = call.args[i];
 				val bmode = self.fn_param_borrow_mode(mi.ast_node, i + 1);
 				if (param_ty is TypePayload.Pointer as pp && pp.mutable) {
 					self.mark_node_mutated(arg_n);
@@ -333,9 +332,8 @@ impl BodyChecker {
 		if (call.args.len != fn_info.param_types.len) {
 			self.report_error(node, "Argument count mismatch in call to '${en_info.name}.${mem.member}'");
 		} else {
-			for (i in 0..<call.args.len) {
+			for (i, arg_n in call.args) {
 				val param_ty = fn_info.param_types[i];
-				val arg_n = call.args[i];
 				if (param_ty is TypePayload.Pointer as pp && pp.mutable) self.mark_node_mutated(arg_n);
 				val arg_ty = self.check_expr(arg_n, param_ty);
 				self.ensure(
@@ -435,9 +433,8 @@ impl BodyChecker {
 				if (call.args.len != fn_info.param_types.len) {
 					self.report_error(node, "Argument count mismatch in call to '${st.name}.${mem.member}'");
 				} else {
-					for (i in 0..<call.args.len) {
+					for (i, arg_n in call.args) {
 						val param_ty = fn_info.param_types[i];
-						val arg_n = call.args[i];
 						val is_fn_forward = (
 							param_ty?.kind == DataType.FN
 							&& i == call.args.len - 1
@@ -542,9 +539,8 @@ impl BodyChecker {
 		} else if (call.args.len != fn_info.param_types.len) {
 			self.report_error(node, "Argument count mismatch in call to '${st.name}.${mem.member}'");
 		} else {
-			for (i in 0..<call.args.len) {
+			for (i, arg_n in call.args) {
 				val param_ty = fn_info.param_types[i];
-				val arg_n = call.args[i];
 				if (param_ty is TypePayload.Pointer as pp && pp.mutable) {
 					self.mark_node_mutated(arg_n);
 				}

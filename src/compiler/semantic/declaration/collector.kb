@@ -750,8 +750,7 @@ impl DeclarationCollector {
 			}
 
 			if (t.meta != null) {
-				for (i in 0..<t.meta.assoc_types.len) {
-					val a = t.meta.assoc_types[i];
+				for (i, a in t.meta.assoc_types) {
 					for (j in 0..<i) {
 						if (t.meta.assoc_types[j] == a) {
 							self.report_error(node, "Duplicate associated type '${a}' in trait '${t.name}'");

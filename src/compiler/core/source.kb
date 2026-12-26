@@ -47,8 +47,7 @@ impl SourceFile {
 
 		var curr_line = 1;
 		var line_start = 0;
-		for (i in 0..<self.content.len) {
-			val c = self.content[i];
+		for (i, c in self.content) {
 			if (c == '\n') {
 				if (curr_line == line_num) {
 					var line_end = i;

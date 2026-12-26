@@ -65,9 +65,8 @@ impl CCodeGen {
 		}
 		if (f.params.empty() && !is_eu_main) self.out += "void";
 		else {
-			for (i in 0..<f.params.len) {
+			for (i, p in f.params) {
 				if (i > 0) self.out += ", ";
-				val p = f.params[i];
 				if (p.type_node is VariadicType as vt) {
 					val elem_c = self.c_type_from_type_node(vt.element_type);
 					self.out += "${elem_c}* ${p.name}_data, size_t ${p.name}_len";

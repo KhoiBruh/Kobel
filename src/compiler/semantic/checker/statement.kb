@@ -221,15 +221,15 @@ impl BodyChecker {
 					}
 				}
 			} else if (fn_t.return_type is TypePayload.Tuple as tup) {
-				for (i in 0..<ds.names.len) {
-					if (ds.names[i] != "_") {
+				for (i, dname in ds.names) {
+					if (dname != "_") {
 						val var_t = tup.elements[i];
 						val sym = Symbol(
-							ds.names[i], ds.names[i], SymbolKind.VAR,
+							dname, dname, SymbolKind.VAR,
 							var_t, ds.mutable, false, node.span.line, node.span.col, null
 						);
 						val ok = self.symtab.define(sym);
-						self.ensure(ok, node, "Variable '${ds.names[i]}' is already defined in this scope");
+						self.ensure(ok, node, "Variable '${dname}' is already defined in this scope");
 					}
 				}
 			} else if (ds.names.len == 1 && ds.names[0] != "_") {

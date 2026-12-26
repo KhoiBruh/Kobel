@@ -316,9 +316,8 @@ impl BodyChecker {
 			if (call.args.len != field_types.len) {
 				self.report_error(node, "Argument count mismatch in variant '${enum_id.name}.${mem.member}'");
 			} else {
-				for (i in 0..<call.args.len) {
+				for (i, arg_n in call.args) {
 					val f_ty = field_types[i];
-					val arg_n = call.args[i];
 					val arg_ty = self.check_expr(arg_n, f_ty);
 					self.ensure(
 						f_ty.can_assign(arg_ty),

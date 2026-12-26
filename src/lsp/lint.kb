@@ -232,9 +232,8 @@ fn dedent_block_interior(inner_raw: str, outer_indent: str): str {
 	val full_prefix = "${outer_indent}${step}";
 
 	var sb = StringBuilder();
-	for (i in 0..<lines.len) {
+	for (i, raw_ln in lines) {
 		if (i > 0) sb += "\n";
-		val raw_ln = lines[i];
 		val ln = if (raw_ln.ends_with("\r")) raw_ln.slice(0, raw_ln.len - 1) else raw_ln;
 		if (ln.trim().empty()) continue;
 		if (!step.empty() && ln.starts_with(full_prefix)) {
@@ -899,10 +898,9 @@ impl LintCollector {
 					val lines = expr_raw.split('\n');
 					var sb = StringBuilder();
 					sb += "=> ";
-					for (idx in 0..<lines.len) {
+					for (idx, raw_ln in lines) {
 						if (idx > 0) {
 							sb += "\n";
-							val raw_ln = lines[idx];
 							val ln = if (raw_ln.ends_with("\r")) raw_ln.slice(0, raw_ln.len - 1) else raw_ln;
 							val full_pref = "${fn_indent}${step}";
 							if (ln.starts_with(full_pref)) {

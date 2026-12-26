@@ -98,8 +98,8 @@ impl HashSet<T: Hash> {
 	}
 
 	pub fn extend(&self, *other: Self) {
-		for (i in 0..<other.occupied.len) {
-			if (other.occupied[i]) self.add(other.keys[i]);
+		for (i, occ in other.occupied) {
+			if (occ) self.add(other.keys[i]);
 		}
 	}
 
