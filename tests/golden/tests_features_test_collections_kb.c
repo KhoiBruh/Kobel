@@ -11,10 +11,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdarg.h>
-#include <errno.h>
 
 #ifdef _WIN32
-#include <io.h>
 __declspec(dllimport) void* __stdcall HeapCreate(uint32_t flOptions, size_t dwInitialSize, size_t dwMaximumSize);
 __declspec(dllimport) int __stdcall HeapDestroy(void* hHeap);
 __declspec(dllimport) void* __stdcall HeapAlloc(void* hHeap, uint32_t dwFlags, size_t dwBytes);
@@ -23,6 +21,7 @@ __declspec(dllimport) int __stdcall HeapFree(void* hHeap, uint32_t dwFlags, void
 #define KOBEL_HEAP_NO_SERIALIZE 0x00000001u
 #else
 #include <dirent.h>
+#include <errno.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
@@ -285,6 +284,7 @@ static inline const char* kobel_cstr(kobel_str s) {
 	return r;
 }
 
+#ifndef _WIN32
 static inline void kobel_print(kobel_str s) {
 	if (s.data && s.len > 0) {
 		fwrite(s.data, 1, s.len, stdout);
@@ -297,6 +297,7 @@ static inline void kobel_println(kobel_str s) {
 	}
 	putchar(10);
 }
+#endif
 
 /* str.slice(start, end) helper — O(1) zero-allocation view */
 static inline kobel_str kobel_slice(kobel_str s, size_t start, size_t end) {
@@ -528,11 +529,11 @@ static inline int32_t kobel_fs_fseek(const uint8_t* f, int64_t offset, int32_t o
 static inline int64_t kobel_fs_ftell(const uint8_t* f) {
 	return (int64_t)ftell((FILE*)f);
 }
-#endif
 
 static inline int32_t kobel_fs_fflush(const uint8_t* f) {
 	return fflush((FILE*)f);
 }
+#endif
 
 #ifndef _WIN32
 static int32_t kobel_fs_remove(kobel_str p) {
@@ -728,6 +729,8 @@ typedef struct std__collections__CollectionErr__Empty std__collections__Collecti
 #define std__collections__CollectionErr__Empty__TAG 1
 typedef struct std__collections__CollectionErr__OutOfBounds std__collections__CollectionErr__OutOfBounds;
 #define std__collections__CollectionErr__OutOfBounds__TAG 2
+#define std__io__STD_OUTPUT_HANDLE 0xFFFFFFF5U
+#define std__io__MAX_WRITE_CHUNK 0x40000000U
 typedef struct tests__features__test_collections__Point2D tests__features__test_collections__Point2D;
 typedef struct tests__features__test_collections__CustomIndexBox tests__features__test_collections__CustomIndexBox;
 typedef struct std__collections__Array_str std__collections__Array_str;
@@ -1094,7 +1097,12 @@ kobel_str char_to_str(char self);
 kobel_str i32_to_str(int32_t self);
 kobel_str usz_to_str(size_t self);
 kobel_str f64_to_str(double self);
+bool str_empty(kobel_str self);
 void std__io__println(kobel_str s);
+__declspec(dllimport) uint8_t* __stdcall GetStdHandle(uint32_t std_handle);
+__declspec(dllimport) int32_t __stdcall WriteFile(uint8_t* handle, const char* buffer, uint32_t bytes_to_write, uint32_t* bytes_written, uint8_t* overlapped);
+void std__io__write_stdout_raw(kobel_str s);
+void std__io__os_println(kobel_str s);
 void std__process__Process_exit(int32_t code);
 kobel_str tests__features__test_collections__Point2D_to_str(tests__features__test_collections__Point2D* self);
 size_t tests__features__test_collections__Point2D_hash(tests__features__test_collections__Point2D* self);
@@ -1532,8 +1540,38 @@ kobel_str f64_to_str(double self) {
     return std__traits__fmt_f64(self);
 }
 
+bool str_empty(kobel_str self) {
+    return self.len == 0;
+}
+
 void std__io__println(kobel_str s) {
-    kobel_println(s);
+    std__io__os_println(s);
+}
+
+void std__io__write_stdout_raw(kobel_str s) {
+if (str_empty(s)) {
+return;
+}
+uint8_t* h = GetStdHandle(std__io__STD_OUTPUT_HANDLE);
+if (h == NULL || (intptr_t)(uintptr_t)h == -1) {
+return;
+}
+size_t offset = 0;
+while (offset < s.len) {
+size_t rem = s.len - offset;
+size_t chunk = rem > std__io__MAX_WRITE_CHUNK ? std__io__MAX_WRITE_CHUNK : rem;
+kobel_str part = offset == 0 && rem == chunk ? s : kobel_slice(s, offset, offset + chunk);
+uint32_t written = 0;
+if (WriteFile(h, part.data, (uint32_t)chunk, &written, NULL) == 0 || written == 0) {
+break;
+}
+offset += (size_t)written;
+}
+}
+
+void std__io__os_println(kobel_str s) {
+std__io__write_stdout_raw(s);
+std__io__write_stdout_raw(KOBEL_STR("\n"));
 }
 
 void std__process__Process_exit(int32_t code) {

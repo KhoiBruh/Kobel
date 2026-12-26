@@ -33,7 +33,7 @@ pub fn detect_project_root(start_dir: str): str ! LoaderErr {
 		val man_p = curr.join("kobel.toml");
 		if (man_p.exists()) return curr.raw;
 
-		val test_p = curr.join("lib/std/io.kb");
+		val test_p = curr.join("lib/std/io/io.kb");
 		if (test_p.exists()) return curr.raw;
 
 		val parent = curr.parent();

@@ -1,0 +1,16 @@
+mod std.io;
+
+/*
+ * ============================================================================
+ * std.io.os_unix — POSIX stdout bridge (non-Windows targets)
+ * ============================================================================
+ */
+
+extern "C" {
+	fn kobel_print(s: str);
+	fn kobel_println(s: str);
+}
+
+pub fn os_print(s: str) => kobel_print(s);
+
+pub fn os_println(s: str) => kobel_println(s);

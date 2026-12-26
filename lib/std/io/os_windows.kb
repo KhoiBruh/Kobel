@@ -1,0 +1,45 @@
+mod std.io;
+
+/*
+ * ============================================================================
+ * std.io.os_windows — Win32 stdout output in pure Kobel
+ *
+ * Loaded only on Windows via the `*_windows.kb` suffix rule.
+ * ============================================================================
+ */
+
+extern "win32" {
+	fn GetStdHandle(std_handle: u32): ?*u8;
+	fn WriteFile(
+		handle: ?*u8,
+		buffer: *char,
+		bytes_to_write: u32,
+		bytes_written: &u32,
+		overlapped: ?*u8
+	): i32;
+}
+
+const STD_OUTPUT_HANDLE: u32 = 0xFFFFFFF5U;
+const MAX_WRITE_CHUNK: usz = 0x40000000U;
+
+fn write_stdout_raw(s: str) {
+	if (s.empty()) return;
+	val h = GetStdHandle(STD_OUTPUT_HANDLE);
+	if (h == null || (h.addr() as isz) == -1) return;
+	var offset: usz = 0;
+	while (offset < s.len) {
+		val rem = s.len - offset;
+		val chunk = if (rem > MAX_WRITE_CHUNK) MAX_WRITE_CHUNK else rem;
+		val part = if (offset == 0 && rem == chunk) s else s.slice(offset, offset + chunk);
+		var written: u32 = 0;
+		if (WriteFile(h, part.data, chunk as u32, &written, null) == 0 || written == 0) break;
+		offset += written as usz;
+	}
+}
+
+pub fn os_print(s: str) => write_stdout_raw(s);
+
+pub fn os_println(s: str) {
+	write_stdout_raw(s);
+	write_stdout_raw("\n");
+}

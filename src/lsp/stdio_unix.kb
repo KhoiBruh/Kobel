@@ -1,0 +1,20 @@
+mod lsp;
+
+/*
+ * ============================================================================
+ * lsp.stdio_unix — POSIX stdio bindings for LSP (non-Windows targets)
+ * ============================================================================
+ */
+
+extern "libc" {
+	fn getchar(): i32;
+	fn fflush(stream: ?*u8): i32;
+}
+
+pub fn init_stdio() {}
+
+pub fn flush_stdio() {
+	fflush(null);
+}
+
+pub fn read_stdio_byte(): i32 => getchar();

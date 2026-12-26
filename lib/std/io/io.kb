@@ -1,0 +1,5 @@
+mod std.io;
+
+pub fn print(string: str) => os_print(string);
+
+pub fn println(s: str) => os_println(s);

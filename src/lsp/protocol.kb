@@ -6,29 +6,11 @@ use std.ascii.*;
 use std.collections.*;
 
 // ============================================================================
-// Libc Stdio & Mode Bindings
-// ============================================================================
-extern "libc" {
-	fn getchar(): i32;
-	fn _setmode(fd: i32, mode: i32): i32;
-}
-
-extern "C" {
-	fn kobel_fs_fflush(stream: ?*u8): i32;
-}
-
-pub fn init_stdio() {
-	// Set stdin (0) and stdout (1) to binary mode (0x8000 = 32768) on Windows
-	_setmode(0, 32768);
-	_setmode(1, 32768);
-}
-
-// ============================================================================
 // Sending LSP Frames
 // ============================================================================
 pub fn send_raw(payload: str) {
 	print("Content-Length: ${payload.len}\r\n\r\n${payload}");
-	kobel_fs_fflush(null);
+	flush_stdio();
 }
 
 pub fn send_response(id: *JsonValue, result: *JsonValue) {
@@ -89,7 +71,7 @@ pub fn read_message(): str ! ProtocolErr {
 		var header_line = StringBuilder();
 		var has_any = false;
 		while (true) {
-			val ch = getchar();
+			val ch = read_stdio_byte();
 			if (ch < 0) return ProtocolErr.EndOfStream;
 			has_any = true;
 			val c = char(ch);
@@ -138,7 +120,7 @@ pub fn read_message(): str ! ProtocolErr {
 	// 2. Read exactly content_length bytes
 	var buf = try_array_uninit<u8>(content_length + 1) !: return ProtocolErr.InvalidContentLength;
 	for (i in 0..<content_length) {
-		val ch = getchar();
+		val ch = read_stdio_byte();
 		if (ch < 0) return ProtocolErr.TruncatedBody;
 		buf[i] = ch as u8;
 	}

@@ -195,6 +195,7 @@ impl CCodeGen {
 			}
 
 			// 4. Function Prototypes
+			var emitted_externs = HashSet<str>();
 			for (decl in prog) {
 				if (decl.is_template()) continue;
 				when (decl) {
@@ -231,11 +232,11 @@ impl CCodeGen {
 					is ExternBlock as ext -> {
 						if (ext.abi == "win32") {
 							for (inner in ext) {
-								if (
-									inner is FnDecl as f &&
-									live.has_fn(self.decl_c_name(inner, f.name))
-								) {
-									self.gen_fn_decl(inner, f, true, "", true);
+								if (inner is FnDecl as f) {
+									val ename = self.decl_c_name(inner, f.name);
+									if (live.has_fn(ename) && emitted_externs.add(ename)) {
+										self.gen_fn_decl(inner, f, true, "", true);
+									}
 								}
 							}
 						}

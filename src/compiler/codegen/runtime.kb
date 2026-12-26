@@ -18,10 +18,8 @@ const C_PRELUDE = """
 #include <stdlib.h>
 #include <string.h>
 #include <stdarg.h>
-#include <errno.h>
 
 #ifdef _WIN32
-#include <io.h>
 __declspec(dllimport) void* __stdcall HeapCreate(uint32_t flOptions, size_t dwInitialSize, size_t dwMaximumSize);
 __declspec(dllimport) int __stdcall HeapDestroy(void* hHeap);
 __declspec(dllimport) void* __stdcall HeapAlloc(void* hHeap, uint32_t dwFlags, size_t dwBytes);
@@ -30,6 +28,7 @@ __declspec(dllimport) int __stdcall HeapFree(void* hHeap, uint32_t dwFlags, void
 #define KOBEL_HEAP_NO_SERIALIZE 0x00000001u
 #else
 #include <dirent.h>
+#include <errno.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
@@ -292,6 +291,7 @@ static inline const char* kobel_cstr(kobel_str s) {
 	return r;
 }
 
+#ifndef _WIN32
 static inline void kobel_print(kobel_str s) {
 	if (s.data && s.len > 0) {
 		fwrite(s.data, 1, s.len, stdout);
@@ -304,6 +304,7 @@ static inline void kobel_println(kobel_str s) {
 	}
 	putchar(10);
 }
+#endif
 
 /* str.slice(start, end) helper — O(1) zero-allocation view */
 static inline kobel_str kobel_slice(kobel_str s, size_t start, size_t end) {
@@ -535,11 +536,11 @@ static inline int32_t kobel_fs_fseek(const uint8_t* f, int64_t offset, int32_t o
 static inline int64_t kobel_fs_ftell(const uint8_t* f) {
 	return (int64_t)ftell((FILE*)f);
 }
-#endif
 
 static inline int32_t kobel_fs_fflush(const uint8_t* f) {
 	return fflush((FILE*)f);
 }
+#endif
 
 #ifndef _WIN32
 static int32_t kobel_fs_remove(kobel_str p) {
