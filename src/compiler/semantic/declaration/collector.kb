@@ -31,9 +31,11 @@ use compiler.semantic.resolution.*;
 
 use compiler.semantic.types.StructField;
 
-// A trait may declare overloads, so a method is identified by name + arity.
-fn trait_method_in(*list: List<*TraitMethod>, name: str, arity: usz): ?*TraitMethod {
-	val idx = list.index_where { m -> m.name == name && m.arity == arity } !: return null;
+// A trait may declare overloads by arity or receiver mutability (`*self` vs `&self`).
+fn trait_method_in(*list: List<*TraitMethod>, name: str, arity: usz, receiver: Receiver): ?*TraitMethod {
+	val idx = list.index_where { m ->
+		m.name == name && m.arity == arity && m.receiver == receiver
+	} !: return null;
 	return list[idx];
 }
 
@@ -734,14 +736,15 @@ impl DeclarationCollector {
 			for (m in t.methods) {
 				if (m is FnDecl as f) {
 					self.validate_fn_lambda_rules(m, f);
-					if (trait_method_in(methods, f.name, f.params.len) != null) {
+					val recv = fn_decl_receiver(f);
+					if (trait_method_in(methods, f.name, f.params.len, recv) != null) {
 						self.report_error(m,
 							"Duplicate method '${f.name}' with ${f.params.len} "
 							"parameter(s) in trait '${t.name}'"
 						);
 						continue;
 					}
-					val tm = self.arena.create_val(TraitMethod(f.name, f.params.len, f.body != null, m));
+					val tm = self.arena.create_val(TraitMethod(f.name, f.params.len, f.body != null, m, recv));
 					methods += tm;
 				}
 			}

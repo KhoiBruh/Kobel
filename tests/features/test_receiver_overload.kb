@@ -1,0 +1,150 @@
+mod test.receiver_overload;
+
+use std.io.*;
+use testsupport.assert.*;
+
+struct PairBox {
+	pub a: i32,
+	pub b: i32
+}
+
+impl PairBox {
+	pub fn at(*self, idx: usz): *i32 => if (idx == 0) &self.a else &self.b;
+
+	pub fn at(&self, idx: usz): &i32 => if (idx == 0) &self.a else &self.b;
+
+	pub fn read_via_const(*self, idx: usz): i32 => self.at(idx).read();
+
+	pub fn write_via_mut(&self, idx: usz, value: i32) {
+		self.at(idx).write(value);
+	}
+
+	pub op get(*self, idx: usz): ?*i32 {
+		if (idx == 0) return &self.a;
+		if (idx == 1) return &self.b;
+		return null;
+	}
+
+	pub op get(&self, idx: usz): ?&i32 {
+		if (idx == 0) return &self.a;
+		if (idx == 1) return &self.b;
+		return null;
+	}
+}
+
+struct OuterBox {
+	pub inner: PairBox
+}
+
+struct Cell<T> {
+	pub value: T
+}
+
+impl Cell<T> {
+	pub fn get_ptr(*self): *T => &self.value;
+
+	pub fn get_ptr(&self): &T => &self.value;
+}
+
+trait DataAccess {
+	fn ptr(*self): *i32;
+	fn ptr(&self): &i32;
+}
+
+struct Scalar {
+	pub v: i32
+}
+
+impl DataAccess for Scalar {
+	pub fn ptr(*self): *i32 => &self.v;
+
+	pub fn ptr(&self): &i32 => &self.v;
+}
+
+fn read_const_ptr(p: *PairBox): i32 {
+	val elem: *i32 = p.at(0);
+	return elem.read();
+}
+
+fn mutate_mut_ptr(p: &PairBox, v: i32) {
+	val elem: &i32 = p.at(1);
+	elem.write(v);
+}
+
+fn read_const_index(p: *PairBox, idx: usz): i32 {
+	val elem: ?*i32 = p[idx];
+	return elem?.read() ?: -1;
+}
+
+fn mutate_mut_index(p: &PairBox, idx: usz, v: i32) {
+	val elem: ?&i32 = p[idx];
+	if (elem != null) elem.write(v);
+}
+
+fn test_basic_receiver_overload() {
+	val ro = PairBox(10, 20);
+	val ro_a: *i32 = ro.at(0);
+	assert_eq_i32(ro_a.read(), 10, "val selects *self overload");
+	assert_eq_i32(ro.read_via_const(1), 20, "*self method selects *self overload");
+
+	var rw = PairBox(30, 40);
+	val rw_a: &i32 = rw.at(0);
+	rw_a.write(35);
+	assert_eq_i32(rw.a, 35, "var selects &self overload");
+
+	val rw_as_const: *i32 = rw.at(1);
+	assert_eq_i32(rw_as_const.read(), 40, "&T coerces to *T from &self overload");
+
+	rw.write_via_mut(1, 45);
+	assert_eq_i32(rw.b, 45, "&self method selects &self overload");
+
+	assert_eq_i32(read_const_ptr(&rw), 35, "*PairBox selects *self overload");
+	mutate_mut_ptr(&rw, 99);
+	assert_eq_i32(rw.b, 99, "&PairBox selects &self overload");
+}
+
+fn test_nested_field_and_operator() {
+	val ro_outer = OuterBox(PairBox(1, 2));
+	val ro_elem: *i32 = ro_outer.inner.at(1);
+	assert_eq_i32(ro_elem.read(), 2, "val nested field selects *self overload");
+
+	var rw_outer = OuterBox(PairBox(3, 4));
+	rw_outer.inner.at(0).write(33);
+	assert_eq_i32(rw_outer.inner.a, 33, "var nested field selects &self overload");
+
+	val ro_idx: ?*i32 = ro_outer.inner[0];
+	assert_eq_i32(ro_idx?.read() ?: -1, 1, "val op get selects *self overload");
+	assert_eq_i32(read_const_index(&rw_outer.inner, 1), 4, "*T op get selects *self overload");
+	assert_eq_i32(read_const_index(&rw_outer.inner, 9), -1, "*T op get returns null");
+
+	val rw_idx: ?&i32 = rw_outer.inner[1];
+	if (rw_idx != null) rw_idx.write(44);
+	assert_eq_i32(rw_outer.inner.b, 44, "var op get selects &self overload");
+	mutate_mut_index(&rw_outer.inner, 0, 77);
+	assert_eq_i32(rw_outer.inner.a, 77, "&T op get selects &self overload");
+}
+
+fn test_generic_and_trait_overload() {
+	val ro_cell = Cell<i32>(5);
+	val ro_p: *i32 = ro_cell.get_ptr();
+	assert_eq_i32(ro_p.read(), 5, "generic val selects *self overload");
+
+	var rw_cell = Cell<i32>(6);
+	rw_cell.get_ptr().write(60);
+	assert_eq_i32(rw_cell.value, 60, "generic var selects &self overload");
+
+	val ro_s = Scalar(7);
+	val rs: *i32 = ro_s.ptr();
+	assert_eq_i32(rs.read(), 7, "trait impl val selects *self overload");
+
+	var rw_s = Scalar(8);
+	rw_s.ptr().write(80);
+	assert_eq_i32(rw_s.v, 80, "trait impl var selects &self overload");
+}
+
+fn main() {
+	test_basic_receiver_overload();
+	test_nested_field_and_operator();
+	test_generic_and_trait_overload();
+	println("[PASS] test_receiver_overload passed all assertions!");
+}

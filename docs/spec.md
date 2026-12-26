@@ -151,6 +151,7 @@ impl Point {
     - `*self`: Read-only pointer receiver (`const T*`).
     - `&self`: Mutable pointer receiver (`T*`).
     - bare `self`: Consuming/move receiver (moves/consumes the caller variable).
+  - **Receiver mutability overloading:** A struct, `impl`, or `trait` may declare both a `*self` overload and a `&self` overload with the same method (or `op get`) name and arity. Mutable receivers (`var`, `&T`, `&self`) select the `&self` overload; immutable receivers (`val`, `*T`, `*self`, rvalues) select the `*self` overload. Declaring two overloads with the same receiver mutability and arity remains a compile error.
   - Static methods omit `self` and are called via `TypeName.method(...)` or `Self.method(...)` within `impl`.
 - **Construction:**
   - Unified constructor syntax: `Point(1, 2)` calls an `init(x, y)` constructor defined in `impl Point` if present, otherwise constructs struct fields positionally.

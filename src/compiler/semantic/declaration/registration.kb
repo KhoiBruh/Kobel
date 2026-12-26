@@ -624,7 +624,10 @@ impl DeclarationCollector {
 
 		for (tm in effective) {
 			val have = im.methods.any { m ->
-				if (m is FnDecl as f) yield f.name == tm.name && f.params.len == tm.arity;
+				if (m is FnDecl as f) {
+					yield f.name == tm.name && f.params.len == tm.arity
+						&& fn_decl_receiver(f) == tm.receiver;
+				}
 				yield false;
 			};
 			if (have) continue;

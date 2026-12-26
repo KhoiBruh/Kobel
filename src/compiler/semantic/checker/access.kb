@@ -325,11 +325,12 @@ impl BodyChecker {
 
 			if (base_ty is TypePayload.Struct as ts) {
 				val s_info = ts.info;
+				val recv_is_mut = self.is_receiver_mutable(idx.target, target_ty);
 				var arg_types = List<*Type>();
 				arg_types += base_ty;
 				arg_types += index_ty;
-				val mi = s_info.find_operator("get", arg_types)
-					?: s_info.find_method_arity("get", 2)
+				val mi = s_info.find_operator("get", arg_types, recv_is_mut)
+					?: s_info.find_method_overload("get", 2, recv_is_mut)
 					?: s_info.find_method("get");
 
 				if (mi != null) {
@@ -496,6 +497,30 @@ impl BodyChecker {
 			return self_sym != null && !self_sym.mutable;
 		}
 		return false;
+	}
+
+	// Non-reporting check for receiver mutability used by `*self` / `&self` overload selection.
+	fn is_expr_mutable(*self, obj_node: *AstNode): bool {
+		val cur = obj_node.unwrap_group();
+		val ty = self.node_type_of(cur);
+		if (ty != null && ty is TypePayload.Pointer as p) return p.mutable;
+
+		return when (cur) {
+			is IdentifierExpr as id -> {
+				val sym = self.symtab.lookup(id.name);
+				yield sym != null && sym.mutable;
+			}
+			is MemberExpr as m -> self.is_expr_mutable(m.object);
+			is IndexExpr as ix -> self.is_expr_mutable(ix.target);
+			is UnaryExpr as un -> if (un.op == TokenType.STAR) self.is_expr_mutable(un.operand) else false;
+			else -> false;
+		};
+	}
+
+	pub fn is_receiver_mutable(*self, obj_node: *AstNode, obj_raw_ty: *Type): bool {
+		if (self.is_immutable_self(obj_node)) return false;
+		if (obj_raw_ty is TypePayload.Pointer as p) return p.mutable;
+		return self.is_expr_mutable(obj_node);
 	}
 
 	fn check_ident_assignable(&self, op_node: *AstNode, name: str, sym: ?*Symbol, is_update: bool) {

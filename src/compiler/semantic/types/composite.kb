@@ -35,6 +35,34 @@ pub struct MethodInfo {
 	pub is_deinit: bool = false
 }
 
+impl MethodInfo {
+
+	pub fn is_mut_receiver(*self): bool {
+		if (self.is_static) return false;
+		if (self.fn_type is TypePayload.Fn as fn_t && fn_t.param_types.len > 0) {
+			if (fn_t.param_types[0] is TypePayload.Pointer as rp) return rp.mutable;
+		}
+		return false;
+	}
+
+	pub fn is_const_receiver(*self): bool {
+		if (self.is_static) return false;
+		if (self.fn_type is TypePayload.Fn as fn_t && fn_t.param_types.len > 0) {
+			if (fn_t.param_types[0] is TypePayload.Pointer as rp) return !rp.mutable;
+		}
+		return false;
+	}
+
+	pub fn receiver_matches_mut(*self, recv_is_mut: bool): bool =>
+		if (recv_is_mut) self.is_mut_receiver() else self.is_const_receiver();
+
+}
+
+pub fn fn_decl_receiver(f: *FnDecl): Receiver {
+	if (f.params.empty() || f.params[0].name != "self") return Receiver.NONE;
+	return f.params[0].receiver;
+}
+
 pub struct PrimMethods {
 	pub list: List<*MethodInfo> = List()
 }
@@ -220,12 +248,67 @@ impl StructType {
 			yield false;
 		};
 
+	pub fn has_ambiguous_method_arity(*self, name: str, argc: usz): bool {
+		var count: usz = 0;
+		var seen_const = false;
+		var seen_mut = false;
+		for (m in self.methods) {
+			if (m.operator || m.is_deinit || m.is_static || m.name != name) continue;
+			if (m.fn_type is TypePayload.Fn as fn_t) {
+				val arity_ok = fn_t.param_types.len == argc || (
+					fn_t.is_variadic
+					&& fn_t.param_types.len > 0
+					&& argc >= fn_t.param_types.len - 1
+				);
+				if (!arity_ok) continue;
+				count++;
+				if (m.is_const_receiver()) seen_const = true;
+				else if (m.is_mut_receiver()) seen_mut = true;
+			}
+		}
+		if (count <= 1) return false;
+		if (count == 2 && seen_const && seen_mut) return false;
+		return true;
+	}
+
+	pub fn find_method_overload(*self, name: str, argc: usz, recv_is_mut: bool): ?*MethodInfo {
+		for (pass in 0..<4) {
+			val want_op = (pass == 1 || pass == 3);
+			val want_var = (pass == 2 || pass == 3);
+			var first_match: ?*MethodInfo = null;
+			var matched_count: usz = 0;
+			var const_match: ?*MethodInfo = null;
+			var mut_match: ?*MethodInfo = null;
+			for (m in self.methods) {
+				if (!want_op && m.operator) continue;
+				if (m.is_deinit || m.is_static || m.name != name) continue;
+				if (m.fn_type is TypePayload.Fn as fn_t) {
+					val ok = if (want_var) (
+						fn_t.is_variadic && fn_t.param_types.len > 0 && argc >= fn_t.param_types.len - 1
+					) else (fn_t.param_types.len == argc);
+					if (!ok) continue;
+					matched_count++;
+					if (first_match == null) first_match = m;
+					if (m.is_const_receiver() && const_match == null) const_match = m;
+					if (m.is_mut_receiver() && mut_match == null) mut_match = m;
+				}
+			}
+			if (matched_count == 1) return first_match;
+			if (matched_count == 2 && const_match != null && mut_match != null) {
+				return if (recv_is_mut) mut_match else const_match;
+			}
+			if (first_match != null) return first_match;
+		}
+		return null;
+	}
+
 	pub fn find_method_c(*self, c_name: str): ?*MethodInfo {
 		for (m in self.methods) if (m.c_name == c_name) return m;
 		return null;
 	}
 
-	pub fn find_operator(*self, op_name: str, arg_types: List<*Type>): ?*MethodInfo {
+	pub fn find_operator(*self, op_name: str, arg_types: List<*Type>, recv_is_mut: bool = false): ?*MethodInfo {
+		var exact_match: ?*MethodInfo = null;
 		var assignable_match: ?*MethodInfo = null;
 
 		for (m in self.methods) {
@@ -253,12 +336,24 @@ impl StructType {
 					if (param_t.kind != arg_t.kind) all_exact = false;
 				}
 
-				if (all_exact) return m;
-				if (all_assignable && assignable_match == null) assignable_match = m;
+				if (all_exact) {
+					if (m.receiver_matches_mut(recv_is_mut)) return m;
+					if (exact_match == null) exact_match = m;
+				}
+				if (all_assignable) {
+					if (
+						m.receiver_matches_mut(recv_is_mut)
+						&& (assignable_match == null || !assignable_match.receiver_matches_mut(recv_is_mut))
+					) {
+						assignable_match = m;
+					} else if (assignable_match == null) {
+						assignable_match = m;
+					}
+				}
 			}
 		}
 
-		return assignable_match;
+		return exact_match ?: assignable_match;
 	}
 
 }
@@ -332,7 +427,8 @@ pub struct TraitMethod {
 	pub name: str,
 	pub arity: usz,
 	pub has_default: bool,
-	pub node: *AstNode
+	pub node: *AstNode,
+	pub receiver: Receiver = Receiver.NONE
 }
 
 pub struct TraitInfo {
