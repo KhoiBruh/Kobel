@@ -149,3 +149,103 @@ impl Lexer {
 	}
 
 }
+
+// Pure index-based interpolation-hole skippers shared with `compiler.parser`.
+
+// Skips a '...' literal inside a `${...}` hole, returning the index after closing `'`.
+pub fn interp_skip_char_lit(text: str, start: usz): usz {
+	var i = start + 1;
+	while (i < text.len) {
+		val c = text[i];
+		when (c) {
+			'\\' -> {
+				i += 2;
+				continue;
+			}
+			'\'' -> return i + 1;
+		}
+		i++;
+	}
+	return text.len;
+}
+
+// Skips a "..." or """...""" literal inside a `${...}` hole (may contain nested `${...}`).
+pub fn interp_skip_quoted(text: str, start: usz): usz {
+	if (start + 2 < text.len && text[start + 1] == '"' && text[start + 2] == '"') {
+		var i = start + 3;
+		while (i < text.len) {
+			val c = text[i];
+			when (c) {
+				'\\' -> {
+					i += 2;
+					continue;
+				}
+				'"' -> if (
+					i + 2 < text.len &&
+					text[i + 1] == '"' &&
+					text[i + 2] == '"'
+				) return i + 3;
+				'$' -> if (i + 1 < text.len && text[i + 1] == '{') {
+					val e = interp_find_close(text, i + 2);
+					if (e < 0) return text.len;
+					i = (e as usz) + 1;
+					continue;
+				}
+			}
+			i++;
+		}
+		return text.len;
+	}
+
+	var i = start + 1;
+	while (i < text.len) {
+		val c = text[i];
+		when (c) {
+			'\\' -> {
+				i += 2;
+				continue;
+			}
+			'"' -> return i + 1;
+			'$' -> if (i + 1 < text.len && text[i + 1] == '{') {
+				val e = interp_find_close(text, i + 2);
+				if (e < 0) return text.len;
+				i = (e as usz) + 1;
+				continue;
+			}
+		}
+		i++;
+	}
+	return text.len;
+}
+
+// Index of the '}' closing a `${` hole whose body starts at `start`, or -1 if unterminated.
+pub fn interp_find_close(text: str, start: usz): isz {
+	var depth: i32 = 1;
+	var i = start;
+	while (i < text.len) {
+		val c = text[i];
+		when (c) {
+			'{' -> {
+				depth++;
+				i++;
+				continue;
+			}
+			'}' -> {
+				depth--;
+				if (depth == 0) return i as isz;
+				i++;
+				continue;
+			}
+			'"' -> {
+				i = interp_skip_quoted(text, i);
+				continue;
+			}
+			'\'' -> {
+				i = interp_skip_char_lit(text, i);
+				continue;
+			}
+		}
+		i++;
+	}
+	return -1Z;
+}

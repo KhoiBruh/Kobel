@@ -308,7 +308,7 @@ fn test_multiline_string_parsing() {
 
 	assert_true(expr is LiteralExpr, "Must be literal expr");
 	if (expr is LiteralExpr as lit) {
-		assert_eq_str(lit.raw_text, "\"line 1\\nline 2\"", "Trimmed multiline literal must be '\"line 1\\nline 2\"'");
+		assert_eq_str(lit.raw_text, "\"line 1\nline 2\"", "Trimmed multiline literal must keep raw trimmed text");
 	}
 
 	println("  [PASS] test_multiline_string_parsing");

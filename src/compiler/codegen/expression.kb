@@ -229,6 +229,71 @@ impl CCodeGen {
 		return "(kobel_closure){ (void*)__lambda_fn_${info.id}, (void*)&(struct __lambda_env_${info.id}){ ${joined} } }";
 	}
 
+	// Escape a Kobel string literal (single-line or trimmed multiline) into a
+	// valid C99 string literal: turns `\$` into `$`, escapes bare `"`/`\n`,
+	// drops `\r`, and preserves all other escape sequences verbatim.
+	fn c_escape_string_literal(*self, raw: str): str {
+		val has_outer_quotes = raw.len >= 2 && raw[0] == '"' && raw[raw.len - 1] == '"';
+		val inner = if (has_outer_quotes) raw.slice(1, raw.len - 1) else raw;
+		var out = StringBuilder(inner.len + 4);
+		out += '"';
+		var i: usz = 0;
+		while (i < inner.len) {
+			val c = inner[i];
+			when (c) {
+				'\\' -> {
+					if (i + 1 < inner.len) {
+						val next_c = inner[i + 1];
+						when (next_c) {
+							'$' -> {
+								out += '$';
+								i += 2;
+								continue;
+							}
+							'\\' -> {
+								out += "\\\\";
+								i += 2;
+								continue;
+							}
+							'"' -> {
+								out += "\\\"";
+								i += 2;
+								continue;
+							}
+						}
+						out += '\\';
+						out += next_c;
+						i += 2;
+						continue;
+					}
+					out += "\\\\";
+					i++;
+					continue;
+				}
+				'"' -> {
+					out += "\\\"";
+					i++;
+					continue;
+				}
+				'\n' -> {
+					out += "\\n";
+					i++;
+					continue;
+				}
+				'\r' -> {
+					i++;
+					continue;
+				}
+				else -> {
+					out += c;
+					i++;
+				}
+			}
+		}
+		out += '"';
+		return out.to_str();
+	}
+
 	// Literals lower to their C spelling (ints/floats normalised, strings wrapped in KOBEL_STR).
 	fn gen_literal_expr(*self, ast_node: *AstNode, lit: *LiteralExpr): str => when (lit.literal_kind) {
 		Literal.INTEGER -> c_format_int_literal(lit.raw_text);
@@ -240,11 +305,7 @@ impl CCodeGen {
 		Literal.STRING -> {
 			val lit_ty = self.node_type(ast_node);
 			val is_ptr_lit = lit_ty?.kind == DataType.POINTER;
-			val quoted = if (
-				lit.raw_text.len >= 2 &&
-				lit.raw_text[0] == '"'
-			) lit.raw_text
-			else "\"${lit.raw_text}\"";
+			val quoted = self.c_escape_string_literal(lit.raw_text);
 
 			if (is_ptr_lit) yield quoted;
 			yield "KOBEL_STR(${quoted})";

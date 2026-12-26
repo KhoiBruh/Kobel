@@ -17,7 +17,7 @@ use compiler.ast.*;
 
 impl Parser {
 
-	pub fn parse_declaration(&self): ?&AstNode {
+	pub fn parse_declaration(&self, out_consts: ?&List<&AstNode> = null): ?&AstNode {
 		var public = false;
 		if (self.check_ctx("pub") && self.is_decl_keyword_after_pub()) {
 			self.advance();
@@ -31,11 +31,11 @@ impl Parser {
 			TokenType.KW_ENUM -> self.parse_enum_decl(public);
 			TokenType.KW_FAULT -> self.parse_fault_decl(public);
 			TokenType.KW_USE -> self.parse_use_decl();
-			TokenType.KW_EXTERN -> self.parse_extern_block();
+			TokenType.KW_EXTERN -> self.parse_extern_block(out_consts);
 			else -> {
 				if (token.type == TokenType.IDENTIFIER && (public || !next_is_expr)) {
 					when (token.text) {
-						"struct" -> yield self.parse_struct_decl(public);
+						"struct" -> yield self.parse_struct_decl(public, out_consts);
 						"trait" -> yield self.parse_trait_decl(public);
 						"impl" -> yield self.parse_impl_decl();
 						"const" -> yield self.parse_const_decl(public);
@@ -60,18 +60,19 @@ impl Parser {
 
 	pub fn parse_program(&self): &AstNode {
 		var declarations = List<&AstNode>();
+		var struct_consts = List<&AstNode>();
 
 		while (!self.is_end()) {
 			val start = self.current;
 			val prev_errors = self.errors.len;
-			val declaration = self.parse_declaration();
+			val declaration = self.parse_declaration(&struct_consts);
 			if (declaration != null) declarations += declaration;
 			if (self.current == start && !self.pending_gt) {
 				if (self.errors.len > prev_errors) self.synchronize_decl();
 				else self.ensure_progress(start);
 			}
 		}
-		declarations.extend(self.struct_consts);
+		declarations.extend(struct_consts);
 
 		return self.node(
 			NodeData.Program(declarations),

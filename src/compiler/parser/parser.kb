@@ -39,7 +39,6 @@ pub struct Parser {
 	// sub-parsers share their parent's arena).
 	arena: &Arena,
 	pub errors: List<Diagnostic> = List(),
-	pub struct_consts: List<&AstNode> = List(),
 	pub file_id: u32 = 0,
 	pub suppress_errors: bool = false,
 	pub suppressed_error_count: usz = 0,

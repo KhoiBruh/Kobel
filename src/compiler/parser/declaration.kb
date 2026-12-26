@@ -197,7 +197,7 @@ impl Parser {
 		);
 	}
 
-	pub fn parse_struct_decl(&self, public: bool): &AstNode {
+	pub fn parse_struct_decl(&self, public: bool, out_consts: ?&List<&AstNode> = null): &AstNode {
 		val kw = self.advance(); // 'struct'
 		val name_tok = self.consume(TokenType.IDENTIFIER, "Expected struct name");
 		val type_params = self.parse_generic_params();
@@ -232,7 +232,7 @@ impl Parser {
 				if (c_decl is ConstDecl as c) {
 					c.name = "${name_tok.text}__${c.name}";
 				}
-				self.struct_consts += c_decl;
+				if (out_consts != null) out_consts += c_decl;
 				continue;
 			}
 
@@ -634,7 +634,7 @@ impl Parser {
 		);
 	}
 
-	pub fn parse_extern_block(&self): &AstNode {
+	pub fn parse_extern_block(&self, out_consts: ?&List<&AstNode> = null): &AstNode {
 		val kw = self.advance(); // 'extern'
 		var abi = "C";
 		if (self.check(TokenType.STRING)) abi = self.advance().text;
@@ -644,7 +644,7 @@ impl Parser {
 
 		while (!self.check(TokenType.CLOSE_BRACE) && !self.is_end()) {
 			val iter_start = self.current;
-			val decl = self.parse_declaration();
+			val decl = self.parse_declaration(out_consts);
 			if (decl != null) declarations += decl;
 			self.ensure_progress(iter_start);
 		}

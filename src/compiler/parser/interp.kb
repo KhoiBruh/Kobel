@@ -11,10 +11,9 @@ use compiler.ast.*;
  * ============================================================================
  * compiler.parser.interp — String literal and interpolation parsing
  *
- * Scans raw string text for `${...}` holes (nesting- and quote-aware) and
- * re-parses each hole with a sub-lexer/parser, remapping spans onto the
- * enclosing string token. Moved here verbatim from expression.kb: the
- * Pratt loop and primary parsing stay there.
+ * Keeps raw Kobel string text in the AST (no C99 escaping here; the C backend
+ * owns `c_escape_string_literal`). Reuses `interp_find_close` from
+ * `compiler.lexer` so hole-skipping lives in one place.
  * ============================================================================
  */
 
@@ -32,195 +31,6 @@ pub fn str_has_hole(text: str): bool {
 	return false;
 }
 
-// `\$` means a literal '$' in any string literal. The parser rewrites it so the
-// C backend never sees the invalid escape `\$` (plain strings included).
-pub fn str_has_esc_dollar(text: str): bool => "\\$" in text;
-
-pub fn normalize_esc_dollar(text: str): str {
-	if (!str_has_esc_dollar(text)) return text;
-	var out = "";
-	var i = 0;
-	while (i < text.len) {
-		if (text[i] == '\\' && i + 1 < text.len) {
-			if (text[i + 1] == '\\') {
-				out = "${out}\\\\";
-				i += 2;
-				continue;
-			}
-			if (text[i + 1] == '$') {
-				out = "${out}$";
-				i += 2;
-				continue;
-			}
-		}
-		out = "${out}${text.slice(i, i + 1)}";
-		i++;
-	}
-	return out;
-}
-
-pub fn multiline_escape_for_c(text: str): str {
-	var out = StringBuilder();
-
-	out += '"';
-	var i: usz = 0;
-	while (i < text.len) {
-		val c = text[i];
-		when (c) {
-			'\\' -> {
-				if (i + 1 < text.len) {
-					val next_c = text[i + 1];
-					when (next_c) {
-						'$' -> {
-							out += '$';
-							i += 2;
-							continue;
-						}
-						'\\' -> {
-							out += "\\\\";
-							i += 2;
-							continue;
-						}
-						'"' -> {
-							out += "\\\"";
-							i += 2;
-							continue;
-						}
-					}
-					out += '\\';
-					out += next_c;
-					i += 2;
-					continue;
-				}
-				out += "\\\\";
-				i++;
-				continue;
-			}
-			'"' -> {
-				out += "\\\"";
-				i++;
-				continue;
-			}
-			'\n' -> {
-				out += "\\n";
-				i++;
-				continue;
-			}
-			'\r' -> {
-				i++;
-				continue;
-			}
-			else -> {
-				out += c;
-				i++;
-			}
-		}
-	}
-	out += '"';
-	return out.to_str();
-}
-
-// Skips a '...' literal inside a hole.
-pub fn interp_skip_char_lit(text: str, start: usz): usz {
-	var i = start + 1;
-	while (i < text.len) {
-		val c = text[i];
-		when (c) {
-			'\\' -> {
-				i += 2;
-				continue;
-			}
-			'\'' -> return i + 1;
-		}
-		i++;
-	}
-	return text.len;
-}
-
-// Skips a "..." or """...""" literal inside a hole (it may itself contain `${...}`).
-pub fn interp_skip_quoted(text: str, start: usz): usz {
-	if (start + 2 < text.len && text[start + 1] == '"' && text[start + 2] == '"') {
-		var i = start + 3;
-		while (i < text.len) {
-			val c = text[i];
-			when (c) {
-				'\\' -> {
-					i += 2;
-					continue;
-				}
-
-				'"' -> if (
-					i + 2 < text.len &&
-					text[i + 1] == '"' &&
-					text[i + 2] == '"'
-				) return i + 3;
-
-				'$' -> if (i + 1 < text.len && text[i + 1] == '{') {
-					val e = interp_find_close(text, i + 2) !: return text.len;
-					i = e + 1;
-					continue;
-				}
-			}
-
-			i++;
-		}
-		return text.len;
-	}
-
-	var i = start + 1;
-	while (i < text.len) {
-		val c = text[i];
-		when (c) {
-			'\\' -> {
-				i += 2;
-				continue;
-			}
-			'"' -> return i + 1;
-			'$' -> if (i + 1 < text.len && text[i + 1] == '{') {
-				val e = interp_find_close(text, i + 2) !: return text.len;
-				i = e + 1;
-				continue;
-			}
-		}
-
-		i++;
-	}
-	return text.len;
-}
-
-// Index of the '}' closing a `${` hole whose body starts at `start`.
-pub fn interp_find_close(text: str, start: usz): usz ! SearchErr {
-	var depth: i32 = 1;
-	var i = start;
-	while (i < text.len) {
-		val c = text[i];
-		when (c) {
-			'{' -> {
-				depth++;
-				i++;
-				continue;
-			}
-			'}' -> {
-				depth--;
-				if (depth == 0) return i;
-				i++;
-				continue;
-			}
-			'"' -> {
-				i = interp_skip_quoted(text, i);
-				continue;
-			}
-			'\'' -> {
-				i = interp_skip_char_lit(text, i);
-				continue;
-			}
-		}
-
-		i++;
-	}
-	return SearchErr.NotFound;
-}
-
 impl Parser {
 
 	pub fn parse_string_literal(&self, token: Token, span: Span): &AstNode {
@@ -229,7 +39,7 @@ impl Parser {
 
 		if (!self.check(TokenType.STRING)) {
 			if (str_has_hole(text)) return self.parse_interp_text(text, span, false);
-			return self.node(NodeData.LiteralExpr(Literal.STRING, normalize_esc_dollar(text)), span);
+			return self.node(NodeData.LiteralExpr(Literal.STRING, text), span);
 		}
 
 		var combined_inner = "";
@@ -245,10 +55,7 @@ impl Parser {
 		val combined = "\"${combined_inner}\"";
 		if (str_has_hole(combined)) return self.parse_interp_text(combined, span, false);
 
-		return self.node(
-			NodeData.LiteralExpr(Literal.STRING, normalize_esc_dollar(combined)),
-			span
-		);
+		return self.node(NodeData.LiteralExpr(Literal.STRING, combined), span);
 	}
 
 	pub fn parse_multiline_string(&self, text: str, span: Span): &AstNode {
@@ -258,13 +65,11 @@ impl Parser {
 
 		if (str_has_hole(trimmed)) return self.parse_interp_text(trimmed, span, true);
 
-		val c_literal = multiline_escape_for_c(trimmed);
-		return self.node(NodeData.LiteralExpr(Literal.STRING, c_literal), span);
+		return self.node(NodeData.LiteralExpr(Literal.STRING, "\"${trimmed}\""), span);
 	}
 
-	// One scan loop for both plain and multiline strings. `multiline` selects
-	// the bounds (quotes included or not), the extra `"`/newline escapes, and
-	// the unterminated-hole error text; hole extraction is shared.
+	// One scan loop for both plain and multiline strings. Keeps raw source
+	// slices in literal chunks; codegen performs C99 escaping when emitting.
 	pub fn parse_interp_text(&self, text: str, span: Span, multiline: bool): &AstNode {
 		var parts = List<InterpPart>();
 		val end = if (multiline) text.len else text.len - 1;
@@ -276,39 +81,14 @@ impl Parser {
 			val c = text[i];
 			if (c == '\\') {
 				if (i + 1 < end) {
-					val next_c = text[i + 1];
-					if (next_c == '$') {
-						lit += '$';
-					} else if (next_c == '\\') {
-						lit += "\\\\";
-					} else if (multiline && next_c == '"') {
-						lit += "\\\"";
-					} else {
-						lit += '\\';
-						lit += next_c;
-					}
+					lit += '\\';
+					lit += text[i + 1];
 					has_lit = true;
 					i += 2;
 					continue;
 				}
-				lit += if (multiline) "\\\\" else "\\";
+				lit += '\\';
 				has_lit = true;
-				i++;
-				continue;
-			}
-			if (multiline && c == '"') {
-				lit += "\\\"";
-				has_lit = true;
-				i++;
-				continue;
-			}
-			if (multiline && c == '\n') {
-				lit += "\\n";
-				has_lit = true;
-				i++;
-				continue;
-			}
-			if (multiline && c == '\r') {
 				i++;
 				continue;
 			}
@@ -320,18 +100,20 @@ impl Parser {
 				}
 
 				val h_start = i + 2;
-				val h_end = interp_find_close(text, h_start) !: {
+				val h_end_idx = interp_find_close(text, h_start);
+				if (h_end_idx < 0) {
 					val msg = if (multiline) {
 						"Unterminated interpolation hole in multiline string literal"
 					} else {
 						"Unterminated interpolation hole in string literal"
 					};
-					self.errors += Diagnostic.error(Span(self.file_id, span.line, span.col), "", msg);
+					self.errors += Diagnostic.error(Span(self.file_id, span.line, span.col, span.length), "", msg);
 					return self.node(
 						NodeData.LiteralExpr(Literal.STRING, if (multiline) "\"\"" else text),
 						span
 					);
-				};
+				}
+				val h_end = h_end_idx as usz;
 
 				val src = text.slice(h_start, h_end);
 				// Compute the outer file line/col where `h_start` begins so diagnostics
