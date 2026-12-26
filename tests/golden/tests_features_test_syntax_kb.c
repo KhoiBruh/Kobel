@@ -1259,32 +1259,13 @@ static void __kobel_drop_std__collections__HashSet_str(std__collections__HashSet
 size_t std__traits__hash_str(kobel_str s) {
 size_t h = 5381;
 {
-size_t __for_e = s.len;
-size_t __for_i = __for_e;
-__for_i = 0;
-bool __for_up = __for_i <= __for_e;
-bool __for_go = false;
-if (__for_up) {
-__for_go = __for_i < __for_e;
-} else {
-__for_go = __for_i > __for_e;
-}
-while (__for_go) {
-size_t i = __for_i;
-size_t c = (size_t)(int32_t)(uint8_t)s.data[i];
+size_t __for_n = s.len;
+size_t __for_i = 0;
+while (__for_i < __for_n) {
+char ch = s.data[__for_i];
+size_t c = (size_t)(int32_t)(uint8_t)ch;
 h = (h << 5) + h ^ c;
-if (__for_up) {
-__for_go = __for_i + 1 < __for_e;
-} else {
-__for_go = __for_i - 1 > __for_e;
-}
-if (__for_go) {
-if (__for_up) {
 __for_i = __for_i + 1;
-} else {
-__for_i = __for_i - 1;
-}
-}
 }
 }
 return h;
@@ -1361,34 +1342,16 @@ while (__for_go) {
 size_t i = __for_i;
 bool matched = true;
 {
-size_t __for_e = sub.len;
-size_t __for_i = __for_e;
-__for_i = 0;
-bool __for_up = __for_i <= __for_e;
-bool __for_go = false;
-if (__for_up) {
-__for_go = __for_i < __for_e;
-} else {
-__for_go = __for_i > __for_e;
-}
-while (__for_go) {
+size_t __for_n = sub.len;
+size_t __for_i = 0;
+while (__for_i < __for_n) {
 size_t j = __for_i;
-if (self.data[i + j] != sub.data[j]) {
+char c = sub.data[__for_i];
+if (self.data[i + j] != c) {
 matched = false;
 break;
 }
-if (__for_up) {
-__for_go = __for_i + 1 < __for_e;
-} else {
-__for_go = __for_i - 1 > __for_e;
-}
-if (__for_go) {
-if (__for_up) {
 __for_i = __for_i + 1;
-} else {
-__for_i = __for_i - 1;
-}
-}
 }
 }
 if (matched) {

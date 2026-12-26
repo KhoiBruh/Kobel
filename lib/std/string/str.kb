@@ -124,8 +124,8 @@ impl str {
 	pub fn starts_with(*self, prefix: str): bool {
 		if (self.len < prefix.len) return false;
 
-		for (i in 0..<prefix.len) {
-			if (self[i] != prefix[i]) return false;
+		for (i, c in prefix) {
+			if (self[i] != c) return false;
 		}
 
 		return true;
@@ -135,8 +135,8 @@ impl str {
 		if (self.len < suffix.len) return false;
 
 		val off = self.len - suffix.len;
-		for (i in 0..<suffix.len) {
-			if (self[off + i] != suffix[i]) return false;
+		for (i, c in suffix) {
+			if (self[off + i] != c) return false;
 		}
 
 		return true;
@@ -149,8 +149,8 @@ impl str {
 		val max_start = self.len - sub.len;
 		for (i in 0..max_start) {
 			var matched = true;
-			for (j in 0..<sub.len) {
-				if (self[i + j] != sub[j]) {
+			for (j, c in sub) {
+				if (self[i + j] != c) {
 					matched = false;
 					break;
 				}

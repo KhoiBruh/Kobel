@@ -362,8 +362,8 @@ impl Type {
 					if (f_a.param_types.len != f_b.param_types.len) yield false;
 					if (!f_a.return_type.equals(f_b.return_type)) yield false;
 
-					for (i in 0..<f_a.param_types.len) {
-						if (!f_a.param_types[i].equals(f_b.param_types[i])) yield false;
+					for (i, pt in f_a.param_types) {
+						if (!pt.equals(f_b.param_types[i])) yield false;
 					}
 					yield true;
 				}
@@ -378,8 +378,8 @@ impl Type {
 			is TypePayload.Tuple as t_a -> {
 				if (b is TypePayload.Tuple as t_b) {
 					if (t_a.elements.len != t_b.elements.len) yield false;
-					for (i in 0..<t_a.elements.len) {
-						if (!t_a.elements[i].equals(t_b.elements[i])) yield false;
+					for (i, el in t_a.elements) {
+						if (!el.equals(t_b.elements[i])) yield false;
 					}
 					yield true;
 				}

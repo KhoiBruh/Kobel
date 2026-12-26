@@ -79,10 +79,10 @@ pub fn format_pretty_type(symtab: *SymbolTable, ty: ?*Type): str {
 		is TypePayload.Fn as fn_info -> {
 			var sb = StringBuilder();
 			sb += "(";
-			for (i in 0..<fn_info.param_types.len) {
+			for (i, pt in fn_info.param_types) {
 				if (i > 0) sb += ", ";
 				if (fn_info.is_variadic && i == fn_info.param_types.len - 1) sb += "..";
-				val p_s = format_pretty_type(symtab, fn_info.param_types[i]);
+				val p_s = format_pretty_type(symtab, pt);
 				sb += if (p_s.empty()) "none" else p_s;
 			}
 			sb += ") -> ";

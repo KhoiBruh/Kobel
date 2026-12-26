@@ -107,8 +107,8 @@ pub fn read_message(): str ! ProtocolErr {
 		val prefix = "content-length:";
 		if (line.len > prefix.len) {
 			var matches = true;
-			for (i in 0..<prefix.len) {
-				if (line[i].lower() != prefix[i]) {
+			for (i, ch in prefix) {
+				if (line[i].lower() != ch) {
 					matches = false;
 					break;
 				}

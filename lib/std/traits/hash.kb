@@ -20,8 +20,8 @@ fn hash_int(n: usz): usz {
 
 fn hash_str(s: str): usz {
 	var h: usz = 5381;
-	for (i in 0..<s.len) {
-		val c = s[i].code() as usz;
+	for (ch in s) {
+		val c = ch.code() as usz;
 		h = ((h << 5) + h) ^ c;
 	}
 	return h;

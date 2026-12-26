@@ -106,9 +106,9 @@ impl CCodeGen {
 			}
 		}
 		if (ret_sem_ty is TypePayload.Tuple as tup) {
-			for (ti in 0..<tup.elements.len) {
+			for (ti, el in tup.elements) {
 				if (!f.params.empty() || ti > 0) self.out += ", ";
-				val el_c = c_type_from_type(tup.elements[ti]);
+				val el_c = c_type_from_type(el);
 				self.out += "${el_c}* __kobel_out_${ti}";
 			}
 		}
@@ -166,9 +166,9 @@ impl CCodeGen {
 				val es_e = es.expr;
 				var is_special = false;
 				if (is_tuple_ret && es_e != null && es_e.unwrap_group() is TupleExpr as te) {
-					for (ti in 0..<te.elements.len) {
+					for (ti, el in te.elements) {
 						self.out += "    *__kobel_out_${ti} = ";
-						self.out += self.gen_move_expr(te.elements[ti]);
+						self.out += self.gen_move_expr(el);
 						self.out += ";\n";
 					}
 					if (has_owned_drop_params) self.exit_defer_scope();

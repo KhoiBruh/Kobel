@@ -619,8 +619,8 @@ impl CCodeGen {
 				args_str += "0";
 			}
 		} else {
-			for (i in 0..<call.args.len) {
-				args_str += self.gen_call_arg(call.args[i], callee_fn_node, i);
+			for (i, arg in call.args) {
+				args_str += self.gen_call_arg(arg, callee_fn_node, i);
 			}
 		}
 		val joined_args = args_str.join(", ");

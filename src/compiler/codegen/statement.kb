@@ -372,9 +372,9 @@ impl CCodeGen {
 		val ret_val = ret.value;
 		val unwrapped_ret = ret_val?.unwrap_group();
 		if (unwrapped_ret is TupleExpr as te) {
-			for (ti in 0..<te.elements.len) {
+			for (ti, el in te.elements) {
 				self.out += "*__kobel_out_${ti} = ";
-				self.out += self.gen_move_expr(te.elements[ti]);
+				self.out += self.gen_move_expr(el);
 				self.out += ";\n";
 			}
 			if (self.has_active_defers()) {

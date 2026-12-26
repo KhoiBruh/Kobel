@@ -571,8 +571,8 @@ fn kblint_ast_equal(a: ?*AstNode, b: ?*AstNode): bool {
 		is CallExpr as ca -> {
 			if (nb is CallExpr as cb && ca.args.len == cb.args.len) {
 				if (!kblint_ast_equal(ca.callee, cb.callee)) yield false;
-				for (i in 0..<ca.args.len) {
-					if (!kblint_ast_equal(ca.args[i], cb.args[i])) yield false;
+				for (i, a in ca.args) {
+					if (!kblint_ast_equal(a, cb.args[i])) yield false;
 				}
 				yield true;
 			}
@@ -699,8 +699,8 @@ fn kblint_match_node(
 					}
 				}
 				if (pc.args.len != tc.args.len) yield false;
-				for (i in 0..<pc.args.len) {
-					if (!kblint_match_node(pc.args[i], tc.args[i], tokens, mapper, bindings)) yield false;
+				for (i, a in pc.args) {
+					if (!kblint_match_node(a, tc.args[i], tokens, mapper, bindings)) yield false;
 				}
 				yield true;
 			}

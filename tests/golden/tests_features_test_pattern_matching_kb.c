@@ -1048,33 +1048,15 @@ if (self.len < prefix.len) {
 return false;
 }
 {
-size_t __for_e = prefix.len;
-size_t __for_i = __for_e;
-__for_i = 0;
-bool __for_up = __for_i <= __for_e;
-bool __for_go = false;
-if (__for_up) {
-__for_go = __for_i < __for_e;
-} else {
-__for_go = __for_i > __for_e;
-}
-while (__for_go) {
+size_t __for_n = prefix.len;
+size_t __for_i = 0;
+while (__for_i < __for_n) {
 size_t i = __for_i;
-if (self.data[i] != prefix.data[i]) {
+char c = prefix.data[__for_i];
+if (self.data[i] != c) {
 return false;
 }
-if (__for_up) {
-__for_go = __for_i + 1 < __for_e;
-} else {
-__for_go = __for_i - 1 > __for_e;
-}
-if (__for_go) {
-if (__for_up) {
 __for_i = __for_i + 1;
-} else {
-__for_i = __for_i - 1;
-}
-}
 }
 }
 return true;
@@ -1086,33 +1068,15 @@ return false;
 }
 size_t off = self.len - suffix.len;
 {
-size_t __for_e = suffix.len;
-size_t __for_i = __for_e;
-__for_i = 0;
-bool __for_up = __for_i <= __for_e;
-bool __for_go = false;
-if (__for_up) {
-__for_go = __for_i < __for_e;
-} else {
-__for_go = __for_i > __for_e;
-}
-while (__for_go) {
+size_t __for_n = suffix.len;
+size_t __for_i = 0;
+while (__for_i < __for_n) {
 size_t i = __for_i;
-if (self.data[off + i] != suffix.data[i]) {
+char c = suffix.data[__for_i];
+if (self.data[off + i] != c) {
 return false;
 }
-if (__for_up) {
-__for_go = __for_i + 1 < __for_e;
-} else {
-__for_go = __for_i - 1 > __for_e;
-}
-if (__for_go) {
-if (__for_up) {
 __for_i = __for_i + 1;
-} else {
-__for_i = __for_i - 1;
-}
-}
 }
 }
 return true;
@@ -1141,34 +1105,16 @@ while (__for_go) {
 size_t i = __for_i;
 bool matched = true;
 {
-size_t __for_e = sub.len;
-size_t __for_i = __for_e;
-__for_i = 0;
-bool __for_up = __for_i <= __for_e;
-bool __for_go = false;
-if (__for_up) {
-__for_go = __for_i < __for_e;
-} else {
-__for_go = __for_i > __for_e;
-}
-while (__for_go) {
+size_t __for_n = sub.len;
+size_t __for_i = 0;
+while (__for_i < __for_n) {
 size_t j = __for_i;
-if (self.data[i + j] != sub.data[j]) {
+char c = sub.data[__for_i];
+if (self.data[i + j] != c) {
 matched = false;
 break;
 }
-if (__for_up) {
-__for_go = __for_i + 1 < __for_e;
-} else {
-__for_go = __for_i - 1 > __for_e;
-}
-if (__for_go) {
-if (__for_up) {
 __for_i = __for_i + 1;
-} else {
-__for_i = __for_i - 1;
-}
-}
 }
 }
 if (matched) {

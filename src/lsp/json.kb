@@ -109,17 +109,17 @@ impl JsonValue {
 			JsonKind.JSTR -> append_json_escaped_str(sb, self.str_val);
 			JsonKind.JARR -> {
 				sb += '[';
-				for (i in 0..<self.arr_val.len) {
+				for (i, item in self.arr_val) {
 					if (i > 0) sb += ',';
-					self.arr_val[i].serialize_to(sb);
+					item.serialize_to(sb);
 				}
 				sb += ']';
 			}
 			JsonKind.JOBJ -> {
 				sb += '{';
-				for (i in 0..<self.obj_keys.len) {
+				for (i, key in self.obj_keys) {
 					if (i > 0) sb += ',';
-					append_json_escaped_str(sb, self.obj_keys[i]);
+					append_json_escaped_str(sb, key);
 					sb += ':';
 					self.obj_vals[i].serialize_to(sb);
 				}
