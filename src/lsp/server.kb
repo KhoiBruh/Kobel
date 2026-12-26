@@ -146,7 +146,7 @@ impl LanguageServer {
 		// Keep up to MAX_CACHE_ENTRIES recent analyses resident for instant tab switching.
 		val prev_evict = HeapPool.push_default();
 		while (self.cache.len >= MAX_CACHE_ENTRIES) {
-			self.cache.at_mut(0).pool.destroy();
+			self.cache.at_ptr(0).pool.destroy();
 			self.cache.remove_at(0)!;
 		}
 		HeapPool.pop(prev_evict);
@@ -171,7 +171,7 @@ impl LanguageServer {
 		val prev = HeapPool.push_default();
 		var i: usz = 0;
 		while (i < self.good_cache.len) {
-			val e = self.good_cache.at_mut(i);
+			val e = self.good_cache.at_ptr(i);
 			if (e.uri == entry.uri) {
 				e.pool.destroy();
 				self.good_cache.remove_at(i)!;
@@ -180,7 +180,7 @@ impl LanguageServer {
 			}
 		}
 		while (self.good_cache.len >= MAX_GOOD_CACHE) {
-			self.good_cache.at_mut(0).pool.destroy();
+			self.good_cache.at_ptr(0).pool.destroy();
 			self.good_cache.remove_at(0)!;
 		}
 		self.good_cache.add(entry);
@@ -191,7 +191,7 @@ impl LanguageServer {
 		val prev = HeapPool.push_default();
 		var i: usz = 0;
 		while (i < self.good_cache.len) {
-			val e = self.good_cache.at_mut(i);
+			val e = self.good_cache.at_ptr(i);
 			if (e.uri == uri) {
 				e.pool.destroy();
 				self.good_cache.remove_at(i)!;
@@ -214,7 +214,7 @@ impl LanguageServer {
 		val prev = HeapPool.push_default();
 		var i: usz = 0;
 		while (i < self.cache.len) {
-			val e = self.cache.at_mut(i);
+			val e = self.cache.at_ptr(i);
 			if (e.uri == uri) {
 				if (e.analysis.has_symtab) {
 					val item = e.read();
@@ -250,7 +250,7 @@ impl LanguageServer {
 
 		var i: usz = 0;
 		while (i < self.cache.len) {
-			val e = self.cache.at_mut(i);
+			val e = self.cache.at_ptr(i);
 			var affected = e.uri == changed_uri
 				|| (!changed_path.empty() && paths_equal(e.path, changed_path))
 				|| (!changed_mod.empty() && e.analysis.module_name == changed_mod);
@@ -286,11 +286,11 @@ impl LanguageServer {
 	fn trim_cache(&self, keep: usz) {
 		val prev = HeapPool.push_default();
 		while (self.cache.len > keep) {
-			self.cache.at_mut(0).pool.destroy();
+			self.cache.at_ptr(0).pool.destroy();
 			self.cache.remove_at(0)!;
 		}
 		while (self.good_cache.len > keep) {
-			self.good_cache.at_mut(0).pool.destroy();
+			self.good_cache.at_ptr(0).pool.destroy();
 			self.good_cache.remove_at(0)!;
 		}
 		HeapPool.pop(prev);
@@ -300,11 +300,11 @@ impl LanguageServer {
 	fn invalidate_cache(&self) {
 		val prev = HeapPool.push_default();
 		for (i in 0..<self.cache.len) {
-			self.cache.at_mut(i).pool.destroy();
+			self.cache.at_ptr(i).pool.destroy();
 		}
 		self.cache.reset();
 		for (i in 0..<self.good_cache.len) {
-			self.good_cache.at_mut(i).pool.destroy();
+			self.good_cache.at_ptr(i).pool.destroy();
 		}
 		self.good_cache.reset();
 		HeapPool.pop(prev);

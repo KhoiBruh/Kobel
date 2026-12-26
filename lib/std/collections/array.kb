@@ -135,7 +135,7 @@ impl Array<T> {
 
 	pub fn at_ptr(*self, i: usz): *T => raw_offset(self.data, i);
 
-	pub fn at_mut(&self, i: usz): &T => raw_offset(self.data, i);
+	pub fn at_ptr(&self, i: usz): &T => raw_offset(self.data, i);
 
 	pub fn as_slice(*self): Slice<T> => Slice<T>(self.data, self.len);
 

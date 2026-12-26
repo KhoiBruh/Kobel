@@ -1129,7 +1129,7 @@ std__collections__Array_i32 std__collections__Array_i32_init(int32_t* items_data
 void std__collections__Array_i32_reset_uninit(std__collections__Array_i32* self, size_t len);
 void std__collections__Array_i32_resize(std__collections__Array_i32* self, size_t new_len);
 void std__collections__Array_i32_deinit(std__collections__Array_i32* self);
-int32_t* std__collections__Array_i32_at_ptr(std__collections__Array_i32* self, size_t i);
+int32_t* std__collections__Array_i32_at_ptr_2_2(std__collections__Array_i32* self, size_t i);
 int32_t std__collections__Array_i32_get(std__collections__Array_i32* self, size_t i);
 void std__collections__Array_i32_set(std__collections__Array_i32* self, size_t i, int32_t value);
 std__collections__List_i32 std__collections__List_i32_init(int32_t* items_data, size_t items_len);
@@ -1158,9 +1158,10 @@ bool std__collections__HashSet_str_contains(std__collections__HashSet_str* self,
 size_t std__collections__HashSet_str_count(std__collections__HashSet_str* self);
 kobel_str std__collections__HashSet_str_at(std__collections__HashSet_str* self, size_t i);
 std__collections__HashMap_str_i32 std__collections__HashMap_str_i32_init(size_t init_cap);
+bool std__collections__HashMap_str_i32_find_slot(std__collections__HashMap_str_i32* self, kobel_str key, size_t* out_idx);
 void std__collections__HashMap_str_i32_grow(std__collections__HashMap_str_i32* self);
 void std__collections__HashMap_str_i32_set(std__collections__HashMap_str_i32* self, kobel_str key, int32_t value);
-int32_t* std__collections__HashMap_str_i32_get(std__collections__HashMap_str_i32* self, kobel_str key);
+int32_t* std__collections__HashMap_str_i32_get_2_2(std__collections__HashMap_str_i32* self, kobel_str key);
 bool std__collections__HashMap_str_i32_contains(std__collections__HashMap_str_i32* self, kobel_str key);
 std__collections__Array_u8 std__collections__array_uninit_u8(size_t len);
 uint8_t* std__memory__Heap_create_u8(size_t count);
@@ -1584,14 +1585,14 @@ std__collections__HashMap_str_i32_set(&map, KOBEL_STR("banana"), 200);
 testsupport__assert__assert_true(std__collections__HashMap_str_i32_contains(&map, KOBEL_STR("apple")), KOBEL_STR("'apple' in map"));
 testsupport__assert__assert_true(std__collections__HashMap_str_i32_contains(&map, KOBEL_STR("banana")), KOBEL_STR("'banana' in map"));
 testsupport__assert__assert_true(!std__collections__HashMap_str_i32_contains(&map, KOBEL_STR("cherry")), KOBEL_STR("!('cherry' in map)"));
-int32_t* apple_ptr = std__collections__HashMap_str_i32_get(&map, KOBEL_STR("apple"));
+int32_t* apple_ptr = std__collections__HashMap_str_i32_get_2_2(&map, KOBEL_STR("apple"));
 testsupport__assert__assert_true(apple_ptr != NULL, KOBEL_STR("apple_ptr != null"));
 testsupport__assert__assert_eq_i32(*apple_ptr, 100, KOBEL_STR("*map['apple']"));
-int32_t* banana_ptr = std__collections__HashMap_str_i32_get(&map, KOBEL_STR("banana"));
+int32_t* banana_ptr = std__collections__HashMap_str_i32_get_2_2(&map, KOBEL_STR("banana"));
 testsupport__assert__assert_true(banana_ptr != NULL, KOBEL_STR("banana_ptr != null"));
 testsupport__assert__assert_eq_i32(*banana_ptr, 200, KOBEL_STR("*map['banana']"));
 std__collections__HashMap_str_i32_set(&map, KOBEL_STR("apple"), 999);
-testsupport__assert__assert_eq_i32(*std__collections__HashMap_str_i32_get(&map, KOBEL_STR("apple")), 999, KOBEL_STR("*map['apple'] after update"));
+testsupport__assert__assert_eq_i32(*std__collections__HashMap_str_i32_get_2_2(&map, KOBEL_STR("apple")), 999, KOBEL_STR("*map['apple'] after update"));
 if (__kobel_alive_map) __kobel_drop_std__collections__HashMap_str_i32(&map);
 }
 
@@ -1662,7 +1663,7 @@ testsupport__assert__assert_true(std__collections__List_i32_contains(&list, 42),
 testsupport__assert__assert_true(std__collections__HashSet_str_contains(&set, KOBEL_STR("ptr_key")), KOBEL_STR("'ptr_key' in &set"));
 testsupport__assert__assert_true(std__collections__HashMap_str_i32_contains(&map, KOBEL_STR("ptr_k")), KOBEL_STR("'ptr_k' in &map"));
 std__collections__HashMap_str_i32* map_ptr = &map;
-testsupport__assert__assert_eq_i32(*std__collections__HashMap_str_i32_get(map_ptr, KOBEL_STR("ptr_k")), 123, KOBEL_STR("*(&map)['ptr_k'] == 123"));
+testsupport__assert__assert_eq_i32(*std__collections__HashMap_str_i32_get_2_2(map_ptr, KOBEL_STR("ptr_k")), 123, KOBEL_STR("*(&map)['ptr_k'] == 123"));
 if (__kobel_alive_map) __kobel_drop_std__collections__HashMap_str_i32(&map);
 if (__kobel_alive_set) __kobel_drop_std__collections__HashSet_str(&set);
 if (__kobel_alive_list) __kobel_drop_std__collections__List_i32(&list);
@@ -1962,7 +1963,7 @@ self->len = 0;
 }
 }
 
-int32_t* std__collections__Array_i32_at_ptr(std__collections__Array_i32* self, size_t i) {
+int32_t* std__collections__Array_i32_at_ptr_2_2(std__collections__Array_i32* self, size_t i) {
     return self->data + i;
 }
 
@@ -2398,6 +2399,24 @@ cap <<= 1;
 return (std__collections__HashMap_str_i32){ std__collections__array_uninit_str(cap), std__collections__array_uninit_i32(cap), std__collections__array_uninit_usz(cap), std__collections__array_filled_bool(cap, false), 0 };
 }
 
+bool std__collections__HashMap_str_i32_find_slot(std__collections__HashMap_str_i32* self, kobel_str key, size_t* out_idx) {
+size_t cap = self->occupied.len;
+if (self->len == 0 || cap == 0) {
+return false;
+}
+size_t mask = cap - 1;
+size_t h = str_hash(key);
+size_t idx = h & mask;
+while (std__collections__Array_bool_get(&self->occupied, idx)) {
+if (std__collections__Array_usz_get(&self->hashes, idx) == h && kobel_streq(std__collections__Array_str_get(&self->keys, idx), key)) {
+*out_idx = idx;
+return true;
+}
+idx = idx + 1 & mask;
+}
+return false;
+}
+
 void std__collections__HashMap_str_i32_grow(std__collections__HashMap_str_i32* self) {
 size_t old_cap = self->occupied.len;
 size_t new_cap = old_cap < 8 ? 16 : old_cap << 1;
@@ -2479,38 +2498,14 @@ std__collections__Array_bool_set(&self->occupied, idx, true);
 self->len++;
 }
 
-int32_t* std__collections__HashMap_str_i32_get(std__collections__HashMap_str_i32* self, kobel_str key) {
-size_t cap = self->occupied.len;
-if (self->len == 0 || cap == 0) {
-return NULL;
-}
-size_t mask = cap - 1;
-size_t h = str_hash(key);
-size_t idx = h & mask;
-while (std__collections__Array_bool_get(&self->occupied, idx)) {
-if (std__collections__Array_usz_get(&self->hashes, idx) == h && kobel_streq(std__collections__Array_str_get(&self->keys, idx), key)) {
-return std__collections__Array_i32_at_ptr(&self->values, idx);
-}
-idx = idx + 1 & mask;
-}
-return NULL;
+int32_t* std__collections__HashMap_str_i32_get_2_2(std__collections__HashMap_str_i32* self, kobel_str key) {
+size_t idx = 0;
+return std__collections__HashMap_str_i32_find_slot(self, key, &idx) ? std__collections__Array_i32_at_ptr_2_2(&self->values, idx) : NULL;
 }
 
 bool std__collections__HashMap_str_i32_contains(std__collections__HashMap_str_i32* self, kobel_str key) {
-size_t cap = self->occupied.len;
-if (self->len == 0 || cap == 0) {
-return false;
-}
-size_t mask = cap - 1;
-size_t h = str_hash(key);
-size_t idx = h & mask;
-while (std__collections__Array_bool_get(&self->occupied, idx)) {
-if (std__collections__Array_usz_get(&self->hashes, idx) == h && kobel_streq(std__collections__Array_str_get(&self->keys, idx), key)) {
-return true;
-}
-idx = idx + 1 & mask;
-}
-return false;
+size_t idx = 0;
+return std__collections__HashMap_str_i32_find_slot(self, key, &idx);
 }
 
 std__collections__Array_u8 std__collections__array_uninit_u8(size_t len) {

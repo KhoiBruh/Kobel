@@ -291,7 +291,7 @@ impl LoweringPass {
 				}
 				var split_idx: usz = ws.arms.len;
 				for (i in 0..<ws.arms.len) {
-					val arm = ws.arms.at_mut(i);
+					val arm = ws.arms.at_ptr(i);
 					for (j in 0..<arm.patterns.len) {
 						arm.patterns[j] = self.wrap_expr_for_eu(arm.patterns[j]);
 					}
@@ -704,7 +704,7 @@ impl LoweringPass {
 				val has_val_res = (res_ty?.kind ?: DataType.NONE) != DataType.NONE;
 				var split_idx: usz = we.arms.len;
 				for (i in 0..<we.arms.len) {
-					val arm = we.arms.at_mut(i);
+					val arm = we.arms.at_ptr(i);
 					if (self.arm_patterns_need_eu(arm)) {
 						if (i == 0 && arm.patterns.len <= 1) {
 							self.lower_when_head_patterns(arm, prelude);

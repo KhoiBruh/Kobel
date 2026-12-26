@@ -149,7 +149,7 @@ impl LoweringPass {
 			is WhenStmt as ws -> {
 				if (ws.condition != null) ws.condition = self.lower_expr(ws.condition);
 				for (i in 0..<ws.arms.len) {
-					val arm = ws.arms.at_mut(i);
+					val arm = ws.arms.at_ptr(i);
 					arm.body = self.lower_stmt(arm.body);
 					self.lower_expr_list(&arm.patterns);
 				}
@@ -235,7 +235,7 @@ impl LoweringPass {
 			is WhenExpr as we -> {
 				if (we.condition != null) we.condition = self.lower_expr(we.condition);
 				for (i in 0..<we.arms.len) {
-					val arm = we.arms.at_mut(i);
+					val arm = we.arms.at_ptr(i);
 					arm.body = self.lower_arm_body(arm.body);
 					self.lower_expr_list(&arm.patterns);
 				}

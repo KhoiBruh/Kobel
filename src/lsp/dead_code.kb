@@ -362,7 +362,7 @@ fn compute_live_module_defs(index: *SemanticIndex, doc_mod: str): HashSet<str> {
 		if (def.module_name == doc_mod && def.role == SymRole.METHOD && !def.container.empty()) {
 			val skey = method_struct_key(def.key);
 			if (!skey.empty()) {
-				val existing_ml = struct_methods.get_mut(skey);
+				val existing_ml = struct_methods[skey];
 				if (existing_ml != null) {
 					existing_ml += def.key;
 				} else {
@@ -384,7 +384,7 @@ fn compute_live_module_defs(index: *SemanticIndex, doc_mod: str): HashSet<str> {
 			continue;
 		}
 		if (r.owner_key == "__impl_hdr__") continue;
-		val existing_adj = adj.get_mut(r.owner_key);
+		val existing_adj = adj[r.owner_key];
 		if (existing_adj != null) {
 			if (r.target_key !in existing_adj) existing_adj += r.target_key;
 		} else {

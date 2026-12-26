@@ -126,7 +126,7 @@ impl DepGraph {
 	pub fn add_edge(&self, from_mod: str, to_mod: str) {
 		if (from_mod.empty() || to_mod.empty() || from_mod == to_mod) return;
 
-		val imp_p = self.imports_of.get_mut(from_mod);
+		val imp_p = self.imports_of[from_mod];
 		if (imp_p != null) {
 			if (to_mod !in imp_p) imp_p += to_mod;
 		} else {
@@ -135,7 +135,7 @@ impl DepGraph {
 			self.imports_of[from_mod] = imp_list;
 		}
 
-		val dep_p = self.dependents_of.get_mut(to_mod);
+		val dep_p = self.dependents_of[to_mod];
 		if (dep_p != null) {
 			if (from_mod !in dep_p) dep_p += from_mod;
 		} else {
@@ -148,7 +148,7 @@ impl DepGraph {
 	pub fn add_module_file(&self, mod_name: str, file_path: str) {
 		if (mod_name.empty() || file_path.empty()) return;
 		val norm = file_path.normalize_path();
-		val fp = self.module_files.get_mut(mod_name);
+		val fp = self.module_files[mod_name];
 		if (fp != null) {
 			if (norm !in fp) fp += norm;
 		} else {
@@ -428,7 +428,7 @@ impl SemanticIndex {
 		val idx = self.refs.len;
 		self.refs += r;
 
-		val fp = self.refs_by_file.get_mut(norm);
+		val fp = self.refs_by_file[norm];
 		if (fp != null) {
 			fp += idx;
 		} else {
@@ -437,7 +437,7 @@ impl SemanticIndex {
 			self.refs_by_file[norm] = nl;
 		}
 
-		val kp = self.refs_by_key.get_mut(r.target_key);
+		val kp = self.refs_by_key[r.target_key];
 		if (kp != null) {
 			kp += idx;
 		} else {
@@ -501,10 +501,10 @@ impl SemanticIndex {
 
 		// 2. Imports in this file
 		val norm = file_path.normalize_path();
-		val imps = self.imports_by_file.get_mut(norm);
+		val imps = self.imports_by_file[norm];
 		if (imps != null) {
 			for (i in 0..<imps.len) {
-				val imp = imps.at_mut(i);
+				val imp = imps.at_ptr(i);
 				if (!imp.wildcard) {
 					val eff = if (!imp.alias.empty()) imp.alias else imp.symbol_name;
 					if (eff == name) {
@@ -531,9 +531,9 @@ impl SemanticIndex {
 	fn mark_import_used(&self, file_path: str, target_mod: str, sym_name: str) {
 		if (file_path.empty() || target_mod.empty() || sym_name.empty()) return;
 		val norm = file_path.normalize_path();
-		val imps = self.imports_by_file.get_mut(norm) ?: return;
+		val imps = self.imports_by_file[norm] ?: return;
 		for (i in 0..<imps.len) {
-			val imp = imps.at_mut(i);
+			val imp = imps.at_ptr(i);
 			if (imp.used || imp.target_module != target_mod) continue;
 			val match_explicit = !imp.wildcard && imp.symbol_name == sym_name;
 			val match_wild = imp.wildcard;
@@ -616,7 +616,7 @@ impl IndexWalker {
 
 		if (!self.scopes.empty()) {
 			val last_i = self.scopes.len - 1;
-			val sc = self.scopes.at_mut(last_i);
+			val sc = self.scopes.at_ptr(last_i);
 			sc.bindings += LocalBinding(name, key, def_idx);
 		}
 		return def_idx;
@@ -647,7 +647,7 @@ impl IndexWalker {
 		if (node == null) return;
 		if (node is IdentifierExpr as id) {
 			val lb = self.lookup_local(id.name) !: return;
-			val d = self.index.defs.at_mut(lb.def_idx);
+			val d = self.index.defs.at_ptr(lb.def_idx);
 			d.is_mutated = true;
 		}
 	}
@@ -899,7 +899,7 @@ impl IndexWalker {
 							decl.symbol_name, decl.alias, decl.wildcard,
 							dl, dc, dl, end_c, false
 						);
-						val imps_p = self.index.imports_by_file.get_mut(norm);
+						val imps_p = self.index.imports_by_file[norm];
 						if (imps_p != null) {
 							imps_p += imp_item;
 						} else {
@@ -1244,7 +1244,7 @@ impl IndexWalker {
 		if (!stubs.empty()) {
 			val norm = self.cur_file.normalize_path();
 			val item = ImplMissingInfo(self.cur_file, orig_sname, imp.trait_name, imp_line, imp_col, stubs);
-			val list_p = self.index.missing_impls_by_file.get_mut(norm);
+			val list_p = self.index.missing_impls_by_file[norm];
 			if (list_p != null) {
 				list_p += item;
 			} else {
@@ -1324,7 +1324,7 @@ impl IndexWalker {
 						val v_key = "V:${self.cur_file_id}:${nl}:${nc}";
 						val sem = st.sem;
 						if (v_key in sem.checked_var_decls) {
-							val def = self.index.defs.at_mut(def_idx);
+							val def = self.index.defs.at_ptr(def_idx);
 							def.has_mut_check = true;
 							if (v_key in sem.mutated_decl_keys) def.is_mutated = true;
 						}

@@ -340,6 +340,7 @@ impl BodyChecker {
 						if (self.is_untyped_literal(idx.index)) index_ty = self.check_expr(idx.index, param_ty);
 						self.ensure(param_ty.can_assign(index_ty), node, "Argument type mismatch in index access");
 
+						if (mi.is_mut_receiver()) self.mark_node_mutated(idx.target);
 						if (self.arrow_pending(mi.ast_node)) self.infer_blocked = true;
 						self.set_method(node, mi);
 						return fn_info.return_type;

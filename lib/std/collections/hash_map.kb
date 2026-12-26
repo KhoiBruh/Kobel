@@ -34,32 +34,26 @@ impl HashMap<K: Hash, V> {
 
 	fn dist(*self, from: usz, to: usz): usz => (to - from) & (self.occupied.len - 1);
 
-	pub fn get_mut(&self, key: K): ?&V {
+	fn find_slot(*self, key: K, out_idx: &usz): bool {
 		val cap = self.occupied.len;
-		if (self.len == 0 || cap == 0) return null;
+		if (self.len == 0 || cap == 0) return false;
 		val mask = cap - 1;
 		val h = key.hash();
 		var idx = h & mask;
 
 		while (self.occupied[idx]) {
-			if (self.hashes[idx] == h && self.keys[idx] == key) return self.values.at_mut(idx);
+			if (self.hashes[idx] == h && self.keys[idx] == key) {
+				out_idx.write(idx);
+				return true;
+			}
 			idx = (idx + 1) & mask;
 		}
-		return null;
+		return false;
 	}
 
 	pub fn get_or(*self, key: K, value: V): V {
-		val cap = self.occupied.len;
-		if (self.len == 0 || cap == 0) return value;
-		val mask = cap - 1;
-		val h = key.hash();
-		var idx = h & mask;
-
-		while (self.occupied[idx]) {
-			if (self.hashes[idx] == h && self.keys[idx] == key) return self.values[idx];
-			idx = (idx + 1) & mask;
-		}
-		return value;
+		var idx: usz = 0;
+		return if (self.find_slot(key, &idx)) self.values[idx] else value;
 	}
 
 	pub fn remove(&self, key: K): bool {
@@ -215,31 +209,18 @@ impl HashMap<K: Hash, V> {
 	}
 
 	pub op get(*self, key: K): ?*V {
-		val cap = self.occupied.len;
-		if (self.len == 0 || cap == 0) return null;
-		val mask = cap - 1;
-		val h = key.hash();
-		var idx = h & mask;
+		var idx: usz = 0;
+		return if (self.find_slot(key, &idx)) self.values.at_ptr(idx) else null;
+	}
 
-		while (self.occupied[idx]) {
-			if (self.hashes[idx] == h && self.keys[idx] == key) return self.values.at_ptr(idx);
-			idx = (idx + 1) & mask;
-		}
-		return null;
+	pub op get(&self, key: K): ?&V {
+		var idx: usz = 0;
+		return if (self.find_slot(key, &idx)) self.values.at_ptr(idx) else null;
 	}
 
 	pub op contains(*self, key: K): bool {
-		val cap = self.occupied.len;
-		if (self.len == 0 || cap == 0) return false;
-		val mask = cap - 1;
-		val h = key.hash();
-		var idx = h & mask;
-
-		while (self.occupied[idx]) {
-			if (self.hashes[idx] == h && self.keys[idx] == key) return true;
-			idx = (idx + 1) & mask;
-		}
-		return false;
+		var idx: usz = 0;
+		return self.find_slot(key, &idx);
 	}
 
 }

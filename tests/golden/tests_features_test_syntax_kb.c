@@ -1168,6 +1168,7 @@ void std__collections__Array_bool_deinit(std__collections__Array_bool* self);
 bool std__collections__Array_bool_get(std__collections__Array_bool* self, size_t i);
 void std__collections__Array_bool_set(std__collections__Array_bool* self, size_t i, bool value);
 std__collections__HashMap_str_i32 std__collections__HashMap_str_i32_init(size_t init_cap);
+bool std__collections__HashMap_str_i32_find_slot(std__collections__HashMap_str_i32* self, kobel_str key, size_t* out_idx);
 void std__collections__HashMap_str_i32_grow(std__collections__HashMap_str_i32* self);
 void std__collections__HashMap_str_i32_set(std__collections__HashMap_str_i32* self, kobel_str key, int32_t value);
 bool std__collections__HashMap_str_i32_contains(std__collections__HashMap_str_i32* self, kobel_str key);
@@ -2829,6 +2830,24 @@ cap <<= 1;
 return (std__collections__HashMap_str_i32){ std__collections__array_uninit_str(cap), std__collections__array_uninit_i32(cap), std__collections__array_uninit_usz(cap), std__collections__array_filled_bool(cap, false), 0 };
 }
 
+bool std__collections__HashMap_str_i32_find_slot(std__collections__HashMap_str_i32* self, kobel_str key, size_t* out_idx) {
+size_t cap = self->occupied.len;
+if (self->len == 0 || cap == 0) {
+return false;
+}
+size_t mask = cap - 1;
+size_t h = str_hash(key);
+size_t idx = h & mask;
+while (std__collections__Array_bool_get(&self->occupied, idx)) {
+if (std__collections__Array_usz_get(&self->hashes, idx) == h && kobel_streq(std__collections__Array_str_get(&self->keys, idx), key)) {
+*out_idx = idx;
+return true;
+}
+idx = idx + 1 & mask;
+}
+return false;
+}
+
 void std__collections__HashMap_str_i32_grow(std__collections__HashMap_str_i32* self) {
 size_t old_cap = self->occupied.len;
 size_t new_cap = old_cap < 8 ? 16 : old_cap << 1;
@@ -2911,20 +2930,8 @@ self->len++;
 }
 
 bool std__collections__HashMap_str_i32_contains(std__collections__HashMap_str_i32* self, kobel_str key) {
-size_t cap = self->occupied.len;
-if (self->len == 0 || cap == 0) {
-return false;
-}
-size_t mask = cap - 1;
-size_t h = str_hash(key);
-size_t idx = h & mask;
-while (std__collections__Array_bool_get(&self->occupied, idx)) {
-if (std__collections__Array_usz_get(&self->hashes, idx) == h && kobel_streq(std__collections__Array_str_get(&self->keys, idx), key)) {
-return true;
-}
-idx = idx + 1 & mask;
-}
-return false;
+size_t idx = 0;
+return std__collections__HashMap_str_i32_find_slot(self, key, &idx);
 }
 
 std__collections__HashSet_str std__collections__HashSet_str_init(size_t init_cap) {

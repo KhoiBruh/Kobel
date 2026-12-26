@@ -21,7 +21,7 @@ impl Iterable for List<T> {
 
 	pub fn at_ptr(*self, i: usz): *T => self.buf.at_ptr(i);
 
-	pub fn at_mut(&self, i: usz): &T => self.buf.at_mut(i);
+	pub fn at_ptr(&self, i: usz): &T => self.buf.at_ptr(i);
 }
 
 impl List<T> {

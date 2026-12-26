@@ -226,7 +226,7 @@ impl LoweringPass {
 
 		if (expr is WhenExpr as we) {
 			for (i in 0..<we.arms.len) {
-				val arm = we.arms.at_mut(i);
+				val arm = we.arms.at_ptr(i);
 				if (arm.body is BlockStmt as blk) {
 					self.wrap_block_yields_for_eu(blk, target_ty);
 				} else {
@@ -277,7 +277,7 @@ impl LoweringPass {
 			}
 			is WhenStmt as ws -> {
 				for (i in 0..<ws.arms.len) {
-					val arm = ws.arms.at_mut(i);
+					val arm = ws.arms.at_ptr(i);
 					self.wrap_stmt_yields_for_eu(arm.body, target_ty);
 				}
 			}
@@ -411,7 +411,7 @@ impl LoweringPass {
 				if (we.condition != null) we.condition = self.wrap_expr_for_eu(we.condition);
 				val we_ty = self.type_of(node);
 				for (i in 0..<we.arms.len) {
-					val arm = we.arms.at_mut(i);
+					val arm = we.arms.at_ptr(i);
 					self.wrap_eu_expr_list(&arm.patterns);
 					if (arm.body is BlockStmt as blk) {
 						self.lower_eu_block(blk);
