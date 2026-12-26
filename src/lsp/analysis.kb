@@ -762,7 +762,7 @@ impl AnalysisResult {
 	fn strip_type_base(*self, raw_ty: str): str {
 		var ts = raw_ty.trim();
 		while (!ts.empty() && (ts[0] == '?' || ts[0] == '*' || ts[0] == '&')) {
-			ts = ts.slice(1, ts.len).trim();
+			ts = ts.slice(1).trim();
 		}
 		if (ts.ends_with("?")) ts = ts.strip_suffix("?").trim();
 		if (ts.starts_with("[")) return "__array__";
@@ -779,7 +779,7 @@ impl AnalysisResult {
 	fn extract_index_elem_type(raw_ty: str): str {
 		var ts = raw_ty.trim();
 		while (!ts.empty() && (ts[0] == '?' || ts[0] == '*' || ts[0] == '&')) {
-			ts = ts.slice(1, ts.len).trim();
+			ts = ts.slice(1).trim();
 		}
 		if (ts == "str") return "char";
 		if (ts.starts_with("[") && ts.ends_with("]")) {
@@ -797,7 +797,7 @@ impl AnalysisResult {
 				for (i, ch in args) {
 					if (ch == '<' || ch == '[') depth++;
 					else if (ch == '>' || ch == ']') { if (depth > 0) depth--; }
-					else if (ch == ',' && depth == 0) return args.slice(i + 1, args.len).trim();
+					else if (ch == ',' && depth == 0) return args.slice(i + 1).trim();
 				}
 			}
 			return args;
@@ -1115,7 +1115,7 @@ impl AnalysisResult {
 					add_completion_item(items, seg, Completion.MODULE.value, "module", "0_${seg}");
 				}
 			} else if (m.starts_with(prefix) && m.len > prefix.len) {
-				val rest = m.slice(prefix.len, m.len);
+				val rest = m.slice(prefix.len);
 				val dot = rest.index_of(".") !: rest.len;
 				val seg = rest.slice(0, dot);
 				if (!seg.empty() && seen.add(seg)) {

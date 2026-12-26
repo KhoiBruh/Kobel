@@ -90,7 +90,7 @@ impl TypeResolver {
 				}
 
 				if (name.starts_with("Self.")) {
-					val assoc = name.slice(5, name.len);
+					val assoc = name.slice(5);
 					if (self_ty is TypePayload.Struct as s) {
 						val self_name = s.info.name;
 						val bound = self.symtab.find_assoc_type(self_name, assoc);

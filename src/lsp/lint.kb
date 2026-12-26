@@ -134,7 +134,7 @@ impl SourceMapper {
 	pub fn has_only_ws_after(*self, line1: usz, col1: usz): bool {
 		val ln = self.line_text(line1);
 		val start = if (col1 > 0 && col1 - 1 < ln.len) col1 - 1 else ln.len;
-		return ln.slice(start, ln.len).all { c -> c in [' ', '\t', '\r'] };
+		return ln.slice(start).all { c -> c in [' ', '\t', '\r'] };
 	}
 
 	pub fn is_full_line_span(*self, start_line1: usz, start_col1: usz, end_line1: usz, end_col1: usz): bool =>
@@ -227,7 +227,7 @@ fn dedent_block_interior(inner_raw: str, outer_indent: str): str {
 	if (!has_nonempty) return "";
 
 	val step = if (first_ws.len > outer_indent.len && first_ws.starts_with(outer_indent)) {
-		first_ws.slice(outer_indent.len, first_ws.len)
+		first_ws.slice(outer_indent.len)
 	} else "";
 	val full_prefix = "${outer_indent}${step}";
 
@@ -238,10 +238,10 @@ fn dedent_block_interior(inner_raw: str, outer_indent: str): str {
 		if (ln.trim().empty()) continue;
 		if (!step.empty() && ln.starts_with(full_prefix)) {
 			sb += outer_indent;
-			sb += ln.slice(full_prefix.len, ln.len);
+			sb += ln.slice(full_prefix.len);
 		} else if (!ln.starts_with(outer_indent) && !first_ws.empty() && ln.starts_with(first_ws)) {
 			sb += outer_indent;
-			sb += ln.slice(first_ws.len, ln.len);
+			sb += ln.slice(first_ws.len);
 		} else {
 			sb += ln;
 		}
@@ -893,7 +893,7 @@ impl LintCollector {
 					replacement = "=>\n${fn_indent}\t${expr_raw};";
 				} else {
 					val step = if (ret_indent.len > fn_indent.len && ret_indent.starts_with(fn_indent)) {
-						ret_indent.slice(fn_indent.len, ret_indent.len)
+						ret_indent.slice(fn_indent.len)
 					} else "\t";
 					val lines = expr_raw.split('\n');
 					var sb = StringBuilder();
@@ -905,7 +905,7 @@ impl LintCollector {
 							val full_pref = "${fn_indent}${step}";
 							if (ln.starts_with(full_pref)) {
 								sb += fn_indent;
-								sb += ln.slice(full_pref.len, ln.len);
+								sb += ln.slice(full_pref.len);
 							} else {
 								sb += ln;
 							}

@@ -26,7 +26,7 @@ fn strip_utf8_bom(src: str): str {
 			src[0].code() == 239
 			&& src[1].code() == 187
 			&& src[2].code() == 191
-		) return src.slice(3, src.len);
+		) return src.slice(3);
 	}
 	return src;
 }

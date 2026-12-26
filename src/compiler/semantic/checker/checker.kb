@@ -184,7 +184,7 @@ impl BodyChecker {
 			val entry = self.non_null_paths[i];
 			if (entry == path) return true;
 			if (entry.starts_with("!")) {
-				val inv = entry.slice(1, entry.len);
+				val inv = entry.slice(1);
 				if (path == inv || path.starts_with("${inv}.")) return false;
 			}
 		}

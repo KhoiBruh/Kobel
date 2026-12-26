@@ -362,14 +362,14 @@ fn desugar_kblint_pattern(raw: str): str {
 
 fn kblint_meta_var_name(ident: str): str {
 	if (ident.starts_with(KBLINT_VAR_PREFIX)) {
-		return ident.slice(KBLINT_VAR_PREFIX.len, ident.len);
+		return ident.slice(KBLINT_VAR_PREFIX.len);
 	}
 	return "";
 }
 
 fn kblint_meta_rest_name(ident: str): str {
 	if (ident.starts_with(KBLINT_REST_PREFIX)) {
-		return ident.slice(KBLINT_REST_PREFIX.len, ident.len);
+		return ident.slice(KBLINT_REST_PREFIX.len);
 	}
 	return "";
 }
@@ -380,27 +380,6 @@ fn kblint_strip_quotes(s: str): str {
 		return t.slice(1, t.len - 1);
 	}
 	return t;
-}
-
-fn kblint_split_str(s: str, sep: str): List<str> {
-	var out = List<str>();
-	if (sep.empty()) {
-		out += s;
-		return out;
-	}
-	var start: usz = 0;
-	var i: usz = 0;
-	while (i + sep.len <= s.len) {
-		if (s.slice(i, i + sep.len) == sep) {
-			out += s.slice(start, i);
-			i += sep.len;
-			start = i;
-		} else {
-			i++;
-		}
-	}
-	out += s.slice(start, s.len);
-	return out;
 }
 
 fn kblint_parse_pattern_ast(raw: str, is_stmt: bool, arena: &Arena): ?*AstNode {
@@ -438,13 +417,13 @@ pub fn parse_kblint_source(src: str, ruleset: &KblintRuleSet) {
 		if (raw_ln.empty() || raw_ln.starts_with("//") || raw_ln.starts_with("#")) continue;
 
 		if (raw_ln.starts_with("disable:")) {
-			kblint_parse_disable_list(raw_ln.slice(8, raw_ln.len), &ruleset.disabled_codes);
+			kblint_parse_disable_list(raw_ln.slice(8), &ruleset.disabled_codes);
 			continue;
 		}
 
 		if (!raw_ln.starts_with("rule ")) continue;
 		val q1 = raw_ln.index_of("\"") !: continue;
-		val rest = raw_ln.slice(q1 + 1, raw_ln.len);
+		val rest = raw_ln.slice(q1 + 1);
 		val q2 = rest.index_of("\"") !: continue;
 		val rule_id = rest.slice(0, q2);
 
@@ -467,7 +446,7 @@ pub fn parse_kblint_source(src: str, ruleset: &KblintRuleSet) {
 			val colon = fln.index_of(":") !: continue;
 			if (colon == 0) continue;
 			val key = fln.slice(0, colon).trim();
-			val value = fln.slice(colon + 1, fln.len).trim();
+			val value = fln.slice(colon + 1).trim();
 			when (key) {
 				"code" -> code = kblint_strip_quotes(value);
 				"kind" -> is_stmt = kblint_strip_quotes(value) == "stmt";
@@ -809,7 +788,7 @@ fn kblint_eval_atom(
 
 	val parts = raw_args.split(',');
 	var arg0_name = if (!parts.empty()) parts[0].trim() else "";
-	if (arg0_name.starts_with("$")) arg0_name = arg0_name.slice(1, arg0_name.len);
+	if (arg0_name.starts_with("$")) arg0_name = arg0_name.slice(1);
 	var arg0_node: ?*AstNode = null;
 	if (arg0_name == "node") {
 		arg0_node = matched_node;
@@ -924,16 +903,16 @@ fn kblint_eval_where(
 	if (trimmed.empty()) return true;
 
 	// Split by `||` first (lowest precedence), then `&&`, then unary `!`
-	val or_parts = kblint_split_str(trimmed, "||");
+	val or_parts = trimmed.split("||");
 	for (or_p in or_parts) {
-		val and_parts = kblint_split_str(or_p, "&&");
+		val and_parts = or_p.split("&&");
 		var all_ok = true;
 		for (and_p in and_parts) {
 			var term = and_p.trim();
 			var neg = false;
 			while (term.starts_with("!")) {
 				neg = !neg;
-				term = term.slice(1, term.len).trim();
+				term = term.slice(1).trim();
 			}
 			val res = kblint_eval_atom(term, matched_node, bindings, symtab, has_symtab, tokens, mapper);
 			val final_res = if (neg) !res else res;

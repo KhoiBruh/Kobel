@@ -233,12 +233,12 @@ impl str {
 		if (self.empty()) return "";
 
 		if (self.len >= 2) {
-			val two = self.slice(self.len - 2, self.len);
+			val two = self.slice(self.len - 2);
 			if (two in ["UZ", "UL", "UB", "US"]) return two;
 		}
 
 		val end = self.len - 1;
-		val last = self.slice(end, self.len);
+		val last = self.slice(end);
 		if (self[end] in ['U', 'L', 'S', 'B', 'Z', 'D', 'F']) return last;
 
 		return "";
@@ -263,7 +263,7 @@ impl str {
 				radix = true;
 				zone = "";
 				for (i in 2..<self.len) {
-					if (self[i] == '_') zone = self.slice(i + 1, self.len);
+					if (self[i] == '_') zone = self.slice(i + 1);
 				}
 			}
 		}
@@ -308,6 +308,28 @@ impl str {
 			if (self[i] == delim) {
 				parts += self.slice(start, i);
 				start = i + 1;
+			}
+		}
+
+		parts += self.slice(start);
+		return parts;
+	}
+
+	pub fn split(*self, sep: str): List<str> {
+		var parts = List<str>();
+		if (sep.empty()) {
+			parts += self;
+			return parts;
+		}
+		var start: usz = 0;
+		var i: usz = 0;
+		while (i + sep.len <= self.len) {
+			if (self.slice(i, i + sep.len) == sep) {
+				parts += self.slice(start, i);
+				i += sep.len;
+				start = i;
+			} else {
+				i++;
 			}
 		}
 
@@ -364,7 +386,7 @@ impl str {
 			val line = lines[i];
 			val trimmed_line = when (line) {
 				.blank() -> "";
-				.starts_with(prefix) -> line.slice(prefix.len, line.len);
+				.starts_with(prefix) -> line.slice(prefix.len);
 				else -> line;
 			};
 

@@ -688,6 +688,15 @@ fn test_join(): bool {
 	val (lhs, rhs) = "a:".split_once(":") !: return false;
 	if (lhs != "a" || rhs != "") return false;
 	if ("nosplit".split_once("=") is Pair<str, str>) return false;
+
+	val by_ch = "a,b,c".split(',');
+	if (by_ch.len != 3 || by_ch.join("|") != "a|b|c") return false;
+	val by_str = "a::b::c".split("::");
+	if (by_str.len != 3 || by_str.join("|") != "a|b|c") return false;
+	val by_empty = "abc".split("");
+	if (by_empty.len != 1 || by_empty[0] != "abc") return false;
+	val by_trail = "x::".split("::");
+	if (by_trail.len != 2 || by_trail[0] != "x" || by_trail[1] != "") return false;
 	return true;
 }
 

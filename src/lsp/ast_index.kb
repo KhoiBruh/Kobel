@@ -762,7 +762,7 @@ impl IndexWalker {
 			}
 			if (split_idx > 0) {
 				val prefix = type_name.slice(0, split_idx);
-				val vname = type_name.slice(split_idx + 2, type_name.len);
+				val vname = type_name.slice(split_idx + 2);
 				val e_key = self.index.c_name_to_key.get_or(prefix, "");
 				if (!e_key.empty() && !vname.empty()) {
 					val edef_res = self.index.get_def(e_key);
@@ -775,7 +775,7 @@ impl IndexWalker {
 		}
 		// 2. Unmangled shorthand `.Variant` inside `when` on enum / error union
 		if (type_name.starts_with(".") && !self.cur_when_enum.empty()) {
-			val vname = type_name.slice(1, type_name.len);
+			val vname = type_name.slice(1);
 			val v_key = "variant:${self.cur_when_enum_mod}:${self.cur_when_enum}:${vname}";
 			if (v_key in self.index.def_by_key) return Pair<str, str>(v_key, vname);
 		}

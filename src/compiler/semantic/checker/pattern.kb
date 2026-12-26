@@ -125,7 +125,7 @@ impl BodyChecker {
 	) {
 		if (type_node == null) return;
 		if (err_ei != null && type_node is NamedType as nt && nt.name.starts_with(".")) {
-			val m = err_ei.find_member(nt.name.slice(1, nt.name.len));
+			val m = err_ei.find_member(nt.name.slice(1));
 			if (m != null && m.name !in (*covered)) {
 				covered.add(m.name);
 				return;
@@ -246,7 +246,7 @@ impl BodyChecker {
 	fn match_enum_variant_type(&self, type_node: ?&AstNode, enum_info: *EnumInfo): str {
 		if (type_node == null) return "";
 		if (type_node is NamedType as nt && nt.name.starts_with(".")) {
-			val m = enum_info.find_member(nt.name.slice(1, nt.name.len));
+			val m = enum_info.find_member(nt.name.slice(1));
 			if (m != null) return m.name;
 		}
 		val target_ty = self.resolve_type(type_node);
@@ -549,13 +549,13 @@ impl BodyChecker {
 		if (type_node is NamedType as nt) {
 			val mangled_pfx = "${ei.c_name}__";
 			if (nt.name.starts_with(mangled_pfx)) {
-				return ei.find_member(nt.name.slice(mangled_pfx.len, nt.name.len));
+				return ei.find_member(nt.name.slice(mangled_pfx.len));
 			}
 			val dot_res = nt.name.index_of(".");
 			if (dot_res is usz as dot_pos_ptr) {
 				val dot_pos = *dot_pos_ptr;
 				val prefix = nt.name.slice(0, dot_pos);
-				val vname = nt.name.slice(dot_pos + 1, nt.name.len);
+				val vname = nt.name.slice(dot_pos + 1);
 				if (prefix.empty()) return ei.find_member(vname);
 				val sym = self.symtab.lookup(prefix);
 				val matches_ei = prefix in [ei.name, ei.c_name] || (sym?.c_name ?: "") == ei.c_name;
@@ -690,7 +690,7 @@ impl BodyChecker {
 
 		var target_ty = self.prims().t_none();
 		if (target_node is NamedType as nt && nt.name.starts_with(".")) {
-			val vname = nt.name.slice(1, nt.name.len);
+			val vname = nt.name.slice(1);
 			var qualified_name = "";
 			if (data_enum?.is_payload && data_enum.find_member(vname) != null) {
 				qualified_name = "${data_enum.name}.${vname}";

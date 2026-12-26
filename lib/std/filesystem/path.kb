@@ -192,7 +192,7 @@ impl Path {
 			}
 		}
 
-		if (start < raw.len) res += raw.slice(start, raw.len);
+		if (start < raw.len) res += raw.slice(start);
 		return res;
 	}
 

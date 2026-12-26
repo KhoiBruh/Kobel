@@ -37,7 +37,7 @@ pub fn strip_module_prefix(name: str): str {
 		}
 	}
 	if (last_sep > 0 && last_sep < name.len) {
-		return name.slice(last_sep, name.len);
+		return name.slice(last_sep);
 	}
 	return name;
 }
