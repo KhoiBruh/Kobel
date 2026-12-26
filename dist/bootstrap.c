@@ -7091,6 +7091,7 @@ compiler__ast__AstNode* compiler__semantic__lowering__LoweringPass_make_main_err
 compiler__ast__AstNode* compiler__semantic__lowering__LoweringPass_wrap_main_fault_expr(compiler__semantic__lowering__LoweringPass* self, compiler__ast__AstNode* fault_expr, compiler__ast__AstNode* loc_node, std__collections__List_mut_ptr_compiler__ast__AstNode* prelude);
 compiler__ast__AstNode* compiler__semantic__lowering__LoweringPass_wrap_for_eu(compiler__semantic__lowering__LoweringPass* self, compiler__ast__AstNode* expr, compiler__semantic__types__Type* target_ty);
 void compiler__semantic__lowering__LoweringPass_wrap_block_yields_for_eu(compiler__semantic__lowering__LoweringPass* self, compiler__ast__NodeData__BlockStmt* blk, compiler__semantic__types__Type* target_ty);
+void compiler__semantic__lowering__LoweringPass_wrap_stmt_yields_for_eu(compiler__semantic__lowering__LoweringPass* self, compiler__ast__AstNode* s, compiler__semantic__types__Type* target_ty);
 void compiler__semantic__lowering__LoweringPass_wrap_call_args(compiler__semantic__lowering__LoweringPass* self, compiler__ast__AstNode* node, compiler__ast__NodeData__CallExpr* c);
 compiler__ast__AstNode* compiler__semantic__lowering__LoweringPass_lower_stmt_in_expr(compiler__semantic__lowering__LoweringPass* self, compiler__ast__AstNode* stmt_node);
 void compiler__semantic__lowering__LoweringPass_wrap_eu_expr_list(compiler__semantic__lowering__LoweringPass* self, std__collections__List_mut_ptr_compiler__ast__AstNode* list);
@@ -26101,6 +26102,13 @@ size_t __for_n = std__collections__List_mut_ptr_compiler__ast__AstNode_count(&bl
 size_t __for_i = 0;
 while (__for_i < __for_n) {
 compiler__ast__AstNode* s = std__collections__List_mut_ptr_compiler__ast__AstNode_at(&blk->statements, __for_i);
+compiler__semantic__lowering__LoweringPass_wrap_stmt_yields_for_eu(self, s, target_ty);
+__for_i = __for_i + 1;
+}
+}
+}
+
+void compiler__semantic__lowering__LoweringPass_wrap_stmt_yields_for_eu(compiler__semantic__lowering__LoweringPass* self, compiler__ast__AstNode* s, compiler__semantic__types__Type* target_ty) {
 if (s != NULL && s->data.tag == compiler__ast__NodeData__YieldStmt__TAG) {
 compiler__ast__NodeData__YieldStmt* ys = (compiler__ast__NodeData__YieldStmt*)(&s->data.u.YieldStmt);
 if (ys->value != NULL) {
@@ -26111,28 +26119,40 @@ compiler__ast__NodeData__BlockStmt* sub = (compiler__ast__NodeData__BlockStmt*)(
 compiler__semantic__lowering__LoweringPass_wrap_block_yields_for_eu(self, sub, target_ty);
 } else if (s != NULL && s->data.tag == compiler__ast__NodeData__IfStmt__TAG) {
 compiler__ast__NodeData__IfStmt* ifs = (compiler__ast__NodeData__IfStmt*)(&s->data.u.IfStmt);
-{
-compiler__ast__NodeData__BlockStmt* tb = NULL;
-compiler__ast__NodeData__YieldStmt* tys = NULL;
-if (ifs->then_branch != NULL && ifs->then_branch->data.tag == compiler__ast__NodeData__BlockStmt__TAG && (tb = (compiler__ast__NodeData__BlockStmt*)(&ifs->then_branch->data.u.BlockStmt), 1)) {
-compiler__semantic__lowering__LoweringPass_wrap_block_yields_for_eu(self, tb, target_ty);
-} else if (ifs->then_branch != NULL && ifs->then_branch->data.tag == compiler__ast__NodeData__YieldStmt__TAG && (tys = (compiler__ast__NodeData__YieldStmt*)(&ifs->then_branch->data.u.YieldStmt), 1) && tys->value != NULL) {
-tys->value = compiler__semantic__lowering__LoweringPass_wrap_for_eu(self, tys->value, target_ty);
-}
-}
+compiler__semantic__lowering__LoweringPass_wrap_stmt_yields_for_eu(self, ifs->then_branch, target_ty);
 if (ifs->else_branch != NULL) {
+compiler__semantic__lowering__LoweringPass_wrap_stmt_yields_for_eu(self, ifs->else_branch, target_ty);
+}
+} else if (s != NULL && s->data.tag == compiler__ast__NodeData__WhenStmt__TAG) {
+compiler__ast__NodeData__WhenStmt* ws = (compiler__ast__NodeData__WhenStmt*)(&s->data.u.WhenStmt);
 {
-compiler__ast__NodeData__BlockStmt* eb = NULL;
-compiler__ast__NodeData__YieldStmt* eys = NULL;
-if (ifs->else_branch != NULL && ifs->else_branch->data.tag == compiler__ast__NodeData__BlockStmt__TAG && (eb = (compiler__ast__NodeData__BlockStmt*)(&ifs->else_branch->data.u.BlockStmt), 1)) {
-compiler__semantic__lowering__LoweringPass_wrap_block_yields_for_eu(self, eb, target_ty);
-} else if (ifs->else_branch != NULL && ifs->else_branch->data.tag == compiler__ast__NodeData__YieldStmt__TAG && (eys = (compiler__ast__NodeData__YieldStmt*)(&ifs->else_branch->data.u.YieldStmt), 1) && eys->value != NULL) {
-eys->value = compiler__semantic__lowering__LoweringPass_wrap_for_eu(self, eys->value, target_ty);
+size_t __for_e = ws->arms.len;
+size_t __for_i = __for_e;
+__for_i = 0;
+bool __for_up = __for_i <= __for_e;
+bool __for_go = false;
+if (__for_up) {
+__for_go = __for_i < __for_e;
+} else {
+__for_go = __for_i > __for_e;
 }
+while (__for_go) {
+size_t i = __for_i;
+compiler__ast__WhenArm* arm = std__collections__List_compiler__ast__WhenArm_at_mut(&ws->arms, i);
+compiler__semantic__lowering__LoweringPass_wrap_stmt_yields_for_eu(self, arm->body, target_ty);
+if (__for_up) {
+__for_go = __for_i + 1 < __for_e;
+} else {
+__for_go = __for_i - 1 > __for_e;
 }
-}
-}
+if (__for_go) {
+if (__for_up) {
 __for_i = __for_i + 1;
+} else {
+__for_i = __for_i - 1;
+}
+}
+}
 }
 }
 }
@@ -26357,6 +26377,9 @@ compiler__semantic__types__Type* tgt_ty = compiler__semantic__lowering__Lowering
 if (tgt_ty != NULL && tgt_ty->kind == 20) {
 a->value = compiler__semantic__lowering__LoweringPass_wrap_for_eu(self, a->value, tgt_ty);
 }
+} else if (node != NULL && node->data.tag == compiler__ast__NodeData__UpdateExpr__TAG) {
+compiler__ast__NodeData__UpdateExpr* up = (compiler__ast__NodeData__UpdateExpr*)(&node->data.u.UpdateExpr);
+up->target = compiler__semantic__lowering__LoweringPass_wrap_expr_for_eu(self, up->target);
 } else if (node != NULL && node->data.tag == compiler__ast__NodeData__CastExpr__TAG) {
 compiler__ast__NodeData__CastExpr* cst = (compiler__ast__NodeData__CastExpr*)(&node->data.u.CastExpr);
 if (cst->expr != NULL) {
@@ -27542,9 +27565,36 @@ compiler__semantic__symbols__SymbolTable_set_node_type(self->symtab, err_mem, er
 std__collections__List_mut_ptr_compiler__ast__AstNode_plus_assign(&else_stmts, std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 33, .u.VarDeclStmt = { false, ce->err_name, std__memory__Arena_ast_type_from_type(self->arena, err_ty), err_mem } }, node->span));
 }
 }
+compiler__ast__AstNode* h_node = ce->handler;
+while (true) {
+{
+compiler__ast__NodeData__GroupExpr* g = NULL;
+if (h_node != NULL && h_node->data.tag == compiler__ast__NodeData__GroupExpr__TAG && (g = (compiler__ast__NodeData__GroupExpr*)(&h_node->data.u.GroupExpr), 1)) {
+h_node = g->expr;
+} else {
+break;
+}
+}
+}
+bool h_is_block = h_node != NULL && h_node->data.tag == compiler__ast__NodeData__BlockStmt__TAG;
+bool h_is_stmt = compiler__semantic__lowering__LoweringPass_is_stmt_node(self, h_node);
+if (h_is_block) {
+std__collections__List_compiler__ast__WhenArm h_arms = std__collections__List_compiler__ast__WhenArm_init(NULL, 0);
+bool __kobel_alive_h_arms = true;
+std__collections__List_compiler__ast__WhenArm_plus_assign(&h_arms, (compiler__ast__WhenArm){ std__collections__List_mut_ptr_compiler__ast__AstNode_init(NULL, 0), true, h_node, h_node->span });
+compiler__ast__AstNode* h_when = std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 22, .u.WhenExpr = { NULL, (__kobel_alive_h_arms = false, h_arms) } }, h_node->span);
+compiler__semantic__symbols__SymbolTable_set_node_type(self->symtab, h_when, res_ty);
+compiler__ast__AstNode* out_id_e = std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 9, .u.IdentifierExpr = { out_name } }, node->span);
+compiler__semantic__symbols__SymbolTable_set_node_type(self->symtab, out_id_e, res_ty);
+std__collections__List_mut_ptr_compiler__ast__AstNode_plus_assign(&else_stmts, std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 32, .u.ExprStmt = { std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 15, .u.AssignExpr = { out_id_e, 5, h_when } }, node->span) } }, node->span));
+if (__kobel_alive_h_arms) __kobel_drop_std__collections__List_compiler__ast__WhenArm(&h_arms);
+} else if (h_is_stmt) {
+std__collections__List_mut_ptr_compiler__ast__AstNode_plus_assign(&else_stmts, h_node);
+} else {
 compiler__ast__AstNode* out_id_e = std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 9, .u.IdentifierExpr = { out_name } }, node->span);
 compiler__semantic__symbols__SymbolTable_set_node_type(self->symtab, out_id_e, res_ty);
 std__collections__List_mut_ptr_compiler__ast__AstNode_plus_assign(&else_stmts, std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 32, .u.ExprStmt = { std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 15, .u.AssignExpr = { out_id_e, 5, ce->handler } }, node->span) } }, node->span));
+}
 compiler__ast__AstNode* if_st = std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 35, .u.IfStmt = { ok_cond, compiler__semantic__lowering__LoweringPass_single_stmt_block(self, ok_asgn), std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 31, .u.BlockStmt = { (__kobel_alive_else_stmts = false, else_stmts) } }, node->span) } }, node->span);
 compiler__ast__AstNode* wrap_blk = compiler__semantic__lowering__LoweringPass_single_stmt_block(self, if_st);
 {

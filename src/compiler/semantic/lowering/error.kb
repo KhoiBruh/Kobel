@@ -259,22 +259,26 @@ impl LoweringPass {
 
 	fn wrap_block_yields_for_eu(&self, blk: &BlockStmt, target_ty: *Type) {
 		for (s in blk.statements) {
-			when (s) {
-				is YieldStmt as ys -> {
-					if (ys.value != null) ys.value = self.wrap_for_eu(ys.value, target_ty);
+			self.wrap_stmt_yields_for_eu(s, target_ty);
+		}
+	}
+
+	fn wrap_stmt_yields_for_eu(&self, s: &AstNode, target_ty: *Type) {
+		when (s) {
+			is YieldStmt as ys -> {
+				if (ys.value != null) ys.value = self.wrap_for_eu(ys.value, target_ty);
+			}
+			is BlockStmt as sub -> self.wrap_block_yields_for_eu(sub, target_ty);
+			is IfStmt as ifs -> {
+				self.wrap_stmt_yields_for_eu(ifs.then_branch, target_ty);
+				if (ifs.else_branch != null) {
+					self.wrap_stmt_yields_for_eu(ifs.else_branch, target_ty);
 				}
-				is BlockStmt as sub -> self.wrap_block_yields_for_eu(sub, target_ty);
-				is IfStmt as ifs -> {
-					if (ifs.then_branch is BlockStmt as tb) self.wrap_block_yields_for_eu(tb, target_ty);
-					else if (ifs.then_branch is YieldStmt as tys && tys.value != null) {
-						tys.value = self.wrap_for_eu(tys.value, target_ty);
-					}
-					if (ifs.else_branch != null) {
-						if (ifs.else_branch is BlockStmt as eb) self.wrap_block_yields_for_eu(eb, target_ty);
-						else if (ifs.else_branch is YieldStmt as eys && eys.value != null) {
-							eys.value = self.wrap_for_eu(eys.value, target_ty);
-						}
-					}
+			}
+			is WhenStmt as ws -> {
+				for (i in 0..<ws.arms.len) {
+					val arm = ws.arms.at_mut(i);
+					self.wrap_stmt_yields_for_eu(arm.body, target_ty);
 				}
 			}
 		}
@@ -380,6 +384,9 @@ impl LoweringPass {
 				if (tgt_ty?.kind == DataType.ERROR_UNION) {
 					a.value = self.wrap_for_eu(a.value, tgt_ty);
 				}
+			}
+			is UpdateExpr as up -> {
+				up.target = self.wrap_expr_for_eu(up.target);
 			}
 			is CastExpr as cst -> {
 				if (cst.expr != null) cst.expr = self.wrap_expr_for_eu(cst.expr);

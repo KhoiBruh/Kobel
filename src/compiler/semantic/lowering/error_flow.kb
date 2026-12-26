@@ -476,12 +476,34 @@ impl LoweringPass {
 							node.span
 						);
 					}
-					val out_id_e = self.arena.node(NodeData.IdentifierExpr(out_name), node.span);
-					self.symtab.set_node_type(out_id_e, res_ty!);
-					else_stmts += self.arena.node(
-						NodeData.ExprStmt(self.arena.node(NodeData.AssignExpr(out_id_e, TokenType.EQUAL, ce.handler), node.span)),
-						node.span
-					);
+					var h_node: &AstNode = ce.handler;
+					while (true) {
+						if (h_node is GroupExpr as g) h_node = g.expr;
+						else break;
+					}
+					val h_is_block = h_node is BlockStmt;
+					val h_is_stmt = self.is_stmt_node(h_node);
+					if (h_is_block) {
+						var h_arms = List<WhenArm>();
+						h_arms += WhenArm(List<&AstNode>(), true, h_node, h_node.span);
+						val h_when = self.arena.node(NodeData.WhenExpr(null, h_arms), h_node.span);
+						self.symtab.set_node_type(h_when, res_ty!);
+						val out_id_e = self.arena.node(NodeData.IdentifierExpr(out_name), node.span);
+						self.symtab.set_node_type(out_id_e, res_ty!);
+						else_stmts += self.arena.node(
+							NodeData.ExprStmt(self.arena.node(NodeData.AssignExpr(out_id_e, TokenType.EQUAL, h_when), node.span)),
+							node.span
+						);
+					} else if (h_is_stmt) {
+						else_stmts += h_node;
+					} else {
+						val out_id_e = self.arena.node(NodeData.IdentifierExpr(out_name), node.span);
+						self.symtab.set_node_type(out_id_e, res_ty!);
+						else_stmts += self.arena.node(
+							NodeData.ExprStmt(self.arena.node(NodeData.AssignExpr(out_id_e, TokenType.EQUAL, ce.handler), node.span)),
+							node.span
+						);
+					}
 					val if_st = self.arena.node(
 						NodeData.IfStmt(
 							ok_cond,
