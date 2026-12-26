@@ -12,12 +12,8 @@ mod std.memory;
  */
 
 extern "C" {
-	fn kobel_pool_create(): ?&u8;
-	fn kobel_pool_destroy(pool: ?&u8): none;
-	fn kobel_pool_reset(pool: ?&u8): none;
 	fn kobel_pool_push(pool: ?&u8): ?&u8;
 	fn kobel_pool_pop(prev: ?&u8): none;
-	fn kobel_pool_live_bytes(pool: ?&u8): usz;
 }
 
 pub struct HeapPool {
@@ -26,7 +22,7 @@ pub struct HeapPool {
 
 impl HeapPool {
 
-	pub fn create() => Self(kobel_pool_create());
+	pub fn create() => Self(os_pool_create());
 
 	pub fn valid(*self) => self.handle != null;
 
@@ -40,15 +36,15 @@ impl HeapPool {
 	pub fn pop(prev: ?&u8) => kobel_pool_pop(prev);
 
 	// Reclaims all allocations in this pool while keeping the pool handle reusable.
-	pub fn reset(*self) => kobel_pool_reset(self.handle);
+	pub fn reset(*self) => os_pool_reset(self.handle);
 
 	// Releases 100% of allocations in this pool back to the OS and invalidates the handle.
 	pub fn destroy(&self) {
 		if (self.handle == null) return;
-		kobel_pool_destroy(self.handle);
+		os_pool_destroy(self.handle);
 		self.handle = null;
 	}
 
-	pub fn live_bytes(*self) => kobel_pool_live_bytes(self.handle);
+	pub fn live_bytes(*self) => os_pool_live_bytes(self.handle);
 
 }

@@ -22,8 +22,11 @@ impl CCodeGen {
 			self.out.clear();
 
 			// 1. C Standard Headers & Runtime Helpers & Reachability Analysis
-			self.out += C_PRELUDE;
 			val live = self.compute_reachable(prog);
+			if (live.has_fn("std__memory__os_pool_raw_alloc")) {
+				self.out += "#define KOBEL_HAS_POOL_BACKEND 1\n";
+			}
+			self.out += C_PRELUDE;
 
 			// 2. First collect struct names, function names and return types
 			for (decl in prog) {

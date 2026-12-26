@@ -12,14 +12,11 @@
 #include <string.h>
 #include <stdarg.h>
 
-#ifdef _WIN32
-__declspec(dllimport) void* __stdcall HeapCreate(uint32_t flOptions, size_t dwInitialSize, size_t dwMaximumSize);
-__declspec(dllimport) int __stdcall HeapDestroy(void* hHeap);
-__declspec(dllimport) void* __stdcall HeapAlloc(void* hHeap, uint32_t dwFlags, size_t dwBytes);
-__declspec(dllimport) void* __stdcall HeapReAlloc(void* hHeap, uint32_t dwFlags, void* lpMem, size_t dwBytes);
-__declspec(dllimport) int __stdcall HeapFree(void* hHeap, uint32_t dwFlags, void* lpMem);
-#define KOBEL_HEAP_NO_SERIALIZE 0x00000001u
-#else
+#if defined(_WIN32) && defined(KOBEL_HAS_POOL_BACKEND)
+uint8_t* std__memory__os_pool_raw_alloc(uint8_t* raw, size_t total_bytes, size_t payload_bytes);
+uint8_t* std__memory__os_pool_raw_realloc(uint8_t* raw, uint8_t* block, size_t total_bytes, size_t old_bytes, size_t new_bytes);
+void std__memory__os_pool_raw_free(uint8_t* raw, uint8_t* block, size_t payload_bytes);
+#elif !defined(_WIN32)
 #include <dirent.h>
 #include <errno.h>
 #include <sys/stat.h>
@@ -40,19 +37,15 @@ typedef struct {
 /* Scoped heap pool allocator: routes every Kobel allocation to the active pool
  * (or the default CRT heap when NULL) while tagging each block with its owner
  * pool so cross-pool realloc/free is always safe. */
-typedef struct kobel_heap_pool kobel_heap_pool;
 #ifdef _WIN32
 typedef struct {
-	kobel_heap_pool* pool;
+	uint8_t* pool;
 	size_t size;
 } kobel_alloc_hdr;
 
-struct kobel_heap_pool {
-	void* hHeap;
-	size_t live_bytes;
-	size_t alloc_count;
-};
+static uint8_t* kobel_active_pool = NULL;
 #else
+typedef struct kobel_heap_pool kobel_heap_pool;
 typedef struct kobel_alloc_hdr {
 	kobel_heap_pool* pool;
 	size_t size;
@@ -65,31 +58,21 @@ struct kobel_heap_pool {
 	size_t live_bytes;
 	size_t alloc_count;
 };
-#endif
 
 static kobel_heap_pool* kobel_active_pool = NULL;
-static size_t kobel_default_live_bytes = 0;
+#endif
 
-static uint8_t* kobel_null_ptr(void) {
-	return NULL;
-}
+static size_t kobel_default_live_bytes = 0;
 
 static size_t kobel_default_heap_bytes(void) {
 	return kobel_default_live_bytes;
 }
 
+#ifndef _WIN32
 static uint8_t* kobel_pool_create(void) {
 	kobel_heap_pool* p = (kobel_heap_pool*)malloc(sizeof(kobel_heap_pool));
 	if (!p) return NULL;
-#ifdef _WIN32
-	p->hHeap = HeapCreate(KOBEL_HEAP_NO_SERIALIZE, 0, 0);
-	if (!p->hHeap) {
-		free(p);
-		return NULL;
-	}
-#else
 	p->head = NULL;
-#endif
 	p->live_bytes = 0;
 	p->alloc_count = 0;
 	return (uint8_t*)p;
@@ -99,26 +82,18 @@ static void kobel_pool_destroy(uint8_t* raw) {
 	if (!raw) return;
 	kobel_heap_pool* p = (kobel_heap_pool*)raw;
 	if (kobel_active_pool == p) kobel_active_pool = NULL;
-#ifdef _WIN32
-	if (p->hHeap) HeapDestroy(p->hHeap);
-#else
 	kobel_alloc_hdr* cur = p->head;
 	while (cur) {
 		kobel_alloc_hdr* nxt = cur->next;
 		free(cur);
 		cur = nxt;
 	}
-#endif
 	free(p);
 }
 
 static void kobel_pool_reset(uint8_t* raw) {
 	if (!raw) return;
 	kobel_heap_pool* p = (kobel_heap_pool*)raw;
-#ifdef _WIN32
-	if (p->hHeap) HeapDestroy(p->hHeap);
-	p->hHeap = HeapCreate(KOBEL_HEAP_NO_SERIALIZE, 0, 0);
-#else
 	kobel_alloc_hdr* cur = p->head;
 	while (cur) {
 		kobel_alloc_hdr* nxt = cur->next;
@@ -126,47 +101,62 @@ static void kobel_pool_reset(uint8_t* raw) {
 		cur = nxt;
 	}
 	p->head = NULL;
-#endif
 	p->live_bytes = 0;
 	p->alloc_count = 0;
-}
-
-static uint8_t* kobel_pool_push(uint8_t* raw) {
-	kobel_heap_pool* prev = kobel_active_pool;
-	kobel_active_pool = (kobel_heap_pool*)raw;
-	return (uint8_t*)prev;
-}
-
-static void kobel_pool_pop(uint8_t* prev) {
-	kobel_active_pool = (kobel_heap_pool*)prev;
 }
 
 static size_t kobel_pool_live_bytes(uint8_t* raw) {
 	if (!raw) return 0;
 	return ((kobel_heap_pool*)raw)->live_bytes;
 }
+#endif
+
+static uint8_t* kobel_pool_push(uint8_t* raw) {
+	uint8_t* prev = (uint8_t*)kobel_active_pool;
+#ifdef _WIN32
+	kobel_active_pool = raw;
+#else
+	kobel_active_pool = (kobel_heap_pool*)raw;
+#endif
+	return prev;
+}
+
+static void kobel_pool_pop(uint8_t* prev) {
+#ifdef _WIN32
+	kobel_active_pool = prev;
+#else
+	kobel_active_pool = (kobel_heap_pool*)prev;
+#endif
+}
 
 static uint8_t* kobel_alloc(size_t size) {
 	size_t req = size == 0 ? 1 : size;
+#ifdef _WIN32
+	uint8_t* p = kobel_active_pool;
+#else
 	kobel_heap_pool* p = kobel_active_pool;
+#endif
 	kobel_alloc_hdr* hdr = NULL;
 	if (p) {
-#ifdef _WIN32
-		if (p->hHeap) hdr = (kobel_alloc_hdr*)HeapAlloc(p->hHeap, 0, sizeof(kobel_alloc_hdr) + req);
-#else
-		hdr = (kobel_alloc_hdr*)malloc(sizeof(kobel_alloc_hdr) + req);
-#endif
+#if defined(_WIN32) && defined(KOBEL_HAS_POOL_BACKEND)
+		hdr = (kobel_alloc_hdr*)std__memory__os_pool_raw_alloc(p, sizeof(kobel_alloc_hdr) + req, req);
 		if (!hdr) return NULL;
 		hdr->pool = p;
 		hdr->size = req;
-#ifndef _WIN32
+#elif defined(_WIN32)
+		return NULL;
+#else
+		hdr = (kobel_alloc_hdr*)malloc(sizeof(kobel_alloc_hdr) + req);
+		if (!hdr) return NULL;
+		hdr->pool = p;
+		hdr->size = req;
 		hdr->prev = NULL;
 		hdr->next = p->head;
 		if (p->head) p->head->prev = hdr;
 		p->head = hdr;
-#endif
 		p->live_bytes += req;
 		p->alloc_count++;
+#endif
 	} else {
 		hdr = (kobel_alloc_hdr*)malloc(sizeof(kobel_alloc_hdr) + req);
 		if (!hdr) return NULL;
@@ -185,17 +175,21 @@ static uint8_t* kobel_realloc(uint8_t* ptr, size_t size) {
 	if (!ptr) return kobel_alloc(size);
 	size_t req = size == 0 ? 1 : size;
 	kobel_alloc_hdr* old_hdr = ((kobel_alloc_hdr*)ptr) - 1;
+#ifdef _WIN32
+	uint8_t* p = old_hdr->pool;
+#else
 	kobel_heap_pool* p = old_hdr->pool;
+#endif
 	size_t old_sz = old_hdr->size;
 	if (p) {
-#ifdef _WIN32
-		if (!p->hHeap) return NULL;
-		kobel_alloc_hdr* nh = (kobel_alloc_hdr*)HeapReAlloc(p->hHeap, 0, old_hdr, sizeof(kobel_alloc_hdr) + req);
+#if defined(_WIN32) && defined(KOBEL_HAS_POOL_BACKEND)
+		kobel_alloc_hdr* nh = (kobel_alloc_hdr*)std__memory__os_pool_raw_realloc(p, (uint8_t*)old_hdr, sizeof(kobel_alloc_hdr) + req, old_sz, req);
 		if (!nh) return NULL;
 		nh->pool = p;
 		nh->size = req;
-		p->live_bytes = p->live_bytes - old_sz + req;
 		return (uint8_t*)(nh + 1);
+#elif defined(_WIN32)
+		return NULL;
 #else
 		if (old_hdr->prev) old_hdr->prev->next = old_hdr->next;
 		else p->head = old_hdr->next;
@@ -230,15 +224,19 @@ static uint8_t* kobel_realloc(uint8_t* ptr, size_t size) {
 static void kobel_free(uint8_t* ptr) {
 	if (!ptr) return;
 	kobel_alloc_hdr* hdr = ((kobel_alloc_hdr*)ptr) - 1;
+#ifdef _WIN32
+	uint8_t* p = hdr->pool;
+#else
 	kobel_heap_pool* p = hdr->pool;
+#endif
 	size_t sz = hdr->size;
 	if (p) {
+#if defined(_WIN32) && defined(KOBEL_HAS_POOL_BACKEND)
+		std__memory__os_pool_raw_free(p, (uint8_t*)hdr, sz);
+#elif !defined(_WIN32)
 		if (p->live_bytes >= sz) p->live_bytes -= sz;
 		else p->live_bytes = 0;
 		if (p->alloc_count > 0) p->alloc_count--;
-#ifdef _WIN32
-		if (p->hHeap) HeapFree(p->hHeap, 0, hdr);
-#else
 		if (hdr->prev) hdr->prev->next = hdr->next;
 		else p->head = hdr->next;
 		if (hdr->next) hdr->next->prev = hdr->prev;
@@ -259,19 +257,6 @@ static inline kobel_str kobel_null_str(void) {
 
 static inline kobel_str kobel_from_cstr(const char* s) {
 	return s ? (kobel_str){ s, strlen(s) } : (kobel_str){ NULL, 0 };
-}
-
-static kobel_str kobel_str_clone(kobel_str s) {
-	if (!s.data || s.len == 0) return KOBEL_STR("");
-	char* r = (char*)kobel_alloc(s.len + 1);
-	if (!r) return KOBEL_STR("");
-	memcpy(r, s.data, s.len);
-	r[s.len] = 0;
-	return (kobel_str){ r, s.len };
-}
-
-static void kobel_str_free(kobel_str s) {
-	if (s.data && s.len > 0) kobel_free((uint8_t*)s.data);
 }
 
 static inline const char* kobel_cstr(kobel_str s) {
@@ -966,7 +951,7 @@ static void __kobel_drop_std__collections__Array_tests__features__test_struct_la
 __kobel_eu_mut_ptr_u8__std__memory__MemErr std__memory__Heap_try_alloc(size_t size) {
 size_t req = size == 0 ? 1 : size;
 uint8_t* __eu_elvis_1 = kobel_alloc(req);
-return __eu_elvis_1 != NULL ? (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = true, .u = { .ok = __eu_elvis_1 } } : (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = false, .u = { .err = (std__memory__MemErr){ .tag = 0, .__err_code = 1U, .__origin = { "lib/std/memory/heap.kb", 28, 36, "Heap_try_alloc" } } } };
+return __eu_elvis_1 != NULL ? (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = true, .u = { .ok = __eu_elvis_1 } } : (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = false, .u = { .err = (std__memory__MemErr){ .tag = 0, .__err_code = 1U, .__origin = { "lib/std/memory/heap.kb", 29, 36, "Heap_try_alloc" } } } };
 }
 
 kobel_str std__traits__fmt_u64(uint64_t n0) {
@@ -1421,7 +1406,7 @@ if (__kobel_alive_value) __kobel_drop_tests__features__test_struct_layout__Outer
 }
 
 uint8_t* std__memory__Heap_create_u8(size_t count) {
-    return __kobel_unwrap___kobel_eu_mut_ptr_u8__std__memory__MemErr(std__memory__Heap_try_create_u8(count), "lib/std/memory/heap.kb", 47, 63, "Heap_create_u8");
+    return __kobel_unwrap___kobel_eu_mut_ptr_u8__std__memory__MemErr(std__memory__Heap_try_create_u8(count), "lib/std/memory/heap.kb", 48, 63, "Heap_create_u8");
 }
 
 __kobel_eu_mut_ptr_u8__std__memory__MemErr std__memory__Heap_try_create_u8(size_t count) {
@@ -1465,11 +1450,12 @@ return __ret_tmp;
 }
 
 int32_t* std__memory__Heap_null_ptr_i32(void) {
-    return (int32_t*)kobel_null_ptr();
+int32_t* p = NULL;
+return p;
 }
 
 int32_t* std__memory__Heap_create_i32(size_t count) {
-    return __kobel_unwrap___kobel_eu_mut_ptr_i32__std__memory__MemErr(std__memory__Heap_try_create_i32(count), "lib/std/memory/heap.kb", 47, 63, "Heap_create_i32");
+    return __kobel_unwrap___kobel_eu_mut_ptr_i32__std__memory__MemErr(std__memory__Heap_try_create_i32(count), "lib/std/memory/heap.kb", 48, 63, "Heap_create_i32");
 }
 
 __kobel_eu_mut_ptr_i32__std__memory__MemErr std__memory__Heap_try_create_i32(size_t count) {
@@ -1483,7 +1469,7 @@ return (__kobel_eu_mut_ptr_i32__std__memory__MemErr){ .is_ok = true, .u = { .ok 
 }
 
 int32_t* std__memory__Heap_resize_i32(int32_t* ptr, size_t count) {
-    return __kobel_unwrap___kobel_eu_mut_ptr_i32__std__memory__MemErr(std__memory__Heap_try_resize_i32(ptr, count), "lib/std/memory/heap.kb", 57, 73, "Heap_resize_i32");
+    return __kobel_unwrap___kobel_eu_mut_ptr_i32__std__memory__MemErr(std__memory__Heap_try_resize_i32(ptr, count), "lib/std/memory/heap.kb", 58, 73, "Heap_resize_i32");
 }
 
 __kobel_eu_mut_ptr_i32__std__memory__MemErr std__memory__Heap_try_resize_i32(int32_t* ptr, size_t count) {
@@ -1491,17 +1477,18 @@ size_t bytes = count * 4;
 size_t req = bytes == 0 ? 1 : bytes;
 uint8_t* raw = kobel_realloc((uint8_t*)ptr, req);
 if (raw == NULL) {
-return (__kobel_eu_mut_ptr_i32__std__memory__MemErr){ .is_ok = false, .u = { .err = (std__memory__MemErr){ .tag = 0, .__err_code = 1U, .__origin = { "lib/std/memory/heap.kb", 42, 60, "Heap_try_resize_i32" } } } };
+return (__kobel_eu_mut_ptr_i32__std__memory__MemErr){ .is_ok = false, .u = { .err = (std__memory__MemErr){ .tag = 0, .__err_code = 1U, .__origin = { "lib/std/memory/heap.kb", 43, 60, "Heap_try_resize_i32" } } } };
 }
 return (__kobel_eu_mut_ptr_i32__std__memory__MemErr){ .is_ok = true, .u = { .ok = (int32_t*)raw } };
 }
 
 tests__features__test_struct_layout__Outer* std__memory__Heap_null_ptr_tests__features__test_struct_layout__Outer(void) {
-    return (tests__features__test_struct_layout__Outer*)kobel_null_ptr();
+tests__features__test_struct_layout__Outer* p = NULL;
+return p;
 }
 
 tests__features__test_struct_layout__Outer* std__memory__Heap_create_tests__features__test_struct_layout__Outer(size_t count) {
-    return __kobel_unwrap___kobel_eu_mut_ptr_tests__features__test_struct_layout__Outer__std__memory__MemErr(std__memory__Heap_try_create_tests__features__test_struct_layout__Outer(count), "lib/std/memory/heap.kb", 47, 63, "Heap_create_tests__features__test_struct_layout__Outer");
+    return __kobel_unwrap___kobel_eu_mut_ptr_tests__features__test_struct_layout__Outer__std__memory__MemErr(std__memory__Heap_try_create_tests__features__test_struct_layout__Outer(count), "lib/std/memory/heap.kb", 48, 63, "Heap_create_tests__features__test_struct_layout__Outer");
 }
 
 __kobel_eu_mut_ptr_tests__features__test_struct_layout__Outer__std__memory__MemErr std__memory__Heap_try_create_tests__features__test_struct_layout__Outer(size_t count) {
@@ -1515,7 +1502,7 @@ return (__kobel_eu_mut_ptr_tests__features__test_struct_layout__Outer__std__memo
 }
 
 tests__features__test_struct_layout__Outer* std__memory__Heap_resize_tests__features__test_struct_layout__Outer(tests__features__test_struct_layout__Outer* ptr, size_t count) {
-    return __kobel_unwrap___kobel_eu_mut_ptr_tests__features__test_struct_layout__Outer__std__memory__MemErr(std__memory__Heap_try_resize_tests__features__test_struct_layout__Outer(ptr, count), "lib/std/memory/heap.kb", 57, 73, "Heap_resize_tests__features__test_struct_layout__Outer");
+    return __kobel_unwrap___kobel_eu_mut_ptr_tests__features__test_struct_layout__Outer__std__memory__MemErr(std__memory__Heap_try_resize_tests__features__test_struct_layout__Outer(ptr, count), "lib/std/memory/heap.kb", 58, 73, "Heap_resize_tests__features__test_struct_layout__Outer");
 }
 
 __kobel_eu_mut_ptr_tests__features__test_struct_layout__Outer__std__memory__MemErr std__memory__Heap_try_resize_tests__features__test_struct_layout__Outer(tests__features__test_struct_layout__Outer* ptr, size_t count) {
@@ -1523,7 +1510,7 @@ size_t bytes = count * 40;
 size_t req = bytes == 0 ? 1 : bytes;
 uint8_t* raw = kobel_realloc((uint8_t*)ptr, req);
 if (raw == NULL) {
-return (__kobel_eu_mut_ptr_tests__features__test_struct_layout__Outer__std__memory__MemErr){ .is_ok = false, .u = { .err = (std__memory__MemErr){ .tag = 0, .__err_code = 1U, .__origin = { "lib/std/memory/heap.kb", 42, 60, "Heap_try_resize_tests__features__test_struct_layout__Outer" } } } };
+return (__kobel_eu_mut_ptr_tests__features__test_struct_layout__Outer__std__memory__MemErr){ .is_ok = false, .u = { .err = (std__memory__MemErr){ .tag = 0, .__err_code = 1U, .__origin = { "lib/std/memory/heap.kb", 43, 60, "Heap_try_resize_tests__features__test_struct_layout__Outer" } } } };
 }
 return (__kobel_eu_mut_ptr_tests__features__test_struct_layout__Outer__std__memory__MemErr){ .is_ok = true, .u = { .ok = (tests__features__test_struct_layout__Outer*)raw } };
 }

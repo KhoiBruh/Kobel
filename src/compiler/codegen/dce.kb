@@ -151,6 +151,11 @@ impl DceWalker {
 		if (name.empty() || name !in self.fn_nodes || name in self.fns) return;
 		self.fns += name;
 		self.fn_queue += name;
+		if (name == "std__memory__os_pool_create") {
+			self.mark_fn("std__memory__os_pool_raw_alloc");
+			self.mark_fn("std__memory__os_pool_raw_realloc");
+			self.mark_fn("std__memory__os_pool_raw_free");
+		}
 		val owner = self.fn_owners.get_or(name, "");
 		if (!owner.empty()) self.mark_type(owner);
 	}

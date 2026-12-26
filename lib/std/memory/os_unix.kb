@@ -1,0 +1,22 @@
+mod std.memory;
+
+/*
+ * ============================================================================
+ * std.memory.os_unix — POSIX heap pool bridge (non-Windows targets)
+ * ============================================================================
+ */
+
+extern "C" {
+	fn kobel_pool_create(): ?&u8;
+	fn kobel_pool_destroy(pool: ?&u8): none;
+	fn kobel_pool_reset(pool: ?&u8): none;
+	fn kobel_pool_live_bytes(pool: ?&u8): usz;
+}
+
+pub fn os_pool_create(): ?&u8 => kobel_pool_create();
+
+pub fn os_pool_destroy(raw: ?&u8) => kobel_pool_destroy(raw);
+
+pub fn os_pool_reset(raw: ?&u8) => kobel_pool_reset(raw);
+
+pub fn os_pool_live_bytes(raw: ?&u8): usz => kobel_pool_live_bytes(raw);

@@ -9,11 +9,12 @@ mod std.memory;
 extern "C" {
 	fn kobel_alloc(size: usz): ?&u8;
 	fn kobel_realloc(ptr: &u8, size: usz): ?&u8;
-	fn kobel_free(ptr: &u8): none;
-	fn kobel_null_ptr(): &u8;
-	fn kobel_str_clone(s: str): str;
-	fn kobel_str_free(s: str): none;
+	fn kobel_free(ptr: *u8): none;
 	fn kobel_default_heap_bytes(): usz;
+}
+
+extern "libc" {
+	fn memcpy(dst: &u8, src: *char, n: usz): &u8;
 }
 
 pub fault MemErr {
@@ -57,13 +58,24 @@ pub object Heap {
 	pub fn resize<T>(ptr: &T, count: usz) => Heap.try_resize<T>(ptr, count)!;
 
 	// Null typed pointer for lazy zero-capacity containers (never dereferenced when cap == 0).
-	pub fn null_ptr<T>(): &T => kobel_null_ptr() as &T;
+	pub fn null_ptr<T>(): &T {
+		val p: ?&T = null;
+		return p!;
+	}
 
 	// Clones `s` into the currently active heap (returns static "" when empty).
-	pub fn dup_str(s: str): str => kobel_str_clone(s);
+	pub fn dup_str(s: str): str {
+		if (s.empty()) return "";
+		val buf = Heap.try_alloc(s.len + 1) !: return "";
+		memcpy(buf, s.data, s.len);
+		raw_write(buf, s.len, 0 as u8);
+		return str(buf, s.len);
+	}
 
 	// Frees a string previously created by `Heap.dup_str` (no-op for empty strings).
-	pub fn drop_str(s: str) => kobel_str_free(s);
+	pub fn drop_str(s: str) {
+		if (!s.empty()) kobel_free(s.data as *u8);
+	}
 
 	// Live byte count allocated on the default (persistent) heap.
 	pub fn default_live_bytes(): usz => kobel_default_heap_bytes();
