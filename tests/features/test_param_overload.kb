@@ -1,0 +1,68 @@
+mod test.param_overload;
+
+use std.io.println;
+use testsupport.assert.*;
+
+struct Fmt {
+	pub tag: str
+}
+
+impl Fmt {
+	pub fn fmt(*self, n: i32): str => "${self.tag}:i=${n}";
+	pub fn fmt(*self, s: str): str => "${self.tag}:s=${s}";
+	pub fn fmt(*self, b: bool): str => "${self.tag}:b=${b}";
+
+	pub fn of(n: i32): str => "static:i=${n}";
+	pub fn of(s: str): str => "static:s=${s}";
+}
+
+struct Bag {
+	pub acc: str
+}
+
+impl Bag {
+	pub fn read(*self, x: i32): str => "const:i=${x}";
+	pub fn read(&self, x: i32): str => "mut:i=${x}";
+	pub fn read(&self, s: str): str => "mut:s=${s}";
+}
+
+enum Mode {
+	Fast,
+	Slow
+}
+
+impl Mode {
+	pub fn label(*self, n: i32): str => "mode:i=${n}";
+	pub fn label(*self, s: str): str => "mode:s=${s}";
+}
+
+impl str {
+	pub fn pad_tag(*self, n: i32): str => "${self}#${n}";
+	pub fn pad_tag(*self, s: str): str => "${self}#${s}";
+}
+
+fn main() {
+	val f = Fmt("ok");
+	assert_eq_str(f.fmt(7), "ok:i=7", "struct instance overload i32");
+	assert_eq_str(f.fmt("hi"), "ok:s=hi", "struct instance overload str");
+	assert_eq_str(f.fmt(true), "ok:b=true", "struct instance overload bool");
+
+	assert_eq_str(Fmt.of(9), "static:i=9", "struct static overload i32");
+	assert_eq_str(Fmt.of("yo"), "static:s=yo", "struct static overload str");
+
+	val cbag = Bag("");
+	var mbag = Bag("");
+	assert_eq_str(cbag.read(1), "const:i=1", "combined receiver + param const");
+	assert_eq_str(mbag.read(2), "mut:i=2", "combined receiver + param mut i32");
+	assert_eq_str(mbag.read("z"), "mut:s=z", "combined receiver + param mut str");
+
+	val m = Mode.Fast;
+	assert_eq_str(m.label(3), "mode:i=3", "enum instance overload i32");
+	assert_eq_str(m.label("x"), "mode:s=x", "enum instance overload str");
+
+	val base = "abc";
+	assert_eq_str(base.pad_tag(4), "abc#4", "primitive overload i32");
+	assert_eq_str(base.pad_tag("end"), "abc#end", "primitive overload str");
+
+	println("[PASS] test_param_overload passed all assertions!");
+}

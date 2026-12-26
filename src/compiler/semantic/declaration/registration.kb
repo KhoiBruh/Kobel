@@ -531,7 +531,7 @@ impl DeclarationCollector {
 		if (!im.trait_name.empty()) self.apply_trait(node, im, prim_name);
 
 		val overloaded = overloaded_names(im);
-		var used_names = List<str>();
+		var used_names = self.symtab.prim_methods_of(prim.kind).map { m -> m.c_name };
 
 		for (m_node in im.methods) {
 			if (m_node is FnDecl as f) {
@@ -566,6 +566,13 @@ impl DeclarationCollector {
 		else self.infer_decl_return_type(m_node, f) ?: self.prims().t_none();
 
 		val param_count = param_types.len;
+		if (has_same_method_sig(self.symtab.prim_methods_of(prim.kind), f.name, param_types, false, f.operator)) {
+			self.report_error(m_node,
+				"Duplicate method '${f.name}' "
+				"with identical parameter types "
+				"for built-in type '${prim_name}'"
+			);
+		}
 		val fn_type = self.arena.fn_type(param_types, ret_type, is_vararg);
 		self.symtab.register_fn_type(fn_type);
 
@@ -574,14 +581,6 @@ impl DeclarationCollector {
 			f.name in overloaded, *used_names
 		);
 		used_names += m_c_name;
-
-		if (self.symtab.find_prim_method_arity(prim.kind, f.name, f.params.len) != null) {
-			self.report_error(m_node,
-				"Duplicate method '${f.name}' "
-				"with ${f.params.len} parameter(s) "
-				"for built-in type '${prim_name}'"
-			);
-		}
 
 		val mi = self.arena.create_val(
 			MethodInfo(

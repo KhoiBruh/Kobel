@@ -63,6 +63,147 @@ pub fn fn_decl_receiver(f: *FnDecl): Receiver {
 	return f.params[0].receiver;
 }
 
+pub fn has_same_method_sig(
+	*methods: List<*MethodInfo>,
+	name: str,
+	*param_types: List<*Type>,
+	is_static: bool = false,
+	is_operator: bool = false
+): bool {
+	for (m in methods) {
+		if (m.is_drop || m.name != name || m.is_static != is_static || m.operator != is_operator) continue;
+		if (m.fn_type is TypePayload.Fn as fn_t) {
+			if (fn_t.param_types.len != param_types.len) continue;
+			var same = true;
+			for (i, pt in param_types) {
+				if (!fn_t.param_types[i].equals(pt)) {
+					same = false;
+					break;
+				}
+			}
+			if (same) return true;
+		}
+	}
+	return false;
+}
+
+pub fn count_method_cands(
+	*methods: List<*MethodInfo>,
+	name: str,
+	argc: usz,
+	is_static: bool
+): usz {
+	var count: usz = 0;
+	for (m in methods) {
+		if (m.operator || m.is_drop || m.is_static != is_static || m.name != name) continue;
+		if (m.fn_type is TypePayload.Fn as fn_t) {
+			val arity_ok = fn_t.param_types.len == argc || (
+				fn_t.is_variadic
+				&& fn_t.param_types.len > 0
+				&& argc >= fn_t.param_types.len - 1
+			);
+			if (arity_ok) count++;
+		}
+	}
+	return count;
+}
+
+/*
+ * Resolves overloaded methods by exact parameter types first, then assignable
+ * types, preferring receiver mutability on instance calls. Sets `out_ambig`
+ * when two or more distinct candidates tie in the winning tier.
+ */
+pub fn resolve_method_by_args(
+	*methods: List<*MethodInfo>,
+	name: str,
+	*arg_types: List<*Type>,
+	is_static: bool,
+	recv_is_mut: bool,
+	out_ambig: &bool
+): ?*MethodInfo {
+	out_ambig.write(false);
+	val arg_start: usz = if (is_static) 0 else 1;
+	val total_argc = arg_start + arg_types.len;
+
+	for (pass in 0..<2) {
+		val want_op = pass == 1;
+		var exact_first: ?*MethodInfo = null;
+		var exact_count: usz = 0;
+		var exact_recv_first: ?*MethodInfo = null;
+		var exact_recv_count: usz = 0;
+
+		var assign_first: ?*MethodInfo = null;
+		var assign_count: usz = 0;
+		var assign_recv_first: ?*MethodInfo = null;
+		var assign_recv_count: usz = 0;
+
+		for (m in methods) {
+			if (!want_op && m.operator) continue;
+			if (m.is_drop || m.is_static != is_static || m.name != name) continue;
+			if (m.fn_type is TypePayload.Fn as fn_t) {
+				if (fn_t.is_variadic) continue;
+				if (fn_t.param_types.len != total_argc) continue;
+
+				var all_exact = true;
+				var all_assign = true;
+				for (i, arg_t in arg_types) {
+					val param_t = fn_t.param_types[arg_start + i];
+					if (param_t == null || arg_t == null) {
+						all_exact = false;
+						all_assign = false;
+						break;
+					}
+					if (!param_t.can_assign(arg_t)) {
+						all_exact = false;
+						all_assign = false;
+						break;
+					}
+					if (!param_t.equals(arg_t)) all_exact = false;
+				}
+
+				if (all_exact) {
+					if (exact_first == null) exact_first = m;
+					exact_count++;
+					if (!is_static && m.receiver_matches_mut(recv_is_mut)) {
+						if (exact_recv_first == null) exact_recv_first = m;
+						exact_recv_count++;
+					}
+				} else if (all_assign) {
+					if (assign_first == null) assign_first = m;
+					assign_count++;
+					if (!is_static && m.receiver_matches_mut(recv_is_mut)) {
+						if (assign_recv_first == null) assign_recv_first = m;
+						assign_recv_count++;
+					}
+				}
+			}
+		}
+
+		if (exact_count > 0) {
+			if (exact_recv_count == 1) return exact_recv_first;
+			if (exact_recv_count > 1) {
+				out_ambig.write(true);
+				return exact_recv_first;
+			}
+			if (exact_count == 1) return exact_first;
+			out_ambig.write(true);
+			return exact_first;
+		}
+		if (assign_count > 0) {
+			if (assign_recv_count == 1) return assign_recv_first;
+			if (assign_recv_count > 1) {
+				out_ambig.write(true);
+				return assign_recv_first;
+			}
+			if (assign_count == 1) return assign_first;
+			out_ambig.write(true);
+			return assign_first;
+		}
+	}
+
+	return null;
+}
+
 pub struct PrimMethods {
 	pub list: List<*MethodInfo> = List()
 }

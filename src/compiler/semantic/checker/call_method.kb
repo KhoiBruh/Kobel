@@ -60,6 +60,40 @@ impl BodyChecker {
 		return matched;
 	}
 
+	fn probe_call_arg_types(&self, *args: List<&AstNode>): List<*Type> {
+		var types = List<*Type>();
+		val saved_errs = self.errors.len;
+		val prev_inferring = self.inferring;
+		self.inferring = true;
+		defer self.inferring = prev_inferring;
+
+		for (arg in args) {
+			types += self.check_expr(arg);
+		}
+		while (self.errors.len > saved_errs) {
+			val _popped = self.errors.pop() !: break;
+		}
+		return types;
+	}
+
+	fn select_method_overload(
+		&self,
+		node: *AstNode,
+		name: str,
+		*methods: List<*MethodInfo>,
+		*args: List<&AstNode>,
+		is_static: bool,
+		recv_is_mut: bool
+	): ?*MethodInfo {
+		val arg_types = self.probe_call_arg_types(args);
+		var is_ambig = false;
+		val matched = resolve_method_by_args(methods, name, arg_types, is_static, recv_is_mut, &is_ambig);
+		if (is_ambig) {
+			self.report_error(node, "Ambiguous call to '${name}' with given argument types");
+		}
+		return matched;
+	}
+
 	fn check_expr_mutability_for_method(
 		&self,
 		node: *AstNode,
@@ -319,9 +353,12 @@ impl BodyChecker {
 			self.report_error(node, "Function '${mem.member}' not found on enum '${en_info.name}'");
 			return self.prims().t_none();
 		}
+		val en_argc = call.args.len;
+		val en_resolved = if (count_method_cands(en_info.methods, mem.member, en_argc, true) > 1)
+			self.select_method_overload(node, mem.member, en_info.methods, call.args, true, false)
+			else en_info.find_static_method_arity(mem.member, en_argc);
 		val mi = self.method_with_defaults(
-			mem.member, call.args.len, en_info.methods, call,
-			en_info.find_static_method_arity(mem.member, call.args.len)
+			mem.member, call.args.len, en_info.methods, call, en_resolved
 		) ?: cand;
 		val mi_fn_ty = mi.fn_type;
 		val fn_opt: ?*TypePayload.Fn = when (mi_fn_ty) {
@@ -474,16 +511,11 @@ impl BodyChecker {
 			return null;
 		}
 
-		if (st.count_static_method_arity(mem.member, call.args.len) > 1) {
-			self.report_error(
-				node,
-				"Ambiguous call to '${mem.member}': overloading by parameter type is not supported"
-			);
-		}
-
+		val st_resolved = if (st.count_static_method_arity(mem.member, call.args.len) > 1)
+			self.select_method_overload(node, mem.member, st.methods, call.args, true, false)
+			else st.find_static_method_arity(mem.member, call.args.len);
 		val mi_def = self.method_with_defaults(
-			mem.member, call.args.len, st.methods, call,
-			st.find_static_method_arity(mem.member, call.args.len)
+			mem.member, call.args.len, st.methods, call, st_resolved
 		);
 		val mi = mi_def ?: cand;
 		if (st.is_object && st.module != self.symtab.current_module && !mi.public) {
@@ -623,16 +655,11 @@ impl BodyChecker {
 		if (obj_ty is TypePayload.Struct as os) {
 			val s_info = os.info;
 			val recv_is_mut = self.is_receiver_mutable(obj_node, obj_raw_ty);
-			if (s_info.has_ambiguous_method_arity(mem.member, argc)) {
-				self.report_error(
-					node,
-					"Ambiguous call to '${mem.member}': overloading by parameter type is not supported"
-				);
-			}
+			val s_resolved = if (s_info.has_ambiguous_method_arity(mem.member, argc))
+				self.select_method_overload(node, mem.member, s_info.methods, call.args, false, recv_is_mut)
+				else s_info.find_method_overload(mem.member, argc, recv_is_mut);
 			val mi = self.method_with_defaults(
-				mem.member, argc, s_info.methods, call,
-				s_info.find_method_overload(mem.member, argc, recv_is_mut),
-				recv_is_mut
+				mem.member, argc, s_info.methods, call, s_resolved, recv_is_mut
 			) ?: s_info.find_method(mem.member);
 			if (mi != null) return self.bind_method_call(node, obj_node, mem, call, mi, obj_ty, obj_raw_ty);
 		}
@@ -679,16 +706,21 @@ impl BodyChecker {
 			return ret_ty;
 		}
 
+		val prim_list = self.symtab.prim_methods_of(obj_ty.kind);
+		val prim_resolved = if (count_method_cands(prim_list, mem.member, argc, false) > 1)
+			self.select_method_overload(node, mem.member, prim_list, call.args, false, false)
+			else self.symtab.find_prim_method_arity(obj_ty.kind, mem.member, argc);
 		val pmi = self.method_with_defaults(
-			mem.member, argc, self.symtab.prim_methods_of(obj_ty.kind), call,
-			self.symtab.find_prim_method_arity(obj_ty.kind, mem.member, argc)
+			mem.member, argc, prim_list, call, prim_resolved
 		) ?: self.symtab.find_prim_method(obj_ty.kind, mem.member);
 		if (pmi != null) return self.bind_method_call(node, obj_node, mem, call, pmi, obj_ty, obj_raw_ty);
 
 		if (obj_ty is TypePayload.Enum as oe) {
+			val enum_resolved = if (count_method_cands(oe.info.methods, mem.member, argc, false) > 1)
+				self.select_method_overload(node, mem.member, oe.info.methods, call.args, false, false)
+				else oe.info.find_method_arity(mem.member, argc);
 			val emi = self.method_with_defaults(
-				mem.member, argc, oe.info.methods, call,
-				oe.info.find_method_arity(mem.member, argc)
+				mem.member, argc, oe.info.methods, call, enum_resolved
 			) ?: oe.info.find_method(mem.member);
 			if (emi != null) return self.bind_method_call(node, obj_node, mem, call, emi, obj_ty, obj_raw_ty);
 			self.report_error(node, "Method '${mem.member}' not found on enum '${oe.info.name}'");
