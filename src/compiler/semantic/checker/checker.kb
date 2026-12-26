@@ -104,7 +104,21 @@ impl BodyChecker {
 	pub fn type_display(*self, ty: *Type): str {
 		if (ty == null) return "null";
 		return when (ty) {
-			is TypePayload.Struct as s -> s.info.c_name;
+			is TypePayload.Struct as s -> {
+				val rec = self.symtab.gen.find_record_by_cname(s.info.c_name);
+				if (rec != null && rec.args.len > 0) {
+					var sb = StringBuilder();
+					sb += rec.template.name;
+					sb += '<';
+					for (i, a in rec.args) {
+						if (i > 0) sb += ", ";
+						sb += self.type_display(a);
+					}
+					sb += '>';
+					yield sb.to_str();
+				}
+				yield short_symbol_name(s.info.name, s.info.module);
+			}
 			is TypePayload.Pointer as ptr -> {
 				val q = if (ptr.nullable) "?" else "";
 				val sym = if (ptr.mutable) "&" else "*";
@@ -115,7 +129,7 @@ impl BodyChecker {
 				if (eu.ok.kind == DataType.NONE) yield "!${self.type_display(eu.err)}";
 				yield "${self.type_display(eu.ok)} ! ${self.type_display(eu.err)}";
 			}
-			is TypePayload.Enum as e -> e.info.c_name;
+			is TypePayload.Enum as e -> short_symbol_name(e.info.name);
 			else -> primitive_type_name(ty);
 		};
 	}

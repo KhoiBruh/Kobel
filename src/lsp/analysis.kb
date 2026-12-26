@@ -415,8 +415,15 @@ impl AnalysisResult {
 		var lexer = Lexer(owned_source);
 		val tokens = lexer.tokenize();
 
+		for (d in lexer.errors) {
+			diagnostics += LspDiagnostic(d, owned_source);
+		}
 		for (tok in tokens) {
 			if (tok.type == TokenType.UNKNOWN) {
+				val dup = lexer.errors.any { d ->
+					d.span.line == tok.span.line && d.span.col == tok.span.col
+				};
+				if (dup) continue;
 				val l0 = if (tok.span.line > 0) tok.span.line - 1 else 0;
 				val c0 = if (tok.span.col > 0) tok.span.col - 1 else 0;
 				diagnostics += LspDiagnostic(l0, c0, l0, c0 + 1, 1, "Unrecognized character or syntax");

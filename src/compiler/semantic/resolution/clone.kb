@@ -29,14 +29,14 @@ impl TypeResolver {
 	pub fn clone_type(&self, node: *AstNode, subst: ?*GenericSubst = null): &AstNode {
 		val e = self.mat_ann(node);
 		if (e?.ty != null) {
-			val ast_ty = self.arena.ast_type_from_type(e.ty);
+			val ast_ty = self.arena.ast_type_from_type(e.ty, node.span);
 			self.symtab.set_node_type(ast_ty, e.ty);
 			return ast_ty;
 		}
 		if (subst == null) {
 			val known_ty = self.symtab.get_node_type(node);
 			if (known_ty != null) {
-				val ast_ty = self.arena.ast_type_from_type(known_ty);
+				val ast_ty = self.arena.ast_type_from_type(known_ty, node.span);
 				self.symtab.set_node_type(ast_ty, known_ty);
 				return ast_ty;
 			}
@@ -46,7 +46,11 @@ impl TypeResolver {
 		return when (target) {
 			is NamedType as nt -> {
 				val sa = subst?.lookup(nt.name);
-				if (sa != null) yield self.clone_type(sa, null);
+				if (sa != null) {
+					var res = self.clone_type(sa, null);
+					if (res.span.line == 0) res.span = node.span;
+					yield res;
+				}
 
 				if (nt.type_args.len > 0) {
 					val args = self.clone_type_args(nt.type_args, subst);

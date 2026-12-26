@@ -72,15 +72,22 @@ impl TypeResolver {
 		self.check_bounds(tmpl, arg_asts);
 
 		var args = List<*Type>();
+		var bad_arg = false;
 		for (a in arg_asts) {
+			val errs_before = self.errors.len;
 			val aty = self.resolve_ast_type(a);
-			if (aty.kind == DataType.FN) {
+			if (self.errors.len > errs_before) {
+				bad_arg = true;
+				args += self.prims().t_none();
+			} else if (aty.kind == DataType.FN) {
 				self.report_error(a, "Lambda/closure type cannot be used as a generic type argument");
+				bad_arg = true;
 				args += self.prims().t_none();
 			} else {
 				args += aty;
 			}
 		}
+		if (bad_arg) return self.prims().t_none();
 
 		val known = self.symtab.gen.find_instance_record(tmpl, args, InstanceKind.STRUCT);
 		if (known != null) {
@@ -392,15 +399,22 @@ impl TypeResolver {
 		self.check_bounds(tmpl, arg_asts);
 
 		var args = List<*Type>();
+		var bad_arg = false;
 		for (a in arg_asts) {
+			val errs_before = self.errors.len;
 			val aty = self.resolve_ast_type(a);
-			if (aty.kind == DataType.FN) {
+			if (self.errors.len > errs_before) {
+				bad_arg = true;
+				args += self.prims().t_none();
+			} else if (aty.kind == DataType.FN) {
 				self.report_error(a, "Lambda/closure type cannot be used as a generic type argument");
+				bad_arg = true;
 				args += self.prims().t_none();
 			} else {
 				args += aty;
 			}
 		}
+		if (bad_arg) return "";
 
 		val known = self.symtab.gen.find_instance_record(tmpl, args, InstanceKind.FUNCTION);
 		if (known != null) return known.c_name;

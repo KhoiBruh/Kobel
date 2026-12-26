@@ -663,8 +663,8 @@ impl BodyChecker {
 				val arg_ty = self.check_arg_in_module(arg_n, f_ty, s_info.module, i >= orig_argc);
 				self.ensure(
 					f_ty.can_assign(arg_ty),
-					node,
-					"Field type mismatch in struct constructor: '${s_info.c_name}.${s_info.fields[i].name}' " +
+					arg_n,
+					"Field type mismatch in struct constructor: '${self.type_display(callee_ty)}.${s_info.fields[i].name}' " +
 					"expects ${self.type_display(f_ty)} got ${self.type_display(arg_ty)}"
 				);
 				self.consume_if_needs_drop(arg_n, arg_ty, node);
