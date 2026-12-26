@@ -16,7 +16,7 @@ pub struct Handle {
 }
 
 impl Handle {
-	pub init(id: i32, trace: Trace) => Self(id, trace);
+	pub new(id: i32, trace: Trace) => Self(id, trace);
 
 	pub fn bump(&self, delta: i32) {
 		self.id += delta;
@@ -24,7 +24,7 @@ impl Handle {
 
 	pub fn get_id(*self): i32 => self.id;
 
-	deinit {
+	drop {
 		val n = *self.trace.count;
 		self.trace.log[n as usz] = self.id;
 		self.trace.count.write(n + 1);
@@ -45,9 +45,9 @@ pub struct Wrapper {
 }
 
 impl Wrapper {
-	pub init(tag: i32, inner: Handle) => Self(tag, inner);
+	pub new(tag: i32, inner: Handle) => Self(tag, inner);
 
-	deinit {
+	drop {
 		val n = *self.inner.trace.count;
 		self.inner.trace.log[n as usz] = self.tag;
 		self.inner.trace.count.write(n + 1);

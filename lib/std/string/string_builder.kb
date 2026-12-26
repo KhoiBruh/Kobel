@@ -20,7 +20,7 @@ pub struct StringBuilder {
 
 impl StringBuilder {
 
-	pub init(init_cap: usz = 32) {
+	pub new(init_cap: usz = 32) {
 		var cap = init_cap;
 		if (cap < 16) cap = 16;
 		var buf = array_uninit<u8>(cap);

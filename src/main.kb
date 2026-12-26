@@ -24,7 +24,7 @@ pub struct Kobel {
 
 impl Kobel {
 
-	pub init(args: Slice<str>) => Self(args);
+	pub new(args: Slice<str>) => Self(args);
 
 	pub fn run(*self): !CompilerErr {
 		if (self.args.len < 2) {

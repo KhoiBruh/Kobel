@@ -29,7 +29,7 @@ pub struct PendingResolve {
 
 impl PendingResolve {
 
-	pub init(node: &AstNode, target: &AstNode) => Self(node, target);
+	pub new(node: &AstNode, target: &AstNode) => Self(node, target);
 
 }
 

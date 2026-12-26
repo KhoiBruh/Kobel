@@ -21,7 +21,7 @@ pub struct Span {
 
 impl Span {
 
-	init(line: usz, col: usz) => Self(0, line, col);
+	new(line: usz, col: usz) => Self(0, line, col);
 
 	pub fn is_valid(*self) => self.line > 0;
 
@@ -84,7 +84,7 @@ pub struct SourceMap {
 
 impl SourceMap {
 
-	pub init() => Self(
+	pub new() => Self(
 		List<SourceFile>(),
 		HashMap<str, u32>(),
 		HashMap<str, u32>()

@@ -47,7 +47,7 @@ pub struct SymbolTable {
 
 impl SymbolTable {
 
-	pub init() {
+	pub new() {
 		var owned = Arena();
 		val root_scope = owned.create_val(Scope());
 		val prims = owned.create_val(PrimTypes(&owned));
@@ -57,7 +57,7 @@ impl SymbolTable {
 		return st;
 	}
 
-	pub init(arena: &Arena) {
+	pub new(arena: &Arena) {
 		val root_scope = arena.create_val(Scope());
 		val prims = arena.create_val(PrimTypes(arena));
 		val sem = arena.create_val(SemanticTable());

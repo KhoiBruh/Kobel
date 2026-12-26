@@ -63,7 +63,7 @@ struct Counter {
 }
 
 impl Counter {
-	pub init(start: i64) => Self(start);
+	pub new(start: i64) => Self(start);
 
 	pub fn bump(&self, delta: i64): i64 {
 		self.value += delta;

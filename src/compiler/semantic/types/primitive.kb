@@ -28,7 +28,7 @@ fn prim_with_methods(arena: &Arena, kind: DataType): *Type {
 
 impl PrimTypes {
 
-	pub init(arena: &Arena) {
+	pub new(arena: &Arena) {
 		var types = List<*Type>();
 		types += prim_with_methods(arena, DataType.NONE);
 		types += prim_with_methods(arena, DataType.BOOL);

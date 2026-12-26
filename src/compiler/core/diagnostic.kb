@@ -182,7 +182,7 @@ pub struct DiagnosticBag {
 
 impl DiagnosticBag {
 
-	pub init() => Self(List<Diagnostic>(), HashSet<str>());
+	pub new() => Self(List<Diagnostic>(), HashSet<str>());
 
 	pub fn has_errors(*self) => self.error_count > 0;
 

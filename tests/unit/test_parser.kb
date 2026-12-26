@@ -366,7 +366,7 @@ fn test_val_var_self_rejected() {
 	check_bad_program_syntax("fn f(val x: i32) {}", "Must reject 'val' parameter modifier");
 	check_bad_program_syntax("fn f(a: i32, var b: *i32) {}", "Must reject 'var' on trailing parameter");
 	check_bad_program_syntax("fn f(a: i32, val b: &i32) {}", "Must reject 'val' on trailing parameter");
-	check_bad_program_syntax("impl S { init(var x: i32) {} }", "Must reject 'var' in init parameter");
+	check_bad_program_syntax("impl S { new(var x: i32) {} }", "Must reject 'var' in new parameter");
 	check_bad_program_syntax("impl S { op plus(*self, val rhs: S): S {} }", "Must reject 'val' in op parameter");
 	check_bad_program_syntax("fn f() { val g = { var x -> x }; }", "Must reject 'var' in lambda parameter");
 	check_bad_program_syntax("fn f() { val g = { val x -> x }; }", "Must reject 'val' in lambda parameter");
@@ -571,7 +571,7 @@ fn test_object_and_empty_struct_parsing() {
 	check_bad_program_syntax("object NoBody;", "Must reject semicolon object without body");
 	check_bad_program_syntax("object GenObj<T> { fn f() {} }", "Must reject generic type parameters on object");
 	check_bad_program_syntax("object WithField { x: i32 }", "Must reject fields inside object");
-	check_bad_program_syntax("object WithInit { init() {} }", "Must reject init constructor inside object");
+	check_bad_program_syntax("object WithInit { new() {} }", "Must reject new constructor inside object");
 	check_bad_program_syntax("object WithOp { op plus(*self, x: i32): i32 => x; }", "Must reject operators inside object");
 	check_bad_program_syntax(
 		"enum BadPayload { Fn(a: i32, b: bool = false), Ok }",

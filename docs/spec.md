@@ -19,9 +19,9 @@
 - **Blocks:** Delimited by curly braces `{ ... }`.
 - **Comments:** Line comments `// ...` and block comments `/* ... */`.
 - **Keywords (hard):**
-  `as`, `break`, `continue`, `defer`, `deinit`, `else`, `enum`, `extern`, `false`, `fault`, `fn`, `for`, `if`, `in`, `init`, `is`, `null`, `return`, `true`, `use`, `val`, `var`, `when`, `while`, `yield`.
+  `as`, `break`, `continue`, `defer`, `else`, `enum`, `extern`, `false`, `fault`, `fn`, `for`, `if`, `in`, `is`, `null`, `return`, `true`, `use`, `val`, `var`, `when`, `while`, `yield`.
 - **Contextual keywords (lexed as `IDENTIFIER`):**
-  `struct`, `impl`, `trait`, `const`, `pub`, `mod`, `op`, `object`, `type`, `self`, `Self`. These act as declaration/modifier keywords in declaration positions and remain valid variable, parameter, field, member, and loop binding names inside functions and types.
+  `struct`, `impl`, `trait`, `const`, `pub`, `mod`, `op`, `object`, `type`, `new`, `drop`, `self`, `Self`. These act as declaration/modifier keywords in declaration positions and remain valid variable, parameter, field, member, and loop binding names inside functions and types.
 - **Identifiers:** `[A-Za-z_][A-Za-z0-9_]*`. Module segments must be valid identifiers (hard keywords cannot be module path segments).
 
 ### Literals
@@ -122,7 +122,7 @@ pub struct Point {
 
 impl Point {
     // Constructor (implicitly returns Self; return type cannot be declared)
-    pub init(x: i32, y: i32 = 0) => Self(x, y);
+    pub new(x: i32, y: i32 = 0) => Self(x, y);
 
     // Static helper
     pub fn origin(): Self => Self(0, 0);
@@ -139,12 +139,12 @@ impl Point {
 ```
 
 - **Fields:** Declared inside `struct`. Fields support `pub` visibility and default initializers.
-- **Constructors:** Declared with `init(...) [=> expr; | { ... }]`. Constructors never declare a return type (specifying a return type is a syntax error); they implicitly return an instance of `Self`. Instances are created via `TypeName(...)`.
-- **Destructors (`deinit`):** Declared inside `impl StructName` as `deinit { ... }` with an implicit `&self` receiver (no parameters, no `pub`, compiler-invoked only). Any `struct` declaring `deinit` — or transitively containing a field with `deinit` — is **move-only** and automatically destroyed at scope exit (after running `deinit`, its `deinit`-bearing fields are dropped in reverse declaration order), before overwrite assignment, and on early `return`/`break`/`continue`. Conditional moves use automatic drop flags, and `std.memory.drop(x)` releases a value early.
+- **Constructors (`new`):** Declared with `new(...) [=> expr; | { ... }]` inside `impl`. Constructors never declare a return type (specifying a return type is a syntax error); they implicitly return an instance of `Self`. Instances are created via `TypeName(...)`.
+- **Destructors (`drop`):** Declared inside `impl StructName` as `drop { ... }` with an implicit `&self` receiver (no parameters, no `pub`, compiler-invoked only). Any `struct` declaring `drop` — or transitively containing a field with `drop` — is **move-only** and automatically destroyed at scope exit (after running `drop`, its `drop`-bearing fields are dropped in reverse declaration order), before overwrite assignment, and on early `return`/`break`/`continue`. Conditional moves use automatic drop flags, and `std.memory.drop(x)` releases a value early.
 - **Parameter passing modes:** Function and method parameters follow one uniform rule matching `self`:
   - `*x: T`: read-only borrow (auto-borrowed at the call site: `read(val)`).
   - `&x: T`: mutable borrow (auto-borrowed at the call site: `mutate(var_val)`; caller variable must be mutable).
-  - `x: T`: owned / move for `deinit` types (copies for primitives and plain POD structs).
+  - `x: T`: owned / move for `drop` types (copies for primitives and plain POD structs).
   - Call-site aliasing exclusivity forbids passing the same root variable to two borrow parameters when at least one is `&`, and returning a pointer to a local variable or borrow parameter is rejected.
 - **Methods:** Defined in `impl StructName` blocks.
   - Instance methods require an explicit receiver:
@@ -154,8 +154,8 @@ impl Point {
   - **Receiver mutability overloading:** A struct, `impl`, or `trait` may declare both a `*self` overload and a `&self` overload with the same method (or `op get`) name and arity. Mutable receivers (`var`, `&T`, `&self`) select the `&self` overload; immutable receivers (`val`, `*T`, `*self`, rvalues) select the `*self` overload. Declaring two overloads with the same receiver mutability and arity remains a compile error.
   - Static methods omit `self` and are called via `TypeName.method(...)` or `Self.method(...)` within `impl`.
 - **Construction:**
-  - Unified constructor syntax: `Point(1, 2)` calls an `init(x, y)` constructor defined in `impl Point` if present, otherwise constructs struct fields positionally.
-  - Raw struct construction: `Self(1, 2)` inside `impl` constructs fields directly without calling `init`.
+  - Unified constructor syntax: `Point(1, 2)` calls a `new(x, y)` constructor defined in `impl Point` if present, otherwise constructs struct fields positionally.
+  - Raw struct construction: `Self(1, 2)` inside `impl` constructs fields directly without calling `new`.
 
 - **Struct rules:** Every `struct` must declare a `{ ... }` body containing at least one field; empty structs (`struct A {}`) and semicolon declarations (`struct A;`) are not allowed. Mutually referential structs resolve order-independently across the module without forward declarations:
 ```kobel
@@ -181,7 +181,7 @@ pub object Math {
 }
 ```
 
-- **Allowed members:** Only `fn` (including generic functions) and `const` declarations are allowed inside `object`; fields, `init` constructors, `op` overloads, `self`/`*self`/`&self` receivers, generic parameters on the object itself (`object Foo<T>`), and external `impl ObjectName` / `impl Trait for ObjectName` blocks are forbidden.
+- **Allowed members:** Only `fn` (including generic functions) and `const` declarations are allowed inside `object`; fields, `new` constructors, `op` overloads, `self`/`*self`/`&self` receivers, generic parameters on the object itself (`object Foo<T>`), and external `impl ObjectName` / `impl Trait for ObjectName` blocks are forbidden.
 - **No instances:** An `object` cannot be instantiated (`Math()`), used as a type (`var x: Math`, `*Math`), or used directly as a value. Access members via `ObjectName.member` (or `Self.member` inside the object).
 
 ### Traits
@@ -605,7 +605,7 @@ Standard library modules live in `lib/std/`:
 - `std.string`: String utilities (`SearchErr`: `index_of`, `index_where`, `last_index_where` returning `usz ! SearchErr`).
 - `std.filesystem`: Typed filesystem error union `FsErr`, stream `File` (`File.open`, `read_all`, `write_all`, `seek`, `tell`, `size`, `flush`), and `Path` (`read_text`, `write_text`, `append_text`, `remove`, `rename_to`, `create_dir`, `create_dir_all`, `list_dir`, `entries`, `open_read`, `open_write`, `open_append`).
 - `std.collections`: Generic dynamic containers & `CollectionErr`:
-  - `Array<T>`: Owned fixed-size heap array with automatic `deinit` (`Array<T>(1, 2, 3)`, `array_filled<T>(n, val)`, `a[i]`, `a[i] = v`, `fill`, `clone`, `as_slice`, `slice`).
+  - `Array<T>`: Owned fixed-size heap array with automatic `drop` (`Array<T>(1, 2, 3)`, `array_filled<T>(n, val)`, `a[i]`, `a[i] = v`, `fill`, `clone`, `as_slice`, `slice`).
   - `Slice<T>`: Non-owning read-only contiguous view (16 bytes, trivially copyable; `s[i]`, `first`, `last`, `slice`, `contains`, `Iterable`).
   - `List<T>`: Dynamic resizable array (`first`, `last`, `pop`, `remove_at`, `index_of`, `last_index_of`, `index_where`, `last_index_where` returning `!CollectionErr`, `as_slice`, `slice`).
   - `HashMap<K: Hash, V>`: Hash table.

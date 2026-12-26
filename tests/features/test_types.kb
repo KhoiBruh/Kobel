@@ -215,9 +215,9 @@ struct Pair {
 }
 
 impl Pair {
-	init() => Self(0, 0);
-	init(v: i32) => Self(v, v);
-	init(a: i32, b: i32) => Self(a, b);
+	new() => Self(0, 0);
+	new(v: i32) => Self(v, v);
+	new(a: i32, b: i32) => Self(a, b);
 }
 
 fn test_new_overloads(t: &Tally) {
@@ -245,8 +245,8 @@ struct Pair<T> {
 }
 
 impl Pair<T> {
-	init() => Self(0 as T, 0 as T);
-	init(v: T) => Self(v, v);
+	new() => Self(0 as T, 0 as T);
+	new(v: T) => Self(v, v);
 }
 
 fn test_generic_trait_impl(t: &Tally) {

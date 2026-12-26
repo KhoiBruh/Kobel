@@ -10,7 +10,7 @@ pub struct Wrapper {
 }
 
 impl Wrapper {
-	pub init(value: i32) => Self(value);
+	pub new(value: i32) => Self(value);
 
 	pub op unpack(*self): i32 => self.value;
 }
@@ -21,7 +21,7 @@ pub struct Point2D {
 }
 
 impl Point2D {
-	pub init(x: i32, y: i32) => Self(x, y);
+	pub new(x: i32, y: i32) => Self(x, y);
 
 	pub op unpack(*self): (i32, i32) => (self.x, self.y);
 }
@@ -33,7 +33,7 @@ pub struct Tuple3<A, B, C> {
 }
 
 impl Tuple3<A, B, C> {
-	pub init(a: A, b: B, c: C) => Self(a, b, c);
+	pub new(a: A, b: B, c: C) => Self(a, b, c);
 
 	pub op unpack(*self): (A, B, C) => (self.a, self.b, self.c);
 }
@@ -45,7 +45,7 @@ pub struct Triple {
 }
 
 impl Triple {
-	pub init(v0: i32, v1: i32, v2: i32) => Self(v0, v1, v2);
+	pub new(v0: i32, v1: i32, v2: i32) => Self(v0, v1, v2);
 
 	pub op unpack(*self, idx: usz): i32 {
 		if (idx == 0) return self.v0;

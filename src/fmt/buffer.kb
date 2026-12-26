@@ -19,7 +19,7 @@ pub struct FormatBuffer {
 
 impl FormatBuffer {
 
-	pub init(options: FormatOptions) => Self(StringBuilder(), options);
+	pub new(options: FormatOptions) => Self(StringBuilder(), options);
 
 	pub fn ensure_indent(&self) {
 		if (!self.at_line_start) return;

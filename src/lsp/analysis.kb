@@ -78,7 +78,7 @@ pub struct LspDiagnostic {
 
 impl LspDiagnostic {
 
-	pub init(diag: Diagnostic, source: str) {
+	pub new(diag: Diagnostic, source: str) {
 		val line = if (diag.span.line > 0) diag.span.line else 1;
 		val col = if (diag.span.col > 0) diag.span.col else 1;
 		val l0 = line - 1;
@@ -209,7 +209,7 @@ pub fn keyword_hover(kw: str): str => when (kw) {
 	""";
 	"init" -> """
 		```kobel
-		pub init(<params>) { ... }
+		pub new(<params>) { ... }
 		```
 		Declares a struct initializer/constructor inside `impl`.
 	""";
@@ -387,7 +387,7 @@ fn resolve_project_entry(workspace_root: str): str {
 
 impl AnalysisResult {
 
-	pub init() => Self(
+	pub new() => Self(
 		List<LspDiagnostic>(),
 		SymbolTable(),
 		false,
@@ -397,7 +397,7 @@ impl AnalysisResult {
 		""
 	);
 
-	pub init(
+	pub new(
 		path: str,
 		source: str,
 		workspace_root: str,
@@ -826,7 +826,7 @@ impl AnalysisResult {
 						val ht = tokens[h];
 						if (ht.type == TokenType.CLOSE_PAREN) p_depth++;
 						else if (ht.type == TokenType.OPEN_PAREN) { if (p_depth > 0) p_depth--; }
-						else if (p_depth == 0 && (ht.type in [TokenType.KW_FN, TokenType.KW_INIT] || (ht.type == TokenType.IDENTIFIER && ht.text == "op"))) {
+						else if (p_depth == 0 && (ht.type == TokenType.KW_FN || (ht.type == TokenType.IDENTIFIER && ht.text in ["op", "new"]))) {
 							return ht.span.line;
 						} else if (p_depth == 0 && ht.type in [TokenType.SEMI_COLON, TokenType.OPEN_BRACE, TokenType.CLOSE_BRACE]) {
 							break;
@@ -1257,9 +1257,9 @@ impl AnalysisResult {
 						else if (ht.type == TokenType.LESS) { if (a_depth > 0) a_depth--; }
 						else if (p_depth == 0 && a_depth == 0) {
 							when (ht.type) {
-								TokenType.KW_FN, TokenType.KW_INIT -> return "";
+								TokenType.KW_FN -> return "";
 								TokenType.IDENTIFIER -> {
-									if (ht.text == "op") return "";
+									if (ht.text in ["op", "new"]) return "";
 									if (ht.text in ["impl", "trait", "struct", "object"]) return ht.text;
 								}
 								TokenType.SEMI_COLON, TokenType.OPEN_BRACE, TokenType.CLOSE_BRACE -> return "";

@@ -49,7 +49,7 @@ pub struct Parser {
 
 impl Parser {
 
-	pub init(tokens: List<Token>, arena: &Arena) {
+	pub new(tokens: List<Token>, arena: &Arena) {
 		var parser = Self(tokens, 0, false, Span(), Span(), arena);
 		if (!parser.tokens.empty()) {
 			val first = parser.tokens[0];

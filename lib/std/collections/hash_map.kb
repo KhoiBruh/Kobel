@@ -17,7 +17,7 @@ pub struct HashMap<K: Hash, V> {
 
 impl HashMap<K: Hash, V> {
 
-	pub init(init_cap: usz = 0) {
+	pub new(init_cap: usz = 0) {
 		if (init_cap == 0) {
 			return Self(Array<K>(), Array<V>(), Array<usz>(), Array<bool>(), 0);
 		}

@@ -53,7 +53,7 @@ impl Allocator for Arena {
 
 impl Arena {
 
-	pub init(block_size: usz = 65536) {
+	pub new(block_size: usz = 65536) {
 		val st = Heap.create_val<ArenaState>(ArenaState(null, block_size));
 		return Self(st, block_size);
 	}
@@ -117,7 +117,7 @@ impl Arena {
 		self.state = null;
 	}
 
-	deinit {
+	drop {
 		self.release();
 	}
 

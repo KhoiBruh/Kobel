@@ -72,7 +72,7 @@ impl File {
 		}
 	}
 
-	deinit {
+	drop {
 		self.close();
 	}
 

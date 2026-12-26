@@ -26,7 +26,7 @@ impl Iterable for List<T> {
 
 impl List<T> {
 
-	pub init(items: ..T) {
+	pub new(items: ..T) {
 		if (items.len == 0) return Self(Array<T>(), 0);
 		val cap = if (items.len < 4) 4 else items.len;
 		var buf = array_uninit<T>(cap);

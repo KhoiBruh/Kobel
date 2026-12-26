@@ -51,10 +51,10 @@ fn test_comments() {
 // ============================================================================
 
 fn test_impl_visibility() {
-	val code = "pub struct A {\n\tpub v: i32\n}\n\nimpl A {\n\n\tpub init(v: i32) {\n\t\treturn Self(v);\n\t}\n\n\tpub fn get(*self): i32 => self.v;\n\n\tfn hidden(*self) {\n\t\tval x = 1;\n\t}\n}\n";
+	val code = "pub struct A {\n\tpub v: i32\n}\n\nimpl A {\n\n\tpub new(v: i32) {\n\t\treturn Self(v);\n\t}\n\n\tpub fn get(*self): i32 => self.v;\n\n\tfn hidden(*self) {\n\t\tval x = 1;\n\t}\n}\n";
 	val formatted = format_source(code, FormatOptions());
 
-	assert_true(("pub init(" in formatted), "pub init inside impl must survive");
+	assert_true(("pub new(" in formatted), "pub new inside impl must survive");
 	assert_true(("pub fn get(" in formatted), "pub fn inside impl must survive");
 	assert_true(("fn hidden(" in formatted), "non-pub method must stay non-pub");
 	println("  [PASS] test_impl_visibility");
@@ -82,7 +82,7 @@ fn test_whitespace_and_eol() {
 // ============================================================================
 
 fn test_idempotent() {
-	val code = "mod m;\n\npub struct S {\n\tpub a: i32,\n\tpub b: i32\n}\n\nimpl S {\n\n\tpub init(a: i32, b: i32) {\n\t\treturn Self(a, b);\n\t}\n}\n\nfn f(s: S): i32 {\n\tif (s.a > s.b) return s.a;\n\treturn s.b;\n}\n";
+	val code = "mod m;\n\npub struct S {\n\tpub a: i32,\n\tpub b: i32\n}\n\nimpl S {\n\n\tpub new(a: i32, b: i32) {\n\t\treturn Self(a, b);\n\t}\n}\n\nfn f(s: S): i32 {\n\tif (s.a > s.b) return s.a;\n\treturn s.b;\n}\n";
 	val once = format_source(code, FormatOptions());
 	val twice = format_source(once, FormatOptions());
 

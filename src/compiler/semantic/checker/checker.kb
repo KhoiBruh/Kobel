@@ -82,12 +82,12 @@ pub struct BodyChecker {
 
 impl BodyChecker {
 
-	pub init(symtab: &SymbolTable) {
+	pub new(symtab: &SymbolTable) {
 		val none_ty = symtab.prims!.t_none();
 		return Self(symtab, symtab.arena_ptr(), none_ty, 0, List<Diagnostic>(), null, true);
 	}
 
-	pub init(symtab: &SymbolTable, decl: &DeclarationCollector) {
+	pub new(symtab: &SymbolTable, decl: &DeclarationCollector) {
 		val none_ty = symtab.prims!.t_none();
 		var bc = Self(symtab, decl.arena, none_ty, 0, List<Diagnostic>(), null, true);
 		bc.decl = decl;

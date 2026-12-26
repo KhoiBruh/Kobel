@@ -86,8 +86,6 @@ pub enum TokenType: u8 {
 	KW_YIELD,
 	KW_DEFER,
 	KW_IS,
-	KW_INIT,
-	KW_DEINIT,
 	KW_FAULT,
 
 	// Specials
@@ -175,8 +173,6 @@ pub fn token_lexeme(t: TokenType) => when (t) {
 	TokenType.KW_YIELD -> "yield";
 	TokenType.KW_DEFER -> "defer";
 	TokenType.KW_IS -> "is";
-	TokenType.KW_INIT -> "init";
-	TokenType.KW_DEINIT -> "deinit";
 	TokenType.KW_FAULT -> "fault";
 	else -> "";
 };
@@ -206,8 +202,6 @@ pub fn token_from_keyword(text: str) => when (text) {
 	"in" -> TokenType.KW_IN;
 	"yield" -> TokenType.KW_YIELD;
 	"is" -> TokenType.KW_IS;
-	"init" -> TokenType.KW_INIT;
-	"deinit" -> TokenType.KW_DEINIT;
 	"defer" -> TokenType.KW_DEFER;
 	else -> TokenType.IDENTIFIER;
 };

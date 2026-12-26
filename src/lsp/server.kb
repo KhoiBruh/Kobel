@@ -100,7 +100,7 @@ pub struct LanguageServer {
 
 impl LanguageServer {
 
-	pub init() => Self(
+	pub new() => Self(
 		DocumentStore(),
 		SourceCache(),
 		false,

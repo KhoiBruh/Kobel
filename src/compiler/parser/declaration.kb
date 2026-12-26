@@ -155,13 +155,13 @@ impl Parser {
 	}
 
 	pub fn parse_init_decl(&self, public: bool): &AstNode {
-		val kw = self.advance(); // 'init'
+		val kw = self.advance(); // 'new'
 		val type_params = self.parse_generic_params();
-		val params = self.parse_param_list(false, "Expected '(' after 'init'");
+		val params = self.parse_param_list(false, "Expected '(' after 'new'");
 
 		if (self.check(TokenType.COLON)) {
 			val col_tok = self.peek();
-			self.error(col_tok, "Constructor 'init' cannot declare a return type; it always returns the enclosing type");
+			self.error(col_tok, "Constructor 'new' cannot declare a return type; it always returns the enclosing type");
 			self.advance();
 			self.parse_type();
 		}
@@ -175,16 +175,16 @@ impl Parser {
 	}
 
 	pub fn parse_deinit_decl(&self, public: bool): &AstNode {
-		val kw = self.advance(); // 'deinit'
+		val kw = self.advance(); // 'drop'
 		if (public) {
-			self.error(kw, "Destructor 'deinit' cannot be declared 'pub'");
+			self.error(kw, "Destructor 'drop' cannot be declared 'pub'");
 		}
 		if (self.check(TokenType.OPEN_PAREN)) {
-			self.error(self.peek(), "Destructor 'deinit' cannot declare parameters; '&self' is implicit");
+			self.error(self.peek(), "Destructor 'drop' cannot declare parameters; '&self' is implicit");
 			val _bad_params = self.parse_param_list(true, "Expected '('");
 		}
 		if (self.check(TokenType.COLON)) {
-			self.error(self.peek(), "Destructor 'deinit' cannot declare a return type");
+			self.error(self.peek(), "Destructor 'drop' cannot declare a return type");
 			self.advance();
 			val _bad_ret = self.parse_type();
 		}
@@ -305,9 +305,9 @@ impl Parser {
 				}
 				.check(TokenType.KW_FN) -> methods += self.parse_fn_decl(m_pub);
 				.check_ctx("op") -> methods += self.parse_op_decl(m_pub);
-				.check(TokenType.KW_INIT) -> methods += self.parse_init_decl(m_pub);
-				.check(TokenType.KW_DEINIT) -> {
-					self.error(self.peek(), "Destructor 'deinit' cannot be declared inside a trait");
+				.check_ctx("new") -> methods += self.parse_init_decl(m_pub);
+				.check_ctx("drop") -> {
+					self.error(self.peek(), "Destructor 'drop' cannot be declared inside a trait");
 					val _bad_deinit = self.parse_deinit_decl(m_pub);
 				}
 				else -> {
@@ -356,16 +356,16 @@ impl Parser {
 			when (self) {
 				.check(TokenType.KW_FN) -> methods += self.parse_fn_decl(m_pub);
 				.check_ctx("const") && .peek(1).type != TokenType.COLON -> consts += self.parse_const_decl(m_pub);
-				.check(TokenType.KW_INIT) -> {
-					self.error(self.peek(), "Objects cannot declare 'init' constructors; an object cannot be instantiated");
+				.check_ctx("new") && .peek(1).type != TokenType.COLON -> {
+					self.error(self.peek(), "Objects cannot declare 'new' constructors; an object cannot be instantiated");
 					val _bad_init = self.parse_init_decl(m_pub);
 				}
 				.check_ctx("op") && .peek(1).type != TokenType.COLON -> {
 					self.error(self.peek(), "Objects cannot declare operators; an object cannot be instantiated");
 					val _bad_op = self.parse_op_decl(m_pub);
 				}
-				.check(TokenType.KW_DEINIT) -> {
-					self.error(self.peek(), "Objects cannot declare 'deinit' destructors; an object cannot be instantiated");
+				.check_ctx("drop") && .peek(1).type != TokenType.COLON -> {
+					self.error(self.peek(), "Objects cannot declare 'drop' destructors; an object cannot be instantiated");
 					val _bad_deinit = self.parse_deinit_decl(m_pub);
 				}
 				.check(TokenType.IDENTIFIER) && .peek(1).type == TokenType.COLON -> {
@@ -436,10 +436,10 @@ impl Parser {
 				}
 				.check(TokenType.KW_FN) -> methods += self.parse_fn_decl(m_pub);
 				.check_ctx("op") -> methods += self.parse_op_decl(m_pub);
-				.check(TokenType.KW_INIT) -> methods += self.parse_init_decl(m_pub);
-				.check(TokenType.KW_DEINIT) -> {
+				.check_ctx("new") -> methods += self.parse_init_decl(m_pub);
+				.check_ctx("drop") -> {
 					if (!trait_name.empty()) {
-						self.error(self.peek(), "Destructor 'deinit' cannot be declared inside a trait implementation");
+						self.error(self.peek(), "Destructor 'drop' cannot be declared inside a trait implementation");
 					}
 					methods += self.parse_deinit_decl(m_pub);
 				}

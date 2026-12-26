@@ -17,7 +17,7 @@ pub struct HashSet<T: Hash> {
 
 impl HashSet<T: Hash> {
 
-	pub init(init_cap: usz = 0) {
+	pub new(init_cap: usz = 0) {
 		if (init_cap == 0) {
 			return Self(Array<T>(), Array<usz>(), Array<bool>(), 0);
 		}

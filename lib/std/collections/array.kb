@@ -29,7 +29,7 @@ impl Iterable for Array<T> {
 
 impl Array<T> {
 
-	pub init(items: ..T) {
+	pub new(items: ..T) {
 		val n = items.len;
 		if (n == 0) return Self(Heap.null_ptr<T>(), 0);
 		val buf = Heap.create<T>(n);
@@ -95,7 +95,7 @@ impl Array<T> {
 		self.len = new_len;
 	}
 
-	deinit {
+	drop {
 		if (self.len > 0) {
 			Heap.free(self.data);
 			self.len = 0;
@@ -204,7 +204,7 @@ impl Iterable for Slice<T> {
 
 impl Slice<T> {
 
-	pub init(data: *T, len: usz) => Self(data, len);
+	pub new(data: *T, len: usz) => Self(data, len);
 
 	pub fn empty(*self) => self.len == 0;
 

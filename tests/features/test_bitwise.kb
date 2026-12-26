@@ -9,7 +9,7 @@ pub struct BitMask {
 }
 
 impl BitMask {
-	pub init(bits: u32) => Self(bits);
+	pub new(bits: u32) => Self(bits);
 
 	pub op bit_and(*self, other: BitMask): BitMask => BitMask(self.bits & other.bits);
 	pub op bit_or(*self, other: BitMask): BitMask => BitMask(self.bits | other.bits);

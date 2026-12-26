@@ -1061,7 +1061,7 @@ impl IndexWalker {
 		val has_body = !is_extern && f.body != null;
 		val is_special = f.initializer || f.operator || f.is_deinit || f.name == "main";
 
-		val search_name = if (f.initializer) "init" else f.name;
+		val search_name = if (f.initializer) "new" else f.name;
 		val tok = find_ident_token_after(self.tokens, fl, fc, search_name);
 		val r_line = if (tok.span.line > 0) tok.span.line else fl;
 		val r_col = if (tok.span.col > 0) tok.span.col else fc;

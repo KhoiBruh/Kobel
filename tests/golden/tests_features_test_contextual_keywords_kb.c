@@ -861,6 +861,12 @@ int32_t kb_kw_const = 4;
 int32_t pub = 5;
 int32_t mod = 6;
 int32_t op = 7;
+int32_t new = 8;
+int32_t drop = 9;
+if (new + drop != 17) {
+std__io__println(KOBEL_STR("FAIL: new/drop contextual locals"));
+return;
+}
 kb_kw_const += 10;
 test_contextual_keywords__Bag b = (test_contextual_keywords__Bag){ kb_kw_struct, impl, trait, kb_kw_const, pub, mod, op };
 int32_t direct = b.kb_kw_struct + b.impl + b.trait + b.kb_kw_const + b.pub + b.mod + b.op;

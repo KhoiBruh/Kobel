@@ -64,10 +64,10 @@ pub struct ModuleLoader {
 
 impl ModuleLoader {
 
-	pub init(entry_dir: str, *extra_roots: List<str>) =>
+	pub new(entry_dir: str, *extra_roots: List<str>) =>
 		Self.build_loader(entry_dir, extra_roots, Arena(524288), null);
 
-	pub init(entry_dir: str, *extra_roots: List<str>, arena: &Arena) =>
+	pub new(entry_dir: str, *extra_roots: List<str>, arena: &Arena) =>
 		Self.build_loader(entry_dir, extra_roots, Arena.empty(), arena);
 
 	fn build_loader(

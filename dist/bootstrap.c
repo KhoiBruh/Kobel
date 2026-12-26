@@ -13832,7 +13832,7 @@ while (true) {
 compiler__lexer__Lexer_skip_space(self);
 if (compiler__lexer__Lexer_is_end(self)) {
 compiler__core__Span eof_sp = (compiler__core__Span){ self->file_id, self->line, self->col, 1 };
-return (compiler__lexer__Token){ 80, KOBEL_STR(""), eof_sp };
+return (compiler__lexer__Token){ 78, KOBEL_STR(""), eof_sp };
 }
 size_t start_cursor = self->cursor;
 size_t start_line = self->line;
@@ -14008,11 +14008,11 @@ return compiler__lexer__Lexer_scan_identifier(self, start_cursor, start_col);
 return compiler__lexer__Lexer_scan_number(self, start_cursor, start_col);
 } else {
 compiler__lexer__Lexer_record_error(self, (compiler__core__Span){ self->file_id, start_line, start_col, 1 }, kobel_concat(3, KOBEL_STR("Unexpected character '"), char_to_str(c), KOBEL_STR("'")));
-return compiler__lexer__Lexer_token(self, 81, start_cursor, start_col, start_line);
+return compiler__lexer__Lexer_token(self, 79, start_cursor, start_col, start_line);
 }
 }
 compiler__core__Span unk_sp = (compiler__core__Span){ self->file_id, self->line, self->col, 1 };
-return (compiler__lexer__Token){ 81, KOBEL_STR(""), unk_sp };
+return (compiler__lexer__Token){ 79, KOBEL_STR(""), unk_sp };
 }
 
 std__collections__List_compiler__lexer__Token compiler__lexer__Lexer_tokenize(compiler__lexer__Lexer* self) {
@@ -14021,7 +14021,7 @@ bool __kobel_alive_tokens = true;
 while (true) {
 compiler__lexer__Token tok = compiler__lexer__Lexer_next_token(self);
 std__collections__List_compiler__lexer__Token_plus_assign(&tokens, tok);
-if (tok.type == 80) {
+if (tok.type == 78) {
 break;
 }
 }
@@ -14133,7 +14133,7 @@ if (!compiler__lexer__Lexer_is_end(self) && compiler__lexer__Lexer_peek_1(self) 
 compiler__lexer__Lexer_next(self);
 }
 compiler__lexer__Lexer_record_error(self, (compiler__core__Span){ self->file_id, start_line, start_col, 1 }, KOBEL_STR("Empty or unterminated character literal"));
-return compiler__lexer__Lexer_token(self, 81, start_cursor, start_col, start_line);
+return compiler__lexer__Lexer_token(self, 79, start_cursor, start_col, start_line);
 }
 if (compiler__lexer__Lexer_peek_1(self) == '\\') {
 compiler__lexer__Lexer_next(self);
@@ -14146,7 +14146,7 @@ compiler__lexer__Lexer_next(self);
 return compiler__lexer__Lexer_token(self, 51, start_cursor, start_col, start_line);
 }
 compiler__lexer__Lexer_record_error(self, (compiler__core__Span){ self->file_id, start_line, start_col, 1 }, KOBEL_STR("Unterminated character literal"));
-return compiler__lexer__Lexer_token(self, 81, start_cursor, start_col, start_line);
+return compiler__lexer__Lexer_token(self, 79, start_cursor, start_col, start_line);
 }
 
 compiler__lexer__Token compiler__lexer__Lexer_scan_string(compiler__lexer__Lexer* self, size_t start_cursor, size_t start_col) {
@@ -14183,7 +14183,7 @@ compiler__lexer__Lexer_next(self);
 }
 if (!closed) {
 compiler__lexer__Lexer_record_error(self, (compiler__core__Span){ self->file_id, start_line, start_col, 1 }, KOBEL_STR("Unterminated string literal"));
-return compiler__lexer__Lexer_token(self, 81, start_cursor, start_col, start_line);
+return compiler__lexer__Lexer_token(self, 79, start_cursor, start_col, start_line);
 }
 return compiler__lexer__Lexer_token(self, 53, start_cursor, start_col, start_line);
 }
@@ -14226,7 +14226,7 @@ compiler__lexer__Lexer_next(self);
 }
 if (!closed) {
 compiler__lexer__Lexer_record_error(self, (compiler__core__Span){ self->file_id, start_line, start_col, 1 }, KOBEL_STR("Unterminated multiline string literal"));
-return compiler__lexer__Lexer_token(self, 81, start_cursor, start_col, start_line);
+return compiler__lexer__Lexer_token(self, 79, start_cursor, start_col, start_line);
 }
 return compiler__lexer__Lexer_token(self, 53, start_cursor, start_col, start_line);
 }
@@ -14465,11 +14465,11 @@ void compiler__lexer__Token_unpack_1_2(compiler__lexer__Token* self, compiler__l
 }
 
 kobel_str compiler__lexer__token_lexeme(compiler__lexer__TokenType t) {
-    return t == 0 ? KOBEL_STR(";") : t == 1 ? KOBEL_STR(":") : t == 2 ? KOBEL_STR(",") : t == 3 ? KOBEL_STR(".") : t == 4 ? KOBEL_STR("!") : t == 5 ? KOBEL_STR("=") : t == 6 ? KOBEL_STR("+") : t == 7 ? KOBEL_STR("-") : t == 8 ? KOBEL_STR("*") : t == 9 ? KOBEL_STR("/") : t == 10 ? KOBEL_STR("%") : t == 11 ? KOBEL_STR(">") : t == 12 ? KOBEL_STR("<") : t == 13 ? KOBEL_STR("[") : t == 14 ? KOBEL_STR("]") : t == 15 ? KOBEL_STR("(") : t == 16 ? KOBEL_STR(")") : t == 17 ? KOBEL_STR("{") : t == 18 ? KOBEL_STR("}") : t == 19 ? KOBEL_STR("&") : t == 20 ? KOBEL_STR("|") : t == 21 ? KOBEL_STR("^") : t == 22 ? KOBEL_STR("~") : t == 23 ? KOBEL_STR("?") : t == 24 ? KOBEL_STR("==") : t == 25 ? KOBEL_STR("!=") : t == 26 ? KOBEL_STR("<=") : t == 27 ? KOBEL_STR(">=") : t == 28 ? KOBEL_STR("<<") : t == 29 ? KOBEL_STR(">>") : t == 30 ? KOBEL_STR("&&") : t == 31 ? KOBEL_STR("||") : t == 32 ? KOBEL_STR("=>") : t == 33 ? KOBEL_STR("->") : t == 34 ? KOBEL_STR("..") : t == 35 ? KOBEL_STR("..<") : t == 36 ? KOBEL_STR("++") : t == 37 ? KOBEL_STR("--") : t == 38 ? KOBEL_STR("+=") : t == 39 ? KOBEL_STR("-=") : t == 40 ? KOBEL_STR("*=") : t == 41 ? KOBEL_STR("/=") : t == 42 ? KOBEL_STR("%=") : t == 43 ? KOBEL_STR("&=") : t == 44 ? KOBEL_STR("|=") : t == 45 ? KOBEL_STR("^=") : t == 46 ? KOBEL_STR("<<=") : t == 47 ? KOBEL_STR(">>=") : t == 48 ? KOBEL_STR("?:") : t == 49 ? KOBEL_STR("?.") : t == 50 ? KOBEL_STR("!:") : t == 55 ? KOBEL_STR("extern") : t == 56 ? KOBEL_STR("enum") : t == 57 ? KOBEL_STR("fn") : t == 58 ? KOBEL_STR("return") : t == 59 ? KOBEL_STR("null") : t == 60 ? KOBEL_STR("true") : t == 61 ? KOBEL_STR("false") : t == 62 ? KOBEL_STR("val") : t == 63 ? KOBEL_STR("var") : t == 64 ? KOBEL_STR("as") : t == 65 ? KOBEL_STR("while") : t == 66 ? KOBEL_STR("break") : t == 67 ? KOBEL_STR("continue") : t == 68 ? KOBEL_STR("if") : t == 69 ? KOBEL_STR("else") : t == 70 ? KOBEL_STR("when") : t == 71 ? KOBEL_STR("use") : t == 72 ? KOBEL_STR("for") : t == 73 ? KOBEL_STR("in") : t == 74 ? KOBEL_STR("yield") : t == 75 ? KOBEL_STR("defer") : t == 76 ? KOBEL_STR("is") : t == 77 ? KOBEL_STR("init") : t == 78 ? KOBEL_STR("deinit") : t == 79 ? KOBEL_STR("fault") : KOBEL_STR("");
+    return t == 0 ? KOBEL_STR(";") : t == 1 ? KOBEL_STR(":") : t == 2 ? KOBEL_STR(",") : t == 3 ? KOBEL_STR(".") : t == 4 ? KOBEL_STR("!") : t == 5 ? KOBEL_STR("=") : t == 6 ? KOBEL_STR("+") : t == 7 ? KOBEL_STR("-") : t == 8 ? KOBEL_STR("*") : t == 9 ? KOBEL_STR("/") : t == 10 ? KOBEL_STR("%") : t == 11 ? KOBEL_STR(">") : t == 12 ? KOBEL_STR("<") : t == 13 ? KOBEL_STR("[") : t == 14 ? KOBEL_STR("]") : t == 15 ? KOBEL_STR("(") : t == 16 ? KOBEL_STR(")") : t == 17 ? KOBEL_STR("{") : t == 18 ? KOBEL_STR("}") : t == 19 ? KOBEL_STR("&") : t == 20 ? KOBEL_STR("|") : t == 21 ? KOBEL_STR("^") : t == 22 ? KOBEL_STR("~") : t == 23 ? KOBEL_STR("?") : t == 24 ? KOBEL_STR("==") : t == 25 ? KOBEL_STR("!=") : t == 26 ? KOBEL_STR("<=") : t == 27 ? KOBEL_STR(">=") : t == 28 ? KOBEL_STR("<<") : t == 29 ? KOBEL_STR(">>") : t == 30 ? KOBEL_STR("&&") : t == 31 ? KOBEL_STR("||") : t == 32 ? KOBEL_STR("=>") : t == 33 ? KOBEL_STR("->") : t == 34 ? KOBEL_STR("..") : t == 35 ? KOBEL_STR("..<") : t == 36 ? KOBEL_STR("++") : t == 37 ? KOBEL_STR("--") : t == 38 ? KOBEL_STR("+=") : t == 39 ? KOBEL_STR("-=") : t == 40 ? KOBEL_STR("*=") : t == 41 ? KOBEL_STR("/=") : t == 42 ? KOBEL_STR("%=") : t == 43 ? KOBEL_STR("&=") : t == 44 ? KOBEL_STR("|=") : t == 45 ? KOBEL_STR("^=") : t == 46 ? KOBEL_STR("<<=") : t == 47 ? KOBEL_STR(">>=") : t == 48 ? KOBEL_STR("?:") : t == 49 ? KOBEL_STR("?.") : t == 50 ? KOBEL_STR("!:") : t == 55 ? KOBEL_STR("extern") : t == 56 ? KOBEL_STR("enum") : t == 57 ? KOBEL_STR("fn") : t == 58 ? KOBEL_STR("return") : t == 59 ? KOBEL_STR("null") : t == 60 ? KOBEL_STR("true") : t == 61 ? KOBEL_STR("false") : t == 62 ? KOBEL_STR("val") : t == 63 ? KOBEL_STR("var") : t == 64 ? KOBEL_STR("as") : t == 65 ? KOBEL_STR("while") : t == 66 ? KOBEL_STR("break") : t == 67 ? KOBEL_STR("continue") : t == 68 ? KOBEL_STR("if") : t == 69 ? KOBEL_STR("else") : t == 70 ? KOBEL_STR("when") : t == 71 ? KOBEL_STR("use") : t == 72 ? KOBEL_STR("for") : t == 73 ? KOBEL_STR("in") : t == 74 ? KOBEL_STR("yield") : t == 75 ? KOBEL_STR("defer") : t == 76 ? KOBEL_STR("is") : t == 77 ? KOBEL_STR("fault") : KOBEL_STR("");
 }
 
 compiler__lexer__TokenType compiler__lexer__token_from_keyword(kobel_str text) {
-    return kobel_streq(text, KOBEL_STR("extern")) ? 55 : kobel_streq(text, KOBEL_STR("enum")) ? 56 : kobel_streq(text, KOBEL_STR("fault")) ? 79 : kobel_streq(text, KOBEL_STR("fn")) ? 57 : kobel_streq(text, KOBEL_STR("return")) ? 58 : kobel_streq(text, KOBEL_STR("null")) ? 59 : kobel_streq(text, KOBEL_STR("true")) ? 60 : kobel_streq(text, KOBEL_STR("false")) ? 61 : kobel_streq(text, KOBEL_STR("val")) ? 62 : kobel_streq(text, KOBEL_STR("var")) ? 63 : kobel_streq(text, KOBEL_STR("as")) ? 64 : kobel_streq(text, KOBEL_STR("while")) ? 65 : kobel_streq(text, KOBEL_STR("break")) ? 66 : kobel_streq(text, KOBEL_STR("continue")) ? 67 : kobel_streq(text, KOBEL_STR("if")) ? 68 : kobel_streq(text, KOBEL_STR("else")) ? 69 : kobel_streq(text, KOBEL_STR("when")) ? 70 : kobel_streq(text, KOBEL_STR("use")) ? 71 : kobel_streq(text, KOBEL_STR("for")) ? 72 : kobel_streq(text, KOBEL_STR("in")) ? 73 : kobel_streq(text, KOBEL_STR("yield")) ? 74 : kobel_streq(text, KOBEL_STR("is")) ? 76 : kobel_streq(text, KOBEL_STR("init")) ? 77 : kobel_streq(text, KOBEL_STR("deinit")) ? 78 : kobel_streq(text, KOBEL_STR("defer")) ? 75 : 54;
+    return kobel_streq(text, KOBEL_STR("extern")) ? 55 : kobel_streq(text, KOBEL_STR("enum")) ? 56 : kobel_streq(text, KOBEL_STR("fault")) ? 77 : kobel_streq(text, KOBEL_STR("fn")) ? 57 : kobel_streq(text, KOBEL_STR("return")) ? 58 : kobel_streq(text, KOBEL_STR("null")) ? 59 : kobel_streq(text, KOBEL_STR("true")) ? 60 : kobel_streq(text, KOBEL_STR("false")) ? 61 : kobel_streq(text, KOBEL_STR("val")) ? 62 : kobel_streq(text, KOBEL_STR("var")) ? 63 : kobel_streq(text, KOBEL_STR("as")) ? 64 : kobel_streq(text, KOBEL_STR("while")) ? 65 : kobel_streq(text, KOBEL_STR("break")) ? 66 : kobel_streq(text, KOBEL_STR("continue")) ? 67 : kobel_streq(text, KOBEL_STR("if")) ? 68 : kobel_streq(text, KOBEL_STR("else")) ? 69 : kobel_streq(text, KOBEL_STR("when")) ? 70 : kobel_streq(text, KOBEL_STR("use")) ? 71 : kobel_streq(text, KOBEL_STR("for")) ? 72 : kobel_streq(text, KOBEL_STR("in")) ? 73 : kobel_streq(text, KOBEL_STR("yield")) ? 74 : kobel_streq(text, KOBEL_STR("is")) ? 76 : kobel_streq(text, KOBEL_STR("defer")) ? 75 : 54;
 }
 
 kobel_str compiler__ast__NodeData__Program_declared_module_name(compiler__ast__NodeData__Program* self) {
@@ -14695,11 +14695,11 @@ compiler__ast__AstNode* compiler__parser__Parser_parse_init_decl(compiler__parse
 compiler__lexer__Token kw = compiler__parser__Parser_advance(self);
 std__collections__List_compiler__ast__GenericParam type_params = compiler__parser__Parser_parse_generic_params(self);
 bool __kobel_alive_type_params = true;
-std__collections__List_compiler__ast__Param params = compiler__parser__Parser_parse_param_list(self, false, KOBEL_STR("Expected '(' after 'init'"));
+std__collections__List_compiler__ast__Param params = compiler__parser__Parser_parse_param_list(self, false, KOBEL_STR("Expected '(' after 'new'"));
 bool __kobel_alive_params = true;
 if (compiler__parser__Parser_check(self, 1)) {
 compiler__lexer__Token col_tok = compiler__parser__Parser_peek_1(self);
-compiler__parser__Parser_error(self, col_tok, KOBEL_STR("Constructor 'init' cannot declare a return type; it always returns the enclosing type"));
+compiler__parser__Parser_error(self, col_tok, KOBEL_STR("Constructor 'new' cannot declare a return type; it always returns the enclosing type"));
 compiler__parser__Parser_advance(self);
 compiler__parser__Parser_parse_type(self);
 }
@@ -14716,16 +14716,16 @@ return __ret_tmp;
 compiler__ast__AstNode* compiler__parser__Parser_parse_deinit_decl(compiler__parser__Parser* self, bool public) {
 compiler__lexer__Token kw = compiler__parser__Parser_advance(self);
 if (public) {
-compiler__parser__Parser_error(self, kw, KOBEL_STR("Destructor 'deinit' cannot be declared 'pub'"));
+compiler__parser__Parser_error(self, kw, KOBEL_STR("Destructor 'drop' cannot be declared 'pub'"));
 }
 if (compiler__parser__Parser_check(self, 15)) {
-compiler__parser__Parser_error(self, compiler__parser__Parser_peek_1(self), KOBEL_STR("Destructor 'deinit' cannot declare parameters; '&self' is implicit"));
+compiler__parser__Parser_error(self, compiler__parser__Parser_peek_1(self), KOBEL_STR("Destructor 'drop' cannot declare parameters; '&self' is implicit"));
 std__collections__List_compiler__ast__Param _bad_params = compiler__parser__Parser_parse_param_list(self, true, KOBEL_STR("Expected '('"));
 bool __kobel_alive__bad_params = true;
 if (__kobel_alive__bad_params) __kobel_drop_std__collections__List_compiler__ast__Param(&_bad_params);
 }
 if (compiler__parser__Parser_check(self, 1)) {
-compiler__parser__Parser_error(self, compiler__parser__Parser_peek_1(self), KOBEL_STR("Destructor 'deinit' cannot declare a return type"));
+compiler__parser__Parser_error(self, compiler__parser__Parser_peek_1(self), KOBEL_STR("Destructor 'drop' cannot declare a return type"));
 compiler__parser__Parser_advance(self);
 compiler__ast__AstNode* _bad_ret = compiler__parser__Parser_parse_type(self);
 }
@@ -14840,10 +14840,10 @@ std__collections__List_str_plus_assign(&assoc, a_name.text);
 std__collections__List_mut_ptr_compiler__ast__AstNode_plus_assign(&methods, compiler__parser__Parser_parse_fn_decl(self, m_pub));
 } else if (compiler__parser__Parser_check_ctx(self, KOBEL_STR("op"))) {
 std__collections__List_mut_ptr_compiler__ast__AstNode_plus_assign(&methods, compiler__parser__Parser_parse_op_decl(self, m_pub));
-} else if (compiler__parser__Parser_check(self, 77)) {
+} else if (compiler__parser__Parser_check_ctx(self, KOBEL_STR("new"))) {
 std__collections__List_mut_ptr_compiler__ast__AstNode_plus_assign(&methods, compiler__parser__Parser_parse_init_decl(self, m_pub));
-} else if (compiler__parser__Parser_check(self, 78)) {
-compiler__parser__Parser_error(self, compiler__parser__Parser_peek_1(self), KOBEL_STR("Destructor 'deinit' cannot be declared inside a trait"));
+} else if (compiler__parser__Parser_check_ctx(self, KOBEL_STR("drop"))) {
+compiler__parser__Parser_error(self, compiler__parser__Parser_peek_1(self), KOBEL_STR("Destructor 'drop' cannot be declared inside a trait"));
 compiler__ast__AstNode* _bad_deinit = compiler__parser__Parser_parse_deinit_decl(self, m_pub);
 } else {
 compiler__lexer__Token tok = compiler__parser__Parser_peek_1(self);
@@ -14895,14 +14895,14 @@ if (compiler__parser__Parser_check(self, 57)) {
 std__collections__List_mut_ptr_compiler__ast__AstNode_plus_assign(&methods, compiler__parser__Parser_parse_fn_decl(self, m_pub));
 } else if (compiler__parser__Parser_check_ctx(self, KOBEL_STR("const")) && compiler__parser__Parser_peek_2(self, 1).type != 1) {
 std__collections__List_mut_ptr_compiler__ast__AstNode_plus_assign(&consts, compiler__parser__Parser_parse_const_decl(self, m_pub));
-} else if (compiler__parser__Parser_check(self, 77)) {
-compiler__parser__Parser_error(self, compiler__parser__Parser_peek_1(self), KOBEL_STR("Objects cannot declare 'init' constructors; an object cannot be instantiated"));
+} else if (compiler__parser__Parser_check_ctx(self, KOBEL_STR("new")) && compiler__parser__Parser_peek_2(self, 1).type != 1) {
+compiler__parser__Parser_error(self, compiler__parser__Parser_peek_1(self), KOBEL_STR("Objects cannot declare 'new' constructors; an object cannot be instantiated"));
 compiler__ast__AstNode* _bad_init = compiler__parser__Parser_parse_init_decl(self, m_pub);
 } else if (compiler__parser__Parser_check_ctx(self, KOBEL_STR("op")) && compiler__parser__Parser_peek_2(self, 1).type != 1) {
 compiler__parser__Parser_error(self, compiler__parser__Parser_peek_1(self), KOBEL_STR("Objects cannot declare operators; an object cannot be instantiated"));
 compiler__ast__AstNode* _bad_op = compiler__parser__Parser_parse_op_decl(self, m_pub);
-} else if (compiler__parser__Parser_check(self, 78)) {
-compiler__parser__Parser_error(self, compiler__parser__Parser_peek_1(self), KOBEL_STR("Objects cannot declare 'deinit' destructors; an object cannot be instantiated"));
+} else if (compiler__parser__Parser_check_ctx(self, KOBEL_STR("drop")) && compiler__parser__Parser_peek_2(self, 1).type != 1) {
+compiler__parser__Parser_error(self, compiler__parser__Parser_peek_1(self), KOBEL_STR("Objects cannot declare 'drop' destructors; an object cannot be instantiated"));
 compiler__ast__AstNode* _bad_deinit = compiler__parser__Parser_parse_deinit_decl(self, m_pub);
 } else if (compiler__parser__Parser_check(self, 54) && compiler__parser__Parser_peek_2(self, 1).type == 1) {
 compiler__parser__Parser_error(self, compiler__parser__Parser_peek_1(self), KOBEL_STR("Objects cannot contain fields; only 'fn' and 'const' declarations are allowed inside 'object'"));
@@ -14973,11 +14973,11 @@ std__collections__List_compiler__ast__AssocBinding_plus_assign(&bindings, (compi
 std__collections__List_mut_ptr_compiler__ast__AstNode_plus_assign(&methods, compiler__parser__Parser_parse_fn_decl(self, m_pub));
 } else if (compiler__parser__Parser_check_ctx(self, KOBEL_STR("op"))) {
 std__collections__List_mut_ptr_compiler__ast__AstNode_plus_assign(&methods, compiler__parser__Parser_parse_op_decl(self, m_pub));
-} else if (compiler__parser__Parser_check(self, 77)) {
+} else if (compiler__parser__Parser_check_ctx(self, KOBEL_STR("new"))) {
 std__collections__List_mut_ptr_compiler__ast__AstNode_plus_assign(&methods, compiler__parser__Parser_parse_init_decl(self, m_pub));
-} else if (compiler__parser__Parser_check(self, 78)) {
+} else if (compiler__parser__Parser_check_ctx(self, KOBEL_STR("drop"))) {
 if (!str_empty(trait_name)) {
-compiler__parser__Parser_error(self, compiler__parser__Parser_peek_1(self), KOBEL_STR("Destructor 'deinit' cannot be declared inside a trait implementation"));
+compiler__parser__Parser_error(self, compiler__parser__Parser_peek_1(self), KOBEL_STR("Destructor 'drop' cannot be declared inside a trait implementation"));
 }
 std__collections__List_mut_ptr_compiler__ast__AstNode_plus_assign(&methods, compiler__parser__Parser_parse_deinit_decl(self, m_pub));
 } else {
@@ -15885,7 +15885,7 @@ if (self->current >= self->tokens.len) {
 return true;
 }
 compiler__lexer__Token token = std__collections__List_compiler__lexer__Token_get(&self->tokens, self->current);
-return token.type == 80;
+return token.type == 78;
 }
 
 compiler__lexer__Token compiler__parser__Parser_peek_1(compiler__parser__Parser* self) {
@@ -16028,7 +16028,7 @@ bool compiler__parser__Parser_is_expr_continuation(compiler__parser__Parser* sel
 
 bool compiler__parser__Parser_is_decl_keyword_after_pub(compiler__parser__Parser* self) {
 compiler__lexer__Token nxt = compiler__parser__Parser_peek_2(self, 1);
-if (nxt.type == 57 || nxt.type == 56 || nxt.type == 79 || nxt.type == 71 || nxt.type == 55) {
+if (nxt.type == 57 || nxt.type == 56 || nxt.type == 77 || nxt.type == 71 || nxt.type == 55) {
 return true;
 }
 if (nxt.type == 54 && (kobel_streq(nxt.text, KOBEL_STR("struct")) || kobel_streq(nxt.text, KOBEL_STR("trait")) || kobel_streq(nxt.text, KOBEL_STR("impl")) || kobel_streq(nxt.text, KOBEL_STR("const")) || kobel_streq(nxt.text, KOBEL_STR("mod")) || kobel_streq(nxt.text, KOBEL_STR("op")) || kobel_streq(nxt.text, KOBEL_STR("object")))) {
@@ -16039,7 +16039,7 @@ return false;
 
 bool compiler__parser__Parser_is_decl_start(compiler__parser__Parser* self) {
 compiler__lexer__Token tok = compiler__parser__Parser_peek_1(self);
-if (tok.type == 57 || tok.type == 56 || tok.type == 79 || tok.type == 71 || tok.type == 55) {
+if (tok.type == 57 || tok.type == 56 || tok.type == 77 || tok.type == 71 || tok.type == 55) {
 return true;
 }
 if (tok.type == 54) {
@@ -16208,7 +16208,7 @@ if (token.type == 57) {
 return compiler__parser__Parser_parse_fn_decl(self, public);
 } else if (token.type == 56) {
 return compiler__parser__Parser_parse_enum_decl(self, public);
-} else if (token.type == 79) {
+} else if (token.type == 77) {
 return compiler__parser__Parser_parse_fault_decl(self, public);
 } else if (token.type == 71) {
 return compiler__parser__Parser_parse_use_decl(self);
@@ -16321,7 +16321,7 @@ if (depth < 2) {
 return false;
 }
 depth -= 2;
-} else if (t_token.type == 0 || t_token.type == 17 || t_token.type == 18 || t_token.type == 80) {
+} else if (t_token.type == 0 || t_token.type == 17 || t_token.type == 18 || t_token.type == 78) {
 return false;
 }
 current++;
@@ -16435,7 +16435,7 @@ bool has_var = true;
 bool is_paren_destruct = false;
 if (compiler__parser__Parser_check(self, 15)) {
 size_t index = 1;
-while (compiler__parser__Parser_peek_2(self, index).type != 80 && compiler__parser__Parser_peek_2(self, index).type != 16) {
+while (compiler__parser__Parser_peek_2(self, index).type != 78 && compiler__parser__Parser_peek_2(self, index).type != 16) {
 index++;
 }
 if (compiler__parser__Parser_peek_2(self, index).type == 16 && compiler__parser__Parser_peek_2(self, index + 1).type == 73) {
@@ -17316,15 +17316,15 @@ kobel_str compiler__driver__pos_key(size_t line, size_t col) {
 }
 
 kobel_str compiler__driver__token_type_name(compiler__lexer__TokenType t) {
-    return t == 0 ? KOBEL_STR("SEMI_COLON") : t == 1 ? KOBEL_STR("COLON") : t == 2 ? KOBEL_STR("COMMA") : t == 3 ? KOBEL_STR("DOT") : t == 4 ? KOBEL_STR("BANG") : t == 5 ? KOBEL_STR("EQUAL") : t == 6 ? KOBEL_STR("PLUS") : t == 7 ? KOBEL_STR("MINUS") : t == 8 ? KOBEL_STR("STAR") : t == 9 ? KOBEL_STR("SLASH") : t == 10 ? KOBEL_STR("PERCENT") : t == 11 ? KOBEL_STR("GREATER") : t == 12 ? KOBEL_STR("LESS") : t == 13 ? KOBEL_STR("OPEN_BRACKET") : t == 14 ? KOBEL_STR("CLOSE_BRACKET") : t == 15 ? KOBEL_STR("OPEN_PAREN") : t == 16 ? KOBEL_STR("CLOSE_PAREN") : t == 17 ? KOBEL_STR("OPEN_BRACE") : t == 18 ? KOBEL_STR("CLOSE_BRACE") : t == 19 ? KOBEL_STR("AMPERSAND") : t == 20 ? KOBEL_STR("PIPE") : t == 21 ? KOBEL_STR("CARET") : t == 22 ? KOBEL_STR("TILDE") : t == 23 ? KOBEL_STR("QUESTION") : t == 24 ? KOBEL_STR("EQUAL_EQUAL") : t == 25 ? KOBEL_STR("BANG_EQUAL") : t == 26 ? KOBEL_STR("LESS_EQUAL") : t == 27 ? KOBEL_STR("GREATER_EQUAL") : t == 28 ? KOBEL_STR("LESS_LESS") : t == 29 ? KOBEL_STR("GREATER_GREATER") : t == 30 ? KOBEL_STR("AND_AND") : t == 31 ? KOBEL_STR("OR_OR") : t == 32 ? KOBEL_STR("FAT_ARROW") : t == 33 ? KOBEL_STR("ARROW") : t == 34 ? KOBEL_STR("DOT_DOT") : t == 35 ? KOBEL_STR("DOT_DOT_LESS") : t == 36 ? KOBEL_STR("PLUS_PLUS") : t == 37 ? KOBEL_STR("MINUS_MINUS") : t == 38 ? KOBEL_STR("PLUS_EQUAL") : t == 39 ? KOBEL_STR("MINUS_EQUAL") : t == 40 ? KOBEL_STR("STAR_EQUAL") : t == 41 ? KOBEL_STR("SLASH_EQUAL") : t == 42 ? KOBEL_STR("PERCENT_EQUAL") : t == 43 ? KOBEL_STR("AMPERSAND_EQUAL") : t == 44 ? KOBEL_STR("PIPE_EQUAL") : t == 45 ? KOBEL_STR("CARET_EQUAL") : t == 46 ? KOBEL_STR("LESS_LESS_EQUAL") : t == 47 ? KOBEL_STR("GREATER_GREATER_EQUAL") : t == 48 ? KOBEL_STR("QUESTION_COLON") : t == 49 ? KOBEL_STR("QUESTION_DOT") : t == 50 ? KOBEL_STR("BANG_COLON") : t == 51 ? KOBEL_STR("CHAR") : t == 52 ? KOBEL_STR("NUMBER") : t == 53 ? KOBEL_STR("STRING") : t == 54 ? KOBEL_STR("IDENTIFIER") : t == 55 ? KOBEL_STR("KW_EXTERN") : t == 56 ? KOBEL_STR("KW_ENUM") : t == 57 ? KOBEL_STR("KW_FN") : t == 58 ? KOBEL_STR("KW_RETURN") : t == 59 ? KOBEL_STR("KW_NULL") : t == 60 ? KOBEL_STR("KW_TRUE") : t == 61 ? KOBEL_STR("KW_FALSE") : t == 62 ? KOBEL_STR("KW_VAL") : t == 63 ? KOBEL_STR("KW_VAR") : t == 64 ? KOBEL_STR("KW_AS") : t == 65 ? KOBEL_STR("KW_WHILE") : t == 66 ? KOBEL_STR("KW_BREAK") : t == 67 ? KOBEL_STR("KW_CONTINUE") : t == 68 ? KOBEL_STR("KW_IF") : t == 69 ? KOBEL_STR("KW_ELSE") : t == 70 ? KOBEL_STR("KW_WHEN") : t == 71 ? KOBEL_STR("KW_USE") : t == 72 ? KOBEL_STR("KW_FOR") : t == 73 ? KOBEL_STR("KW_IN") : t == 74 ? KOBEL_STR("KW_YIELD") : t == 75 ? KOBEL_STR("KW_DEFER") : t == 76 ? KOBEL_STR("KW_IS") : t == 77 ? KOBEL_STR("KW_INIT") : t == 78 ? KOBEL_STR("KW_DEINIT") : t == 79 ? KOBEL_STR("KW_FAULT") : t == 80 ? KOBEL_STR("END_OF_FILE") : KOBEL_STR("UNKNOWN");
+    return t == 0 ? KOBEL_STR("SEMI_COLON") : t == 1 ? KOBEL_STR("COLON") : t == 2 ? KOBEL_STR("COMMA") : t == 3 ? KOBEL_STR("DOT") : t == 4 ? KOBEL_STR("BANG") : t == 5 ? KOBEL_STR("EQUAL") : t == 6 ? KOBEL_STR("PLUS") : t == 7 ? KOBEL_STR("MINUS") : t == 8 ? KOBEL_STR("STAR") : t == 9 ? KOBEL_STR("SLASH") : t == 10 ? KOBEL_STR("PERCENT") : t == 11 ? KOBEL_STR("GREATER") : t == 12 ? KOBEL_STR("LESS") : t == 13 ? KOBEL_STR("OPEN_BRACKET") : t == 14 ? KOBEL_STR("CLOSE_BRACKET") : t == 15 ? KOBEL_STR("OPEN_PAREN") : t == 16 ? KOBEL_STR("CLOSE_PAREN") : t == 17 ? KOBEL_STR("OPEN_BRACE") : t == 18 ? KOBEL_STR("CLOSE_BRACE") : t == 19 ? KOBEL_STR("AMPERSAND") : t == 20 ? KOBEL_STR("PIPE") : t == 21 ? KOBEL_STR("CARET") : t == 22 ? KOBEL_STR("TILDE") : t == 23 ? KOBEL_STR("QUESTION") : t == 24 ? KOBEL_STR("EQUAL_EQUAL") : t == 25 ? KOBEL_STR("BANG_EQUAL") : t == 26 ? KOBEL_STR("LESS_EQUAL") : t == 27 ? KOBEL_STR("GREATER_EQUAL") : t == 28 ? KOBEL_STR("LESS_LESS") : t == 29 ? KOBEL_STR("GREATER_GREATER") : t == 30 ? KOBEL_STR("AND_AND") : t == 31 ? KOBEL_STR("OR_OR") : t == 32 ? KOBEL_STR("FAT_ARROW") : t == 33 ? KOBEL_STR("ARROW") : t == 34 ? KOBEL_STR("DOT_DOT") : t == 35 ? KOBEL_STR("DOT_DOT_LESS") : t == 36 ? KOBEL_STR("PLUS_PLUS") : t == 37 ? KOBEL_STR("MINUS_MINUS") : t == 38 ? KOBEL_STR("PLUS_EQUAL") : t == 39 ? KOBEL_STR("MINUS_EQUAL") : t == 40 ? KOBEL_STR("STAR_EQUAL") : t == 41 ? KOBEL_STR("SLASH_EQUAL") : t == 42 ? KOBEL_STR("PERCENT_EQUAL") : t == 43 ? KOBEL_STR("AMPERSAND_EQUAL") : t == 44 ? KOBEL_STR("PIPE_EQUAL") : t == 45 ? KOBEL_STR("CARET_EQUAL") : t == 46 ? KOBEL_STR("LESS_LESS_EQUAL") : t == 47 ? KOBEL_STR("GREATER_GREATER_EQUAL") : t == 48 ? KOBEL_STR("QUESTION_COLON") : t == 49 ? KOBEL_STR("QUESTION_DOT") : t == 50 ? KOBEL_STR("BANG_COLON") : t == 51 ? KOBEL_STR("CHAR") : t == 52 ? KOBEL_STR("NUMBER") : t == 53 ? KOBEL_STR("STRING") : t == 54 ? KOBEL_STR("IDENTIFIER") : t == 55 ? KOBEL_STR("KW_EXTERN") : t == 56 ? KOBEL_STR("KW_ENUM") : t == 57 ? KOBEL_STR("KW_FN") : t == 58 ? KOBEL_STR("KW_RETURN") : t == 59 ? KOBEL_STR("KW_NULL") : t == 60 ? KOBEL_STR("KW_TRUE") : t == 61 ? KOBEL_STR("KW_FALSE") : t == 62 ? KOBEL_STR("KW_VAL") : t == 63 ? KOBEL_STR("KW_VAR") : t == 64 ? KOBEL_STR("KW_AS") : t == 65 ? KOBEL_STR("KW_WHILE") : t == 66 ? KOBEL_STR("KW_BREAK") : t == 67 ? KOBEL_STR("KW_CONTINUE") : t == 68 ? KOBEL_STR("KW_IF") : t == 69 ? KOBEL_STR("KW_ELSE") : t == 70 ? KOBEL_STR("KW_WHEN") : t == 71 ? KOBEL_STR("KW_USE") : t == 72 ? KOBEL_STR("KW_FOR") : t == 73 ? KOBEL_STR("KW_IN") : t == 74 ? KOBEL_STR("KW_YIELD") : t == 75 ? KOBEL_STR("KW_DEFER") : t == 76 ? KOBEL_STR("KW_IS") : t == 77 ? KOBEL_STR("KW_FAULT") : t == 78 ? KOBEL_STR("END_OF_FILE") : KOBEL_STR("UNKNOWN");
 }
 
 bool compiler__driver__is_hard_keyword(compiler__lexer__TokenType t) {
-    return t == 55 || t == 56 || t == 57 || t == 58 || t == 59 || t == 60 || t == 61 || t == 62 || t == 63 || t == 64 || t == 65 || t == 66 || t == 67 || t == 68 || t == 69 || t == 70 || t == 71 || t == 72 || t == 73 || t == 74 || t == 75 || t == 76 || t == 77 || t == 78 || t == 79;
+    return t == 55 || t == 56 || t == 57 || t == 58 || t == 59 || t == 60 || t == 61 || t == 62 || t == 63 || t == 64 || t == 65 || t == 66 || t == 67 || t == 68 || t == 69 || t == 70 || t == 71 || t == 72 || t == 73 || t == 74 || t == 75 || t == 76 || t == 77;
 }
 
 bool compiler__driver__is_ctx_word(compiler__lexer__Token tok) {
-    return tok.type == 54 && (kobel_streq(tok.text, KOBEL_STR("op")) || kobel_streq(tok.text, KOBEL_STR("struct")) || kobel_streq(tok.text, KOBEL_STR("impl")) || kobel_streq(tok.text, KOBEL_STR("trait")) || kobel_streq(tok.text, KOBEL_STR("const")) || kobel_streq(tok.text, KOBEL_STR("pub")) || kobel_streq(tok.text, KOBEL_STR("mod")) || kobel_streq(tok.text, KOBEL_STR("object")) || kobel_streq(tok.text, KOBEL_STR("type")));
+    return tok.type == 54 && (kobel_streq(tok.text, KOBEL_STR("op")) || kobel_streq(tok.text, KOBEL_STR("struct")) || kobel_streq(tok.text, KOBEL_STR("impl")) || kobel_streq(tok.text, KOBEL_STR("trait")) || kobel_streq(tok.text, KOBEL_STR("const")) || kobel_streq(tok.text, KOBEL_STR("pub")) || kobel_streq(tok.text, KOBEL_STR("mod")) || kobel_streq(tok.text, KOBEL_STR("object")) || kobel_streq(tok.text, KOBEL_STR("type")) || kobel_streq(tok.text, KOBEL_STR("new")) || kobel_streq(tok.text, KOBEL_STR("drop")));
 }
 
 bool compiler__driver__is_ctx_decl_word(compiler__lexer__Token tok) {
@@ -17336,7 +17336,7 @@ bool compiler__driver__is_operator_tok(compiler__lexer__TokenType t) {
 }
 
 kobel_str compiler__driver__default_tok_role(compiler__lexer__Token tok) {
-if (tok.type == 81) {
+if (tok.type == 79) {
 return KOBEL_STR("error");
 }
 if (tok.type == 52 || tok.type == 53 || tok.type == 51 || tok.type == 60 || tok.type == 61 || tok.type == 59) {
@@ -17358,7 +17358,7 @@ return KOBEL_STR("punct");
 }
 
 kobel_str compiler__driver__default_tok_detail(compiler__lexer__Token tok) {
-if (tok.type == 81) {
+if (tok.type == 79) {
 return KOBEL_STR("Unrecognized character/token");
 }
 if (compiler__driver__is_ctx_decl_word(tok)) {
@@ -18141,7 +18141,7 @@ __for_go = __for_i > __for_e;
 while (__for_go) {
 size_t i = __for_i;
 compiler__lexer__Token tok = std__collections__List_compiler__lexer__Token_get(tokens, i);
-if (tok.type == 80) {
+if (tok.type == 78) {
 break;
 }
 kobel_str k = compiler__driver__pos_key(tok.span.line, tok.span.col);
@@ -18231,7 +18231,7 @@ continue;
 }
 if (i > 0 && tok.type == 54) {
 compiler__lexer__Token prev = std__collections__List_compiler__lexer__Token_get(tokens, i - 1);
-if ((prev.type == 56 || prev.type == 79) || (prev.type == 54 && (kobel_streq(prev.text, KOBEL_STR("struct")) || kobel_streq(prev.text, KOBEL_STR("trait")) || kobel_streq(prev.text, KOBEL_STR("impl"))))) {
+if ((prev.type == 56 || prev.type == 77) || (prev.type == 54 && (kobel_streq(prev.text, KOBEL_STR("struct")) || kobel_streq(prev.text, KOBEL_STR("trait")) || kobel_streq(prev.text, KOBEL_STR("impl"))))) {
 std__collections__HashMap_str_compiler__driver__TokMeta_set(meta, k, (compiler__driver__TokMeta){ KOBEL_STR("type"), kobel_concat(3, KOBEL_STR("Type declaration name '"), tok.text, KOBEL_STR("'")), KOBEL_STR("") });
 {
 if (__for_up) {
@@ -18417,7 +18417,7 @@ std__string__StringBuilder_plus_assign_2(&code_html, KOBEL_STR("<div class=\"ln\
 while (i < src.len) {
 while (tok_idx < tokens.len) {
 compiler__lexer__Token t = std__collections__List_compiler__lexer__Token_get(&tokens, tok_idx);
-if (t.type == 80) {
+if (t.type == 78) {
 break;
 }
 if (t.span.line < line || (t.span.line == line && t.span.col < col)) {
@@ -18428,7 +18428,7 @@ break;
 }
 if (tok_idx < tokens.len) {
 compiler__lexer__Token tok = std__collections__List_compiler__lexer__Token_get(&tokens, tok_idx);
-if (tok.type != 80 && tok.span.line == line && tok.span.col == col) {
+if (tok.type != 78 && tok.span.line == line && tok.span.col == col) {
 size_t tlen = tok.text.len > 0 ? tok.text.len : 1;
 kobel_str k = compiler__driver__pos_key(line, col);
 compiler__driver__TokMeta* m = std__collections__HashMap_str_compiler__driver__TokMeta_get_2_2(&insp.meta, k);
@@ -18683,7 +18683,7 @@ if (__eu_src_40.is_ok) {
 src = __eu_src_40.u.ok;
 } else {
 std__io__println(kobel_concat(3, KOBEL_STR("Error: could not read '"), input_path, KOBEL_STR("'")));
-return (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 0, .__err_code = 35U, .__origin = { "src/compiler/driver/inspect.kb", 960, 21, "cmd_inspect" } } } };
+return (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 0, .__err_code = 35U, .__origin = { "src/compiler/driver/inspect.kb", 958, 21, "cmd_inspect" } } } };
 }
 __catch_end_40:;
 }
@@ -18706,7 +18706,7 @@ kobel_str html = compiler__driver__build_inspect_html(input_path, src);
 __kobel_eu_none__std__filesystem__FsErr __eu_src_42 = std__filesystem__Path_write_text(&out_p, html);
 if (!__eu_src_42.is_ok) {
 std__io__println(kobel_concat(3, KOBEL_STR("Error: could not write '"), final_out, KOBEL_STR("'")));
-return (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 3, .__err_code = 38U, .__origin = { "src/compiler/driver/inspect.kb", 974, 21, "cmd_inspect" } } } };
+return (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 3, .__err_code = 38U, .__origin = { "src/compiler/driver/inspect.kb", 972, 21, "cmd_inspect" } } } };
 }
 __catch_end_42:;
 }
@@ -47782,13 +47782,13 @@ fmt__CommentTable_emit_trailing_on_line(&self->comments, &self->buf, node->span.
 } else if (node != NULL && node->data.tag == compiler__ast__NodeData__FnDecl__TAG) {
 compiler__ast__NodeData__FnDecl* f = (compiler__ast__NodeData__FnDecl*)(&node->data.u.FnDecl);
 if (f->is_deinit) {
-fmt__FormatBuffer_plus_assign_2(&self->buf, KOBEL_STR("deinit"));
+fmt__FormatBuffer_plus_assign_2(&self->buf, KOBEL_STR("drop"));
 } else {
 if (f->public) {
 fmt__FormatBuffer_plus_assign_2(&self->buf, KOBEL_STR("pub "));
 }
 if (f->initializer) {
-fmt__FormatBuffer_plus_assign_2(&self->buf, KOBEL_STR("init"));
+fmt__FormatBuffer_plus_assign_2(&self->buf, KOBEL_STR("new"));
 } else {
 if (f->operator) {
 fmt__FormatBuffer_plus_assign_2(&self->buf, KOBEL_STR("op "));
@@ -48250,7 +48250,7 @@ size_t __for_n = std__collections__List_compiler__lexer__Token_count(&tokens);
 size_t __for_i = 0;
 while (__for_i < __for_n) {
 compiler__lexer__Token tok = std__collections__List_compiler__lexer__Token_at(&tokens, __for_i);
-if (tok.type == 81) {
+if (tok.type == 79) {
 {
 __kobel_eu_str__fmt__FmtErr __ret_tmp = (__kobel_eu_str__fmt__FmtErr){ .is_ok = false, .u = { .err = (fmt__FmtErr){ .tag = 3, .__err_code = 49U, .__origin = { "src/fmt/formatter.kb", 1137, 17, "format_source_checked_with_arena" } } } };
 if (__kobel_alive_tokens) __kobel_drop_std__collections__List_compiler__lexer__Token(&tokens);
@@ -48406,7 +48406,7 @@ return (__kobel_eu_compiler__lexer__Token__lsp__IndexErr){ .is_ok = false, .u = 
 }
 
 kobel_str lsp__keyword_hover(kobel_str kw) {
-    return kobel_streq(kw, KOBEL_STR("fn")) ? KOBEL_STR("```kobel\nfn <name>(<params>): <type>\nfn <name>(..args: ..T): <type>\n```\nDeclares a function (supports generic type params and `..T` variadics).") : kobel_streq(kw, KOBEL_STR("op")) ? KOBEL_STR("```kobel\npub op <name>(*self, ...): <type>\n```\nDeclares an operator overload (`get`, `set`, `plus`, `equals`, `unpack`, etc.) inside `impl`.") : kobel_streq(kw, KOBEL_STR("init")) ? KOBEL_STR("```kobel\npub init(<params>) { ... }\n```\nDeclares a struct initializer/constructor inside `impl`.") : kobel_streq(kw, KOBEL_STR("val")) ? KOBEL_STR("```kobel\nval <name> = <expr>\n```\nDeclares an immutable local binding.") : kobel_streq(kw, KOBEL_STR("var")) ? KOBEL_STR("```kobel\nvar <name> = <expr>\n```\nDeclares a mutable variable.") : kobel_streq(kw, KOBEL_STR("const")) ? KOBEL_STR("```kobel\nconst <name>: <type> = <expr>\n```\nDeclares a compile-time constant.") : kobel_streq(kw, KOBEL_STR("struct")) ? KOBEL_STR("```kobel\nstruct <name><T> { <fields> }\n```\nDeclares a record/struct data type.") : kobel_streq(kw, KOBEL_STR("enum")) ? KOBEL_STR("```kobel\nenum <name> { <members> }\n```\nDeclares a plain or payload-carrying algebraic enumeration.") : kobel_streq(kw, KOBEL_STR("trait")) ? KOBEL_STR("```kobel\ntrait <name> { <methods> }\n```\nDeclares an interface/trait contract with optional default methods and associated types.") : kobel_streq(kw, KOBEL_STR("impl")) ? KOBEL_STR("```kobel\nimpl <type> { <methods> }\nimpl <trait> for <type> { <methods> }\n```\nImplements methods (`*self`, `&self`, `self`) or traits for a type.") : kobel_streq(kw, KOBEL_STR("when")) ? KOBEL_STR("```kobel\nwhen (<expr>) {\n	.VARIANT, 1..10 -> <expr>;\n	is Type as alias -> <expr>;\n	else -> <expr>;\n}\n```\nPattern matching expression or statement supporting leading-dot variants, ranges (`..`, `..<`), and grouped `is` type patterns.") : kobel_streq(kw, KOBEL_STR("is")) ? KOBEL_STR("```kobel\nexpr is Type [as alias]\n```\nRuntime/compile-time type narrowing and enum variant matching with smart casting.") : kobel_streq(kw, KOBEL_STR("if")) ? KOBEL_STR("```kobel\nif (<cond>) <then> else <else>\n```\nConditional branching statement or expression.") : kobel_streq(kw, KOBEL_STR("while")) ? KOBEL_STR("```kobel\nwhile (<cond>) { <body> }\n```\nWhile loop.") : kobel_streq(kw, KOBEL_STR("for")) ? KOBEL_STR("```kobel\nfor (<item> in <seq>) { <body> }\nfor (i in 0..<n) { <body> }\n```\nIteration loop over `Iterable` collections or `Range` (`..`, `..<`).") : kobel_streq(kw, KOBEL_STR("return")) ? KOBEL_STR("```kobel\nreturn <expr>;\n```\nReturns from the enclosing function.") : kobel_streq(kw, KOBEL_STR("yield")) ? KOBEL_STR("```kobel\nyield <expr>;\n```\nYields a value from a `when` arm or trailing lambda block.") : kobel_streq(kw, KOBEL_STR("break")) ? KOBEL_STR("Exits the innermost loop.") : kobel_streq(kw, KOBEL_STR("continue")) ? KOBEL_STR("Skips to the next iteration of the innermost loop.") : kobel_streq(kw, KOBEL_STR("pub")) ? KOBEL_STR("Visibility modifier: makes declaration accessible outside current module.") : kobel_streq(kw, KOBEL_STR("use")) ? KOBEL_STR("```kobel\nuse <module>.*;\nuse <module>.<Symbol>;\n```\nImports symbols from another module.") : kobel_streq(kw, KOBEL_STR("mod")) ? KOBEL_STR("```kobel\nmod <module.path>;\n```\nDeclares current module namespace.") : kobel_streq(kw, KOBEL_STR("extern")) ? KOBEL_STR("```kobel\nextern \"libc\" { ... }\n```\nDeclares external C ABI foreign functions.") : kobel_streq(kw, KOBEL_STR("defer")) ? KOBEL_STR("```kobel\ndefer <stmt>;\ndefer { <body> }\n```\nDefers execution of a statement or block until the surrounding scope exits.") : kobel_streq(kw, KOBEL_STR("as")) ? KOBEL_STR("Type casting operator: `expr as Type`.") : kobel_streq(kw, KOBEL_STR("self")) ? KOBEL_STR("Method receiver (`*self` read-only pointer, `&self` mutable pointer, or `self` move).") : KOBEL_STR("");
+    return kobel_streq(kw, KOBEL_STR("fn")) ? KOBEL_STR("```kobel\nfn <name>(<params>): <type>\nfn <name>(..args: ..T): <type>\n```\nDeclares a function (supports generic type params and `..T` variadics).") : kobel_streq(kw, KOBEL_STR("op")) ? KOBEL_STR("```kobel\npub op <name>(*self, ...): <type>\n```\nDeclares an operator overload (`get`, `set`, `plus`, `equals`, `unpack`, etc.) inside `impl`.") : kobel_streq(kw, KOBEL_STR("init")) ? KOBEL_STR("```kobel\npub new(<params>) { ... }\n```\nDeclares a struct initializer/constructor inside `impl`.") : kobel_streq(kw, KOBEL_STR("val")) ? KOBEL_STR("```kobel\nval <name> = <expr>\n```\nDeclares an immutable local binding.") : kobel_streq(kw, KOBEL_STR("var")) ? KOBEL_STR("```kobel\nvar <name> = <expr>\n```\nDeclares a mutable variable.") : kobel_streq(kw, KOBEL_STR("const")) ? KOBEL_STR("```kobel\nconst <name>: <type> = <expr>\n```\nDeclares a compile-time constant.") : kobel_streq(kw, KOBEL_STR("struct")) ? KOBEL_STR("```kobel\nstruct <name><T> { <fields> }\n```\nDeclares a record/struct data type.") : kobel_streq(kw, KOBEL_STR("enum")) ? KOBEL_STR("```kobel\nenum <name> { <members> }\n```\nDeclares a plain or payload-carrying algebraic enumeration.") : kobel_streq(kw, KOBEL_STR("trait")) ? KOBEL_STR("```kobel\ntrait <name> { <methods> }\n```\nDeclares an interface/trait contract with optional default methods and associated types.") : kobel_streq(kw, KOBEL_STR("impl")) ? KOBEL_STR("```kobel\nimpl <type> { <methods> }\nimpl <trait> for <type> { <methods> }\n```\nImplements methods (`*self`, `&self`, `self`) or traits for a type.") : kobel_streq(kw, KOBEL_STR("when")) ? KOBEL_STR("```kobel\nwhen (<expr>) {\n	.VARIANT, 1..10 -> <expr>;\n	is Type as alias -> <expr>;\n	else -> <expr>;\n}\n```\nPattern matching expression or statement supporting leading-dot variants, ranges (`..`, `..<`), and grouped `is` type patterns.") : kobel_streq(kw, KOBEL_STR("is")) ? KOBEL_STR("```kobel\nexpr is Type [as alias]\n```\nRuntime/compile-time type narrowing and enum variant matching with smart casting.") : kobel_streq(kw, KOBEL_STR("if")) ? KOBEL_STR("```kobel\nif (<cond>) <then> else <else>\n```\nConditional branching statement or expression.") : kobel_streq(kw, KOBEL_STR("while")) ? KOBEL_STR("```kobel\nwhile (<cond>) { <body> }\n```\nWhile loop.") : kobel_streq(kw, KOBEL_STR("for")) ? KOBEL_STR("```kobel\nfor (<item> in <seq>) { <body> }\nfor (i in 0..<n) { <body> }\n```\nIteration loop over `Iterable` collections or `Range` (`..`, `..<`).") : kobel_streq(kw, KOBEL_STR("return")) ? KOBEL_STR("```kobel\nreturn <expr>;\n```\nReturns from the enclosing function.") : kobel_streq(kw, KOBEL_STR("yield")) ? KOBEL_STR("```kobel\nyield <expr>;\n```\nYields a value from a `when` arm or trailing lambda block.") : kobel_streq(kw, KOBEL_STR("break")) ? KOBEL_STR("Exits the innermost loop.") : kobel_streq(kw, KOBEL_STR("continue")) ? KOBEL_STR("Skips to the next iteration of the innermost loop.") : kobel_streq(kw, KOBEL_STR("pub")) ? KOBEL_STR("Visibility modifier: makes declaration accessible outside current module.") : kobel_streq(kw, KOBEL_STR("use")) ? KOBEL_STR("```kobel\nuse <module>.*;\nuse <module>.<Symbol>;\n```\nImports symbols from another module.") : kobel_streq(kw, KOBEL_STR("mod")) ? KOBEL_STR("```kobel\nmod <module.path>;\n```\nDeclares current module namespace.") : kobel_streq(kw, KOBEL_STR("extern")) ? KOBEL_STR("```kobel\nextern \"libc\" { ... }\n```\nDeclares external C ABI foreign functions.") : kobel_streq(kw, KOBEL_STR("defer")) ? KOBEL_STR("```kobel\ndefer <stmt>;\ndefer { <body> }\n```\nDefers execution of a statement or block until the surrounding scope exits.") : kobel_streq(kw, KOBEL_STR("as")) ? KOBEL_STR("Type casting operator: `expr as Type`.") : kobel_streq(kw, KOBEL_STR("self")) ? KOBEL_STR("Method receiver (`*self` read-only pointer, `&self` mutable pointer, or `self` move).") : KOBEL_STR("");
 }
 
 void lsp__add_completion_item(lsp__JsonValue* arr, kobel_str label, int64_t kind, kobel_str detail, kobel_str sort_text) {
@@ -48545,7 +48545,7 @@ size_t __for_n = std__collections__List_compiler__lexer__Token_count(&tokens);
 size_t __for_i = 0;
 while (__for_i < __for_n) {
 compiler__lexer__Token tok = std__collections__List_compiler__lexer__Token_at(&tokens, __for_i);
-if (tok.type == 81) {
+if (tok.type == 79) {
 size_t l0 = tok.span.line > 0 ? tok.span.line - 1 : 0;
 size_t c0 = tok.span.col > 0 ? tok.span.col - 1 : 0;
 std__collections__List_lsp__LspDiagnostic_plus_assign(&diagnostics, (lsp__LspDiagnostic){ l0, c0, l0, c0 + 1, 1, KOBEL_STR("Unrecognized character or syntax"), KOBEL_STR(""), std__collections__List_i64_init(NULL, 0), KOBEL_STR("kobel") });
@@ -49010,7 +49010,7 @@ tok = __eu_src_185.u.ok;
 return lsp__JsonValue_null_val();
 }
 }
-if (tok.type == 81 || str_empty(tok.text)) {
+if (tok.type == 79 || str_empty(tok.text)) {
 return lsp__JsonValue_null_val();
 }
 kobel_str kw_doc = lsp__keyword_hover(tok.text);
@@ -49272,7 +49272,7 @@ p_depth++;
 if (p_depth > 0) {
 p_depth--;
 }
-} else if (p_depth == 0 && ((ht.type == 57 || ht.type == 77) || (ht.type == 54 && kobel_streq(ht.text, KOBEL_STR("op"))))) {
+} else if (p_depth == 0 && (ht.type == 57 || (ht.type == 54 && (kobel_streq(ht.text, KOBEL_STR("op")) || kobel_streq(ht.text, KOBEL_STR("new")))))) {
 return ht.span.line;
 } else if (p_depth == 0 && (ht.type == 0 || ht.type == 17 || ht.type == 18)) {
 break;
@@ -49909,10 +49909,10 @@ if (a_depth > 0) {
 a_depth--;
 }
 } else if (p_depth == 0 && a_depth == 0) {
-if (ht.type == 57 || ht.type == 77) {
+if (ht.type == 57) {
 return KOBEL_STR("");
 } else if (ht.type == 54) {
-if (kobel_streq(ht.text, KOBEL_STR("op"))) {
+if (kobel_streq(ht.text, KOBEL_STR("op")) || kobel_streq(ht.text, KOBEL_STR("new"))) {
 return KOBEL_STR("");
 }
 if (kobel_streq(ht.text, KOBEL_STR("impl")) || kobel_streq(ht.text, KOBEL_STR("trait")) || kobel_streq(ht.text, KOBEL_STR("struct")) || kobel_streq(ht.text, KOBEL_STR("object"))) {
@@ -50964,7 +50964,7 @@ return tok;
 }
 i++;
 }
-return (compiler__lexer__Token){ 81, KOBEL_STR(""), (compiler__core__Span){ 0, start_line, start_col, 1 } };
+return (compiler__lexer__Token){ 79, KOBEL_STR(""), (compiler__core__Span){ 0, start_line, start_col, 1 } };
 }
 
 compiler__lexer__Token lsp__find_member_token_after(std__collections__List_compiler__lexer__Token* tokens, size_t start_line, size_t start_col, kobel_str member) {
@@ -52104,7 +52104,7 @@ std__collections__HashMap_usz_str_set(&(*self->index).orig_node_keys, (uintptr_t
 lsp__SymRole role = str_empty(container) ? 1 : 2;
 bool has_body = !is_extern && f->body != NULL;
 bool is_special = f->initializer || f->operator || f->is_deinit || kobel_streq(f->name, KOBEL_STR("main"));
-kobel_str search_name = f->initializer ? KOBEL_STR("init") : f->name;
+kobel_str search_name = f->initializer ? KOBEL_STR("new") : f->name;
 compiler__lexer__Token tok = lsp__find_ident_token_after(&self->tokens, fl, fc, search_name);
 size_t r_line = tok.span.line > 0 ? tok.span.line : fl;
 size_t r_col = tok.span.col > 0 ? tok.span.col : fc;
@@ -58296,8 +58296,8 @@ compiler__lexer__Token t = std__collections__List_compiler__lexer__Token_get(&se
 if (t.type == 15 || t.type == 17 || t.type == 32) {
 break;
 }
-if (t.type == 77) {
-return KOBEL_STR("init");
+if (t.type == 54 && kobel_streq(t.text, KOBEL_STR("new"))) {
+return KOBEL_STR("new");
 }
 if ((t.type == 57 || (t.type == 54 && kobel_streq(t.text, KOBEL_STR("op")))) && i + 1 < self->tokens.len) {
 compiler__lexer__Token nt = std__collections__List_compiler__lexer__Token_get(&self->tokens, i + 1);

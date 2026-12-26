@@ -18,7 +18,7 @@ pub struct Vector2 {
 }
 
 impl Vector2 {
-	pub init(x: i32, y: i32) => Self(x, y);
+	pub new(x: i32, y: i32) => Self(x, y);
 
 	// Overloaded op plus: Vector2 + Vector2
 	pub op plus(*self, other: Vector2): Vector2 => Vector2(self.x + other.x, self.y + other.y);
@@ -56,7 +56,7 @@ pub struct IntBuffer {
 }
 
 impl IntBuffer {
-	pub init(a: i32, b: i32, c: i32) => Self(a, b, c);
+	pub new(a: i32, b: i32, c: i32) => Self(a, b, c);
 
 	pub op get(*self, idx: usz): i32 => when (idx) {
 		0 -> self.a;

@@ -29,7 +29,7 @@ struct Tracked {
 }
 
 impl Tracked {
-	deinit {
+	drop {
 		// Ensures deinit drop flags & overwrite-assign escape `struct` / `const`.
 	}
 }
@@ -52,6 +52,12 @@ fn main() {
 	val pub = 5;
 	val mod = 6;
 	val op = 7;
+	val new = 8;
+	val drop = 9;
+	if (new + drop != 17) {
+		println("FAIL: new/drop contextual locals");
+		return;
+	}
 
 	const += 10;
 	val b = Bag(struct, impl, trait, const, pub, mod, op);

@@ -123,8 +123,6 @@ fn token_type_name(t: TokenType): str => when (t) {
 	TokenType.KW_YIELD -> "KW_YIELD";
 	TokenType.KW_DEFER -> "KW_DEFER";
 	TokenType.KW_IS -> "KW_IS";
-	TokenType.KW_INIT -> "KW_INIT";
-	TokenType.KW_DEINIT -> "KW_DEINIT";
 	TokenType.KW_FAULT -> "KW_FAULT";
 	TokenType.END_OF_FILE -> "END_OF_FILE";
 	else -> "UNKNOWN";
@@ -139,12 +137,12 @@ fn is_hard_keyword(t: TokenType): bool => t in [
 	TokenType.KW_IF, TokenType.KW_ELSE, TokenType.KW_WHEN,
 	TokenType.KW_USE, TokenType.KW_FOR,
 	TokenType.KW_IN, TokenType.KW_YIELD, TokenType.KW_DEFER,
-	TokenType.KW_IS, TokenType.KW_INIT, TokenType.KW_DEINIT,
+	TokenType.KW_IS,
 	TokenType.KW_FAULT
 ];
 
 fn is_ctx_word(tok: Token): bool => tok.type == TokenType.IDENTIFIER && tok.text in [
-	"op", "struct", "impl", "trait", "const", "pub", "mod", "object", "type"
+	"op", "struct", "impl", "trait", "const", "pub", "mod", "object", "type", "new", "drop"
 ];
 
 fn is_ctx_decl_word(tok: Token): bool => tok.type == TokenType.IDENTIFIER && tok.text in [

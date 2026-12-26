@@ -36,8 +36,8 @@ impl Token {
 		TokenType.KW_IF, TokenType.KW_ELSE, TokenType.KW_WHEN,
 		TokenType.KW_USE, TokenType.KW_FOR,
 		TokenType.KW_IN, TokenType.KW_YIELD,
-		TokenType.KW_DEFER, TokenType.KW_IS, TokenType.KW_INIT,
-		TokenType.KW_DEINIT, TokenType.KW_FAULT
+		TokenType.KW_DEFER, TokenType.KW_IS,
+		TokenType.KW_FAULT
 	];
 
 	pub fn is_literal(*self) => self.type in [

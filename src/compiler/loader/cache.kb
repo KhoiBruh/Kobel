@@ -34,7 +34,7 @@ pub struct SourceCache {
 
 impl SourceCache {
 
-	pub init() => Self(
+	pub new() => Self(
 		HashMap<str, OverrideEntry>(),
 		HashMap<str, CachedSource>(),
 		List<str>()

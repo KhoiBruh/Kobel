@@ -70,7 +70,7 @@ struct SourceMapper {
 
 impl SourceMapper {
 
-	pub init(src: str) {
+	pub new(src: str) {
 		var starts = List<usz>();
 		starts += 0UZ;
 		for (i in 0..<src.len) {
@@ -797,7 +797,7 @@ impl LintCollector {
 		while (i < self.tokens.len) {
 			val t = self.tokens[i];
 			if (t.type in [TokenType.OPEN_PAREN, TokenType.OPEN_BRACE, TokenType.FAT_ARROW]) break;
-			if (t.type == TokenType.KW_INIT) return "init";
+			if (t.type == TokenType.IDENTIFIER && t.text == "new") return "new";
 			if ((t.type == TokenType.KW_FN || (t.type == TokenType.IDENTIFIER && t.text == "op")) && i + 1 < self.tokens.len) {
 				val nt = self.tokens[i + 1];
 				if (nt.type == TokenType.IDENTIFIER) return nt.text;

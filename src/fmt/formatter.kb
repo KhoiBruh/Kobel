@@ -56,7 +56,7 @@ pub struct Formatter {
 
 impl Formatter {
 
-	pub init(options: FormatOptions, comments: CommentTable, source: str = "") => Self(
+	pub new(options: FormatOptions, comments: CommentTable, source: str = "") => Self(
 		FormatBuffer(options), comments, options, source
 	);
 
@@ -821,11 +821,11 @@ impl Formatter {
 			}
 			is FnDecl as f -> {
 				if (f.is_deinit) {
-					self.buf += "deinit";
+					self.buf += "drop";
 				} else {
 					if (f.public) self.buf += "pub ";
 					if (f.initializer) {
-						self.buf += "init";
+						self.buf += "new";
 					} else {
 						if (f.operator) self.buf += "op ";
 						else self.buf += "fn ";

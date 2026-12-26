@@ -21,7 +21,7 @@ pub struct ConditionAlias {
 
 impl ConditionAlias {
 
-	pub init(name: str, c_type: str, decl: str) => Self(name, c_type, decl);
+	pub new(name: str, c_type: str, decl: str) => Self(name, c_type, decl);
 
 	pub op unpack(*self): (str, str) => (self.name, self.c_type);
 
@@ -61,7 +61,7 @@ pub struct CCodeGen {
 
 impl CCodeGen {
 
-	pub init(symtab: ?*SymbolTable = null) {
+	pub new(symtab: ?*SymbolTable = null) {
 		var cg = Self(StringBuilder());
 		cg.symtab = symtab;
 		return cg;
