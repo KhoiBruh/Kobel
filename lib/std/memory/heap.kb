@@ -6,13 +6,6 @@ mod std.memory;
  * ============================================================================
  */
 
-extern "C" {
-	fn kobel_alloc(size: usz): ?&u8;
-	fn kobel_realloc(ptr: &u8, size: usz): ?&u8;
-	fn kobel_free(ptr: *u8): none;
-	fn kobel_default_heap_bytes(): usz;
-}
-
 extern "libc" {
 	fn memcpy(dst: &u8, src: *char, n: usz): &u8;
 }
@@ -26,7 +19,7 @@ pub object Heap {
 	// Raw byte allocation returning explicit OOM error on failure.
 	pub fn try_alloc(size: usz): &u8 ! MemErr {
 		val req = if (size == 0) 1 else size;
-		return kobel_alloc(req) ?: MemErr.OutOfMemory;
+		return os_alloc(req) ?: MemErr.OutOfMemory;
 	}
 
 	// Fallible allocation of `count` elements of `T`.
@@ -40,7 +33,7 @@ pub object Heap {
 	pub fn try_resize<T>(ptr: &T, count: usz): &T ! MemErr {
 		val bytes = count * T.size();
 		val req = if (bytes == 0) 1 else bytes;
-		val raw = kobel_realloc(ptr as &u8, req) ?: return MemErr.OutOfMemory;
+		val raw = os_realloc(ptr as &u8, req) ?: return MemErr.OutOfMemory;
 		return raw as &T;
 	}
 
@@ -74,14 +67,14 @@ pub object Heap {
 
 	// Frees a string previously created by `Heap.dup_str` (no-op for empty strings).
 	pub fn drop_str(s: str) {
-		if (!s.empty()) kobel_free(s.data as *u8);
+		if (!s.empty()) os_free(s.data as *u8);
 	}
 
 	// Live byte count allocated on the default (persistent) heap.
-	pub fn default_live_bytes(): usz => kobel_default_heap_bytes();
+	pub fn default_live_bytes(): usz => os_default_heap_bytes();
 
 	// Free a block obtained from create/alloc/resize.
-	pub fn free<T>(ptr: &T) => kobel_free(ptr as &u8);
+	pub fn free<T>(ptr: &T) => os_free(ptr as *u8);
 
 }
 

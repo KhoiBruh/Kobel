@@ -12,10 +12,8 @@
 #include <string.h>
 #include <stdarg.h>
 
-#if defined(_WIN32) && defined(KOBEL_HAS_POOL_BACKEND)
-uint8_t* std__memory__os_pool_raw_alloc(uint8_t* raw, size_t total_bytes, size_t payload_bytes);
-uint8_t* std__memory__os_pool_raw_realloc(uint8_t* raw, uint8_t* block, size_t total_bytes, size_t old_bytes, size_t new_bytes);
-void std__memory__os_pool_raw_free(uint8_t* raw, uint8_t* block, size_t payload_bytes);
+#if defined(_WIN32) && defined(KOBEL_HAS_ALLOC_BACKEND)
+uint8_t* std__memory__os_alloc(size_t size);
 #elif !defined(_WIN32)
 #include <dirent.h>
 #include <errno.h>
@@ -34,17 +32,16 @@ typedef struct {
 	void* env;
 } kobel_closure;
 
-/* Scoped heap pool allocator: routes every Kobel allocation to the active pool
- * (or the default CRT heap when NULL) while tagging each block with its owner
- * pool so cross-pool realloc/free is always safe. */
-#ifdef _WIN32
-typedef struct {
-	uint8_t* pool;
-	size_t size;
-} kobel_alloc_hdr;
-
-static uint8_t* kobel_active_pool = NULL;
+#if defined(_WIN32) && defined(KOBEL_HAS_ALLOC_BACKEND)
+static inline uint8_t* kobel_alloc(size_t size) {
+	return std__memory__os_alloc(size);
+}
+#elif defined(_WIN32)
+static inline uint8_t* kobel_alloc(size_t size) {
+	return (uint8_t*)malloc(size == 0 ? 1 : size);
+}
 #else
+/* Scoped heap pool allocator (POSIX legacy backend; Windows lives in std.memory.os_windows). */
 typedef struct kobel_heap_pool kobel_heap_pool;
 typedef struct kobel_alloc_hdr {
 	kobel_heap_pool* pool;
@@ -60,15 +57,12 @@ struct kobel_heap_pool {
 };
 
 static kobel_heap_pool* kobel_active_pool = NULL;
-#endif
-
 static size_t kobel_default_live_bytes = 0;
 
 static size_t kobel_default_heap_bytes(void) {
 	return kobel_default_live_bytes;
 }
 
-#ifndef _WIN32
 static uint8_t* kobel_pool_create(void) {
 	kobel_heap_pool* p = (kobel_heap_pool*)malloc(sizeof(kobel_heap_pool));
 	if (!p) return NULL;
@@ -109,63 +103,34 @@ static size_t kobel_pool_live_bytes(uint8_t* raw) {
 	if (!raw) return 0;
 	return ((kobel_heap_pool*)raw)->live_bytes;
 }
-#endif
 
 static uint8_t* kobel_pool_push(uint8_t* raw) {
 	uint8_t* prev = (uint8_t*)kobel_active_pool;
-#ifdef _WIN32
-	kobel_active_pool = raw;
-#else
 	kobel_active_pool = (kobel_heap_pool*)raw;
-#endif
 	return prev;
 }
 
 static void kobel_pool_pop(uint8_t* prev) {
-#ifdef _WIN32
-	kobel_active_pool = prev;
-#else
 	kobel_active_pool = (kobel_heap_pool*)prev;
-#endif
 }
 
 static uint8_t* kobel_alloc(size_t size) {
 	size_t req = size == 0 ? 1 : size;
-#ifdef _WIN32
-	uint8_t* p = kobel_active_pool;
-#else
 	kobel_heap_pool* p = kobel_active_pool;
-#endif
-	kobel_alloc_hdr* hdr = NULL;
+	kobel_alloc_hdr* hdr = (kobel_alloc_hdr*)malloc(sizeof(kobel_alloc_hdr) + req);
+	if (!hdr) return NULL;
+	hdr->pool = p;
+	hdr->size = req;
 	if (p) {
-#if defined(_WIN32) && defined(KOBEL_HAS_POOL_BACKEND)
-		hdr = (kobel_alloc_hdr*)std__memory__os_pool_raw_alloc(p, sizeof(kobel_alloc_hdr) + req, req);
-		if (!hdr) return NULL;
-		hdr->pool = p;
-		hdr->size = req;
-#elif defined(_WIN32)
-		return NULL;
-#else
-		hdr = (kobel_alloc_hdr*)malloc(sizeof(kobel_alloc_hdr) + req);
-		if (!hdr) return NULL;
-		hdr->pool = p;
-		hdr->size = req;
 		hdr->prev = NULL;
 		hdr->next = p->head;
 		if (p->head) p->head->prev = hdr;
 		p->head = hdr;
 		p->live_bytes += req;
 		p->alloc_count++;
-#endif
 	} else {
-		hdr = (kobel_alloc_hdr*)malloc(sizeof(kobel_alloc_hdr) + req);
-		if (!hdr) return NULL;
-		hdr->pool = NULL;
-		hdr->size = req;
-#ifndef _WIN32
 		hdr->prev = NULL;
 		hdr->next = NULL;
-#endif
 		kobel_default_live_bytes += req;
 	}
 	return (uint8_t*)(hdr + 1);
@@ -175,22 +140,9 @@ static uint8_t* kobel_realloc(uint8_t* ptr, size_t size) {
 	if (!ptr) return kobel_alloc(size);
 	size_t req = size == 0 ? 1 : size;
 	kobel_alloc_hdr* old_hdr = ((kobel_alloc_hdr*)ptr) - 1;
-#ifdef _WIN32
-	uint8_t* p = old_hdr->pool;
-#else
 	kobel_heap_pool* p = old_hdr->pool;
-#endif
 	size_t old_sz = old_hdr->size;
 	if (p) {
-#if defined(_WIN32) && defined(KOBEL_HAS_POOL_BACKEND)
-		kobel_alloc_hdr* nh = (kobel_alloc_hdr*)std__memory__os_pool_raw_realloc(p, (uint8_t*)old_hdr, sizeof(kobel_alloc_hdr) + req, old_sz, req);
-		if (!nh) return NULL;
-		nh->pool = p;
-		nh->size = req;
-		return (uint8_t*)(nh + 1);
-#elif defined(_WIN32)
-		return NULL;
-#else
 		if (old_hdr->prev) old_hdr->prev->next = old_hdr->next;
 		else p->head = old_hdr->next;
 		if (old_hdr->next) old_hdr->next->prev = old_hdr->prev;
@@ -210,30 +162,21 @@ static uint8_t* kobel_realloc(uint8_t* ptr, size_t size) {
 		p->head = nh;
 		p->live_bytes = p->live_bytes - old_sz + req;
 		return (uint8_t*)(nh + 1);
-#endif
-	} else {
-		kobel_alloc_hdr* nh = (kobel_alloc_hdr*)realloc(old_hdr, sizeof(kobel_alloc_hdr) + req);
-		if (!nh) return NULL;
-		nh->pool = NULL;
-		nh->size = req;
-		kobel_default_live_bytes = kobel_default_live_bytes - old_sz + req;
-		return (uint8_t*)(nh + 1);
 	}
+	kobel_alloc_hdr* nh = (kobel_alloc_hdr*)realloc(old_hdr, sizeof(kobel_alloc_hdr) + req);
+	if (!nh) return NULL;
+	nh->pool = NULL;
+	nh->size = req;
+	kobel_default_live_bytes = kobel_default_live_bytes - old_sz + req;
+	return (uint8_t*)(nh + 1);
 }
 
 static void kobel_free(uint8_t* ptr) {
 	if (!ptr) return;
 	kobel_alloc_hdr* hdr = ((kobel_alloc_hdr*)ptr) - 1;
-#ifdef _WIN32
-	uint8_t* p = hdr->pool;
-#else
 	kobel_heap_pool* p = hdr->pool;
-#endif
 	size_t sz = hdr->size;
 	if (p) {
-#if defined(_WIN32) && defined(KOBEL_HAS_POOL_BACKEND)
-		std__memory__os_pool_raw_free(p, (uint8_t*)hdr, sz);
-#elif !defined(_WIN32)
 		if (p->live_bytes >= sz) p->live_bytes -= sz;
 		else p->live_bytes = 0;
 		if (p->alloc_count > 0) p->alloc_count--;
@@ -241,13 +184,13 @@ static void kobel_free(uint8_t* ptr) {
 		else p->head = hdr->next;
 		if (hdr->next) hdr->next->prev = hdr->prev;
 		free(hdr);
-#endif
 	} else {
 		if (kobel_default_live_bytes >= sz) kobel_default_live_bytes -= sz;
 		else kobel_default_live_bytes = 0;
 		free(hdr);
 	}
 }
+#endif
 
 #define KOBEL_STR(s) ((kobel_str){ (s), sizeof(s) - 1 })
 

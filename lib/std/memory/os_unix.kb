@@ -2,16 +2,24 @@ mod std.memory;
 
 /*
  * ============================================================================
- * std.memory.os_unix — POSIX heap pool bridge (non-Windows targets)
+ * std.memory.os_unix — POSIX allocator & heap pool bridge (non-Windows)
  * ============================================================================
  */
 
 extern "C" {
+	fn kobel_alloc(size: usz): ?&u8;
+	fn kobel_realloc(ptr: &u8, size: usz): ?&u8;
+	fn kobel_free(ptr: *u8): none;
+	fn kobel_default_heap_bytes(): usz;
 	fn kobel_pool_create(): ?&u8;
 	fn kobel_pool_destroy(pool: ?&u8): none;
 	fn kobel_pool_reset(pool: ?&u8): none;
+	fn kobel_pool_push(pool: ?&u8): ?&u8;
+	fn kobel_pool_pop(prev: ?&u8): none;
 	fn kobel_pool_live_bytes(pool: ?&u8): usz;
 }
+
+pub fn os_default_heap_bytes(): usz => kobel_default_heap_bytes();
 
 pub fn os_pool_create(): ?&u8 => kobel_pool_create();
 
@@ -19,4 +27,16 @@ pub fn os_pool_destroy(raw: ?&u8) => kobel_pool_destroy(raw);
 
 pub fn os_pool_reset(raw: ?&u8) => kobel_pool_reset(raw);
 
+pub fn os_pool_push(raw: ?&u8): ?&u8 => kobel_pool_push(raw);
+
+pub fn os_pool_pop(prev: ?&u8) => kobel_pool_pop(prev);
+
 pub fn os_pool_live_bytes(raw: ?&u8): usz => kobel_pool_live_bytes(raw);
+
+pub fn os_alloc(size: usz): ?&u8 => kobel_alloc(size);
+
+pub fn os_realloc(ptr: ?&u8, size: usz): ?&u8 => kobel_realloc(ptr!, size);
+
+pub fn os_free(ptr: ?*u8) {
+	if (ptr != null) kobel_free(ptr!);
+}

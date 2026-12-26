@@ -2,10 +2,11 @@ mod std.memory;
 
 /*
  * ============================================================================
- * std.memory.os_windows — Win32 HeapCreate/HeapAlloc pool backend in Kobel
+ * std.memory.os_windows — Win32 allocator & HeapPool runtime in pure Kobel
  *
- * Loaded only on Windows via the `*_windows.kb` suffix rule. Owns the entire
- * `Win32HeapPool` layout and all Win32 heap API imports.
+ * Loaded only on Windows via the `*_windows.kb` suffix rule. Owns all
+ * allocation state (`active_pool`, `default_live_bytes`), `AllocHdr`,
+ * `Win32HeapPool`, and every Win32 heap import.
  * ============================================================================
  */
 
@@ -14,21 +15,32 @@ extern "win32" {
 	fn HeapDestroy(heap: ?*u8): i32;
 	fn HeapAlloc(heap: ?*u8, flags: u32, bytes: usz): ?&u8;
 	fn HeapReAlloc(heap: ?*u8, flags: u32, mem: &u8, bytes: usz): ?&u8;
-	fn HeapFree(heap: ?*u8, flags: u32, mem: &u8): i32;
+	fn HeapFree(heap: ?*u8, flags: u32, mem: *u8): i32;
 }
 
 extern "libc" {
 	fn malloc(size: usz): ?&u8;
-	fn free(ptr: ?&u8);
+	fn realloc(ptr: ?&u8, size: usz): ?&u8;
+	fn free(ptr: ?*u8);
 }
 
 const HEAP_NO_SERIALIZE: u32 = 0x00000001U;
+
+struct AllocHdr {
+	pool: ?&u8 = null,
+	size: usz = 0
+}
 
 struct Win32HeapPool {
 	h_heap: ?*u8 = null,
 	live_bytes: usz = 0,
 	alloc_count: usz = 0
 }
+
+var active_pool: ?&u8 = null;
+var default_live_bytes: usz = 0;
+
+pub fn os_default_heap_bytes(): usz => default_live_bytes;
 
 pub fn os_pool_create(): ?&u8 {
 	val h = HeapCreate(HEAP_NO_SERIALIZE, 0, 0) ?: return null;
@@ -46,8 +58,7 @@ pub fn os_pool_create(): ?&u8 {
 
 pub fn os_pool_destroy(raw: ?&u8) {
 	val p_raw = raw ?: return;
-	val prev = kobel_pool_push(null);
-	if (prev != p_raw) kobel_pool_pop(prev);
+	if (active_pool == p_raw) active_pool = null;
 	val p = p_raw as &Win32HeapPool;
 	val h = p.h_heap;
 	if (h != null) HeapDestroy(h);
@@ -64,37 +75,84 @@ pub fn os_pool_reset(raw: ?&u8) {
 	p.alloc_count = 0;
 }
 
+pub fn os_pool_push(raw: ?&u8): ?&u8 {
+	val prev = active_pool;
+	active_pool = raw;
+	return prev;
+}
+
+pub fn os_pool_pop(prev: ?&u8) {
+	active_pool = prev;
+}
+
 pub fn os_pool_live_bytes(raw: ?&u8): usz {
 	val p_raw = raw ?: return 0;
-	val p = p_raw as &Win32HeapPool;
-	return p.live_bytes;
+	return (p_raw as &Win32HeapPool).live_bytes;
 }
 
-// Invoked by C runtime `kobel_alloc` / `kobel_realloc` / `kobel_free` when a pool is active.
-pub fn os_pool_raw_alloc(raw: &u8, total_bytes: usz, payload_bytes: usz): ?&u8 {
-	val p = raw as &Win32HeapPool;
-	val h = p.h_heap ?: return null;
-	val block = HeapAlloc(h, 0, total_bytes) ?: return null;
-	p.live_bytes += payload_bytes;
-	p.alloc_count++;
-	return block;
+pub fn os_alloc(size: usz): ?&u8 {
+	val req: usz = if (size == 0) 1 else size;
+	val total = AllocHdr.size() + req;
+	val p_raw = active_pool;
+	var raw_hdr: ?&u8 = null;
+	if (p_raw != null) {
+		val p = p_raw as &Win32HeapPool;
+		val h = p.h_heap ?: return null;
+		raw_hdr = HeapAlloc(h, 0, total);
+		if (raw_hdr == null) return null;
+		p.live_bytes += req;
+		p.alloc_count++;
+	} else {
+		raw_hdr = malloc(total);
+		if (raw_hdr == null) return null;
+		default_live_bytes += req;
+	}
+	val hdr = raw_hdr! as &AllocHdr;
+	hdr.pool = p_raw;
+	hdr.size = req;
+	return raw_offset(hdr, 1) as &u8;
 }
 
-pub fn os_pool_raw_realloc(
-	raw: &u8, block: &u8, total_bytes: usz, old_bytes: usz, new_bytes: usz
-): ?&u8 {
-	val p = raw as &Win32HeapPool;
-	val h = p.h_heap ?: return null;
-	val nh = HeapReAlloc(h, 0, block, total_bytes) ?: return null;
-	p.live_bytes = p.live_bytes - old_bytes + new_bytes;
-	return nh;
+pub fn os_realloc(ptr: ?&u8, size: usz): ?&u8 {
+	val p_in = ptr ?: return os_alloc(size);
+	val req: usz = if (size == 0) 1 else size;
+	val total = AllocHdr.size() + req;
+	val old_hdr = raw_offset(p_in as &AllocHdr, -1);
+	val p_raw = old_hdr.pool;
+	val old_sz = old_hdr.size;
+	var new_raw: ?&u8 = null;
+	if (p_raw != null) {
+		val p = p_raw as &Win32HeapPool;
+		val h = p.h_heap ?: return null;
+		new_raw = HeapReAlloc(h, 0, old_hdr as &u8, total);
+		if (new_raw == null) return null;
+		p.live_bytes = p.live_bytes - old_sz + req;
+	} else {
+		new_raw = realloc(old_hdr as &u8, total);
+		if (new_raw == null) return null;
+		default_live_bytes = default_live_bytes - old_sz + req;
+	}
+	val nh = new_raw! as &AllocHdr;
+	nh.pool = p_raw;
+	nh.size = req;
+	return raw_offset(nh, 1) as &u8;
 }
 
-pub fn os_pool_raw_free(raw: &u8, block: &u8, payload_bytes: usz) {
-	val p = raw as &Win32HeapPool;
-	if (p.live_bytes >= payload_bytes) p.live_bytes -= payload_bytes;
-	else p.live_bytes = 0;
-	if (p.alloc_count > 0) p.alloc_count--;
-	val h = p.h_heap ?: return;
-	HeapFree(h, 0, block);
+pub fn os_free(ptr: ?*u8) {
+	val p_in = ptr ?: return;
+	val hdr = raw_offset(p_in as *AllocHdr, -1);
+	val p_raw = hdr.pool;
+	val sz = hdr.size;
+	if (p_raw != null) {
+		val p = p_raw as &Win32HeapPool;
+		if (p.live_bytes >= sz) p.live_bytes -= sz;
+		else p.live_bytes = 0;
+		if (p.alloc_count > 0) p.alloc_count--;
+		val h = p.h_heap ?: return;
+		HeapFree(h, 0, hdr as *u8);
+	} else {
+		if (default_live_bytes >= sz) default_live_bytes -= sz;
+		else default_live_bytes = 0;
+		free(hdr as *u8);
+	}
 }

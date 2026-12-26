@@ -23,8 +23,8 @@ impl CCodeGen {
 
 			// 1. C Standard Headers & Runtime Helpers & Reachability Analysis
 			val live = self.compute_reachable(prog);
-			if (live.has_fn("std__memory__os_pool_raw_alloc")) {
-				self.out += "#define KOBEL_HAS_POOL_BACKEND 1\n";
+			if (live.has_fn("std__memory__os_alloc")) {
+				self.out += "#define KOBEL_HAS_ALLOC_BACKEND 1\n";
 			}
 			self.out += C_PRELUDE;
 

@@ -11,11 +11,6 @@ mod std.memory;
  * ============================================================================
  */
 
-extern "C" {
-	fn kobel_pool_push(pool: ?&u8): ?&u8;
-	fn kobel_pool_pop(prev: ?&u8): none;
-}
-
 pub struct HeapPool {
 	handle: ?&u8 = null
 }
@@ -27,13 +22,13 @@ impl HeapPool {
 	pub fn valid(*self) => self.handle != null;
 
 	// Activates this pool for subsequent allocations; returns previous handle for `pop`.
-	pub fn push(*self) => kobel_pool_push(self.handle);
+	pub fn push(*self) => os_pool_push(self.handle);
 
 	// Temporarily routes allocations to the default (persistent) heap.
-	pub fn push_default() => kobel_pool_push(null);
+	pub fn push_default() => os_pool_push(null);
 
 	// Restores the pool handle returned by `push` or `push_default`.
-	pub fn pop(prev: ?&u8) => kobel_pool_pop(prev);
+	pub fn pop(prev: ?&u8) => os_pool_pop(prev);
 
 	// Reclaims all allocations in this pool while keeping the pool handle reusable.
 	pub fn reset(*self) => os_pool_reset(self.handle);
