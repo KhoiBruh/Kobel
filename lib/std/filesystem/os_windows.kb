@@ -1,0 +1,182 @@
+mod std.filesystem;
+
+use std.collections.Array;
+use std.collections.List;
+use std.collections.try_array_uninit;
+
+/*
+ * ============================================================================
+ * std.filesystem.os_windows — Win32 kernel32 filesystem calls in pure Kobel
+ *
+ * Loaded only on Windows via the `*_windows.kb` suffix rule. Replaces the
+ * corresponding C runtime wrappers without including `<windows.h>`.
+ * ============================================================================
+ */
+
+// Exact 36-byte ABI layout of WIN32_FILE_ATTRIBUTE_DATA (x86 and x64).
+struct Win32FileAttrData {
+	attrs: u32 = 0,
+	ctime_lo: u32 = 0,
+	ctime_hi: u32 = 0,
+	atime_lo: u32 = 0,
+	atime_hi: u32 = 0,
+	mtime_lo: u32 = 0,
+	mtime_hi: u32 = 0,
+	size_hi: u32 = 0,
+	size_lo: u32 = 0
+}
+
+extern "win32" {
+	fn GetFileAttributesA(path: *char): u32;
+	fn GetFileAttributesExA(path: *char, info_level: i32, out_data: &Win32FileAttrData): i32;
+	fn CreateDirectoryA(path: *char, security: ?*u8): i32;
+	fn DeleteFileA(path: *char): i32;
+	fn RemoveDirectoryA(path: *char): i32;
+	fn MoveFileA(existing_path: *char, new_path: *char): i32;
+	fn FindFirstFileA(pattern: *char, find_data: &u8): isz;
+	fn FindNextFileA(handle: isz, find_data: &u8): i32;
+	fn FindClose(handle: isz): i32;
+	fn GetLastError(): u32;
+}
+
+const INVALID_FILE_ATTRIBUTES: u32 = 0xFFFFFFFFU;
+const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x10U;
+const GET_FILE_EX_INFO_STANDARD: i32 = 0;
+const WIN32_FIND_DATA_SIZE: usz = 320;
+const FIND_DATA_NAME_OFFSET: usz = 44;
+const FIND_DATA_NAME_MAX: usz = 260;
+const FILETIME_UNIX_EPOCH_100NS: u64 = 116444736000000000;
+const FILETIME_TICKS_PER_SEC: u64 = 10000000;
+
+fn win32_err_kind(err: u32): i32 => when (err) {
+	0 -> 0;
+	2, 3 -> 1;
+	5 -> 2;
+	80, 183 -> 3;
+	267 -> 4;
+	123, 161, 206 -> 6;
+	8, 14 -> 7;
+	else -> 8;
+};
+
+fn copy_cstr_slice(buf: *Array<u8>, offset: usz, max_len: usz): str ! FsErr {
+	var n: usz = 0;
+	while (n < max_len && buf[offset + n] != 0) n++;
+	if (n == 0) return "";
+	var out = try_array_uninit<u8>(n + 1) !: return FsErr.OutOfMemory;
+	for (i in 0..<n) out[i] = buf[offset + i];
+	out[n] = 0;
+	return str(out.release(), n);
+}
+
+pub fn os_path_exists(path: str): bool {
+	if (path.empty()) return false;
+	return GetFileAttributesA(path.c_str()) != INVALID_FILE_ATTRIBUTES;
+}
+
+pub fn os_path_is_dir(path: str): bool {
+	if (path.empty()) return false;
+	val attrs = GetFileAttributesA(path.c_str());
+	return attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_DIRECTORY) != 0;
+}
+
+pub fn os_path_is_file(path: str): bool {
+	if (path.empty()) return false;
+	val attrs = GetFileAttributesA(path.c_str());
+	return attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_DIRECTORY) == 0;
+}
+
+pub fn os_path_mtime(path: str): i64 {
+	if (path.empty()) return -1;
+	var data = Win32FileAttrData();
+	if (GetFileAttributesExA(path.c_str(), GET_FILE_EX_INFO_STANDARD, &data) == 0) return -1;
+	val ticks = ((data.mtime_hi as u64) << 32) | (data.mtime_lo as u64);
+	if (ticks < FILETIME_UNIX_EPOCH_100NS) return 0;
+	return ((ticks - FILETIME_UNIX_EPOCH_100NS) / FILETIME_TICKS_PER_SEC) as i64;
+}
+
+pub fn os_path_size(path: str): i64 {
+	if (path.empty()) return -1;
+	var data = Win32FileAttrData();
+	if (GetFileAttributesExA(path.c_str(), GET_FILE_EX_INFO_STANDARD, &data) == 0) return -1;
+	return (((data.size_hi as u64) << 32) | (data.size_lo as u64)) as i64;
+}
+
+pub fn os_fs_mkdir(dir_path: str): i32 {
+	if (dir_path.empty()) return 6;
+	if (CreateDirectoryA(dir_path.c_str(), null) != 0) return 0;
+	val err = GetLastError();
+	if (os_path_is_dir(dir_path)) return 0;
+	if (os_path_exists(dir_path)) return 3;
+	return win32_err_kind(err);
+}
+
+pub fn os_fs_mkdir_all(dir_path: str): i32 {
+	if (dir_path.empty()) return 6;
+	if (os_path_is_dir(dir_path)) return 0;
+	if (os_path_exists(dir_path)) return 4;
+
+	var saved_err: u32 = 0;
+	for (i in 1..<dir_path.len) {
+		if (dir_path[i] == '/' || dir_path[i] == '\\') {
+			if (i == 2 && dir_path[1] == ':') continue;
+			val prefix = dir_path.slice(0, i);
+			if (CreateDirectoryA(prefix.c_str(), null) == 0 && saved_err == 0) {
+				saved_err = GetLastError();
+			}
+		}
+	}
+	if (CreateDirectoryA(dir_path.c_str(), null) == 0) {
+		saved_err = GetLastError();
+	}
+	if (os_path_is_dir(dir_path)) return 0;
+	if (os_path_exists(dir_path)) return 4;
+	return win32_err_kind(saved_err);
+}
+
+pub fn os_fs_remove(path: str): i32 {
+	if (path.empty()) return 6;
+	val cpath = path.c_str();
+	val attrs = GetFileAttributesA(cpath);
+	if (attrs == INVALID_FILE_ATTRIBUTES) return win32_err_kind(GetLastError());
+	val ok = if ((attrs & FILE_ATTRIBUTE_DIRECTORY) != 0) {
+		RemoveDirectoryA(cpath)
+	} else {
+		DeleteFileA(cpath)
+	};
+	if (ok != 0) return 0;
+	return win32_err_kind(GetLastError());
+}
+
+pub fn os_fs_rename(old_path: str, new_path: str): i32 {
+	if (old_path.empty() || new_path.empty()) return 6;
+	if (MoveFileA(old_path.c_str(), new_path.c_str()) != 0) return 0;
+	return win32_err_kind(GetLastError());
+}
+
+pub fn os_fs_list_dir(dir_path: str): List<str> ! FsErr {
+	if (dir_path.empty()) return FsErr.InvalidPath;
+	val attrs = GetFileAttributesA(dir_path.c_str());
+	if (attrs == INVALID_FILE_ATTRIBUTES) {
+		return FsErr.from_code(win32_err_kind(GetLastError()));
+	}
+	if ((attrs & FILE_ATTRIBUTE_DIRECTORY) == 0) return FsErr.NotDirectory;
+
+	var buf = try_array_uninit<u8>(WIN32_FIND_DATA_SIZE) !: return FsErr.OutOfMemory;
+	val pattern = "${dir_path}\\*";
+	val handle = FindFirstFileA(pattern.c_str(), buf.data);
+	if (handle == -1) {
+		val err = GetLastError();
+		if (err == 2 || err == 18) return List<str>();
+		return FsErr.from_code(win32_err_kind(err));
+	}
+	defer FindClose(handle);
+
+	var res = List<str>();
+	while (true) {
+		val name = copy_cstr_slice(&buf, FIND_DATA_NAME_OFFSET, FIND_DATA_NAME_MAX)?;
+		if (!name.empty() && name != "." && name != "..") res += name;
+		if (FindNextFileA(handle, buf.data) == 0) break;
+	}
+	return res;
+}

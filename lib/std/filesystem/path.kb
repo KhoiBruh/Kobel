@@ -15,19 +15,6 @@ use std.traits.Stringer;
  * ============================================================================
  */
 
-extern "C" {
-	fn kobel_fs_list_dir(dir_path: str, err_out: &i32): str;
-	fn kobel_path_exists(path: str): i32;
-	fn kobel_path_is_dir(path: str): i32;
-	fn kobel_path_is_file(path: str): i32;
-	fn kobel_path_mtime(path: str): i64;
-	fn kobel_path_size(path: str): i64;
-	fn kobel_fs_mkdir(dir_path: str): i32;
-	fn kobel_fs_mkdir_all(dir_path: str): i32;
-	fn kobel_fs_remove(path: str): i32;
-	fn kobel_fs_rename(old_path: str, new_path: str): i32;
-}
-
 pub fn str_is_sep(c: char) => c in ['/', '\\'];
 
 // Path-byte remap: every `from` byte becomes `to`, and A-Z lowercases when
@@ -140,61 +127,43 @@ impl Path {
 	// Filesystem state queries
 	// ------------------------------------------------------------------------
 
-	pub fn exists(*self) => kobel_path_exists(self.raw) != 0;
+	pub fn exists(*self) => os_path_exists(self.raw);
 
-	pub fn is_dir(*self) => kobel_path_is_dir(self.raw) != 0;
+	pub fn is_dir(*self) => os_path_is_dir(self.raw);
 
-	pub fn is_file(*self) => kobel_path_is_file(self.raw) != 0;
+	pub fn is_file(*self) => os_path_is_file(self.raw);
 
-	pub fn mtime(*self): i64 => kobel_path_mtime(self.raw);
+	pub fn mtime(*self): i64 => os_path_mtime(self.raw);
 
-	pub fn file_size(*self): i64 => kobel_path_size(self.raw);
+	pub fn file_size(*self): i64 => os_path_size(self.raw);
 
 	// ------------------------------------------------------------------------
 	// Filesystem directory manipulation
 	// ------------------------------------------------------------------------
 
 	pub fn create_dir(*self): !FsErr {
-		val rc = kobel_fs_mkdir(self.raw);
+		val rc = os_fs_mkdir(self.raw);
 		if (rc != 0) return FsErr.from_code(rc);
 	}
 
 	pub fn create_dir_all(*self): !FsErr {
-		val rc = kobel_fs_mkdir_all(self.raw);
+		val rc = os_fs_mkdir_all(self.raw);
 		if (rc != 0) return FsErr.from_code(rc);
 	}
 
 	pub fn remove(*self): !FsErr {
-		val rc = kobel_fs_remove(self.raw);
+		val rc = os_fs_remove(self.raw);
 		if (rc != 0) return FsErr.from_code(rc);
 	}
 
 	pub fn rename_to(*self, target: Path): !FsErr {
 		if (target.exists()) target.remove()?;
-		val rc = kobel_fs_rename(self.raw, target.raw);
+		val rc = os_fs_rename(self.raw, target.raw);
 		if (rc != 0) return FsErr.from_code(rc);
 	}
 
 	// Directory listing returning list of filename strings.
-	pub fn list_dir(*self): List<str> ! FsErr {
-		var err_code: i32 = 0;
-		val raw = kobel_fs_list_dir(self.raw, &err_code);
-		if (err_code != 0) return FsErr.from_code(err_code);
-
-		var res = List<str>();
-		if (raw.empty()) return res;
-
-		var start: usz = 0;
-		for (i in 0..<raw.len) {
-			if (raw[i] == '\n') {
-				if (i > start) res += raw.slice(start, i);
-				start = i + 1;
-			}
-		}
-
-		if (start < raw.len) res += raw.slice(start);
-		return res;
-	}
+	pub fn list_dir(*self): List<str> ! FsErr => os_fs_list_dir(self.raw);
 
 	// Directory entries listing returning List<Path>.
 	pub fn entries(*self): List<Path> ! FsErr {

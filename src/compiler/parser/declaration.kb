@@ -637,7 +637,12 @@ impl Parser {
 	pub fn parse_extern_block(&self, out_consts: ?&List<&AstNode> = null): &AstNode {
 		val kw = self.advance(); // 'extern'
 		var abi = "C";
-		if (self.check(TokenType.STRING)) abi = self.advance().text;
+		if (self.check(TokenType.STRING)) {
+			val raw = self.advance().text;
+			abi = if (raw.len >= 2 && raw[0] == '"' && raw[raw.len - 1] == '"') {
+				raw.slice(1, raw.len - 1)
+			} else raw;
+		}
 
 		self.consume(TokenType.OPEN_BRACE, "Expected '{' before extern declarations");
 		var declarations = List<&AstNode>();

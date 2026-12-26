@@ -1,0 +1,60 @@
+mod std.filesystem;
+
+use std.collections.List;
+
+/*
+ * ============================================================================
+ * std.filesystem.os_unix — POSIX filesystem bridge (non-Windows targets)
+ * ============================================================================
+ */
+
+extern "C" {
+	fn kobel_fs_list_dir(dir_path: str, err_out: &i32): str;
+	fn kobel_path_exists(path: str): i32;
+	fn kobel_path_is_dir(path: str): i32;
+	fn kobel_path_is_file(path: str): i32;
+	fn kobel_path_mtime(path: str): i64;
+	fn kobel_path_size(path: str): i64;
+	fn kobel_fs_mkdir(dir_path: str): i32;
+	fn kobel_fs_mkdir_all(dir_path: str): i32;
+	fn kobel_fs_remove(path: str): i32;
+	fn kobel_fs_rename(old_path: str, new_path: str): i32;
+}
+
+pub fn os_path_exists(path: str) => kobel_path_exists(path) != 0;
+
+pub fn os_path_is_dir(path: str) => kobel_path_is_dir(path) != 0;
+
+pub fn os_path_is_file(path: str) => kobel_path_is_file(path) != 0;
+
+pub fn os_path_mtime(path: str): i64 => kobel_path_mtime(path);
+
+pub fn os_path_size(path: str): i64 => kobel_path_size(path);
+
+pub fn os_fs_mkdir(dir_path: str) => kobel_fs_mkdir(dir_path);
+
+pub fn os_fs_mkdir_all(dir_path: str) => kobel_fs_mkdir_all(dir_path);
+
+pub fn os_fs_remove(path: str) => kobel_fs_remove(path);
+
+pub fn os_fs_rename(old_path: str, new_path: str) => kobel_fs_rename(old_path, new_path);
+
+pub fn os_fs_list_dir(dir_path: str): List<str> ! FsErr {
+	var err_code: i32 = 0;
+	val raw = kobel_fs_list_dir(dir_path, &err_code);
+	if (err_code != 0) return FsErr.from_code(err_code);
+
+	var res = List<str>();
+	if (raw.empty()) return res;
+
+	var start: usz = 0;
+	for (i in 0..<raw.len) {
+		if (raw[i] == '\n') {
+			if (i > start) res += raw.slice(start, i);
+			start = i + 1;
+		}
+	}
+
+	if (start < raw.len) res += raw.slice(start);
+	return res;
+}

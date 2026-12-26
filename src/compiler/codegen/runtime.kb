@@ -22,8 +22,6 @@ const C_PRELUDE = """
 
 #ifdef _WIN32
 #include <io.h>
-#include <fcntl.h>
-#include <direct.h>
 #include <sys/stat.h>
 __declspec(dllimport) void* __stdcall HeapCreate(uint32_t flOptions, size_t dwInitialSize, size_t dwMaximumSize);
 __declspec(dllimport) int __stdcall HeapDestroy(void* hHeap);
@@ -401,7 +399,6 @@ static inline void kobel_path_buf_free(kobel_path_buf* pb) {
 #ifdef _WIN32
 typedef struct _stat kobel_stat_t;
 #define kobel_stat_fn _stat
-static inline int kobel_mkdir(const char* path) { return _mkdir(path); }
 #else
 typedef struct stat kobel_stat_t;
 #define kobel_stat_fn stat
@@ -418,10 +415,12 @@ static int kobel_path_stat(kobel_str p, kobel_stat_t* st) {
 	return res == 0;
 }
 
+#ifndef _WIN32
 static int kobel_path_exists(kobel_str p) {
 	kobel_stat_t st;
 	return kobel_path_stat(p, &st);
 }
+#endif
 
 static int kobel_path_is_dir(kobel_str p) {
 	kobel_stat_t st;
@@ -433,16 +432,15 @@ static int kobel_path_is_dir(kobel_str p) {
 #endif
 }
 
+#ifndef _WIN32
 static int kobel_path_is_file(kobel_str p) {
 	kobel_stat_t st;
 	if (!kobel_path_stat(p, &st)) return 0;
-#ifdef _WIN32
-	return (st.st_mode & _S_IFREG) != 0;
-#else
 	return S_ISREG(st.st_mode);
-#endif
 }
+#endif
 
+#ifndef _WIN32
 static int64_t kobel_path_mtime(kobel_str p) {
 	kobel_stat_t st;
 	if (!kobel_path_stat(p, &st)) return -1;
@@ -454,6 +452,7 @@ static int64_t kobel_path_size(kobel_str p) {
 	if (!kobel_path_stat(p, &st)) return -1;
 	return (int64_t)st.st_size;
 }
+#endif
 
 /* Maps C errno values to std.filesystem error kind codes (0 = none/unknown). */
 static inline int32_t kobel_errno_kind(void) {
@@ -556,6 +555,7 @@ static inline int32_t kobel_fs_fflush(const uint8_t* f) {
 	return fflush((FILE*)f);
 }
 
+#ifndef _WIN32
 static int32_t kobel_fs_remove(kobel_str p) {
 	if (!p.data || p.len == 0) return 6;
 	kobel_path_buf pb;
@@ -642,7 +642,9 @@ static int32_t kobel_fs_mkdir_all(kobel_str dir_path) {
 	int32_t k = kobel_errno_kind();
 	return k != 0 ? k : 8;
 }
+#endif
 
+#ifndef _WIN32
 static int kobel_dir_buf_append(char** buf, size_t* cap, size_t* len, const char* name) {
 	if (strcmp(name, ".") == 0 || strcmp(name, "..") == 0) return 1;
 	size_t nlen = strlen(name);
@@ -672,67 +674,10 @@ static kobel_str kobel_fs_list_dir(kobel_str dir_path, int32_t* err_out) {
 		if (err_out) *err_out = k != 0 ? k : 1;
 		return (kobel_str){ NULL, 0 };
 	}
-#ifdef _WIN32
-	if ((st.st_mode & _S_IFDIR) == 0) {
-#else
 	if (!S_ISDIR(st.st_mode)) {
-#endif
 		if (err_out) *err_out = 4;
 		return (kobel_str){ NULL, 0 };
 	}
-#ifdef _WIN32
-	char stack_pat[1024];
-	char* pattern = stack_pat;
-	if (dir_path.len + 3 > sizeof(stack_pat)) {
-		pattern = (char*)malloc(dir_path.len + 3);
-		if (!pattern) {
-			if (err_out) *err_out = 7;
-			return (kobel_str){ NULL, 0 };
-		}
-	}
-	memcpy(pattern, dir_path.data, dir_path.len);
-	pattern[dir_path.len] = 92;
-	pattern[dir_path.len + 1] = '*';
-	pattern[dir_path.len + 2] = 0;
-
-	struct _finddata_t data;
-	errno = 0;
-	intptr_t handle = _findfirst(pattern, &data);
-	int saved_err = errno;
-	if (pattern != stack_pat) free(pattern);
-	if (handle == -1) {
-		errno = saved_err;
-		if (saved_err == ENOENT) {
-			if (err_out) *err_out = 0;
-			return (kobel_str){ NULL, 0 };
-		}
-		int32_t k = kobel_errno_kind();
-		if (err_out) *err_out = k != 0 ? k : 8;
-		return (kobel_str){ NULL, 0 };
-	}
-
-	size_t cap = 1024;
-	size_t len = 0;
-	char* buf = (char*)kobel_alloc(cap);
-	if (!buf) {
-		_findclose(handle);
-		if (err_out) *err_out = 7;
-		return (kobel_str){ NULL, 0 };
-	}
-
-	do {
-		if (!kobel_dir_buf_append(&buf, &cap, &len, data.name)) {
-			kobel_free((uint8_t*)buf);
-			_findclose(handle);
-			if (err_out) *err_out = 7;
-			return (kobel_str){ NULL, 0 };
-		}
-	} while (_findnext(handle, &data) == 0);
-
-	_findclose(handle);
-	buf[len] = 0;
-	return (kobel_str){ buf, len };
-#else
 	kobel_path_buf pb;
 	char* path = kobel_path_buf_init(&pb, dir_path);
 	if (!path) {
@@ -772,8 +717,8 @@ static kobel_str kobel_fs_list_dir(kobel_str dir_path, int32_t* err_out) {
 	closedir(d);
 	buf[len] = 0;
 	return (kobel_str){ buf, len };
-#endif
 }
+#endif
 
 typedef struct {
 	const char* file;

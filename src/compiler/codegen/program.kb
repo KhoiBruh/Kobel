@@ -228,6 +228,18 @@ impl CCodeGen {
 							}
 						}
 					}
+					is ExternBlock as ext -> {
+						if (ext.abi == "win32") {
+							for (inner in ext) {
+								if (
+									inner is FnDecl as f &&
+									live.has_fn(self.decl_c_name(inner, f.name))
+								) {
+									self.gen_fn_decl(inner, f, true, "", true);
+								}
+							}
+						}
+					}
 				}
 			}
 			self.out += "\n";
