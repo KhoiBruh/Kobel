@@ -355,7 +355,7 @@ impl Parser {
 				sub.file_id = self.file_id;
 				sub.base_line = hole_line;
 				sub.base_col = hole_col;
-				val hole = sub.parse_expression(Precedence.NONE);
+				val hole = sub.parse_expression_bp(0);
 				if (!sub.errors.empty()) {
 					for (d in sub.errors) self.errors += Diagnostic.error(d.span, d.file_path, "in interpolation hole: ${d.message}");
 				}

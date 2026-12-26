@@ -55,7 +55,7 @@ impl Parser {
 		if (self.match_token(TokenType.OPEN_PAREN)) {
 			val names = self.parse_name_list();
 			self.consume(TokenType.EQUAL, "Expected '=' in destructuring declaration");
-			val init_expr = self.parse_expression(Precedence.NONE);
+			val init_expr = self.parse_expression_bp(0);
 			self.consume(TokenType.SEMI_COLON, "Expected ';' after variable declaration");
 
 			return self.node(
@@ -68,7 +68,7 @@ impl Parser {
 		val type = if (self.match_token(TokenType.COLON)) self.parse_type()
 		else null;
 
-		val init_expr = if (self.match_token(TokenType.EQUAL)) self.parse_expression(Precedence.NONE)
+		val init_expr = if (self.match_token(TokenType.EQUAL)) self.parse_expression_bp(0)
 		else null;
 
 		self.consume(TokenType.SEMI_COLON, "Expected ';' after variable declaration");
@@ -81,7 +81,7 @@ impl Parser {
 	pub fn parse_if_stmt(&self): &AstNode {
 		val keyword = self.advance(); // 'if'
 		self.consume(TokenType.OPEN_PAREN, "Expected '(' after 'if'");
-		val condition = self.parse_expression(Precedence.NONE);
+		val condition = self.parse_expression_bp(0);
 		self.consume(TokenType.CLOSE_PAREN, "Expected ')' after if condition");
 
 		val then_branch = self.parse_statement();
@@ -97,7 +97,7 @@ impl Parser {
 	pub fn parse_while_stmt(&self): &AstNode {
 		val keyword = self.advance(); // 'while'
 		self.consume(TokenType.OPEN_PAREN, "Expected '(' after 'while'");
-		val condition = self.parse_expression(Precedence.NONE);
+		val condition = self.parse_expression_bp(0);
 		self.consume(TokenType.CLOSE_PAREN, "Expected ')' after while condition");
 
 		val body = self.parse_statement();
@@ -218,7 +218,7 @@ impl Parser {
 
 	pub fn parse_return_stmt(&self): &AstNode {
 		val keyword = self.advance(); // 'return'
-		val value = if (!self.check(TokenType.SEMI_COLON)) self.parse_expression(Precedence.NONE) else null;
+		val value = if (!self.check(TokenType.SEMI_COLON)) self.parse_expression_bp(0) else null;
 
 		self.consume(TokenType.SEMI_COLON, "Expected ';' after return statement");
 		return self.node(NodeData.ReturnStmt(value), keyword.span);
@@ -230,7 +230,7 @@ impl Parser {
 		// `when (cond) { ... }` or the boolean form `when { cond -> ... }`.
 		var condition: ?&AstNode = null;
 		if (self.match_token(TokenType.OPEN_PAREN)) {
-			condition = self.parse_expression(Precedence.NONE);
+			condition = self.parse_expression_bp(0);
 			self.consume(TokenType.CLOSE_PAREN, "Expected ')' after when condition");
 		}
 		self.consume(TokenType.OPEN_BRACE, "Expected '{' before when statement arms");
@@ -271,14 +271,14 @@ impl Parser {
 			}
 			TokenType.KW_YIELD -> {
 				self.advance();
-				val value = if (!self.check(TokenType.SEMI_COLON)) self.parse_expression(Precedence.NONE)
+				val value = if (!self.check(TokenType.SEMI_COLON)) self.parse_expression_bp(0)
 				else null;
 
 				self.consume(TokenType.SEMI_COLON, "Expected ';' after yield");
 				yield self.node(NodeData.YieldStmt(value), start.span);
 			}
 			else -> {
-				val expr = self.parse_expression(Precedence.NONE);
+				val expr = self.parse_expression_bp(0);
 				self.consume(TokenType.SEMI_COLON, "Expected ';' after expression statement");
 				yield self.node(NodeData.ExprStmt(expr), start.span);
 			}

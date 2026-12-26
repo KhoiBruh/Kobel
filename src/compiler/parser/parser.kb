@@ -21,7 +21,10 @@ pub struct ParserState {
 	pub current: usz,
 	pub pending_gt: bool,
 	pub pending_gt_span: Span,
-	pub last_span: Span
+	pub last_span: Span,
+	pub suppress_errors: bool,
+	pub suppressed_error_count: usz,
+	pub generic_gt_splits: usz
 }
 
 pub struct Parser {
@@ -62,7 +65,10 @@ impl Parser {
 		self.current,
 		self.pending_gt,
 		self.pending_gt_span,
-		self.last_span
+		self.last_span,
+		self.suppress_errors,
+		self.suppressed_error_count,
+		self.generic_gt_splits
 	);
 
 	pub fn restore_state(&self, st: ParserState) {
@@ -70,6 +76,28 @@ impl Parser {
 		self.pending_gt = st.pending_gt;
 		self.pending_gt_span = st.pending_gt_span;
 		self.last_span = st.last_span;
+		self.suppress_errors = st.suppress_errors;
+		self.suppressed_error_count = st.suppressed_error_count;
+		self.generic_gt_splits = st.generic_gt_splits;
+	}
+
+	// Speculative parsing helpers: suppress diagnostics during a trial parse,
+	// then either commit (restore only `suppress_errors`) or abort (full rollback).
+	pub fn begin_speculation(&self): ParserState {
+		val saved = self.save_state();
+		self.suppress_errors = true;
+		return saved;
+	}
+
+	pub fn speculation_failed(*self, saved: ParserState): bool =>
+		self.suppressed_error_count != saved.suppressed_error_count;
+
+	pub fn commit_speculation(&self, saved: ParserState) {
+		self.suppress_errors = saved.suppress_errors;
+	}
+
+	pub fn abort_speculation(&self, saved: ParserState) {
+		self.restore_state(saved);
 	}
 
 	pub fn node(&self, data: NodeData, span: Span): &AstNode {

@@ -21,9 +21,9 @@ impl Parser {
 
 	fn parse_is_type_item(&self): &AstNode {
 		if (self.match_token(TokenType.DOT)) {
-			val (line, col) = self.previous();
+			val start = self.previous_span();
 			val item = self.consume(TokenType.IDENTIFIER, "Expected variant name after '.'");
-			return self.node(NodeData.NamedType(".${item.text}", List<&AstNode>()), Span(line, col));
+			return self.node(NodeData.NamedType(".${item.text}", List<&AstNode>()), self.span_from(start));
 		}
 
 		return self.parse_type();
@@ -31,7 +31,7 @@ impl Parser {
 
 	fn parse_is_target(&self): &AstNode {
 		if (self.match_token(TokenType.OPEN_BRACKET)) {
-			val (line, col) = self.previous();
+			val start = self.previous_span();
 			var types = List<&AstNode>();
 
 			if (!self.check(TokenType.CLOSE_BRACKET)) {
@@ -43,7 +43,7 @@ impl Parser {
 			}
 
 			self.consume(TokenType.CLOSE_BRACKET, "Expected ']' after type list");
-			return self.node(NodeData.ArrayLiteralExpr(types), Span(line, col));
+			return self.node(NodeData.ArrayLiteralExpr(types), self.span_from(start));
 		}
 
 		return self.parse_is_type_item();
@@ -72,15 +72,15 @@ impl Parser {
 
 	pub fn parse_when_patterns(&self): List<&AstNode> {
 		var patterns = List<&AstNode>();
-		val first = self.parse_expression(Precedence.NONE);
+		val first = self.parse_expression_bp(0);
 		patterns += first;
 
 		while (self.match_token(TokenType.COMMA)) {
 			if (first is IsExpr && !self.check(TokenType.KW_IS)) {
-				val (line, col) = self.peek();
-				patterns += self.parse_is_pattern(null, Span(line, col));
+				val sp = self.peek_span();
+				patterns += self.parse_is_pattern(null, sp);
 			} else {
-				patterns += self.parse_expression(Precedence.NONE);
+				patterns += self.parse_expression_bp(0);
 			}
 		}
 
@@ -109,7 +109,7 @@ impl Parser {
 			else {
 				is_block = self.check(TokenType.OPEN_BRACE);
 				body = if (is_block) self.parse_block_stmt()
-					else self.parse_expression(Precedence.NONE);
+					else self.parse_expression_bp(0);
 			}
 
 			arms += WhenArm(patterns, is_else, body, span);

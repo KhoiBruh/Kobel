@@ -143,9 +143,9 @@ impl Parser {
 	fn parse_call_args(&self): List<&AstNode> {
 		var args = List<&AstNode>();
 		if (!self.check(TokenType.CLOSE_PAREN)) {
-			args += self.parse_expression(Precedence.NONE);
+			args += self.parse_expression_bp(0);
 			while (self.match_token(TokenType.COMMA)) {
-				args += self.parse_expression(Precedence.NONE);
+				args += self.parse_expression_bp(0);
 			}
 		}
 
@@ -167,7 +167,7 @@ impl Parser {
 
 				if (self.match_token(TokenType.EQUAL)) {
 					self.error(self.previous(), "Lambda parameters cannot have default values");
-					self.parse_expression(Precedence.NONE);
+					self.parse_expression_bp(0);
 				}
 
 				params += Param(name_tok.text, type_node, Receiver.NONE, null);
@@ -195,42 +195,35 @@ impl Parser {
 				!self.check(TokenType.CLOSE_BRACE)
 				&& !self.is_end()
 			) stmts += self.parse_statement();
-			body = self.node(NodeData.BlockStmt(stmts), Span(line, col));
+			body = self.node(NodeData.BlockStmt(stmts), open_tok.span);
 		} else {
-			val saved = self.save_state();
-			val saved_suppress = self.suppress_errors;
-			val saved_suppressed_count = self.suppressed_error_count;
-			val saved_splits = self.generic_gt_splits;
-			self.suppress_errors = true;
-
+			val saved = self.begin_speculation();
 			val trial_expr = self.parse_expression_bp(0);
-			val is_single_expr = self.suppressed_error_count == saved_suppressed_count
+			val is_single_expr = !self.speculation_failed(saved)
 				&& self.check(TokenType.CLOSE_BRACE);
 
-			self.suppress_errors = saved_suppress;
 			if (is_single_expr) {
+				self.commit_speculation(saved);
 				body = trial_expr;
 			} else {
-				self.suppressed_error_count = saved_suppressed_count;
-				self.generic_gt_splits = saved_splits;
-				self.restore_state(saved);
+				self.abort_speculation(saved);
 				var stmts = List<&AstNode>();
 				while (
 					!self.check(TokenType.CLOSE_BRACE)
 					&& !self.is_end()
 				) stmts += self.parse_statement();
-				body = self.node(NodeData.BlockStmt(stmts), Span(line, col));
+				body = self.node(NodeData.BlockStmt(stmts), open_tok.span);
 			}
 		}
 
 		self.consume(TokenType.CLOSE_BRACE, "Expected '}' after lambda body");
-		return self.node(NodeData.LambdaExpr(params, body!, is_trailing, had_empty_parens), Span(line, col));
+		return self.node(NodeData.LambdaExpr(params, body!, is_trailing, had_empty_parens), self.span_from(open_tok.span));
 	}
 
 	// if_expr := 'if' '(' expr ')' branch 'else' branch   ('if' already consumed)
 	fn parse_if_expr(&self, span: Span): &AstNode {
 		self.consume(TokenType.OPEN_PAREN, "Expected '(' after 'if'");
-		val condition = self.parse_expression(Precedence.NONE);
+		val condition = self.parse_expression_bp(0);
 
 		self.consume(TokenType.CLOSE_PAREN, "Expected ')' after if condition");
 		val then_branch = self.parse_if_expr_branch();
@@ -246,7 +239,7 @@ impl Parser {
 		// `when (cond) { ... }` or the boolean form `when { cond -> ... }`.
 		var condition: ?&AstNode = null;
 		if (self.match_token(TokenType.OPEN_PAREN)) {
-			condition = self.parse_expression(Precedence.NONE);
+			condition = self.parse_expression_bp(0);
 			self.consume(TokenType.CLOSE_PAREN, "Expected ')' after when condition");
 		}
 
@@ -264,65 +257,65 @@ impl Parser {
 
 	pub fn parse_prefix(&self): &AstNode {
 		val tok = self.advance();
-		val (line, col) = tok;
+		val sp = tok.span;
 
 		// Literals
 		return when (tok.type) {
 			// A number token keeps its fractional part, so a '.' in the text means
 			// the literal is a float (types are decided here, not by the lexer).
 			TokenType.NUMBER -> {
-				if (num_literal_is_float(tok.text)) yield self.node(NodeData.LiteralExpr(Literal.FLOAT, tok.text), Span(line, col));
-				yield self.node(NodeData.LiteralExpr(Literal.INTEGER, tok.text), Span(line, col));
+				if (num_literal_is_float(tok.text)) yield self.node(NodeData.LiteralExpr(Literal.FLOAT, tok.text), sp);
+				yield self.node(NodeData.LiteralExpr(Literal.INTEGER, tok.text), sp);
 			}
 			TokenType.STRING -> {
 				// Keep the token span so the formatter can re-emit a `"""` literal verbatim.
-				yield self.parse_string_literal(tok, tok.span);
+				yield self.parse_string_literal(tok, sp);
 			}
-			TokenType.CHAR -> self.node(NodeData.LiteralExpr(Literal.CHARACTER, tok.text), Span(line, col));
-			TokenType.KW_TRUE -> self.node(NodeData.LiteralExpr(Literal.BOOLEAN, "true"), Span(line, col));
-			TokenType.KW_FALSE -> self.node(NodeData.LiteralExpr(Literal.BOOLEAN, "false"), Span(line, col));
-			TokenType.KW_NULL -> self.node(NodeData.LiteralExpr(Literal.NULL_VAL, "null"), Span(line, col));
-			TokenType.IDENTIFIER -> self.node(NodeData.IdentifierExpr(tok.text), Span(line, col));
+			TokenType.CHAR -> self.node(NodeData.LiteralExpr(Literal.CHARACTER, tok.text), sp);
+			TokenType.KW_TRUE -> self.node(NodeData.LiteralExpr(Literal.BOOLEAN, "true"), sp);
+			TokenType.KW_FALSE -> self.node(NodeData.LiteralExpr(Literal.BOOLEAN, "false"), sp);
+			TokenType.KW_NULL -> self.node(NodeData.LiteralExpr(Literal.NULL_VAL, "null"), sp);
+			TokenType.IDENTIFIER -> self.node(NodeData.IdentifierExpr(tok.text), sp);
 
 			// Grouping `(expr)` or tuple return expression `(e1, e2, ...)` (for `op unpack`)
 			TokenType.OPEN_PAREN -> {
-				val inner = self.parse_expression(Precedence.NONE);
+				val inner = self.parse_expression_bp(0);
 				if (self.match_token(TokenType.COMMA)) {
 					var elements = List<&AstNode>();
 					elements += inner;
-					elements += self.parse_expression(Precedence.NONE);
+					elements += self.parse_expression_bp(0);
 					while (self.match_token(TokenType.COMMA)) {
 						if (self.check(TokenType.CLOSE_PAREN)) break;
-						elements += self.parse_expression(Precedence.NONE);
+						elements += self.parse_expression_bp(0);
 					}
 
 					self.consume(TokenType.CLOSE_PAREN, "Expected ')' after tuple expression");
-					yield self.node(NodeData.TupleExpr(elements), Span(line, col));
+					yield self.node(NodeData.TupleExpr(elements), self.span_from(sp));
 				}
 
 				self.consume(TokenType.CLOSE_PAREN, "Expected ')' after grouping expression");
-				yield self.node(NodeData.GroupExpr(inner), Span(line, col));
+				yield self.node(NodeData.GroupExpr(inner), self.span_from(sp));
 			}
 
 			// Candidate list: [a, b, c] (contextually valid on RHS of 'in' / '!in')
 			TokenType.OPEN_BRACKET -> {
 				var elements = List<&AstNode>();
 				if (!self.check(TokenType.CLOSE_BRACKET)) {
-					elements += self.parse_expression(Precedence.NONE);
+					elements += self.parse_expression_bp(0);
 					while (self.match_token(TokenType.COMMA)) {
 						if (self.check(TokenType.CLOSE_BRACKET)) break;
-						elements += self.parse_expression(Precedence.NONE);
+						elements += self.parse_expression_bp(0);
 					}
 				}
 
 				self.consume(TokenType.CLOSE_BRACKET, "Expected ']' after candidate list");
-				yield self.node(NodeData.ArrayLiteralExpr(elements), Span(line, col));
+				yield self.node(NodeData.ArrayLiteralExpr(elements), self.span_from(sp));
 			}
 
 			// Prefix Unary: -, !, ~, *, &
 			TokenType.MINUS, TokenType.BANG, TokenType.TILDE,
 			TokenType.STAR, TokenType.AMPERSAND -> {
-				val operand = self.parse_expression(Precedence.UNARY);
+				val operand = self.parse_expression_bp(PREFIX_RBP);
 				if (
 					tok.type == TokenType.BANG
 					&& operand is IsExpr as is_e
@@ -330,37 +323,37 @@ impl Parser {
 					&& is_e.target_type !is ArrayLiteralExpr
 				) {
 					self.errors += Diagnostic.error(
-						Span(self.file_id, line, col), "",
+						Span(self.file_id, sp.line, sp.col, sp.length), "",
 						"Cannot bind an 'as' alias with '!is'"
 					);
 				}
 
-				yield self.node(NodeData.UnaryExpr(tok.type, operand, false), Span(line, col));
+				yield self.node(NodeData.UnaryExpr(tok.type, operand, false), self.span_from(sp));
 			}
 
-			// Type pattern: is Type [as [var|val|&] alias]
-			TokenType.KW_IS -> self.parse_is_pattern(null, Span(line, col));
+			// Type pattern: is Type [as alias]
+			TokenType.KW_IS -> self.parse_is_pattern(null, sp);
 
 			// Leading-dot member access on an implicit `when` subject: `.member` or `?.member`
 			TokenType.DOT, TokenType.QUESTION_DOT -> {
 				val is_safe = (tok.type == TokenType.QUESTION_DOT);
 				val msg = if (is_safe) "Expected identifier after '?.'" else "Expected identifier after '.'";
 				val member_tok = self.consume(TokenType.IDENTIFIER, msg);
-				val implicit_recv = self.node(NodeData.IdentifierExpr(""), Span(line, col));
+				val implicit_recv = self.node(NodeData.IdentifierExpr(""), sp);
 				yield self.node(
 					NodeData.MemberExpr(implicit_recv, member_tok.text, is_safe),
-					Span(line, col)
+					self.span_from(sp)
 				);
 			}
 
 			// If Expression: if (cond) then_expr else else_expr
 			TokenType.KW_IF -> {
-				yield self.parse_if_expr(Span(line, col));
+				yield self.parse_if_expr(sp);
 			}
 
 			// When Expression: when (cond) { val1 -> expr1; else -> expr2 }
 			TokenType.KW_WHEN -> {
-				yield self.parse_when_expr(Span(line, col));
+				yield self.parse_when_expr(sp);
 			}
 
 			// Non-trailing lambda literal `{ x -> ... }` (parsed for clear semantic diagnostics)
@@ -370,47 +363,45 @@ impl Parser {
 
 				self.advance();
 				self.error(tok, "Expected expression");
-				yield self.node(NodeData.IdentifierExpr("<error>"), Span(line, col));
+				yield self.node(NodeData.IdentifierExpr("<error>"), sp);
 			}
 
 			else -> {
 				self.error(tok, "Expected expression");
-				yield self.node(NodeData.IdentifierExpr("<error>"), Span(line, col));
+				yield self.node(NodeData.IdentifierExpr("<error>"), sp);
 			}
 		};
 	}
 
 	fn parse_recovery_stmt(&self): ?&AstNode => when (self) {
 		.match_token(TokenType.KW_RETURN) -> {
-			val (kw_line, kw_col) = self.previous();
+			val kw_sp = self.previous_span();
 			val value = if (
 				!self.check(TokenType.SEMI_COLON)
 				&& !self.check(TokenType.CLOSE_BRACE)
 				&& !self.check(TokenType.CLOSE_PAREN)
-			) self.parse_expression(Precedence.NONE) else null;
+			) self.parse_expression_bp(0) else null;
 
-			yield self.node(NodeData.ReturnStmt(value), Span(kw_line, kw_col));
+			yield self.node(NodeData.ReturnStmt(value), kw_sp);
 		}
 
 		.match_token(TokenType.KW_BREAK) -> {
-			val (kw_line, kw_col) = self.previous();
-			yield self.node(NodeData.BreakStmt, Span(kw_line, kw_col));
+			yield self.node(NodeData.BreakStmt, self.previous_span());
 		}
 
 		.match_token(TokenType.KW_CONTINUE) -> {
-			val (kw_line, kw_col) = self.previous();
-			yield self.node(NodeData.ContinueStmt, Span(kw_line, kw_col));
+			yield self.node(NodeData.ContinueStmt, self.previous_span());
 		}
 
 		.match_token(TokenType.KW_YIELD) -> {
-			val (kw_line, kw_col) = self.previous();
+			val kw_sp = self.previous_span();
 			val value = if (
 				!self.check(TokenType.SEMI_COLON)
 				&& !self.check(TokenType.CLOSE_BRACE)
 				&& !self.check(TokenType.CLOSE_PAREN)
-			) self.parse_expression(Precedence.NONE) else null;
+			) self.parse_expression_bp(0) else null;
 
-			yield self.node(NodeData.YieldStmt(value), Span(kw_line, kw_col));
+			yield self.node(NodeData.YieldStmt(value), kw_sp);
 		}
 
 		else -> null;
@@ -644,12 +635,12 @@ impl Parser {
 	// Branch of an if expression: either a plain expression or a `{ expr }` block.
 	pub fn parse_if_expr_branch(&self): &AstNode {
 		if (self.match_token(TokenType.OPEN_BRACE)) {
-			val e = self.parse_expression(Precedence.NONE);
+			val e = self.parse_expression_bp(0);
 			self.consume(TokenType.CLOSE_BRACE, "Expected '}' after if expression branch");
 			return e;
 		}
 
-		return self.parse_expression(Precedence.NONE);
+		return self.parse_expression_bp(0);
 	}
 
 }

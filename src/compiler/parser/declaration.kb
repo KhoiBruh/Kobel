@@ -88,7 +88,7 @@ impl Parser {
 					ptype = self.parse_type();
 				}
 
-				val p_default = if (self.match_token(TokenType.EQUAL)) self.parse_expression(Precedence.NONE) else null;
+				val p_default = if (self.match_token(TokenType.EQUAL)) self.parse_expression_bp(0) else null;
 				params += Param(pname.text, ptype, receiver, p_default);
 
 				if (!self.match_token(TokenType.COMMA)) break;
@@ -105,7 +105,7 @@ impl Parser {
 
 	fn parse_callable_body(&self, body_msg: str): ?&AstNode => when (self) {
 		.match_token(TokenType.FAT_ARROW) -> {
-			val expr = self.parse_expression(Precedence.NONE);
+			val expr = self.parse_expression_bp(0);
 			self.consume(TokenType.SEMI_COLON, "Expected ';' after expression body");
 			yield self.node(NodeData.ExprStmt(expr), expr.span);
 		}
@@ -252,7 +252,7 @@ impl Parser {
 			val fname = self.consume(TokenType.IDENTIFIER, "Expected field name");
 			self.consume(TokenType.COLON, "Expected ':' after field name");
 			val ftype = self.parse_type();
-			val f_default = if (self.match_token(TokenType.EQUAL)) self.parse_expression(Precedence.NONE)
+			val f_default = if (self.match_token(TokenType.EQUAL)) self.parse_expression_bp(0)
 			else null;
 			fields += StructField(fname.text, ftype, f_pub, f_default);
 
@@ -377,7 +377,7 @@ impl Parser {
 					self.advance(); // ':'
 					val _ft = self.parse_type();
 					if (self.match_token(TokenType.EQUAL)) {
-						val _fv = self.parse_expression(Precedence.NONE);
+						val _fv = self.parse_expression_bp(0);
 					}
 					self.match_token(TokenType.COMMA);
 					self.match_token(TokenType.SEMI_COLON);
@@ -505,7 +505,7 @@ impl Parser {
 					payload += EnumField(f_tok.text, self.parse_type());
 					if (self.match_token(TokenType.EQUAL)) {
 						self.error(self.previous(), "Payload ${kind_label} variant fields cannot have default values");
-						self.parse_expression(Precedence.NONE);
+						self.parse_expression_bp(0);
 					}
 					if (!self.match_token(TokenType.COMMA)) {
 						self.ensure_progress(f_start);
@@ -528,7 +528,7 @@ impl Parser {
 				} else if (!payload.empty()) {
 					self.error(m_tok, "A payload enum variant cannot have an explicit value");
 				}
-				val parsed_val = self.parse_expression(Precedence.NONE);
+				val parsed_val = self.parse_expression_bp(0);
 				if (allow_value) m_val = parsed_val;
 			}
 			members += EnumMember(m_tok.text, m_val, m_tok.span, payload, desc);
@@ -576,7 +576,7 @@ impl Parser {
 		val type_node = if (self.match_token(TokenType.COLON)) self.parse_type() else null;
 
 		self.consume(TokenType.EQUAL, "Expected '=' in const declaration");
-		val val_node = self.parse_expression(Precedence.NONE);
+		val val_node = self.parse_expression_bp(0);
 		self.consume(TokenType.SEMI_COLON, "Expected ';' after const declaration");
 
 		return self.node(

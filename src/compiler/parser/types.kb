@@ -14,24 +14,24 @@ use compiler.ast.*;
 impl Parser {
 
 	pub fn parse_primary_type(&self): &AstNode {
-		val (line, col) = self.peek();
+		val start = self.peek_span();
 
 		when (self) {
 			// 1. Variadic type: ..T
 			.match_token(TokenType.DOT_DOT) -> {
 				val elem_type = self.parse_type();
-				return self.node(NodeData.VariadicType(elem_type), Span(line, col));
+				return self.node(NodeData.VariadicType(elem_type), self.span_from(start));
 			}
 
 			// 2. Pointer type: *T (read-only), &T (read-write), ?*T / ?&T (nullable)
 			.match_token(TokenType.QUESTION) -> {
 				if (self.match_token(TokenType.STAR)) {
 					val pointee = self.parse_primary_type();
-					return self.node(NodeData.PointerType(false, true, pointee), Span(line, col));
+					return self.node(NodeData.PointerType(false, true, pointee), self.span_from(start));
 				}
 				if (self.match_token(TokenType.AMPERSAND)) {
 					val pointee = self.parse_primary_type();
-					return self.node(NodeData.PointerType(true, true, pointee), Span(line, col));
+					return self.node(NodeData.PointerType(true, true, pointee), self.span_from(start));
 				}
 				self.error(self.peek(), "Expected '*' or '&' after '?' (only pointer types can be nullable: ?*T / ?&T)");
 				return self.parse_primary_type();
@@ -39,12 +39,12 @@ impl Parser {
 
 			.match_token(TokenType.STAR) -> {
 				val pointee = self.parse_primary_type();
-				return self.node(NodeData.PointerType(false, false, pointee), Span(line, col));
+				return self.node(NodeData.PointerType(false, false, pointee), self.span_from(start));
 			}
 
 			.match_token(TokenType.AMPERSAND) -> {
 				val pointee = self.parse_primary_type();
-				return self.node(NodeData.PointerType(true, false, pointee), Span(line, col));
+				return self.node(NodeData.PointerType(true, false, pointee), self.span_from(start));
 			}
 
 			// 3. Function type `(T1, T2) -> R` or tuple return type `(T1, T2)` (for `op unpack`)
@@ -60,17 +60,18 @@ impl Parser {
 				self.consume(TokenType.CLOSE_PAREN, "Expected ')' after parenthesized types");
 				if (self.match_token(TokenType.ARROW)) {
 					val ret_type = self.parse_type();
-					return self.node(NodeData.FnType(param_types, ret_type), Span(line, col));
+					return self.node(NodeData.FnType(param_types, ret_type), self.span_from(start));
 				}
 
-				if (param_types.len >= 2) return self.node(NodeData.TupleType(param_types), Span(line, col));
+				if (param_types.len >= 2) return self.node(NodeData.TupleType(param_types), self.span_from(start));
 
 				if (param_types.len == 1) return param_types[0];
 
 				self.error(self.peek(), "Expected '->' after empty parameter list '()'");
+				val sp = self.span_from(start);
 				return self.node(
-					NodeData.FnType(param_types, self.node(NodeData.NamedType("none", List<&AstNode>()), Span(line, col))),
-					Span(line, col)
+					NodeData.FnType(param_types, self.node(NodeData.NamedType("none", List<&AstNode>()), sp)),
+					sp
 				);
 			}
 		}
@@ -88,20 +89,20 @@ impl Parser {
 				self.parse_type_angle_args(true, "Expected '>' after type arguments")
 			else List<&AstNode>();
 
-		return self.node(NodeData.NamedType(full_name, type_args), Span(line, col));
+		return self.node(NodeData.NamedType(full_name, type_args), self.span_from(start));
 	}
 
 	pub fn parse_type(&self): &AstNode {
-		val (line, col) = self.peek();
+		val start = self.peek_span();
 		if (self.match_token(TokenType.BANG)) {
 			val err_type = self.parse_primary_type();
-			return self.node(NodeData.ErrorUnionType(null, err_type), Span(line, col));
+			return self.node(NodeData.ErrorUnionType(null, err_type), self.span_from(start));
 		}
 
 		val ok_type = self.parse_primary_type();
 		if (self.match_token(TokenType.BANG)) {
 			val err_type = self.parse_primary_type();
-			return self.node(NodeData.ErrorUnionType(ok_type, err_type), Span(line, col));
+			return self.node(NodeData.ErrorUnionType(ok_type, err_type), self.span_from(start));
 		}
 
 		return ok_type;
@@ -130,29 +131,21 @@ impl Parser {
 	pub fn try_parse_generic_call_args(&self, out: &List<&AstNode>): bool {
 		if (!self.check(TokenType.LESS)) return false;
 
-		val saved = self.save_state();
-		val saved_suppress = self.suppress_errors;
-		val saved_suppressed_count = self.suppressed_error_count;
-		val saved_splits = self.generic_gt_splits;
-		self.suppress_errors = true;
-
+		val saved = self.begin_speculation();
 		self.advance(); // '<'
 		val type_args = self.parse_type_angle_args(false, "");
-		val parse_ok = !type_args.empty()
-			&& self.suppressed_error_count == saved_suppressed_count;
+		val parse_ok = !type_args.empty() && !self.speculation_failed(saved);
 		val followed_by_call = parse_ok && (
 			self.check(TokenType.OPEN_PAREN)
 			|| (self.check(TokenType.OPEN_BRACE) && is_lambda_brace(self.tokens, self.current))
 		);
 
-		self.suppress_errors = saved_suppress;
 		if (!followed_by_call) {
-			self.suppressed_error_count = saved_suppressed_count;
-			self.generic_gt_splits = saved_splits;
-			self.restore_state(saved);
+			self.abort_speculation(saved);
 			return false;
 		}
 
+		self.commit_speculation(saved);
 		out.extend(type_args);
 		return true;
 	}
