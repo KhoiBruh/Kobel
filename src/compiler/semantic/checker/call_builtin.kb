@@ -1,0 +1,345 @@
+mod compiler.semantic.checker;
+
+use std.memory.*;
+use std.collections.*;
+
+use compiler.ast.*;
+use compiler.lexer.*;
+use compiler.semantic.types.*;
+use compiler.semantic.symbols.*;
+use compiler.semantic.declaration.*;
+
+impl BodyChecker {
+	fn check_enum_value_ctor(&self, node: &AstNode, enum_ty: *Type, call: &CallExpr): *Type {
+		val info_opt: ?*EnumInfo = when (enum_ty) {
+			is TypePayload.Enum as e -> e.info;
+			else -> null;
+		};
+		val info = info_opt ?: return enum_ty;
+		if (call.args.len != 1) {
+			self.report_error(node, "Enum constructor '${info.name}' requires exactly 1 argument");
+			return enum_ty;
+		}
+
+		val under = info.underlying;
+		val arg = call.args[0];
+		val arg_ty = self.check_expr(arg, under);
+
+		if (!under.can_assign(arg_ty)) {
+			self.report_error(
+				arg,
+				"Cannot initialize enum '${info.name}' with value of type " +
+				"'${self.type_display(arg_ty)}' (expected '${self.type_display(under)}')"
+			);
+		}
+
+		self.set_resolved(node, arg);
+		return enum_ty;
+	}
+
+	fn check_raw_ptr_intrinsic(&self, node: &AstNode, name: str, call: &CallExpr): *Type {
+		val expected_args: usz = if (name == "raw_write") 3 else 2;
+		if (call.args.len != expected_args) {
+			self.report_error(node, "Intrinsic '${name}' takes exactly ${expected_args} arguments");
+			return self.prims().t_none();
+		}
+
+		val ptr_ty = self.check_expr(call.args[0]);
+		if (ptr_ty is TypePayload.Pointer as p) {
+			if (p.nullable) {
+				self.report_error(
+					call.args[0],
+					"Cannot call '${name}' on nullable pointer '${ptr_ty.to_str()}'"
+				);
+				return self.prims().t_none();
+			}
+
+			val idx_ty = self.check_expr(call.args[1]);
+			self.ensure(idx_ty.is_integer(), call.args[1], "Index in '${name}' must be an integer");
+
+			if (name == "raw_read") return p.pointee;
+
+			if (name == "raw_offset") {
+				if (p.mutable) self.mark_node_mutated(call.args[0]);
+				return self.arena.pointer_type(p.pointee, p.mutable);
+			}
+
+			// raw_write(ptr, idx, value)
+			if (!p.mutable) {
+				self.report_error(
+					call.args[0],
+					"Cannot call 'raw_write' on read-only pointer '${ptr_ty.to_str()}'"
+				);
+				return self.prims().t_none();
+			}
+			val val_ty = self.check_expr(call.args[2], p.pointee);
+			if (!p.pointee.can_assign(val_ty)) {
+				self.report_error(
+					call.args[2],
+					"Type mismatch in 'raw_write': cannot write value of type '${val_ty.to_str()}' " +
+					"into pointer to '${p.pointee.to_str()}'"
+				);
+			}
+			self.mark_node_mutated(call.args[0]);
+			self.consume_if_needs_drop(call.args[2], p.pointee, call.args[2]);
+			return self.prims().t_none();
+		}
+
+		self.report_error(
+			call.args[0],
+			"First argument to '${name}' must be a pointer, got '${ptr_ty.to_str()}'"
+		);
+		return self.prims().t_none();
+	}
+
+	fn check_char_ctor(&self, node: &AstNode, char_ty: *Type, call: &CallExpr): *Type {
+		if (call.args.len != 1) {
+			self.report_error(node, "Constructor 'char' requires exactly 1 argument");
+			return char_ty;
+		}
+		val arg = call.args[0];
+		val arg_ty = self.check_expr(arg, self.prims().t_i32());
+		if (!arg_ty.is_integer()) {
+			self.report_error(
+				arg,
+				"Cannot initialize 'char' with value of type '${self.type_display(arg_ty)}' (expected integer)"
+			);
+		}
+		self.annotate_type(call.callee, char_ty);
+		return char_ty;
+	}
+
+	fn check_str_ctor(&self, node: &AstNode, str_ty: *Type, call: &CallExpr): *Type {
+		if (call.args.len != 1 && call.args.len != 2) {
+			self.report_error(node, "Constructor 'str' requires 1 argument (ptr) or 2 arguments (ptr, len)");
+			return str_ty;
+		}
+		val ptr_arg = call.args[0];
+		val ptr_ty = self.check_expr(ptr_arg);
+		var valid = false;
+		if (ptr_ty is TypePayload.Pointer as p) {
+			if (p.nullable) {
+				self.report_error(
+					ptr_arg,
+					"Cannot initialize 'str' from nullable pointer '${self.type_display(ptr_ty)}'; check for null or unwrap with '!' first"
+				);
+				valid = true;
+			} else {
+				val pt = p.pointee;
+				valid = pt.kind in [DataType.CHAR, DataType.U8, DataType.I8];
+			}
+		}
+		if (!valid) {
+			self.report_error(
+				ptr_arg,
+				"Cannot initialize 'str' with value of type '${self.type_display(ptr_ty)}' " +
+				"(expected '*char', '*u8', or '*i8')"
+			);
+		}
+		if (call.args.len == 2) {
+			val len_arg = call.args[1];
+			val usz_ty = self.prims().t_usz();
+			val len_ty = self.check_expr(len_arg, usz_ty);
+			if (!usz_ty.can_assign(len_ty)) {
+				self.report_error(
+					len_arg,
+					"Length argument to 'str(ptr, len)' must be 'usz', got '${self.type_display(len_ty)}'"
+				);
+			}
+		}
+		self.annotate_type(call.callee, str_ty);
+		return str_ty;
+	}
+
+	fn is_type_size_query(*self, mem: *MemberExpr, call: *CallExpr): bool {
+		if (!call.args.empty()) return false;
+		if (mem.object is IdentifierExpr as id) {
+			if (self.type_param_index(id.name) is usz) return true;
+			if (prim_c_size(id.name) > 0) return true;
+			val sym = self.symtab.lookup(id.name);
+			if (sym?.kind in [SymbolKind.STRUCT, SymbolKind.ENUM]) return true;
+		}
+		return false;
+	}
+
+	fn lower_size_query(&self, node: *AstNode, mem: &MemberExpr): *Type {
+		val obj = mem.object;
+		if (obj is IdentifierExpr as id) {
+			val param_res = self.type_param_index(id.name);
+			if (param_res is usz as idx_ptr) {
+				val idx = *idx_ptr;
+				val d = self.decl;
+				val arg_ty = if (d != null && idx < d.subst_types.len)
+					d.subst_types[idx] else null;
+				val size_text = self.type_c_size_text(arg_ty);
+				val sz_node = self.arena.node(
+					NodeData.SizeOfParam(idx, size_text),
+					node.span
+				);
+				self.set_resolved(node, sz_node);
+				return self.prims().t_usz();
+			}
+
+			val csize = prim_c_size(id.name);
+			if (csize > 0) {
+				val lit = self.arena.node(
+					NodeData.LiteralExpr(Literal.INTEGER, "${csize}"),
+					node.span
+				);
+				self.set_resolved(node, lit);
+				return self.prims().t_usz();
+			}
+
+			val tsym = self.symtab.lookup(id.name);
+			if (tsym != null && tsym.c_name != id.name) {
+				self.set_ident_name(obj, tsym.c_name);
+			}
+		}
+		return self.prims().t_usz();
+	}
+
+	fn check_slice_call(&self, node: &AstNode, callee: *AstNode, mem: &MemberExpr, call: &CallExpr): ?*Type {
+		val obj_expr = self.member_object_of(callee, mem);
+		val slice_recv = self.check_expr(obj_expr);
+		if (slice_recv.kind != DataType.STR) return null;
+		for (arg in call.args) {
+			val at = self.check_expr(arg);
+			self.ensure(at.is_integer(), node, "slice() bounds must be integers");
+		}
+		return self.prims().t_str();
+	}
+
+
+	fn find_fn_template_for(&self, name: str): ?*GenericTemplate {
+		val d = self.decl;
+		if (d != null) return d.find_fn_template(name);
+		var decl_p = DeclarationCollector(
+			self.symtab, self.arena, self.symtab.current_module,
+			List<Diagnostic>(), false, self.current_self_type
+		);
+		val tmpl = decl_p.find_fn_template(name);
+		self.arena = decl_p.arena;
+		self.errors.extend(decl_p.errors);
+		return tmpl;
+	}
+
+	fn find_struct_template_for(&self, name: str): ?*GenericTemplate {
+		val d = self.decl;
+		if (d != null) return d.find_struct_template(name);
+		var decl_p = DeclarationCollector(
+			self.symtab, self.arena, self.symtab.current_module,
+			List<Diagnostic>(), false, self.current_self_type
+		);
+		val tmpl = decl_p.find_struct_template(name);
+		self.arena = decl_p.arena;
+		self.errors.extend(decl_p.errors);
+		return tmpl;
+	}
+
+	fn instantiate_template_fn(&self, tmpl: *GenericTemplate, *arg_asts: List<&AstNode>): str {
+		val d = self.decl;
+		if (d != null) {
+			d.current_module = self.symtab.current_module;
+			d.current_self_type = self.current_self_type;
+			val err_mark = d.errors.len;
+			val cname = d.instantiate_fn(tmpl, arg_asts);
+			for (i in err_mark..<d.errors.len) self.errors += d.errors[i];
+			return cname;
+		}
+		var decl_p = DeclarationCollector(
+			self.symtab, self.arena, self.symtab.current_module,
+			List<Diagnostic>(), false, self.current_self_type
+		);
+		val cname = decl_p.instantiate_fn(tmpl, arg_asts);
+		self.arena = decl_p.arena;
+		self.errors.extend(decl_p.errors);
+		return cname;
+	}
+
+	fn instantiate_template_struct(&self, tmpl: *GenericTemplate, *arg_asts: List<&AstNode>): *Type {
+		val d = self.decl;
+		if (d != null) {
+			d.current_module = self.symtab.current_module;
+			d.current_self_type = self.current_self_type;
+			val err_mark = d.errors.len;
+			val ty = d.instantiate_struct(tmpl, arg_asts);
+			for (i in err_mark..<d.errors.len) self.errors += d.errors[i];
+			return ty;
+		}
+		var decl_p = DeclarationCollector(
+			self.symtab, self.arena, self.symtab.current_module,
+			List<Diagnostic>(), false, self.current_self_type
+		);
+		val ty = decl_p.instantiate_struct(tmpl, arg_asts);
+		self.arena = decl_p.arena;
+		self.errors.extend(decl_p.errors);
+		return ty;
+	}
+
+	fn ensure_callee_ready(&self, sym: ?*Symbol) {
+		val ast = sym?.ast_node ?: return;
+		if (!self.arrow_pending(ast)) return;
+
+		val saved_ret = self.current_fn_return_type;
+		self.check_fn(ast);
+		self.current_fn_return_type = saved_ret;
+
+		if (self.arrow_pending(ast)) self.infer_blocked = true;
+	}
+
+	fn check_enum_ctor_call(&self, node: &AstNode, mem: &MemberExpr, call: &CallExpr): ?*Type {
+		val obj = mem.object;
+		if (obj is IdentifierExpr as enum_id) {
+			val sym = self.symtab.lookup(enum_id.name);
+			val ei = (if (sym != null) self.symtab.find_enum_info(sym.c_name)
+				else self.symtab.find_enum_info(enum_id.name)) ?: return null;
+			if (!ei.is_payload) return null;
+
+			val e_sym = sym ?: self.symtab.lookup(ei.c_name) ?: self.symtab.lookup(ei.name) ?: return null;
+			val mi_opt = ei.find_member(mem.member);
+			if (mi_opt == null) {
+				val kind_lbl = if (ei.is_fault) "Fault" else "Enum";
+				self.report_error(node, "${kind_lbl} '${enum_id.name}' has no variant '${mem.member}'");
+				return self.prims().t_none();
+			}
+			val mi = mi_opt;
+
+			var field_types = List<*Type>();
+			val p_ty = mi.payload_ty;
+			if (p_ty is TypePayload.Struct as ps) {
+				field_types = ps.info.fields.map { f -> f.type_ptr };
+			}
+
+			if (call.args.len != field_types.len) {
+				self.report_error(node, "Argument count mismatch in variant '${enum_id.name}.${mem.member}'");
+			} else {
+				for (i in 0..<call.args.len) {
+					val f_ty = field_types[i];
+					val arg_n = call.args[i];
+					val arg_ty = self.check_expr(arg_n, f_ty);
+					self.ensure(
+						f_ty.can_assign(arg_ty),
+						node,
+						"Field type mismatch in variant '${enum_id.name}.${mem.member}'"
+					);
+				}
+			}
+
+			val payload_path = if (field_types.empty()) "" else mi.payload_path;
+			val err_code: u32 = if (ei.is_fault) mi.err_code else 0;
+			val origin: ?*FaultOrigin = if (ei.is_fault)
+				self.arena.create_val(FaultOrigin(self.node_file_path(node), node.span.line, node.span.col, self.current_fn_display_name))
+				else null;
+			var ctor = self.arena.node(NodeData.EnumCtorExpr(
+				ei.c_name, ei.tag_field, mi.value, payload_path, call.args,
+				err_code, origin
+			), node.span);
+			ctor.span = node.span;
+			self.set_resolved(node, ctor);
+			return e_sym.type_ptr;
+		}
+		return null;
+	}
+
+
+}

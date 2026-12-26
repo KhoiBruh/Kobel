@@ -7177,6 +7177,11 @@ compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_
 compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_call_expr(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__semantic__types__Type* expected);
 compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_explicit_generic_call(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__CallExpr* call, compiler__ast__NodeData__IdentifierExpr* cid);
 compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_inferred_generic_call(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__CallExpr* call, compiler__ast__NodeData__IdentifierExpr* cid, compiler__semantic__types__Type* expected);
+compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_fn_call(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__semantic__types__Type* callee_ty, compiler__ast__NodeData__CallExpr* call);
+void compiler__semantic__checker__BodyChecker_check_fn_arg(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__CallExpr* call, size_t i, compiler__semantic__types__Type* param_ty, compiler__ast__Receiver bmode, std__collections__List_str* alias_roots, std__collections__List_bool* alias_muts);
+compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_lambda_expr(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__semantic__types__Type* expected);
+compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_arg_in_module(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* arg, compiler__semantic__types__Type* expected, kobel_str def_mod, bool is_default);
+compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_struct_ctor(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__semantic__types__Type* callee_ty, compiler__ast__NodeData__CallExpr* call, bool callee_is_self);
 compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_enum_value_ctor(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__semantic__types__Type* enum_ty, compiler__ast__NodeData__CallExpr* call);
 compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_raw_ptr_intrinsic(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, kobel_str name, compiler__ast__NodeData__CallExpr* call);
 compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_char_ctor(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__semantic__types__Type* char_ty, compiler__ast__NodeData__CallExpr* call);
@@ -7184,6 +7189,12 @@ compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_
 bool compiler__semantic__checker__BodyChecker_is_type_size_query(compiler__semantic__checker__BodyChecker* self, compiler__ast__NodeData__MemberExpr* mem, compiler__ast__NodeData__CallExpr* call);
 compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_lower_size_query(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__MemberExpr* mem);
 compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_slice_call(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__AstNode* callee, compiler__ast__NodeData__MemberExpr* mem, compiler__ast__NodeData__CallExpr* call);
+compiler__semantic__symbols__GenericTemplate* compiler__semantic__checker__BodyChecker_find_fn_template_for(compiler__semantic__checker__BodyChecker* self, kobel_str name);
+compiler__semantic__symbols__GenericTemplate* compiler__semantic__checker__BodyChecker_find_struct_template_for(compiler__semantic__checker__BodyChecker* self, kobel_str name);
+kobel_str compiler__semantic__checker__BodyChecker_instantiate_template_fn(compiler__semantic__checker__BodyChecker* self, compiler__semantic__symbols__GenericTemplate* tmpl, std__collections__List_mut_ptr_compiler__ast__AstNode* arg_asts);
+compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_instantiate_template_struct(compiler__semantic__checker__BodyChecker* self, compiler__semantic__symbols__GenericTemplate* tmpl, std__collections__List_mut_ptr_compiler__ast__AstNode* arg_asts);
+void compiler__semantic__checker__BodyChecker_ensure_callee_ready(compiler__semantic__checker__BodyChecker* self, compiler__semantic__symbols__Symbol* sym);
+compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_enum_ctor_call(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__MemberExpr* mem, compiler__ast__NodeData__CallExpr* call);
 bool compiler__semantic__checker__BodyChecker_append_defaults(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, size_t argc, compiler__ast__NodeData__CallExpr* call);
 compiler__semantic__types__MethodInfo* compiler__semantic__checker__BodyChecker_method_with_defaults(compiler__semantic__checker__BodyChecker* self, kobel_str name, size_t argc, std__collections__List_ptr_compiler__semantic__types__MethodInfo* cands, compiler__ast__NodeData__CallExpr* call, compiler__semantic__types__MethodInfo* found);
 void compiler__semantic__checker__BodyChecker_check_expr_mutability_for_method(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__AstNode* obj_node, kobel_str member);
@@ -7193,17 +7204,6 @@ compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_bind_m
 compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_static_method_call(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__MemberExpr* mem, compiler__ast__NodeData__CallExpr* call);
 compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_method_call(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__AstNode* callee, compiler__ast__NodeData__MemberExpr* mem, compiler__ast__NodeData__CallExpr* call);
 compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_generic_method_call(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__AstNode* obj_node, compiler__ast__NodeData__MemberExpr* mem, compiler__ast__NodeData__CallExpr* call, compiler__semantic__types__Type* obj_ty, bool obj_is_ptr, compiler__semantic__types__Type* obj_raw_ty);
-compiler__semantic__symbols__GenericTemplate* compiler__semantic__checker__BodyChecker_find_fn_template_for(compiler__semantic__checker__BodyChecker* self, kobel_str name);
-compiler__semantic__symbols__GenericTemplate* compiler__semantic__checker__BodyChecker_find_struct_template_for(compiler__semantic__checker__BodyChecker* self, kobel_str name);
-kobel_str compiler__semantic__checker__BodyChecker_instantiate_template_fn(compiler__semantic__checker__BodyChecker* self, compiler__semantic__symbols__GenericTemplate* tmpl, std__collections__List_mut_ptr_compiler__ast__AstNode* arg_asts);
-compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_instantiate_template_struct(compiler__semantic__checker__BodyChecker* self, compiler__semantic__symbols__GenericTemplate* tmpl, std__collections__List_mut_ptr_compiler__ast__AstNode* arg_asts);
-void compiler__semantic__checker__BodyChecker_ensure_callee_ready(compiler__semantic__checker__BodyChecker* self, compiler__semantic__symbols__Symbol* sym);
-compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_enum_ctor_call(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__MemberExpr* mem, compiler__ast__NodeData__CallExpr* call);
-compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_fn_call(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__semantic__types__Type* callee_ty, compiler__ast__NodeData__CallExpr* call);
-void compiler__semantic__checker__BodyChecker_check_fn_arg(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__CallExpr* call, size_t i, compiler__semantic__types__Type* param_ty, compiler__ast__Receiver bmode, std__collections__List_str* alias_roots, std__collections__List_bool* alias_muts);
-compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_lambda_expr(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__semantic__types__Type* expected);
-compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_arg_in_module(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* arg, compiler__semantic__types__Type* expected, kobel_str def_mod, bool is_default);
-compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_struct_ctor(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__semantic__types__Type* callee_ty, compiler__ast__NodeData__CallExpr* call, bool callee_is_self);
 compiler__semantic__checker__BodyChecker compiler__semantic__checker__BodyChecker_init_2(compiler__semantic__symbols__SymbolTable* symtab, compiler__semantic__declaration__DeclarationCollector* decl);
 kobel_str compiler__semantic__checker__BodyChecker_node_file_path(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node);
 kobel_str compiler__semantic__checker__BodyChecker_type_display(compiler__semantic__checker__BodyChecker* self, compiler__semantic__types__Type* ty);
@@ -7273,18 +7273,6 @@ bool compiler__semantic__checker__BodyChecker_is_untyped_literal(compiler__seman
 compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_literal_expr(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__semantic__types__Type* expected);
 void compiler__semantic__checker__BodyChecker_record_lambda_capture(compiler__semantic__checker__BodyChecker* self, compiler__semantic__symbols__Symbol* sym);
 compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_ident_expr(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__semantic__types__Type* expected);
-compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_binary_expr(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__semantic__types__Type* expected);
-bool compiler__semantic__checker__BodyChecker_is_safe_nav_expr(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* expr);
-compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_elvis_expr(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__BinaryExpr* bin, bool was_stmt, compiler__semantic__types__Type* expected);
-compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_arith_op(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__BinaryExpr* bin, compiler__semantic__types__Type* lt, compiler__semantic__types__Type* rt);
-compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_bitwise_op(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__BinaryExpr* bin, compiler__semantic__types__Type* lt, compiler__semantic__types__Type* rt);
-compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_equality_op(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__BinaryExpr* bin, compiler__semantic__types__Type* lt, compiler__semantic__types__Type* rt);
-compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_ordering_op(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__semantic__types__Type* lt, compiler__semantic__types__Type* rt);
-compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_logic_op(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__semantic__types__Type* lt, compiler__semantic__types__Type* rt);
-compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_in_op(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__BinaryExpr* bin, compiler__semantic__types__Type* lt, compiler__semantic__types__Type* rt);
-compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_in_list_op(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__BinaryExpr* bin, compiler__semantic__types__Type* lt, compiler__ast__NodeData__ArrayLiteralExpr* al);
-compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_in_list_elem(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* el, compiler__ast__NodeData__BinaryExpr* bin, compiler__semantic__types__Type* subj_ty, compiler__semantic__types__Type* base_ty, bool is_ptr, compiler__semantic__types__EnumInfo* enum_info);
-compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_range_op(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__BinaryExpr* bin, compiler__semantic__types__Type* lt, compiler__semantic__types__Type* rt);
 compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_unary_expr(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__semantic__types__Type* expected);
 bool compiler__semantic__checker__BodyChecker_is_mutable_addressable(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node);
 compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_if_expr(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__semantic__types__Type* expected);
@@ -7299,6 +7287,18 @@ std__collections__List_mut_ptr_compiler__ast__AstNode compiler__semantic__checke
 void compiler__semantic__checker__BodyChecker_match_type_param(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* param_ty_node, compiler__semantic__types__Type* arg_ty, std__collections__List_compiler__ast__GenericParam* type_params, std__collections__List_ptr_compiler__semantic__types__Type* inferred);
 compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_interp_expr(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node);
 void compiler__semantic__checker__BodyChecker_ensure_to_str(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__semantic__types__Type* ty);
+compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_binary_expr(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__semantic__types__Type* expected);
+bool compiler__semantic__checker__BodyChecker_is_safe_nav_expr(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* expr);
+compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_elvis_expr(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__BinaryExpr* bin, bool was_stmt, compiler__semantic__types__Type* expected);
+compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_arith_op(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__BinaryExpr* bin, compiler__semantic__types__Type* lt, compiler__semantic__types__Type* rt);
+compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_bitwise_op(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__BinaryExpr* bin, compiler__semantic__types__Type* lt, compiler__semantic__types__Type* rt);
+compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_equality_op(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__BinaryExpr* bin, compiler__semantic__types__Type* lt, compiler__semantic__types__Type* rt);
+compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_ordering_op(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__semantic__types__Type* lt, compiler__semantic__types__Type* rt);
+compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_logic_op(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__semantic__types__Type* lt, compiler__semantic__types__Type* rt);
+compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_in_op(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__BinaryExpr* bin, compiler__semantic__types__Type* lt, compiler__semantic__types__Type* rt);
+compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_in_list_op(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__BinaryExpr* bin, compiler__semantic__types__Type* lt, compiler__ast__NodeData__ArrayLiteralExpr* al);
+compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_in_list_elem(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* el, compiler__ast__NodeData__BinaryExpr* bin, compiler__semantic__types__Type* subj_ty, compiler__semantic__types__Type* base_ty, bool is_ptr, compiler__semantic__types__EnumInfo* enum_info);
+compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_range_op(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__BinaryExpr* bin, compiler__semantic__types__Type* lt, compiler__semantic__types__Type* rt);
 compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_when_expr(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__semantic__types__Type* expected);
 void compiler__semantic__checker__BodyChecker_mark_eu_arm_target(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* type_node, compiler__semantic__types__Type* ok_ty, compiler__semantic__types__Type* err_ty, compiler__semantic__types__EnumInfo* err_ei, bool* has_ok, bool* has_all_err, std__collections__List_str* covered);
 bool compiler__semantic__checker__BodyChecker_is_when_arms_exhaustive(compiler__semantic__checker__BodyChecker* self, std__collections__List_compiler__ast__WhenArm* arms, compiler__semantic__types__Type* cond_ty);
@@ -30523,1423 +30523,6 @@ if (__kobel_alive_inferred_targs) __kobel_drop_std__collections__List_mut_ptr_co
 return NULL;
 }
 
-compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_enum_value_ctor(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__semantic__types__Type* enum_ty, compiler__ast__NodeData__CallExpr* call) {
-compiler__semantic__types__EnumInfo* info_opt;
-if (enum_ty != NULL && enum_ty->data.tag == compiler__semantic__types__TypePayload__Enum__TAG) {
-compiler__semantic__types__TypePayload__Enum* e = (compiler__semantic__types__TypePayload__Enum*)(&enum_ty->data.u.Enum);
-info_opt = e->info;
-} else {
-info_opt = NULL;
-}
-__when_end_89:;
-compiler__semantic__types__EnumInfo* info = info_opt;
-if (info == NULL) {
-return enum_ty;
-}
-if (call->args.len != 1) {
-compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(3, KOBEL_STR("Enum constructor '"), info->name, KOBEL_STR("' requires exactly 1 argument")));
-return enum_ty;
-}
-compiler__semantic__types__Type* under = info->underlying;
-compiler__ast__AstNode* arg = std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 0);
-compiler__semantic__types__Type* arg_ty = compiler__semantic__checker__BodyChecker_check_expr(self, arg, under);
-if (!compiler__semantic__types__Type_can_assign(under, arg_ty)) {
-compiler__semantic__checker__BodyChecker_report_error(self, arg, kobel_concat(2, kobel_concat(3, KOBEL_STR("Cannot initialize enum '"), info->name, KOBEL_STR("' with value of type ")), kobel_concat(5, KOBEL_STR("'"), compiler__semantic__checker__BodyChecker_type_display(self, arg_ty), KOBEL_STR("' (expected '"), compiler__semantic__checker__BodyChecker_type_display(self, under), KOBEL_STR("')"))));
-}
-compiler__semantic__checker__BodyChecker_set_resolved(self, node, arg);
-return enum_ty;
-}
-
-compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_raw_ptr_intrinsic(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, kobel_str name, compiler__ast__NodeData__CallExpr* call) {
-size_t expected_args = kobel_streq(name, KOBEL_STR("raw_write")) ? 3 : 2;
-if (call->args.len != expected_args) {
-compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(5, KOBEL_STR("Intrinsic '"), name, KOBEL_STR("' takes exactly "), usz_to_str(expected_args), KOBEL_STR(" arguments")));
-return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
-}
-compiler__semantic__types__Type* ptr_ty = compiler__semantic__checker__BodyChecker_check_expr(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 0), NULL);
-{
-compiler__semantic__types__TypePayload__Pointer* p = NULL;
-if (ptr_ty != NULL && ptr_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (p = (compiler__semantic__types__TypePayload__Pointer*)(&ptr_ty->data.u.Pointer), 1)) {
-if (p->nullable) {
-compiler__semantic__checker__BodyChecker_report_error(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 0), kobel_concat(5, KOBEL_STR("Cannot call '"), name, KOBEL_STR("' on nullable pointer '"), compiler__semantic__types__Type_to_str(ptr_ty), KOBEL_STR("'")));
-return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
-}
-compiler__semantic__types__Type* idx_ty = compiler__semantic__checker__BodyChecker_check_expr(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 1), NULL);
-compiler__semantic__checker__BodyChecker_ensure(self, compiler__semantic__types__Type_is_integer(idx_ty), std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 1), kobel_concat(3, KOBEL_STR("Index in '"), name, KOBEL_STR("' must be an integer")));
-if (kobel_streq(name, KOBEL_STR("raw_read"))) {
-return p->pointee;
-}
-if (kobel_streq(name, KOBEL_STR("raw_offset"))) {
-if (p->mutable) {
-compiler__semantic__checker__BodyChecker_mark_node_mutated(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 0));
-}
-return std__memory__Arena_pointer_type(self->arena, p->pointee, p->mutable);
-}
-if (!p->mutable) {
-compiler__semantic__checker__BodyChecker_report_error(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 0), kobel_concat(3, KOBEL_STR("Cannot call 'raw_write' on read-only pointer '"), compiler__semantic__types__Type_to_str(ptr_ty), KOBEL_STR("'")));
-return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
-}
-compiler__semantic__types__Type* val_ty = compiler__semantic__checker__BodyChecker_check_expr(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 2), p->pointee);
-if (!compiler__semantic__types__Type_can_assign(p->pointee, val_ty)) {
-compiler__semantic__checker__BodyChecker_report_error(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 2), kobel_concat(2, kobel_concat(3, KOBEL_STR("Type mismatch in 'raw_write': cannot write value of type '"), compiler__semantic__types__Type_to_str(val_ty), KOBEL_STR("' ")), kobel_concat(3, KOBEL_STR("into pointer to '"), compiler__semantic__types__Type_to_str(p->pointee), KOBEL_STR("'"))));
-}
-compiler__semantic__checker__BodyChecker_mark_node_mutated(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 0));
-compiler__semantic__checker__BodyChecker_consume_if_needs_drop(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 2), p->pointee, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 2));
-return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
-}
-}
-compiler__semantic__checker__BodyChecker_report_error(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 0), kobel_concat(5, KOBEL_STR("First argument to '"), name, KOBEL_STR("' must be a pointer, got '"), compiler__semantic__types__Type_to_str(ptr_ty), KOBEL_STR("'")));
-return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
-}
-
-compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_char_ctor(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__semantic__types__Type* char_ty, compiler__ast__NodeData__CallExpr* call) {
-if (call->args.len != 1) {
-compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Constructor 'char' requires exactly 1 argument"));
-return char_ty;
-}
-compiler__ast__AstNode* arg = std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 0);
-compiler__semantic__types__Type* arg_ty = compiler__semantic__checker__BodyChecker_check_expr(self, arg, compiler__semantic__types__PrimTypes_t_i32(compiler__semantic__checker__BodyChecker_prims(self)));
-if (!compiler__semantic__types__Type_is_integer(arg_ty)) {
-compiler__semantic__checker__BodyChecker_report_error(self, arg, kobel_concat(3, KOBEL_STR("Cannot initialize 'char' with value of type '"), compiler__semantic__checker__BodyChecker_type_display(self, arg_ty), KOBEL_STR("' (expected integer)")));
-}
-compiler__semantic__checker__BodyChecker_annotate_type(self, call->callee, char_ty);
-return char_ty;
-}
-
-compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_str_ctor(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__semantic__types__Type* str_ty, compiler__ast__NodeData__CallExpr* call) {
-if (call->args.len != 1 && call->args.len != 2) {
-compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Constructor 'str' requires 1 argument (ptr) or 2 arguments (ptr, len)"));
-return str_ty;
-}
-compiler__ast__AstNode* ptr_arg = std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 0);
-compiler__semantic__types__Type* ptr_ty = compiler__semantic__checker__BodyChecker_check_expr(self, ptr_arg, NULL);
-bool valid = false;
-{
-compiler__semantic__types__TypePayload__Pointer* p = NULL;
-if (ptr_ty != NULL && ptr_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (p = (compiler__semantic__types__TypePayload__Pointer*)(&ptr_ty->data.u.Pointer), 1)) {
-if (p->nullable) {
-compiler__semantic__checker__BodyChecker_report_error(self, ptr_arg, kobel_concat(3, KOBEL_STR("Cannot initialize 'str' from nullable pointer '"), compiler__semantic__checker__BodyChecker_type_display(self, ptr_ty), KOBEL_STR("'; check for null or unwrap with '!' first")));
-valid = true;
-} else {
-compiler__semantic__types__Type* pt = p->pointee;
-valid = pt->kind == 2 || pt->kind == 8 || pt->kind == 3;
-}
-}
-}
-if (!valid) {
-compiler__semantic__checker__BodyChecker_report_error(self, ptr_arg, kobel_concat(2, kobel_concat(3, KOBEL_STR("Cannot initialize 'str' with value of type '"), compiler__semantic__checker__BodyChecker_type_display(self, ptr_ty), KOBEL_STR("' ")), KOBEL_STR("(expected '*char', '*u8', or '*i8')")));
-}
-if (call->args.len == 2) {
-compiler__ast__AstNode* len_arg = std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 1);
-compiler__semantic__types__Type* usz_ty = compiler__semantic__types__PrimTypes_t_usz(compiler__semantic__checker__BodyChecker_prims(self));
-compiler__semantic__types__Type* len_ty = compiler__semantic__checker__BodyChecker_check_expr(self, len_arg, usz_ty);
-if (!compiler__semantic__types__Type_can_assign(usz_ty, len_ty)) {
-compiler__semantic__checker__BodyChecker_report_error(self, len_arg, kobel_concat(3, KOBEL_STR("Length argument to 'str(ptr, len)' must be 'usz', got '"), compiler__semantic__checker__BodyChecker_type_display(self, len_ty), KOBEL_STR("'")));
-}
-}
-compiler__semantic__checker__BodyChecker_annotate_type(self, call->callee, str_ty);
-return str_ty;
-}
-
-bool compiler__semantic__checker__BodyChecker_is_type_size_query(compiler__semantic__checker__BodyChecker* self, compiler__ast__NodeData__MemberExpr* mem, compiler__ast__NodeData__CallExpr* call) {
-if (!std__collections__List_mut_ptr_compiler__ast__AstNode_empty(&call->args)) {
-return false;
-}
-{
-compiler__ast__NodeData__IdentifierExpr* id = NULL;
-if (mem->object != NULL && mem->object->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG && (id = (compiler__ast__NodeData__IdentifierExpr*)(&mem->object->data.u.IdentifierExpr), 1)) {
-if (compiler__semantic__checker__BodyChecker_type_param_index(self, id->name).is_ok == true) {
-return true;
-}
-if (compiler__semantic__types__prim_c_size(id->name) > 0) {
-return true;
-}
-compiler__semantic__symbols__Symbol* sym = compiler__semantic__symbols__SymbolTable_lookup(self->symtab, id->name);
-if (sym != NULL && (sym->kind == 4 || sym->kind == 6)) {
-return true;
-}
-}
-}
-return false;
-}
-
-compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_lower_size_query(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__MemberExpr* mem) {
-compiler__ast__AstNode* obj = mem->object;
-{
-compiler__ast__NodeData__IdentifierExpr* id = NULL;
-if (obj != NULL && obj->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG && (id = (compiler__ast__NodeData__IdentifierExpr*)(&obj->data.u.IdentifierExpr), 1)) {
-__kobel_eu_usz__std__collections__CollectionErr param_res = compiler__semantic__checker__BodyChecker_type_param_index(self, id->name);
-{
-size_t* idx_ptr = NULL;
-if (param_res.is_ok == true && (idx_ptr = (size_t*)(&param_res.u.ok), 1)) {
-size_t idx = *idx_ptr;
-compiler__semantic__declaration__DeclarationCollector* d = self->decl;
-compiler__semantic__types__Type* arg_ty = d != NULL && idx < d->subst_types.len ? std__collections__List_ptr_compiler__semantic__types__Type_get(&d->subst_types, idx) : NULL;
-kobel_str size_text = compiler__semantic__checker__BodyChecker_type_c_size_text(self, arg_ty);
-compiler__ast__AstNode* sz_node = std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 30, .u.SizeOfParam = { idx, size_text } }, node->span);
-compiler__semantic__checker__BodyChecker_set_resolved(self, node, sz_node);
-return compiler__semantic__types__PrimTypes_t_usz(compiler__semantic__checker__BodyChecker_prims(self));
-}
-}
-int32_t csize = compiler__semantic__types__prim_c_size(id->name);
-if (csize > 0) {
-compiler__ast__AstNode* lit = std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 8, .u.LiteralExpr = { 0, i32_to_str(csize) } }, node->span);
-compiler__semantic__checker__BodyChecker_set_resolved(self, node, lit);
-return compiler__semantic__types__PrimTypes_t_usz(compiler__semantic__checker__BodyChecker_prims(self));
-}
-compiler__semantic__symbols__Symbol* tsym = compiler__semantic__symbols__SymbolTable_lookup(self->symtab, id->name);
-if (tsym != NULL && !kobel_streq(tsym->c_name, id->name)) {
-compiler__semantic__checker__BodyChecker_set_ident_name(self, obj, tsym->c_name);
-}
-}
-}
-return compiler__semantic__types__PrimTypes_t_usz(compiler__semantic__checker__BodyChecker_prims(self));
-}
-
-compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_slice_call(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__AstNode* callee, compiler__ast__NodeData__MemberExpr* mem, compiler__ast__NodeData__CallExpr* call) {
-compiler__ast__AstNode* obj_expr = compiler__semantic__checker__BodyChecker_member_object_of(self, callee, mem);
-compiler__semantic__types__Type* slice_recv = compiler__semantic__checker__BodyChecker_check_expr(self, obj_expr, NULL);
-if (slice_recv->kind != 15) {
-return NULL;
-}
-{
-size_t __for_n = std__collections__List_mut_ptr_compiler__ast__AstNode_count(&call->args);
-size_t __for_i = 0;
-while (__for_i < __for_n) {
-compiler__ast__AstNode* arg = std__collections__List_mut_ptr_compiler__ast__AstNode_at(&call->args, __for_i);
-compiler__semantic__types__Type* at = compiler__semantic__checker__BodyChecker_check_expr(self, arg, NULL);
-compiler__semantic__checker__BodyChecker_ensure(self, compiler__semantic__types__Type_is_integer(at), node, KOBEL_STR("slice() bounds must be integers"));
-__for_i = __for_i + 1;
-}
-}
-return compiler__semantic__types__PrimTypes_t_str(compiler__semantic__checker__BodyChecker_prims(self));
-}
-
-bool compiler__semantic__checker__BodyChecker_append_defaults(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, size_t argc, compiler__ast__NodeData__CallExpr* call) {
-{
-compiler__ast__NodeData__FnDecl* f = NULL;
-if (node != NULL && node->data.tag == compiler__ast__NodeData__FnDecl__TAG && (f = (compiler__ast__NodeData__FnDecl*)(&node->data.u.FnDecl), 1) && argc < f->params.len) {
-{
-size_t __for_e = f->params.len;
-size_t __for_i = __for_e;
-__for_i = argc;
-bool __for_up = __for_i <= __for_e;
-bool __for_go = false;
-if (__for_up) {
-__for_go = __for_i < __for_e;
-} else {
-__for_go = __for_i > __for_e;
-}
-while (__for_go) {
-size_t i = __for_i;
-if (std__collections__List_compiler__ast__Param_get(&f->params, i).default_val == NULL) {
-return false;
-}
-if (__for_up) {
-__for_go = __for_i + 1 < __for_e;
-} else {
-__for_go = __for_i - 1 > __for_e;
-}
-if (__for_go) {
-if (__for_up) {
-__for_i = __for_i + 1;
-} else {
-__for_i = __for_i - 1;
-}
-}
-}
-}
-{
-size_t __for_e = f->params.len;
-size_t __for_i = __for_e;
-__for_i = argc;
-bool __for_up = __for_i <= __for_e;
-bool __for_go = false;
-if (__for_up) {
-__for_go = __for_i < __for_e;
-} else {
-__for_go = __for_i > __for_e;
-}
-while (__for_go) {
-size_t i = __for_i;
-std__collections__List_mut_ptr_compiler__ast__AstNode_plus_assign(&call->args, compiler__semantic__checker__BodyChecker_copy_expr(self, std__collections__List_compiler__ast__Param_get(&f->params, i).default_val));
-if (__for_up) {
-__for_go = __for_i + 1 < __for_e;
-} else {
-__for_go = __for_i - 1 > __for_e;
-}
-if (__for_go) {
-if (__for_up) {
-__for_i = __for_i + 1;
-} else {
-__for_i = __for_i - 1;
-}
-}
-}
-}
-return true;
-}
-}
-return false;
-}
-
-compiler__semantic__types__MethodInfo* compiler__semantic__checker__BodyChecker_method_with_defaults(compiler__semantic__checker__BodyChecker* self, kobel_str name, size_t argc, std__collections__List_ptr_compiler__semantic__types__MethodInfo* cands, compiler__ast__NodeData__CallExpr* call, compiler__semantic__types__MethodInfo* found) {
-if (found != NULL) {
-return found;
-}
-{
-size_t __for_n = std__collections__List_ptr_compiler__semantic__types__MethodInfo_count(cands);
-size_t __for_i = 0;
-while (__for_i < __for_n) {
-compiler__semantic__types__MethodInfo* m = std__collections__List_ptr_compiler__semantic__types__MethodInfo_at(cands, __for_i);
-if (!kobel_streq(m->name, name) || m->ast_node == NULL) {
-__for_i = __for_i + 1;
-continue;
-}
-compiler__ast__AstNode* ast_n = m->ast_node;
-if (ast_n == NULL) {
-{
-__for_i = __for_i + 1;
-continue;
-}
-}
-if (!compiler__semantic__checker__BodyChecker_append_defaults(self, ast_n, argc, call)) {
-__for_i = __for_i + 1;
-continue;
-}
-return m;
-__for_i = __for_i + 1;
-}
-}
-return NULL;
-}
-
-void compiler__semantic__checker__BodyChecker_check_expr_mutability_for_method(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__AstNode* obj_node, kobel_str member) {
-compiler__ast__AstNode* cur = compiler__ast__AstNode_unwrap_group(obj_node);
-compiler__semantic__types__Type* ty = compiler__semantic__checker__BodyChecker_node_type_of(self, cur);
-{
-compiler__semantic__types__TypePayload__Pointer* p = NULL;
-if (ty != NULL && ty != NULL && ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (p = (compiler__semantic__types__TypePayload__Pointer*)(&ty->data.u.Pointer), 1)) {
-if (!p->mutable) {
-if (compiler__semantic__checker__BodyChecker_is_immutable_self(self, cur)) {
-compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(3, KOBEL_STR("Cannot call mutating method '"), member, KOBEL_STR("' on immutable receiver '*self'")));
-} else {
-compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(2, kobel_concat(3, KOBEL_STR("Cannot call mutating method '"), member, KOBEL_STR("' through read-only pointer ")), kobel_concat(3, KOBEL_STR("'"), compiler__semantic__checker__BodyChecker_type_display(self, ty), KOBEL_STR("'"))));
-}
-}
-return;
-}
-}
-if (cur != NULL && cur->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG) {
-compiler__ast__NodeData__IdentifierExpr* id = (compiler__ast__NodeData__IdentifierExpr*)(&cur->data.u.IdentifierExpr);
-compiler__semantic__symbols__Symbol* sym = compiler__semantic__symbols__SymbolTable_lookup(self->symtab, id->name);
-if (sym != NULL && !sym->mutable) {
-compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(2, kobel_concat(5, KOBEL_STR("Cannot call mutating method '"), member, KOBEL_STR("' on immutable variable '"), id->name, KOBEL_STR("' ")), KOBEL_STR("declared with 'val'. Use 'var' instead.")));
-}
-} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__MemberExpr__TAG) {
-compiler__ast__NodeData__MemberExpr* m = (compiler__ast__NodeData__MemberExpr*)(&cur->data.u.MemberExpr);
-compiler__semantic__checker__BodyChecker_check_expr_mutability_for_method(self, node, m->object, member);
-} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__IndexExpr__TAG) {
-compiler__ast__NodeData__IndexExpr* ix = (compiler__ast__NodeData__IndexExpr*)(&cur->data.u.IndexExpr);
-compiler__semantic__checker__BodyChecker_check_expr_mutability_for_method(self, node, ix->target, member);
-} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__UnaryExpr__TAG) {
-compiler__ast__NodeData__UnaryExpr* un = (compiler__ast__NodeData__UnaryExpr*)(&cur->data.u.UnaryExpr);
-if (un->op == 8) {
-compiler__semantic__checker__BodyChecker_check_expr_mutability_for_method(self, node, un->operand, member);
-}
-}
-}
-
-void compiler__semantic__checker__BodyChecker_check_receiver_mutability(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__AstNode* obj_node, kobel_str member, compiler__semantic__types__Type* obj_raw_ty) {
-if (compiler__semantic__checker__BodyChecker_is_immutable_self(self, obj_node)) {
-compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(3, KOBEL_STR("Cannot call mutating method '"), member, KOBEL_STR("' on immutable receiver '*self'")));
-return;
-}
-{
-compiler__semantic__types__TypePayload__Pointer* p = NULL;
-if (obj_raw_ty != NULL && obj_raw_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (p = (compiler__semantic__types__TypePayload__Pointer*)(&obj_raw_ty->data.u.Pointer), 1)) {
-if (!p->mutable) {
-compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(2, kobel_concat(3, KOBEL_STR("Cannot call mutating method '"), member, KOBEL_STR("' through read-only pointer ")), kobel_concat(3, KOBEL_STR("'"), compiler__semantic__checker__BodyChecker_type_display(self, obj_raw_ty), KOBEL_STR("'"))));
-}
-return;
-}
-}
-compiler__semantic__checker__BodyChecker_check_expr_mutability_for_method(self, node, obj_node, member);
-}
-
-compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_apply_safe_call_return(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, kobel_str member, compiler__semantic__types__Type* ret_ty) {
-{
-compiler__semantic__types__TypePayload__Pointer* pt = NULL;
-if (ret_ty != NULL && ret_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (pt = (compiler__semantic__types__TypePayload__Pointer*)(&ret_ty->data.u.Pointer), 1)) {
-return std__memory__Arena_nullable_pointer_type(self->arena, pt->pointee, pt->mutable);
-}
-}
-if (!(ret_ty->kind == 15 || ret_ty->kind == 0 || ret_ty->kind == 1)) {
-bool scalar_safe = compiler__semantic__checker__BodyChecker_type_has_safe_default(self, ret_ty);
-compiler__semantic__checker__BodyChecker_ensure(self, self->in_safe_nav_context && scalar_safe, node, scalar_safe ? kobel_concat(2, kobel_concat(3, KOBEL_STR("Safe method call '?.' on non-pointer returning method '"), member, KOBEL_STR("' ")), KOBEL_STR("requires handling null with '?:' or being used in a condition")) : kobel_concat(2, kobel_concat(3, KOBEL_STR("Safe method call '?.' returning non-pointer '"), compiler__semantic__checker__BodyChecker_type_display(self, ret_ty), KOBEL_STR("' ")), KOBEL_STR("is not supported; unwrap the receiver first")));
-}
-return ret_ty;
-}
-
-compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_bind_method_call(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__AstNode* obj_node, compiler__ast__NodeData__MemberExpr* mem, compiler__ast__NodeData__CallExpr* call, compiler__semantic__types__MethodInfo* mi, compiler__semantic__types__Type* obj_ty, compiler__semantic__types__Type* obj_raw_ty) {
-compiler__semantic__types__Type* mi_fn_ty = mi->fn_type;
-compiler__semantic__types__TypePayload__Fn* fn_opt;
-if (mi_fn_ty != NULL && mi_fn_ty->data.tag == compiler__semantic__types__TypePayload__Fn__TAG) {
-compiler__semantic__types__TypePayload__Fn* f = (compiler__semantic__types__TypePayload__Fn*)(&mi_fn_ty->data.u.Fn);
-fn_opt = f;
-} else {
-fn_opt = NULL;
-}
-__when_end_90:;
-compiler__semantic__types__TypePayload__Fn* fn_info = fn_opt;
-if (fn_info == NULL) {
-return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
-}
-std__collections__List_str alias_roots = std__collections__List_str_init(NULL, 0);
-bool __kobel_alive_alias_roots = true;
-std__collections__List_bool alias_muts = std__collections__List_bool_init(NULL, 0);
-bool __kobel_alive_alias_muts = true;
-if (fn_info->param_types.len > 0) {
-compiler__semantic__types__Type* recv_ty = std__collections__List_ptr_compiler__semantic__types__Type_get(&fn_info->param_types, 0);
-{
-compiler__semantic__types__TypePayload__Pointer* rp = NULL;
-if (recv_ty != NULL && recv_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (rp = (compiler__semantic__types__TypePayload__Pointer*)(&recv_ty->data.u.Pointer), 1) && rp->mutable) {
-compiler__semantic__checker__BodyChecker_check_receiver_mutability(self, node, obj_node, mem->member, obj_raw_ty);
-compiler__semantic__checker__BodyChecker_mark_node_mutated(self, obj_node);
-std__collections__List_str_plus_assign(&alias_roots, compiler__semantic__checker__BodyChecker_borrow_root_path(self, obj_node));
-std__collections__List_bool_plus_assign(&alias_muts, true);
-} else if (recv_ty != NULL && recv_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG) {
-void* __orig_recv_ty = (void*)recv_ty;
-compiler__semantic__types__TypePayload__Pointer* recv_ty = (compiler__semantic__types__TypePayload__Pointer*)((&((compiler__semantic__types__Type*)__orig_recv_ty)->data.u.Pointer));
-std__collections__List_str_plus_assign(&alias_roots, compiler__semantic__checker__BodyChecker_borrow_root_path(self, obj_node));
-std__collections__List_bool_plus_assign(&alias_muts, false);
-} else if (mi->is_move) {
-if (obj_raw_ty->kind == 16) {
-compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(3, KOBEL_STR("Cannot call move method '"), mem->member, KOBEL_STR("' on a pointer receiver; moving requires value ownership")));
-} else if (self->defer_depth == 0 && !self->inferring && !self->inferring_fn_return) {
-compiler__ast__AstNode* obj_expr = compiler__ast__AstNode_unwrap_group(obj_node);
-{
-compiler__ast__NodeData__IdentifierExpr* id = NULL;
-if (obj_expr != NULL && obj_expr->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG && (id = (compiler__ast__NodeData__IdentifierExpr*)(&obj_expr->data.u.IdentifierExpr), 1)) {
-compiler__semantic__symbols__Symbol* sym = compiler__semantic__symbols__SymbolTable_lookup_local_mut(self->symtab, id->name);
-if (sym != NULL) {
-if (sym->borrow_mode != 0) {
-compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(3, KOBEL_STR("Cannot move out of borrowed parameter '"), id->name, KOBEL_STR("'")));
-} else if (sym->is_moved) {
-compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(3, KOBEL_STR("Use of moved value '"), id->name, KOBEL_STR("'")));
-} else {
-sym->is_moved = true;
-}
-}
-} else if (obj_expr != NULL && obj_expr->data.tag == compiler__ast__NodeData__MemberExpr__TAG && compiler__semantic__types__Type_needs_drop(obj_raw_ty)) {
-compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(3, KOBEL_STR("Cannot call move method '"), mem->member, KOBEL_STR("' on a field with 'deinit'; its owner drops it automatically")));
-}
-}
-}
-}
-}
-}
-if (fn_info->is_variadic) {
-size_t min_user_args = fn_info->param_types.len >= 2 ? fn_info->param_types.len - 2 : 0;
-if (call->args.len < min_user_args) {
-compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(3, KOBEL_STR("Argument count mismatch in method call '"), mem->member, KOBEL_STR("'")));
-} else {
-compiler__semantic__types__Type* elem_ty = __kobel_unwrap___kobel_eu_ptr_compiler__semantic__types__Type__std__collections__CollectionErr(std__collections__List_ptr_compiler__semantic__types__Type_last(&fn_info->param_types), "src/compiler/semantic/checker/call.kb", 646, 45, "BodyChecker_bind_method_call");
-{
-size_t __for_e = min_user_args;
-size_t __for_i = __for_e;
-__for_i = 0;
-bool __for_up = __for_i <= __for_e;
-bool __for_go = false;
-if (__for_up) {
-__for_go = __for_i < __for_e;
-} else {
-__for_go = __for_i > __for_e;
-}
-while (__for_go) {
-size_t i = __for_i;
-compiler__semantic__types__Type* param_ty = std__collections__List_ptr_compiler__semantic__types__Type_get(&fn_info->param_types, i + 1);
-compiler__ast__AstNode* arg_n = std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, i);
-{
-compiler__semantic__types__TypePayload__Pointer* pp = NULL;
-if (param_ty != NULL && param_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (pp = (compiler__semantic__types__TypePayload__Pointer*)(&param_ty->data.u.Pointer), 1) && pp->mutable) {
-compiler__semantic__checker__BodyChecker_mark_node_mutated(self, arg_n);
-}
-}
-bool is_fn_forward = param_ty != NULL && param_ty->kind == 19 && i == call->args.len - 1 && arg_n != NULL && arg_n->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG;
-bool prev_allow = self->allowing_fn_param_ref;
-if (is_fn_forward) {
-self->allowing_fn_param_ref = true;
-}
-compiler__semantic__types__Type* arg_ty = compiler__semantic__checker__BodyChecker_check_expr(self, arg_n, param_ty);
-self->allowing_fn_param_ref = prev_allow;
-compiler__semantic__checker__BodyChecker_ensure(self, compiler__semantic__types__Type_can_assign(param_ty, arg_ty), node, kobel_concat(3, KOBEL_STR("Argument type mismatch in method call '"), mem->member, KOBEL_STR("'")));
-if (__for_up) {
-__for_go = __for_i + 1 < __for_e;
-} else {
-__for_go = __for_i - 1 > __for_e;
-}
-if (__for_go) {
-if (__for_up) {
-__for_i = __for_i + 1;
-} else {
-__for_i = __for_i - 1;
-}
-}
-}
-}
-{
-size_t __for_e = call->args.len;
-size_t __for_i = __for_e;
-__for_i = min_user_args;
-bool __for_up = __for_i <= __for_e;
-bool __for_go = false;
-if (__for_up) {
-__for_go = __for_i < __for_e;
-} else {
-__for_go = __for_i > __for_e;
-}
-while (__for_go) {
-size_t i = __for_i;
-compiler__ast__AstNode* arg_n = std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, i);
-compiler__semantic__types__Type* arg_ty = compiler__semantic__checker__BodyChecker_check_expr(self, arg_n, elem_ty);
-compiler__semantic__checker__BodyChecker_ensure(self, compiler__semantic__types__Type_can_assign(elem_ty, arg_ty), node, kobel_concat(3, KOBEL_STR("Argument type mismatch in variadic arguments of '"), mem->member, KOBEL_STR("'")));
-if (__for_up) {
-__for_go = __for_i + 1 < __for_e;
-} else {
-__for_go = __for_i - 1 > __for_e;
-}
-if (__for_go) {
-if (__for_up) {
-__for_i = __for_i + 1;
-} else {
-__for_i = __for_i - 1;
-}
-}
-}
-}
-}
-} else if (call->args.len + 1 != fn_info->param_types.len) {
-compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(3, KOBEL_STR("Argument count mismatch in method call '"), mem->member, KOBEL_STR("'")));
-} else {
-{
-size_t __for_e = call->args.len;
-size_t __for_i = __for_e;
-__for_i = 0;
-bool __for_up = __for_i <= __for_e;
-bool __for_go = false;
-if (__for_up) {
-__for_go = __for_i < __for_e;
-} else {
-__for_go = __for_i > __for_e;
-}
-while (__for_go) {
-size_t i = __for_i;
-compiler__semantic__types__Type* param_ty = std__collections__List_ptr_compiler__semantic__types__Type_get(&fn_info->param_types, i + 1);
-compiler__ast__AstNode* arg_n = std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, i);
-compiler__ast__Receiver bmode = compiler__semantic__checker__BodyChecker_fn_param_borrow_mode(self, mi->ast_node, i + 1);
-{
-compiler__semantic__types__TypePayload__Pointer* pp = NULL;
-if (param_ty != NULL && param_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (pp = (compiler__semantic__types__TypePayload__Pointer*)(&param_ty->data.u.Pointer), 1) && pp->mutable) {
-compiler__semantic__checker__BodyChecker_mark_node_mutated(self, arg_n);
-}
-}
-bool is_fn_forward = param_ty != NULL && param_ty->kind == 19 && i == call->args.len - 1 && arg_n != NULL && arg_n->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG;
-bool prev_allow = self->allowing_fn_param_ref;
-if (is_fn_forward) {
-self->allowing_fn_param_ref = true;
-}
-compiler__semantic__types__Type* arg_ty = compiler__semantic__checker__BodyChecker_check_expr(self, arg_n, param_ty);
-self->allowing_fn_param_ref = prev_allow;
-compiler__semantic__checker__BodyChecker_ensure(self, compiler__semantic__types__Type_can_assign(param_ty, arg_ty), node, kobel_concat(3, KOBEL_STR("Argument type mismatch in method call '"), mem->member, KOBEL_STR("'")));
-if (bmode == 1) {
-std__collections__List_str_plus_assign(&alias_roots, compiler__semantic__checker__BodyChecker_borrow_root_path(self, arg_n));
-std__collections__List_bool_plus_assign(&alias_muts, false);
-} else if (bmode == 2) {
-compiler__semantic__checker__BodyChecker_check_lvalue_mutability(self, arg_n, node, false);
-compiler__semantic__checker__BodyChecker_mark_node_mutated(self, arg_n);
-std__collections__List_str_plus_assign(&alias_roots, compiler__semantic__checker__BodyChecker_borrow_root_path(self, arg_n));
-std__collections__List_bool_plus_assign(&alias_muts, true);
-} else {
-compiler__semantic__checker__BodyChecker_consume_if_needs_drop(self, arg_n, arg_ty, node);
-}
-if (__for_up) {
-__for_go = __for_i + 1 < __for_e;
-} else {
-__for_go = __for_i - 1 > __for_e;
-}
-if (__for_go) {
-if (__for_up) {
-__for_i = __for_i + 1;
-} else {
-__for_i = __for_i - 1;
-}
-}
-}
-}
-}
-compiler__semantic__checker__BodyChecker_check_call_aliasing(self, node, (__kobel_alive_alias_roots = false, alias_roots), (__kobel_alive_alias_muts = false, alias_muts));
-if (compiler__semantic__checker__BodyChecker_arrow_pending(self, mi->ast_node)) {
-self->infer_blocked = true;
-}
-compiler__semantic__types__Type* ret_ty = fn_info->return_type;
-if (mem->is_safe) {
-ret_ty = compiler__semantic__checker__BodyChecker_apply_safe_call_return(self, node, mem->member, ret_ty);
-}
-compiler__semantic__checker__BodyChecker_set_method(self, node, mi);
-{
-compiler__semantic__types__Type* __ret_tmp = ret_ty;
-if (__kobel_alive_alias_muts) __kobel_drop_std__collections__List_bool(&alias_muts);
-if (__kobel_alive_alias_roots) __kobel_drop_std__collections__List_str(&alias_roots);
-return __ret_tmp;
-}
-}
-
-compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_static_method_call(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__MemberExpr* mem, compiler__ast__NodeData__CallExpr* call) {
-compiler__semantic__types__StructType* s_info = NULL;
-compiler__semantic__types__Type* struct_ty = NULL;
-{
-compiler__ast__NodeData__IdentifierExpr* id = NULL;
-if (mem->object != NULL && mem->object->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG && (id = (compiler__ast__NodeData__IdentifierExpr*)(&mem->object->data.u.IdentifierExpr), 1)) {
-compiler__semantic__types__Type* cur_self = self->current_self_type;
-if (kobel_streq(id->name, KOBEL_STR("Self")) && cur_self != NULL) {
-struct_ty = cur_self;
-{
-compiler__semantic__types__TypePayload__Struct* cs = NULL;
-if (cur_self != NULL && cur_self->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (cs = (compiler__semantic__types__TypePayload__Struct*)(&cur_self->data.u.Struct), 1)) {
-s_info = cs->info;
-}
-}
-} else {
-compiler__semantic__symbols__Symbol* sym = compiler__semantic__symbols__SymbolTable_lookup(self->symtab, id->name);
-if (sym != NULL && (sym->kind == 4 || sym->kind == 5)) {
-compiler__semantic__types__Type* sym_ty = sym->type_ptr;
-{
-compiler__semantic__types__TypePayload__Struct* ss = NULL;
-if (sym_ty != NULL && sym_ty->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (ss = (compiler__semantic__types__TypePayload__Struct*)(&sym_ty->data.u.Struct), 1)) {
-struct_ty = sym_ty;
-s_info = ss->info;
-}
-}
-}
-}
-}
-}
-if (s_info == NULL) {
-return NULL;
-}
-compiler__semantic__types__StructType* st = s_info;
-if (mem->is_safe) {
-compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Safe call operator '?.' cannot be used on a static method call"));
-return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
-}
-compiler__semantic__symbols__GenericTemplate* tmpl = compiler__semantic__checker__BodyChecker_find_method_template_for(self, mem->member, st->name);
-if (tmpl == NULL) {
-tmpl = compiler__semantic__checker__BodyChecker_find_method_template_for(self, mem->member, KOBEL_STR(""));
-}
-if (tmpl != NULL && tmpl->is_method) {
-bool is_static = false;
-{
-compiler__ast__NodeData__FnDecl* f = NULL;
-if (tmpl->node != NULL && tmpl->node->data.tag == compiler__ast__NodeData__FnDecl__TAG && (f = (compiler__ast__NodeData__FnDecl*)(&tmpl->node->data.u.FnDecl), 1)) {
-is_static = std__collections__List_compiler__ast__Param_empty(&f->params) || !kobel_streq(std__collections__List_compiler__ast__Param_get(&f->params, 0).name, KOBEL_STR("self"));
-}
-}
-if (is_static) {
-{
-compiler__ast__NodeData__FnDecl* tf = NULL;
-if (st->is_object && !kobel_streq(st->module, (*self->symtab).current_module) && tmpl->node != NULL && tmpl->node->data.tag == compiler__ast__NodeData__FnDecl__TAG && (tf = (compiler__ast__NodeData__FnDecl*)(&tmpl->node->data.u.FnDecl), 1) && !tf->public) {
-compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(7, KOBEL_STR("Function '"), mem->member, KOBEL_STR("' of object '"), st->name, KOBEL_STR("' is private to module '"), st->module, KOBEL_STR("'")));
-}
-}
-std__collections__List_mut_ptr_compiler__ast__AstNode targs = std__collections__List_mut_ptr_compiler__ast__AstNode_clone(&call->type_args);
-bool __kobel_alive_targs = true;
-{
-compiler__ast__NodeData__FnDecl* tmpl_f = NULL;
-if (std__collections__List_mut_ptr_compiler__ast__AstNode_empty(&targs) && tmpl->node != NULL && tmpl->node->data.tag == compiler__ast__NodeData__FnDecl__TAG && (tmpl_f = (compiler__ast__NodeData__FnDecl*)(&tmpl->node->data.u.FnDecl), 1)) {
-{
-std__collections__List_mut_ptr_compiler__ast__AstNode __assign_tmp = compiler__semantic__checker__BodyChecker_infer_type_args_for_fn(self, tmpl_f, &call->args, false, NULL);
-if (__kobel_alive_targs) __kobel_drop_std__collections__List_mut_ptr_compiler__ast__AstNode(&targs);
-targs = __assign_tmp;
-__kobel_alive_targs = true;
-}
-if (std__collections__List_mut_ptr_compiler__ast__AstNode_empty(&targs)) {
-{
-compiler__semantic__types__Type* __ret_tmp = NULL;
-if (__kobel_alive_targs) __kobel_drop_std__collections__List_mut_ptr_compiler__ast__AstNode(&targs);
-return __ret_tmp;
-}
-}
-}
-}
-kobel_str cname = compiler__semantic__checker__BodyChecker_instantiate_method(self, tmpl, &targs, struct_ty);
-compiler__semantic__symbols__Symbol* sym = compiler__semantic__symbols__SymbolTable_lookup(self->symtab, cname);
-if (sym == NULL) {
-{
-compiler__semantic__types__Type* __ret_tmp = NULL;
-if (__kobel_alive_targs) __kobel_drop_std__collections__List_mut_ptr_compiler__ast__AstNode(&targs);
-return __ret_tmp;
-}
-}
-compiler__semantic__types__Type* sym_ty = sym->type_ptr;
-compiler__semantic__types__TypePayload__Fn* fn_opt;
-if (sym_ty != NULL && sym_ty->data.tag == compiler__semantic__types__TypePayload__Fn__TAG) {
-compiler__semantic__types__TypePayload__Fn* f = (compiler__semantic__types__TypePayload__Fn*)(&sym_ty->data.u.Fn);
-fn_opt = f;
-} else {
-fn_opt = NULL;
-}
-__when_end_91:;
-compiler__semantic__types__TypePayload__Fn* fn_info = fn_opt;
-if (fn_info == NULL) {
-{
-compiler__semantic__types__Type* __ret_tmp = NULL;
-if (__kobel_alive_targs) __kobel_drop_std__collections__List_mut_ptr_compiler__ast__AstNode(&targs);
-return __ret_tmp;
-}
-}
-if (sym->ast_node != NULL) {
-compiler__semantic__checker__BodyChecker_append_defaults(self, sym->ast_node, call->args.len, call);
-}
-compiler__semantic__checker__BodyChecker_ensure_callee_ready(self, sym);
-compiler__ast__AstNode* callee = std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 9, .u.IdentifierExpr = { cname } }, node->span);
-compiler__ast__AstNode* new_call = std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 12, .u.CallExpr = { callee, call->args, std__collections__List_mut_ptr_compiler__ast__AstNode_init(NULL, 0) } }, node->span);
-if (call->args.len != fn_info->param_types.len) {
-compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(5, KOBEL_STR("Argument count mismatch in call to '"), st->name, KOBEL_STR("."), mem->member, KOBEL_STR("'")));
-} else {
-{
-size_t __for_e = call->args.len;
-size_t __for_i = __for_e;
-__for_i = 0;
-bool __for_up = __for_i <= __for_e;
-bool __for_go = false;
-if (__for_up) {
-__for_go = __for_i < __for_e;
-} else {
-__for_go = __for_i > __for_e;
-}
-while (__for_go) {
-size_t i = __for_i;
-compiler__semantic__types__Type* param_ty = std__collections__List_ptr_compiler__semantic__types__Type_get(&fn_info->param_types, i);
-compiler__ast__AstNode* arg_n = std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, i);
-bool is_fn_forward = param_ty != NULL && param_ty->kind == 19 && i == call->args.len - 1 && arg_n != NULL && arg_n->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG;
-bool prev_allow = self->allowing_fn_param_ref;
-if (is_fn_forward) {
-self->allowing_fn_param_ref = true;
-}
-compiler__semantic__types__Type* arg_ty = compiler__semantic__checker__BodyChecker_check_expr(self, arg_n, param_ty);
-self->allowing_fn_param_ref = prev_allow;
-compiler__semantic__checker__BodyChecker_ensure(self, compiler__semantic__types__Type_can_assign(param_ty, arg_ty), node, kobel_concat(5, KOBEL_STR("Argument type mismatch in call to '"), st->name, KOBEL_STR("."), mem->member, KOBEL_STR("'")));
-if (__for_up) {
-__for_go = __for_i + 1 < __for_e;
-} else {
-__for_go = __for_i - 1 > __for_e;
-}
-if (__for_go) {
-if (__for_up) {
-__for_i = __for_i + 1;
-} else {
-__for_i = __for_i - 1;
-}
-}
-}
-}
-}
-compiler__semantic__checker__BodyChecker_set_resolved(self, node, new_call);
-{
-compiler__semantic__types__Type* __ret_tmp = fn_info->return_type;
-if (__kobel_alive_targs) __kobel_drop_std__collections__List_mut_ptr_compiler__ast__AstNode(&targs);
-return __ret_tmp;
-}
-}
-}
-compiler__semantic__types__MethodInfo* cand = compiler__semantic__types__StructType_find_static_method(st, mem->member);
-if (cand == NULL) {
-if (st->is_object) {
-compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(5, KOBEL_STR("Function '"), mem->member, KOBEL_STR("' not found on object '"), st->name, KOBEL_STR("'")));
-return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
-}
-compiler__semantic__types__MethodInfo* inst_cand = compiler__semantic__types__StructType_find_method(st, mem->member);
-if (inst_cand != NULL && !inst_cand->is_static) {
-compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(5, KOBEL_STR("Cannot call instance method '"), mem->member, KOBEL_STR("' statically without an instance of '"), st->name, KOBEL_STR("'")));
-return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
-}
-return NULL;
-}
-if (compiler__semantic__types__StructType_count_static_method_arity(st, mem->member, call->args.len) > 1) {
-compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(3, KOBEL_STR("Ambiguous call to '"), mem->member, KOBEL_STR("': overloading by parameter type is not supported")));
-}
-compiler__semantic__types__MethodInfo* mi_def = compiler__semantic__checker__BodyChecker_method_with_defaults(self, mem->member, call->args.len, &st->methods, call, compiler__semantic__types__StructType_find_static_method_arity(st, mem->member, call->args.len));
-compiler__semantic__types__MethodInfo* mi = mi_def;
-if (mi == NULL) mi = cand;
-if (st->is_object && !kobel_streq(st->module, (*self->symtab).current_module) && !mi->public) {
-compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(7, KOBEL_STR("Function '"), mem->member, KOBEL_STR("' of object '"), st->name, KOBEL_STR("' is private to module '"), st->module, KOBEL_STR("'")));
-}
-compiler__semantic__types__Type* mi_fn_ty = mi->fn_type;
-compiler__semantic__types__TypePayload__Fn* fn_opt;
-if (mi_fn_ty != NULL && mi_fn_ty->data.tag == compiler__semantic__types__TypePayload__Fn__TAG) {
-compiler__semantic__types__TypePayload__Fn* f = (compiler__semantic__types__TypePayload__Fn*)(&mi_fn_ty->data.u.Fn);
-fn_opt = f;
-} else {
-fn_opt = NULL;
-}
-__when_end_92:;
-compiler__semantic__types__TypePayload__Fn* fn_info = fn_opt;
-if (fn_info == NULL) {
-return NULL;
-}
-if (fn_info->is_variadic) {
-size_t min_args = fn_info->param_types.len - 1;
-if (call->args.len < min_args) {
-compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(5, KOBEL_STR("Argument count mismatch in call to '"), st->name, KOBEL_STR("."), mem->member, KOBEL_STR("'")));
-} else {
-compiler__semantic__types__Type* elem_ty = std__collections__List_ptr_compiler__semantic__types__Type_get(&fn_info->param_types, min_args);
-{
-size_t __for_e = min_args;
-size_t __for_i = __for_e;
-__for_i = 0;
-bool __for_up = __for_i <= __for_e;
-bool __for_go = false;
-if (__for_up) {
-__for_go = __for_i < __for_e;
-} else {
-__for_go = __for_i > __for_e;
-}
-while (__for_go) {
-size_t i = __for_i;
-compiler__semantic__types__Type* param_ty = std__collections__List_ptr_compiler__semantic__types__Type_get(&fn_info->param_types, i);
-compiler__ast__AstNode* arg_n = std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, i);
-{
-compiler__semantic__types__TypePayload__Pointer* pp = NULL;
-if (param_ty != NULL && param_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (pp = (compiler__semantic__types__TypePayload__Pointer*)(&param_ty->data.u.Pointer), 1) && pp->mutable) {
-compiler__semantic__checker__BodyChecker_mark_node_mutated(self, arg_n);
-}
-}
-bool is_fn_forward = param_ty != NULL && param_ty->kind == 19 && i == call->args.len - 1 && arg_n != NULL && arg_n->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG;
-bool prev_allow = self->allowing_fn_param_ref;
-if (is_fn_forward) {
-self->allowing_fn_param_ref = true;
-}
-compiler__semantic__types__Type* arg_ty = compiler__semantic__checker__BodyChecker_check_expr(self, arg_n, param_ty);
-self->allowing_fn_param_ref = prev_allow;
-compiler__semantic__checker__BodyChecker_ensure(self, compiler__semantic__types__Type_can_assign(param_ty, arg_ty), node, kobel_concat(5, KOBEL_STR("Argument type mismatch in call to '"), st->name, KOBEL_STR("."), mem->member, KOBEL_STR("'")));
-if (__for_up) {
-__for_go = __for_i + 1 < __for_e;
-} else {
-__for_go = __for_i - 1 > __for_e;
-}
-if (__for_go) {
-if (__for_up) {
-__for_i = __for_i + 1;
-} else {
-__for_i = __for_i - 1;
-}
-}
-}
-}
-{
-size_t __for_e = call->args.len;
-size_t __for_i = __for_e;
-__for_i = min_args;
-bool __for_up = __for_i <= __for_e;
-bool __for_go = false;
-if (__for_up) {
-__for_go = __for_i < __for_e;
-} else {
-__for_go = __for_i > __for_e;
-}
-while (__for_go) {
-size_t i = __for_i;
-compiler__ast__AstNode* arg_n = std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, i);
-compiler__semantic__types__Type* arg_ty = compiler__semantic__checker__BodyChecker_check_expr(self, arg_n, elem_ty);
-compiler__semantic__checker__BodyChecker_ensure(self, compiler__semantic__types__Type_can_assign(elem_ty, arg_ty), node, kobel_concat(5, KOBEL_STR("Argument type mismatch in variadic arguments of '"), st->name, KOBEL_STR("."), mem->member, KOBEL_STR("'")));
-if (__for_up) {
-__for_go = __for_i + 1 < __for_e;
-} else {
-__for_go = __for_i - 1 > __for_e;
-}
-if (__for_go) {
-if (__for_up) {
-__for_i = __for_i + 1;
-} else {
-__for_i = __for_i - 1;
-}
-}
-}
-}
-}
-} else if (call->args.len != fn_info->param_types.len) {
-compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(5, KOBEL_STR("Argument count mismatch in call to '"), st->name, KOBEL_STR("."), mem->member, KOBEL_STR("'")));
-} else {
-{
-size_t __for_e = call->args.len;
-size_t __for_i = __for_e;
-__for_i = 0;
-bool __for_up = __for_i <= __for_e;
-bool __for_go = false;
-if (__for_up) {
-__for_go = __for_i < __for_e;
-} else {
-__for_go = __for_i > __for_e;
-}
-while (__for_go) {
-size_t i = __for_i;
-compiler__semantic__types__Type* param_ty = std__collections__List_ptr_compiler__semantic__types__Type_get(&fn_info->param_types, i);
-compiler__ast__AstNode* arg_n = std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, i);
-{
-compiler__semantic__types__TypePayload__Pointer* pp = NULL;
-if (param_ty != NULL && param_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (pp = (compiler__semantic__types__TypePayload__Pointer*)(&param_ty->data.u.Pointer), 1) && pp->mutable) {
-compiler__semantic__checker__BodyChecker_mark_node_mutated(self, arg_n);
-}
-}
-bool is_fn_forward = param_ty != NULL && param_ty->kind == 19 && i == call->args.len - 1 && arg_n != NULL && arg_n->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG;
-bool prev_allow = self->allowing_fn_param_ref;
-if (is_fn_forward) {
-self->allowing_fn_param_ref = true;
-}
-compiler__semantic__types__Type* arg_ty = compiler__semantic__checker__BodyChecker_check_expr(self, arg_n, param_ty);
-self->allowing_fn_param_ref = prev_allow;
-compiler__semantic__checker__BodyChecker_ensure(self, compiler__semantic__types__Type_can_assign(param_ty, arg_ty), node, kobel_concat(5, KOBEL_STR("Argument type mismatch in call to '"), st->name, KOBEL_STR("."), mem->member, KOBEL_STR("'")));
-if (__for_up) {
-__for_go = __for_i + 1 < __for_e;
-} else {
-__for_go = __for_i - 1 > __for_e;
-}
-if (__for_go) {
-if (__for_up) {
-__for_i = __for_i + 1;
-} else {
-__for_i = __for_i - 1;
-}
-}
-}
-}
-}
-compiler__semantic__checker__BodyChecker_set_method(self, node, mi);
-if (compiler__semantic__checker__BodyChecker_arrow_pending(self, mi->ast_node)) {
-self->infer_blocked = true;
-}
-return fn_info->return_type;
-}
-
-compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_method_call(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__AstNode* callee, compiler__ast__NodeData__MemberExpr* mem, compiler__ast__NodeData__CallExpr* call) {
-compiler__ast__AstNode* obj_node = compiler__semantic__checker__BodyChecker_member_object_of(self, callee, mem);
-bool prev_elvis = self->in_elvis_lhs;
-self->in_elvis_lhs = false;
-compiler__semantic__types__Type* obj_raw_ty = compiler__semantic__checker__BodyChecker_check_expr(self, obj_node, NULL);
-self->in_elvis_lhs = prev_elvis;
-compiler__semantic__types__TypePayload__Pointer* obj_ptr;
-if (obj_raw_ty != NULL && obj_raw_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG) {
-compiler__semantic__types__TypePayload__Pointer* op = (compiler__semantic__types__TypePayload__Pointer*)(&obj_raw_ty->data.u.Pointer);
-obj_ptr = op;
-} else {
-obj_ptr = NULL;
-}
-__when_end_93:;
-bool obj_is_ptr = obj_ptr != NULL;
-compiler__semantic__types__Type* obj_ty = obj_raw_ty;
-if (obj_ptr != NULL) {
-obj_ty = obj_ptr->pointee;
-}
-if (obj_is_ptr && kobel_streq(mem->member, KOBEL_STR("addr"))) {
-if (call->args.len != 0) {
-compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Method 'addr' takes no arguments"));
-}
-return compiler__semantic__types__PrimTypes_t_usz(compiler__semantic__checker__BodyChecker_prims(self));
-}
-if (obj_raw_ty->kind == 2 && kobel_streq(mem->member, KOBEL_STR("code"))) {
-if (call->args.len != 0) {
-compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Method 'code' takes no arguments"));
-}
-return compiler__semantic__types__PrimTypes_t_i32(compiler__semantic__checker__BodyChecker_prims(self));
-}
-if (mem->is_safe && !obj_is_ptr) {
-compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Safe call operator '?.' requires a pointer receiver"));
-return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
-}
-if (obj_ptr != NULL && obj_ptr->nullable && !mem->is_safe) {
-compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(2, kobel_concat(3, KOBEL_STR("Cannot call method '"), mem->member, KOBEL_STR("' on nullable pointer ")), kobel_concat(3, KOBEL_STR("'"), compiler__semantic__checker__BodyChecker_type_display(self, obj_raw_ty), KOBEL_STR("'; use '?.' or unwrap with '!' first"))));
-}
-if (obj_raw_ty->kind == 20) {
-compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(2, kobel_concat(3, KOBEL_STR("Cannot call method '"), mem->member, KOBEL_STR("' on unhandled error union ")), kobel_concat(3, KOBEL_STR("'"), compiler__semantic__checker__BodyChecker_type_display(self, obj_raw_ty), KOBEL_STR("'; handle with '!:', '?', or '!'"))));
-return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
-}
-size_t argc = call->args.len + 1;
-if (call->type_args.len > 0) {
-compiler__semantic__types__Type* g_ty = compiler__semantic__checker__BodyChecker_check_generic_method_call(self, node, obj_node, mem, call, obj_ty, obj_is_ptr, obj_raw_ty);
-if (g_ty != NULL) {
-return g_ty;
-}
-}
-{
-compiler__semantic__types__TypePayload__Struct* os = NULL;
-if (obj_ty != NULL && obj_ty->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (os = (compiler__semantic__types__TypePayload__Struct*)(&obj_ty->data.u.Struct), 1)) {
-compiler__semantic__types__StructType* s_info = os->info;
-if (compiler__semantic__types__StructType_count_method_arity(s_info, mem->member, argc) > 1) {
-compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(3, KOBEL_STR("Ambiguous call to '"), mem->member, KOBEL_STR("': overloading by parameter type is not supported")));
-}
-compiler__semantic__types__MethodInfo* mi = compiler__semantic__checker__BodyChecker_method_with_defaults(self, mem->member, argc, &s_info->methods, call, compiler__semantic__types__StructType_find_method_arity(s_info, mem->member, argc));
-if (mi == NULL) mi = compiler__semantic__types__StructType_find_method(s_info, mem->member);
-if (mi != NULL) {
-return compiler__semantic__checker__BodyChecker_bind_method_call(self, node, obj_node, mem, call, mi, obj_ty, obj_raw_ty);
-}
-}
-}
-if (obj_ptr != NULL && kobel_streq(mem->member, KOBEL_STR("write"))) {
-if (!obj_ptr->mutable) {
-compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(3, KOBEL_STR("Cannot call mutating method 'write' on read-only pointer of type '"), compiler__semantic__types__Type_to_str(obj_raw_ty), KOBEL_STR("'")));
-return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
-}
-if (call->args.len != 1) {
-compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Method 'write' takes exactly 1 argument (value); use 'Array<T>' or 'raw_write(ptr, i, value)' for indexed writes"));
-return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
-}
-compiler__semantic__types__Type* pointee_ty = obj_ptr->pointee;
-compiler__ast__AstNode* val_arg = std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 0);
-compiler__semantic__types__Type* arg_ty = compiler__semantic__checker__BodyChecker_check_expr(self, val_arg, pointee_ty);
-if (!compiler__semantic__types__Type_can_assign(pointee_ty, arg_ty)) {
-compiler__semantic__checker__BodyChecker_report_error(self, val_arg, kobel_concat(2, kobel_concat(3, KOBEL_STR("Type mismatch in 'write': cannot write value of type '"), compiler__semantic__types__Type_to_str(arg_ty), KOBEL_STR("' ")), kobel_concat(3, KOBEL_STR("into pointer to '"), compiler__semantic__types__Type_to_str(pointee_ty), KOBEL_STR("'"))));
-}
-compiler__semantic__checker__BodyChecker_mark_node_mutated(self, obj_node);
-compiler__semantic__checker__BodyChecker_consume_if_needs_drop(self, val_arg, pointee_ty, val_arg);
-return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
-}
-if (obj_ptr != NULL && kobel_streq(mem->member, KOBEL_STR("read"))) {
-if (call->args.len != 0) {
-compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Method 'read' takes 0 arguments; use 'Array<T>' or 'raw_read(ptr, i)' for indexed reads"));
-}
-compiler__semantic__types__Type* ret_ty = obj_ptr->pointee;
-if (mem->is_safe) {
-ret_ty = compiler__semantic__checker__BodyChecker_apply_safe_call_return(self, node, KOBEL_STR("read"), ret_ty);
-}
-return ret_ty;
-}
-compiler__semantic__types__MethodInfo* pmi = compiler__semantic__checker__BodyChecker_method_with_defaults(self, mem->member, argc, &((std__collections__List_ptr_compiler__semantic__types__MethodInfo[1]){ compiler__semantic__symbols__SymbolTable_prim_methods_of(self->symtab, obj_ty->kind) }[0]), call, compiler__semantic__symbols__SymbolTable_find_prim_method_arity(self->symtab, obj_ty->kind, mem->member, argc));
-if (pmi == NULL) pmi = compiler__semantic__symbols__SymbolTable_find_prim_method(self->symtab, obj_ty->kind, mem->member);
-if (pmi != NULL) {
-return compiler__semantic__checker__BodyChecker_bind_method_call(self, node, obj_node, mem, call, pmi, obj_ty, obj_raw_ty);
-}
-{
-compiler__semantic__types__TypePayload__Struct* os = NULL;
-if (obj_ty != NULL && obj_ty->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (os = (compiler__semantic__types__TypePayload__Struct*)(&obj_ty->data.u.Struct), 1)) {
-compiler__semantic__types__Type* g_ty = compiler__semantic__checker__BodyChecker_check_generic_method_call(self, node, obj_node, mem, call, obj_ty, obj_is_ptr, obj_raw_ty);
-if (g_ty != NULL) {
-return g_ty;
-}
-compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(5, KOBEL_STR("Method '"), mem->member, KOBEL_STR("' not found on type '"), (*os->info).name, KOBEL_STR("'")));
-return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
-}
-}
-compiler__semantic__types__Type* g_prim_ty = compiler__semantic__checker__BodyChecker_check_generic_method_call(self, node, obj_node, mem, call, obj_ty, obj_is_ptr, obj_raw_ty);
-if (g_prim_ty != NULL) {
-return g_prim_ty;
-}
-return NULL;
-}
-
-compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_generic_method_call(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__AstNode* obj_node, compiler__ast__NodeData__MemberExpr* mem, compiler__ast__NodeData__CallExpr* call, compiler__semantic__types__Type* obj_ty, bool obj_is_ptr, compiler__semantic__types__Type* obj_raw_ty) {
-kobel_str recv_name;
-if (obj_ty != NULL && obj_ty->data.tag == compiler__semantic__types__TypePayload__Struct__TAG) {
-compiler__semantic__types__TypePayload__Struct* os = (compiler__semantic__types__TypePayload__Struct*)(&obj_ty->data.u.Struct);
-recv_name = (*os->info).name;
-} else {
-recv_name = compiler__semantic__types__primitive_type_name(obj_ty);
-}
-__when_end_94:;
-if (str_empty(recv_name)) {
-return NULL;
-}
-compiler__semantic__symbols__GenericTemplate* tmpl = compiler__semantic__checker__BodyChecker_find_method_template_for(self, mem->member, recv_name);
-if (tmpl == NULL) {
-tmpl = compiler__semantic__checker__BodyChecker_find_method_template_for(self, mem->member, KOBEL_STR(""));
-}
-if (tmpl == NULL) {
-return NULL;
-}
-std__collections__List_mut_ptr_compiler__ast__AstNode targs = std__collections__List_mut_ptr_compiler__ast__AstNode_clone(&call->type_args);
-bool __kobel_alive_targs = true;
-{
-compiler__ast__NodeData__FnDecl* tmpl_f = NULL;
-if (std__collections__List_mut_ptr_compiler__ast__AstNode_empty(&targs) && tmpl->node != NULL && tmpl->node->data.tag == compiler__ast__NodeData__FnDecl__TAG && (tmpl_f = (compiler__ast__NodeData__FnDecl*)(&tmpl->node->data.u.FnDecl), 1)) {
-{
-std__collections__List_mut_ptr_compiler__ast__AstNode __assign_tmp = compiler__semantic__checker__BodyChecker_infer_type_args_for_fn(self, tmpl_f, &call->args, true, obj_ty);
-if (__kobel_alive_targs) __kobel_drop_std__collections__List_mut_ptr_compiler__ast__AstNode(&targs);
-targs = __assign_tmp;
-__kobel_alive_targs = true;
-}
-if (std__collections__List_mut_ptr_compiler__ast__AstNode_empty(&targs)) {
-{
-compiler__semantic__types__Type* __ret_tmp = NULL;
-if (__kobel_alive_targs) __kobel_drop_std__collections__List_mut_ptr_compiler__ast__AstNode(&targs);
-return __ret_tmp;
-}
-}
-}
-}
-kobel_str cname = compiler__semantic__checker__BodyChecker_instantiate_method(self, tmpl, &targs, obj_ty);
-compiler__semantic__symbols__Symbol* sym = compiler__semantic__symbols__SymbolTable_lookup(self->symtab, cname);
-if (sym == NULL) {
-{
-compiler__semantic__types__Type* __ret_tmp = NULL;
-if (__kobel_alive_targs) __kobel_drop_std__collections__List_mut_ptr_compiler__ast__AstNode(&targs);
-return __ret_tmp;
-}
-}
-compiler__semantic__types__Type* sym_ty = sym->type_ptr;
-compiler__semantic__types__TypePayload__Fn* fn_opt;
-if (sym_ty != NULL && sym_ty->data.tag == compiler__semantic__types__TypePayload__Fn__TAG) {
-compiler__semantic__types__TypePayload__Fn* f = (compiler__semantic__types__TypePayload__Fn*)(&sym_ty->data.u.Fn);
-fn_opt = f;
-} else {
-fn_opt = NULL;
-}
-__when_end_95:;
-compiler__semantic__types__TypePayload__Fn* fn_info = fn_opt;
-if (fn_info == NULL) {
-{
-compiler__semantic__types__Type* __ret_tmp = NULL;
-if (__kobel_alive_targs) __kobel_drop_std__collections__List_mut_ptr_compiler__ast__AstNode(&targs);
-return __ret_tmp;
-}
-}
-compiler__semantic__checker__BodyChecker_ensure_callee_ready(self, sym);
-if (fn_info->param_types.len > 0) {
-compiler__semantic__types__Type* recv_ty = std__collections__List_ptr_compiler__semantic__types__Type_get(&fn_info->param_types, 0);
-{
-compiler__semantic__types__TypePayload__Pointer* rp = NULL;
-if (recv_ty != NULL && recv_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (rp = (compiler__semantic__types__TypePayload__Pointer*)(&recv_ty->data.u.Pointer), 1) && rp->mutable) {
-compiler__semantic__checker__BodyChecker_check_receiver_mutability(self, node, obj_node, mem->member, obj_raw_ty);
-compiler__semantic__checker__BodyChecker_mark_node_mutated(self, obj_node);
-}
-}
-}
-std__collections__List_mut_ptr_compiler__ast__AstNode args = std__collections__List_mut_ptr_compiler__ast__AstNode_init(NULL, 0);
-bool __kobel_alive_args = true;
-if (obj_ty->kind == 18 && !obj_is_ptr) {
-compiler__ast__AstNode* ref_arg = std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 11, .u.UnaryExpr = { 19, obj_node, false } }, node->span);
-std__collections__List_mut_ptr_compiler__ast__AstNode_plus_assign(&args, ref_arg);
-} else {
-std__collections__List_mut_ptr_compiler__ast__AstNode_plus_assign(&args, obj_node);
-}
-{
-size_t __for_n = std__collections__List_mut_ptr_compiler__ast__AstNode_count(&call->args);
-size_t __for_i = 0;
-while (__for_i < __for_n) {
-compiler__ast__AstNode* a = std__collections__List_mut_ptr_compiler__ast__AstNode_at(&call->args, __for_i);
-std__collections__List_mut_ptr_compiler__ast__AstNode_plus_assign(&args, a);
-__for_i = __for_i + 1;
-}
-}
-compiler__ast__AstNode* callee = std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 9, .u.IdentifierExpr = { cname } }, node->span);
-compiler__ast__AstNode* new_call = std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 12, .u.CallExpr = { callee, (__kobel_alive_args = false, args), std__collections__List_mut_ptr_compiler__ast__AstNode_init(NULL, 0) } }, node->span);
-{
-compiler__ast__NodeData__CallExpr* new_cc = NULL;
-if (new_call != NULL && new_call->data.tag == compiler__ast__NodeData__CallExpr__TAG && (new_cc = (compiler__ast__NodeData__CallExpr*)(&new_call->data.u.CallExpr), 1)) {
-if (sym->ast_node != NULL) {
-compiler__semantic__checker__BodyChecker_append_defaults(self, sym->ast_node, new_cc->args.len, new_cc);
-}
-if (new_cc->args.len != fn_info->param_types.len) {
-compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(3, KOBEL_STR("Argument count mismatch in method call '"), mem->member, KOBEL_STR("'")));
-} else {
-{
-size_t __for_e = new_cc->args.len;
-size_t __for_i = __for_e;
-__for_i = 1;
-bool __for_up = __for_i <= __for_e;
-bool __for_go = false;
-if (__for_up) {
-__for_go = __for_i < __for_e;
-} else {
-__for_go = __for_i > __for_e;
-}
-while (__for_go) {
-size_t i = __for_i;
-compiler__semantic__types__Type* param_ty = std__collections__List_ptr_compiler__semantic__types__Type_get(&fn_info->param_types, i);
-compiler__ast__AstNode* arg_n = std__collections__List_mut_ptr_compiler__ast__AstNode_get(&new_cc->args, i);
-{
-compiler__semantic__types__TypePayload__Pointer* pp = NULL;
-if (param_ty != NULL && param_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (pp = (compiler__semantic__types__TypePayload__Pointer*)(&param_ty->data.u.Pointer), 1) && pp->mutable) {
-compiler__semantic__checker__BodyChecker_mark_node_mutated(self, arg_n);
-}
-}
-bool is_fn_forward = param_ty != NULL && param_ty->kind == 19 && i == new_cc->args.len - 1 && arg_n != NULL && arg_n->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG;
-bool prev_allow = self->allowing_fn_param_ref;
-if (is_fn_forward) {
-self->allowing_fn_param_ref = true;
-}
-compiler__semantic__types__Type* arg_ty = compiler__semantic__checker__BodyChecker_check_expr(self, arg_n, param_ty);
-self->allowing_fn_param_ref = prev_allow;
-compiler__semantic__checker__BodyChecker_ensure(self, compiler__semantic__types__Type_can_assign(param_ty, arg_ty), node, kobel_concat(3, KOBEL_STR("Argument type mismatch in method call '"), mem->member, KOBEL_STR("'")));
-if (__for_up) {
-__for_go = __for_i + 1 < __for_e;
-} else {
-__for_go = __for_i - 1 > __for_e;
-}
-if (__for_go) {
-if (__for_up) {
-__for_i = __for_i + 1;
-} else {
-__for_i = __for_i - 1;
-}
-}
-}
-}
-}
-}
-}
-compiler__semantic__checker__BodyChecker_set_resolved(self, node, new_call);
-{
-compiler__semantic__types__Type* __ret_tmp = fn_info->return_type;
-if (__kobel_alive_args) __kobel_drop_std__collections__List_mut_ptr_compiler__ast__AstNode(&args);
-if (__kobel_alive_targs) __kobel_drop_std__collections__List_mut_ptr_compiler__ast__AstNode(&targs);
-return __ret_tmp;
-}
-}
-
-compiler__semantic__symbols__GenericTemplate* compiler__semantic__checker__BodyChecker_find_fn_template_for(compiler__semantic__checker__BodyChecker* self, kobel_str name) {
-compiler__semantic__declaration__DeclarationCollector* d = self->decl;
-if (d != NULL) {
-return compiler__semantic__declaration__DeclarationCollector_find_fn_template(d, name);
-}
-compiler__semantic__declaration__DeclarationCollector decl_p = (compiler__semantic__declaration__DeclarationCollector){ self->symtab, self->arena, (*self->symtab).current_module, std__collections__List_compiler__core__Diagnostic_init(NULL, 0), false, self->current_self_type, std__collections__List_str_init(NULL, 0), std__collections__List_ptr_compiler__semantic__types__Type_init(NULL, 0), NULL, NULL };
-bool __kobel_alive_decl_p = true;
-compiler__semantic__symbols__GenericTemplate* tmpl = compiler__semantic__declaration__DeclarationCollector_find_fn_template(&decl_p, name);
-self->arena = decl_p.arena;
-std__collections__List_compiler__core__Diagnostic_extend(&self->errors, &decl_p.errors);
-{
-compiler__semantic__symbols__GenericTemplate* __ret_tmp = tmpl;
-if (__kobel_alive_decl_p) __kobel_drop_compiler__semantic__declaration__DeclarationCollector(&decl_p);
-return __ret_tmp;
-}
-}
-
-compiler__semantic__symbols__GenericTemplate* compiler__semantic__checker__BodyChecker_find_struct_template_for(compiler__semantic__checker__BodyChecker* self, kobel_str name) {
-compiler__semantic__declaration__DeclarationCollector* d = self->decl;
-if (d != NULL) {
-return compiler__semantic__declaration__DeclarationCollector_find_struct_template(d, name);
-}
-compiler__semantic__declaration__DeclarationCollector decl_p = (compiler__semantic__declaration__DeclarationCollector){ self->symtab, self->arena, (*self->symtab).current_module, std__collections__List_compiler__core__Diagnostic_init(NULL, 0), false, self->current_self_type, std__collections__List_str_init(NULL, 0), std__collections__List_ptr_compiler__semantic__types__Type_init(NULL, 0), NULL, NULL };
-bool __kobel_alive_decl_p = true;
-compiler__semantic__symbols__GenericTemplate* tmpl = compiler__semantic__declaration__DeclarationCollector_find_struct_template(&decl_p, name);
-self->arena = decl_p.arena;
-std__collections__List_compiler__core__Diagnostic_extend(&self->errors, &decl_p.errors);
-{
-compiler__semantic__symbols__GenericTemplate* __ret_tmp = tmpl;
-if (__kobel_alive_decl_p) __kobel_drop_compiler__semantic__declaration__DeclarationCollector(&decl_p);
-return __ret_tmp;
-}
-}
-
-kobel_str compiler__semantic__checker__BodyChecker_instantiate_template_fn(compiler__semantic__checker__BodyChecker* self, compiler__semantic__symbols__GenericTemplate* tmpl, std__collections__List_mut_ptr_compiler__ast__AstNode* arg_asts) {
-compiler__semantic__declaration__DeclarationCollector* d = self->decl;
-if (d != NULL) {
-d->current_module = (*self->symtab).current_module;
-d->current_self_type = self->current_self_type;
-size_t err_mark = d->errors.len;
-kobel_str cname = compiler__semantic__declaration__DeclarationCollector_instantiate_fn(d, tmpl, arg_asts);
-{
-size_t __for_e = d->errors.len;
-size_t __for_i = __for_e;
-__for_i = err_mark;
-bool __for_up = __for_i <= __for_e;
-bool __for_go = false;
-if (__for_up) {
-__for_go = __for_i < __for_e;
-} else {
-__for_go = __for_i > __for_e;
-}
-while (__for_go) {
-size_t i = __for_i;
-std__collections__List_compiler__core__Diagnostic_plus_assign(&self->errors, std__collections__List_compiler__core__Diagnostic_get(&d->errors, i));
-if (__for_up) {
-__for_go = __for_i + 1 < __for_e;
-} else {
-__for_go = __for_i - 1 > __for_e;
-}
-if (__for_go) {
-if (__for_up) {
-__for_i = __for_i + 1;
-} else {
-__for_i = __for_i - 1;
-}
-}
-}
-}
-return cname;
-}
-compiler__semantic__declaration__DeclarationCollector decl_p = (compiler__semantic__declaration__DeclarationCollector){ self->symtab, self->arena, (*self->symtab).current_module, std__collections__List_compiler__core__Diagnostic_init(NULL, 0), false, self->current_self_type, std__collections__List_str_init(NULL, 0), std__collections__List_ptr_compiler__semantic__types__Type_init(NULL, 0), NULL, NULL };
-bool __kobel_alive_decl_p = true;
-kobel_str cname = compiler__semantic__declaration__DeclarationCollector_instantiate_fn(&decl_p, tmpl, arg_asts);
-self->arena = decl_p.arena;
-std__collections__List_compiler__core__Diagnostic_extend(&self->errors, &decl_p.errors);
-{
-kobel_str __ret_tmp = cname;
-if (__kobel_alive_decl_p) __kobel_drop_compiler__semantic__declaration__DeclarationCollector(&decl_p);
-return __ret_tmp;
-}
-}
-
-compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_instantiate_template_struct(compiler__semantic__checker__BodyChecker* self, compiler__semantic__symbols__GenericTemplate* tmpl, std__collections__List_mut_ptr_compiler__ast__AstNode* arg_asts) {
-compiler__semantic__declaration__DeclarationCollector* d = self->decl;
-if (d != NULL) {
-d->current_module = (*self->symtab).current_module;
-d->current_self_type = self->current_self_type;
-size_t err_mark = d->errors.len;
-compiler__semantic__types__Type* ty = compiler__semantic__declaration__DeclarationCollector_instantiate_struct(d, tmpl, arg_asts);
-{
-size_t __for_e = d->errors.len;
-size_t __for_i = __for_e;
-__for_i = err_mark;
-bool __for_up = __for_i <= __for_e;
-bool __for_go = false;
-if (__for_up) {
-__for_go = __for_i < __for_e;
-} else {
-__for_go = __for_i > __for_e;
-}
-while (__for_go) {
-size_t i = __for_i;
-std__collections__List_compiler__core__Diagnostic_plus_assign(&self->errors, std__collections__List_compiler__core__Diagnostic_get(&d->errors, i));
-if (__for_up) {
-__for_go = __for_i + 1 < __for_e;
-} else {
-__for_go = __for_i - 1 > __for_e;
-}
-if (__for_go) {
-if (__for_up) {
-__for_i = __for_i + 1;
-} else {
-__for_i = __for_i - 1;
-}
-}
-}
-}
-return ty;
-}
-compiler__semantic__declaration__DeclarationCollector decl_p = (compiler__semantic__declaration__DeclarationCollector){ self->symtab, self->arena, (*self->symtab).current_module, std__collections__List_compiler__core__Diagnostic_init(NULL, 0), false, self->current_self_type, std__collections__List_str_init(NULL, 0), std__collections__List_ptr_compiler__semantic__types__Type_init(NULL, 0), NULL, NULL };
-bool __kobel_alive_decl_p = true;
-compiler__semantic__types__Type* ty = compiler__semantic__declaration__DeclarationCollector_instantiate_struct(&decl_p, tmpl, arg_asts);
-self->arena = decl_p.arena;
-std__collections__List_compiler__core__Diagnostic_extend(&self->errors, &decl_p.errors);
-{
-compiler__semantic__types__Type* __ret_tmp = ty;
-if (__kobel_alive_decl_p) __kobel_drop_compiler__semantic__declaration__DeclarationCollector(&decl_p);
-return __ret_tmp;
-}
-}
-
-void compiler__semantic__checker__BodyChecker_ensure_callee_ready(compiler__semantic__checker__BodyChecker* self, compiler__semantic__symbols__Symbol* sym) {
-compiler__ast__AstNode* ast = sym != NULL ? sym->ast_node : NULL;
-if (ast == NULL) {
-return;
-}
-if (!compiler__semantic__checker__BodyChecker_arrow_pending(self, ast)) {
-return;
-}
-compiler__semantic__types__Type* saved_ret = self->current_fn_return_type;
-compiler__semantic__checker__BodyChecker_check_fn(self, ast);
-self->current_fn_return_type = saved_ret;
-if (compiler__semantic__checker__BodyChecker_arrow_pending(self, ast)) {
-self->infer_blocked = true;
-}
-}
-
-static compiler__semantic__types__Type* __lambda_fn_52(void* __raw_env, compiler__semantic__types__StructField f) {
-    (void)__raw_env;
-    return f.type_ptr;
-}
-
-compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_enum_ctor_call(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__MemberExpr* mem, compiler__ast__NodeData__CallExpr* call) {
-compiler__ast__AstNode* obj = mem->object;
-{
-compiler__ast__NodeData__IdentifierExpr* enum_id = NULL;
-if (obj != NULL && obj->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG && (enum_id = (compiler__ast__NodeData__IdentifierExpr*)(&obj->data.u.IdentifierExpr), 1)) {
-compiler__semantic__symbols__Symbol* sym = compiler__semantic__symbols__SymbolTable_lookup(self->symtab, enum_id->name);
-compiler__semantic__types__EnumInfo* ei = sym != NULL ? compiler__semantic__symbols__SymbolTable_find_enum_info(self->symtab, sym->c_name) : compiler__semantic__symbols__SymbolTable_find_enum_info(self->symtab, enum_id->name);
-if (ei == NULL) {
-return NULL;
-}
-if (!ei->is_payload) {
-return NULL;
-}
-compiler__semantic__symbols__Symbol* e_sym = sym;
-if (e_sym == NULL) e_sym = compiler__semantic__symbols__SymbolTable_lookup(self->symtab, ei->c_name);
-if (e_sym == NULL) e_sym = compiler__semantic__symbols__SymbolTable_lookup(self->symtab, ei->name);
-if (e_sym == NULL) {
-return NULL;
-}
-compiler__semantic__types__EnumMemberInfo* mi_opt = compiler__semantic__types__EnumInfo_find_member(ei, mem->member);
-if (mi_opt == NULL) {
-kobel_str kind_lbl = ei->is_fault ? KOBEL_STR("Fault") : KOBEL_STR("Enum");
-compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(6, kind_lbl, KOBEL_STR(" '"), enum_id->name, KOBEL_STR("' has no variant '"), mem->member, KOBEL_STR("'")));
-return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
-}
-compiler__semantic__types__EnumMemberInfo* mi = mi_opt;
-std__collections__List_ptr_compiler__semantic__types__Type field_types = std__collections__List_ptr_compiler__semantic__types__Type_init(NULL, 0);
-bool __kobel_alive_field_types = true;
-compiler__semantic__types__Type* p_ty = mi->payload_ty;
-{
-compiler__semantic__types__TypePayload__Struct* ps = NULL;
-if (p_ty != NULL && p_ty->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (ps = (compiler__semantic__types__TypePayload__Struct*)(&p_ty->data.u.Struct), 1)) {
-{
-std__collections__List_ptr_compiler__semantic__types__Type __assign_tmp = std__collections__std__collections__List_compiler__semantic__types__StructField_map_ptr_compiler__semantic__types__Type(&(*ps->info).fields, (kobel_closure){ (void*)__lambda_fn_52, NULL });
-if (__kobel_alive_field_types) __kobel_drop_std__collections__List_ptr_compiler__semantic__types__Type(&field_types);
-field_types = __assign_tmp;
-__kobel_alive_field_types = true;
-}
-}
-}
-if (call->args.len != field_types.len) {
-compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(5, KOBEL_STR("Argument count mismatch in variant '"), enum_id->name, KOBEL_STR("."), mem->member, KOBEL_STR("'")));
-} else {
-{
-size_t __for_e = call->args.len;
-size_t __for_i = __for_e;
-__for_i = 0;
-bool __for_up = __for_i <= __for_e;
-bool __for_go = false;
-if (__for_up) {
-__for_go = __for_i < __for_e;
-} else {
-__for_go = __for_i > __for_e;
-}
-while (__for_go) {
-size_t i = __for_i;
-compiler__semantic__types__Type* f_ty = std__collections__List_ptr_compiler__semantic__types__Type_get(&field_types, i);
-compiler__ast__AstNode* arg_n = std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, i);
-compiler__semantic__types__Type* arg_ty = compiler__semantic__checker__BodyChecker_check_expr(self, arg_n, f_ty);
-compiler__semantic__checker__BodyChecker_ensure(self, compiler__semantic__types__Type_can_assign(f_ty, arg_ty), node, kobel_concat(5, KOBEL_STR("Field type mismatch in variant '"), enum_id->name, KOBEL_STR("."), mem->member, KOBEL_STR("'")));
-if (__for_up) {
-__for_go = __for_i + 1 < __for_e;
-} else {
-__for_go = __for_i - 1 > __for_e;
-}
-if (__for_go) {
-if (__for_up) {
-__for_i = __for_i + 1;
-} else {
-__for_i = __for_i - 1;
-}
-}
-}
-}
-}
-kobel_str payload_path = std__collections__List_ptr_compiler__semantic__types__Type_empty(&field_types) ? KOBEL_STR("") : mi->payload_path;
-uint32_t err_code = ei->is_fault ? mi->err_code : 0;
-compiler__ast__FaultOrigin* origin = ei->is_fault ? std__memory__Arena_create_val_compiler__ast__FaultOrigin(self->arena, (compiler__ast__FaultOrigin){ compiler__semantic__checker__BodyChecker_node_file_path(self, node), node->span.line, node->span.col, self->current_fn_display_name }) : NULL;
-compiler__ast__AstNode* ctor = std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 27, .u.EnumCtorExpr = { ei->c_name, ei->tag_field, mi->value, payload_path, call->args, err_code, origin } }, node->span);
-ctor->span = node->span;
-compiler__semantic__checker__BodyChecker_set_resolved(self, node, ctor);
-{
-compiler__semantic__types__Type* __ret_tmp = e_sym->type_ptr;
-if (__kobel_alive_field_types) __kobel_drop_std__collections__List_ptr_compiler__semantic__types__Type(&field_types);
-return __ret_tmp;
-}
-}
-}
-return NULL;
-}
-
 compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_fn_call(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__semantic__types__Type* callee_ty, compiler__ast__NodeData__CallExpr* call) {
 compiler__ast__AstNode* callee = call->callee;
 compiler__ast__AstNode* callee_fn_node = NULL;
@@ -31963,7 +30546,7 @@ fn_opt = f;
 } else {
 fn_opt = NULL;
 }
-__when_end_96:;
+__when_end_89:;
 compiler__semantic__types__TypePayload__Fn* fn_info = fn_opt;
 if (fn_info == NULL) {
 return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
@@ -32369,7 +30952,7 @@ s_opt = s->info;
 } else {
 s_opt = NULL;
 }
-__when_end_97:;
+__when_end_90:;
 compiler__semantic__types__StructType* s_info = s_opt;
 if (s_info == NULL) {
 return callee_ty;
@@ -32387,7 +30970,7 @@ n_opt = f;
 } else {
 n_opt = NULL;
 }
-__when_end_98:;
+__when_end_91:;
 compiler__semantic__types__TypePayload__Fn* n_info = n_opt;
 if (n_info == NULL) {
 return callee_ty;
@@ -32626,6 +31209,1423 @@ __for_i = __for_i - 1;
 compiler__ast__AstNode* ctor_expr = std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 26, .u.StructCtorExpr = { s_info->c_name, call->args } }, node->span);
 compiler__semantic__checker__BodyChecker_set_resolved(self, node, ctor_expr);
 return callee_ty;
+}
+
+compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_enum_value_ctor(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__semantic__types__Type* enum_ty, compiler__ast__NodeData__CallExpr* call) {
+compiler__semantic__types__EnumInfo* info_opt;
+if (enum_ty != NULL && enum_ty->data.tag == compiler__semantic__types__TypePayload__Enum__TAG) {
+compiler__semantic__types__TypePayload__Enum* e = (compiler__semantic__types__TypePayload__Enum*)(&enum_ty->data.u.Enum);
+info_opt = e->info;
+} else {
+info_opt = NULL;
+}
+__when_end_92:;
+compiler__semantic__types__EnumInfo* info = info_opt;
+if (info == NULL) {
+return enum_ty;
+}
+if (call->args.len != 1) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(3, KOBEL_STR("Enum constructor '"), info->name, KOBEL_STR("' requires exactly 1 argument")));
+return enum_ty;
+}
+compiler__semantic__types__Type* under = info->underlying;
+compiler__ast__AstNode* arg = std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 0);
+compiler__semantic__types__Type* arg_ty = compiler__semantic__checker__BodyChecker_check_expr(self, arg, under);
+if (!compiler__semantic__types__Type_can_assign(under, arg_ty)) {
+compiler__semantic__checker__BodyChecker_report_error(self, arg, kobel_concat(2, kobel_concat(3, KOBEL_STR("Cannot initialize enum '"), info->name, KOBEL_STR("' with value of type ")), kobel_concat(5, KOBEL_STR("'"), compiler__semantic__checker__BodyChecker_type_display(self, arg_ty), KOBEL_STR("' (expected '"), compiler__semantic__checker__BodyChecker_type_display(self, under), KOBEL_STR("')"))));
+}
+compiler__semantic__checker__BodyChecker_set_resolved(self, node, arg);
+return enum_ty;
+}
+
+compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_raw_ptr_intrinsic(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, kobel_str name, compiler__ast__NodeData__CallExpr* call) {
+size_t expected_args = kobel_streq(name, KOBEL_STR("raw_write")) ? 3 : 2;
+if (call->args.len != expected_args) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(5, KOBEL_STR("Intrinsic '"), name, KOBEL_STR("' takes exactly "), usz_to_str(expected_args), KOBEL_STR(" arguments")));
+return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
+}
+compiler__semantic__types__Type* ptr_ty = compiler__semantic__checker__BodyChecker_check_expr(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 0), NULL);
+{
+compiler__semantic__types__TypePayload__Pointer* p = NULL;
+if (ptr_ty != NULL && ptr_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (p = (compiler__semantic__types__TypePayload__Pointer*)(&ptr_ty->data.u.Pointer), 1)) {
+if (p->nullable) {
+compiler__semantic__checker__BodyChecker_report_error(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 0), kobel_concat(5, KOBEL_STR("Cannot call '"), name, KOBEL_STR("' on nullable pointer '"), compiler__semantic__types__Type_to_str(ptr_ty), KOBEL_STR("'")));
+return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
+}
+compiler__semantic__types__Type* idx_ty = compiler__semantic__checker__BodyChecker_check_expr(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 1), NULL);
+compiler__semantic__checker__BodyChecker_ensure(self, compiler__semantic__types__Type_is_integer(idx_ty), std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 1), kobel_concat(3, KOBEL_STR("Index in '"), name, KOBEL_STR("' must be an integer")));
+if (kobel_streq(name, KOBEL_STR("raw_read"))) {
+return p->pointee;
+}
+if (kobel_streq(name, KOBEL_STR("raw_offset"))) {
+if (p->mutable) {
+compiler__semantic__checker__BodyChecker_mark_node_mutated(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 0));
+}
+return std__memory__Arena_pointer_type(self->arena, p->pointee, p->mutable);
+}
+if (!p->mutable) {
+compiler__semantic__checker__BodyChecker_report_error(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 0), kobel_concat(3, KOBEL_STR("Cannot call 'raw_write' on read-only pointer '"), compiler__semantic__types__Type_to_str(ptr_ty), KOBEL_STR("'")));
+return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
+}
+compiler__semantic__types__Type* val_ty = compiler__semantic__checker__BodyChecker_check_expr(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 2), p->pointee);
+if (!compiler__semantic__types__Type_can_assign(p->pointee, val_ty)) {
+compiler__semantic__checker__BodyChecker_report_error(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 2), kobel_concat(2, kobel_concat(3, KOBEL_STR("Type mismatch in 'raw_write': cannot write value of type '"), compiler__semantic__types__Type_to_str(val_ty), KOBEL_STR("' ")), kobel_concat(3, KOBEL_STR("into pointer to '"), compiler__semantic__types__Type_to_str(p->pointee), KOBEL_STR("'"))));
+}
+compiler__semantic__checker__BodyChecker_mark_node_mutated(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 0));
+compiler__semantic__checker__BodyChecker_consume_if_needs_drop(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 2), p->pointee, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 2));
+return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
+}
+}
+compiler__semantic__checker__BodyChecker_report_error(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 0), kobel_concat(5, KOBEL_STR("First argument to '"), name, KOBEL_STR("' must be a pointer, got '"), compiler__semantic__types__Type_to_str(ptr_ty), KOBEL_STR("'")));
+return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
+}
+
+compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_char_ctor(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__semantic__types__Type* char_ty, compiler__ast__NodeData__CallExpr* call) {
+if (call->args.len != 1) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Constructor 'char' requires exactly 1 argument"));
+return char_ty;
+}
+compiler__ast__AstNode* arg = std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 0);
+compiler__semantic__types__Type* arg_ty = compiler__semantic__checker__BodyChecker_check_expr(self, arg, compiler__semantic__types__PrimTypes_t_i32(compiler__semantic__checker__BodyChecker_prims(self)));
+if (!compiler__semantic__types__Type_is_integer(arg_ty)) {
+compiler__semantic__checker__BodyChecker_report_error(self, arg, kobel_concat(3, KOBEL_STR("Cannot initialize 'char' with value of type '"), compiler__semantic__checker__BodyChecker_type_display(self, arg_ty), KOBEL_STR("' (expected integer)")));
+}
+compiler__semantic__checker__BodyChecker_annotate_type(self, call->callee, char_ty);
+return char_ty;
+}
+
+compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_str_ctor(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__semantic__types__Type* str_ty, compiler__ast__NodeData__CallExpr* call) {
+if (call->args.len != 1 && call->args.len != 2) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Constructor 'str' requires 1 argument (ptr) or 2 arguments (ptr, len)"));
+return str_ty;
+}
+compiler__ast__AstNode* ptr_arg = std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 0);
+compiler__semantic__types__Type* ptr_ty = compiler__semantic__checker__BodyChecker_check_expr(self, ptr_arg, NULL);
+bool valid = false;
+{
+compiler__semantic__types__TypePayload__Pointer* p = NULL;
+if (ptr_ty != NULL && ptr_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (p = (compiler__semantic__types__TypePayload__Pointer*)(&ptr_ty->data.u.Pointer), 1)) {
+if (p->nullable) {
+compiler__semantic__checker__BodyChecker_report_error(self, ptr_arg, kobel_concat(3, KOBEL_STR("Cannot initialize 'str' from nullable pointer '"), compiler__semantic__checker__BodyChecker_type_display(self, ptr_ty), KOBEL_STR("'; check for null or unwrap with '!' first")));
+valid = true;
+} else {
+compiler__semantic__types__Type* pt = p->pointee;
+valid = pt->kind == 2 || pt->kind == 8 || pt->kind == 3;
+}
+}
+}
+if (!valid) {
+compiler__semantic__checker__BodyChecker_report_error(self, ptr_arg, kobel_concat(2, kobel_concat(3, KOBEL_STR("Cannot initialize 'str' with value of type '"), compiler__semantic__checker__BodyChecker_type_display(self, ptr_ty), KOBEL_STR("' ")), KOBEL_STR("(expected '*char', '*u8', or '*i8')")));
+}
+if (call->args.len == 2) {
+compiler__ast__AstNode* len_arg = std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 1);
+compiler__semantic__types__Type* usz_ty = compiler__semantic__types__PrimTypes_t_usz(compiler__semantic__checker__BodyChecker_prims(self));
+compiler__semantic__types__Type* len_ty = compiler__semantic__checker__BodyChecker_check_expr(self, len_arg, usz_ty);
+if (!compiler__semantic__types__Type_can_assign(usz_ty, len_ty)) {
+compiler__semantic__checker__BodyChecker_report_error(self, len_arg, kobel_concat(3, KOBEL_STR("Length argument to 'str(ptr, len)' must be 'usz', got '"), compiler__semantic__checker__BodyChecker_type_display(self, len_ty), KOBEL_STR("'")));
+}
+}
+compiler__semantic__checker__BodyChecker_annotate_type(self, call->callee, str_ty);
+return str_ty;
+}
+
+bool compiler__semantic__checker__BodyChecker_is_type_size_query(compiler__semantic__checker__BodyChecker* self, compiler__ast__NodeData__MemberExpr* mem, compiler__ast__NodeData__CallExpr* call) {
+if (!std__collections__List_mut_ptr_compiler__ast__AstNode_empty(&call->args)) {
+return false;
+}
+{
+compiler__ast__NodeData__IdentifierExpr* id = NULL;
+if (mem->object != NULL && mem->object->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG && (id = (compiler__ast__NodeData__IdentifierExpr*)(&mem->object->data.u.IdentifierExpr), 1)) {
+if (compiler__semantic__checker__BodyChecker_type_param_index(self, id->name).is_ok == true) {
+return true;
+}
+if (compiler__semantic__types__prim_c_size(id->name) > 0) {
+return true;
+}
+compiler__semantic__symbols__Symbol* sym = compiler__semantic__symbols__SymbolTable_lookup(self->symtab, id->name);
+if (sym != NULL && (sym->kind == 4 || sym->kind == 6)) {
+return true;
+}
+}
+}
+return false;
+}
+
+compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_lower_size_query(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__MemberExpr* mem) {
+compiler__ast__AstNode* obj = mem->object;
+{
+compiler__ast__NodeData__IdentifierExpr* id = NULL;
+if (obj != NULL && obj->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG && (id = (compiler__ast__NodeData__IdentifierExpr*)(&obj->data.u.IdentifierExpr), 1)) {
+__kobel_eu_usz__std__collections__CollectionErr param_res = compiler__semantic__checker__BodyChecker_type_param_index(self, id->name);
+{
+size_t* idx_ptr = NULL;
+if (param_res.is_ok == true && (idx_ptr = (size_t*)(&param_res.u.ok), 1)) {
+size_t idx = *idx_ptr;
+compiler__semantic__declaration__DeclarationCollector* d = self->decl;
+compiler__semantic__types__Type* arg_ty = d != NULL && idx < d->subst_types.len ? std__collections__List_ptr_compiler__semantic__types__Type_get(&d->subst_types, idx) : NULL;
+kobel_str size_text = compiler__semantic__checker__BodyChecker_type_c_size_text(self, arg_ty);
+compiler__ast__AstNode* sz_node = std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 30, .u.SizeOfParam = { idx, size_text } }, node->span);
+compiler__semantic__checker__BodyChecker_set_resolved(self, node, sz_node);
+return compiler__semantic__types__PrimTypes_t_usz(compiler__semantic__checker__BodyChecker_prims(self));
+}
+}
+int32_t csize = compiler__semantic__types__prim_c_size(id->name);
+if (csize > 0) {
+compiler__ast__AstNode* lit = std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 8, .u.LiteralExpr = { 0, i32_to_str(csize) } }, node->span);
+compiler__semantic__checker__BodyChecker_set_resolved(self, node, lit);
+return compiler__semantic__types__PrimTypes_t_usz(compiler__semantic__checker__BodyChecker_prims(self));
+}
+compiler__semantic__symbols__Symbol* tsym = compiler__semantic__symbols__SymbolTable_lookup(self->symtab, id->name);
+if (tsym != NULL && !kobel_streq(tsym->c_name, id->name)) {
+compiler__semantic__checker__BodyChecker_set_ident_name(self, obj, tsym->c_name);
+}
+}
+}
+return compiler__semantic__types__PrimTypes_t_usz(compiler__semantic__checker__BodyChecker_prims(self));
+}
+
+compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_slice_call(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__AstNode* callee, compiler__ast__NodeData__MemberExpr* mem, compiler__ast__NodeData__CallExpr* call) {
+compiler__ast__AstNode* obj_expr = compiler__semantic__checker__BodyChecker_member_object_of(self, callee, mem);
+compiler__semantic__types__Type* slice_recv = compiler__semantic__checker__BodyChecker_check_expr(self, obj_expr, NULL);
+if (slice_recv->kind != 15) {
+return NULL;
+}
+{
+size_t __for_n = std__collections__List_mut_ptr_compiler__ast__AstNode_count(&call->args);
+size_t __for_i = 0;
+while (__for_i < __for_n) {
+compiler__ast__AstNode* arg = std__collections__List_mut_ptr_compiler__ast__AstNode_at(&call->args, __for_i);
+compiler__semantic__types__Type* at = compiler__semantic__checker__BodyChecker_check_expr(self, arg, NULL);
+compiler__semantic__checker__BodyChecker_ensure(self, compiler__semantic__types__Type_is_integer(at), node, KOBEL_STR("slice() bounds must be integers"));
+__for_i = __for_i + 1;
+}
+}
+return compiler__semantic__types__PrimTypes_t_str(compiler__semantic__checker__BodyChecker_prims(self));
+}
+
+compiler__semantic__symbols__GenericTemplate* compiler__semantic__checker__BodyChecker_find_fn_template_for(compiler__semantic__checker__BodyChecker* self, kobel_str name) {
+compiler__semantic__declaration__DeclarationCollector* d = self->decl;
+if (d != NULL) {
+return compiler__semantic__declaration__DeclarationCollector_find_fn_template(d, name);
+}
+compiler__semantic__declaration__DeclarationCollector decl_p = (compiler__semantic__declaration__DeclarationCollector){ self->symtab, self->arena, (*self->symtab).current_module, std__collections__List_compiler__core__Diagnostic_init(NULL, 0), false, self->current_self_type, std__collections__List_str_init(NULL, 0), std__collections__List_ptr_compiler__semantic__types__Type_init(NULL, 0), NULL, NULL };
+bool __kobel_alive_decl_p = true;
+compiler__semantic__symbols__GenericTemplate* tmpl = compiler__semantic__declaration__DeclarationCollector_find_fn_template(&decl_p, name);
+self->arena = decl_p.arena;
+std__collections__List_compiler__core__Diagnostic_extend(&self->errors, &decl_p.errors);
+{
+compiler__semantic__symbols__GenericTemplate* __ret_tmp = tmpl;
+if (__kobel_alive_decl_p) __kobel_drop_compiler__semantic__declaration__DeclarationCollector(&decl_p);
+return __ret_tmp;
+}
+}
+
+compiler__semantic__symbols__GenericTemplate* compiler__semantic__checker__BodyChecker_find_struct_template_for(compiler__semantic__checker__BodyChecker* self, kobel_str name) {
+compiler__semantic__declaration__DeclarationCollector* d = self->decl;
+if (d != NULL) {
+return compiler__semantic__declaration__DeclarationCollector_find_struct_template(d, name);
+}
+compiler__semantic__declaration__DeclarationCollector decl_p = (compiler__semantic__declaration__DeclarationCollector){ self->symtab, self->arena, (*self->symtab).current_module, std__collections__List_compiler__core__Diagnostic_init(NULL, 0), false, self->current_self_type, std__collections__List_str_init(NULL, 0), std__collections__List_ptr_compiler__semantic__types__Type_init(NULL, 0), NULL, NULL };
+bool __kobel_alive_decl_p = true;
+compiler__semantic__symbols__GenericTemplate* tmpl = compiler__semantic__declaration__DeclarationCollector_find_struct_template(&decl_p, name);
+self->arena = decl_p.arena;
+std__collections__List_compiler__core__Diagnostic_extend(&self->errors, &decl_p.errors);
+{
+compiler__semantic__symbols__GenericTemplate* __ret_tmp = tmpl;
+if (__kobel_alive_decl_p) __kobel_drop_compiler__semantic__declaration__DeclarationCollector(&decl_p);
+return __ret_tmp;
+}
+}
+
+kobel_str compiler__semantic__checker__BodyChecker_instantiate_template_fn(compiler__semantic__checker__BodyChecker* self, compiler__semantic__symbols__GenericTemplate* tmpl, std__collections__List_mut_ptr_compiler__ast__AstNode* arg_asts) {
+compiler__semantic__declaration__DeclarationCollector* d = self->decl;
+if (d != NULL) {
+d->current_module = (*self->symtab).current_module;
+d->current_self_type = self->current_self_type;
+size_t err_mark = d->errors.len;
+kobel_str cname = compiler__semantic__declaration__DeclarationCollector_instantiate_fn(d, tmpl, arg_asts);
+{
+size_t __for_e = d->errors.len;
+size_t __for_i = __for_e;
+__for_i = err_mark;
+bool __for_up = __for_i <= __for_e;
+bool __for_go = false;
+if (__for_up) {
+__for_go = __for_i < __for_e;
+} else {
+__for_go = __for_i > __for_e;
+}
+while (__for_go) {
+size_t i = __for_i;
+std__collections__List_compiler__core__Diagnostic_plus_assign(&self->errors, std__collections__List_compiler__core__Diagnostic_get(&d->errors, i));
+if (__for_up) {
+__for_go = __for_i + 1 < __for_e;
+} else {
+__for_go = __for_i - 1 > __for_e;
+}
+if (__for_go) {
+if (__for_up) {
+__for_i = __for_i + 1;
+} else {
+__for_i = __for_i - 1;
+}
+}
+}
+}
+return cname;
+}
+compiler__semantic__declaration__DeclarationCollector decl_p = (compiler__semantic__declaration__DeclarationCollector){ self->symtab, self->arena, (*self->symtab).current_module, std__collections__List_compiler__core__Diagnostic_init(NULL, 0), false, self->current_self_type, std__collections__List_str_init(NULL, 0), std__collections__List_ptr_compiler__semantic__types__Type_init(NULL, 0), NULL, NULL };
+bool __kobel_alive_decl_p = true;
+kobel_str cname = compiler__semantic__declaration__DeclarationCollector_instantiate_fn(&decl_p, tmpl, arg_asts);
+self->arena = decl_p.arena;
+std__collections__List_compiler__core__Diagnostic_extend(&self->errors, &decl_p.errors);
+{
+kobel_str __ret_tmp = cname;
+if (__kobel_alive_decl_p) __kobel_drop_compiler__semantic__declaration__DeclarationCollector(&decl_p);
+return __ret_tmp;
+}
+}
+
+compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_instantiate_template_struct(compiler__semantic__checker__BodyChecker* self, compiler__semantic__symbols__GenericTemplate* tmpl, std__collections__List_mut_ptr_compiler__ast__AstNode* arg_asts) {
+compiler__semantic__declaration__DeclarationCollector* d = self->decl;
+if (d != NULL) {
+d->current_module = (*self->symtab).current_module;
+d->current_self_type = self->current_self_type;
+size_t err_mark = d->errors.len;
+compiler__semantic__types__Type* ty = compiler__semantic__declaration__DeclarationCollector_instantiate_struct(d, tmpl, arg_asts);
+{
+size_t __for_e = d->errors.len;
+size_t __for_i = __for_e;
+__for_i = err_mark;
+bool __for_up = __for_i <= __for_e;
+bool __for_go = false;
+if (__for_up) {
+__for_go = __for_i < __for_e;
+} else {
+__for_go = __for_i > __for_e;
+}
+while (__for_go) {
+size_t i = __for_i;
+std__collections__List_compiler__core__Diagnostic_plus_assign(&self->errors, std__collections__List_compiler__core__Diagnostic_get(&d->errors, i));
+if (__for_up) {
+__for_go = __for_i + 1 < __for_e;
+} else {
+__for_go = __for_i - 1 > __for_e;
+}
+if (__for_go) {
+if (__for_up) {
+__for_i = __for_i + 1;
+} else {
+__for_i = __for_i - 1;
+}
+}
+}
+}
+return ty;
+}
+compiler__semantic__declaration__DeclarationCollector decl_p = (compiler__semantic__declaration__DeclarationCollector){ self->symtab, self->arena, (*self->symtab).current_module, std__collections__List_compiler__core__Diagnostic_init(NULL, 0), false, self->current_self_type, std__collections__List_str_init(NULL, 0), std__collections__List_ptr_compiler__semantic__types__Type_init(NULL, 0), NULL, NULL };
+bool __kobel_alive_decl_p = true;
+compiler__semantic__types__Type* ty = compiler__semantic__declaration__DeclarationCollector_instantiate_struct(&decl_p, tmpl, arg_asts);
+self->arena = decl_p.arena;
+std__collections__List_compiler__core__Diagnostic_extend(&self->errors, &decl_p.errors);
+{
+compiler__semantic__types__Type* __ret_tmp = ty;
+if (__kobel_alive_decl_p) __kobel_drop_compiler__semantic__declaration__DeclarationCollector(&decl_p);
+return __ret_tmp;
+}
+}
+
+void compiler__semantic__checker__BodyChecker_ensure_callee_ready(compiler__semantic__checker__BodyChecker* self, compiler__semantic__symbols__Symbol* sym) {
+compiler__ast__AstNode* ast = sym != NULL ? sym->ast_node : NULL;
+if (ast == NULL) {
+return;
+}
+if (!compiler__semantic__checker__BodyChecker_arrow_pending(self, ast)) {
+return;
+}
+compiler__semantic__types__Type* saved_ret = self->current_fn_return_type;
+compiler__semantic__checker__BodyChecker_check_fn(self, ast);
+self->current_fn_return_type = saved_ret;
+if (compiler__semantic__checker__BodyChecker_arrow_pending(self, ast)) {
+self->infer_blocked = true;
+}
+}
+
+static compiler__semantic__types__Type* __lambda_fn_52(void* __raw_env, compiler__semantic__types__StructField f) {
+    (void)__raw_env;
+    return f.type_ptr;
+}
+
+compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_enum_ctor_call(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__MemberExpr* mem, compiler__ast__NodeData__CallExpr* call) {
+compiler__ast__AstNode* obj = mem->object;
+{
+compiler__ast__NodeData__IdentifierExpr* enum_id = NULL;
+if (obj != NULL && obj->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG && (enum_id = (compiler__ast__NodeData__IdentifierExpr*)(&obj->data.u.IdentifierExpr), 1)) {
+compiler__semantic__symbols__Symbol* sym = compiler__semantic__symbols__SymbolTable_lookup(self->symtab, enum_id->name);
+compiler__semantic__types__EnumInfo* ei = sym != NULL ? compiler__semantic__symbols__SymbolTable_find_enum_info(self->symtab, sym->c_name) : compiler__semantic__symbols__SymbolTable_find_enum_info(self->symtab, enum_id->name);
+if (ei == NULL) {
+return NULL;
+}
+if (!ei->is_payload) {
+return NULL;
+}
+compiler__semantic__symbols__Symbol* e_sym = sym;
+if (e_sym == NULL) e_sym = compiler__semantic__symbols__SymbolTable_lookup(self->symtab, ei->c_name);
+if (e_sym == NULL) e_sym = compiler__semantic__symbols__SymbolTable_lookup(self->symtab, ei->name);
+if (e_sym == NULL) {
+return NULL;
+}
+compiler__semantic__types__EnumMemberInfo* mi_opt = compiler__semantic__types__EnumInfo_find_member(ei, mem->member);
+if (mi_opt == NULL) {
+kobel_str kind_lbl = ei->is_fault ? KOBEL_STR("Fault") : KOBEL_STR("Enum");
+compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(6, kind_lbl, KOBEL_STR(" '"), enum_id->name, KOBEL_STR("' has no variant '"), mem->member, KOBEL_STR("'")));
+return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
+}
+compiler__semantic__types__EnumMemberInfo* mi = mi_opt;
+std__collections__List_ptr_compiler__semantic__types__Type field_types = std__collections__List_ptr_compiler__semantic__types__Type_init(NULL, 0);
+bool __kobel_alive_field_types = true;
+compiler__semantic__types__Type* p_ty = mi->payload_ty;
+{
+compiler__semantic__types__TypePayload__Struct* ps = NULL;
+if (p_ty != NULL && p_ty->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (ps = (compiler__semantic__types__TypePayload__Struct*)(&p_ty->data.u.Struct), 1)) {
+{
+std__collections__List_ptr_compiler__semantic__types__Type __assign_tmp = std__collections__std__collections__List_compiler__semantic__types__StructField_map_ptr_compiler__semantic__types__Type(&(*ps->info).fields, (kobel_closure){ (void*)__lambda_fn_52, NULL });
+if (__kobel_alive_field_types) __kobel_drop_std__collections__List_ptr_compiler__semantic__types__Type(&field_types);
+field_types = __assign_tmp;
+__kobel_alive_field_types = true;
+}
+}
+}
+if (call->args.len != field_types.len) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(5, KOBEL_STR("Argument count mismatch in variant '"), enum_id->name, KOBEL_STR("."), mem->member, KOBEL_STR("'")));
+} else {
+{
+size_t __for_e = call->args.len;
+size_t __for_i = __for_e;
+__for_i = 0;
+bool __for_up = __for_i <= __for_e;
+bool __for_go = false;
+if (__for_up) {
+__for_go = __for_i < __for_e;
+} else {
+__for_go = __for_i > __for_e;
+}
+while (__for_go) {
+size_t i = __for_i;
+compiler__semantic__types__Type* f_ty = std__collections__List_ptr_compiler__semantic__types__Type_get(&field_types, i);
+compiler__ast__AstNode* arg_n = std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, i);
+compiler__semantic__types__Type* arg_ty = compiler__semantic__checker__BodyChecker_check_expr(self, arg_n, f_ty);
+compiler__semantic__checker__BodyChecker_ensure(self, compiler__semantic__types__Type_can_assign(f_ty, arg_ty), node, kobel_concat(5, KOBEL_STR("Field type mismatch in variant '"), enum_id->name, KOBEL_STR("."), mem->member, KOBEL_STR("'")));
+if (__for_up) {
+__for_go = __for_i + 1 < __for_e;
+} else {
+__for_go = __for_i - 1 > __for_e;
+}
+if (__for_go) {
+if (__for_up) {
+__for_i = __for_i + 1;
+} else {
+__for_i = __for_i - 1;
+}
+}
+}
+}
+}
+kobel_str payload_path = std__collections__List_ptr_compiler__semantic__types__Type_empty(&field_types) ? KOBEL_STR("") : mi->payload_path;
+uint32_t err_code = ei->is_fault ? mi->err_code : 0;
+compiler__ast__FaultOrigin* origin = ei->is_fault ? std__memory__Arena_create_val_compiler__ast__FaultOrigin(self->arena, (compiler__ast__FaultOrigin){ compiler__semantic__checker__BodyChecker_node_file_path(self, node), node->span.line, node->span.col, self->current_fn_display_name }) : NULL;
+compiler__ast__AstNode* ctor = std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 27, .u.EnumCtorExpr = { ei->c_name, ei->tag_field, mi->value, payload_path, call->args, err_code, origin } }, node->span);
+ctor->span = node->span;
+compiler__semantic__checker__BodyChecker_set_resolved(self, node, ctor);
+{
+compiler__semantic__types__Type* __ret_tmp = e_sym->type_ptr;
+if (__kobel_alive_field_types) __kobel_drop_std__collections__List_ptr_compiler__semantic__types__Type(&field_types);
+return __ret_tmp;
+}
+}
+}
+return NULL;
+}
+
+bool compiler__semantic__checker__BodyChecker_append_defaults(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, size_t argc, compiler__ast__NodeData__CallExpr* call) {
+{
+compiler__ast__NodeData__FnDecl* f = NULL;
+if (node != NULL && node->data.tag == compiler__ast__NodeData__FnDecl__TAG && (f = (compiler__ast__NodeData__FnDecl*)(&node->data.u.FnDecl), 1) && argc < f->params.len) {
+{
+size_t __for_e = f->params.len;
+size_t __for_i = __for_e;
+__for_i = argc;
+bool __for_up = __for_i <= __for_e;
+bool __for_go = false;
+if (__for_up) {
+__for_go = __for_i < __for_e;
+} else {
+__for_go = __for_i > __for_e;
+}
+while (__for_go) {
+size_t i = __for_i;
+if (std__collections__List_compiler__ast__Param_get(&f->params, i).default_val == NULL) {
+return false;
+}
+if (__for_up) {
+__for_go = __for_i + 1 < __for_e;
+} else {
+__for_go = __for_i - 1 > __for_e;
+}
+if (__for_go) {
+if (__for_up) {
+__for_i = __for_i + 1;
+} else {
+__for_i = __for_i - 1;
+}
+}
+}
+}
+{
+size_t __for_e = f->params.len;
+size_t __for_i = __for_e;
+__for_i = argc;
+bool __for_up = __for_i <= __for_e;
+bool __for_go = false;
+if (__for_up) {
+__for_go = __for_i < __for_e;
+} else {
+__for_go = __for_i > __for_e;
+}
+while (__for_go) {
+size_t i = __for_i;
+std__collections__List_mut_ptr_compiler__ast__AstNode_plus_assign(&call->args, compiler__semantic__checker__BodyChecker_copy_expr(self, std__collections__List_compiler__ast__Param_get(&f->params, i).default_val));
+if (__for_up) {
+__for_go = __for_i + 1 < __for_e;
+} else {
+__for_go = __for_i - 1 > __for_e;
+}
+if (__for_go) {
+if (__for_up) {
+__for_i = __for_i + 1;
+} else {
+__for_i = __for_i - 1;
+}
+}
+}
+}
+return true;
+}
+}
+return false;
+}
+
+compiler__semantic__types__MethodInfo* compiler__semantic__checker__BodyChecker_method_with_defaults(compiler__semantic__checker__BodyChecker* self, kobel_str name, size_t argc, std__collections__List_ptr_compiler__semantic__types__MethodInfo* cands, compiler__ast__NodeData__CallExpr* call, compiler__semantic__types__MethodInfo* found) {
+if (found != NULL) {
+return found;
+}
+{
+size_t __for_n = std__collections__List_ptr_compiler__semantic__types__MethodInfo_count(cands);
+size_t __for_i = 0;
+while (__for_i < __for_n) {
+compiler__semantic__types__MethodInfo* m = std__collections__List_ptr_compiler__semantic__types__MethodInfo_at(cands, __for_i);
+if (!kobel_streq(m->name, name) || m->ast_node == NULL) {
+__for_i = __for_i + 1;
+continue;
+}
+compiler__ast__AstNode* ast_n = m->ast_node;
+if (ast_n == NULL) {
+{
+__for_i = __for_i + 1;
+continue;
+}
+}
+if (!compiler__semantic__checker__BodyChecker_append_defaults(self, ast_n, argc, call)) {
+__for_i = __for_i + 1;
+continue;
+}
+return m;
+__for_i = __for_i + 1;
+}
+}
+return NULL;
+}
+
+void compiler__semantic__checker__BodyChecker_check_expr_mutability_for_method(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__AstNode* obj_node, kobel_str member) {
+compiler__ast__AstNode* cur = compiler__ast__AstNode_unwrap_group(obj_node);
+compiler__semantic__types__Type* ty = compiler__semantic__checker__BodyChecker_node_type_of(self, cur);
+{
+compiler__semantic__types__TypePayload__Pointer* p = NULL;
+if (ty != NULL && ty != NULL && ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (p = (compiler__semantic__types__TypePayload__Pointer*)(&ty->data.u.Pointer), 1)) {
+if (!p->mutable) {
+if (compiler__semantic__checker__BodyChecker_is_immutable_self(self, cur)) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(3, KOBEL_STR("Cannot call mutating method '"), member, KOBEL_STR("' on immutable receiver '*self'")));
+} else {
+compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(2, kobel_concat(3, KOBEL_STR("Cannot call mutating method '"), member, KOBEL_STR("' through read-only pointer ")), kobel_concat(3, KOBEL_STR("'"), compiler__semantic__checker__BodyChecker_type_display(self, ty), KOBEL_STR("'"))));
+}
+}
+return;
+}
+}
+if (cur != NULL && cur->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG) {
+compiler__ast__NodeData__IdentifierExpr* id = (compiler__ast__NodeData__IdentifierExpr*)(&cur->data.u.IdentifierExpr);
+compiler__semantic__symbols__Symbol* sym = compiler__semantic__symbols__SymbolTable_lookup(self->symtab, id->name);
+if (sym != NULL && !sym->mutable) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(2, kobel_concat(5, KOBEL_STR("Cannot call mutating method '"), member, KOBEL_STR("' on immutable variable '"), id->name, KOBEL_STR("' ")), KOBEL_STR("declared with 'val'. Use 'var' instead.")));
+}
+} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__MemberExpr__TAG) {
+compiler__ast__NodeData__MemberExpr* m = (compiler__ast__NodeData__MemberExpr*)(&cur->data.u.MemberExpr);
+compiler__semantic__checker__BodyChecker_check_expr_mutability_for_method(self, node, m->object, member);
+} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__IndexExpr__TAG) {
+compiler__ast__NodeData__IndexExpr* ix = (compiler__ast__NodeData__IndexExpr*)(&cur->data.u.IndexExpr);
+compiler__semantic__checker__BodyChecker_check_expr_mutability_for_method(self, node, ix->target, member);
+} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__UnaryExpr__TAG) {
+compiler__ast__NodeData__UnaryExpr* un = (compiler__ast__NodeData__UnaryExpr*)(&cur->data.u.UnaryExpr);
+if (un->op == 8) {
+compiler__semantic__checker__BodyChecker_check_expr_mutability_for_method(self, node, un->operand, member);
+}
+}
+}
+
+void compiler__semantic__checker__BodyChecker_check_receiver_mutability(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__AstNode* obj_node, kobel_str member, compiler__semantic__types__Type* obj_raw_ty) {
+if (compiler__semantic__checker__BodyChecker_is_immutable_self(self, obj_node)) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(3, KOBEL_STR("Cannot call mutating method '"), member, KOBEL_STR("' on immutable receiver '*self'")));
+return;
+}
+{
+compiler__semantic__types__TypePayload__Pointer* p = NULL;
+if (obj_raw_ty != NULL && obj_raw_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (p = (compiler__semantic__types__TypePayload__Pointer*)(&obj_raw_ty->data.u.Pointer), 1)) {
+if (!p->mutable) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(2, kobel_concat(3, KOBEL_STR("Cannot call mutating method '"), member, KOBEL_STR("' through read-only pointer ")), kobel_concat(3, KOBEL_STR("'"), compiler__semantic__checker__BodyChecker_type_display(self, obj_raw_ty), KOBEL_STR("'"))));
+}
+return;
+}
+}
+compiler__semantic__checker__BodyChecker_check_expr_mutability_for_method(self, node, obj_node, member);
+}
+
+compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_apply_safe_call_return(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, kobel_str member, compiler__semantic__types__Type* ret_ty) {
+{
+compiler__semantic__types__TypePayload__Pointer* pt = NULL;
+if (ret_ty != NULL && ret_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (pt = (compiler__semantic__types__TypePayload__Pointer*)(&ret_ty->data.u.Pointer), 1)) {
+return std__memory__Arena_nullable_pointer_type(self->arena, pt->pointee, pt->mutable);
+}
+}
+if (!(ret_ty->kind == 15 || ret_ty->kind == 0 || ret_ty->kind == 1)) {
+bool scalar_safe = compiler__semantic__checker__BodyChecker_type_has_safe_default(self, ret_ty);
+compiler__semantic__checker__BodyChecker_ensure(self, self->in_safe_nav_context && scalar_safe, node, scalar_safe ? kobel_concat(2, kobel_concat(3, KOBEL_STR("Safe method call '?.' on non-pointer returning method '"), member, KOBEL_STR("' ")), KOBEL_STR("requires handling null with '?:' or being used in a condition")) : kobel_concat(2, kobel_concat(3, KOBEL_STR("Safe method call '?.' returning non-pointer '"), compiler__semantic__checker__BodyChecker_type_display(self, ret_ty), KOBEL_STR("' ")), KOBEL_STR("is not supported; unwrap the receiver first")));
+}
+return ret_ty;
+}
+
+compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_bind_method_call(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__AstNode* obj_node, compiler__ast__NodeData__MemberExpr* mem, compiler__ast__NodeData__CallExpr* call, compiler__semantic__types__MethodInfo* mi, compiler__semantic__types__Type* obj_ty, compiler__semantic__types__Type* obj_raw_ty) {
+compiler__semantic__types__Type* mi_fn_ty = mi->fn_type;
+compiler__semantic__types__TypePayload__Fn* fn_opt;
+if (mi_fn_ty != NULL && mi_fn_ty->data.tag == compiler__semantic__types__TypePayload__Fn__TAG) {
+compiler__semantic__types__TypePayload__Fn* f = (compiler__semantic__types__TypePayload__Fn*)(&mi_fn_ty->data.u.Fn);
+fn_opt = f;
+} else {
+fn_opt = NULL;
+}
+__when_end_93:;
+compiler__semantic__types__TypePayload__Fn* fn_info = fn_opt;
+if (fn_info == NULL) {
+return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
+}
+std__collections__List_str alias_roots = std__collections__List_str_init(NULL, 0);
+bool __kobel_alive_alias_roots = true;
+std__collections__List_bool alias_muts = std__collections__List_bool_init(NULL, 0);
+bool __kobel_alive_alias_muts = true;
+if (fn_info->param_types.len > 0) {
+compiler__semantic__types__Type* recv_ty = std__collections__List_ptr_compiler__semantic__types__Type_get(&fn_info->param_types, 0);
+{
+compiler__semantic__types__TypePayload__Pointer* rp = NULL;
+if (recv_ty != NULL && recv_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (rp = (compiler__semantic__types__TypePayload__Pointer*)(&recv_ty->data.u.Pointer), 1) && rp->mutable) {
+compiler__semantic__checker__BodyChecker_check_receiver_mutability(self, node, obj_node, mem->member, obj_raw_ty);
+compiler__semantic__checker__BodyChecker_mark_node_mutated(self, obj_node);
+std__collections__List_str_plus_assign(&alias_roots, compiler__semantic__checker__BodyChecker_borrow_root_path(self, obj_node));
+std__collections__List_bool_plus_assign(&alias_muts, true);
+} else if (recv_ty != NULL && recv_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG) {
+void* __orig_recv_ty = (void*)recv_ty;
+compiler__semantic__types__TypePayload__Pointer* recv_ty = (compiler__semantic__types__TypePayload__Pointer*)((&((compiler__semantic__types__Type*)__orig_recv_ty)->data.u.Pointer));
+std__collections__List_str_plus_assign(&alias_roots, compiler__semantic__checker__BodyChecker_borrow_root_path(self, obj_node));
+std__collections__List_bool_plus_assign(&alias_muts, false);
+} else if (mi->is_move) {
+if (obj_raw_ty->kind == 16) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(3, KOBEL_STR("Cannot call move method '"), mem->member, KOBEL_STR("' on a pointer receiver; moving requires value ownership")));
+} else if (self->defer_depth == 0 && !self->inferring && !self->inferring_fn_return) {
+compiler__ast__AstNode* obj_expr = compiler__ast__AstNode_unwrap_group(obj_node);
+{
+compiler__ast__NodeData__IdentifierExpr* id = NULL;
+if (obj_expr != NULL && obj_expr->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG && (id = (compiler__ast__NodeData__IdentifierExpr*)(&obj_expr->data.u.IdentifierExpr), 1)) {
+compiler__semantic__symbols__Symbol* sym = compiler__semantic__symbols__SymbolTable_lookup_local_mut(self->symtab, id->name);
+if (sym != NULL) {
+if (sym->borrow_mode != 0) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(3, KOBEL_STR("Cannot move out of borrowed parameter '"), id->name, KOBEL_STR("'")));
+} else if (sym->is_moved) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(3, KOBEL_STR("Use of moved value '"), id->name, KOBEL_STR("'")));
+} else {
+sym->is_moved = true;
+}
+}
+} else if (obj_expr != NULL && obj_expr->data.tag == compiler__ast__NodeData__MemberExpr__TAG && compiler__semantic__types__Type_needs_drop(obj_raw_ty)) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(3, KOBEL_STR("Cannot call move method '"), mem->member, KOBEL_STR("' on a field with 'deinit'; its owner drops it automatically")));
+}
+}
+}
+}
+}
+}
+if (fn_info->is_variadic) {
+size_t min_user_args = fn_info->param_types.len >= 2 ? fn_info->param_types.len - 2 : 0;
+if (call->args.len < min_user_args) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(3, KOBEL_STR("Argument count mismatch in method call '"), mem->member, KOBEL_STR("'")));
+} else {
+compiler__semantic__types__Type* elem_ty = __kobel_unwrap___kobel_eu_ptr_compiler__semantic__types__Type__std__collections__CollectionErr(std__collections__List_ptr_compiler__semantic__types__Type_last(&fn_info->param_types), "src/compiler/semantic/checker/call_method.kb", 202, 45, "BodyChecker_bind_method_call");
+{
+size_t __for_e = min_user_args;
+size_t __for_i = __for_e;
+__for_i = 0;
+bool __for_up = __for_i <= __for_e;
+bool __for_go = false;
+if (__for_up) {
+__for_go = __for_i < __for_e;
+} else {
+__for_go = __for_i > __for_e;
+}
+while (__for_go) {
+size_t i = __for_i;
+compiler__semantic__types__Type* param_ty = std__collections__List_ptr_compiler__semantic__types__Type_get(&fn_info->param_types, i + 1);
+compiler__ast__AstNode* arg_n = std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, i);
+{
+compiler__semantic__types__TypePayload__Pointer* pp = NULL;
+if (param_ty != NULL && param_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (pp = (compiler__semantic__types__TypePayload__Pointer*)(&param_ty->data.u.Pointer), 1) && pp->mutable) {
+compiler__semantic__checker__BodyChecker_mark_node_mutated(self, arg_n);
+}
+}
+bool is_fn_forward = param_ty != NULL && param_ty->kind == 19 && i == call->args.len - 1 && arg_n != NULL && arg_n->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG;
+bool prev_allow = self->allowing_fn_param_ref;
+if (is_fn_forward) {
+self->allowing_fn_param_ref = true;
+}
+compiler__semantic__types__Type* arg_ty = compiler__semantic__checker__BodyChecker_check_expr(self, arg_n, param_ty);
+self->allowing_fn_param_ref = prev_allow;
+compiler__semantic__checker__BodyChecker_ensure(self, compiler__semantic__types__Type_can_assign(param_ty, arg_ty), node, kobel_concat(3, KOBEL_STR("Argument type mismatch in method call '"), mem->member, KOBEL_STR("'")));
+if (__for_up) {
+__for_go = __for_i + 1 < __for_e;
+} else {
+__for_go = __for_i - 1 > __for_e;
+}
+if (__for_go) {
+if (__for_up) {
+__for_i = __for_i + 1;
+} else {
+__for_i = __for_i - 1;
+}
+}
+}
+}
+{
+size_t __for_e = call->args.len;
+size_t __for_i = __for_e;
+__for_i = min_user_args;
+bool __for_up = __for_i <= __for_e;
+bool __for_go = false;
+if (__for_up) {
+__for_go = __for_i < __for_e;
+} else {
+__for_go = __for_i > __for_e;
+}
+while (__for_go) {
+size_t i = __for_i;
+compiler__ast__AstNode* arg_n = std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, i);
+compiler__semantic__types__Type* arg_ty = compiler__semantic__checker__BodyChecker_check_expr(self, arg_n, elem_ty);
+compiler__semantic__checker__BodyChecker_ensure(self, compiler__semantic__types__Type_can_assign(elem_ty, arg_ty), node, kobel_concat(3, KOBEL_STR("Argument type mismatch in variadic arguments of '"), mem->member, KOBEL_STR("'")));
+if (__for_up) {
+__for_go = __for_i + 1 < __for_e;
+} else {
+__for_go = __for_i - 1 > __for_e;
+}
+if (__for_go) {
+if (__for_up) {
+__for_i = __for_i + 1;
+} else {
+__for_i = __for_i - 1;
+}
+}
+}
+}
+}
+} else if (call->args.len + 1 != fn_info->param_types.len) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(3, KOBEL_STR("Argument count mismatch in method call '"), mem->member, KOBEL_STR("'")));
+} else {
+{
+size_t __for_e = call->args.len;
+size_t __for_i = __for_e;
+__for_i = 0;
+bool __for_up = __for_i <= __for_e;
+bool __for_go = false;
+if (__for_up) {
+__for_go = __for_i < __for_e;
+} else {
+__for_go = __for_i > __for_e;
+}
+while (__for_go) {
+size_t i = __for_i;
+compiler__semantic__types__Type* param_ty = std__collections__List_ptr_compiler__semantic__types__Type_get(&fn_info->param_types, i + 1);
+compiler__ast__AstNode* arg_n = std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, i);
+compiler__ast__Receiver bmode = compiler__semantic__checker__BodyChecker_fn_param_borrow_mode(self, mi->ast_node, i + 1);
+{
+compiler__semantic__types__TypePayload__Pointer* pp = NULL;
+if (param_ty != NULL && param_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (pp = (compiler__semantic__types__TypePayload__Pointer*)(&param_ty->data.u.Pointer), 1) && pp->mutable) {
+compiler__semantic__checker__BodyChecker_mark_node_mutated(self, arg_n);
+}
+}
+bool is_fn_forward = param_ty != NULL && param_ty->kind == 19 && i == call->args.len - 1 && arg_n != NULL && arg_n->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG;
+bool prev_allow = self->allowing_fn_param_ref;
+if (is_fn_forward) {
+self->allowing_fn_param_ref = true;
+}
+compiler__semantic__types__Type* arg_ty = compiler__semantic__checker__BodyChecker_check_expr(self, arg_n, param_ty);
+self->allowing_fn_param_ref = prev_allow;
+compiler__semantic__checker__BodyChecker_ensure(self, compiler__semantic__types__Type_can_assign(param_ty, arg_ty), node, kobel_concat(3, KOBEL_STR("Argument type mismatch in method call '"), mem->member, KOBEL_STR("'")));
+if (bmode == 1) {
+std__collections__List_str_plus_assign(&alias_roots, compiler__semantic__checker__BodyChecker_borrow_root_path(self, arg_n));
+std__collections__List_bool_plus_assign(&alias_muts, false);
+} else if (bmode == 2) {
+compiler__semantic__checker__BodyChecker_check_lvalue_mutability(self, arg_n, node, false);
+compiler__semantic__checker__BodyChecker_mark_node_mutated(self, arg_n);
+std__collections__List_str_plus_assign(&alias_roots, compiler__semantic__checker__BodyChecker_borrow_root_path(self, arg_n));
+std__collections__List_bool_plus_assign(&alias_muts, true);
+} else {
+compiler__semantic__checker__BodyChecker_consume_if_needs_drop(self, arg_n, arg_ty, node);
+}
+if (__for_up) {
+__for_go = __for_i + 1 < __for_e;
+} else {
+__for_go = __for_i - 1 > __for_e;
+}
+if (__for_go) {
+if (__for_up) {
+__for_i = __for_i + 1;
+} else {
+__for_i = __for_i - 1;
+}
+}
+}
+}
+}
+compiler__semantic__checker__BodyChecker_check_call_aliasing(self, node, (__kobel_alive_alias_roots = false, alias_roots), (__kobel_alive_alias_muts = false, alias_muts));
+if (compiler__semantic__checker__BodyChecker_arrow_pending(self, mi->ast_node)) {
+self->infer_blocked = true;
+}
+compiler__semantic__types__Type* ret_ty = fn_info->return_type;
+if (mem->is_safe) {
+ret_ty = compiler__semantic__checker__BodyChecker_apply_safe_call_return(self, node, mem->member, ret_ty);
+}
+compiler__semantic__checker__BodyChecker_set_method(self, node, mi);
+{
+compiler__semantic__types__Type* __ret_tmp = ret_ty;
+if (__kobel_alive_alias_muts) __kobel_drop_std__collections__List_bool(&alias_muts);
+if (__kobel_alive_alias_roots) __kobel_drop_std__collections__List_str(&alias_roots);
+return __ret_tmp;
+}
+}
+
+compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_static_method_call(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__MemberExpr* mem, compiler__ast__NodeData__CallExpr* call) {
+compiler__semantic__types__StructType* s_info = NULL;
+compiler__semantic__types__Type* struct_ty = NULL;
+{
+compiler__ast__NodeData__IdentifierExpr* id = NULL;
+if (mem->object != NULL && mem->object->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG && (id = (compiler__ast__NodeData__IdentifierExpr*)(&mem->object->data.u.IdentifierExpr), 1)) {
+compiler__semantic__types__Type* cur_self = self->current_self_type;
+if (kobel_streq(id->name, KOBEL_STR("Self")) && cur_self != NULL) {
+struct_ty = cur_self;
+{
+compiler__semantic__types__TypePayload__Struct* cs = NULL;
+if (cur_self != NULL && cur_self->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (cs = (compiler__semantic__types__TypePayload__Struct*)(&cur_self->data.u.Struct), 1)) {
+s_info = cs->info;
+}
+}
+} else {
+compiler__semantic__symbols__Symbol* sym = compiler__semantic__symbols__SymbolTable_lookup(self->symtab, id->name);
+if (sym != NULL && (sym->kind == 4 || sym->kind == 5)) {
+compiler__semantic__types__Type* sym_ty = sym->type_ptr;
+{
+compiler__semantic__types__TypePayload__Struct* ss = NULL;
+if (sym_ty != NULL && sym_ty->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (ss = (compiler__semantic__types__TypePayload__Struct*)(&sym_ty->data.u.Struct), 1)) {
+struct_ty = sym_ty;
+s_info = ss->info;
+}
+}
+}
+}
+}
+}
+if (s_info == NULL) {
+return NULL;
+}
+compiler__semantic__types__StructType* st = s_info;
+if (mem->is_safe) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Safe call operator '?.' cannot be used on a static method call"));
+return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
+}
+compiler__semantic__symbols__GenericTemplate* tmpl = compiler__semantic__checker__BodyChecker_find_method_template_for(self, mem->member, st->name);
+if (tmpl == NULL) {
+tmpl = compiler__semantic__checker__BodyChecker_find_method_template_for(self, mem->member, KOBEL_STR(""));
+}
+if (tmpl != NULL && tmpl->is_method) {
+bool is_static = false;
+{
+compiler__ast__NodeData__FnDecl* f = NULL;
+if (tmpl->node != NULL && tmpl->node->data.tag == compiler__ast__NodeData__FnDecl__TAG && (f = (compiler__ast__NodeData__FnDecl*)(&tmpl->node->data.u.FnDecl), 1)) {
+is_static = std__collections__List_compiler__ast__Param_empty(&f->params) || !kobel_streq(std__collections__List_compiler__ast__Param_get(&f->params, 0).name, KOBEL_STR("self"));
+}
+}
+if (is_static) {
+{
+compiler__ast__NodeData__FnDecl* tf = NULL;
+if (st->is_object && !kobel_streq(st->module, (*self->symtab).current_module) && tmpl->node != NULL && tmpl->node->data.tag == compiler__ast__NodeData__FnDecl__TAG && (tf = (compiler__ast__NodeData__FnDecl*)(&tmpl->node->data.u.FnDecl), 1) && !tf->public) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(7, KOBEL_STR("Function '"), mem->member, KOBEL_STR("' of object '"), st->name, KOBEL_STR("' is private to module '"), st->module, KOBEL_STR("'")));
+}
+}
+std__collections__List_mut_ptr_compiler__ast__AstNode targs = std__collections__List_mut_ptr_compiler__ast__AstNode_clone(&call->type_args);
+bool __kobel_alive_targs = true;
+{
+compiler__ast__NodeData__FnDecl* tmpl_f = NULL;
+if (std__collections__List_mut_ptr_compiler__ast__AstNode_empty(&targs) && tmpl->node != NULL && tmpl->node->data.tag == compiler__ast__NodeData__FnDecl__TAG && (tmpl_f = (compiler__ast__NodeData__FnDecl*)(&tmpl->node->data.u.FnDecl), 1)) {
+{
+std__collections__List_mut_ptr_compiler__ast__AstNode __assign_tmp = compiler__semantic__checker__BodyChecker_infer_type_args_for_fn(self, tmpl_f, &call->args, false, NULL);
+if (__kobel_alive_targs) __kobel_drop_std__collections__List_mut_ptr_compiler__ast__AstNode(&targs);
+targs = __assign_tmp;
+__kobel_alive_targs = true;
+}
+if (std__collections__List_mut_ptr_compiler__ast__AstNode_empty(&targs)) {
+{
+compiler__semantic__types__Type* __ret_tmp = NULL;
+if (__kobel_alive_targs) __kobel_drop_std__collections__List_mut_ptr_compiler__ast__AstNode(&targs);
+return __ret_tmp;
+}
+}
+}
+}
+kobel_str cname = compiler__semantic__checker__BodyChecker_instantiate_method(self, tmpl, &targs, struct_ty);
+compiler__semantic__symbols__Symbol* sym = compiler__semantic__symbols__SymbolTable_lookup(self->symtab, cname);
+if (sym == NULL) {
+{
+compiler__semantic__types__Type* __ret_tmp = NULL;
+if (__kobel_alive_targs) __kobel_drop_std__collections__List_mut_ptr_compiler__ast__AstNode(&targs);
+return __ret_tmp;
+}
+}
+compiler__semantic__types__Type* sym_ty = sym->type_ptr;
+compiler__semantic__types__TypePayload__Fn* fn_opt;
+if (sym_ty != NULL && sym_ty->data.tag == compiler__semantic__types__TypePayload__Fn__TAG) {
+compiler__semantic__types__TypePayload__Fn* f = (compiler__semantic__types__TypePayload__Fn*)(&sym_ty->data.u.Fn);
+fn_opt = f;
+} else {
+fn_opt = NULL;
+}
+__when_end_94:;
+compiler__semantic__types__TypePayload__Fn* fn_info = fn_opt;
+if (fn_info == NULL) {
+{
+compiler__semantic__types__Type* __ret_tmp = NULL;
+if (__kobel_alive_targs) __kobel_drop_std__collections__List_mut_ptr_compiler__ast__AstNode(&targs);
+return __ret_tmp;
+}
+}
+if (sym->ast_node != NULL) {
+compiler__semantic__checker__BodyChecker_append_defaults(self, sym->ast_node, call->args.len, call);
+}
+compiler__semantic__checker__BodyChecker_ensure_callee_ready(self, sym);
+compiler__ast__AstNode* callee = std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 9, .u.IdentifierExpr = { cname } }, node->span);
+compiler__ast__AstNode* new_call = std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 12, .u.CallExpr = { callee, call->args, std__collections__List_mut_ptr_compiler__ast__AstNode_init(NULL, 0) } }, node->span);
+if (call->args.len != fn_info->param_types.len) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(5, KOBEL_STR("Argument count mismatch in call to '"), st->name, KOBEL_STR("."), mem->member, KOBEL_STR("'")));
+} else {
+{
+size_t __for_e = call->args.len;
+size_t __for_i = __for_e;
+__for_i = 0;
+bool __for_up = __for_i <= __for_e;
+bool __for_go = false;
+if (__for_up) {
+__for_go = __for_i < __for_e;
+} else {
+__for_go = __for_i > __for_e;
+}
+while (__for_go) {
+size_t i = __for_i;
+compiler__semantic__types__Type* param_ty = std__collections__List_ptr_compiler__semantic__types__Type_get(&fn_info->param_types, i);
+compiler__ast__AstNode* arg_n = std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, i);
+bool is_fn_forward = param_ty != NULL && param_ty->kind == 19 && i == call->args.len - 1 && arg_n != NULL && arg_n->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG;
+bool prev_allow = self->allowing_fn_param_ref;
+if (is_fn_forward) {
+self->allowing_fn_param_ref = true;
+}
+compiler__semantic__types__Type* arg_ty = compiler__semantic__checker__BodyChecker_check_expr(self, arg_n, param_ty);
+self->allowing_fn_param_ref = prev_allow;
+compiler__semantic__checker__BodyChecker_ensure(self, compiler__semantic__types__Type_can_assign(param_ty, arg_ty), node, kobel_concat(5, KOBEL_STR("Argument type mismatch in call to '"), st->name, KOBEL_STR("."), mem->member, KOBEL_STR("'")));
+if (__for_up) {
+__for_go = __for_i + 1 < __for_e;
+} else {
+__for_go = __for_i - 1 > __for_e;
+}
+if (__for_go) {
+if (__for_up) {
+__for_i = __for_i + 1;
+} else {
+__for_i = __for_i - 1;
+}
+}
+}
+}
+}
+compiler__semantic__checker__BodyChecker_set_resolved(self, node, new_call);
+{
+compiler__semantic__types__Type* __ret_tmp = fn_info->return_type;
+if (__kobel_alive_targs) __kobel_drop_std__collections__List_mut_ptr_compiler__ast__AstNode(&targs);
+return __ret_tmp;
+}
+}
+}
+compiler__semantic__types__MethodInfo* cand = compiler__semantic__types__StructType_find_static_method(st, mem->member);
+if (cand == NULL) {
+if (st->is_object) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(5, KOBEL_STR("Function '"), mem->member, KOBEL_STR("' not found on object '"), st->name, KOBEL_STR("'")));
+return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
+}
+compiler__semantic__types__MethodInfo* inst_cand = compiler__semantic__types__StructType_find_method(st, mem->member);
+if (inst_cand != NULL && !inst_cand->is_static) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(5, KOBEL_STR("Cannot call instance method '"), mem->member, KOBEL_STR("' statically without an instance of '"), st->name, KOBEL_STR("'")));
+return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
+}
+return NULL;
+}
+if (compiler__semantic__types__StructType_count_static_method_arity(st, mem->member, call->args.len) > 1) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(3, KOBEL_STR("Ambiguous call to '"), mem->member, KOBEL_STR("': overloading by parameter type is not supported")));
+}
+compiler__semantic__types__MethodInfo* mi_def = compiler__semantic__checker__BodyChecker_method_with_defaults(self, mem->member, call->args.len, &st->methods, call, compiler__semantic__types__StructType_find_static_method_arity(st, mem->member, call->args.len));
+compiler__semantic__types__MethodInfo* mi = mi_def;
+if (mi == NULL) mi = cand;
+if (st->is_object && !kobel_streq(st->module, (*self->symtab).current_module) && !mi->public) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(7, KOBEL_STR("Function '"), mem->member, KOBEL_STR("' of object '"), st->name, KOBEL_STR("' is private to module '"), st->module, KOBEL_STR("'")));
+}
+compiler__semantic__types__Type* mi_fn_ty = mi->fn_type;
+compiler__semantic__types__TypePayload__Fn* fn_opt;
+if (mi_fn_ty != NULL && mi_fn_ty->data.tag == compiler__semantic__types__TypePayload__Fn__TAG) {
+compiler__semantic__types__TypePayload__Fn* f = (compiler__semantic__types__TypePayload__Fn*)(&mi_fn_ty->data.u.Fn);
+fn_opt = f;
+} else {
+fn_opt = NULL;
+}
+__when_end_95:;
+compiler__semantic__types__TypePayload__Fn* fn_info = fn_opt;
+if (fn_info == NULL) {
+return NULL;
+}
+if (fn_info->is_variadic) {
+size_t min_args = fn_info->param_types.len - 1;
+if (call->args.len < min_args) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(5, KOBEL_STR("Argument count mismatch in call to '"), st->name, KOBEL_STR("."), mem->member, KOBEL_STR("'")));
+} else {
+compiler__semantic__types__Type* elem_ty = std__collections__List_ptr_compiler__semantic__types__Type_get(&fn_info->param_types, min_args);
+{
+size_t __for_e = min_args;
+size_t __for_i = __for_e;
+__for_i = 0;
+bool __for_up = __for_i <= __for_e;
+bool __for_go = false;
+if (__for_up) {
+__for_go = __for_i < __for_e;
+} else {
+__for_go = __for_i > __for_e;
+}
+while (__for_go) {
+size_t i = __for_i;
+compiler__semantic__types__Type* param_ty = std__collections__List_ptr_compiler__semantic__types__Type_get(&fn_info->param_types, i);
+compiler__ast__AstNode* arg_n = std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, i);
+{
+compiler__semantic__types__TypePayload__Pointer* pp = NULL;
+if (param_ty != NULL && param_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (pp = (compiler__semantic__types__TypePayload__Pointer*)(&param_ty->data.u.Pointer), 1) && pp->mutable) {
+compiler__semantic__checker__BodyChecker_mark_node_mutated(self, arg_n);
+}
+}
+bool is_fn_forward = param_ty != NULL && param_ty->kind == 19 && i == call->args.len - 1 && arg_n != NULL && arg_n->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG;
+bool prev_allow = self->allowing_fn_param_ref;
+if (is_fn_forward) {
+self->allowing_fn_param_ref = true;
+}
+compiler__semantic__types__Type* arg_ty = compiler__semantic__checker__BodyChecker_check_expr(self, arg_n, param_ty);
+self->allowing_fn_param_ref = prev_allow;
+compiler__semantic__checker__BodyChecker_ensure(self, compiler__semantic__types__Type_can_assign(param_ty, arg_ty), node, kobel_concat(5, KOBEL_STR("Argument type mismatch in call to '"), st->name, KOBEL_STR("."), mem->member, KOBEL_STR("'")));
+if (__for_up) {
+__for_go = __for_i + 1 < __for_e;
+} else {
+__for_go = __for_i - 1 > __for_e;
+}
+if (__for_go) {
+if (__for_up) {
+__for_i = __for_i + 1;
+} else {
+__for_i = __for_i - 1;
+}
+}
+}
+}
+{
+size_t __for_e = call->args.len;
+size_t __for_i = __for_e;
+__for_i = min_args;
+bool __for_up = __for_i <= __for_e;
+bool __for_go = false;
+if (__for_up) {
+__for_go = __for_i < __for_e;
+} else {
+__for_go = __for_i > __for_e;
+}
+while (__for_go) {
+size_t i = __for_i;
+compiler__ast__AstNode* arg_n = std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, i);
+compiler__semantic__types__Type* arg_ty = compiler__semantic__checker__BodyChecker_check_expr(self, arg_n, elem_ty);
+compiler__semantic__checker__BodyChecker_ensure(self, compiler__semantic__types__Type_can_assign(elem_ty, arg_ty), node, kobel_concat(5, KOBEL_STR("Argument type mismatch in variadic arguments of '"), st->name, KOBEL_STR("."), mem->member, KOBEL_STR("'")));
+if (__for_up) {
+__for_go = __for_i + 1 < __for_e;
+} else {
+__for_go = __for_i - 1 > __for_e;
+}
+if (__for_go) {
+if (__for_up) {
+__for_i = __for_i + 1;
+} else {
+__for_i = __for_i - 1;
+}
+}
+}
+}
+}
+} else if (call->args.len != fn_info->param_types.len) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(5, KOBEL_STR("Argument count mismatch in call to '"), st->name, KOBEL_STR("."), mem->member, KOBEL_STR("'")));
+} else {
+{
+size_t __for_e = call->args.len;
+size_t __for_i = __for_e;
+__for_i = 0;
+bool __for_up = __for_i <= __for_e;
+bool __for_go = false;
+if (__for_up) {
+__for_go = __for_i < __for_e;
+} else {
+__for_go = __for_i > __for_e;
+}
+while (__for_go) {
+size_t i = __for_i;
+compiler__semantic__types__Type* param_ty = std__collections__List_ptr_compiler__semantic__types__Type_get(&fn_info->param_types, i);
+compiler__ast__AstNode* arg_n = std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, i);
+{
+compiler__semantic__types__TypePayload__Pointer* pp = NULL;
+if (param_ty != NULL && param_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (pp = (compiler__semantic__types__TypePayload__Pointer*)(&param_ty->data.u.Pointer), 1) && pp->mutable) {
+compiler__semantic__checker__BodyChecker_mark_node_mutated(self, arg_n);
+}
+}
+bool is_fn_forward = param_ty != NULL && param_ty->kind == 19 && i == call->args.len - 1 && arg_n != NULL && arg_n->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG;
+bool prev_allow = self->allowing_fn_param_ref;
+if (is_fn_forward) {
+self->allowing_fn_param_ref = true;
+}
+compiler__semantic__types__Type* arg_ty = compiler__semantic__checker__BodyChecker_check_expr(self, arg_n, param_ty);
+self->allowing_fn_param_ref = prev_allow;
+compiler__semantic__checker__BodyChecker_ensure(self, compiler__semantic__types__Type_can_assign(param_ty, arg_ty), node, kobel_concat(5, KOBEL_STR("Argument type mismatch in call to '"), st->name, KOBEL_STR("."), mem->member, KOBEL_STR("'")));
+if (__for_up) {
+__for_go = __for_i + 1 < __for_e;
+} else {
+__for_go = __for_i - 1 > __for_e;
+}
+if (__for_go) {
+if (__for_up) {
+__for_i = __for_i + 1;
+} else {
+__for_i = __for_i - 1;
+}
+}
+}
+}
+}
+compiler__semantic__checker__BodyChecker_set_method(self, node, mi);
+if (compiler__semantic__checker__BodyChecker_arrow_pending(self, mi->ast_node)) {
+self->infer_blocked = true;
+}
+return fn_info->return_type;
+}
+
+compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_method_call(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__AstNode* callee, compiler__ast__NodeData__MemberExpr* mem, compiler__ast__NodeData__CallExpr* call) {
+compiler__ast__AstNode* obj_node = compiler__semantic__checker__BodyChecker_member_object_of(self, callee, mem);
+bool prev_elvis = self->in_elvis_lhs;
+self->in_elvis_lhs = false;
+compiler__semantic__types__Type* obj_raw_ty = compiler__semantic__checker__BodyChecker_check_expr(self, obj_node, NULL);
+self->in_elvis_lhs = prev_elvis;
+compiler__semantic__types__TypePayload__Pointer* obj_ptr;
+if (obj_raw_ty != NULL && obj_raw_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG) {
+compiler__semantic__types__TypePayload__Pointer* op = (compiler__semantic__types__TypePayload__Pointer*)(&obj_raw_ty->data.u.Pointer);
+obj_ptr = op;
+} else {
+obj_ptr = NULL;
+}
+__when_end_96:;
+bool obj_is_ptr = obj_ptr != NULL;
+compiler__semantic__types__Type* obj_ty = obj_raw_ty;
+if (obj_ptr != NULL) {
+obj_ty = obj_ptr->pointee;
+}
+if (obj_is_ptr && kobel_streq(mem->member, KOBEL_STR("addr"))) {
+if (call->args.len != 0) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Method 'addr' takes no arguments"));
+}
+return compiler__semantic__types__PrimTypes_t_usz(compiler__semantic__checker__BodyChecker_prims(self));
+}
+if (obj_raw_ty->kind == 2 && kobel_streq(mem->member, KOBEL_STR("code"))) {
+if (call->args.len != 0) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Method 'code' takes no arguments"));
+}
+return compiler__semantic__types__PrimTypes_t_i32(compiler__semantic__checker__BodyChecker_prims(self));
+}
+if (mem->is_safe && !obj_is_ptr) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Safe call operator '?.' requires a pointer receiver"));
+return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
+}
+if (obj_ptr != NULL && obj_ptr->nullable && !mem->is_safe) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(2, kobel_concat(3, KOBEL_STR("Cannot call method '"), mem->member, KOBEL_STR("' on nullable pointer ")), kobel_concat(3, KOBEL_STR("'"), compiler__semantic__checker__BodyChecker_type_display(self, obj_raw_ty), KOBEL_STR("'; use '?.' or unwrap with '!' first"))));
+}
+if (obj_raw_ty->kind == 20) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(2, kobel_concat(3, KOBEL_STR("Cannot call method '"), mem->member, KOBEL_STR("' on unhandled error union ")), kobel_concat(3, KOBEL_STR("'"), compiler__semantic__checker__BodyChecker_type_display(self, obj_raw_ty), KOBEL_STR("'; handle with '!:', '?', or '!'"))));
+return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
+}
+size_t argc = call->args.len + 1;
+if (call->type_args.len > 0) {
+compiler__semantic__types__Type* g_ty = compiler__semantic__checker__BodyChecker_check_generic_method_call(self, node, obj_node, mem, call, obj_ty, obj_is_ptr, obj_raw_ty);
+if (g_ty != NULL) {
+return g_ty;
+}
+}
+{
+compiler__semantic__types__TypePayload__Struct* os = NULL;
+if (obj_ty != NULL && obj_ty->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (os = (compiler__semantic__types__TypePayload__Struct*)(&obj_ty->data.u.Struct), 1)) {
+compiler__semantic__types__StructType* s_info = os->info;
+if (compiler__semantic__types__StructType_count_method_arity(s_info, mem->member, argc) > 1) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(3, KOBEL_STR("Ambiguous call to '"), mem->member, KOBEL_STR("': overloading by parameter type is not supported")));
+}
+compiler__semantic__types__MethodInfo* mi = compiler__semantic__checker__BodyChecker_method_with_defaults(self, mem->member, argc, &s_info->methods, call, compiler__semantic__types__StructType_find_method_arity(s_info, mem->member, argc));
+if (mi == NULL) mi = compiler__semantic__types__StructType_find_method(s_info, mem->member);
+if (mi != NULL) {
+return compiler__semantic__checker__BodyChecker_bind_method_call(self, node, obj_node, mem, call, mi, obj_ty, obj_raw_ty);
+}
+}
+}
+if (obj_ptr != NULL && kobel_streq(mem->member, KOBEL_STR("write"))) {
+if (!obj_ptr->mutable) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(3, KOBEL_STR("Cannot call mutating method 'write' on read-only pointer of type '"), compiler__semantic__types__Type_to_str(obj_raw_ty), KOBEL_STR("'")));
+return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
+}
+if (call->args.len != 1) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Method 'write' takes exactly 1 argument (value); use 'Array<T>' or 'raw_write(ptr, i, value)' for indexed writes"));
+return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
+}
+compiler__semantic__types__Type* pointee_ty = obj_ptr->pointee;
+compiler__ast__AstNode* val_arg = std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 0);
+compiler__semantic__types__Type* arg_ty = compiler__semantic__checker__BodyChecker_check_expr(self, val_arg, pointee_ty);
+if (!compiler__semantic__types__Type_can_assign(pointee_ty, arg_ty)) {
+compiler__semantic__checker__BodyChecker_report_error(self, val_arg, kobel_concat(2, kobel_concat(3, KOBEL_STR("Type mismatch in 'write': cannot write value of type '"), compiler__semantic__types__Type_to_str(arg_ty), KOBEL_STR("' ")), kobel_concat(3, KOBEL_STR("into pointer to '"), compiler__semantic__types__Type_to_str(pointee_ty), KOBEL_STR("'"))));
+}
+compiler__semantic__checker__BodyChecker_mark_node_mutated(self, obj_node);
+compiler__semantic__checker__BodyChecker_consume_if_needs_drop(self, val_arg, pointee_ty, val_arg);
+return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
+}
+if (obj_ptr != NULL && kobel_streq(mem->member, KOBEL_STR("read"))) {
+if (call->args.len != 0) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Method 'read' takes 0 arguments; use 'Array<T>' or 'raw_read(ptr, i)' for indexed reads"));
+}
+compiler__semantic__types__Type* ret_ty = obj_ptr->pointee;
+if (mem->is_safe) {
+ret_ty = compiler__semantic__checker__BodyChecker_apply_safe_call_return(self, node, KOBEL_STR("read"), ret_ty);
+}
+return ret_ty;
+}
+compiler__semantic__types__MethodInfo* pmi = compiler__semantic__checker__BodyChecker_method_with_defaults(self, mem->member, argc, &((std__collections__List_ptr_compiler__semantic__types__MethodInfo[1]){ compiler__semantic__symbols__SymbolTable_prim_methods_of(self->symtab, obj_ty->kind) }[0]), call, compiler__semantic__symbols__SymbolTable_find_prim_method_arity(self->symtab, obj_ty->kind, mem->member, argc));
+if (pmi == NULL) pmi = compiler__semantic__symbols__SymbolTable_find_prim_method(self->symtab, obj_ty->kind, mem->member);
+if (pmi != NULL) {
+return compiler__semantic__checker__BodyChecker_bind_method_call(self, node, obj_node, mem, call, pmi, obj_ty, obj_raw_ty);
+}
+{
+compiler__semantic__types__TypePayload__Struct* os = NULL;
+if (obj_ty != NULL && obj_ty->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (os = (compiler__semantic__types__TypePayload__Struct*)(&obj_ty->data.u.Struct), 1)) {
+compiler__semantic__types__Type* g_ty = compiler__semantic__checker__BodyChecker_check_generic_method_call(self, node, obj_node, mem, call, obj_ty, obj_is_ptr, obj_raw_ty);
+if (g_ty != NULL) {
+return g_ty;
+}
+compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(5, KOBEL_STR("Method '"), mem->member, KOBEL_STR("' not found on type '"), (*os->info).name, KOBEL_STR("'")));
+return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
+}
+}
+compiler__semantic__types__Type* g_prim_ty = compiler__semantic__checker__BodyChecker_check_generic_method_call(self, node, obj_node, mem, call, obj_ty, obj_is_ptr, obj_raw_ty);
+if (g_prim_ty != NULL) {
+return g_prim_ty;
+}
+return NULL;
+}
+
+compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_generic_method_call(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__AstNode* obj_node, compiler__ast__NodeData__MemberExpr* mem, compiler__ast__NodeData__CallExpr* call, compiler__semantic__types__Type* obj_ty, bool obj_is_ptr, compiler__semantic__types__Type* obj_raw_ty) {
+kobel_str recv_name;
+if (obj_ty != NULL && obj_ty->data.tag == compiler__semantic__types__TypePayload__Struct__TAG) {
+compiler__semantic__types__TypePayload__Struct* os = (compiler__semantic__types__TypePayload__Struct*)(&obj_ty->data.u.Struct);
+recv_name = (*os->info).name;
+} else {
+recv_name = compiler__semantic__types__primitive_type_name(obj_ty);
+}
+__when_end_97:;
+if (str_empty(recv_name)) {
+return NULL;
+}
+compiler__semantic__symbols__GenericTemplate* tmpl = compiler__semantic__checker__BodyChecker_find_method_template_for(self, mem->member, recv_name);
+if (tmpl == NULL) {
+tmpl = compiler__semantic__checker__BodyChecker_find_method_template_for(self, mem->member, KOBEL_STR(""));
+}
+if (tmpl == NULL) {
+return NULL;
+}
+std__collections__List_mut_ptr_compiler__ast__AstNode targs = std__collections__List_mut_ptr_compiler__ast__AstNode_clone(&call->type_args);
+bool __kobel_alive_targs = true;
+{
+compiler__ast__NodeData__FnDecl* tmpl_f = NULL;
+if (std__collections__List_mut_ptr_compiler__ast__AstNode_empty(&targs) && tmpl->node != NULL && tmpl->node->data.tag == compiler__ast__NodeData__FnDecl__TAG && (tmpl_f = (compiler__ast__NodeData__FnDecl*)(&tmpl->node->data.u.FnDecl), 1)) {
+{
+std__collections__List_mut_ptr_compiler__ast__AstNode __assign_tmp = compiler__semantic__checker__BodyChecker_infer_type_args_for_fn(self, tmpl_f, &call->args, true, obj_ty);
+if (__kobel_alive_targs) __kobel_drop_std__collections__List_mut_ptr_compiler__ast__AstNode(&targs);
+targs = __assign_tmp;
+__kobel_alive_targs = true;
+}
+if (std__collections__List_mut_ptr_compiler__ast__AstNode_empty(&targs)) {
+{
+compiler__semantic__types__Type* __ret_tmp = NULL;
+if (__kobel_alive_targs) __kobel_drop_std__collections__List_mut_ptr_compiler__ast__AstNode(&targs);
+return __ret_tmp;
+}
+}
+}
+}
+kobel_str cname = compiler__semantic__checker__BodyChecker_instantiate_method(self, tmpl, &targs, obj_ty);
+compiler__semantic__symbols__Symbol* sym = compiler__semantic__symbols__SymbolTable_lookup(self->symtab, cname);
+if (sym == NULL) {
+{
+compiler__semantic__types__Type* __ret_tmp = NULL;
+if (__kobel_alive_targs) __kobel_drop_std__collections__List_mut_ptr_compiler__ast__AstNode(&targs);
+return __ret_tmp;
+}
+}
+compiler__semantic__types__Type* sym_ty = sym->type_ptr;
+compiler__semantic__types__TypePayload__Fn* fn_opt;
+if (sym_ty != NULL && sym_ty->data.tag == compiler__semantic__types__TypePayload__Fn__TAG) {
+compiler__semantic__types__TypePayload__Fn* f = (compiler__semantic__types__TypePayload__Fn*)(&sym_ty->data.u.Fn);
+fn_opt = f;
+} else {
+fn_opt = NULL;
+}
+__when_end_98:;
+compiler__semantic__types__TypePayload__Fn* fn_info = fn_opt;
+if (fn_info == NULL) {
+{
+compiler__semantic__types__Type* __ret_tmp = NULL;
+if (__kobel_alive_targs) __kobel_drop_std__collections__List_mut_ptr_compiler__ast__AstNode(&targs);
+return __ret_tmp;
+}
+}
+compiler__semantic__checker__BodyChecker_ensure_callee_ready(self, sym);
+if (fn_info->param_types.len > 0) {
+compiler__semantic__types__Type* recv_ty = std__collections__List_ptr_compiler__semantic__types__Type_get(&fn_info->param_types, 0);
+{
+compiler__semantic__types__TypePayload__Pointer* rp = NULL;
+if (recv_ty != NULL && recv_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (rp = (compiler__semantic__types__TypePayload__Pointer*)(&recv_ty->data.u.Pointer), 1) && rp->mutable) {
+compiler__semantic__checker__BodyChecker_check_receiver_mutability(self, node, obj_node, mem->member, obj_raw_ty);
+compiler__semantic__checker__BodyChecker_mark_node_mutated(self, obj_node);
+}
+}
+}
+std__collections__List_mut_ptr_compiler__ast__AstNode args = std__collections__List_mut_ptr_compiler__ast__AstNode_init(NULL, 0);
+bool __kobel_alive_args = true;
+if (obj_ty->kind == 18 && !obj_is_ptr) {
+compiler__ast__AstNode* ref_arg = std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 11, .u.UnaryExpr = { 19, obj_node, false } }, node->span);
+std__collections__List_mut_ptr_compiler__ast__AstNode_plus_assign(&args, ref_arg);
+} else {
+std__collections__List_mut_ptr_compiler__ast__AstNode_plus_assign(&args, obj_node);
+}
+{
+size_t __for_n = std__collections__List_mut_ptr_compiler__ast__AstNode_count(&call->args);
+size_t __for_i = 0;
+while (__for_i < __for_n) {
+compiler__ast__AstNode* a = std__collections__List_mut_ptr_compiler__ast__AstNode_at(&call->args, __for_i);
+std__collections__List_mut_ptr_compiler__ast__AstNode_plus_assign(&args, a);
+__for_i = __for_i + 1;
+}
+}
+compiler__ast__AstNode* callee = std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 9, .u.IdentifierExpr = { cname } }, node->span);
+compiler__ast__AstNode* new_call = std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 12, .u.CallExpr = { callee, (__kobel_alive_args = false, args), std__collections__List_mut_ptr_compiler__ast__AstNode_init(NULL, 0) } }, node->span);
+{
+compiler__ast__NodeData__CallExpr* new_cc = NULL;
+if (new_call != NULL && new_call->data.tag == compiler__ast__NodeData__CallExpr__TAG && (new_cc = (compiler__ast__NodeData__CallExpr*)(&new_call->data.u.CallExpr), 1)) {
+if (sym->ast_node != NULL) {
+compiler__semantic__checker__BodyChecker_append_defaults(self, sym->ast_node, new_cc->args.len, new_cc);
+}
+if (new_cc->args.len != fn_info->param_types.len) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(3, KOBEL_STR("Argument count mismatch in method call '"), mem->member, KOBEL_STR("'")));
+} else {
+{
+size_t __for_e = new_cc->args.len;
+size_t __for_i = __for_e;
+__for_i = 1;
+bool __for_up = __for_i <= __for_e;
+bool __for_go = false;
+if (__for_up) {
+__for_go = __for_i < __for_e;
+} else {
+__for_go = __for_i > __for_e;
+}
+while (__for_go) {
+size_t i = __for_i;
+compiler__semantic__types__Type* param_ty = std__collections__List_ptr_compiler__semantic__types__Type_get(&fn_info->param_types, i);
+compiler__ast__AstNode* arg_n = std__collections__List_mut_ptr_compiler__ast__AstNode_get(&new_cc->args, i);
+{
+compiler__semantic__types__TypePayload__Pointer* pp = NULL;
+if (param_ty != NULL && param_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (pp = (compiler__semantic__types__TypePayload__Pointer*)(&param_ty->data.u.Pointer), 1) && pp->mutable) {
+compiler__semantic__checker__BodyChecker_mark_node_mutated(self, arg_n);
+}
+}
+bool is_fn_forward = param_ty != NULL && param_ty->kind == 19 && i == new_cc->args.len - 1 && arg_n != NULL && arg_n->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG;
+bool prev_allow = self->allowing_fn_param_ref;
+if (is_fn_forward) {
+self->allowing_fn_param_ref = true;
+}
+compiler__semantic__types__Type* arg_ty = compiler__semantic__checker__BodyChecker_check_expr(self, arg_n, param_ty);
+self->allowing_fn_param_ref = prev_allow;
+compiler__semantic__checker__BodyChecker_ensure(self, compiler__semantic__types__Type_can_assign(param_ty, arg_ty), node, kobel_concat(3, KOBEL_STR("Argument type mismatch in method call '"), mem->member, KOBEL_STR("'")));
+if (__for_up) {
+__for_go = __for_i + 1 < __for_e;
+} else {
+__for_go = __for_i - 1 > __for_e;
+}
+if (__for_go) {
+if (__for_up) {
+__for_i = __for_i + 1;
+} else {
+__for_i = __for_i - 1;
+}
+}
+}
+}
+}
+}
+}
+compiler__semantic__checker__BodyChecker_set_resolved(self, node, new_call);
+{
+compiler__semantic__types__Type* __ret_tmp = fn_info->return_type;
+if (__kobel_alive_args) __kobel_drop_std__collections__List_mut_ptr_compiler__ast__AstNode(&args);
+if (__kobel_alive_targs) __kobel_drop_std__collections__List_mut_ptr_compiler__ast__AstNode(&targs);
+return __ret_tmp;
+}
 }
 
 compiler__semantic__checker__BodyChecker compiler__semantic__checker__BodyChecker_init_2(compiler__semantic__symbols__SymbolTable* symtab, compiler__semantic__declaration__DeclarationCollector* decl) {
@@ -34050,613 +34050,6 @@ return ty;
 return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
 }
 
-compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_binary_expr(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__semantic__types__Type* expected) {
-{
-compiler__ast__NodeData__BinaryExpr* bin = NULL;
-if (node != NULL && node->data.tag == compiler__ast__NodeData__BinaryExpr__TAG && (bin = (compiler__ast__NodeData__BinaryExpr*)(&node->data.u.BinaryExpr), 1)) {
-bool was_stmt = self->is_stmt_level;
-self->is_stmt_level = false;
-if (bin->op == 48) {
-return compiler__semantic__checker__BodyChecker_check_elvis_expr(self, node, bin, was_stmt, expected);
-}
-compiler__semantic__types__Type* num_expected = expected != NULL && compiler__semantic__types__Type_is_numeric(expected) ? expected : NULL;
-bool is_cmp = bin->op == 24 || bin->op == 25 || bin->op == 12 || bin->op == 26 || bin->op == 11 || bin->op == 27 || bin->op == 30 || bin->op == 31 || bin->op == 73;
-bool prev_safe_nav = self->in_safe_nav_context;
-bool prev_elvis = self->in_elvis_lhs;
-if (is_cmp) {
-self->in_safe_nav_context = true;
-}
-self->in_elvis_lhs = bin->op == 73 && compiler__ast__AstNode_unwrap_group(bin->right) != NULL && compiler__ast__AstNode_unwrap_group(bin->right)->data.tag == compiler__ast__NodeData__ArrayLiteralExpr__TAG;
-compiler__semantic__symbols__Symbol* left_untyped_sym = num_expected == NULL ? compiler__semantic__checker__BodyChecker_lookup_untyped_int_sym(self, bin->left) : NULL;
-bool prev_defer_int = self->defer_untyped_int_finalize;
-if (left_untyped_sym != NULL) {
-self->defer_untyped_int_finalize = true;
-}
-compiler__semantic__types__Type* lt = compiler__semantic__checker__BodyChecker_check_expr(self, bin->left, num_expected);
-self->defer_untyped_int_finalize = prev_defer_int;
-self->in_elvis_lhs = false;
-{
-compiler__ast__NodeData__ArrayLiteralExpr* al = NULL;
-if (bin->op == 73 && compiler__ast__AstNode_unwrap_group(bin->right) != NULL && compiler__ast__AstNode_unwrap_group(bin->right)->data.tag == compiler__ast__NodeData__ArrayLiteralExpr__TAG && (al = (compiler__ast__NodeData__ArrayLiteralExpr*)(&compiler__ast__AstNode_unwrap_group(bin->right)->data.u.ArrayLiteralExpr), 1)) {
-self->in_safe_nav_context = prev_safe_nav;
-self->in_elvis_lhs = prev_elvis;
-return compiler__semantic__checker__BodyChecker_check_in_list_op(self, node, bin, lt, al);
-}
-}
-compiler__semantic__types__Type* r_expected = num_expected;
-if (compiler__semantic__types__Type_is_numeric(lt) && left_untyped_sym == NULL) {
-r_expected = lt;
-}
-compiler__semantic__types__Type* rt = compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
-if (bin->op == 30 || bin->op == 31) {
-compiler__semantic__symbols__SymbolTable_enter_scope(self->symtab, false);
-compiler__semantic__checker__BodyChecker_push_non_null_scope(self);
-if (bin->op == 30) {
-compiler__semantic__checker__BodyChecker_apply_truthy_null_guards(self, bin->left);
-} else {
-compiler__semantic__checker__BodyChecker_apply_falsy_null_guards(self, bin->left);
-}
-rt = compiler__semantic__checker__BodyChecker_check_expr(self, bin->right, r_expected);
-compiler__semantic__checker__BodyChecker_pop_non_null_scope(self);
-compiler__semantic__symbols__SymbolTable_exit_scope(self->symtab);
-} else {
-rt = compiler__semantic__checker__BodyChecker_check_expr(self, bin->right, r_expected);
-}
-self->in_safe_nav_context = prev_safe_nav;
-self->in_elvis_lhs = prev_elvis;
-bool is_shift = bin->op == 28 || bin->op == 29;
-if (left_untyped_sym != NULL && left_untyped_sym->untyped_int_decl != NULL && !is_shift) {
-if (!compiler__semantic__checker__BodyChecker_is_untyped_int_literal(self, bin->right)) {
-if (compiler__semantic__checker__BodyChecker_can_adopt_untyped_int(self, left_untyped_sym, rt)) {
-compiler__semantic__checker__BodyChecker_adopt_untyped_int_var(self, left_untyped_sym, rt);
-lt = rt;
-compiler__semantic__checker__BodyChecker_annotate_type(self, bin->left, rt);
-} else {
-left_untyped_sym->untyped_int_decl = NULL;
-left_untyped_sym->untyped_int_init = NULL;
-}
-}
-}
-if (!is_shift && compiler__semantic__checker__BodyChecker_is_untyped_literal(self, bin->left) && compiler__semantic__types__Type_is_numeric(rt) && !compiler__semantic__types__Type_equals(lt, rt)) {
-lt = compiler__semantic__checker__BodyChecker_check_expr(self, bin->left, rt);
-}
-if (!is_shift && compiler__semantic__checker__BodyChecker_is_untyped_literal(self, bin->right) && compiler__semantic__types__Type_is_numeric(lt) && !compiler__semantic__types__Type_equals(rt, lt)) {
-rt = compiler__semantic__checker__BodyChecker_check_expr(self, bin->right, lt);
-}
-return bin->op == 6 || bin->op == 7 || bin->op == 8 || bin->op == 9 || bin->op == 10 ? compiler__semantic__checker__BodyChecker_check_arith_op(self, node, bin, lt, rt) : bin->op == 19 || bin->op == 20 || bin->op == 21 || bin->op == 28 || bin->op == 29 ? compiler__semantic__checker__BodyChecker_check_bitwise_op(self, node, bin, lt, rt) : bin->op == 24 || bin->op == 25 ? compiler__semantic__checker__BodyChecker_check_equality_op(self, node, bin, lt, rt) : bin->op == 12 || bin->op == 26 || bin->op == 11 || bin->op == 27 ? compiler__semantic__checker__BodyChecker_check_ordering_op(self, node, lt, rt) : bin->op == 30 || bin->op == 31 ? compiler__semantic__checker__BodyChecker_check_logic_op(self, node, lt, rt) : bin->op == 73 ? compiler__semantic__checker__BodyChecker_check_in_op(self, node, bin, lt, rt) : bin->op == 34 || bin->op == 35 ? compiler__semantic__checker__BodyChecker_check_range_op(self, node, bin, lt, rt) : lt;
-}
-}
-return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
-}
-
-bool compiler__semantic__checker__BodyChecker_is_safe_nav_expr(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* expr) {
-if (expr == NULL) {
-return false;
-}
-compiler__ast__AstNode* cur = compiler__ast__AstNode_unwrap_group(expr);
-{
-compiler__ast__NodeData__MemberExpr* mem = NULL;
-if (cur != NULL && cur->data.tag == compiler__ast__NodeData__MemberExpr__TAG && (mem = (compiler__ast__NodeData__MemberExpr*)(&cur->data.u.MemberExpr), 1)) {
-return mem->is_safe;
-}
-}
-{
-compiler__ast__NodeData__CallExpr* call = NULL;
-compiler__ast__NodeData__MemberExpr* cmem = NULL;
-if (cur != NULL && cur->data.tag == compiler__ast__NodeData__CallExpr__TAG && (call = (compiler__ast__NodeData__CallExpr*)(&cur->data.u.CallExpr), 1) && call->callee != NULL && call->callee->data.tag == compiler__ast__NodeData__MemberExpr__TAG && (cmem = (compiler__ast__NodeData__MemberExpr*)(&call->callee->data.u.MemberExpr), 1)) {
-return cmem->is_safe;
-}
-}
-return false;
-}
-
-compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_elvis_expr(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__BinaryExpr* bin, bool was_stmt, compiler__semantic__types__Type* expected) {
-bool prev_safe_nav = self->in_safe_nav_context;
-bool prev_elvis = self->in_elvis_lhs;
-self->in_safe_nav_context = true;
-self->in_elvis_lhs = compiler__semantic__checker__BodyChecker_is_safe_nav_expr(self, bin->left);
-compiler__semantic__types__Type* lt = compiler__semantic__checker__BodyChecker_check_expr(self, bin->left, NULL);
-self->in_safe_nav_context = prev_safe_nav;
-self->in_elvis_lhs = prev_elvis;
-bool is_safe_nav = compiler__semantic__checker__BodyChecker_is_safe_nav_expr(self, bin->left);
-compiler__semantic__checker__BodyChecker_ensure(self, (lt->kind == 16 || lt->kind == 15) || is_safe_nav, bin->left, KOBEL_STR("Left-hand side of Elvis operator '?:' must be a pointer, string, or safe navigation '?'"));
-bool is_jump = (bin->right != NULL && bin->right->data.tag == compiler__ast__NodeData__ReturnStmt__TAG) || (bin->right != NULL && bin->right->data.tag == compiler__ast__NodeData__BreakStmt__TAG) || (bin->right != NULL && bin->right->data.tag == compiler__ast__NodeData__ContinueStmt__TAG) || (bin->right != NULL && bin->right->data.tag == compiler__ast__NodeData__YieldStmt__TAG) || (bin->right != NULL && bin->right->data.tag == compiler__ast__NodeData__BlockStmt__TAG);
-compiler__semantic__types__Type* rt = NULL;
-if (is_jump) {
-compiler__semantic__checker__BodyChecker_ensure(self, was_stmt, bin->right, kobel_concat(2, KOBEL_STR("Elvis operator with jump statement ('return', 'yield', 'break', 'continue') is "), KOBEL_STR("only allowed in variable declarations, assignments, or statement expressions")));
-compiler__semantic__checker__BodyChecker_check_statement(self, bin->right);
-} else {
-compiler__semantic__types__Type* lt_non_null;
-if (lt != NULL && lt->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG) {
-compiler__semantic__types__TypePayload__Pointer* lp = (compiler__semantic__types__TypePayload__Pointer*)(&lt->data.u.Pointer);
-if (lp->nullable) {
-lt_non_null = std__memory__Arena_pointer_type(self->arena, lp->pointee, lp->mutable);
-goto __when_end_106;
-}
-lt_non_null = lt;
-goto __when_end_106;
-} else {
-lt_non_null = lt;
-}
-__when_end_106:;
-compiler__semantic__types__TypePayload__ErrorUnion* exp_eu = NULL;
-{
-compiler__semantic__types__TypePayload__ErrorUnion* eu = NULL;
-if (expected != NULL && expected->data.tag == compiler__semantic__types__TypePayload__ErrorUnion__TAG && (eu = (compiler__semantic__types__TypePayload__ErrorUnion*)(&expected->data.u.ErrorUnion), 1)) {
-exp_eu = eu;
-}
-}
-bool can_eu_elvis = false;
-if (exp_eu != NULL && compiler__semantic__types__Type_can_assign(exp_eu->ok, lt_non_null)) {
-can_eu_elvis = true;
-}
-compiler__semantic__types__Type* rhs_expected = can_eu_elvis ? expected : lt;
-self->is_stmt_level = was_stmt;
-rt = compiler__semantic__checker__BodyChecker_check_expr(self, bin->right, rhs_expected);
-self->is_stmt_level = false;
-if (can_eu_elvis && exp_eu != NULL && rt != NULL && compiler__semantic__types__Type_can_assign(exp_eu->err, rt)) {
-return expected;
-}
-bool lt_is_null_lit;
-if (lt != NULL && lt->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG) {
-compiler__semantic__types__TypePayload__Pointer* lp = (compiler__semantic__types__TypePayload__Pointer*)(&lt->data.u.Pointer);
-lt_is_null_lit = (*lp->pointee).kind == 0;
-} else {
-lt_is_null_lit = false;
-}
-__when_end_107:;
-compiler__semantic__checker__BodyChecker_ensure(self, compiler__semantic__types__Type_can_assign(lt, rt) || lt_is_null_lit || compiler__semantic__types__Type_can_assign(rt, lt), bin->right, KOBEL_STR("Right-hand side of Elvis operator '?:' has incompatible type"));
-}
-if (is_safe_nav && !(lt->kind == 16 || lt->kind == 15)) {
-return lt;
-}
-{
-compiler__semantic__types__TypePayload__Pointer* pt = NULL;
-if (lt != NULL && lt->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (pt = (compiler__semantic__types__TypePayload__Pointer*)(&lt->data.u.Pointer), 1)) {
-if ((*pt->pointee).kind == 0 && !is_jump && rt != NULL) {
-return rt;
-}
-if (pt->nullable) {
-bool r_non_null_ptr = false;
-{
-compiler__semantic__types__TypePayload__Pointer* rpt = NULL;
-if (rt != NULL && rt->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (rpt = (compiler__semantic__types__TypePayload__Pointer*)(&rt->data.u.Pointer), 1)) {
-r_non_null_ptr = !rpt->nullable;
-}
-}
-if (is_jump || r_non_null_ptr) {
-return std__memory__Arena_pointer_type(self->arena, pt->pointee, pt->mutable);
-}
-}
-}
-}
-return lt;
-}
-
-compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_arith_op(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__BinaryExpr* bin, compiler__semantic__types__Type* lt, compiler__semantic__types__Type* rt) {
-if (bin->op == 6 && lt->kind == 15 && !compiler__semantic__types__Type_is_enum(lt)) {
-return compiler__semantic__types__PrimTypes_t_str(compiler__semantic__checker__BodyChecker_prims(self));
-}
-if (compiler__semantic__types__Type_is_numeric(lt) && compiler__semantic__types__Type_is_numeric(rt)) {
-compiler__semantic__types__Type* common = compiler__semantic__types__Type_common_numeric_type(lt, rt);
-if (common != NULL) {
-return common;
-}
-compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(5, KOBEL_STR("Incompatible numeric types '"), compiler__semantic__checker__BodyChecker_type_display(self, lt), KOBEL_STR("' and '"), compiler__semantic__checker__BodyChecker_type_display(self, rt), KOBEL_STR("'; cast explicitly with 'as'")));
-return lt;
-}
-if (lt->kind == 2 && !compiler__semantic__types__Type_is_enum(lt)) {
-if (bin->op == 6 && compiler__semantic__types__Type_is_integer(rt)) {
-return lt;
-}
-if (bin->op == 7 && compiler__semantic__types__Type_is_integer(rt)) {
-return lt;
-}
-if (bin->op == 7 && rt->kind == 2 && !compiler__semantic__types__Type_is_enum(rt)) {
-return compiler__semantic__types__PrimTypes_t_i32(compiler__semantic__checker__BodyChecker_prims(self));
-}
-}
-if (rt->kind == 2 && !compiler__semantic__types__Type_is_enum(rt) && bin->op == 6 && compiler__semantic__types__Type_is_integer(lt)) {
-return rt;
-}
-{
-compiler__semantic__types__TypePayload__Struct* ls = NULL;
-if (lt != NULL && lt->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (ls = (compiler__semantic__types__TypePayload__Struct*)(&lt->data.u.Struct), 1)) {
-kobel_str op_name = bin->op == 6 ? KOBEL_STR("plus") : bin->op == 7 ? KOBEL_STR("minus") : bin->op == 8 ? KOBEL_STR("mul") : bin->op == 9 ? KOBEL_STR("div") : bin->op == 10 ? KOBEL_STR("rem") : KOBEL_STR("");
-if (!str_empty(op_name)) {
-compiler__semantic__types__StructType* s_info = ls->info;
-std__collections__List_ptr_compiler__semantic__types__Type arg_types = std__collections__List_ptr_compiler__semantic__types__Type_init(NULL, 0);
-bool __kobel_alive_arg_types = true;
-std__collections__List_ptr_compiler__semantic__types__Type_plus_assign(&arg_types, lt);
-std__collections__List_ptr_compiler__semantic__types__Type_plus_assign(&arg_types, rt);
-compiler__semantic__types__MethodInfo* mi = compiler__semantic__types__StructType_find_operator(s_info, op_name, (__kobel_alive_arg_types = false, arg_types));
-if (mi != NULL) {
-compiler__semantic__checker__BodyChecker_set_method(self, node, mi);
-{
-compiler__semantic__types__TypePayload__Fn* fn_t = NULL;
-if (mi->fn_type != NULL && mi->fn_type->data.tag == compiler__semantic__types__TypePayload__Fn__TAG && (fn_t = (compiler__semantic__types__TypePayload__Fn*)(&mi->fn_type->data.u.Fn), 1)) {
-{
-compiler__semantic__types__Type* __ret_tmp = fn_t->return_type;
-if (__kobel_alive_arg_types) __kobel_drop_std__collections__List_ptr_compiler__semantic__types__Type(&arg_types);
-return __ret_tmp;
-}
-}
-}
-}
-if (__kobel_alive_arg_types) __kobel_drop_std__collections__List_ptr_compiler__semantic__types__Type(&arg_types);
-}
-}
-}
-compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Arithmetic operator not supported for these types"));
-return lt;
-}
-
-compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_bitwise_op(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__BinaryExpr* bin, compiler__semantic__types__Type* lt, compiler__semantic__types__Type* rt) {
-if (compiler__semantic__types__Type_is_integer(lt) && compiler__semantic__types__Type_is_integer(rt)) {
-if (bin->op == 28 || bin->op == 29) {
-return lt;
-}
-compiler__semantic__types__Type* common = compiler__semantic__types__Type_common_numeric_type(lt, rt);
-if (common != NULL) {
-return common;
-}
-compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(5, KOBEL_STR("Incompatible integer types '"), compiler__semantic__checker__BodyChecker_type_display(self, lt), KOBEL_STR("' and '"), compiler__semantic__checker__BodyChecker_type_display(self, rt), KOBEL_STR("' in bitwise operation; cast explicitly with 'as'")));
-return lt;
-}
-{
-compiler__semantic__types__TypePayload__Struct* ls = NULL;
-if (lt != NULL && lt->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (ls = (compiler__semantic__types__TypePayload__Struct*)(&lt->data.u.Struct), 1)) {
-kobel_str op_name = bin->op == 19 ? KOBEL_STR("bit_and") : bin->op == 20 ? KOBEL_STR("bit_or") : bin->op == 21 ? KOBEL_STR("bit_xor") : bin->op == 28 ? KOBEL_STR("shl") : bin->op == 29 ? KOBEL_STR("shr") : KOBEL_STR("");
-if (!str_empty(op_name)) {
-compiler__semantic__types__StructType* s_info = ls->info;
-std__collections__List_ptr_compiler__semantic__types__Type arg_types = std__collections__List_ptr_compiler__semantic__types__Type_init(NULL, 0);
-bool __kobel_alive_arg_types = true;
-std__collections__List_ptr_compiler__semantic__types__Type_plus_assign(&arg_types, lt);
-std__collections__List_ptr_compiler__semantic__types__Type_plus_assign(&arg_types, rt);
-compiler__semantic__types__MethodInfo* mi = compiler__semantic__types__StructType_find_operator(s_info, op_name, (__kobel_alive_arg_types = false, arg_types));
-if (mi != NULL) {
-compiler__semantic__checker__BodyChecker_set_method(self, node, mi);
-{
-compiler__semantic__types__TypePayload__Fn* fn_t = NULL;
-if (mi->fn_type != NULL && mi->fn_type->data.tag == compiler__semantic__types__TypePayload__Fn__TAG && (fn_t = (compiler__semantic__types__TypePayload__Fn*)(&mi->fn_type->data.u.Fn), 1)) {
-{
-compiler__semantic__types__Type* __ret_tmp = fn_t->return_type;
-if (__kobel_alive_arg_types) __kobel_drop_std__collections__List_ptr_compiler__semantic__types__Type(&arg_types);
-return __ret_tmp;
-}
-}
-}
-}
-if (__kobel_alive_arg_types) __kobel_drop_std__collections__List_ptr_compiler__semantic__types__Type(&arg_types);
-}
-}
-}
-compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Bitwise operator requires integer operands"));
-return lt;
-}
-
-compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_equality_op(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__BinaryExpr* bin, compiler__semantic__types__Type* lt, compiler__semantic__types__Type* rt) {
-if (lt->kind == 20 || rt->kind == 20) {
-compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(2, KOBEL_STR("Cannot compare error union with '==' or '!=' directly; "), KOBEL_STR("handle with '!:', '!', or match with 'is' / 'when'")));
-return compiler__semantic__types__PrimTypes_t_bool(compiler__semantic__checker__BodyChecker_prims(self));
-}
-if (compiler__semantic__types__Type_is_fault(lt) || compiler__semantic__types__Type_is_fault(rt)) {
-compiler__semantic__types__Type* flt_ty = compiler__semantic__types__Type_is_fault(lt) ? lt : rt;
-{
-compiler__semantic__types__TypePayload__Struct* fs = NULL;
-if (flt_ty != NULL && flt_ty->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (fs = (compiler__semantic__types__TypePayload__Struct*)(&flt_ty->data.u.Struct), 1)) {
-compiler__semantic__types__StructType* s_info = fs->info;
-std__collections__List_ptr_compiler__semantic__types__Type eq_args = std__collections__List_ptr_compiler__semantic__types__Type_init(NULL, 0);
-bool __kobel_alive_eq_args = true;
-std__collections__List_ptr_compiler__semantic__types__Type_plus_assign(&eq_args, flt_ty);
-std__collections__List_ptr_compiler__semantic__types__Type_plus_assign(&eq_args, compiler__semantic__types__Type_is_fault(lt) ? rt : lt);
-compiler__semantic__types__MethodInfo* mi = compiler__semantic__types__StructType_find_operator(s_info, KOBEL_STR("equals"), (__kobel_alive_eq_args = false, eq_args));
-if (mi != NULL) {
-compiler__semantic__checker__BodyChecker_set_method(self, node, mi);
-{
-compiler__semantic__types__Type* __ret_tmp = compiler__semantic__types__PrimTypes_t_bool(compiler__semantic__checker__BodyChecker_prims(self));
-if (__kobel_alive_eq_args) __kobel_drop_std__collections__List_ptr_compiler__semantic__types__Type(&eq_args);
-return __ret_tmp;
-}
-}
-if (__kobel_alive_eq_args) __kobel_drop_std__collections__List_ptr_compiler__semantic__types__Type(&eq_args);
-}
-}
-compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(2, kobel_concat(3, KOBEL_STR("Cannot compare fault '"), compiler__semantic__checker__BodyChecker_type_display(self, flt_ty), KOBEL_STR("' with '==' or '!=' directly; ")), KOBEL_STR("use 'is' or 'when' pattern matching")));
-return compiler__semantic__types__PrimTypes_t_bool(compiler__semantic__checker__BodyChecker_prims(self));
-}
-if (lt->kind == 15 && rt->kind == 15 && !compiler__semantic__types__Type_is_enum(lt) && !compiler__semantic__types__Type_is_enum(rt)) {
-return compiler__semantic__types__PrimTypes_t_bool(compiler__semantic__checker__BodyChecker_prims(self));
-}
-{
-compiler__semantic__types__TypePayload__Pointer* lp = NULL;
-compiler__semantic__types__TypePayload__Pointer* rp = NULL;
-if (lt != NULL && lt->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (lp = (compiler__semantic__types__TypePayload__Pointer*)(&lt->data.u.Pointer), 1) && rt != NULL && rt->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (rp = (compiler__semantic__types__TypePayload__Pointer*)(&rt->data.u.Pointer), 1)) {
-if ((*lp->pointee).kind == 0 || (*rp->pointee).kind == 0) {
-return compiler__semantic__types__PrimTypes_t_bool(compiler__semantic__checker__BodyChecker_prims(self));
-}
-}
-}
-{
-compiler__semantic__types__TypePayload__Struct* ls = NULL;
-if (lt != NULL && lt->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (ls = (compiler__semantic__types__TypePayload__Struct*)(&lt->data.u.Struct), 1)) {
-compiler__semantic__checker__BodyChecker_ensure(self, compiler__semantic__types__Type_can_assign(lt, rt) || compiler__semantic__types__Type_can_assign(rt, lt), node, KOBEL_STR("Cannot compare different types"));
-compiler__semantic__types__StructType* s_info = ls->info;
-std__collections__List_ptr_compiler__semantic__types__Type arg_types = std__collections__List_ptr_compiler__semantic__types__Type_init(NULL, 0);
-bool __kobel_alive_arg_types = true;
-std__collections__List_ptr_compiler__semantic__types__Type_plus_assign(&arg_types, lt);
-std__collections__List_ptr_compiler__semantic__types__Type_plus_assign(&arg_types, rt);
-compiler__semantic__types__MethodInfo* mi = compiler__semantic__types__StructType_find_operator(s_info, KOBEL_STR("equals"), (__kobel_alive_arg_types = false, arg_types));
-if (mi != NULL) {
-compiler__semantic__checker__BodyChecker_set_method(self, node, mi);
-}
-{
-compiler__semantic__types__Type* __ret_tmp = compiler__semantic__types__PrimTypes_t_bool(compiler__semantic__checker__BodyChecker_prims(self));
-if (__kobel_alive_arg_types) __kobel_drop_std__collections__List_ptr_compiler__semantic__types__Type(&arg_types);
-return __ret_tmp;
-}
-}
-}
-compiler__semantic__checker__BodyChecker_ensure(self, compiler__semantic__types__Type_can_assign(lt, rt) || compiler__semantic__types__Type_can_assign(rt, lt), node, KOBEL_STR("Cannot compare different types"));
-return compiler__semantic__types__PrimTypes_t_bool(compiler__semantic__checker__BodyChecker_prims(self));
-}
-
-compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_ordering_op(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__semantic__types__Type* lt, compiler__semantic__types__Type* rt) {
-bool is_num_comp = compiler__semantic__types__Type_is_numeric(lt) && compiler__semantic__types__Type_is_numeric(rt);
-bool is_char_comp = lt->kind == 2 && rt->kind == 2 && !compiler__semantic__types__Type_is_enum(lt) && !compiler__semantic__types__Type_is_enum(rt);
-if (is_num_comp) {
-if (compiler__semantic__types__Type_common_numeric_type(lt, rt) == NULL) {
-compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(5, KOBEL_STR("Cannot compare incompatible numeric types '"), compiler__semantic__checker__BodyChecker_type_display(self, lt), KOBEL_STR("' and '"), compiler__semantic__checker__BodyChecker_type_display(self, rt), KOBEL_STR("'; cast explicitly with 'as'")));
-}
-return compiler__semantic__types__PrimTypes_t_bool(compiler__semantic__checker__BodyChecker_prims(self));
-}
-compiler__semantic__checker__BodyChecker_ensure(self, is_char_comp, node, KOBEL_STR("Comparison requires numeric or char operands"));
-return compiler__semantic__types__PrimTypes_t_bool(compiler__semantic__checker__BodyChecker_prims(self));
-}
-
-compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_logic_op(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__semantic__types__Type* lt, compiler__semantic__types__Type* rt) {
-compiler__semantic__checker__BodyChecker_ensure(self, lt->kind == 1 && rt->kind == 1, node, KOBEL_STR("Logical operators require bool operands"));
-return compiler__semantic__types__PrimTypes_t_bool(compiler__semantic__checker__BodyChecker_prims(self));
-}
-
-compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_in_op(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__BinaryExpr* bin, compiler__semantic__types__Type* lt, compiler__semantic__types__Type* rt) {
-compiler__semantic__types__Type* l_ty = lt;
-compiler__semantic__types__Type* r_struct_ty;
-if (rt != NULL && rt->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG) {
-compiler__semantic__types__TypePayload__Pointer* rp = (compiler__semantic__types__TypePayload__Pointer*)(&rt->data.u.Pointer);
-r_struct_ty = rp->pointee;
-} else {
-r_struct_ty = rt;
-}
-__when_end_108:;
-{
-compiler__semantic__types__TypePayload__Struct* rs = NULL;
-if (r_struct_ty != NULL && r_struct_ty->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (rs = (compiler__semantic__types__TypePayload__Struct*)(&r_struct_ty->data.u.Struct), 1)) {
-compiler__semantic__types__StructType* s_info = rs->info;
-if (compiler__semantic__checker__BodyChecker_is_untyped_literal(self, bin->left) && s_info->fields.len > 0) {
-compiler__semantic__types__Type* elem_ty = std__collections__List_compiler__semantic__types__StructField_get(&s_info->fields, 0).type_ptr;
-if (elem_ty != NULL && (compiler__semantic__types__Type_is_numeric(elem_ty) || elem_ty->kind == 2)) {
-l_ty = compiler__semantic__checker__BodyChecker_check_expr(self, bin->left, elem_ty);
-}
-}
-std__collections__List_ptr_compiler__semantic__types__Type arg_types = std__collections__List_ptr_compiler__semantic__types__Type_init(NULL, 0);
-bool __kobel_alive_arg_types = true;
-std__collections__List_ptr_compiler__semantic__types__Type_plus_assign(&arg_types, r_struct_ty);
-std__collections__List_ptr_compiler__semantic__types__Type_plus_assign(&arg_types, l_ty);
-compiler__semantic__types__MethodInfo* mi = compiler__semantic__types__StructType_find_operator(s_info, KOBEL_STR("contains"), (__kobel_alive_arg_types = false, arg_types));
-if (mi != NULL) {
-compiler__semantic__checker__BodyChecker_set_method(self, node, mi);
-{
-compiler__semantic__types__Type* __ret_tmp = compiler__semantic__types__PrimTypes_t_bool(compiler__semantic__checker__BodyChecker_prims(self));
-if (__kobel_alive_arg_types) __kobel_drop_std__collections__List_ptr_compiler__semantic__types__Type(&arg_types);
-return __ret_tmp;
-}
-}
-if (__kobel_alive_arg_types) __kobel_drop_std__collections__List_ptr_compiler__semantic__types__Type(&arg_types);
-}
-}
-{
-compiler__semantic__types__TypePayload__Struct* rs = NULL;
-if (compiler__semantic__types__Type_is_list(rt) && rt != NULL && rt->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (rs = (compiler__semantic__types__TypePayload__Struct*)(&rt->data.u.Struct), 1)) {
-compiler__semantic__types__StructType* s = rs->info;
-if (s->fields.len > 0) {
-compiler__semantic__types__Type* f0_ty = std__collections__List_compiler__semantic__types__StructField_get(&s->fields, 0).type_ptr;
-{
-compiler__semantic__types__TypePayload__Pointer* fp = NULL;
-if (f0_ty != NULL && f0_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (fp = (compiler__semantic__types__TypePayload__Pointer*)(&f0_ty->data.u.Pointer), 1)) {
-compiler__semantic__types__Type* elem_t = fp->pointee;
-if (elem_t != NULL && elem_t->kind == 15 && lt->kind == 15) {
-std__collections__List_mut_ptr_compiler__ast__AstNode args = std__collections__List_mut_ptr_compiler__ast__AstNode_init(NULL, 0);
-bool __kobel_alive_args = true;
-std__collections__List_mut_ptr_compiler__ast__AstNode_plus_assign(&args, bin->right);
-compiler__ast__AstNode* mem = std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 13, .u.MemberExpr = { bin->left, KOBEL_STR("in_list"), false } }, node->span);
-compiler__ast__AstNode* call_node = std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 12, .u.CallExpr = { mem, (__kobel_alive_args = false, args), std__collections__List_mut_ptr_compiler__ast__AstNode_init(NULL, 0) } }, node->span);
-compiler__semantic__checker__BodyChecker_set_resolved(self, node, call_node);
-{
-compiler__semantic__types__Type* __ret_tmp = compiler__semantic__checker__BodyChecker_check_expr(self, call_node, NULL);
-if (__kobel_alive_args) __kobel_drop_std__collections__List_mut_ptr_compiler__ast__AstNode(&args);
-return __ret_tmp;
-}
-}
-}
-}
-}
-}
-}
-std__collections__List_mut_ptr_compiler__ast__AstNode args = std__collections__List_mut_ptr_compiler__ast__AstNode_init(NULL, 0);
-bool __kobel_alive_args = true;
-std__collections__List_mut_ptr_compiler__ast__AstNode_plus_assign(&args, bin->left);
-compiler__ast__AstNode* mem = std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 13, .u.MemberExpr = { bin->right, KOBEL_STR("contains"), false } }, node->span);
-compiler__ast__AstNode* call_node = std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 12, .u.CallExpr = { mem, (__kobel_alive_args = false, args), std__collections__List_mut_ptr_compiler__ast__AstNode_init(NULL, 0) } }, node->span);
-compiler__semantic__checker__BodyChecker_set_resolved(self, node, call_node);
-{
-compiler__semantic__types__Type* __ret_tmp = compiler__semantic__checker__BodyChecker_check_expr(self, call_node, NULL);
-if (__kobel_alive_args) __kobel_drop_std__collections__List_mut_ptr_compiler__ast__AstNode(&args);
-return __ret_tmp;
-}
-}
-
-compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_in_list_op(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__BinaryExpr* bin, compiler__semantic__types__Type* lt, compiler__ast__NodeData__ArrayLiteralExpr* al) {
-if (std__collections__List_mut_ptr_compiler__ast__AstNode_empty(&al->elements)) {
-compiler__semantic__checker__BodyChecker_report_error(self, bin->right, KOBEL_STR("Candidate list in 'in' operator cannot be empty"));
-return compiler__semantic__types__PrimTypes_t_bool(compiler__semantic__checker__BodyChecker_prims(self));
-}
-compiler__semantic__types__Type* subj_ty = lt;
-compiler__semantic__types__Type* base_ty = subj_ty;
-bool is_ptr = false;
-{
-compiler__semantic__types__TypePayload__Pointer* bp = NULL;
-if (base_ty != NULL && base_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (bp = (compiler__semantic__types__TypePayload__Pointer*)(&base_ty->data.u.Pointer), 1)) {
-is_ptr = true;
-base_ty = bp->pointee;
-}
-}
-compiler__semantic__types__EnumInfo* enum_info = NULL;
-{
-compiler__semantic__types__TypePayload__Enum* be = NULL;
-compiler__semantic__types__TypePayload__Struct* bs = NULL;
-if (base_ty != NULL && base_ty->data.tag == compiler__semantic__types__TypePayload__Enum__TAG && (be = (compiler__semantic__types__TypePayload__Enum*)(&base_ty->data.u.Enum), 1)) {
-enum_info = be->info;
-} else if (base_ty != NULL && base_ty->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (bs = (compiler__semantic__types__TypePayload__Struct*)(&base_ty->data.u.Struct), 1)) {
-enum_info = compiler__semantic__symbols__SymbolTable_find_enum_info(self->symtab, (*bs->info).name);
-}
-}
-{
-size_t __for_n = std__collections__List_mut_ptr_compiler__ast__AstNode_count(&al->elements);
-size_t __for_i = 0;
-while (__for_i < __for_n) {
-compiler__ast__AstNode* el = std__collections__List_mut_ptr_compiler__ast__AstNode_at(&al->elements, __for_i);
-compiler__ast__AstNode* unwrapped_el = compiler__ast__AstNode_unwrap_group(el);
-{
-compiler__ast__NodeData__BinaryExpr* rbin = NULL;
-if (unwrapped_el != NULL && unwrapped_el->data.tag == compiler__ast__NodeData__BinaryExpr__TAG && (rbin = (compiler__ast__NodeData__BinaryExpr*)(&unwrapped_el->data.u.BinaryExpr), 1) && (rbin->op == 34 || rbin->op == 35)) {
-compiler__semantic__checker__BodyChecker_check_in_list_elem(self, rbin->left, bin, subj_ty, base_ty, is_ptr, enum_info);
-compiler__semantic__checker__BodyChecker_check_in_list_elem(self, rbin->right, bin, subj_ty, base_ty, is_ptr, enum_info);
-bool is_valid_range_subj;
-if (subj_ty != NULL && subj_ty->data.tag == compiler__semantic__types__TypePayload__Enum__TAG) {
-compiler__semantic__types__TypePayload__Enum* se = (compiler__semantic__types__TypePayload__Enum*)(&subj_ty->data.u.Enum);
-is_valid_range_subj = compiler__semantic__types__Type_is_numeric((*se->info).underlying) || (*(*se->info).underlying).kind == 2;
-} else {
-is_valid_range_subj = compiler__semantic__types__Type_is_numeric(subj_ty) || subj_ty->kind == 2;
-}
-__when_end_109:;
-compiler__semantic__checker__BodyChecker_ensure(self, is_valid_range_subj, unwrapped_el, KOBEL_STR("Range in 'in' list requires a numeric or char operand"));
-compiler__semantic__checker__BodyChecker_annotate_type(self, unwrapped_el, compiler__semantic__types__PrimTypes_t_bool(compiler__semantic__checker__BodyChecker_prims(self)));
-} else {
-compiler__semantic__types__Type* el_ty = compiler__semantic__checker__BodyChecker_check_in_list_elem(self, el, bin, subj_ty, base_ty, is_ptr, enum_info);
-if (compiler__semantic__checker__BodyChecker_is_untyped_literal(self, bin->left) && compiler__semantic__types__Type_is_numeric(el_ty) && !compiler__semantic__types__Type_equals(subj_ty, el_ty)) {
-subj_ty = compiler__semantic__checker__BodyChecker_check_expr(self, bin->left, el_ty);
-base_ty = subj_ty;
-}
-}
-}
-__for_i = __for_i + 1;
-}
-}
-compiler__semantic__checker__BodyChecker_annotate_type(self, bin->right, compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self)));
-return compiler__semantic__types__PrimTypes_t_bool(compiler__semantic__checker__BodyChecker_prims(self));
-}
-
-compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_in_list_elem(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* el, compiler__ast__NodeData__BinaryExpr* bin, compiler__semantic__types__Type* subj_ty, compiler__semantic__types__Type* base_ty, bool is_ptr, compiler__semantic__types__EnumInfo* enum_info) {
-compiler__ast__AstNode* unwrapped_el = compiler__ast__AstNode_unwrap_group(el);
-if (enum_info != NULL) {
-compiler__semantic__types__EnumInfo* ei = enum_info;
-kobel_str vname = KOBEL_STR("");
-bool is_explicit_enum_mem = false;
-{
-compiler__ast__NodeData__MemberExpr* mem = NULL;
-compiler__ast__NodeData__IdentifierExpr* oid = NULL;
-compiler__ast__NodeData__IdentifierExpr* id = NULL;
-if (unwrapped_el != NULL && unwrapped_el->data.tag == compiler__ast__NodeData__MemberExpr__TAG && (mem = (compiler__ast__NodeData__MemberExpr*)(&unwrapped_el->data.u.MemberExpr), 1) && mem->object != NULL && mem->object->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG && (oid = (compiler__ast__NodeData__IdentifierExpr*)(&mem->object->data.u.IdentifierExpr), 1)) {
-if (str_empty(oid->name) || (kobel_streq(oid->name, ei->name) || kobel_streq(oid->name, ei->c_name))) {
-vname = mem->member;
-is_explicit_enum_mem = true;
-}
-} else if (unwrapped_el != NULL && unwrapped_el->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG && (id = (compiler__ast__NodeData__IdentifierExpr*)(&unwrapped_el->data.u.IdentifierExpr), 1) && compiler__semantic__symbols__SymbolTable_lookup(self->symtab, id->name) == NULL && compiler__semantic__types__EnumInfo_find_member(ei, id->name) != NULL) {
-vname = id->name;
-}
-}
-if (!str_empty(vname)) {
-compiler__semantic__types__EnumMemberInfo* mi = compiler__semantic__types__EnumInfo_find_member(ei, vname);
-if (mi == NULL) {
-compiler__semantic__checker__BodyChecker_report_error(self, el, kobel_concat(5, KOBEL_STR("Enum '"), ei->name, KOBEL_STR("' has no member '"), vname, KOBEL_STR("'")));
-return subj_ty;
-}
-{
-compiler__semantic__types__TypePayload__Struct* bs = NULL;
-if (ei->is_payload && base_ty != NULL && base_ty->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (bs = (compiler__semantic__types__TypePayload__Struct*)(&base_ty->data.u.Struct), 1)) {
-compiler__semantic__types__StructType* base_s = bs->info;
-compiler__ast__AstNode* dummy_t = std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 1, .u.NamedType = { base_s->c_name, std__collections__List_mut_ptr_compiler__ast__AstNode_init(NULL, 0) } }, unwrapped_el->span);
-compiler__ast__AstNode* is_node = std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 24, .u.IsExpr = { bin->left, dummy_t, KOBEL_STR("") } }, unwrapped_el->span);
-compiler__semantic__symbols__IsPatternInfo pat_info = (compiler__semantic__symbols__IsPatternInfo){ ei->tag_field, base_s->c_name, is_ptr, KOBEL_STR(""), false, i64_to_str((*mi).value), KOBEL_STR(""), KOBEL_STR("") };
-compiler__semantic__checker__BodyChecker_set_is_pattern(self, unwrapped_el, pat_info);
-compiler__semantic__checker__BodyChecker_set_is_pattern(self, is_node, pat_info);
-compiler__semantic__checker__BodyChecker_set_resolved(self, unwrapped_el, is_node);
-compiler__semantic__checker__BodyChecker_annotate_type(self, unwrapped_el, compiler__semantic__types__PrimTypes_t_bool(compiler__semantic__checker__BodyChecker_prims(self)));
-compiler__semantic__checker__BodyChecker_annotate_type(self, is_node, compiler__semantic__types__PrimTypes_t_bool(compiler__semantic__checker__BodyChecker_prims(self)));
-return subj_ty;
-}
-}
-compiler__ast__AstNode* lit = std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 8, .u.LiteralExpr = { mi->lit_kind, mi->raw_text } }, unwrapped_el->span);
-compiler__semantic__types__Type* carrier = std__memory__Arena_create_val_compiler__semantic__types__Type(self->arena, (compiler__semantic__types__Type){ (*ei->underlying).kind, (*ei->underlying).size, (*ei->underlying).align, (compiler__semantic__types__TypePayload){ .tag = 5, .u.Enum = { ei } }, NULL });
-compiler__semantic__checker__BodyChecker_set_resolved(self, unwrapped_el, lit);
-compiler__semantic__checker__BodyChecker_annotate_type(self, lit, carrier);
-compiler__semantic__checker__BodyChecker_annotate_type(self, unwrapped_el, carrier);
-return carrier;
-} else if (is_explicit_enum_mem) {
-compiler__semantic__checker__BodyChecker_report_error(self, el, kobel_concat(5, KOBEL_STR("Enum '"), ei->name, KOBEL_STR("' has no member '"), vname, KOBEL_STR("'")));
-return subj_ty;
-}
-}
-compiler__semantic__types__Type* exp_ty = compiler__semantic__types__Type_is_numeric(subj_ty) ? subj_ty : NULL;
-compiler__semantic__types__Type* el_ty = compiler__semantic__checker__BodyChecker_check_expr(self, el, exp_ty);
-if (compiler__semantic__checker__BodyChecker_is_untyped_literal(self, el) && compiler__semantic__types__Type_is_numeric(subj_ty) && !compiler__semantic__types__Type_equals(el_ty, subj_ty)) {
-el_ty = compiler__semantic__checker__BodyChecker_check_expr(self, el, subj_ty);
-}
-compiler__semantic__checker__BodyChecker_ensure(self, compiler__semantic__types__Type_can_assign(subj_ty, el_ty) || compiler__semantic__types__Type_can_assign(el_ty, subj_ty), el, KOBEL_STR("Element type in 'in' list does not match left-hand operand type"));
-return el_ty;
-}
-
-compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_range_op(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__BinaryExpr* bin, compiler__semantic__types__Type* lt, compiler__semantic__types__Type* rt) {
-compiler__semantic__types__Type* l_ty = lt;
-compiler__semantic__types__Type* r_ty = rt;
-if (compiler__semantic__checker__BodyChecker_is_untyped_literal(self, bin->left) && compiler__semantic__types__Type_is_numeric(r_ty) && !compiler__semantic__types__Type_equals(l_ty, r_ty)) {
-l_ty = compiler__semantic__checker__BodyChecker_check_expr(self, bin->left, r_ty);
-}
-if (compiler__semantic__checker__BodyChecker_is_untyped_literal(self, bin->right) && compiler__semantic__types__Type_is_numeric(l_ty) && !compiler__semantic__types__Type_equals(r_ty, l_ty)) {
-r_ty = compiler__semantic__checker__BodyChecker_check_expr(self, bin->right, l_ty);
-}
-bool is_num_range = compiler__semantic__types__Type_is_integer(l_ty) && compiler__semantic__types__Type_is_integer(r_ty);
-bool is_char_range = l_ty->kind == 2 && r_ty->kind == 2;
-compiler__semantic__checker__BodyChecker_ensure(self, is_num_range || is_char_range, node, KOBEL_STR("Range operands must both be integers or both be chars"));
-compiler__semantic__types__Type* elem_ty = l_ty;
-if (is_num_range) {
-compiler__semantic__types__Type* common = compiler__semantic__types__Type_common_numeric_type(l_ty, r_ty);
-if (common != NULL) {
-elem_ty = common;
-} else {
-compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(5, KOBEL_STR("Range bounds have incompatible numeric types '"), compiler__semantic__checker__BodyChecker_type_display(self, l_ty), KOBEL_STR("' and '"), compiler__semantic__checker__BodyChecker_type_display(self, r_ty), KOBEL_STR("'; cast explicitly with 'as'")));
-}
-}
-std__collections__List_mut_ptr_compiler__ast__AstNode targs = std__collections__List_mut_ptr_compiler__ast__AstNode_init(NULL, 0);
-bool __kobel_alive_targs = true;
-std__collections__List_mut_ptr_compiler__ast__AstNode_plus_assign(&targs, std__memory__Arena_ast_type_from_type(self->arena, elem_ty));
-compiler__semantic__symbols__GenericTemplate* tmpl = compiler__semantic__checker__BodyChecker_find_struct_template_for(self, KOBEL_STR("Range"));
-if (tmpl != NULL) {
-{
-compiler__semantic__types__Type* __ret_tmp = compiler__semantic__checker__BodyChecker_instantiate_template_struct(self, tmpl, &targs);
-if (__kobel_alive_targs) __kobel_drop_std__collections__List_mut_ptr_compiler__ast__AstNode(&targs);
-return __ret_tmp;
-}
-}
-compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Type 'Range' not found"));
-{
-compiler__semantic__types__Type* __ret_tmp = compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
-if (__kobel_alive_targs) __kobel_drop_std__collections__List_mut_ptr_compiler__ast__AstNode(&targs);
-return __ret_tmp;
-}
-}
-
 compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_unary_expr(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__semantic__types__Type* expected) {
 {
 compiler__ast__NodeData__UnaryExpr* un = NULL;
@@ -35373,9 +34766,9 @@ compiler__ast__NodeData__NamedType* nt = NULL;
 if (node != NULL && node->data.tag == compiler__ast__NodeData__NamedType__TAG && (nt = (compiler__ast__NodeData__NamedType*)(&node->data.u.NamedType), 1) && std__collections__List_mut_ptr_compiler__ast__AstNode_empty(&nt->type_args)) {
 size_t tp_idx;
 {
-__kobel_eu_usz__std__collections__CollectionErr __eu_src_113 = std__collections__List_compiler__ast__GenericParam_index_where(type_params, (kobel_closure){ (void*)__lambda_fn_61, (void*)&(struct __lambda_env_61){ nt } });
-if (__eu_src_113.is_ok) {
-tp_idx = __eu_src_113.u.ok;
+__kobel_eu_usz__std__collections__CollectionErr __eu_src_109 = std__collections__List_compiler__ast__GenericParam_index_where(type_params, (kobel_closure){ (void*)__lambda_fn_61, (void*)&(struct __lambda_env_61){ nt } });
+if (__eu_src_109.is_ok) {
+tp_idx = __eu_src_109.u.ok;
 } else {
 tp_idx = inferred->len;
 }
@@ -35387,9 +34780,9 @@ compiler__semantic__declaration__DeclarationCollector* d = self->decl;
 if (d != NULL) {
 size_t s_idx;
 {
-__kobel_eu_usz__std__collections__CollectionErr __eu_src_114 = std__collections__List_str_index_of(&d->subst_names, nt->name);
-if (__eu_src_114.is_ok) {
-s_idx = __eu_src_114.u.ok;
+__kobel_eu_usz__std__collections__CollectionErr __eu_src_110 = std__collections__List_str_index_of(&d->subst_names, nt->name);
+if (__eu_src_110.is_ok) {
+s_idx = __eu_src_110.u.ok;
 } else {
 s_idx = d->subst_types.len;
 }
@@ -35408,9 +34801,9 @@ std__collections__List_str tnames = compiler__semantic__symbols__GenericTemplate
 bool __kobel_alive_tnames = true;
 size_t t_idx;
 {
-__kobel_eu_usz__std__collections__CollectionErr __eu_src_115 = std__collections__List_str_index_of(&tnames, nt->name);
-if (__eu_src_115.is_ok) {
-t_idx = __eu_src_115.u.ok;
+__kobel_eu_usz__std__collections__CollectionErr __eu_src_111 = std__collections__List_str_index_of(&tnames, nt->name);
+if (__eu_src_111.is_ok) {
+t_idx = __eu_src_111.u.ok;
 } else {
 t_idx = rec->args.len;
 }
@@ -35551,9 +34944,9 @@ compiler__semantic__types__TypePayload__Struct* s = NULL;
 if (std__collections__List_mut_ptr_compiler__ast__AstNode_empty(&nt->type_args)) {
 size_t k;
 {
-__kobel_eu_usz__std__collections__CollectionErr __eu_src_116 = std__collections__List_compiler__ast__GenericParam_index_where(type_params, (kobel_closure){ (void*)__lambda_fn_63, (void*)&(struct __lambda_env_63){ nt } });
-if (__eu_src_116.is_ok) {
-k = __eu_src_116.u.ok;
+__kobel_eu_usz__std__collections__CollectionErr __eu_src_112 = std__collections__List_compiler__ast__GenericParam_index_where(type_params, (kobel_closure){ (void*)__lambda_fn_63, (void*)&(struct __lambda_env_63){ nt } });
+if (__eu_src_112.is_ok) {
+k = __eu_src_112.u.ok;
 } else {
 return;
 }
@@ -35739,6 +35132,613 @@ return;
 }
 }
 compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Interpolated value must implement Stringer"));
+}
+
+compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_binary_expr(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__semantic__types__Type* expected) {
+{
+compiler__ast__NodeData__BinaryExpr* bin = NULL;
+if (node != NULL && node->data.tag == compiler__ast__NodeData__BinaryExpr__TAG && (bin = (compiler__ast__NodeData__BinaryExpr*)(&node->data.u.BinaryExpr), 1)) {
+bool was_stmt = self->is_stmt_level;
+self->is_stmt_level = false;
+if (bin->op == 48) {
+return compiler__semantic__checker__BodyChecker_check_elvis_expr(self, node, bin, was_stmt, expected);
+}
+compiler__semantic__types__Type* num_expected = expected != NULL && compiler__semantic__types__Type_is_numeric(expected) ? expected : NULL;
+bool is_cmp = bin->op == 24 || bin->op == 25 || bin->op == 12 || bin->op == 26 || bin->op == 11 || bin->op == 27 || bin->op == 30 || bin->op == 31 || bin->op == 73;
+bool prev_safe_nav = self->in_safe_nav_context;
+bool prev_elvis = self->in_elvis_lhs;
+if (is_cmp) {
+self->in_safe_nav_context = true;
+}
+self->in_elvis_lhs = bin->op == 73 && compiler__ast__AstNode_unwrap_group(bin->right) != NULL && compiler__ast__AstNode_unwrap_group(bin->right)->data.tag == compiler__ast__NodeData__ArrayLiteralExpr__TAG;
+compiler__semantic__symbols__Symbol* left_untyped_sym = num_expected == NULL ? compiler__semantic__checker__BodyChecker_lookup_untyped_int_sym(self, bin->left) : NULL;
+bool prev_defer_int = self->defer_untyped_int_finalize;
+if (left_untyped_sym != NULL) {
+self->defer_untyped_int_finalize = true;
+}
+compiler__semantic__types__Type* lt = compiler__semantic__checker__BodyChecker_check_expr(self, bin->left, num_expected);
+self->defer_untyped_int_finalize = prev_defer_int;
+self->in_elvis_lhs = false;
+{
+compiler__ast__NodeData__ArrayLiteralExpr* al = NULL;
+if (bin->op == 73 && compiler__ast__AstNode_unwrap_group(bin->right) != NULL && compiler__ast__AstNode_unwrap_group(bin->right)->data.tag == compiler__ast__NodeData__ArrayLiteralExpr__TAG && (al = (compiler__ast__NodeData__ArrayLiteralExpr*)(&compiler__ast__AstNode_unwrap_group(bin->right)->data.u.ArrayLiteralExpr), 1)) {
+self->in_safe_nav_context = prev_safe_nav;
+self->in_elvis_lhs = prev_elvis;
+return compiler__semantic__checker__BodyChecker_check_in_list_op(self, node, bin, lt, al);
+}
+}
+compiler__semantic__types__Type* r_expected = num_expected;
+if (compiler__semantic__types__Type_is_numeric(lt) && left_untyped_sym == NULL) {
+r_expected = lt;
+}
+compiler__semantic__types__Type* rt = compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
+if (bin->op == 30 || bin->op == 31) {
+compiler__semantic__symbols__SymbolTable_enter_scope(self->symtab, false);
+compiler__semantic__checker__BodyChecker_push_non_null_scope(self);
+if (bin->op == 30) {
+compiler__semantic__checker__BodyChecker_apply_truthy_null_guards(self, bin->left);
+} else {
+compiler__semantic__checker__BodyChecker_apply_falsy_null_guards(self, bin->left);
+}
+rt = compiler__semantic__checker__BodyChecker_check_expr(self, bin->right, r_expected);
+compiler__semantic__checker__BodyChecker_pop_non_null_scope(self);
+compiler__semantic__symbols__SymbolTable_exit_scope(self->symtab);
+} else {
+rt = compiler__semantic__checker__BodyChecker_check_expr(self, bin->right, r_expected);
+}
+self->in_safe_nav_context = prev_safe_nav;
+self->in_elvis_lhs = prev_elvis;
+bool is_shift = bin->op == 28 || bin->op == 29;
+if (left_untyped_sym != NULL && left_untyped_sym->untyped_int_decl != NULL && !is_shift) {
+if (!compiler__semantic__checker__BodyChecker_is_untyped_int_literal(self, bin->right)) {
+if (compiler__semantic__checker__BodyChecker_can_adopt_untyped_int(self, left_untyped_sym, rt)) {
+compiler__semantic__checker__BodyChecker_adopt_untyped_int_var(self, left_untyped_sym, rt);
+lt = rt;
+compiler__semantic__checker__BodyChecker_annotate_type(self, bin->left, rt);
+} else {
+left_untyped_sym->untyped_int_decl = NULL;
+left_untyped_sym->untyped_int_init = NULL;
+}
+}
+}
+if (!is_shift && compiler__semantic__checker__BodyChecker_is_untyped_literal(self, bin->left) && compiler__semantic__types__Type_is_numeric(rt) && !compiler__semantic__types__Type_equals(lt, rt)) {
+lt = compiler__semantic__checker__BodyChecker_check_expr(self, bin->left, rt);
+}
+if (!is_shift && compiler__semantic__checker__BodyChecker_is_untyped_literal(self, bin->right) && compiler__semantic__types__Type_is_numeric(lt) && !compiler__semantic__types__Type_equals(rt, lt)) {
+rt = compiler__semantic__checker__BodyChecker_check_expr(self, bin->right, lt);
+}
+return bin->op == 6 || bin->op == 7 || bin->op == 8 || bin->op == 9 || bin->op == 10 ? compiler__semantic__checker__BodyChecker_check_arith_op(self, node, bin, lt, rt) : bin->op == 19 || bin->op == 20 || bin->op == 21 || bin->op == 28 || bin->op == 29 ? compiler__semantic__checker__BodyChecker_check_bitwise_op(self, node, bin, lt, rt) : bin->op == 24 || bin->op == 25 ? compiler__semantic__checker__BodyChecker_check_equality_op(self, node, bin, lt, rt) : bin->op == 12 || bin->op == 26 || bin->op == 11 || bin->op == 27 ? compiler__semantic__checker__BodyChecker_check_ordering_op(self, node, lt, rt) : bin->op == 30 || bin->op == 31 ? compiler__semantic__checker__BodyChecker_check_logic_op(self, node, lt, rt) : bin->op == 73 ? compiler__semantic__checker__BodyChecker_check_in_op(self, node, bin, lt, rt) : bin->op == 34 || bin->op == 35 ? compiler__semantic__checker__BodyChecker_check_range_op(self, node, bin, lt, rt) : lt;
+}
+}
+return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
+}
+
+bool compiler__semantic__checker__BodyChecker_is_safe_nav_expr(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* expr) {
+if (expr == NULL) {
+return false;
+}
+compiler__ast__AstNode* cur = compiler__ast__AstNode_unwrap_group(expr);
+{
+compiler__ast__NodeData__MemberExpr* mem = NULL;
+if (cur != NULL && cur->data.tag == compiler__ast__NodeData__MemberExpr__TAG && (mem = (compiler__ast__NodeData__MemberExpr*)(&cur->data.u.MemberExpr), 1)) {
+return mem->is_safe;
+}
+}
+{
+compiler__ast__NodeData__CallExpr* call = NULL;
+compiler__ast__NodeData__MemberExpr* cmem = NULL;
+if (cur != NULL && cur->data.tag == compiler__ast__NodeData__CallExpr__TAG && (call = (compiler__ast__NodeData__CallExpr*)(&cur->data.u.CallExpr), 1) && call->callee != NULL && call->callee->data.tag == compiler__ast__NodeData__MemberExpr__TAG && (cmem = (compiler__ast__NodeData__MemberExpr*)(&call->callee->data.u.MemberExpr), 1)) {
+return cmem->is_safe;
+}
+}
+return false;
+}
+
+compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_elvis_expr(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__BinaryExpr* bin, bool was_stmt, compiler__semantic__types__Type* expected) {
+bool prev_safe_nav = self->in_safe_nav_context;
+bool prev_elvis = self->in_elvis_lhs;
+self->in_safe_nav_context = true;
+self->in_elvis_lhs = compiler__semantic__checker__BodyChecker_is_safe_nav_expr(self, bin->left);
+compiler__semantic__types__Type* lt = compiler__semantic__checker__BodyChecker_check_expr(self, bin->left, NULL);
+self->in_safe_nav_context = prev_safe_nav;
+self->in_elvis_lhs = prev_elvis;
+bool is_safe_nav = compiler__semantic__checker__BodyChecker_is_safe_nav_expr(self, bin->left);
+compiler__semantic__checker__BodyChecker_ensure(self, (lt->kind == 16 || lt->kind == 15) || is_safe_nav, bin->left, KOBEL_STR("Left-hand side of Elvis operator '?:' must be a pointer, string, or safe navigation '?'"));
+bool is_jump = (bin->right != NULL && bin->right->data.tag == compiler__ast__NodeData__ReturnStmt__TAG) || (bin->right != NULL && bin->right->data.tag == compiler__ast__NodeData__BreakStmt__TAG) || (bin->right != NULL && bin->right->data.tag == compiler__ast__NodeData__ContinueStmt__TAG) || (bin->right != NULL && bin->right->data.tag == compiler__ast__NodeData__YieldStmt__TAG) || (bin->right != NULL && bin->right->data.tag == compiler__ast__NodeData__BlockStmt__TAG);
+compiler__semantic__types__Type* rt = NULL;
+if (is_jump) {
+compiler__semantic__checker__BodyChecker_ensure(self, was_stmt, bin->right, kobel_concat(2, KOBEL_STR("Elvis operator with jump statement ('return', 'yield', 'break', 'continue') is "), KOBEL_STR("only allowed in variable declarations, assignments, or statement expressions")));
+compiler__semantic__checker__BodyChecker_check_statement(self, bin->right);
+} else {
+compiler__semantic__types__Type* lt_non_null;
+if (lt != NULL && lt->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG) {
+compiler__semantic__types__TypePayload__Pointer* lp = (compiler__semantic__types__TypePayload__Pointer*)(&lt->data.u.Pointer);
+if (lp->nullable) {
+lt_non_null = std__memory__Arena_pointer_type(self->arena, lp->pointee, lp->mutable);
+goto __when_end_113;
+}
+lt_non_null = lt;
+goto __when_end_113;
+} else {
+lt_non_null = lt;
+}
+__when_end_113:;
+compiler__semantic__types__TypePayload__ErrorUnion* exp_eu = NULL;
+{
+compiler__semantic__types__TypePayload__ErrorUnion* eu = NULL;
+if (expected != NULL && expected->data.tag == compiler__semantic__types__TypePayload__ErrorUnion__TAG && (eu = (compiler__semantic__types__TypePayload__ErrorUnion*)(&expected->data.u.ErrorUnion), 1)) {
+exp_eu = eu;
+}
+}
+bool can_eu_elvis = false;
+if (exp_eu != NULL && compiler__semantic__types__Type_can_assign(exp_eu->ok, lt_non_null)) {
+can_eu_elvis = true;
+}
+compiler__semantic__types__Type* rhs_expected = can_eu_elvis ? expected : lt;
+self->is_stmt_level = was_stmt;
+rt = compiler__semantic__checker__BodyChecker_check_expr(self, bin->right, rhs_expected);
+self->is_stmt_level = false;
+if (can_eu_elvis && exp_eu != NULL && rt != NULL && compiler__semantic__types__Type_can_assign(exp_eu->err, rt)) {
+return expected;
+}
+bool lt_is_null_lit;
+if (lt != NULL && lt->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG) {
+compiler__semantic__types__TypePayload__Pointer* lp = (compiler__semantic__types__TypePayload__Pointer*)(&lt->data.u.Pointer);
+lt_is_null_lit = (*lp->pointee).kind == 0;
+} else {
+lt_is_null_lit = false;
+}
+__when_end_114:;
+compiler__semantic__checker__BodyChecker_ensure(self, compiler__semantic__types__Type_can_assign(lt, rt) || lt_is_null_lit || compiler__semantic__types__Type_can_assign(rt, lt), bin->right, KOBEL_STR("Right-hand side of Elvis operator '?:' has incompatible type"));
+}
+if (is_safe_nav && !(lt->kind == 16 || lt->kind == 15)) {
+return lt;
+}
+{
+compiler__semantic__types__TypePayload__Pointer* pt = NULL;
+if (lt != NULL && lt->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (pt = (compiler__semantic__types__TypePayload__Pointer*)(&lt->data.u.Pointer), 1)) {
+if ((*pt->pointee).kind == 0 && !is_jump && rt != NULL) {
+return rt;
+}
+if (pt->nullable) {
+bool r_non_null_ptr = false;
+{
+compiler__semantic__types__TypePayload__Pointer* rpt = NULL;
+if (rt != NULL && rt->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (rpt = (compiler__semantic__types__TypePayload__Pointer*)(&rt->data.u.Pointer), 1)) {
+r_non_null_ptr = !rpt->nullable;
+}
+}
+if (is_jump || r_non_null_ptr) {
+return std__memory__Arena_pointer_type(self->arena, pt->pointee, pt->mutable);
+}
+}
+}
+}
+return lt;
+}
+
+compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_arith_op(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__BinaryExpr* bin, compiler__semantic__types__Type* lt, compiler__semantic__types__Type* rt) {
+if (bin->op == 6 && lt->kind == 15 && !compiler__semantic__types__Type_is_enum(lt)) {
+return compiler__semantic__types__PrimTypes_t_str(compiler__semantic__checker__BodyChecker_prims(self));
+}
+if (compiler__semantic__types__Type_is_numeric(lt) && compiler__semantic__types__Type_is_numeric(rt)) {
+compiler__semantic__types__Type* common = compiler__semantic__types__Type_common_numeric_type(lt, rt);
+if (common != NULL) {
+return common;
+}
+compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(5, KOBEL_STR("Incompatible numeric types '"), compiler__semantic__checker__BodyChecker_type_display(self, lt), KOBEL_STR("' and '"), compiler__semantic__checker__BodyChecker_type_display(self, rt), KOBEL_STR("'; cast explicitly with 'as'")));
+return lt;
+}
+if (lt->kind == 2 && !compiler__semantic__types__Type_is_enum(lt)) {
+if (bin->op == 6 && compiler__semantic__types__Type_is_integer(rt)) {
+return lt;
+}
+if (bin->op == 7 && compiler__semantic__types__Type_is_integer(rt)) {
+return lt;
+}
+if (bin->op == 7 && rt->kind == 2 && !compiler__semantic__types__Type_is_enum(rt)) {
+return compiler__semantic__types__PrimTypes_t_i32(compiler__semantic__checker__BodyChecker_prims(self));
+}
+}
+if (rt->kind == 2 && !compiler__semantic__types__Type_is_enum(rt) && bin->op == 6 && compiler__semantic__types__Type_is_integer(lt)) {
+return rt;
+}
+{
+compiler__semantic__types__TypePayload__Struct* ls = NULL;
+if (lt != NULL && lt->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (ls = (compiler__semantic__types__TypePayload__Struct*)(&lt->data.u.Struct), 1)) {
+kobel_str op_name = bin->op == 6 ? KOBEL_STR("plus") : bin->op == 7 ? KOBEL_STR("minus") : bin->op == 8 ? KOBEL_STR("mul") : bin->op == 9 ? KOBEL_STR("div") : bin->op == 10 ? KOBEL_STR("rem") : KOBEL_STR("");
+if (!str_empty(op_name)) {
+compiler__semantic__types__StructType* s_info = ls->info;
+std__collections__List_ptr_compiler__semantic__types__Type arg_types = std__collections__List_ptr_compiler__semantic__types__Type_init(NULL, 0);
+bool __kobel_alive_arg_types = true;
+std__collections__List_ptr_compiler__semantic__types__Type_plus_assign(&arg_types, lt);
+std__collections__List_ptr_compiler__semantic__types__Type_plus_assign(&arg_types, rt);
+compiler__semantic__types__MethodInfo* mi = compiler__semantic__types__StructType_find_operator(s_info, op_name, (__kobel_alive_arg_types = false, arg_types));
+if (mi != NULL) {
+compiler__semantic__checker__BodyChecker_set_method(self, node, mi);
+{
+compiler__semantic__types__TypePayload__Fn* fn_t = NULL;
+if (mi->fn_type != NULL && mi->fn_type->data.tag == compiler__semantic__types__TypePayload__Fn__TAG && (fn_t = (compiler__semantic__types__TypePayload__Fn*)(&mi->fn_type->data.u.Fn), 1)) {
+{
+compiler__semantic__types__Type* __ret_tmp = fn_t->return_type;
+if (__kobel_alive_arg_types) __kobel_drop_std__collections__List_ptr_compiler__semantic__types__Type(&arg_types);
+return __ret_tmp;
+}
+}
+}
+}
+if (__kobel_alive_arg_types) __kobel_drop_std__collections__List_ptr_compiler__semantic__types__Type(&arg_types);
+}
+}
+}
+compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Arithmetic operator not supported for these types"));
+return lt;
+}
+
+compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_bitwise_op(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__BinaryExpr* bin, compiler__semantic__types__Type* lt, compiler__semantic__types__Type* rt) {
+if (compiler__semantic__types__Type_is_integer(lt) && compiler__semantic__types__Type_is_integer(rt)) {
+if (bin->op == 28 || bin->op == 29) {
+return lt;
+}
+compiler__semantic__types__Type* common = compiler__semantic__types__Type_common_numeric_type(lt, rt);
+if (common != NULL) {
+return common;
+}
+compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(5, KOBEL_STR("Incompatible integer types '"), compiler__semantic__checker__BodyChecker_type_display(self, lt), KOBEL_STR("' and '"), compiler__semantic__checker__BodyChecker_type_display(self, rt), KOBEL_STR("' in bitwise operation; cast explicitly with 'as'")));
+return lt;
+}
+{
+compiler__semantic__types__TypePayload__Struct* ls = NULL;
+if (lt != NULL && lt->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (ls = (compiler__semantic__types__TypePayload__Struct*)(&lt->data.u.Struct), 1)) {
+kobel_str op_name = bin->op == 19 ? KOBEL_STR("bit_and") : bin->op == 20 ? KOBEL_STR("bit_or") : bin->op == 21 ? KOBEL_STR("bit_xor") : bin->op == 28 ? KOBEL_STR("shl") : bin->op == 29 ? KOBEL_STR("shr") : KOBEL_STR("");
+if (!str_empty(op_name)) {
+compiler__semantic__types__StructType* s_info = ls->info;
+std__collections__List_ptr_compiler__semantic__types__Type arg_types = std__collections__List_ptr_compiler__semantic__types__Type_init(NULL, 0);
+bool __kobel_alive_arg_types = true;
+std__collections__List_ptr_compiler__semantic__types__Type_plus_assign(&arg_types, lt);
+std__collections__List_ptr_compiler__semantic__types__Type_plus_assign(&arg_types, rt);
+compiler__semantic__types__MethodInfo* mi = compiler__semantic__types__StructType_find_operator(s_info, op_name, (__kobel_alive_arg_types = false, arg_types));
+if (mi != NULL) {
+compiler__semantic__checker__BodyChecker_set_method(self, node, mi);
+{
+compiler__semantic__types__TypePayload__Fn* fn_t = NULL;
+if (mi->fn_type != NULL && mi->fn_type->data.tag == compiler__semantic__types__TypePayload__Fn__TAG && (fn_t = (compiler__semantic__types__TypePayload__Fn*)(&mi->fn_type->data.u.Fn), 1)) {
+{
+compiler__semantic__types__Type* __ret_tmp = fn_t->return_type;
+if (__kobel_alive_arg_types) __kobel_drop_std__collections__List_ptr_compiler__semantic__types__Type(&arg_types);
+return __ret_tmp;
+}
+}
+}
+}
+if (__kobel_alive_arg_types) __kobel_drop_std__collections__List_ptr_compiler__semantic__types__Type(&arg_types);
+}
+}
+}
+compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Bitwise operator requires integer operands"));
+return lt;
+}
+
+compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_equality_op(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__BinaryExpr* bin, compiler__semantic__types__Type* lt, compiler__semantic__types__Type* rt) {
+if (lt->kind == 20 || rt->kind == 20) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(2, KOBEL_STR("Cannot compare error union with '==' or '!=' directly; "), KOBEL_STR("handle with '!:', '!', or match with 'is' / 'when'")));
+return compiler__semantic__types__PrimTypes_t_bool(compiler__semantic__checker__BodyChecker_prims(self));
+}
+if (compiler__semantic__types__Type_is_fault(lt) || compiler__semantic__types__Type_is_fault(rt)) {
+compiler__semantic__types__Type* flt_ty = compiler__semantic__types__Type_is_fault(lt) ? lt : rt;
+{
+compiler__semantic__types__TypePayload__Struct* fs = NULL;
+if (flt_ty != NULL && flt_ty->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (fs = (compiler__semantic__types__TypePayload__Struct*)(&flt_ty->data.u.Struct), 1)) {
+compiler__semantic__types__StructType* s_info = fs->info;
+std__collections__List_ptr_compiler__semantic__types__Type eq_args = std__collections__List_ptr_compiler__semantic__types__Type_init(NULL, 0);
+bool __kobel_alive_eq_args = true;
+std__collections__List_ptr_compiler__semantic__types__Type_plus_assign(&eq_args, flt_ty);
+std__collections__List_ptr_compiler__semantic__types__Type_plus_assign(&eq_args, compiler__semantic__types__Type_is_fault(lt) ? rt : lt);
+compiler__semantic__types__MethodInfo* mi = compiler__semantic__types__StructType_find_operator(s_info, KOBEL_STR("equals"), (__kobel_alive_eq_args = false, eq_args));
+if (mi != NULL) {
+compiler__semantic__checker__BodyChecker_set_method(self, node, mi);
+{
+compiler__semantic__types__Type* __ret_tmp = compiler__semantic__types__PrimTypes_t_bool(compiler__semantic__checker__BodyChecker_prims(self));
+if (__kobel_alive_eq_args) __kobel_drop_std__collections__List_ptr_compiler__semantic__types__Type(&eq_args);
+return __ret_tmp;
+}
+}
+if (__kobel_alive_eq_args) __kobel_drop_std__collections__List_ptr_compiler__semantic__types__Type(&eq_args);
+}
+}
+compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(2, kobel_concat(3, KOBEL_STR("Cannot compare fault '"), compiler__semantic__checker__BodyChecker_type_display(self, flt_ty), KOBEL_STR("' with '==' or '!=' directly; ")), KOBEL_STR("use 'is' or 'when' pattern matching")));
+return compiler__semantic__types__PrimTypes_t_bool(compiler__semantic__checker__BodyChecker_prims(self));
+}
+if (lt->kind == 15 && rt->kind == 15 && !compiler__semantic__types__Type_is_enum(lt) && !compiler__semantic__types__Type_is_enum(rt)) {
+return compiler__semantic__types__PrimTypes_t_bool(compiler__semantic__checker__BodyChecker_prims(self));
+}
+{
+compiler__semantic__types__TypePayload__Pointer* lp = NULL;
+compiler__semantic__types__TypePayload__Pointer* rp = NULL;
+if (lt != NULL && lt->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (lp = (compiler__semantic__types__TypePayload__Pointer*)(&lt->data.u.Pointer), 1) && rt != NULL && rt->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (rp = (compiler__semantic__types__TypePayload__Pointer*)(&rt->data.u.Pointer), 1)) {
+if ((*lp->pointee).kind == 0 || (*rp->pointee).kind == 0) {
+return compiler__semantic__types__PrimTypes_t_bool(compiler__semantic__checker__BodyChecker_prims(self));
+}
+}
+}
+{
+compiler__semantic__types__TypePayload__Struct* ls = NULL;
+if (lt != NULL && lt->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (ls = (compiler__semantic__types__TypePayload__Struct*)(&lt->data.u.Struct), 1)) {
+compiler__semantic__checker__BodyChecker_ensure(self, compiler__semantic__types__Type_can_assign(lt, rt) || compiler__semantic__types__Type_can_assign(rt, lt), node, KOBEL_STR("Cannot compare different types"));
+compiler__semantic__types__StructType* s_info = ls->info;
+std__collections__List_ptr_compiler__semantic__types__Type arg_types = std__collections__List_ptr_compiler__semantic__types__Type_init(NULL, 0);
+bool __kobel_alive_arg_types = true;
+std__collections__List_ptr_compiler__semantic__types__Type_plus_assign(&arg_types, lt);
+std__collections__List_ptr_compiler__semantic__types__Type_plus_assign(&arg_types, rt);
+compiler__semantic__types__MethodInfo* mi = compiler__semantic__types__StructType_find_operator(s_info, KOBEL_STR("equals"), (__kobel_alive_arg_types = false, arg_types));
+if (mi != NULL) {
+compiler__semantic__checker__BodyChecker_set_method(self, node, mi);
+}
+{
+compiler__semantic__types__Type* __ret_tmp = compiler__semantic__types__PrimTypes_t_bool(compiler__semantic__checker__BodyChecker_prims(self));
+if (__kobel_alive_arg_types) __kobel_drop_std__collections__List_ptr_compiler__semantic__types__Type(&arg_types);
+return __ret_tmp;
+}
+}
+}
+compiler__semantic__checker__BodyChecker_ensure(self, compiler__semantic__types__Type_can_assign(lt, rt) || compiler__semantic__types__Type_can_assign(rt, lt), node, KOBEL_STR("Cannot compare different types"));
+return compiler__semantic__types__PrimTypes_t_bool(compiler__semantic__checker__BodyChecker_prims(self));
+}
+
+compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_ordering_op(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__semantic__types__Type* lt, compiler__semantic__types__Type* rt) {
+bool is_num_comp = compiler__semantic__types__Type_is_numeric(lt) && compiler__semantic__types__Type_is_numeric(rt);
+bool is_char_comp = lt->kind == 2 && rt->kind == 2 && !compiler__semantic__types__Type_is_enum(lt) && !compiler__semantic__types__Type_is_enum(rt);
+if (is_num_comp) {
+if (compiler__semantic__types__Type_common_numeric_type(lt, rt) == NULL) {
+compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(5, KOBEL_STR("Cannot compare incompatible numeric types '"), compiler__semantic__checker__BodyChecker_type_display(self, lt), KOBEL_STR("' and '"), compiler__semantic__checker__BodyChecker_type_display(self, rt), KOBEL_STR("'; cast explicitly with 'as'")));
+}
+return compiler__semantic__types__PrimTypes_t_bool(compiler__semantic__checker__BodyChecker_prims(self));
+}
+compiler__semantic__checker__BodyChecker_ensure(self, is_char_comp, node, KOBEL_STR("Comparison requires numeric or char operands"));
+return compiler__semantic__types__PrimTypes_t_bool(compiler__semantic__checker__BodyChecker_prims(self));
+}
+
+compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_logic_op(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__semantic__types__Type* lt, compiler__semantic__types__Type* rt) {
+compiler__semantic__checker__BodyChecker_ensure(self, lt->kind == 1 && rt->kind == 1, node, KOBEL_STR("Logical operators require bool operands"));
+return compiler__semantic__types__PrimTypes_t_bool(compiler__semantic__checker__BodyChecker_prims(self));
+}
+
+compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_in_op(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__BinaryExpr* bin, compiler__semantic__types__Type* lt, compiler__semantic__types__Type* rt) {
+compiler__semantic__types__Type* l_ty = lt;
+compiler__semantic__types__Type* r_struct_ty;
+if (rt != NULL && rt->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG) {
+compiler__semantic__types__TypePayload__Pointer* rp = (compiler__semantic__types__TypePayload__Pointer*)(&rt->data.u.Pointer);
+r_struct_ty = rp->pointee;
+} else {
+r_struct_ty = rt;
+}
+__when_end_115:;
+{
+compiler__semantic__types__TypePayload__Struct* rs = NULL;
+if (r_struct_ty != NULL && r_struct_ty->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (rs = (compiler__semantic__types__TypePayload__Struct*)(&r_struct_ty->data.u.Struct), 1)) {
+compiler__semantic__types__StructType* s_info = rs->info;
+if (compiler__semantic__checker__BodyChecker_is_untyped_literal(self, bin->left) && s_info->fields.len > 0) {
+compiler__semantic__types__Type* elem_ty = std__collections__List_compiler__semantic__types__StructField_get(&s_info->fields, 0).type_ptr;
+if (elem_ty != NULL && (compiler__semantic__types__Type_is_numeric(elem_ty) || elem_ty->kind == 2)) {
+l_ty = compiler__semantic__checker__BodyChecker_check_expr(self, bin->left, elem_ty);
+}
+}
+std__collections__List_ptr_compiler__semantic__types__Type arg_types = std__collections__List_ptr_compiler__semantic__types__Type_init(NULL, 0);
+bool __kobel_alive_arg_types = true;
+std__collections__List_ptr_compiler__semantic__types__Type_plus_assign(&arg_types, r_struct_ty);
+std__collections__List_ptr_compiler__semantic__types__Type_plus_assign(&arg_types, l_ty);
+compiler__semantic__types__MethodInfo* mi = compiler__semantic__types__StructType_find_operator(s_info, KOBEL_STR("contains"), (__kobel_alive_arg_types = false, arg_types));
+if (mi != NULL) {
+compiler__semantic__checker__BodyChecker_set_method(self, node, mi);
+{
+compiler__semantic__types__Type* __ret_tmp = compiler__semantic__types__PrimTypes_t_bool(compiler__semantic__checker__BodyChecker_prims(self));
+if (__kobel_alive_arg_types) __kobel_drop_std__collections__List_ptr_compiler__semantic__types__Type(&arg_types);
+return __ret_tmp;
+}
+}
+if (__kobel_alive_arg_types) __kobel_drop_std__collections__List_ptr_compiler__semantic__types__Type(&arg_types);
+}
+}
+{
+compiler__semantic__types__TypePayload__Struct* rs = NULL;
+if (compiler__semantic__types__Type_is_list(rt) && rt != NULL && rt->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (rs = (compiler__semantic__types__TypePayload__Struct*)(&rt->data.u.Struct), 1)) {
+compiler__semantic__types__StructType* s = rs->info;
+if (s->fields.len > 0) {
+compiler__semantic__types__Type* f0_ty = std__collections__List_compiler__semantic__types__StructField_get(&s->fields, 0).type_ptr;
+{
+compiler__semantic__types__TypePayload__Pointer* fp = NULL;
+if (f0_ty != NULL && f0_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (fp = (compiler__semantic__types__TypePayload__Pointer*)(&f0_ty->data.u.Pointer), 1)) {
+compiler__semantic__types__Type* elem_t = fp->pointee;
+if (elem_t != NULL && elem_t->kind == 15 && lt->kind == 15) {
+std__collections__List_mut_ptr_compiler__ast__AstNode args = std__collections__List_mut_ptr_compiler__ast__AstNode_init(NULL, 0);
+bool __kobel_alive_args = true;
+std__collections__List_mut_ptr_compiler__ast__AstNode_plus_assign(&args, bin->right);
+compiler__ast__AstNode* mem = std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 13, .u.MemberExpr = { bin->left, KOBEL_STR("in_list"), false } }, node->span);
+compiler__ast__AstNode* call_node = std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 12, .u.CallExpr = { mem, (__kobel_alive_args = false, args), std__collections__List_mut_ptr_compiler__ast__AstNode_init(NULL, 0) } }, node->span);
+compiler__semantic__checker__BodyChecker_set_resolved(self, node, call_node);
+{
+compiler__semantic__types__Type* __ret_tmp = compiler__semantic__checker__BodyChecker_check_expr(self, call_node, NULL);
+if (__kobel_alive_args) __kobel_drop_std__collections__List_mut_ptr_compiler__ast__AstNode(&args);
+return __ret_tmp;
+}
+}
+}
+}
+}
+}
+}
+std__collections__List_mut_ptr_compiler__ast__AstNode args = std__collections__List_mut_ptr_compiler__ast__AstNode_init(NULL, 0);
+bool __kobel_alive_args = true;
+std__collections__List_mut_ptr_compiler__ast__AstNode_plus_assign(&args, bin->left);
+compiler__ast__AstNode* mem = std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 13, .u.MemberExpr = { bin->right, KOBEL_STR("contains"), false } }, node->span);
+compiler__ast__AstNode* call_node = std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 12, .u.CallExpr = { mem, (__kobel_alive_args = false, args), std__collections__List_mut_ptr_compiler__ast__AstNode_init(NULL, 0) } }, node->span);
+compiler__semantic__checker__BodyChecker_set_resolved(self, node, call_node);
+{
+compiler__semantic__types__Type* __ret_tmp = compiler__semantic__checker__BodyChecker_check_expr(self, call_node, NULL);
+if (__kobel_alive_args) __kobel_drop_std__collections__List_mut_ptr_compiler__ast__AstNode(&args);
+return __ret_tmp;
+}
+}
+
+compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_in_list_op(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__BinaryExpr* bin, compiler__semantic__types__Type* lt, compiler__ast__NodeData__ArrayLiteralExpr* al) {
+if (std__collections__List_mut_ptr_compiler__ast__AstNode_empty(&al->elements)) {
+compiler__semantic__checker__BodyChecker_report_error(self, bin->right, KOBEL_STR("Candidate list in 'in' operator cannot be empty"));
+return compiler__semantic__types__PrimTypes_t_bool(compiler__semantic__checker__BodyChecker_prims(self));
+}
+compiler__semantic__types__Type* subj_ty = lt;
+compiler__semantic__types__Type* base_ty = subj_ty;
+bool is_ptr = false;
+{
+compiler__semantic__types__TypePayload__Pointer* bp = NULL;
+if (base_ty != NULL && base_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (bp = (compiler__semantic__types__TypePayload__Pointer*)(&base_ty->data.u.Pointer), 1)) {
+is_ptr = true;
+base_ty = bp->pointee;
+}
+}
+compiler__semantic__types__EnumInfo* enum_info = NULL;
+{
+compiler__semantic__types__TypePayload__Enum* be = NULL;
+compiler__semantic__types__TypePayload__Struct* bs = NULL;
+if (base_ty != NULL && base_ty->data.tag == compiler__semantic__types__TypePayload__Enum__TAG && (be = (compiler__semantic__types__TypePayload__Enum*)(&base_ty->data.u.Enum), 1)) {
+enum_info = be->info;
+} else if (base_ty != NULL && base_ty->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (bs = (compiler__semantic__types__TypePayload__Struct*)(&base_ty->data.u.Struct), 1)) {
+enum_info = compiler__semantic__symbols__SymbolTable_find_enum_info(self->symtab, (*bs->info).name);
+}
+}
+{
+size_t __for_n = std__collections__List_mut_ptr_compiler__ast__AstNode_count(&al->elements);
+size_t __for_i = 0;
+while (__for_i < __for_n) {
+compiler__ast__AstNode* el = std__collections__List_mut_ptr_compiler__ast__AstNode_at(&al->elements, __for_i);
+compiler__ast__AstNode* unwrapped_el = compiler__ast__AstNode_unwrap_group(el);
+{
+compiler__ast__NodeData__BinaryExpr* rbin = NULL;
+if (unwrapped_el != NULL && unwrapped_el->data.tag == compiler__ast__NodeData__BinaryExpr__TAG && (rbin = (compiler__ast__NodeData__BinaryExpr*)(&unwrapped_el->data.u.BinaryExpr), 1) && (rbin->op == 34 || rbin->op == 35)) {
+compiler__semantic__checker__BodyChecker_check_in_list_elem(self, rbin->left, bin, subj_ty, base_ty, is_ptr, enum_info);
+compiler__semantic__checker__BodyChecker_check_in_list_elem(self, rbin->right, bin, subj_ty, base_ty, is_ptr, enum_info);
+bool is_valid_range_subj;
+if (subj_ty != NULL && subj_ty->data.tag == compiler__semantic__types__TypePayload__Enum__TAG) {
+compiler__semantic__types__TypePayload__Enum* se = (compiler__semantic__types__TypePayload__Enum*)(&subj_ty->data.u.Enum);
+is_valid_range_subj = compiler__semantic__types__Type_is_numeric((*se->info).underlying) || (*(*se->info).underlying).kind == 2;
+} else {
+is_valid_range_subj = compiler__semantic__types__Type_is_numeric(subj_ty) || subj_ty->kind == 2;
+}
+__when_end_116:;
+compiler__semantic__checker__BodyChecker_ensure(self, is_valid_range_subj, unwrapped_el, KOBEL_STR("Range in 'in' list requires a numeric or char operand"));
+compiler__semantic__checker__BodyChecker_annotate_type(self, unwrapped_el, compiler__semantic__types__PrimTypes_t_bool(compiler__semantic__checker__BodyChecker_prims(self)));
+} else {
+compiler__semantic__types__Type* el_ty = compiler__semantic__checker__BodyChecker_check_in_list_elem(self, el, bin, subj_ty, base_ty, is_ptr, enum_info);
+if (compiler__semantic__checker__BodyChecker_is_untyped_literal(self, bin->left) && compiler__semantic__types__Type_is_numeric(el_ty) && !compiler__semantic__types__Type_equals(subj_ty, el_ty)) {
+subj_ty = compiler__semantic__checker__BodyChecker_check_expr(self, bin->left, el_ty);
+base_ty = subj_ty;
+}
+}
+}
+__for_i = __for_i + 1;
+}
+}
+compiler__semantic__checker__BodyChecker_annotate_type(self, bin->right, compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self)));
+return compiler__semantic__types__PrimTypes_t_bool(compiler__semantic__checker__BodyChecker_prims(self));
+}
+
+compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_in_list_elem(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* el, compiler__ast__NodeData__BinaryExpr* bin, compiler__semantic__types__Type* subj_ty, compiler__semantic__types__Type* base_ty, bool is_ptr, compiler__semantic__types__EnumInfo* enum_info) {
+compiler__ast__AstNode* unwrapped_el = compiler__ast__AstNode_unwrap_group(el);
+if (enum_info != NULL) {
+compiler__semantic__types__EnumInfo* ei = enum_info;
+kobel_str vname = KOBEL_STR("");
+bool is_explicit_enum_mem = false;
+{
+compiler__ast__NodeData__MemberExpr* mem = NULL;
+compiler__ast__NodeData__IdentifierExpr* oid = NULL;
+compiler__ast__NodeData__IdentifierExpr* id = NULL;
+if (unwrapped_el != NULL && unwrapped_el->data.tag == compiler__ast__NodeData__MemberExpr__TAG && (mem = (compiler__ast__NodeData__MemberExpr*)(&unwrapped_el->data.u.MemberExpr), 1) && mem->object != NULL && mem->object->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG && (oid = (compiler__ast__NodeData__IdentifierExpr*)(&mem->object->data.u.IdentifierExpr), 1)) {
+if (str_empty(oid->name) || (kobel_streq(oid->name, ei->name) || kobel_streq(oid->name, ei->c_name))) {
+vname = mem->member;
+is_explicit_enum_mem = true;
+}
+} else if (unwrapped_el != NULL && unwrapped_el->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG && (id = (compiler__ast__NodeData__IdentifierExpr*)(&unwrapped_el->data.u.IdentifierExpr), 1) && compiler__semantic__symbols__SymbolTable_lookup(self->symtab, id->name) == NULL && compiler__semantic__types__EnumInfo_find_member(ei, id->name) != NULL) {
+vname = id->name;
+}
+}
+if (!str_empty(vname)) {
+compiler__semantic__types__EnumMemberInfo* mi = compiler__semantic__types__EnumInfo_find_member(ei, vname);
+if (mi == NULL) {
+compiler__semantic__checker__BodyChecker_report_error(self, el, kobel_concat(5, KOBEL_STR("Enum '"), ei->name, KOBEL_STR("' has no member '"), vname, KOBEL_STR("'")));
+return subj_ty;
+}
+{
+compiler__semantic__types__TypePayload__Struct* bs = NULL;
+if (ei->is_payload && base_ty != NULL && base_ty->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (bs = (compiler__semantic__types__TypePayload__Struct*)(&base_ty->data.u.Struct), 1)) {
+compiler__semantic__types__StructType* base_s = bs->info;
+compiler__ast__AstNode* dummy_t = std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 1, .u.NamedType = { base_s->c_name, std__collections__List_mut_ptr_compiler__ast__AstNode_init(NULL, 0) } }, unwrapped_el->span);
+compiler__ast__AstNode* is_node = std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 24, .u.IsExpr = { bin->left, dummy_t, KOBEL_STR("") } }, unwrapped_el->span);
+compiler__semantic__symbols__IsPatternInfo pat_info = (compiler__semantic__symbols__IsPatternInfo){ ei->tag_field, base_s->c_name, is_ptr, KOBEL_STR(""), false, i64_to_str((*mi).value), KOBEL_STR(""), KOBEL_STR("") };
+compiler__semantic__checker__BodyChecker_set_is_pattern(self, unwrapped_el, pat_info);
+compiler__semantic__checker__BodyChecker_set_is_pattern(self, is_node, pat_info);
+compiler__semantic__checker__BodyChecker_set_resolved(self, unwrapped_el, is_node);
+compiler__semantic__checker__BodyChecker_annotate_type(self, unwrapped_el, compiler__semantic__types__PrimTypes_t_bool(compiler__semantic__checker__BodyChecker_prims(self)));
+compiler__semantic__checker__BodyChecker_annotate_type(self, is_node, compiler__semantic__types__PrimTypes_t_bool(compiler__semantic__checker__BodyChecker_prims(self)));
+return subj_ty;
+}
+}
+compiler__ast__AstNode* lit = std__memory__Arena_node(self->arena, (compiler__ast__NodeData){ .tag = 8, .u.LiteralExpr = { mi->lit_kind, mi->raw_text } }, unwrapped_el->span);
+compiler__semantic__types__Type* carrier = std__memory__Arena_create_val_compiler__semantic__types__Type(self->arena, (compiler__semantic__types__Type){ (*ei->underlying).kind, (*ei->underlying).size, (*ei->underlying).align, (compiler__semantic__types__TypePayload){ .tag = 5, .u.Enum = { ei } }, NULL });
+compiler__semantic__checker__BodyChecker_set_resolved(self, unwrapped_el, lit);
+compiler__semantic__checker__BodyChecker_annotate_type(self, lit, carrier);
+compiler__semantic__checker__BodyChecker_annotate_type(self, unwrapped_el, carrier);
+return carrier;
+} else if (is_explicit_enum_mem) {
+compiler__semantic__checker__BodyChecker_report_error(self, el, kobel_concat(5, KOBEL_STR("Enum '"), ei->name, KOBEL_STR("' has no member '"), vname, KOBEL_STR("'")));
+return subj_ty;
+}
+}
+compiler__semantic__types__Type* exp_ty = compiler__semantic__types__Type_is_numeric(subj_ty) ? subj_ty : NULL;
+compiler__semantic__types__Type* el_ty = compiler__semantic__checker__BodyChecker_check_expr(self, el, exp_ty);
+if (compiler__semantic__checker__BodyChecker_is_untyped_literal(self, el) && compiler__semantic__types__Type_is_numeric(subj_ty) && !compiler__semantic__types__Type_equals(el_ty, subj_ty)) {
+el_ty = compiler__semantic__checker__BodyChecker_check_expr(self, el, subj_ty);
+}
+compiler__semantic__checker__BodyChecker_ensure(self, compiler__semantic__types__Type_can_assign(subj_ty, el_ty) || compiler__semantic__types__Type_can_assign(el_ty, subj_ty), el, KOBEL_STR("Element type in 'in' list does not match left-hand operand type"));
+return el_ty;
+}
+
+compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_range_op(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__BinaryExpr* bin, compiler__semantic__types__Type* lt, compiler__semantic__types__Type* rt) {
+compiler__semantic__types__Type* l_ty = lt;
+compiler__semantic__types__Type* r_ty = rt;
+if (compiler__semantic__checker__BodyChecker_is_untyped_literal(self, bin->left) && compiler__semantic__types__Type_is_numeric(r_ty) && !compiler__semantic__types__Type_equals(l_ty, r_ty)) {
+l_ty = compiler__semantic__checker__BodyChecker_check_expr(self, bin->left, r_ty);
+}
+if (compiler__semantic__checker__BodyChecker_is_untyped_literal(self, bin->right) && compiler__semantic__types__Type_is_numeric(l_ty) && !compiler__semantic__types__Type_equals(r_ty, l_ty)) {
+r_ty = compiler__semantic__checker__BodyChecker_check_expr(self, bin->right, l_ty);
+}
+bool is_num_range = compiler__semantic__types__Type_is_integer(l_ty) && compiler__semantic__types__Type_is_integer(r_ty);
+bool is_char_range = l_ty->kind == 2 && r_ty->kind == 2;
+compiler__semantic__checker__BodyChecker_ensure(self, is_num_range || is_char_range, node, KOBEL_STR("Range operands must both be integers or both be chars"));
+compiler__semantic__types__Type* elem_ty = l_ty;
+if (is_num_range) {
+compiler__semantic__types__Type* common = compiler__semantic__types__Type_common_numeric_type(l_ty, r_ty);
+if (common != NULL) {
+elem_ty = common;
+} else {
+compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(5, KOBEL_STR("Range bounds have incompatible numeric types '"), compiler__semantic__checker__BodyChecker_type_display(self, l_ty), KOBEL_STR("' and '"), compiler__semantic__checker__BodyChecker_type_display(self, r_ty), KOBEL_STR("'; cast explicitly with 'as'")));
+}
+}
+std__collections__List_mut_ptr_compiler__ast__AstNode targs = std__collections__List_mut_ptr_compiler__ast__AstNode_init(NULL, 0);
+bool __kobel_alive_targs = true;
+std__collections__List_mut_ptr_compiler__ast__AstNode_plus_assign(&targs, std__memory__Arena_ast_type_from_type(self->arena, elem_ty));
+compiler__semantic__symbols__GenericTemplate* tmpl = compiler__semantic__checker__BodyChecker_find_struct_template_for(self, KOBEL_STR("Range"));
+if (tmpl != NULL) {
+{
+compiler__semantic__types__Type* __ret_tmp = compiler__semantic__checker__BodyChecker_instantiate_template_struct(self, tmpl, &targs);
+if (__kobel_alive_targs) __kobel_drop_std__collections__List_mut_ptr_compiler__ast__AstNode(&targs);
+return __ret_tmp;
+}
+}
+compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Type 'Range' not found"));
+{
+compiler__semantic__types__Type* __ret_tmp = compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));
+if (__kobel_alive_targs) __kobel_drop_std__collections__List_mut_ptr_compiler__ast__AstNode(&targs);
+return __ret_tmp;
+}
 }
 
 compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_when_expr(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__semantic__types__Type* expected) {
