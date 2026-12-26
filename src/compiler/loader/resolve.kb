@@ -2,6 +2,7 @@ mod compiler.loader;
 
 use std.filesystem.*;
 use std.collections.*;
+use std.system.*;
 
 
 /*
@@ -14,6 +15,16 @@ use std.collections.*;
  * in sorted order.
  * ============================================================================
  */
+
+pub fn file_matches_target_os(file_name: str, target_os: str): bool => when {
+	file_name.ends_with("_windows.kb") -> target_os == "windows";
+	file_name.ends_with("_linux.kb") -> target_os == "linux";
+	file_name.ends_with("_macos.kb") -> target_os == "macos";
+	file_name.ends_with("_unix.kb") -> target_os in ["unix", "linux", "macos"];
+	else -> true;
+};
+
+pub fn host_target_os(): str => if (System.is_windows()) "windows" else "unix";
 
 pub fn detect_project_root(start_dir: str): str ! LoaderErr {
 	var curr = Path(start_dir);
@@ -65,7 +76,8 @@ impl ModuleLoader {
 			val package = path.join(dir);
 			if (package.is_dir()) {
 				val entries = package.list_dir() !: return LoaderErr.IoError;
-				var kb_files = entries.filter { e -> e.ends_with(".kb") };
+				val target_os = host_target_os();
+				var kb_files = entries.filter { e -> e.ends_with(".kb") && file_matches_target_os(e, target_os) };
 				kb_files.sort_by { a, b -> a < b };
 
 				for (file in kb_files) {

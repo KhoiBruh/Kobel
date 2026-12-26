@@ -1,0 +1,9 @@
+mod std.system;
+
+/*
+ * ============================================================================
+ * std.system.os_windows — Windows platform helpers (loaded only on Windows)
+ * ============================================================================
+ */
+
+pub fn os_is_windows() => true;

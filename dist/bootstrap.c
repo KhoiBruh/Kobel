@@ -6601,6 +6601,7 @@ size_t config__Toml_count(config__Toml* self);
 std__collections__Pair_str_str config__Toml_at(config__Toml* self, size_t i);
 __kobel_eu_i32__std__process__ProcessErr std__process__Process_exec(kobel_str cmd);
 void std__process__Process_exit(int32_t code);
+bool std__system__os_is_windows(void);
 bool std__system__System_is_windows(void);
 kobel_str compiler__driver__c_compile_cmd(kobel_str c_path, kobel_str exe_path, kobel_str cc, bool quiet);
 __kobel_eu_none__compiler__driver__CompilerErr compiler__driver__ensure_dir(std__filesystem__Path path, kobel_str what);
@@ -6785,6 +6786,8 @@ void compiler__loader__ModuleLoader_process_uses(compiler__loader__ModuleLoader*
 __kobel_eu_mut_ptr_compiler__ast__AstNode__compiler__loader__LoaderErr compiler__loader__ModuleLoader_load_program(compiler__loader__ModuleLoader* self, kobel_str path, kobel_str source);
 compiler__ast__AstNode* compiler__loader__ModuleLoader_build_merged_program(compiler__loader__ModuleLoader* self);
 void compiler__loader__ModuleLoader_cleanup(compiler__loader__ModuleLoader* self);
+bool compiler__loader__file_matches_target_os(kobel_str file_name, kobel_str target_os);
+kobel_str compiler__loader__host_target_os(void);
 __kobel_eu_str__compiler__loader__LoaderErr compiler__loader__detect_project_root(kobel_str start_dir);
 __kobel_eu_str__compiler__loader__LoaderErr compiler__loader__ModuleLoader_read_source(compiler__loader__ModuleLoader* self, std__filesystem__Path p);
 __kobel_eu_std__collections__List_compiler__loader__ModuleFile__compiler__loader__LoaderErr compiler__loader__ModuleLoader_find_module_files(compiler__loader__ModuleLoader* self, kobel_str module);
@@ -12639,8 +12642,12 @@ void std__process__Process_exit(int32_t code) {
     exit(code);
 }
 
+bool std__system__os_is_windows(void) {
+    return true;
+}
+
 bool std__system__System_is_windows(void) {
-    return getenv(kobel_cstr(KOBEL_STR("SystemRoot"))) != NULL || getenv(kobel_cstr(KOBEL_STR("WINDIR"))) != NULL;
+    return std__system__os_is_windows();
 }
 
 kobel_str compiler__driver__c_compile_cmd(kobel_str c_path, kobel_str exe_path, kobel_str cc, bool quiet) {
@@ -16855,6 +16862,14 @@ std__collections__List_compiler__loader__LoadedModule_clear(&self->ordered);
 std__collections__HashSet_str_clear(&self->known);
 }
 
+bool compiler__loader__file_matches_target_os(kobel_str file_name, kobel_str target_os) {
+    return str_ends_with(file_name, KOBEL_STR("_windows.kb")) ? kobel_streq(target_os, KOBEL_STR("windows")) : str_ends_with(file_name, KOBEL_STR("_linux.kb")) ? kobel_streq(target_os, KOBEL_STR("linux")) : str_ends_with(file_name, KOBEL_STR("_macos.kb")) ? kobel_streq(target_os, KOBEL_STR("macos")) : str_ends_with(file_name, KOBEL_STR("_unix.kb")) ? kobel_streq(target_os, KOBEL_STR("unix")) || kobel_streq(target_os, KOBEL_STR("linux")) || kobel_streq(target_os, KOBEL_STR("macos")) : true;
+}
+
+kobel_str compiler__loader__host_target_os(void) {
+    return std__system__System_is_windows() ? KOBEL_STR("windows") : KOBEL_STR("unix");
+}
+
 __kobel_eu_str__compiler__loader__LoaderErr compiler__loader__detect_project_root(kobel_str start_dir) {
 std__filesystem__Path curr = (std__filesystem__Path){ start_dir };
 int32_t count = 0;
@@ -16874,7 +16889,7 @@ break;
 curr = parent;
 count++;
 }
-return (__kobel_eu_str__compiler__loader__LoaderErr){ .is_ok = false, .u = { .err = (compiler__loader__LoaderErr){ .tag = 1, .__err_code = 31U, .__origin = { "src/compiler/loader/resolve.kb", 35, 18, "detect_project_root" } } } };
+return (__kobel_eu_str__compiler__loader__LoaderErr){ .is_ok = false, .u = { .err = (compiler__loader__LoaderErr){ .tag = 1, .__err_code = 31U, .__origin = { "src/compiler/loader/resolve.kb", 46, 18, "detect_project_root" } } } };
 }
 
 __kobel_eu_str__compiler__loader__LoaderErr compiler__loader__ModuleLoader_read_source(compiler__loader__ModuleLoader* self, std__filesystem__Path p) {
@@ -16888,15 +16903,19 @@ __kobel_eu_str__std__filesystem__FsErr __eu_src_37 = std__filesystem__Path_read_
 if (__eu_src_37.is_ok) {
 __eu_catch_22 = __eu_src_37.u.ok;
 } else {
-return (__kobel_eu_str__compiler__loader__LoaderErr){ .is_ok = false, .u = { .err = (compiler__loader__LoaderErr){ .tag = 2, .__err_code = 32U, .__origin = { "src/compiler/loader/resolve.kb", 47, 43, "ModuleLoader_read_source" } } } };
+return (__kobel_eu_str__compiler__loader__LoaderErr){ .is_ok = false, .u = { .err = (compiler__loader__LoaderErr){ .tag = 2, .__err_code = 32U, .__origin = { "src/compiler/loader/resolve.kb", 58, 43, "ModuleLoader_read_source" } } } };
 }
 }
 return (__kobel_eu_str__compiler__loader__LoaderErr){ .is_ok = true, .u = { .ok = __eu_catch_22 } };
 }
 
+struct __lambda_env_17 {
+    kobel_str target_os;
+};
+
 static bool __lambda_fn_17(void* __raw_env, kobel_str e) {
-    (void)__raw_env;
-    return str_ends_with(e, KOBEL_STR(".kb"));
+    struct __lambda_env_17* __env = (struct __lambda_env_17*)__raw_env;
+    return str_ends_with(e, KOBEL_STR(".kb")) && compiler__loader__file_matches_target_os(e, (__env->target_os));
 }
 
 static bool __lambda_fn_18(void* __raw_env, kobel_str a, kobel_str b) {
@@ -16946,14 +16965,15 @@ if (__eu_src_38.is_ok) {
 entries = __eu_src_38.u.ok;
 } else {
 {
-__kobel_eu_std__collections__List_compiler__loader__ModuleFile__compiler__loader__LoaderErr __ret_tmp = (__kobel_eu_std__collections__List_compiler__loader__ModuleFile__compiler__loader__LoaderErr){ .is_ok = false, .u = { .err = (compiler__loader__LoaderErr){ .tag = 2, .__err_code = 32U, .__origin = { "src/compiler/loader/resolve.kb", 67, 57, "ModuleLoader_find_module_files" } } } };
+__kobel_eu_std__collections__List_compiler__loader__ModuleFile__compiler__loader__LoaderErr __ret_tmp = (__kobel_eu_std__collections__List_compiler__loader__ModuleFile__compiler__loader__LoaderErr){ .is_ok = false, .u = { .err = (compiler__loader__LoaderErr){ .tag = 2, .__err_code = 32U, .__origin = { "src/compiler/loader/resolve.kb", 78, 57, "ModuleLoader_find_module_files" } } } };
 if (__kobel_alive_modules) __kobel_drop_std__collections__List_compiler__loader__ModuleFile(&modules);
 return __ret_tmp;
 }
 }
 }
 bool __kobel_alive_entries = true;
-std__collections__List_str kb_files = std__collections__List_str_filter(&entries, (kobel_closure){ (void*)__lambda_fn_17, NULL });
+kobel_str target_os = compiler__loader__host_target_os();
+std__collections__List_str kb_files = std__collections__List_str_filter(&entries, (kobel_closure){ (void*)__lambda_fn_17, (void*)&(struct __lambda_env_17){ target_os } });
 bool __kobel_alive_kb_files = true;
 std__collections__List_str_sort_by(&kb_files, (kobel_closure){ (void*)__lambda_fn_18, NULL });
 {
@@ -16992,7 +17012,7 @@ __for_i = __for_i + 1;
 }
 }
 {
-__kobel_eu_std__collections__List_compiler__loader__ModuleFile__compiler__loader__LoaderErr __ret_tmp = (__kobel_eu_std__collections__List_compiler__loader__ModuleFile__compiler__loader__LoaderErr){ .is_ok = false, .u = { .err = (compiler__loader__LoaderErr){ .tag = 0, .__err_code = 30U, .__origin = { "src/compiler/loader/resolve.kb", 84, 19, "ModuleLoader_find_module_files" } } } };
+__kobel_eu_std__collections__List_compiler__loader__ModuleFile__compiler__loader__LoaderErr __ret_tmp = (__kobel_eu_std__collections__List_compiler__loader__ModuleFile__compiler__loader__LoaderErr){ .is_ok = false, .u = { .err = (compiler__loader__LoaderErr){ .tag = 0, .__err_code = 30U, .__origin = { "src/compiler/loader/resolve.kb", 96, 19, "ModuleLoader_find_module_files" } } } };
 if (__kobel_alive_modules) __kobel_drop_std__collections__List_compiler__loader__ModuleFile(&modules);
 return __ret_tmp;
 }
@@ -17007,7 +17027,7 @@ std__collections__List_compiler__loader__ModuleFile files = __eu_prop_25.u.ok;
 bool __kobel_alive_files = true;
 if (std__collections__List_compiler__loader__ModuleFile_empty(&files)) {
 {
-__kobel_eu_compiler__loader__ModuleFile__compiler__loader__LoaderErr __ret_tmp = (__kobel_eu_compiler__loader__ModuleFile__compiler__loader__LoaderErr){ .is_ok = false, .u = { .err = (compiler__loader__LoaderErr){ .tag = 0, .__err_code = 30U, .__origin = { "src/compiler/loader/resolve.kb", 89, 38, "ModuleLoader_find_module" } } } };
+__kobel_eu_compiler__loader__ModuleFile__compiler__loader__LoaderErr __ret_tmp = (__kobel_eu_compiler__loader__ModuleFile__compiler__loader__LoaderErr){ .is_ok = false, .u = { .err = (compiler__loader__LoaderErr){ .tag = 0, .__err_code = 30U, .__origin = { "src/compiler/loader/resolve.kb", 101, 38, "ModuleLoader_find_module" } } } };
 if (__kobel_alive_files) __kobel_drop_std__collections__List_compiler__loader__ModuleFile(&files);
 return __ret_tmp;
 }

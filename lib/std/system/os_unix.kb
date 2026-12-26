@@ -1,0 +1,9 @@
+mod std.system;
+
+/*
+ * ============================================================================
+ * std.system.os_unix — Unix platform helpers (loaded on Unix/Linux/macOS)
+ * ============================================================================
+ */
+
+pub fn os_is_windows() => false;

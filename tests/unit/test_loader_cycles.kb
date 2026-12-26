@@ -12,6 +12,7 @@ use std.filesystem.Path;
 use std.process.Process;
 
 use compiler.loader.ModuleLoader;
+use compiler.loader.file_matches_target_os;
 use compiler.semantic.symbols.SymbolTable;
 use compiler.semantic.declaration.DeclarationCollector;
 
@@ -100,6 +101,17 @@ fn run_tests(): i32 {
 		println("ASSERTION FAILED: B.a must point at A");
 		return 7;
 	}
+
+	if (!file_matches_target_os("common.kb", "windows")) return 8;
+	if (!file_matches_target_os("os_windows.kb", "windows")) return 9;
+	if (file_matches_target_os("os_unix.kb", "windows")) return 10;
+	if (file_matches_target_os("os_linux.kb", "windows")) return 11;
+	if (file_matches_target_os("os_windows.kb", "linux")) return 12;
+	if (!file_matches_target_os("os_unix.kb", "linux")) return 13;
+	if (!file_matches_target_os("os_linux.kb", "linux")) return 14;
+	if (!file_matches_target_os("os_unix.kb", "macos")) return 15;
+	if (file_matches_target_os("os_linux.kb", "macos")) return 16;
+	if (!file_matches_target_os("os_macos.kb", "macos")) return 17;
 
 	println("  [PASS] test_loader_cycles");
 	return 0;

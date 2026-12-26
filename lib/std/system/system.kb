@@ -17,7 +17,7 @@ pub fault SysErr {
 
 pub object System {
 
-	pub fn is_windows() => getenv("SystemRoot".c_str()) != null || getenv("WINDIR".c_str()) != null;
+	pub fn is_windows() => os_is_windows();
 
 	pub fn has_env(name: str) => !name.empty() && getenv(name.c_str()) != null;
 
