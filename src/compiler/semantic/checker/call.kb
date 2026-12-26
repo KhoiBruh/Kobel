@@ -398,8 +398,7 @@ impl BodyChecker {
 			}
 
 			var resolved_param_types = List<*Type>();
-			for (i in 0..<lam.params.len) {
-				val p = lam.params[i];
+			for (i, p in lam.params) {
 				val exp_pt = fn_info.param_types[i];
 				var p_ty = exp_pt;
 				if (p.type_node != null) {
@@ -451,8 +450,7 @@ impl BodyChecker {
 			self.catch_yield_seen = false;
 
 			self.symtab.enter_scope(false);
-			for (i in 0..<lam.params.len) {
-				val p = lam.params[i];
+			for (i, p in lam.params) {
 				val p_ty = resolved_param_types[i];
 				val ok = self.symtab.define(
 					Symbol(p.name, p.name, SymbolKind.PARAM, p_ty, false, false, node.span.line, node.span.col, null)

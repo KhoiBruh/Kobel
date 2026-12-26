@@ -794,8 +794,7 @@ impl AnalysisResult {
 			if (base.ends_with("HashMap")) {
 				// Extract value type (second generic arg at top-level comma)
 				var depth: i32 = 0;
-				for (i in 0..<args.len) {
-					val ch = args[i];
+				for (i, ch in args) {
 					if (ch == '<' || ch == '[') depth++;
 					else if (ch == '>' || ch == ']') { if (depth > 0) depth--; }
 					else if (ch == ',' && depth == 0) return args.slice(i + 1, args.len).trim();

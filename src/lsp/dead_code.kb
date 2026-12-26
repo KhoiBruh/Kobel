@@ -243,8 +243,7 @@ fn scan_unreachable_in_stmt(node: ?*AstNode, *tokens: List<Token>, out: &List<Ls
 		is BlockStmt as blk -> {
 			var has_diverged = false;
 			var div_idx: usz = 0;
-			for (i in 0..<blk.statements.len) {
-				val st = blk.statements[i];
+			for (i, st in blk.statements) {
 				scan_unreachable_in_stmt(st, tokens, out);
 				if (stmt_always_diverges_lsp(st)) {
 					div_idx = i;

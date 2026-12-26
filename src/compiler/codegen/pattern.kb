@@ -153,8 +153,7 @@ impl CCodeGen {
 		val multi_or = patterns.len > 1;
 		var res = "";
 		var res_prec = PREC_ATOM;
-		for (i in 0..<patterns.len) {
-			val p = patterns[i];
+		for (i, p in patterns) {
 			var test = "";
 			var test_prec = PREC_ATOM;
 			val unwrapped_p = p.unwrap_group();

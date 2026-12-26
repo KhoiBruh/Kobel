@@ -197,8 +197,7 @@ impl str {
 		var buf = array_uninit<u8>(total + 1);
 		val sep_bytes = self.as_bytes();
 		var w: usz = 0;
-		for (i in 0..<list.len) {
-			val item = list[i];
+		for (i, item in list) {
 			if (item.len > 0) {
 				buf.copy_from(w, item.as_bytes());
 				w += item.len;

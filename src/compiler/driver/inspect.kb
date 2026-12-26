@@ -29,8 +29,7 @@ struct TokMeta {
 
 fn html_escape(s: str): str {
 	var sb = StringBuilder(s.len + 16);
-	for (i in 0..<s.len) {
-		val c = s[i];
+	for (i, c in s) {
 		when (c) {
 			'&' -> sb += "&amp;";
 			'<' -> sb += "&lt;";

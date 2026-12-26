@@ -62,8 +62,7 @@ impl TypeResolver {
 			self.report_error(f.return_type, "Tuple return type '(...)' is only supported on 'op unpack'");
 		}
 		var fn_param_count = 0;
-		for (i in 0..<f.params.len) {
-			val p = f.params[i];
+		for (i, p in f.params) {
 			if (p.type_node != null && p.type_node is TupleType) {
 				self.report_error(p.type_node, "Tuple type '(...)' is only supported as the return type of 'op unpack'");
 			}

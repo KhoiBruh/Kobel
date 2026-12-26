@@ -147,8 +147,7 @@ impl StringBuilder {
 	 * need strict JSON must escape control bytes < 0x20 themselves.
 	 */
 	pub fn append_escaped(&self, s: str) {
-		for (i in 0..<s.len) {
-			val c = s[i];
+		for (i, c in s) {
 			when (c) {
 				'"' -> self.write_str("\\\"");
 				'\\' -> self.write_str("\\\\");

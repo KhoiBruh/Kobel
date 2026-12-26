@@ -320,23 +320,20 @@ impl CCodeGen {
 		val pass_recv = if (init_is_ptr) recv_name else "&${recv_name}";
 
 		if (is_indexed) {
-			for (i in 0..<ds.names.len) {
-				val raw_name = ds.names[i];
+			for (i, raw_name in ds.names) {
 				if (raw_name == "_") continue;
 				val vname = escape_c_ident(raw_name);
 				val vtype_str = c_type_from_type(fn_t.return_type);
 				self.out += "${vtype_str} ${vname} = ${mi.c_name}(${pass_recv}, ${i});\n";
 			}
 		} else if (fn_t.return_type is TypePayload.Tuple as tup) {
-			for (i in 0..<ds.names.len) {
-				val raw_name = ds.names[i];
+			for (i, raw_name in ds.names) {
 				val vname = if (raw_name == "_") "__destruct_unused_${destruct_id}_${i}" else escape_c_ident(raw_name);
 				val vtype_str = c_type_from_type(tup.elements[i]);
 				self.out += "${vtype_str} ${vname};\n";
 			}
 			self.out += "${mi.c_name}(${pass_recv}";
-			for (i in 0..<ds.names.len) {
-				val raw_name = ds.names[i];
+			for (i, raw_name in ds.names) {
 				val vname = if (raw_name == "_") "__destruct_unused_${destruct_id}_${i}" else escape_c_ident(raw_name);
 				self.out += ", &${vname}";
 			}

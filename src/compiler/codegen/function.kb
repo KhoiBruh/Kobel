@@ -467,8 +467,7 @@ impl CCodeGen {
 			self.out += " __lambda_fn_";
 			self.out += info.id;
 			self.out += "(void* __raw_env";
-			for (i in 0..<lam.params.len) {
-				val p = lam.params[i];
+			for (i, p in lam.params) {
 				val p_c = if (i < fn_info.param_types.len) c_type_from_type(fn_info.param_types[i]) else "int32_t";
 				self.out += ", ";
 				self.out += p_c;

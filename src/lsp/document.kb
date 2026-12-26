@@ -120,8 +120,7 @@ pub fn path_to_uri(path: str): str {
 	sb += "file://";
 	if (norm.len > 0 && norm[0] != '/') sb += '/';
 
-	for (i in 0..<norm.len) {
-		val c = norm[i];
+	for (i, c in norm) {
 		if (c == ' ') sb += "%20";
 		else if (c == ':' && i == 1) sb += "%3A";
 		else sb += c;

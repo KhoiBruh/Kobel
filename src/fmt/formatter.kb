@@ -837,8 +837,7 @@ impl Formatter {
 					self.buf += "(";
 
 					var params_broke = false;
-					for (i in 0..<f.params.len) {
-						val p = f.params[i];
+					for (i, p in f.params) {
 						if (i > 0) {
 							val need = 2 + self.measure_param(p);
 							if (self.buf.current_col + need > self.options.max_width) {
@@ -1017,8 +1016,7 @@ impl Formatter {
 			is Program as p -> {
 				var prev_was_import = false;
 
-				for (i in 0..<p.declarations.len) {
-					val decl = p.declarations[i];
+				for (i, decl in p.declarations) {
 					val is_import = (decl is UseDecl);
 
 					if (i > 0) {

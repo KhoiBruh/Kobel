@@ -194,8 +194,7 @@ impl InlayCollector {
 	fn emit_destruct_hints(&self, node: *AstNode, dd: *DestructDeclStmt) {
 		var cur_l = node.span.line;
 		var cur_c = node.span.col;
-		for (i in 0..<dd.names.len) {
-			val nm = dd.names[i];
+		for (i, nm in dd.names) {
 			if (nm.empty() || nm == "_") continue;
 			val tok = find_ident_token_after(self.tokens, cur_l, cur_c, nm);
 			if (tok.span.line == 0) continue;
@@ -281,8 +280,7 @@ impl InlayCollector {
 		if (fn_ty is TypePayload.Fn as fn_info) {
 			var cur_l = node.span.line;
 			var cur_c = node.span.col;
-			for (i in 0..<lam.params.len) {
-				val p = lam.params[i];
+			for (i, p in lam.params) {
 				if (p.name.empty() || p.name == "_") continue;
 				if (p.type_node != null && p.type_node.span.file_id > 0) continue;
 				if (i >= fn_info.param_types.len) break;

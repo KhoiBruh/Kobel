@@ -186,8 +186,7 @@ impl BodyChecker {
 				f.params[0].receiver == Receiver.PTR_MUT
 			) self.decl_loc_key("F", fn_node) else "";
 
-			for (i in 0..<f.params.len) {
-				val p = f.params[i];
+			for (i, p in f.params) {
 				var p_ty = fn_info.param_types[i];
 				var is_vararg = false;
 				if (fn_info.is_variadic && i == f.params.len - 1) {
@@ -753,8 +752,7 @@ impl BodyChecker {
 			) self.decl_loc_key("F", c.node) else "";
 
 			self.symtab.enter_scope(true);
-			for (i in 0..<f.params.len) {
-				val p = f.params[i];
+			for (i, p in f.params) {
 				val p_ty = if (i < fn_info.param_types.len) fn_info.param_types[i] else self.prims().t_none();
 				var sym = Symbol(
 					p.name, p.name, SymbolKind.PARAM, p_ty, p.receiver == Receiver.PTR_MUT, false,
