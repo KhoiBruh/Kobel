@@ -43,94 +43,94 @@ fn html_escape(s: str): str {
 	return sb.to_str();
 }
 
-fn pos_key(line: usz, col: usz): str => "${line}:${col}";
+fn pos_key(line: usz, col: usz) => "${line}:${col}";
 
 impl TokenType {
 
-	fn debug_name(*self): str => when (self) {
-	TokenType.SEMI_COLON -> "SEMI_COLON";
-	TokenType.COLON -> "COLON";
-	TokenType.COMMA -> "COMMA";
-	TokenType.DOT -> "DOT";
-	TokenType.BANG -> "BANG";
-	TokenType.EQUAL -> "EQUAL";
-	TokenType.PLUS -> "PLUS";
-	TokenType.MINUS -> "MINUS";
-	TokenType.STAR -> "STAR";
-	TokenType.SLASH -> "SLASH";
-	TokenType.PERCENT -> "PERCENT";
-	TokenType.GREATER -> "GREATER";
-	TokenType.LESS -> "LESS";
-	TokenType.OPEN_BRACKET -> "OPEN_BRACKET";
-	TokenType.CLOSE_BRACKET -> "CLOSE_BRACKET";
-	TokenType.OPEN_PAREN -> "OPEN_PAREN";
-	TokenType.CLOSE_PAREN -> "CLOSE_PAREN";
-	TokenType.OPEN_BRACE -> "OPEN_BRACE";
-	TokenType.CLOSE_BRACE -> "CLOSE_BRACE";
-	TokenType.AMPERSAND -> "AMPERSAND";
-	TokenType.PIPE -> "PIPE";
-	TokenType.CARET -> "CARET";
-	TokenType.TILDE -> "TILDE";
-	TokenType.QUESTION -> "QUESTION";
-	TokenType.EQUAL_EQUAL -> "EQUAL_EQUAL";
-	TokenType.BANG_EQUAL -> "BANG_EQUAL";
-	TokenType.LESS_EQUAL -> "LESS_EQUAL";
-	TokenType.GREATER_EQUAL -> "GREATER_EQUAL";
-	TokenType.LESS_LESS -> "LESS_LESS";
-	TokenType.GREATER_GREATER -> "GREATER_GREATER";
-	TokenType.AND_AND -> "AND_AND";
-	TokenType.OR_OR -> "OR_OR";
-	TokenType.FAT_ARROW -> "FAT_ARROW";
-	TokenType.ARROW -> "ARROW";
-	TokenType.DOT_DOT -> "DOT_DOT";
-	TokenType.DOT_DOT_LESS -> "DOT_DOT_LESS";
-	TokenType.PLUS_PLUS -> "PLUS_PLUS";
-	TokenType.MINUS_MINUS -> "MINUS_MINUS";
-	TokenType.PLUS_EQUAL -> "PLUS_EQUAL";
-	TokenType.MINUS_EQUAL -> "MINUS_EQUAL";
-	TokenType.STAR_EQUAL -> "STAR_EQUAL";
-	TokenType.SLASH_EQUAL -> "SLASH_EQUAL";
-	TokenType.PERCENT_EQUAL -> "PERCENT_EQUAL";
-	TokenType.AMPERSAND_EQUAL -> "AMPERSAND_EQUAL";
-	TokenType.PIPE_EQUAL -> "PIPE_EQUAL";
-	TokenType.CARET_EQUAL -> "CARET_EQUAL";
-	TokenType.LESS_LESS_EQUAL -> "LESS_LESS_EQUAL";
-	TokenType.GREATER_GREATER_EQUAL -> "GREATER_GREATER_EQUAL";
-	TokenType.QUESTION_COLON -> "QUESTION_COLON";
-	TokenType.QUESTION_DOT -> "QUESTION_DOT";
-	TokenType.BANG_COLON -> "BANG_COLON";
-	TokenType.CHAR -> "CHAR";
-	TokenType.NUMBER -> "NUMBER";
-	TokenType.STRING -> "STRING";
-	TokenType.IDENTIFIER -> "IDENTIFIER";
-	TokenType.KW_EXTERN -> "KW_EXTERN";
-	TokenType.KW_ENUM -> "KW_ENUM";
-	TokenType.KW_FN -> "KW_FN";
-	TokenType.KW_RETURN -> "KW_RETURN";
-	TokenType.KW_NULL -> "KW_NULL";
-	TokenType.KW_TRUE -> "KW_TRUE";
-	TokenType.KW_FALSE -> "KW_FALSE";
-	TokenType.KW_VAL -> "KW_VAL";
-	TokenType.KW_VAR -> "KW_VAR";
-	TokenType.KW_AS -> "KW_AS";
-	TokenType.KW_WHILE -> "KW_WHILE";
-	TokenType.KW_BREAK -> "KW_BREAK";
-	TokenType.KW_CONTINUE -> "KW_CONTINUE";
-	TokenType.KW_IF -> "KW_IF";
-	TokenType.KW_ELSE -> "KW_ELSE";
-	TokenType.KW_WHEN -> "KW_WHEN";
-	TokenType.KW_USE -> "KW_USE";
-	TokenType.KW_FOR -> "KW_FOR";
-	TokenType.KW_IN -> "KW_IN";
-	TokenType.KW_YIELD -> "KW_YIELD";
-	TokenType.KW_DEFER -> "KW_DEFER";
-	TokenType.KW_IS -> "KW_IS";
-	TokenType.KW_FAULT -> "KW_FAULT";
-	TokenType.END_OF_FILE -> "END_OF_FILE";
-	else -> "UNKNOWN";
-};
+	fn debug_name(*self) => when (self) {
+		TokenType.SEMI_COLON -> "SEMI_COLON";
+		TokenType.COLON -> "COLON";
+		TokenType.COMMA -> "COMMA";
+		TokenType.DOT -> "DOT";
+		TokenType.BANG -> "BANG";
+		TokenType.EQUAL -> "EQUAL";
+		TokenType.PLUS -> "PLUS";
+		TokenType.MINUS -> "MINUS";
+		TokenType.STAR -> "STAR";
+		TokenType.SLASH -> "SLASH";
+		TokenType.PERCENT -> "PERCENT";
+		TokenType.GREATER -> "GREATER";
+		TokenType.LESS -> "LESS";
+		TokenType.OPEN_BRACKET -> "OPEN_BRACKET";
+		TokenType.CLOSE_BRACKET -> "CLOSE_BRACKET";
+		TokenType.OPEN_PAREN -> "OPEN_PAREN";
+		TokenType.CLOSE_PAREN -> "CLOSE_PAREN";
+		TokenType.OPEN_BRACE -> "OPEN_BRACE";
+		TokenType.CLOSE_BRACE -> "CLOSE_BRACE";
+		TokenType.AMPERSAND -> "AMPERSAND";
+		TokenType.PIPE -> "PIPE";
+		TokenType.CARET -> "CARET";
+		TokenType.TILDE -> "TILDE";
+		TokenType.QUESTION -> "QUESTION";
+		TokenType.EQUAL_EQUAL -> "EQUAL_EQUAL";
+		TokenType.BANG_EQUAL -> "BANG_EQUAL";
+		TokenType.LESS_EQUAL -> "LESS_EQUAL";
+		TokenType.GREATER_EQUAL -> "GREATER_EQUAL";
+		TokenType.LESS_LESS -> "LESS_LESS";
+		TokenType.GREATER_GREATER -> "GREATER_GREATER";
+		TokenType.AND_AND -> "AND_AND";
+		TokenType.OR_OR -> "OR_OR";
+		TokenType.FAT_ARROW -> "FAT_ARROW";
+		TokenType.ARROW -> "ARROW";
+		TokenType.DOT_DOT -> "DOT_DOT";
+		TokenType.DOT_DOT_LESS -> "DOT_DOT_LESS";
+		TokenType.PLUS_PLUS -> "PLUS_PLUS";
+		TokenType.MINUS_MINUS -> "MINUS_MINUS";
+		TokenType.PLUS_EQUAL -> "PLUS_EQUAL";
+		TokenType.MINUS_EQUAL -> "MINUS_EQUAL";
+		TokenType.STAR_EQUAL -> "STAR_EQUAL";
+		TokenType.SLASH_EQUAL -> "SLASH_EQUAL";
+		TokenType.PERCENT_EQUAL -> "PERCENT_EQUAL";
+		TokenType.AMPERSAND_EQUAL -> "AMPERSAND_EQUAL";
+		TokenType.PIPE_EQUAL -> "PIPE_EQUAL";
+		TokenType.CARET_EQUAL -> "CARET_EQUAL";
+		TokenType.LESS_LESS_EQUAL -> "LESS_LESS_EQUAL";
+		TokenType.GREATER_GREATER_EQUAL -> "GREATER_GREATER_EQUAL";
+		TokenType.QUESTION_COLON -> "QUESTION_COLON";
+		TokenType.QUESTION_DOT -> "QUESTION_DOT";
+		TokenType.BANG_COLON -> "BANG_COLON";
+		TokenType.CHAR -> "CHAR";
+		TokenType.NUMBER -> "NUMBER";
+		TokenType.STRING -> "STRING";
+		TokenType.IDENTIFIER -> "IDENTIFIER";
+		TokenType.KW_EXTERN -> "KW_EXTERN";
+		TokenType.KW_ENUM -> "KW_ENUM";
+		TokenType.KW_FN -> "KW_FN";
+		TokenType.KW_RETURN -> "KW_RETURN";
+		TokenType.KW_NULL -> "KW_NULL";
+		TokenType.KW_TRUE -> "KW_TRUE";
+		TokenType.KW_FALSE -> "KW_FALSE";
+		TokenType.KW_VAL -> "KW_VAL";
+		TokenType.KW_VAR -> "KW_VAR";
+		TokenType.KW_AS -> "KW_AS";
+		TokenType.KW_WHILE -> "KW_WHILE";
+		TokenType.KW_BREAK -> "KW_BREAK";
+		TokenType.KW_CONTINUE -> "KW_CONTINUE";
+		TokenType.KW_IF -> "KW_IF";
+		TokenType.KW_ELSE -> "KW_ELSE";
+		TokenType.KW_WHEN -> "KW_WHEN";
+		TokenType.KW_USE -> "KW_USE";
+		TokenType.KW_FOR -> "KW_FOR";
+		TokenType.KW_IN -> "KW_IN";
+		TokenType.KW_YIELD -> "KW_YIELD";
+		TokenType.KW_DEFER -> "KW_DEFER";
+		TokenType.KW_IS -> "KW_IS";
+		TokenType.KW_FAULT -> "KW_FAULT";
+		TokenType.END_OF_FILE -> "END_OF_FILE";
+		else -> "UNKNOWN";
+	};
 
-	fn is_hard_keyword(*self): bool => self in [
+	fn is_hard_keyword(*self) => self in [
 		TokenType.KW_EXTERN, TokenType.KW_ENUM,
 		TokenType.KW_FN, TokenType.KW_RETURN,
 		TokenType.KW_NULL, TokenType.KW_TRUE, TokenType.KW_FALSE,
@@ -143,7 +143,7 @@ impl TokenType {
 		TokenType.KW_FAULT
 	];
 
-	fn is_operator_tok(*self): bool => self in [
+	fn is_operator_tok(*self) => self in [
 		TokenType.PLUS, TokenType.MINUS, TokenType.STAR, TokenType.SLASH,
 		TokenType.PERCENT, TokenType.EQUAL, TokenType.BANG, TokenType.LESS,
 		TokenType.GREATER, TokenType.AMPERSAND, TokenType.PIPE, TokenType.CARET,
@@ -161,17 +161,23 @@ impl TokenType {
 
 }
 
-fn is_ctx_word(tok: Token): bool => tok.type == TokenType.IDENTIFIER && tok.text in [
+fn is_ctx_word(tok: Token) => tok.type == TokenType.IDENTIFIER && tok.text in [
 	"op", "struct", "impl", "trait", "const", "pub", "mod", "object", "type", "new", "drop"
 ];
 
-fn is_ctx_decl_word(tok: Token): bool => tok.type == TokenType.IDENTIFIER && tok.text in [
+fn is_ctx_decl_word(tok: Token) => tok.type == TokenType.IDENTIFIER && tok.text in [
 	"op", "struct", "impl", "trait", "const", "pub", "mod", "object"
 ];
 
 fn default_tok_role(tok: Token): str {
 	if (tok.type == TokenType.UNKNOWN) return "error";
-	if (tok.type in [TokenType.NUMBER, TokenType.STRING, TokenType.CHAR, TokenType.KW_TRUE, TokenType.KW_FALSE, TokenType.KW_NULL]) return "literal";
+	if (
+		tok.type in [
+			TokenType.NUMBER, TokenType.STRING, TokenType.CHAR,
+			TokenType.KW_TRUE, TokenType.KW_FALSE, TokenType.KW_NULL
+		]
+	) return "literal";
+
 	if (is_ctx_decl_word(tok)) return "ctx-kw";
 	if (tok.type.is_hard_keyword()) return "keyword";
 	if (tok.type.is_operator_tok()) return "operator";

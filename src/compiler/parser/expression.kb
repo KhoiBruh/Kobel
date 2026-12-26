@@ -61,23 +61,23 @@ impl Precedence {
 
 	// Map public Precedence enum values onto minimum binding power (`lbp >= min_bp`).
 	pub fn min_bp(*self): u8 => when (self) {
-		Precedence.NONE -> 0UB;
-		Precedence.ASSIGN -> 3UB;
-		Precedence.ELVIS -> 5UB;
-		Precedence.OR -> 7UB;
-		Precedence.AND -> 9UB;
-		Precedence.EQUALITY -> 11UB;
-		Precedence.COMPARISON -> 13UB;
-		Precedence.RANGE -> 15UB;
-		Precedence.BIT_OR -> 17UB;
-		Precedence.BIT_XOR -> 19UB;
-		Precedence.BIT_AND -> 21UB;
-		Precedence.SHIFT -> 23UB;
-		Precedence.TERM -> 25UB;
-		Precedence.FACTOR -> 27UB;
-		Precedence.UNARY -> 29UB;
-		Precedence.CALL -> 33UB;
-		Precedence.PRIMARY -> 40UB;
+		Precedence.NONE -> 0;
+		Precedence.ASSIGN -> 3;
+		Precedence.ELVIS -> 5;
+		Precedence.OR -> 7;
+		Precedence.AND -> 9;
+		Precedence.EQUALITY -> 11;
+		Precedence.COMPARISON -> 13;
+		Precedence.RANGE -> 15;
+		Precedence.BIT_OR -> 17;
+		Precedence.BIT_XOR -> 19;
+		Precedence.BIT_AND -> 21;
+		Precedence.SHIFT -> 23;
+		Precedence.TERM -> 25;
+		Precedence.FACTOR -> 27;
+		Precedence.UNARY -> 29;
+		Precedence.CALL -> 33;
+		Precedence.PRIMARY -> 40;
 	};
 
 }
@@ -271,10 +271,9 @@ impl Parser {
 				if (num_literal_is_float(tok.text)) yield self.node(NodeData.LiteralExpr(Literal.FLOAT, tok.text), sp);
 				yield self.node(NodeData.LiteralExpr(Literal.INTEGER, tok.text), sp);
 			}
-			TokenType.STRING -> {
-				// Keep the token span so the formatter can re-emit a `"""` literal verbatim.
-				yield self.parse_string_literal(tok, sp);
-			}
+
+			// Keep the token span so the formatter can re-emit a `"""` literal verbatim.
+			TokenType.STRING -> self.parse_string_literal(tok, sp);
 			TokenType.CHAR -> self.node(NodeData.LiteralExpr(Literal.CHARACTER, tok.text), sp);
 			TokenType.KW_TRUE -> self.node(NodeData.LiteralExpr(Literal.BOOLEAN, "true"), sp);
 			TokenType.KW_FALSE -> self.node(NodeData.LiteralExpr(Literal.BOOLEAN, "false"), sp);
@@ -351,14 +350,10 @@ impl Parser {
 			}
 
 			// If Expression: if (cond) then_expr else else_expr
-			TokenType.KW_IF -> {
-				yield self.parse_if_expr(sp);
-			}
+			TokenType.KW_IF -> self.parse_if_expr(sp);
 
 			// When Expression: when (cond) { val1 -> expr1; else -> expr2 }
-			TokenType.KW_WHEN -> {
-				yield self.parse_when_expr(sp);
-			}
+			TokenType.KW_WHEN -> self.parse_when_expr(sp);
 
 			// Non-trailing lambda literal `{ x -> ... }` (parsed for clear semantic diagnostics)
 			TokenType.OPEN_BRACE -> {
@@ -389,13 +384,9 @@ impl Parser {
 			yield self.node(NodeData.ReturnStmt(value), kw_sp);
 		}
 
-		.match_token(TokenType.KW_BREAK) -> {
-			yield self.node(NodeData.BreakStmt, self.previous_span());
-		}
+		.match_token(TokenType.KW_BREAK) -> self.node(NodeData.BreakStmt, self.previous_span());
 
-		.match_token(TokenType.KW_CONTINUE) -> {
-			yield self.node(NodeData.ContinueStmt, self.previous_span());
-		}
+		.match_token(TokenType.KW_CONTINUE) -> self.node(NodeData.ContinueStmt, self.previous_span());
 
 		.match_token(TokenType.KW_YIELD) -> {
 			val kw_sp = self.previous_span();
@@ -585,7 +576,7 @@ impl Parser {
 	}
 
 	// Parse an expression with minimum binding power `min_bp` (`lbp >= min_bp`).
-	pub fn parse_expression_bp(&self, min_bp: u8): &AstNode =>
+	pub fn parse_expression_bp(&self, min_bp: u8) =>
 		self.continue_expression_bp(self.parse_prefix(), min_bp);
 
 	// Fold infix/postfix operators onto `left` while `lbp >= min_bp`.
@@ -633,7 +624,7 @@ impl Parser {
 	}
 
 	// expression := prefix infix*
-	pub fn parse_expression(&self, min_prec: Precedence): &AstNode =>
+	pub fn parse_expression(&self, min_prec: Precedence) =>
 		self.parse_expression_bp(min_prec.min_bp());
 
 	// Branch of an if expression: either a plain expression or a `{ expr }` block.
