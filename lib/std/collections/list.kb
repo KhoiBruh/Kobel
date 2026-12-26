@@ -128,7 +128,7 @@ impl List<T> {
 
 	pub fn reverse(&self) {
 		if (self.len <= 1) return;
-		var left: usz = 0;
+		var left = 0;
 		var right = self.len - 1;
 		while (left < right) {
 			val tmp = self.buf[left];
@@ -208,8 +208,8 @@ impl List<T> {
 	pub fn remove_all(&self, value: T) => self.remove_where { x -> x == value };
 
 	pub fn remove_where(&self, predicate: (T) -> bool): usz {
-		var write: usz = 0;
-		var removed: usz = 0;
+		var write = 0;
+		var removed = 0;
 		for (i in 0..<self.len) {
 			if (predicate(self.buf[i])) removed++;
 			else {
@@ -223,8 +223,8 @@ impl List<T> {
 	}
 
 	pub fn retain(&self, predicate: (T) -> bool): usz {
-		var write: usz = 0;
-		var removed: usz = 0;
+		var write = 0;
+		var removed = 0;
 		for (i in 0..<self.len) {
 			if (predicate(self.buf[i])) {
 				if (write != i) self.buf[write] = self.buf[i];
@@ -267,7 +267,7 @@ impl List<T> {
 	}
 
 	pub fn count_where(*self, predicate: (T) -> bool): usz {
-		var n: usz = 0;
+		var n = 0;
 		for (i in 0..<self.len) if (predicate(self.buf[i])) n++;
 		return n;
 	}
@@ -286,7 +286,7 @@ impl List<T> {
 
 	// Stable in-place insertion sort using `less(a, b)` ordering.
 	pub fn sort_by(&self, less: (T, T) -> bool) {
-		var i: usz = 1;
+		var i = 1;
 		while (i < self.len) {
 			val key = self.buf[i];
 			var j = i;

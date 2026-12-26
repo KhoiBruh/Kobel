@@ -120,7 +120,7 @@ impl SourceMapper {
 
 	pub fn line_indent(*self, line1: usz): str {
 		val ln = self.line_text(line1);
-		var i: usz = 0;
+		var i = 0;
 		while (i < ln.len && (ln[i] == ' ' || ln[i] == '\t')) i++;
 		return ln.slice(0, i);
 	}
@@ -146,7 +146,7 @@ impl SourceMapper {
 }
 
 fn has_comment_in_text(text: str): bool {
-	var i: usz = 0;
+	var i = 0;
 	while (i < text.len) {
 		val ch = text[i];
 		if (ch == '"') {
@@ -196,7 +196,7 @@ fn has_comment_in_text(text: str): bool {
 }
 
 fn trim_outer_blank_lines(text: str): str {
-	var start: usz = 0;
+	var start = 0;
 	while (start < text.len && (text[start] == '\r' || text[start] == '\n')) start++;
 	var end = text.len;
 	while (end > start && (text[end - 1] == ' ' || text[end - 1] == '\t' || text[end - 1] == '\r')) {
@@ -217,7 +217,7 @@ fn dedent_block_interior(inner_raw: str, outer_indent: str): str {
 		val ln = raw_ln.strip_suffix("\r");
 		val t = ln.trim();
 		if (!t.empty()) {
-			var k: usz = 0;
+			var k = 0;
 			while (k < ln.len && (ln[k] == ' ' || ln[k] == '\t')) k++;
 			first_ws = ln.slice(0, k);
 			has_nonempty = true;

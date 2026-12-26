@@ -95,7 +95,7 @@ impl Arena {
 
 	pub fn total_allocated(*self): usz {
 		if (self.state == null) return 0;
-		var total: usz = 0;
+		var total = 0;
 		var curr = self.state.current;
 		while (curr != null) {
 			total += curr.size;

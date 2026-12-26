@@ -181,7 +181,7 @@ impl DepGraph {
 		// Direct and transitive dependents
 		var queue = List<str>();
 		queue += target_mod;
-		var idx: usz = 0;
+		var idx = 0;
 		while (idx < queue.len) {
 			val cur = queue[idx];
 			idx++;
@@ -235,7 +235,7 @@ pub struct SemanticIndex {
 
 fn find_token_index_at_line(*tokens: List<Token>, start_line: usz): usz {
 	if (tokens.empty()) return 0;
-	var lo: usz = 0;
+	var lo = 0;
 	var hi: usz = tokens.len;
 	while (lo < hi) {
 		val mid = lo + ((hi - lo) >> 1);
@@ -301,7 +301,7 @@ fn find_member_token_after(
 }
 
 fn find_line_end_col(*tokens: List<Token>, line: usz): usz {
-	var max_col: usz = 1;
+	var max_col = 1;
 	var i = find_token_index_at_line(tokens, line);
 	val n = tokens.len;
 	while (i < n) {
@@ -464,7 +464,7 @@ impl SemanticIndex {
 		val list = self.refs_by_file[norm] ?: return IndexErr.NotFound;
 		var best = RefInfo("", "", "", 0, 0, 0);
 		var has_match = false;
-		var best_len: usz = 0;
+		var best_len = 0;
 		for (idx in list) {
 			val r = self.refs[idx];
 			if (r.line == line1 && col1 >= r.col && col1 <= r.col + r.len) {
@@ -750,7 +750,7 @@ impl IndexWalker {
 		if (type_name.empty()) return IndexErr.NotFound;
 		// 1. BodyChecker-mangled variant type: `<c_enum>__<Variant>`
 		if (type_name !in self.index.c_name_to_key && type_name.len >= 3) {
-			var split_idx: usz = 0;
+			var split_idx = 0;
 			var idx = type_name.len - 2;
 			while (true) {
 				if (type_name[idx] == '_' && type_name[idx + 1] == '_') {

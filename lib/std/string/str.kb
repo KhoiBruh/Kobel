@@ -97,7 +97,7 @@ impl str {
 
 	pub fn filter(*self, predicate: (char) -> bool): str {
 		var buf = array_uninit<u8>(self.len + 1);
-		var w: usz = 0;
+		var w = 0;
 		for (ch in self) {
 			if (predicate(ch)) {
 				buf[w] = ch.code() as u8;
@@ -188,7 +188,7 @@ impl str {
 
 		var buf = array_uninit<u8>(self.len * n + 1);
 		val bytes = self.as_bytes();
-		var w: usz = 0;
+		var w = 0;
 
 		for (0..<n) {
 			buf.copy_from(w, bytes);
@@ -208,7 +208,7 @@ impl str {
 
 		var buf = array_uninit<u8>(total + 1);
 		val sep_bytes = self.as_bytes();
-		var w: usz = 0;
+		var w = 0;
 		for (i, item in list) {
 			if (item.len > 0) {
 				buf.copy_from(w, item.as_bytes());
@@ -323,7 +323,7 @@ impl str {
 			return parts;
 		}
 		var start: usz = 0;
-		var i: usz = 0;
+		var i = 0;
 		while (i + sep.len <= self.len) {
 			if (self.slice(i, i + sep.len) == sep) {
 				parts += self.slice(start, i);

@@ -462,7 +462,7 @@ impl DeclarationCollector {
 			}
 
 			var members = List<*EnumMemberInfo>();
-			var next_int_val: i64 = 0;
+			var next_int_val = 0;
 			for (m in e.members) {
 				val mi = self.collect_enum_member(node, m, under_type, next_int_val);
 				if (under_type.is_integer()) next_int_val = mi.value + 1;
@@ -489,7 +489,7 @@ impl DeclarationCollector {
 	fn collect_enum_member(
 		&self, node: *AstNode, m: *EnumMember, under_type: *Type, current_int_val: i64
 	): *EnumMemberInfo {
-		var v: i64 = 0;
+		var v = 0;
 		var raw_text = "";
 		var lit_kind = Literal.INTEGER;
 
@@ -581,9 +581,9 @@ impl DeclarationCollector {
 
 		var members = List<*EnumMemberInfo>();
 		var seen_names = HashSet<str>();
-		var max_payload: usz = 1;
+		var max_payload = 1;
 		var max_align: usz = tag_ty.align;
-		var idx: i64 = 0;
+		var idx = 0;
 
 		for (m in decl_members) {
 			if (m.name in seen_names) {
@@ -647,7 +647,7 @@ impl DeclarationCollector {
 		// the union's alignment, followed by the largest variant payload.
 		var hdr_sz = tag_ty.size;
 		if (is_fault) {
-			val ptr_sz: usz = 8;
+			val ptr_sz = 8;
 			// i32 tag + u32 __err_code + kobel_loc(file, line, col, fn)
 			hdr_sz = tag_ty.size + 4 + 4 * ptr_sz;
 			if (max_align < ptr_sz) max_align = ptr_sz;

@@ -26,7 +26,7 @@ use compiler.semantic.types.*;
 const INLAY_KIND_TYPE: i64 = 1;
 
 pub fn strip_module_prefix(name: str): str {
-	var last_sep: usz = 0;
+	var last_sep = 0;
 	var i: usz = 0;
 	while (i + 1 < name.len) {
 		if (name[i] == '_' && name[i + 1] == '_') {

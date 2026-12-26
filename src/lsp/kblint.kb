@@ -315,7 +315,7 @@ fn kblint_is_ident_cont(ch: char): bool => ch.is_alphanumeric() || ch == '_';
  */
 fn desugar_kblint_pattern(raw: str): str {
 	var sb = StringBuilder();
-	var i: usz = 0;
+	var i = 0;
 	var in_str = false;
 	var quote = '"';
 	while (i < raw.len) {
@@ -396,7 +396,7 @@ fn kblint_parse_pattern_ast(raw: str, is_stmt: bool, arena: &Arena): ?*AstNode {
 }
 
 fn kblint_parse_disable_list(val_str: str, out: &HashSet<str>) {
-	var i: usz = 0;
+	var i = 0;
 	while (i < val_str.len) {
 		if (val_str[i] == '"') {
 			val start = i + 1;
@@ -410,7 +410,7 @@ fn kblint_parse_disable_list(val_str: str, out: &HashSet<str>) {
 
 pub fn parse_kblint_source(src: str, ruleset: &KblintRuleSet) {
 	val lines = src.split('\n');
-	var i: usz = 0;
+	var i = 0;
 	while (i < lines.len) {
 		val raw_ln = lines[i].trim();
 		i++;
@@ -937,7 +937,7 @@ fn kblint_render_template(
 	mapper: *SourceMapper
 ): str {
 	var sb = StringBuilder();
-	var i: usz = 0;
+	var i = 0;
 	while (i < tpl.len) {
 		if (tpl[i] == '$' && i + 1 < tpl.len && kblint_is_ident_start(tpl[i + 1])) {
 			var j = i + 1;

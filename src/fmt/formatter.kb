@@ -97,8 +97,8 @@ impl Formatter {
 	}
 
 	fn source_offset(*self, line: usz, col: usz): isz {
-		var cur: usz = 1;
-		var i: usz = 0;
+		var cur = 1;
+		var i = 0;
 		while (cur < line && i < self.source.len) {
 			if (self.source[i] == '\n') cur++;
 			i++;

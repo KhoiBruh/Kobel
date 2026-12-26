@@ -21,7 +21,7 @@ impl HashSet<T: Hash> {
 		if (init_cap == 0) {
 			return Self(Array<T>(), Array<usz>(), Array<bool>(), 0);
 		}
-		var cap: usz = 8;
+		var cap = 8;
 		while (cap < init_cap) cap <<= 1;
 
 		return Self(
@@ -158,7 +158,7 @@ impl HashSet<T: Hash> {
 	}
 
 	pub fn count_where(*self, predicate: (T) -> bool): usz {
-		var n: usz = 0;
+		var n = 0;
 		for (i in 0..<self.occupied.len) {
 			if (self.occupied[i] && predicate(self.keys[i])) n++;
 		}
@@ -215,7 +215,7 @@ impl Iterable for HashSet<T: Hash> {
 	pub fn count(*self) => self.len;
 
 	pub fn at(*self, i: usz): T {
-		var seen: usz = 0;
+		var seen = 0;
 		for (idx in 0..<self.occupied.len) {
 			if (self.occupied[idx]) {
 				if (seen == i) return self.keys[idx];

@@ -267,7 +267,7 @@ impl CCodeGen {
 						val st_info = sp.info;
 						var is_live = live.has_type(st_info.c_name);
 						if (!is_live && st_info.name.contains(".")) {
-							var dot: usz = 0;
+							var dot = 0;
 							while (dot < st_info.name.len && st_info.name[dot] != '.') dot++;
 							val vlen = st_info.name.len - dot - 1;
 							if (st_info.c_name.len > vlen + 2) {

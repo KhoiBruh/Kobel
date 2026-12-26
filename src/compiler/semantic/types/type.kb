@@ -298,7 +298,7 @@ impl Type {
 	pub fn layout_struct(&self) {
 		if (self is TypePayload.Struct as s) {
 			val st = s.info;
-			var max_align: usz = 1;
+			var max_align = 1;
 			var offset: usz = 0;
 
 			for (i in 0..<st.fields.len) {

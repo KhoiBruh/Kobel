@@ -732,10 +732,10 @@ pub fn build_inspect_html(file_path: str, src: str): str {
 	var count_err: usz = all_diags.len;
 
 	var code_html = StringBuilder(src.len * 4 + 1024);
-	var tok_idx: usz = 0;
-	var line: usz = 1;
-	var col: usz = 1;
-	var i: usz = 0;
+	var tok_idx = 0;
+	var line = 1;
+	var col = 1;
+	var i = 0;
 
 	code_html += "<div class=\"ln\" id=\"L1\"><span class=\"lno\">1</span><span class=\"ltx\">";
 	while (i < src.len) {

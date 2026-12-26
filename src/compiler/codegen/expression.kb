@@ -567,7 +567,7 @@ impl CCodeGen {
 		val callee_str = self.gen_expr_prec(call.callee, PREC_POSTFIX);
 
 		var is_vararg_call = false;
-		var varg_fixed_count: usz = 0;
+		var varg_fixed_count = 0;
 		var varg_elem_c = "";
 
 		var fn_info: ?*TypePayload.Fn = null;

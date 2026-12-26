@@ -106,7 +106,7 @@ fn win32_err_kind(err: u32): i32 => when (err) {
 };
 
 fn copy_cstr_slice(buf: *Array<u8>, offset: usz, max_len: usz): str ! FsErr {
-	var n: usz = 0;
+	var n = 0;
 	while (n < max_len && buf[offset + n] != 0) n++;
 	if (n == 0) return "";
 	var out = try_array_uninit<u8>(n + 1) !: return FsErr.OutOfMemory;
@@ -162,7 +162,7 @@ pub fn os_fs_mkdir_all(dir_path: str): i32 {
 	if (os_path_is_dir(dir_path)) return 0;
 	if (os_path_exists(dir_path)) return 4;
 
-	var saved_err: u32 = 0;
+	var saved_err = 0;
 	for (i in 1..<dir_path.len) {
 		if (dir_path[i] == '/' || dir_path[i] == '\\') {
 			if (i == 2 && dir_path[1] == ':') continue;
@@ -261,8 +261,8 @@ pub fn os_fs_open(path: str, mode: str, err_out: &i32): ?*u8 {
 		return null;
 	}
 
-	var access: u32 = 0;
-	var disp: u32 = 0;
+	var access = 0;
+	var disp = 0;
 	if (has_r) {
 		access = if (has_plus) GENERIC_READ | GENERIC_WRITE else GENERIC_READ;
 		disp = OPEN_EXISTING;
@@ -314,21 +314,21 @@ pub fn os_fs_flush(handle: ?*u8): i32 {
 
 pub fn os_fs_seek(handle: ?*u8, offset: i64, origin: i32): i32 {
 	if (handle == null) return -1;
-	var new_pos: i64 = 0;
+	var new_pos = 0;
 	if (SetFilePointerEx(handle, offset, &new_pos, origin as u32) == 0) return -1;
 	return 0;
 }
 
 pub fn os_fs_tell(handle: ?*u8): i64 {
 	if (handle == null) return -1;
-	var pos: i64 = 0;
+	var pos = 0;
 	if (SetFilePointerEx(handle, 0, &pos, 1) == 0) return -1;
 	return pos;
 }
 
 pub fn os_fs_size(handle: ?*u8): i64 {
 	if (handle == null) return -1;
-	var total: i64 = 0;
+	var total = 0;
 	if (GetFileSizeEx(handle, &total) == 0) return -1;
 	return total;
 }
@@ -344,7 +344,7 @@ pub fn os_fs_read(handle: ?*u8, buf: &u8, count: usz, err_out: &i32): usz {
 		err_out.write(6);
 		return 0;
 	}
-	var read_n: u32 = 0;
+	var read_n = 0;
 	if (ReadFile(handle, buf, count as u32, &read_n, null) == 0) {
 		val err = GetLastError();
 		if (err == ERROR_BROKEN_PIPE) return 0;
@@ -356,7 +356,7 @@ pub fn os_fs_read(handle: ?*u8, buf: &u8, count: usz, err_out: &i32): usz {
 
 pub fn os_fs_write(handle: ?*u8, content: str): bool {
 	if (handle == null) return false;
-	var offset: usz = 0;
+	var offset = 0;
 	while (offset < content.len) {
 		val rem = content.len - offset;
 		val chunk = if (rem > MAX_WRITE_CHUNK) MAX_WRITE_CHUNK else rem;
@@ -365,7 +365,7 @@ pub fn os_fs_write(handle: ?*u8, content: str): bool {
 		} else {
 			content.slice(offset, offset + chunk)
 		};
-		var written: u32 = 0;
+		var written = 0;
 		if (WriteFile(handle, part.data, chunk as u32, &written, null) == 0 || written == 0) {
 			return false;
 		}

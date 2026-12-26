@@ -530,7 +530,7 @@ impl Arena {
 
 	pub fn struct_type(&self, name: str, fields: List<StructField>): &Type {
 		var layout_fields = fields;
-		var max_align: usz = 1;
+		var max_align = 1;
 		var current_offset: usz = 0;
 
 		for (i in 0..<layout_fields.len) {

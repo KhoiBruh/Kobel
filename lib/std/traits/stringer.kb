@@ -38,7 +38,7 @@ fn fmt_u64(n0: u64): str {
 	}
 
 	var n = n0;
-	var digits: usz = 1;
+	var digits = 1;
 	var probe = n;
 	while (probe >= 10) {
 		probe /= 10;

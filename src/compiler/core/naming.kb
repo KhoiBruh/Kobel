@@ -84,7 +84,7 @@ pub fn short_symbol_name(c_name: str, module_name: str = ""): str {
 			return c_name.slice(mod_prefix.len);
 		}
 	}
-	var pos: usz = 0;
+	var pos = 0;
 	var i: usz = 0;
 	while (i + 1 < c_name.len) {
 		if (c_name[i] == '_' && c_name[i + 1] == '_') pos = i + 2;

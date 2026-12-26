@@ -60,7 +60,7 @@ impl StringBuilder {
 		 * Emit from the most significant digit: find that digit's place value
 		 * first, then peel digits off one at a time (no temporary array needed).
 		 */
-		var place: u64 = 1;
+		var place = 1;
 		var probe = n;
 		while (probe >= 10) {
 			probe /= 10;
@@ -112,7 +112,7 @@ impl StringBuilder {
 		if (frac == 0) return;
 
 		self.write_char('.');
-		var divisor: u64 = 100000;
+		var divisor = 100000;
 		var rem = frac;
 		while (rem > 0 && divisor > 0) {
 			val d = rem / divisor;

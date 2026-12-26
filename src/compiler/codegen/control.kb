@@ -343,7 +343,7 @@ impl CCodeGen {
 			if (arm.is_else) has_else = true;
 		}
 
-		var arm_idx: usz = 0;
+		var arm_idx = 0;
 		for (arm in we.arms) {
 			val is_last = (arm_idx == we.arms.len - 1);
 			var cast_decl = "";

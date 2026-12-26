@@ -242,7 +242,7 @@ fn scan_unreachable_in_stmt(node: ?*AstNode, *tokens: List<Token>, out: &List<Ls
 	when (node) {
 		is BlockStmt as blk -> {
 			var has_diverged = false;
-			var div_idx: usz = 0;
+			var div_idx = 0;
 			for (i, st in blk.statements) {
 				scan_unreachable_in_stmt(st, tokens, out);
 				if (stmt_always_diverges_lsp(st)) {
@@ -339,7 +339,7 @@ fn has_usage_ref(index: *SemanticIndex, key: str): bool {
 fn method_struct_key(method_key: str): str {
 	// Method key format: "method:<mod>:<Container>:<member>"
 	if (!method_key.starts_with("method:")) return "";
-	val prefix_end: usz = 7;
+	val prefix_end = 7;
 	val last_colon = method_key.last_index_where { c -> c == ':' } !: return "";
 	if (last_colon <= prefix_end) return "";
 	val container_part = method_key.slice(prefix_end, last_colon);
@@ -414,7 +414,7 @@ fn compute_live_module_defs(index: *SemanticIndex, doc_mod: str): HashSet<str> {
 		}
 	}
 
-	var qi: usz = 0;
+	var qi = 0;
 	while (qi < queue.len) {
 		val cur = queue[qi];
 		qi++;

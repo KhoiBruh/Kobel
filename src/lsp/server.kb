@@ -169,7 +169,7 @@ impl LanguageServer {
 
 	fn stash_good_entry(&self, entry: AnalysisCacheEntry) {
 		val prev = HeapPool.push_default();
-		var i: usz = 0;
+		var i = 0;
 		while (i < self.good_cache.len) {
 			val e = self.good_cache.at_ptr(i);
 			if (e.uri == entry.uri) {
@@ -189,7 +189,7 @@ impl LanguageServer {
 
 	fn drop_good_uri(&self, uri: str) {
 		val prev = HeapPool.push_default();
-		var i: usz = 0;
+		var i = 0;
 		while (i < self.good_cache.len) {
 			val e = self.good_cache.at_ptr(i);
 			if (e.uri == uri) {
@@ -212,7 +212,7 @@ impl LanguageServer {
 
 	fn invalidate_uri(&self, uri: str) {
 		val prev = HeapPool.push_default();
-		var i: usz = 0;
+		var i = 0;
 		while (i < self.cache.len) {
 			val e = self.cache.at_ptr(i);
 			if (e.uri == uri) {
@@ -248,7 +248,7 @@ impl LanguageServer {
 			}
 		}
 
-		var i: usz = 0;
+		var i = 0;
 		while (i < self.cache.len) {
 			val e = self.cache.at_ptr(i);
 			var affected = e.uri == changed_uri
@@ -312,7 +312,7 @@ impl LanguageServer {
 	}
 
 	fn memory_stats_json(*self): *JsonValue {
-		var snap_bytes: usz = 0;
+		var snap_bytes = 0;
 		for (entry in self.cache) snap_bytes += entry.pool.live_bytes();
 		for (entry in self.good_cache) snap_bytes += entry.pool.live_bytes();
 		val kblint_bytes = self.kblint_pool.live_bytes();

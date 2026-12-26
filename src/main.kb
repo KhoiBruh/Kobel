@@ -114,7 +114,7 @@ impl Kobel {
 		}
 		var input_path = "";
 		var out_path = "";
-		var i: usz = 2;
+		var i = 2;
 		while (i < self.args.len) {
 			val arg = self.args[i];
 			if (arg == "-o") {
@@ -141,7 +141,7 @@ impl Kobel {
 		var write_in_place = false;
 		var files = List<str>();
 
-		var i: usz = 2;
+		var i = 2;
 		while (i < self.args.len) {
 			val arg = self.args[i];
 			when (arg) {
@@ -171,7 +171,7 @@ impl Kobel {
 	fn run_compile(*self): !CompilerErr {
 		var opts = CompileOptions();
 
-		var i: usz = 1;
+		var i = 1;
 		while (i < self.args.len) {
 			val arg = self.args[i];
 			when (arg) {

@@ -900,7 +900,7 @@ impl AnalysisResult {
 			if (!r.type_str.empty()) return r.type_str;
 		}
 		// Fallback for incomplete/shifted lines: look up local/param or top-level def by name
-		var best_local_line: usz = 0;
+		var best_local_line = 0;
 		var best_local_ty = "";
 		for (d in self.index.defs) {
 			if (d.name != tok.text) continue;
@@ -1319,7 +1319,7 @@ impl AnalysisResult {
 		if (self.complete_use_context(cur_tokens, items, line1, col1, workspace_root)) return items;
 
 		// Locate last token strictly before cursor (and handle partial identifier currently being typed)
-		var prefix_len: usz = 0;
+		var prefix_len = 0;
 		val last_res = cur_tokens.last_index_where { t -> t.span.line < line1 || (t.span.line == line1 && t.span.col < col1) };
 		if (last_res is usz as last_idx_ptr) {
 			val last_idx = *last_idx_ptr;
@@ -1520,8 +1520,8 @@ impl AnalysisResult {
 		var paren_depth = 0;
 		var bracket_depth = 0;
 		var brace_depth = 0;
-		var commas: i64 = 0;
-		var open_idx: usz = 0;
+		var commas = 0;
+		var open_idx = 0;
 		var found_open = false;
 		var cur = last_idx + 1;
 		while (cur > 0) {

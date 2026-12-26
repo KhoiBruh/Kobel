@@ -21,7 +21,7 @@ impl HashMap<K: Hash, V> {
 		if (init_cap == 0) {
 			return Self(Array<K>(), Array<V>(), Array<usz>(), Array<bool>(), 0);
 		}
-		var cap: usz = 8;
+		var cap = 8;
 		while (cap < init_cap) cap <<= 1;
 		return Self(
 			array_uninit<K>(cap),
@@ -52,7 +52,7 @@ impl HashMap<K: Hash, V> {
 	}
 
 	pub fn get_or(*self, key: K, value: V): V {
-		var idx: usz = 0;
+		var idx = 0;
 		return if (self.find_slot(key, &idx)) self.values[idx] else value;
 	}
 
@@ -139,7 +139,7 @@ impl HashMap<K: Hash, V> {
 	}
 
 	pub fn count_where(*self, predicate: (K, V) -> bool): usz {
-		var n: usz = 0;
+		var n = 0;
 		for (i in 0..<self.occupied.len) {
 			if (self.occupied[i] && predicate(self.keys[i], self.values[i])) n++;
 		}
@@ -209,17 +209,17 @@ impl HashMap<K: Hash, V> {
 	}
 
 	pub op get(*self, key: K): ?*V {
-		var idx: usz = 0;
+		var idx = 0;
 		return if (self.find_slot(key, &idx)) self.values.at_ptr(idx) else null;
 	}
 
 	pub op get(&self, key: K): ?&V {
-		var idx: usz = 0;
+		var idx = 0;
 		return if (self.find_slot(key, &idx)) self.values.at_ptr(idx) else null;
 	}
 
 	pub op contains(*self, key: K): bool {
-		var idx: usz = 0;
+		var idx = 0;
 		return self.find_slot(key, &idx);
 	}
 
@@ -230,7 +230,7 @@ impl Iterable for HashMap<K: Hash, V> {
 	pub fn count(*self) => self.len;
 
 	pub fn at(*self, i: usz): Pair<K, V> {
-		var seen: usz = 0;
+		var seen = 0;
 		for (idx in 0..<self.occupied.len) {
 			if (self.occupied[idx]) {
 				if (seen == i) return Pair(self.keys[idx], self.values[idx]);
