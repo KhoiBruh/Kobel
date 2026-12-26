@@ -355,9 +355,20 @@ impl BodyChecker {
 			is MemberExpr as m -> self.expr_has_call(m.object);
 			is IndexExpr as ix -> self.expr_has_call(ix.target) || self.expr_has_call(ix.index);
 			is CastExpr as c -> self.expr_has_call(c.expr);
+			is TupleExpr as te -> te.elements.any { el -> self.expr_has_call(el) };
+			is ArrayLiteralExpr as al -> al.elements.any { el -> self.expr_has_call(el) };
+			is CatchExpr as ce -> self.expr_has_call(ce.expr) || self.expr_has_call(ce.handler);
 			is IfExpr as ie -> self.expr_has_call(ie.condition)
 				|| self.expr_has_call(ie.then_branch)
 				|| self.expr_has_call(ie.else_branch);
+			is WhenExpr as we -> {
+				if (self.expr_has_call(we.condition)) yield true;
+				for (arm in we.arms) {
+					if (arm.patterns.any { p -> self.expr_has_call(p) }) yield true;
+					if (self.expr_has_call(arm.body)) yield true;
+				}
+				yield false;
+			}
 			else -> false;
 		};
 	}
@@ -375,12 +386,22 @@ impl BodyChecker {
 				|| c.args.any { arg -> self.expr_has_implicit_subject(arg) };
 			is IndexExpr as ix -> self.expr_has_implicit_subject(ix.target) || self.expr_has_implicit_subject(ix.index);
 			is CastExpr as c -> self.expr_has_implicit_subject(c.expr);
+			is TupleExpr as te -> te.elements.any { el -> self.expr_has_implicit_subject(el) };
+			is ArrayLiteralExpr as al -> al.elements.any { el -> self.expr_has_implicit_subject(el) };
 			is IsExpr as ise -> self.expr_has_implicit_subject(ise.expr);
 			is CatchExpr as ce -> self.expr_has_implicit_subject(ce.expr)
 				|| self.expr_has_implicit_subject(ce.handler);
 			is IfExpr as ie -> self.expr_has_implicit_subject(ie.condition)
 				|| self.expr_has_implicit_subject(ie.then_branch)
 				|| self.expr_has_implicit_subject(ie.else_branch);
+			is WhenExpr as we -> {
+				if (self.expr_has_implicit_subject(we.condition)) yield true;
+				for (arm in we.arms) {
+					if (arm.patterns.any { p -> self.expr_has_implicit_subject(p) }) yield true;
+					if (self.expr_has_implicit_subject(arm.body)) yield true;
+				}
+				yield false;
+			}
 			else -> false;
 		};
 	}

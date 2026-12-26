@@ -747,14 +747,12 @@ impl DeclarationCollector {
 			}
 
 			if (t.meta != null) {
-				for (a in t.meta.assoc_types) {
-					var seen_before = false;
-					for (a2 in t.meta.assoc_types) {
-						if (a2 == a) {
-							if (seen_before) {
-								self.report_error(node, "Duplicate associated type '${a}' in trait '${t.name}'");
-							}
-							seen_before = true;
+				for (i in 0..<t.meta.assoc_types.len) {
+					val a = t.meta.assoc_types[i];
+					for (j in 0..<i) {
+						if (t.meta.assoc_types[j] == a) {
+							self.report_error(node, "Duplicate associated type '${a}' in trait '${t.name}'");
+							break;
 						}
 					}
 				}
