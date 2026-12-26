@@ -9,17 +9,6 @@ use std.memory.*;
  * ============================================================================
  */
 
-extern "C" {
-	fn kobel_fs_fopen(path: str, mode: str, err_out: &i32): ?*u8;
-	fn kobel_fs_stream_err(f: ?*u8): i32;
-	fn kobel_fs_fclose(stream: ?*u8): i32;
-	fn kobel_fs_fread(ptr: &u8, size: usz, count: usz, stream: ?*u8): usz;
-	fn kobel_fs_fwrite(ptr: *char, size: usz, count: usz, stream: ?*u8): usz;
-	fn kobel_fs_fseek(stream: ?*u8, offset: i64, origin: i32): i32;
-	fn kobel_fs_ftell(stream: ?*u8): i64;
-	fn kobel_fs_fflush(stream: ?*u8): i32;
-}
-
 pub fault FsErr {
 	NotFound("File or directory not found"),
 	PermissionDenied("Permission denied"),
@@ -58,7 +47,7 @@ impl File {
 
 	pub fn open(path: str, mode: str): File ! FsErr {
 		var err_code: i32 = 0;
-		val f = kobel_fs_fopen(path, mode, &err_code);
+		val f = os_fs_open(path, mode, &err_code);
 		if (f == null) return FsErr.from_code(err_code);
 		return File(f);
 	}
@@ -75,68 +64,56 @@ impl File {
 
 	pub fn close(&self) {
 		if (self.handle != null) {
-			kobel_fs_fclose(self.handle);
+			os_fs_close(self.handle);
 			self.handle = null;
 		}
 	}
 
 	pub fn flush(*self): !FsErr {
 		if (self.handle == null) return FsErr.NotOpen;
-		if (kobel_fs_fflush(self.handle) != 0) return FsErr.IoFailed;
+		if (os_fs_flush(self.handle) != 0) return FsErr.IoFailed;
 	}
 
 	pub fn seek(*self, offset: i64, origin: i32): !FsErr {
 		if (self.handle == null) return FsErr.NotOpen;
-		if (kobel_fs_fseek(self.handle, offset, origin) != 0) return FsErr.SeekFailed;
+		if (os_fs_seek(self.handle, offset, origin) != 0) return FsErr.SeekFailed;
 	}
 
 	pub fn tell(*self): i64 ! FsErr {
 		if (self.handle == null) return FsErr.NotOpen;
-		val pos = kobel_fs_ftell(self.handle);
+		val pos = os_fs_tell(self.handle);
 		if (pos < 0) return FsErr.SeekFailed;
 		return pos;
 	}
 
 	pub fn size(*self): i64 ! FsErr {
 		if (self.handle == null) return FsErr.NotOpen;
-
-		val cur = kobel_fs_ftell(self.handle);
-		if (cur < 0) return FsErr.SeekFailed;
-		if (kobel_fs_fseek(self.handle, 0, 2) != 0) return FsErr.SeekFailed;
-
-		val total = kobel_fs_ftell(self.handle);
-		kobel_fs_fseek(self.handle, cur, 0);
+		val total = os_fs_size(self.handle);
 		if (total < 0) return FsErr.SeekFailed;
-
 		return total;
 	}
 
 	pub fn write_all(*self, content: str): !FsErr {
 		if (self.handle == null) return FsErr.NotOpen;
 		if (content.empty()) return;
-		val written = kobel_fs_fwrite(content.data, 1, content.len, self.handle);
-		if (written != content.len) return FsErr.WriteFailed;
+		if (!os_fs_write(self.handle, content)) return FsErr.WriteFailed;
 	}
 
 	pub fn read_all(*self): str ! FsErr {
 		if (self.handle == null) return FsErr.NotOpen;
 
-		val cur = kobel_fs_ftell(self.handle);
+		val cur = os_fs_tell(self.handle);
 		if (cur < 0) return FsErr.SeekFailed;
-		if (kobel_fs_fseek(self.handle, 0, 2) != 0) return FsErr.SeekFailed;
-		val end_pos = kobel_fs_ftell(self.handle);
-		if (end_pos < 0) {
-			kobel_fs_fseek(self.handle, cur, 0);
-			return FsErr.SeekFailed;
-		}
-		if (kobel_fs_fseek(self.handle, cur, 0) != 0) return FsErr.SeekFailed;
+		val end_pos = os_fs_size(self.handle);
+		if (end_pos < 0) return FsErr.SeekFailed;
 		if (end_pos <= cur) return "";
 
 		val sz = (end_pos - cur) as usz;
 		var buf = try_array_uninit<u8>(sz + 1) !: return FsErr.OutOfMemory;
 
-		val read_bytes = kobel_fs_fread(buf.data, 1, sz, self.handle);
-		if (kobel_fs_stream_err(self.handle) != 0) return FsErr.ReadFailed;
+		var err_code: i32 = 0;
+		val read_bytes = os_fs_read(self.handle, buf.data, sz, &err_code);
+		if (err_code != 0) return FsErr.ReadFailed;
 		buf[read_bytes] = 0;
 
 		return str(buf.release(), read_bytes);

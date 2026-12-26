@@ -4,7 +4,7 @@ use std.collections.List;
 
 /*
  * ============================================================================
- * std.filesystem.os_unix — POSIX filesystem bridge (non-Windows targets)
+ * std.filesystem.os_unix — POSIX filesystem & file I/O bridge (non-Windows)
  * ============================================================================
  */
 
@@ -19,6 +19,14 @@ extern "C" {
 	fn kobel_fs_mkdir_all(dir_path: str): i32;
 	fn kobel_fs_remove(path: str): i32;
 	fn kobel_fs_rename(old_path: str, new_path: str): i32;
+	fn kobel_fs_fopen(path: str, mode: str, err_out: &i32): ?*u8;
+	fn kobel_fs_stream_err(f: ?*u8): i32;
+	fn kobel_fs_fclose(stream: ?*u8): i32;
+	fn kobel_fs_fread(ptr: &u8, size: usz, count: usz, stream: ?*u8): usz;
+	fn kobel_fs_fwrite(ptr: *char, size: usz, count: usz, stream: ?*u8): usz;
+	fn kobel_fs_fseek(stream: ?*u8, offset: i64, origin: i32): i32;
+	fn kobel_fs_ftell(stream: ?*u8): i64;
+	fn kobel_fs_fflush(stream: ?*u8): i32;
 }
 
 pub fn os_path_exists(path: str) => kobel_path_exists(path) != 0;
@@ -58,3 +66,33 @@ pub fn os_fs_list_dir(dir_path: str): List<str> ! FsErr {
 	if (start < raw.len) res += raw.slice(start);
 	return res;
 }
+
+pub fn os_fs_open(path: str, mode: str, err_out: &i32): ?*u8 =>
+	kobel_fs_fopen(path, mode, err_out);
+
+pub fn os_fs_close(handle: ?*u8): i32 => kobel_fs_fclose(handle);
+
+pub fn os_fs_flush(handle: ?*u8): i32 => kobel_fs_fflush(handle);
+
+pub fn os_fs_seek(handle: ?*u8, offset: i64, origin: i32): i32 =>
+	kobel_fs_fseek(handle, offset, origin);
+
+pub fn os_fs_tell(handle: ?*u8): i64 => kobel_fs_ftell(handle);
+
+pub fn os_fs_size(handle: ?*u8): i64 {
+	val cur = kobel_fs_ftell(handle);
+	if (cur < 0) return -1;
+	if (kobel_fs_fseek(handle, 0, 2) != 0) return -1;
+	val total = kobel_fs_ftell(handle);
+	kobel_fs_fseek(handle, cur, 0);
+	return total;
+}
+
+pub fn os_fs_read(handle: ?*u8, buf: &u8, count: usz, err_out: &i32): usz {
+	val n = kobel_fs_fread(buf, 1, count, handle);
+	err_out.write(kobel_fs_stream_err(handle));
+	return n;
+}
+
+pub fn os_fs_write(handle: ?*u8, content: str): bool =>
+	kobel_fs_fwrite(content.data, 1, content.len, handle) == content.len;

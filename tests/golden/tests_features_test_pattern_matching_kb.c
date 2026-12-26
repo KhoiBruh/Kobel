@@ -15,7 +15,6 @@
 
 #ifdef _WIN32
 #include <io.h>
-#include <sys/stat.h>
 __declspec(dllimport) void* __stdcall HeapCreate(uint32_t flOptions, size_t dwInitialSize, size_t dwMaximumSize);
 __declspec(dllimport) int __stdcall HeapDestroy(void* hHeap);
 __declspec(dllimport) void* __stdcall HeapAlloc(void* hHeap, uint32_t dwFlags, size_t dwBytes);
@@ -357,6 +356,7 @@ static inline int kobel_memeq(const void* a, const void* b, size_t n) {
 	return memcmp(a, b, n) == 0;
 }
 
+#ifndef _WIN32
 /* Path buffer helper — small-buffer optimization (SBO) for NUL-terminated paths */
 typedef struct {
 	char stack[1024];
@@ -389,14 +389,9 @@ static inline void kobel_path_buf_free(kobel_path_buf* pb) {
 }
 
 /* Platform-abstracted stat & mkdir helpers */
-#ifdef _WIN32
-typedef struct _stat kobel_stat_t;
-#define kobel_stat_fn _stat
-#else
 typedef struct stat kobel_stat_t;
 #define kobel_stat_fn stat
 static inline int kobel_mkdir(const char* path) { return mkdir(path, 0777); }
-#endif
 
 static int kobel_path_stat(kobel_str p, kobel_stat_t* st) {
 	if (!p.data || p.len == 0) return 0;
@@ -408,32 +403,23 @@ static int kobel_path_stat(kobel_str p, kobel_stat_t* st) {
 	return res == 0;
 }
 
-#ifndef _WIN32
 static int kobel_path_exists(kobel_str p) {
 	kobel_stat_t st;
 	return kobel_path_stat(p, &st);
 }
-#endif
 
 static int kobel_path_is_dir(kobel_str p) {
 	kobel_stat_t st;
 	if (!kobel_path_stat(p, &st)) return 0;
-#ifdef _WIN32
-	return (st.st_mode & _S_IFDIR) != 0;
-#else
 	return S_ISDIR(st.st_mode);
-#endif
 }
 
-#ifndef _WIN32
 static int kobel_path_is_file(kobel_str p) {
 	kobel_stat_t st;
 	if (!kobel_path_stat(p, &st)) return 0;
 	return S_ISREG(st.st_mode);
 }
-#endif
 
-#ifndef _WIN32
 static int64_t kobel_path_mtime(kobel_str p) {
 	kobel_stat_t st;
 	if (!kobel_path_stat(p, &st)) return -1;
@@ -445,7 +431,6 @@ static int64_t kobel_path_size(kobel_str p) {
 	if (!kobel_path_stat(p, &st)) return -1;
 	return (int64_t)st.st_size;
 }
-#endif
 
 /* Maps C errno values to std.filesystem error kind codes (0 = none/unknown). */
 static inline int32_t kobel_errno_kind(void) {
@@ -543,6 +528,7 @@ static inline int32_t kobel_fs_fseek(const uint8_t* f, int64_t offset, int32_t o
 static inline int64_t kobel_fs_ftell(const uint8_t* f) {
 	return (int64_t)ftell((FILE*)f);
 }
+#endif
 
 static inline int32_t kobel_fs_fflush(const uint8_t* f) {
 	return fflush((FILE*)f);
