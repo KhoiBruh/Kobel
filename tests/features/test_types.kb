@@ -362,9 +362,15 @@ fn test_numeric_literals(t: &Tally) {
 	check_i(1_000_000, 1000000, "separator 1_000_000", t);
 	check_i(0xFF_FF, 65535, "hex 0xFF_FF", t);
 	check_i(0b1010_1010, 170, "binary 0b1010_1010", t);
+	check_i(0o777, 511, "octal 0o777", t);
+	val oct_suffix = 0o75_5U;
+	check_i(oct_suffix as i32, 493, "octal 0o75_5U", t);
 	val hex_suffix = 0xFF_UL;
 	check_i(hex_suffix as i32, 255, "hex 0xFF_UL", t);
 	check_str("${1_000.5}", "1000.5", "float 1_000.5", t);
+	check_str("${2.5D}", "2.5", "float 2.5D", t);
+	check_str("${3D}", "3", "float 3D", t);
+	check_str("${1_000.5D}", "1000.5", "float 1_000.5D", t);
 
 	// Untyped numeric literal contextual inference
 	val u_val: usz = 0;

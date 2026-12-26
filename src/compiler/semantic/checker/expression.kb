@@ -50,8 +50,7 @@ impl BodyChecker {
 		if (node is LiteralExpr as lit) {
 			if (lit.literal_kind == Literal.INTEGER) return lit.raw_text.num_suffix().empty();
 			if (lit.literal_kind == Literal.FLOAT) {
-				val raw = lit.raw_text;
-				return !raw.ends_with("f") && !raw.ends_with("F");
+				return !lit.raw_text.ends_with("F");
 			}
 		}
 
@@ -76,9 +75,7 @@ impl BodyChecker {
 					yield self.prims().get(DataType.I32);
 				}
 				Literal.FLOAT -> {
-					val raw = lit.raw_text;
-					val is_f32 = raw.ends_with("f") || raw.ends_with("F");
-					if (is_f32) yield self.prims().t_prim(Type.f32());
+					if (lit.raw_text.ends_with("F")) yield self.prims().t_prim(Type.f32());
 					if (expected?.is_float()) {
 						yield expected;
 					}

@@ -72,7 +72,7 @@ pub fn os_path_size(path: str): i64 {
 pub fn os_fs_mkdir(dir_path: str): i32 {
 	if (dir_path.empty()) return 6;
 	kobel_errno_clear();
-	if (mkdir(dir_path.c_str(), 0777) == 0) return 0;
+	if (mkdir(dir_path.c_str(), 0o777) == 0) return 0;
 	val k = kobel_errno_kind();
 	if (os_path_is_dir(dir_path)) return 0;
 	if (os_path_exists(dir_path)) return 3;
@@ -89,13 +89,13 @@ pub fn os_fs_mkdir_all(dir_path: str): i32 {
 		if (dir_path[i] == '/') {
 			val prefix = dir_path.slice(0, i);
 			kobel_errno_clear();
-			if (mkdir(prefix.c_str(), 0777) != 0 && saved_k == 0) {
+			if (mkdir(prefix.c_str(), 0o777) != 0 && saved_k == 0) {
 				saved_k = kobel_errno_kind();
 			}
 		}
 	}
 	kobel_errno_clear();
-	if (mkdir(dir_path.c_str(), 0777) != 0) saved_k = kobel_errno_kind();
+	if (mkdir(dir_path.c_str(), 0o777) != 0) saved_k = kobel_errno_kind();
 	if (os_path_is_dir(dir_path)) return 0;
 	if (os_path_exists(dir_path)) return 4;
 	return if (saved_k != 0) saved_k else 8;

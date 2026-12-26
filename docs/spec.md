@@ -26,7 +26,7 @@
 
 ### Literals
 
-- **Integers:** Decimal (`42`), hex (`0xFF`), binary (`0b1010`), and digit separators (`1_000_000`).
+- **Integers:** Decimal (`42`), hex (`0xFF`), binary (`0b1010`), octal (`0o77`), and digit separators (`1_000_000`).
 - **Suffixes (uppercase):**
   - Signed: `B` (`i8`), `S` (`i16`), `L` (`i64`), `Z` (`isz`).
   - Unsigned: `UB` (`u8`), `US` (`u16`), `U` (`u32`), `UL` (`u64`), `UZ` (`usz`).

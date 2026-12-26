@@ -767,11 +767,11 @@ self->bits >>= shift;
 }
 
 void test__test_bitwise__test_primitive_bitwise(void) {
-uint32_t a = 0b11001010U;
-uint32_t b = 0b10100110U;
-testsupport__assert__assert_true((a & b) == 0b10000010U, KOBEL_STR("u32 bit_and"));
-testsupport__assert__assert_true((a | b) == 0b11101110U, KOBEL_STR("u32 bit_or"));
-testsupport__assert__assert_true((a ^ b) == 0b01101100U, KOBEL_STR("u32 bit_xor"));
+uint32_t a = 202U;
+uint32_t b = 166U;
+testsupport__assert__assert_true((a & b) == 130U, KOBEL_STR("u32 bit_and"));
+testsupport__assert__assert_true((a | b) == 238U, KOBEL_STR("u32 bit_or"));
+testsupport__assert__assert_true((a ^ b) == 108U, KOBEL_STR("u32 bit_xor"));
 testsupport__assert__assert_true(~0U == 0xFFFFFFFFU, KOBEL_STR("u32 bit_not"));
 testsupport__assert__assert_true(1U << 4 == 16U, KOBEL_STR("u32 shl"));
 testsupport__assert__assert_true(0x80U >> 3 == 0x10U, KOBEL_STR("u32 shr"));

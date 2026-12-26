@@ -246,11 +246,12 @@ impl str {
 
 	/*
 	 * The type suffix of a numeric literal, or "" when it carries none: `100L` ->
-	 * "L", `0xFF_UL` -> "UL", `1.5F` -> "F".
+	 * "L", `0xFF_UL` -> "UL", `0b1010U` -> "U", `1.5F` -> "F".
 	 *
-	 * A radix-prefixed literal (`0x...`, `0b...`, `0o...`) only carries a suffix after
-	 * the `_` separator, because B, D and F are digits there: `0xBF` is the number
-	 * 191, not `0xF` with an f32 suffix, and `0xFF_UL` is still a u64 255.
+	 * A hex literal (`0x...`) only carries a suffix after the `_` separator,
+	 * because B, D and F are hex digits: `0xBF` is the number 191, not `0xF` with
+	 * an f32 suffix, and `0xFF_UL` is still a u64 255. Binary (`0b...`) and octal
+	 * (`0o...`) digits are all numeric, so their suffix can follow directly.
 	 */
 	pub fn num_suffix(*self): str {
 		if (self.empty()) return "";
@@ -259,7 +260,7 @@ impl str {
 		var radix = false;
 		if (self.len > 2 && self[0] == '0') {
 			val r = self[1];
-			if (r in ['x', 'X', 'b', 'B', 'o', 'O']) {
+			if (r in ['x', 'X']) {
 				radix = true;
 				zone = "";
 				for (i in 2..<self.len) {
@@ -272,7 +273,7 @@ impl str {
 
 		val tail = zone.suffix_tail();
 		/*
-		 * For a radix literal the whole zone has to be the suffix, or a digit such
+		 * For a hex literal the whole zone has to be the suffix, or a digit such
 		 * as the second F of `0xFF_FF` would be read as one.
 		 */
 		if (radix && zone.len != tail.len) return "";

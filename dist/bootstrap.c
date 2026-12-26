@@ -5991,6 +5991,7 @@ kobel_str char_to_str(char self);
 kobel_str i32_to_str(int32_t self);
 kobel_str i64_to_str(int64_t self);
 kobel_str u32_to_str(uint32_t self);
+kobel_str u64_to_str(uint64_t self);
 kobel_str usz_to_str(size_t self);
 bool char_is_digit(char self);
 bool char_is_alpha(char self);
@@ -7038,6 +7039,7 @@ void compiler__codegen__CCodeGen_gen_defers_unwind(compiler__codegen__CCodeGen* 
 kobel_str compiler__codegen__CCodeGen_node_file_path(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* node);
 bool compiler__codegen__CCodeGen_enum_has_payload(compiler__codegen__CCodeGen* self, compiler__ast__NodeData__EnumDecl* e);
 kobel_str compiler__codegen__c_escape_str(kobel_str s);
+kobel_str compiler__codegen__format_radix_body(kobel_str body, uint64_t base);
 kobel_str compiler__codegen__c_format_int_literal(kobel_str raw);
 kobel_str compiler__codegen__c_format_float_literal(kobel_str raw);
 kobel_str compiler__codegen__c_escape_string_literal(kobel_str raw);
@@ -10935,6 +10937,10 @@ kobel_str u32_to_str(uint32_t self) {
     return std__traits__fmt_u64(self);
 }
 
+kobel_str u64_to_str(uint64_t self) {
+    return std__traits__fmt_u64(self);
+}
+
 kobel_str usz_to_str(size_t self) {
     return std__traits__fmt_u64((uint64_t)self);
 }
@@ -11343,7 +11349,7 @@ kobel_str zone = self;
 bool radix = false;
 if (self.len > 2 && self.data[0] == '0') {
 char r = self.data[1];
-if (r == 'x' || r == 'X' || r == 'b' || r == 'B' || r == 'o' || r == 'O') {
+if (r == 'x' || r == 'X') {
 radix = true;
 zone = KOBEL_STR("");
 {
@@ -34714,8 +34720,7 @@ if (lit->literal_kind == 0) {
 return str_empty(str_num_suffix(lit->raw_text));
 }
 if (lit->literal_kind == 1) {
-kobel_str raw = lit->raw_text;
-return !str_ends_with(raw, KOBEL_STR("f")) && !str_ends_with(raw, KOBEL_STR("F"));
+return !str_ends_with(lit->raw_text, KOBEL_STR("F"));
 }
 }
 }
@@ -34748,9 +34753,7 @@ return expected;
 }
 return compiler__semantic__types__PrimTypes_get(compiler__semantic__checker__BodyChecker_prims(self), 5);
 } else if (lit->literal_kind == 1) {
-kobel_str raw = lit->raw_text;
-bool is_f32 = str_ends_with(raw, KOBEL_STR("f")) || str_ends_with(raw, KOBEL_STR("F"));
-if (is_f32) {
+if (str_ends_with(lit->raw_text, KOBEL_STR("F"))) {
 return compiler__semantic__types__PrimTypes_t_prim(compiler__semantic__checker__BodyChecker_prims(self), compiler__semantic__types__Type_f32());
 }
 if (expected != NULL && compiler__semantic__types__Type_is_float(expected)) {
@@ -43475,9 +43478,43 @@ return __ret_tmp;
 }
 }
 
+kobel_str compiler__codegen__format_radix_body(kobel_str body, uint64_t base) {
+uint64_t acc = 0;
+{
+size_t __for_e = body.len;
+size_t __for_i = __for_e;
+__for_i = 2;
+bool __for_up = __for_i <= __for_e;
+bool __for_go = false;
+if (__for_up) {
+__for_go = __for_i < __for_e;
+} else {
+__for_go = __for_i > __for_e;
+}
+while (__for_go) {
+size_t i = __for_i;
+acc = acc * base + (uint64_t)((int32_t)(uint8_t)body.data[i] - 48);
+if (__for_up) {
+__for_go = __for_i + 1 < __for_e;
+} else {
+__for_go = __for_i - 1 > __for_e;
+}
+if (__for_go) {
+if (__for_up) {
+__for_i = __for_i + 1;
+} else {
+__for_i = __for_i - 1;
+}
+}
+}
+}
+return u64_to_str(acc);
+}
+
 kobel_str compiler__codegen__c_format_int_literal(kobel_str raw) {
 kobel_str sfx = str_num_suffix(raw);
-kobel_str body = str_strip_char(str_strip_suffix_2(raw, sfx.len), '_');
+kobel_str raw_body = str_strip_char(str_strip_suffix_2(raw, sfx.len), '_');
+kobel_str body = raw_body.len > 2 && raw_body.data[0] == '0' ? (raw_body.data[1] == 'b' || raw_body.data[1] == 'B' ? compiler__codegen__format_radix_body(raw_body, 2) : raw_body.data[1] == 'o' || raw_body.data[1] == 'O' ? compiler__codegen__format_radix_body(raw_body, 8) : raw_body) : raw_body;
 return kobel_streq(sfx, KOBEL_STR("Z")) ? kobel_concat(3, KOBEL_STR("((intptr_t)"), body, KOBEL_STR("LL)")) : kobel_streq(sfx, KOBEL_STR("L")) ? kobel_concat(2, body, KOBEL_STR("LL")) : kobel_streq(sfx, KOBEL_STR("S")) ? kobel_concat(3, KOBEL_STR("((int16_t)"), body, KOBEL_STR(")")) : kobel_streq(sfx, KOBEL_STR("B")) ? kobel_concat(3, KOBEL_STR("((int8_t)"), body, KOBEL_STR(")")) : kobel_streq(sfx, KOBEL_STR("U")) ? kobel_concat(2, body, KOBEL_STR("U")) : kobel_streq(sfx, KOBEL_STR("UZ")) ? kobel_concat(3, KOBEL_STR("((size_t)"), body, KOBEL_STR("ULL)")) : kobel_streq(sfx, KOBEL_STR("UL")) ? kobel_concat(2, body, KOBEL_STR("ULL")) : kobel_streq(sfx, KOBEL_STR("UB")) ? kobel_concat(3, KOBEL_STR("((uint8_t)"), body, KOBEL_STR(")")) : kobel_streq(sfx, KOBEL_STR("US")) ? kobel_concat(3, KOBEL_STR("((uint16_t)"), body, KOBEL_STR(")")) : body;
 }
 
@@ -43488,11 +43525,14 @@ static bool __lambda_fn_88(void* __raw_env, char c) {
 
 kobel_str compiler__codegen__c_format_float_literal(kobel_str raw) {
 kobel_str text = str_strip_char(raw, '_');
-if (str_any(text, (kobel_closure){ (void*)__lambda_fn_88, NULL })) {
-return text;
+bool is_f32 = str_ends_with(text, KOBEL_STR("F"));
+bool is_f64 = str_ends_with(text, KOBEL_STR("D"));
+kobel_str body = is_f32 || is_f64 ? kobel_slice(text, 0, text.len - 1) : text;
+bool has_frac = str_any(body, (kobel_closure){ (void*)__lambda_fn_88, NULL });
+if (has_frac) {
+return is_f32 ? kobel_concat(2, body, KOBEL_STR("f")) : body;
 }
-size_t len = text.len;
-return str_ends_with(text, KOBEL_STR("F")) ? kobel_concat(2, kobel_slice(text, 0, len - 1), KOBEL_STR(".0f")) : str_ends_with(text, KOBEL_STR("D")) ? kobel_concat(2, kobel_slice(text, 0, len - 1), KOBEL_STR(".0")) : kobel_concat(2, text, KOBEL_STR(".0"));
+return is_f32 ? kobel_concat(2, body, KOBEL_STR(".0f")) : kobel_concat(2, body, KOBEL_STR(".0"));
 }
 
 kobel_str compiler__codegen__c_escape_string_literal(kobel_str raw) {
