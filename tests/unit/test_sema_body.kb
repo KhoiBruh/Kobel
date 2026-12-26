@@ -1872,6 +1872,100 @@ fn test_tuple_unpack_restrictions() {
 	println("  [PASS] test_tuple_unpack_restrictions");
 }
 
+fn test_untyped_int_inference() {
+	check_valid_body(
+		"""
+		struct Bag { pub v: i32 }
+		impl Bag {
+		    pub op get(*self, i: usz): i32 => self.v + (i as i32);
+		    pub fn pick(*self, x: usz): i32 => x as i32;
+		    pub fn pick(*self, s: str): i32 => s.len as i32;
+		    pub fn sign_pick(*self, x: usz): i32 => 1;
+		    pub fn sign_pick(*self, x: i64): i32 => 2;
+		}
+		fn take_p(p: *usz): usz => p.read();
+		fn f(s: str, b: Bag): usz {
+		    var i = 0;
+		    if (0 < i) { return 0; }
+		    val c = s[i];
+		    val g = b[i];
+		    var k = 0;
+		    val p = b.pick(k);
+		    var neg = -1;
+		    val sp = b.sign_pick(neg);
+		    var a = 0;
+		    var d = 1;
+		    val ad = a + d;
+		    var q = 2;
+		    val qp = take_p(&q);
+		    var r = 1;
+		    val diff = s.len - r;
+		    return qp + diff + (if (c == 'a' || g + p + sp + ad == 0) 0 else 0);
+		}
+		""",
+		"Deferred untyped int inference positive cases must pass"
+	);
+	check_single_error(
+		"fn f(): usz { var neg = -1; return neg; }",
+		"Negative untyped int var cannot adopt usz via return"
+	);
+	check_single_error(
+		"fn f(s: str): char { var neg = -1; return s[neg]; }",
+		"Negative untyped int var cannot index str"
+	);
+	check_single_error(
+		"fn f(s: str): bool { var neg = -1; return neg < s.len; }",
+		"Negative untyped int var cannot compare with usz"
+	);
+	check_single_error(
+		"fn f(): i32 { var i = 0; val u: usz = i; val j: i32 = i; return j; }",
+		"Committed untyped int var cannot change type later"
+	);
+	check_single_error(
+		"""
+		struct Amb { pub v: i32 }
+		impl Amb {
+		    pub fn f(*self, x: i32): i32 => x;
+		    pub fn f(*self, x: i64): i32 => x as i32;
+		}
+		fn test(a: Amb): i32 {
+		    var i = 0;
+		    return a.f(i);
+		}
+		""",
+		"Ambiguous instance overload for untyped int var must be rejected"
+	);
+	check_single_error(
+		"""
+		struct Amb { pub v: i32 }
+		impl Amb {
+		    pub fn s(x: i32): i32 => x;
+		    pub fn s(x: u32): i32 => x as i32;
+		}
+		fn test(): i32 {
+		    var i = 0;
+		    return Amb.s(i);
+		}
+		""",
+		"Ambiguous static overload for untyped int var must be rejected"
+	);
+	check_single_error(
+		"""
+		struct AmbIdx { pub v: i32 }
+		impl AmbIdx {
+		    pub op get(*self, i: i32): i32 => i;
+		    pub op get(*self, i: usz): i32 => i as i32;
+		}
+		fn test(a: AmbIdx): i32 {
+		    var i = 0;
+		    return a[i];
+		}
+		""",
+		"Ambiguous op get overload for untyped int var must be rejected"
+	);
+	println("  [PASS] test_untyped_int_inference");
+}
+
 fn main() {
 	println("[RUNNING] Bootstrap Semantic BodyChecker tests...");
 	test_nullable_pointer_restrictions();
@@ -1882,6 +1976,7 @@ fn main() {
 	test_lossless_numeric_widening_restrictions();
 	test_plain_enum_strict_typing();
 	test_tuple_unpack_restrictions();
+	test_untyped_int_inference();
 	test_error_union_restrictions();
 	test_object_and_empty_struct_restrictions();
 	test_when_subject_and_implicit_dot_restrictions();

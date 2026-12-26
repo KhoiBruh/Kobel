@@ -50,7 +50,11 @@ impl BodyChecker {
 				return self.check_in_list_op(node, bin, lt, al);
 			}
 			var r_expected: ?*Type = num_expected;
-			if (lt.is_numeric() && left_untyped_sym == null) r_expected = lt;
+			val left_is_untyped = left_untyped_sym != null || self.is_untyped_literal(bin.left);
+			if (lt.is_numeric() && !left_is_untyped) r_expected = lt;
+			val right_untyped_sym = if (r_expected == null) self.lookup_untyped_int_sym(bin.right) else null;
+			val prev_defer_r = self.defer_untyped_int_finalize;
+			if (right_untyped_sym != null) self.defer_untyped_int_finalize = true;
 			var rt = self.prims().t_none();
 			if (bin.op in [TokenType.AND_AND, TokenType.OR_OR]) {
 				self.symtab.enter_scope(false);
@@ -63,20 +67,33 @@ impl BodyChecker {
 			} else {
 				rt = self.check_expr(bin.right, r_expected);
 			}
+			self.defer_untyped_int_finalize = prev_defer_r;
 
 			self.in_safe_nav_context = prev_safe_nav;
 			self.in_elvis_lhs = prev_elvis;
 
 			val is_shift = bin.op in [TokenType.LESS_LESS, TokenType.GREATER_GREATER];
-			if (left_untyped_sym != null && left_untyped_sym.untyped_int_decl != null && !is_shift) {
+			if (!is_shift && left_untyped_sym != null && right_untyped_sym != null) {
+				self.finalize_untyped_int(left_untyped_sym);
+				self.finalize_untyped_int(right_untyped_sym);
+			} else if (left_untyped_sym != null && left_untyped_sym.untyped_int_decl != null && !is_shift) {
 				if (!self.is_untyped_int_literal(bin.right)) {
 					if (self.can_adopt_untyped_int(left_untyped_sym, rt)) {
 						self.adopt_untyped_int_var(left_untyped_sym, rt);
 						lt = rt;
 						self.annotate_type(bin.left, rt);
 					} else {
-						left_untyped_sym.untyped_int_decl = null;
-						left_untyped_sym.untyped_int_init = null;
+						self.finalize_untyped_int(left_untyped_sym);
+					}
+				}
+			} else if (right_untyped_sym != null && right_untyped_sym.untyped_int_decl != null && !is_shift) {
+				if (!self.is_untyped_int_literal(bin.left)) {
+					if (self.can_adopt_untyped_int(right_untyped_sym, lt)) {
+						self.adopt_untyped_int_var(right_untyped_sym, lt);
+						rt = lt;
+						self.annotate_type(bin.right, lt);
+					} else {
+						self.finalize_untyped_int(right_untyped_sym);
 					}
 				}
 			}

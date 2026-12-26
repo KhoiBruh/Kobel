@@ -397,6 +397,11 @@ impl BodyChecker {
 		}
 	}
 
+	pub fn finalize_untyped_int(*self, sym: &Symbol) {
+		sym.untyped_int_decl = null;
+		sym.untyped_int_init = null;
+	}
+
 	pub fn lookup_untyped_int_sym(*self, expr: ?*AstNode): ?&Symbol {
 		val raw = expr ?: return null;
 		val cur = raw.unwrap_group();

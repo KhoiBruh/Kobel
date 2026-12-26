@@ -193,7 +193,13 @@ impl BodyChecker {
 	pub fn check_unary_expr(&self, node: &AstNode, expected: ?*Type = null): *Type {
 		if (node is UnaryExpr as un) {
 			self.is_stmt_level = false;
-			val op_expected = if (un.is_postfix && un.op == TokenType.QUESTION) null else expected;
+			var op_expected: ?*Type = if (un.is_postfix && un.op == TokenType.QUESTION) null else expected;
+			if (!un.is_postfix && un.op == TokenType.AMPERSAND) {
+				op_expected = null;
+				if (expected is TypePayload.Pointer as ep) {
+					op_expected = ep.pointee;
+				}
+			}
 			val op_ty = self.check_expr(un.operand, op_expected);
 
 			if (un.is_postfix && un.op == TokenType.QUESTION) {

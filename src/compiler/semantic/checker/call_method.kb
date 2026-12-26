@@ -64,8 +64,13 @@ impl BodyChecker {
 		var types = List<*Type>();
 		val saved_errs = self.errors.len;
 		val prev_inferring = self.inferring;
+		val prev_defer_int = self.defer_untyped_int_finalize;
 		self.inferring = true;
-		defer self.inferring = prev_inferring;
+		self.defer_untyped_int_finalize = true;
+		defer {
+			self.inferring = prev_inferring;
+			self.defer_untyped_int_finalize = prev_defer_int;
+		}
 
 		for (arg in args) {
 			types += self.check_expr(arg);
@@ -74,6 +79,106 @@ impl BodyChecker {
 			val _popped = self.errors.pop() !: break;
 		}
 		return types;
+	}
+
+	fn resolve_method_with_untyped_args(
+		*self,
+		*methods: List<*MethodInfo>,
+		name: str,
+		*arg_types: List<*Type>,
+		*untyped_syms: List<?&Symbol>,
+		is_static: bool,
+		recv_is_mut: bool,
+		out_ambig: &bool
+	): ?*MethodInfo {
+		out_ambig.write(false);
+		val arg_start: usz = if (is_static) 0 else 1;
+		val total_argc = arg_start + arg_types.len;
+
+		for (pass in 0..<2) {
+			val want_op = pass == 1;
+			var exact_first: ?*MethodInfo = null;
+			var exact_count: usz = 0;
+			var exact_recv_first: ?*MethodInfo = null;
+			var exact_recv_count: usz = 0;
+
+			var assign_first: ?*MethodInfo = null;
+			var assign_count: usz = 0;
+			var assign_recv_first: ?*MethodInfo = null;
+			var assign_recv_count: usz = 0;
+
+			for (m in methods) {
+				if (!want_op && m.operator) continue;
+				if (m.is_drop || m.is_static != is_static || m.name != name) continue;
+				if (m.fn_type is TypePayload.Fn as fn_t) {
+					if (fn_t.is_variadic || fn_t.param_types.len != total_argc) continue;
+
+					var all_exact = true;
+					var all_assign = true;
+					for (i, arg_t in arg_types) {
+						val param_t = fn_t.param_types[arg_start + i];
+						val u_sym = untyped_syms[i];
+						if (param_t == null) {
+							all_exact = false;
+							all_assign = false;
+							break;
+						}
+						if (u_sym != null) {
+							if (!self.can_adopt_untyped_int(u_sym, param_t)) {
+								all_exact = false;
+								all_assign = false;
+								break;
+							}
+							continue;
+						}
+						if (arg_t == null || !param_t.can_assign(arg_t)) {
+							all_exact = false;
+							all_assign = false;
+							break;
+						}
+						if (!param_t.equals(arg_t)) all_exact = false;
+					}
+
+					if (all_exact) {
+						if (exact_first == null) exact_first = m;
+						exact_count++;
+						if (!is_static && m.receiver_matches_mut(recv_is_mut)) {
+							if (exact_recv_first == null) exact_recv_first = m;
+							exact_recv_count++;
+						}
+					} else if (all_assign) {
+						if (assign_first == null) assign_first = m;
+						assign_count++;
+						if (!is_static && m.receiver_matches_mut(recv_is_mut)) {
+							if (assign_recv_first == null) assign_recv_first = m;
+							assign_recv_count++;
+						}
+					}
+				}
+			}
+
+			if (exact_count > 0) {
+				if (exact_recv_count == 1) return exact_recv_first;
+				if (exact_recv_count > 1) {
+					out_ambig.write(true);
+					return exact_recv_first;
+				}
+				if (exact_count == 1) return exact_first;
+				out_ambig.write(true);
+				return exact_first;
+			}
+			if (assign_count > 0) {
+				if (assign_recv_count == 1) return assign_recv_first;
+				if (assign_recv_count > 1) {
+					out_ambig.write(true);
+					return assign_recv_first;
+				}
+				if (assign_count == 1) return assign_first;
+				out_ambig.write(true);
+				return assign_first;
+			}
+		}
+		return null;
 	}
 
 	fn select_method_overload(
@@ -85,8 +190,27 @@ impl BodyChecker {
 		is_static: bool,
 		recv_is_mut: bool
 	): ?*MethodInfo {
+		var untyped_syms = List<?&Symbol>();
+		var first_untyped_name = "";
+		for (arg in args) {
+			val u_sym = self.lookup_untyped_int_sym(arg);
+			if (u_sym != null && first_untyped_name.empty()) first_untyped_name = u_sym.name;
+			untyped_syms += u_sym;
+		}
 		val arg_types = self.probe_call_arg_types(args);
 		var is_ambig = false;
+		if (!first_untyped_name.empty()) {
+			val matched = self.resolve_method_with_untyped_args(
+				methods, name, arg_types, untyped_syms, is_static, recv_is_mut, &is_ambig
+			);
+			if (is_ambig) {
+				self.report_error(
+					node,
+					"Ambiguous call to '${name}' for untyped integer variable '${first_untyped_name}'; add an explicit type annotation or cast"
+				);
+			}
+			return matched;
+		}
 		val matched = resolve_method_by_args(methods, name, arg_types, is_static, recv_is_mut, &is_ambig);
 		if (is_ambig) {
 			self.report_error(node, "Ambiguous call to '${name}' with given argument types");

@@ -1,0 +1,132 @@
+mod test.int_infer;
+
+use std.collections.*;
+use std.io.println;
+use testsupport.assert.*;
+
+struct Ov {
+	pub tag: i32
+}
+
+impl Ov {
+	pub fn pick(*self, n: usz): str => "usz:${n}";
+	pub fn pick(*self, s: str): str => "str:${s}";
+
+	pub fn sign_pick(*self, n: usz): str => "usz:${n}";
+	pub fn sign_pick(*self, n: i64): str => "i64:${n}";
+
+	pub fn make(n: usz): str => "static_usz:${n}";
+	pub fn make(s: str): str => "static_str:${s}";
+}
+
+struct UszBag {
+	pub a: i32,
+	pub b: i32,
+	pub c: i32
+}
+
+impl UszBag {
+	pub op get(*self, i: usz): i32 => when (i) {
+		0 -> self.a;
+		1 -> self.b;
+		else -> self.c;
+	};
+
+	pub op set(&self, i: usz, v: i32) {
+		when (i) {
+			0 -> self.a = v;
+			1 -> self.b = v;
+			else -> self.c = v;
+		}
+	}
+}
+
+fn take_ptr_usz(p: *usz): usz => p.read() + 1;
+fn take_i64(x: i64): i64 => x + 10;
+fn take_u8(x: u8): u8 => x + 2;
+
+fn ret_usz(): usz {
+	var x = 0;
+	x += 7;
+	return x;
+}
+
+fn main() {
+	val s = "Kobel";
+	var list = List<i32>();
+	list.add(10);
+	list.add(20);
+	list.add(30);
+
+	// 1. Index on List<T> after literal comparison keeps `i` open -> infers usz
+	var i = 0;
+	var sum = 0;
+	while (i < 3) {
+		sum += list[i];
+		i++;
+	}
+	assert_eq_i32(sum, 60, "List index after literal cmp infers usz");
+
+	// 2. Index on str and Array infers usz
+	var si = 0;
+	val ch = s[si];
+	assert_eq_i32(ch.code(), 'K'.code(), "str index infers usz");
+
+	val arr = Array<i32>(4, 5, 6);
+	var ai = 1;
+	assert_eq_i32(arr[ai], 5, "Array index infers usz");
+
+	// 3. op set infers index usz and rhs value type
+	var bag = UszBag(1, 2, 3);
+	var bi = 0;
+	var bv = 99;
+	bag[bi] = bv;
+	assert_eq_i32(bag[bi], 99, "op set/get infers usz index");
+
+	// 4. Untyped literal on LHS keeps variable open
+	var li = 0;
+	var seen_gt = false;
+	if (0 < li) seen_gt = true;
+	assert_eq_i32(if (seen_gt) 1 else 0, 0, "0 < li check");
+	assert_eq_i32(list[li], 10, "li stays open across 0 < li and adopts usz at list[li]");
+
+	// 5. RHS of binary op adopts usz from LHS
+	var r = 1;
+	val diff = s.len - r;
+	assert_eq_usz(diff, 4, "s.len - r adopts usz on RHS");
+
+	// 6. Address-of with expected pointer type adopts pointee type
+	var pi = 5;
+	val p: *usz = &pi;
+	assert_eq_usz(p.read(), 5, "&pi with *usz expected adopts usz");
+
+	var p2 = 6;
+	assert_eq_usz(take_ptr_usz(&p2), 7, "take_ptr_usz(&p2) adopts usz");
+
+	// 7. Function call arguments and return adopt exact target int type
+	var n64 = 0;
+	assert_eq_i32(take_i64(n64) as i32, 10, "take_i64 adopts i64");
+
+	var b8 = 1;
+	assert_eq_i32(take_u8(b8) as i32, 3, "take_u8 adopts u8");
+
+	assert_eq_usz(ret_usz(), 7, "return adopts usz");
+
+	// 8. Unconstrained binding defaults to i32
+	var plain = 40;
+	val res = plain + 2;
+	assert_eq_i32(res, 42, "unconstrained binding defaults to i32");
+
+	// 9. Overloaded instance & static methods
+	val ov = Ov(1);
+	var oi = 2;
+	assert_eq_str(ov.pick(oi), "usz:2", "instance overload picks usz over str");
+
+	var neg = -1;
+	assert_eq_str(ov.sign_pick(neg), "i64:-1", "signed neg picks i64 over usz");
+
+	var sm = 3;
+	assert_eq_str(Ov.make(sm), "static_usz:3", "static overload picks usz over str");
+
+	println("[PASS] test_int_infer passed all assertions!");
+}
