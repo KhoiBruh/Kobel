@@ -7378,6 +7378,7 @@ bool compiler__codegen__ReachableSet_has_fn(compiler__codegen__ReachableSet* sel
 bool compiler__codegen__ReachableSet_has_type(compiler__codegen__ReachableSet* self, kobel_str name);
 bool compiler__codegen__ReachableSet_has_const(compiler__codegen__ReachableSet* self, kobel_str name);
 void compiler__codegen__DceWalker_index_fn(compiler__codegen__DceWalker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__FnDecl* f, kobel_str owner);
+bool compiler__codegen__DceWalker_index_decl(compiler__codegen__DceWalker* self, compiler__ast__AstNode* decl);
 bool compiler__codegen__DceWalker_index_program(compiler__codegen__DceWalker* self, compiler__ast__NodeData__Program* prog);
 void compiler__codegen__DceWalker_mark_fn(compiler__codegen__DceWalker* self, kobel_str name);
 void compiler__codegen__DceWalker_mark_type(compiler__codegen__DceWalker* self, kobel_str raw_name);
@@ -7389,6 +7390,8 @@ void compiler__codegen__DceWalker_mark_type_obj(compiler__codegen__DceWalker* se
 void compiler__codegen__DceWalker_mark_type_ast(compiler__codegen__DceWalker* self, compiler__ast__AstNode* node);
 void compiler__codegen__DceWalker_walk_node(compiler__codegen__DceWalker* self, compiler__ast__AstNode* node);
 void compiler__codegen__DceWalker_drain(compiler__codegen__DceWalker* self);
+void compiler__codegen__DceWalker_mark_all_decl(compiler__codegen__DceWalker* self, compiler__ast__AstNode* decl);
+std__collections__List_compiler__codegen__ErrorUnionDesc compiler__codegen__DceWalker_clone_error_unions(compiler__codegen__DceWalker* self);
 compiler__codegen__ReachableSet compiler__codegen__CCodeGen_compute_reachable(compiler__codegen__CCodeGen* self, compiler__ast__NodeData__Program* prog);
 kobel_str compiler__codegen__wrap_prec(kobel_str s, int32_t prec, int32_t min_prec);
 bool compiler__codegen__expr_needs_parens_for_member(compiler__ast__AstNode* node);
@@ -39617,17 +39620,11 @@ std__collections__HashMap_str_str_set(&self->fn_owners, fname, owner);
 }
 }
 
-bool compiler__codegen__DceWalker_index_program(compiler__codegen__DceWalker* self, compiler__ast__NodeData__Program* prog) {
-bool has_main = false;
-{
-size_t __for_n = compiler__ast__NodeData__Program_count(prog);
-size_t __for_i = 0;
-while (__for_i < __for_n) {
-compiler__ast__AstNode* decl = compiler__ast__NodeData__Program_at(prog, __for_i);
+bool compiler__codegen__DceWalker_index_decl(compiler__codegen__DceWalker* self, compiler__ast__AstNode* decl) {
 if (compiler__ast__AstNode_is_template(decl)) {
-__for_i = __for_i + 1;
-continue;
+return false;
 }
+bool has_main = false;
 if (decl != NULL && decl->data.tag == compiler__ast__NodeData__FnDecl__TAG) {
 compiler__ast__NodeData__FnDecl* f = (compiler__ast__NodeData__FnDecl*)(&decl->data.u.FnDecl);
 kobel_str fname = compiler__codegen__CCodeGen_decl_c_name(self->cg, decl, f->name);
@@ -39726,6 +39723,32 @@ __for_i = __for_i + 1;
 } else if (decl != NULL && decl->data.tag == compiler__ast__NodeData__ConstDecl__TAG) {
 compiler__ast__NodeData__ConstDecl* c = (compiler__ast__NodeData__ConstDecl*)(&decl->data.u.ConstDecl);
 std__collections__HashMap_str_mut_ptr_compiler__ast__AstNode_set(&self->const_map, compiler__codegen__CCodeGen_decl_c_name(self->cg, decl, c->name), decl);
+} else if (decl != NULL && decl->data.tag == compiler__ast__NodeData__ExternBlock__TAG) {
+compiler__ast__NodeData__ExternBlock* ext = (compiler__ast__NodeData__ExternBlock*)(&decl->data.u.ExternBlock);
+{
+size_t __for_n = compiler__ast__NodeData__ExternBlock_count(ext);
+size_t __for_i = 0;
+while (__for_i < __for_n) {
+compiler__ast__AstNode* inner = compiler__ast__NodeData__ExternBlock_at(ext, __for_i);
+if (compiler__codegen__DceWalker_index_decl(self, inner)) {
+has_main = true;
+}
+__for_i = __for_i + 1;
+}
+}
+}
+return has_main;
+}
+
+bool compiler__codegen__DceWalker_index_program(compiler__codegen__DceWalker* self, compiler__ast__NodeData__Program* prog) {
+bool has_main = false;
+{
+size_t __for_n = compiler__ast__NodeData__Program_count(prog);
+size_t __for_i = 0;
+while (__for_i < __for_n) {
+compiler__ast__AstNode* decl = compiler__ast__NodeData__Program_at(prog, __for_i);
+if (compiler__codegen__DceWalker_index_decl(self, decl)) {
+has_main = true;
 }
 __for_i = __for_i + 1;
 }
@@ -39902,6 +39925,17 @@ __for_i = __for_i + 1;
 }
 }
 compiler__codegen__DceWalker_mark_type_ast(self, ft->return_type);
+} else if (node != NULL && node->data.tag == compiler__ast__NodeData__TupleType__TAG) {
+compiler__ast__NodeData__TupleType* tt = (compiler__ast__NodeData__TupleType*)(&node->data.u.TupleType);
+{
+size_t __for_n = std__collections__List_mut_ptr_compiler__ast__AstNode_count(&tt->elements);
+size_t __for_i = 0;
+while (__for_i < __for_n) {
+compiler__ast__AstNode* el = std__collections__List_mut_ptr_compiler__ast__AstNode_at(&tt->elements, __for_i);
+compiler__codegen__DceWalker_mark_type_ast(self, el);
+__for_i = __for_i + 1;
+}
+}
 } else if (node != NULL && node->data.tag == compiler__ast__NodeData__ErrorUnionType__TAG) {
 compiler__ast__NodeData__ErrorUnionType* eu = (compiler__ast__NodeData__ErrorUnionType*)(&node->data.u.ErrorUnionType);
 if (eu->ok_type != NULL) {
@@ -39957,7 +39991,7 @@ kobel_str id_name = compiler__codegen__CCodeGen_ident_c_name(self->cg, cur, id->
 compiler__codegen__DceWalker_mark_fn(self, id_name);
 compiler__codegen__DceWalker_mark_const(self, id_name);
 compiler__codegen__DceWalker_mark_type(self, id_name);
-} else if ((cur != NULL && cur->data.tag == compiler__ast__NodeData__NamedType__TAG) || (cur != NULL && cur->data.tag == compiler__ast__NodeData__PointerType__TAG) || (cur != NULL && cur->data.tag == compiler__ast__NodeData__ArrayType__TAG) || (cur != NULL && cur->data.tag == compiler__ast__NodeData__VariadicType__TAG) || (cur != NULL && cur->data.tag == compiler__ast__NodeData__FnType__TAG) || (cur != NULL && cur->data.tag == compiler__ast__NodeData__ErrorUnionType__TAG)) {
+} else if ((cur != NULL && cur->data.tag == compiler__ast__NodeData__NamedType__TAG) || (cur != NULL && cur->data.tag == compiler__ast__NodeData__PointerType__TAG) || (cur != NULL && cur->data.tag == compiler__ast__NodeData__ArrayType__TAG) || (cur != NULL && cur->data.tag == compiler__ast__NodeData__VariadicType__TAG) || (cur != NULL && cur->data.tag == compiler__ast__NodeData__FnType__TAG) || (cur != NULL && cur->data.tag == compiler__ast__NodeData__TupleType__TAG) || (cur != NULL && cur->data.tag == compiler__ast__NodeData__ErrorUnionType__TAG)) {
 compiler__codegen__DceWalker_mark_type_ast(self, cur);
 } else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__StructCtorExpr__TAG) {
 compiler__ast__NodeData__StructCtorExpr* sc = (compiler__ast__NodeData__StructCtorExpr*)(&cur->data.u.StructCtorExpr);
@@ -40148,6 +40182,17 @@ compiler__codegen__DceWalker_walk_node(self, cst->expr);
 } else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__GroupExpr__TAG) {
 compiler__ast__NodeData__GroupExpr* g = (compiler__ast__NodeData__GroupExpr*)(&cur->data.u.GroupExpr);
 compiler__codegen__DceWalker_walk_node(self, g->expr);
+} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__TupleExpr__TAG) {
+compiler__ast__NodeData__TupleExpr* te = (compiler__ast__NodeData__TupleExpr*)(&cur->data.u.TupleExpr);
+{
+size_t __for_n = std__collections__List_mut_ptr_compiler__ast__AstNode_count(&te->elements);
+size_t __for_i = 0;
+while (__for_i < __for_n) {
+compiler__ast__AstNode* el = std__collections__List_mut_ptr_compiler__ast__AstNode_at(&te->elements, __for_i);
+compiler__codegen__DceWalker_walk_node(self, el);
+__for_i = __for_i + 1;
+}
+}
 } else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__ArrayLiteralExpr__TAG) {
 compiler__ast__NodeData__ArrayLiteralExpr* al = (compiler__ast__NodeData__ArrayLiteralExpr*)(&cur->data.u.ArrayLiteralExpr);
 {
@@ -40214,7 +40259,7 @@ compiler__codegen__DceWalker_walk_node(self, w->value);
 void compiler__codegen__DceWalker_drain(compiler__codegen__DceWalker* self) {
 while (!std__collections__List_str_empty(&self->fn_queue) || !std__collections__List_str_empty(&self->type_queue) || !std__collections__List_str_empty(&self->const_queue)) {
 while (!std__collections__List_str_empty(&self->fn_queue)) {
-kobel_str fname = __kobel_unwrap___kobel_eu_str__std__collections__CollectionErr(std__collections__List_str_pop(&self->fn_queue), "src/compiler/codegen/dce.kb", 396, 36, "DceWalker_drain");
+kobel_str fname = __kobel_unwrap___kobel_eu_str__std__collections__CollectionErr(std__collections__List_str_pop(&self->fn_queue), "src/compiler/codegen/dce.kb", 413, 36, "DceWalker_drain");
 compiler__ast__AstNode** fptr = std__collections__HashMap_str_mut_ptr_compiler__ast__AstNode_get(&self->fn_nodes, fname);
 {
 compiler__ast__NodeData__FnDecl* f = NULL;
@@ -40242,7 +40287,7 @@ compiler__codegen__DceWalker_walk_node(self, fbody);
 }
 }
 while (!std__collections__List_str_empty(&self->type_queue)) {
-kobel_str tname = __kobel_unwrap___kobel_eu_str__std__collections__CollectionErr(std__collections__List_str_pop(&self->type_queue), "src/compiler/codegen/dce.kb", 410, 38, "DceWalker_drain");
+kobel_str tname = __kobel_unwrap___kobel_eu_str__std__collections__CollectionErr(std__collections__List_str_pop(&self->type_queue), "src/compiler/codegen/dce.kb", 427, 38, "DceWalker_drain");
 compiler__ast__AstNode** sptr = std__collections__HashMap_str_mut_ptr_compiler__ast__AstNode_get(&self->struct_map, tname);
 {
 compiler__ast__NodeData__StructDecl* s = NULL;
@@ -40310,7 +40355,7 @@ __for_i = __for_i + 1;
 }
 }
 while (!std__collections__List_str_empty(&self->const_queue)) {
-kobel_str cname = __kobel_unwrap___kobel_eu_str__std__collections__CollectionErr(std__collections__List_str_pop(&self->const_queue), "src/compiler/codegen/dce.kb", 433, 39, "DceWalker_drain");
+kobel_str cname = __kobel_unwrap___kobel_eu_str__std__collections__CollectionErr(std__collections__List_str_pop(&self->const_queue), "src/compiler/codegen/dce.kb", 450, 39, "DceWalker_drain");
 compiler__ast__AstNode** cptr = std__collections__HashMap_str_mut_ptr_compiler__ast__AstNode_get(&self->const_map, cname);
 {
 compiler__ast__NodeData__ConstDecl* c = NULL;
@@ -40324,22 +40369,13 @@ compiler__codegen__DceWalker_walk_node(self, c->value);
 }
 }
 
-compiler__codegen__ReachableSet compiler__codegen__CCodeGen_compute_reachable(compiler__codegen__CCodeGen* self, compiler__ast__NodeData__Program* prog) {
-compiler__codegen__DceWalker w = (compiler__codegen__DceWalker){ self, std__collections__HashMap_str_mut_ptr_compiler__ast__AstNode_init(0), std__collections__HashMap_str_str_init(0), std__collections__HashMap_str_mut_ptr_compiler__ast__AstNode_init(0), std__collections__HashMap_str_mut_ptr_compiler__ast__AstNode_init(0), std__collections__HashMap_str_mut_ptr_compiler__ast__AstNode_init(0), std__collections__HashSet_str_init(0), std__collections__HashMap_str_str_init(0), std__collections__HashMap_str_mut_ptr_compiler__ast__AstNode_init(0), std__collections__HashSet_str_init(0), std__collections__HashSet_str_init(0), std__collections__HashSet_str_init(0), std__collections__HashSet_str_init(0), std__collections__List_compiler__codegen__ErrorUnionDesc_init(NULL, 0), std__collections__List_str_init(NULL, 0), std__collections__List_str_init(NULL, 0), std__collections__List_str_init(NULL, 0) };
-bool __kobel_alive_w = true;
-if (!compiler__codegen__DceWalker_index_program(&w, prog)) {
-{
-size_t __for_n = compiler__ast__NodeData__Program_count(prog);
-size_t __for_i = 0;
-while (__for_i < __for_n) {
-compiler__ast__AstNode* decl = compiler__ast__NodeData__Program_at(prog, __for_i);
+void compiler__codegen__DceWalker_mark_all_decl(compiler__codegen__DceWalker* self, compiler__ast__AstNode* decl) {
 if (compiler__ast__AstNode_is_template(decl)) {
-__for_i = __for_i + 1;
-continue;
+return;
 }
 if (decl != NULL && decl->data.tag == compiler__ast__NodeData__FnDecl__TAG) {
 compiler__ast__NodeData__FnDecl* f = (compiler__ast__NodeData__FnDecl*)(&decl->data.u.FnDecl);
-compiler__codegen__DceWalker_mark_fn(&w, compiler__codegen__CCodeGen_decl_c_name(self, decl, f->name));
+compiler__codegen__DceWalker_mark_fn(self, compiler__codegen__CCodeGen_decl_c_name(self->cg, decl, f->name));
 } else if (decl != NULL && decl->data.tag == compiler__ast__NodeData__ImplDecl__TAG) {
 compiler__ast__NodeData__ImplDecl* im = (compiler__ast__NodeData__ImplDecl*)(&decl->data.u.ImplDecl);
 {
@@ -40350,7 +40386,7 @@ compiler__ast__AstNode* mnode = std__collections__List_mut_ptr_compiler__ast__As
 {
 compiler__ast__NodeData__FnDecl* mf = NULL;
 if (mnode != NULL && mnode->data.tag == compiler__ast__NodeData__FnDecl__TAG && (mf = (compiler__ast__NodeData__FnDecl*)(&mnode->data.u.FnDecl), 1) && std__collections__List_compiler__ast__GenericParam_empty(&mf->type_params)) {
-compiler__codegen__DceWalker_mark_fn(&w, compiler__codegen__CCodeGen_decl_c_name(self, mnode, mf->name));
+compiler__codegen__DceWalker_mark_fn(self, compiler__codegen__CCodeGen_decl_c_name(self->cg, mnode, mf->name));
 }
 }
 __for_i = __for_i + 1;
@@ -40366,7 +40402,7 @@ compiler__ast__AstNode* cnode = std__collections__List_mut_ptr_compiler__ast__As
 {
 compiler__ast__NodeData__ConstDecl* c = NULL;
 if (cnode != NULL && cnode->data.tag == compiler__ast__NodeData__ConstDecl__TAG && (c = (compiler__ast__NodeData__ConstDecl*)(&cnode->data.u.ConstDecl), 1)) {
-compiler__codegen__DceWalker_mark_const(&w, compiler__codegen__CCodeGen_decl_c_name(self, cnode, c->name));
+compiler__codegen__DceWalker_mark_const(self, compiler__codegen__CCodeGen_decl_c_name(self->cg, cnode, c->name));
 }
 }
 __for_i = __for_i + 1;
@@ -40380,7 +40416,7 @@ compiler__ast__AstNode* mnode = std__collections__List_mut_ptr_compiler__ast__As
 {
 compiler__ast__NodeData__FnDecl* mf = NULL;
 if (mnode != NULL && mnode->data.tag == compiler__ast__NodeData__FnDecl__TAG && (mf = (compiler__ast__NodeData__FnDecl*)(&mnode->data.u.FnDecl), 1) && std__collections__List_compiler__ast__GenericParam_empty(&mf->type_params)) {
-compiler__codegen__DceWalker_mark_fn(&w, compiler__codegen__CCodeGen_decl_c_name(self, mnode, mf->name));
+compiler__codegen__DceWalker_mark_fn(self, compiler__codegen__CCodeGen_decl_c_name(self->cg, mnode, mf->name));
 }
 }
 __for_i = __for_i + 1;
@@ -40388,35 +40424,65 @@ __for_i = __for_i + 1;
 }
 } else if (decl != NULL && decl->data.tag == compiler__ast__NodeData__StructDecl__TAG) {
 compiler__ast__NodeData__StructDecl* s = (compiler__ast__NodeData__StructDecl*)(&decl->data.u.StructDecl);
-compiler__codegen__DceWalker_mark_type(&w, compiler__codegen__CCodeGen_decl_c_name(self, decl, s->name));
+compiler__codegen__DceWalker_mark_type(self, compiler__codegen__CCodeGen_decl_c_name(self->cg, decl, s->name));
 } else if (decl != NULL && decl->data.tag == compiler__ast__NodeData__EnumDecl__TAG) {
 compiler__ast__NodeData__EnumDecl* e = (compiler__ast__NodeData__EnumDecl*)(&decl->data.u.EnumDecl);
-compiler__codegen__DceWalker_mark_type(&w, compiler__codegen__CCodeGen_decl_c_name(self, decl, e->name));
+compiler__codegen__DceWalker_mark_type(self, compiler__codegen__CCodeGen_decl_c_name(self->cg, decl, e->name));
 } else if (decl != NULL && decl->data.tag == compiler__ast__NodeData__FaultDecl__TAG) {
 compiler__ast__NodeData__FaultDecl* flt = (compiler__ast__NodeData__FaultDecl*)(&decl->data.u.FaultDecl);
-compiler__codegen__DceWalker_mark_type(&w, compiler__codegen__CCodeGen_decl_c_name(self, decl, flt->name));
+compiler__codegen__DceWalker_mark_type(self, compiler__codegen__CCodeGen_decl_c_name(self->cg, decl, flt->name));
 } else if (decl != NULL && decl->data.tag == compiler__ast__NodeData__ConstDecl__TAG) {
 compiler__ast__NodeData__ConstDecl* c = (compiler__ast__NodeData__ConstDecl*)(&decl->data.u.ConstDecl);
-compiler__codegen__DceWalker_mark_const(&w, compiler__codegen__CCodeGen_decl_c_name(self, decl, c->name));
-}
+compiler__codegen__DceWalker_mark_const(self, compiler__codegen__CCodeGen_decl_c_name(self->cg, decl, c->name));
+} else if (decl != NULL && decl->data.tag == compiler__ast__NodeData__ExternBlock__TAG) {
+compiler__ast__NodeData__ExternBlock* ext = (compiler__ast__NodeData__ExternBlock*)(&decl->data.u.ExternBlock);
+{
+size_t __for_n = compiler__ast__NodeData__ExternBlock_count(ext);
+size_t __for_i = 0;
+while (__for_i < __for_n) {
+compiler__ast__AstNode* inner = compiler__ast__NodeData__ExternBlock_at(ext, __for_i);
+compiler__codegen__DceWalker_mark_all_decl(self, inner);
 __for_i = __for_i + 1;
 }
 }
-compiler__codegen__DceWalker_drain(&w);
+}
+}
+
+std__collections__List_compiler__codegen__ErrorUnionDesc compiler__codegen__DceWalker_clone_error_unions(compiler__codegen__DceWalker* self) {
 std__collections__List_compiler__codegen__ErrorUnionDesc eus = std__collections__List_compiler__codegen__ErrorUnionDesc_init(NULL, 0);
 bool __kobel_alive_eus = true;
 {
-size_t __for_n = std__collections__List_compiler__codegen__ErrorUnionDesc_count(&w.error_unions);
+size_t __for_n = std__collections__List_compiler__codegen__ErrorUnionDesc_count(&self->error_unions);
 size_t __for_i = 0;
 while (__for_i < __for_n) {
-compiler__codegen__ErrorUnionDesc* eu = std__collections__List_compiler__codegen__ErrorUnionDesc_at_ptr(&w.error_unions, __for_i);
+compiler__codegen__ErrorUnionDesc* eu = std__collections__List_compiler__codegen__ErrorUnionDesc_at_ptr(&self->error_unions, __for_i);
 std__collections__List_compiler__codegen__ErrorUnionDesc_plus_assign(&eus, (compiler__codegen__ErrorUnionDesc){ eu->c_name, eu->ok_c, eu->err_c, eu->ok_is_void, std__collections__List_str_clone(&eu->deps) });
 __for_i = __for_i + 1;
 }
 }
 {
-compiler__codegen__ReachableSet __ret_tmp = (compiler__codegen__ReachableSet){ false, std__collections__HashSet_str_init(0), std__collections__HashSet_str_init(0), std__collections__HashSet_str_init(0), (__kobel_alive_eus = false, eus) };
+std__collections__List_compiler__codegen__ErrorUnionDesc __ret_tmp = (__kobel_alive_eus = false, eus);
 if (__kobel_alive_eus) __kobel_drop_std__collections__List_compiler__codegen__ErrorUnionDesc(&eus);
+return __ret_tmp;
+}
+}
+
+compiler__codegen__ReachableSet compiler__codegen__CCodeGen_compute_reachable(compiler__codegen__CCodeGen* self, compiler__ast__NodeData__Program* prog) {
+compiler__codegen__DceWalker w = (compiler__codegen__DceWalker){ self, std__collections__HashMap_str_mut_ptr_compiler__ast__AstNode_init(0), std__collections__HashMap_str_str_init(0), std__collections__HashMap_str_mut_ptr_compiler__ast__AstNode_init(0), std__collections__HashMap_str_mut_ptr_compiler__ast__AstNode_init(0), std__collections__HashMap_str_mut_ptr_compiler__ast__AstNode_init(0), std__collections__HashSet_str_init(0), std__collections__HashMap_str_str_init(0), std__collections__HashMap_str_mut_ptr_compiler__ast__AstNode_init(0), std__collections__HashSet_str_init(0), std__collections__HashSet_str_init(0), std__collections__HashSet_str_init(0), std__collections__HashSet_str_init(0), std__collections__List_compiler__codegen__ErrorUnionDesc_init(NULL, 0), std__collections__List_str_init(NULL, 0), std__collections__List_str_init(NULL, 0), std__collections__List_str_init(NULL, 0) };
+bool __kobel_alive_w = true;
+if (!compiler__codegen__DceWalker_index_program(&w, prog)) {
+{
+size_t __for_n = compiler__ast__NodeData__Program_count(prog);
+size_t __for_i = 0;
+while (__for_i < __for_n) {
+compiler__ast__AstNode* decl = compiler__ast__NodeData__Program_at(prog, __for_i);
+compiler__codegen__DceWalker_mark_all_decl(&w, decl);
+__for_i = __for_i + 1;
+}
+}
+compiler__codegen__DceWalker_drain(&w);
+{
+compiler__codegen__ReachableSet __ret_tmp = (compiler__codegen__ReachableSet){ false, std__collections__HashSet_str_init(0), std__collections__HashSet_str_init(0), std__collections__HashSet_str_init(0), compiler__codegen__DceWalker_clone_error_unions(&w) };
 if (__kobel_alive_w) __kobel_drop_compiler__codegen__DceWalker(&w);
 return __ret_tmp;
 }
@@ -40429,20 +40495,8 @@ std__collections__HashSet_str types = std__collections__HashSet_str_clone(&w.typ
 bool __kobel_alive_types = true;
 std__collections__HashSet_str consts = std__collections__HashSet_str_clone(&w.consts);
 bool __kobel_alive_consts = true;
-std__collections__List_compiler__codegen__ErrorUnionDesc eus = std__collections__List_compiler__codegen__ErrorUnionDesc_init(NULL, 0);
-bool __kobel_alive_eus = true;
 {
-size_t __for_n = std__collections__List_compiler__codegen__ErrorUnionDesc_count(&w.error_unions);
-size_t __for_i = 0;
-while (__for_i < __for_n) {
-compiler__codegen__ErrorUnionDesc* eu = std__collections__List_compiler__codegen__ErrorUnionDesc_at_ptr(&w.error_unions, __for_i);
-std__collections__List_compiler__codegen__ErrorUnionDesc_plus_assign(&eus, (compiler__codegen__ErrorUnionDesc){ eu->c_name, eu->ok_c, eu->err_c, eu->ok_is_void, std__collections__List_str_clone(&eu->deps) });
-__for_i = __for_i + 1;
-}
-}
-{
-compiler__codegen__ReachableSet __ret_tmp = (compiler__codegen__ReachableSet){ true, (__kobel_alive_fns = false, fns), (__kobel_alive_types = false, types), (__kobel_alive_consts = false, consts), (__kobel_alive_eus = false, eus) };
-if (__kobel_alive_eus) __kobel_drop_std__collections__List_compiler__codegen__ErrorUnionDesc(&eus);
+compiler__codegen__ReachableSet __ret_tmp = (compiler__codegen__ReachableSet){ true, (__kobel_alive_fns = false, fns), (__kobel_alive_types = false, types), (__kobel_alive_consts = false, consts), compiler__codegen__DceWalker_clone_error_unions(&w) };
 if (__kobel_alive_consts) __kobel_drop_std__collections__HashSet_str(&consts);
 if (__kobel_alive_types) __kobel_drop_std__collections__HashSet_str(&types);
 if (__kobel_alive_fns) __kobel_drop_std__collections__HashSet_str(&fns);
