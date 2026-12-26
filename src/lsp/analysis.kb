@@ -764,14 +764,14 @@ impl AnalysisResult {
 		while (!ts.empty() && (ts[0] == '?' || ts[0] == '*' || ts[0] == '&')) {
 			ts = ts.slice(1, ts.len).trim();
 		}
-		if (ts.ends_with("?")) ts = ts.slice(0, ts.len - 1).trim();
+		if (ts.ends_with("?")) ts = ts.strip_suffix("?").trim();
 		if (ts.starts_with("[")) return "__array__";
 		val lt = ts.index_of("<") !: ts.len;
 		if (lt < ts.len) ts = ts.slice(0, lt).trim();
 		val base_pair = self.index.c_inst_to_base.get_or(ts, "");
 		if (!base_pair.empty()) {
-			val colon = base_pair.index_of(":") !: base_pair.len;
-			return if (colon < base_pair.len) base_pair.slice(colon + 1, base_pair.len) else base_pair;
+			val (_, after_colon) = base_pair.split_once(":") !: return base_pair;
+			return after_colon;
 		}
 		return strip_module_prefix(ts);
 	}
@@ -1044,7 +1044,7 @@ impl AnalysisResult {
 		if (root_dir.empty()) return;
 		var rel = "";
 		if (!prefix.empty()) {
-			val trimmed = if (prefix.ends_with(".")) prefix.slice(0, prefix.len - 1) else prefix;
+			val trimmed = prefix.strip_suffix(".");
 			rel = trimmed.replace_char('.', '/');
 		}
 		val target_dir = if (rel.empty()) root_dir else root_dir.join_path(rel);
@@ -1126,7 +1126,7 @@ impl AnalysisResult {
 
 		// 3. If prefix is `mod.path.` matching an exact module, also offer `*` and public symbols in it
 		if (prefix.ends_with(".")) {
-			val exact_mod = prefix.slice(0, prefix.len - 1);
+			val exact_mod = prefix.strip_suffix(".");
 			var mod_has_syms = false;
 			for (def in self.index.defs) {
 				if (def.module_name != exact_mod) continue;

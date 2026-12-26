@@ -2742,11 +2742,11 @@ self->len = 0;
 if (len == 0) {
 return (__kobel_eu_none__std__memory__MemErr){ .is_ok = true };
 }
-__kobel_eu_mut_ptr_i32__std__memory__MemErr __eu_prop_2 = std__memory__Heap_try_create_i32(len);
-if (!__eu_prop_2.is_ok) {
-return (__kobel_eu_none__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_2.u.err } };
+__kobel_eu_mut_ptr_i32__std__memory__MemErr __eu_prop_3 = std__memory__Heap_try_create_i32(len);
+if (!__eu_prop_3.is_ok) {
+return (__kobel_eu_none__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_3.u.err } };
 }
-self->data = __eu_prop_2.u.ok;
+self->data = __eu_prop_3.u.ok;
 self->len = len;
     return (__kobel_eu_none__std__memory__MemErr){ .is_ok = true };
 }
@@ -3350,10 +3350,10 @@ return __ret_tmp;
 __kobel_eu_std__collections__Array_i32__std__memory__MemErr std__collections__try_array_uninit_i32(size_t len) {
 std__collections__Array_i32 a = std__collections__Array_i32_new(NULL, 0);
 bool __kobel_alive_a = true;
-__kobel_eu_none__std__memory__MemErr __eu_prop_3 = std__collections__Array_i32_try_reset_uninit(&a, len);
-if (!__eu_prop_3.is_ok) {
+__kobel_eu_none__std__memory__MemErr __eu_prop_4 = std__collections__Array_i32_try_reset_uninit(&a, len);
+if (!__eu_prop_4.is_ok) {
 {
-__kobel_eu_std__collections__Array_i32__std__memory__MemErr __ret_tmp = (__kobel_eu_std__collections__Array_i32__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_3.u.err } };
+__kobel_eu_std__collections__Array_i32__std__memory__MemErr __ret_tmp = (__kobel_eu_std__collections__Array_i32__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_4.u.err } };
 if (__kobel_alive_a) __kobel_drop_std__collections__Array_i32(&a);
 return __ret_tmp;
 }
@@ -3377,11 +3377,11 @@ uint8_t* std__memory__Heap_create_u8(size_t count) {
 
 __kobel_eu_mut_ptr_u8__std__memory__MemErr std__memory__Heap_try_create_u8(size_t count) {
 size_t bytes = count * 1;
-__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_4 = std__memory__Heap_try_alloc(bytes);
-if (!__eu_prop_4.is_ok) {
-return (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_4.u.err } };
+__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_5 = std__memory__Heap_try_alloc(bytes);
+if (!__eu_prop_5.is_ok) {
+return (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_5.u.err } };
 }
-uint8_t* raw = __eu_prop_4.u.ok;
+uint8_t* raw = __eu_prop_5.u.ok;
 return (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = true, .u = { .ok = (uint8_t*)raw } };
 }
 
@@ -3391,11 +3391,11 @@ std__memory__ArenaBlock* std__memory__Heap_create_std__memory__ArenaBlock(size_t
 
 __kobel_eu_mut_ptr_std__memory__ArenaBlock__std__memory__MemErr std__memory__Heap_try_create_std__memory__ArenaBlock(size_t count) {
 size_t bytes = count * 32;
-__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_5 = std__memory__Heap_try_alloc(bytes);
-if (!__eu_prop_5.is_ok) {
-return (__kobel_eu_mut_ptr_std__memory__ArenaBlock__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_5.u.err } };
+__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_6 = std__memory__Heap_try_alloc(bytes);
+if (!__eu_prop_6.is_ok) {
+return (__kobel_eu_mut_ptr_std__memory__ArenaBlock__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_6.u.err } };
 }
-uint8_t* raw = __eu_prop_5.u.ok;
+uint8_t* raw = __eu_prop_6.u.ok;
 return (__kobel_eu_mut_ptr_std__memory__ArenaBlock__std__memory__MemErr){ .is_ok = true, .u = { .ok = (std__memory__ArenaBlock*)raw } };
 }
 
@@ -3431,11 +3431,11 @@ int32_t* std__memory__Heap_create_i32(size_t count) {
 
 __kobel_eu_mut_ptr_i32__std__memory__MemErr std__memory__Heap_try_create_i32(size_t count) {
 size_t bytes = count * 4;
-__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_6 = std__memory__Heap_try_alloc(bytes);
-if (!__eu_prop_6.is_ok) {
-return (__kobel_eu_mut_ptr_i32__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_6.u.err } };
+__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_7 = std__memory__Heap_try_alloc(bytes);
+if (!__eu_prop_7.is_ok) {
+return (__kobel_eu_mut_ptr_i32__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_7.u.err } };
 }
-uint8_t* raw = __eu_prop_6.u.ok;
+uint8_t* raw = __eu_prop_7.u.ok;
 return (__kobel_eu_mut_ptr_i32__std__memory__MemErr){ .is_ok = true, .u = { .ok = (int32_t*)raw } };
 }
 
@@ -3449,11 +3449,11 @@ std__memory__ArenaState* std__memory__Heap_create_std__memory__ArenaState(size_t
 
 __kobel_eu_mut_ptr_std__memory__ArenaState__std__memory__MemErr std__memory__Heap_try_create_std__memory__ArenaState(size_t count) {
 size_t bytes = count * 16;
-__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_7 = std__memory__Heap_try_alloc(bytes);
-if (!__eu_prop_7.is_ok) {
-return (__kobel_eu_mut_ptr_std__memory__ArenaState__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_7.u.err } };
+__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_8 = std__memory__Heap_try_alloc(bytes);
+if (!__eu_prop_8.is_ok) {
+return (__kobel_eu_mut_ptr_std__memory__ArenaState__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_8.u.err } };
 }
-uint8_t* raw = __eu_prop_7.u.ok;
+uint8_t* raw = __eu_prop_8.u.ok;
 return (__kobel_eu_mut_ptr_std__memory__ArenaState__std__memory__MemErr){ .is_ok = true, .u = { .ok = (std__memory__ArenaState*)raw } };
 }
 
@@ -3545,11 +3545,11 @@ kobel_str* std__memory__Heap_create_str(size_t count) {
 
 __kobel_eu_mut_ptr_str__std__memory__MemErr std__memory__Heap_try_create_str(size_t count) {
 size_t bytes = count * 16;
-__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_8 = std__memory__Heap_try_alloc(bytes);
-if (!__eu_prop_8.is_ok) {
-return (__kobel_eu_mut_ptr_str__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_8.u.err } };
+__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_9 = std__memory__Heap_try_alloc(bytes);
+if (!__eu_prop_9.is_ok) {
+return (__kobel_eu_mut_ptr_str__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_9.u.err } };
 }
-uint8_t* raw = __eu_prop_8.u.ok;
+uint8_t* raw = __eu_prop_9.u.ok;
 return (__kobel_eu_mut_ptr_str__std__memory__MemErr){ .is_ok = true, .u = { .ok = (kobel_str*)raw } };
 }
 
@@ -3591,11 +3591,11 @@ size_t* std__memory__Heap_create_usz(size_t count) {
 
 __kobel_eu_mut_ptr_usz__std__memory__MemErr std__memory__Heap_try_create_usz(size_t count) {
 size_t bytes = count * 8;
-__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_9 = std__memory__Heap_try_alloc(bytes);
-if (!__eu_prop_9.is_ok) {
-return (__kobel_eu_mut_ptr_usz__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_9.u.err } };
+__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_10 = std__memory__Heap_try_alloc(bytes);
+if (!__eu_prop_10.is_ok) {
+return (__kobel_eu_mut_ptr_usz__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_10.u.err } };
 }
-uint8_t* raw = __eu_prop_9.u.ok;
+uint8_t* raw = __eu_prop_10.u.ok;
 return (__kobel_eu_mut_ptr_usz__std__memory__MemErr){ .is_ok = true, .u = { .ok = (size_t*)raw } };
 }
 
@@ -3623,11 +3623,11 @@ bool* std__memory__Heap_create_bool(size_t count) {
 
 __kobel_eu_mut_ptr_bool__std__memory__MemErr std__memory__Heap_try_create_bool(size_t count) {
 size_t bytes = count * 1;
-__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_10 = std__memory__Heap_try_alloc(bytes);
-if (!__eu_prop_10.is_ok) {
-return (__kobel_eu_mut_ptr_bool__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_10.u.err } };
+__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_11 = std__memory__Heap_try_alloc(bytes);
+if (!__eu_prop_11.is_ok) {
+return (__kobel_eu_mut_ptr_bool__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_11.u.err } };
 }
-uint8_t* raw = __eu_prop_10.u.ok;
+uint8_t* raw = __eu_prop_11.u.ok;
 return (__kobel_eu_mut_ptr_bool__std__memory__MemErr){ .is_ok = true, .u = { .ok = (bool*)raw } };
 }
 

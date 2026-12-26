@@ -2510,11 +2510,11 @@ uint8_t* std__memory__Heap_create_u8(size_t count) {
 
 __kobel_eu_mut_ptr_u8__std__memory__MemErr std__memory__Heap_try_create_u8(size_t count) {
 size_t bytes = count * 1;
-__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_2 = std__memory__Heap_try_alloc(bytes);
-if (!__eu_prop_2.is_ok) {
-return (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_2.u.err } };
+__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_3 = std__memory__Heap_try_alloc(bytes);
+if (!__eu_prop_3.is_ok) {
+return (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_3.u.err } };
 }
-uint8_t* raw = __eu_prop_2.u.ok;
+uint8_t* raw = __eu_prop_3.u.ok;
 return (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = true, .u = { .ok = (uint8_t*)raw } };
 }
 
@@ -2614,11 +2614,11 @@ kobel_str* std__memory__Heap_create_str(size_t count) {
 
 __kobel_eu_mut_ptr_str__std__memory__MemErr std__memory__Heap_try_create_str(size_t count) {
 size_t bytes = count * 16;
-__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_5 = std__memory__Heap_try_alloc(bytes);
-if (!__eu_prop_5.is_ok) {
-return (__kobel_eu_mut_ptr_str__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_5.u.err } };
+__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_6 = std__memory__Heap_try_alloc(bytes);
+if (!__eu_prop_6.is_ok) {
+return (__kobel_eu_mut_ptr_str__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_6.u.err } };
 }
-uint8_t* raw = __eu_prop_5.u.ok;
+uint8_t* raw = __eu_prop_6.u.ok;
 return (__kobel_eu_mut_ptr_str__std__memory__MemErr){ .is_ok = true, .u = { .ok = (kobel_str*)raw } };
 }
 
@@ -2632,11 +2632,11 @@ int32_t* std__memory__Heap_create_i32(size_t count) {
 
 __kobel_eu_mut_ptr_i32__std__memory__MemErr std__memory__Heap_try_create_i32(size_t count) {
 size_t bytes = count * 4;
-__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_6 = std__memory__Heap_try_alloc(bytes);
-if (!__eu_prop_6.is_ok) {
-return (__kobel_eu_mut_ptr_i32__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_6.u.err } };
+__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_7 = std__memory__Heap_try_alloc(bytes);
+if (!__eu_prop_7.is_ok) {
+return (__kobel_eu_mut_ptr_i32__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_7.u.err } };
 }
-uint8_t* raw = __eu_prop_6.u.ok;
+uint8_t* raw = __eu_prop_7.u.ok;
 return (__kobel_eu_mut_ptr_i32__std__memory__MemErr){ .is_ok = true, .u = { .ok = (int32_t*)raw } };
 }
 
@@ -2664,11 +2664,11 @@ size_t* std__memory__Heap_create_usz(size_t count) {
 
 __kobel_eu_mut_ptr_usz__std__memory__MemErr std__memory__Heap_try_create_usz(size_t count) {
 size_t bytes = count * 8;
-__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_7 = std__memory__Heap_try_alloc(bytes);
-if (!__eu_prop_7.is_ok) {
-return (__kobel_eu_mut_ptr_usz__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_7.u.err } };
+__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_8 = std__memory__Heap_try_alloc(bytes);
+if (!__eu_prop_8.is_ok) {
+return (__kobel_eu_mut_ptr_usz__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_8.u.err } };
 }
-uint8_t* raw = __eu_prop_7.u.ok;
+uint8_t* raw = __eu_prop_8.u.ok;
 return (__kobel_eu_mut_ptr_usz__std__memory__MemErr){ .is_ok = true, .u = { .ok = (size_t*)raw } };
 }
 
@@ -2682,11 +2682,11 @@ bool* std__memory__Heap_create_bool(size_t count) {
 
 __kobel_eu_mut_ptr_bool__std__memory__MemErr std__memory__Heap_try_create_bool(size_t count) {
 size_t bytes = count * 1;
-__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_8 = std__memory__Heap_try_alloc(bytes);
-if (!__eu_prop_8.is_ok) {
-return (__kobel_eu_mut_ptr_bool__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_8.u.err } };
+__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_9 = std__memory__Heap_try_alloc(bytes);
+if (!__eu_prop_9.is_ok) {
+return (__kobel_eu_mut_ptr_bool__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_9.u.err } };
 }
-uint8_t* raw = __eu_prop_8.u.ok;
+uint8_t* raw = __eu_prop_9.u.ok;
 return (__kobel_eu_mut_ptr_bool__std__memory__MemErr){ .is_ok = true, .u = { .ok = (bool*)raw } };
 }
 

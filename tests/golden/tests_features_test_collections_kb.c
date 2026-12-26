@@ -2211,32 +2211,16 @@ return __ret_tmp;
 bool tests__features__test_collections__test_list_utilities(void) {
 std__collections__List_i32 l = std__collections__List_i32_new((int32_t[]){ 10, 20, 30, 20, 50 }, 5);
 bool __kobel_alive_l = true;
-size_t __eu_catch_2;
+size_t __eu_catch_3;
 {
 __kobel_eu_usz__std__collections__CollectionErr __eu_src_1 = std__collections__List_i32_index_of(&l, 10);
 if (__eu_src_1.is_ok) {
-__eu_catch_2 = __eu_src_1.u.ok;
-} else {
-__eu_catch_2 = (size_t)999;
-}
-}
-if (__eu_catch_2 != 0) {
-{
-bool __ret_tmp = false;
-if (__kobel_alive_l) __kobel_drop_std__collections__List_i32(&l);
-return __ret_tmp;
-}
-}
-size_t __eu_catch_3;
-{
-__kobel_eu_usz__std__collections__CollectionErr __eu_src_2 = std__collections__List_i32_index_of(&l, 20);
-if (__eu_src_2.is_ok) {
-__eu_catch_3 = __eu_src_2.u.ok;
+__eu_catch_3 = __eu_src_1.u.ok;
 } else {
 __eu_catch_3 = (size_t)999;
 }
 }
-if (__eu_catch_3 != 1) {
+if (__eu_catch_3 != 0) {
 {
 bool __ret_tmp = false;
 if (__kobel_alive_l) __kobel_drop_std__collections__List_i32(&l);
@@ -2245,14 +2229,30 @@ return __ret_tmp;
 }
 size_t __eu_catch_4;
 {
-__kobel_eu_usz__std__collections__CollectionErr __eu_src_3 = std__collections__List_i32_index_of(&l, 50);
-if (__eu_src_3.is_ok) {
-__eu_catch_4 = __eu_src_3.u.ok;
+__kobel_eu_usz__std__collections__CollectionErr __eu_src_2 = std__collections__List_i32_index_of(&l, 20);
+if (__eu_src_2.is_ok) {
+__eu_catch_4 = __eu_src_2.u.ok;
 } else {
 __eu_catch_4 = (size_t)999;
 }
 }
-if (__eu_catch_4 != 4) {
+if (__eu_catch_4 != 1) {
+{
+bool __ret_tmp = false;
+if (__kobel_alive_l) __kobel_drop_std__collections__List_i32(&l);
+return __ret_tmp;
+}
+}
+size_t __eu_catch_5;
+{
+__kobel_eu_usz__std__collections__CollectionErr __eu_src_3 = std__collections__List_i32_index_of(&l, 50);
+if (__eu_src_3.is_ok) {
+__eu_catch_5 = __eu_src_3.u.ok;
+} else {
+__eu_catch_5 = (size_t)999;
+}
+}
+if (__eu_catch_5 != 4) {
 {
 bool __ret_tmp = false;
 if (__kobel_alive_l) __kobel_drop_std__collections__List_i32(&l);
@@ -2267,32 +2267,32 @@ if (__kobel_alive_l) __kobel_drop_std__collections__List_i32(&l);
 return __ret_tmp;
 }
 }
-size_t __eu_catch_5;
+size_t __eu_catch_6;
 {
 __kobel_eu_usz__std__collections__CollectionErr __eu_src_4 = std__collections__List_i32_last_index_of(&l, 20);
 if (__eu_src_4.is_ok) {
-__eu_catch_5 = __eu_src_4.u.ok;
+__eu_catch_6 = __eu_src_4.u.ok;
 } else {
-__eu_catch_5 = (size_t)999;
+__eu_catch_6 = (size_t)999;
 }
 }
-if (__eu_catch_5 != 3) {
+if (__eu_catch_6 != 3) {
 {
 bool __ret_tmp = false;
 if (__kobel_alive_l) __kobel_drop_std__collections__List_i32(&l);
 return __ret_tmp;
 }
 }
-size_t __eu_catch_6;
+size_t __eu_catch_7;
 {
 __kobel_eu_usz__std__collections__CollectionErr __eu_src_5 = std__collections__List_i32_last_index_of(&l, 50);
 if (__eu_src_5.is_ok) {
-__eu_catch_6 = __eu_src_5.u.ok;
+__eu_catch_7 = __eu_src_5.u.ok;
 } else {
-__eu_catch_6 = (size_t)999;
+__eu_catch_7 = (size_t)999;
 }
 }
-if (__eu_catch_6 != 4) {
+if (__eu_catch_7 != 4) {
 {
 bool __ret_tmp = false;
 if (__kobel_alive_l) __kobel_drop_std__collections__List_i32(&l);
@@ -2500,16 +2500,16 @@ if (__kobel_alive_l) __kobel_drop_std__collections__List_i32(&l);
 return __ret_tmp;
 }
 }
-size_t __eu_catch_7;
+size_t __eu_catch_8;
 {
 __kobel_eu_usz__std__collections__CollectionErr __eu_src_6 = std__collections__List_tests__features__test_collections__Point2D_index_of(&pts, (tests__features__test_collections__Point2D){ 3, 4 });
 if (__eu_src_6.is_ok) {
-__eu_catch_7 = __eu_src_6.u.ok;
+__eu_catch_8 = __eu_src_6.u.ok;
 } else {
-__eu_catch_7 = (size_t)999;
+__eu_catch_8 = (size_t)999;
 }
 }
-if (__eu_catch_7 != 1) {
+if (__eu_catch_8 != 1) {
 {
 bool __ret_tmp = false;
 if (__kobel_alive_pts) __kobel_drop_std__collections__List_tests__features__test_collections__Point2D(&pts);
@@ -2610,16 +2610,16 @@ if (__kobel_alive_l) __kobel_drop_std__collections__List_i32(&l);
 return __ret_tmp;
 }
 }
-int32_t __eu_catch_8;
+int32_t __eu_catch_9;
 {
 __kobel_eu_i32__std__collections__CollectionErr __eu_src_7 = std__collections__List_i32_first(&m);
 if (__eu_src_7.is_ok) {
-__eu_catch_8 = __eu_src_7.u.ok;
+__eu_catch_9 = __eu_src_7.u.ok;
 } else {
-__eu_catch_8 = -1;
+__eu_catch_9 = -1;
 }
 }
-if (__eu_catch_8 != 10) {
+if (__eu_catch_9 != 10) {
 {
 bool __ret_tmp = false;
 if (__kobel_alive_empty_l) __kobel_drop_std__collections__List_i32(&empty_l);
@@ -2635,16 +2635,16 @@ if (__kobel_alive_l) __kobel_drop_std__collections__List_i32(&l);
 return __ret_tmp;
 }
 }
-int32_t __eu_catch_9;
+int32_t __eu_catch_10;
 {
 __kobel_eu_i32__std__collections__CollectionErr __eu_src_8 = std__collections__List_i32_last(&m);
 if (__eu_src_8.is_ok) {
-__eu_catch_9 = __eu_src_8.u.ok;
+__eu_catch_10 = __eu_src_8.u.ok;
 } else {
-__eu_catch_9 = -1;
+__eu_catch_10 = -1;
 }
 }
-if (__eu_catch_9 != 40) {
+if (__eu_catch_10 != 40) {
 {
 bool __ret_tmp = false;
 if (__kobel_alive_empty_l) __kobel_drop_std__collections__List_i32(&empty_l);
@@ -4307,11 +4307,11 @@ uint8_t* std__memory__Heap_create_u8(size_t count) {
 
 __kobel_eu_mut_ptr_u8__std__memory__MemErr std__memory__Heap_try_create_u8(size_t count) {
 size_t bytes = count * 1;
-__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_10 = std__memory__Heap_try_alloc(bytes);
-if (!__eu_prop_10.is_ok) {
-return (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_10.u.err } };
+__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_11 = std__memory__Heap_try_alloc(bytes);
+if (!__eu_prop_11.is_ok) {
+return (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_11.u.err } };
 }
-uint8_t* raw = __eu_prop_10.u.ok;
+uint8_t* raw = __eu_prop_11.u.ok;
 return (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = true, .u = { .ok = (uint8_t*)raw } };
 }
 
@@ -4419,11 +4419,11 @@ kobel_str* std__memory__Heap_create_str(size_t count) {
 
 __kobel_eu_mut_ptr_str__std__memory__MemErr std__memory__Heap_try_create_str(size_t count) {
 size_t bytes = count * 16;
-__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_13 = std__memory__Heap_try_alloc(bytes);
-if (!__eu_prop_13.is_ok) {
-return (__kobel_eu_mut_ptr_str__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_13.u.err } };
+__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_14 = std__memory__Heap_try_alloc(bytes);
+if (!__eu_prop_14.is_ok) {
+return (__kobel_eu_mut_ptr_str__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_14.u.err } };
 }
-uint8_t* raw = __eu_prop_13.u.ok;
+uint8_t* raw = __eu_prop_14.u.ok;
 return (__kobel_eu_mut_ptr_str__std__memory__MemErr){ .is_ok = true, .u = { .ok = (kobel_str*)raw } };
 }
 
@@ -4451,11 +4451,11 @@ int32_t* std__memory__Heap_create_i32(size_t count) {
 
 __kobel_eu_mut_ptr_i32__std__memory__MemErr std__memory__Heap_try_create_i32(size_t count) {
 size_t bytes = count * 4;
-__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_14 = std__memory__Heap_try_alloc(bytes);
-if (!__eu_prop_14.is_ok) {
-return (__kobel_eu_mut_ptr_i32__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_14.u.err } };
+__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_15 = std__memory__Heap_try_alloc(bytes);
+if (!__eu_prop_15.is_ok) {
+return (__kobel_eu_mut_ptr_i32__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_15.u.err } };
 }
-uint8_t* raw = __eu_prop_14.u.ok;
+uint8_t* raw = __eu_prop_15.u.ok;
 return (__kobel_eu_mut_ptr_i32__std__memory__MemErr){ .is_ok = true, .u = { .ok = (int32_t*)raw } };
 }
 
@@ -4483,11 +4483,11 @@ std__collections__List_i32* std__memory__Heap_create_std__collections__List_i32(
 
 __kobel_eu_mut_ptr_std__collections__List_i32__std__memory__MemErr std__memory__Heap_try_create_std__collections__List_i32(size_t count) {
 size_t bytes = count * 24;
-__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_15 = std__memory__Heap_try_alloc(bytes);
-if (!__eu_prop_15.is_ok) {
-return (__kobel_eu_mut_ptr_std__collections__List_i32__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_15.u.err } };
+__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_16 = std__memory__Heap_try_alloc(bytes);
+if (!__eu_prop_16.is_ok) {
+return (__kobel_eu_mut_ptr_std__collections__List_i32__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_16.u.err } };
 }
-uint8_t* raw = __eu_prop_15.u.ok;
+uint8_t* raw = __eu_prop_16.u.ok;
 return (__kobel_eu_mut_ptr_std__collections__List_i32__std__memory__MemErr){ .is_ok = true, .u = { .ok = (std__collections__List_i32*)raw } };
 }
 
@@ -4501,11 +4501,11 @@ size_t* std__memory__Heap_create_usz(size_t count) {
 
 __kobel_eu_mut_ptr_usz__std__memory__MemErr std__memory__Heap_try_create_usz(size_t count) {
 size_t bytes = count * 8;
-__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_16 = std__memory__Heap_try_alloc(bytes);
-if (!__eu_prop_16.is_ok) {
-return (__kobel_eu_mut_ptr_usz__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_16.u.err } };
+__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_17 = std__memory__Heap_try_alloc(bytes);
+if (!__eu_prop_17.is_ok) {
+return (__kobel_eu_mut_ptr_usz__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_17.u.err } };
 }
-uint8_t* raw = __eu_prop_16.u.ok;
+uint8_t* raw = __eu_prop_17.u.ok;
 return (__kobel_eu_mut_ptr_usz__std__memory__MemErr){ .is_ok = true, .u = { .ok = (size_t*)raw } };
 }
 
@@ -4519,11 +4519,11 @@ bool* std__memory__Heap_create_bool(size_t count) {
 
 __kobel_eu_mut_ptr_bool__std__memory__MemErr std__memory__Heap_try_create_bool(size_t count) {
 size_t bytes = count * 1;
-__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_17 = std__memory__Heap_try_alloc(bytes);
-if (!__eu_prop_17.is_ok) {
-return (__kobel_eu_mut_ptr_bool__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_17.u.err } };
+__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_18 = std__memory__Heap_try_alloc(bytes);
+if (!__eu_prop_18.is_ok) {
+return (__kobel_eu_mut_ptr_bool__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_18.u.err } };
 }
-uint8_t* raw = __eu_prop_17.u.ok;
+uint8_t* raw = __eu_prop_18.u.ok;
 return (__kobel_eu_mut_ptr_bool__std__memory__MemErr){ .is_ok = true, .u = { .ok = (bool*)raw } };
 }
 
@@ -4537,11 +4537,11 @@ tests__features__test_collections__Point2D* std__memory__Heap_create_tests__feat
 
 __kobel_eu_mut_ptr_tests__features__test_collections__Point2D__std__memory__MemErr std__memory__Heap_try_create_tests__features__test_collections__Point2D(size_t count) {
 size_t bytes = count * 8;
-__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_20 = std__memory__Heap_try_alloc(bytes);
-if (!__eu_prop_20.is_ok) {
-return (__kobel_eu_mut_ptr_tests__features__test_collections__Point2D__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_20.u.err } };
+__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_21 = std__memory__Heap_try_alloc(bytes);
+if (!__eu_prop_21.is_ok) {
+return (__kobel_eu_mut_ptr_tests__features__test_collections__Point2D__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_21.u.err } };
 }
-uint8_t* raw = __eu_prop_20.u.ok;
+uint8_t* raw = __eu_prop_21.u.ok;
 return (__kobel_eu_mut_ptr_tests__features__test_collections__Point2D__std__memory__MemErr){ .is_ok = true, .u = { .ok = (tests__features__test_collections__Point2D*)raw } };
 }
 

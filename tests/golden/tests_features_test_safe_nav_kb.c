@@ -919,8 +919,8 @@ return mid->inner != NULL && mid->inner->is_active;
 }
 
 __kobel_eu_ptr_test__safe_nav__Inner__test__safe_nav__NavErr test__safe_nav__test_elvis_to_eu(test__safe_nav__Middle* mid) {
-test__safe_nav__Inner* __eu_elvis_2 = mid->inner;
-return __eu_elvis_2 != NULL ? (__kobel_eu_ptr_test__safe_nav__Inner__test__safe_nav__NavErr){ .is_ok = true, .u = { .ok = __eu_elvis_2 } } : (__kobel_eu_ptr_test__safe_nav__Inner__test__safe_nav__NavErr){ .is_ok = false, .u = { .err = (test__safe_nav__NavErr){ .tag = 0, .__err_code = 8U, .__origin = { "tests/features/test_safe_nav.kb", 54, 28, "test_elvis_to_eu" } } } };
+test__safe_nav__Inner* __eu_elvis_3 = mid->inner;
+return __eu_elvis_3 != NULL ? (__kobel_eu_ptr_test__safe_nav__Inner__test__safe_nav__NavErr){ .is_ok = true, .u = { .ok = __eu_elvis_3 } } : (__kobel_eu_ptr_test__safe_nav__Inner__test__safe_nav__NavErr){ .is_ok = false, .u = { .err = (test__safe_nav__NavErr){ .tag = 0, .__err_code = 8U, .__origin = { "tests/features/test_safe_nav.kb", 54, 28, "test_elvis_to_eu" } } } };
 }
 
 int32_t test__safe_nav__test_member_early_return(test__safe_nav__Middle* mid) {

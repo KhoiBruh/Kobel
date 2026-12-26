@@ -26,10 +26,10 @@ impl Toml {
 				continue;
 			}
 
-			val eq_pos = trimmed.index_of("=") !: return ConfigErr.MalformedLine;
-			val key_raw = trimmed.slice(0, eq_pos).trim();
+			val (key_part, val_part) = trimmed.split_once("=") !: return ConfigErr.MalformedLine;
+			val key_raw = key_part.trim();
 			if (key_raw.empty()) return ConfigErr.EmptyKey;
-			val val_raw = trimmed.slice(eq_pos + 1, trimmed.len).trim();
+			val val_raw = val_part.trim();
 
 			// Unquote string literals if surrounded by matching quotes; reject stray opening quote.
 			var val_clean = val_raw;

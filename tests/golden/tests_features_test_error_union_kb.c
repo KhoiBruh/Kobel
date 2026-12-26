@@ -1366,11 +1366,11 @@ return __ret_tmp;
 }
 
 __kobel_eu_i32__test__error_union__ParseErr test__error_union__propagate_basic(kobel_str s) {
-__kobel_eu_i32__test__error_union__ParseErr __eu_prop_2 = test__error_union__parse_pos(s);
-if (!__eu_prop_2.is_ok) {
-return (__kobel_eu_i32__test__error_union__ParseErr){ .is_ok = false, .u = { .err = __eu_prop_2.u.err } };
+__kobel_eu_i32__test__error_union__ParseErr __eu_prop_3 = test__error_union__parse_pos(s);
+if (!__eu_prop_3.is_ok) {
+return (__kobel_eu_i32__test__error_union__ParseErr){ .is_ok = false, .u = { .err = __eu_prop_3.u.err } };
 }
-int32_t n = __eu_prop_2.u.ok;
+int32_t n = __eu_prop_3.u.ok;
 return (__kobel_eu_i32__test__error_union__ParseErr){ .is_ok = true, .u = { .ok = n + 10 } };
 }
 
@@ -1378,16 +1378,16 @@ __kobel_eu_i32__test__error_union__ParseErr test__error_union__propagate_map(kob
 if (flag < 0) {
 return (__kobel_eu_i32__test__error_union__ParseErr){ .is_ok = false, .u = { .err = (test__error_union__ParseErr){ .tag = 0, .__err_code = 12U, .__origin = { "tests/features/test_error_union.kb", 79, 31, "propagate_map" } } } };
 }
-__kobel_eu_i32__test__error_union__ParseErr __eu_prop_3 = test__error_union__parse_pos(s);
-if (!__eu_prop_3.is_ok) {
-return (__kobel_eu_i32__test__error_union__ParseErr){ .is_ok = false, .u = { .err = __eu_prop_3.u.err } };
-}
-int32_t a = __eu_prop_3.u.ok;
-__kobel_eu_i32__test__error_union__ParseErr __eu_prop_4 = test__error_union__parse_pos(KOBEL_STR("42"));
+__kobel_eu_i32__test__error_union__ParseErr __eu_prop_4 = test__error_union__parse_pos(s);
 if (!__eu_prop_4.is_ok) {
 return (__kobel_eu_i32__test__error_union__ParseErr){ .is_ok = false, .u = { .err = __eu_prop_4.u.err } };
 }
-int32_t b = __eu_prop_4.u.ok;
+int32_t a = __eu_prop_4.u.ok;
+__kobel_eu_i32__test__error_union__ParseErr __eu_prop_5 = test__error_union__parse_pos(KOBEL_STR("42"));
+if (!__eu_prop_5.is_ok) {
+return (__kobel_eu_i32__test__error_union__ParseErr){ .is_ok = false, .u = { .err = __eu_prop_5.u.err } };
+}
+int32_t b = __eu_prop_5.u.ok;
 return (__kobel_eu_i32__test__error_union__ParseErr){ .is_ok = true, .u = { .ok = a + b } };
 }
 
@@ -1399,9 +1399,9 @@ return (__kobel_eu_none__test__error_union__IoErr){ .is_ok = false, .u = { .err 
 }
 
 __kobel_eu_i32__test__error_union__IoErr test__error_union__void_outer(bool ok) {
-__kobel_eu_none__test__error_union__IoErr __eu_prop_5 = test__error_union__void_inner(ok);
-if (!__eu_prop_5.is_ok) {
-return (__kobel_eu_i32__test__error_union__IoErr){ .is_ok = false, .u = { .err = __eu_prop_5.u.err } };
+__kobel_eu_none__test__error_union__IoErr __eu_prop_6 = test__error_union__void_inner(ok);
+if (!__eu_prop_6.is_ok) {
+return (__kobel_eu_i32__test__error_union__IoErr){ .is_ok = false, .u = { .err = __eu_prop_6.u.err } };
 }
 return (__kobel_eu_i32__test__error_union__IoErr){ .is_ok = true, .u = { .ok = 123 } };
 }
@@ -1419,11 +1419,11 @@ int32_t total = 0;
 int32_t cur = 3;
 int32_t calls = 0;
 while (true) {
-__kobel_eu_i32__test__error_union__IoErr __eu_prop_6 = test__error_union__step_val(cur, &calls);
-if (!__eu_prop_6.is_ok) {
-return (__kobel_eu_i32__test__error_union__IoErr){ .is_ok = false, .u = { .err = __eu_prop_6.u.err } };
+__kobel_eu_i32__test__error_union__IoErr __eu_prop_7 = test__error_union__step_val(cur, &calls);
+if (!__eu_prop_7.is_ok) {
+return (__kobel_eu_i32__test__error_union__IoErr){ .is_ok = false, .u = { .err = __eu_prop_7.u.err } };
 }
-if (!(__eu_prop_6.u.ok > 1)) {
+if (!(__eu_prop_7.u.ok > 1)) {
 break;
 }
 total += cur;
@@ -1441,51 +1441,51 @@ __kobel_eu_bool__test__error_union__IoErr test__error_union__ok_bool(bool b) {
 
 __kobel_eu_bool__test__error_union__IoErr test__error_union__propagate_short_circuit(bool fail_rhs) {
 int32_t called = 0;
-__kobel_eu_bool__test__error_union__IoErr __eu_prop_7 = test__error_union__ok_bool(false);
-if (!__eu_prop_7.is_ok) {
-return (__kobel_eu_bool__test__error_union__IoErr){ .is_ok = false, .u = { .err = __eu_prop_7.u.err } };
+__kobel_eu_bool__test__error_union__IoErr __eu_prop_8 = test__error_union__ok_bool(false);
+if (!__eu_prop_8.is_ok) {
+return (__kobel_eu_bool__test__error_union__IoErr){ .is_ok = false, .u = { .err = __eu_prop_8.u.err } };
 }
-bool __eu_sc_8 = false;
-if (__eu_prop_7.u.ok) {
-__kobel_eu_i32__test__error_union__IoErr __eu_prop_9 = test__error_union__step_val(fail_rhs ? 0 : 1, &called);
-if (!__eu_prop_9.is_ok) {
-return (__kobel_eu_bool__test__error_union__IoErr){ .is_ok = false, .u = { .err = __eu_prop_9.u.err } };
-}
-__eu_sc_8 = __eu_prop_9.u.ok > 0;
-}
-bool a = __eu_sc_8;
-if (a || called != 0) {
-return (__kobel_eu_bool__test__error_union__IoErr){ .is_ok = false, .u = { .err = (test__error_union__IoErr){ .tag = 1, .__err_code = 11U, .__origin = { "tests/features/test_error_union.kb", 118, 36, "propagate_short_circuit" } } } };
-}
-__kobel_eu_bool__test__error_union__IoErr __eu_prop_10 = test__error_union__ok_bool(true);
+bool __eu_sc_9 = false;
+if (__eu_prop_8.u.ok) {
+__kobel_eu_i32__test__error_union__IoErr __eu_prop_10 = test__error_union__step_val(fail_rhs ? 0 : 1, &called);
 if (!__eu_prop_10.is_ok) {
 return (__kobel_eu_bool__test__error_union__IoErr){ .is_ok = false, .u = { .err = __eu_prop_10.u.err } };
 }
-bool __eu_sc_11 = true;
-if (!__eu_prop_10.u.ok) {
-__kobel_eu_i32__test__error_union__IoErr __eu_prop_12 = test__error_union__step_val(0, &called);
-if (!__eu_prop_12.is_ok) {
-return (__kobel_eu_bool__test__error_union__IoErr){ .is_ok = false, .u = { .err = __eu_prop_12.u.err } };
+__eu_sc_9 = __eu_prop_10.u.ok > 0;
 }
-__eu_sc_11 = __eu_prop_12.u.ok > 0;
+bool a = __eu_sc_9;
+if (a || called != 0) {
+return (__kobel_eu_bool__test__error_union__IoErr){ .is_ok = false, .u = { .err = (test__error_union__IoErr){ .tag = 1, .__err_code = 11U, .__origin = { "tests/features/test_error_union.kb", 118, 36, "propagate_short_circuit" } } } };
 }
-bool b = __eu_sc_11;
-if (!b || called != 0) {
-return (__kobel_eu_bool__test__error_union__IoErr){ .is_ok = false, .u = { .err = (test__error_union__IoErr){ .tag = 1, .__err_code = 11U, .__origin = { "tests/features/test_error_union.kb", 121, 37, "propagate_short_circuit" } } } };
+__kobel_eu_bool__test__error_union__IoErr __eu_prop_11 = test__error_union__ok_bool(true);
+if (!__eu_prop_11.is_ok) {
+return (__kobel_eu_bool__test__error_union__IoErr){ .is_ok = false, .u = { .err = __eu_prop_11.u.err } };
 }
-__kobel_eu_bool__test__error_union__IoErr __eu_prop_13 = test__error_union__ok_bool(true);
+bool __eu_sc_12 = true;
+if (!__eu_prop_11.u.ok) {
+__kobel_eu_i32__test__error_union__IoErr __eu_prop_13 = test__error_union__step_val(0, &called);
 if (!__eu_prop_13.is_ok) {
 return (__kobel_eu_bool__test__error_union__IoErr){ .is_ok = false, .u = { .err = __eu_prop_13.u.err } };
 }
-bool __eu_sc_14 = false;
-if (__eu_prop_13.u.ok) {
-__kobel_eu_i32__test__error_union__IoErr __eu_prop_15 = test__error_union__step_val(5, &called);
-if (!__eu_prop_15.is_ok) {
-return (__kobel_eu_bool__test__error_union__IoErr){ .is_ok = false, .u = { .err = __eu_prop_15.u.err } };
+__eu_sc_12 = __eu_prop_13.u.ok > 0;
 }
-__eu_sc_14 = __eu_prop_15.u.ok > 0;
+bool b = __eu_sc_12;
+if (!b || called != 0) {
+return (__kobel_eu_bool__test__error_union__IoErr){ .is_ok = false, .u = { .err = (test__error_union__IoErr){ .tag = 1, .__err_code = 11U, .__origin = { "tests/features/test_error_union.kb", 121, 37, "propagate_short_circuit" } } } };
 }
-bool c = __eu_sc_14;
+__kobel_eu_bool__test__error_union__IoErr __eu_prop_14 = test__error_union__ok_bool(true);
+if (!__eu_prop_14.is_ok) {
+return (__kobel_eu_bool__test__error_union__IoErr){ .is_ok = false, .u = { .err = __eu_prop_14.u.err } };
+}
+bool __eu_sc_15 = false;
+if (__eu_prop_14.u.ok) {
+__kobel_eu_i32__test__error_union__IoErr __eu_prop_16 = test__error_union__step_val(5, &called);
+if (!__eu_prop_16.is_ok) {
+return (__kobel_eu_bool__test__error_union__IoErr){ .is_ok = false, .u = { .err = __eu_prop_16.u.err } };
+}
+__eu_sc_15 = __eu_prop_16.u.ok > 0;
+}
+bool c = __eu_sc_15;
 return (__kobel_eu_bool__test__error_union__IoErr){ .is_ok = true, .u = { .ok = c && called == 1 } };
 }
 
@@ -1559,80 +1559,80 @@ return res;
 }
 
 __kobel_eu_i32__test__error_union__IoErr test__error_union__same_eu_catch_nested_q(bool fail_outer, bool fail_rec) {
-__kobel_eu_i32__test__error_union__IoErr __eu_catch_18;
-__kobel_eu_i32__test__error_union__ParseErr __eu_src_18 = test__error_union__parse_pos(fail_outer ? KOBEL_STR("") : KOBEL_STR("42"));
+__kobel_eu_i32__test__error_union__IoErr __eu_catch_19;
+__kobel_eu_i32__test__error_union__ParseErr __eu_src_19 = test__error_union__parse_pos(fail_outer ? KOBEL_STR("") : KOBEL_STR("42"));
 {
-if (__eu_src_18.is_ok) {
-__eu_catch_18 = (__kobel_eu_i32__test__error_union__IoErr){ .is_ok = true, .u = { .ok = __eu_src_18.u.ok } };
+if (__eu_src_19.is_ok) {
+__eu_catch_19 = (__kobel_eu_i32__test__error_union__IoErr){ .is_ok = true, .u = { .ok = __eu_src_19.u.ok } };
 } else {
 {
-__kobel_eu_i32__test__error_union__IoErr __eu_if_16;
+__kobel_eu_i32__test__error_union__IoErr __eu_if_17;
 if (fail_rec) {
-__eu_if_16 = test__error_union__half_arrow(-1);
+__eu_if_17 = test__error_union__half_arrow(-1);
 } else {
-int32_t __eu_catch_17;
+int32_t __eu_catch_18;
 {
 __kobel_eu_i32__test__error_union__ParseErr __eu_src_5 = test__error_union__parse_pos(KOBEL_STR("42"));
 if (__eu_src_5.is_ok) {
-__eu_catch_17 = __eu_src_5.u.ok;
+__eu_catch_18 = __eu_src_5.u.ok;
 } else {
-__eu_catch_17 = 0;
+__eu_catch_18 = 0;
 }
 }
-__eu_if_16 = test__error_union__half_arrow(__eu_catch_17);
+__eu_if_17 = test__error_union__half_arrow(__eu_catch_18);
 }
-__eu_catch_18 = __eu_if_16;
+__eu_catch_19 = __eu_if_17;
 goto __when_end_4;
 }
 __when_end_4:;
 }
 }
-__kobel_eu_i32__test__error_union__IoErr r = __eu_catch_18;
+__kobel_eu_i32__test__error_union__IoErr r = __eu_catch_19;
 return r;
 }
 
 void test__error_union__test_lowering_eu_edge_cases(void) {
-int32_t __eu_catch_19;
+int32_t __eu_catch_20;
 {
 __kobel_eu_i32__test__error_union__IoErr __eu_src_6 = test__error_union__wrap_yield_else_if_and_when(0);
 if (__eu_src_6.is_ok) {
-__eu_catch_19 = __eu_src_6.u.ok;
-} else {
-__eu_catch_19 = -1;
-}
-}
-testsupport__assert__assert_eq_i32(__eu_catch_19, 20, KOBEL_STR("else-if yield wrapped in error union"));
-int32_t __eu_catch_20;
-{
-__kobel_eu_i32__test__error_union__IoErr __eu_src_7 = test__error_union__wrap_yield_else_if_and_when(1);
-if (__eu_src_7.is_ok) {
-__eu_catch_20 = __eu_src_7.u.ok;
+__eu_catch_20 = __eu_src_6.u.ok;
 } else {
 __eu_catch_20 = -1;
 }
 }
-testsupport__assert__assert_eq_i32(__eu_catch_20, 30, KOBEL_STR("when yield wrapped in error union"));
-testsupport__assert__assert_true(test__error_union__wrap_yield_else_if_and_when(2).is_ok == false && test__error_union__wrap_yield_else_if_and_when(2).u.err.tag == test__error_union__IoErr__PermissionDenied__TAG, KOBEL_STR("when fault yield wrapped"));
+testsupport__assert__assert_eq_i32(__eu_catch_20, 20, KOBEL_STR("else-if yield wrapped in error union"));
 int32_t __eu_catch_21;
 {
-__kobel_eu_i32__test__error_union__IoErr __eu_src_8 = test__error_union__same_eu_catch_nested_q(false, false);
-if (__eu_src_8.is_ok) {
-__eu_catch_21 = __eu_src_8.u.ok;
+__kobel_eu_i32__test__error_union__IoErr __eu_src_7 = test__error_union__wrap_yield_else_if_and_when(1);
+if (__eu_src_7.is_ok) {
+__eu_catch_21 = __eu_src_7.u.ok;
 } else {
 __eu_catch_21 = -1;
 }
 }
-testsupport__assert__assert_eq_i32(__eu_catch_21, 42, KOBEL_STR("same-eu nested !: catch ok"));
+testsupport__assert__assert_eq_i32(__eu_catch_21, 30, KOBEL_STR("when yield wrapped in error union"));
+testsupport__assert__assert_true(test__error_union__wrap_yield_else_if_and_when(2).is_ok == false && test__error_union__wrap_yield_else_if_and_when(2).u.err.tag == test__error_union__IoErr__PermissionDenied__TAG, KOBEL_STR("when fault yield wrapped"));
 int32_t __eu_catch_22;
 {
-__kobel_eu_i32__test__error_union__IoErr __eu_src_9 = test__error_union__same_eu_catch_nested_q(true, false);
-if (__eu_src_9.is_ok) {
-__eu_catch_22 = __eu_src_9.u.ok;
+__kobel_eu_i32__test__error_union__IoErr __eu_src_8 = test__error_union__same_eu_catch_nested_q(false, false);
+if (__eu_src_8.is_ok) {
+__eu_catch_22 = __eu_src_8.u.ok;
 } else {
 __eu_catch_22 = -1;
 }
 }
-testsupport__assert__assert_eq_i32(__eu_catch_22, 21, KOBEL_STR("same-eu nested !: catch recovers"));
+testsupport__assert__assert_eq_i32(__eu_catch_22, 42, KOBEL_STR("same-eu nested !: catch ok"));
+int32_t __eu_catch_23;
+{
+__kobel_eu_i32__test__error_union__IoErr __eu_src_9 = test__error_union__same_eu_catch_nested_q(true, false);
+if (__eu_src_9.is_ok) {
+__eu_catch_23 = __eu_src_9.u.ok;
+} else {
+__eu_catch_23 = -1;
+}
+}
+testsupport__assert__assert_eq_i32(__eu_catch_23, 21, KOBEL_STR("same-eu nested !: catch recovers"));
 testsupport__assert__assert_true(test__error_union__same_eu_catch_nested_q(true, true).is_ok == false && test__error_union__same_eu_catch_nested_q(true, true).u.err.tag == test__error_union__IoErr__PermissionDenied__TAG, KOBEL_STR("same-eu nested !: catch propagates"));
 test__error_union__CounterBox cb = (test__error_union__CounterBox){ 10 };
 (*test__error_union__pick_box(&cb, (__kobel_eu_i32__test__error_union__IoErr){ .is_ok = true, .u = { .ok = 1 } })).count++;
@@ -1642,71 +1642,71 @@ testsupport__assert__assert_eq_i32(cb.count, 11, KOBEL_STR("UpdateExpr wraps err
 static __kobel_main_result __kobel_user_main(void) {
 __kobel_eu_i32__test__error_union__IoErr ok_r = (__kobel_eu_i32__test__error_union__IoErr){ .is_ok = true, .u = { .ok = 42 } };
 __kobel_eu_i32__test__error_union__IoErr err_r = (__kobel_eu_i32__test__error_union__IoErr){ .is_ok = false, .u = { .err = (test__error_union__IoErr){ .tag = 0, .__err_code = 10U, .__origin = { "tests/features/test_error_union.kb", 201, 32, "main" } } } };
-int32_t __eu_catch_23;
+int32_t __eu_catch_24;
 {
 __kobel_eu_i32__test__error_union__IoErr __eu_src_10 = ok_r;
 if (__eu_src_10.is_ok) {
-__eu_catch_23 = __eu_src_10.u.ok;
-} else {
-__eu_catch_23 = -1;
-}
-}
-testsupport__assert__assert_eq_i32(__eu_catch_23, 42, KOBEL_STR("ok_r recovers to 42"));
-int32_t __eu_catch_24;
-{
-__kobel_eu_i32__test__error_union__IoErr __eu_src_11 = err_r;
-if (__eu_src_11.is_ok) {
-__eu_catch_24 = __eu_src_11.u.ok;
+__eu_catch_24 = __eu_src_10.u.ok;
 } else {
 __eu_catch_24 = -1;
 }
 }
-testsupport__assert__assert_eq_i32(__eu_catch_24, -1, KOBEL_STR("err_r recovers to -1"));
-err_r = (__kobel_eu_i32__test__error_union__IoErr){ .is_ok = true, .u = { .ok = 99 } };
+testsupport__assert__assert_eq_i32(__eu_catch_24, 42, KOBEL_STR("ok_r recovers to 42"));
 int32_t __eu_catch_25;
 {
-__kobel_eu_i32__test__error_union__IoErr __eu_src_12 = err_r;
-if (__eu_src_12.is_ok) {
-__eu_catch_25 = __eu_src_12.u.ok;
+__kobel_eu_i32__test__error_union__IoErr __eu_src_11 = err_r;
+if (__eu_src_11.is_ok) {
+__eu_catch_25 = __eu_src_11.u.ok;
 } else {
 __eu_catch_25 = -1;
 }
 }
-testsupport__assert__assert_eq_i32(__eu_catch_25, 99, KOBEL_STR("reassigned err_r recovers to 99"));
+testsupport__assert__assert_eq_i32(__eu_catch_25, -1, KOBEL_STR("err_r recovers to -1"));
+err_r = (__kobel_eu_i32__test__error_union__IoErr){ .is_ok = true, .u = { .ok = 99 } };
+int32_t __eu_catch_26;
+{
+__kobel_eu_i32__test__error_union__IoErr __eu_src_12 = err_r;
+if (__eu_src_12.is_ok) {
+__eu_catch_26 = __eu_src_12.u.ok;
+} else {
+__eu_catch_26 = -1;
+}
+}
+testsupport__assert__assert_eq_i32(__eu_catch_26, 99, KOBEL_STR("reassigned err_r recovers to 99"));
 err_r = (__kobel_eu_i32__test__error_union__IoErr){ .is_ok = false, .u = { .err = (test__error_union__IoErr){ .tag = 1, .__err_code = 11U, .__origin = { "tests/features/test_error_union.kb", 206, 15, "main" } } } };
 testsupport__assert__assert_eq_i32(test__error_union__accept_eu((__kobel_eu_i32__test__error_union__IoErr){ .is_ok = true, .u = { .ok = 17 } }), 17, KOBEL_STR("naked ok wraps into call arg"));
 testsupport__assert__assert_eq_i32(test__error_union__accept_eu((__kobel_eu_i32__test__error_union__IoErr){ .is_ok = false, .u = { .err = (test__error_union__IoErr){ .tag = 0, .__err_code = 10U, .__origin = { "tests/features/test_error_union.kb", 210, 31, "main" } } } }), -50, KOBEL_STR("naked fault wraps into call arg"));
 test__error_union__Wrapper w = (test__error_union__Wrapper){ (__kobel_eu_i32__test__error_union__IoErr){ .is_ok = true, .u = { .ok = 8 } } };
-int32_t __eu_catch_26;
+int32_t __eu_catch_27;
 {
 __kobel_eu_i32__test__error_union__IoErr __eu_src_13 = w.res;
 if (__eu_src_13.is_ok) {
-__eu_catch_26 = __eu_src_13.u.ok;
+__eu_catch_27 = __eu_src_13.u.ok;
 } else {
-__eu_catch_26 = 0;
+__eu_catch_27 = 0;
 }
 }
-testsupport__assert__assert_eq_i32(__eu_catch_26, 8, KOBEL_STR("struct field error union wraps ok"));
-int32_t __eu_catch_27;
+testsupport__assert__assert_eq_i32(__eu_catch_27, 8, KOBEL_STR("struct field error union wraps ok"));
+int32_t __eu_catch_28;
 {
 __kobel_eu_i32__test__error_union__IoErr __eu_src_14 = test__error_union__half_arrow(20);
 if (__eu_src_14.is_ok) {
-__eu_catch_27 = __eu_src_14.u.ok;
+__eu_catch_28 = __eu_src_14.u.ok;
 } else {
-__eu_catch_27 = -1;
+__eu_catch_28 = -1;
 }
 }
-testsupport__assert__assert_eq_i32(__eu_catch_27, 10, KOBEL_STR("arrow fn ok branch"));
-int32_t __eu_catch_28;
+testsupport__assert__assert_eq_i32(__eu_catch_28, 10, KOBEL_STR("arrow fn ok branch"));
+int32_t __eu_catch_29;
 {
 __kobel_eu_i32__test__error_union__IoErr __eu_src_15 = test__error_union__half_arrow(-2);
 if (__eu_src_15.is_ok) {
-__eu_catch_28 = __eu_src_15.u.ok;
+__eu_catch_29 = __eu_src_15.u.ok;
 } else {
-__eu_catch_28 = -9;
+__eu_catch_29 = -9;
 }
 }
-testsupport__assert__assert_eq_i32(__eu_catch_28, -9, KOBEL_STR("arrow fn fault branch"));
+testsupport__assert__assert_eq_i32(__eu_catch_29, -9, KOBEL_STR("arrow fn fault branch"));
 int32_t arrow_hits = 0;
 {
 __kobel_eu_none__test__error_union__IoErr __eu_src_16 = test__error_union__check_void_arrow(&arrow_hits);
@@ -1773,26 +1773,26 @@ goto __catch_end_21;
 __catch_end_21:;
 }
 testsupport__assert__assert_eq_i32(r_chain, 321, KOBEL_STR("chained !: falls through to final fallback"));
-__kobel_eu_i32__test__error_union__IoErr __eu_catch_29;
-__kobel_eu_i32__test__error_union__ParseErr __eu_src_29 = test__error_union__parse_pos(KOBEL_STR(""));
+__kobel_eu_i32__test__error_union__IoErr __eu_catch_30;
+__kobel_eu_i32__test__error_union__ParseErr __eu_src_30 = test__error_union__parse_pos(KOBEL_STR(""));
 {
-if (__eu_src_29.is_ok) {
-__eu_catch_29 = (__kobel_eu_i32__test__error_union__IoErr){ .is_ok = true, .u = { .ok = __eu_src_29.u.ok } };
+if (__eu_src_30.is_ok) {
+__eu_catch_30 = (__kobel_eu_i32__test__error_union__IoErr){ .is_ok = true, .u = { .ok = __eu_src_30.u.ok } };
 } else {
-__eu_catch_29 = test__error_union__half_arrow(12);
+__eu_catch_30 = test__error_union__half_arrow(12);
 }
 }
-__kobel_eu_i32__test__error_union__IoErr r_evolve = __eu_catch_29;
-int32_t __eu_catch_30;
+__kobel_eu_i32__test__error_union__IoErr r_evolve = __eu_catch_30;
+int32_t __eu_catch_31;
 {
 __kobel_eu_i32__test__error_union__IoErr __eu_src_23 = r_evolve;
 if (__eu_src_23.is_ok) {
-__eu_catch_30 = __eu_src_23.u.ok;
+__eu_catch_31 = __eu_src_23.u.ok;
 } else {
-__eu_catch_30 = -1;
+__eu_catch_31 = -1;
 }
 }
-testsupport__assert__assert_eq_i32(__eu_catch_30, 6, KOBEL_STR("recovery returning different error union works"));
+testsupport__assert__assert_eq_i32(__eu_catch_31, 6, KOBEL_STR("recovery returning different error union works"));
 int32_t r_yield_block;
 {
 __kobel_eu_i32__test__error_union__ParseErr __eu_src_24 = test__error_union__parse_pos(KOBEL_STR("big"));
@@ -1909,66 +1909,66 @@ testsupport__assert__assert_eq_i32(break_sum, 0 + 1 + 2, KOBEL_STR("break inside
 testsupport__assert__assert_eq_i32(test__error_union__catch_with_defers(false, false), 10, KOBEL_STR("ok catch skips handler defer"));
 testsupport__assert__assert_eq_i32(test__error_union__catch_with_defers(true, true), 77 + 1 + 10, KOBEL_STR("early yield runs inner defer only once"));
 testsupport__assert__assert_eq_i32(test__error_union__catch_with_defers(true, false), 88 + 2 + 10, KOBEL_STR("final yield runs inner defer cleanly"));
-int32_t __eu_catch_31;
+int32_t __eu_catch_32;
 {
 __kobel_eu_i32__test__error_union__ParseErr __eu_src_27 = test__error_union__propagate_basic(KOBEL_STR("42"));
 if (__eu_src_27.is_ok) {
-__eu_catch_31 = __eu_src_27.u.ok;
-} else {
-__eu_catch_31 = -1;
-}
-}
-testsupport__assert__assert_eq_i32(__eu_catch_31, 52, KOBEL_STR("? unwraps ok and continues"));
-int32_t __eu_catch_32;
-{
-__kobel_eu_i32__test__error_union__ParseErr __eu_src_28 = test__error_union__propagate_map(KOBEL_STR("42"), 1);
-if (__eu_src_28.is_ok) {
-__eu_catch_32 = __eu_src_28.u.ok;
+__eu_catch_32 = __eu_src_27.u.ok;
 } else {
 __eu_catch_32 = -1;
 }
 }
-testsupport__assert__assert_eq_i32(__eu_catch_32, 84, KOBEL_STR("multiple ? in same fn"));
+testsupport__assert__assert_eq_i32(__eu_catch_32, 52, KOBEL_STR("? unwraps ok and continues"));
 int32_t __eu_catch_33;
 {
-__kobel_eu_i32__test__error_union__IoErr __eu_src_29 = test__error_union__void_outer(true);
-if (__eu_src_29.is_ok) {
-__eu_catch_33 = __eu_src_29.u.ok;
+__kobel_eu_i32__test__error_union__ParseErr __eu_src_28 = test__error_union__propagate_map(KOBEL_STR("42"), 1);
+if (__eu_src_28.is_ok) {
+__eu_catch_33 = __eu_src_28.u.ok;
 } else {
 __eu_catch_33 = -1;
 }
 }
-testsupport__assert__assert_eq_i32(__eu_catch_33, 123, KOBEL_STR("!E ? statement propagation ok"));
+testsupport__assert__assert_eq_i32(__eu_catch_33, 84, KOBEL_STR("multiple ? in same fn"));
 int32_t __eu_catch_34;
+{
+__kobel_eu_i32__test__error_union__IoErr __eu_src_29 = test__error_union__void_outer(true);
+if (__eu_src_29.is_ok) {
+__eu_catch_34 = __eu_src_29.u.ok;
+} else {
+__eu_catch_34 = -1;
+}
+}
+testsupport__assert__assert_eq_i32(__eu_catch_34, 123, KOBEL_STR("!E ? statement propagation ok"));
+int32_t __eu_catch_35;
 {
 __kobel_eu_i32__test__error_union__IoErr __eu_src_30 = test__error_union__void_outer(false);
 if (__eu_src_30.is_ok) {
-__eu_catch_34 = __eu_src_30.u.ok;
+__eu_catch_35 = __eu_src_30.u.ok;
 } else {
-__eu_catch_34 = -99;
+__eu_catch_35 = -99;
 }
 }
-testsupport__assert__assert_eq_i32(__eu_catch_34, -99, KOBEL_STR("!E ? statement propagation propagates fault"));
-int32_t __eu_catch_35;
+testsupport__assert__assert_eq_i32(__eu_catch_35, -99, KOBEL_STR("!E ? statement propagation propagates fault"));
+int32_t __eu_catch_36;
 {
 __kobel_eu_i32__test__error_union__IoErr __eu_src_31 = test__error_union__propagate_while();
 if (__eu_src_31.is_ok) {
-__eu_catch_35 = __eu_src_31.u.ok;
+__eu_catch_36 = __eu_src_31.u.ok;
 } else {
-__eu_catch_35 = -1;
+__eu_catch_36 = -1;
 }
 }
-testsupport__assert__assert_eq_i32(__eu_catch_35, 5, KOBEL_STR("while condition with ? re-evaluates properly"));
-bool __eu_catch_36;
+testsupport__assert__assert_eq_i32(__eu_catch_36, 5, KOBEL_STR("while condition with ? re-evaluates properly"));
+bool __eu_catch_37;
 {
 __kobel_eu_bool__test__error_union__IoErr __eu_src_32 = test__error_union__propagate_short_circuit(true);
 if (__eu_src_32.is_ok) {
-__eu_catch_36 = __eu_src_32.u.ok;
+__eu_catch_37 = __eu_src_32.u.ok;
 } else {
-__eu_catch_36 = false;
+__eu_catch_37 = false;
 }
 }
-testsupport__assert__assert_true(__eu_catch_36, KOBEL_STR("&& and || with ? preserve short-circuit"));
+testsupport__assert__assert_true(__eu_catch_37, KOBEL_STR("&& and || with ? preserve short-circuit"));
 testsupport__assert__assert_eq_i32(__kobel_unwrap___kobel_eu_i32__test__error_union__IoErr(test__error_union__half_arrow(18), "tests/features/test_error_union.kb", 275, 32, "main"), 9, KOBEL_STR("postfix ! force-unwraps grouped T ! E ok value"));
 __kobel_unwrap___kobel_eu_none__test__error_union__IoErr(test__error_union__check_void_block(1), "tests/features/test_error_union.kb", 276, 21, "main");
 __kobel_eu_i32__test__error_union__ParseErr bad_c = test__error_union__parse_pos(KOBEL_STR("1a3"));
@@ -2035,16 +2035,16 @@ test__error_union__CustomFmt f_custom = (test__error_union__CustomFmt){ .tag = 0
 testsupport__assert__assert_eq_str(test__error_union__CustomFmt_to_str(&f_custom), KOBEL_STR("CustomCode(77)"), KOBEL_STR("custom Stringer impl overrides default fault interpolation"));
 __kobel_eu_i32__testsupport__errdefs__NetErr ext_ok = testsupport__errdefs__ping(5);
 __kobel_eu_i32__testsupport__errdefs__NetErr ext_err = testsupport__errdefs__ping(-3);
-int32_t __eu_catch_37;
+int32_t __eu_catch_38;
 {
 __kobel_eu_i32__testsupport__errdefs__NetErr __eu_src_36 = ext_ok;
 if (__eu_src_36.is_ok) {
-__eu_catch_37 = __eu_src_36.u.ok;
+__eu_catch_38 = __eu_src_36.u.ok;
 } else {
-__eu_catch_37 = -1;
+__eu_catch_38 = -1;
 }
 }
-testsupport__assert__assert_eq_i32(__eu_catch_37, 50, KOBEL_STR("cross-module fault fn ok"));
+testsupport__assert__assert_eq_i32(__eu_catch_38, 50, KOBEL_STR("cross-module fault fn ok"));
 testsupport__assert__assert_true(ext_err.is_ok == false && ext_err.u.err.tag == testsupport__errdefs__NetErr__Closed__TAG, KOBEL_STR("aliased cross-module fault match in is"));
 int32_t ext_when;
 if (ext_err.is_ok == true) {
@@ -2070,34 +2070,34 @@ testsupport__assert__assert_true(err.tag == testsupport__errdefs__NetErr__Timeou
 __catch_end_38:;
 }
 test__error_union__Holder_eu_i32_test__error_union__IoErr hb = (test__error_union__Holder_eu_i32_test__error_union__IoErr){ test__error_union__half_arrow(14) };
-int32_t __eu_catch_38;
+int32_t __eu_catch_39;
 {
 __kobel_eu_i32__test__error_union__IoErr __eu_src_39 = test__error_union__Holder_eu_i32_test__error_union__IoErr_get_item(&hb);
 if (__eu_src_39.is_ok) {
-__eu_catch_38 = __eu_src_39.u.ok;
+__eu_catch_39 = __eu_src_39.u.ok;
 } else {
-__eu_catch_38 = -1;
+__eu_catch_39 = -1;
 }
 }
-testsupport__assert__assert_eq_i32(__eu_catch_38, 7, KOBEL_STR("generic struct holding T ! E"));
+testsupport__assert__assert_eq_i32(__eu_catch_39, 7, KOBEL_STR("generic struct holding T ! E"));
 testsupport__assert__assert_eq_i32(test__error_union__unwrap_or_generic_i32((__kobel_eu_i32__test__error_union__IoErr){ .is_ok = false, .u = { .err = (test__error_union__IoErr){ .tag = 0, .__err_code = 10U, .__origin = { "tests/features/test_error_union.kb", 339, 44, "main" } } } }, 55), 55, KOBEL_STR("generic fn with T ! E parameter"));
-__kobel_eu_i32__testsupport__errdefs__NetErr __eu_prop_39 = testsupport__errdefs__ping(5);
-if (!__eu_prop_39.is_ok) {
-return (__kobel_main_result){ .is_ok = false, .code = __eu_prop_39.u.err.__err_code, .origin = __eu_prop_39.u.err.__origin, .fail_at = { "tests/features/test_error_union.kb", 342, 21, "main" } };
-}
-int32_t r_net = __eu_prop_39.u.ok;
-testsupport__assert__assert_eq_i32(r_net, 50, KOBEL_STR("main() propagates NetErr with ?"));
-__kobel_eu_i32__test__error_union__IoErr __eu_prop_40 = test__error_union__void_outer(true);
+__kobel_eu_i32__testsupport__errdefs__NetErr __eu_prop_40 = testsupport__errdefs__ping(5);
 if (!__eu_prop_40.is_ok) {
-return (__kobel_main_result){ .is_ok = false, .code = __eu_prop_40.u.err.__err_code, .origin = __eu_prop_40.u.err.__origin, .fail_at = { "tests/features/test_error_union.kb", 344, 29, "main" } };
+return (__kobel_main_result){ .is_ok = false, .code = __eu_prop_40.u.err.__err_code, .origin = __eu_prop_40.u.err.__origin, .fail_at = { "tests/features/test_error_union.kb", 342, 21, "main" } };
 }
-int32_t r_io = __eu_prop_40.u.ok;
-testsupport__assert__assert_eq_i32(r_io, 123, KOBEL_STR("main() propagates IoErr with ?"));
-__kobel_eu_i32__test__error_union__ParseErr __eu_prop_41 = test__error_union__propagate_basic(KOBEL_STR("42"));
+int32_t r_net = __eu_prop_40.u.ok;
+testsupport__assert__assert_eq_i32(r_net, 50, KOBEL_STR("main() propagates NetErr with ?"));
+__kobel_eu_i32__test__error_union__IoErr __eu_prop_41 = test__error_union__void_outer(true);
 if (!__eu_prop_41.is_ok) {
-return (__kobel_main_result){ .is_ok = false, .code = __eu_prop_41.u.err.__err_code, .origin = __eu_prop_41.u.err.__origin, .fail_at = { "tests/features/test_error_union.kb", 346, 37, "main" } };
+return (__kobel_main_result){ .is_ok = false, .code = __eu_prop_41.u.err.__err_code, .origin = __eu_prop_41.u.err.__origin, .fail_at = { "tests/features/test_error_union.kb", 344, 29, "main" } };
 }
-int32_t r_parse = __eu_prop_41.u.ok;
+int32_t r_io = __eu_prop_41.u.ok;
+testsupport__assert__assert_eq_i32(r_io, 123, KOBEL_STR("main() propagates IoErr with ?"));
+__kobel_eu_i32__test__error_union__ParseErr __eu_prop_42 = test__error_union__propagate_basic(KOBEL_STR("42"));
+if (!__eu_prop_42.is_ok) {
+return (__kobel_main_result){ .is_ok = false, .code = __eu_prop_42.u.err.__err_code, .origin = __eu_prop_42.u.err.__origin, .fail_at = { "tests/features/test_error_union.kb", 346, 37, "main" } };
+}
+int32_t r_parse = __eu_prop_42.u.ok;
 testsupport__assert__assert_eq_i32(r_parse, 52, KOBEL_STR("main() propagates ParseErr with ?"));
 test__error_union__test_lowering_eu_edge_cases();
 std__io__println(KOBEL_STR("[PASS] test_error_union passed all assertions!"));
@@ -2138,11 +2138,11 @@ uint8_t* std__memory__Heap_create_u8(size_t count) {
 
 __kobel_eu_mut_ptr_u8__std__memory__MemErr std__memory__Heap_try_create_u8(size_t count) {
 size_t bytes = count * 1;
-__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_42 = std__memory__Heap_try_alloc(bytes);
-if (!__eu_prop_42.is_ok) {
-return (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_42.u.err } };
+__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_43 = std__memory__Heap_try_alloc(bytes);
+if (!__eu_prop_43.is_ok) {
+return (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_43.u.err } };
 }
-uint8_t* raw = __eu_prop_42.u.ok;
+uint8_t* raw = __eu_prop_43.u.ok;
 return (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = true, .u = { .ok = (uint8_t*)raw } };
 }
 

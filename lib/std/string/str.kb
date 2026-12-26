@@ -162,8 +162,19 @@ impl str {
 		return SearchErr.NotFound;
 	}
 
-	pub fn strip_suffix(*self, n: usz) => if (self.len <= n) ""
+	pub fn strip_prefix(*self, prefix: str): str =>
+		if (self.starts_with(prefix)) self.slice(prefix.len) else self;
+
+	pub fn strip_suffix(*self, n: usz): str => if (self.len <= n) ""
 		else self.slice(0, self.len - n);
+
+	pub fn strip_suffix(*self, suffix: str): str =>
+		if (self.ends_with(suffix)) self.slice(0, self.len - suffix.len) else self;
+
+	pub fn split_once(*self, sep: str): Pair<str, str> ! SearchErr {
+		val idx = self.index_of(sep)?;
+		return Pair<str, str>(self.slice(0, idx), self.slice(idx + sep.len));
+	}
 
 	// Copy of `self` with every occurrence of `c` removed (`"1_000".strip_char('_')` -> `"1000"`).
 	pub fn strip_char(*self, c: char) => self.filter { ch -> ch != c };

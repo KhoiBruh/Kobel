@@ -1625,17 +1625,17 @@ return (__kobel_eu_i32__test__test_destructuring__UnpackErr){ .is_ok = true, .u 
 }
 
 void test__test_destructuring__Labeled_unpack(test__test_destructuring__Labeled* self, kobel_str* __kobel_out_0, int32_t* __kobel_out_1) {
-int32_t __eu_catch_2;
+int32_t __eu_catch_3;
 {
 __kobel_eu_i32__test__test_destructuring__UnpackErr __eu_src_1 = test__test_destructuring__positive_or_err(self->x);
 if (__eu_src_1.is_ok) {
-__eu_catch_2 = __eu_src_1.u.ok;
+__eu_catch_3 = __eu_src_1.u.ok;
 } else {
-__eu_catch_2 = -1;
+__eu_catch_3 = -1;
 }
 }
 *__kobel_out_0 = kobel_concat(2, KOBEL_STR("x="), i32_to_str(self->x));
-*__kobel_out_1 = __eu_catch_2;
+*__kobel_out_1 = __eu_catch_3;
 return;
 }
 
@@ -2456,11 +2456,11 @@ uint8_t* std__memory__Heap_create_u8(size_t count) {
 
 __kobel_eu_mut_ptr_u8__std__memory__MemErr std__memory__Heap_try_create_u8(size_t count) {
 size_t bytes = count * 1;
-__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_3 = std__memory__Heap_try_alloc(bytes);
-if (!__eu_prop_3.is_ok) {
-return (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_3.u.err } };
+__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_4 = std__memory__Heap_try_alloc(bytes);
+if (!__eu_prop_4.is_ok) {
+return (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_4.u.err } };
 }
-uint8_t* raw = __eu_prop_3.u.ok;
+uint8_t* raw = __eu_prop_4.u.ok;
 return (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = true, .u = { .ok = (uint8_t*)raw } };
 }
 
@@ -2553,11 +2553,11 @@ kobel_str* std__memory__Heap_create_str(size_t count) {
 
 __kobel_eu_mut_ptr_str__std__memory__MemErr std__memory__Heap_try_create_str(size_t count) {
 size_t bytes = count * 16;
-__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_6 = std__memory__Heap_try_alloc(bytes);
-if (!__eu_prop_6.is_ok) {
-return (__kobel_eu_mut_ptr_str__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_6.u.err } };
+__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_7 = std__memory__Heap_try_alloc(bytes);
+if (!__eu_prop_7.is_ok) {
+return (__kobel_eu_mut_ptr_str__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_7.u.err } };
 }
-uint8_t* raw = __eu_prop_6.u.ok;
+uint8_t* raw = __eu_prop_7.u.ok;
 return (__kobel_eu_mut_ptr_str__std__memory__MemErr){ .is_ok = true, .u = { .ok = (kobel_str*)raw } };
 }
 
@@ -2571,11 +2571,11 @@ int32_t* std__memory__Heap_create_i32(size_t count) {
 
 __kobel_eu_mut_ptr_i32__std__memory__MemErr std__memory__Heap_try_create_i32(size_t count) {
 size_t bytes = count * 4;
-__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_7 = std__memory__Heap_try_alloc(bytes);
-if (!__eu_prop_7.is_ok) {
-return (__kobel_eu_mut_ptr_i32__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_7.u.err } };
+__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_8 = std__memory__Heap_try_alloc(bytes);
+if (!__eu_prop_8.is_ok) {
+return (__kobel_eu_mut_ptr_i32__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_8.u.err } };
 }
-uint8_t* raw = __eu_prop_7.u.ok;
+uint8_t* raw = __eu_prop_8.u.ok;
 return (__kobel_eu_mut_ptr_i32__std__memory__MemErr){ .is_ok = true, .u = { .ok = (int32_t*)raw } };
 }
 
@@ -2589,11 +2589,11 @@ size_t* std__memory__Heap_create_usz(size_t count) {
 
 __kobel_eu_mut_ptr_usz__std__memory__MemErr std__memory__Heap_try_create_usz(size_t count) {
 size_t bytes = count * 8;
-__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_8 = std__memory__Heap_try_alloc(bytes);
-if (!__eu_prop_8.is_ok) {
-return (__kobel_eu_mut_ptr_usz__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_8.u.err } };
+__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_9 = std__memory__Heap_try_alloc(bytes);
+if (!__eu_prop_9.is_ok) {
+return (__kobel_eu_mut_ptr_usz__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_9.u.err } };
 }
-uint8_t* raw = __eu_prop_8.u.ok;
+uint8_t* raw = __eu_prop_9.u.ok;
 return (__kobel_eu_mut_ptr_usz__std__memory__MemErr){ .is_ok = true, .u = { .ok = (size_t*)raw } };
 }
 
@@ -2607,11 +2607,11 @@ bool* std__memory__Heap_create_bool(size_t count) {
 
 __kobel_eu_mut_ptr_bool__std__memory__MemErr std__memory__Heap_try_create_bool(size_t count) {
 size_t bytes = count * 1;
-__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_9 = std__memory__Heap_try_alloc(bytes);
-if (!__eu_prop_9.is_ok) {
-return (__kobel_eu_mut_ptr_bool__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_9.u.err } };
+__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_10 = std__memory__Heap_try_alloc(bytes);
+if (!__eu_prop_10.is_ok) {
+return (__kobel_eu_mut_ptr_bool__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_10.u.err } };
 }
-uint8_t* raw = __eu_prop_9.u.ok;
+uint8_t* raw = __eu_prop_10.u.ok;
 return (__kobel_eu_mut_ptr_bool__std__memory__MemErr){ .is_ok = true, .u = { .ok = (bool*)raw } };
 }
 
@@ -2625,11 +2625,11 @@ std__collections__Pair_str_i32* std__memory__Heap_create_std__collections__Pair_
 
 __kobel_eu_mut_ptr_std__collections__Pair_str_i32__std__memory__MemErr std__memory__Heap_try_create_std__collections__Pair_str_i32(size_t count) {
 size_t bytes = count * 24;
-__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_10 = std__memory__Heap_try_alloc(bytes);
-if (!__eu_prop_10.is_ok) {
-return (__kobel_eu_mut_ptr_std__collections__Pair_str_i32__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_10.u.err } };
+__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_11 = std__memory__Heap_try_alloc(bytes);
+if (!__eu_prop_11.is_ok) {
+return (__kobel_eu_mut_ptr_std__collections__Pair_str_i32__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_11.u.err } };
 }
-uint8_t* raw = __eu_prop_10.u.ok;
+uint8_t* raw = __eu_prop_11.u.ok;
 return (__kobel_eu_mut_ptr_std__collections__Pair_str_i32__std__memory__MemErr){ .is_ok = true, .u = { .ok = (std__collections__Pair_str_i32*)raw } };
 }
 
@@ -2668,11 +2668,11 @@ test__test_destructuring__Point2D* std__memory__Heap_create_test__test_destructu
 
 __kobel_eu_mut_ptr_test__test_destructuring__Point2D__std__memory__MemErr std__memory__Heap_try_create_test__test_destructuring__Point2D(size_t count) {
 size_t bytes = count * 8;
-__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_11 = std__memory__Heap_try_alloc(bytes);
-if (!__eu_prop_11.is_ok) {
-return (__kobel_eu_mut_ptr_test__test_destructuring__Point2D__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_11.u.err } };
+__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_12 = std__memory__Heap_try_alloc(bytes);
+if (!__eu_prop_12.is_ok) {
+return (__kobel_eu_mut_ptr_test__test_destructuring__Point2D__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_12.u.err } };
 }
-uint8_t* raw = __eu_prop_11.u.ok;
+uint8_t* raw = __eu_prop_12.u.ok;
 return (__kobel_eu_mut_ptr_test__test_destructuring__Point2D__std__memory__MemErr){ .is_ok = true, .u = { .ok = (test__test_destructuring__Point2D*)raw } };
 }
 

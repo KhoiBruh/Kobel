@@ -676,6 +676,18 @@ fn test_join(): bool {
 	if (uniq.add_unique("a")) return false;
 	if (!uniq.add_unique("c")) return false;
 	if (uniq.len != 3 || uniq.join(",") != "a,b,c") return false;
+
+	if ("file:///tmp/a".strip_prefix("file:///") != "tmp/a") return false;
+	if ("abc".strip_prefix("xyz") != "abc") return false;
+	if ("hello.kb".strip_suffix(".kb") != "hello") return false;
+	if ("hello.kb".strip_suffix(".rs") != "hello.kb") return false;
+	if ("hello.kb".strip_suffix(3) != "hello") return false;
+
+	val (k, v) = "host = localhost".split_once(" = ") !: return false;
+	if (k != "host" || v != "localhost") return false;
+	val (lhs, rhs) = "a:".split_once(":") !: return false;
+	if (lhs != "a" || rhs != "") return false;
+	if ("nosplit".split_once("=") is Pair<str, str>) return false;
 	return true;
 }
 

@@ -780,18 +780,14 @@ impl IndexWalker {
 			if (v_key in self.index.def_by_key) return Pair<str, str>(v_key, vname);
 		}
 		// 3. Unmangled `Enum.Variant` / `Fault.Variant`
-		val di = type_name.index_of(".") !: return IndexErr.NotFound;
-		if (di > 0) {
-			val ename = type_name.slice(0, di);
-			val vname = type_name.slice(di + 1, type_name.len);
-			if (!vname.empty()) {
-				val e_key = self.index.resolve_visible_symbol_key(self.cur_file, self.cur_mod, ename);
-				if (!e_key.empty()) {
-					val edef_res = self.index.get_def(e_key);
-					if (edef_res is DefInfo as edef) {
-						val v_key = "variant:${edef.module_name}:${edef.name}:${vname}";
-						if (v_key in self.index.def_by_key) return Pair<str, str>(v_key, vname);
-					}
+		val (ename, vname) = type_name.split_once(".") !: return IndexErr.NotFound;
+		if (!ename.empty() && !vname.empty()) {
+			val e_key = self.index.resolve_visible_symbol_key(self.cur_file, self.cur_mod, ename);
+			if (!e_key.empty()) {
+				val edef_res = self.index.get_def(e_key);
+				if (edef_res is DefInfo as edef) {
+					val v_key = "variant:${edef.module_name}:${edef.name}:${vname}";
+					if (v_key in self.index.def_by_key) return Pair<str, str>(v_key, vname);
 				}
 			}
 		}
@@ -801,10 +797,8 @@ impl IndexWalker {
 	fn resolve_c_inst_key(&self, cname: str): Pair<str, str> ! IndexErr {
 		val base_inst = self.index.c_inst_to_base.get_or(cname, "");
 		if (base_inst.empty()) return IndexErr.NotFound;
-		val sep = base_inst.index_of(":") !: return IndexErr.NotFound;
-		if (sep == 0 || sep + 1 >= base_inst.len) return IndexErr.NotFound;
-		val bmod = base_inst.slice(0, sep);
-		val bname = base_inst.slice(sep + 1, base_inst.len);
+		val (bmod, bname) = base_inst.split_once(":") !: return IndexErr.NotFound;
+		if (bmod.empty() || bname.empty()) return IndexErr.NotFound;
 		val k = self.index.resolve_module_symbol_key(bmod, bname);
 		if (k.empty()) return IndexErr.NotFound;
 		self.index.mark_import_used(self.cur_file, bmod, bname);

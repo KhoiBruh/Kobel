@@ -214,7 +214,7 @@ fn dedent_block_interior(inner_raw: str, outer_indent: str): str {
 	var first_ws = "";
 	var has_nonempty = false;
 	for (raw_ln in lines) {
-		val ln = if (raw_ln.ends_with("\r")) raw_ln.slice(0, raw_ln.len - 1) else raw_ln;
+		val ln = raw_ln.strip_suffix("\r");
 		val t = ln.trim();
 		if (!t.empty()) {
 			var k: usz = 0;
@@ -234,7 +234,7 @@ fn dedent_block_interior(inner_raw: str, outer_indent: str): str {
 	var sb = StringBuilder();
 	for (i, raw_ln in lines) {
 		if (i > 0) sb += "\n";
-		val ln = if (raw_ln.ends_with("\r")) raw_ln.slice(0, raw_ln.len - 1) else raw_ln;
+		val ln = raw_ln.strip_suffix("\r");
 		if (ln.trim().empty()) continue;
 		if (!step.empty() && ln.starts_with(full_prefix)) {
 			sb += outer_indent;
@@ -901,7 +901,7 @@ impl LintCollector {
 					for (idx, raw_ln in lines) {
 						if (idx > 0) {
 							sb += "\n";
-							val ln = if (raw_ln.ends_with("\r")) raw_ln.slice(0, raw_ln.len - 1) else raw_ln;
+							val ln = raw_ln.strip_suffix("\r");
 							val full_pref = "${fn_indent}${step}";
 							if (ln.starts_with(full_pref)) {
 								sb += fn_indent;
