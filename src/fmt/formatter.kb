@@ -968,7 +968,7 @@ impl Formatter {
 			is FaultDecl as flt -> self.format_tagged_decl(node.span.line, flt.public, "fault", flt.name, null, flt.members);
 			is ConstDecl as c -> {
 				if (c.public) self.buf += "pub ";
-				self.buf += "const ";
+				self.buf += if (c.is_mut) "var " else "const ";
 				self.buf += c.name;
 				if (c.type_node != null) {
 					self.buf += ": ";

@@ -1,0 +1,52 @@
+mod test.global_var;
+
+use std.io.println;
+use testsupport.assert.*;
+
+const BASE: i32 = 100;
+
+var counter: i32 = 0;
+var neg_val: i64 = -10;
+var score: i32 = BASE;
+var active_ptr: ?*u8 = null;
+var flag = false;
+var label: str = "init";
+var shared_count: i32 = 5;
+
+pub fn get_shared_count(): i32 => shared_count;
+
+fn bump() {
+	counter += 1;
+	shared_count++;
+}
+
+fn bump_via_ptr(p: &i32) {
+	p.write(p.read() + 10);
+}
+
+fn main() {
+	assert_eq_i32(counter, 0, "initial counter");
+	bump();
+	bump();
+	assert_eq_i32(counter, 2, "counter after bumps");
+	assert_eq_i32(get_shared_count(), 7, "private var exposed via fn after bumps");
+
+	bump_via_ptr(&counter);
+	assert_eq_i32(counter, 12, "counter mutated via &i32");
+
+	assert_eq_i32(neg_val as i32, -10, "negative const init");
+	assert_eq_i32(score, 100, "init from const");
+	score = 250;
+	assert_eq_i32(score, 250, "reassign score");
+
+	assert_true(active_ptr == null, "nullable ptr init null");
+	assert_true(!flag, "inferred bool init");
+	flag = true;
+	assert_true(flag, "reassigned bool");
+
+	assert_eq_str(label, "init", "str global init");
+	label = "updated";
+	assert_eq_str(label, "updated", "str global reassigned");
+
+	println("[PASS] test_global_var passed all assertions!");
+}

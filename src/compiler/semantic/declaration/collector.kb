@@ -692,19 +692,27 @@ impl DeclarationCollector {
 
 	fn collect_const_named(&self, node: &AstNode, owner_prefix: str = "") {
 		if (node is ConstDecl as c) {
+			if (c.is_mut && c.public) {
+				self.report_error(node, "Module-level 'var' cannot be 'pub'; expose functions instead");
+			}
+			val kind_label = if (c.is_mut) "Global variable" else "Constant";
 			val c_type = if (c.type_node != null) self.resolve_ast_type(c.type_node)
 			else self.infer_const_type(c.value) ?: self.prims().t_prim(Type.i32());
 			if (c_type.kind == DataType.FN) {
-				self.report_error(node, "Constant '${c.name}' cannot have a lambda/closure type");
+				self.report_error(node, "${kind_label} '${c.name}' cannot have a lambda/closure type");
 			}
 			self.symtab.set_var_type(node, c_type);
 
 			val full_name = if (owner_prefix.empty()) c.name else "${owner_prefix}__${c.name}";
 			val c_name = self.c_name_for(full_name);
+			val sym_kind = if (c.is_mut) SymbolKind.VAR else SymbolKind.CONST;
 			val ok = self.symtab.define_global(
-				Symbol(full_name, c_name, SymbolKind.CONST, c_type, false, c.public, node.span.line, node.span.col, node)
+				Symbol(full_name, c_name, sym_kind, c_type, c.is_mut, c.public, node.span.line, node.span.col, node)
 			);
-			if (!ok) self.report_error(node, "Duplicate const declaration '${c.name}'");
+			if (!ok) {
+				val dup_kind = if (c.is_mut) "global var" else "const";
+				self.report_error(node, "Duplicate ${dup_kind} declaration '${c.name}'");
+			}
 
 			self.symtab.set_ident_name(node, c_name);
 		}

@@ -328,10 +328,31 @@ impl BodyChecker {
 		}
 	}
 
+	fn is_static_const_expr(*self, node: ?*AstNode): bool {
+		if (node == null) return true;
+		return when (node) {
+			is LiteralExpr -> true;
+			is UnaryExpr as u -> self.is_static_const_expr(u.operand);
+			is BinaryExpr as b -> self.is_static_const_expr(b.left) && self.is_static_const_expr(b.right);
+			is CastExpr as ca -> self.is_static_const_expr(ca.expr);
+			is GroupExpr as g -> self.is_static_const_expr(g.expr);
+			is IdentifierExpr as id -> {
+				val s = self.symtab.lookup(id.name);
+				yield s != null && s.kind == SymbolKind.CONST;
+			}
+			else -> false;
+		};
+	}
+
 	fn check_const_node(&self, c_node: *AstNode, c: *ConstDecl) {
 		var c_expected: ?*Type = self.symtab.get_var_type(c_node);
 		if (c.type_node != null) c_expected = self.resolve_type(c.type_node);
-		if (c.value != null) self.check_expr(c.value, c_expected);
+		if (c.value != null) {
+			self.check_expr(c.value, c_expected);
+			if (c.is_mut && !self.is_static_const_expr(c.value)) {
+				self.report_error(c.value, "Global 'var' initializer must be a compile-time constant expression");
+			}
+		}
 	}
 
 	fn check_method_list(&self, *methods: List<&AstNode>, st_info: *StructType) {

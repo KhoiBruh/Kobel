@@ -32,6 +32,7 @@ impl Parser {
 			TokenType.KW_FAULT -> self.parse_fault_decl(public);
 			TokenType.KW_USE -> self.parse_use_decl();
 			TokenType.KW_EXTERN -> self.parse_extern_block(out_consts);
+			TokenType.KW_VAR -> self.parse_global_var_decl(public);
 			else -> {
 				if (token.type == TokenType.IDENTIFIER && (public || !next_is_expr)) {
 					when (token.text) {

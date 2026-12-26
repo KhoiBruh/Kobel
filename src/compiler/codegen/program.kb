@@ -69,6 +69,7 @@ impl CCodeGen {
 						self.gen_tagged_typedefs(flt_name, flt.members);
 					}
 					is ConstDecl as c -> {
+						if (c.is_mut) continue;
 						val c_name = self.decl_c_name(decl, c.name);
 						if (!live.has_const(c_name)) continue;
 						self.gen_const_macro(decl, c);
@@ -195,6 +196,14 @@ impl CCodeGen {
 				if (item is StructDecl as s) self.gen_struct_decl(item, s);
 				else if (item is EnumDecl as e) self.gen_payload_enum(item, e);
 				else if (item is FaultDecl as flt) self.gen_fault_decl(item, flt);
+			}
+
+			// 3b. Module-level mutable variables (`var`)
+			for (decl in prog) {
+				if (decl.is_template()) continue;
+				if (decl is ConstDecl as c && c.is_mut && live.has_const(self.decl_c_name(decl, c.name))) {
+					self.gen_global_var(decl, c);
+				}
 			}
 
 			// 4. Function Prototypes
@@ -342,6 +351,16 @@ impl CCodeGen {
 		self.out += ' ';
 		self.out += c_val_str;
 		self.out += '\n';
+	}
+
+	fn gen_global_var(&self, cnode: *AstNode, c: *ConstDecl) {
+		val c_name = self.decl_c_name(cnode, c.name);
+		val sem_ty = self.symtab?.get_var_type(cnode);
+		val c_ty = if (c.type_node != null) self.c_type_from_type_node(c.type_node)
+		else if (sem_ty != null) c_type_from_type(sem_ty)
+		else "int32_t";
+		val c_val_str = if (c.value != null) self.gen_expr_prec(c.value, PREC_POSTFIX) else "0";
+		self.out += "static ${c_ty} ${c_name} = ${c_val_str};\n";
 	}
 
 	// C name of the struct a field embeds by value ("" for pointers, arrays and

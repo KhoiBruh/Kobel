@@ -290,7 +290,7 @@ impl Parser {
 		if (
 			nxt.type in [
 				TokenType.KW_FN, TokenType.KW_ENUM, TokenType.KW_FAULT,
-				TokenType.KW_USE, TokenType.KW_EXTERN
+				TokenType.KW_USE, TokenType.KW_EXTERN, TokenType.KW_VAR
 			]
 		) return true;
 
@@ -307,7 +307,7 @@ impl Parser {
 		if (
 			tok.type in [
 				TokenType.KW_FN, TokenType.KW_ENUM, TokenType.KW_FAULT,
-				TokenType.KW_USE, TokenType.KW_EXTERN
+				TokenType.KW_USE, TokenType.KW_EXTERN, TokenType.KW_VAR
 			]
 		) return true;
 

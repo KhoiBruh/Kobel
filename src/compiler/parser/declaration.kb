@@ -570,20 +570,28 @@ impl Parser {
 		);
 	}
 
-	pub fn parse_const_decl(&self, public: bool): &AstNode {
-		val kw = self.advance(); // 'const'
-		val name_tok = self.consume(TokenType.IDENTIFIER, "Expected constant name");
+	fn parse_binding_decl(&self, public: bool, is_mut: bool): &AstNode {
+		val kw = self.advance(); // 'const' or 'var'
+		val kind = if (is_mut) "global var" else "const";
+		if (is_mut && public) {
+			self.error(kw, "Module-level 'var' cannot be 'pub'; expose functions instead");
+		}
+		val name_tok = self.consume(TokenType.IDENTIFIER, "Expected ${kind} name");
 		val type_node = if (self.match_token(TokenType.COLON)) self.parse_type() else null;
 
-		self.consume(TokenType.EQUAL, "Expected '=' in const declaration");
+		self.consume(TokenType.EQUAL, "Expected '=' in ${kind} declaration");
 		val val_node = self.parse_expression_bp(0);
-		self.consume(TokenType.SEMI_COLON, "Expected ';' after const declaration");
+		self.consume(TokenType.SEMI_COLON, "Expected ';' after ${kind} declaration");
 
 		return self.node(
-			NodeData.ConstDecl(name_tok.text, type_node, val_node, public),
+			NodeData.ConstDecl(name_tok.text, type_node, val_node, public && !is_mut, is_mut),
 			kw.span
 		);
 	}
+
+	pub fn parse_const_decl(&self, public: bool): &AstNode => self.parse_binding_decl(public, false);
+
+	pub fn parse_global_var_decl(&self, public: bool): &AstNode => self.parse_binding_decl(public, true);
 
 	pub fn parse_module_decl(&self): &AstNode {
 		val kw = self.advance(); // 'mod'

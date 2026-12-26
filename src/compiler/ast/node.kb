@@ -124,7 +124,7 @@ pub enum NodeData {
 	ObjectDecl(name: str, consts: List<&AstNode>, methods: List<&AstNode>, public: bool),
 	EnumDecl(name: str, underlying_type: ?&AstNode, members: List<EnumMember>, public: bool),
 	FaultDecl(name: str, members: List<EnumMember>, public: bool),
-	ConstDecl(name: str, type_node: ?&AstNode, value: ?&AstNode, public: bool),
+	ConstDecl(name: str, type_node: ?&AstNode, value: ?&AstNode, public: bool, is_mut: bool),
 	ExternBlock(abi: str, declarations: List<&AstNode>),
 	Program(declarations: List<&AstNode>)
 }
