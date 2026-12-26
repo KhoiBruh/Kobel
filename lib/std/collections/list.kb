@@ -176,7 +176,12 @@ impl List<T> {
 		return CollectionErr.NotFound;
 	}
 
-	pub fn find_ptr(*self, predicate: (T) -> bool): ?*T {
+	pub fn find(*self, predicate: (T) -> bool): ?*T {
+		for (i in 0..<self.len) if (predicate(self.buf[i])) return self.buf.at_ptr(i);
+		return null;
+	}
+
+	pub fn find(&self, predicate: (T) -> bool): ?&T {
 		for (i in 0..<self.len) if (predicate(self.buf[i])) return self.buf.at_ptr(i);
 		return null;
 	}

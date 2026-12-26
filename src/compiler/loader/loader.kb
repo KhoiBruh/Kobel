@@ -213,7 +213,7 @@ impl ModuleLoader {
 		if (program is Program) name = program.declared_module_name();
 		if (name.empty()) name = path.base_name().path_to_module();
 
-		val source_file = self.sources.get_file_mut(program.span.file_id);
+		val source_file = self.sources.get_file(program.span.file_id);
 		if (source_file?.module_name.empty()) source_file.module_name = name;
 
 		self.known += name;

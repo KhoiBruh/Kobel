@@ -3261,7 +3261,7 @@ idx = __eu_src_10.u.ok;
 return false;
 }
 }
-__kobel_unwrap___kobel_eu_i32__std__collections__CollectionErr(std__collections__List_i32_remove_at(self, idx), "lib/std/collections/list.kb", 191, 22, "List_i32_remove");
+__kobel_unwrap___kobel_eu_i32__std__collections__CollectionErr(std__collections__List_i32_remove_at(self, idx), "lib/std/collections/list.kb", 196, 22, "List_i32_remove");
 return true;
 }
 

@@ -110,9 +110,15 @@ fn test_collections(): bool {
 		if (lw_miss !is CollectionErr.NotFound) return false;
 		if (list.first_or(-1) { x -> x > 25 } != 40) return false;
 		if (list.first_or(-1) { x -> x > 100 } != -1) return false;
-		val p40 = list.find_ptr { x -> x == 40 };
+		val p40 = list.find { x -> x == 40 };
 		if (p40 == null || p40!.read() != 40) return false;
-		if (list.find_ptr { x -> x == 999 } != null) return false;
+		p40!.write(41);
+		if (list[2] != 41) return false;
+		p40!.write(40);
+		if (list.find { x -> x == 999 } != null) return false;
+		val ro_list: *List<i32> = &list;
+		val ro_p40: ?*i32 = ro_list.find { x -> x == 40 };
+		if (ro_p40 == null || ro_p40!.read() != 40) return false;
 		if (!list.remove(40) || (40 in list) || list.len != 3) return false;
 		list.reverse(); // [50, 20, 10]
 		if (list[0] != 50 || list[2] != 10) return false;

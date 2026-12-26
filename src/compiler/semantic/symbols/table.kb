@@ -374,10 +374,10 @@ impl SymbolTable {
 		return null;
 	}
 
-	pub fn lookup_local_mut(*self, name: str): ?&Symbol {
+	pub fn lookup_local_mut(&self, name: str): ?&Symbol {
 		var curr: ?&Scope = self.current_scope;
 		while (curr != null) {
-			val found = curr.lookup_mut(name);
+			val found = curr.lookup(name);
 			if (found != null) return found;
 			curr = curr.parent;
 		}
@@ -435,7 +435,14 @@ impl SymbolTable {
 		mut_ty.set_fn_return_type(ret);
 	}
 
-	pub fn find_mut_struct_type(*self, c_name: str): ?&Type {
+	pub fn find_struct_type(*self, c_name: str): ?*Type {
+		for (m in self.struct_types) {
+			if (m.ty is TypePayload.Struct as s && s.info.c_name == c_name) return m.ty;
+		}
+		return null;
+	}
+
+	pub fn find_struct_type(&self, c_name: str): ?&Type {
 		for (m in self.struct_types) {
 			if (m.ty is TypePayload.Struct as s && s.info.c_name == c_name) return m.ty;
 		}
@@ -478,7 +485,7 @@ impl SymbolTable {
 		return p.read();
 	}
 
-	pub fn find_module_mut(*self, name: str): ?&ModuleScope {
+	pub fn find_module(&self, name: str): ?&ModuleScope {
 		val p = self.module_map.get(name) ?: return null;
 		return p.read();
 	}
@@ -501,7 +508,7 @@ impl SymbolTable {
 	}
 
 	pub fn define_in_module(&self, module_name: str, sym: Symbol): bool {
-		val sc = self.find_module_mut(module_name);
+		val sc = self.find_module(module_name);
 		if (sc != null) {
 			if (sym.name in sc) return false;
 			val sym_ptr = self.arena_ptr().create_val(sym);

@@ -345,7 +345,7 @@ impl DeclarationCollector {
 				!ex_s.info.is_defined
 			) {
 				// Definition of a forward-declared struct: complete the same type.
-				val fwd_type = self.symtab.find_mut_struct_type(existing.c_name) ?: return;
+				val fwd_type = self.symtab.find_struct_type(existing.c_name) ?: return;
 				val fwd_st_opt: ?&StructType = when (fwd_type) {
 					is TypePayload.Struct as s -> s.info;
 					else -> null;

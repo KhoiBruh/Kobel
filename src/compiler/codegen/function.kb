@@ -145,7 +145,7 @@ impl CCodeGen {
 					self.add_drop(c_pname, p_sem_ty.drop_c_name());
 				}
 			} else if (p.name == "self" && p.receiver == Receiver.MOVE && !self_c_type.empty()) {
-				val self_ty = self.symtab?.find_mut_struct_type(self_c_type);
+				val self_ty = self.symtab?.find_struct_type(self_c_type);
 				if (self_ty != null && self_ty.needs_drop()) {
 					if (!has_owned_drop_params) {
 						self.enter_defer_scope();
@@ -295,7 +295,7 @@ impl CCodeGen {
 	pub fn fn_ret_sem_type(*self, fn_node: *AstNode, f: *FnDecl, self_c_type: str = ""): ?*Type {
 		val fn_c_name = self.decl_c_name(fn_node, f.name);
 		if (!self_c_type.empty()) {
-			val st = self.symtab?.find_mut_struct_type(self_c_type);
+			val st = self.symtab?.find_struct_type(self_c_type);
 			if (st != null && st is TypePayload.Struct as sp) {
 				val mi = sp.info.find_method_c(fn_c_name);
 				if (mi != null && mi.fn_type is TypePayload.Fn as mfn && mfn.return_type.kind != DataType.NONE) {

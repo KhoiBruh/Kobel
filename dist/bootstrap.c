@@ -6595,8 +6595,8 @@ size_t compiler__core__SourceFile_line_count(compiler__core__SourceFile* self);
 kobel_str compiler__core__SourceFile_line_text(compiler__core__SourceFile* self, size_t line_num);
 compiler__core__SourceMap compiler__core__SourceMap_init(void);
 uint32_t compiler__core__SourceMap_add_file(compiler__core__SourceMap* self, kobel_str path, kobel_str module_name, kobel_str content);
-compiler__core__SourceFile* compiler__core__SourceMap_get_file(compiler__core__SourceMap* self, uint32_t file_id);
-compiler__core__SourceFile* compiler__core__SourceMap_get_file_mut(compiler__core__SourceMap* self, uint32_t file_id);
+compiler__core__SourceFile* compiler__core__SourceMap_get_file_2(compiler__core__SourceMap* self, uint32_t file_id);
+compiler__core__SourceFile* compiler__core__SourceMap_get_file_2_2(compiler__core__SourceMap* self, uint32_t file_id);
 compiler__core__SourceFile* compiler__core__SourceMap_find_by_path(compiler__core__SourceMap* self, kobel_str path);
 __kobel_eu_none__compiler__driver__CompilerErr compiler__driver__cmd_build(kobel_str manifest_path);
 __kobel_eu_none__compiler__driver__CompilerErr compiler__driver__cmd_run(kobel_str manifest_path, std__collections__List_str extra_args);
@@ -6867,7 +6867,7 @@ compiler__semantic__symbols__Symbol* compiler__semantic__symbols__GenericRegistr
 void compiler__semantic__symbols__GenericRegistry_add_record(compiler__semantic__symbols__GenericRegistry* self, compiler__semantic__symbols__InstanceRecord* rec);
 compiler__semantic__symbols__InstanceRecord* compiler__semantic__symbols__GenericRegistry_find_instance_record(compiler__semantic__symbols__GenericRegistry* self, compiler__semantic__symbols__GenericTemplate* template, std__collections__List_ptr_compiler__semantic__types__Type* args, compiler__semantic__symbols__InstanceKind kind);
 compiler__semantic__symbols__InstanceRecord* compiler__semantic__symbols__GenericRegistry_find_record_by_cname(compiler__semantic__symbols__GenericRegistry* self, kobel_str cname);
-compiler__semantic__symbols__Symbol* compiler__semantic__symbols__Scope_lookup_mut(compiler__semantic__symbols__Scope* self, kobel_str name);
+compiler__semantic__symbols__Symbol* compiler__semantic__symbols__Scope_lookup_2_2(compiler__semantic__symbols__Scope* self, kobel_str name);
 void compiler__semantic__symbols__Scope_plus_assign(compiler__semantic__symbols__Scope* self, compiler__semantic__symbols__Symbol* sym);
 size_t compiler__semantic__symbols__Scope_count(compiler__semantic__symbols__Scope* self);
 compiler__semantic__symbols__Symbol* compiler__semantic__symbols__Scope_at(compiler__semantic__symbols__Scope* self, size_t i);
@@ -6930,10 +6930,11 @@ kobel_str compiler__semantic__symbols__SymbolTable_set_current_module(compiler__
 void compiler__semantic__symbols__SymbolTable_register_struct_type(compiler__semantic__symbols__SymbolTable* self, compiler__semantic__types__Type* ty);
 void compiler__semantic__symbols__SymbolTable_register_fn_type(compiler__semantic__symbols__SymbolTable* self, compiler__semantic__types__Type* ty);
 void compiler__semantic__symbols__SymbolTable_set_fn_return_type(compiler__semantic__symbols__SymbolTable* self, compiler__semantic__types__Type* fn_type, compiler__semantic__types__Type* ret);
-compiler__semantic__types__Type* compiler__semantic__symbols__SymbolTable_find_mut_struct_type(compiler__semantic__symbols__SymbolTable* self, kobel_str c_name);
+compiler__semantic__types__Type* compiler__semantic__symbols__SymbolTable_find_struct_type_2(compiler__semantic__symbols__SymbolTable* self, kobel_str c_name);
+compiler__semantic__types__Type* compiler__semantic__symbols__SymbolTable_find_struct_type_2_2(compiler__semantic__symbols__SymbolTable* self, kobel_str c_name);
 void compiler__semantic__symbols__SymbolTable_relayout_structs(compiler__semantic__symbols__SymbolTable* self);
-compiler__semantic__symbols__ModuleScope* compiler__semantic__symbols__SymbolTable_find_module(compiler__semantic__symbols__SymbolTable* self, kobel_str name);
-compiler__semantic__symbols__ModuleScope* compiler__semantic__symbols__SymbolTable_find_module_mut(compiler__semantic__symbols__SymbolTable* self, kobel_str name);
+compiler__semantic__symbols__ModuleScope* compiler__semantic__symbols__SymbolTable_find_module_2(compiler__semantic__symbols__SymbolTable* self, kobel_str name);
+compiler__semantic__symbols__ModuleScope* compiler__semantic__symbols__SymbolTable_find_module_2_2(compiler__semantic__symbols__SymbolTable* self, kobel_str name);
 bool compiler__semantic__symbols__SymbolTable_module_exists(compiler__semantic__symbols__SymbolTable* self, kobel_str name);
 bool compiler__semantic__symbols__SymbolTable_has_wildcard(compiler__semantic__symbols__SymbolTable* self, kobel_str owner, kobel_str module_name);
 void compiler__semantic__symbols__SymbolTable_set_assoc_type(compiler__semantic__symbols__SymbolTable* self, kobel_str struct_name, kobel_str assoc, compiler__semantic__types__Type* ty);
@@ -8489,6 +8490,7 @@ void std__collections__Array_mut_ptr_compiler__semantic__symbols__ModuleScope_re
 void std__collections__Array_mut_ptr_compiler__semantic__symbols__ModuleScope_resize(std__collections__Array_mut_ptr_compiler__semantic__symbols__ModuleScope* self, size_t new_len);
 void std__collections__Array_mut_ptr_compiler__semantic__symbols__ModuleScope_deinit(std__collections__Array_mut_ptr_compiler__semantic__symbols__ModuleScope* self);
 compiler__semantic__symbols__ModuleScope** std__collections__Array_mut_ptr_compiler__semantic__symbols__ModuleScope_at_ptr_2(std__collections__Array_mut_ptr_compiler__semantic__symbols__ModuleScope* self, size_t i);
+compiler__semantic__symbols__ModuleScope** std__collections__Array_mut_ptr_compiler__semantic__symbols__ModuleScope_at_ptr_2_2(std__collections__Array_mut_ptr_compiler__semantic__symbols__ModuleScope* self, size_t i);
 compiler__semantic__symbols__ModuleScope* std__collections__Array_mut_ptr_compiler__semantic__symbols__ModuleScope_get(std__collections__Array_mut_ptr_compiler__semantic__symbols__ModuleScope* self, size_t i);
 void std__collections__Array_mut_ptr_compiler__semantic__symbols__ModuleScope_set(std__collections__Array_mut_ptr_compiler__semantic__symbols__ModuleScope* self, size_t i, compiler__semantic__symbols__ModuleScope* value);
 size_t std__collections__List_mut_ptr_compiler__semantic__symbols__ModuleScope_count(std__collections__List_mut_ptr_compiler__semantic__symbols__ModuleScope* self);
@@ -8502,6 +8504,7 @@ bool std__collections__HashMap_str_mut_ptr_compiler__semantic__symbols__ModuleSc
 void std__collections__HashMap_str_mut_ptr_compiler__semantic__symbols__ModuleScope_grow(std__collections__HashMap_str_mut_ptr_compiler__semantic__symbols__ModuleScope* self);
 void std__collections__HashMap_str_mut_ptr_compiler__semantic__symbols__ModuleScope_set(std__collections__HashMap_str_mut_ptr_compiler__semantic__symbols__ModuleScope* self, kobel_str key, compiler__semantic__symbols__ModuleScope* value);
 compiler__semantic__symbols__ModuleScope** std__collections__HashMap_str_mut_ptr_compiler__semantic__symbols__ModuleScope_get_2(std__collections__HashMap_str_mut_ptr_compiler__semantic__symbols__ModuleScope* self, kobel_str key);
+compiler__semantic__symbols__ModuleScope** std__collections__HashMap_str_mut_ptr_compiler__semantic__symbols__ModuleScope_get_2_2(std__collections__HashMap_str_mut_ptr_compiler__semantic__symbols__ModuleScope* self, kobel_str key);
 bool std__collections__HashMap_str_mut_ptr_compiler__semantic__symbols__ModuleScope_contains(std__collections__HashMap_str_mut_ptr_compiler__semantic__symbols__ModuleScope* self, kobel_str key);
 std__collections__Array_compiler__semantic__symbols__ImportBinding std__collections__Array_compiler__semantic__symbols__ImportBinding_init(compiler__semantic__symbols__ImportBinding* items_data, size_t items_len);
 void std__collections__Array_compiler__semantic__symbols__ImportBinding_reset_uninit(std__collections__Array_compiler__semantic__symbols__ImportBinding* self, size_t len);
@@ -12947,7 +12950,7 @@ kobel_str raw_line = KOBEL_STR("");
 bool have_line = false;
 if (self->span.line > 0) {
 if (sources != NULL) {
-compiler__core__SourceFile* sf = self->span.file_id > 0 ? compiler__core__SourceMap_get_file(sources, self->span.file_id) : compiler__core__SourceMap_find_by_path(sources, self->file_path);
+compiler__core__SourceFile* sf = self->span.file_id > 0 ? compiler__core__SourceMap_get_file_2(sources, self->span.file_id) : compiler__core__SourceMap_find_by_path(sources, self->file_path);
 if (sf != NULL && self->span.line <= compiler__core__SourceFile_line_count(sf)) {
 raw_line = compiler__core__SourceFile_line_text(sf, self->span.line);
 have_line = true;
@@ -13382,14 +13385,14 @@ std__collections__HashMap_str_u32_set(&self->module_index, module_name, id);
 return id;
 }
 
-compiler__core__SourceFile* compiler__core__SourceMap_get_file(compiler__core__SourceMap* self, uint32_t file_id) {
+compiler__core__SourceFile* compiler__core__SourceMap_get_file_2(compiler__core__SourceMap* self, uint32_t file_id) {
 if (file_id == 0 || file_id > self->files.len) {
 return NULL;
 }
 return std__collections__List_compiler__core__SourceFile_at_ptr_2(&self->files, file_id - 1);
 }
 
-compiler__core__SourceFile* compiler__core__SourceMap_get_file_mut(compiler__core__SourceMap* self, uint32_t file_id) {
+compiler__core__SourceFile* compiler__core__SourceMap_get_file_2_2(compiler__core__SourceMap* self, uint32_t file_id) {
 if (file_id == 0 || file_id > self->files.len) {
 return NULL;
 }
@@ -13401,7 +13404,7 @@ uint32_t* id_ptr = std__collections__HashMap_str_u32_get_2(&self->path_index, pa
 if (id_ptr == NULL) {
 return NULL;
 }
-return compiler__core__SourceMap_get_file(self, *id_ptr);
+return compiler__core__SourceMap_get_file_2(self, *id_ptr);
 }
 
 __kobel_eu_none__compiler__driver__CompilerErr compiler__driver__cmd_build(kobel_str manifest_path) {
@@ -16974,7 +16977,7 @@ name = compiler__ast__NodeData__Program_declared_module_name(program);
 if (str_empty(name)) {
 name = str_path_to_module(str_base_name(path));
 }
-compiler__core__SourceFile* source_file = compiler__core__SourceMap_get_file_mut(&self->sources, program->span.file_id);
+compiler__core__SourceFile* source_file = compiler__core__SourceMap_get_file_2_2(&self->sources, program->span.file_id);
 if (str_empty(source_file != NULL ? source_file->module_name : kobel_null_str())) {
 source_file->module_name = name;
 }
@@ -17226,7 +17229,7 @@ while (__for_i < __for_n) {
 compiler__core__Diagnostic d = std__collections__List_compiler__core__Diagnostic_at(diags, __for_i);
 compiler__core__Diagnostic diag = d;
 if (diag.span.file_id > 0 && loader != NULL) {
-compiler__core__SourceFile* sf = compiler__core__SourceMap_get_file(&loader->sources, diag.span.file_id);
+compiler__core__SourceFile* sf = compiler__core__SourceMap_get_file_2(&loader->sources, diag.span.file_id);
 if (sf != NULL) {
 diag.file_path = sf->path;
 }
@@ -20283,7 +20286,7 @@ return NULL;
 return *p;
 }
 
-compiler__semantic__symbols__Symbol* compiler__semantic__symbols__Scope_lookup_mut(compiler__semantic__symbols__Scope* self, kobel_str name) {
+compiler__semantic__symbols__Symbol* compiler__semantic__symbols__Scope_lookup_2_2(compiler__semantic__symbols__Scope* self, kobel_str name) {
 {
 size_t __for_n = std__collections__List_compiler__semantic__symbols__ScopeEntry_count(&self->entries);
 size_t __for_i = 0;
@@ -20493,7 +20496,7 @@ kobel_str compiler__semantic__symbols__SymbolTable_file_path_of(compiler__semant
 if (file_id == 0) {
 return KOBEL_STR("");
 }
-compiler__core__SourceFile* sf = self->sources != NULL ? compiler__core__SourceMap_get_file(self->sources, file_id) : NULL;
+compiler__core__SourceFile* sf = self->sources != NULL ? compiler__core__SourceMap_get_file_2(self->sources, file_id) : NULL;
 if (sf == NULL) {
 return KOBEL_STR("");
 }
@@ -20793,7 +20796,7 @@ return NULL;
 compiler__semantic__symbols__Symbol* compiler__semantic__symbols__SymbolTable_lookup_local_mut(compiler__semantic__symbols__SymbolTable* self, kobel_str name) {
 compiler__semantic__symbols__Scope* curr = self->current_scope;
 while (curr != NULL) {
-compiler__semantic__symbols__Symbol* found = compiler__semantic__symbols__Scope_lookup_mut(curr, name);
+compiler__semantic__symbols__Symbol* found = compiler__semantic__symbols__Scope_lookup_2_2(curr, name);
 if (found != NULL) {
 return found;
 }
@@ -20882,7 +20885,25 @@ compiler__semantic__types__Type* mut_ty = *p;
 compiler__semantic__types__Type_set_fn_return_type(mut_ty, ret);
 }
 
-compiler__semantic__types__Type* compiler__semantic__symbols__SymbolTable_find_mut_struct_type(compiler__semantic__symbols__SymbolTable* self, kobel_str c_name) {
+compiler__semantic__types__Type* compiler__semantic__symbols__SymbolTable_find_struct_type_2(compiler__semantic__symbols__SymbolTable* self, kobel_str c_name) {
+{
+size_t __for_n = std__collections__List_compiler__semantic__symbols__MutTypeEntry_count(&self->struct_types);
+size_t __for_i = 0;
+while (__for_i < __for_n) {
+compiler__semantic__symbols__MutTypeEntry m = std__collections__List_compiler__semantic__symbols__MutTypeEntry_at(&self->struct_types, __for_i);
+{
+compiler__semantic__types__TypePayload__Struct* s = NULL;
+if (m.ty != NULL && m.ty->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (s = (compiler__semantic__types__TypePayload__Struct*)(&m.ty->data.u.Struct), 1) && kobel_streq((*s->info).c_name, c_name)) {
+return m.ty;
+}
+}
+__for_i = __for_i + 1;
+}
+}
+return NULL;
+}
+
+compiler__semantic__types__Type* compiler__semantic__symbols__SymbolTable_find_struct_type_2_2(compiler__semantic__symbols__SymbolTable* self, kobel_str c_name) {
 {
 size_t __for_n = std__collections__List_compiler__semantic__symbols__MutTypeEntry_count(&self->struct_types);
 size_t __for_i = 0;
@@ -20937,7 +20958,7 @@ round++;
 }
 }
 
-compiler__semantic__symbols__ModuleScope* compiler__semantic__symbols__SymbolTable_find_module(compiler__semantic__symbols__SymbolTable* self, kobel_str name) {
+compiler__semantic__symbols__ModuleScope* compiler__semantic__symbols__SymbolTable_find_module_2(compiler__semantic__symbols__SymbolTable* self, kobel_str name) {
 compiler__semantic__symbols__ModuleScope** p = std__collections__HashMap_str_mut_ptr_compiler__semantic__symbols__ModuleScope_get_2(&self->module_map, name);
 if (p == NULL) {
 return NULL;
@@ -20945,8 +20966,8 @@ return NULL;
 return *p;
 }
 
-compiler__semantic__symbols__ModuleScope* compiler__semantic__symbols__SymbolTable_find_module_mut(compiler__semantic__symbols__SymbolTable* self, kobel_str name) {
-compiler__semantic__symbols__ModuleScope** p = std__collections__HashMap_str_mut_ptr_compiler__semantic__symbols__ModuleScope_get_2(&self->module_map, name);
+compiler__semantic__symbols__ModuleScope* compiler__semantic__symbols__SymbolTable_find_module_2_2(compiler__semantic__symbols__SymbolTable* self, kobel_str name) {
+compiler__semantic__symbols__ModuleScope** p = std__collections__HashMap_str_mut_ptr_compiler__semantic__symbols__ModuleScope_get_2_2(&self->module_map, name);
 if (p == NULL) {
 return NULL;
 }
@@ -20984,7 +21005,7 @@ return *p;
 }
 
 bool compiler__semantic__symbols__SymbolTable_define_in_module(compiler__semantic__symbols__SymbolTable* self, kobel_str module_name, compiler__semantic__symbols__Symbol sym) {
-compiler__semantic__symbols__ModuleScope* sc = compiler__semantic__symbols__SymbolTable_find_module_mut(self, module_name);
+compiler__semantic__symbols__ModuleScope* sc = compiler__semantic__symbols__SymbolTable_find_module_2_2(self, module_name);
 if (sc != NULL) {
 if (compiler__semantic__symbols__ModuleScope_contains(sc, sym.name)) {
 return false;
@@ -21028,7 +21049,7 @@ std__collections__HashMap_str_compiler__semantic__symbols__ImportBinding_set(&se
 }
 
 compiler__semantic__symbols__Symbol* compiler__semantic__symbols__SymbolTable_lookup_in_module(compiler__semantic__symbols__SymbolTable* self, kobel_str module_name, kobel_str name) {
-compiler__semantic__symbols__ModuleScope* sc = compiler__semantic__symbols__SymbolTable_find_module(self, module_name);
+compiler__semantic__symbols__ModuleScope* sc = compiler__semantic__symbols__SymbolTable_find_module_2(self, module_name);
 if (sc == NULL) {
 return NULL;
 }
@@ -24354,7 +24375,7 @@ compiler__semantic__symbols__Symbol* existing = compiler__semantic__symbols__Sym
 {
 compiler__semantic__types__TypePayload__Struct* ex_s = NULL;
 if (existing != NULL && existing->kind == 4 && existing->type_ptr != NULL && existing->type_ptr->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (ex_s = (compiler__semantic__types__TypePayload__Struct*)(&existing->type_ptr->data.u.Struct), 1) && !(*ex_s->info).is_defined) {
-compiler__semantic__types__Type* fwd_type = compiler__semantic__symbols__SymbolTable_find_mut_struct_type(self->symtab, existing->c_name);
+compiler__semantic__types__Type* fwd_type = compiler__semantic__symbols__SymbolTable_find_struct_type_2_2(self->symtab, existing->c_name);
 if (fwd_type == NULL) {
 return;
 }
@@ -37687,7 +37708,15 @@ if (sym != NULL && sym->mutated) {
 std__collections__HashMap_str_bool_set(&(*(*self->symtab).sem).mutated_decl_keys, mut_self_key, true);
 }
 }
-if (sym != NULL && !sym->mutated && !is_trait_impl) {
+bool returns_mut_ptr = false;
+compiler__semantic__types__Type* fn_ret_ty = self->current_fn_return_type;
+{
+compiler__semantic__types__TypePayload__Pointer* rp = NULL;
+if (fn_ret_ty != NULL && fn_ret_ty != NULL && fn_ret_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (rp = (compiler__semantic__types__TypePayload__Pointer*)(&fn_ret_ty->data.u.Pointer), 1)) {
+returns_mut_ptr = rp->mutable;
+}
+}
+if (sym != NULL && !sym->mutated && !is_trait_impl && !returns_mut_ptr) {
 compiler__semantic__checker__BodyChecker_report_warning(self, fn_node, kobel_concat(2, kobel_concat(3, KOBEL_STR("In function '"), fn_name, KOBEL_STR("': Receiver 'self' is declared mutable ")), KOBEL_STR("with '&self', but is never mutated; consider using '*self'")));
 }
 }
@@ -38508,7 +38537,7 @@ compiler__semantic__checker__BodyChecker_leave_module(self, prev_mod);
 if (self->infer_blocked) {
 self->infer_blocked = saved_blocked;
 while (self->errors.len > err_mark) {
-__kobel_unwrap___kobel_eu_compiler__core__Diagnostic__std__collections__CollectionErr(std__collections__List_compiler__core__Diagnostic_pop(&self->errors), "src/compiler/semantic/checker/program.kb", 758, 57, "BodyChecker_try_infer_arrow");
+__kobel_unwrap___kobel_eu_compiler__core__Diagnostic__std__collections__CollectionErr(std__collections__List_compiler__core__Diagnostic_pop(&self->errors), "src/compiler/semantic/checker/program.kb", 761, 57, "BodyChecker_try_infer_arrow");
 }
 return false;
 }
@@ -40313,7 +40342,7 @@ return;
 }
 std__collections__HashSet_str_plus_assign(&self->types, name);
 std__collections__List_str_plus_assign(&self->type_queue, name);
-compiler__semantic__types__Type* s_ty = (*self->cg).symtab != NULL ? compiler__semantic__symbols__SymbolTable_find_mut_struct_type((*self->cg).symtab, name) : NULL;
+compiler__semantic__types__Type* s_ty = (*self->cg).symtab != NULL ? compiler__semantic__symbols__SymbolTable_find_struct_type_2((*self->cg).symtab, name) : NULL;
 {
 compiler__semantic__types__TypePayload__Struct* s = NULL;
 if (s_ty != NULL && s_ty != NULL && s_ty->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (s = (compiler__semantic__types__TypePayload__Struct*)(&s_ty->data.u.Struct), 1)) {
@@ -42279,7 +42308,7 @@ std__string__StringBuilder_plus_assign_2(&self->out, kobel_concat(3, KOBEL_STR("
 compiler__codegen__CCodeGen_add_drop(self, c_pname, compiler__semantic__types__Type_drop_c_name(p_sem_ty));
 }
 } else if (kobel_streq(p.name, KOBEL_STR("self")) && p.receiver == 3 && !str_empty(self_c_type)) {
-compiler__semantic__types__Type* self_ty = self->symtab != NULL ? compiler__semantic__symbols__SymbolTable_find_mut_struct_type(self->symtab, self_c_type) : NULL;
+compiler__semantic__types__Type* self_ty = self->symtab != NULL ? compiler__semantic__symbols__SymbolTable_find_struct_type_2(self->symtab, self_c_type) : NULL;
 if (self_ty != NULL && compiler__semantic__types__Type_needs_drop(self_ty)) {
 if (!has_owned_drop_params) {
 compiler__codegen__CCodeGen_enter_defer_scope(self);
@@ -42469,7 +42498,7 @@ std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("}\n\n"));
 compiler__semantic__types__Type* compiler__codegen__CCodeGen_fn_ret_sem_type(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* fn_node, compiler__ast__NodeData__FnDecl* f, kobel_str self_c_type) {
 kobel_str fn_c_name = compiler__codegen__CCodeGen_decl_c_name(self, fn_node, f->name);
 if (!str_empty(self_c_type)) {
-compiler__semantic__types__Type* st = self->symtab != NULL ? compiler__semantic__symbols__SymbolTable_find_mut_struct_type(self->symtab, self_c_type) : NULL;
+compiler__semantic__types__Type* st = self->symtab != NULL ? compiler__semantic__symbols__SymbolTable_find_struct_type_2(self->symtab, self_c_type) : NULL;
 {
 compiler__semantic__types__TypePayload__Struct* sp = NULL;
 if (st != NULL && st != NULL && st->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (sp = (compiler__semantic__types__TypePayload__Struct*)(&st->data.u.Struct), 1)) {
@@ -48350,7 +48379,7 @@ bool lsp__is_error_for_doc(compiler__core__Diagnostic diag, kobel_str doc_mod, k
 
 bool lsp__is_diag_for_doc(compiler__core__Diagnostic diag, compiler__loader__ModuleLoader* loader, kobel_str doc_mod, kobel_str doc_path) {
 if (diag.span.file_id > 0) {
-compiler__core__SourceFile* sf = compiler__core__SourceMap_get_file(&loader->sources, diag.span.file_id);
+compiler__core__SourceFile* sf = compiler__core__SourceMap_get_file_2(&loader->sources, diag.span.file_id);
 if (sf != NULL) {
 return lsp__paths_equal(sf->path, doc_path);
 }
@@ -71160,6 +71189,10 @@ compiler__semantic__symbols__ModuleScope** std__collections__Array_mut_ptr_compi
     return self->data + i;
 }
 
+compiler__semantic__symbols__ModuleScope** std__collections__Array_mut_ptr_compiler__semantic__symbols__ModuleScope_at_ptr_2_2(std__collections__Array_mut_ptr_compiler__semantic__symbols__ModuleScope* self, size_t i) {
+    return self->data + i;
+}
+
 compiler__semantic__symbols__ModuleScope* std__collections__Array_mut_ptr_compiler__semantic__symbols__ModuleScope_get(std__collections__Array_mut_ptr_compiler__semantic__symbols__ModuleScope* self, size_t i) {
     return self->data[i];
 }
@@ -71348,6 +71381,11 @@ self->len++;
 compiler__semantic__symbols__ModuleScope** std__collections__HashMap_str_mut_ptr_compiler__semantic__symbols__ModuleScope_get_2(std__collections__HashMap_str_mut_ptr_compiler__semantic__symbols__ModuleScope* self, kobel_str key) {
 size_t idx = 0;
 return std__collections__HashMap_str_mut_ptr_compiler__semantic__symbols__ModuleScope_find_slot(self, key, &idx) ? std__collections__Array_mut_ptr_compiler__semantic__symbols__ModuleScope_at_ptr_2(&self->values, idx) : NULL;
+}
+
+compiler__semantic__symbols__ModuleScope** std__collections__HashMap_str_mut_ptr_compiler__semantic__symbols__ModuleScope_get_2_2(std__collections__HashMap_str_mut_ptr_compiler__semantic__symbols__ModuleScope* self, kobel_str key) {
+size_t idx = 0;
+return std__collections__HashMap_str_mut_ptr_compiler__semantic__symbols__ModuleScope_find_slot(self, key, &idx) ? std__collections__Array_mut_ptr_compiler__semantic__symbols__ModuleScope_at_ptr_2_2(&self->values, idx) : NULL;
 }
 
 bool std__collections__HashMap_str_mut_ptr_compiler__semantic__symbols__ModuleScope_contains(std__collections__HashMap_str_mut_ptr_compiler__semantic__symbols__ModuleScope* self, kobel_str key) {

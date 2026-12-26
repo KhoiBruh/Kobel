@@ -263,7 +263,10 @@ impl BodyChecker {
 					self.symtab.sem.checked_mut_self_fns[mut_self_key] = true;
 					if (sym?.mutated) self.symtab.sem.mutated_decl_keys[mut_self_key] = true;
 				}
-				if (sym != null && !sym.mutated && !is_trait_impl) {
+				var returns_mut_ptr = false;
+				val fn_ret_ty = self.current_fn_return_type;
+				if (fn_ret_ty != null && fn_ret_ty is TypePayload.Pointer as rp) returns_mut_ptr = rp.mutable;
+				if (sym != null && !sym.mutated && !is_trait_impl && !returns_mut_ptr) {
 					self.report_warning(
 						fn_node,
 						"In function '${fn_name}': Receiver 'self' is declared mutable " +
