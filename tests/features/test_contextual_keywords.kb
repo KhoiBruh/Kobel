@@ -24,6 +24,26 @@ impl Summable for Bag {
 fn sum_params(struct: i32, impl: i32, trait: i32, const: i32, pub: i32, mod: i32): i32
 	=> struct + impl + trait + const + pub + mod;
 
+struct Tracked {
+	pub v: i32
+}
+
+impl Tracked {
+	deinit {
+		// Ensures deinit drop flags & overwrite-assign escape `struct` / `const`.
+	}
+}
+
+fn consume_const(const: Tracked): i32 => const.v;
+
+fn test_deinit_struct(): i32 {
+	var struct = Tracked(10);
+	struct = Tracked(20);
+	return consume_const(struct);
+}
+
+fn safe_field(p: ?*Bag): i32 => (p?.struct ?: 0) + (p?.const ?: 0);
+
 fn main() {
 	val struct = 1;
 	val impl = 2;
@@ -38,13 +58,16 @@ fn main() {
 	val direct = b.struct + b.impl + b.trait + b.const + b.pub + b.mod + b.op;
 	val from_trait = b.total();
 	val from_params = sum_params(struct, impl, trait, const, pub, mod);
+	val from_safe = safe_field(&b) + safe_field(null);
 
 	var loop_sum = 0;
 	for (mod in 0..<3) {
 		loop_sum += mod;
 	}
 
-	if (direct != 38 || from_trait != 38 || from_params != 31 || loop_sum != 3) {
+	val from_move = test_deinit_struct();
+
+	if (direct != 38 || from_trait != 38 || from_params != 31 || from_safe != 15 || loop_sum != 3 || from_move != 20) {
 		println("FAIL");
 		return;
 	}

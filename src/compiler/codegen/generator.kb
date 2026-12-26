@@ -188,22 +188,24 @@ impl CCodeGen {
 	}
 
 	pub fn add_drop(&self, var_name: str, drop_fn: str) {
-		self.unwind_items += UnwindItem(true, null, var_name, drop_fn);
+		self.unwind_items += UnwindItem(true, null, escape_c_ident(var_name), drop_fn);
 	}
 
 	pub fn has_drop_var(*self, name: str): bool {
+		val c_name = escape_c_ident(name);
 		for (item in self.unwind_items) {
-			if (item.is_drop && item.var_name == name) return true;
+			if (item.is_drop && item.var_name == c_name) return true;
 		}
 		return false;
 	}
 
 	pub fn drop_fn_for_var(*self, name: str): str {
+		val c_name = escape_c_ident(name);
 		var i = self.unwind_items.len;
 		while (i > 0) {
 			i--;
 			val item = self.unwind_items[i];
-			if (item.is_drop && item.var_name == name) return item.drop_fn;
+			if (item.is_drop && item.var_name == c_name) return item.drop_fn;
 		}
 		return "";
 	}
@@ -218,7 +220,8 @@ impl CCodeGen {
 	pub fn gen_move_expr(&self, expr: *AstNode): str {
 		val cur = expr.unwrap_group();
 		if (cur is IdentifierExpr as id && self.has_drop_var(id.name)) {
-			return "(__kobel_alive_${id.name} = false, ${id.name})";
+			val c_name = escape_c_ident(id.name);
+			return "(__kobel_alive_${c_name} = false, ${c_name})";
 		}
 		return self.gen_expr(expr);
 	}

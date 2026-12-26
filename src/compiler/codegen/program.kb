@@ -703,8 +703,9 @@ impl CCodeGen {
 						self.enter_defer_scope();
 						has_owned_drop_params = true;
 					}
-					self.out += "    bool __kobel_alive_${p.name} = true;\n";
-					self.add_drop(p.name, p_sem_ty.drop_c_name());
+					val c_pname = escape_c_ident(p.name);
+					self.out += "    bool __kobel_alive_${c_pname} = true;\n";
+					self.add_drop(c_pname, p_sem_ty.drop_c_name());
 				}
 			} else if (p.name == "self" && p.receiver == Receiver.MOVE && !self_c_type.empty()) {
 				val self_ty = self.symtab?.find_mut_struct_type(self_c_type);

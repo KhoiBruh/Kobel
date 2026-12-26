@@ -338,7 +338,7 @@ impl CCodeGen {
 			if (unwrapped_l is MemberExpr as mem && mem.is_safe) {
 				val obj_wrap = self.gen_expr_prec(self.member_object(unwrapped_l, mem), PREC_POSTFIX);
 				val r_s = self.gen_expr_prec(bin.right, PREC_TERNARY);
-				val mem_val = "${obj_wrap}->${mem.member}";
+				val mem_val = "${obj_wrap}->${escape_c_ident(mem.member)}";
 				if (self.is_str_value(unwrapped_l) || self.is_str_value(bin.right)) {
 					return wrap_prec("${obj_wrap} != NULL && ${mem_val}.data != NULL ? ${mem_val} : ${r_s}", PREC_TERNARY, min_prec);
 				}
@@ -363,7 +363,7 @@ impl CCodeGen {
 				val unwrapped_l = bin.left.unwrap_group();
 				if (unwrapped_l is MemberExpr as mem && mem.is_safe) {
 					val obj_wrap = self.gen_expr_prec(self.member_object(unwrapped_l, mem), PREC_POSTFIX);
-					val cond = "${obj_wrap}->${mem.member}";
+					val cond = "${obj_wrap}->${escape_c_ident(mem.member)}";
 					val test_s = self.gen_when_test_prec(cond, al.elements, PREC_AND);
 					return wrap_prec("${obj_wrap} != NULL && ${test_s}", PREC_AND, min_prec);
 				}
@@ -409,18 +409,20 @@ impl CCodeGen {
 			if (l_is_safe && !r_is_safe && unwrapped_l is MemberExpr as mem) {
 				val obj_wrap = self.gen_expr_prec(self.member_object(unwrapped_l, mem), PREC_POSTFIX);
 				val r_s = self.gen_expr_prec(bin.right, cmp_prec + 1);
+				val c_mem = escape_c_ident(mem.member);
 				if (bin.op == TokenType.EQUAL_EQUAL && r_is_null) {
-					return wrap_prec("${obj_wrap} == NULL || ${obj_wrap}->${mem.member} ${op_str} ${r_s}", PREC_OR, min_prec);
+					return wrap_prec("${obj_wrap} == NULL || ${obj_wrap}->${c_mem} ${op_str} ${r_s}", PREC_OR, min_prec);
 				}
-				return wrap_prec("${obj_wrap} != NULL && ${obj_wrap}->${mem.member} ${op_str} ${r_s}", PREC_AND, min_prec);
+				return wrap_prec("${obj_wrap} != NULL && ${obj_wrap}->${c_mem} ${op_str} ${r_s}", PREC_AND, min_prec);
 			}
 			if (r_is_safe && !l_is_safe && unwrapped_r is MemberExpr as mem) {
 				val obj_wrap = self.gen_expr_prec(self.member_object(unwrapped_r, mem), PREC_POSTFIX);
 				val l_s = self.gen_expr_prec(bin.left, cmp_prec + 1);
+				val c_mem = escape_c_ident(mem.member);
 				if (bin.op == TokenType.EQUAL_EQUAL && l_is_null) {
-					return wrap_prec("${obj_wrap} == NULL || ${l_s} ${op_str} ${obj_wrap}->${mem.member}", PREC_OR, min_prec);
+					return wrap_prec("${obj_wrap} == NULL || ${l_s} ${op_str} ${obj_wrap}->${c_mem}", PREC_OR, min_prec);
 				}
-				return wrap_prec("${obj_wrap} != NULL && ${l_s} ${op_str} ${obj_wrap}->${mem.member}", PREC_AND, min_prec);
+				return wrap_prec("${obj_wrap} != NULL && ${l_s} ${op_str} ${obj_wrap}->${c_mem}", PREC_AND, min_prec);
 			}
 			if (
 				l_is_safe && r_is_safe &&
@@ -429,8 +431,8 @@ impl CCodeGen {
 			) {
 				val obj_l_wrap = self.gen_expr_prec(self.member_object(unwrapped_l, mem_l_val), PREC_POSTFIX);
 				val obj_r_wrap = self.gen_expr_prec(self.member_object(unwrapped_r, mem_r_val), PREC_POSTFIX);
-				val l_acc = "${obj_l_wrap}->${mem_l_val.member}";
-				val r_acc = "${obj_r_wrap}->${mem_r_val.member}";
+				val l_acc = "${obj_l_wrap}->${escape_c_ident(mem_l_val.member)}";
+				val r_acc = "${obj_r_wrap}->${escape_c_ident(mem_r_val.member)}";
 				return wrap_prec("${obj_l_wrap} != NULL && ${obj_r_wrap} != NULL && ${l_acc} ${op_str} ${r_acc}", PREC_AND, min_prec);
 			}
 		}
@@ -932,7 +934,7 @@ impl CCodeGen {
 			if (unwrapped_subj is MemberExpr as mem && mem.is_safe) {
 				val base_wrap = self.gen_expr_prec(self.member_object(unwrapped_subj, mem), PREC_POSTFIX);
 				prefix = "${base_wrap} != NULL && ";
-				obj_str = "${base_wrap}->${mem.member}";
+				obj_str = "${base_wrap}->${escape_c_ident(mem.member)}";
 			} else {
 				obj_str = self.gen_expr_prec(is_subj, PREC_POSTFIX);
 			}

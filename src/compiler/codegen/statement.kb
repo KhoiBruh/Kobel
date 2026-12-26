@@ -117,8 +117,8 @@ impl CCodeGen {
 		val var_needs_drop = !var_drop_fn.empty();
 		val init_e = vd.initializer?.unwrap_group();
 
+		val c_vname = escape_c_ident(vd.name);
 		if (init_e is WhenExpr as we && we.has_blocks()) {
-			val c_vname = escape_c_ident(vd.name);
 			self.out += ty_str;
 			self.out += ' ';
 			self.out += c_vname;
@@ -132,7 +132,6 @@ impl CCodeGen {
 		}
 
 		if (init_e is CatchExpr as ce) {
-			val c_vname = escape_c_ident(vd.name);
 			self.out += ty_str;
 			self.out += ' ';
 			self.out += c_vname;
@@ -149,7 +148,6 @@ impl CCodeGen {
 			init_e is BinaryExpr as bin &&
 			bin.op == TokenType.QUESTION_COLON
 		) {
-			val c_vname = escape_c_ident(vd.name);
 			self.gen_var_elvis_init(vd, init_e!, ty_str, self.is_str_type(resolved_var_ty));
 			if (var_needs_drop) {
 				self.out += "bool __kobel_alive_${c_vname} = true;\n";
@@ -158,7 +156,6 @@ impl CCodeGen {
 			return;
 		}
 
-		val c_vname = escape_c_ident(vd.name);
 		if (vd.initializer != null) {
 			val init_s = if (var_needs_drop) self.gen_move_expr(vd.initializer)
 				else self.gen_expr(vd.initializer);
@@ -202,6 +199,7 @@ impl CCodeGen {
 				val unwrapped_r = eb.right.unwrap_group();
 				val is_jump = is_jump_or_block(unwrapped_r);
 				val obj_wrap = self.gen_expr_prec(self.member_object(unwrapped_l, mem), PREC_POSTFIX);
+				val c_member = escape_c_ident(mem.member);
 				if (is_jump) {
 					self.out += "if (";
 					self.out += obj_wrap;
@@ -212,7 +210,7 @@ impl CCodeGen {
 					self.out += " = ";
 					self.out += obj_wrap;
 					self.out += "->";
-					self.out += mem.member;
+					self.out += c_member;
 					self.out += ";\n";
 					return;
 				}
@@ -223,7 +221,7 @@ impl CCodeGen {
 				self.out += " != NULL ? ";
 				self.out += obj_wrap;
 				self.out += "->";
-				self.out += mem.member;
+				self.out += c_member;
 				self.out += " : ";
 				self.out += r_s;
 				self.out += ";\n";
@@ -678,14 +676,15 @@ impl CCodeGen {
 				if (asg.op == TokenType.EQUAL) {
 					val tgt_unwrapped = asg.target.unwrap_group();
 					if (tgt_unwrapped is IdentifierExpr as tid && self.has_drop_var(tid.name)) {
+						val c_tname = escape_c_ident(tid.name);
 						val drop_fn = self.drop_fn_for_var(tid.name);
 						val tgt_ty_c = self.c_type_or(asg.target, "int32_t");
 						val rhs_s = self.gen_move_expr(asg.value);
 						self.out += "{\n";
 						self.out += "${tgt_ty_c} __assign_tmp = ${rhs_s};\n";
-						self.out += "if (__kobel_alive_${tid.name}) ${drop_fn}(&${tid.name});\n";
-						self.out += "${tid.name} = __assign_tmp;\n";
-						self.out += "__kobel_alive_${tid.name} = true;\n";
+						self.out += "if (__kobel_alive_${c_tname}) ${drop_fn}(&${c_tname});\n";
+						self.out += "${c_tname} = __assign_tmp;\n";
+						self.out += "__kobel_alive_${c_tname} = true;\n";
 						self.out += "}\n";
 						return;
 					}

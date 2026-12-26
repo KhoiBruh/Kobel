@@ -777,6 +777,7 @@ typedef struct {
 	kobel_loc fail_at;
 } __kobel_main_result;
 typedef struct test_contextual_keywords__Bag test_contextual_keywords__Bag;
+typedef struct test_contextual_keywords__Tracked test_contextual_keywords__Tracked;
 
 
 struct test_contextual_keywords__Bag {
@@ -789,10 +790,23 @@ struct test_contextual_keywords__Bag {
     int32_t op;
 };
 
+struct test_contextual_keywords__Tracked {
+    int32_t v;
+};
+
 void std__io__println(kobel_str s);
 int32_t test_contextual_keywords__Bag_total(test_contextual_keywords__Bag* self);
 int32_t test_contextual_keywords__sum_params(int32_t kb_kw_struct, int32_t impl, int32_t trait, int32_t kb_kw_const, int32_t pub, int32_t mod);
+void test_contextual_keywords__Tracked_deinit(test_contextual_keywords__Tracked* self);
+int32_t test_contextual_keywords__consume_const(test_contextual_keywords__Tracked kb_kw_const);
+int32_t test_contextual_keywords__test_deinit_struct(void);
+int32_t test_contextual_keywords__safe_field(test_contextual_keywords__Bag* p);
 static void __kobel_user_main(void);
+
+static void __kobel_drop_test_contextual_keywords__Tracked(test_contextual_keywords__Tracked* self);
+static void __kobel_drop_test_contextual_keywords__Tracked(test_contextual_keywords__Tracked* self) {
+    test_contextual_keywords__Tracked_deinit(self);
+}
 
 void std__io__println(kobel_str s) {
     kobel_println(s);
@@ -804,6 +818,36 @@ int32_t test_contextual_keywords__Bag_total(test_contextual_keywords__Bag* self)
 
 int32_t test_contextual_keywords__sum_params(int32_t kb_kw_struct, int32_t impl, int32_t trait, int32_t kb_kw_const, int32_t pub, int32_t mod) {
     return kb_kw_struct + impl + trait + kb_kw_const + pub + mod;
+}
+
+void test_contextual_keywords__Tracked_deinit(test_contextual_keywords__Tracked* self) {
+}
+
+int32_t test_contextual_keywords__consume_const(test_contextual_keywords__Tracked kb_kw_const) {
+    bool __kobel_alive_kb_kw_const = true;
+    int32_t __ret_tmp = kb_kw_const.v;
+if (__kobel_alive_kb_kw_const) __kobel_drop_test_contextual_keywords__Tracked(&kb_kw_const);
+    return __ret_tmp;
+}
+
+int32_t test_contextual_keywords__test_deinit_struct(void) {
+test_contextual_keywords__Tracked kb_kw_struct = (test_contextual_keywords__Tracked){ 10 };
+bool __kobel_alive_kb_kw_struct = true;
+{
+test_contextual_keywords__Tracked __assign_tmp = (test_contextual_keywords__Tracked){ 20 };
+if (__kobel_alive_kb_kw_struct) __kobel_drop_test_contextual_keywords__Tracked(&kb_kw_struct);
+kb_kw_struct = __assign_tmp;
+__kobel_alive_kb_kw_struct = true;
+}
+{
+int32_t __ret_tmp = test_contextual_keywords__consume_const((__kobel_alive_kb_kw_struct = false, kb_kw_struct));
+if (__kobel_alive_kb_kw_struct) __kobel_drop_test_contextual_keywords__Tracked(&kb_kw_struct);
+return __ret_tmp;
+}
+}
+
+int32_t test_contextual_keywords__safe_field(test_contextual_keywords__Bag* p) {
+    return (p != NULL ? p->kb_kw_struct : 0) + (p != NULL ? p->kb_kw_const : 0);
 }
 
 static void __kobel_user_main(void) {
@@ -819,6 +863,7 @@ test_contextual_keywords__Bag b = (test_contextual_keywords__Bag){ kb_kw_struct,
 int32_t direct = b.kb_kw_struct + b.impl + b.trait + b.kb_kw_const + b.pub + b.mod + b.op;
 int32_t from_trait = test_contextual_keywords__Bag_total(&b);
 int32_t from_params = test_contextual_keywords__sum_params(kb_kw_struct, impl, trait, kb_kw_const, pub, mod);
+int32_t from_safe = test_contextual_keywords__safe_field(&b) + test_contextual_keywords__safe_field(NULL);
 int32_t loop_sum = 0;
 {
 int32_t __for_e = 3;
@@ -848,7 +893,8 @@ __for_i = __for_i - 1;
 }
 }
 }
-if (direct != 38 || from_trait != 38 || from_params != 31 || loop_sum != 3) {
+int32_t from_move = test_contextual_keywords__test_deinit_struct();
+if (direct != 38 || from_trait != 38 || from_params != 31 || from_safe != 15 || loop_sum != 3 || from_move != 20) {
 std__io__println(KOBEL_STR("FAIL"));
 return;
 }
