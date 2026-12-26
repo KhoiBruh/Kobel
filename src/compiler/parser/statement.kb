@@ -148,6 +148,15 @@ impl Parser {
 			self.advance(); // '('
 			loop_names = self.parse_name_list();
 			is_destruct = true;
+		} else if (
+			self.check(TokenType.IDENTIFIER)
+			&& self.peek(1).type == TokenType.COMMA
+			&& self.peek(2).type == TokenType.IDENTIFIER
+			&& self.peek(3).type == TokenType.KW_IN
+		) {
+			loop_names += self.advance().text;
+			self.advance(); // ','
+			loop_names += self.advance().text;
 		} else if (self.check(TokenType.IDENTIFIER) && self.peek(1).type == TokenType.KW_IN) {
 			loop_names += self.advance().text;
 		} else {

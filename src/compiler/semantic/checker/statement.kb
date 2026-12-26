@@ -565,6 +565,13 @@ impl BodyChecker {
 
 	pub fn check_for_stmt(&self, node: &AstNode) {
 		if (node is ForStmt as fs) {
+			if (fs.is_range && !fs.is_destruct && fs.var_names.len == 2) {
+				self.report_error(
+					node,
+					"Indexed 'for (i, item in ...)' cannot be used with a range; use 'for (i in a..<b)'"
+				);
+				return;
+			}
 			self.ensure(
 				fs.is_range || for_is_lvalue(fs.iterable),
 				node,

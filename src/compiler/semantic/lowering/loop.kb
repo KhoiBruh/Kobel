@@ -85,6 +85,27 @@ impl LoopLowerer {
 		return self.loop_var(false, fs.var_names[0], null, elem_expr, span);
 	}
 
+	fn emit_loop_bindings(
+		&self,
+		head: &List<&AstNode>,
+		fs: &ForStmt,
+		elem_expr: &AstNode,
+		span: Span
+	) {
+		if (!fs.is_destruct && fs.var_names.len == 2) {
+			val idx_name = fs.var_names[0];
+			val elem_name = fs.var_names[1];
+			if (idx_name != "_") {
+				head += self.loop_var(false, idx_name, self.for_usz_type(span), self.for_id("__for_i", span), span);
+			}
+			if (elem_name != "_") {
+				head += self.loop_var(false, elem_name, null, elem_expr, span);
+			}
+			return;
+		}
+		head += self.loop_var_or_destruct(fs, elem_expr, span);
+	}
+
 	fn loop_if(
 		&self,
 		cond: &AstNode,
@@ -235,7 +256,7 @@ impl LoopLowerer {
 		val at_name = if (use_at_ptr) "at_ptr" else "at";
 		val at_mem = self.arena.node(NodeData.MemberExpr(fs.iterable!, at_name, false), span);
 		val at_call = self.arena.node(NodeData.CallExpr(at_mem, at_args, List<&AstNode>()), span);
-		head += self.loop_var_or_destruct(fs, at_call, span);
+		self.emit_loop_bindings(head, fs, at_call, span);
 
 		step += self.for_bump(TokenType.PLUS, span);
 
@@ -279,7 +300,7 @@ impl LoopLowerer {
 			NodeData.CallExpr(raw_read_id, read_args, List<&AstNode>()),
 			span
 		);
-		head += self.loop_var_or_destruct(fs, idx_expr, span);
+		self.emit_loop_bindings(head, fs, idx_expr, span);
 
 		step += self.for_bump(TokenType.PLUS, span);
 

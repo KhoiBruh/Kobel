@@ -209,6 +209,21 @@ impl InlayCollector {
 
 	fn emit_for_hint(&self, node: *AstNode, fs: *ForStmt) {
 		if (fs.is_destruct || fs.var_names.empty()) return;
+		if (fs.var_names.len == 2) {
+			val idx_name = fs.var_names[0];
+			if (idx_name != "_") {
+				val itok = find_ident_token_after(self.tokens, node.span.line, node.span.col, idx_name);
+				if (itok.span.line > 0) self.add_type_hint(itok.span.line, itok.span.col + itok.text.len, "usz");
+			}
+			val elem_name = fs.var_names[1];
+			if (elem_name == "_") return;
+			val elem_ty = inlay_for_elem_type(self.symtab, fs);
+			val ty_s = inlay_type_str(self.symtab, elem_ty);
+			if (ty_s.empty()) return;
+			val etok = find_ident_token_after(self.tokens, node.span.line, node.span.col, elem_name);
+			if (etok.span.line > 0) self.add_type_hint(etok.span.line, etok.span.col + etok.text.len, ty_s);
+			return;
+		}
 		val vn = fs.var_names[0];
 		if (vn == "_") return;
 		val elem_ty = inlay_for_elem_type(self.symtab, fs);

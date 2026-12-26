@@ -545,6 +545,55 @@ fn test_defer_loop(t: &Tally) {
 	check(trace == "0;L;C;L;B;L;", "defer in loop with continue and break must unwind correctly", t);
 }
 
+fn test_indexed_for(t: &Tally) {
+	val arr = Array<i32>(10, 20, 30);
+	var idx_sum: usz = 0;
+	var val_sum: i32 = 0;
+	for (i, x in arr) {
+		idx_sum = idx_sum + i;
+		val_sum = val_sum + x;
+	}
+	check(idx_sum == 3 && val_sum == 60, "for (i, x in Array<i32>)", t);
+
+	val s = "abc";
+	var s_idx: usz = 0;
+	var s_ok = true;
+	for (i, c in s) {
+		if (i == 0 && c != 'a') s_ok = false;
+		if (i == 1 && c != 'b') s_ok = false;
+		if (i == 2 && c != 'c') s_ok = false;
+		s_idx = s_idx + i;
+	}
+	check(s_ok && s_idx == 3, "for (i, c in str)", t);
+
+	var items = List<i32>();
+	items += 5;
+	items += 6;
+	items += 7;
+	items += 8;
+	var only_idx: usz = 0;
+	for (i, _ in items) {
+		if (i == 1) continue;
+		only_idx = only_idx + i;
+	}
+	check(only_idx == 5, "for (i, _ in List) with continue", t);
+
+	var only_val: i32 = 0;
+	for (_, x in items) {
+		only_val = only_val + x;
+	}
+	check(only_val == 26, "for (_, x in List)", t);
+
+	val steps = Steps(3);
+	var st_idx: usz = 0;
+	var st_sum: i32 = 0;
+	for (i, v in steps) {
+		st_idx = st_idx + i;
+		st_sum = st_sum + v;
+	}
+	check(st_idx == 3 && st_sum == 30, "for (i, v in Iterable)", t);
+}
+
 fn main() {
 	println("=== Feature Suite: Control Flow & Loops ===");
 
@@ -565,6 +614,7 @@ fn main() {
 	test_loop_var_is_fresh(&t);
 	test_generic_for(&t);
 	test_iterable_trait(&t);
+	test_indexed_for(&t);
 	test_array_literal(&t);
 	test_in_candidate_list(&t);
 	test_iter_string_builder(&t);

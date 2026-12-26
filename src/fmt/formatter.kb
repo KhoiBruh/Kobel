@@ -585,6 +585,8 @@ impl Formatter {
 							self.buf += f.var_names[i];
 						}
 						self.buf += ")";
+					} else if (f.var_names.len == 2) {
+						self.buf += "${f.var_names[0]}, ${f.var_names[1]}";
 					} else {
 						self.buf += f.var_names[0];
 					}

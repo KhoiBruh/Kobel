@@ -1376,6 +1376,9 @@ impl IndexWalker {
 							self.bind_local(part_name, SymRole.LOCAL, nl, nc, "any", node.mutable);
 						}
 					}
+				} else if (node.var_names.len == 2) {
+					if (node.var_names[0] != "_") self.bind_local(node.var_names[0], SymRole.LOCAL, nl, nc, "usz", false);
+					if (node.var_names[1] != "_") self.bind_local(node.var_names[1], SymRole.LOCAL, nl, nc, "any", false);
 				} else if (!node.var_names.empty()) {
 					self.bind_local(node.var_names[0], SymRole.LOCAL, nl, nc, "any", false);
 				}

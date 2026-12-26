@@ -1099,6 +1099,7 @@ void tests__features__test_control_flow__test_defer_nested_scopes(tests__feature
 int32_t tests__features__test_control_flow__helper_return_with_defer(bool cond, kobel_str* trace);
 void tests__features__test_control_flow__test_defer_early_return(tests__features__test_control_flow__Tally* t);
 void tests__features__test_control_flow__test_defer_loop(tests__features__test_control_flow__Tally* t);
+void tests__features__test_control_flow__test_indexed_for(tests__features__test_control_flow__Tally* t);
 static void __kobel_user_main(void);
 std__collections__Array_str std__collections__Array_str_new(kobel_str* items_data, size_t items_len);
 void std__collections__Array_str_drop(std__collections__Array_str* self);
@@ -2479,6 +2480,97 @@ trace = kobel_concat(2, trace, KOBEL_STR("L;"));
 tests__features__test_control_flow__check(kobel_streq(trace, KOBEL_STR("0;L;C;L;B;L;")), KOBEL_STR("defer in loop with continue and break must unwind correctly"), t);
 }
 
+void tests__features__test_control_flow__test_indexed_for(tests__features__test_control_flow__Tally* t) {
+std__collections__Array_i32 arr = std__collections__Array_i32_new((int32_t[]){ 10, 20, 30 }, 3);
+bool __kobel_alive_arr = true;
+size_t idx_sum = 0;
+int32_t val_sum = 0;
+{
+size_t __for_n = std__collections__Array_i32_count(&arr);
+size_t __for_i = 0;
+while (__for_i < __for_n) {
+size_t i = __for_i;
+int32_t x = std__collections__Array_i32_at(&arr, __for_i);
+idx_sum = idx_sum + i;
+val_sum = val_sum + x;
+__for_i = __for_i + 1;
+}
+}
+tests__features__test_control_flow__check(idx_sum == 3 && val_sum == 60, KOBEL_STR("for (i, x in Array<i32>)"), t);
+kobel_str s = KOBEL_STR("abc");
+size_t s_idx = 0;
+bool s_ok = true;
+{
+size_t __for_n = s.len;
+size_t __for_i = 0;
+while (__for_i < __for_n) {
+size_t i = __for_i;
+char c = s.data[__for_i];
+if (i == 0 && c != 'a') {
+s_ok = false;
+}
+if (i == 1 && c != 'b') {
+s_ok = false;
+}
+if (i == 2 && c != 'c') {
+s_ok = false;
+}
+s_idx = s_idx + i;
+__for_i = __for_i + 1;
+}
+}
+tests__features__test_control_flow__check(s_ok && s_idx == 3, KOBEL_STR("for (i, c in str)"), t);
+std__collections__List_i32 items = std__collections__List_i32_new(NULL, 0);
+bool __kobel_alive_items = true;
+std__collections__List_i32_plus_assign(&items, 5);
+std__collections__List_i32_plus_assign(&items, 6);
+std__collections__List_i32_plus_assign(&items, 7);
+std__collections__List_i32_plus_assign(&items, 8);
+size_t only_idx = 0;
+{
+size_t __for_n = std__collections__List_i32_count(&items);
+size_t __for_i = 0;
+while (__for_i < __for_n) {
+size_t i = __for_i;
+if (i == 1) {
+__for_i = __for_i + 1;
+continue;
+}
+only_idx = only_idx + i;
+__for_i = __for_i + 1;
+}
+}
+tests__features__test_control_flow__check(only_idx == 5, KOBEL_STR("for (i, _ in List) with continue"), t);
+int32_t only_val = 0;
+{
+size_t __for_n = std__collections__List_i32_count(&items);
+size_t __for_i = 0;
+while (__for_i < __for_n) {
+int32_t x = std__collections__List_i32_at(&items, __for_i);
+only_val = only_val + x;
+__for_i = __for_i + 1;
+}
+}
+tests__features__test_control_flow__check(only_val == 26, KOBEL_STR("for (_, x in List)"), t);
+tests__features__test_control_flow__Steps steps = (tests__features__test_control_flow__Steps){ 3 };
+size_t st_idx = 0;
+int32_t st_sum = 0;
+{
+size_t __for_n = tests__features__test_control_flow__Steps_count(&steps);
+size_t __for_i = 0;
+while (__for_i < __for_n) {
+size_t i = __for_i;
+int32_t v = tests__features__test_control_flow__Steps_at(&steps, __for_i);
+st_idx = st_idx + i;
+st_sum = st_sum + v;
+__for_i = __for_i + 1;
+}
+}
+tests__features__test_control_flow__check(st_idx == 3 && st_sum == 30, KOBEL_STR("for (i, v in Iterable)"), t);
+if (__kobel_alive_items) __kobel_drop_std__collections__List_i32(&items);
+if (__kobel_alive_arr) __kobel_drop_std__collections__Array_i32(&arr);
+}
+
 static void __kobel_user_main(void) {
 std__io__println(KOBEL_STR("=== Feature Suite: Control Flow & Loops ==="));
 tests__features__test_control_flow__Tally t = (tests__features__test_control_flow__Tally){ 0 };
@@ -2497,6 +2589,7 @@ tests__features__test_control_flow__test_break_continue(&t);
 tests__features__test_control_flow__test_loop_var_is_fresh(&t);
 tests__features__test_control_flow__test_generic_for(&t);
 tests__features__test_control_flow__test_iterable_trait(&t);
+tests__features__test_control_flow__test_indexed_for(&t);
 tests__features__test_control_flow__test_array_literal(&t);
 tests__features__test_control_flow__test_in_candidate_list(&t);
 tests__features__test_control_flow__test_iter_string_builder(&t);
