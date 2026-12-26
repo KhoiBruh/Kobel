@@ -6,7 +6,7 @@ mod std.memory;
  * ============================================================================
  */
 
-extern "libc" {
+extern "C" {
 	fn memcpy(dst: &u8, src: *char, n: usz): &u8;
 }
 

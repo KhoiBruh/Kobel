@@ -321,9 +321,10 @@ pub fn keyword_hover(kw: str): str => when (kw) {
 	""";
 	"extern" -> """
 		```kobel
-		extern "libc" { ... }
+		extern "C" { ... }
+		extern "win32" { ... }
 		```
-		Declares external C ABI foreign functions.
+		Declares external foreign functions (`"C"` default, or `"win32"` for Win32 DLL imports).
 	""";
 	"defer" -> """
 		```kobel

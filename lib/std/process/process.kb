@@ -6,7 +6,7 @@ mod std.process;
  * ============================================================================
  */
 
-extern "libc" {
+extern "C" {
 	fn system(cmd: *char): i32;
 	fn exit(code: i32);
 }

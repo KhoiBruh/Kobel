@@ -6,7 +6,7 @@ mod std.system;
  * ============================================================================
  */
 
-extern "libc" {
+extern "C" {
 	fn getenv(name: *char): ?*char;
 }
 

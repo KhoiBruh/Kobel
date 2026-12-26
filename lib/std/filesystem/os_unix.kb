@@ -13,7 +13,7 @@ use std.memory.Heap;
  * ============================================================================
  */
 
-extern "libc" {
+extern "C" {
 	fn fopen(path: *char, mode: *char): ?*u8;
 	fn fclose(stream: ?*u8): i32;
 	fn fread(ptr: &u8, size: usz, count: usz, stream: ?*u8): usz;
@@ -25,9 +25,6 @@ extern "libc" {
 	fn remove(path: *char): i32;
 	fn rename(old_path: *char, new_path: *char): i32;
 	fn mkdir(path: *char, mode: u32): i32;
-}
-
-extern "C" {
 	fn kobel_path_info(path: *char, kind_out: &i32, mtime_out: &i64, size_out: &i64): i32;
 	fn kobel_dir_open(path: *char): ?*u8;
 	fn kobel_dir_next(dir: ?*u8): ?*char;

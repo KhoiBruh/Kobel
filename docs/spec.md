@@ -622,18 +622,18 @@ Standard library modules live in `lib/std/`:
 ## 11. Foreign Function Interface (FFI)
 
 ```kobel
-extern "libc" {
-    fn printf(fmt: *char, ...): i32;
-    fn malloc(size: usz): *u8;
-    fn free(ptr: *u8);
+extern "C" {
+    fn malloc(size: usz): ?&u8;
+    fn free(ptr: ?*u8);
 }
 
-pub extern fn add(a: i32, b: i32): i32 {
-    return a + b;
+extern "win32" {
+    fn GetLastError(): u32;
 }
 ```
 
-- `extern "libc"` blocks declare external C bindings. Variadic arguments (`...`) are supported for C calls.
+- Canonical `extern` ABIs are `"C"` (also the default when omitted: `extern { ... }`) and `"win32"` (emits `__declspec(dllimport) ... __stdcall ...` prototypes for Win32 DLL imports). Unknown ABI strings are rejected during semantic analysis.
+- Prototypes are emitted for `"win32"` only; `"C"` bindings are assumed to be declared by C headers or the runtime prelude.
 - Struct memory layout in Kobel is C99-compatible by default.
 
 ---

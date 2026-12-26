@@ -6,7 +6,7 @@ mod std.io;
  * ============================================================================
  */
 
-extern "libc" {
+extern "C" {
 	fn write(fd: i32, buf: *char, count: usz): isz;
 }
 

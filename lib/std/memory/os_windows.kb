@@ -18,7 +18,7 @@ extern "win32" {
 	fn HeapFree(heap: ?*u8, flags: u32, mem: *u8): i32;
 }
 
-extern "libc" {
+extern "C" {
 	fn malloc(size: usz): ?&u8;
 	fn realloc(ptr: ?&u8, size: usz): ?&u8;
 	fn free(ptr: ?*u8);

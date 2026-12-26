@@ -722,6 +722,9 @@ impl DeclarationCollector {
 
 	pub fn collect_extern_block(&self, node: *AstNode) {
 		if (node is ExternBlock as ext) {
+			if (ext.abi !in ["C", "win32"]) {
+				self.report_error(node, "Unknown extern ABI '${ext.abi}'; expected 'C' or 'win32'");
+			}
 			val prev_is_extern = self.is_extern;
 			self.is_extern = true;
 			for (d in ext) self.collect_declaration(d);
