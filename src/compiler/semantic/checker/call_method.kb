@@ -30,12 +30,13 @@ impl BodyChecker {
 		*cands: List<*MethodInfo>,
 		call: &CallExpr,
 		found: ?*MethodInfo,
-		recv_is_mut: bool = false
+		recv_is_mut: bool = false,
+		require_new: bool = false
 	): ?*MethodInfo {
 		if (found != null) return found;
 		var matched: ?*MethodInfo = null;
 		for (m in cands) {
-			if (m.name != name || m.ast_node == null) continue;
+			if (m.name != name || (require_new && !m.is_new) || m.ast_node == null) continue;
 			val ast_n = m.ast_node ?: continue;
 			if (ast_n is FnDecl as f && argc < f.params.len) {
 				var ok = true;
@@ -205,7 +206,7 @@ impl BodyChecker {
 					} else if (obj_expr is MemberExpr && obj_raw_ty.needs_drop()) {
 						self.report_error(
 							node,
-							"Cannot call move method '${mem.member}' on a field with 'deinit'; its owner drops it automatically"
+							"Cannot call move method '${mem.member}' on a field with 'drop'; its owner drops it automatically"
 						);
 					}
 				}

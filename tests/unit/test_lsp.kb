@@ -46,7 +46,7 @@ fn find_line_col(text: str, needle: str): Pair<usz, usz> {
 }
 
 fn test_new_features_and_semantics() {
-	val kws = Array<str>("is", "op", "init", "yield", "defer", "when", "trait", "impl");
+	val kws = Array<str>("is", "op", "new", "yield", "defer", "when", "trait", "impl");
 	for (kw in kws) {
 		assert_true(!keyword_hover(kw).empty(), "keyword_hover should document keyword");
 	}
@@ -1848,7 +1848,7 @@ impl Outer {
 	// 8. Declaration-block context inside `impl Outer {` (not inside any fn)
 	val p_impl = find_line_col(src, "pub fn inspect");
 	val c_impl = a.complete_at(p_impl.first, p_impl.second);
-	assert_true(has_comp_label(c_impl, "init"), "impl block must suggest 'init'");
+	assert_true(has_comp_label(c_impl, "new"), "impl block must suggest 'new'");
 	assert_true(has_comp_label(c_impl, "fn"), "impl block must suggest 'fn'");
 	assert_true(has_comp_label(c_impl, "pub"), "impl block must suggest 'pub'");
 	assert_true(!has_comp_label(c_impl, "i32"), "impl block must not suggest primitive types like 'i32'");

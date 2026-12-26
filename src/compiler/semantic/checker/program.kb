@@ -402,7 +402,7 @@ impl BodyChecker {
 					is ImplDecl -> {
 						if (!filter_mod || self.symtab.current_module == self.target_module) {
 							if (self.is_instance_impl(raw_decl)) {
-								self.mark_impl_deinit_used(raw_decl);
+								self.mark_impl_drop_used(raw_decl);
 								pre_impl_mods += self.symtab.current_module;
 								pre_impl_nodes += raw_decl;
 							} else {
@@ -436,14 +436,14 @@ impl BodyChecker {
 		return false;
 	}
 
-	fn mark_impl_deinit_used(&self, node: &AstNode) {
+	fn mark_impl_drop_used(&self, node: &AstNode) {
 		if (node is ImplDecl as im) {
 			val im_struct = self.symtab.node_c_name(node, im.struct_name);
 			if (im_struct.empty()) return;
 			val st_sym = self.symtab.lookup(im_struct) ?: self.symtab.lookup(im.struct_name) ?: return;
 			if (st_sym.type_ptr is TypePayload.Struct as s) {
-				if (!s.info.deinit_c_name.empty()) {
-					self.symtab.gen.used_methods += s.info.deinit_c_name;
+				if (!s.info.drop_c_name.empty()) {
+					self.symtab.gen.used_methods += s.info.drop_c_name;
 				}
 			}
 		}
@@ -515,7 +515,7 @@ impl BodyChecker {
 					if (t_decl is FnDecl) {
 						self.check_fn(decl);
 					} else if (t_decl is ImplDecl) {
-						self.mark_impl_deinit_used(decl);
+						self.mark_impl_drop_used(decl);
 						impl_mods += mod_name;
 						impl_nodes += decl;
 					}

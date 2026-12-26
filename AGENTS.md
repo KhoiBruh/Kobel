@@ -97,6 +97,7 @@ use compiler.semantic.types.Type;
 
 - One concept per file; file name = snake_case of the main type (`resolution/registry.kb` → registry/worklist).
 - Never add an import that creates a dependency cycle (see Hard conventions).
+- Inside `impl` blocks, place `drop` immediately after `new` (or after the primary factory `fn` when there is no `new`), before other methods.
 
 ### 2. Formatting
 

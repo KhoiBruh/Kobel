@@ -4,7 +4,7 @@ use std.memory.*;
 use std.traits.*;
 
 /*
- * Array<T> - Owned fixed-size heap array (`&T` + `len`) with automatic `deinit`.
+ * Array<T> - Owned fixed-size heap array (`&T` + `len`) with automatic `drop`.
  *
  * Move-only container (like `List<T>`). Supports indexed read/write (`a[i]`,
  * `a[i] = v`), `Array<T>(1, 2, 3)`, `Array<T>.filled(n, val)`, `fill`, `clone`,
@@ -35,6 +35,13 @@ impl Array<T> {
 		val buf = Heap.create<T>(n);
 		for (i in 0..<n) raw_write(buf, i, items[i]);
 		return Self(buf, n);
+	}
+
+	drop {
+		if (self.len > 0) {
+			Heap.free(self.data);
+			self.len = 0;
+		}
 	}
 
 	pub fn filled(len: usz, value: T): Array<T> {
@@ -95,13 +102,6 @@ impl Array<T> {
 		self.len = new_len;
 	}
 
-	drop {
-		if (self.len > 0) {
-			Heap.free(self.data);
-			self.len = 0;
-		}
-	}
-
 	pub fn empty(*self) => self.len == 0;
 
 	pub fn first(*self): T ! CollectionErr {
@@ -125,7 +125,7 @@ impl Array<T> {
 		for (i in 0..<count) raw_write(self.data, dst_offset + i, raw_read(src.data, i));
 	}
 
-	// Transfer ownership of the heap buffer to the caller; `deinit` becomes a no-op.
+	// Transfer ownership of the heap buffer to the caller; `drop` becomes a no-op.
 	pub fn release(&self): &T {
 		val ptr = self.data;
 		self.data = Heap.null_ptr<T>();
@@ -188,7 +188,7 @@ pub fn try_array_uninit<T>(len: usz): Array<T> ! MemErr {
 /*
  * Slice<T> - Non-owning read-only view of contiguous elements (`*T` + `len`).
  *
- * Trivially copyable (16 bytes, no `deinit`). Used for sub-slices of `Array<T>`
+ * Trivially copyable (16 bytes, no `drop`). Used for sub-slices of `Array<T>`
  * / `List<T>` and CLI arguments in `fn main(args: Slice<str>)`.
  */
 pub struct Slice<T> {

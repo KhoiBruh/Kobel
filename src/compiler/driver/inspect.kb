@@ -221,7 +221,7 @@ impl AstInspector {
 		is EnumDecl as e -> "EnumDecl(${e.name})";
 		is FaultDecl as f -> "FaultDecl(${f.name})";
 		is ConstDecl as c -> "ConstDecl(${c.name})";
-		is FnDecl as fn_d -> if (fn_d.is_deinit) "DeinitDecl" else if (fn_d.initializer) "InitDecl" else if (fn_d.operator) "OpDecl(${fn_d.name})" else "FnDecl(${fn_d.name})";
+		is FnDecl as fn_d -> if (fn_d.is_drop) "DropDecl" else if (fn_d.is_new) "NewDecl" else if (fn_d.operator) "OpDecl(${fn_d.name})" else "FnDecl(${fn_d.name})";
 		is ExternBlock as eb -> "ExternBlock(${eb.abi})";
 		is BlockStmt -> "BlockStmt";
 		is VarDeclStmt as vd -> if (vd.mutable) "VarDecl(${vd.name})" else "ValDecl(${vd.name})";

@@ -800,15 +800,15 @@ struct test_contextual_keywords__Tracked {
 void std__io__println(kobel_str s);
 int32_t test_contextual_keywords__Bag_total(test_contextual_keywords__Bag* self);
 int32_t test_contextual_keywords__sum_params(int32_t kb_kw_struct, int32_t impl, int32_t trait, int32_t kb_kw_const, int32_t pub, int32_t mod);
-void test_contextual_keywords__Tracked_deinit(test_contextual_keywords__Tracked* self);
+void test_contextual_keywords__Tracked_drop(test_contextual_keywords__Tracked* self);
 int32_t test_contextual_keywords__consume_const(test_contextual_keywords__Tracked kb_kw_const);
-int32_t test_contextual_keywords__test_deinit_struct(void);
+int32_t test_contextual_keywords__test_drop_struct(void);
 int32_t test_contextual_keywords__safe_field(test_contextual_keywords__Bag* p);
 static void __kobel_user_main(void);
 
 static void __kobel_drop_test_contextual_keywords__Tracked(test_contextual_keywords__Tracked* self);
 static void __kobel_drop_test_contextual_keywords__Tracked(test_contextual_keywords__Tracked* self) {
-    test_contextual_keywords__Tracked_deinit(self);
+    test_contextual_keywords__Tracked_drop(self);
 }
 
 void std__io__println(kobel_str s) {
@@ -823,7 +823,7 @@ int32_t test_contextual_keywords__sum_params(int32_t kb_kw_struct, int32_t impl,
     return kb_kw_struct + impl + trait + kb_kw_const + pub + mod;
 }
 
-void test_contextual_keywords__Tracked_deinit(test_contextual_keywords__Tracked* self) {
+void test_contextual_keywords__Tracked_drop(test_contextual_keywords__Tracked* self) {
 }
 
 int32_t test_contextual_keywords__consume_const(test_contextual_keywords__Tracked kb_kw_const) {
@@ -833,7 +833,7 @@ if (__kobel_alive_kb_kw_const) __kobel_drop_test_contextual_keywords__Tracked(&k
     return __ret_tmp;
 }
 
-int32_t test_contextual_keywords__test_deinit_struct(void) {
+int32_t test_contextual_keywords__test_drop_struct(void) {
 test_contextual_keywords__Tracked kb_kw_struct = (test_contextual_keywords__Tracked){ 10 };
 bool __kobel_alive_kb_kw_struct = true;
 {
@@ -902,7 +902,7 @@ __for_i = __for_i - 1;
 }
 }
 }
-int32_t from_move = test_contextual_keywords__test_deinit_struct();
+int32_t from_move = test_contextual_keywords__test_drop_struct();
 if (direct != 38 || from_trait != 38 || from_params != 31 || from_safe != 15 || loop_sum != 3 || from_move != 20) {
 std__io__println(KOBEL_STR("FAIL"));
 return;

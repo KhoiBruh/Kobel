@@ -29,10 +29,10 @@ pub struct MethodInfo {
 	pub module: str,
 	pub operator: bool = false,
 	pub is_static: bool = false,
-	pub initializer: bool = false,
+	pub is_new: bool = false,
 	pub is_move: bool = false,
 	pub public: bool = true,
-	pub is_deinit: bool = false
+	pub is_drop: bool = false
 }
 
 impl MethodInfo {
@@ -89,13 +89,13 @@ pub struct StructType {
 	pub is_defined: bool = true,
 	pub is_fault: bool = false,
 	pub is_object: bool = false,
-	pub deinit_c_name: str = ""
+	pub drop_c_name: str = ""
 }
 
 impl StructType {
 
 	pub fn needs_drop(*self): bool {
-		if (!self.deinit_c_name.empty()) return true;
+		if (!self.drop_c_name.empty()) return true;
 		for (f in self.fields) {
 			if (f.type_ptr.needs_drop()) return true;
 		}
@@ -103,14 +103,41 @@ impl StructType {
 	}
 
 	pub fn find_method(*self, name: str): ?*MethodInfo {
-		for (m in self.methods) if (!m.operator && !m.is_deinit && m.name == name) return m;
-		for (m in self.methods) if (!m.is_deinit && m.name == name) return m;
+		for (m in self.methods) if (!m.operator && !m.is_drop && m.name == name) return m;
+		for (m in self.methods) if (!m.is_drop && m.name == name) return m;
 		return null;
 	}
 
 	pub fn find_static_method(*self, name: str): ?*MethodInfo {
 		for (m in self.methods) if (!m.operator && m.is_static && m.name == name) return m;
 		for (m in self.methods) if (m.is_static && m.name == name) return m;
+		return null;
+	}
+
+	pub fn find_ctor_arity(*self, argc: usz): ?*MethodInfo {
+		for (m in self.methods) {
+			if (
+				m.is_static
+				&& m.is_new
+				&& m.fn_type is TypePayload.Fn as fn_t
+				&& fn_t.param_types.len == argc
+			) return m;
+		}
+
+		for (m in self.methods) {
+			if (
+				m.is_static
+				&& m.is_new
+				&& m.fn_type is TypePayload.Fn as fn_t
+			) {
+				if (
+					fn_t.is_variadic
+					&& fn_t.param_types.len > 0
+					&& argc >= fn_t.param_types.len - 1
+				) return m;
+			}
+		}
+
 		return null;
 	}
 
@@ -183,7 +210,7 @@ impl StructType {
 		for (m in self.methods) {
 			if (
 				!m.operator
-				&& !m.is_deinit
+				&& !m.is_drop
 				&& !m.is_static
 				&& m.name == name
 				&& m.fn_type is TypePayload.Fn as fn_t
@@ -193,7 +220,7 @@ impl StructType {
 
 		for (m in self.methods) {
 			if (
-				!m.is_deinit
+				!m.is_drop
 				&& !m.is_static
 				&& m.name == name
 				&& m.fn_type is TypePayload.Fn as fn_t
@@ -204,7 +231,7 @@ impl StructType {
 		for (m in self.methods) {
 			if (
 				!m.operator
-				&& !m.is_deinit
+				&& !m.is_drop
 				&& !m.is_static
 				&& m.name == name
 				&& m.fn_type is TypePayload.Fn as fn_t
@@ -219,7 +246,7 @@ impl StructType {
 
 		for (m in self.methods) {
 			if (
-				!m.is_deinit
+				!m.is_drop
 				&& !m.is_static
 				&& m.name == name
 				&& m.fn_type is TypePayload.Fn as fn_t
@@ -253,7 +280,7 @@ impl StructType {
 		var seen_const = false;
 		var seen_mut = false;
 		for (m in self.methods) {
-			if (m.operator || m.is_deinit || m.is_static || m.name != name) continue;
+			if (m.operator || m.is_drop || m.is_static || m.name != name) continue;
 			if (m.fn_type is TypePayload.Fn as fn_t) {
 				val arity_ok = fn_t.param_types.len == argc || (
 					fn_t.is_variadic
@@ -281,7 +308,7 @@ impl StructType {
 			var mut_match: ?*MethodInfo = null;
 			for (m in self.methods) {
 				if (!want_op && m.operator) continue;
-				if (m.is_deinit || m.is_static || m.name != name) continue;
+				if (m.is_drop || m.is_static || m.name != name) continue;
 				if (m.fn_type is TypePayload.Fn as fn_t) {
 					val ok = if (want_var) (
 						fn_t.is_variadic && fn_t.param_types.len > 0 && argc >= fn_t.param_types.len - 1
@@ -419,8 +446,8 @@ impl EnumInfo {
 	}
 
 	pub fn find_method(*self, name: str): ?*MethodInfo {
-		for (m in self.methods) if (!m.operator && !m.is_deinit && m.name == name) return m;
-		for (m in self.methods) if (!m.is_deinit && m.name == name) return m;
+		for (m in self.methods) if (!m.operator && !m.is_drop && m.name == name) return m;
+		for (m in self.methods) if (!m.is_drop && m.name == name) return m;
 		return null;
 	}
 
@@ -433,13 +460,40 @@ impl EnumInfo {
 	pub fn find_method_arity(*self, name: str, argc: usz): ?*MethodInfo {
 		for (m in self.methods) {
 			if (
-				!m.is_deinit
+				!m.is_drop
 				&& !m.is_static
 				&& m.name == name
 				&& m.fn_type is TypePayload.Fn as fn_t
 				&& fn_t.param_types.len == argc
 			) return m;
 		}
+		return null;
+	}
+
+	pub fn find_ctor_arity(*self, argc: usz): ?*MethodInfo {
+		for (m in self.methods) {
+			if (
+				m.is_static
+				&& m.is_new
+				&& m.fn_type is TypePayload.Fn as fn_t
+				&& fn_t.param_types.len == argc
+			) return m;
+		}
+
+		for (m in self.methods) {
+			if (
+				m.is_static
+				&& m.is_new
+				&& m.fn_type is TypePayload.Fn as fn_t
+			) {
+				if (
+					fn_t.is_variadic
+					&& fn_t.param_types.len > 0
+					&& argc >= fn_t.param_types.len - 1
+				) return m;
+			}
+		}
+
 		return null;
 	}
 

@@ -644,7 +644,7 @@ impl TypeResolver {
 					List<GenericParam>(),
 					params, rt,
 					if (f.body != null) self.clone_stmt(f.body, subst) else null,
-					f.public, f.operator, f.initializer, f.is_deinit
+					f.public, f.operator, f.is_new, f.is_drop
 				),
 				node.span
 			);

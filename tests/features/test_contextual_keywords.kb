@@ -30,13 +30,13 @@ struct Tracked {
 
 impl Tracked {
 	drop {
-		// Ensures deinit drop flags & overwrite-assign escape `struct` / `const`.
+		// Ensures drop flags & overwrite-assign escape `struct` / `const`.
 	}
 }
 
 fn consume_const(const: Tracked): i32 => const.v;
 
-fn test_deinit_struct(): i32 {
+fn test_drop_struct(): i32 {
 	var struct = Tracked(10);
 	struct = Tracked(20);
 	return consume_const(struct);
@@ -71,7 +71,7 @@ fn main() {
 		loop_sum += mod;
 	}
 
-	val from_move = test_deinit_struct();
+	val from_move = test_drop_struct();
 
 	if (direct != 38 || from_trait != 38 || from_params != 31 || from_safe != 15 || loop_sum != 3 || from_move != 20) {
 		println("FAIL");

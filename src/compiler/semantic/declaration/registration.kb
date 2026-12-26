@@ -114,14 +114,14 @@ impl DeclarationCollector {
 	}
 
 	fn validate_enum_method(&self, m_node: *AstNode, f: *FnDecl, kind_lbl: str, name: str): bool {
-		if (f.initializer) {
+		if (f.is_new) {
 			self.report_error(
 				m_node,
 				"${kind_lbl} '${name}' cannot declare a 'new' constructor; use a static 'fn' instead"
 			);
 			return false;
 		}
-		if (f.is_deinit) {
+		if (f.is_drop) {
 			self.report_error(m_node, "${kind_lbl} '${name}' cannot declare a 'drop' destructor");
 			return false;
 		}
@@ -250,17 +250,17 @@ impl DeclarationCollector {
 
 		val is_static = f.params.empty() || f.params[0].name != "self";
 		val is_move = !is_static && f.params[0].receiver == Receiver.MOVE;
-		if (f.is_deinit) {
-			if (!st_info.deinit_c_name.empty()) {
-				self.report_error(m_node, "Struct '${st_info.name}' already defines a 'deinit' destructor");
+		if (f.is_drop) {
+			if (!st_info.drop_c_name.empty()) {
+				self.report_error(m_node, "Struct '${st_info.name}' already defines a 'drop' destructor");
 			} else {
-				st_info.deinit_c_name = m_c_name;
+				st_info.drop_c_name = m_c_name;
 			}
 		}
 		val mi = self.arena.create_val(
 			MethodInfo(
 				f.name, m_c_name, fn_type, m_node,
-				self.current_module, f.operator, is_static, f.initializer, is_move, f.public, f.is_deinit
+				self.current_module, f.operator, is_static, f.is_new, is_move, f.public, f.is_drop
 			)
 		);
 		st_info.methods += mi;
@@ -269,12 +269,12 @@ impl DeclarationCollector {
 	}
 
 	fn validate_constructor_signature(&self, f: *FnDecl, m_node: *AstNode, struct_name: str) {
-		if (!f.initializer) return;
+		if (!f.is_new) return;
 		for (p in f.params) {
 			if (p.name == "self") {
 				self.report_error(
 					m_node,
-					"Constructor 'init' cannot have a 'self' parameter in struct '${struct_name}'"
+					"Constructor 'new' cannot have a 'self' parameter in struct '${struct_name}'"
 				);
 			}
 		}
@@ -602,7 +602,7 @@ impl DeclarationCollector {
 
 		for (m_node in obj.methods) {
 			if (m_node is FnDecl as f) {
-				if (f.initializer || f.operator) {
+				if (f.is_new || f.operator) {
 					self.report_error(
 						m_node,
 						"Object '${orig_name}' cannot declare constructors or operators"

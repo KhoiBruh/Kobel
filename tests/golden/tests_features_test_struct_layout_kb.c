@@ -951,24 +951,24 @@ void tests__features__test_struct_layout__test_layout_sizes(void);
 void tests__features__test_struct_layout__test_embedded_later_struct(void);
 void tests__features__test_struct_layout__test_pointer_cycle(void);
 static void __kobel_user_main(void);
-std__collections__Array_i32 std__collections__Array_i32_init(int32_t* items_data, size_t items_len);
+std__collections__Array_i32 std__collections__Array_i32_new(int32_t* items_data, size_t items_len);
+void std__collections__Array_i32_drop(std__collections__Array_i32* self);
 void std__collections__Array_i32_reset_uninit(std__collections__Array_i32* self, size_t len);
 void std__collections__Array_i32_resize(std__collections__Array_i32* self, size_t new_len);
-void std__collections__Array_i32_deinit(std__collections__Array_i32* self);
 int32_t std__collections__Array_i32_get(std__collections__Array_i32* self, size_t i);
 void std__collections__Array_i32_set(std__collections__Array_i32* self, size_t i, int32_t value);
-std__collections__List_i32 std__collections__List_i32_init(int32_t* items_data, size_t items_len);
+std__collections__List_i32 std__collections__List_i32_new(int32_t* items_data, size_t items_len);
 void std__collections__List_i32_add(std__collections__List_i32* self, int32_t value);
 void std__collections__List_i32_grow(std__collections__List_i32* self);
 int32_t std__collections__List_i32_get(std__collections__List_i32* self, size_t index);
 void std__collections__List_i32_plus_assign(std__collections__List_i32* self, int32_t value);
-std__collections__Array_tests__features__test_struct_layout__Outer std__collections__Array_tests__features__test_struct_layout__Outer_init(tests__features__test_struct_layout__Outer* items_data, size_t items_len);
+std__collections__Array_tests__features__test_struct_layout__Outer std__collections__Array_tests__features__test_struct_layout__Outer_new(tests__features__test_struct_layout__Outer* items_data, size_t items_len);
+void std__collections__Array_tests__features__test_struct_layout__Outer_drop(std__collections__Array_tests__features__test_struct_layout__Outer* self);
 void std__collections__Array_tests__features__test_struct_layout__Outer_reset_uninit(std__collections__Array_tests__features__test_struct_layout__Outer* self, size_t len);
 void std__collections__Array_tests__features__test_struct_layout__Outer_resize(std__collections__Array_tests__features__test_struct_layout__Outer* self, size_t new_len);
-void std__collections__Array_tests__features__test_struct_layout__Outer_deinit(std__collections__Array_tests__features__test_struct_layout__Outer* self);
 tests__features__test_struct_layout__Outer std__collections__Array_tests__features__test_struct_layout__Outer_get(std__collections__Array_tests__features__test_struct_layout__Outer* self, size_t i);
 void std__collections__Array_tests__features__test_struct_layout__Outer_set(std__collections__Array_tests__features__test_struct_layout__Outer* self, size_t i, tests__features__test_struct_layout__Outer value);
-std__collections__List_tests__features__test_struct_layout__Outer std__collections__List_tests__features__test_struct_layout__Outer_init(tests__features__test_struct_layout__Outer* items_data, size_t items_len);
+std__collections__List_tests__features__test_struct_layout__Outer std__collections__List_tests__features__test_struct_layout__Outer_new(tests__features__test_struct_layout__Outer* items_data, size_t items_len);
 void std__collections__List_tests__features__test_struct_layout__Outer_add(std__collections__List_tests__features__test_struct_layout__Outer* self, tests__features__test_struct_layout__Outer value);
 void std__collections__List_tests__features__test_struct_layout__Outer_grow(std__collections__List_tests__features__test_struct_layout__Outer* self);
 tests__features__test_struct_layout__Outer std__collections__List_tests__features__test_struct_layout__Outer_get(std__collections__List_tests__features__test_struct_layout__Outer* self, size_t index);
@@ -1004,7 +1004,7 @@ static void __kobel_drop_std__collections__List_i32(std__collections__List_i32* 
 }
 
 static void __kobel_drop_std__collections__Array_i32(std__collections__Array_i32* self) {
-    std__collections__Array_i32_deinit(self);
+    std__collections__Array_i32_drop(self);
 }
 
 static void __kobel_drop_std__collections__List_tests__features__test_struct_layout__Outer(std__collections__List_tests__features__test_struct_layout__Outer* self) {
@@ -1012,7 +1012,7 @@ static void __kobel_drop_std__collections__List_tests__features__test_struct_lay
 }
 
 static void __kobel_drop_std__collections__Array_tests__features__test_struct_layout__Outer(std__collections__Array_tests__features__test_struct_layout__Outer* self) {
-    std__collections__Array_tests__features__test_struct_layout__Outer_deinit(self);
+    std__collections__Array_tests__features__test_struct_layout__Outer_drop(self);
 }
 
 __kobel_eu_mut_ptr_u8__std__memory__MemErr std__memory__Heap_try_alloc(size_t size) {
@@ -1097,11 +1097,11 @@ testsupport__assert__assert_eq_usz(sizeof(tests__features__test_struct_layout__O
 }
 
 void tests__features__test_struct_layout__test_embedded_later_struct(void) {
-std__collections__List_i32 nums = std__collections__List_i32_init(NULL, 0);
+std__collections__List_i32 nums = std__collections__List_i32_new(NULL, 0);
 bool __kobel_alive_nums = true;
 std__collections__List_i32_plus_assign(&nums, 7);
 std__collections__List_i32_plus_assign(&nums, 8);
-std__collections__List_tests__features__test_struct_layout__Outer list = std__collections__List_tests__features__test_struct_layout__Outer_init(NULL, 0);
+std__collections__List_tests__features__test_struct_layout__Outer list = std__collections__List_tests__features__test_struct_layout__Outer_new(NULL, 0);
 bool __kobel_alive_list = true;
 int32_t i = 0;
 while (i < 12) {
@@ -1142,7 +1142,7 @@ int main(void) {
     return 0;
 }
 
-std__collections__Array_i32 std__collections__Array_i32_init(int32_t* items_data, size_t items_len) {
+std__collections__Array_i32 std__collections__Array_i32_new(int32_t* items_data, size_t items_len) {
 size_t n = items_len;
 if (n == 0) {
 return (std__collections__Array_i32){ std__memory__Heap_null_ptr_i32(), 0 };
@@ -1179,6 +1179,13 @@ __for_i = __for_i - 1;
 return (std__collections__Array_i32){ buf, n };
 }
 
+void std__collections__Array_i32_drop(std__collections__Array_i32* self) {
+if (self->len > 0) {
+std__memory__Heap_free_i32(self->data);
+self->len = 0;
+}
+}
+
 void std__collections__Array_i32_reset_uninit(std__collections__Array_i32* self, size_t len) {
 if (self->len > 0) {
 std__memory__Heap_free_i32(self->data);
@@ -1209,13 +1216,6 @@ self->data = std__memory__Heap_resize_i32(self->data, new_len);
 self->len = new_len;
 }
 
-void std__collections__Array_i32_deinit(std__collections__Array_i32* self) {
-if (self->len > 0) {
-std__memory__Heap_free_i32(self->data);
-self->len = 0;
-}
-}
-
 int32_t std__collections__Array_i32_get(std__collections__Array_i32* self, size_t i) {
     return self->data[i];
 }
@@ -1224,9 +1224,9 @@ void std__collections__Array_i32_set(std__collections__Array_i32* self, size_t i
     self->data[i] = value;
 }
 
-std__collections__List_i32 std__collections__List_i32_init(int32_t* items_data, size_t items_len) {
+std__collections__List_i32 std__collections__List_i32_new(int32_t* items_data, size_t items_len) {
 if (items_len == 0) {
-return (std__collections__List_i32){ std__collections__Array_i32_init(NULL, 0), 0 };
+return (std__collections__List_i32){ std__collections__Array_i32_new(NULL, 0), 0 };
 }
 size_t cap = items_len < 4 ? 4 : items_len;
 std__collections__Array_i32 buf = std__collections__array_uninit_i32(cap);
@@ -1287,7 +1287,7 @@ void std__collections__List_i32_plus_assign(std__collections__List_i32* self, in
     std__collections__List_i32_add(self, value);
 }
 
-std__collections__Array_tests__features__test_struct_layout__Outer std__collections__Array_tests__features__test_struct_layout__Outer_init(tests__features__test_struct_layout__Outer* items_data, size_t items_len) {
+std__collections__Array_tests__features__test_struct_layout__Outer std__collections__Array_tests__features__test_struct_layout__Outer_new(tests__features__test_struct_layout__Outer* items_data, size_t items_len) {
 size_t n = items_len;
 if (n == 0) {
 return (std__collections__Array_tests__features__test_struct_layout__Outer){ std__memory__Heap_null_ptr_tests__features__test_struct_layout__Outer(), 0 };
@@ -1324,6 +1324,13 @@ __for_i = __for_i - 1;
 return (std__collections__Array_tests__features__test_struct_layout__Outer){ buf, n };
 }
 
+void std__collections__Array_tests__features__test_struct_layout__Outer_drop(std__collections__Array_tests__features__test_struct_layout__Outer* self) {
+if (self->len > 0) {
+std__memory__Heap_free_tests__features__test_struct_layout__Outer(self->data);
+self->len = 0;
+}
+}
+
 void std__collections__Array_tests__features__test_struct_layout__Outer_reset_uninit(std__collections__Array_tests__features__test_struct_layout__Outer* self, size_t len) {
 if (self->len > 0) {
 std__memory__Heap_free_tests__features__test_struct_layout__Outer(self->data);
@@ -1354,13 +1361,6 @@ self->data = std__memory__Heap_resize_tests__features__test_struct_layout__Outer
 self->len = new_len;
 }
 
-void std__collections__Array_tests__features__test_struct_layout__Outer_deinit(std__collections__Array_tests__features__test_struct_layout__Outer* self) {
-if (self->len > 0) {
-std__memory__Heap_free_tests__features__test_struct_layout__Outer(self->data);
-self->len = 0;
-}
-}
-
 tests__features__test_struct_layout__Outer std__collections__Array_tests__features__test_struct_layout__Outer_get(std__collections__Array_tests__features__test_struct_layout__Outer* self, size_t i) {
     return self->data[i];
 }
@@ -1371,9 +1371,9 @@ void std__collections__Array_tests__features__test_struct_layout__Outer_set(std_
 if (__kobel_alive_value) __kobel_drop_tests__features__test_struct_layout__Outer(&value);
 }
 
-std__collections__List_tests__features__test_struct_layout__Outer std__collections__List_tests__features__test_struct_layout__Outer_init(tests__features__test_struct_layout__Outer* items_data, size_t items_len) {
+std__collections__List_tests__features__test_struct_layout__Outer std__collections__List_tests__features__test_struct_layout__Outer_new(tests__features__test_struct_layout__Outer* items_data, size_t items_len) {
 if (items_len == 0) {
-return (std__collections__List_tests__features__test_struct_layout__Outer){ std__collections__Array_tests__features__test_struct_layout__Outer_init(NULL, 0), 0 };
+return (std__collections__List_tests__features__test_struct_layout__Outer){ std__collections__Array_tests__features__test_struct_layout__Outer_new(NULL, 0), 0 };
 }
 size_t cap = items_len < 4 ? 4 : items_len;
 std__collections__Array_tests__features__test_struct_layout__Outer buf = std__collections__array_uninit_tests__features__test_struct_layout__Outer(cap);
@@ -1457,7 +1457,7 @@ void std__memory__Heap_free_i32(int32_t* ptr) {
 }
 
 std__collections__Array_i32 std__collections__array_uninit_i32(size_t len) {
-std__collections__Array_i32 a = std__collections__Array_i32_init(NULL, 0);
+std__collections__Array_i32 a = std__collections__Array_i32_new(NULL, 0);
 bool __kobel_alive_a = true;
 std__collections__Array_i32_reset_uninit(&a, len);
 {
@@ -1472,7 +1472,7 @@ void std__memory__Heap_free_tests__features__test_struct_layout__Outer(tests__fe
 }
 
 std__collections__Array_tests__features__test_struct_layout__Outer std__collections__array_uninit_tests__features__test_struct_layout__Outer(size_t len) {
-std__collections__Array_tests__features__test_struct_layout__Outer a = std__collections__Array_tests__features__test_struct_layout__Outer_init(NULL, 0);
+std__collections__Array_tests__features__test_struct_layout__Outer a = std__collections__Array_tests__features__test_struct_layout__Outer_new(NULL, 0);
 bool __kobel_alive_a = true;
 std__collections__Array_tests__features__test_struct_layout__Outer_reset_uninit(&a, len);
 {

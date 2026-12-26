@@ -154,7 +154,7 @@ impl Parser {
 		);
 	}
 
-	pub fn parse_init_decl(&self, public: bool): &AstNode {
+	pub fn parse_new_decl(&self, public: bool): &AstNode {
 		val kw = self.advance(); // 'new'
 		val type_params = self.parse_generic_params();
 		val params = self.parse_param_list(false, "Expected '(' after 'new'");
@@ -169,12 +169,12 @@ impl Parser {
 		val return_type = self.node(NodeData.NamedType("Self", List<&AstNode>()), kw.span);
 		val body = self.parse_callable_body("Expected ';' or '{' for constructor body");
 		return self.node(
-			NodeData.FnDecl("init", type_params, params, return_type, body, public, false, true, false),
+			NodeData.FnDecl("new", type_params, params, return_type, body, public, false, true, false),
 			kw.span
 		);
 	}
 
-	pub fn parse_deinit_decl(&self, public: bool): &AstNode {
+	pub fn parse_drop_decl(&self, public: bool): &AstNode {
 		val kw = self.advance(); // 'drop'
 		if (public) {
 			self.error(kw, "Destructor 'drop' cannot be declared 'pub'");
@@ -192,7 +192,7 @@ impl Parser {
 		var params = List<Param>();
 		params += Param("self", null, Receiver.PTR_MUT, null);
 		return self.node(
-			NodeData.FnDecl("deinit", List<GenericParam>(), params, null, body, false, false, false, true),
+			NodeData.FnDecl("drop", List<GenericParam>(), params, null, body, false, false, false, true),
 			kw.span
 		);
 	}
@@ -305,10 +305,10 @@ impl Parser {
 				}
 				.check(TokenType.KW_FN) -> methods += self.parse_fn_decl(m_pub);
 				.check_ctx("op") -> methods += self.parse_op_decl(m_pub);
-				.check_ctx("new") -> methods += self.parse_init_decl(m_pub);
+				.check_ctx("new") -> methods += self.parse_new_decl(m_pub);
 				.check_ctx("drop") -> {
 					self.error(self.peek(), "Destructor 'drop' cannot be declared inside a trait");
-					val _bad_deinit = self.parse_deinit_decl(m_pub);
+					val _bad_drop = self.parse_drop_decl(m_pub);
 				}
 				else -> {
 					val tok = self.peek();
@@ -358,7 +358,7 @@ impl Parser {
 				.check_ctx("const") && .peek(1).type != TokenType.COLON -> consts += self.parse_const_decl(m_pub);
 				.check_ctx("new") && .peek(1).type != TokenType.COLON -> {
 					self.error(self.peek(), "Objects cannot declare 'new' constructors; an object cannot be instantiated");
-					val _bad_init = self.parse_init_decl(m_pub);
+					val _bad_new = self.parse_new_decl(m_pub);
 				}
 				.check_ctx("op") && .peek(1).type != TokenType.COLON -> {
 					self.error(self.peek(), "Objects cannot declare operators; an object cannot be instantiated");
@@ -366,7 +366,7 @@ impl Parser {
 				}
 				.check_ctx("drop") && .peek(1).type != TokenType.COLON -> {
 					self.error(self.peek(), "Objects cannot declare 'drop' destructors; an object cannot be instantiated");
-					val _bad_deinit = self.parse_deinit_decl(m_pub);
+					val _bad_drop = self.parse_drop_decl(m_pub);
 				}
 				.check(TokenType.IDENTIFIER) && .peek(1).type == TokenType.COLON -> {
 					self.error(
@@ -436,12 +436,12 @@ impl Parser {
 				}
 				.check(TokenType.KW_FN) -> methods += self.parse_fn_decl(m_pub);
 				.check_ctx("op") -> methods += self.parse_op_decl(m_pub);
-				.check_ctx("new") -> methods += self.parse_init_decl(m_pub);
+				.check_ctx("new") -> methods += self.parse_new_decl(m_pub);
 				.check_ctx("drop") -> {
 					if (!trait_name.empty()) {
 						self.error(self.peek(), "Destructor 'drop' cannot be declared inside a trait implementation");
 					}
-					methods += self.parse_deinit_decl(m_pub);
+					methods += self.parse_drop_decl(m_pub);
 				}
 				else -> {
 					val tok = self.peek();

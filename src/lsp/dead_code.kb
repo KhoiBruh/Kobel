@@ -408,7 +408,7 @@ fn compute_live_module_defs(index: *SemanticIndex, doc_mod: str): HashSet<str> {
 			&& !def.container.empty()
 			&& (method_priv_struct || method_priv_object || method_priv_enum);
 		val pub_root = def.is_public && !method_of_priv_type;
-		val special_root = def.is_special_fn && def.name != "init";
+		val special_root = def.is_special_fn && def.name != "new";
 		val is_root = non_decl_role || !def.has_body || def.is_trait_impl || pub_root || special_root;
 		if (is_root && live.add(def.key)) {
 			queue += def.key;

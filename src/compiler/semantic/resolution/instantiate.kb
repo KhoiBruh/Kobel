@@ -188,7 +188,7 @@ impl TypeResolver {
 									NodeData.FnDecl(
 										mf.name, mf.type_params, m_params,
 										m_rt, m_body, mf.public,
-										mf.operator, mf.initializer, mf.is_deinit
+										mf.operator, mf.is_new, mf.is_drop
 									),
 									m.span
 								);
@@ -293,7 +293,7 @@ impl TypeResolver {
 				NodeData.FnDecl(
 					cname, List<GenericParam>(), params,
 					rt, f.body, f.public,
-					f.operator, f.initializer, f.is_deinit
+					f.operator, f.is_new, f.is_drop
 				),
 				fn_node.span
 			);
@@ -624,13 +624,13 @@ impl TypeResolver {
 
 					val is_static = f.params.empty() || f.params[0].name != "self";
 					val is_move = !is_static && f.params[0].receiver == Receiver.MOVE;
-					if (f.is_deinit && st_info.deinit_c_name.empty()) {
-						st_info.deinit_c_name = m_c_name;
+					if (f.is_drop && st_info.drop_c_name.empty()) {
+						st_info.drop_c_name = m_c_name;
 					}
 					val mi = self.arena.create_val(
 						MethodInfo(
 							f.name, m_c_name, fn_type, m_node, self.current_module,
-							f.operator, is_static, f.initializer, is_move, f.public, f.is_deinit
+							f.operator, is_static, f.is_new, is_move, f.public, f.is_drop
 						)
 					);
 					st_info.methods += mi;

@@ -220,7 +220,7 @@ impl InlayCollector {
 	}
 
 	fn emit_fn_return_hint(&self, fn_node: *AstNode, f: *FnDecl) {
-		if (f.initializer || f.body == null) return;
+		if (f.is_new || f.body == null) return;
 
 		// Locate the closing ')' of the function parameter list; only emit when `=>` follows directly
 		var idx = find_token_index_at_or_after(self.tokens, fn_node.span.line, fn_node.span.col);

@@ -1114,7 +1114,7 @@ __kobel_eu_usz__std__string__SearchErr str_index_of(kobel_str self, kobel_str su
 bool str_contains(kobel_str self, kobel_str sub);
 void std__io__println(kobel_str s);
 void std__process__Process_exit(int32_t code);
-tests__features__test_syntax__PointWithDefaults tests__features__test_syntax__PointWithDefaults_init(int32_t x, int32_t y);
+tests__features__test_syntax__PointWithDefaults tests__features__test_syntax__PointWithDefaults_new(int32_t x, int32_t y);
 tests__features__test_syntax__PointWithDefaults tests__features__test_syntax__PointWithDefaults_add_offset(tests__features__test_syntax__PointWithDefaults* self, int32_t dx, int32_t dy);
 kobel_str tests__features__test_syntax__SafeNode_get_name(tests__features__test_syntax__SafeNode* self);
 tests__features__test_syntax__SafeNode* tests__features__test_syntax__SafeNode_get_child(tests__features__test_syntax__SafeNode* self);
@@ -1140,39 +1140,39 @@ bool tests__features__test_syntax__test_multiline_strings(void);
 bool tests__features__test_syntax__test_in_operator(void);
 int32_t tests__features__test_syntax__run_tests(void);
 static void __kobel_user_main(void);
-std__collections__Array_str std__collections__Array_str_init(kobel_str* items_data, size_t items_len);
+std__collections__Array_str std__collections__Array_str_new(kobel_str* items_data, size_t items_len);
+void std__collections__Array_str_drop(std__collections__Array_str* self);
 void std__collections__Array_str_reset_uninit(std__collections__Array_str* self, size_t len);
 void std__collections__Array_str_resize(std__collections__Array_str* self, size_t new_len);
-void std__collections__Array_str_deinit(std__collections__Array_str* self);
 kobel_str std__collections__Array_str_get(std__collections__Array_str* self, size_t i);
 void std__collections__Array_str_set(std__collections__Array_str* self, size_t i, kobel_str value);
-std__collections__List_str std__collections__List_str_init(kobel_str* items_data, size_t items_len);
+std__collections__List_str std__collections__List_str_new(kobel_str* items_data, size_t items_len);
 void std__collections__List_str_add(std__collections__List_str* self, kobel_str value);
 void std__collections__List_str_grow(std__collections__List_str* self);
 __kobel_eu_usz__std__collections__CollectionErr std__collections__List_str_index_of(std__collections__List_str* self, kobel_str value);
 bool std__collections__List_str_contains(std__collections__List_str* self, kobel_str value);
 void std__collections__List_str_plus_assign(std__collections__List_str* self, kobel_str value);
-std__collections__Array_i32 std__collections__Array_i32_init(int32_t* items_data, size_t items_len);
+std__collections__Array_i32 std__collections__Array_i32_new(int32_t* items_data, size_t items_len);
+void std__collections__Array_i32_drop(std__collections__Array_i32* self);
 void std__collections__Array_i32_reset_uninit(std__collections__Array_i32* self, size_t len);
-void std__collections__Array_i32_deinit(std__collections__Array_i32* self);
 int32_t std__collections__Array_i32_get(std__collections__Array_i32* self, size_t i);
 void std__collections__Array_i32_set(std__collections__Array_i32* self, size_t i, int32_t value);
-std__collections__Array_usz std__collections__Array_usz_init(size_t* items_data, size_t items_len);
+std__collections__Array_usz std__collections__Array_usz_new(size_t* items_data, size_t items_len);
+void std__collections__Array_usz_drop(std__collections__Array_usz* self);
 void std__collections__Array_usz_reset_uninit(std__collections__Array_usz* self, size_t len);
-void std__collections__Array_usz_deinit(std__collections__Array_usz* self);
 size_t std__collections__Array_usz_get(std__collections__Array_usz* self, size_t i);
 void std__collections__Array_usz_set(std__collections__Array_usz* self, size_t i, size_t value);
-std__collections__Array_bool std__collections__Array_bool_init(bool* items_data, size_t items_len);
+std__collections__Array_bool std__collections__Array_bool_new(bool* items_data, size_t items_len);
+void std__collections__Array_bool_drop(std__collections__Array_bool* self);
 void std__collections__Array_bool_reset_filled(std__collections__Array_bool* self, size_t len, bool value);
-void std__collections__Array_bool_deinit(std__collections__Array_bool* self);
 bool std__collections__Array_bool_get(std__collections__Array_bool* self, size_t i);
 void std__collections__Array_bool_set(std__collections__Array_bool* self, size_t i, bool value);
-std__collections__HashMap_str_i32 std__collections__HashMap_str_i32_init(size_t init_cap);
+std__collections__HashMap_str_i32 std__collections__HashMap_str_i32_new(size_t init_cap);
 bool std__collections__HashMap_str_i32_find_slot(std__collections__HashMap_str_i32* self, kobel_str key, size_t* out_idx);
 void std__collections__HashMap_str_i32_grow(std__collections__HashMap_str_i32* self);
 void std__collections__HashMap_str_i32_set(std__collections__HashMap_str_i32* self, kobel_str key, int32_t value);
 bool std__collections__HashMap_str_i32_contains(std__collections__HashMap_str_i32* self, kobel_str key);
-std__collections__HashSet_str std__collections__HashSet_str_init(size_t init_cap);
+std__collections__HashSet_str std__collections__HashSet_str_new(size_t init_cap);
 bool std__collections__HashSet_str_add(std__collections__HashSet_str* self, kobel_str key);
 void std__collections__HashSet_str_grow(std__collections__HashSet_str* self);
 bool std__collections__HashSet_str_plus_assign(std__collections__HashSet_str* self, kobel_str key);
@@ -1220,7 +1220,7 @@ static void __kobel_drop_std__collections__List_str(std__collections__List_str* 
 }
 
 static void __kobel_drop_std__collections__Array_str(std__collections__Array_str* self) {
-    std__collections__Array_str_deinit(self);
+    std__collections__Array_str_drop(self);
 }
 
 static void __kobel_drop_std__collections__HashMap_str_i32(std__collections__HashMap_str_i32* self) {
@@ -1231,15 +1231,15 @@ static void __kobel_drop_std__collections__HashMap_str_i32(std__collections__Has
 }
 
 static void __kobel_drop_std__collections__Array_i32(std__collections__Array_i32* self) {
-    std__collections__Array_i32_deinit(self);
+    std__collections__Array_i32_drop(self);
 }
 
 static void __kobel_drop_std__collections__Array_usz(std__collections__Array_usz* self) {
-    std__collections__Array_usz_deinit(self);
+    std__collections__Array_usz_drop(self);
 }
 
 static void __kobel_drop_std__collections__Array_bool(std__collections__Array_bool* self) {
-    std__collections__Array_bool_deinit(self);
+    std__collections__Array_bool_drop(self);
 }
 
 static void __kobel_drop_std__collections__HashSet_str(std__collections__HashSet_str* self) {
@@ -1415,12 +1415,12 @@ void std__process__Process_exit(int32_t code) {
     exit(code);
 }
 
-tests__features__test_syntax__PointWithDefaults tests__features__test_syntax__PointWithDefaults_init(int32_t x, int32_t y) {
+tests__features__test_syntax__PointWithDefaults tests__features__test_syntax__PointWithDefaults_new(int32_t x, int32_t y) {
     return (tests__features__test_syntax__PointWithDefaults){ x, y };
 }
 
 tests__features__test_syntax__PointWithDefaults tests__features__test_syntax__PointWithDefaults_add_offset(tests__features__test_syntax__PointWithDefaults* self, int32_t dx, int32_t dy) {
-return tests__features__test_syntax__PointWithDefaults_init(self->x + dx, self->y + dy);
+return tests__features__test_syntax__PointWithDefaults_new(self->x + dx, self->y + dy);
 }
 
 kobel_str tests__features__test_syntax__SafeNode_get_name(tests__features__test_syntax__SafeNode* self) {
@@ -1660,7 +1660,7 @@ return false;
 if (tests__features__test_syntax__add_nums_default(5, 1, 2) != 8) {
 return false;
 }
-tests__features__test_syntax__ConfigWithDefaults c1 = (tests__features__test_syntax__ConfigWithDefaults){ KOBEL_STR("localhost"), 8080, false, std__collections__List_str_init(NULL, 0) };
+tests__features__test_syntax__ConfigWithDefaults c1 = (tests__features__test_syntax__ConfigWithDefaults){ KOBEL_STR("localhost"), 8080, false, std__collections__List_str_new(NULL, 0) };
 bool __kobel_alive_c1 = true;
 if (!kobel_streq(c1.host, KOBEL_STR("localhost")) || c1.port != 8080 || c1.debug != false || c1.tags.len != 0) {
 {
@@ -1669,7 +1669,7 @@ if (__kobel_alive_c1) __kobel_drop_tests__features__test_syntax__ConfigWithDefau
 return __ret_tmp;
 }
 }
-tests__features__test_syntax__ConfigWithDefaults c2 = (tests__features__test_syntax__ConfigWithDefaults){ KOBEL_STR("0.0.0.0"), 3000, true, std__collections__List_str_init(NULL, 0) };
+tests__features__test_syntax__ConfigWithDefaults c2 = (tests__features__test_syntax__ConfigWithDefaults){ KOBEL_STR("0.0.0.0"), 3000, true, std__collections__List_str_new(NULL, 0) };
 bool __kobel_alive_c2 = true;
 if (!kobel_streq(c2.host, KOBEL_STR("0.0.0.0")) || c2.port != 3000 || c2.debug != true) {
 {
@@ -1679,7 +1679,7 @@ if (__kobel_alive_c1) __kobel_drop_tests__features__test_syntax__ConfigWithDefau
 return __ret_tmp;
 }
 }
-tests__features__test_syntax__PointWithDefaults p0 = tests__features__test_syntax__PointWithDefaults_init(0, 0);
+tests__features__test_syntax__PointWithDefaults p0 = tests__features__test_syntax__PointWithDefaults_new(0, 0);
 if (p0.x != 0 || p0.y != 0) {
 {
 bool __ret_tmp = false;
@@ -1688,7 +1688,7 @@ if (__kobel_alive_c1) __kobel_drop_tests__features__test_syntax__ConfigWithDefau
 return __ret_tmp;
 }
 }
-tests__features__test_syntax__PointWithDefaults p1 = tests__features__test_syntax__PointWithDefaults_init(10, 0);
+tests__features__test_syntax__PointWithDefaults p1 = tests__features__test_syntax__PointWithDefaults_new(10, 0);
 if (p1.x != 10 || p1.y != 0) {
 {
 bool __ret_tmp = false;
@@ -1697,7 +1697,7 @@ if (__kobel_alive_c1) __kobel_drop_tests__features__test_syntax__ConfigWithDefau
 return __ret_tmp;
 }
 }
-tests__features__test_syntax__PointWithDefaults p2 = tests__features__test_syntax__PointWithDefaults_init(10, 20);
+tests__features__test_syntax__PointWithDefaults p2 = tests__features__test_syntax__PointWithDefaults_new(10, 20);
 if (p2.x != 10 || p2.y != 20) {
 {
 bool __ret_tmp = false;
@@ -2224,7 +2224,7 @@ kobel_str s4 = kobel_concat(5, KOBEL_STR("Hello "), name, KOBEL_STR("! You have 
 if (!kobel_streq(s4, KOBEL_STR("Hello Kobel! You have 3 messages."))) {
 return false;
 }
-std__collections__Array_str arr = std__collections__Array_str_init((kobel_str[]){ KOBEL_STR("foobar"), KOBEL_STR("baz") }, 2);
+std__collections__Array_str arr = std__collections__Array_str_new((kobel_str[]){ KOBEL_STR("foobar"), KOBEL_STR("baz") }, 2);
 bool __kobel_alive_arr = true;
 if (arr.len != 2 || !kobel_streq(std__collections__Array_str_get(&arr, 0), KOBEL_STR("foobar")) || !kobel_streq(std__collections__Array_str_get(&arr, 1), KOBEL_STR("baz"))) {
 {
@@ -2282,7 +2282,7 @@ return false;
 if (str_contains(s, KOBEL_STR("xyz"))) {
 return false;
 }
-std__collections__List_str list = std__collections__List_str_init(NULL, 0);
+std__collections__List_str list = std__collections__List_str_new(NULL, 0);
 bool __kobel_alive_list = true;
 std__collections__List_str_plus_assign(&list, KOBEL_STR("foo"));
 std__collections__List_str_plus_assign(&list, KOBEL_STR("bar"));
@@ -2300,7 +2300,7 @@ if (__kobel_alive_list) __kobel_drop_std__collections__List_str(&list);
 return __ret_tmp;
 }
 }
-std__collections__HashMap_str_i32 map = std__collections__HashMap_str_i32_init(0);
+std__collections__HashMap_str_i32 map = std__collections__HashMap_str_i32_new(0);
 bool __kobel_alive_map = true;
 std__collections__HashMap_str_i32_set(&map, KOBEL_STR("k1"), 10);
 if (!std__collections__HashMap_str_i32_contains(&map, KOBEL_STR("k1"))) {
@@ -2319,7 +2319,7 @@ if (__kobel_alive_list) __kobel_drop_std__collections__List_str(&list);
 return __ret_tmp;
 }
 }
-std__collections__HashSet_str set = std__collections__HashSet_str_init(0);
+std__collections__HashSet_str set = std__collections__HashSet_str_new(0);
 bool __kobel_alive_set = true;
 std__collections__HashSet_str_plus_assign(&set, KOBEL_STR("alpha"));
 if (!std__collections__HashSet_str_contains(&set, KOBEL_STR("alpha"))) {
@@ -2416,7 +2416,7 @@ int main(void) {
     return 0;
 }
 
-std__collections__Array_str std__collections__Array_str_init(kobel_str* items_data, size_t items_len) {
+std__collections__Array_str std__collections__Array_str_new(kobel_str* items_data, size_t items_len) {
 size_t n = items_len;
 if (n == 0) {
 return (std__collections__Array_str){ std__memory__Heap_null_ptr_str(), 0 };
@@ -2453,6 +2453,13 @@ __for_i = __for_i - 1;
 return (std__collections__Array_str){ buf, n };
 }
 
+void std__collections__Array_str_drop(std__collections__Array_str* self) {
+if (self->len > 0) {
+std__memory__Heap_free_str(self->data);
+self->len = 0;
+}
+}
+
 void std__collections__Array_str_reset_uninit(std__collections__Array_str* self, size_t len) {
 if (self->len > 0) {
 std__memory__Heap_free_str(self->data);
@@ -2483,13 +2490,6 @@ self->data = std__memory__Heap_resize_str(self->data, new_len);
 self->len = new_len;
 }
 
-void std__collections__Array_str_deinit(std__collections__Array_str* self) {
-if (self->len > 0) {
-std__memory__Heap_free_str(self->data);
-self->len = 0;
-}
-}
-
 kobel_str std__collections__Array_str_get(std__collections__Array_str* self, size_t i) {
     return self->data[i];
 }
@@ -2498,9 +2498,9 @@ void std__collections__Array_str_set(std__collections__Array_str* self, size_t i
     self->data[i] = value;
 }
 
-std__collections__List_str std__collections__List_str_init(kobel_str* items_data, size_t items_len) {
+std__collections__List_str std__collections__List_str_new(kobel_str* items_data, size_t items_len) {
 if (items_len == 0) {
-return (std__collections__List_str){ std__collections__Array_str_init(NULL, 0), 0 };
+return (std__collections__List_str){ std__collections__Array_str_new(NULL, 0), 0 };
 }
 size_t cap = items_len < 4 ? 4 : items_len;
 std__collections__Array_str buf = std__collections__array_uninit_str(cap);
@@ -2595,7 +2595,7 @@ void std__collections__List_str_plus_assign(std__collections__List_str* self, ko
     std__collections__List_str_add(self, value);
 }
 
-std__collections__Array_i32 std__collections__Array_i32_init(int32_t* items_data, size_t items_len) {
+std__collections__Array_i32 std__collections__Array_i32_new(int32_t* items_data, size_t items_len) {
 size_t n = items_len;
 if (n == 0) {
 return (std__collections__Array_i32){ std__memory__Heap_null_ptr_i32(), 0 };
@@ -2632,6 +2632,13 @@ __for_i = __for_i - 1;
 return (std__collections__Array_i32){ buf, n };
 }
 
+void std__collections__Array_i32_drop(std__collections__Array_i32* self) {
+if (self->len > 0) {
+std__memory__Heap_free_i32(self->data);
+self->len = 0;
+}
+}
+
 void std__collections__Array_i32_reset_uninit(std__collections__Array_i32* self, size_t len) {
 if (self->len > 0) {
 std__memory__Heap_free_i32(self->data);
@@ -2645,13 +2652,6 @@ self->data = std__memory__Heap_create_i32(len);
 self->len = len;
 }
 
-void std__collections__Array_i32_deinit(std__collections__Array_i32* self) {
-if (self->len > 0) {
-std__memory__Heap_free_i32(self->data);
-self->len = 0;
-}
-}
-
 int32_t std__collections__Array_i32_get(std__collections__Array_i32* self, size_t i) {
     return self->data[i];
 }
@@ -2660,7 +2660,7 @@ void std__collections__Array_i32_set(std__collections__Array_i32* self, size_t i
     self->data[i] = value;
 }
 
-std__collections__Array_usz std__collections__Array_usz_init(size_t* items_data, size_t items_len) {
+std__collections__Array_usz std__collections__Array_usz_new(size_t* items_data, size_t items_len) {
 size_t n = items_len;
 if (n == 0) {
 return (std__collections__Array_usz){ std__memory__Heap_null_ptr_usz(), 0 };
@@ -2697,6 +2697,13 @@ __for_i = __for_i - 1;
 return (std__collections__Array_usz){ buf, n };
 }
 
+void std__collections__Array_usz_drop(std__collections__Array_usz* self) {
+if (self->len > 0) {
+std__memory__Heap_free_usz(self->data);
+self->len = 0;
+}
+}
+
 void std__collections__Array_usz_reset_uninit(std__collections__Array_usz* self, size_t len) {
 if (self->len > 0) {
 std__memory__Heap_free_usz(self->data);
@@ -2710,13 +2717,6 @@ self->data = std__memory__Heap_create_usz(len);
 self->len = len;
 }
 
-void std__collections__Array_usz_deinit(std__collections__Array_usz* self) {
-if (self->len > 0) {
-std__memory__Heap_free_usz(self->data);
-self->len = 0;
-}
-}
-
 size_t std__collections__Array_usz_get(std__collections__Array_usz* self, size_t i) {
     return self->data[i];
 }
@@ -2725,7 +2725,7 @@ void std__collections__Array_usz_set(std__collections__Array_usz* self, size_t i
     self->data[i] = value;
 }
 
-std__collections__Array_bool std__collections__Array_bool_init(bool* items_data, size_t items_len) {
+std__collections__Array_bool std__collections__Array_bool_new(bool* items_data, size_t items_len) {
 size_t n = items_len;
 if (n == 0) {
 return (std__collections__Array_bool){ std__memory__Heap_null_ptr_bool(), 0 };
@@ -2760,6 +2760,13 @@ __for_i = __for_i - 1;
 }
 }
 return (std__collections__Array_bool){ buf, n };
+}
+
+void std__collections__Array_bool_drop(std__collections__Array_bool* self) {
+if (self->len > 0) {
+std__memory__Heap_free_bool(self->data);
+self->len = 0;
+}
 }
 
 void std__collections__Array_bool_reset_filled(std__collections__Array_bool* self, size_t len, bool value) {
@@ -2804,13 +2811,6 @@ self->data = buf;
 self->len = len;
 }
 
-void std__collections__Array_bool_deinit(std__collections__Array_bool* self) {
-if (self->len > 0) {
-std__memory__Heap_free_bool(self->data);
-self->len = 0;
-}
-}
-
 bool std__collections__Array_bool_get(std__collections__Array_bool* self, size_t i) {
     return self->data[i];
 }
@@ -2819,9 +2819,9 @@ void std__collections__Array_bool_set(std__collections__Array_bool* self, size_t
     self->data[i] = value;
 }
 
-std__collections__HashMap_str_i32 std__collections__HashMap_str_i32_init(size_t init_cap) {
+std__collections__HashMap_str_i32 std__collections__HashMap_str_i32_new(size_t init_cap) {
 if (init_cap == 0) {
-return (std__collections__HashMap_str_i32){ std__collections__Array_str_init(NULL, 0), std__collections__Array_i32_init(NULL, 0), std__collections__Array_usz_init(NULL, 0), std__collections__Array_bool_init(NULL, 0), 0 };
+return (std__collections__HashMap_str_i32){ std__collections__Array_str_new(NULL, 0), std__collections__Array_i32_new(NULL, 0), std__collections__Array_usz_new(NULL, 0), std__collections__Array_bool_new(NULL, 0), 0 };
 }
 size_t cap = 8;
 while (cap < init_cap) {
@@ -2934,9 +2934,9 @@ size_t idx = 0;
 return std__collections__HashMap_str_i32_find_slot(self, key, &idx);
 }
 
-std__collections__HashSet_str std__collections__HashSet_str_init(size_t init_cap) {
+std__collections__HashSet_str std__collections__HashSet_str_new(size_t init_cap) {
 if (init_cap == 0) {
-return (std__collections__HashSet_str){ std__collections__Array_str_init(NULL, 0), std__collections__Array_usz_init(NULL, 0), std__collections__Array_bool_init(NULL, 0), 0 };
+return (std__collections__HashSet_str){ std__collections__Array_str_new(NULL, 0), std__collections__Array_usz_new(NULL, 0), std__collections__Array_bool_new(NULL, 0), 0 };
 }
 size_t cap = 8;
 while (cap < init_cap) {
@@ -3082,7 +3082,7 @@ void std__memory__Heap_free_str(kobel_str* ptr) {
 }
 
 std__collections__Array_str std__collections__array_uninit_str(size_t len) {
-std__collections__Array_str a = std__collections__Array_str_init(NULL, 0);
+std__collections__Array_str a = std__collections__Array_str_new(NULL, 0);
 bool __kobel_alive_a = true;
 std__collections__Array_str_reset_uninit(&a, len);
 {
@@ -3105,7 +3105,7 @@ void std__memory__Heap_free_bool(bool* ptr) {
 }
 
 std__collections__Array_i32 std__collections__array_uninit_i32(size_t len) {
-std__collections__Array_i32 a = std__collections__Array_i32_init(NULL, 0);
+std__collections__Array_i32 a = std__collections__Array_i32_new(NULL, 0);
 bool __kobel_alive_a = true;
 std__collections__Array_i32_reset_uninit(&a, len);
 {
@@ -3116,7 +3116,7 @@ return __ret_tmp;
 }
 
 std__collections__Array_usz std__collections__array_uninit_usz(size_t len) {
-std__collections__Array_usz a = std__collections__Array_usz_init(NULL, 0);
+std__collections__Array_usz a = std__collections__Array_usz_new(NULL, 0);
 bool __kobel_alive_a = true;
 std__collections__Array_usz_reset_uninit(&a, len);
 {
@@ -3127,7 +3127,7 @@ return __ret_tmp;
 }
 
 std__collections__Array_bool std__collections__array_filled_bool(size_t len, bool value) {
-std__collections__Array_bool a = std__collections__Array_bool_init(NULL, 0);
+std__collections__Array_bool a = std__collections__Array_bool_new(NULL, 0);
 bool __kobel_alive_a = true;
 std__collections__Array_bool_reset_filled(&a, len, value);
 {

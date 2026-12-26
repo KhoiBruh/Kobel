@@ -117,7 +117,7 @@ pub enum NodeData {
 	// Declarations
 	ModuleDecl(path: List<str>, full_path: str),
 	UseDecl(path: List<str>, full_path: str, symbol_name: str, alias: str, wildcard: bool),
-	FnDecl(name: str, type_params: List<GenericParam>, params: List<Param>, return_type: ?&AstNode, body: ?&AstNode, public: bool, operator: bool, initializer: bool, is_deinit: bool),
+	FnDecl(name: str, type_params: List<GenericParam>, params: List<Param>, return_type: ?&AstNode, body: ?&AstNode, public: bool, operator: bool, is_new: bool, is_drop: bool),
 	StructDecl(name: str, type_params: List<GenericParam>, fields: List<StructField>, public: bool, forward: bool, emit_typedef: bool),
 	TraitDecl(name: str, type_params: List<GenericParam>, methods: List<&AstNode>, public: bool, meta: ?*TraitMeta),
 	ImplDecl(struct_name: str, type_params: List<GenericParam>, trait_name: str, methods: List<&AstNode>, assoc_bindings: ?*List<AssocBinding>),

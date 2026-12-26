@@ -58,6 +58,10 @@ impl Arena {
 		return Self(st, block_size);
 	}
 
+	drop {
+		self.release();
+	}
+
 	pub fn empty() => Self(null, 65536);
 
 	fn ensure_state(&self): &ArenaState {
@@ -115,10 +119,6 @@ impl Arena {
 		st.current = null;
 		Heap.free(st);
 		self.state = null;
-	}
-
-	drop {
-		self.release();
 	}
 
 	pub fn create<T>(&self) => self.alloc_bytes(T.size(), 8) as &T;

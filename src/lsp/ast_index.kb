@@ -356,10 +356,10 @@ pub fn format_fn_signature(
 	*params: List<Param>,
 	return_type: ?*AstNode,
 	is_op: bool = false,
-	is_init: bool = false
+	is_new: bool = false
 ): str {
 	var sb = StringBuilder();
-	if (is_init) sb += "init";
+	if (is_new) sb += "new";
 	else if (is_op) sb += "op ${name}";
 	else sb += "fn ${name}";
 
@@ -1074,14 +1074,14 @@ impl IndexWalker {
 		self.index.orig_node_keys[fn_node.addr()] = key;
 		val role = if (container.empty()) SymRole.FN else SymRole.METHOD;
 		val has_body = !is_extern && f.body != null;
-		val is_special = f.initializer || f.operator || f.is_deinit || f.name == "main";
+		val is_special = f.is_new || f.operator || f.is_drop || f.name == "main";
 
-		val search_name = if (f.initializer) "new" else f.name;
+		val search_name = if (f.is_new) "new" else f.name;
 		val tok = find_ident_token_after(self.tokens, fl, fc, search_name);
 		val r_line = if (tok.span.line > 0) tok.span.line else fl;
 		val r_col = if (tok.span.col > 0) tok.span.col else fc;
 
-		val sig = format_fn_signature(f.name, f.type_params, f.params, f.return_type, f.operator, f.initializer);
+		val sig = format_fn_signature(f.name, f.type_params, f.params, f.return_type, f.operator, f.is_new);
 		var p_names = List<str>();
 		var p_types = List<str>();
 		var is_vararg = false;
@@ -1099,7 +1099,7 @@ impl IndexWalker {
 			r_line, r_col, search_name.len, sig, ret_s, f.public, false, false,
 			is_vararg, p_names, p_types, ret_s, has_body, is_trait_impl, is_special
 		));
-		if (!f.initializer && !f.operator) {
+		if (!f.is_new && !f.operator) {
 			self.index.add_ref(RefInfo(
 				key, self.cur_file, self.cur_mod, r_line, r_col, f.name.len,
 				true, false, false, sig
@@ -1250,7 +1250,7 @@ impl IndexWalker {
 		for (tm in trait_info.methods) {
 			if (!tm.has_default && tm.name !in implemented) {
 				if (tm.node is FnDecl as tf) {
-					val sig = format_fn_signature(tf.name, tf.type_params, tf.params, tf.return_type, tf.operator, tf.initializer);
+					val sig = format_fn_signature(tf.name, tf.type_params, tf.params, tf.return_type, tf.operator, tf.is_new);
 					stubs += "\tpub ${sig} {\n\t\t\n\t}";
 				}
 			}

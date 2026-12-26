@@ -232,7 +232,7 @@ impl CCodeGen {
 			}
 			self.out += "\n";
 
-			// 4b. Destructor / Drop Helpers for structs with `deinit` or `needs_drop` fields
+			// 4b. Destructor / Drop Helpers for structs with `drop` or `needs_drop` fields
 			var drop_structs = List<*StructType>();
 			var drop_seen = HashSet<str>();
 			if (self.symtab != null) {
@@ -262,8 +262,8 @@ impl CCodeGen {
 			}
 			for (st in drop_structs) {
 				self.out += "static void __kobel_drop_${st.c_name}(${st.c_name}* self) {\n";
-				if (!st.deinit_c_name.empty()) {
-					self.out += "    ${st.deinit_c_name}(self);\n";
+				if (!st.drop_c_name.empty()) {
+					self.out += "    ${st.drop_c_name}(self);\n";
 				}
 				var fi = st.fields.len;
 				while (fi > 0) {

@@ -947,11 +947,11 @@ static inline std__memory__ArenaState* __kobel_unwrap___kobel_eu_mut_ptr_std__me
 }
 
 uint8_t* std__memory__Arena_alloc_bytes(std__memory__Arena* self, size_t size, size_t align);
-std__memory__Arena std__memory__Arena_init(size_t block_size);
+std__memory__Arena std__memory__Arena_new(size_t block_size);
+void std__memory__Arena_drop(std__memory__Arena* self);
 std__memory__ArenaState* std__memory__Arena_ensure_state(std__memory__Arena* self);
 void std__memory__Arena_new_block(std__memory__Arena* self, size_t min_size);
 void std__memory__Arena_release(std__memory__Arena* self);
-void std__memory__Arena_deinit(std__memory__Arena* self);
 __kobel_eu_mut_ptr_u8__std__memory__MemErr std__memory__Heap_try_alloc(size_t size);
 void std__process__Process_exit(int32_t code);
 int32_t test__generic_methods__run_tests(void);
@@ -981,7 +981,7 @@ kobel_str* std__memory__Arena_create_str(std__memory__Arena* self);
 
 static void __kobel_drop_std__memory__Arena(std__memory__Arena* self);
 static void __kobel_drop_std__memory__Arena(std__memory__Arena* self) {
-    std__memory__Arena_deinit(self);
+    std__memory__Arena_drop(self);
 }
 
 uint8_t* std__memory__Arena_alloc_bytes(std__memory__Arena* self, size_t size, size_t align) {
@@ -1009,9 +1009,13 @@ cur_blk->used = aligned_used + size;
 return ptr;
 }
 
-std__memory__Arena std__memory__Arena_init(size_t block_size) {
+std__memory__Arena std__memory__Arena_new(size_t block_size) {
 std__memory__ArenaState* st = std__memory__Heap_create_val_std__memory__ArenaState((std__memory__ArenaState){ NULL, block_size });
 return (std__memory__Arena){ st, block_size };
+}
+
+void std__memory__Arena_drop(std__memory__Arena* self) {
+std__memory__Arena_release(self);
 }
 
 std__memory__ArenaState* std__memory__Arena_ensure_state(std__memory__Arena* self) {
@@ -1055,10 +1059,6 @@ std__memory__Heap_free_std__memory__ArenaState(st);
 self->state = NULL;
 }
 
-void std__memory__Arena_deinit(std__memory__Arena* self) {
-std__memory__Arena_release(self);
-}
-
 __kobel_eu_mut_ptr_u8__std__memory__MemErr std__memory__Heap_try_alloc(size_t size) {
 size_t req = size == 0 ? 1 : size;
 uint8_t* __eu_elvis_1 = kobel_alloc(req);
@@ -1082,7 +1082,7 @@ test__generic_methods__Box_i32 boxed = (test__generic_methods__Box_i32){ 7 };
 if (test__generic_methods__Box_i32_get_twice(&boxed) != 14) {
 return 3;
 }
-std__memory__Arena arena = std__memory__Arena_init(1024);
+std__memory__Arena arena = std__memory__Arena_new(1024);
 bool __kobel_alive_arena = true;
 int32_t* p = std__memory__Arena_create_i32(&arena);
 *p = 9;

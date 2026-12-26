@@ -63,6 +63,10 @@ impl File {
 		return File(f);
 	}
 
+	drop {
+		self.close();
+	}
+
 	// ------------------------------------------------------------------------
 	// Instance methods on File handle
 	// ------------------------------------------------------------------------
@@ -74,10 +78,6 @@ impl File {
 			kobel_fs_fclose(self.handle);
 			self.handle = null;
 		}
-	}
-
-	drop {
-		self.close();
 	}
 
 	pub fn flush(*self): !FsErr {

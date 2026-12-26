@@ -5,7 +5,7 @@ mod compiler.semantic.checker;
  * BodyChecker - Call Expression & Constructor Resolution
  *
  * Resolves function calls, instance and primitive methods, type size queries,
- * string slicing, and struct construction (both `init` constructors and field lists).
+ * string slicing, and struct construction (both `new` constructors and field lists).
  * ============================================================================
  */
 
@@ -576,9 +576,9 @@ impl BodyChecker {
 		val orig_argc = call.args.len;
 
 		if (!callee_is_self) {
-			val init_cand = s_info.find_static_method_arity("init", call.args.len);
+			val init_cand = s_info.find_ctor_arity(call.args.len);
 			val nm = self.method_with_defaults(
-				"init", call.args.len, s_info.methods, call, init_cand
+				"new", call.args.len, s_info.methods, call, init_cand, false, true
 			);
 			if (nm != null) {
 				val nm_fn_ty = nm.fn_type;
@@ -639,7 +639,7 @@ impl BodyChecker {
 			self.report_error(
 				node,
 				"Cannot construct '${s_info.name}' from its fields: they are private to " +
-				"module '${s_info.module}'; add an 'init' constructor"
+				"module '${s_info.module}'; add a 'new' constructor"
 			);
 		}
 

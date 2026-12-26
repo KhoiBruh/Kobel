@@ -29,7 +29,7 @@ fn run_tests(): i32 {
 	val p1 = Point.create(3, 4);
 	if (p1.x != 3 || p1.y != 4) return 1;
 
-	// 2. Struct constructor Point(args) dispatches to init
+	// 2. Struct constructor Point(args) dispatches to new
 	val p2 = Point(5, 6);
 	if (p2.x != 5 || p2.y != 6) return 2;
 

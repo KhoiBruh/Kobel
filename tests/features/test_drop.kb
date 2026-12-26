@@ -1,4 +1,4 @@
-mod test.test_deinit;
+mod test.test_drop;
 
 use std.io.println;
 use std.collections.*;
@@ -18,27 +18,27 @@ pub struct Handle {
 impl Handle {
 	pub new(id: i32, trace: Trace) => Self(id, trace);
 
-	pub fn bump(&self, delta: i32) {
-		self.id += delta;
-	}
-
-	pub fn get_id(*self): i32 => self.id;
-
 	drop {
 		val n = *self.trace.count;
 		self.trace.log[n as usz] = self.id;
 		self.trace.count.write(n + 1);
 	}
+
+	pub fn bump(&self, delta: i32) {
+		self.id += delta;
+	}
+
+	pub fn get_id(*self): i32 => self.id;
 }
 
-// Aggregate struct without its own `deinit`, holding two `deinit` fields.
+// Aggregate struct without its own `drop`, holding two `drop` fields.
 // Fields must be dropped automatically in reverse declaration order (second, then first).
 pub struct PairHandle {
 	pub first: Handle,
 	pub second: Handle
 }
 
-// Struct with both its own `deinit` and a `deinit` field: `deinit` runs first, then field drops.
+// Struct with both its own `drop` and a `drop` field: `drop` runs first, then field drops.
 pub struct Wrapper {
 	pub tag: i32,
 	pub inner: Handle
@@ -67,7 +67,7 @@ fn consume_handle(h: Handle): i32 {
 	return res;
 }
 
-// Returning a `deinit` value moves it out without dropping it in the callee
+// Returning a `drop` value moves it out without dropping it in the callee
 fn make_handle(id: i32, trace: Trace): Handle {
 	val h = Handle(id, trace);
 	return h;
@@ -182,9 +182,9 @@ fn test_recursive_field_drops() {
 		val w = Wrapper(777, Handle(888, tr));
 		assert_eq_i32(w.tag, 777, "wrapper tag");
 	}
-	assert_eq_i32(count, 2, "wrapper deinit + inner field drop");
-	assert_eq_i32(buf[0], 777, "wrapper deinit runs before field drop");
-	assert_eq_i32(buf[1], 888, "inner field dropped after wrapper deinit");
+	assert_eq_i32(count, 2, "wrapper drop + inner field drop");
+	assert_eq_i32(buf[0], 777, "wrapper drop runs before field drop");
+	assert_eq_i32(buf[1], 888, "inner field dropped after wrapper drop");
 }
 
 pub fn main() {
@@ -192,5 +192,5 @@ pub fn main() {
 	test_move_and_conditional_drop_flag();
 	test_borrow_params_and_overwrite_and_early_drop();
 	test_recursive_field_drops();
-	println("test_deinit: PASS");
+	println("test_drop: PASS");
 }

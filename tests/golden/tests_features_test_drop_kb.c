@@ -782,10 +782,10 @@ typedef struct {
 typedef struct std__memory__MemErr std__memory__MemErr;
 typedef struct std__memory__MemErr__OutOfMemory std__memory__MemErr__OutOfMemory;
 #define std__memory__MemErr__OutOfMemory__TAG 0
-typedef struct test__test_deinit__Trace test__test_deinit__Trace;
-typedef struct test__test_deinit__Handle test__test_deinit__Handle;
-typedef struct test__test_deinit__PairHandle test__test_deinit__PairHandle;
-typedef struct test__test_deinit__Wrapper test__test_deinit__Wrapper;
+typedef struct test__test_drop__Trace test__test_drop__Trace;
+typedef struct test__test_drop__Handle test__test_drop__Handle;
+typedef struct test__test_drop__PairHandle test__test_drop__PairHandle;
+typedef struct test__test_drop__Wrapper test__test_drop__Wrapper;
 typedef struct std__collections__Array_i32 std__collections__Array_i32;
 typedef struct __kobel_eu_mut_ptr_u8__std__memory__MemErr __kobel_eu_mut_ptr_u8__std__memory__MemErr;
 typedef struct __kobel_eu_mut_ptr_i32__std__memory__MemErr __kobel_eu_mut_ptr_i32__std__memory__MemErr;
@@ -846,24 +846,24 @@ static inline kobel_str __kobel_fault_str_std__memory__MemErr(std__memory__MemEr
     }
 }
 
-struct test__test_deinit__Trace {
+struct test__test_drop__Trace {
     std__collections__Array_i32* log;
     int32_t* count;
 };
 
-struct test__test_deinit__Handle {
+struct test__test_drop__Handle {
     int32_t id;
-    test__test_deinit__Trace trace;
+    test__test_drop__Trace trace;
 };
 
-struct test__test_deinit__PairHandle {
-    test__test_deinit__Handle first;
-    test__test_deinit__Handle second;
+struct test__test_drop__PairHandle {
+    test__test_drop__Handle first;
+    test__test_drop__Handle second;
 };
 
-struct test__test_deinit__Wrapper {
+struct test__test_drop__Wrapper {
     int32_t tag;
-    test__test_deinit__Handle inner;
+    test__test_drop__Handle inner;
 };
 
 struct std__collections__Array_i32 {
@@ -913,54 +913,54 @@ void std__io__print(kobel_str string);
 void std__io__println(kobel_str s);
 void std__process__Process_exit(int32_t code);
 void testsupport__assert__assert_eq_i32(int32_t actual, int32_t expected, kobel_str msg);
-test__test_deinit__Handle test__test_deinit__Handle_init(int32_t id, test__test_deinit__Trace trace);
-int32_t test__test_deinit__Handle_get_id(test__test_deinit__Handle* self);
-void test__test_deinit__Handle_deinit(test__test_deinit__Handle* self);
-test__test_deinit__Wrapper test__test_deinit__Wrapper_init(int32_t tag, test__test_deinit__Handle inner);
-void test__test_deinit__Wrapper_deinit(test__test_deinit__Wrapper* self);
-int32_t test__test_deinit__read_id(test__test_deinit__Handle* h);
-void test__test_deinit__add_to_handle(test__test_deinit__Handle* h, int32_t delta);
-int32_t test__test_deinit__consume_handle(test__test_deinit__Handle h);
-test__test_deinit__Handle test__test_deinit__make_handle(int32_t id, test__test_deinit__Trace trace);
-void test__test_deinit__test_scope_order_and_defer(void);
-void test__test_deinit__test_move_and_conditional_drop_flag(void);
-void test__test_deinit__test_borrow_params_and_overwrite_and_early_drop(void);
-void test__test_deinit__test_recursive_field_drops(void);
+test__test_drop__Handle test__test_drop__Handle_new(int32_t id, test__test_drop__Trace trace);
+void test__test_drop__Handle_drop(test__test_drop__Handle* self);
+int32_t test__test_drop__Handle_get_id(test__test_drop__Handle* self);
+test__test_drop__Wrapper test__test_drop__Wrapper_new(int32_t tag, test__test_drop__Handle inner);
+void test__test_drop__Wrapper_drop(test__test_drop__Wrapper* self);
+int32_t test__test_drop__read_id(test__test_drop__Handle* h);
+void test__test_drop__add_to_handle(test__test_drop__Handle* h, int32_t delta);
+int32_t test__test_drop__consume_handle(test__test_drop__Handle h);
+test__test_drop__Handle test__test_drop__make_handle(int32_t id, test__test_drop__Trace trace);
+void test__test_drop__test_scope_order_and_defer(void);
+void test__test_drop__test_move_and_conditional_drop_flag(void);
+void test__test_drop__test_borrow_params_and_overwrite_and_early_drop(void);
+void test__test_drop__test_recursive_field_drops(void);
 static void __kobel_user_main(void);
-std__collections__Array_i32 std__collections__Array_i32_init(int32_t* items_data, size_t items_len);
+std__collections__Array_i32 std__collections__Array_i32_new(int32_t* items_data, size_t items_len);
+void std__collections__Array_i32_drop(std__collections__Array_i32* self);
 void std__collections__Array_i32_reset_filled(std__collections__Array_i32* self, size_t len, int32_t value);
-void std__collections__Array_i32_deinit(std__collections__Array_i32* self);
 int32_t std__collections__Array_i32_get(std__collections__Array_i32* self, size_t i);
 void std__collections__Array_i32_set(std__collections__Array_i32* self, size_t i, int32_t value);
 std__collections__Array_i32 std__collections__array_filled_i32(size_t len, int32_t value);
 uint8_t* std__memory__Heap_create_u8(size_t count);
 __kobel_eu_mut_ptr_u8__std__memory__MemErr std__memory__Heap_try_create_u8(size_t count);
-void std__memory__drop_test__test_deinit__Handle(test__test_deinit__Handle value);
+void std__memory__drop_test__test_drop__Handle(test__test_drop__Handle value);
 int32_t* std__memory__Heap_null_ptr_i32(void);
 int32_t* std__memory__Heap_create_i32(size_t count);
 __kobel_eu_mut_ptr_i32__std__memory__MemErr std__memory__Heap_try_create_i32(size_t count);
 void std__memory__Heap_free_i32(int32_t* ptr);
 
-static void __kobel_drop_test__test_deinit__Handle(test__test_deinit__Handle* self);
-static void __kobel_drop_test__test_deinit__PairHandle(test__test_deinit__PairHandle* self);
-static void __kobel_drop_test__test_deinit__Wrapper(test__test_deinit__Wrapper* self);
+static void __kobel_drop_test__test_drop__Handle(test__test_drop__Handle* self);
+static void __kobel_drop_test__test_drop__PairHandle(test__test_drop__PairHandle* self);
+static void __kobel_drop_test__test_drop__Wrapper(test__test_drop__Wrapper* self);
 static void __kobel_drop_std__collections__Array_i32(std__collections__Array_i32* self);
-static void __kobel_drop_test__test_deinit__Handle(test__test_deinit__Handle* self) {
-    test__test_deinit__Handle_deinit(self);
+static void __kobel_drop_test__test_drop__Handle(test__test_drop__Handle* self) {
+    test__test_drop__Handle_drop(self);
 }
 
-static void __kobel_drop_test__test_deinit__PairHandle(test__test_deinit__PairHandle* self) {
-    __kobel_drop_test__test_deinit__Handle(&self->second);
-    __kobel_drop_test__test_deinit__Handle(&self->first);
+static void __kobel_drop_test__test_drop__PairHandle(test__test_drop__PairHandle* self) {
+    __kobel_drop_test__test_drop__Handle(&self->second);
+    __kobel_drop_test__test_drop__Handle(&self->first);
 }
 
-static void __kobel_drop_test__test_deinit__Wrapper(test__test_deinit__Wrapper* self) {
-    test__test_deinit__Wrapper_deinit(self);
-    __kobel_drop_test__test_deinit__Handle(&self->inner);
+static void __kobel_drop_test__test_drop__Wrapper(test__test_drop__Wrapper* self) {
+    test__test_drop__Wrapper_drop(self);
+    __kobel_drop_test__test_drop__Handle(&self->inner);
 }
 
 static void __kobel_drop_std__collections__Array_i32(std__collections__Array_i32* self) {
-    std__collections__Array_i32_deinit(self);
+    std__collections__Array_i32_drop(self);
 }
 
 __kobel_eu_mut_ptr_u8__std__memory__MemErr std__memory__Heap_try_alloc(size_t size) {
@@ -1025,81 +1025,81 @@ std__process__Process_exit(1);
 }
 }
 
-test__test_deinit__Handle test__test_deinit__Handle_init(int32_t id, test__test_deinit__Trace trace) {
-    return (test__test_deinit__Handle){ id, trace };
+test__test_drop__Handle test__test_drop__Handle_new(int32_t id, test__test_drop__Trace trace) {
+    return (test__test_drop__Handle){ id, trace };
 }
 
-int32_t test__test_deinit__Handle_get_id(test__test_deinit__Handle* self) {
-    return self->id;
-}
-
-void test__test_deinit__Handle_deinit(test__test_deinit__Handle* self) {
+void test__test_drop__Handle_drop(test__test_drop__Handle* self) {
 int32_t n = *self->trace.count;
 std__collections__Array_i32_set(self->trace.log, (size_t)n, self->id);
 *self->trace.count = n + 1;
 }
 
-test__test_deinit__Wrapper test__test_deinit__Wrapper_init(int32_t tag, test__test_deinit__Handle inner) {
+int32_t test__test_drop__Handle_get_id(test__test_drop__Handle* self) {
+    return self->id;
+}
+
+test__test_drop__Wrapper test__test_drop__Wrapper_new(int32_t tag, test__test_drop__Handle inner) {
     bool __kobel_alive_inner = true;
-    test__test_deinit__Wrapper __ret_tmp = (test__test_deinit__Wrapper){ tag, (__kobel_alive_inner = false, inner) };
-if (__kobel_alive_inner) __kobel_drop_test__test_deinit__Handle(&inner);
+    test__test_drop__Wrapper __ret_tmp = (test__test_drop__Wrapper){ tag, (__kobel_alive_inner = false, inner) };
+if (__kobel_alive_inner) __kobel_drop_test__test_drop__Handle(&inner);
     return __ret_tmp;
 }
 
-void test__test_deinit__Wrapper_deinit(test__test_deinit__Wrapper* self) {
+void test__test_drop__Wrapper_drop(test__test_drop__Wrapper* self) {
 int32_t n = *self->inner.trace.count;
 std__collections__Array_i32_set(self->inner.trace.log, (size_t)n, self->tag);
 *self->inner.trace.count = n + 1;
 }
 
-int32_t test__test_deinit__read_id(test__test_deinit__Handle* h) {
+int32_t test__test_drop__read_id(test__test_drop__Handle* h) {
     return h->id;
 }
 
-void test__test_deinit__add_to_handle(test__test_deinit__Handle* h, int32_t delta) {
+void test__test_drop__add_to_handle(test__test_drop__Handle* h, int32_t delta) {
 h->id += delta;
 }
 
-int32_t test__test_deinit__consume_handle(test__test_deinit__Handle h) {
+int32_t test__test_drop__consume_handle(test__test_drop__Handle h) {
     bool __kobel_alive_h = true;
 int32_t res = h.id;
 {
 int32_t __ret_tmp = res;
-if (__kobel_alive_h) __kobel_drop_test__test_deinit__Handle(&h);
+if (__kobel_alive_h) __kobel_drop_test__test_drop__Handle(&h);
 return __ret_tmp;
 }
-if (__kobel_alive_h) __kobel_drop_test__test_deinit__Handle(&h);
+if (__kobel_alive_h) __kobel_drop_test__test_drop__Handle(&h);
 }
 
-test__test_deinit__Handle test__test_deinit__make_handle(int32_t id, test__test_deinit__Trace trace) {
-test__test_deinit__Handle h = test__test_deinit__Handle_init(id, trace);
+test__test_drop__Handle test__test_drop__make_handle(int32_t id, test__test_drop__Trace trace) {
+test__test_drop__Handle h = test__test_drop__Handle_new(id, trace);
 bool __kobel_alive_h = true;
 {
-test__test_deinit__Handle __ret_tmp = (__kobel_alive_h = false, h);
-if (__kobel_alive_h) __kobel_drop_test__test_deinit__Handle(&h);
+test__test_drop__Handle __ret_tmp = (__kobel_alive_h = false, h);
+if (__kobel_alive_h) __kobel_drop_test__test_drop__Handle(&h);
 return __ret_tmp;
 }
 }
 
-void test__test_deinit__test_scope_order_and_defer(void) {
+void test__test_drop__test_scope_order_and_defer(void) {
 std__collections__Array_i32 buf = std__collections__array_filled_i32(16, 0);
 bool __kobel_alive_buf = true;
 int32_t count = 0;
-test__test_deinit__Trace tr = (test__test_deinit__Trace){ &buf, &count };
+test__test_drop__Trace tr = (test__test_drop__Trace){ &buf, &count };
 {
-test__test_deinit__Handle a = test__test_deinit__Handle_init(1, tr);
+test__test_drop__Handle a = test__test_drop__Handle_new(1, tr);
 bool __kobel_alive_a = true;
-test__test_deinit__Handle b = test__test_deinit__Handle_init(2, tr);
+test__test_drop__Handle b = test__test_drop__Handle_new(2, tr);
 bool __kobel_alive_b = true;
-testsupport__assert__assert_eq_i32(test__test_deinit__read_id(&a), 1, KOBEL_STR("read_id(*a)"));
-testsupport__assert__assert_eq_i32(test__test_deinit__read_id(&b), 2, KOBEL_STR("read_id(*b)"));
-if (__kobel_alive_b) __kobel_drop_test__test_deinit__Handle(&b);
+testsupport__assert__assert_eq_i32(test__test_drop__read_id(&a), 1, KOBEL_STR("read_id(*a)"));
+testsupport__assert__assert_eq_i32(test__test_drop__read_id(&b), 2, KOBEL_STR("read_id(*b)"));
+if (__kobel_alive_b) __kobel_drop_test__test_drop__Handle(&b);
 {
 int32_t n = *tr.count;
 std__collections__Array_i32_set(tr.log, (size_t)n, 99);
 *tr.count = n + 1;
 }
-if (__kobel_alive_a) __kobel_drop_test__test_deinit__Handle(&a);
+if (__kobel_alive_a) __kobel_drop_test__test_drop__Handle(&a);
 }
 testsupport__assert__assert_eq_i32(count, 3, KOBEL_STR("scope drop + defer count"));
 testsupport__assert__assert_eq_i32(std__collections__Array_i32_get(&buf, 0), 2, KOBEL_STR("drop b first"));
@@ -1108,114 +1108,114 @@ testsupport__assert__assert_eq_i32(std__collections__Array_i32_get(&buf, 2), 1, 
 if (__kobel_alive_buf) __kobel_drop_std__collections__Array_i32(&buf);
 }
 
-void test__test_deinit__test_move_and_conditional_drop_flag(void) {
+void test__test_drop__test_move_and_conditional_drop_flag(void) {
 std__collections__Array_i32 buf = std__collections__array_filled_i32(16, 0);
 bool __kobel_alive_buf = true;
 int32_t count = 0;
-test__test_deinit__Trace tr = (test__test_deinit__Trace){ &buf, &count };
+test__test_drop__Trace tr = (test__test_drop__Trace){ &buf, &count };
 {
-test__test_deinit__Handle a = test__test_deinit__Handle_init(10, tr);
+test__test_drop__Handle a = test__test_drop__Handle_new(10, tr);
 bool __kobel_alive_a = true;
-test__test_deinit__Handle b = (__kobel_alive_a = false, a);
+test__test_drop__Handle b = (__kobel_alive_a = false, a);
 bool __kobel_alive_b = true;
 testsupport__assert__assert_eq_i32(count, 0, KOBEL_STR("move does not drop"));
-testsupport__assert__assert_eq_i32(test__test_deinit__read_id(&b), 10, KOBEL_STR("moved value intact"));
-if (__kobel_alive_b) __kobel_drop_test__test_deinit__Handle(&b);
-if (__kobel_alive_a) __kobel_drop_test__test_deinit__Handle(&a);
+testsupport__assert__assert_eq_i32(test__test_drop__read_id(&b), 10, KOBEL_STR("moved value intact"));
+if (__kobel_alive_b) __kobel_drop_test__test_drop__Handle(&b);
+if (__kobel_alive_a) __kobel_drop_test__test_drop__Handle(&a);
 }
 testsupport__assert__assert_eq_i32(count, 1, KOBEL_STR("dropped exactly once after move"));
 testsupport__assert__assert_eq_i32(std__collections__Array_i32_get(&buf, 0), 10, KOBEL_STR("moved id"));
 count = 0;
 {
-test__test_deinit__Handle c = test__test_deinit__Handle_init(20, tr);
+test__test_drop__Handle c = test__test_drop__Handle_new(20, tr);
 bool __kobel_alive_c = true;
 bool cond = true;
 if (cond) {
-int32_t got = test__test_deinit__consume_handle((__kobel_alive_c = false, c));
+int32_t got = test__test_drop__consume_handle((__kobel_alive_c = false, c));
 testsupport__assert__assert_eq_i32(got, 20, KOBEL_STR("consumed id"));
 testsupport__assert__assert_eq_i32(count, 1, KOBEL_STR("dropped inside consume_handle"));
 }
-if (__kobel_alive_c) __kobel_drop_test__test_deinit__Handle(&c);
+if (__kobel_alive_c) __kobel_drop_test__test_drop__Handle(&c);
 }
 testsupport__assert__assert_eq_i32(count, 1, KOBEL_STR("not double-dropped after conditional move"));
 count = 0;
 {
-test__test_deinit__Handle d = test__test_deinit__Handle_init(30, tr);
+test__test_drop__Handle d = test__test_drop__Handle_new(30, tr);
 bool __kobel_alive_d = true;
 bool cond = false;
 if (cond) {
-int32_t _ = test__test_deinit__consume_handle((__kobel_alive_d = false, d));
+int32_t _ = test__test_drop__consume_handle((__kobel_alive_d = false, d));
 }
 testsupport__assert__assert_eq_i32(count, 0, KOBEL_STR("still alive before scope end"));
-if (__kobel_alive_d) __kobel_drop_test__test_deinit__Handle(&d);
+if (__kobel_alive_d) __kobel_drop_test__test_drop__Handle(&d);
 }
 testsupport__assert__assert_eq_i32(count, 1, KOBEL_STR("dropped at scope end when branch not taken"));
 testsupport__assert__assert_eq_i32(std__collections__Array_i32_get(&buf, 0), 30, KOBEL_STR("id 30 dropped"));
 if (__kobel_alive_buf) __kobel_drop_std__collections__Array_i32(&buf);
 }
 
-void test__test_deinit__test_borrow_params_and_overwrite_and_early_drop(void) {
+void test__test_drop__test_borrow_params_and_overwrite_and_early_drop(void) {
 std__collections__Array_i32 buf = std__collections__array_filled_i32(16, 0);
 bool __kobel_alive_buf = true;
 int32_t count = 0;
-test__test_deinit__Trace tr = (test__test_deinit__Trace){ &buf, &count };
+test__test_drop__Trace tr = (test__test_drop__Trace){ &buf, &count };
 {
-test__test_deinit__Handle h = test__test_deinit__make_handle(5, tr);
+test__test_drop__Handle h = test__test_drop__make_handle(5, tr);
 bool __kobel_alive_h = true;
 testsupport__assert__assert_eq_i32(count, 0, KOBEL_STR("returned handle not dropped by callee"));
-test__test_deinit__add_to_handle(&h, 7);
-testsupport__assert__assert_eq_i32(test__test_deinit__read_id(&h), 12, KOBEL_STR("mutated via &h borrow param"));
+test__test_drop__add_to_handle(&h, 7);
+testsupport__assert__assert_eq_i32(test__test_drop__read_id(&h), 12, KOBEL_STR("mutated via &h borrow param"));
 {
-test__test_deinit__Handle __assign_tmp = test__test_deinit__Handle_init(50, tr);
-if (__kobel_alive_h) __kobel_drop_test__test_deinit__Handle(&h);
+test__test_drop__Handle __assign_tmp = test__test_drop__Handle_new(50, tr);
+if (__kobel_alive_h) __kobel_drop_test__test_drop__Handle(&h);
 h = __assign_tmp;
 __kobel_alive_h = true;
 }
 testsupport__assert__assert_eq_i32(count, 1, KOBEL_STR("overwrite dropped old handle"));
 testsupport__assert__assert_eq_i32(std__collections__Array_i32_get(&buf, 0), 12, KOBEL_STR("old handle 12 dropped"));
-std__memory__drop_test__test_deinit__Handle((__kobel_alive_h = false, h));
+std__memory__drop_test__test_drop__Handle((__kobel_alive_h = false, h));
 testsupport__assert__assert_eq_i32(count, 2, KOBEL_STR("early drop ran immediately"));
 testsupport__assert__assert_eq_i32(std__collections__Array_i32_get(&buf, 1), 50, KOBEL_STR("handle 50 dropped early"));
-if (__kobel_alive_h) __kobel_drop_test__test_deinit__Handle(&h);
+if (__kobel_alive_h) __kobel_drop_test__test_drop__Handle(&h);
 }
 testsupport__assert__assert_eq_i32(count, 2, KOBEL_STR("no extra drop at scope end after early drop"));
 if (__kobel_alive_buf) __kobel_drop_std__collections__Array_i32(&buf);
 }
 
-void test__test_deinit__test_recursive_field_drops(void) {
+void test__test_drop__test_recursive_field_drops(void) {
 std__collections__Array_i32 buf = std__collections__array_filled_i32(16, 0);
 bool __kobel_alive_buf = true;
 int32_t count = 0;
-test__test_deinit__Trace tr = (test__test_deinit__Trace){ &buf, &count };
+test__test_drop__Trace tr = (test__test_drop__Trace){ &buf, &count };
 {
-test__test_deinit__PairHandle p = (test__test_deinit__PairHandle){ test__test_deinit__Handle_init(100, tr), test__test_deinit__Handle_init(200, tr) };
+test__test_drop__PairHandle p = (test__test_drop__PairHandle){ test__test_drop__Handle_new(100, tr), test__test_drop__Handle_new(200, tr) };
 bool __kobel_alive_p = true;
-testsupport__assert__assert_eq_i32(test__test_deinit__Handle_get_id(&p.first), 100, KOBEL_STR("pair first"));
-testsupport__assert__assert_eq_i32(test__test_deinit__Handle_get_id(&p.second), 200, KOBEL_STR("pair second"));
-if (__kobel_alive_p) __kobel_drop_test__test_deinit__PairHandle(&p);
+testsupport__assert__assert_eq_i32(test__test_drop__Handle_get_id(&p.first), 100, KOBEL_STR("pair first"));
+testsupport__assert__assert_eq_i32(test__test_drop__Handle_get_id(&p.second), 200, KOBEL_STR("pair second"));
+if (__kobel_alive_p) __kobel_drop_test__test_drop__PairHandle(&p);
 }
 testsupport__assert__assert_eq_i32(count, 2, KOBEL_STR("both fields dropped"));
 testsupport__assert__assert_eq_i32(std__collections__Array_i32_get(&buf, 0), 200, KOBEL_STR("second field dropped first"));
 testsupport__assert__assert_eq_i32(std__collections__Array_i32_get(&buf, 1), 100, KOBEL_STR("first field dropped second"));
 count = 0;
 {
-test__test_deinit__Wrapper w = test__test_deinit__Wrapper_init(777, test__test_deinit__Handle_init(888, tr));
+test__test_drop__Wrapper w = test__test_drop__Wrapper_new(777, test__test_drop__Handle_new(888, tr));
 bool __kobel_alive_w = true;
 testsupport__assert__assert_eq_i32(w.tag, 777, KOBEL_STR("wrapper tag"));
-if (__kobel_alive_w) __kobel_drop_test__test_deinit__Wrapper(&w);
+if (__kobel_alive_w) __kobel_drop_test__test_drop__Wrapper(&w);
 }
-testsupport__assert__assert_eq_i32(count, 2, KOBEL_STR("wrapper deinit + inner field drop"));
-testsupport__assert__assert_eq_i32(std__collections__Array_i32_get(&buf, 0), 777, KOBEL_STR("wrapper deinit runs before field drop"));
-testsupport__assert__assert_eq_i32(std__collections__Array_i32_get(&buf, 1), 888, KOBEL_STR("inner field dropped after wrapper deinit"));
+testsupport__assert__assert_eq_i32(count, 2, KOBEL_STR("wrapper drop + inner field drop"));
+testsupport__assert__assert_eq_i32(std__collections__Array_i32_get(&buf, 0), 777, KOBEL_STR("wrapper drop runs before field drop"));
+testsupport__assert__assert_eq_i32(std__collections__Array_i32_get(&buf, 1), 888, KOBEL_STR("inner field dropped after wrapper drop"));
 if (__kobel_alive_buf) __kobel_drop_std__collections__Array_i32(&buf);
 }
 
 static void __kobel_user_main(void) {
-test__test_deinit__test_scope_order_and_defer();
-test__test_deinit__test_move_and_conditional_drop_flag();
-test__test_deinit__test_borrow_params_and_overwrite_and_early_drop();
-test__test_deinit__test_recursive_field_drops();
-std__io__println(KOBEL_STR("test_deinit: PASS"));
+test__test_drop__test_scope_order_and_defer();
+test__test_drop__test_move_and_conditional_drop_flag();
+test__test_drop__test_borrow_params_and_overwrite_and_early_drop();
+test__test_drop__test_recursive_field_drops();
+std__io__println(KOBEL_STR("test_drop: PASS"));
 }
 
 int main(void) {
@@ -1223,7 +1223,7 @@ int main(void) {
     return 0;
 }
 
-std__collections__Array_i32 std__collections__Array_i32_init(int32_t* items_data, size_t items_len) {
+std__collections__Array_i32 std__collections__Array_i32_new(int32_t* items_data, size_t items_len) {
 size_t n = items_len;
 if (n == 0) {
 return (std__collections__Array_i32){ std__memory__Heap_null_ptr_i32(), 0 };
@@ -1258,6 +1258,13 @@ __for_i = __for_i - 1;
 }
 }
 return (std__collections__Array_i32){ buf, n };
+}
+
+void std__collections__Array_i32_drop(std__collections__Array_i32* self) {
+if (self->len > 0) {
+std__memory__Heap_free_i32(self->data);
+self->len = 0;
+}
 }
 
 void std__collections__Array_i32_reset_filled(std__collections__Array_i32* self, size_t len, int32_t value) {
@@ -1302,13 +1309,6 @@ self->data = buf;
 self->len = len;
 }
 
-void std__collections__Array_i32_deinit(std__collections__Array_i32* self) {
-if (self->len > 0) {
-std__memory__Heap_free_i32(self->data);
-self->len = 0;
-}
-}
-
 int32_t std__collections__Array_i32_get(std__collections__Array_i32* self, size_t i) {
     return self->data[i];
 }
@@ -1318,7 +1318,7 @@ void std__collections__Array_i32_set(std__collections__Array_i32* self, size_t i
 }
 
 std__collections__Array_i32 std__collections__array_filled_i32(size_t len, int32_t value) {
-std__collections__Array_i32 a = std__collections__Array_i32_init(NULL, 0);
+std__collections__Array_i32 a = std__collections__Array_i32_new(NULL, 0);
 bool __kobel_alive_a = true;
 std__collections__Array_i32_reset_filled(&a, len, value);
 {
@@ -1342,9 +1342,9 @@ uint8_t* raw = __eu_prop_2.u.ok;
 return (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = true, .u = { .ok = (uint8_t*)raw } };
 }
 
-void std__memory__drop_test__test_deinit__Handle(test__test_deinit__Handle value) {
+void std__memory__drop_test__test_drop__Handle(test__test_drop__Handle value) {
     bool __kobel_alive_value = true;
-if (__kobel_alive_value) __kobel_drop_test__test_deinit__Handle(&value);
+if (__kobel_alive_value) __kobel_drop_test__test_drop__Handle(&value);
 }
 
 int32_t* std__memory__Heap_null_ptr_i32(void) {

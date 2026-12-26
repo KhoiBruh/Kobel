@@ -1050,7 +1050,7 @@ fn test_is_pointer_mutability_propagation_and_no_new_ctor() {
 		}
 		fn f(): Boxed => Boxed(42);
 		""",
-		"Struct without init must reject Struct(...) even when fn new exists"
+		"Struct without new constructor must reject Struct(...) even when fn new exists"
 	);
 
 	println("  [PASS] test_is_pointer_mutability_propagation_and_no_new_ctor");

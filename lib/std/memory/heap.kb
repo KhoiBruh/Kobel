@@ -73,5 +73,5 @@ pub object Heap {
 
 }
 
-// Consumes `value`, running its `deinit` immediately at the end of this call.
+// Consumes `value`, running its `drop` immediately at the end of this call.
 pub fn drop<T>(value: T) {}

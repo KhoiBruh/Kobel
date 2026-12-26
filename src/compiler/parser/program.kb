@@ -10,7 +10,7 @@ use compiler.ast.*;
  * compiler.parser.program — Program entry point and top-level dispatch
  *
  * parse_program := declaration*
- * declaration   := ['pub'] (fn|op|init|struct|trait|impl|enum|fault|const|
+ * declaration   := ['pub'] (fn|op|new|drop|struct|trait|impl|enum|fault|const|
  *                            mod|use|extern|object) | statement
  * ============================================================================
  */

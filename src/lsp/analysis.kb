@@ -207,11 +207,11 @@ pub fn keyword_hover(kw: str): str => when (kw) {
 		```
 		Declares an operator overload (`get`, `set`, `plus`, `equals`, `unpack`, etc.) inside `impl`.
 	""";
-	"init" -> """
+	"new" -> """
 		```kobel
 		pub new(<params>) { ... }
 		```
-		Declares a struct initializer/constructor inside `impl`.
+		Declares a struct constructor inside `impl`.
 	""";
 	"val" -> """
 		```kobel
@@ -818,7 +818,7 @@ impl AnalysisResult {
 				if (brace_depth > 0) {
 					brace_depth--;
 				} else {
-					// Walk slightly backwards across the header before `{` to see if it's fn/init/op
+					// Walk slightly backwards across the header before `{` to see if it's fn/new/op
 					var h = cur;
 					var p_depth: i32 = 0;
 					while (h > 0) {
@@ -1276,7 +1276,7 @@ impl AnalysisResult {
 
 	fn complete_decl_block_context(items: &JsonValue, block_kind: str): bool {
 		if (block_kind == "impl") {
-			val kws = Array<str>("pub", "fn", "init", "op", "const");
+			val kws = Array<str>("pub", "fn", "new", "drop", "op", "const");
 			for (kw in kws) add_completion_item(items, kw, Completion.KEYWORD.value, "impl member", "0_${kw}");
 			return true;
 		}
@@ -1359,7 +1359,7 @@ impl AnalysisResult {
 			if (!target_type_name.empty()) {
 				for (def in self.index.defs) {
 					if (def.container != target_type_name) continue;
-					if (def.name.empty() || def.name == "init" || def.signature.starts_with("op ")) continue;
+					if (def.name.empty() || def.signature.starts_with("new(") || def.signature.starts_with("op ")) continue;
 					if (def.role != SymRole.ENUM_VARIANT && !self.is_def_visible_here(def)) continue;
 					if (def.name in seen) continue;
 					seen += def.name;
@@ -1605,7 +1605,7 @@ impl AnalysisResult {
 			var best_sig: i64 = -1;
 			for (d in self.index.defs) {
 				val same_owner = d.container == def.name && d.module_name == def.module_name;
-				val is_init_m = d.role == SymRole.METHOD && (d.name == "init" || d.signature.starts_with("init("));
+				val is_init_m = d.role == SymRole.METHOD && d.signature.starts_with("new(");
 				if (same_owner && is_init_m) {
 					sigs_arr += Self.build_signature_json(
 						def.name, d.param_names, d.param_types, def.name, true
@@ -1808,7 +1808,7 @@ impl AnalysisResult {
 							val ml = m.span.line;
 							val mc = m.span.col;
 							if (m is FnDecl as mf) {
-								val mname = if (mf.initializer) "init" else if (mf.operator) "op ${mf.name}" else mf.name;
+								val mname = if (mf.is_drop) "drop" else if (mf.is_new) "new" else if (mf.operator) "op ${mf.name}" else mf.name;
 								kids += make_doc_symbol(mname, DocSymbol.METHOD.value, ml, mc);
 							}
 						}

@@ -53,13 +53,13 @@ fn is_valid_ident_name(name: str): bool {
 		"fn", "val", "var", "const", "struct", "enum", "trait", "impl",
 		"when", "if", "else", "while", "for", "in", "return", "pub",
 		"use", "mod", "extern", "true", "false", "null", "as", "break",
-		"continue", "is", "op", "init", "defer", "yield"
+		"continue", "is", "op", "new", "drop", "defer", "yield"
 	];
 }
 
 fn is_renameable_def(def: DefInfo): bool {
 	if (def.role == SymRole.MODULE) return false;
-	return def.name !in ["self", "init", "main"];
+	return def.name !in ["self", "new", "drop", "main"];
 }
 
 pub fn collect_semantic_refs(

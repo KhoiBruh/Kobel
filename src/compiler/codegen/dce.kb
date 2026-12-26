@@ -163,7 +163,7 @@ impl DceWalker {
 		self.type_queue += name;
 		val s_ty = self.cg.symtab?.find_struct_type(name);
 		if (s_ty != null && s_ty is TypePayload.Struct as s) {
-			if (!s.info.deinit_c_name.empty()) self.mark_fn(s.info.deinit_c_name);
+			if (!s.info.drop_c_name.empty()) self.mark_fn(s.info.drop_c_name);
 		}
 	}
 
