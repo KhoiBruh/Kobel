@@ -669,6 +669,13 @@ fn test_join(): bool {
 	sb.join(nums, ", ");
 	sb += "]";
 	if (sb.to_str() != "[1, 2, 3]") return false;
+
+	var uniq = List<str>();
+	if (!uniq.add_unique("a")) return false;
+	if (!uniq.add_unique("b")) return false;
+	if (uniq.add_unique("a")) return false;
+	if (!uniq.add_unique("c")) return false;
+	if (uniq.len != 3 || uniq.join(",") != "a,b,c") return false;
 	return true;
 }
 

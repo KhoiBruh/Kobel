@@ -57,6 +57,13 @@ impl List<T> {
 		self.len++;
 	}
 
+	// Appends `value` only when not already present; returns `true` if inserted.
+	pub fn add_unique(&self, value: T): bool {
+		if (self.index_of(value) is usz) return false;
+		self.add(value);
+		return true;
+	}
+
 	pub fn pop(&self): T ! CollectionErr {
 		if (self.len == 0) return CollectionErr.Empty;
 		self.len--;
