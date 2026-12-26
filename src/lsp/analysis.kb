@@ -1061,8 +1061,7 @@ impl AnalysisResult {
 				seg = entry.slice(0, entry.len - 3);
 			}
 			if (seg.empty() || seg == "main") continue;
-			if (!seen.contains(seg)) {
-				seen.add(seg);
+			if (seen.add(seg)) {
 				val detail = if (prefix.empty()) "module ${seg}" else "module ${prefix}${seg}";
 				add_completion_item(items, seg, Completion.MODULE.value, detail, "0_${seg}");
 			}
@@ -1112,16 +1111,14 @@ impl AnalysisResult {
 			if (prefix.empty()) {
 				val dot = m.index_of(".") !: m.len;
 				val seg = m.slice(0, dot);
-				if (!seg.empty() && seg !in seen) {
-					seen += seg;
+				if (!seg.empty() && seen.add(seg)) {
 					add_completion_item(items, seg, Completion.MODULE.value, "module", "0_${seg}");
 				}
 			} else if (m.starts_with(prefix) && m.len > prefix.len) {
 				val rest = m.slice(prefix.len, m.len);
 				val dot = rest.index_of(".") !: rest.len;
 				val seg = rest.slice(0, dot);
-				if (!seg.empty() && seg !in seen) {
-					seen += seg;
+				if (!seg.empty() && seen.add(seg)) {
 					add_completion_item(items, seg, Completion.MODULE.value, "module ${prefix}${seg}", "0_${seg}");
 				}
 			}
@@ -1223,8 +1220,7 @@ impl AnalysisResult {
 			"Range", "Array", "List", "HashMap", "HashSet"
 		);
 		for (pt in prims) {
-			if (pt !in added) {
-				added += pt;
+			if (added.add(pt)) {
 				add_completion_item(items, pt, Completion.TYPE.value, "type", "1_${pt}");
 			}
 		}
@@ -1441,8 +1437,7 @@ impl AnalysisResult {
 				if (t.span.line >= line1) break;
 				if (t.type in [TokenType.KW_VAL, TokenType.KW_VAR] && tok_idx + 1 < cur_tokens.len) {
 					val nt = cur_tokens[tok_idx + 1];
-					if (nt.type == TokenType.IDENTIFIER && nt.text != "_" && nt.text !in added) {
-						added += nt.text;
+					if (nt.type == TokenType.IDENTIFIER && nt.text != "_" && added.add(nt.text)) {
 						add_completion_item(items, nt.text, Completion.VARIABLE.value, "local", "0_${nt.text}");
 					}
 				}
@@ -1456,8 +1451,7 @@ impl AnalysisResult {
 			"Range", "Array", "List", "HashMap", "HashSet"
 		);
 		for (pt in prims) {
-			if (pt !in added) {
-				added += pt;
+			if (added.add(pt)) {
 				add_completion_item(items, pt, Completion.TYPE.value, "type", "3_${pt}");
 			}
 		}

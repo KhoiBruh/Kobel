@@ -143,7 +143,7 @@ impl DepGraph {
 
 		val imp_p = self.imports_of[from_mod];
 		if (imp_p != null) {
-			if (to_mod !in imp_p) imp_p += to_mod;
+			imp_p.add_unique(to_mod);
 		} else {
 			var imp_list = List<str>();
 			imp_list += to_mod;
@@ -152,7 +152,7 @@ impl DepGraph {
 
 		val dep_p = self.dependents_of[to_mod];
 		if (dep_p != null) {
-			if (from_mod !in dep_p) dep_p += from_mod;
+			dep_p.add_unique(from_mod);
 		} else {
 			var dep_list = List<str>();
 			dep_list += from_mod;
@@ -165,7 +165,7 @@ impl DepGraph {
 		val norm = file_path.normalize_path();
 		val fp = self.module_files[mod_name];
 		if (fp != null) {
-			if (norm !in fp) fp += norm;
+			fp.add_unique(norm);
 		} else {
 			var files = List<str>();
 			files += norm;
@@ -188,10 +188,7 @@ impl DepGraph {
 			val deps = self.dependents_of[cur];
 			if (deps != null) {
 				for (d in deps) {
-					if (d !in result) {
-						result += d;
-						queue += d;
-					}
+					if (result.add(d)) queue += d;
 				}
 			}
 		}

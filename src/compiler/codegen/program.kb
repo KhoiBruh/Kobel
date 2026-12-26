@@ -250,8 +250,7 @@ impl CCodeGen {
 								is_live = live.has_type(parent_c);
 							}
 						}
-						if (is_live && st_info.needs_drop() && st_info.c_name !in drop_seen) {
-							drop_seen += st_info.c_name;
+						if (is_live && st_info.needs_drop() && drop_seen.add(st_info.c_name)) {
 							drop_structs += st_info;
 						}
 					}

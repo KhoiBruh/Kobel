@@ -28,11 +28,7 @@ pub fn overloaded_method_names(*methods: List<&AstNode>): List<str> {
 	var names = List<str>();
 	for (m in methods) {
 		if (m is FnDecl as f && !f.name.empty()) {
-			if (f.name in seen && f.name !in names) {
-				names += f.name;
-			} else if (f.name !in seen) {
-				seen += f.name;
-			}
+			if (!seen.add_unique(f.name)) names.add_unique(f.name);
 		}
 	}
 	return names;

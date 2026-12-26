@@ -385,7 +385,7 @@ fn compute_live_module_defs(index: *SemanticIndex, doc_mod: str): HashSet<str> {
 		if (r.owner_key == "__impl_hdr__") continue;
 		val existing_adj = adj[r.owner_key];
 		if (existing_adj != null) {
-			if (r.target_key !in existing_adj) existing_adj += r.target_key;
+			existing_adj.add_unique(r.target_key);
 		} else {
 			var list = List<str>();
 			list += r.target_key;

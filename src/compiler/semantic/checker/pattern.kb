@@ -228,12 +228,12 @@ impl BodyChecker {
 				if (unwrapped_pat is IsExpr as is_e && is_e.target_type is ArrayLiteralExpr as al) {
 					for (el in al.elements) {
 						val vname = self.match_enum_variant_type(el, ei);
-						if (!vname.empty() && vname !in covered) covered += vname;
+						if (!vname.empty()) covered.add_unique(vname);
 					}
 					continue;
 				}
 				val vname = self.match_enum_variant(unwrapped_pat, ei);
-				if (!vname.empty() && vname !in covered) covered += vname;
+				if (!vname.empty()) covered.add_unique(vname);
 			}
 		}
 
