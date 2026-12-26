@@ -384,6 +384,9 @@ impl LoweringPass {
 			is CastExpr as cst -> {
 				if (cst.expr != null) cst.expr = self.wrap_expr_for_eu(cst.expr);
 			}
+			is TupleExpr as te -> {
+				self.wrap_eu_expr_list(&te.elements);
+			}
 			is ArrayLiteralExpr as al -> {
 				self.wrap_eu_expr_list(&al.elements);
 			}

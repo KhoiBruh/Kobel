@@ -29,6 +29,7 @@ impl LoweringPass {
 			is AssignExpr as a -> self.expr_needs_eu_lower(a.target) || self.expr_needs_eu_lower(a.value);
 			is UpdateExpr as u -> self.expr_needs_eu_lower(u.target);
 			is CastExpr as cst -> self.expr_needs_eu_lower(cst.expr);
+			is TupleExpr as te -> te.elements.any { el -> self.expr_needs_eu_lower(el) };
 			is ArrayLiteralExpr as al -> al.elements.any { el -> self.expr_needs_eu_lower(el) };
 			is IfExpr as ie -> self.expr_needs_eu_lower(ie.condition)
 				|| self.expr_needs_eu_lower(ie.then_branch)
@@ -762,6 +763,10 @@ impl LoweringPass {
 			}
 			is CastExpr as cst -> {
 				if (cst.expr != null) cst.expr = self.lower_eu_expr(cst.expr, prelude, false);
+				return node;
+			}
+			is TupleExpr as te -> {
+				self.lower_eu_expr_list(&te.elements, prelude);
 				return node;
 			}
 			is ArrayLiteralExpr as al -> {

@@ -221,6 +221,9 @@ impl LoweringPass {
 			is GroupExpr as g -> {
 				g.expr = self.lower_expr(g.expr);
 			}
+			is TupleExpr as te -> {
+				self.lower_expr_list(&te.elements);
+			}
 			is ArrayLiteralExpr as al -> {
 				self.lower_expr_list(&al.elements);
 			}

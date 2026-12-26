@@ -206,6 +206,35 @@ fn test_nullable_destructuring() {
 	assert_eq_i32(ny, 60, "ny == 60");
 }
 
+fault UnpackErr {
+	Neg
+}
+
+fn positive_or_err(n: i32): i32 ! UnpackErr {
+	if (n < 0) return UnpackErr.Neg;
+	return n;
+}
+
+pub struct Labeled {
+	pub x: i32
+}
+
+impl Labeled {
+	pub op unpack(*self): (str, i32) => ("x=${self.x}", positive_or_err(self.x) !: -1);
+}
+
+fn test_tuple_lowering() {
+	val ok_item = Labeled(7);
+	val (label, num) = ok_item;
+	assert_true(label == "x=7", "tuple interp lowered cleanly");
+	assert_eq_i32(num, 7, "tuple catch lowered cleanly for ok value");
+
+	val bad_item = Labeled(-3);
+	val (bad_label, bad_num) = bad_item;
+	assert_true(bad_label == "x=-3", "tuple interp lowered cleanly for negative");
+	assert_eq_i32(bad_num, -1, "tuple catch fallback lowered cleanly");
+}
+
 pub fn main() {
 	println("=== Running Destructuring Tests ===");
 	test_val_destructuring();
@@ -217,5 +246,6 @@ pub fn main() {
 	test_hashmap_entries_destructuring();
 	test_nullable_destructuring();
 	test_loop_and_nested();
+	test_tuple_lowering();
 	println("All destructuring tests passed!");
 }
