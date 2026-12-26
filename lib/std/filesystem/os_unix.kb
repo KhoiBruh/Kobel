@@ -35,7 +35,7 @@ extern "C" {
 
 fn path_kind(path: str): i32 {
 	if (path.empty()) return 0;
-	var kind: i32 = 0;
+	var kind = 0;
 	var mtime: i64 = 0;
 	var size: i64 = 0;
 	kobel_path_info(path.c_str(), &kind, &mtime, &size);
@@ -50,7 +50,7 @@ pub fn os_path_is_file(path: str) => path_kind(path) == 2;
 
 pub fn os_path_mtime(path: str): i64 {
 	if (path.empty()) return -1;
-	var kind: i32 = 0;
+	var kind = 0;
 	var mtime: i64 = -1;
 	var size: i64 = -1;
 	if (kobel_path_info(path.c_str(), &kind, &mtime, &size) == 0) return -1;
@@ -59,7 +59,7 @@ pub fn os_path_mtime(path: str): i64 {
 
 pub fn os_path_size(path: str): i64 {
 	if (path.empty()) return -1;
-	var kind: i32 = 0;
+	var kind = 0;
 	var mtime: i64 = -1;
 	var size: i64 = -1;
 	if (kobel_path_info(path.c_str(), &kind, &mtime, &size) == 0) return -1;
@@ -81,7 +81,7 @@ pub fn os_fs_mkdir_all(dir_path: str): i32 {
 	if (os_path_is_dir(dir_path)) return 0;
 	if (os_path_exists(dir_path)) return 4;
 
-	var saved_k: i32 = 0;
+	var saved_k = 0;
 	for (i in 1..<dir_path.len) {
 		if (dir_path[i] == '/') {
 			val prefix = dir_path.slice(0, i);
@@ -116,7 +116,7 @@ pub fn os_fs_rename(old_path: str, new_path: str): i32 {
 
 pub fn os_fs_list_dir(dir_path: str): List<str> ! FsErr {
 	if (dir_path.empty()) return FsErr.InvalidPath;
-	var kind: i32 = 0;
+	var kind = 0;
 	var mtime: i64 = 0;
 	var size: i64 = 0;
 	kobel_errno_clear();

@@ -83,7 +83,7 @@ pub struct DefInfo {
 
 impl DefInfo {
 
-	pub fn clone(*self): Self => Self(
+	pub fn clone(*self) => Self(
 		self.key, self.name, self.role, self.file_path, self.module_name,
 		self.container, self.line, self.col, self.len, self.signature, self.type_str,
 		self.is_public, self.is_mutable, self.is_mutated, self.is_vararg,

@@ -317,7 +317,7 @@ fn desugar_kblint_pattern(raw: str): str {
 	var sb = StringBuilder();
 	var i: usz = 0;
 	var in_str = false;
-	var quote: char = '"';
+	var quote = '"';
 	while (i < raw.len) {
 		val ch = raw[i];
 		if (in_str) {

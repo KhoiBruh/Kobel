@@ -138,7 +138,7 @@ impl Array<T> {
 
 	pub fn at_ptr(&self, i: usz): &T => raw_offset(self.data, i);
 
-	pub fn as_slice(*self): Slice<T> => Slice<T>(self.data, self.len);
+	pub fn as_slice(*self) => Slice<T>(self.data, self.len);
 
 	pub fn slice(*self, start: usz, end: usz): Slice<T> {
 		val s = min(start, self.len);

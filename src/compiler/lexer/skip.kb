@@ -220,7 +220,7 @@ pub fn interp_skip_quoted(text: str, start: usz): usz {
 
 // Index of the '}' closing a `${` hole whose body starts at `start`, or -1 if unterminated.
 pub fn interp_find_close(text: str, start: usz): isz {
-	var depth: i32 = 1;
+	var depth = 1;
 	var i = start;
 	while (i < text.len) {
 		val c = text[i];

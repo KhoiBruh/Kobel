@@ -301,7 +301,7 @@ fn find_matching_delim_index(
 	close_ty: TokenType
 ): usz ! IndexErr {
 	if (open_idx >= tokens.len || tokens[open_idx].type != open_ty) return IndexErr.NotFound;
-	var depth: i32 = 1;
+	var depth = 1;
 	var i = open_idx + 1;
 	while (i < tokens.len) {
 		val tt = tokens[i].type;

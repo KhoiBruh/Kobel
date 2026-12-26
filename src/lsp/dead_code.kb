@@ -149,7 +149,7 @@ fn stmt_end_pos(*tokens: List<Token>, stmt: *AstNode): Pair<usz, usz> {
 
 	var i = find_token_index_at_line(tokens, sl);
 	val n = tokens.len;
-	var brace_depth: i32 = 0;
+	var brace_depth = 0;
 	var saw_brace = false;
 	while (i < n) {
 		val tok = tokens[i];

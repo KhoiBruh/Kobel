@@ -794,7 +794,7 @@ impl AnalysisResult {
 			val args = ts.slice(lt + 1, ts.len - 1).trim();
 			if (base.ends_with("HashMap")) {
 				// Extract value type (second generic arg at top-level comma)
-				var depth: i32 = 0;
+				var depth = 0;
 				for (i, ch in args) {
 					if (ch == '<' || ch == '[') depth++;
 					else if (ch == '>' || ch == ']') { if (depth > 0) depth--; }
@@ -807,7 +807,7 @@ impl AnalysisResult {
 	}
 
 	fn find_enclosing_fn_line(*tokens: List<Token>, prefix_len: usz): usz {
-		var brace_depth: i32 = 0;
+		var brace_depth = 0;
 		var cur = prefix_len;
 		while (cur > 0) {
 			cur--;
@@ -820,7 +820,7 @@ impl AnalysisResult {
 				} else {
 					// Walk slightly backwards across the header before `{` to see if it's fn/new/op
 					var h = cur;
-					var p_depth: i32 = 0;
+					var p_depth = 0;
 					while (h > 0) {
 						h--;
 						val ht = tokens[h];
@@ -839,7 +839,7 @@ impl AnalysisResult {
 	}
 
 	fn find_enclosing_impl_type(*tokens: List<Token>, prefix_len: usz): str {
-		var brace_depth: i32 = 0;
+		var brace_depth = 0;
 		var cur = prefix_len;
 		while (cur > 0) {
 			cur--;
@@ -853,7 +853,7 @@ impl AnalysisResult {
 					// Check if this `{` belongs to `impl [Trait for] TypeName`
 					var h = cur;
 					var last_ident = "";
-					var angle_depth: i32 = 0;
+					var angle_depth = 0;
 					while (h > 0) {
 						h--;
 						val ht = tokens[h];
@@ -943,7 +943,7 @@ impl AnalysisResult {
 					cur--;
 				} else if (ty == TokenType.CLOSE_BRACKET) {
 					is_idx = true;
-					var d: i32 = 1;
+					var d = 1;
 					cur--;
 					while (cur > 0 && d > 0) {
 						cur--;
@@ -953,7 +953,7 @@ impl AnalysisResult {
 					}
 				} else if (ty == TokenType.CLOSE_PAREN) {
 					is_call = true;
-					var d: i32 = 1;
+					var d = 1;
 					cur--;
 					while (cur > 0 && d > 0) {
 						cur--;
@@ -1229,7 +1229,7 @@ impl AnalysisResult {
 
 	// Returns `"impl"`, `"trait"`, `"struct"`, `"object"`, `"top"`, or `""` (inside a fn/stmt block)
 	fn enclosing_decl_block_kind(*tokens: List<Token>, prefix_len: usz): str {
-		var brace_depth: i32 = 0;
+		var brace_depth = 0;
 		var cur = prefix_len;
 		while (cur > 0) {
 			cur--;
@@ -1241,8 +1241,8 @@ impl AnalysisResult {
 					brace_depth--;
 				} else {
 					var h = cur;
-					var p_depth: i32 = 0;
-					var a_depth: i32 = 0;
+					var p_depth = 0;
+					var a_depth = 0;
 					while (h > 0) {
 						h--;
 						val ht = tokens[h];
@@ -1517,9 +1517,9 @@ impl AnalysisResult {
 			t.span.line < line1 || (t.span.line == line1 && t.span.col < col1)
 		} !: return JsonValue.null_val();
 
-		var paren_depth: i32 = 0;
-		var bracket_depth: i32 = 0;
-		var brace_depth: i32 = 0;
+		var paren_depth = 0;
+		var bracket_depth = 0;
+		var brace_depth = 0;
 		var commas: i64 = 0;
 		var open_idx: usz = 0;
 		var found_open = false;
@@ -1552,7 +1552,7 @@ impl AnalysisResult {
 		// Support generic calls like `foo<T, U>(...)` and `List<str>(...)`
 		var callee_end = open_idx;
 		if (cur_tokens[callee_end - 1].type in [TokenType.GREATER, TokenType.GREATER_GREATER]) {
-			var angle_depth: i32 = 0;
+			var angle_depth = 0;
 			while (callee_end > 0) {
 				callee_end--;
 				val ty = cur_tokens[callee_end].type;

@@ -190,7 +190,7 @@ fn find_use_insert_line1(source: str): usz {
 
 fn find_closing_brace_line1(source: str, start_line1: usz): usz {
 	val lines = source.split('\n');
-	var depth: i32 = 0;
+	var depth = 0;
 	var seen_open = false;
 	for (i in (if (start_line1 > 0) start_line1 - 1 else 0)..<lines.len) {
 		val ln = lines[i];

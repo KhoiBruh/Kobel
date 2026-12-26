@@ -47,7 +47,7 @@ pub struct LambdaInfo {
 
 impl LambdaInfo {
 
-	pub fn clone(*self): Self => Self(self.id, self.fn_type, self.captures.clone());
+	pub fn clone(*self) => Self(self.id, self.fn_type, self.captures.clone());
 
 }
 
