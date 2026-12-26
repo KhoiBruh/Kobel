@@ -710,10 +710,13 @@ impl BodyChecker {
 			val saved_blocked = self.infer_blocked;
 			val saved_self = self.current_self_type;
 			val saved_ret = self.current_fn_return_type;
+			val saved_unpack = self.in_unpack_fn;
 
 			self.infer_blocked = false;
 			self.current_self_type = c.self_ty;
 			self.current_fn_return_type = fn_info.return_type;
+			self.in_unpack_fn = (f.operator && f.name == "unpack");
+			defer self.in_unpack_fn = saved_unpack;
 			val prev_mod = self.enter_module(c.module);
 
 			val mut_self_key = if (

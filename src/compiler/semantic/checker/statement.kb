@@ -100,6 +100,28 @@ impl BodyChecker {
 		}
 	}
 
+	fn ensure_unpack_methods_ready(&self, s_info: *StructType, s_ty: *Type) {
+		for (m in s_info.methods) {
+			if (!m.operator || m.name != "unpack") continue;
+			if (m.fn_type is TypePayload.Fn as fn_t && fn_t.return_type.kind != DataType.NONE) continue;
+			if (m.ast_node is FnDecl as uf && uf.return_type == null && uf.body != null) {
+				val prev_self = self.current_self_type;
+				val prev_trait = self.current_trait_name;
+				val prev_mod = self.symtab.current_module;
+				self.current_self_type = s_ty;
+				self.current_trait_name = "";
+				if (!m.module.empty()) self.symtab.set_current_module(m.module);
+				val rec = self.symtab.get_node_instance(m.ast_node);
+				val saved_rec = self.push_instance(rec);
+				self.check_fn_body(m.ast_node, m.fn_type);
+				self.pop_instance(saved_rec, rec);
+				self.current_self_type = prev_self;
+				self.current_trait_name = prev_trait;
+				self.symtab.set_current_module(prev_mod);
+			}
+		}
+	}
+
 	pub fn check_destruct_decl_stmt(&self, node: &AstNode) {
 		if (node is DestructDeclStmt as ds) {
 			val init_ty = self.check_expr_stmt(ds.initializer);
@@ -123,6 +145,7 @@ impl BodyChecker {
 				return;
 			}
 			val s_info = s_opt;
+			self.ensure_unpack_methods_ready(s_info, struct_ty);
 			var found_mi: ?*MethodInfo = null;
 			var is_indexed = false;
 

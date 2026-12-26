@@ -12,7 +12,7 @@ pub struct Wrapper {
 impl Wrapper {
 	pub new(value: i32) => Self(value);
 
-	pub op unpack(*self): i32 => self.value;
+	pub op unpack(*self) => self.value;
 }
 
 pub struct Point2D {
@@ -23,7 +23,7 @@ pub struct Point2D {
 impl Point2D {
 	pub new(x: i32, y: i32) => Self(x, y);
 
-	pub op unpack(*self): (i32, i32) => (self.x, self.y);
+	pub op unpack(*self) => (self.x, self.y);
 }
 
 pub struct Tuple3<A, B, C> {
@@ -35,7 +35,7 @@ pub struct Tuple3<A, B, C> {
 impl Tuple3<A, B, C> {
 	pub new(a: A, b: B, c: C) => Self(a, b, c);
 
-	pub op unpack(*self): (A, B, C) => (self.a, self.b, self.c);
+	pub op unpack(*self) => (self.a, self.b, self.c);
 }
 
 pub struct Triple {
@@ -47,7 +47,7 @@ pub struct Triple {
 impl Triple {
 	pub new(v0: i32, v1: i32, v2: i32) => Self(v0, v1, v2);
 
-	pub op unpack(*self, idx: usz): i32 {
+	pub op unpack(*self, idx: usz) {
 		if (idx == 0) return self.v0;
 		if (idx == 1) return self.v1;
 		return self.v2;
@@ -220,7 +220,7 @@ pub struct Labeled {
 }
 
 impl Labeled {
-	pub op unpack(*self): (str, i32) => ("x=${self.x}", positive_or_err(self.x) !: -1);
+	pub op unpack(*self) => ("x=${self.x}", positive_or_err(self.x) !: -1);
 }
 
 fn test_tuple_lowering() {

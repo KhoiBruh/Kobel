@@ -330,6 +330,27 @@ impl DeclarationCollector {
 			return null;
 		}
 
+		if (expr is IdentifierExpr as id) {
+			if (id.name == "self") return self.current_self_type;
+			for (p in f.params) {
+				if (p.name == id.name && p.type_node != null) {
+					return self.resolve_ast_type(p.type_node);
+				}
+			}
+			return null;
+		}
+
+		if (expr is MemberExpr as mem) {
+			var obj_ty = self.infer_expr_type_quick(f, mem.object) ?: return null;
+			if (obj_ty is TypePayload.Pointer as p) obj_ty = p.pointee;
+			if (obj_ty is TypePayload.Struct as s) {
+				for (fld in s.info.fields) {
+					if (fld.name == mem.member) return fld.type_ptr;
+				}
+			}
+			return null;
+		}
+
 		if (expr is GroupExpr as g) return self.infer_expr_type_quick(f, g.expr);
 
 		if (expr is TupleExpr as te) {

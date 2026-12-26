@@ -25,7 +25,7 @@ pub struct MethodInfo {
 	pub name: str,
 	pub c_name: str,
 	pub fn_type: *Type,
-	pub ast_node: *AstNode,
+	pub ast_node: &AstNode,
 	pub module: str,
 	pub operator: bool = false,
 	pub is_static: bool = false,
