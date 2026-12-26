@@ -1,6 +1,7 @@
 mod tests.stdlib.test_std;
 
 use std.ascii.*;
+use std.math.*;
 use std.string.*;
 
 use std.io.print;
@@ -623,7 +624,27 @@ fn test_str_order_and_sort(): bool {
 	return true;
 }
 
+fn test_math_bounds(): bool {
+	if (min(3, 7) != 3 || min(7, 3) != 3 || min(-2, 5) != -2) return false;
+	if (max(3, 7) != 7 || max(7, 3) != 7 || max(-2, -5) != -2) return false;
+	if (clamp(5, 0, 10) != 5 || clamp(-3, 0, 10) != 0 || clamp(15, 0, 10) != 10) return false;
+
+	val a: usz = 2;
+	val b: usz = 9;
+	if (min(a, b) != 2 || max(a, b) != 9 || clamp(12UZ, a, b) != 9) return false;
+	if (min(1.5, 2.5) != 1.5 || max(1.5, 2.5) != 2.5 || clamp(3.0, 0.0, 2.0) != 2.0) return false;
+	if (min('b', 'a') != 'a' || max('b', 'a') != 'b') return false;
+	if (min("pear", "apple") != "apple" || max("pear", "apple") != "pear") return false;
+	if (clamp("zebra", "b", "m") != "m") return false;
+	return true;
+}
+
 fn run_tests(): i32 {
+	if (!test_math_bounds()) {
+		println("FAIL: test_math_bounds");
+		return 1;
+	}
+	println("PASS: std.math (min, max, clamp)");
 	if (!test_str_order_and_sort()) {
 		println("FAIL: test_str_order_and_sort");
 		return 1;

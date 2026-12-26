@@ -1,5 +1,6 @@
 mod std.collections;
 
+use std.math.*;
 use std.traits.*;
 
 /*
@@ -133,7 +134,7 @@ impl List<T> {
 
 	pub fn sub(*self, start: usz, count: usz): Self {
 		if (count == 0 || start >= self.len) return Self(Array<T>(), 0);
-		val end = if (start + count > self.len) self.len else start + count;
+		val end = min(start + count, self.len);
 		val actual = end - start;
 		var res = Self(array_uninit<T>(actual), 0);
 		for (i in start..<end) res += self.buf[i];

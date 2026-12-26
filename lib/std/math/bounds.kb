@@ -1,0 +1,17 @@
+mod std.math;
+
+/*
+ * ============================================================================
+ * std.math.bounds — generic ordering bounds (`min`, `max`, `clamp`)
+ * ============================================================================
+ */
+
+pub fn min<T>(a: T, b: T) => if (a <= b) a else b;
+
+pub fn max<T>(a: T, b: T) => if (a >= b) a else b;
+
+pub fn clamp<T>(value: T, low: T, high: T) => when {
+	value < low -> low;
+	value > high -> high;
+	else -> value
+}

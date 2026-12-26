@@ -1174,6 +1174,7 @@ std__collections__Array_u8 std__collections__array_uninit_u8(size_t len);
 uint8_t* std__memory__Heap_create_u8(size_t count);
 __kobel_eu_mut_ptr_u8__std__memory__MemErr std__memory__Heap_try_create_u8(size_t count);
 void std__memory__Heap_free_u8(uint8_t* ptr);
+size_t std__math__min_usz(size_t a, size_t b);
 void std__memory__Heap_free_str(kobel_str* ptr);
 std__collections__Array_str std__collections__array_uninit_str(size_t len);
 uint8_t* std__memory__Heap_null_ptr_u8(void);
@@ -1838,7 +1839,7 @@ if (src.len == 0 || dst_offset >= self->len) {
 return;
 }
 size_t avail = self->len - dst_offset;
-size_t count = src.len < avail ? src.len : avail;
+size_t count = std__math__min_usz(src.len, avail);
 {
 size_t __for_e = count;
 size_t __for_i = __for_e;
@@ -1877,8 +1878,8 @@ return ptr;
 }
 
 std__collections__Slice_u8 std__collections__Array_u8_slice(std__collections__Array_u8* self, size_t start, size_t end) {
-size_t s = start > self->len ? self->len : start;
-size_t e = end > self->len ? self->len : end;
+size_t s = std__math__min_usz(start, self->len);
+size_t e = std__math__min_usz(end, self->len);
 size_t new_len = e > s ? e - s : 0;
 uint8_t* new_ptr = new_len > 0 ? self->data + s : self->data;
 return std__collections__Slice_u8_new(new_ptr, new_len);
@@ -2064,7 +2065,7 @@ __for_i = __for_i - 1;
 }
 }
 }
-return (__kobel_eu_usz__std__collections__CollectionErr){ .is_ok = false, .u = { .err = (std__collections__CollectionErr){ .tag = 0, .__err_code = 2U, .__origin = { "lib/std/collections/list.kb", 145, 23, "List_i32_index_of" } } } };
+return (__kobel_eu_usz__std__collections__CollectionErr){ .is_ok = false, .u = { .err = (std__collections__CollectionErr){ .tag = 0, .__err_code = 2U, .__origin = { "lib/std/collections/list.kb", 146, 23, "List_i32_index_of" } } } };
 }
 
 int32_t std__collections__List_i32_get(std__collections__List_i32* self, size_t index) {
@@ -2538,6 +2539,10 @@ return (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = true, .u = { .ok =
 
 void std__memory__Heap_free_u8(uint8_t* ptr) {
     kobel_free((uint8_t*)ptr);
+}
+
+size_t std__math__min_usz(size_t a, size_t b) {
+    return a <= b ? a : b;
 }
 
 void std__memory__Heap_free_str(kobel_str* ptr) {

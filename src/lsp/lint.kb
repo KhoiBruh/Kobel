@@ -1,5 +1,6 @@
 mod lsp;
 
+use std.math.*;
 use std.collections.*;
 use std.string.*;
 
@@ -100,7 +101,7 @@ impl SourceMapper {
 		val e = self.line_end_offset(line1);
 		val c0 = if (col1 > 0) col1 - 1 else 0;
 		val off = s + c0;
-		return if (off > e) e else off;
+		return min(off, e);
 	}
 
 	pub fn slice_pos(*self, start_line1: usz, start_col1: usz, end_line1: usz, end_col1: usz): str {

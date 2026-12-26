@@ -17,6 +17,7 @@ mod compiler.semantic.checker;
  * ============================================================================
  */
 
+use std.math.*;
 use std.string.*;
 use std.memory.*;
 use std.collections.*;
@@ -244,7 +245,7 @@ impl BodyChecker {
 	}
 
 	pub fn merge_move_state(*self, a: *List<MoveStateEntry>, b: *List<MoveStateEntry>) {
-		val n = if (a.len < b.len) a.len else b.len;
+		val n = min(a.len, b.len);
 		for (i in 0..<n) {
 			val ea = a.at(i);
 			val eb = b.at(i);
@@ -253,7 +254,7 @@ impl BodyChecker {
 	}
 
 	pub fn accumulate_move_state(*self, merged: &List<MoveStateEntry>, branch: *List<MoveStateEntry>) {
-		val n = if (merged.len < branch.len) merged.len else branch.len;
+		val n = min(merged.len, branch.len);
 		for (i in 0..<n) {
 			val prev = (*merged)[i];
 			(*merged)[i] = MoveStateEntry(prev.sym, prev.is_moved || branch.at(i).is_moved);

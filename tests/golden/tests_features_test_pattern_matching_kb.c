@@ -1123,7 +1123,7 @@ if (str_empty(sub)) {
 return (__kobel_eu_usz__std__string__SearchErr){ .is_ok = true, .u = { .ok = 0 } };
 }
 if (self.len < sub.len) {
-return (__kobel_eu_usz__std__string__SearchErr){ .is_ok = false, .u = { .err = (std__string__SearchErr){ .tag = 0, .__err_code = 5U, .__origin = { "lib/std/string/str.kb", 146, 43, "str_index_of" } } } };
+return (__kobel_eu_usz__std__string__SearchErr){ .is_ok = false, .u = { .err = (std__string__SearchErr){ .tag = 0, .__err_code = 5U, .__origin = { "lib/std/string/str.kb", 147, 43, "str_index_of" } } } };
 }
 size_t max_start = self.len - sub.len;
 {
@@ -1188,7 +1188,7 @@ __for_i = __for_i - 1;
 }
 }
 }
-return (__kobel_eu_usz__std__string__SearchErr){ .is_ok = false, .u = { .err = (std__string__SearchErr){ .tag = 0, .__err_code = 5U, .__origin = { "lib/std/string/str.kb", 161, 19, "str_index_of" } } } };
+return (__kobel_eu_usz__std__string__SearchErr){ .is_ok = false, .u = { .err = (std__string__SearchErr){ .tag = 0, .__err_code = 5U, .__origin = { "lib/std/string/str.kb", 162, 19, "str_index_of" } } } };
 }
 
 void std__io__println(kobel_str s) {

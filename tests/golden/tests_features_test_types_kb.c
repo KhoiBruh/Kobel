@@ -1345,6 +1345,7 @@ __kobel_eu_mut_ptr_std__memory__ArenaBlock__std__memory__MemErr std__memory__Hea
 void std__memory__Heap_free_u8(uint8_t* ptr);
 void std__memory__Heap_free_std__memory__ArenaBlock(std__memory__ArenaBlock* ptr);
 void std__memory__Heap_free_std__memory__ArenaState(std__memory__ArenaState* ptr);
+size_t std__math__min_usz(size_t a, size_t b);
 int32_t* std__memory__Arena_create_i32(std__memory__Arena* self);
 int32_t* std__memory__Arena_create_val_i32(std__memory__Arena* self, int32_t value);
 int32_t* std__memory__Heap_create_i32(size_t count);
@@ -2586,7 +2587,7 @@ if (src.len == 0 || dst_offset >= self->len) {
 return;
 }
 size_t avail = self->len - dst_offset;
-size_t count = src.len < avail ? src.len : avail;
+size_t count = std__math__min_usz(src.len, avail);
 {
 size_t __for_e = count;
 size_t __for_i = __for_e;
@@ -2625,8 +2626,8 @@ return ptr;
 }
 
 std__collections__Slice_u8 std__collections__Array_u8_slice(std__collections__Array_u8* self, size_t start, size_t end) {
-size_t s = start > self->len ? self->len : start;
-size_t e = end > self->len ? self->len : end;
+size_t s = std__math__min_usz(start, self->len);
+size_t e = std__math__min_usz(end, self->len);
 size_t new_len = e > s ? e - s : 0;
 uint8_t* new_ptr = new_len > 0 ? self->data + s : self->data;
 return std__collections__Slice_u8_new(new_ptr, new_len);
@@ -2645,8 +2646,8 @@ int32_t std__collections__Slice_i32_get(std__collections__Slice_i32* self, size_
 }
 
 std__collections__Slice_i32 std__collections__Slice_i32_slice(std__collections__Slice_i32* self, size_t start, size_t end) {
-size_t s = start > self->len ? self->len : start;
-size_t e = end > self->len ? self->len : end;
+size_t s = std__math__min_usz(start, self->len);
+size_t e = std__math__min_usz(end, self->len);
 size_t new_len = e > s ? e - s : 0;
 int32_t* new_ptr = new_len > 0 ? self->data + s : self->data;
 return (std__collections__Slice_i32){ new_ptr, new_len };
@@ -2826,8 +2827,8 @@ std__collections__Slice_i32 std__collections__Array_i32_as_slice(std__collection
 }
 
 std__collections__Slice_i32 std__collections__Array_i32_slice(std__collections__Array_i32* self, size_t start, size_t end) {
-size_t s = start > self->len ? self->len : start;
-size_t e = end > self->len ? self->len : end;
+size_t s = std__math__min_usz(start, self->len);
+size_t e = std__math__min_usz(end, self->len);
 size_t new_len = e > s ? e - s : 0;
 int32_t* new_ptr = new_len > 0 ? self->data + s : self->data;
 return std__collections__Slice_i32_new(new_ptr, new_len);
@@ -3427,6 +3428,10 @@ void std__memory__Heap_free_std__memory__ArenaBlock(std__memory__ArenaBlock* ptr
 
 void std__memory__Heap_free_std__memory__ArenaState(std__memory__ArenaState* ptr) {
     kobel_free((uint8_t*)ptr);
+}
+
+size_t std__math__min_usz(size_t a, size_t b) {
+    return a <= b ? a : b;
 }
 
 int32_t* std__memory__Arena_create_i32(std__memory__Arena* self) {

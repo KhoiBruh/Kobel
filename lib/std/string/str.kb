@@ -1,5 +1,6 @@
 mod std.string;
 
+use std.math.*;
 use std.ascii.*;
 use std.collections.*;
 use std.memory.*;
@@ -39,7 +40,7 @@ fn common_whitespace_prefix(*lines: List<str>, start_idx: usz, end_idx: usz): st
 			first = false;
 		} else {
 			var match_len = 0;
-			val max_l = if (prefix.len < ws.len) prefix.len else ws.len;
+			val max_l = min(prefix.len, ws.len);
 			while (
 				match_len < max_l
 				&& prefix[match_len] == ws[match_len]

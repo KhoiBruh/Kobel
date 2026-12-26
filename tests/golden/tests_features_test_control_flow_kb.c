@@ -1148,6 +1148,7 @@ void std__collections__List_tests__features__test_control_flow__Bundle_plus_assi
 uint8_t* std__memory__Heap_create_u8(size_t count);
 __kobel_eu_mut_ptr_u8__std__memory__MemErr std__memory__Heap_try_create_u8(size_t count);
 void std__memory__Heap_free_u8(uint8_t* ptr);
+size_t std__math__min_usz(size_t a, size_t b);
 kobel_str* std__memory__Heap_null_ptr_str(void);
 kobel_str* std__memory__Heap_create_str(size_t count);
 __kobel_eu_mut_ptr_str__std__memory__MemErr std__memory__Heap_try_create_str(size_t count);
@@ -2743,7 +2744,7 @@ if (src.len == 0 || dst_offset >= self->len) {
 return;
 }
 size_t avail = self->len - dst_offset;
-size_t count = src.len < avail ? src.len : avail;
+size_t count = std__math__min_usz(src.len, avail);
 {
 size_t __for_e = count;
 size_t __for_i = __for_e;
@@ -3185,6 +3186,10 @@ return (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = true, .u = { .ok =
 
 void std__memory__Heap_free_u8(uint8_t* ptr) {
     kobel_free((uint8_t*)ptr);
+}
+
+size_t std__math__min_usz(size_t a, size_t b) {
+    return a <= b ? a : b;
 }
 
 kobel_str* std__memory__Heap_null_ptr_str(void) {

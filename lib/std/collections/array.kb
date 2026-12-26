@@ -1,5 +1,6 @@
 mod std.collections;
 
+use std.math.*;
 use std.memory.*;
 use std.traits.*;
 
@@ -121,7 +122,7 @@ impl Array<T> {
 	pub fn copy_from(&self, dst_offset: usz, src: Slice<T>) {
 		if (src.len == 0 || dst_offset >= self.len) return;
 		val avail = self.len - dst_offset;
-		val count = if (src.len < avail) src.len else avail;
+		val count = min(src.len, avail);
 		for (i in 0..<count) raw_write(self.data, dst_offset + i, raw_read(src.data, i));
 	}
 
@@ -140,8 +141,8 @@ impl Array<T> {
 	pub fn as_slice(*self): Slice<T> => Slice<T>(self.data, self.len);
 
 	pub fn slice(*self, start: usz, end: usz): Slice<T> {
-		val s = if (start > self.len) self.len else start;
-		val e = if (end > self.len) self.len else end;
+		val s = min(start, self.len);
+		val e = min(end, self.len);
 		val new_len = if (e > s) e - s else 0;
 		val new_ptr: *T = if (new_len > 0) raw_offset(self.data, s) else self.data;
 		return Slice<T>(new_ptr, new_len);
@@ -228,8 +229,8 @@ impl Slice<T> {
 	}
 
 	pub fn slice(*self, start: usz, end: usz): Slice<T> {
-		val s = if (start > self.len) self.len else start;
-		val e = if (end > self.len) self.len else end;
+		val s = min(start, self.len);
+		val e = min(end, self.len);
 		val new_len = if (e > s) e - s else 0;
 		val new_ptr = if (new_len > 0) raw_offset(self.data, s) else self.data;
 		return Self(new_ptr, new_len);
