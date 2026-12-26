@@ -407,13 +407,56 @@ pub struct EnumInfo {
 	pub members: List<*EnumMemberInfo>,
 	pub is_payload: bool = false,
 	pub tag_field: str = "tag",
-	pub is_fault: bool = false
+	pub is_fault: bool = false,
+	pub methods: List<*MethodInfo> = List()
 }
 
 impl EnumInfo {
 
 	pub fn find_member(*self, name: str): ?*EnumMemberInfo {
 		for (m in self.members) if (m.name == name) return m;
+		return null;
+	}
+
+	pub fn find_method(*self, name: str): ?*MethodInfo {
+		for (m in self.methods) if (!m.operator && !m.is_deinit && m.name == name) return m;
+		for (m in self.methods) if (!m.is_deinit && m.name == name) return m;
+		return null;
+	}
+
+	pub fn find_static_method(*self, name: str): ?*MethodInfo {
+		for (m in self.methods) if (!m.operator && m.is_static && m.name == name) return m;
+		for (m in self.methods) if (m.is_static && m.name == name) return m;
+		return null;
+	}
+
+	pub fn find_method_arity(*self, name: str, argc: usz): ?*MethodInfo {
+		for (m in self.methods) {
+			if (
+				!m.is_deinit
+				&& !m.is_static
+				&& m.name == name
+				&& m.fn_type is TypePayload.Fn as fn_t
+				&& fn_t.param_types.len == argc
+			) return m;
+		}
+		return null;
+	}
+
+	pub fn find_static_method_arity(*self, name: str, argc: usz): ?*MethodInfo {
+		for (m in self.methods) {
+			if (
+				m.is_static
+				&& m.name == name
+				&& m.fn_type is TypePayload.Fn as fn_t
+				&& fn_t.param_types.len == argc
+			) return m;
+		}
+		return null;
+	}
+
+	pub fn find_method_c(*self, c_name: str): ?*MethodInfo {
+		for (m in self.methods) if (m.c_name == c_name) return m;
 		return null;
 	}
 

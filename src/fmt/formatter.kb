@@ -207,16 +207,16 @@ impl Formatter {
 				val is_range = b.op in [TokenType.DOT_DOT, TokenType.DOT_DOT_LESS];
 				self.format_expr(b.left);
 				if (!is_range) self.buf.space();
-				self.buf += token_lexeme(b.op);
+				self.buf += b.op.lexeme();
 				if (!is_range) self.buf.space();
 				self.format_expr(b.right);
 			}
 			is UnaryExpr as u -> {
 				if (u.is_postfix) {
 					self.format_expr(u.operand);
-					self.buf += token_lexeme(u.op);
+					self.buf += u.op.lexeme();
 				} else {
-					self.buf += token_lexeme(u.op);
+					self.buf += u.op.lexeme();
 					var needs_parens = u.operand is [BinaryExpr, AssignExpr];
 					if (!needs_parens && u.operand is IsExpr as is_e && is_e.expr != null) needs_parens = true;
 					if (needs_parens) self.buf += "(";
@@ -341,13 +341,13 @@ impl Formatter {
 			is AssignExpr as a -> {
 				self.format_expr(a.target);
 				self.buf.space();
-				self.buf += token_lexeme(a.op);
+				self.buf += a.op.lexeme();
 				self.buf.space();
 				self.format_expr(a.value);
 			}
 			is UpdateExpr as u -> {
 				self.format_expr(u.target);
-				self.buf += token_lexeme(u.op);
+				self.buf += u.op.lexeme();
 			}
 			is CastExpr as cst -> {
 				if (cst.expr != null) self.format_expr(cst.expr);

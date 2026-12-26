@@ -1,0 +1,49 @@
+mod test.enum_impl;
+
+use std.io.println;
+use std.traits.*;
+use testsupport.assert.*;
+
+enum Direction {
+	North,
+	East,
+	South,
+	West
+}
+
+impl Direction {
+	pub fn opposite(*self): Direction => when (self) {
+		Direction.North -> Direction.South;
+		Direction.East -> Direction.West;
+		Direction.South -> Direction.North;
+		else -> Direction.East;
+	};
+
+	pub fn label(*self): str => when (self) {
+		Direction.North -> "N";
+		Direction.East -> "E";
+		Direction.South -> "S";
+		else -> "W";
+	};
+
+	pub fn from_label(s: str): Direction => when (s) {
+		"N" -> Direction.North;
+		"E" -> Direction.East;
+		"S" -> Direction.South;
+		else -> Direction.West;
+	};
+}
+
+impl Stringer for Direction {
+	pub fn to_str(*self): str => self.label();
+}
+
+fn main() {
+	val d = Direction.North;
+	assert_eq_str(d.label(), "N", "plain enum *self method");
+	assert_true(d.opposite() == Direction.South, "plain enum *self returning enum");
+	assert_true(Direction.from_label("E") == Direction.East, "plain enum static method");
+	assert_eq_str("${d}", "N", "plain enum Stringer interpolation");
+	assert_eq_str("${d.opposite()}", "S", "plain enum chained method + interpolation");
+	println("[PASS] test_enum_impl passed all assertions!");
+}

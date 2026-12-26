@@ -311,6 +311,20 @@ impl BodyChecker {
 				self.check_method_list(im.methods, s.info);
 				self.current_self_type = null;
 				self.current_trait_name = prev_trait;
+			} else if (st_sym.type_ptr is TypePayload.Enum as e) {
+				val prev_trait = self.current_trait_name;
+				self.current_trait_name = im.trait_name;
+				self.current_self_type = st_sym.type_ptr;
+				for (m_node in im.methods) {
+					if (m_node is FnDecl as f) {
+						if (f.type_params.len > 0) continue;
+						val m_name = self.symtab.node_c_name(m_node, f.name);
+						val mi = e.info.find_method_c(m_name) ?: continue;
+						self.check_fn_body(m_node, mi.fn_type);
+					}
+				}
+				self.current_self_type = null;
+				self.current_trait_name = prev_trait;
 			}
 		}
 	}
@@ -653,6 +667,19 @@ impl BodyChecker {
 				im.methods, st_sym.type_ptr, s.info, module, pending, seen,
 				!im.trait_name.empty()
 			);
+		} else if (st_sym.type_ptr is TypePayload.Enum as e) {
+			for (m_node in im.methods) {
+				if (m_node in seen) continue;
+				if (!self.arrow_pending(m_node)) continue;
+				if (m_node is FnDecl as mf) {
+					val m_name = self.symtab.node_c_name(m_node, mf.name);
+					val mi = e.info.find_method_c(m_name) ?: continue;
+					seen += m_node;
+					pending += self.arrow_candidate(
+						m_node, mi.fn_type, st_sym.type_ptr, module, !im.trait_name.empty()
+					);
+				}
+			}
 		}
 	}
 

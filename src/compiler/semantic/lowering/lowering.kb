@@ -496,15 +496,26 @@ impl LoweringPass {
 		val ty = self.type_of(expr) ?: return null;
 		if (ty.kind == DataType.STR) return expr;
 
-		val pmi = self.symtab.find_prim_method(ty.kind, "to_str");
-		if (pmi != null) return self.arena.interp_call(pmi.c_name, expr, span);
-
 		var cur_ty = ty;
 		var is_ptr = false;
 		if (cur_ty is TypePayload.Pointer as p) {
 			is_ptr = true;
 			cur_ty = p.pointee;
 		}
+		if (cur_ty is TypePayload.Enum as e) {
+			val mi = e.info.find_method("to_str");
+			if (mi != null) {
+				val arg = if (is_ptr) self.arena.node(
+					NodeData.UnaryExpr(TokenType.STAR, expr, false),
+					span
+				) else expr;
+				return self.arena.interp_call(mi.c_name, arg, span);
+			}
+		}
+
+		val pmi = self.symtab.find_prim_method(ty.kind, "to_str");
+		if (pmi != null) return self.arena.interp_call(pmi.c_name, expr, span);
+
 		if (cur_ty is TypePayload.Struct as s) {
 			val mi = s.info.find_method("to_str");
 			if (mi != null) {

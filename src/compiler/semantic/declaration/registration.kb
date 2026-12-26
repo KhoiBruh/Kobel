@@ -99,10 +99,98 @@ impl DeclarationCollector {
 				}
 
 				self.current_self_type = null;
+			} else if (st_sym != null && st_sym.type_ptr.kind != DataType.STRUCT && st_sym.type_ptr.is_enum()) {
+				val en_type = st_sym.type_ptr;
+				if (en_type is TypePayload.Enum as en_p) {
+					val en_info = self.symtab.find_enum_info(en_p.info.c_name)
+						?: self.symtab.find_enum_info(en_p.info.name)
+						?: return;
+					self.collect_enum_impl(node, im, st_sym.type_ptr, en_info, st_sym.c_name);
+				}
 			} else {
 				self.report_error(node, "Cannot impl methods for unknown type '${im.struct_name}'");
 			}
 		}
+	}
+
+	fn collect_enum_impl(
+		&self, node: &AstNode, im: &ImplDecl, en_type: *Type,
+		en_info: &EnumInfo, en_c_name: str
+	) {
+		self.current_self_type = en_type;
+		self.symtab.set_ident_name(node, en_c_name);
+
+		self.register_assoc_bindings(node, im, en_type, en_info.name);
+		if (!im.trait_name.empty()) self.apply_trait(node, im, en_info.name);
+
+		val overloaded = overloaded_names(im);
+		var used_names = en_info.methods.map { m -> m.c_name };
+
+		for (m_node in im.methods) {
+			if (m_node is FnDecl as f) {
+				if (f.type_params.len > 0) continue;
+				if (f.initializer) {
+					self.report_error(
+						m_node,
+						"Enum '${en_info.name}' cannot declare a 'new' constructor; use a static 'fn' instead"
+					);
+					continue;
+				}
+				if (f.is_deinit) {
+					self.report_error(
+						m_node,
+						"Enum '${en_info.name}' cannot declare a 'drop' destructor"
+					);
+					continue;
+				}
+				if (!f.params.empty() && f.params[0].name == "self" && f.params[0].receiver == Receiver.PTR_MUT) {
+					self.report_error(
+						m_node,
+						"Enum '${en_info.name}' methods cannot take mutable receiver '&self'; use '*self'"
+					);
+					continue;
+				}
+
+				self.validate_fn_lambda_rules(m_node, f);
+
+				var param_types = List<*Type>();
+				var is_vararg = false;
+				for (p in f.params) {
+					var pt: *Type = self.prims().t_none();
+					if (p.name == "self" && p.type_node == null) {
+						pt = en_type;
+					} else if (p.type_node != null) {
+						if (p.type_node is VariadicType) is_vararg = true;
+						pt = self.resolve_ast_type(p.type_node);
+					}
+					param_types += pt;
+				}
+
+				val ret_type = if (f.return_type != null) self.resolve_ast_type(f.return_type)
+				else self.infer_decl_return_type(m_node, f) ?: self.prims().t_none();
+
+				val param_count = param_types.len;
+				val fn_type = self.arena.fn_type(param_types, ret_type, is_vararg);
+				self.symtab.register_fn_type(fn_type);
+
+				val m_c_name = method_c_name(
+					"${en_c_name}_${f.name}", param_count, f.name in overloaded, used_names
+				);
+				used_names += m_c_name;
+
+				val is_static = f.params.empty() || f.params[0].name != "self";
+				val mi = self.arena.create_val(
+					MethodInfo(
+						f.name, m_c_name, fn_type, m_node,
+						self.current_module, f.operator, is_static, false, false, f.public, false
+					)
+				);
+				en_info.methods += mi;
+				self.symtab.set_ident_name(m_node, m_c_name);
+			}
+		}
+
+		self.current_self_type = null;
 	}
 
 	fn collect_single_impl_method(

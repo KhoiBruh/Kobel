@@ -30,8 +30,8 @@ pub struct SymbolTable {
 	pub modules: List<&ModuleScope> = List(),
 	pub module_map: HashMap<str, &ModuleScope> = HashMap(),
 	pub imports: List<ImportBinding> = List(),
-	pub enums: List<*EnumInfo> = List(),
-	pub enum_map: HashMap<str, *EnumInfo> = HashMap(),
+	pub enums: List<&EnumInfo> = List(),
+	pub enum_map: HashMap<str, &EnumInfo> = HashMap(),
 	pub traits: List<&TraitInfo> = List(),
 	pub trait_map: HashMap<str, &TraitInfo> = HashMap(),
 	pub c_name_map: HashMap<str, *Symbol> = HashMap(),
@@ -334,7 +334,7 @@ impl SymbolTable {
 		return p.read();
 	}
 
-	pub fn register_enum_info(&self, info: *EnumInfo) {
+	pub fn register_enum_info(&self, info: &EnumInfo) {
 		self.enums += info;
 		self.enum_map[info.name] = info;
 		if (
@@ -344,6 +344,11 @@ impl SymbolTable {
 	}
 
 	pub fn find_enum_info(*self, name: str): ?*EnumInfo {
+		val p = self.enum_map.get(name) ?: return null;
+		return p.read();
+	}
+
+	pub fn find_enum_info(&self, name: str): ?&EnumInfo {
 		val p = self.enum_map.get(name) ?: return null;
 		return p.read();
 	}

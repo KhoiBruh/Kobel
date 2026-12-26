@@ -77,8 +77,11 @@ impl CCodeGen {
 
 				if (p.name == "self" && p.type_node == null) {
 					if (!self_c_type.empty()) {
+						val ei = self.symtab?.find_enum_info(self_c_type);
+						val is_plain_enum = ei != null && !ei.is_payload;
 						p_ty = when (p.receiver) {
-							Receiver.PTR_CONST, Receiver.PTR_MUT -> "${self_c_type}*";
+							Receiver.PTR_CONST, Receiver.PTR_MUT ->
+								if (is_plain_enum) self_c_type else "${self_c_type}*";
 							else -> self_c_type;
 						};
 					} else {

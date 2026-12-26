@@ -10,7 +10,7 @@ impl Lexer {
 		}
 
 		val text = self.sub(start_cursor);
-		val kw = token_from_keyword(text);
+		val kw = TokenType.from_keyword(text);
 		val sp = Span(self.file_id, self.line, start_col, text.len);
 		return Token(kw, text, sp);
 	}

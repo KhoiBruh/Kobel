@@ -299,6 +299,55 @@ impl BodyChecker {
 		return ret_ty;
 	}
 
+	fn check_enum_static_call(
+		&self,
+		node: &AstNode,
+		mem: *MemberExpr,
+		call: &CallExpr,
+		en_info: *EnumInfo
+	): ?*Type {
+		val cand = en_info.find_static_method(mem.member);
+		if (cand == null) {
+			val inst_cand = en_info.find_method(mem.member);
+			if (inst_cand != null && !inst_cand.is_static) {
+				self.report_error(
+					node,
+					"Cannot call instance method '${mem.member}' statically without an instance of '${en_info.name}'"
+				);
+				return self.prims().t_none();
+			}
+			self.report_error(node, "Function '${mem.member}' not found on enum '${en_info.name}'");
+			return self.prims().t_none();
+		}
+		val mi = self.method_with_defaults(
+			mem.member, call.args.len, en_info.methods, call,
+			en_info.find_static_method_arity(mem.member, call.args.len)
+		) ?: cand;
+		val mi_fn_ty = mi.fn_type;
+		val fn_opt: ?*TypePayload.Fn = when (mi_fn_ty) {
+			is TypePayload.Fn as f -> f;
+			else -> null;
+		};
+		val fn_info = fn_opt ?: return null;
+		if (call.args.len != fn_info.param_types.len) {
+			self.report_error(node, "Argument count mismatch in call to '${en_info.name}.${mem.member}'");
+		} else {
+			for (i in 0..<call.args.len) {
+				val param_ty = fn_info.param_types[i];
+				val arg_n = call.args[i];
+				if (param_ty is TypePayload.Pointer as pp && pp.mutable) self.mark_node_mutated(arg_n);
+				val arg_ty = self.check_expr(arg_n, param_ty);
+				self.ensure(
+					param_ty.can_assign(arg_ty),
+					node,
+					"Argument type mismatch in call to '${en_info.name}.${mem.member}'"
+				);
+			}
+		}
+		self.set_method(node, mi);
+		return fn_info.return_type;
+	}
+
 	pub fn check_static_method_call(
 		&self,
 		node: &AstNode,
@@ -314,6 +363,8 @@ impl BodyChecker {
 				struct_ty = cur_self;
 				if (cur_self is TypePayload.Struct as cs) {
 					s_info = cs.info;
+				} else if (cur_self is TypePayload.Enum as ce) {
+					return self.check_enum_static_call(node, mem, call, ce.info);
 				}
 			} else {
 				val sym = self.symtab.lookup(id.name);
@@ -323,6 +374,8 @@ impl BodyChecker {
 						struct_ty = sym_ty;
 						s_info = ss.info;
 					}
+				} else if (sym != null && sym.kind == SymbolKind.ENUM && sym.type_ptr is TypePayload.Enum as es) {
+					return self.check_enum_static_call(node, mem, call, es.info);
 				}
 			}
 		}
@@ -634,6 +687,16 @@ impl BodyChecker {
 			self.symtab.find_prim_method_arity(obj_ty.kind, mem.member, argc)
 		) ?: self.symtab.find_prim_method(obj_ty.kind, mem.member);
 		if (pmi != null) return self.bind_method_call(node, obj_node, mem, call, pmi, obj_ty, obj_raw_ty);
+
+		if (obj_ty is TypePayload.Enum as oe) {
+			val emi = self.method_with_defaults(
+				mem.member, argc, oe.info.methods, call,
+				oe.info.find_method_arity(mem.member, argc)
+			) ?: oe.info.find_method(mem.member);
+			if (emi != null) return self.bind_method_call(node, obj_node, mem, call, emi, obj_ty, obj_raw_ty);
+			self.report_error(node, "Method '${mem.member}' not found on enum '${oe.info.name}'");
+			return self.prims().t_none();
+		}
 
 		if (obj_ty is TypePayload.Struct as os) {
 			val g_ty = self.check_generic_method_call(node, obj_node, mem, call, obj_ty, obj_is_ptr, obj_raw_ty);
