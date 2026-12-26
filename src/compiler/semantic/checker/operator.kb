@@ -343,6 +343,7 @@ impl BodyChecker {
 	fn check_ordering_op(&self, node: *AstNode, lt: *Type, rt: *Type): *Type {
 		val is_num_comp = lt.is_numeric() && rt.is_numeric();
 		val is_char_comp = lt.kind == DataType.CHAR && rt.kind == DataType.CHAR && !lt.is_enum() && !rt.is_enum();
+		val is_str_comp = lt.kind == DataType.STR && rt.kind == DataType.STR && !lt.is_enum() && !rt.is_enum();
 		if (is_num_comp) {
 			if (lt.common_numeric_type(rt) == null) {
 				self.report_error(
@@ -352,7 +353,7 @@ impl BodyChecker {
 			}
 			return self.prims().t_bool();
 		}
-		self.ensure(is_char_comp, node, "Comparison requires numeric or char operands");
+		self.ensure(is_char_comp || is_str_comp, node, "Comparison requires numeric, char, or str operands");
 		return self.prims().t_bool();
 	}
 

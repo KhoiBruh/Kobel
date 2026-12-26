@@ -341,6 +341,18 @@ impl LoweringPass {
 			return self.lowered(node, eq);
 		}
 
+		if (
+			bin.op in [
+				TokenType.LESS, TokenType.LESS_EQUAL,
+				TokenType.GREATER, TokenType.GREATER_EQUAL
+			] &&
+			self.is_str_expr(bin.left) &&
+			self.is_str_expr(bin.right)
+		) {
+			val cmp = self.arena.make_str_cmp(bin.op, bin.left, bin.right, node.span);
+			return self.lowered(node, cmp);
+		}
+
 		if (bin.op == TokenType.KW_IN && bin.right is ArrayLiteralExpr as al) {
 			val lt = self.type_of(bin.left) ?: return node;
 			if (

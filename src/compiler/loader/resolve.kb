@@ -3,7 +3,6 @@ mod compiler.loader;
 use std.filesystem.*;
 use std.collections.*;
 
-use compiler.core.sort_strings;
 
 /*
  * ============================================================================
@@ -67,7 +66,7 @@ impl ModuleLoader {
 			if (package.is_dir()) {
 				val entries = package.list_dir() !: return LoaderErr.IoError;
 				var kb_files = entries.filter { e -> e.ends_with(".kb") };
-				sort_strings(&kb_files);
+				kb_files.sort_by { a, b -> a < b };
 
 				for (file in kb_files) {
 					val folder = package.join(file);

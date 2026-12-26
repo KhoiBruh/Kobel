@@ -346,6 +346,14 @@ static inline int kobel_streq(kobel_str a, kobel_str b) {
 	return a.len == b.len && (a.len == 0 || memcmp(a.data, b.data, a.len) == 0);
 }
 
+/* str ordering helper — unsigned byte lexicographic compare via memcmp */
+static inline int kobel_strcmp(kobel_str a, kobel_str b) {
+	size_t n = a.len < b.len ? a.len : b.len;
+	int c = n > 0 ? memcmp(a.data, b.data, n) : 0;
+	if (c != 0) return c;
+	return (a.len > b.len) - (a.len < b.len);
+}
+
 /* struct == struct fallback helper */
 static inline int kobel_memeq(const void* a, const void* b, size_t n) {
 	return memcmp(a, b, n) == 0;

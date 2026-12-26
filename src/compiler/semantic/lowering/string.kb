@@ -69,6 +69,23 @@ impl Arena {
 		return eq_call;
 	}
 
+	// Builds `kobel_strcmp(a, b) <op> 0` for `<`, `<=`, `>`, `>=` on `str`.
+	pub fn make_str_cmp(
+		&self,
+		op: TokenType,
+		left: &AstNode,
+		right: &AstNode,
+		span: Span
+	): &AstNode {
+		var cargs = List<&AstNode>();
+		cargs += left;
+		cargs += right;
+		val callee = self.node(NodeData.IdentifierExpr("kobel_strcmp"), span);
+		val cmp_call = self.node(NodeData.CallExpr(callee, cargs, List<&AstNode>()), span);
+		val zero = self.node(NodeData.LiteralExpr(Literal.INTEGER, "0"), span);
+		return self.node(NodeData.BinaryExpr(cmp_call, op, zero), span);
+	}
+
 	// Builds `kobel_memeq(&a, &b, sizeof)`, optionally negated for struct equality.
 	pub fn make_mem_eq(
 		&self,

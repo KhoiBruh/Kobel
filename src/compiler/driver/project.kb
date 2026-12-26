@@ -28,7 +28,7 @@ pub fn collect_kb_files(dir: str, prefix: str): List<str> {
 
 	var sorted = List<str>();
 	sorted.extend(entries);
-	sort_strings(&sorted);
+	sorted.sort_by { a, b -> a < b };
 
 	for (path in sorted) {
 		val full_path = dir_path.join(path);

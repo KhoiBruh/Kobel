@@ -580,7 +580,55 @@ fn test_heap_pool_and_lazy(): bool {
 	return true;
 }
 
+fn test_str_order_and_sort(): bool {
+	if (!("a" < "b")) return false;
+	if (!("a" < "ab")) return false;
+	if (!("" < "a")) return false;
+	if ("ab" < "a") return false;
+	if (!("abc" <= "abc")) return false;
+	if (!("abd" >= "abc")) return false;
+	if (!("banana" > "apple")) return false;
+	if ("apple" > "apple") return false;
+
+	var empty_list = List<str>();
+	empty_list.sort_by { a, b -> a < b };
+	if (!empty_list.empty()) return false;
+
+	var one = List<str>();
+	one += "only";
+	one.sort_by { a, b -> a < b };
+	if (one[0] != "only") return false;
+
+	var words = List<str>();
+	words += "pear";
+	words += "ab";
+	words += "apple";
+	words += "a";
+	words += "ab";
+	words.sort_by { a, b -> a < b };
+	if (words[0] != "a" || words[1] != "ab" || words[2] != "ab" || words[3] != "apple" || words[4] != "pear") {
+		return false;
+	}
+
+	var nums = List<i32>();
+	nums += 3;
+	nums += 1;
+	nums += 4;
+	nums += 1;
+	nums += 5;
+	nums.sort_by { a, b -> a > b };
+	if (nums[0] != 5 || nums[1] != 4 || nums[2] != 3 || nums[3] != 1 || nums[4] != 1) {
+		return false;
+	}
+	return true;
+}
+
 fn run_tests(): i32 {
+	if (!test_str_order_and_sort()) {
+		println("FAIL: test_str_order_and_sort");
+		return 1;
+	}
+	println("PASS: str ordering & List.sort_by");
 	if (!test_heap_pool_and_lazy()) {
 		println("FAIL: test_heap_pool_and_lazy");
 		return 1;

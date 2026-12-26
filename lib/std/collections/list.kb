@@ -276,6 +276,21 @@ impl List<T> {
 		return acc;
 	}
 
+	// Stable in-place insertion sort using `less(a, b)` ordering.
+	pub fn sort_by(&self, less: (T, T) -> bool) {
+		var i: usz = 1;
+		while (i < self.len) {
+			val key = self.buf[i];
+			var j = i;
+			while (j > 0 && less(key, self.buf[j - 1])) {
+				self.buf[j] = self.buf[j - 1];
+				j--;
+			}
+			self.buf[j] = key;
+			i++;
+		}
+	}
+
 	pub fn reset(&self) {
 		self.buf.resize(0);
 		self.len = 0;
