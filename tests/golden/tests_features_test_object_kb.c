@@ -387,7 +387,7 @@ __kobel_eu_mut_ptr_i32__std__memory__MemErr std__memory__Heap_try_create_i32(siz
 __kobel_eu_mut_ptr_u8__std__memory__MemErr std__memory__Heap_try_alloc(size_t size) {
 size_t req = size == 0 ? 1 : size;
 uint8_t* __eu_elvis_1 = std__memory__os_alloc(req);
-return __eu_elvis_1 != NULL ? (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = true, .u = { .ok = __eu_elvis_1 } } : (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = false, .u = { .err = (std__memory__MemErr){ .tag = 0, .__err_code = 1U, .__origin = { "lib/std/memory/heap.kb", 22, 33, "Heap_try_alloc" } } } };
+return __eu_elvis_1 != NULL ? (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = true, .u = { .ok = __eu_elvis_1 } } : (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = false, .u = { .err = (std__memory__MemErr){ .tag = 0, .__err_code = 1U, .__origin = { "lib/std/memory/heap.kb", 22, 33, "Heap.try_alloc" } } } };
 }
 
 uint8_t* std__memory__os_alloc(size_t size) {
@@ -483,7 +483,7 @@ int32_t testsupport__objdefs__MathObj_base_plus(int32_t x) {
 
 __kobel_eu_i32__testsupport__objdefs__MathErr testsupport__objdefs__MathObj_checked_pos(int32_t x) {
 if (x < 0) {
-return (__kobel_eu_i32__testsupport__objdefs__MathErr){ .is_ok = false, .u = { .err = (testsupport__objdefs__MathErr){ .tag = 0, .__err_code = 10U, .__origin = { "tests/features/testsupport/objdefs.kb", 19, 28, "MathObj_checked_pos" } } } };
+return (__kobel_eu_i32__testsupport__objdefs__MathErr){ .is_ok = false, .u = { .err = (testsupport__objdefs__MathErr){ .tag = 0, .__err_code = 10U, .__origin = { "tests/features/testsupport/objdefs.kb", 19, 28, "MathObj.checked_pos" } } } };
 }
 return (__kobel_eu_i32__testsupport__objdefs__MathErr){ .is_ok = true, .u = { .ok = x + testsupport__objdefs__MathObj__BASE } };
 }

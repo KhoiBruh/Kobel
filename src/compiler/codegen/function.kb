@@ -19,10 +19,15 @@ impl CCodeGen {
 		return false;
 	}
 
-	fn fn_display_name_for_c(*self, fn_node: *AstNode, f: *FnDecl): str {
+	fn fn_display_name_for_c(*self, fn_node: *AstNode, f: *FnDecl, self_c_type: str): str {
 		val fn_name = self.decl_c_name(fn_node, f.name);
 		if (fn_name == "main") return "main";
 		val fn_mod = if (self.symtab != null) self.symtab.get_fn_module(fn_node) else "";
+		if (!self_c_type.empty() && !f.name.empty()) {
+			val rec = if (self.symtab != null) self.symtab.gen.find_record_by_cname(self_c_type) else null;
+			val owner = if (rec != null && rec.args.len > 0) rec.template.name else short_symbol_name(self_c_type, fn_mod);
+			return "${owner}.${f.name}";
+		}
 		return short_symbol_name(fn_name, fn_mod);
 	}
 
@@ -124,7 +129,7 @@ impl CCodeGen {
 
 		self.current_fn_ret_type = eff_ret_ty;
 		self.current_fn_ret_ty = ret_sem_ty;
-		self.current_fn_display_name = self.fn_display_name_for_c(fn_node, f);
+		self.current_fn_display_name = self.fn_display_name_for_c(fn_node, f, self_c_type);
 		self.in_eu_main = is_eu_main;
 
 		self.unwind_items.clear();

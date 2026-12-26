@@ -378,7 +378,7 @@ __kobel_eu_mut_ptr_u8__std__memory__MemErr std__memory__Heap_try_create_u8(size_
 __kobel_eu_mut_ptr_u8__std__memory__MemErr std__memory__Heap_try_alloc(size_t size) {
 size_t req = size == 0 ? 1 : size;
 uint8_t* __eu_elvis_1 = std__memory__os_alloc(req);
-return __eu_elvis_1 != NULL ? (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = true, .u = { .ok = __eu_elvis_1 } } : (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = false, .u = { .err = (std__memory__MemErr){ .tag = 0, .__err_code = 1U, .__origin = { "lib/std/memory/heap.kb", 22, 33, "Heap_try_alloc" } } } };
+return __eu_elvis_1 != NULL ? (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = true, .u = { .ok = __eu_elvis_1 } } : (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = false, .u = { .err = (std__memory__MemErr){ .tag = 0, .__err_code = 1U, .__origin = { "lib/std/memory/heap.kb", 22, 33, "Heap.try_alloc" } } } };
 }
 
 uint8_t* std__memory__os_alloc(size_t size) {
@@ -563,7 +563,7 @@ return false;
 }
 
 test__enum_impl__NetFault test__enum_impl__NetFault_status(int32_t code) {
-    return (test__enum_impl__NetFault){ .tag = 1, .__err_code = 9U, .__origin = { "tests/features/test_enum_impl.kb", 73, 55, "NetFault_status" }, .u.Status = { code } };
+    return (test__enum_impl__NetFault){ .tag = 1, .__err_code = 9U, .__origin = { "tests/features/test_enum_impl.kb", 73, 55, "NetFault.status" }, .u.Status = { code } };
 }
 
 kobel_str test__enum_impl__NetFault_to_str(test__enum_impl__NetFault* self) {

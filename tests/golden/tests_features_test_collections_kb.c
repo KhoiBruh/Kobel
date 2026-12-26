@@ -858,7 +858,7 @@ size_t i32_hash(int32_t self) {
 __kobel_eu_mut_ptr_u8__std__memory__MemErr std__memory__Heap_try_alloc(size_t size) {
 size_t req = size == 0 ? 1 : size;
 uint8_t* __eu_elvis_1 = std__memory__os_alloc(req);
-return __eu_elvis_1 != NULL ? (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = true, .u = { .ok = __eu_elvis_1 } } : (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = false, .u = { .err = (std__memory__MemErr){ .tag = 0, .__err_code = 1U, .__origin = { "lib/std/memory/heap.kb", 22, 33, "Heap_try_alloc" } } } };
+return __eu_elvis_1 != NULL ? (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = true, .u = { .ok = __eu_elvis_1 } } : (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = false, .u = { .err = (std__memory__MemErr){ .tag = 0, .__err_code = 1U, .__origin = { "lib/std/memory/heap.kb", 22, 33, "Heap.try_alloc" } } } };
 }
 
 uint8_t* std__memory__os_alloc(size_t size) {
@@ -2577,14 +2577,14 @@ return __ret_tmp;
 
 __kobel_eu_i32__std__collections__CollectionErr std__collections__List_i32_first(std__collections__List_i32* self) {
 if (self->len == 0) {
-return (__kobel_eu_i32__std__collections__CollectionErr){ .is_ok = false, .u = { .err = (std__collections__CollectionErr){ .tag = 1, .__err_code = 3U, .__origin = { "lib/std/collections/list.kb", 39, 42, "List_i32_first" } } } };
+return (__kobel_eu_i32__std__collections__CollectionErr){ .is_ok = false, .u = { .err = (std__collections__CollectionErr){ .tag = 1, .__err_code = 3U, .__origin = { "lib/std/collections/list.kb", 39, 42, "List<i32>.first" } } } };
 }
 return (__kobel_eu_i32__std__collections__CollectionErr){ .is_ok = true, .u = { .ok = std__collections__Array_i32_get(&self->buf, 0) } };
 }
 
 __kobel_eu_i32__std__collections__CollectionErr std__collections__List_i32_last(std__collections__List_i32* self) {
 if (self->len == 0) {
-return (__kobel_eu_i32__std__collections__CollectionErr){ .is_ok = false, .u = { .err = (std__collections__CollectionErr){ .tag = 1, .__err_code = 3U, .__origin = { "lib/std/collections/list.kb", 44, 42, "List_i32_last" } } } };
+return (__kobel_eu_i32__std__collections__CollectionErr){ .is_ok = false, .u = { .err = (std__collections__CollectionErr){ .tag = 1, .__err_code = 3U, .__origin = { "lib/std/collections/list.kb", 44, 42, "List<i32>.last" } } } };
 }
 return (__kobel_eu_i32__std__collections__CollectionErr){ .is_ok = true, .u = { .ok = std__collections__Array_i32_get(&self->buf, self->len - 1) } };
 }
@@ -2599,7 +2599,7 @@ self->len++;
 
 __kobel_eu_i32__std__collections__CollectionErr std__collections__List_i32_pop(std__collections__List_i32* self) {
 if (self->len == 0) {
-return (__kobel_eu_i32__std__collections__CollectionErr){ .is_ok = false, .u = { .err = (std__collections__CollectionErr){ .tag = 1, .__err_code = 3U, .__origin = { "lib/std/collections/list.kb", 68, 42, "List_i32_pop" } } } };
+return (__kobel_eu_i32__std__collections__CollectionErr){ .is_ok = false, .u = { .err = (std__collections__CollectionErr){ .tag = 1, .__err_code = 3U, .__origin = { "lib/std/collections/list.kb", 68, 42, "List<i32>.pop" } } } };
 }
 self->len--;
 return (__kobel_eu_i32__std__collections__CollectionErr){ .is_ok = true, .u = { .ok = std__collections__Array_i32_get(&self->buf, self->len) } };
@@ -2643,7 +2643,7 @@ std__collections__Array_i32_resize(&self->buf, new_cap);
 
 __kobel_eu_i32__std__collections__CollectionErr std__collections__List_i32_remove_at(std__collections__List_i32* self, size_t index) {
 if (index >= self->len) {
-return (__kobel_eu_i32__std__collections__CollectionErr){ .is_ok = false, .u = { .err = (std__collections__CollectionErr){ .tag = 2, .__err_code = 4U, .__origin = { "lib/std/collections/list.kb", 93, 46, "List_i32_remove_at" } } } };
+return (__kobel_eu_i32__std__collections__CollectionErr){ .is_ok = false, .u = { .err = (std__collections__CollectionErr){ .tag = 2, .__err_code = 4U, .__origin = { "lib/std/collections/list.kb", 93, 46, "List<i32>.remove_at" } } } };
 }
 int32_t item = std__collections__Array_i32_get(&self->buf, index);
 {
@@ -2788,12 +2788,12 @@ __for_i = __for_i - 1;
 }
 }
 }
-return (__kobel_eu_usz__std__collections__CollectionErr){ .is_ok = false, .u = { .err = (std__collections__CollectionErr){ .tag = 0, .__err_code = 2U, .__origin = { "lib/std/collections/list.kb", 153, 23, "List_i32_index_of" } } } };
+return (__kobel_eu_usz__std__collections__CollectionErr){ .is_ok = false, .u = { .err = (std__collections__CollectionErr){ .tag = 0, .__err_code = 2U, .__origin = { "lib/std/collections/list.kb", 153, 23, "List<i32>.index_of" } } } };
 }
 
 __kobel_eu_usz__std__collections__CollectionErr std__collections__List_i32_last_index_of(std__collections__List_i32* self, int32_t value) {
 if (self->len == 0) {
-return (__kobel_eu_usz__std__collections__CollectionErr){ .is_ok = false, .u = { .err = (std__collections__CollectionErr){ .tag = 0, .__err_code = 2U, .__origin = { "lib/std/collections/list.kb", 157, 42, "List_i32_last_index_of" } } } };
+return (__kobel_eu_usz__std__collections__CollectionErr){ .is_ok = false, .u = { .err = (std__collections__CollectionErr){ .tag = 0, .__err_code = 2U, .__origin = { "lib/std/collections/list.kb", 157, 42, "List<i32>.last_index_of" } } } };
 }
 size_t i = self->len - 1;
 while (true) {
@@ -2805,7 +2805,7 @@ break;
 }
 i--;
 }
-return (__kobel_eu_usz__std__collections__CollectionErr){ .is_ok = false, .u = { .err = (std__collections__CollectionErr){ .tag = 0, .__err_code = 2U, .__origin = { "lib/std/collections/list.kb", 166, 23, "List_i32_last_index_of" } } } };
+return (__kobel_eu_usz__std__collections__CollectionErr){ .is_ok = false, .u = { .err = (std__collections__CollectionErr){ .tag = 0, .__err_code = 2U, .__origin = { "lib/std/collections/list.kb", 166, 23, "List<i32>.last_index_of" } } } };
 }
 
 bool std__collections__List_i32_remove(std__collections__List_i32* self, int32_t value) {
@@ -2818,7 +2818,7 @@ idx = __eu_src_10.u.ok;
 return false;
 }
 }
-__kobel_unwrap___kobel_eu_i32__std__collections__CollectionErr(std__collections__List_i32_remove_at(self, idx), "lib/std/collections/list.kb", 204, 22, "List_i32_remove");
+__kobel_unwrap___kobel_eu_i32__std__collections__CollectionErr(std__collections__List_i32_remove_at(self, idx), "lib/std/collections/list.kb", 204, 22, "List.remove");
 return true;
 }
 
@@ -3706,7 +3706,7 @@ __for_i = __for_i - 1;
 }
 }
 }
-return (__kobel_eu_usz__std__collections__CollectionErr){ .is_ok = false, .u = { .err = (std__collections__CollectionErr){ .tag = 0, .__err_code = 2U, .__origin = { "lib/std/collections/list.kb", 153, 23, "List_tests__features__test_collections__Point2D_index_of" } } } };
+return (__kobel_eu_usz__std__collections__CollectionErr){ .is_ok = false, .u = { .err = (std__collections__CollectionErr){ .tag = 0, .__err_code = 2U, .__origin = { "lib/std/collections/list.kb", 153, 23, "List<Point2D>.index_of" } } } };
 }
 
 bool std__collections__List_tests__features__test_collections__Point2D_contains(std__collections__List_tests__features__test_collections__Point2D* self, tests__features__test_collections__Point2D value) {
