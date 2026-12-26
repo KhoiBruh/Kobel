@@ -779,9 +779,139 @@ typedef struct {
 	kobel_loc origin;
 	kobel_loc fail_at;
 } __kobel_main_result;
+typedef struct std__memory__MemErr std__memory__MemErr;
+typedef struct std__memory__MemErr__OutOfMemory std__memory__MemErr__OutOfMemory;
+#define std__memory__MemErr__OutOfMemory__TAG 0
 typedef int32_t test__enum_impl__Direction;
+typedef struct test__enum_impl__Msg test__enum_impl__Msg;
+typedef struct test__enum_impl__Msg__Empty test__enum_impl__Msg__Empty;
+#define test__enum_impl__Msg__Empty__TAG 0
+typedef struct test__enum_impl__Msg__Code test__enum_impl__Msg__Code;
+#define test__enum_impl__Msg__Code__TAG 1
+typedef struct test__enum_impl__NetFault test__enum_impl__NetFault;
+typedef struct test__enum_impl__NetFault__Timeout test__enum_impl__NetFault__Timeout;
+#define test__enum_impl__NetFault__Timeout__TAG 0
+typedef struct test__enum_impl__NetFault__Status test__enum_impl__NetFault__Status;
+#define test__enum_impl__NetFault__Status__TAG 1
+typedef struct __kobel_eu_mut_ptr_u8__std__memory__MemErr __kobel_eu_mut_ptr_u8__std__memory__MemErr;
 
 
+static inline kobel_fault_meta __kobel_lookup_fault(uint32_t code) {
+    switch (code) {
+        case 1U: return (kobel_fault_meta){ 1U, "MemErr.OutOfMemory", "Memory allocation failed (out of memory)" };
+        case 8U: return (kobel_fault_meta){ 8U, "NetFault.Timeout", "NetFault.Timeout" };
+        case 9U: return (kobel_fault_meta){ 9U, "NetFault.Status", "NetFault.Status" };
+        default: return (kobel_fault_meta){ code, "UnknownFault", "Unknown error" };
+    }
+}
+
+static inline void __kobel_report_fault(
+    const char* kind,
+    uint32_t code,
+    kobel_loc origin,
+    kobel_loc fail_at
+) {
+    kobel_fault_meta meta = __kobel_lookup_fault(code);
+    if (meta.desc && meta.name && strcmp(meta.desc, meta.name) != 0) {
+        fprintf(stderr, "panic: %s E%04u (%s): %s\n", kind, (unsigned)code, meta.name, meta.desc);
+    } else if (meta.name) {
+        fprintf(stderr, "panic: %s E%04u (%s)\n", kind, (unsigned)code, meta.name);
+    } else {
+        fprintf(stderr, "panic: %s E%04u\n", kind, (unsigned)code);
+    }
+    if (origin.file && origin.file[0] != 0) {
+        fprintf(stderr, "  origin: %s:%zu:%zu", origin.file, origin.line, origin.col);
+        if (origin.fn && origin.fn[0] != 0) fprintf(stderr, " in %s", origin.fn);
+        fputc(10, stderr);
+    }
+    if (fail_at.file && fail_at.file[0] != 0) {
+        bool same = origin.file && strcmp(origin.file, fail_at.file) == 0
+            && origin.line == fail_at.line && origin.col == fail_at.col;
+        if (!same) {
+            fprintf(stderr, "  at:     %s:%zu:%zu", fail_at.file, fail_at.line, fail_at.col);
+            if (fail_at.fn && fail_at.fn[0] != 0) fprintf(stderr, " in %s", fail_at.fn);
+            fputc(10, stderr);
+        }
+    }
+}
+struct std__memory__MemErr__OutOfMemory {
+    char __empty;
+};
+struct std__memory__MemErr {
+    int32_t tag;
+    uint32_t __err_code;
+    kobel_loc __origin;
+    union {
+        struct std__memory__MemErr__OutOfMemory OutOfMemory;
+    } u;
+};
+
+static inline kobel_str __kobel_fault_str_std__memory__MemErr(std__memory__MemErr e) {
+    switch (e.tag) {
+        case 0: return KOBEL_STR("MemErr.OutOfMemory");
+        default: return KOBEL_STR("MemErr");
+    }
+}
+
+struct test__enum_impl__Msg__Empty {
+    char __empty;
+};
+struct test__enum_impl__Msg__Code {
+    int32_t n;
+};
+struct test__enum_impl__Msg {
+    int32_t tag;
+    union {
+        struct test__enum_impl__Msg__Empty Empty;
+        struct test__enum_impl__Msg__Code Code;
+    } u;
+};
+
+struct test__enum_impl__NetFault__Timeout {
+    char __empty;
+};
+struct test__enum_impl__NetFault__Status {
+    int32_t code;
+};
+struct test__enum_impl__NetFault {
+    int32_t tag;
+    uint32_t __err_code;
+    kobel_loc __origin;
+    union {
+        struct test__enum_impl__NetFault__Timeout Timeout;
+        struct test__enum_impl__NetFault__Status Status;
+    } u;
+};
+
+static inline kobel_str __kobel_fault_str_test__enum_impl__NetFault(test__enum_impl__NetFault e) {
+    switch (e.tag) {
+        case 0: return KOBEL_STR("NetFault.Timeout");
+        case 1: return KOBEL_STR("NetFault.Status");
+        default: return KOBEL_STR("NetFault");
+    }
+}
+
+struct __kobel_eu_mut_ptr_u8__std__memory__MemErr {
+    bool is_ok;
+    union {
+        uint8_t* ok;
+        std__memory__MemErr err;
+    } u;
+};
+
+static inline uint8_t* __kobel_unwrap___kobel_eu_mut_ptr_u8__std__memory__MemErr(__kobel_eu_mut_ptr_u8__std__memory__MemErr r, const char* file, size_t line, size_t col, const char* fn) {
+    if (!r.is_ok) {
+        kobel_loc at = { file, line, col, fn };
+        __kobel_report_fault("unwrapped error", r.u.err.__err_code, r.u.err.__origin, at);
+        exit(1);
+    }
+    return r.u.ok;
+}
+
+__kobel_eu_mut_ptr_u8__std__memory__MemErr std__memory__Heap_try_alloc(size_t size);
+kobel_str std__traits__fmt_u64(uint64_t n0);
+kobel_str std__traits__fmt_i64(int64_t v);
+kobel_str i32_to_str(int32_t self);
 void std__io__print(kobel_str string);
 void std__io__println(kobel_str s);
 void std__process__Process_exit(int32_t code);
@@ -791,7 +921,55 @@ test__enum_impl__Direction test__enum_impl__Direction_opposite(test__enum_impl__
 kobel_str test__enum_impl__Direction_label(test__enum_impl__Direction self);
 test__enum_impl__Direction test__enum_impl__Direction_from_label(kobel_str s);
 kobel_str test__enum_impl__Direction_to_str(test__enum_impl__Direction self);
+bool test__enum_impl__Msg_is_empty(test__enum_impl__Msg* self);
+test__enum_impl__Msg test__enum_impl__Msg_code_msg(int32_t n);
+kobel_str test__enum_impl__Msg_to_str(test__enum_impl__Msg* self);
+bool test__enum_impl__NetFault_is_timeout(test__enum_impl__NetFault* self);
+test__enum_impl__NetFault test__enum_impl__NetFault_status(int32_t code);
+kobel_str test__enum_impl__NetFault_to_str(test__enum_impl__NetFault* self);
 static void __kobel_user_main(void);
+uint8_t* std__memory__Heap_create_u8(size_t count);
+__kobel_eu_mut_ptr_u8__std__memory__MemErr std__memory__Heap_try_create_u8(size_t count);
+
+__kobel_eu_mut_ptr_u8__std__memory__MemErr std__memory__Heap_try_alloc(size_t size) {
+size_t req = size == 0 ? 1 : size;
+uint8_t* __eu_elvis_1 = kobel_alloc(req);
+return __eu_elvis_1 != NULL ? (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = true, .u = { .ok = __eu_elvis_1 } } : (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = false, .u = { .err = (std__memory__MemErr){ .tag = 0, .__err_code = 1U, .__origin = { "lib/std/memory/heap.kb", 28, 36, "Heap_try_alloc" } } } };
+}
+
+kobel_str std__traits__fmt_u64(uint64_t n0) {
+if (n0 < 10) {
+return ((uint8_t)n0) == 0 ? KOBEL_STR("0") : ((uint8_t)n0) == 1 ? KOBEL_STR("1") : ((uint8_t)n0) == 2 ? KOBEL_STR("2") : ((uint8_t)n0) == 3 ? KOBEL_STR("3") : ((uint8_t)n0) == 4 ? KOBEL_STR("4") : ((uint8_t)n0) == 5 ? KOBEL_STR("5") : ((uint8_t)n0) == 6 ? KOBEL_STR("6") : ((uint8_t)n0) == 7 ? KOBEL_STR("7") : ((uint8_t)n0) == 8 ? KOBEL_STR("8") : KOBEL_STR("9");
+}
+uint64_t n = n0;
+size_t digits = 1;
+uint64_t probe = n;
+while (probe >= 10) {
+probe /= 10;
+digits++;
+}
+uint8_t* buf = std__memory__Heap_create_u8(digits + 1);
+buf[digits] = 0;
+size_t i = digits;
+while (i > 0) {
+i--;
+buf[i] = (uint8_t)(48 + n % 10);
+n /= 10;
+}
+return ((kobel_str){ (const char*)buf, (size_t)digits });
+}
+
+kobel_str std__traits__fmt_i64(int64_t v) {
+if (v < 0) {
+uint64_t mag = (uint64_t)(0 - (v + 1)) + 1;
+return kobel_concat(2, KOBEL_STR("-"), std__traits__fmt_u64(mag));
+}
+return std__traits__fmt_u64((uint64_t)v);
+}
+
+kobel_str i32_to_str(int32_t self) {
+    return std__traits__fmt_i64(self);
+}
 
 void std__io__print(kobel_str string) {
     kobel_print(string);
@@ -841,6 +1019,56 @@ kobel_str test__enum_impl__Direction_to_str(test__enum_impl__Direction self) {
     return test__enum_impl__Direction_label(self);
 }
 
+bool test__enum_impl__Msg_is_empty(test__enum_impl__Msg* self) {
+if (self != NULL && self->tag == test__enum_impl__Msg__Empty__TAG) {
+void* __orig_self = (void*)self;
+test__enum_impl__Msg__Empty* self = (test__enum_impl__Msg__Empty*)((&((test__enum_impl__Msg*)__orig_self)->u.Empty));
+return true;
+} else {
+return false;
+}
+}
+
+test__enum_impl__Msg test__enum_impl__Msg_code_msg(int32_t n) {
+    return (test__enum_impl__Msg){ .tag = 1, .u.Code = { n } };
+}
+
+kobel_str test__enum_impl__Msg_to_str(test__enum_impl__Msg* self) {
+if (self != NULL && self->tag == test__enum_impl__Msg__Empty__TAG) {
+void* __orig_self = (void*)self;
+test__enum_impl__Msg__Empty* self = (test__enum_impl__Msg__Empty*)((&((test__enum_impl__Msg*)__orig_self)->u.Empty));
+return KOBEL_STR("empty");
+} else {
+test__enum_impl__Msg__Code* c = (test__enum_impl__Msg__Code*)(&self->u.Code);
+return kobel_concat(2, KOBEL_STR("code:"), i32_to_str(c->n));
+}
+}
+
+bool test__enum_impl__NetFault_is_timeout(test__enum_impl__NetFault* self) {
+if (self != NULL && self->tag == test__enum_impl__NetFault__Timeout__TAG) {
+void* __orig_self = (void*)self;
+test__enum_impl__NetFault__Timeout* self = (test__enum_impl__NetFault__Timeout*)((&((test__enum_impl__NetFault*)__orig_self)->u.Timeout));
+return true;
+} else {
+return false;
+}
+}
+
+test__enum_impl__NetFault test__enum_impl__NetFault_status(int32_t code) {
+    return (test__enum_impl__NetFault){ .tag = 1, .__err_code = 9U, .__origin = { "tests/features/test_enum_impl.kb", 73, 55, "NetFault_status" }, .u.Status = { code } };
+}
+
+kobel_str test__enum_impl__NetFault_to_str(test__enum_impl__NetFault* self) {
+if (self != NULL && self->tag == test__enum_impl__NetFault__Timeout__TAG) {
+void* __orig_self = (void*)self;
+test__enum_impl__NetFault__Timeout* self = (test__enum_impl__NetFault__Timeout*)((&((test__enum_impl__NetFault*)__orig_self)->u.Timeout));
+return KOBEL_STR("timeout");
+} else {
+test__enum_impl__NetFault__Status* s = (test__enum_impl__NetFault__Status*)(&self->u.Status);
+return kobel_concat(2, KOBEL_STR("status:"), i32_to_str(s->code));
+}
+}
+
 static void __kobel_user_main(void) {
 test__enum_impl__Direction d = 0;
 testsupport__assert__assert_eq_str(test__enum_impl__Direction_label(d), KOBEL_STR("N"), KOBEL_STR("plain enum *self method"));
@@ -848,11 +1076,33 @@ testsupport__assert__assert_true(test__enum_impl__Direction_opposite(d) == 2, KO
 testsupport__assert__assert_true(test__enum_impl__Direction_from_label(KOBEL_STR("E")) == 1, KOBEL_STR("plain enum static method"));
 testsupport__assert__assert_eq_str(test__enum_impl__Direction_to_str(d), KOBEL_STR("N"), KOBEL_STR("plain enum Stringer interpolation"));
 testsupport__assert__assert_eq_str(test__enum_impl__Direction_to_str(test__enum_impl__Direction_opposite(d)), KOBEL_STR("S"), KOBEL_STR("plain enum chained method + interpolation"));
+test__enum_impl__Msg m = test__enum_impl__Msg_code_msg(42);
+testsupport__assert__assert_true(!test__enum_impl__Msg_is_empty(&m), KOBEL_STR("payload enum *self method"));
+testsupport__assert__assert_eq_str(test__enum_impl__Msg_to_str(&m), KOBEL_STR("code:42"), KOBEL_STR("payload enum Stringer method"));
+testsupport__assert__assert_true(test__enum_impl__Msg_is_empty(&(test__enum_impl__Msg){ .tag = 0 }), KOBEL_STR("payload enum unit variant method"));
+test__enum_impl__NetFault f = test__enum_impl__NetFault_status(503);
+testsupport__assert__assert_true(!test__enum_impl__NetFault_is_timeout(&f), KOBEL_STR("fault *self method"));
+testsupport__assert__assert_eq_str(test__enum_impl__NetFault_to_str(&f), KOBEL_STR("status:503"), KOBEL_STR("fault Stringer method"));
+testsupport__assert__assert_true(test__enum_impl__NetFault_is_timeout(&(test__enum_impl__NetFault){ .tag = 0, .__err_code = 8U, .__origin = { "tests/features/test_enum_impl.kb", 99, 22, "main" } }), KOBEL_STR("fault unit variant method"));
 std__io__println(KOBEL_STR("[PASS] test_enum_impl passed all assertions!"));
 }
 
 int main(void) {
     __kobel_user_main();
     return 0;
+}
+
+uint8_t* std__memory__Heap_create_u8(size_t count) {
+    return __kobel_unwrap___kobel_eu_mut_ptr_u8__std__memory__MemErr(std__memory__Heap_try_create_u8(count), "lib/std/memory/heap.kb", 47, 63, "Heap_create_u8");
+}
+
+__kobel_eu_mut_ptr_u8__std__memory__MemErr std__memory__Heap_try_create_u8(size_t count) {
+size_t bytes = count * 1;
+__kobel_eu_mut_ptr_u8__std__memory__MemErr __eu_prop_2 = std__memory__Heap_try_alloc(bytes);
+if (!__eu_prop_2.is_ok) {
+return (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = false, .u = { .err = __eu_prop_2.u.err } };
+}
+uint8_t* raw = __eu_prop_2.u.ok;
+return (__kobel_eu_mut_ptr_u8__std__memory__MemErr){ .is_ok = true, .u = { .ok = (uint8_t*)raw } };
 }
 

@@ -7077,6 +7077,7 @@ void compiler__semantic__declaration__DeclarationCollector_append_monomorphized_
 int64_t compiler__semantic__declaration__parse_decimal_i64(kobel_str s);
 int64_t compiler__semantic__declaration__DeclarationCollector_enum_const_i64(compiler__semantic__declaration__DeclarationCollector* self, compiler__ast__AstNode* expr);
 void compiler__semantic__declaration__DeclarationCollector_collect_impl(compiler__semantic__declaration__DeclarationCollector* self, compiler__ast__AstNode* node);
+bool compiler__semantic__declaration__DeclarationCollector_validate_enum_method(compiler__semantic__declaration__DeclarationCollector* self, compiler__ast__AstNode* m_node, compiler__ast__NodeData__FnDecl* f, kobel_str kind_lbl, kobel_str name);
 void compiler__semantic__declaration__DeclarationCollector_collect_enum_impl(compiler__semantic__declaration__DeclarationCollector* self, compiler__ast__AstNode* node, compiler__ast__NodeData__ImplDecl* im, compiler__semantic__types__Type* en_type, compiler__semantic__types__EnumInfo* en_info, kobel_str en_c_name);
 void compiler__semantic__declaration__DeclarationCollector_collect_single_impl_method(compiler__semantic__declaration__DeclarationCollector* self, compiler__ast__AstNode* m_node, compiler__ast__NodeData__FnDecl* f, compiler__semantic__types__Type* st_type, kobel_str st_c_name, compiler__semantic__types__StructType* st_info, std__collections__List_str* overloaded, std__collections__List_str* used_names);
 void compiler__semantic__declaration__DeclarationCollector_validate_constructor_signature(compiler__semantic__declaration__DeclarationCollector* self, compiler__ast__NodeData__FnDecl* f, compiler__ast__AstNode* m_node, kobel_str struct_name);
@@ -18691,7 +18692,7 @@ if (__eu_src_40.is_ok) {
 src = __eu_src_40.u.ok;
 } else {
 std__io__println(kobel_concat(3, KOBEL_STR("Error: could not read '"), input_path, KOBEL_STR("'")));
-return (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 0, .__err_code = 35U, .__origin = { "src/compiler/driver/inspect.kb", 962, 21, "cmd_inspect" } } } };
+return (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 0, .__err_code = 35U, .__origin = { "src/compiler/driver/inspect.kb", 968, 21, "cmd_inspect" } } } };
 }
 __catch_end_40:;
 }
@@ -18714,7 +18715,7 @@ kobel_str html = compiler__driver__build_inspect_html(input_path, src);
 __kobel_eu_none__std__filesystem__FsErr __eu_src_42 = std__filesystem__Path_write_text(&out_p, html);
 if (!__eu_src_42.is_ok) {
 std__io__println(kobel_concat(3, KOBEL_STR("Error: could not write '"), final_out, KOBEL_STR("'")));
-return (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 3, .__err_code = 38U, .__origin = { "src/compiler/driver/inspect.kb", 976, 21, "cmd_inspect" } } } };
+return (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = (compiler__driver__CompilerErr){ .tag = 3, .__err_code = 38U, .__origin = { "src/compiler/driver/inspect.kb", 982, 21, "cmd_inspect" } } } };
 }
 __catch_end_42:;
 }
@@ -25460,6 +25461,22 @@ compiler__semantic__declaration__DeclarationCollector_report_error(self, node, k
 }
 }
 
+bool compiler__semantic__declaration__DeclarationCollector_validate_enum_method(compiler__semantic__declaration__DeclarationCollector* self, compiler__ast__AstNode* m_node, compiler__ast__NodeData__FnDecl* f, kobel_str kind_lbl, kobel_str name) {
+if (f->initializer) {
+compiler__semantic__declaration__DeclarationCollector_report_error(self, m_node, kobel_concat(4, kind_lbl, KOBEL_STR(" '"), name, KOBEL_STR("' cannot declare a 'new' constructor; use a static 'fn' instead")));
+return false;
+}
+if (f->is_deinit) {
+compiler__semantic__declaration__DeclarationCollector_report_error(self, m_node, kobel_concat(4, kind_lbl, KOBEL_STR(" '"), name, KOBEL_STR("' cannot declare a 'drop' destructor")));
+return false;
+}
+if (!std__collections__List_compiler__ast__Param_empty(&f->params) && kobel_streq(std__collections__List_compiler__ast__Param_get(&f->params, 0).name, KOBEL_STR("self")) && std__collections__List_compiler__ast__Param_get(&f->params, 0).receiver == 2) {
+compiler__semantic__declaration__DeclarationCollector_report_error(self, m_node, kobel_concat(4, kind_lbl, KOBEL_STR(" '"), name, KOBEL_STR("' methods cannot take mutable receiver '&self'; use '*self'")));
+return false;
+}
+return true;
+}
+
 static kobel_str __lambda_fn_42(void* __raw_env, compiler__semantic__types__MethodInfo* m) {
     (void)__raw_env;
     return m->c_name;
@@ -25488,26 +25505,9 @@ if (f->type_params.len > 0) {
 __for_i = __for_i + 1;
 continue;
 }
-if (f->initializer) {
-compiler__semantic__declaration__DeclarationCollector_report_error(self, m_node, kobel_concat(3, KOBEL_STR("Enum '"), en_info->name, KOBEL_STR("' cannot declare a 'new' constructor; use a static 'fn' instead")));
-{
+if (!compiler__semantic__declaration__DeclarationCollector_validate_enum_method(self, m_node, f, KOBEL_STR("Enum"), en_info->name)) {
 __for_i = __for_i + 1;
 continue;
-}
-}
-if (f->is_deinit) {
-compiler__semantic__declaration__DeclarationCollector_report_error(self, m_node, kobel_concat(3, KOBEL_STR("Enum '"), en_info->name, KOBEL_STR("' cannot declare a 'drop' destructor")));
-{
-__for_i = __for_i + 1;
-continue;
-}
-}
-if (!std__collections__List_compiler__ast__Param_empty(&f->params) && kobel_streq(std__collections__List_compiler__ast__Param_get(&f->params, 0).name, KOBEL_STR("self")) && std__collections__List_compiler__ast__Param_get(&f->params, 0).receiver == 2) {
-compiler__semantic__declaration__DeclarationCollector_report_error(self, m_node, kobel_concat(3, KOBEL_STR("Enum '"), en_info->name, KOBEL_STR("' methods cannot take mutable receiver '&self'; use '*self'")));
-{
-__for_i = __for_i + 1;
-continue;
-}
 }
 compiler__semantic__declaration__DeclarationCollector_validate_fn_lambda_rules(self, m_node, f);
 std__collections__List_ptr_compiler__semantic__types__Type param_types = std__collections__List_ptr_compiler__semantic__types__Type_init(NULL, 0);
@@ -25555,6 +25555,14 @@ if (__kobel_alive_overloaded) __kobel_drop_std__collections__List_str(&overloade
 void compiler__semantic__declaration__DeclarationCollector_collect_single_impl_method(compiler__semantic__declaration__DeclarationCollector* self, compiler__ast__AstNode* m_node, compiler__ast__NodeData__FnDecl* f, compiler__semantic__types__Type* st_type, kobel_str st_c_name, compiler__semantic__types__StructType* st_info, std__collections__List_str* overloaded, std__collections__List_str* used_names) {
 if (f->type_params.len > 0) {
 return;
+}
+compiler__semantic__types__EnumInfo* en_info = compiler__semantic__symbols__SymbolTable_find_enum_info_2_2(self->symtab, st_c_name);
+if (en_info == NULL) en_info = compiler__semantic__symbols__SymbolTable_find_enum_info_2_2(self->symtab, st_info->name);
+if (st_info->is_fault || en_info != NULL) {
+kobel_str kind_lbl = st_info->is_fault ? KOBEL_STR("Fault") : KOBEL_STR("Enum");
+if (!compiler__semantic__declaration__DeclarationCollector_validate_enum_method(self, m_node, f, kind_lbl, st_info->name)) {
+return;
+}
 }
 compiler__semantic__declaration__DeclarationCollector_validate_fn_lambda_rules(self, m_node, f);
 compiler__semantic__declaration__DeclarationCollector_validate_constructor_signature(self, f, m_node, st_info->name);
@@ -32259,6 +32267,12 @@ return NULL;
 }
 compiler__semantic__types__EnumMemberInfo* mi_opt = compiler__semantic__types__EnumInfo_find_member(ei, mem->member);
 if (mi_opt == NULL) {
+{
+compiler__semantic__types__TypePayload__Struct* es = NULL;
+if (e_sym->type_ptr != NULL && e_sym->type_ptr->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (es = (compiler__semantic__types__TypePayload__Struct*)(&e_sym->type_ptr->data.u.Struct), 1) && compiler__semantic__types__StructType_find_static_method(es->info, mem->member) != NULL) {
+return NULL;
+}
+}
 kobel_str kind_lbl = ei->is_fault ? KOBEL_STR("Fault") : KOBEL_STR("Enum");
 compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat(6, kind_lbl, KOBEL_STR(" '"), enum_id->name, KOBEL_STR("' has no variant '"), mem->member, KOBEL_STR("'")));
 return compiler__semantic__types__PrimTypes_t_none(compiler__semantic__checker__BodyChecker_prims(self));

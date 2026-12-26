@@ -156,30 +156,30 @@ impl Path {
 
 	pub fn create_dir(*self): !FsErr {
 		val rc = kobel_fs_mkdir(self.raw);
-		if (rc != 0) return fs_err_from_code(rc);
+		if (rc != 0) return FsErr.from_code(rc);
 	}
 
 	pub fn create_dir_all(*self): !FsErr {
 		val rc = kobel_fs_mkdir_all(self.raw);
-		if (rc != 0) return fs_err_from_code(rc);
+		if (rc != 0) return FsErr.from_code(rc);
 	}
 
 	pub fn remove(*self): !FsErr {
 		val rc = kobel_fs_remove(self.raw);
-		if (rc != 0) return fs_err_from_code(rc);
+		if (rc != 0) return FsErr.from_code(rc);
 	}
 
 	pub fn rename_to(*self, target: Path): !FsErr {
 		if (target.exists()) target.remove()?;
 		val rc = kobel_fs_rename(self.raw, target.raw);
-		if (rc != 0) return fs_err_from_code(rc);
+		if (rc != 0) return FsErr.from_code(rc);
 	}
 
 	// Directory listing returning list of filename strings.
 	pub fn list_dir(*self): List<str> ! FsErr {
 		var err_code: i32 = 0;
 		val raw = kobel_fs_list_dir(self.raw, &err_code);
-		if (err_code != 0) return fs_err_from_code(err_code);
+		if (err_code != 0) return FsErr.from_code(err_code);
 
 		var res = List<str>();
 		if (raw.empty()) return res;

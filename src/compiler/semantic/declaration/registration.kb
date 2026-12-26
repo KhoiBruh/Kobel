@@ -113,6 +113,28 @@ impl DeclarationCollector {
 		}
 	}
 
+	fn validate_enum_method(&self, m_node: *AstNode, f: *FnDecl, kind_lbl: str, name: str): bool {
+		if (f.initializer) {
+			self.report_error(
+				m_node,
+				"${kind_lbl} '${name}' cannot declare a 'new' constructor; use a static 'fn' instead"
+			);
+			return false;
+		}
+		if (f.is_deinit) {
+			self.report_error(m_node, "${kind_lbl} '${name}' cannot declare a 'drop' destructor");
+			return false;
+		}
+		if (!f.params.empty() && f.params[0].name == "self" && f.params[0].receiver == Receiver.PTR_MUT) {
+			self.report_error(
+				m_node,
+				"${kind_lbl} '${name}' methods cannot take mutable receiver '&self'; use '*self'"
+			);
+			return false;
+		}
+		return true;
+	}
+
 	fn collect_enum_impl(
 		&self, node: &AstNode, im: &ImplDecl, en_type: *Type,
 		en_info: &EnumInfo, en_c_name: str
@@ -129,27 +151,7 @@ impl DeclarationCollector {
 		for (m_node in im.methods) {
 			if (m_node is FnDecl as f) {
 				if (f.type_params.len > 0) continue;
-				if (f.initializer) {
-					self.report_error(
-						m_node,
-						"Enum '${en_info.name}' cannot declare a 'new' constructor; use a static 'fn' instead"
-					);
-					continue;
-				}
-				if (f.is_deinit) {
-					self.report_error(
-						m_node,
-						"Enum '${en_info.name}' cannot declare a 'drop' destructor"
-					);
-					continue;
-				}
-				if (!f.params.empty() && f.params[0].name == "self" && f.params[0].receiver == Receiver.PTR_MUT) {
-					self.report_error(
-						m_node,
-						"Enum '${en_info.name}' methods cannot take mutable receiver '&self'; use '*self'"
-					);
-					continue;
-				}
+				if (!self.validate_enum_method(m_node, f, "Enum", en_info.name)) continue;
 
 				self.validate_fn_lambda_rules(m_node, f);
 
@@ -198,6 +200,12 @@ impl DeclarationCollector {
 		st_c_name: str, st_info: &StructType, *overloaded: List<str>, used_names: &List<str>
 	) {
 		if (f.type_params.len > 0) return;
+
+		val en_info = self.symtab.find_enum_info(st_c_name) ?: self.symtab.find_enum_info(st_info.name);
+		if (st_info.is_fault || en_info != null) {
+			val kind_lbl = if (st_info.is_fault) "Fault" else "Enum";
+			if (!self.validate_enum_method(m_node, f, kind_lbl, st_info.name)) return;
+		}
 
 		self.validate_fn_lambda_rules(m_node, f);
 		self.validate_constructor_signature(f, m_node, st_info.name);

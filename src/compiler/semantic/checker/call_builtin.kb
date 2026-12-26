@@ -298,6 +298,9 @@ impl BodyChecker {
 			val e_sym = sym ?: self.symtab.lookup(ei.c_name) ?: self.symtab.lookup(ei.name) ?: return null;
 			val mi_opt = ei.find_member(mem.member);
 			if (mi_opt == null) {
+				if (e_sym.type_ptr is TypePayload.Struct as es && es.info.find_static_method(mem.member) != null) {
+					return null;
+				}
 				val kind_lbl = if (ei.is_fault) "Fault" else "Enum";
 				self.report_error(node, "${kind_lbl} '${enum_id.name}' has no variant '${mem.member}'");
 				return self.prims().t_none();

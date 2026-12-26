@@ -61,23 +61,23 @@ impl Precedence {
 
 	// Map public Precedence enum values onto minimum binding power (`lbp >= min_bp`).
 	pub fn min_bp(*self): u8 => when (self) {
-		Precedence.NONE -> 0;
-		Precedence.ASSIGN -> 3;
-		Precedence.ELVIS -> 5;
-		Precedence.OR -> 7;
-		Precedence.AND -> 9;
-		Precedence.EQUALITY -> 11;
-		Precedence.COMPARISON -> 13;
-		Precedence.RANGE -> 15;
-		Precedence.BIT_OR -> 17;
-		Precedence.BIT_XOR -> 19;
-		Precedence.BIT_AND -> 21;
-		Precedence.SHIFT -> 23;
-		Precedence.TERM -> 25;
-		Precedence.FACTOR -> 27;
-		Precedence.UNARY -> 29;
-		Precedence.CALL -> 33;
-		Precedence.PRIMARY -> 40;
+		Precedence.NONE -> 0UB;
+		Precedence.ASSIGN -> 3UB;
+		Precedence.ELVIS -> 5UB;
+		Precedence.OR -> 7UB;
+		Precedence.AND -> 9UB;
+		Precedence.EQUALITY -> 11UB;
+		Precedence.COMPARISON -> 13UB;
+		Precedence.RANGE -> 15UB;
+		Precedence.BIT_OR -> 17UB;
+		Precedence.BIT_XOR -> 19UB;
+		Precedence.BIT_AND -> 21UB;
+		Precedence.SHIFT -> 23UB;
+		Precedence.TERM -> 25UB;
+		Precedence.FACTOR -> 27UB;
+		Precedence.UNARY -> 29UB;
+		Precedence.CALL -> 33UB;
+		Precedence.PRIMARY -> 40UB;
 	};
 
 }

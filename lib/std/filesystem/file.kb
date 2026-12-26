@@ -35,16 +35,20 @@ pub fault FsErr {
 	IoFailed("I/O operation failed")
 }
 
-pub fn fs_err_from_code(code: i32): FsErr => when (code) {
-	1 -> FsErr.NotFound;
-	2 -> FsErr.PermissionDenied;
-	3 -> FsErr.AlreadyExists;
-	4 -> FsErr.NotDirectory;
-	5 -> FsErr.IsDirectory;
-	6 -> FsErr.InvalidPath;
-	7 -> FsErr.OutOfMemory;
-	else -> FsErr.IoFailed;
-};
+impl FsErr {
+
+	pub fn from_code(code: i32) => when (code) {
+		1 -> FsErr.NotFound;
+		2 -> FsErr.PermissionDenied;
+		3 -> FsErr.AlreadyExists;
+		4 -> FsErr.NotDirectory;
+		5 -> FsErr.IsDirectory;
+		6 -> FsErr.InvalidPath;
+		7 -> FsErr.OutOfMemory;
+		else -> FsErr.IoFailed;
+	};
+
+}
 
 pub struct File {
 	pub handle: ?*u8
@@ -55,7 +59,7 @@ impl File {
 	pub fn open(path: str, mode: str): File ! FsErr {
 		var err_code: i32 = 0;
 		val f = kobel_fs_fopen(path, mode, &err_code);
-		if (f == null) return fs_err_from_code(err_code);
+		if (f == null) return FsErr.from_code(err_code);
 		return File(f);
 	}
 

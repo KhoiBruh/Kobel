@@ -38,6 +38,48 @@ impl Stringer for Direction {
 	pub fn to_str(*self): str => self.label();
 }
 
+enum Msg {
+	Empty,
+	Code(n: i32)
+}
+
+impl Msg {
+	pub fn is_empty(*self): bool => when (self) {
+		is Msg.Empty -> true;
+		else -> false;
+	};
+
+	pub fn code_msg(n: i32): Msg => Msg.Code(n);
+}
+
+impl Stringer for Msg {
+	pub fn to_str(*self): str => when (self) {
+		is Msg.Empty -> "empty";
+		is Msg.Code as c -> "code:${c.n}";
+	};
+}
+
+fault NetFault {
+	Timeout,
+	Status(code: i32)
+}
+
+impl NetFault {
+	pub fn is_timeout(*self): bool => when (self) {
+		is NetFault.Timeout -> true;
+		else -> false;
+	};
+
+	pub fn status(code: i32): NetFault => NetFault.Status(code);
+}
+
+impl Stringer for NetFault {
+	pub fn to_str(*self): str => when (self) {
+		is NetFault.Timeout -> "timeout";
+		is NetFault.Status as s -> "status:${s.code}";
+	};
+}
+
 fn main() {
 	val d = Direction.North;
 	assert_eq_str(d.label(), "N", "plain enum *self method");
@@ -45,5 +87,16 @@ fn main() {
 	assert_true(Direction.from_label("E") == Direction.East, "plain enum static method");
 	assert_eq_str("${d}", "N", "plain enum Stringer interpolation");
 	assert_eq_str("${d.opposite()}", "S", "plain enum chained method + interpolation");
+
+	val m = Msg.code_msg(42);
+	assert_true(!m.is_empty(), "payload enum *self method");
+	assert_eq_str(m.to_str(), "code:42", "payload enum Stringer method");
+	assert_true(Msg.Empty.is_empty(), "payload enum unit variant method");
+
+	val f = NetFault.status(503);
+	assert_true(!f.is_timeout(), "fault *self method");
+	assert_eq_str(f.to_str(), "status:503", "fault Stringer method");
+	assert_true(NetFault.Timeout.is_timeout(), "fault unit variant method");
+
 	println("[PASS] test_enum_impl passed all assertions!");
 }
