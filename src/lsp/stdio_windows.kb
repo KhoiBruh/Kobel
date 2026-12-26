@@ -17,7 +17,7 @@ extern "win32" {
 	): i32;
 }
 
-const STD_INPUT_HANDLE: u32 = 0xFFFFFFF6U;
+const STD_INPUT_HANDLE: u32 = 0xFFFFFFF6;
 
 pub fn init_stdio() {}
 

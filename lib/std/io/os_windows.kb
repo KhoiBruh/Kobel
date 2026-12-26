@@ -19,8 +19,8 @@ extern "win32" {
 	): i32;
 }
 
-const STD_OUTPUT_HANDLE: u32 = 0xFFFFFFF5U;
-const MAX_WRITE_CHUNK: usz = 0x40000000U;
+const STD_OUTPUT_HANDLE: u32 = 0xFFFFFFF5;
+const MAX_WRITE_CHUNK: usz = 0x40000000;
 
 fn write_stdout_raw(s: str) {
 	if (s.empty()) return;

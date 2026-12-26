@@ -225,6 +225,8 @@ impl BodyChecker {
 					var hint: ?*Type = null;
 					if (eu_ret != null) {
 						hint = if (eu_ret.ok.kind != DataType.NONE) eu_ret.ok else ret_ty;
+					} else if (has_ret_type) {
+						hint = ret_ty;
 					}
 					val body_ty = self.check_expr(es.expr, hint);
 					if (body_ty.kind == DataType.FN) {

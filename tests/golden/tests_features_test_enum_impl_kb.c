@@ -203,8 +203,8 @@ typedef struct std__memory__MemErr__OutOfMemory std__memory__MemErr__OutOfMemory
 #define std__memory__MemErr__OutOfMemory__TAG 0
 typedef struct std__memory__AllocHdr std__memory__AllocHdr;
 typedef struct std__memory__Win32HeapPool std__memory__Win32HeapPool;
-#define std__io__STD_OUTPUT_HANDLE 0xFFFFFFF5U
-#define std__io__MAX_WRITE_CHUNK 0x40000000U
+#define std__io__STD_OUTPUT_HANDLE 0xFFFFFFF5
+#define std__io__MAX_WRITE_CHUNK 0x40000000
 typedef int32_t test__enum_impl__Direction;
 typedef struct test__enum_impl__Msg test__enum_impl__Msg;
 typedef struct test__enum_impl__Msg__Empty test__enum_impl__Msg__Empty;

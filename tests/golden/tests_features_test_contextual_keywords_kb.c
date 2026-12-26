@@ -197,8 +197,8 @@ typedef struct {
 	kobel_loc origin;
 	kobel_loc fail_at;
 } __kobel_main_result;
-#define std__io__STD_OUTPUT_HANDLE 0xFFFFFFF5U
-#define std__io__MAX_WRITE_CHUNK 0x40000000U
+#define std__io__STD_OUTPUT_HANDLE 0xFFFFFFF5
+#define std__io__MAX_WRITE_CHUNK 0x40000000
 typedef struct test_contextual_keywords__Bag test_contextual_keywords__Bag;
 typedef struct test_contextual_keywords__Tracked test_contextual_keywords__Tracked;
 

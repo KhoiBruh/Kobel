@@ -247,5 +247,5 @@ pub fn interp_find_close(text: str, start: usz): isz {
 		}
 		i++;
 	}
-	return -1Z;
+	return -1;
 }

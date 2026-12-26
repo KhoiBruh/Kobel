@@ -24,7 +24,7 @@ extern "C" {
 	fn free(ptr: ?*u8);
 }
 
-const HEAP_NO_SERIALIZE: u32 = 0x00000001U;
+const HEAP_NO_SERIALIZE: u32 = 0x00000001;
 
 struct AllocHdr {
 	pool: ?&u8 = null,

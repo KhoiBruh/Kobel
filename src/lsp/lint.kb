@@ -73,7 +73,7 @@ impl SourceMapper {
 
 	pub new(src: str) {
 		var starts = List<usz>();
-		starts += 0UZ;
+		starts += 0;
 		for (i in 0..<src.len) {
 			if (src[i] == '\n') starts += i + 1;
 		}

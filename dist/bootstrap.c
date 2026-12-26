@@ -204,7 +204,7 @@ typedef struct std__memory__Arena std__memory__Arena;
 typedef struct std__memory__MemErr std__memory__MemErr;
 typedef struct std__memory__MemErr__OutOfMemory std__memory__MemErr__OutOfMemory;
 #define std__memory__MemErr__OutOfMemory__TAG 0
-#define std__memory__HEAP_NO_SERIALIZE 0x00000001U
+#define std__memory__HEAP_NO_SERIALIZE 0x00000001
 typedef struct std__memory__AllocHdr std__memory__AllocHdr;
 typedef struct std__memory__Win32HeapPool std__memory__Win32HeapPool;
 typedef struct std__memory__HeapPool std__memory__HeapPool;
@@ -219,8 +219,8 @@ typedef struct std__string__SearchErr std__string__SearchErr;
 typedef struct std__string__SearchErr__NotFound std__string__SearchErr__NotFound;
 #define std__string__SearchErr__NotFound__TAG 0
 typedef struct std__string__StringBuilder std__string__StringBuilder;
-#define std__io__STD_OUTPUT_HANDLE 0xFFFFFFF5U
-#define std__io__MAX_WRITE_CHUNK 0x40000000U
+#define std__io__STD_OUTPUT_HANDLE 0xFFFFFFF5
+#define std__io__MAX_WRITE_CHUNK 0x40000000
 typedef struct std__filesystem__FsErr std__filesystem__FsErr;
 typedef struct std__filesystem__FsErr__NotFound std__filesystem__FsErr__NotFound;
 #define std__filesystem__FsErr__NotFound__TAG 0
@@ -248,27 +248,27 @@ typedef struct std__filesystem__FsErr__IoFailed std__filesystem__FsErr__IoFailed
 #define std__filesystem__FsErr__IoFailed__TAG 11
 typedef struct std__filesystem__File std__filesystem__File;
 typedef struct std__filesystem__Win32FileAttrData std__filesystem__Win32FileAttrData;
-#define std__filesystem__INVALID_FILE_ATTRIBUTES 0xFFFFFFFFU
-#define std__filesystem__FILE_ATTRIBUTE_DIRECTORY 0x10U
-#define std__filesystem__FILE_ATTRIBUTE_NORMAL 0x80U
+#define std__filesystem__INVALID_FILE_ATTRIBUTES 0xFFFFFFFF
+#define std__filesystem__FILE_ATTRIBUTE_DIRECTORY 0x10
+#define std__filesystem__FILE_ATTRIBUTE_NORMAL 0x80
 #define std__filesystem__GET_FILE_EX_INFO_STANDARD 0
 #define std__filesystem__WIN32_FIND_DATA_SIZE 320
 #define std__filesystem__FIND_DATA_NAME_OFFSET 44
 #define std__filesystem__FIND_DATA_NAME_MAX 260
 #define std__filesystem__FILETIME_UNIX_EPOCH_100NS 116444736000000000
 #define std__filesystem__FILETIME_TICKS_PER_SEC 10000000
-#define std__filesystem__GENERIC_READ 0x80000000U
-#define std__filesystem__GENERIC_WRITE 0x40000000U
-#define std__filesystem__FILE_APPEND_DATA 0x00000004U
-#define std__filesystem__FILE_READ_ATTRIBUTES 0x00000080U
-#define std__filesystem__FILE_SHARE_READ 0x00000001U
-#define std__filesystem__FILE_SHARE_WRITE 0x00000002U
-#define std__filesystem__CREATE_ALWAYS 2U
-#define std__filesystem__OPEN_EXISTING 3U
-#define std__filesystem__OPEN_ALWAYS 4U
-#define std__filesystem__ERROR_BROKEN_PIPE 109U
-#define std__filesystem__MAX_READ_CHUNK 0x7FFFFFFFU
-#define std__filesystem__MAX_WRITE_CHUNK 0x40000000U
+#define std__filesystem__GENERIC_READ 0x80000000
+#define std__filesystem__GENERIC_WRITE 0x40000000
+#define std__filesystem__FILE_APPEND_DATA 0x00000004
+#define std__filesystem__FILE_READ_ATTRIBUTES 0x00000080
+#define std__filesystem__FILE_SHARE_READ 0x00000001
+#define std__filesystem__FILE_SHARE_WRITE 0x00000002
+#define std__filesystem__CREATE_ALWAYS 2
+#define std__filesystem__OPEN_EXISTING 3
+#define std__filesystem__OPEN_ALWAYS 4
+#define std__filesystem__ERROR_BROKEN_PIPE 109
+#define std__filesystem__MAX_READ_CHUNK 0x7FFFFFFF
+#define std__filesystem__MAX_WRITE_CHUNK 0x40000000
 typedef struct std__filesystem__Path std__filesystem__Path;
 typedef struct config__ConfigErr config__ConfigErr;
 typedef struct config__ConfigErr__ManifestNotFound config__ConfigErr__ManifestNotFound;
@@ -652,7 +652,7 @@ typedef struct lsp__JsonArrRef lsp__JsonArrRef;
 typedef struct lsp__AnalysisCacheEntry lsp__AnalysisCacheEntry;
 #define lsp__MAX_GOOD_CACHE 4
 typedef struct lsp__LanguageServer lsp__LanguageServer;
-#define lsp__STD_INPUT_HANDLE 0xFFFFFFF6U
+#define lsp__STD_INPUT_HANDLE 0xFFFFFFF6
 typedef struct main__Kobel main__Kobel;
 typedef struct std__collections__Array_mut_ptr_compiler__ast__AstNode std__collections__Array_mut_ptr_compiler__ast__AstNode;
 typedef struct std__collections__List_mut_ptr_compiler__ast__AstNode std__collections__List_mut_ptr_compiler__ast__AstNode;
@@ -14404,7 +14404,7 @@ continue;
 }
 i++;
 }
-return -((intptr_t)1LL);
+return -1;
 }
 
 void compiler__lexer__Token_unpack_1(compiler__lexer__Token* self, size_t* __kobel_out_0, size_t* __kobel_out_1) {
@@ -15184,7 +15184,7 @@ return kobel_streq(suffix, KOBEL_STR("F")) || kobel_streq(suffix, KOBEL_STR("D")
 }
 
 uint8_t compiler__parser__Precedence_min_bp(compiler__parser__Precedence self) {
-    return self == 0 ? ((uint8_t)0) : self == 1 ? ((uint8_t)3) : self == 2 ? ((uint8_t)5) : self == 3 ? ((uint8_t)7) : self == 4 ? ((uint8_t)9) : self == 5 ? ((uint8_t)11) : self == 6 ? ((uint8_t)13) : self == 7 ? ((uint8_t)15) : self == 8 ? ((uint8_t)17) : self == 9 ? ((uint8_t)19) : self == 10 ? ((uint8_t)21) : self == 11 ? ((uint8_t)23) : self == 12 ? ((uint8_t)25) : self == 13 ? ((uint8_t)27) : self == 14 ? ((uint8_t)29) : self == 15 ? ((uint8_t)33) : ((uint8_t)40);
+    return self == 0 ? 0 : self == 1 ? 3 : self == 2 ? 5 : self == 3 ? 7 : self == 4 ? 9 : self == 5 ? 11 : self == 6 ? 13 : self == 7 ? 15 : self == 8 ? 17 : self == 9 ? 19 : self == 10 ? 21 : self == 11 ? 23 : self == 12 ? 25 : self == 13 ? 27 : self == 14 ? 29 : self == 15 ? 33 : 40;
 }
 
 compiler__parser__BindingPower compiler__parser__infix_bp(compiler__lexer__TokenType token) {
@@ -37895,6 +37895,8 @@ eu_ret = eu;
 compiler__semantic__types__Type* hint = NULL;
 if (eu_ret != NULL) {
 hint = (*eu_ret->ok).kind != 0 ? eu_ret->ok : ret_ty;
+} else if (has_ret_type) {
+hint = ret_ty;
 }
 compiler__semantic__types__Type* body_ty = compiler__semantic__checker__BodyChecker_check_expr(self, es->expr, hint);
 if (body_ty->kind == 19) {
@@ -38821,7 +38823,7 @@ compiler__semantic__checker__BodyChecker_leave_module(self, prev_mod);
 if (self->infer_blocked) {
 self->infer_blocked = saved_blocked;
 while (self->errors.len > err_mark) {
-__kobel_unwrap___kobel_eu_compiler__core__Diagnostic__std__collections__CollectionErr(std__collections__List_compiler__core__Diagnostic_pop(&self->errors), "src/compiler/semantic/checker/program.kb", 810, 57, "BodyChecker_try_infer_arrow");
+__kobel_unwrap___kobel_eu_compiler__core__Diagnostic__std__collections__CollectionErr(std__collections__List_compiler__core__Diagnostic_pop(&self->errors), "src/compiler/semantic/checker/program.kb", 812, 57, "BodyChecker_try_infer_arrow");
 }
 {
 bool __ret_tmp = false;
@@ -56943,7 +56945,7 @@ return false;
 lsp__SourceMapper lsp__SourceMapper_new(kobel_str src) {
 std__collections__List_usz starts = std__collections__List_usz_new(NULL, 0);
 bool __kobel_alive_starts = true;
-std__collections__List_usz_plus_assign(&starts, ((size_t)0ULL));
+std__collections__List_usz_plus_assign(&starts, 0);
 {
 size_t __for_e = src.len;
 size_t __for_i = __for_e;
