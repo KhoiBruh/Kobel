@@ -57,26 +57,30 @@ pub const CALL_LBP: u8 = 32;
 pub const RANGE_RBP: u8 = 15;
 pub const CATCH_RBP: u8 = 4;
 
-// Map public Precedence enum values onto minimum binding power (`lbp >= min_bp`).
-pub fn precedence_min_bp(prec: Precedence): u8 => when (prec) {
-	Precedence.NONE -> 0UB;
-	Precedence.ASSIGN -> 3UB;
-	Precedence.ELVIS -> 5UB;
-	Precedence.OR -> 7UB;
-	Precedence.AND -> 9UB;
-	Precedence.EQUALITY -> 11UB;
-	Precedence.COMPARISON -> 13UB;
-	Precedence.RANGE -> 15UB;
-	Precedence.BIT_OR -> 17UB;
-	Precedence.BIT_XOR -> 19UB;
-	Precedence.BIT_AND -> 21UB;
-	Precedence.SHIFT -> 23UB;
-	Precedence.TERM -> 25UB;
-	Precedence.FACTOR -> 27UB;
-	Precedence.UNARY -> 29UB;
-	Precedence.CALL -> 33UB;
-	Precedence.PRIMARY -> 40UB;
-};
+impl Precedence {
+
+	// Map public Precedence enum values onto minimum binding power (`lbp >= min_bp`).
+	pub fn min_bp(*self): u8 => when (self) {
+		Precedence.NONE -> 0UB;
+		Precedence.ASSIGN -> 3UB;
+		Precedence.ELVIS -> 5UB;
+		Precedence.OR -> 7UB;
+		Precedence.AND -> 9UB;
+		Precedence.EQUALITY -> 11UB;
+		Precedence.COMPARISON -> 13UB;
+		Precedence.RANGE -> 15UB;
+		Precedence.BIT_OR -> 17UB;
+		Precedence.BIT_XOR -> 19UB;
+		Precedence.BIT_AND -> 21UB;
+		Precedence.SHIFT -> 23UB;
+		Precedence.TERM -> 25UB;
+		Precedence.FACTOR -> 27UB;
+		Precedence.UNARY -> 29UB;
+		Precedence.CALL -> 33UB;
+		Precedence.PRIMARY -> 40UB;
+	};
+
+}
 
 // Pure token -> (lbp, rbp) binding power table.
 // Left-associative: rbp = lbp + 1; right-associative: rbp = lbp.
@@ -630,7 +634,7 @@ impl Parser {
 
 	// expression := prefix infix*
 	pub fn parse_expression(&self, min_prec: Precedence): &AstNode =>
-		self.parse_expression_bp(precedence_min_bp(min_prec));
+		self.parse_expression_bp(min_prec.min_bp());
 
 	// Branch of an if expression: either a plain expression or a `{ expr }` block.
 	pub fn parse_if_expr_branch(&self): &AstNode {

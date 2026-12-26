@@ -441,17 +441,6 @@ fn compute_live_module_defs(index: *SemanticIndex, doc_mod: str): HashSet<str> {
 	return live;
 }
 
-fn unused_symbol_label(role: SymRole): str => when (role) {
-	SymRole.FN -> "function";
-	SymRole.METHOD -> "method";
-	SymRole.STRUCT -> "struct";
-	SymRole.OBJECT -> "object";
-	SymRole.ENUM -> "enum";
-	SymRole.TRAIT -> "trait";
-	SymRole.CONST -> "constant";
-	else -> "symbol";
-};
-
 pub fn collect_dead_code_diagnostics(
 	doc_ast: ?*AstNode,
 	index: *SemanticIndex,
@@ -542,7 +531,7 @@ pub fn collect_dead_code_diagnostics(
 			val l0 = if (def.line > 0) def.line - 1 else 0;
 			val c0 = if (def.col > 0) def.col - 1 else 0;
 			val len = if (def.len > 0) def.len else 1;
-			val kind_label = unused_symbol_label(def.role);
+			val kind_label = def.role.label();
 			out += make_dead_diag(
 				l0, c0, l0, c0 + len,
 				"Unused ${kind_label} '${def.name}'",

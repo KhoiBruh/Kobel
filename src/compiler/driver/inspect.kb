@@ -45,7 +45,9 @@ fn html_escape(s: str): str {
 
 fn pos_key(line: usz, col: usz): str => "${line}:${col}";
 
-fn token_type_name(t: TokenType): str => when (t) {
+impl TokenType {
+
+	fn debug_name(*self): str => when (self) {
 	TokenType.SEMI_COLON -> "SEMI_COLON";
 	TokenType.COLON -> "COLON";
 	TokenType.COMMA -> "COMMA";
@@ -128,18 +130,36 @@ fn token_type_name(t: TokenType): str => when (t) {
 	else -> "UNKNOWN";
 };
 
-fn is_hard_keyword(t: TokenType): bool => t in [
-	TokenType.KW_EXTERN, TokenType.KW_ENUM,
-	TokenType.KW_FN, TokenType.KW_RETURN,
-	TokenType.KW_NULL, TokenType.KW_TRUE, TokenType.KW_FALSE,
-	TokenType.KW_VAL, TokenType.KW_VAR, TokenType.KW_AS,
-	TokenType.KW_WHILE, TokenType.KW_BREAK, TokenType.KW_CONTINUE,
-	TokenType.KW_IF, TokenType.KW_ELSE, TokenType.KW_WHEN,
-	TokenType.KW_USE, TokenType.KW_FOR,
-	TokenType.KW_IN, TokenType.KW_YIELD, TokenType.KW_DEFER,
-	TokenType.KW_IS,
-	TokenType.KW_FAULT
-];
+	fn is_hard_keyword(*self): bool => self in [
+		TokenType.KW_EXTERN, TokenType.KW_ENUM,
+		TokenType.KW_FN, TokenType.KW_RETURN,
+		TokenType.KW_NULL, TokenType.KW_TRUE, TokenType.KW_FALSE,
+		TokenType.KW_VAL, TokenType.KW_VAR, TokenType.KW_AS,
+		TokenType.KW_WHILE, TokenType.KW_BREAK, TokenType.KW_CONTINUE,
+		TokenType.KW_IF, TokenType.KW_ELSE, TokenType.KW_WHEN,
+		TokenType.KW_USE, TokenType.KW_FOR,
+		TokenType.KW_IN, TokenType.KW_YIELD, TokenType.KW_DEFER,
+		TokenType.KW_IS,
+		TokenType.KW_FAULT
+	];
+
+	fn is_operator_tok(*self): bool => self in [
+		TokenType.PLUS, TokenType.MINUS, TokenType.STAR, TokenType.SLASH,
+		TokenType.PERCENT, TokenType.EQUAL, TokenType.BANG, TokenType.LESS,
+		TokenType.GREATER, TokenType.AMPERSAND, TokenType.PIPE, TokenType.CARET,
+		TokenType.TILDE, TokenType.QUESTION, TokenType.EQUAL_EQUAL,
+		TokenType.BANG_EQUAL, TokenType.LESS_EQUAL, TokenType.GREATER_EQUAL,
+		TokenType.LESS_LESS, TokenType.GREATER_GREATER, TokenType.AND_AND,
+		TokenType.OR_OR, TokenType.FAT_ARROW, TokenType.ARROW, TokenType.DOT_DOT,
+		TokenType.DOT_DOT_LESS, TokenType.PLUS_PLUS, TokenType.MINUS_MINUS,
+		TokenType.PLUS_EQUAL, TokenType.MINUS_EQUAL, TokenType.STAR_EQUAL,
+		TokenType.SLASH_EQUAL, TokenType.PERCENT_EQUAL, TokenType.AMPERSAND_EQUAL,
+		TokenType.PIPE_EQUAL, TokenType.CARET_EQUAL, TokenType.LESS_LESS_EQUAL,
+		TokenType.GREATER_GREATER_EQUAL, TokenType.QUESTION_COLON,
+		TokenType.QUESTION_DOT, TokenType.BANG_COLON, TokenType.DOT
+	];
+
+}
 
 fn is_ctx_word(tok: Token): bool => tok.type == TokenType.IDENTIFIER && tok.text in [
 	"op", "struct", "impl", "trait", "const", "pub", "mod", "object", "type", "new", "drop"
@@ -149,28 +169,12 @@ fn is_ctx_decl_word(tok: Token): bool => tok.type == TokenType.IDENTIFIER && tok
 	"op", "struct", "impl", "trait", "const", "pub", "mod", "object"
 ];
 
-fn is_operator_tok(t: TokenType): bool => t in [
-	TokenType.PLUS, TokenType.MINUS, TokenType.STAR, TokenType.SLASH,
-	TokenType.PERCENT, TokenType.EQUAL, TokenType.BANG, TokenType.LESS,
-	TokenType.GREATER, TokenType.AMPERSAND, TokenType.PIPE, TokenType.CARET,
-	TokenType.TILDE, TokenType.QUESTION, TokenType.EQUAL_EQUAL,
-	TokenType.BANG_EQUAL, TokenType.LESS_EQUAL, TokenType.GREATER_EQUAL,
-	TokenType.LESS_LESS, TokenType.GREATER_GREATER, TokenType.AND_AND,
-	TokenType.OR_OR, TokenType.FAT_ARROW, TokenType.ARROW, TokenType.DOT_DOT,
-	TokenType.DOT_DOT_LESS, TokenType.PLUS_PLUS, TokenType.MINUS_MINUS,
-	TokenType.PLUS_EQUAL, TokenType.MINUS_EQUAL, TokenType.STAR_EQUAL,
-	TokenType.SLASH_EQUAL, TokenType.PERCENT_EQUAL, TokenType.AMPERSAND_EQUAL,
-	TokenType.PIPE_EQUAL, TokenType.CARET_EQUAL, TokenType.LESS_LESS_EQUAL,
-	TokenType.GREATER_GREATER_EQUAL, TokenType.QUESTION_COLON,
-	TokenType.QUESTION_DOT, TokenType.BANG_COLON, TokenType.DOT
-];
-
 fn default_tok_role(tok: Token): str {
 	if (tok.type == TokenType.UNKNOWN) return "error";
 	if (tok.type in [TokenType.NUMBER, TokenType.STRING, TokenType.CHAR, TokenType.KW_TRUE, TokenType.KW_FALSE, TokenType.KW_NULL]) return "literal";
 	if (is_ctx_decl_word(tok)) return "ctx-kw";
-	if (is_hard_keyword(tok.type)) return "keyword";
-	if (is_operator_tok(tok.type)) return "operator";
+	if (tok.type.is_hard_keyword()) return "keyword";
+	if (tok.type.is_operator_tok()) return "operator";
 	if (tok.type == TokenType.IDENTIFIER) return "ident";
 	return "punct";
 }
@@ -178,12 +182,12 @@ fn default_tok_role(tok: Token): str {
 fn default_tok_detail(tok: Token): str {
 	if (tok.type == TokenType.UNKNOWN) return "Unrecognized character/token";
 	if (is_ctx_decl_word(tok)) return "Contextual keyword '${tok.text}' (lexed as IDENTIFIER; keyword at declaration position, usable as identifier inside functions/fields)";
-	if (is_hard_keyword(tok.type)) return "Hard keyword (cannot be used as a variable/field name)";
+	if (tok.type.is_hard_keyword()) return "Hard keyword (cannot be used as a variable/field name)";
 	if (tok.type == TokenType.GREATER_GREATER) return "Lexed as '>>'; parser may split via pending_gt for nested generics";
 	if (tok.type == TokenType.NUMBER) return "Numeric literal";
 	if (tok.type == TokenType.STRING) return "String literal";
 	if (tok.type == TokenType.CHAR) return "Character literal";
-	if (is_operator_tok(tok.type)) return "Operator / accessor";
+	if (tok.type.is_operator_tok()) return "Operator / accessor";
 	if (tok.type == TokenType.IDENTIFIER) return "Identifier";
 	return "Delimiter / punctuation";
 }
@@ -232,10 +236,10 @@ impl AstInspector {
 		is FnType -> "FnType";
 		is TupleType -> "TupleType";
 		is ErrorUnionType -> "ErrorUnionType";
-		is BinaryExpr as b -> "BinaryExpr(${token_type_name(b.op)})";
-		is UnaryExpr as u -> if (u.is_postfix) "Postfix(${token_type_name(u.op)})" else "Prefix(${token_type_name(u.op)})";
-		is AssignExpr as a -> "AssignExpr(${token_type_name(a.op)})";
-		is UpdateExpr as up -> "UpdateExpr(${token_type_name(up.op)})";
+		is BinaryExpr as b -> "BinaryExpr(${b.op.debug_name()})";
+		is UnaryExpr as u -> if (u.is_postfix) "Postfix(${u.op.debug_name()})" else "Prefix(${u.op.debug_name()})";
+		is AssignExpr as a -> "AssignExpr(${a.op.debug_name()})";
+		is UpdateExpr as up -> "UpdateExpr(${up.op.debug_name()})";
 		is CallExpr -> "CallExpr";
 		is MemberExpr as m -> if (m.is_safe) "SafeMember(.${m.member})" else "Member(.${m.member})";
 		is IndexExpr -> "IndexExpr";
@@ -759,7 +763,7 @@ pub fn build_inspect_html(file_path: str, src: str): str {
 				else if (final_role == "ctx-kw") count_ctx_kw++;
 				else if (final_role == "ctx-ident") count_ctx_id++;
 
-				val tt_name = token_type_name(tok.type);
+				val tt_name = tok.type.debug_name();
 				val esc_text = html_escape(tok.text);
 				val esc_detail = html_escape(detail);
 				val esc_ast = html_escape(ast_path);

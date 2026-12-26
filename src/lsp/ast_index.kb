@@ -41,6 +41,21 @@ pub enum SymRole {
 	PARAM
 }
 
+impl SymRole {
+
+	pub fn label(*self): str => when (self) {
+		SymRole.FN -> "function";
+		SymRole.METHOD -> "method";
+		SymRole.STRUCT -> "struct";
+		SymRole.OBJECT -> "object";
+		SymRole.ENUM -> "enum";
+		SymRole.TRAIT -> "trait";
+		SymRole.CONST -> "constant";
+		else -> "symbol";
+	};
+
+}
+
 pub struct DefInfo {
 	pub key: str,
 	pub name: str,
