@@ -15,8 +15,6 @@
 
 #ifdef KOBEL_HAS_ALLOC_BACKEND
 uint8_t* std__memory__os_alloc(size_t size);
-uint8_t* std__memory__os_realloc(uint8_t* ptr, size_t size);
-void std__memory__os_free(uint8_t* ptr);
 #endif
 #ifndef _WIN32
 #include <dirent.h>
@@ -37,25 +35,9 @@ typedef struct {
 } kobel_closure;
 
 #ifdef KOBEL_HAS_ALLOC_BACKEND
-static inline uint8_t* kobel_alloc(size_t size) {
-	return std__memory__os_alloc(size);
-}
-static inline uint8_t* kobel_realloc(uint8_t* ptr, size_t size) {
-	return std__memory__os_realloc(ptr, size);
-}
-static inline void kobel_free(uint8_t* ptr) {
-	std__memory__os_free(ptr);
-}
+static inline uint8_t* kobel_alloc(size_t size) { return std__memory__os_alloc(size); }
 #else
-static inline uint8_t* kobel_alloc(size_t size) {
-	return (uint8_t*)malloc(size == 0 ? 1 : size);
-}
-static inline uint8_t* kobel_realloc(uint8_t* ptr, size_t size) {
-	return (uint8_t*)realloc(ptr, size == 0 ? 1 : size);
-}
-static inline void kobel_free(uint8_t* ptr) {
-	free((void*)ptr);
-}
+static inline uint8_t* kobel_alloc(size_t size) { return (uint8_t*)malloc(size == 0 ? 1 : size); }
 #endif
 
 #define KOBEL_STR(s) ((kobel_str){ (s), sizeof(s) - 1 })
@@ -136,91 +118,36 @@ static inline int kobel_memeq(const void* a, const void* b, size_t n) {
 	return memcmp(a, b, n) == 0;
 }
 
-/* POSIX-only shim for OS-varying `struct stat`, `struct dirent`, and `errno` constants. */
+/* Minimal POSIX shim for OS-varying `struct stat`, `struct dirent`, and `errno`. */
 #ifndef _WIN32
-typedef struct {
-	char stack[1024];
-	char* buf;
-} kobel_path_buf;
-
-static inline char* kobel_path_buf_init(kobel_path_buf* pb, kobel_str s) {
-	if (!s.data || s.len == 0) {
-		pb->buf = NULL;
-		return NULL;
+// kind_out: 0 = missing, 1 = dir, 2 = regular file, 3 = other
+static int kobel_path_info(const char* path, int32_t* kind_out, int64_t* mtime_out, int64_t* size_out) {
+	struct stat st;
+	if (!path || !path[0] || stat(path, &st) != 0) {
+		if (kind_out) *kind_out = 0;
+		return 0;
 	}
-	if (s.len < sizeof(pb->stack)) {
-		pb->buf = pb->stack;
-	} else {
-		pb->buf = (char*)malloc(s.len + 1);
-		if (!pb->buf) {
-			pb->buf = NULL;
-			return NULL;
-		}
-	}
-	memcpy(pb->buf, s.data, s.len);
-	pb->buf[s.len] = 0;
-	return pb->buf;
-}
-
-static inline void kobel_path_buf_free(kobel_path_buf* pb) {
-	if (pb->buf && pb->buf != pb->stack) {
-		free(pb->buf);
-	}
-}
-
-static int kobel_path_stat(kobel_str p, struct stat* st) {
-	if (!p.data || p.len == 0) return 0;
-	kobel_path_buf pb;
-	char* path = kobel_path_buf_init(&pb, p);
-	if (!path) return 0;
-	int res = stat(path, st);
-	kobel_path_buf_free(&pb);
-	return res == 0;
-}
-
-static int kobel_path_exists(kobel_str p) {
-	struct stat st;
-	return kobel_path_stat(p, &st);
-}
-
-static int kobel_path_is_dir(kobel_str p) {
-	struct stat st;
-	if (!kobel_path_stat(p, &st)) return 0;
-	return S_ISDIR(st.st_mode);
-}
-
-static int kobel_path_is_file(kobel_str p) {
-	struct stat st;
-	if (!kobel_path_stat(p, &st)) return 0;
-	return S_ISREG(st.st_mode);
-}
-
-static int64_t kobel_path_mtime(kobel_str p) {
-	struct stat st;
-	if (!kobel_path_stat(p, &st)) return -1;
-	return (int64_t)st.st_mtime;
-}
-
-static int64_t kobel_path_size(kobel_str p) {
-	struct stat st;
-	if (!kobel_path_stat(p, &st)) return -1;
-	return (int64_t)st.st_size;
+	if (kind_out) *kind_out = S_ISDIR(st.st_mode) ? 1 : (S_ISREG(st.st_mode) ? 2 : 3);
+	if (mtime_out) *mtime_out = (int64_t)st.st_mtime;
+	if (size_out) *size_out = (int64_t)st.st_size;
+	return 1;
 }
 
 static inline void kobel_errno_clear(void) { errno = 0; }
 
-/* Maps C errno values to std.filesystem error kind codes (0 = none/unknown). */
 static inline int32_t kobel_errno_kind(void) {
 	switch (errno) {
 		case 0: return 0;
 #ifdef ENOENT
 		case ENOENT: return 1;
 #endif
+#if defined(EACCES) || defined(EPERM)
 #ifdef EACCES
 		case EACCES: return 2;
 #endif
 #ifdef EPERM
 		case EPERM: return 2;
+#endif
 #endif
 #ifdef EEXIST
 		case EEXIST: return 3;
@@ -244,79 +171,12 @@ static inline int32_t kobel_errno_kind(void) {
 	}
 }
 
-static int kobel_dir_buf_append(char** buf, size_t* cap, size_t* len, const char* name) {
-	if (strcmp(name, ".") == 0 || strcmp(name, "..") == 0) return 1;
-	size_t nlen = strlen(name);
-	while (*len + nlen + 2 > *cap) {
-		size_t next_cap = (*cap) * 2;
-		char* next_buf = (char*)kobel_realloc((uint8_t*)(*buf), next_cap);
-		if (!next_buf) return 0;
-		*buf = next_buf;
-		*cap = next_cap;
-	}
-	memcpy(*buf + *len, name, nlen);
-	*len += nlen;
-	(*buf)[(*len)++] = 10;
-	return 1;
+static inline uint8_t* kobel_dir_open(const char* path) { return (uint8_t*)opendir(path); }
+static inline const char* kobel_dir_next(uint8_t* d) {
+	struct dirent* e = readdir((DIR*)d);
+	return e ? e->d_name : NULL;
 }
-
-static kobel_str kobel_fs_list_dir(kobel_str dir_path, int32_t* err_out) {
-	if (err_out) *err_out = 0;
-	if (!dir_path.data || dir_path.len == 0) {
-		if (err_out) *err_out = 6;
-		return (kobel_str){ NULL, 0 };
-	}
-	struct stat st;
-	errno = 0;
-	if (!kobel_path_stat(dir_path, &st)) {
-		int32_t k = kobel_errno_kind();
-		if (err_out) *err_out = k != 0 ? k : 1;
-		return (kobel_str){ NULL, 0 };
-	}
-	if (!S_ISDIR(st.st_mode)) {
-		if (err_out) *err_out = 4;
-		return (kobel_str){ NULL, 0 };
-	}
-	kobel_path_buf pb;
-	char* path = kobel_path_buf_init(&pb, dir_path);
-	if (!path) {
-		if (err_out) *err_out = 7;
-		return (kobel_str){ NULL, 0 };
-	}
-
-	errno = 0;
-	DIR* d = opendir(path);
-	int saved_err = errno;
-	kobel_path_buf_free(&pb);
-	if (!d) {
-		errno = saved_err;
-		int32_t k = kobel_errno_kind();
-		if (err_out) *err_out = k != 0 ? k : 8;
-		return (kobel_str){ NULL, 0 };
-	}
-
-	size_t cap = 1024;
-	size_t len = 0;
-	char* buf = (char*)kobel_alloc(cap);
-	if (!buf) {
-		closedir(d);
-		if (err_out) *err_out = 7;
-		return (kobel_str){ NULL, 0 };
-	}
-
-	struct dirent* ent;
-	while ((ent = readdir(d)) != NULL) {
-		if (!kobel_dir_buf_append(&buf, &cap, &len, ent->d_name)) {
-			kobel_free((uint8_t*)buf);
-			closedir(d);
-			if (err_out) *err_out = 7;
-			return (kobel_str){ NULL, 0 };
-		}
-	}
-	closedir(d);
-	buf[len] = 0;
-	return (kobel_str){ buf, len };
-}
+static inline void kobel_dir_close(uint8_t* d) { closedir((DIR*)d); }
 #endif
 
 typedef struct {
@@ -678,7 +538,7 @@ typedef struct compiler__codegen__DceWalker compiler__codegen__DceWalker;
 typedef struct compiler__codegen__ConditionAlias compiler__codegen__ConditionAlias;
 typedef struct compiler__codegen__UnwindItem compiler__codegen__UnwindItem;
 typedef struct compiler__codegen__CCodeGen compiler__codegen__CCodeGen;
-#define compiler__codegen__C_PRELUDE KOBEL_STR("/* Generated by Kobel compiler Compiler v1 */\n#ifdef _WIN32\n#ifndef _CRT_SECURE_NO_WARNINGS\n#define _CRT_SECURE_NO_WARNINGS\n#endif\n#endif\n#include <stdint.h>\n#include <stdbool.h>\n#include <stddef.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#include <stdarg.h>\n\n#ifdef KOBEL_HAS_ALLOC_BACKEND\nuint8_t* std__memory__os_alloc(size_t size);\nuint8_t* std__memory__os_realloc(uint8_t* ptr, size_t size);\nvoid std__memory__os_free(uint8_t* ptr);\n#endif\n#ifndef _WIN32\n#include <dirent.h>\n#include <errno.h>\n#include <sys/stat.h>\n#include <sys/types.h>\n#include <unistd.h>\n#endif\n\ntypedef struct {\n	const char* data;\n	size_t len;\n} kobel_str;\n\ntypedef struct {\n	void* fn;\n	void* env;\n} kobel_closure;\n\n#ifdef KOBEL_HAS_ALLOC_BACKEND\nstatic inline uint8_t* kobel_alloc(size_t size) {\n	return std__memory__os_alloc(size);\n}\nstatic inline uint8_t* kobel_realloc(uint8_t* ptr, size_t size) {\n	return std__memory__os_realloc(ptr, size);\n}\nstatic inline void kobel_free(uint8_t* ptr) {\n	std__memory__os_free(ptr);\n}\n#else\nstatic inline uint8_t* kobel_alloc(size_t size) {\n	return (uint8_t*)malloc(size == 0 ? 1 : size);\n}\nstatic inline uint8_t* kobel_realloc(uint8_t* ptr, size_t size) {\n	return (uint8_t*)realloc(ptr, size == 0 ? 1 : size);\n}\nstatic inline void kobel_free(uint8_t* ptr) {\n	free((void*)ptr);\n}\n#endif\n\n#define KOBEL_STR(s) ((kobel_str){ (s), sizeof(s) - 1 })\n\nstatic inline kobel_str kobel_null_str(void) {\n	return (kobel_str){ NULL, 0 };\n}\n\nstatic inline kobel_str kobel_from_cstr(const char* s) {\n	return s ? (kobel_str){ s, strlen(s) } : (kobel_str){ NULL, 0 };\n}\n\nstatic inline const char* kobel_cstr(kobel_str s) {\n	if (!s.data) return \"\";\n	if (s.data[s.len] == 0) return s.data;\n	char* r = (char*)kobel_alloc(s.len + 1);\n	if (!r) return \"\";\n	memcpy(r, s.data, s.len);\n	r[s.len] = 0;\n	return r;\n}\n\n/* str.slice(start, end) helper — O(1) zero-allocation view */\nstatic inline kobel_str kobel_slice(kobel_str s, size_t start, size_t end) {\n	if (!s.data) return (kobel_str){ NULL, 0 };\n	if (end > s.len) end = s.len;\n	if (start > end) start = end;\n	return (kobel_str){ s.data + start, end - start };\n}\n\nstatic inline kobel_str kobel_slice1(kobel_str s, size_t start) {\n	return kobel_slice(s, start, s.len);\n}\n\n/* str concat helper — variadic, single allocation across all parts */\nstatic kobel_str kobel_concat(size_t count, ...) {\n	va_list args;\n	va_start(args, count);\n	size_t total = 0;\n	for (size_t i = 0; i < count; i++) {\n		kobel_str s = va_arg(args, kobel_str);\n		total += s.len;\n	}\n	va_end(args);\n\n	char* r = (char*)kobel_alloc(total + 1);\n	if (!r) return KOBEL_STR(\"\");\n	size_t off = 0;\n	va_start(args, count);\n	for (size_t i = 0; i < count; i++) {\n		kobel_str s = va_arg(args, kobel_str);\n		if (s.len > 0) {\n			memcpy(r + off, s.data, s.len);\n			off += s.len;\n		}\n	}\n	va_end(args);\n	r[total] = 0;\n	return (kobel_str){ r, total };\n}\n\n\n/* str == str helper — fast length check + memcmp */\nstatic inline int kobel_streq(kobel_str a, kobel_str b) {\n	return a.len == b.len && (a.len == 0 || memcmp(a.data, b.data, a.len) == 0);\n}\n\n/* str ordering helper — unsigned byte lexicographic compare via memcmp */\nstatic inline int kobel_strcmp(kobel_str a, kobel_str b) {\n	size_t n = a.len < b.len ? a.len : b.len;\n	int c = n > 0 ? memcmp(a.data, b.data, n) : 0;\n	if (c != 0) return c;\n	return (a.len > b.len) - (a.len < b.len);\n}\n\n/* struct == struct fallback helper */\nstatic inline int kobel_memeq(const void* a, const void* b, size_t n) {\n	return memcmp(a, b, n) == 0;\n}\n\n/* POSIX-only shim for OS-varying `struct stat`, `struct dirent`, and `errno` constants. */\n#ifndef _WIN32\ntypedef struct {\n	char stack[1024];\n	char* buf;\n} kobel_path_buf;\n\nstatic inline char* kobel_path_buf_init(kobel_path_buf* pb, kobel_str s) {\n	if (!s.data || s.len == 0) {\n		pb->buf = NULL;\n		return NULL;\n	}\n	if (s.len < sizeof(pb->stack)) {\n		pb->buf = pb->stack;\n	} else {\n		pb->buf = (char*)malloc(s.len + 1);\n		if (!pb->buf) {\n			pb->buf = NULL;\n			return NULL;\n		}\n	}\n	memcpy(pb->buf, s.data, s.len);\n	pb->buf[s.len] = 0;\n	return pb->buf;\n}\n\nstatic inline void kobel_path_buf_free(kobel_path_buf* pb) {\n	if (pb->buf && pb->buf != pb->stack) {\n		free(pb->buf);\n	}\n}\n\nstatic int kobel_path_stat(kobel_str p, struct stat* st) {\n	if (!p.data || p.len == 0) return 0;\n	kobel_path_buf pb;\n	char* path = kobel_path_buf_init(&pb, p);\n	if (!path) return 0;\n	int res = stat(path, st);\n	kobel_path_buf_free(&pb);\n	return res == 0;\n}\n\nstatic int kobel_path_exists(kobel_str p) {\n	struct stat st;\n	return kobel_path_stat(p, &st);\n}\n\nstatic int kobel_path_is_dir(kobel_str p) {\n	struct stat st;\n	if (!kobel_path_stat(p, &st)) return 0;\n	return S_ISDIR(st.st_mode);\n}\n\nstatic int kobel_path_is_file(kobel_str p) {\n	struct stat st;\n	if (!kobel_path_stat(p, &st)) return 0;\n	return S_ISREG(st.st_mode);\n}\n\nstatic int64_t kobel_path_mtime(kobel_str p) {\n	struct stat st;\n	if (!kobel_path_stat(p, &st)) return -1;\n	return (int64_t)st.st_mtime;\n}\n\nstatic int64_t kobel_path_size(kobel_str p) {\n	struct stat st;\n	if (!kobel_path_stat(p, &st)) return -1;\n	return (int64_t)st.st_size;\n}\n\nstatic inline void kobel_errno_clear(void) { errno = 0; }\n\n/* Maps C errno values to std.filesystem error kind codes (0 = none/unknown). */\nstatic inline int32_t kobel_errno_kind(void) {\n	switch (errno) {\n		case 0: return 0;\n#ifdef ENOENT\n		case ENOENT: return 1;\n#endif\n#ifdef EACCES\n		case EACCES: return 2;\n#endif\n#ifdef EPERM\n		case EPERM: return 2;\n#endif\n#ifdef EEXIST\n		case EEXIST: return 3;\n#endif\n#ifdef ENOTDIR\n		case ENOTDIR: return 4;\n#endif\n#ifdef EISDIR\n		case EISDIR: return 5;\n#endif\n#ifdef EINVAL\n		case EINVAL: return 6;\n#endif\n#ifdef ENAMETOOLONG\n		case ENAMETOOLONG: return 6;\n#endif\n#ifdef ENOMEM\n		case ENOMEM: return 7;\n#endif\n		default: return 8;\n	}\n}\n\nstatic int kobel_dir_buf_append(char** buf, size_t* cap, size_t* len, const char* name) {\n	if (strcmp(name, \".\") == 0 || strcmp(name, \"..\") == 0) return 1;\n	size_t nlen = strlen(name);\n	while (*len + nlen + 2 > *cap) {\n		size_t next_cap = (*cap) * 2;\n		char* next_buf = (char*)kobel_realloc((uint8_t*)(*buf), next_cap);\n		if (!next_buf) return 0;\n		*buf = next_buf;\n		*cap = next_cap;\n	}\n	memcpy(*buf + *len, name, nlen);\n	*len += nlen;\n	(*buf)[(*len)++] = 10;\n	return 1;\n}\n\nstatic kobel_str kobel_fs_list_dir(kobel_str dir_path, int32_t* err_out) {\n	if (err_out) *err_out = 0;\n	if (!dir_path.data || dir_path.len == 0) {\n		if (err_out) *err_out = 6;\n		return (kobel_str){ NULL, 0 };\n	}\n	struct stat st;\n	errno = 0;\n	if (!kobel_path_stat(dir_path, &st)) {\n		int32_t k = kobel_errno_kind();\n		if (err_out) *err_out = k != 0 ? k : 1;\n		return (kobel_str){ NULL, 0 };\n	}\n	if (!S_ISDIR(st.st_mode)) {\n		if (err_out) *err_out = 4;\n		return (kobel_str){ NULL, 0 };\n	}\n	kobel_path_buf pb;\n	char* path = kobel_path_buf_init(&pb, dir_path);\n	if (!path) {\n		if (err_out) *err_out = 7;\n		return (kobel_str){ NULL, 0 };\n	}\n\n	errno = 0;\n	DIR* d = opendir(path);\n	int saved_err = errno;\n	kobel_path_buf_free(&pb);\n	if (!d) {\n		errno = saved_err;\n		int32_t k = kobel_errno_kind();\n		if (err_out) *err_out = k != 0 ? k : 8;\n		return (kobel_str){ NULL, 0 };\n	}\n\n	size_t cap = 1024;\n	size_t len = 0;\n	char* buf = (char*)kobel_alloc(cap);\n	if (!buf) {\n		closedir(d);\n		if (err_out) *err_out = 7;\n		return (kobel_str){ NULL, 0 };\n	}\n\n	struct dirent* ent;\n	while ((ent = readdir(d)) != NULL) {\n		if (!kobel_dir_buf_append(&buf, &cap, &len, ent->d_name)) {\n			kobel_free((uint8_t*)buf);\n			closedir(d);\n			if (err_out) *err_out = 7;\n			return (kobel_str){ NULL, 0 };\n		}\n	}\n	closedir(d);\n	buf[len] = 0;\n	return (kobel_str){ buf, len };\n}\n#endif\n\ntypedef struct {\n	const char* file;\n	size_t line;\n	size_t col;\n	const char* fn;\n} kobel_loc;\n\ntypedef struct {\n	uint32_t code;\n	const char* name;\n	const char* desc;\n} kobel_fault_meta;\n\ntypedef struct {\n	bool is_ok;\n	uint32_t code;\n	kobel_loc origin;\n	kobel_loc fail_at;\n} __kobel_main_result;\n")
+#define compiler__codegen__C_PRELUDE KOBEL_STR("/* Generated by Kobel compiler Compiler v1 */\n#ifdef _WIN32\n#ifndef _CRT_SECURE_NO_WARNINGS\n#define _CRT_SECURE_NO_WARNINGS\n#endif\n#endif\n#include <stdint.h>\n#include <stdbool.h>\n#include <stddef.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#include <stdarg.h>\n\n#ifdef KOBEL_HAS_ALLOC_BACKEND\nuint8_t* std__memory__os_alloc(size_t size);\n#endif\n#ifndef _WIN32\n#include <dirent.h>\n#include <errno.h>\n#include <sys/stat.h>\n#include <sys/types.h>\n#include <unistd.h>\n#endif\n\ntypedef struct {\n	const char* data;\n	size_t len;\n} kobel_str;\n\ntypedef struct {\n	void* fn;\n	void* env;\n} kobel_closure;\n\n#ifdef KOBEL_HAS_ALLOC_BACKEND\nstatic inline uint8_t* kobel_alloc(size_t size) { return std__memory__os_alloc(size); }\n#else\nstatic inline uint8_t* kobel_alloc(size_t size) { return (uint8_t*)malloc(size == 0 ? 1 : size); }\n#endif\n\n#define KOBEL_STR(s) ((kobel_str){ (s), sizeof(s) - 1 })\n\nstatic inline kobel_str kobel_null_str(void) {\n	return (kobel_str){ NULL, 0 };\n}\n\nstatic inline kobel_str kobel_from_cstr(const char* s) {\n	return s ? (kobel_str){ s, strlen(s) } : (kobel_str){ NULL, 0 };\n}\n\nstatic inline const char* kobel_cstr(kobel_str s) {\n	if (!s.data) return \"\";\n	if (s.data[s.len] == 0) return s.data;\n	char* r = (char*)kobel_alloc(s.len + 1);\n	if (!r) return \"\";\n	memcpy(r, s.data, s.len);\n	r[s.len] = 0;\n	return r;\n}\n\n/* str.slice(start, end) helper — O(1) zero-allocation view */\nstatic inline kobel_str kobel_slice(kobel_str s, size_t start, size_t end) {\n	if (!s.data) return (kobel_str){ NULL, 0 };\n	if (end > s.len) end = s.len;\n	if (start > end) start = end;\n	return (kobel_str){ s.data + start, end - start };\n}\n\nstatic inline kobel_str kobel_slice1(kobel_str s, size_t start) {\n	return kobel_slice(s, start, s.len);\n}\n\n/* str concat helper — variadic, single allocation across all parts */\nstatic kobel_str kobel_concat(size_t count, ...) {\n	va_list args;\n	va_start(args, count);\n	size_t total = 0;\n	for (size_t i = 0; i < count; i++) {\n		kobel_str s = va_arg(args, kobel_str);\n		total += s.len;\n	}\n	va_end(args);\n\n	char* r = (char*)kobel_alloc(total + 1);\n	if (!r) return KOBEL_STR(\"\");\n	size_t off = 0;\n	va_start(args, count);\n	for (size_t i = 0; i < count; i++) {\n		kobel_str s = va_arg(args, kobel_str);\n		if (s.len > 0) {\n			memcpy(r + off, s.data, s.len);\n			off += s.len;\n		}\n	}\n	va_end(args);\n	r[total] = 0;\n	return (kobel_str){ r, total };\n}\n\n\n/* str == str helper — fast length check + memcmp */\nstatic inline int kobel_streq(kobel_str a, kobel_str b) {\n	return a.len == b.len && (a.len == 0 || memcmp(a.data, b.data, a.len) == 0);\n}\n\n/* str ordering helper — unsigned byte lexicographic compare via memcmp */\nstatic inline int kobel_strcmp(kobel_str a, kobel_str b) {\n	size_t n = a.len < b.len ? a.len : b.len;\n	int c = n > 0 ? memcmp(a.data, b.data, n) : 0;\n	if (c != 0) return c;\n	return (a.len > b.len) - (a.len < b.len);\n}\n\n/* struct == struct fallback helper */\nstatic inline int kobel_memeq(const void* a, const void* b, size_t n) {\n	return memcmp(a, b, n) == 0;\n}\n\n/* Minimal POSIX shim for OS-varying `struct stat`, `struct dirent`, and `errno`. */\n#ifndef _WIN32\n// kind_out: 0 = missing, 1 = dir, 2 = regular file, 3 = other\nstatic int kobel_path_info(const char* path, int32_t* kind_out, int64_t* mtime_out, int64_t* size_out) {\n	struct stat st;\n	if (!path || !path[0] || stat(path, &st) != 0) {\n		if (kind_out) *kind_out = 0;\n		return 0;\n	}\n	if (kind_out) *kind_out = S_ISDIR(st.st_mode) ? 1 : (S_ISREG(st.st_mode) ? 2 : 3);\n	if (mtime_out) *mtime_out = (int64_t)st.st_mtime;\n	if (size_out) *size_out = (int64_t)st.st_size;\n	return 1;\n}\n\nstatic inline void kobel_errno_clear(void) { errno = 0; }\n\nstatic inline int32_t kobel_errno_kind(void) {\n	switch (errno) {\n		case 0: return 0;\n#ifdef ENOENT\n		case ENOENT: return 1;\n#endif\n#if defined(EACCES) || defined(EPERM)\n#ifdef EACCES\n		case EACCES: return 2;\n#endif\n#ifdef EPERM\n		case EPERM: return 2;\n#endif\n#endif\n#ifdef EEXIST\n		case EEXIST: return 3;\n#endif\n#ifdef ENOTDIR\n		case ENOTDIR: return 4;\n#endif\n#ifdef EISDIR\n		case EISDIR: return 5;\n#endif\n#ifdef EINVAL\n		case EINVAL: return 6;\n#endif\n#ifdef ENAMETOOLONG\n		case ENAMETOOLONG: return 6;\n#endif\n#ifdef ENOMEM\n		case ENOMEM: return 7;\n#endif\n		default: return 8;\n	}\n}\n\nstatic inline uint8_t* kobel_dir_open(const char* path) { return (uint8_t*)opendir(path); }\nstatic inline const char* kobel_dir_next(uint8_t* d) {\n	struct dirent* e = readdir((DIR*)d);\n	return e ? e->d_name : NULL;\n}\nstatic inline void kobel_dir_close(uint8_t* d) { closedir((DIR*)d); }\n#endif\n\ntypedef struct {\n	const char* file;\n	size_t line;\n	size_t col;\n	const char* fn;\n} kobel_loc;\n\ntypedef struct {\n	uint32_t code;\n	const char* name;\n	const char* desc;\n} kobel_fault_meta;\n\ntypedef struct {\n	bool is_ok;\n	uint32_t code;\n	kobel_loc origin;\n	kobel_loc fail_at;\n} __kobel_main_result;\n")
 typedef struct compiler__driver__CompilerErr compiler__driver__CompilerErr;
 typedef struct compiler__driver__CompilerErr__SourceReadFailed compiler__driver__CompilerErr__SourceReadFailed;
 #define compiler__driver__CompilerErr__SourceReadFailed__TAG 0
@@ -40781,10 +40641,6 @@ return;
 }
 std__collections__HashSet_str_plus_assign(&self->fns, name);
 std__collections__List_str_plus_assign(&self->fn_queue, name);
-if (kobel_streq(name, KOBEL_STR("std__memory__os_alloc"))) {
-compiler__codegen__DceWalker_mark_fn(self, KOBEL_STR("std__memory__os_realloc"));
-compiler__codegen__DceWalker_mark_fn(self, KOBEL_STR("std__memory__os_free"));
-}
 kobel_str owner = std__collections__HashMap_str_str_get_or(&self->fn_owners, name, KOBEL_STR(""));
 if (!str_empty(owner)) {
 compiler__codegen__DceWalker_mark_type(self, owner);
@@ -41282,7 +41138,7 @@ compiler__codegen__DceWalker_walk_node(self, w->value);
 void compiler__codegen__DceWalker_drain(compiler__codegen__DceWalker* self) {
 while (!std__collections__List_str_empty(&self->fn_queue) || !std__collections__List_str_empty(&self->type_queue) || !std__collections__List_str_empty(&self->const_queue)) {
 while (!std__collections__List_str_empty(&self->fn_queue)) {
-kobel_str fname = __kobel_unwrap___kobel_eu_str__std__collections__CollectionErr(std__collections__List_str_pop(&self->fn_queue), "src/compiler/codegen/dce.kb", 417, 36, "DceWalker_drain");
+kobel_str fname = __kobel_unwrap___kobel_eu_str__std__collections__CollectionErr(std__collections__List_str_pop(&self->fn_queue), "src/compiler/codegen/dce.kb", 413, 36, "DceWalker_drain");
 compiler__ast__AstNode** fptr = std__collections__HashMap_str_mut_ptr_compiler__ast__AstNode_get_2_2(&self->fn_nodes, fname);
 {
 compiler__ast__NodeData__FnDecl* f = NULL;
@@ -41310,7 +41166,7 @@ compiler__codegen__DceWalker_walk_node(self, fbody);
 }
 }
 while (!std__collections__List_str_empty(&self->type_queue)) {
-kobel_str tname = __kobel_unwrap___kobel_eu_str__std__collections__CollectionErr(std__collections__List_str_pop(&self->type_queue), "src/compiler/codegen/dce.kb", 431, 38, "DceWalker_drain");
+kobel_str tname = __kobel_unwrap___kobel_eu_str__std__collections__CollectionErr(std__collections__List_str_pop(&self->type_queue), "src/compiler/codegen/dce.kb", 427, 38, "DceWalker_drain");
 compiler__ast__AstNode** sptr = std__collections__HashMap_str_mut_ptr_compiler__ast__AstNode_get_2_2(&self->struct_map, tname);
 {
 compiler__ast__NodeData__StructDecl* s = NULL;
@@ -41378,7 +41234,7 @@ __for_i = __for_i + 1;
 }
 }
 while (!std__collections__List_str_empty(&self->const_queue)) {
-kobel_str cname = __kobel_unwrap___kobel_eu_str__std__collections__CollectionErr(std__collections__List_str_pop(&self->const_queue), "src/compiler/codegen/dce.kb", 454, 39, "DceWalker_drain");
+kobel_str cname = __kobel_unwrap___kobel_eu_str__std__collections__CollectionErr(std__collections__List_str_pop(&self->const_queue), "src/compiler/codegen/dce.kb", 450, 39, "DceWalker_drain");
 compiler__ast__AstNode** cptr = std__collections__HashMap_str_mut_ptr_compiler__ast__AstNode_get_2_2(&self->const_map, cname);
 {
 compiler__ast__NodeData__ConstDecl* c = NULL;

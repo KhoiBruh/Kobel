@@ -1,15 +1,15 @@
 mod std.filesystem;
 
 use std.collections.List;
+use std.memory.Heap;
 
 /*
  * ============================================================================
  * std.filesystem.os_unix — POSIX filesystem & file I/O in Kobel
  *
- * Portable libc/POSIX calls (`fopen`, `fclose`, `fread`, `fwrite`, `fseek`,
- * `ftell`, `fflush`, `ferror`, `remove`, `rename`, `mkdir`) live directly in
- * Kobel. Only `stat`/`dirent`/`errno` stay in the C shim so OS-dependent
- * struct layouts and errno constants remain safe across Linux and macOS.
+ * Portable libc/POSIX calls live directly in Kobel. Only `stat`, `dirent`,
+ * and `errno` go through the tiny C shim so OS-varying struct layouts and
+ * errno constants stay safe across Linux and macOS.
  * ============================================================================
  */
 
@@ -28,25 +28,46 @@ extern "libc" {
 }
 
 extern "C" {
-	fn kobel_fs_list_dir(dir_path: str, err_out: &i32): str;
-	fn kobel_path_exists(path: str): i32;
-	fn kobel_path_is_dir(path: str): i32;
-	fn kobel_path_is_file(path: str): i32;
-	fn kobel_path_mtime(path: str): i64;
-	fn kobel_path_size(path: str): i64;
+	fn kobel_path_info(path: *char, kind_out: &i32, mtime_out: &i64, size_out: &i64): i32;
+	fn kobel_dir_open(path: *char): ?*u8;
+	fn kobel_dir_next(dir: ?*u8): ?*char;
+	fn kobel_dir_close(dir: ?*u8);
 	fn kobel_errno_kind(): i32;
 	fn kobel_errno_clear();
 }
 
-pub fn os_path_exists(path: str) => kobel_path_exists(path) != 0;
+fn path_kind(path: str): i32 {
+	if (path.empty()) return 0;
+	var kind: i32 = 0;
+	var mtime: i64 = 0;
+	var size: i64 = 0;
+	kobel_path_info(path.c_str(), &kind, &mtime, &size);
+	return kind;
+}
 
-pub fn os_path_is_dir(path: str) => kobel_path_is_dir(path) != 0;
+pub fn os_path_exists(path: str) => path_kind(path) != 0;
 
-pub fn os_path_is_file(path: str) => kobel_path_is_file(path) != 0;
+pub fn os_path_is_dir(path: str) => path_kind(path) == 1;
 
-pub fn os_path_mtime(path: str): i64 => kobel_path_mtime(path);
+pub fn os_path_is_file(path: str) => path_kind(path) == 2;
 
-pub fn os_path_size(path: str): i64 => kobel_path_size(path);
+pub fn os_path_mtime(path: str): i64 {
+	if (path.empty()) return -1;
+	var kind: i32 = 0;
+	var mtime: i64 = -1;
+	var size: i64 = -1;
+	if (kobel_path_info(path.c_str(), &kind, &mtime, &size) == 0) return -1;
+	return mtime;
+}
+
+pub fn os_path_size(path: str): i64 {
+	if (path.empty()) return -1;
+	var kind: i32 = 0;
+	var mtime: i64 = -1;
+	var size: i64 = -1;
+	if (kobel_path_info(path.c_str(), &kind, &mtime, &size) == 0) return -1;
+	return size;
+}
 
 pub fn os_fs_mkdir(dir_path: str): i32 {
 	if (dir_path.empty()) return 6;
@@ -97,22 +118,34 @@ pub fn os_fs_rename(old_path: str, new_path: str): i32 {
 }
 
 pub fn os_fs_list_dir(dir_path: str): List<str> ! FsErr {
-	var err_code: i32 = 0;
-	val raw = kobel_fs_list_dir(dir_path, &err_code);
-	if (err_code != 0) return FsErr.from_code(err_code);
+	if (dir_path.empty()) return FsErr.InvalidPath;
+	var kind: i32 = 0;
+	var mtime: i64 = 0;
+	var size: i64 = 0;
+	kobel_errno_clear();
+	val cpath = dir_path.c_str();
+	if (kobel_path_info(cpath, &kind, &mtime, &size) == 0) {
+		val k = kobel_errno_kind();
+		return FsErr.from_code(if (k != 0) k else 1);
+	}
+	if (kind != 1) return FsErr.NotDirectory;
+
+	kobel_errno_clear();
+	val d = kobel_dir_open(cpath);
+	if (d == null) {
+		val k = kobel_errno_kind();
+		return FsErr.from_code(if (k != 0) k else 8);
+	}
+	defer kobel_dir_close(d);
 
 	var res = List<str>();
-	if (raw.empty()) return res;
-
-	var start: usz = 0;
-	for (i in 0..<raw.len) {
-		if (raw[i] == '\n') {
-			if (i > start) res += raw.slice(start, i);
-			start = i + 1;
+	while (true) {
+		val name_c = kobel_dir_next(d) ?: break;
+		val raw_name = str(name_c);
+		if (!raw_name.empty() && raw_name != "." && raw_name != "..") {
+			res += Heap.dup_str(raw_name);
 		}
 	}
-
-	if (start < raw.len) res += raw.slice(start);
 	return res;
 }
 
