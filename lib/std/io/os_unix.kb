@@ -2,15 +2,22 @@ mod std.io;
 
 /*
  * ============================================================================
- * std.io.os_unix — POSIX stdout bridge (non-Windows targets)
+ * std.io.os_unix — POSIX stdout output in pure Kobel (non-Windows targets)
  * ============================================================================
  */
 
-extern "C" {
-	fn kobel_print(s: str);
-	fn kobel_println(s: str);
+extern "libc" {
+	fn write(fd: i32, buf: *char, count: usz): isz;
 }
 
-pub fn os_print(s: str) => kobel_print(s);
+fn write_stdout_raw(s: str) {
+	if (s.empty()) return;
+	write(1, s.data, s.len);
+}
 
-pub fn os_println(s: str) => kobel_println(s);
+pub fn os_print(s: str) => write_stdout_raw(s);
+
+pub fn os_println(s: str) {
+	write_stdout_raw(s);
+	write_stdout_raw("\n");
+}

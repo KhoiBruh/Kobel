@@ -2,41 +2,167 @@ mod std.memory;
 
 /*
  * ============================================================================
- * std.memory.os_unix — POSIX allocator & heap pool bridge (non-Windows)
+ * std.memory.os_unix — POSIX allocator & HeapPool runtime in pure Kobel
+ *
+ * Uses a doubly-linked allocation list per pool backed by standard C
+ * `malloc` / `realloc` / `free` (100% portable across Linux and macOS).
  * ============================================================================
  */
 
-extern "C" {
-	fn kobel_alloc(size: usz): ?&u8;
-	fn kobel_realloc(ptr: &u8, size: usz): ?&u8;
-	fn kobel_free(ptr: *u8): none;
-	fn kobel_default_heap_bytes(): usz;
-	fn kobel_pool_create(): ?&u8;
-	fn kobel_pool_destroy(pool: ?&u8): none;
-	fn kobel_pool_reset(pool: ?&u8): none;
-	fn kobel_pool_push(pool: ?&u8): ?&u8;
-	fn kobel_pool_pop(prev: ?&u8): none;
-	fn kobel_pool_live_bytes(pool: ?&u8): usz;
+extern "libc" {
+	fn malloc(size: usz): ?&u8;
+	fn realloc(ptr: ?&u8, size: usz): ?&u8;
+	fn free(ptr: ?*u8);
 }
 
-pub fn os_default_heap_bytes(): usz => kobel_default_heap_bytes();
+struct AllocHdr {
+	pool: ?&u8 = null,
+	size: usz = 0,
+	prev: ?&AllocHdr = null,
+	next: ?&AllocHdr = null
+}
 
-pub fn os_pool_create(): ?&u8 => kobel_pool_create();
+struct UnixHeapPool {
+	head: ?&AllocHdr = null,
+	live_bytes: usz = 0,
+	alloc_count: usz = 0
+}
 
-pub fn os_pool_destroy(raw: ?&u8) => kobel_pool_destroy(raw);
+var active_pool: ?&u8 = null;
+var default_live_bytes: usz = 0;
 
-pub fn os_pool_reset(raw: ?&u8) => kobel_pool_reset(raw);
+fn free_pool_list(p: &UnixHeapPool) {
+	var cur = p.head;
+	while (cur != null) {
+		val node = cur!;
+		val nxt = node.next;
+		free(node as *u8);
+		cur = nxt;
+	}
+	p.head = null;
+}
 
-pub fn os_pool_push(raw: ?&u8): ?&u8 => kobel_pool_push(raw);
+fn unlink_links(p: &UnixHeapPool, prev_node: ?&AllocHdr, next_node: ?&AllocHdr) {
+	if (prev_node != null) prev_node!.next = next_node;
+	else p.head = next_node;
+	if (next_node != null) next_node!.prev = prev_node;
+}
 
-pub fn os_pool_pop(prev: ?&u8) => kobel_pool_pop(prev);
+fn link_hdr(p: &UnixHeapPool, hdr: &AllocHdr) {
+	val old_head = p.head;
+	hdr.prev = null;
+	hdr.next = old_head;
+	if (old_head != null) old_head!.prev = hdr;
+	p.head = hdr;
+}
 
-pub fn os_pool_live_bytes(raw: ?&u8): usz => kobel_pool_live_bytes(raw);
+pub fn os_default_heap_bytes(): usz => default_live_bytes;
 
-pub fn os_alloc(size: usz): ?&u8 => kobel_alloc(size);
+pub fn os_pool_create(): ?&u8 {
+	val raw = malloc(UnixHeapPool.size()) ?: return null;
+	val p = raw as &UnixHeapPool;
+	p.head = null;
+	p.live_bytes = 0;
+	p.alloc_count = 0;
+	return raw;
+}
 
-pub fn os_realloc(ptr: ?&u8, size: usz): ?&u8 => kobel_realloc(ptr!, size);
+pub fn os_pool_destroy(raw: ?&u8) {
+	val p_raw = raw ?: return;
+	if (active_pool == p_raw) active_pool = null;
+	val p = p_raw as &UnixHeapPool;
+	free_pool_list(p);
+	free(p_raw);
+}
+
+pub fn os_pool_reset(raw: ?&u8) {
+	val p_raw = raw ?: return;
+	val p = p_raw as &UnixHeapPool;
+	free_pool_list(p);
+	p.live_bytes = 0;
+	p.alloc_count = 0;
+}
+
+pub fn os_pool_push(raw: ?&u8): ?&u8 {
+	val prev = active_pool;
+	active_pool = raw;
+	return prev;
+}
+
+pub fn os_pool_pop(prev: ?&u8) {
+	active_pool = prev;
+}
+
+pub fn os_pool_live_bytes(raw: ?&u8): usz {
+	val p_raw = raw ?: return 0;
+	return (p_raw as &UnixHeapPool).live_bytes;
+}
+
+pub fn os_alloc(size: usz): ?&u8 {
+	val req: usz = if (size == 0) 1 else size;
+	val raw = malloc(AllocHdr.size() + req) ?: return null;
+	val hdr = raw as &AllocHdr;
+	val p_raw = active_pool;
+	hdr.pool = p_raw;
+	hdr.size = req;
+	if (p_raw != null) {
+		val p = p_raw! as &UnixHeapPool;
+		link_hdr(p, hdr);
+		p.live_bytes += req;
+		p.alloc_count++;
+	} else {
+		hdr.prev = null;
+		hdr.next = null;
+		default_live_bytes += req;
+	}
+	return raw_offset(hdr, 1) as &u8;
+}
+
+pub fn os_realloc(ptr: ?&u8, size: usz): ?&u8 {
+	val p_in = ptr ?: return os_alloc(size);
+	val req: usz = if (size == 0) 1 else size;
+	val total = AllocHdr.size() + req;
+	val old_hdr = raw_offset(p_in as &AllocHdr, -1);
+	val p_raw = old_hdr.pool;
+	val old_sz = old_hdr.size;
+	if (p_raw != null) {
+		val p = p_raw! as &UnixHeapPool;
+		unlink_links(p, old_hdr.prev, old_hdr.next);
+		val new_raw = realloc(old_hdr as &u8, total);
+		if (new_raw == null) {
+			link_hdr(p, old_hdr);
+			return null;
+		}
+		val nh = new_raw! as &AllocHdr;
+		nh.pool = p_raw;
+		nh.size = req;
+		link_hdr(p, nh);
+		p.live_bytes = p.live_bytes - old_sz + req;
+		return raw_offset(nh, 1) as &u8;
+	}
+	val new_raw = realloc(old_hdr as &u8, total) ?: return null;
+	val nh = new_raw as &AllocHdr;
+	nh.pool = null;
+	nh.size = req;
+	default_live_bytes = default_live_bytes - old_sz + req;
+	return raw_offset(nh, 1) as &u8;
+}
 
 pub fn os_free(ptr: ?*u8) {
-	if (ptr != null) kobel_free(ptr!);
+	val p_in = ptr ?: return;
+	val hdr = raw_offset(p_in as *AllocHdr, -1);
+	val p_raw = hdr.pool;
+	val sz = hdr.size;
+	if (p_raw != null) {
+		val p = p_raw! as &UnixHeapPool;
+		if (p.live_bytes >= sz) p.live_bytes -= sz;
+		else p.live_bytes = 0;
+		if (p.alloc_count > 0) p.alloc_count--;
+		unlink_links(p, hdr.prev, hdr.next);
+		free(hdr as *u8);
+	} else {
+		if (default_live_bytes >= sz) default_live_bytes -= sz;
+		else default_live_bytes = 0;
+		free(hdr as *u8);
+	}
 }

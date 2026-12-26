@@ -4,9 +4,28 @@ use std.collections.List;
 
 /*
  * ============================================================================
- * std.filesystem.os_unix — POSIX filesystem & file I/O bridge (non-Windows)
+ * std.filesystem.os_unix — POSIX filesystem & file I/O in Kobel
+ *
+ * Portable libc/POSIX calls (`fopen`, `fclose`, `fread`, `fwrite`, `fseek`,
+ * `ftell`, `fflush`, `ferror`, `remove`, `rename`, `mkdir`) live directly in
+ * Kobel. Only `stat`/`dirent`/`errno` stay in the C shim so OS-dependent
+ * struct layouts and errno constants remain safe across Linux and macOS.
  * ============================================================================
  */
+
+extern "libc" {
+	fn fopen(path: *char, mode: *char): ?*u8;
+	fn fclose(stream: ?*u8): i32;
+	fn fread(ptr: &u8, size: usz, count: usz, stream: ?*u8): usz;
+	fn fwrite(ptr: *char, size: usz, count: usz, stream: ?*u8): usz;
+	fn fseek(stream: ?*u8, offset: i64, origin: i32): i32;
+	fn ftell(stream: ?*u8): i64;
+	fn fflush(stream: ?*u8): i32;
+	fn ferror(stream: ?*u8): i32;
+	fn remove(path: *char): i32;
+	fn rename(old_path: *char, new_path: *char): i32;
+	fn mkdir(path: *char, mode: u32): i32;
+}
 
 extern "C" {
 	fn kobel_fs_list_dir(dir_path: str, err_out: &i32): str;
@@ -15,18 +34,8 @@ extern "C" {
 	fn kobel_path_is_file(path: str): i32;
 	fn kobel_path_mtime(path: str): i64;
 	fn kobel_path_size(path: str): i64;
-	fn kobel_fs_mkdir(dir_path: str): i32;
-	fn kobel_fs_mkdir_all(dir_path: str): i32;
-	fn kobel_fs_remove(path: str): i32;
-	fn kobel_fs_rename(old_path: str, new_path: str): i32;
-	fn kobel_fs_fopen(path: str, mode: str, err_out: &i32): ?*u8;
-	fn kobel_fs_stream_err(f: ?*u8): i32;
-	fn kobel_fs_fclose(stream: ?*u8): i32;
-	fn kobel_fs_fread(ptr: &u8, size: usz, count: usz, stream: ?*u8): usz;
-	fn kobel_fs_fwrite(ptr: *char, size: usz, count: usz, stream: ?*u8): usz;
-	fn kobel_fs_fseek(stream: ?*u8, offset: i64, origin: i32): i32;
-	fn kobel_fs_ftell(stream: ?*u8): i64;
-	fn kobel_fs_fflush(stream: ?*u8): i32;
+	fn kobel_errno_kind(): i32;
+	fn kobel_errno_clear();
 }
 
 pub fn os_path_exists(path: str) => kobel_path_exists(path) != 0;
@@ -39,13 +48,53 @@ pub fn os_path_mtime(path: str): i64 => kobel_path_mtime(path);
 
 pub fn os_path_size(path: str): i64 => kobel_path_size(path);
 
-pub fn os_fs_mkdir(dir_path: str) => kobel_fs_mkdir(dir_path);
+pub fn os_fs_mkdir(dir_path: str): i32 {
+	if (dir_path.empty()) return 6;
+	kobel_errno_clear();
+	if (mkdir(dir_path.c_str(), 0777) == 0) return 0;
+	val k = kobel_errno_kind();
+	if (os_path_is_dir(dir_path)) return 0;
+	if (os_path_exists(dir_path)) return 3;
+	return if (k != 0) k else 8;
+}
 
-pub fn os_fs_mkdir_all(dir_path: str) => kobel_fs_mkdir_all(dir_path);
+pub fn os_fs_mkdir_all(dir_path: str): i32 {
+	if (dir_path.empty()) return 6;
+	if (os_path_is_dir(dir_path)) return 0;
+	if (os_path_exists(dir_path)) return 4;
 
-pub fn os_fs_remove(path: str) => kobel_fs_remove(path);
+	var saved_k: i32 = 0;
+	for (i in 1..<dir_path.len) {
+		if (dir_path[i] == '/') {
+			val prefix = dir_path.slice(0, i);
+			kobel_errno_clear();
+			if (mkdir(prefix.c_str(), 0777) != 0 && saved_k == 0) {
+				saved_k = kobel_errno_kind();
+			}
+		}
+	}
+	kobel_errno_clear();
+	if (mkdir(dir_path.c_str(), 0777) != 0) saved_k = kobel_errno_kind();
+	if (os_path_is_dir(dir_path)) return 0;
+	if (os_path_exists(dir_path)) return 4;
+	return if (saved_k != 0) saved_k else 8;
+}
 
-pub fn os_fs_rename(old_path: str, new_path: str) => kobel_fs_rename(old_path, new_path);
+pub fn os_fs_remove(path: str): i32 {
+	if (path.empty()) return 6;
+	kobel_errno_clear();
+	if (remove(path.c_str()) == 0) return 0;
+	val k = kobel_errno_kind();
+	return if (k != 0) k else 8;
+}
+
+pub fn os_fs_rename(old_path: str, new_path: str): i32 {
+	if (old_path.empty() || new_path.empty()) return 6;
+	kobel_errno_clear();
+	if (rename(old_path.c_str(), new_path.c_str()) == 0) return 0;
+	val k = kobel_errno_kind();
+	return if (k != 0) k else 8;
+}
 
 pub fn os_fs_list_dir(dir_path: str): List<str> ! FsErr {
 	var err_code: i32 = 0;
@@ -67,32 +116,48 @@ pub fn os_fs_list_dir(dir_path: str): List<str> ! FsErr {
 	return res;
 }
 
-pub fn os_fs_open(path: str, mode: str, err_out: &i32): ?*u8 =>
-	kobel_fs_fopen(path, mode, err_out);
+pub fn os_fs_open(path: str, mode: str, err_out: &i32): ?*u8 {
+	err_out.write(0);
+	if (path.empty() || mode.empty()) {
+		err_out.write(6);
+		return null;
+	}
+	kobel_errno_clear();
+	val f = fopen(path.c_str(), mode.c_str());
+	if (f == null) {
+		val k = kobel_errno_kind();
+		if (os_path_is_dir(path)) {
+			err_out.write(5);
+		} else {
+			err_out.write(if (k != 0) k else 8);
+		}
+		return null;
+	}
+	return f;
+}
 
-pub fn os_fs_close(handle: ?*u8): i32 => kobel_fs_fclose(handle);
+pub fn os_fs_close(handle: ?*u8): i32 => fclose(handle);
 
-pub fn os_fs_flush(handle: ?*u8): i32 => kobel_fs_fflush(handle);
+pub fn os_fs_flush(handle: ?*u8): i32 => fflush(handle);
 
-pub fn os_fs_seek(handle: ?*u8, offset: i64, origin: i32): i32 =>
-	kobel_fs_fseek(handle, offset, origin);
+pub fn os_fs_seek(handle: ?*u8, offset: i64, origin: i32): i32 => fseek(handle, offset, origin);
 
-pub fn os_fs_tell(handle: ?*u8): i64 => kobel_fs_ftell(handle);
+pub fn os_fs_tell(handle: ?*u8): i64 => ftell(handle);
 
 pub fn os_fs_size(handle: ?*u8): i64 {
-	val cur = kobel_fs_ftell(handle);
+	val cur = ftell(handle);
 	if (cur < 0) return -1;
-	if (kobel_fs_fseek(handle, 0, 2) != 0) return -1;
-	val total = kobel_fs_ftell(handle);
-	kobel_fs_fseek(handle, cur, 0);
+	if (fseek(handle, 0, 2) != 0) return -1;
+	val total = ftell(handle);
+	fseek(handle, cur, 0);
 	return total;
 }
 
 pub fn os_fs_read(handle: ?*u8, buf: &u8, count: usz, err_out: &i32): usz {
-	val n = kobel_fs_fread(buf, 1, count, handle);
-	err_out.write(kobel_fs_stream_err(handle));
+	val n = fread(buf, 1, count, handle);
+	err_out.write(if (handle == null) 9 else if (ferror(handle) != 0) 8 else 0);
 	return n;
 }
 
 pub fn os_fs_write(handle: ?*u8, content: str): bool =>
-	kobel_fs_fwrite(content.data, 1, content.len, handle) == content.len;
+	fwrite(content.data, 1, content.len, handle) == content.len;

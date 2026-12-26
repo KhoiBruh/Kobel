@@ -13,9 +13,12 @@
 #include <string.h>
 #include <stdarg.h>
 
-#if defined(_WIN32) && defined(KOBEL_HAS_ALLOC_BACKEND)
+#ifdef KOBEL_HAS_ALLOC_BACKEND
 uint8_t* std__memory__os_alloc(size_t size);
-#elif !defined(_WIN32)
+uint8_t* std__memory__os_realloc(uint8_t* ptr, size_t size);
+void std__memory__os_free(uint8_t* ptr);
+#endif
+#ifndef _WIN32
 #include <dirent.h>
 #include <errno.h>
 #include <sys/stat.h>
@@ -33,163 +36,25 @@ typedef struct {
 	void* env;
 } kobel_closure;
 
-#if defined(_WIN32) && defined(KOBEL_HAS_ALLOC_BACKEND)
+#ifdef KOBEL_HAS_ALLOC_BACKEND
 static inline uint8_t* kobel_alloc(size_t size) {
 	return std__memory__os_alloc(size);
 }
-#elif defined(_WIN32)
+static inline uint8_t* kobel_realloc(uint8_t* ptr, size_t size) {
+	return std__memory__os_realloc(ptr, size);
+}
+static inline void kobel_free(uint8_t* ptr) {
+	std__memory__os_free(ptr);
+}
+#else
 static inline uint8_t* kobel_alloc(size_t size) {
 	return (uint8_t*)malloc(size == 0 ? 1 : size);
 }
-#else
-/* Scoped heap pool allocator (POSIX legacy backend; Windows lives in std.memory.os_windows). */
-typedef struct kobel_heap_pool kobel_heap_pool;
-typedef struct kobel_alloc_hdr {
-	kobel_heap_pool* pool;
-	size_t size;
-	struct kobel_alloc_hdr* prev;
-	struct kobel_alloc_hdr* next;
-} kobel_alloc_hdr;
-
-struct kobel_heap_pool {
-	kobel_alloc_hdr* head;
-	size_t live_bytes;
-	size_t alloc_count;
-};
-
-static kobel_heap_pool* kobel_active_pool = NULL;
-static size_t kobel_default_live_bytes = 0;
-
-static size_t kobel_default_heap_bytes(void) {
-	return kobel_default_live_bytes;
+static inline uint8_t* kobel_realloc(uint8_t* ptr, size_t size) {
+	return (uint8_t*)realloc(ptr, size == 0 ? 1 : size);
 }
-
-static uint8_t* kobel_pool_create(void) {
-	kobel_heap_pool* p = (kobel_heap_pool*)malloc(sizeof(kobel_heap_pool));
-	if (!p) return NULL;
-	p->head = NULL;
-	p->live_bytes = 0;
-	p->alloc_count = 0;
-	return (uint8_t*)p;
-}
-
-static void kobel_pool_destroy(uint8_t* raw) {
-	if (!raw) return;
-	kobel_heap_pool* p = (kobel_heap_pool*)raw;
-	if (kobel_active_pool == p) kobel_active_pool = NULL;
-	kobel_alloc_hdr* cur = p->head;
-	while (cur) {
-		kobel_alloc_hdr* nxt = cur->next;
-		free(cur);
-		cur = nxt;
-	}
-	free(p);
-}
-
-static void kobel_pool_reset(uint8_t* raw) {
-	if (!raw) return;
-	kobel_heap_pool* p = (kobel_heap_pool*)raw;
-	kobel_alloc_hdr* cur = p->head;
-	while (cur) {
-		kobel_alloc_hdr* nxt = cur->next;
-		free(cur);
-		cur = nxt;
-	}
-	p->head = NULL;
-	p->live_bytes = 0;
-	p->alloc_count = 0;
-}
-
-static size_t kobel_pool_live_bytes(uint8_t* raw) {
-	if (!raw) return 0;
-	return ((kobel_heap_pool*)raw)->live_bytes;
-}
-
-static uint8_t* kobel_pool_push(uint8_t* raw) {
-	uint8_t* prev = (uint8_t*)kobel_active_pool;
-	kobel_active_pool = (kobel_heap_pool*)raw;
-	return prev;
-}
-
-static void kobel_pool_pop(uint8_t* prev) {
-	kobel_active_pool = (kobel_heap_pool*)prev;
-}
-
-static uint8_t* kobel_alloc(size_t size) {
-	size_t req = size == 0 ? 1 : size;
-	kobel_heap_pool* p = kobel_active_pool;
-	kobel_alloc_hdr* hdr = (kobel_alloc_hdr*)malloc(sizeof(kobel_alloc_hdr) + req);
-	if (!hdr) return NULL;
-	hdr->pool = p;
-	hdr->size = req;
-	if (p) {
-		hdr->prev = NULL;
-		hdr->next = p->head;
-		if (p->head) p->head->prev = hdr;
-		p->head = hdr;
-		p->live_bytes += req;
-		p->alloc_count++;
-	} else {
-		hdr->prev = NULL;
-		hdr->next = NULL;
-		kobel_default_live_bytes += req;
-	}
-	return (uint8_t*)(hdr + 1);
-}
-
-static uint8_t* kobel_realloc(uint8_t* ptr, size_t size) {
-	if (!ptr) return kobel_alloc(size);
-	size_t req = size == 0 ? 1 : size;
-	kobel_alloc_hdr* old_hdr = ((kobel_alloc_hdr*)ptr) - 1;
-	kobel_heap_pool* p = old_hdr->pool;
-	size_t old_sz = old_hdr->size;
-	if (p) {
-		if (old_hdr->prev) old_hdr->prev->next = old_hdr->next;
-		else p->head = old_hdr->next;
-		if (old_hdr->next) old_hdr->next->prev = old_hdr->prev;
-		kobel_alloc_hdr* nh = (kobel_alloc_hdr*)realloc(old_hdr, sizeof(kobel_alloc_hdr) + req);
-		if (!nh) {
-			old_hdr->prev = NULL;
-			old_hdr->next = p->head;
-			if (p->head) p->head->prev = old_hdr;
-			p->head = old_hdr;
-			return NULL;
-		}
-		nh->pool = p;
-		nh->size = req;
-		nh->prev = NULL;
-		nh->next = p->head;
-		if (p->head) p->head->prev = nh;
-		p->head = nh;
-		p->live_bytes = p->live_bytes - old_sz + req;
-		return (uint8_t*)(nh + 1);
-	}
-	kobel_alloc_hdr* nh = (kobel_alloc_hdr*)realloc(old_hdr, sizeof(kobel_alloc_hdr) + req);
-	if (!nh) return NULL;
-	nh->pool = NULL;
-	nh->size = req;
-	kobel_default_live_bytes = kobel_default_live_bytes - old_sz + req;
-	return (uint8_t*)(nh + 1);
-}
-
-static void kobel_free(uint8_t* ptr) {
-	if (!ptr) return;
-	kobel_alloc_hdr* hdr = ((kobel_alloc_hdr*)ptr) - 1;
-	kobel_heap_pool* p = hdr->pool;
-	size_t sz = hdr->size;
-	if (p) {
-		if (p->live_bytes >= sz) p->live_bytes -= sz;
-		else p->live_bytes = 0;
-		if (p->alloc_count > 0) p->alloc_count--;
-		if (hdr->prev) hdr->prev->next = hdr->next;
-		else p->head = hdr->next;
-		if (hdr->next) hdr->next->prev = hdr->prev;
-		free(hdr);
-	} else {
-		if (kobel_default_live_bytes >= sz) kobel_default_live_bytes -= sz;
-		else kobel_default_live_bytes = 0;
-		free(hdr);
-	}
+static inline void kobel_free(uint8_t* ptr) {
+	free((void*)ptr);
 }
 #endif
 
@@ -212,21 +77,6 @@ static inline const char* kobel_cstr(kobel_str s) {
 	r[s.len] = 0;
 	return r;
 }
-
-#ifndef _WIN32
-static inline void kobel_print(kobel_str s) {
-	if (s.data && s.len > 0) {
-		fwrite(s.data, 1, s.len, stdout);
-	}
-}
-
-static inline void kobel_println(kobel_str s) {
-	if (s.data && s.len > 0) {
-		fwrite(s.data, 1, s.len, stdout);
-	}
-	putchar(10);
-}
-#endif
 
 /* str.slice(start, end) helper — O(1) zero-allocation view */
 static inline kobel_str kobel_slice(kobel_str s, size_t start, size_t end) {
@@ -286,8 +136,8 @@ static inline int kobel_memeq(const void* a, const void* b, size_t n) {
 	return memcmp(a, b, n) == 0;
 }
 
+/* POSIX-only shim for OS-varying `struct stat`, `struct dirent`, and `errno` constants. */
 #ifndef _WIN32
-/* Path buffer helper — small-buffer optimization (SBO) for NUL-terminated paths */
 typedef struct {
 	char stack[1024];
 	char* buf;
@@ -318,49 +168,46 @@ static inline void kobel_path_buf_free(kobel_path_buf* pb) {
 	}
 }
 
-/* Platform-abstracted stat & mkdir helpers */
-typedef struct stat kobel_stat_t;
-#define kobel_stat_fn stat
-static inline int kobel_mkdir(const char* path) { return mkdir(path, 0777); }
-
-static int kobel_path_stat(kobel_str p, kobel_stat_t* st) {
+static int kobel_path_stat(kobel_str p, struct stat* st) {
 	if (!p.data || p.len == 0) return 0;
 	kobel_path_buf pb;
 	char* path = kobel_path_buf_init(&pb, p);
 	if (!path) return 0;
-	int res = kobel_stat_fn(path, st);
+	int res = stat(path, st);
 	kobel_path_buf_free(&pb);
 	return res == 0;
 }
 
 static int kobel_path_exists(kobel_str p) {
-	kobel_stat_t st;
+	struct stat st;
 	return kobel_path_stat(p, &st);
 }
 
 static int kobel_path_is_dir(kobel_str p) {
-	kobel_stat_t st;
+	struct stat st;
 	if (!kobel_path_stat(p, &st)) return 0;
 	return S_ISDIR(st.st_mode);
 }
 
 static int kobel_path_is_file(kobel_str p) {
-	kobel_stat_t st;
+	struct stat st;
 	if (!kobel_path_stat(p, &st)) return 0;
 	return S_ISREG(st.st_mode);
 }
 
 static int64_t kobel_path_mtime(kobel_str p) {
-	kobel_stat_t st;
+	struct stat st;
 	if (!kobel_path_stat(p, &st)) return -1;
 	return (int64_t)st.st_mtime;
 }
 
 static int64_t kobel_path_size(kobel_str p) {
-	kobel_stat_t st;
+	struct stat st;
 	if (!kobel_path_stat(p, &st)) return -1;
 	return (int64_t)st.st_size;
 }
+
+static inline void kobel_errno_clear(void) { errno = 0; }
 
 /* Maps C errno values to std.filesystem error kind codes (0 = none/unknown). */
 static inline int32_t kobel_errno_kind(void) {
@@ -397,163 +244,6 @@ static inline int32_t kobel_errno_kind(void) {
 	}
 }
 
-static uint8_t* kobel_fs_fopen(kobel_str path, kobel_str mode, int32_t* err_out) {
-	if (!path.data || path.len == 0 || !mode.data || mode.len == 0) {
-		if (err_out) *err_out = 6;
-		return NULL;
-	}
-	kobel_path_buf pb;
-	kobel_path_buf mb;
-	char* p = kobel_path_buf_init(&pb, path);
-	if (!p) {
-		if (err_out) *err_out = 7;
-		return NULL;
-	}
-	char* m = kobel_path_buf_init(&mb, mode);
-	if (!m) {
-		kobel_path_buf_free(&pb);
-		if (err_out) *err_out = 7;
-		return NULL;
-	}
-	errno = 0;
-	FILE* f = fopen(p, m);
-	int saved_err = errno;
-	kobel_path_buf_free(&pb);
-	kobel_path_buf_free(&mb);
-	if (!f) {
-		errno = saved_err;
-		if (kobel_path_is_dir(path)) {
-			if (err_out) *err_out = 5;
-		} else {
-			int32_t k = kobel_errno_kind();
-			if (err_out) *err_out = k != 0 ? k : 8;
-		}
-		return NULL;
-	}
-	if (err_out) *err_out = 0;
-	return (uint8_t*)f;
-}
-
-static inline int32_t kobel_fs_stream_err(const uint8_t* f) {
-	if (!f) return 9;
-	return ferror((FILE*)f) ? 8 : 0;
-}
-
-static inline int32_t kobel_fs_fclose(const uint8_t* f) {
-	return fclose((FILE*)f);
-}
-
-static inline size_t kobel_fs_fread(uint8_t* ptr, size_t size, size_t count, const uint8_t* f) {
-	return fread(ptr, size, count, (FILE*)f);
-}
-
-static inline size_t kobel_fs_fwrite(const char* ptr, size_t size, size_t count, const uint8_t* f) {
-	return fwrite(ptr, size, count, (FILE*)f);
-}
-
-static inline int32_t kobel_fs_fseek(const uint8_t* f, int64_t offset, int32_t origin) {
-	return fseek((FILE*)f, (long)offset, origin);
-}
-
-static inline int64_t kobel_fs_ftell(const uint8_t* f) {
-	return (int64_t)ftell((FILE*)f);
-}
-
-static inline int32_t kobel_fs_fflush(const uint8_t* f) {
-	return fflush((FILE*)f);
-}
-#endif
-
-#ifndef _WIN32
-static int32_t kobel_fs_remove(kobel_str p) {
-	if (!p.data || p.len == 0) return 6;
-	kobel_path_buf pb;
-	char* path = kobel_path_buf_init(&pb, p);
-	if (!path) return 7;
-	errno = 0;
-	int rc = remove(path);
-	int saved_err = errno;
-	kobel_path_buf_free(&pb);
-	if (rc == 0) return 0;
-	errno = saved_err;
-	int32_t k = kobel_errno_kind();
-	return k != 0 ? k : 8;
-}
-
-static int32_t kobel_fs_rename(kobel_str old_p, kobel_str new_p) {
-	if (!old_p.data || old_p.len == 0 || !new_p.data || new_p.len == 0) return 6;
-	kobel_path_buf ob;
-	kobel_path_buf nb;
-	char* os = kobel_path_buf_init(&ob, old_p);
-	if (!os) return 7;
-	char* ns = kobel_path_buf_init(&nb, new_p);
-	if (!ns) {
-		kobel_path_buf_free(&ob);
-		return 7;
-	}
-	errno = 0;
-	int rc = rename(os, ns);
-	int saved_err = errno;
-	kobel_path_buf_free(&ob);
-	kobel_path_buf_free(&nb);
-	if (rc == 0) return 0;
-	errno = saved_err;
-	int32_t k = kobel_errno_kind();
-	return k != 0 ? k : 8;
-}
-
-static int32_t kobel_fs_mkdir(kobel_str dir_path) {
-	if (!dir_path.data || dir_path.len == 0) return 6;
-	kobel_path_buf pb;
-	char* path = kobel_path_buf_init(&pb, dir_path);
-	if (!path) return 7;
-	errno = 0;
-	int res = kobel_mkdir(path);
-	int saved_err = errno;
-	kobel_path_buf_free(&pb);
-	if (res == 0) return 0;
-	if (kobel_path_is_dir(dir_path)) return 0;
-	if (kobel_path_exists(dir_path)) return 3;
-	errno = saved_err;
-	int32_t k = kobel_errno_kind();
-	return k != 0 ? k : 8;
-}
-
-static int32_t kobel_fs_mkdir_all(kobel_str dir_path) {
-	if (!dir_path.data || dir_path.len == 0) return 6;
-	if (kobel_path_is_dir(dir_path)) return 0;
-	if (kobel_path_exists(dir_path)) return 4;
-	kobel_path_buf pb;
-	char* path = kobel_path_buf_init(&pb, dir_path);
-	if (!path) return 7;
-
-	int saved_err = 0;
-	for (size_t i = 1; i < dir_path.len; i++) {
-		if (path[i] == '/' || path[i] == 92) {
-			char saved = path[i];
-			path[i] = 0;
-			if (i == 2 && path[1] == ':') {
-				path[i] = saved;
-				continue;
-			}
-			errno = 0;
-			if (kobel_mkdir(path) != 0 && saved_err == 0) saved_err = errno;
-			path[i] = saved;
-		}
-	}
-	errno = 0;
-	int final_rc = kobel_mkdir(path);
-	if (final_rc != 0) saved_err = errno;
-	kobel_path_buf_free(&pb);
-	if (kobel_path_is_dir(dir_path)) return 0;
-	if (kobel_path_exists(dir_path)) return 4;
-	errno = saved_err;
-	int32_t k = kobel_errno_kind();
-	return k != 0 ? k : 8;
-}
-#endif
-
-#ifndef _WIN32
 static int kobel_dir_buf_append(char** buf, size_t* cap, size_t* len, const char* name) {
 	if (strcmp(name, ".") == 0 || strcmp(name, "..") == 0) return 1;
 	size_t nlen = strlen(name);
@@ -576,7 +266,7 @@ static kobel_str kobel_fs_list_dir(kobel_str dir_path, int32_t* err_out) {
 		if (err_out) *err_out = 6;
 		return (kobel_str){ NULL, 0 };
 	}
-	kobel_stat_t st;
+	struct stat st;
 	errno = 0;
 	if (!kobel_path_stat(dir_path, &st)) {
 		int32_t k = kobel_errno_kind();
@@ -811,8 +501,10 @@ static uint8_t* std__memory__active_pool = NULL;
 static size_t std__memory__default_live_bytes = 0;
 __kobel_eu_mut_ptr_u8__std__memory__MemErr std__memory__Heap_try_alloc(size_t size);
 __declspec(dllimport) uint8_t* __stdcall HeapAlloc(uint8_t* heap, uint32_t flags, size_t bytes);
+__declspec(dllimport) uint8_t* __stdcall HeapReAlloc(uint8_t* heap, uint32_t flags, uint8_t* mem, size_t bytes);
 __declspec(dllimport) int32_t __stdcall HeapFree(uint8_t* heap, uint32_t flags, uint8_t* mem);
 uint8_t* std__memory__os_alloc(size_t size);
+uint8_t* std__memory__os_realloc(uint8_t* ptr, size_t size);
 void std__memory__os_free(uint8_t* ptr);
 bool str_empty(kobel_str self);
 void std__process__Process_exit(int32_t code);
@@ -868,6 +560,41 @@ std__memory__AllocHdr* hdr = (std__memory__AllocHdr*)raw_hdr;
 hdr->pool = p_raw;
 hdr->size = req;
 return (uint8_t*)(hdr + 1);
+}
+
+uint8_t* std__memory__os_realloc(uint8_t* ptr, size_t size) {
+uint8_t* p_in = ptr;
+if (p_in == NULL) {
+return std__memory__os_alloc(size);
+}
+size_t req = size == 0 ? 1 : size;
+size_t total = sizeof(std__memory__AllocHdr) + req;
+std__memory__AllocHdr* old_hdr = (std__memory__AllocHdr*)p_in + -1;
+uint8_t* p_raw = old_hdr->pool;
+size_t old_sz = old_hdr->size;
+uint8_t* new_raw = NULL;
+if (p_raw != NULL) {
+std__memory__Win32HeapPool* p = (std__memory__Win32HeapPool*)p_raw;
+uint8_t* h = p->h_heap;
+if (h == NULL) {
+return NULL;
+}
+new_raw = HeapReAlloc(h, 0, (uint8_t*)old_hdr, total);
+if (new_raw == NULL) {
+return NULL;
+}
+p->live_bytes = p->live_bytes - old_sz + req;
+} else {
+new_raw = realloc((uint8_t*)old_hdr, total);
+if (new_raw == NULL) {
+return NULL;
+}
+std__memory__default_live_bytes = std__memory__default_live_bytes - old_sz + req;
+}
+std__memory__AllocHdr* nh = (std__memory__AllocHdr*)new_raw;
+nh->pool = p_raw;
+nh->size = req;
+return (uint8_t*)(nh + 1);
 }
 
 void std__memory__os_free(uint8_t* ptr) {
