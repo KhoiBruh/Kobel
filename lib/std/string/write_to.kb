@@ -1,0 +1,75 @@
+mod std.string;
+
+/*
+ * ============================================================================
+ * std.string.write_to — the `WriteTo` trait for zero-allocation formatting
+ *
+ * Types implementing `WriteTo` write directly into a `&StringBuilder` without
+ * allocating intermediate strings. `StringBuilder.append(value)` dispatches
+ * statically through this trait for primitives and user-defined types alike.
+ * ============================================================================
+ */
+
+pub trait WriteTo {
+	fn write_to(*self, sb: &StringBuilder);
+}
+
+impl WriteTo for bool {
+	fn write_to(*self, sb: &StringBuilder) => sb.write_bool(self);
+}
+
+impl WriteTo for char {
+	fn write_to(*self, sb: &StringBuilder) => sb.write_char(self);
+}
+
+impl WriteTo for str {
+	fn write_to(*self, sb: &StringBuilder) => sb.write_str(self);
+}
+
+impl WriteTo for i8 {
+	fn write_to(*self, sb: &StringBuilder) => sb.write_i64(self);
+}
+
+impl WriteTo for i16 {
+	fn write_to(*self, sb: &StringBuilder) => sb.write_i64(self);
+}
+
+impl WriteTo for i32 {
+	fn write_to(*self, sb: &StringBuilder) => sb.write_i64(self);
+}
+
+impl WriteTo for i64 {
+	fn write_to(*self, sb: &StringBuilder) => sb.write_i64(self);
+}
+
+impl WriteTo for isz {
+	fn write_to(*self, sb: &StringBuilder) => sb.write_i64(self as i64);
+}
+
+impl WriteTo for u8 {
+	fn write_to(*self, sb: &StringBuilder) => sb.write_u64(self);
+}
+
+impl WriteTo for u16 {
+	fn write_to(*self, sb: &StringBuilder) => sb.write_u64(self);
+}
+
+impl WriteTo for u32 {
+	fn write_to(*self, sb: &StringBuilder) => sb.write_u64(self);
+}
+
+impl WriteTo for u64 {
+	fn write_to(*self, sb: &StringBuilder) => sb.write_u64(self);
+}
+
+impl WriteTo for usz {
+	fn write_to(*self, sb: &StringBuilder) => sb.write_u64(self as u64);
+}
+
+impl WriteTo for f32 {
+	fn write_to(*self, sb: &StringBuilder) => sb.write_f64(self);
+}
+
+impl WriteTo for f64 {
+	fn write_to(*self, sb: &StringBuilder) => sb.write_f64(self);
+}

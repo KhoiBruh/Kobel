@@ -6,13 +6,20 @@ use std.string.*;
 use std.io.print;
 use std.io.println;
 use std.process.Process;
-
-
-
-
-
-
 use std.memory.*;
+
+struct Tag {
+	pub name: str,
+	pub num: i32
+}
+
+impl WriteTo for Tag {
+	fn write_to(*self, sb: &StringBuilder) {
+		sb.append(self.name);
+		sb.append(':');
+		sb.append(self.num);
+	}
+}
 
 use std.collections.CollectionErr;
 use std.collections.List;
@@ -232,6 +239,55 @@ fn test_collections(): bool {
 		sb2.clear();
 		sb2.append_repeat('x', 100);
 		if (sb2.len != 100 || sb2.last_char() != 'x') return false;
+	}
+
+	// 4b. WriteTo + generic StringBuilder.append(value) without explicit type args
+	{
+		var sbw = StringBuilder();
+		val v_i8: i8 = -8B;
+		val v_i16: i16 = 16S;
+		val v_i32: i32 = -32;
+		val v_i64: i64 = 64L;
+		val v_isz: isz = -3Z;
+		val v_u8: u8 = 8UB;
+		val v_u16: u16 = 25US;
+		val v_u32: u32 = 32U;
+		val v_u64: u64 = 12345UL;
+		val v_usz: usz = 7UZ;
+		val v_f32: f32 = 1.5;
+		val v_f64: f64 = -2.005;
+		sbw.append("ok:");
+		sbw.append(' ');
+		sbw.append(true);
+		sbw.append(',');
+		sbw.append(v_i8);
+		sbw.append(',');
+		sbw.append(v_i16);
+		sbw.append(',');
+		sbw.append(v_i32);
+		sbw.append(',');
+		sbw.append(v_i64);
+		sbw.append(',');
+		sbw.append(v_isz);
+		sbw.append(',');
+		sbw.append(v_u8);
+		sbw.append(',');
+		sbw.append(v_u16);
+		sbw.append(',');
+		sbw.append(v_u32);
+		sbw.append(',');
+		sbw.append(v_u64);
+		sbw.append(',');
+		sbw.append(v_usz);
+		sbw.append(',');
+		sbw.append(v_f32);
+		sbw.append(',');
+		sbw.append(v_f64);
+		sbw.append(',');
+		sbw.append(0.9999999);
+		sbw.append(',');
+		sbw.append(Tag("v", 2));
+		if (sbw.as_view() != "ok: true,-8,16,-32,64,-3,8,25,32,12345,7,1.5,-2.005,1,v:2") return false;
 	}
 
 	// 5. HashSet<T>

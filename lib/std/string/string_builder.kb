@@ -33,14 +33,14 @@ impl StringBuilder {
 		if (needed >= self.buf.len) self.grow(needed);
 	}
 
-	pub fn append_char(&self, c: char) {
+	pub fn write_char(&self, c: char) {
 		if (self.len + 2 >= self.buf.len) self.grow(self.len + 2);
 		self.buf[self.len] = c.code() as u8;
 		self.len++;
 		self.buf[self.len] = 0;
 	}
 
-	pub fn append_str(&self, s: str) {
+	pub fn write_str(&self, s: str) {
 		val s_len = s.len;
 		if (s_len == 0) return;
 
@@ -50,9 +50,9 @@ impl StringBuilder {
 		self.buf[self.len] = 0;
 	}
 
-	pub fn append_u64(&self, n: u64) {
+	pub fn write_u64(&self, n: u64) {
 		if (n == 0) {
-			self += '0';
+			self.write_char('0');
 			return;
 		}
 
@@ -70,33 +70,64 @@ impl StringBuilder {
 		var rest = n;
 		while (place > 0) {
 			val digit = rest / place;
-			self += char((digit + 48) as u8);
+			self.write_char(char((digit + 48) as u8));
 			rest -= digit * place;
 			place /= 10;
 		}
 	}
 
-	pub fn append_u32(&self, n: u32) => self.append_u64(n as u64);
-
-	pub fn append_usz(&self, n: usz) => self.append_u64(n as u64);
-
-	pub fn append_i64(&self, n: i64) {
+	pub fn write_i64(&self, n: i64) {
 		if (n < 0) {
-			self += '-';
+			self.write_char('-');
 			val mag = (0 - (n + 1)) as u64 + 1;
-			self.append_u64(mag);
+			self.write_u64(mag);
 			return;
 		}
-		self.append_u64(n as u64);
+		self.write_u64(n as u64);
 	}
 
-	pub fn append_i32(&self, n: i32) => self.append_i64(n);
+	pub fn write_bool(&self, b: bool) => self.write_str(if (b) "true" else "false");
 
-	pub fn append_bool(&self, b: bool) => self += if (b) "true" else "false";
+	pub fn write_f64(&self, v: f64) {
+		if (v != v) {
+			self.write_str("nan");
+			return;
+		}
+		if (v - v != 0) {
+			self.write_str(if (v > 0) "inf" else "-inf");
+			return;
+		}
+		var x = v;
+		if (x < 0) {
+			self.write_char('-');
+			x = 0 - x;
+		}
+		var ip = x as u64;
+		var frac = ((x - (ip as f64)) * 1000000.0 + 0.5) as u64;
+		if (frac >= 1000000) {
+			ip++;
+			frac = 0;
+		}
+		self.write_u64(ip);
+		if (frac == 0) return;
+
+		self.write_char('.');
+		var divisor: u64 = 100000;
+		var rem = frac;
+		while (rem > 0 && divisor > 0) {
+			val d = rem / divisor;
+			self.write_char(char((d + 48) as u8));
+			rem -= d * divisor;
+			divisor /= 10;
+		}
+	}
+
+	// Zero-allocation append for any type implementing `WriteTo`.
+	pub fn append<T: WriteTo>(&self, value: T) => value.write_to(self);
 
 	pub fn append_line(&self, s: str) {
-		self += s;
-		self += '\n';
+		self.write_str(s);
+		self.write_char('\n');
 	}
 
 	// `n` copies of `c` (indentation, padding) in one pass.
@@ -119,12 +150,12 @@ impl StringBuilder {
 		for (i in 0..<s.len) {
 			val c = s[i];
 			when (c) {
-				'"' -> self += "\\\"";
-				'\\' -> self += "\\\\";
-				'\n' -> self += "\\n";
-				'\r' -> self += "\\r";
-				'\t' -> self += "\\t";
-				else -> self += c;
+				'"' -> self.write_str("\\\"");
+				'\\' -> self.write_str("\\\\");
+				'\n' -> self.write_str("\\n");
+				'\r' -> self.write_str("\\r");
+				'\t' -> self.write_str("\\t");
+				else -> self.write_char(c);
 			}
 		}
 	}
@@ -142,31 +173,29 @@ impl StringBuilder {
 	 * Returns a zero-copy `str` view over the builder's current buffer.
 	 * Valid until the next mutating operation or destruction of `self`.
 	 */
-	pub fn as_view(*self): str => str(self.buf.data, self.len);
+	pub fn as_view(*self) => str(self.buf.data, self.len);
 
 	fn grow(&self, min_cap: usz) {
 		var new_cap = if (self.buf.len < 16) 16 else self.buf.len * 2;
-		while (new_cap < min_cap) {
-			new_cap *= 2;
-		}
+		while (new_cap < min_cap) new_cap *= 2;
 		self.buf.resize(new_cap);
 	}
 
-	pub op plus_assign(&self, s: str) => self.append_str(s);
+	pub op plus_assign(&self, s: str) => self.write_str(s);
 
-	pub op plus_assign(&self, c: char) => self.append_char(c);
+	pub op plus_assign(&self, c: char) => self.write_char(c);
 
-	pub op plus_assign(&self, n: i64) => self.append_i64(n);
+	pub op plus_assign(&self, n: i64) => self.write_i64(n);
 
-	pub op plus_assign(&self, n: i32) => self.append_i32(n);
+	pub op plus_assign(&self, n: i32) => self.write_i64(n);
 
-	pub op plus_assign(&self, n: u64) => self.append_u64(n);
+	pub op plus_assign(&self, n: u64) => self.write_u64(n);
 
-	pub op plus_assign(&self, n: u32) => self.append_u32(n);
+	pub op plus_assign(&self, n: u32) => self.write_u64(n);
 
-	pub op plus_assign(&self, n: usz) => self.append_usz(n);
+	pub op plus_assign(&self, n: usz) => self.write_u64(n as u64);
 
-	pub op plus_assign(&self, b: bool) => self.append_bool(b);
+	pub op plus_assign(&self, b: bool) => self.write_bool(b);
 
 	pub op get(*self, i: usz) => char(self.buf[i]);
 

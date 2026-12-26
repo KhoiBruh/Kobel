@@ -1050,14 +1050,12 @@ kobel_str std__traits__fmt_i64(int64_t v);
 kobel_str i32_to_str(int32_t self);
 std__collections__Slice_u8 str_as_bytes(kobel_str self);
 std__string__StringBuilder std__string__StringBuilder_init(size_t init_cap);
-void std__string__StringBuilder_append_char(std__string__StringBuilder* self, char c);
-void std__string__StringBuilder_append_str(std__string__StringBuilder* self, kobel_str s);
-void std__string__StringBuilder_append_u64(std__string__StringBuilder* self, uint64_t n);
-void std__string__StringBuilder_append_i64(std__string__StringBuilder* self, int64_t n);
-void std__string__StringBuilder_append_i32(std__string__StringBuilder* self, int32_t n);
+void std__string__StringBuilder_write_char(std__string__StringBuilder* self, char c);
+void std__string__StringBuilder_write_str(std__string__StringBuilder* self, kobel_str s);
+void std__string__StringBuilder_write_u64(std__string__StringBuilder* self, uint64_t n);
+void std__string__StringBuilder_write_i64(std__string__StringBuilder* self, int64_t n);
 void std__string__StringBuilder_grow(std__string__StringBuilder* self, size_t min_cap);
 void std__string__StringBuilder_plus_assign_2(std__string__StringBuilder* self, kobel_str s);
-void std__string__StringBuilder_plus_assign_2_2(std__string__StringBuilder* self, char c);
 void std__string__StringBuilder_plus_assign_2_4(std__string__StringBuilder* self, int32_t n);
 size_t std__string__StringBuilder_count(std__string__StringBuilder* self);
 char std__string__StringBuilder_at(std__string__StringBuilder* self, size_t i);
@@ -1271,7 +1269,7 @@ return __ret_tmp;
 }
 }
 
-void std__string__StringBuilder_append_char(std__string__StringBuilder* self, char c) {
+void std__string__StringBuilder_write_char(std__string__StringBuilder* self, char c) {
 if (self->len + 2 >= self->buf.len) {
 std__string__StringBuilder_grow(self, self->len + 2);
 }
@@ -1280,7 +1278,7 @@ self->len++;
 std__collections__Array_u8_set(&self->buf, self->len, 0);
 }
 
-void std__string__StringBuilder_append_str(std__string__StringBuilder* self, kobel_str s) {
+void std__string__StringBuilder_write_str(std__string__StringBuilder* self, kobel_str s) {
 size_t s_len = s.len;
 if (s_len == 0) {
 return;
@@ -1293,9 +1291,9 @@ self->len += s_len;
 std__collections__Array_u8_set(&self->buf, self->len, 0);
 }
 
-void std__string__StringBuilder_append_u64(std__string__StringBuilder* self, uint64_t n) {
+void std__string__StringBuilder_write_u64(std__string__StringBuilder* self, uint64_t n) {
 if (n == 0) {
-std__string__StringBuilder_plus_assign_2_2(self, '0');
+std__string__StringBuilder_write_char(self, '0');
 return;
 }
 uint64_t place = 1;
@@ -1307,24 +1305,20 @@ place *= 10;
 uint64_t rest = n;
 while (place > 0) {
 uint64_t digit = rest / place;
-std__string__StringBuilder_plus_assign_2_2(self, (char)(uint8_t)(digit + 48));
+std__string__StringBuilder_write_char(self, (char)(uint8_t)(digit + 48));
 rest -= digit * place;
 place /= 10;
 }
 }
 
-void std__string__StringBuilder_append_i64(std__string__StringBuilder* self, int64_t n) {
+void std__string__StringBuilder_write_i64(std__string__StringBuilder* self, int64_t n) {
 if (n < 0) {
-std__string__StringBuilder_plus_assign_2_2(self, '-');
+std__string__StringBuilder_write_char(self, '-');
 uint64_t mag = (uint64_t)(0 - (n + 1)) + 1;
-std__string__StringBuilder_append_u64(self, mag);
+std__string__StringBuilder_write_u64(self, mag);
 return;
 }
-std__string__StringBuilder_append_u64(self, (uint64_t)n);
-}
-
-void std__string__StringBuilder_append_i32(std__string__StringBuilder* self, int32_t n) {
-    std__string__StringBuilder_append_i64(self, n);
+std__string__StringBuilder_write_u64(self, (uint64_t)n);
 }
 
 void std__string__StringBuilder_grow(std__string__StringBuilder* self, size_t min_cap) {
@@ -1336,15 +1330,11 @@ std__collections__Array_u8_resize(&self->buf, new_cap);
 }
 
 void std__string__StringBuilder_plus_assign_2(std__string__StringBuilder* self, kobel_str s) {
-    std__string__StringBuilder_append_str(self, s);
-}
-
-void std__string__StringBuilder_plus_assign_2_2(std__string__StringBuilder* self, char c) {
-    std__string__StringBuilder_append_char(self, c);
+    std__string__StringBuilder_write_str(self, s);
 }
 
 void std__string__StringBuilder_plus_assign_2_4(std__string__StringBuilder* self, int32_t n) {
-    std__string__StringBuilder_append_i32(self, n);
+    std__string__StringBuilder_write_i64(self, n);
 }
 
 size_t std__string__StringBuilder_count(std__string__StringBuilder* self) {
