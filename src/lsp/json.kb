@@ -163,19 +163,19 @@ impl JsonValue {
 
 	pub fn has(*self, key: str): bool => key in self;
 
-	pub fn get_str(*self, key: str, def_val: str): str {
+	pub fn get_or(*self, key: str, def_val: str): str {
 		val v = self[key];
 		if (v.is_str()) return v.str_val;
 		return def_val;
 	}
 
-	pub fn get_num(*self, key: str, def_val: i64): i64 {
+	pub fn get_or(*self, key: str, def_val: i64): i64 {
 		val v = self[key];
 		if (v.is_num()) return v.num_val;
 		return def_val;
 	}
 
-	pub fn get_bool(*self, key: str, def_val: bool): bool {
+	pub fn get_or(*self, key: str, def_val: bool): bool {
 		val v = self[key];
 		if (v.is_bool()) return v.bool_val;
 		return def_val;

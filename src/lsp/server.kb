@@ -350,23 +350,23 @@ impl LanguageServer {
 		val msg = JsonValue.parse(raw_msg) !: return true;
 		if (!msg.is_obj()) return true;
 
-		val method = msg.get_str("method", "");
+		val method = msg.get_or("method", "");
 		val id = msg["id"];
 		val params = msg.get_obj("params");
 
 		when (method) {
 			Method.INITIALIZE.value -> {
 				var resolved_root = "";
-				val root_uri = params.get_str("rootUri", "");
+				val root_uri = params.get_or("rootUri", "");
 				if (!root_uri.empty()) {
 					resolved_root = uri_to_path(root_uri);
 				} else {
-					val root_path = params.get_str("rootPath", "");
+					val root_path = params.get_or("rootPath", "");
 					if (!root_path.empty()) {
 						resolved_root = root_path;
 					} else {
 						val wf = params.get_arr("workspaceFolders");
-						val wf_uri = wf.at(0)?.get_str("uri", "") ?: "";
+						val wf_uri = wf.at(0)?.get_or("uri", "") ?: "";
 						if (!wf_uri.empty()) resolved_root = uri_to_path(wf_uri);
 					}
 				}
@@ -443,9 +443,9 @@ impl LanguageServer {
 
 			Method.DID_OPEN.value -> {
 				val text_doc = params.get_obj("textDocument");
-				val uri = text_doc.get_str("uri", "");
-				val text = text_doc.get_str("text", "");
-				val version = text_doc.get_num("version", 0);
+				val uri = text_doc.get_or("uri", "");
+				val text = text_doc.get_or("text", "");
+				val version = text_doc.get_or("version", 0);
 				val path_tmp = uri_to_path(uri);
 
 				self.invalidate_dependents(uri, path_tmp);
@@ -460,11 +460,11 @@ impl LanguageServer {
 
 			Method.DID_CHANGE.value -> {
 				val text_doc = params.get_obj("textDocument");
-				val uri = text_doc.get_str("uri", "");
-				val version = text_doc.get_num("version", 0);
+				val uri = text_doc.get_or("uri", "");
+				val version = text_doc.get_or("version", 0);
 				val changes = params.get_arr("contentChanges");
 				if (changes.arr_val.len > 0) {
-					val new_text = changes.at(0)?.get_str("text", "") ?: "";
+					val new_text = changes.at(0)?.get_or("text", "") ?: "";
 					val path_tmp = uri_to_path(uri);
 					self.invalidate_dependents(uri, path_tmp);
 					self.docs.set(uri, new_text, version);
@@ -479,7 +479,7 @@ impl LanguageServer {
 
 			Method.DID_SAVE.value -> {
 				val text_doc = params.get_obj("textDocument");
-				val uri = text_doc.get_str("uri", "");
+				val uri = text_doc.get_or("uri", "");
 				val path_tmp = uri_to_path(uri);
 				self.invalidate_dependents(uri, path_tmp);
 				self.vfs.invalidate_disk(path_tmp);
@@ -492,7 +492,7 @@ impl LanguageServer {
 
 			Method.DID_CLOSE.value -> {
 				val text_doc = params.get_obj("textDocument");
-				val uri = text_doc.get_str("uri", "");
+				val uri = text_doc.get_or("uri", "");
 				val path_tmp = uri_to_path(uri);
 				self.invalidate_dependents(uri, path_tmp);
 				self.drop_good_uri(uri);
@@ -509,7 +509,7 @@ impl LanguageServer {
 			Method.DID_CHANGE_WATCHED_FILES.value -> {
 				val changes = params.get_arr("changes");
 				for (ch in changes.arr_val) {
-					val ch_uri = ch.get_str("uri", "");
+					val ch_uri = ch.get_or("uri", "");
 					if (ch_uri.empty()) continue;
 					val ch_path = uri_to_path(ch_uri);
 					self.invalidate_dependents(ch_uri, ch_path);
@@ -523,7 +523,7 @@ impl LanguageServer {
 			}
 
 			Method.TRIM_CACHE.value -> {
-				val keep_raw = params.get_num("keep", 1);
+				val keep_raw = params.get_or("keep", 1);
 				val keep = if (keep_raw < 0) 0 as usz else keep_raw as usz;
 				self.trim_cache(keep);
 				send_response(id, self.memory_stats_json());
@@ -531,10 +531,10 @@ impl LanguageServer {
 
 			Method.HOVER.value -> {
 				val text_doc = params.get_obj("textDocument");
-				val uri = text_doc.get_str("uri", "");
+				val uri = text_doc.get_or("uri", "");
 				val pos = params.get_obj("position");
-				val line = pos.get_num("line", 0) as usz;
-				val char_col = pos.get_num("character", 0) as usz;
+				val line = pos.get_or("line", 0) as usz;
+				val char_col = pos.get_or("character", 0) as usz;
 
 				val doc_res = self.docs.get_doc(uri);
 				if (doc_res is Document as doc && !doc.text.empty()) {
@@ -547,10 +547,10 @@ impl LanguageServer {
 
 			Method.DEFINITION.value -> {
 				val text_doc = params.get_obj("textDocument");
-				val uri = text_doc.get_str("uri", "");
+				val uri = text_doc.get_or("uri", "");
 				val pos = params.get_obj("position");
-				val line = pos.get_num("line", 0) as usz;
-				val char_col = pos.get_num("character", 0) as usz;
+				val line = pos.get_or("line", 0) as usz;
+				val char_col = pos.get_or("character", 0) as usz;
 
 				val doc_res = self.docs.get_doc(uri);
 				if (doc_res is Document as doc && !doc.text.empty()) {
@@ -563,10 +563,10 @@ impl LanguageServer {
 
 			Method.REFERENCES.value -> {
 				val text_doc = params.get_obj("textDocument");
-				val uri = text_doc.get_str("uri", "");
+				val uri = text_doc.get_or("uri", "");
 				val pos = params.get_obj("position");
-				val line = pos.get_num("line", 0) as usz;
-				val char_col = pos.get_num("character", 0) as usz;
+				val line = pos.get_or("line", 0) as usz;
+				val char_col = pos.get_or("character", 0) as usz;
 				val ctx = params.get_obj("context");
 				val include_decl = ctx["includeDeclaration"]?.bool_val ?: true;
 
@@ -581,10 +581,10 @@ impl LanguageServer {
 
 			Method.DOCUMENT_HIGHLIGHT.value -> {
 				val text_doc = params.get_obj("textDocument");
-				val uri = text_doc.get_str("uri", "");
+				val uri = text_doc.get_or("uri", "");
 				val pos = params.get_obj("position");
-				val line = pos.get_num("line", 0) as usz;
-				val char_col = pos.get_num("character", 0) as usz;
+				val line = pos.get_or("line", 0) as usz;
+				val char_col = pos.get_or("character", 0) as usz;
 
 				val doc_res = self.docs.get_doc(uri);
 				if (doc_res is Document as doc && !doc.text.empty()) {
@@ -597,10 +597,10 @@ impl LanguageServer {
 
 			Method.PREPARE_RENAME.value -> {
 				val text_doc = params.get_obj("textDocument");
-				val uri = text_doc.get_str("uri", "");
+				val uri = text_doc.get_or("uri", "");
 				val pos = params.get_obj("position");
-				val line = pos.get_num("line", 0) as usz;
-				val char_col = pos.get_num("character", 0) as usz;
+				val line = pos.get_or("line", 0) as usz;
+				val char_col = pos.get_or("character", 0) as usz;
 
 				val doc_res = self.docs.get_doc(uri);
 				if (doc_res is Document as doc && !doc.text.empty()) {
@@ -613,11 +613,11 @@ impl LanguageServer {
 
 			Method.RENAME.value -> {
 				val text_doc = params.get_obj("textDocument");
-				val uri = text_doc.get_str("uri", "");
+				val uri = text_doc.get_or("uri", "");
 				val pos = params.get_obj("position");
-				val line = pos.get_num("line", 0) as usz;
-				val char_col = pos.get_num("character", 0) as usz;
-				val new_name = params.get_str("newName", "");
+				val line = pos.get_or("line", 0) as usz;
+				val char_col = pos.get_or("character", 0) as usz;
+				val new_name = params.get_or("newName", "");
 
 				val doc_res = self.docs.get_doc(uri);
 				if (doc_res is Document as doc && !doc.text.empty() && !new_name.empty()) {
@@ -630,14 +630,14 @@ impl LanguageServer {
 
 			Method.CODE_ACTION.value -> {
 				val text_doc = params.get_obj("textDocument");
-				val uri = text_doc.get_str("uri", "");
+				val uri = text_doc.get_or("uri", "");
 				val range = params.get_obj("range");
 				val s_pos = range.get_obj("start");
 				val e_pos = range.get_obj("end");
-				val s_line = s_pos.get_num("line", 0) as usz;
-				val s_col = s_pos.get_num("character", 0) as usz;
-				val e_line = e_pos.get_num("line", 0) as usz;
-				val e_col = e_pos.get_num("character", 0) as usz;
+				val s_line = s_pos.get_or("line", 0) as usz;
+				val s_col = s_pos.get_or("character", 0) as usz;
+				val e_line = e_pos.get_or("line", 0) as usz;
+				val e_col = e_pos.get_or("character", 0) as usz;
 				val ctx = params.get_obj("context");
 				val diags = ctx.get_arr("diagnostics");
 
@@ -658,10 +658,10 @@ impl LanguageServer {
 
 			Method.SIGNATURE_HELP.value -> {
 				val text_doc = params.get_obj("textDocument");
-				val uri = text_doc.get_str("uri", "");
+				val uri = text_doc.get_or("uri", "");
 				val pos = params.get_obj("position");
-				val line = pos.get_num("line", 0) as usz;
-				val char_col = pos.get_num("character", 0) as usz;
+				val line = pos.get_or("line", 0) as usz;
+				val char_col = pos.get_or("character", 0) as usz;
 
 				val doc_res = self.docs.get_doc(uri);
 				if (doc_res is Document as doc && !doc.text.empty()) {
@@ -675,7 +675,7 @@ impl LanguageServer {
 
 			Method.FORMATTING.value -> {
 				val text_doc = params.get_obj("textDocument");
-				val uri = text_doc.get_str("uri", "");
+				val uri = text_doc.get_or("uri", "");
 				val doc_res = self.docs.get_doc(uri);
 				if (doc_res is Document as doc) {
 					var tmp_arena = Arena(65536);
@@ -687,7 +687,7 @@ impl LanguageServer {
 
 			Method.DOCUMENT_SYMBOL.value -> {
 				val text_doc = params.get_obj("textDocument");
-				val uri = text_doc.get_str("uri", "");
+				val uri = text_doc.get_or("uri", "");
 				val doc_res = self.docs.get_doc(uri);
 				if (doc_res is Document as doc) {
 					var tmp_arena = Arena(65536);
@@ -698,7 +698,7 @@ impl LanguageServer {
 			}
 
 			Method.WORKSPACE_SYMBOL.value -> {
-				val query = params.get_str("query", "");
+				val query = params.get_or("query", "");
 				if (!self.cache.empty()) {
 					val last_idx = self.cache.len - 1;
 					send_response(id, self.cache.at_ptr(last_idx).analysis.workspace_symbols(query));
@@ -721,10 +721,10 @@ impl LanguageServer {
 
 			Method.COMPLETION.value -> {
 				val text_doc = params.get_obj("textDocument");
-				val uri = text_doc.get_str("uri", "");
+				val uri = text_doc.get_or("uri", "");
 				val pos = params.get_obj("position");
-				val line = pos.get_num("line", 0) as usz;
-				val char_col = pos.get_num("character", 0) as usz;
+				val line = pos.get_or("line", 0) as usz;
+				val char_col = pos.get_or("character", 0) as usz;
 				val doc_res = self.docs.get_doc(uri);
 				if (doc_res is Document as doc) {
 					val analysis = self.get_analysis(doc.uri, doc.path, doc.text);
@@ -740,13 +740,13 @@ impl LanguageServer {
 			}
 
 			Method.INLAY_HINT.value -> {
-				val uri = params.get_obj("textDocument").get_str("uri", "");
+				val uri = params.get_obj("textDocument").get_or("uri", "");
 				val range_obj = params.get_obj("range");
-				val s_line = range_obj.get_obj("start").get_num("line", 0) as usz;
+				val s_line = range_obj.get_obj("start").get_or("line", 0) as usz;
 				val doc_res = self.docs.get_doc(uri);
 				if (doc_res is Document as doc) {
 					val max_line = doc.text.count_where { c -> c == '\n' } + 1;
-					val e_line = range_obj.get_obj("end").get_num("line", max_line as i64) as usz;
+					val e_line = range_obj.get_obj("end").get_or("line", max_line as i64) as usz;
 					val analysis = self.get_analysis(doc.uri, doc.path, doc.text);
 					send_response(id, analysis.inlay_hints(s_line, e_line));
 				} else {

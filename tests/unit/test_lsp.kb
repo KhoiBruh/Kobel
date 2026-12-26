@@ -12,8 +12,8 @@ use testsupport.assert.*;
 fn test_json_and_uri() {
 	val doc = JsonValue.parse("{\"name\":\"Kobel\",\"ver\":2,\"arr\":[true,\"\\u0041\"]}")!;
 	assert_true(doc.is_obj(), "parsed JSON should be object");
-	assert_eq_str(doc.get_str("name", ""), "Kobel", "JSON string field");
-	assert_true(doc.get_num("ver", 0) == 2, "JSON num field");
+	assert_eq_str(doc.get_or("name", ""), "Kobel", "JSON string field");
+	assert_true(doc.get_or("ver", 0) == 2, "JSON num field");
 	assert_true("arr" in doc, "JSON has key");
 	val arr = doc["arr"];
 	assert_true(arr.is_arr(), "JSON arr field");
@@ -103,7 +103,7 @@ pub fn entry(): i64 {
 	val call_pos = find_line_col(src, "step_sum(Mode.FAST");
 	val hov = analysis.hover_at(call_pos.first, call_pos.second);
 	assert_true(!hov.is_null(), "hover_at call should succeed");
-	val hov_md = hov["contents"].get_str("value", "");
+	val hov_md = hov["contents"].get_or("value", "");
 	assert_true("fn step_sum(m: Mode, a: i64, b: i64): i64" in hov_md, "hover shows unmangled signature");
 
 	// Definition & hover on enum variant `Mode.FAST` in when-arm
@@ -120,7 +120,7 @@ pub fn entry(): i64 {
 	var saw_value = false;
 	var saw_bump = false;
 	for (item in comp_items.arr_val) {
-		val lbl = item.get_str("label", "");
+		val lbl = item.get_or("label", "");
 		if (lbl == "value") saw_value = true;
 		if (lbl == "bump") saw_bump = true;
 	}
@@ -130,7 +130,7 @@ pub fn entry(): i64 {
 	val arg2_pos = find_line_col(src, ", 2, 3");
 	val sig_help = analysis.signature_help_at(arg2_pos.first, arg2_pos.second + 2);
 	assert_true(!sig_help.is_null(), "signature_help should resolve inside call");
-	assert_true(sig_help.get_num("activeParameter", -1) == 1, "activeParameter should be 1 at 2nd argument");
+	assert_true(sig_help.get_or("activeParameter", -1) == 1, "activeParameter should be 1 at 2nd argument");
 
 	// Document highlights on `total`
 	val total_decl = find_line_col(src, "var total");
@@ -147,7 +147,7 @@ pub fn entry(): i64 {
 	assert_true(refs.is_arr() && refs.arr_val.len == 3, "references should find def + 2 calls for step_sum");
 
 	val prep = prepare_rename_json(analysis.index, sample_path, fn_pos.first, fn_pos.second + 3);
-	assert_eq_str(prep.get_str("placeholder", ""), "step_sum", "prepareRename returns unmangled name");
+	assert_eq_str(prep.get_or("placeholder", ""), "step_sum", "prepareRename returns unmangled name");
 
 	val edit = rename_symbol_json(analysis.index, sample_path, fn_pos.first, fn_pos.second + 3, "calc_step");
 	assert_true(edit.is_obj() && "changes" in edit, "rename produces WorkspaceEdit changes");
@@ -196,7 +196,7 @@ pub fn helper(): i64 {
 	var saw_unused_use = false;
 	var saw_trait_stub = false;
 	for (act in actions.arr_val) {
-		val title = act.get_str("title", "");
+		val title = act.get_or("title", "");
 		if ("val" in title) saw_var_to_val = true;
 		if ("unused import" in title || "Unused" in title || "Remove" in title) saw_unused_use = true;
 		if ("trait" in title || "Implement" in title) saw_trait_stub = true;
@@ -268,7 +268,7 @@ pub fn run(ok: bool): i32 {
 	val syms = AnalysisResult.document_symbols(src);
 	var saw_fault = false;
 	for (sym in syms.arr_val) {
-		if (sym.get_str("name", "") == "NetErr") saw_fault = true;
+		if (sym.get_or("name", "") == "NetErr") saw_fault = true;
 	}
 	assert_true(saw_fault, "document_symbols must include NetErr fault");
 
@@ -465,7 +465,7 @@ pub fn main() {
 	var fix_var = false;
 	var fix_unreach = false;
 	for (act in actions.arr_val) {
-		val title = act.get_str("title", "");
+		val title = act.get_or("title", "");
 		if (title == "Remove unused import 'std.string.StringBuilder'") fix_import = true;
 		if (title == "Rename 'dead_p' to '_dead_p'") fix_param = true;
 		if (title == "Rename 'unused_v' to '_unused_v'") fix_var = true;
@@ -554,8 +554,8 @@ pub fn run(): i32 {
 	val syms = AnalysisResult.document_symbols(src);
 	var saw_obj_sym = false;
 	for (sym in syms.arr_val) {
-		if (sym.get_str("name", "") == "LiveNs") {
-			assert_true(sym.get_num("kind", 0) == 19, "object document symbol must use LSP SymbolKind.Object (19)");
+		if (sym.get_or("name", "") == "LiveNs") {
+			assert_true(sym.get_or("kind", 0) == 19, "object document symbol must use LSP SymbolKind.Object (19)");
 			val kids = sym.get_arr("children");
 			assert_eq_usz(kids.arr_val.len, 2, "LiveNs outline must contain VAL and compute");
 			saw_obj_sym = true;
@@ -571,7 +571,7 @@ pub fn run(): i32 {
 	var saw_comp_val = false;
 	var saw_comp_fn = false;
 	for (it in comp_items.arr_val) {
-		val lbl = it.get_str("label", "");
+		val lbl = it.get_or("label", "");
 		if (lbl == "VAL") saw_comp_val = true;
 		if (lbl == "compute") saw_comp_fn = true;
 	}
@@ -668,15 +668,15 @@ fn apply_action_edits(text: str, act: *JsonValue, uri: str): str {
 		val ep = r.get_obj("end");
 		val a = lsp_pos_offset(
 			cur,
-			sp.get_num("line", 0) as usz,
-			sp.get_num("character", 0) as usz
+			sp.get_or("line", 0) as usz,
+			sp.get_or("character", 0) as usz
 		);
 		val b = lsp_pos_offset(
 			cur,
-			ep.get_num("line", 0) as usz,
-			ep.get_num("character", 0) as usz
+			ep.get_or("line", 0) as usz,
+			ep.get_or("character", 0) as usz
 		);
-		val nt = ed.get_str("newText", "");
+		val nt = ed.get_or("newText", "");
 		cur = "${cur.slice(0, a)}${nt}${cur.slice(b, cur.len)}";
 	}
 	return cur;
@@ -699,7 +699,7 @@ fn count_diag_code(*diags: List<LspDiagnostic>, code: str): usz {
 
 fn find_action_by_title(actions: *JsonValue, prefix: str): ?*JsonValue {
 	for (act in actions.arr_val) {
-		val t = act.get_str("title", "");
+		val t = act.get_or("title", "");
 		if (prefix in t) return act;
 	}
 	return null;
@@ -1314,7 +1314,7 @@ fn demo(n: i64): bool {
 
 	var saw_kobel_lint_source = false;
 	for (d in a_builtin.diagnostics) {
-		if (d.code == "prefer-empty" && d.to_json().get_str("source", "") == "kobel-lint") {
+		if (d.code == "prefer-empty" && d.to_json().get_or("source", "") == "kobel-lint") {
 			saw_kobel_lint_source = true;
 		}
 	}
@@ -1390,7 +1390,7 @@ fn check(f: StructField): str => f.name;
 fn has_inlay_label(hints: *JsonValue, label: str): bool {
 	if (!hints.is_arr()) return false;
 	for (h in hints.arr_val) {
-		if (h.get_str("label", "") == label) return true;
+		if (h.get_or("label", "") == label) return true;
 	}
 	return false;
 }
@@ -1456,7 +1456,7 @@ fn run_demo(): i64 {
 	// Range filtering: arrow fn `fn add_arrow(a: i64, b: i64) => a + b;` is on line 14 (0-based)
 	val arrow_hints = a.inlay_hints(14, 14);
 	assert_eq_usz(arrow_hints.arr_val.len, 1, "arrow fn with omitted return type must emit 1 inlay hint");
-	assert_eq_str(arrow_hints.arr_val[0].get_str("label", ""), ": i64", "arrow fn return hint must be ': i64'");
+	assert_eq_str(arrow_hints.arr_val[0].get_or("label", ""), ": i64", "arrow fn return hint must be ': i64'");
 
 	JsonValue.free_tree(hints);
 	JsonValue.free_tree(explicit_line_hints);
@@ -1492,20 +1492,20 @@ fn count_elems(n: *ExprNode): usz {
 	// Hover on `al` at line 11, col 9 (`\t\treturn al.elements.len;`)
 	val hov_al = a.hover_at(11, 9);
 	assert_true(!hov_al.is_null(), "hover on is-alias 'al' must not be null");
-	val al_md = hov_al["contents"].get_str("value", "");
+	val al_md = hov_al["contents"].get_or("value", "");
 	assert_true(al_md.contains("val al: ExprNode.ArrayLit"), "hover on 'al' must show clean ExprNode.ArrayLit");
 	assert_true(!al_md.contains("__"), "hover on 'al' must not leak C-mangled name");
 
 	// Hover on `elements` at line 11, col 12 (`\t\treturn al.elements.len;`)
 	val hov_el = a.hover_at(11, 12);
 	assert_true(!hov_el.is_null(), "hover on payload field 'elements' must not be null");
-	val el_md = hov_el["contents"].get_str("value", "");
+	val el_md = hov_el["contents"].get_or("value", "");
 	assert_true(el_md.contains("elements: List<i64>"), "hover on 'elements' must show field signature");
 
 	// Go-to-Definition on `elements` must jump to line 6 (`\tArrayLit(elements: List<i64>)`)
 	val def_el = a.definition_at(vuri, 11, 12);
 	assert_true(!def_el.is_null(), "definition on payload field 'elements' must not be null");
-	val def_line = def_el["range"]["start"].get_num("line", -1);
+	val def_line = def_el["range"]["start"].get_or("line", -1);
 	assert_eq_usz(def_line as usz, 6, "definition of 'elements' must point to enum payload field declaration");
 
 	JsonValue.free_tree(hov_al);
@@ -1602,7 +1602,7 @@ pub fn measure(items: HashMap<str, BoxStr>): usz {
 	// Hover on `len` in `\tfor ((_, b) in items) total += b.text.len;` (line 10, col 39)
 	val hov_len = ba.hover_at(10, 39);
 	assert_true(!hov_len.is_null(), "hover on str.len must not be null");
-	val len_md = hov_len["contents"].get_str("value", "");
+	val len_md = hov_len["contents"].get_or("value", "");
 	assert_true(len_md.contains("len: usz"), "hover on str.len must show 'len: usz'");
 	JsonValue.free_tree(hov_len);
 	ba.free();
@@ -1660,7 +1660,7 @@ fn work(): HeapPool {
 	);
 	var found_defer_fix = false;
 	for (act in acts_leak.arr_val) {
-		val title = act.get_str("title", "");
+		val title = act.get_or("title", "");
 		if (title == "Add 'defer leaked.destroy();'") found_defer_fix = true;
 	}
 	assert_true(found_defer_fix, "code actions must offer Add 'defer leaked.destroy();'");
@@ -1671,7 +1671,7 @@ fn work(): HeapPool {
 	);
 	var found_type_fix = false;
 	for (act in acts_type.arr_val) {
-		val title = act.get_str("title", "");
+		val title = act.get_or("title", "");
 		if (title == "Add explicit type ': PairBox'") found_type_fix = true;
 	}
 	assert_true(found_type_fix, "code actions must offer Add explicit type ': PairBox'");
@@ -1679,22 +1679,22 @@ fn work(): HeapPool {
 	// 4. Signature Help: struct constructor `PairBox(10, "hi")` (line 26, col 22 -> after `, `)
 	val sig_ctor = a.signature_help_at(26, 22);
 	assert_true(!sig_ctor.is_null(), "signature help on struct constructor must not be null");
-	assert_eq_usz(sig_ctor.get_num("activeParameter", -1) as usz, 1, "struct ctor activeParameter must be 1");
-	val ctor_label = sig_ctor["signatures"].arr_val[0].get_str("label", "");
+	assert_eq_usz(sig_ctor.get_or("activeParameter", -1) as usz, 1, "struct ctor activeParameter must be 1");
+	val ctor_label = sig_ctor["signatures"].arr_val[0].get_or("label", "");
 	assert_true(ctor_label.contains("a: i32") && ctor_label.contains("b: str"), "struct ctor signature must list fields");
 
 	// 5. Signature Help: member call `pb.combine(5, "ok")` (line 27, col 21 -> first arg `5`)
 	val sig_mem = a.signature_help_at(27, 21);
 	assert_true(!sig_mem.is_null(), "signature help on method call must not be null");
-	assert_eq_usz(sig_mem.get_num("activeParameter", -1) as usz, 0, "method call first arg activeParameter must be 0");
+	assert_eq_usz(sig_mem.get_or("activeParameter", -1) as usz, 0, "method call first arg activeParameter must be 0");
 	val mem_params_j = sig_mem["signatures"].arr_val[0]["parameters"];
 	assert_eq_usz(mem_params_j.arr_val.len, 2, "method signature help must skip self and expose 2 user params");
-	assert_true(mem_params_j.arr_val[0].get_str("label", "") == "extra: i32", "first user param must be extra: i32");
+	assert_true(mem_params_j.arr_val[0].get_or("label", "") == "extra: i32", "first user param must be extra: i32");
 
 	// 6. Signature Help: generic call `gen_pick<i32>(1, 2)` (line 28, col 27 -> second arg `2`)
 	val sig_gen = a.signature_help_at(28, 27);
 	assert_true(!sig_gen.is_null(), "signature help on generic call must not be null");
-	assert_eq_usz(sig_gen.get_num("activeParameter", -1) as usz, 1, "generic call second arg activeParameter must be 1");
+	assert_eq_usz(sig_gen.get_or("activeParameter", -1) as usz, 1, "generic call second arg activeParameter must be 1");
 
 	JsonValue.free_tree(empty_diags);
 	JsonValue.free_tree(acts_leak);
@@ -1710,7 +1710,7 @@ fn work(): HeapPool {
 fn has_comp_label(arr: *JsonValue, label: str): bool {
 	if (!arr.is_arr()) return false;
 	for (it in arr.arr_val) {
-		if (it.get_str("label", "") == label) return true;
+		if (it.get_or("label", "") == label) return true;
 	}
 	return false;
 }

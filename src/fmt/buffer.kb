@@ -44,7 +44,7 @@ impl FormatBuffer {
 		self.blank_lines = 0;
 	}
 
-	pub fn write_char(&self, c: char) {
+	pub fn write(&self, c: char) {
 		self.ensure_indent();
 		self.sb += c;
 		self.current_col++;
@@ -53,7 +53,7 @@ impl FormatBuffer {
 
 	pub op plus_assign(&self, s: str) => self.write(s);
 
-	pub op plus_assign(&self, c: char) => self.write_char(c);
+	pub op plus_assign(&self, c: char) => self.write(c);
 
 	pub fn space(&self) => self.write(" ");
 

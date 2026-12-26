@@ -128,7 +128,7 @@ impl Path {
 		return Path("${self.raw}/${part}");
 	}
 
-	pub fn join_path(*self, other: Path) => self.join(other.raw);
+	pub fn join(*self, other: Path) => self.join(other.raw);
 
 	pub fn to_win_path(*self) => Path(self.raw.to_win_path());
 

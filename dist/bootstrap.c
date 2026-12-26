@@ -6581,7 +6581,7 @@ bool std__filesystem__Path_empty(std__filesystem__Path* self);
 std__filesystem__Path std__filesystem__Path_parent(std__filesystem__Path* self);
 kobel_str std__filesystem__Path_file_name(std__filesystem__Path* self);
 kobel_str std__filesystem__Path_stem(std__filesystem__Path* self);
-std__filesystem__Path std__filesystem__Path_join(std__filesystem__Path* self, kobel_str part);
+std__filesystem__Path std__filesystem__Path_join_2(std__filesystem__Path* self, kobel_str part);
 std__filesystem__Path std__filesystem__Path_to_win_path(std__filesystem__Path* self);
 std__filesystem__Path std__filesystem__Path_to_posix_path(std__filesystem__Path* self);
 bool std__filesystem__Path_exists(std__filesystem__Path* self);
@@ -7583,8 +7583,8 @@ __kobel_eu_none__compiler__driver__CompilerErr compiler__Compiler_inspect(kobel_
 __kobel_eu_none__compiler__driver__CompilerErr compiler__Compiler_emit_c(compiler__Compiler* self, kobel_str input_path, kobel_str out_path);
 fmt__FormatBuffer fmt__FormatBuffer_new(fmt__FormatOptions options);
 void fmt__FormatBuffer_ensure_indent(fmt__FormatBuffer* self);
-void fmt__FormatBuffer_write(fmt__FormatBuffer* self, kobel_str s);
-void fmt__FormatBuffer_write_char(fmt__FormatBuffer* self, char c);
+void fmt__FormatBuffer_write_2(fmt__FormatBuffer* self, kobel_str s);
+void fmt__FormatBuffer_write_2_2(fmt__FormatBuffer* self, char c);
 void fmt__FormatBuffer_plus_assign_2(fmt__FormatBuffer* self, kobel_str s);
 void fmt__FormatBuffer_plus_assign_2_2(fmt__FormatBuffer* self, char c);
 void fmt__FormatBuffer_space(fmt__FormatBuffer* self);
@@ -7759,8 +7759,8 @@ void lsp__JsonValue_add(lsp__JsonValue* self, lsp__JsonValue* val_item);
 void lsp__JsonValue_plus_assign(lsp__JsonValue* self, lsp__JsonValue* val_item);
 void lsp__JsonValue_set(lsp__JsonValue* self, kobel_str key, lsp__JsonValue* val_item);
 lsp__JsonValue* lsp__JsonValue_get(lsp__JsonValue* self, kobel_str key);
-kobel_str lsp__JsonValue_get_str(lsp__JsonValue* self, kobel_str key, kobel_str def_val);
-int64_t lsp__JsonValue_get_num(lsp__JsonValue* self, kobel_str key, int64_t def_val);
+kobel_str lsp__JsonValue_get_or_3(lsp__JsonValue* self, kobel_str key, kobel_str def_val);
+int64_t lsp__JsonValue_get_or_3_2(lsp__JsonValue* self, kobel_str key, int64_t def_val);
 lsp__JsonValue* lsp__JsonValue_get_obj(lsp__JsonValue* self, kobel_str key);
 lsp__JsonValue* lsp__JsonValue_get_arr(lsp__JsonValue* self, kobel_str key);
 lsp__JsonValue* lsp__JsonValue_at(lsp__JsonValue* self, size_t index);
@@ -12282,7 +12282,7 @@ return fname;
 return kobel_slice(fname, 0, last_dot);
 }
 
-std__filesystem__Path std__filesystem__Path_join(std__filesystem__Path* self, kobel_str part) {
+std__filesystem__Path std__filesystem__Path_join_2(std__filesystem__Path* self, kobel_str part) {
 if (str_empty(self->raw)) {
 return (std__filesystem__Path){ part };
 }
@@ -12718,8 +12718,8 @@ if (!__eu_prop_14.is_ok) {
 return (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { .err = __eu_prop_14.u.err } };
 }
 kobel_str base_name = std__filesystem__Path_file_name(&out_path);
-std__filesystem__Path c_tmp = std__filesystem__Path_join(&build_dir, kobel_concat(2, base_name, KOBEL_STR(".tmp.c")));
-std__filesystem__Path obj_tmp = std__filesystem__Path_join(&build_dir, kobel_concat(2, base_name, KOBEL_STR(".tmp.obj")));
+std__filesystem__Path c_tmp = std__filesystem__Path_join_2(&build_dir, kobel_concat(2, base_name, KOBEL_STR(".tmp.c")));
+std__filesystem__Path obj_tmp = std__filesystem__Path_join_2(&build_dir, kobel_concat(2, base_name, KOBEL_STR(".tmp.obj")));
 std__filesystem__Path stage = (std__filesystem__Path){ kobel_concat(2, out, KOBEL_STR(".new")) };
 if (std__filesystem__Path_exists(&stage)) {
 {
@@ -13264,7 +13264,7 @@ if (__kobel_alive_options) __kobel_drop_compiler__driver__CompileOptions(&option
 return __ret_tmp;
 }
 }
-std__filesystem__Path stamp_path = std__filesystem__Path_join(&build_dir, KOBEL_STR(".kobel_stamp"));
+std__filesystem__Path stamp_path = std__filesystem__Path_join_2(&build_dir, KOBEL_STR(".kobel_stamp"));
 kobel_str stamp = compiler__driver__compute_project_stamp(config, manifest_path);
 {
 __kobel_eu_none__std__filesystem__FsErr __eu_src_21 = std__filesystem__Path_write_text(&stamp_path, stamp);
@@ -13305,7 +13305,7 @@ if (__kobel_alive_extra_args) __kobel_drop_std__collections__List_str(&extra_arg
 return __ret_tmp;
 }
 }
-std__filesystem__Path stamp_path = std__filesystem__Path_join(&build_dir, KOBEL_STR(".kobel_stamp"));
+std__filesystem__Path stamp_path = std__filesystem__Path_join_2(&build_dir, KOBEL_STR(".kobel_stamp"));
 kobel_str current_stamp = compiler__driver__compute_project_stamp(config, manifest_path);
 std__filesystem__Path out_p = (std__filesystem__Path){ config.output };
 bool needs_build;
@@ -16611,8 +16611,8 @@ project = KOBEL_STR("");
 if (!str_empty(project)) {
 std__filesystem__Path proj_p = (std__filesystem__Path){ project };
 std__collections__List_str_plus_assign(&roots, project);
-std__collections__List_str_plus_assign(&roots, std__filesystem__Path_join(&proj_p, KOBEL_STR("lib")).raw);
-std__collections__List_str_plus_assign(&roots, std__filesystem__Path_join(&proj_p, KOBEL_STR("src")).raw);
+std__collections__List_str_plus_assign(&roots, std__filesystem__Path_join_2(&proj_p, KOBEL_STR("lib")).raw);
+std__collections__List_str_plus_assign(&roots, std__filesystem__Path_join_2(&proj_p, KOBEL_STR("src")).raw);
 }
 {
 compiler__loader__ModuleLoader __ret_tmp = (compiler__loader__ModuleLoader){ (__kobel_alive_roots = false, roots), std__collections__List_compiler__loader__LoadedModule_new(NULL, 0), std__collections__List_compiler__core__Diagnostic_new(NULL, 0), (__kobel_alive_owned = false, owned), arena_ref, std__collections__HashSet_str_new(0), compiler__core__SourceMap_new(), NULL };
@@ -16859,11 +16859,11 @@ __kobel_eu_str__compiler__loader__LoaderErr compiler__loader__detect_project_roo
 std__filesystem__Path curr = (std__filesystem__Path){ start_dir };
 int32_t count = 0;
 while (!std__filesystem__Path_empty(&curr) && count < 10) {
-std__filesystem__Path man_p = std__filesystem__Path_join(&curr, KOBEL_STR("kobel.toml"));
+std__filesystem__Path man_p = std__filesystem__Path_join_2(&curr, KOBEL_STR("kobel.toml"));
 if (std__filesystem__Path_exists(&man_p)) {
 return (__kobel_eu_str__compiler__loader__LoaderErr){ .is_ok = true, .u = { .ok = curr.raw } };
 }
-std__filesystem__Path test_p = std__filesystem__Path_join(&curr, KOBEL_STR("lib/std/io.kb"));
+std__filesystem__Path test_p = std__filesystem__Path_join_2(&curr, KOBEL_STR("lib/std/io.kb"));
 if (std__filesystem__Path_exists(&test_p)) {
 return (__kobel_eu_str__compiler__loader__LoaderErr){ .is_ok = true, .u = { .ok = curr.raw } };
 }
@@ -16924,7 +16924,7 @@ size_t __for_i = 0;
 while (__for_i < __for_n) {
 kobel_str root = std__collections__List_str_at(&self->roots, __for_i);
 std__filesystem__Path path = (std__filesystem__Path){ root };
-std__filesystem__Path single_file = std__filesystem__Path_join(&path, file);
+std__filesystem__Path single_file = std__filesystem__Path_join_2(&path, file);
 if (std__filesystem__Path_is_file(&single_file)) {
 __kobel_eu_str__compiler__loader__LoaderErr __eu_prop_23 = compiler__loader__ModuleLoader_read_source(self, single_file);
 if (!__eu_prop_23.is_ok) {
@@ -16937,7 +16937,7 @@ return __ret_tmp;
 kobel_str source = __eu_prop_23.u.ok;
 std__collections__List_compiler__loader__ModuleFile_plus_assign(&modules, (compiler__loader__ModuleFile){ single_file.raw, source });
 }
-std__filesystem__Path package = std__filesystem__Path_join(&path, dir);
+std__filesystem__Path package = std__filesystem__Path_join_2(&path, dir);
 if (std__filesystem__Path_is_dir(&package)) {
 std__collections__List_str entries;
 {
@@ -16961,7 +16961,7 @@ size_t __for_n = std__collections__List_str_count(&kb_files);
 size_t __for_i = 0;
 while (__for_i < __for_n) {
 kobel_str file = std__collections__List_str_at(&kb_files, __for_i);
-std__filesystem__Path folder = std__filesystem__Path_join(&package, file);
+std__filesystem__Path folder = std__filesystem__Path_join_2(&package, file);
 bool already = std__collections__List_compiler__loader__ModuleFile_any(&modules, (kobel_closure){ (void*)__lambda_fn_19, (void*)&(struct __lambda_env_19){ folder } });
 if (!already) {
 __kobel_eu_str__compiler__loader__LoaderErr __eu_prop_24 = compiler__loader__ModuleLoader_read_source(self, folder);
@@ -45518,7 +45518,7 @@ size_t __for_n = std__collections__List_str_count(&sorted);
 size_t __for_i = 0;
 while (__for_i < __for_n) {
 kobel_str path = std__collections__List_str_at(&sorted, __for_i);
-std__filesystem__Path full_path = std__filesystem__Path_join(&dir_path, path);
+std__filesystem__Path full_path = std__filesystem__Path_join_2(&dir_path, path);
 if (str_ends_with(path, KOBEL_STR(".kb"))) {
 if (str_empty(prefix) || str_starts_with(path, prefix)) {
 std__collections__List_str_plus_assign(&files, std__filesystem__Path_to_posix_path(&full_path).raw);
@@ -45697,7 +45697,7 @@ while (__for_i < __for_n) {
 kobel_str source = std__collections__List_str_at(&corpus, __for_i);
 std__io__print(kobel_concat(3, KOBEL_STR("[*] "), source, KOBEL_STR(" ... ")));
 kobel_str flat = compiler__driver__snap_name(source);
-std__filesystem__Path c_p = std__filesystem__Path_join(&tmp_dir, kobel_concat(2, flat, KOBEL_STR(".c")));
+std__filesystem__Path c_p = std__filesystem__Path_join_2(&tmp_dir, kobel_concat(2, flat, KOBEL_STR(".c")));
 compiler__driver__CompileOptions opts = (compiler__driver__CompileOptions){ KOBEL_STR(""), KOBEL_STR(""), KOBEL_STR(""), KOBEL_STR("cl"), false, std__collections__List_str_new(NULL, 0), false };
 bool __kobel_alive_opts = true;
 opts.input_path = source;
@@ -45740,8 +45740,8 @@ __catch_end_160:;
 }
 kobel_str digest = str_hash_stamp(c_text);
 bool as_text = compiler__driver__snapshot_as_text(source);
-std__filesystem__Path golden_txt_p = std__filesystem__Path_join(&golden_dir, kobel_concat(2, flat, KOBEL_STR(".txt")));
-std__filesystem__Path golden_c_p = std__filesystem__Path_join(&golden_dir, kobel_concat(2, flat, KOBEL_STR(".c")));
+std__filesystem__Path golden_txt_p = std__filesystem__Path_join_2(&golden_dir, kobel_concat(2, flat, KOBEL_STR(".txt")));
+std__filesystem__Path golden_c_p = std__filesystem__Path_join_2(&golden_dir, kobel_concat(2, flat, KOBEL_STR(".c")));
 std__filesystem__Path golden_p = as_text ? golden_c_p : golden_txt_p;
 if (update) {
 if (as_text) {
@@ -45864,9 +45864,9 @@ return (__kobel_eu_none__compiler__driver__CompilerErr){ .is_ok = false, .u = { 
 }
 }
 }
-std__filesystem__Path s1_p = std__filesystem__Path_join(&dir, KOBEL_STR("stage1.c"));
-std__filesystem__Path s2_p = std__filesystem__Path_join(&dir, KOBEL_STR("stage2.c"));
-std__filesystem__Path s2_exe_p = std__filesystem__Path_join(&dir, KOBEL_STR("kobel_v2.exe"));
+std__filesystem__Path s1_p = std__filesystem__Path_join_2(&dir, KOBEL_STR("stage1.c"));
+std__filesystem__Path s2_p = std__filesystem__Path_join_2(&dir, KOBEL_STR("stage2.c"));
+std__filesystem__Path s2_exe_p = std__filesystem__Path_join_2(&dir, KOBEL_STR("kobel_v2.exe"));
 std__io__println(KOBEL_STR("[1/3] Emitting C from the current compiler..."));
 compiler__driver__CompileOptions opts = (compiler__driver__CompileOptions){ KOBEL_STR(""), KOBEL_STR(""), KOBEL_STR(""), KOBEL_STR("cl"), false, std__collections__List_str_new(NULL, 0), false };
 bool __kobel_alive_opts = true;
@@ -46069,7 +46069,7 @@ kobel_str test = std__collections__List_str_at(&active_tests, __for_i);
 std__io__print(kobel_concat(3, KOBEL_STR("[*] "), test, KOBEL_STR(" ... ")));
 std__filesystem__Path test_path = (std__filesystem__Path){ test };
 kobel_str test_name = std__filesystem__Path_stem(&test_path);
-std__filesystem__Path test_bin_path = std__filesystem__Path_join(&build_dir, kobel_concat(2, test_name, KOBEL_STR(".test_bin.exe")));
+std__filesystem__Path test_bin_path = std__filesystem__Path_join_2(&build_dir, kobel_concat(2, test_name, KOBEL_STR(".test_bin.exe")));
 compiler__driver__CompileOptions opts = (compiler__driver__CompileOptions){ KOBEL_STR(""), KOBEL_STR(""), KOBEL_STR(""), KOBEL_STR("cl"), false, std__collections__List_str_new(NULL, 0), false };
 bool __kobel_alive_opts = true;
 opts.input_path = test;
@@ -46279,7 +46279,7 @@ self->current_col = self->indent_level * self->options.tab_size + self->align_sp
 self->at_line_start = false;
 }
 
-void fmt__FormatBuffer_write(fmt__FormatBuffer* self, kobel_str s) {
+void fmt__FormatBuffer_write_2(fmt__FormatBuffer* self, kobel_str s) {
 if (str_empty(s)) {
 return;
 }
@@ -46289,7 +46289,7 @@ self->current_col += s.len;
 self->blank_lines = 0;
 }
 
-void fmt__FormatBuffer_write_char(fmt__FormatBuffer* self, char c) {
+void fmt__FormatBuffer_write_2_2(fmt__FormatBuffer* self, char c) {
 fmt__FormatBuffer_ensure_indent(self);
 std__string__StringBuilder_plus_assign_2_2(&self->sb, c);
 self->current_col++;
@@ -46297,15 +46297,15 @@ self->blank_lines = 0;
 }
 
 void fmt__FormatBuffer_plus_assign_2(fmt__FormatBuffer* self, kobel_str s) {
-    fmt__FormatBuffer_write(self, s);
+    fmt__FormatBuffer_write_2(self, s);
 }
 
 void fmt__FormatBuffer_plus_assign_2_2(fmt__FormatBuffer* self, char c) {
-    fmt__FormatBuffer_write_char(self, c);
+    fmt__FormatBuffer_write_2_2(self, c);
 }
 
 void fmt__FormatBuffer_space(fmt__FormatBuffer* self) {
-    fmt__FormatBuffer_write(self, KOBEL_STR(" "));
+    fmt__FormatBuffer_write_2(self, KOBEL_STR(" "));
 }
 
 void fmt__FormatBuffer_newline(fmt__FormatBuffer* self) {
@@ -48160,20 +48160,20 @@ if (str_empty(workspace_root)) {
 return KOBEL_STR("");
 }
 std__filesystem__Path root_p = (std__filesystem__Path){ workspace_root };
-std__filesystem__Path toml_p = std__filesystem__Path_join(&root_p, KOBEL_STR("kobel.toml"));
+std__filesystem__Path toml_p = std__filesystem__Path_join_2(&root_p, KOBEL_STR("kobel.toml"));
 if (std__filesystem__Path_exists(&toml_p)) {
 __kobel_eu_config__ProjectConfig__config__ConfigErr cfg_res = config__ProjectConfig_load(toml_p.raw);
 {
 config__ProjectConfig* cfg = NULL;
 if (cfg_res.is_ok == true && (cfg = (config__ProjectConfig*)(&cfg_res.u.ok), 1)) {
-std__filesystem__Path entry_p = std__filesystem__Path_join(&root_p, cfg->entry);
+std__filesystem__Path entry_p = std__filesystem__Path_join_2(&root_p, cfg->entry);
 if (std__filesystem__Path_exists(&entry_p)) {
 return entry_p.raw;
 }
 }
 }
 }
-std__filesystem__Path fallback = std__filesystem__Path_join(&root_p, KOBEL_STR("src/main.kb"));
+std__filesystem__Path fallback = std__filesystem__Path_join_2(&root_p, KOBEL_STR("src/main.kb"));
 if (std__filesystem__Path_exists(&fallback)) {
 return fallback.raw;
 }
@@ -48271,7 +48271,7 @@ std__filesystem__Path root_p = (std__filesystem__Path){ proj_root };
 std__collections__List_str_plus_assign(&extra_roots, proj_root);
 std__collections__List_str_plus_assign(&extra_roots, str_join_path(proj_root, KOBEL_STR("lib")));
 std__collections__List_str_plus_assign(&extra_roots, str_join_path(proj_root, KOBEL_STR("src")));
-std__filesystem__Path toml_p = std__filesystem__Path_join(&root_p, KOBEL_STR("kobel.toml"));
+std__filesystem__Path toml_p = std__filesystem__Path_join_2(&root_p, KOBEL_STR("kobel.toml"));
 kobel_str test_dir = KOBEL_STR("tests");
 if (std__filesystem__Path_exists(&toml_p)) {
 __kobel_eu_config__ProjectConfig__config__ConfigErr cfg_res = config__ProjectConfig_load(toml_p.raw);
@@ -48282,7 +48282,7 @@ test_dir = cfg->test_dir;
 }
 }
 }
-std__filesystem__Path test_p = std__filesystem__Path_join(&root_p, test_dir);
+std__filesystem__Path test_p = std__filesystem__Path_join_2(&root_p, test_dir);
 if (std__filesystem__Path_exists(&test_p)) {
 std__collections__List_str_plus_assign(&extra_roots, test_p.raw);
 }
@@ -54909,7 +54909,7 @@ return lsp__JsonValue_null_val();
 return std__collections__List_ptr_lsp__JsonValue_get(&self->obj_vals, idx);
 }
 
-kobel_str lsp__JsonValue_get_str(lsp__JsonValue* self, kobel_str key, kobel_str def_val) {
+kobel_str lsp__JsonValue_get_or_3(lsp__JsonValue* self, kobel_str key, kobel_str def_val) {
 lsp__JsonValue* v = lsp__JsonValue_get(self, key);
 if (lsp__JsonValue_is_str(v)) {
 return v->str_val;
@@ -54917,7 +54917,7 @@ return v->str_val;
 return def_val;
 }
 
-int64_t lsp__JsonValue_get_num(lsp__JsonValue* self, kobel_str key, int64_t def_val) {
+int64_t lsp__JsonValue_get_or_3_2(lsp__JsonValue* self, kobel_str key, int64_t def_val) {
 lsp__JsonValue* v = lsp__JsonValue_get(self, key);
 if (lsp__JsonValue_is_num(v)) {
 return v->num_val;
@@ -55515,7 +55515,7 @@ kobel_str lsp__find_workspace_kblint_path(kobel_str workspace_root) {
 if (str_empty(workspace_root)) {
 return KOBEL_STR("");
 }
-std__filesystem__Path dot_p = std__filesystem__Path_join(&(std__filesystem__Path){ workspace_root }, KOBEL_STR(".kblint"));
+std__filesystem__Path dot_p = std__filesystem__Path_join_2(&(std__filesystem__Path){ workspace_root }, KOBEL_STR(".kblint"));
 if (std__filesystem__Path_exists(&dot_p)) {
 return dot_p.raw;
 }
@@ -60053,7 +60053,7 @@ size_t __for_n = std__collections__List_ptr_lsp__JsonValue_count(&diags->arr_val
 size_t __for_i = 0;
 while (__for_i < __for_n) {
 lsp__JsonValue* d = std__collections__List_ptr_lsp__JsonValue_at(&diags->arr_val, __for_i);
-kobel_str msg = lsp__JsonValue_get_str(d, KOBEL_STR("message"), KOBEL_STR(""));
+kobel_str msg = lsp__JsonValue_get_or_3(d, KOBEL_STR("message"), KOBEL_STR(""));
 kobel_str sym_name;
 {
 __kobel_eu_str__lsp__IndexErr __eu_src_254 = lsp__extract_ident_from_diag(msg);
@@ -60144,8 +60144,8 @@ size_t __for_n = std__collections__List_ptr_lsp__JsonValue_count(&diags->arr_val
 size_t __for_i = 0;
 while (__for_i < __for_n) {
 lsp__JsonValue* d = std__collections__List_ptr_lsp__JsonValue_at(&diags->arr_val, __for_i);
-kobel_str src_tag = lsp__JsonValue_get_str(d, KOBEL_STR("source"), KOBEL_STR(""));
-kobel_str code = lsp__JsonValue_get_str(d, KOBEL_STR("code"), KOBEL_STR(""));
+kobel_str src_tag = lsp__JsonValue_get_or_3(d, KOBEL_STR("source"), KOBEL_STR(""));
+kobel_str code = lsp__JsonValue_get_or_3(d, KOBEL_STR("code"), KOBEL_STR(""));
 if (kobel_streq(src_tag, KOBEL_STR("kobel-lint")) || (kobel_streq(code, KOBEL_STR("unnecessary-mut-receiver")) || kobel_streq(code, KOBEL_STR("unnecessary-mut")) || kobel_streq(code, KOBEL_STR("unnecessary-non-null-assert")) || kobel_streq(code, KOBEL_STR("redundant-else")) || kobel_streq(code, KOBEL_STR("empty-branch")) || kobel_streq(code, KOBEL_STR("collapsible-if")) || kobel_streq(code, KOBEL_STR("redundant-boolean-return")) || kobel_streq(code, KOBEL_STR("redundant-bool-compare")) || kobel_streq(code, KOBEL_STR("prefer-expression-body")) || kobel_streq(code, KOBEL_STR("redundant-trailing-return")) || kobel_streq(code, KOBEL_STR("redundant-return-var")) || kobel_streq(code, KOBEL_STR("prefer-not-in")) || kobel_streq(code, KOBEL_STR("prefer-not-is")) || kobel_streq(code, KOBEL_STR("prefer-safe-nav")) || kobel_streq(code, KOBEL_STR("redundant-cast")) || kobel_streq(code, KOBEL_STR("single-arm-when")) || kobel_streq(code, KOBEL_STR("duplicate-import")) || kobel_streq(code, KOBEL_STR("prefer-empty")) || kobel_streq(code, KOBEL_STR("self-comparison")))) {
 needs_ast_lint = true;
 break;
@@ -60418,17 +60418,17 @@ size_t __for_n = std__collections__List_ptr_lsp__JsonValue_count(&diags->arr_val
 size_t __for_i = 0;
 while (__for_i < __for_n) {
 lsp__JsonValue* d = std__collections__List_ptr_lsp__JsonValue_at(&diags->arr_val, __for_i);
-if (!kobel_streq(lsp__JsonValue_get_str(d, KOBEL_STR("code"), KOBEL_STR("")), KOBEL_STR("unreachable-code"))) {
+if (!kobel_streq(lsp__JsonValue_get_or_3(d, KOBEL_STR("code"), KOBEL_STR("")), KOBEL_STR("unreachable-code"))) {
 __for_i = __for_i + 1;
 continue;
 }
 lsp__JsonValue* dr = lsp__JsonValue_get_obj(d, KOBEL_STR("range"));
 lsp__JsonValue* ds = lsp__JsonValue_get_obj(dr, KOBEL_STR("start"));
 lsp__JsonValue* de = lsp__JsonValue_get_obj(dr, KOBEL_STR("end"));
-size_t ds_line = (size_t)lsp__JsonValue_get_num(ds, KOBEL_STR("line"), 0);
-size_t ds_col = (size_t)lsp__JsonValue_get_num(ds, KOBEL_STR("character"), 0);
-size_t de_line = (size_t)lsp__JsonValue_get_num(de, KOBEL_STR("line"), 0);
-size_t de_col = (size_t)lsp__JsonValue_get_num(de, KOBEL_STR("character"), 0);
+size_t ds_line = (size_t)lsp__JsonValue_get_or_3_2(ds, KOBEL_STR("line"), 0);
+size_t ds_col = (size_t)lsp__JsonValue_get_or_3_2(ds, KOBEL_STR("character"), 0);
+size_t de_line = (size_t)lsp__JsonValue_get_or_3_2(de, KOBEL_STR("line"), 0);
+size_t de_col = (size_t)lsp__JsonValue_get_or_3_2(de, KOBEL_STR("character"), 0);
 if (end_line0 < ds_line || start_line0 > de_line) {
 __for_i = __for_i + 1;
 continue;
@@ -60962,21 +60962,21 @@ return true;
 if (!lsp__JsonValue_is_obj(msg)) {
 return true;
 }
-kobel_str method = lsp__JsonValue_get_str(msg, KOBEL_STR("method"), KOBEL_STR(""));
+kobel_str method = lsp__JsonValue_get_or_3(msg, KOBEL_STR("method"), KOBEL_STR(""));
 lsp__JsonValue* id = lsp__JsonValue_get(msg, KOBEL_STR("id"));
 lsp__JsonValue* params = lsp__JsonValue_get_obj(msg, KOBEL_STR("params"));
 if (kobel_streq(method, KOBEL_STR("initialize"))) {
 kobel_str resolved_root = KOBEL_STR("");
-kobel_str root_uri = lsp__JsonValue_get_str(params, KOBEL_STR("rootUri"), KOBEL_STR(""));
+kobel_str root_uri = lsp__JsonValue_get_or_3(params, KOBEL_STR("rootUri"), KOBEL_STR(""));
 if (!str_empty(root_uri)) {
 resolved_root = lsp__uri_to_path(root_uri);
 } else {
-kobel_str root_path = lsp__JsonValue_get_str(params, KOBEL_STR("rootPath"), KOBEL_STR(""));
+kobel_str root_path = lsp__JsonValue_get_or_3(params, KOBEL_STR("rootPath"), KOBEL_STR(""));
 if (!str_empty(root_path)) {
 resolved_root = root_path;
 } else {
 lsp__JsonValue* wf = lsp__JsonValue_get_arr(params, KOBEL_STR("workspaceFolders"));
-kobel_str wf_uri = lsp__JsonValue_at(wf, 0) != NULL ? lsp__JsonValue_get_str(lsp__JsonValue_at(wf, 0), KOBEL_STR("uri"), KOBEL_STR("")) : kobel_null_str();
+kobel_str wf_uri = lsp__JsonValue_at(wf, 0) != NULL ? lsp__JsonValue_get_or_3(lsp__JsonValue_at(wf, 0), KOBEL_STR("uri"), KOBEL_STR("")) : kobel_null_str();
 if (wf_uri.data == NULL) wf_uri = KOBEL_STR("");
 if (!str_empty(wf_uri)) {
 resolved_root = lsp__uri_to_path(wf_uri);
@@ -61043,9 +61043,9 @@ std__process__Process_exit(0);
 std__process__Process_exit(1);
 } else if (kobel_streq(method, KOBEL_STR("textDocument/didOpen"))) {
 lsp__JsonValue* text_doc = lsp__JsonValue_get_obj(params, KOBEL_STR("textDocument"));
-kobel_str uri = lsp__JsonValue_get_str(text_doc, KOBEL_STR("uri"), KOBEL_STR(""));
-kobel_str text = lsp__JsonValue_get_str(text_doc, KOBEL_STR("text"), KOBEL_STR(""));
-int64_t version = lsp__JsonValue_get_num(text_doc, KOBEL_STR("version"), 0);
+kobel_str uri = lsp__JsonValue_get_or_3(text_doc, KOBEL_STR("uri"), KOBEL_STR(""));
+kobel_str text = lsp__JsonValue_get_or_3(text_doc, KOBEL_STR("text"), KOBEL_STR(""));
+int64_t version = lsp__JsonValue_get_or_3_2(text_doc, KOBEL_STR("version"), 0);
 kobel_str path_tmp = lsp__uri_to_path(uri);
 lsp__LanguageServer_invalidate_dependents(self, uri, path_tmp);
 lsp__DocumentStore_set(&self->docs, uri, text, version);
@@ -61060,11 +61060,11 @@ lsp__publish_diagnostics_for(doc->uri, analysis);
 }
 } else if (kobel_streq(method, KOBEL_STR("textDocument/didChange"))) {
 lsp__JsonValue* text_doc = lsp__JsonValue_get_obj(params, KOBEL_STR("textDocument"));
-kobel_str uri = lsp__JsonValue_get_str(text_doc, KOBEL_STR("uri"), KOBEL_STR(""));
-int64_t version = lsp__JsonValue_get_num(text_doc, KOBEL_STR("version"), 0);
+kobel_str uri = lsp__JsonValue_get_or_3(text_doc, KOBEL_STR("uri"), KOBEL_STR(""));
+int64_t version = lsp__JsonValue_get_or_3_2(text_doc, KOBEL_STR("version"), 0);
 lsp__JsonValue* changes = lsp__JsonValue_get_arr(params, KOBEL_STR("contentChanges"));
 if (changes->arr_val.len > 0) {
-kobel_str new_text = lsp__JsonValue_at(changes, 0) != NULL ? lsp__JsonValue_get_str(lsp__JsonValue_at(changes, 0), KOBEL_STR("text"), KOBEL_STR("")) : kobel_null_str();
+kobel_str new_text = lsp__JsonValue_at(changes, 0) != NULL ? lsp__JsonValue_get_or_3(lsp__JsonValue_at(changes, 0), KOBEL_STR("text"), KOBEL_STR("")) : kobel_null_str();
 if (new_text.data == NULL) new_text = KOBEL_STR("");
 kobel_str path_tmp = lsp__uri_to_path(uri);
 lsp__LanguageServer_invalidate_dependents(self, uri, path_tmp);
@@ -61081,7 +61081,7 @@ lsp__publish_diagnostics_for(doc->uri, analysis);
 }
 } else if (kobel_streq(method, KOBEL_STR("textDocument/didSave"))) {
 lsp__JsonValue* text_doc = lsp__JsonValue_get_obj(params, KOBEL_STR("textDocument"));
-kobel_str uri = lsp__JsonValue_get_str(text_doc, KOBEL_STR("uri"), KOBEL_STR(""));
+kobel_str uri = lsp__JsonValue_get_or_3(text_doc, KOBEL_STR("uri"), KOBEL_STR(""));
 kobel_str path_tmp = lsp__uri_to_path(uri);
 lsp__LanguageServer_invalidate_dependents(self, uri, path_tmp);
 compiler__loader__SourceCache_invalidate_disk(&self->vfs, path_tmp);
@@ -61095,7 +61095,7 @@ lsp__publish_diagnostics_for(doc->uri, analysis);
 }
 } else if (kobel_streq(method, KOBEL_STR("textDocument/didClose"))) {
 lsp__JsonValue* text_doc = lsp__JsonValue_get_obj(params, KOBEL_STR("textDocument"));
-kobel_str uri = lsp__JsonValue_get_str(text_doc, KOBEL_STR("uri"), KOBEL_STR(""));
+kobel_str uri = lsp__JsonValue_get_or_3(text_doc, KOBEL_STR("uri"), KOBEL_STR(""));
 kobel_str path_tmp = lsp__uri_to_path(uri);
 lsp__LanguageServer_invalidate_dependents(self, uri, path_tmp);
 lsp__LanguageServer_drop_good_uri(self, uri);
@@ -61115,7 +61115,7 @@ size_t __for_n = std__collections__List_ptr_lsp__JsonValue_count(&changes->arr_v
 size_t __for_i = 0;
 while (__for_i < __for_n) {
 lsp__JsonValue* ch = std__collections__List_ptr_lsp__JsonValue_at(&changes->arr_val, __for_i);
-kobel_str ch_uri = lsp__JsonValue_get_str(ch, KOBEL_STR("uri"), KOBEL_STR(""));
+kobel_str ch_uri = lsp__JsonValue_get_or_3(ch, KOBEL_STR("uri"), KOBEL_STR(""));
 if (str_empty(ch_uri)) {
 __for_i = __for_i + 1;
 continue;
@@ -61132,16 +61132,16 @@ compiler__loader__SourceCache_flush_retired(&self->vfs);
 } else if (kobel_streq(method, KOBEL_STR("kobel/memoryStats"))) {
 lsp__send_response(id, lsp__LanguageServer_memory_stats_json(self));
 } else if (kobel_streq(method, KOBEL_STR("kobel/trimCache"))) {
-int64_t keep_raw = lsp__JsonValue_get_num(params, KOBEL_STR("keep"), 1);
+int64_t keep_raw = lsp__JsonValue_get_or_3_2(params, KOBEL_STR("keep"), 1);
 size_t keep = keep_raw < 0 ? (size_t)0 : (size_t)keep_raw;
 lsp__LanguageServer_trim_cache(self, keep);
 lsp__send_response(id, lsp__LanguageServer_memory_stats_json(self));
 } else if (kobel_streq(method, KOBEL_STR("textDocument/hover"))) {
 lsp__JsonValue* text_doc = lsp__JsonValue_get_obj(params, KOBEL_STR("textDocument"));
-kobel_str uri = lsp__JsonValue_get_str(text_doc, KOBEL_STR("uri"), KOBEL_STR(""));
+kobel_str uri = lsp__JsonValue_get_or_3(text_doc, KOBEL_STR("uri"), KOBEL_STR(""));
 lsp__JsonValue* pos = lsp__JsonValue_get_obj(params, KOBEL_STR("position"));
-size_t line = (size_t)lsp__JsonValue_get_num(pos, KOBEL_STR("line"), 0);
-size_t char_col = (size_t)lsp__JsonValue_get_num(pos, KOBEL_STR("character"), 0);
+size_t line = (size_t)lsp__JsonValue_get_or_3_2(pos, KOBEL_STR("line"), 0);
+size_t char_col = (size_t)lsp__JsonValue_get_or_3_2(pos, KOBEL_STR("character"), 0);
 __kobel_eu_lsp__Document__lsp__DocumentErr doc_res = lsp__DocumentStore_get_doc(&self->docs, uri);
 {
 lsp__Document* doc = NULL;
@@ -61154,10 +61154,10 @@ lsp__send_response(id, lsp__JsonValue_null_val());
 }
 } else if (kobel_streq(method, KOBEL_STR("textDocument/definition"))) {
 lsp__JsonValue* text_doc = lsp__JsonValue_get_obj(params, KOBEL_STR("textDocument"));
-kobel_str uri = lsp__JsonValue_get_str(text_doc, KOBEL_STR("uri"), KOBEL_STR(""));
+kobel_str uri = lsp__JsonValue_get_or_3(text_doc, KOBEL_STR("uri"), KOBEL_STR(""));
 lsp__JsonValue* pos = lsp__JsonValue_get_obj(params, KOBEL_STR("position"));
-size_t line = (size_t)lsp__JsonValue_get_num(pos, KOBEL_STR("line"), 0);
-size_t char_col = (size_t)lsp__JsonValue_get_num(pos, KOBEL_STR("character"), 0);
+size_t line = (size_t)lsp__JsonValue_get_or_3_2(pos, KOBEL_STR("line"), 0);
+size_t char_col = (size_t)lsp__JsonValue_get_or_3_2(pos, KOBEL_STR("character"), 0);
 __kobel_eu_lsp__Document__lsp__DocumentErr doc_res = lsp__DocumentStore_get_doc(&self->docs, uri);
 {
 lsp__Document* doc = NULL;
@@ -61170,10 +61170,10 @@ lsp__send_response(id, lsp__JsonValue_null_val());
 }
 } else if (kobel_streq(method, KOBEL_STR("textDocument/references"))) {
 lsp__JsonValue* text_doc = lsp__JsonValue_get_obj(params, KOBEL_STR("textDocument"));
-kobel_str uri = lsp__JsonValue_get_str(text_doc, KOBEL_STR("uri"), KOBEL_STR(""));
+kobel_str uri = lsp__JsonValue_get_or_3(text_doc, KOBEL_STR("uri"), KOBEL_STR(""));
 lsp__JsonValue* pos = lsp__JsonValue_get_obj(params, KOBEL_STR("position"));
-size_t line = (size_t)lsp__JsonValue_get_num(pos, KOBEL_STR("line"), 0);
-size_t char_col = (size_t)lsp__JsonValue_get_num(pos, KOBEL_STR("character"), 0);
+size_t line = (size_t)lsp__JsonValue_get_or_3_2(pos, KOBEL_STR("line"), 0);
+size_t char_col = (size_t)lsp__JsonValue_get_or_3_2(pos, KOBEL_STR("character"), 0);
 lsp__JsonValue* ctx = lsp__JsonValue_get_obj(params, KOBEL_STR("context"));
 bool include_decl = lsp__JsonValue_get(ctx, KOBEL_STR("includeDeclaration")) != NULL ? lsp__JsonValue_get(ctx, KOBEL_STR("includeDeclaration"))->bool_val : true;
 __kobel_eu_lsp__Document__lsp__DocumentErr doc_res = lsp__DocumentStore_get_doc(&self->docs, uri);
@@ -61188,10 +61188,10 @@ lsp__send_response(id, lsp__JsonValue_arr());
 }
 } else if (kobel_streq(method, KOBEL_STR("textDocument/documentHighlight"))) {
 lsp__JsonValue* text_doc = lsp__JsonValue_get_obj(params, KOBEL_STR("textDocument"));
-kobel_str uri = lsp__JsonValue_get_str(text_doc, KOBEL_STR("uri"), KOBEL_STR(""));
+kobel_str uri = lsp__JsonValue_get_or_3(text_doc, KOBEL_STR("uri"), KOBEL_STR(""));
 lsp__JsonValue* pos = lsp__JsonValue_get_obj(params, KOBEL_STR("position"));
-size_t line = (size_t)lsp__JsonValue_get_num(pos, KOBEL_STR("line"), 0);
-size_t char_col = (size_t)lsp__JsonValue_get_num(pos, KOBEL_STR("character"), 0);
+size_t line = (size_t)lsp__JsonValue_get_or_3_2(pos, KOBEL_STR("line"), 0);
+size_t char_col = (size_t)lsp__JsonValue_get_or_3_2(pos, KOBEL_STR("character"), 0);
 __kobel_eu_lsp__Document__lsp__DocumentErr doc_res = lsp__DocumentStore_get_doc(&self->docs, uri);
 {
 lsp__Document* doc = NULL;
@@ -61204,10 +61204,10 @@ lsp__send_response(id, lsp__JsonValue_arr());
 }
 } else if (kobel_streq(method, KOBEL_STR("textDocument/prepareRename"))) {
 lsp__JsonValue* text_doc = lsp__JsonValue_get_obj(params, KOBEL_STR("textDocument"));
-kobel_str uri = lsp__JsonValue_get_str(text_doc, KOBEL_STR("uri"), KOBEL_STR(""));
+kobel_str uri = lsp__JsonValue_get_or_3(text_doc, KOBEL_STR("uri"), KOBEL_STR(""));
 lsp__JsonValue* pos = lsp__JsonValue_get_obj(params, KOBEL_STR("position"));
-size_t line = (size_t)lsp__JsonValue_get_num(pos, KOBEL_STR("line"), 0);
-size_t char_col = (size_t)lsp__JsonValue_get_num(pos, KOBEL_STR("character"), 0);
+size_t line = (size_t)lsp__JsonValue_get_or_3_2(pos, KOBEL_STR("line"), 0);
+size_t char_col = (size_t)lsp__JsonValue_get_or_3_2(pos, KOBEL_STR("character"), 0);
 __kobel_eu_lsp__Document__lsp__DocumentErr doc_res = lsp__DocumentStore_get_doc(&self->docs, uri);
 {
 lsp__Document* doc = NULL;
@@ -61220,11 +61220,11 @@ lsp__send_response(id, lsp__JsonValue_null_val());
 }
 } else if (kobel_streq(method, KOBEL_STR("textDocument/rename"))) {
 lsp__JsonValue* text_doc = lsp__JsonValue_get_obj(params, KOBEL_STR("textDocument"));
-kobel_str uri = lsp__JsonValue_get_str(text_doc, KOBEL_STR("uri"), KOBEL_STR(""));
+kobel_str uri = lsp__JsonValue_get_or_3(text_doc, KOBEL_STR("uri"), KOBEL_STR(""));
 lsp__JsonValue* pos = lsp__JsonValue_get_obj(params, KOBEL_STR("position"));
-size_t line = (size_t)lsp__JsonValue_get_num(pos, KOBEL_STR("line"), 0);
-size_t char_col = (size_t)lsp__JsonValue_get_num(pos, KOBEL_STR("character"), 0);
-kobel_str new_name = lsp__JsonValue_get_str(params, KOBEL_STR("newName"), KOBEL_STR(""));
+size_t line = (size_t)lsp__JsonValue_get_or_3_2(pos, KOBEL_STR("line"), 0);
+size_t char_col = (size_t)lsp__JsonValue_get_or_3_2(pos, KOBEL_STR("character"), 0);
+kobel_str new_name = lsp__JsonValue_get_or_3(params, KOBEL_STR("newName"), KOBEL_STR(""));
 __kobel_eu_lsp__Document__lsp__DocumentErr doc_res = lsp__DocumentStore_get_doc(&self->docs, uri);
 {
 lsp__Document* doc = NULL;
@@ -61237,14 +61237,14 @@ lsp__send_response(id, lsp__JsonValue_null_val());
 }
 } else if (kobel_streq(method, KOBEL_STR("textDocument/codeAction"))) {
 lsp__JsonValue* text_doc = lsp__JsonValue_get_obj(params, KOBEL_STR("textDocument"));
-kobel_str uri = lsp__JsonValue_get_str(text_doc, KOBEL_STR("uri"), KOBEL_STR(""));
+kobel_str uri = lsp__JsonValue_get_or_3(text_doc, KOBEL_STR("uri"), KOBEL_STR(""));
 lsp__JsonValue* range = lsp__JsonValue_get_obj(params, KOBEL_STR("range"));
 lsp__JsonValue* s_pos = lsp__JsonValue_get_obj(range, KOBEL_STR("start"));
 lsp__JsonValue* e_pos = lsp__JsonValue_get_obj(range, KOBEL_STR("end"));
-size_t s_line = (size_t)lsp__JsonValue_get_num(s_pos, KOBEL_STR("line"), 0);
-size_t s_col = (size_t)lsp__JsonValue_get_num(s_pos, KOBEL_STR("character"), 0);
-size_t e_line = (size_t)lsp__JsonValue_get_num(e_pos, KOBEL_STR("line"), 0);
-size_t e_col = (size_t)lsp__JsonValue_get_num(e_pos, KOBEL_STR("character"), 0);
+size_t s_line = (size_t)lsp__JsonValue_get_or_3_2(s_pos, KOBEL_STR("line"), 0);
+size_t s_col = (size_t)lsp__JsonValue_get_or_3_2(s_pos, KOBEL_STR("character"), 0);
+size_t e_line = (size_t)lsp__JsonValue_get_or_3_2(e_pos, KOBEL_STR("line"), 0);
+size_t e_col = (size_t)lsp__JsonValue_get_or_3_2(e_pos, KOBEL_STR("character"), 0);
 lsp__JsonValue* ctx = lsp__JsonValue_get_obj(params, KOBEL_STR("context"));
 lsp__JsonValue* diags = lsp__JsonValue_get_arr(ctx, KOBEL_STR("diagnostics"));
 __kobel_eu_lsp__Document__lsp__DocumentErr doc_res = lsp__DocumentStore_get_doc(&self->docs, uri);
@@ -61259,10 +61259,10 @@ lsp__send_response(id, lsp__JsonValue_arr());
 }
 } else if (kobel_streq(method, KOBEL_STR("textDocument/signatureHelp"))) {
 lsp__JsonValue* text_doc = lsp__JsonValue_get_obj(params, KOBEL_STR("textDocument"));
-kobel_str uri = lsp__JsonValue_get_str(text_doc, KOBEL_STR("uri"), KOBEL_STR(""));
+kobel_str uri = lsp__JsonValue_get_or_3(text_doc, KOBEL_STR("uri"), KOBEL_STR(""));
 lsp__JsonValue* pos = lsp__JsonValue_get_obj(params, KOBEL_STR("position"));
-size_t line = (size_t)lsp__JsonValue_get_num(pos, KOBEL_STR("line"), 0);
-size_t char_col = (size_t)lsp__JsonValue_get_num(pos, KOBEL_STR("character"), 0);
+size_t line = (size_t)lsp__JsonValue_get_or_3_2(pos, KOBEL_STR("line"), 0);
+size_t char_col = (size_t)lsp__JsonValue_get_or_3_2(pos, KOBEL_STR("character"), 0);
 __kobel_eu_lsp__Document__lsp__DocumentErr doc_res = lsp__DocumentStore_get_doc(&self->docs, uri);
 {
 lsp__Document* doc = NULL;
@@ -61276,7 +61276,7 @@ lsp__send_response(id, lsp__JsonValue_null_val());
 }
 } else if (kobel_streq(method, KOBEL_STR("textDocument/formatting"))) {
 lsp__JsonValue* text_doc = lsp__JsonValue_get_obj(params, KOBEL_STR("textDocument"));
-kobel_str uri = lsp__JsonValue_get_str(text_doc, KOBEL_STR("uri"), KOBEL_STR(""));
+kobel_str uri = lsp__JsonValue_get_or_3(text_doc, KOBEL_STR("uri"), KOBEL_STR(""));
 __kobel_eu_lsp__Document__lsp__DocumentErr doc_res = lsp__DocumentStore_get_doc(&self->docs, uri);
 {
 lsp__Document* doc = NULL;
@@ -61291,7 +61291,7 @@ lsp__send_response(id, lsp__JsonValue_arr());
 }
 } else if (kobel_streq(method, KOBEL_STR("textDocument/documentSymbol"))) {
 lsp__JsonValue* text_doc = lsp__JsonValue_get_obj(params, KOBEL_STR("textDocument"));
-kobel_str uri = lsp__JsonValue_get_str(text_doc, KOBEL_STR("uri"), KOBEL_STR(""));
+kobel_str uri = lsp__JsonValue_get_or_3(text_doc, KOBEL_STR("uri"), KOBEL_STR(""));
 __kobel_eu_lsp__Document__lsp__DocumentErr doc_res = lsp__DocumentStore_get_doc(&self->docs, uri);
 {
 lsp__Document* doc = NULL;
@@ -61305,7 +61305,7 @@ lsp__send_response(id, lsp__JsonValue_arr());
 }
 }
 } else if (kobel_streq(method, KOBEL_STR("workspace/symbol"))) {
-kobel_str query = lsp__JsonValue_get_str(params, KOBEL_STR("query"), KOBEL_STR(""));
+kobel_str query = lsp__JsonValue_get_or_3(params, KOBEL_STR("query"), KOBEL_STR(""));
 if (!std__collections__List_lsp__AnalysisCacheEntry_empty(&self->cache)) {
 size_t last_idx = self->cache.len - 1;
 lsp__send_response(id, lsp__AnalysisResult_workspace_symbols(&(*std__collections__List_lsp__AnalysisCacheEntry_at_ptr_2_2(&self->cache, last_idx)).analysis, query));
@@ -61336,10 +61336,10 @@ lsp__send_response(id, lsp__JsonValue_arr());
 }
 } else if (kobel_streq(method, KOBEL_STR("textDocument/completion"))) {
 lsp__JsonValue* text_doc = lsp__JsonValue_get_obj(params, KOBEL_STR("textDocument"));
-kobel_str uri = lsp__JsonValue_get_str(text_doc, KOBEL_STR("uri"), KOBEL_STR(""));
+kobel_str uri = lsp__JsonValue_get_or_3(text_doc, KOBEL_STR("uri"), KOBEL_STR(""));
 lsp__JsonValue* pos = lsp__JsonValue_get_obj(params, KOBEL_STR("position"));
-size_t line = (size_t)lsp__JsonValue_get_num(pos, KOBEL_STR("line"), 0);
-size_t char_col = (size_t)lsp__JsonValue_get_num(pos, KOBEL_STR("character"), 0);
+size_t line = (size_t)lsp__JsonValue_get_or_3_2(pos, KOBEL_STR("line"), 0);
+size_t char_col = (size_t)lsp__JsonValue_get_or_3_2(pos, KOBEL_STR("character"), 0);
 __kobel_eu_lsp__Document__lsp__DocumentErr doc_res = lsp__DocumentStore_get_doc(&self->docs, uri);
 {
 lsp__Document* doc = NULL;
@@ -61355,15 +61355,15 @@ if (__kobel_alive_empty_analysis) __kobel_drop_lsp__AnalysisResult(&empty_analys
 }
 }
 } else if (kobel_streq(method, KOBEL_STR("textDocument/inlayHint"))) {
-kobel_str uri = lsp__JsonValue_get_str(lsp__JsonValue_get_obj(params, KOBEL_STR("textDocument")), KOBEL_STR("uri"), KOBEL_STR(""));
+kobel_str uri = lsp__JsonValue_get_or_3(lsp__JsonValue_get_obj(params, KOBEL_STR("textDocument")), KOBEL_STR("uri"), KOBEL_STR(""));
 lsp__JsonValue* range_obj = lsp__JsonValue_get_obj(params, KOBEL_STR("range"));
-size_t s_line = (size_t)lsp__JsonValue_get_num(lsp__JsonValue_get_obj(range_obj, KOBEL_STR("start")), KOBEL_STR("line"), 0);
+size_t s_line = (size_t)lsp__JsonValue_get_or_3_2(lsp__JsonValue_get_obj(range_obj, KOBEL_STR("start")), KOBEL_STR("line"), 0);
 __kobel_eu_lsp__Document__lsp__DocumentErr doc_res = lsp__DocumentStore_get_doc(&self->docs, uri);
 {
 lsp__Document* doc = NULL;
 if (doc_res.is_ok == true && (doc = (lsp__Document*)(&doc_res.u.ok), 1)) {
 size_t max_line = str_count_where(doc->text, (kobel_closure){ (void*)__lambda_fn_127, NULL }) + 1;
-size_t e_line = (size_t)lsp__JsonValue_get_num(lsp__JsonValue_get_obj(range_obj, KOBEL_STR("end")), KOBEL_STR("line"), (int64_t)max_line);
+size_t e_line = (size_t)lsp__JsonValue_get_or_3_2(lsp__JsonValue_get_obj(range_obj, KOBEL_STR("end")), KOBEL_STR("line"), (int64_t)max_line);
 lsp__AnalysisResult* analysis = lsp__LanguageServer_get_analysis(self, doc->uri, doc->path, doc->text, false);
 lsp__send_response(id, lsp__AnalysisResult_inlay_hints(analysis, s_line, e_line));
 } else {

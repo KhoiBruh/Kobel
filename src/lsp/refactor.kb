@@ -282,7 +282,7 @@ pub fn code_actions_json(
 		var seen_names = HashSet<str>();
 		val insert_line = find_use_insert_line1(source);
 		for (d in diags.arr_val) {
-			val msg = d.get_str("message", "");
+			val msg = d.get_or("message", "");
 			val sym_name = extract_ident_from_diag(msg) !: continue;
 			if (sym_name in seen_names) continue;
 			seen_names += sym_name;
@@ -346,8 +346,8 @@ pub fn code_actions_json(
 		var needs_ast_lint = false;
 		if (diags.is_arr()) {
 			for (d in diags.arr_val) {
-				val src_tag = d.get_str("source", "");
-				val code = d.get_str("code", "");
+				val src_tag = d.get_or("source", "");
+				val code = d.get_or("code", "");
 				if (
 					src_tag == "kobel-lint"
 					|| code in [
@@ -545,14 +545,14 @@ pub fn code_actions_json(
 	// 6. QuickFix: Remove unreachable code reported by dead-code diagnostics
 	if (diags.is_arr()) {
 		for (d in diags.arr_val) {
-			if (d.get_str("code", "") != "unreachable-code") continue;
+			if (d.get_or("code", "") != "unreachable-code") continue;
 			val dr = d.get_obj("range");
 			val ds = dr.get_obj("start");
 			val de = dr.get_obj("end");
-			val ds_line = ds.get_num("line", 0) as usz;
-			val ds_col = ds.get_num("character", 0) as usz;
-			val de_line = de.get_num("line", 0) as usz;
-			val de_col = de.get_num("character", 0) as usz;
+			val ds_line = ds.get_or("line", 0) as usz;
+			val ds_col = ds.get_or("character", 0) as usz;
+			val de_line = de.get_or("line", 0) as usz;
+			val de_col = de.get_or("character", 0) as usz;
 			if (end_line0 < ds_line || start_line0 > de_line) continue;
 
 			val edits = JsonValue.arr();
