@@ -1,0 +1,144 @@
+mod compiler.codegen;
+
+// ============================================================================
+// C99 Literal Formatting & String Escaping
+// ============================================================================
+
+use std.string.*;
+
+
+pub fn c_escape_str(s: str): str {
+	var sb = StringBuilder();
+	for (ch in s) {
+		when (ch) {
+			'\\' -> sb += "\\\\";
+			'"' -> sb += "\\\"";
+			'\n' -> sb += "\\n";
+			'\r' -> sb += "\\r";
+			'\t' -> sb += "\\t";
+			else -> sb += ch;
+		}
+	}
+
+	return sb.to_str();
+}
+
+pub fn c_format_int_literal(raw: str): str {
+	// The suffix is stripped through `num_suffix` so a hex digit is never taken for
+	// one: `0xBB` stays 187 instead of becoming `0xB` with an i8 suffix. The `_`
+	// digit separators are not C syntax, so they go too.
+	val sfx = raw.num_suffix();
+	val body = raw.strip_suffix(sfx.len).strip_char('_');
+	return when (sfx) {
+		// signed integer
+		"Z" -> "((intptr_t)${body}LL)";
+		"L" -> "${body}LL";
+		"S" -> "((int16_t)${body})";
+		"B" -> "((int8_t)${body})";
+
+		// unsigned integer
+		"U" -> "${body}U";
+		"UZ" -> "((size_t)${body}ULL)";
+		"UL" -> "${body}ULL";
+		"UB" -> "((uint8_t)${body})";
+		"US" -> "((uint16_t)${body})";
+		else -> body;
+	};
+}
+
+pub fn c_int_literal_c_type(raw: str): str {
+	val suffix = raw.num_suffix();
+	return when (suffix) {
+		// signed integer
+		"Z" -> "intptr_t";
+		"L" -> "int64_t";
+		"S" -> "int16_t";
+		"B" -> "int8_t";
+
+		// unsigned integer
+		"U" -> "uint32_t";
+		"UZ" -> "size_t";
+		"UL" -> "uint64_t";
+		"US" -> "uint16_t";
+		"UB" -> "uint8_t";
+		else -> "int32_t";
+	};
+}
+
+pub fn c_float_literal_c_type(raw: str) => if (raw.ends_with("F")) "float" else "double";
+
+pub fn c_format_float_literal(raw: str): str {
+	// `_` digit separators are not C syntax, so they are dropped first.
+	val text = raw.strip_char('_');
+	if (text.any { c -> c in ['.', 'e', 'E'] }) return text;
+
+	val len = text.len;
+	return when (text) {
+		.ends_with("F") -> "${text.slice(0, len - 1)}.0f";
+		.ends_with("D") -> "${text.slice(0, len - 1)}.0";
+		else -> "${text}.0";
+	};
+}
+
+pub fn c_escape_string_literal(raw: str): str {
+	val has_outer_quotes = raw.len >= 2 && raw[0] == '"' && raw[raw.len - 1] == '"';
+	val inner = if (has_outer_quotes) raw.slice(1, raw.len - 1) else raw;
+	var out = StringBuilder(inner.len + 4);
+	out += '"';
+	var i: usz = 0;
+	while (i < inner.len) {
+		val c = inner[i];
+		when (c) {
+			'\\' -> {
+				if (i + 1 < inner.len) {
+					val next_c = inner[i + 1];
+					when (next_c) {
+						'$' -> {
+							out += '$';
+							i += 2;
+							continue;
+						}
+						'\\' -> {
+							out += "\\\\";
+							i += 2;
+							continue;
+						}
+						'"' -> {
+							out += "\\\"";
+							i += 2;
+							continue;
+						}
+					}
+					out += '\\';
+					out += next_c;
+					i += 2;
+					continue;
+				}
+				out += "\\\\";
+				i++;
+				continue;
+			}
+			'"' -> {
+				out += "\\\"";
+				i++;
+				continue;
+			}
+			'\n' -> {
+				out += "\\n";
+				i++;
+				continue;
+			}
+			'\r' -> {
+				i++;
+				continue;
+			}
+			else -> {
+				out += c;
+				i++;
+			}
+		}
+	}
+	out += '"';
+	return out.to_str();
+}
+

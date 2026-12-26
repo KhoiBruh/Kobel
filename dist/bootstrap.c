@@ -7364,6 +7364,16 @@ void compiler__semantic__checker__BodyChecker_check_when_stmt(compiler__semantic
 compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_for_iterable_type(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node);
 compiler__ast__AstNode* compiler__semantic__checker__BodyChecker_propagate_instance_init(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* init_node, compiler__semantic__types__Type* var_ty);
 bool compiler__semantic__checker__BodyChecker_struct_implements_iterable(compiler__semantic__checker__BodyChecker* self, compiler__semantic__types__Type* ty);
+bool compiler__ast__NodeData__WhenExpr_has_blocks(compiler__ast__NodeData__WhenExpr* self);
+std__collections__List_compiler__codegen__ConditionAlias compiler__codegen__CCodeGen_collect_condition_aliases(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* expr);
+bool compiler__codegen__CCodeGen_has_alias_type_conflict(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* expr, std__collections__List_compiler__codegen__ConditionAlias* aliases);
+void compiler__codegen__CCodeGen_gen_if_stmt(compiler__codegen__CCodeGen* self, compiler__ast__NodeData__IfStmt* ifs);
+bool compiler__codegen__CCodeGen_is_multi_target_list(compiler__codegen__CCodeGen* self, compiler__ast__NodeData__IsExpr* is_e);
+kobel_str compiler__codegen__CCodeGen_when_arm_binding(compiler__codegen__CCodeGen* self, std__collections__List_mut_ptr_compiler__ast__AstNode* patterns, compiler__ast__AstNode* cond);
+void compiler__codegen__CCodeGen_gen_when_stmt(compiler__codegen__CCodeGen* self, compiler__ast__NodeData__WhenStmt* ws);
+kobel_str compiler__codegen__CCodeGen_gen_smart_cast_decl(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* is_node, compiler__ast__NodeData__IsExpr* is_e, compiler__ast__AstNode* subject, kobel_str var_name);
+void compiler__codegen__CCodeGen_gen_when_with_target(compiler__codegen__CCodeGen* self, compiler__ast__NodeData__WhenExpr* we, kobel_str target_name, bool is_ret);
+void compiler__codegen__CCodeGen_gen_catch_with_target(compiler__codegen__CCodeGen* self, compiler__ast__NodeData__CatchExpr* ce, kobel_str target_name);
 bool compiler__codegen__ReachableSet_has_fn(compiler__codegen__ReachableSet* self, kobel_str name);
 bool compiler__codegen__ReachableSet_has_type(compiler__codegen__ReachableSet* self, kobel_str name);
 bool compiler__codegen__ReachableSet_has_const(compiler__codegen__ReachableSet* self, kobel_str name);
@@ -7386,7 +7396,6 @@ kobel_str compiler__codegen__CCodeGen_gen_expr(compiler__codegen__CCodeGen* self
 kobel_str compiler__codegen__CCodeGen_gen_expr_prec(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* node, int32_t min_prec);
 kobel_str compiler__codegen__CCodeGen_gen_ident_expr(compiler__codegen__CCodeGen* self, kobel_str name);
 kobel_str compiler__codegen__CCodeGen_gen_lambda_expr(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* ast_node);
-kobel_str compiler__codegen__CCodeGen_c_escape_string_literal(compiler__codegen__CCodeGen* self, kobel_str raw);
 kobel_str compiler__codegen__CCodeGen_gen_literal_expr(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* ast_node, compiler__ast__NodeData__LiteralExpr* lit);
 kobel_str compiler__codegen__CCodeGen_gen_binary_expr(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* ast_node, compiler__ast__NodeData__BinaryExpr* bin, int32_t min_prec);
 kobel_str compiler__codegen__CCodeGen_gen_assoc_bin_part(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* node, compiler__lexer__TokenType op, kobel_str op_str, int32_t child_min);
@@ -7396,20 +7405,19 @@ compiler__ast__Receiver compiler__codegen__CCodeGen_callee_param_borrow_mode(com
 kobel_str compiler__codegen__CCodeGen_gen_call_arg(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* arg, compiler__ast__AstNode* callee_fn_node, size_t idx);
 kobel_str compiler__codegen__CCodeGen_gen_member_expr(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* ast_node, compiler__ast__NodeData__MemberExpr* mem, int32_t min_prec);
 kobel_str compiler__codegen__CCodeGen_gen_assign_expr(compiler__codegen__CCodeGen* self, compiler__ast__NodeData__AssignExpr* asgn, int32_t min_prec);
-kobel_str compiler__codegen__CCodeGen_gen_when_expr(compiler__codegen__CCodeGen* self, compiler__ast__NodeData__WhenExpr* we, int32_t min_prec);
-kobel_str compiler__codegen__CCodeGen_gen_tag_test(compiler__codegen__CCodeGen* self, kobel_str subject, bool is_ptr, kobel_str tag_field, kobel_str tag_const);
 kobel_str compiler__codegen__CCodeGen_gen_cast_expr(compiler__codegen__CCodeGen* self, compiler__ast__NodeData__CastExpr* cst, int32_t min_prec);
-bool compiler__codegen__CCodeGen_pat_has_and(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* node);
-kobel_str compiler__codegen__CCodeGen_gen_is_single_test(compiler__codegen__CCodeGen* self, kobel_str obj_str, compiler__ast__AstNode* info_node, compiler__ast__AstNode* target_node);
-kobel_str compiler__codegen__CCodeGen_gen_is_expr(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* ast_node, compiler__ast__NodeData__IsExpr* is_e, int32_t min_prec);
-kobel_str compiler__codegen__CCodeGen_gen_is_target_list_test(compiler__codegen__CCodeGen* self, kobel_str obj_str, std__collections__List_mut_ptr_compiler__ast__AstNode* elements);
-kobel_str compiler__codegen__CCodeGen_gen_when_test(compiler__codegen__CCodeGen* self, kobel_str cond, std__collections__List_mut_ptr_compiler__ast__AstNode* patterns);
-kobel_str compiler__codegen__CCodeGen_gen_when_test_prec(compiler__codegen__CCodeGen* self, kobel_str cond, std__collections__List_mut_ptr_compiler__ast__AstNode* patterns, int32_t min_prec);
 kobel_str compiler__codegen__CCodeGen_c_type_of(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* expr);
 kobel_str compiler__codegen__CCodeGen_c_type_or(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* expr, kobel_str fallback);
 bool compiler__codegen__CCodeGen_is_pointer_value(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* node);
 bool compiler__codegen__CCodeGen_is_str_value(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* node);
 bool compiler__codegen__CCodeGen_is_char_value(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* node);
+bool compiler__codegen__CCodeGen_ast_is_none_or_null(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* node);
+kobel_str compiler__codegen__CCodeGen_fn_display_name_for_c(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* fn_node, compiler__ast__NodeData__FnDecl* f);
+void compiler__codegen__CCodeGen_gen_fn_decl(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* fn_node, compiler__ast__NodeData__FnDecl* f, bool is_proto, kobel_str self_c_type);
+compiler__semantic__types__Type* compiler__codegen__CCodeGen_fn_ret_sem_type(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* fn_node, compiler__ast__NodeData__FnDecl* f, kobel_str self_c_type);
+kobel_str compiler__codegen__CCodeGen_fn_ret_c_type(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* fn_node, compiler__ast__NodeData__FnDecl* f, compiler__semantic__types__Type* ret_sem_ty);
+void compiler__codegen__CCodeGen_collect_lambdas_in_node(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* node, std__collections__List_mut_ptr_compiler__ast__AstNode* out);
+void compiler__codegen__CCodeGen_gen_lambda_helper(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* node);
 compiler__codegen__ConditionAlias compiler__codegen__ConditionAlias_init(kobel_str name, kobel_str c_type, kobel_str decl);
 compiler__codegen__CCodeGen compiler__codegen__CCodeGen_init(compiler__semantic__symbols__SymbolTable* symtab);
 compiler__semantic__types__Type* compiler__codegen__CCodeGen_node_type(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* node);
@@ -7447,6 +7455,15 @@ bool compiler__codegen__CCodeGen_enum_has_payload(compiler__codegen__CCodeGen* s
 kobel_str compiler__codegen__c_escape_str(kobel_str s);
 kobel_str compiler__codegen__c_format_int_literal(kobel_str raw);
 kobel_str compiler__codegen__c_format_float_literal(kobel_str raw);
+kobel_str compiler__codegen__c_escape_string_literal(kobel_str raw);
+kobel_str compiler__codegen__CCodeGen_gen_when_expr(compiler__codegen__CCodeGen* self, compiler__ast__NodeData__WhenExpr* we, int32_t min_prec);
+kobel_str compiler__codegen__CCodeGen_gen_tag_test(compiler__codegen__CCodeGen* self, kobel_str subject, bool is_ptr, kobel_str tag_field, kobel_str tag_const);
+bool compiler__codegen__CCodeGen_pat_has_and(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* node);
+kobel_str compiler__codegen__CCodeGen_gen_is_single_test(compiler__codegen__CCodeGen* self, kobel_str obj_str, compiler__ast__AstNode* info_node, compiler__ast__AstNode* target_node);
+kobel_str compiler__codegen__CCodeGen_gen_is_expr(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* ast_node, compiler__ast__NodeData__IsExpr* is_e, int32_t min_prec);
+kobel_str compiler__codegen__CCodeGen_gen_is_target_list_test(compiler__codegen__CCodeGen* self, kobel_str obj_str, std__collections__List_mut_ptr_compiler__ast__AstNode* elements);
+kobel_str compiler__codegen__CCodeGen_gen_when_test(compiler__codegen__CCodeGen* self, kobel_str cond, std__collections__List_mut_ptr_compiler__ast__AstNode* patterns);
+kobel_str compiler__codegen__CCodeGen_gen_when_test_prec(compiler__codegen__CCodeGen* self, kobel_str cond, std__collections__List_mut_ptr_compiler__ast__AstNode* patterns, int32_t min_prec);
 kobel_str compiler__codegen__CCodeGen_gen_program(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* program_node);
 void compiler__codegen__CCodeGen_gen_const_macro(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* cnode, compiler__ast__NodeData__ConstDecl* c);
 kobel_str compiler__codegen__CCodeGen_by_value_struct_name(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* node);
@@ -7459,14 +7476,6 @@ void compiler__codegen__CCodeGen_gen_payload_enum(compiler__codegen__CCodeGen* s
 void compiler__codegen__CCodeGen_gen_fault_runtime_helpers(compiler__codegen__CCodeGen* self, compiler__ast__NodeData__Program* prog, compiler__codegen__ReachableSet* live);
 void compiler__codegen__CCodeGen_gen_fault_decl(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* flt_node, compiler__ast__NodeData__FaultDecl* flt);
 void compiler__codegen__CCodeGen_gen_error_union_decl(compiler__codegen__CCodeGen* self, compiler__codegen__ErrorUnionDesc* eu);
-bool compiler__codegen__CCodeGen_ast_is_none_or_null(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* node);
-kobel_str compiler__codegen__CCodeGen_fn_display_name_for_c(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* fn_node, compiler__ast__NodeData__FnDecl* f);
-void compiler__codegen__CCodeGen_gen_fn_decl(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* fn_node, compiler__ast__NodeData__FnDecl* f, bool is_proto, kobel_str self_c_type);
-compiler__semantic__types__Type* compiler__codegen__CCodeGen_fn_ret_sem_type(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* fn_node, compiler__ast__NodeData__FnDecl* f, kobel_str self_c_type);
-kobel_str compiler__codegen__CCodeGen_fn_ret_c_type(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* fn_node, compiler__ast__NodeData__FnDecl* f, compiler__semantic__types__Type* ret_sem_ty);
-void compiler__codegen__CCodeGen_collect_lambdas_in_node(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* node, std__collections__List_mut_ptr_compiler__ast__AstNode* out);
-void compiler__codegen__CCodeGen_gen_lambda_helper(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* node);
-bool compiler__ast__NodeData__WhenExpr_has_blocks(compiler__ast__NodeData__WhenExpr* self);
 kobel_str compiler__codegen__CCodeGen_gen_cond(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* cond);
 void compiler__codegen__CCodeGen_gen_block_body(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* node);
 void compiler__codegen__CCodeGen_gen_statement(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* node);
@@ -7477,9 +7486,6 @@ void compiler__codegen__CCodeGen_gen_var_decl_stmt(compiler__codegen__CCodeGen* 
 void compiler__codegen__CCodeGen_gen_elvis_chain(compiler__codegen__CCodeGen* self, kobel_str decl_lhs, kobel_str target_lhs, compiler__ast__AstNode* val_expr, bool is_str_initial);
 void compiler__codegen__CCodeGen_gen_var_elvis_init(compiler__codegen__CCodeGen* self, compiler__ast__NodeData__VarDeclStmt* vd, compiler__ast__AstNode* init_e, kobel_str ty_str, bool is_str_ty);
 void compiler__codegen__CCodeGen_gen_destruct_decl_stmt(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* node, compiler__ast__NodeData__DestructDeclStmt* ds);
-std__collections__List_compiler__codegen__ConditionAlias compiler__codegen__CCodeGen_collect_condition_aliases(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* expr);
-bool compiler__codegen__CCodeGen_has_alias_type_conflict(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* expr, std__collections__List_compiler__codegen__ConditionAlias* aliases);
-void compiler__codegen__CCodeGen_gen_if_stmt(compiler__codegen__CCodeGen* self, compiler__ast__NodeData__IfStmt* ifs);
 void compiler__codegen__CCodeGen_gen_while_stmt(compiler__codegen__CCodeGen* self, compiler__ast__NodeData__WhileStmt* wh);
 void compiler__codegen__CCodeGen_emit_eu_main_fail_loc(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* node);
 void compiler__codegen__CCodeGen_gen_return_stmt(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* node, compiler__ast__NodeData__ReturnStmt* ret);
@@ -7487,12 +7493,6 @@ void compiler__codegen__CCodeGen_gen_expr_stmt(compiler__codegen__CCodeGen* self
 void compiler__codegen__CCodeGen_gen_assign_elvis_stmt(compiler__codegen__CCodeGen* self, compiler__ast__NodeData__AssignExpr* asg, compiler__ast__AstNode* asg_val);
 void compiler__codegen__CCodeGen_gen_elvis_jump_stmt(compiler__codegen__CCodeGen* self, compiler__ast__NodeData__BinaryExpr* bin);
 void compiler__codegen__CCodeGen_gen_yield_stmt(compiler__codegen__CCodeGen* self, compiler__ast__NodeData__YieldStmt* ys);
-bool compiler__codegen__CCodeGen_is_multi_target_list(compiler__codegen__CCodeGen* self, compiler__ast__NodeData__IsExpr* is_e);
-kobel_str compiler__codegen__CCodeGen_when_arm_binding(compiler__codegen__CCodeGen* self, std__collections__List_mut_ptr_compiler__ast__AstNode* patterns, compiler__ast__AstNode* cond);
-void compiler__codegen__CCodeGen_gen_when_stmt(compiler__codegen__CCodeGen* self, compiler__ast__NodeData__WhenStmt* ws);
-kobel_str compiler__codegen__CCodeGen_gen_smart_cast_decl(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* is_node, compiler__ast__NodeData__IsExpr* is_e, compiler__ast__AstNode* subject, kobel_str var_name);
-void compiler__codegen__CCodeGen_gen_when_with_target(compiler__codegen__CCodeGen* self, compiler__ast__NodeData__WhenExpr* we, kobel_str target_name, bool is_ret);
-void compiler__codegen__CCodeGen_gen_catch_with_target(compiler__codegen__CCodeGen* self, compiler__ast__NodeData__CatchExpr* ce, kobel_str target_name);
 bool compiler__codegen__is_jump_or_block(compiler__ast__AstNode* node);
 kobel_str compiler__codegen__c_type_for_name(kobel_str name);
 kobel_str compiler__codegen__c_pointer_type(kobel_str sub, bool mutable, bool is_char);
@@ -38968,6 +38968,633 @@ return compiler__semantic__types__TraitInfo_has_impl(t, (*s->info).name);
 return false;
 }
 
+static bool __lambda_fn_66(void* __raw_env, compiler__ast__AstNode* p) {
+    (void)__raw_env;
+    return compiler__ast__AstNode_unwrap_group(p) != NULL && compiler__ast__AstNode_unwrap_group(p)->data.tag == compiler__ast__NodeData__IsExpr__TAG;
+}
+
+static bool __lambda_fn_67(void* __raw_env, compiler__ast__WhenArm* arm) {
+    (void)__raw_env;
+    return (arm->body != NULL && arm->body->data.tag == compiler__ast__NodeData__BlockStmt__TAG) || std__collections__List_mut_ptr_compiler__ast__AstNode_any(&arm->patterns, (kobel_closure){ (void*)__lambda_fn_66, NULL });
+}
+
+bool compiler__ast__NodeData__WhenExpr_has_blocks(compiler__ast__NodeData__WhenExpr* self) {
+    return std__collections__List_compiler__ast__WhenArm_any_ptr(&self->arms, (kobel_closure){ (void*)__lambda_fn_67, NULL });
+}
+
+struct __lambda_env_68 {
+    compiler__codegen__ConditionAlias l;
+};
+
+static bool __lambda_fn_68(void* __raw_env, compiler__codegen__ConditionAlias item) {
+    struct __lambda_env_68* __env = (struct __lambda_env_68*)__raw_env;
+    return kobel_streq(item.name, (__env->l).name);
+}
+
+struct __lambda_env_69 {
+    compiler__codegen__ConditionAlias r;
+};
+
+static bool __lambda_fn_69(void* __raw_env, compiler__codegen__ConditionAlias item) {
+    struct __lambda_env_69* __env = (struct __lambda_env_69*)__raw_env;
+    return kobel_streq(item.name, (__env->r).name);
+}
+
+std__collections__List_compiler__codegen__ConditionAlias compiler__codegen__CCodeGen_collect_condition_aliases(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* expr) {
+std__collections__List_compiler__codegen__ConditionAlias res = std__collections__List_compiler__codegen__ConditionAlias_init(NULL, 0);
+bool __kobel_alive_res = true;
+if (expr == NULL) {
+{
+std__collections__List_compiler__codegen__ConditionAlias __ret_tmp = (__kobel_alive_res = false, res);
+if (__kobel_alive_res) __kobel_drop_std__collections__List_compiler__codegen__ConditionAlias(&res);
+return __ret_tmp;
+}
+}
+compiler__ast__AstNode* cur = compiler__ast__AstNode_unwrap_group(expr);
+{
+compiler__ast__NodeData__BinaryExpr* bin = NULL;
+if (cur != NULL && cur->data.tag == compiler__ast__NodeData__BinaryExpr__TAG && (bin = (compiler__ast__NodeData__BinaryExpr*)(&cur->data.u.BinaryExpr), 1) && bin->op == 30) {
+std__collections__List_compiler__codegen__ConditionAlias left = compiler__codegen__CCodeGen_collect_condition_aliases(self, bin->left);
+bool __kobel_alive_left = true;
+std__collections__List_compiler__codegen__ConditionAlias right = compiler__codegen__CCodeGen_collect_condition_aliases(self, bin->right);
+bool __kobel_alive_right = true;
+{
+size_t __for_n = std__collections__List_compiler__codegen__ConditionAlias_count(&left);
+size_t __for_i = 0;
+while (__for_i < __for_n) {
+compiler__codegen__ConditionAlias l = std__collections__List_compiler__codegen__ConditionAlias_at(&left, __for_i);
+if (!std__collections__List_compiler__codegen__ConditionAlias_any(&res, (kobel_closure){ (void*)__lambda_fn_68, (void*)&(struct __lambda_env_68){ l } })) {
+std__collections__List_compiler__codegen__ConditionAlias_plus_assign(&res, l);
+}
+__for_i = __for_i + 1;
+}
+}
+{
+size_t __for_n = std__collections__List_compiler__codegen__ConditionAlias_count(&right);
+size_t __for_i = 0;
+while (__for_i < __for_n) {
+compiler__codegen__ConditionAlias r = std__collections__List_compiler__codegen__ConditionAlias_at(&right, __for_i);
+if (!std__collections__List_compiler__codegen__ConditionAlias_any(&res, (kobel_closure){ (void*)__lambda_fn_69, (void*)&(struct __lambda_env_69){ r } })) {
+std__collections__List_compiler__codegen__ConditionAlias_plus_assign(&res, r);
+}
+__for_i = __for_i + 1;
+}
+}
+{
+std__collections__List_compiler__codegen__ConditionAlias __ret_tmp = (__kobel_alive_res = false, res);
+if (__kobel_alive_right) __kobel_drop_std__collections__List_compiler__codegen__ConditionAlias(&right);
+if (__kobel_alive_left) __kobel_drop_std__collections__List_compiler__codegen__ConditionAlias(&left);
+if (__kobel_alive_res) __kobel_drop_std__collections__List_compiler__codegen__ConditionAlias(&res);
+return __ret_tmp;
+}
+}
+}
+{
+compiler__ast__NodeData__IsExpr* is_e = NULL;
+if (cur != NULL && cur->data.tag == compiler__ast__NodeData__IsExpr__TAG && (is_e = (compiler__ast__NodeData__IsExpr*)(&cur->data.u.IsExpr), 1) && !str_empty(is_e->alias)) {
+kobel_str target_name = compiler__codegen__CCodeGen_c_type_from_type_node(self, is_e->target_type);
+kobel_str decl = kobel_concat(4, target_name, KOBEL_STR("* "), is_e->alias, KOBEL_STR(" = NULL;"));
+std__collections__List_compiler__codegen__ConditionAlias_plus_assign(&res, compiler__codegen__ConditionAlias_init(is_e->alias, target_name, decl));
+}
+}
+{
+std__collections__List_compiler__codegen__ConditionAlias __ret_tmp = (__kobel_alive_res = false, res);
+if (__kobel_alive_res) __kobel_drop_std__collections__List_compiler__codegen__ConditionAlias(&res);
+return __ret_tmp;
+}
+}
+
+struct __lambda_env_70 {
+    compiler__codegen__ConditionAlias ca;
+};
+
+static bool __lambda_fn_70(void* __raw_env, compiler__codegen__ConditionAlias a) {
+    struct __lambda_env_70* __env = (struct __lambda_env_70*)__raw_env;
+    return kobel_streq((__env->ca).name, a.name) && !kobel_streq((__env->ca).c_type, a.c_type);
+}
+
+struct __lambda_env_71 {
+    std__collections__List_compiler__codegen__ConditionAlias aliases;
+};
+
+static bool __lambda_fn_71(void* __raw_env, compiler__codegen__ConditionAlias ca) {
+    struct __lambda_env_71* __env = (struct __lambda_env_71*)__raw_env;
+    return std__collections__List_compiler__codegen__ConditionAlias_any(&(__env->aliases), (kobel_closure){ (void*)__lambda_fn_70, (void*)&(struct __lambda_env_70){ ca } });
+}
+
+bool compiler__codegen__CCodeGen_has_alias_type_conflict(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* expr, std__collections__List_compiler__codegen__ConditionAlias* aliases) {
+std__collections__List_compiler__codegen__ConditionAlias cond_aliases = compiler__codegen__CCodeGen_collect_condition_aliases(self, expr);
+bool __kobel_alive_cond_aliases = true;
+{
+bool __ret_tmp = std__collections__List_compiler__codegen__ConditionAlias_any(&cond_aliases, (kobel_closure){ (void*)__lambda_fn_71, (void*)&(struct __lambda_env_71){ (*aliases) } });
+if (__kobel_alive_cond_aliases) __kobel_drop_std__collections__List_compiler__codegen__ConditionAlias(&cond_aliases);
+return __ret_tmp;
+}
+}
+
+struct __lambda_env_72 {
+    compiler__codegen__ConditionAlias ea;
+};
+
+static bool __lambda_fn_72(void* __raw_env, compiler__codegen__ConditionAlias a) {
+    struct __lambda_env_72* __env = (struct __lambda_env_72*)__raw_env;
+    return kobel_streq(a.name, (__env->ea).name);
+}
+
+void compiler__codegen__CCodeGen_gen_if_stmt(compiler__codegen__CCodeGen* self, compiler__ast__NodeData__IfStmt* ifs) {
+std__collections__List_compiler__codegen__ConditionAlias aliases = compiler__codegen__CCodeGen_collect_condition_aliases(self, ifs->condition);
+bool __kobel_alive_aliases = true;
+compiler__ast__AstNode* cur_elif = ifs->else_branch;
+while (cur_elif != NULL) {
+{
+compiler__ast__NodeData__IfStmt* elif = NULL;
+if (cur_elif != NULL && cur_elif->data.tag == compiler__ast__NodeData__IfStmt__TAG && (elif = (compiler__ast__NodeData__IfStmt*)(&cur_elif->data.u.IfStmt), 1)) {
+if (compiler__codegen__CCodeGen_has_alias_type_conflict(self, elif->condition, &aliases)) {
+break;
+}
+std__collections__List_compiler__codegen__ConditionAlias elif_aliases = compiler__codegen__CCodeGen_collect_condition_aliases(self, elif->condition);
+bool __kobel_alive_elif_aliases = true;
+{
+size_t __for_n = std__collections__List_compiler__codegen__ConditionAlias_count(&elif_aliases);
+size_t __for_i = 0;
+while (__for_i < __for_n) {
+compiler__codegen__ConditionAlias ea = std__collections__List_compiler__codegen__ConditionAlias_at(&elif_aliases, __for_i);
+if (!std__collections__List_compiler__codegen__ConditionAlias_any(&aliases, (kobel_closure){ (void*)__lambda_fn_72, (void*)&(struct __lambda_env_72){ ea } })) {
+std__collections__List_compiler__codegen__ConditionAlias_plus_assign(&aliases, ea);
+}
+__for_i = __for_i + 1;
+}
+}
+cur_elif = elif->else_branch;
+if (__kobel_alive_elif_aliases) __kobel_drop_std__collections__List_compiler__codegen__ConditionAlias(&elif_aliases);
+} else {
+break;
+}
+}
+}
+compiler__ast__AstNode* cond = compiler__ast__AstNode_unwrap_group(ifs->condition);
+kobel_str cast_decl = KOBEL_STR("");
+{
+compiler__ast__NodeData__IsExpr* is_e = NULL;
+if (cond != NULL && cond->data.tag == compiler__ast__NodeData__IsExpr__TAG && (is_e = (compiler__ast__NodeData__IsExpr*)(&cond->data.u.IsExpr), 1) && !compiler__codegen__CCodeGen_is_multi_target_list(self, is_e) && str_empty(is_e->alias)) {
+compiler__ast__AstNode* subj_raw = compiler__codegen__CCodeGen_is_subject(self, cond, is_e) != NULL ? compiler__ast__AstNode_unwrap_group(compiler__codegen__CCodeGen_is_subject(self, cond, is_e)) : NULL;
+if (subj_raw != NULL) {
+compiler__ast__AstNode* subj_node = subj_raw;
+{
+compiler__ast__NodeData__IdentifierExpr* id = NULL;
+if (subj_raw != NULL && subj_raw->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG && (id = (compiler__ast__NodeData__IdentifierExpr*)(&subj_raw->data.u.IdentifierExpr), 1)) {
+cast_decl = compiler__codegen__CCodeGen_gen_smart_cast_decl(self, cond, is_e, subj_node, compiler__codegen__CCodeGen_ident_c_name(self, subj_node, id->name));
+}
+}
+}
+}
+}
+bool has_aliases = !std__collections__List_compiler__codegen__ConditionAlias_empty(&aliases);
+if (has_aliases) {
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("{\n"));
+{
+size_t __for_n = std__collections__List_compiler__codegen__ConditionAlias_count(&aliases);
+size_t __for_i = 0;
+while (__for_i < __for_n) {
+compiler__codegen__ConditionAlias a = std__collections__List_compiler__codegen__ConditionAlias_at(&aliases, __for_i);
+std__string__StringBuilder_plus_assign_2(&self->out, a.decl);
+std__string__StringBuilder_plus_assign_2_2(&self->out, '\n');
+__for_i = __for_i + 1;
+}
+}
+}
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("if "));
+std__string__StringBuilder_plus_assign_2(&self->out, compiler__codegen__CCodeGen_gen_cond(self, ifs->condition));
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(" {\n"));
+if (!str_empty(cast_decl)) {
+std__string__StringBuilder_plus_assign_2(&self->out, cast_decl);
+std__string__StringBuilder_plus_assign_2_2(&self->out, '\n');
+}
+compiler__codegen__CCodeGen_gen_block_body(self, ifs->then_branch);
+compiler__ast__AstNode* last_cond = cond;
+compiler__ast__AstNode* cur_else = ifs->else_branch;
+while (cur_else != NULL) {
+{
+compiler__ast__NodeData__IfStmt* elif = NULL;
+if (cur_else != NULL && cur_else->data.tag == compiler__ast__NodeData__IfStmt__TAG && (elif = (compiler__ast__NodeData__IfStmt*)(&cur_else->data.u.IfStmt), 1)) {
+if (compiler__codegen__CCodeGen_has_alias_type_conflict(self, elif->condition, &aliases)) {
+break;
+}
+compiler__ast__AstNode* elif_cond = compiler__ast__AstNode_unwrap_group(elif->condition);
+last_cond = elif_cond;
+kobel_str elif_cast = KOBEL_STR("");
+{
+compiler__ast__NodeData__IsExpr* elif_is_e = NULL;
+if (elif_cond != NULL && elif_cond->data.tag == compiler__ast__NodeData__IsExpr__TAG && (elif_is_e = (compiler__ast__NodeData__IsExpr*)(&elif_cond->data.u.IsExpr), 1) && !compiler__codegen__CCodeGen_is_multi_target_list(self, elif_is_e) && str_empty(elif_is_e->alias)) {
+compiler__ast__AstNode* elif_subj = compiler__codegen__CCodeGen_is_subject(self, elif_cond, elif_is_e) != NULL ? compiler__ast__AstNode_unwrap_group(compiler__codegen__CCodeGen_is_subject(self, elif_cond, elif_is_e)) : NULL;
+if (elif_subj != NULL) {
+compiler__ast__AstNode* elif_subj_node = elif_subj;
+{
+compiler__ast__NodeData__IdentifierExpr* id = NULL;
+if (elif_subj != NULL && elif_subj->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG && (id = (compiler__ast__NodeData__IdentifierExpr*)(&elif_subj->data.u.IdentifierExpr), 1)) {
+elif_cast = compiler__codegen__CCodeGen_gen_smart_cast_decl(self, elif_cond, elif_is_e, elif_subj_node, compiler__codegen__CCodeGen_ident_c_name(self, elif_subj_node, id->name));
+}
+}
+}
+}
+}
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("} else if "));
+std__string__StringBuilder_plus_assign_2(&self->out, compiler__codegen__CCodeGen_gen_cond(self, elif->condition));
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(" {\n"));
+if (!str_empty(elif_cast)) {
+std__string__StringBuilder_plus_assign_2(&self->out, elif_cast);
+std__string__StringBuilder_plus_assign_2_2(&self->out, '\n');
+}
+compiler__codegen__CCodeGen_gen_block_body(self, elif->then_branch);
+cur_else = elif->else_branch;
+} else {
+break;
+}
+}
+}
+if (cur_else != NULL) {
+kobel_str else_cast = KOBEL_STR("");
+{
+compiler__ast__NodeData__UnaryExpr* neg_un = NULL;
+if (last_cond != NULL && last_cond->data.tag == compiler__ast__NodeData__UnaryExpr__TAG && (neg_un = (compiler__ast__NodeData__UnaryExpr*)(&last_cond->data.u.UnaryExpr), 1) && neg_un->op == 4 && !neg_un->is_postfix) {
+compiler__ast__AstNode* inner_is = compiler__ast__AstNode_unwrap_group(neg_un->operand);
+{
+compiler__ast__NodeData__IsExpr* else_is_e = NULL;
+if (inner_is != NULL && inner_is->data.tag == compiler__ast__NodeData__IsExpr__TAG && (else_is_e = (compiler__ast__NodeData__IsExpr*)(&inner_is->data.u.IsExpr), 1) && !compiler__codegen__CCodeGen_is_multi_target_list(self, else_is_e) && str_empty(else_is_e->alias)) {
+compiler__ast__AstNode* else_subj = compiler__codegen__CCodeGen_is_subject(self, inner_is, else_is_e) != NULL ? compiler__ast__AstNode_unwrap_group(compiler__codegen__CCodeGen_is_subject(self, inner_is, else_is_e)) : NULL;
+if (else_subj != NULL) {
+compiler__ast__AstNode* else_subj_node = else_subj;
+{
+compiler__ast__NodeData__IdentifierExpr* id = NULL;
+if (else_subj != NULL && else_subj->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG && (id = (compiler__ast__NodeData__IdentifierExpr*)(&else_subj->data.u.IdentifierExpr), 1)) {
+else_cast = compiler__codegen__CCodeGen_gen_smart_cast_decl(self, inner_is, else_is_e, else_subj_node, compiler__codegen__CCodeGen_ident_c_name(self, else_subj_node, id->name));
+}
+}
+}
+}
+}
+}
+}
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("} else {\n"));
+if (!str_empty(else_cast)) {
+std__string__StringBuilder_plus_assign_2(&self->out, else_cast);
+std__string__StringBuilder_plus_assign_2_2(&self->out, '\n');
+}
+compiler__codegen__CCodeGen_gen_block_body(self, cur_else);
+}
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("}\n"));
+if (has_aliases) {
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("}\n"));
+}
+if (__kobel_alive_aliases) __kobel_drop_std__collections__List_compiler__codegen__ConditionAlias(&aliases);
+}
+
+bool compiler__codegen__CCodeGen_is_multi_target_list(compiler__codegen__CCodeGen* self, compiler__ast__NodeData__IsExpr* is_e) {
+{
+compiler__ast__NodeData__ArrayLiteralExpr* al = NULL;
+if (is_e->target_type != NULL && is_e->target_type->data.tag == compiler__ast__NodeData__ArrayLiteralExpr__TAG && (al = (compiler__ast__NodeData__ArrayLiteralExpr*)(&is_e->target_type->data.u.ArrayLiteralExpr), 1)) {
+return al->elements.len != 1;
+}
+}
+return false;
+}
+
+kobel_str compiler__codegen__CCodeGen_when_arm_binding(compiler__codegen__CCodeGen* self, std__collections__List_mut_ptr_compiler__ast__AstNode* patterns, compiler__ast__AstNode* cond) {
+if (cond == NULL || patterns->len != 1) {
+return KOBEL_STR("");
+}
+compiler__ast__AstNode* pat = compiler__ast__AstNode_unwrap_group(__kobel_unwrap___kobel_eu_mut_ptr_compiler__ast__AstNode__std__collections__CollectionErr(std__collections__List_mut_ptr_compiler__ast__AstNode_first(patterns), "src/compiler/codegen/control.kb", 211, 29, "CCodeGen_when_arm_binding"));
+{
+compiler__ast__NodeData__IsExpr* is_e = NULL;
+if (pat != NULL && pat->data.tag == compiler__ast__NodeData__IsExpr__TAG && (is_e = (compiler__ast__NodeData__IsExpr*)(&pat->data.u.IsExpr), 1)) {
+if (compiler__codegen__CCodeGen_is_multi_target_list(self, is_e)) {
+return KOBEL_STR("");
+}
+if (!str_empty(is_e->alias)) {
+return is_e->alias;
+}
+compiler__ast__AstNode* unwrapped_cond = compiler__ast__AstNode_unwrap_group(cond);
+{
+compiler__ast__NodeData__IdentifierExpr* id = NULL;
+if (unwrapped_cond != NULL && unwrapped_cond->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG && (id = (compiler__ast__NodeData__IdentifierExpr*)(&unwrapped_cond->data.u.IdentifierExpr), 1)) {
+return compiler__codegen__CCodeGen_ident_c_name(self, unwrapped_cond, id->name);
+}
+}
+}
+}
+return KOBEL_STR("");
+}
+
+void compiler__codegen__CCodeGen_gen_when_stmt(compiler__codegen__CCodeGen* self, compiler__ast__NodeData__WhenStmt* ws) {
+kobel_str cond = ws->condition != NULL ? compiler__codegen__CCodeGen_gen_expr_prec(self, ws->condition, compiler__codegen__PREC_POSTFIX) : KOBEL_STR("");
+bool first = true;
+{
+size_t __for_n = std__collections__List_compiler__ast__WhenArm_count(&ws->arms);
+size_t __for_i = 0;
+while (__for_i < __for_n) {
+compiler__ast__WhenArm* arm = std__collections__List_compiler__ast__WhenArm_at_ptr(&ws->arms, __for_i);
+kobel_str cast_decl = KOBEL_STR("");
+kobel_str bound = compiler__codegen__CCodeGen_when_arm_binding(self, &arm->patterns, ws->condition);
+if (!str_empty(bound)) {
+compiler__ast__AstNode* pat_node = compiler__ast__AstNode_unwrap_group(__kobel_unwrap___kobel_eu_mut_ptr_compiler__ast__AstNode__std__collections__CollectionErr(std__collections__List_mut_ptr_compiler__ast__AstNode_first(&arm->patterns), "src/compiler/codegen/control.kb", 230, 40, "CCodeGen_gen_when_stmt"));
+{
+compiler__ast__NodeData__IsExpr* is_e = NULL;
+if (pat_node != NULL && pat_node->data.tag == compiler__ast__NodeData__IsExpr__TAG && (is_e = (compiler__ast__NodeData__IsExpr*)(&pat_node->data.u.IsExpr), 1)) {
+compiler__ast__AstNode* raw_cond = compiler__ast__AstNode_unwrap_group(ws->condition);
+kobel_str subj_expr = compiler__codegen__CCodeGen_gen_expr(self, ws->condition);
+{
+compiler__ast__NodeData__IdentifierExpr* id = NULL;
+if (raw_cond != NULL && raw_cond->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG && (id = (compiler__ast__NodeData__IdentifierExpr*)(&raw_cond->data.u.IdentifierExpr), 1)) {
+subj_expr = compiler__codegen__CCodeGen_ident_c_name(self, raw_cond, id->name);
+}
+}
+compiler__ast__AstNode* is_subj = compiler__codegen__CCodeGen_is_subject(self, pat_node, is_e);
+if (is_subj == NULL) is_subj = ws->condition;
+cast_decl = compiler__codegen__CCodeGen_gen_smart_cast_decl(self, pat_node, is_e, compiler__ast__AstNode_unwrap_group(is_subj), subj_expr);
+}
+}
+}
+if (arm->is_else) {
+std__string__StringBuilder_plus_assign_2(&self->out, first ? KOBEL_STR("{\n") : KOBEL_STR("} else {\n"));
+} else {
+kobel_str test = compiler__codegen__CCodeGen_gen_when_test(self, cond, &arm->patterns);
+std__string__StringBuilder_plus_assign_2(&self->out, first ? KOBEL_STR("if (") : KOBEL_STR("} else if ("));
+std__string__StringBuilder_plus_assign_2(&self->out, test);
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(") {\n"));
+}
+if (!str_empty(cast_decl)) {
+std__string__StringBuilder_plus_assign_2(&self->out, cast_decl);
+std__string__StringBuilder_plus_assign_2_2(&self->out, '\n');
+}
+compiler__codegen__CCodeGen_gen_block_body(self, arm->body);
+first = false;
+__for_i = __for_i + 1;
+}
+}
+if (!first) {
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("}\n"));
+}
+}
+
+kobel_str compiler__codegen__CCodeGen_gen_smart_cast_decl(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* is_node, compiler__ast__NodeData__IsExpr* is_e, compiler__ast__AstNode* subject, kobel_str var_name) {
+compiler__semantic__symbols__IsPatternInfo pat_info = compiler__codegen__CCodeGen_is_pattern_info(self, is_node);
+compiler__ast__AstNode* target_node = is_e->target_type;
+{
+compiler__ast__NodeData__ArrayLiteralExpr* al = NULL;
+if (target_node != NULL && target_node->data.tag == compiler__ast__NodeData__ArrayLiteralExpr__TAG && (al = (compiler__ast__NodeData__ArrayLiteralExpr*)(&target_node->data.u.ArrayLiteralExpr), 1) && !std__collections__List_mut_ptr_compiler__ast__AstNode_empty(&al->elements)) {
+target_node = __kobel_unwrap___kobel_eu_mut_ptr_compiler__ast__AstNode__std__collections__CollectionErr(std__collections__List_mut_ptr_compiler__ast__AstNode_first(&al->elements), "src/compiler/codegen/control.kb", 271, 37, "CCodeGen_gen_smart_cast_decl");
+}
+}
+kobel_str target_name = compiler__codegen__CCodeGen_c_type_from_type_node(self, target_node);
+kobel_str bound_name = !str_empty(is_e->alias) ? is_e->alias : var_name;
+bool is_ptr = pat_info.is_ptr ? true : compiler__codegen__CCodeGen_is_pointer_value(self, subject);
+kobel_str subj = compiler__codegen__expr_needs_parens_for_member(subject) ? kobel_concat(3, KOBEL_STR("("), var_name, KOBEL_STR(")")) : var_name;
+if (!str_empty(is_e->alias)) {
+if (is_ptr) {
+if (!str_empty(pat_info.payload_path)) {
+if (pat_info.payload_ptr) {
+return kobel_concat(8, target_name, KOBEL_STR("* "), bound_name, KOBEL_STR(" = "), subj, KOBEL_STR("->"), pat_info.payload_path, KOBEL_STR(";"));
+}
+return kobel_concat(10, target_name, KOBEL_STR("* "), bound_name, KOBEL_STR(" = ("), target_name, KOBEL_STR("*)(&"), subj, KOBEL_STR("->"), pat_info.payload_path, KOBEL_STR(");"));
+}
+return kobel_concat(8, target_name, KOBEL_STR("* "), bound_name, KOBEL_STR(" = ("), target_name, KOBEL_STR("*)"), var_name, KOBEL_STR(";"));
+}
+if (!str_empty(pat_info.payload_path)) {
+if (pat_info.payload_ptr) {
+return kobel_concat(8, target_name, KOBEL_STR("* "), bound_name, KOBEL_STR(" = "), subj, KOBEL_STR("."), pat_info.payload_path, KOBEL_STR(";"));
+}
+return kobel_concat(10, target_name, KOBEL_STR("* "), bound_name, KOBEL_STR(" = ("), target_name, KOBEL_STR("*)(&"), subj, KOBEL_STR("."), pat_info.payload_path, KOBEL_STR(");"));
+}
+return kobel_concat(8, target_name, KOBEL_STR("* "), bound_name, KOBEL_STR(" = ("), target_name, KOBEL_STR("*)&"), var_name, KOBEL_STR(";"));
+}
+if (!str_empty(pat_info.payload_path)) {
+kobel_str src = is_ptr ? var_name : kobel_concat(2, KOBEL_STR("&"), var_name);
+kobel_str bound = pat_info.payload_ptr ? kobel_concat(6, KOBEL_STR("(("), pat_info.base_c_name, KOBEL_STR("*)__orig_"), var_name, KOBEL_STR(")->"), pat_info.payload_path) : kobel_concat(7, KOBEL_STR("(&(("), pat_info.base_c_name, KOBEL_STR("*)__orig_"), var_name, KOBEL_STR(")->"), pat_info.payload_path, KOBEL_STR(")"));
+return kobel_concat(13, KOBEL_STR("void* __orig_"), var_name, KOBEL_STR(" = (void*)"), src, KOBEL_STR(";\n"), target_name, KOBEL_STR("* "), var_name, KOBEL_STR(" = ("), target_name, KOBEL_STR("*)("), bound, KOBEL_STR(");"));
+}
+if (is_ptr) {
+return kobel_concat(13, KOBEL_STR("void* __orig_"), var_name, KOBEL_STR(" = (void*)"), var_name, KOBEL_STR(";\n"), target_name, KOBEL_STR("* "), var_name, KOBEL_STR(" = ("), target_name, KOBEL_STR("*)__orig_"), var_name, KOBEL_STR(";"));
+}
+return kobel_concat(13, KOBEL_STR("void* __orig_"), var_name, KOBEL_STR(" = (void*)&"), var_name, KOBEL_STR(";\n"), target_name, KOBEL_STR("* "), var_name, KOBEL_STR(" = ("), target_name, KOBEL_STR("*)__orig_"), var_name, KOBEL_STR(";"));
+}
+
+void compiler__codegen__CCodeGen_gen_when_with_target(compiler__codegen__CCodeGen* self, compiler__ast__NodeData__WhenExpr* we, kobel_str target_name, bool is_ret) {
+kobel_str cond = we->condition != NULL ? compiler__codegen__CCodeGen_gen_expr_prec(self, we->condition, compiler__codegen__PREC_POSTFIX) : KOBEL_STR("");
+bool first = true;
+kobel_str prev_target = self->yield_target;
+bool prev_is_ret = self->is_yield_return;
+kobel_str prev_exit = self->yield_exit_label;
+size_t prev_defer_depth = self->yield_defer_depth;
+self->when_label_counter++;
+size_t when_id = self->when_label_counter;
+self->yield_exit_label = is_ret ? KOBEL_STR("") : kobel_concat(2, KOBEL_STR("__when_end_"), usz_to_str(when_id));
+self->yield_target = target_name;
+self->is_yield_return = is_ret;
+self->yield_defer_depth = self->scope_starts.len;
+bool has_else = false;
+{
+size_t __for_n = std__collections__List_compiler__ast__WhenArm_count(&we->arms);
+size_t __for_i = 0;
+while (__for_i < __for_n) {
+compiler__ast__WhenArm* arm = std__collections__List_compiler__ast__WhenArm_at_ptr(&we->arms, __for_i);
+if (arm->is_else) {
+has_else = true;
+}
+__for_i = __for_i + 1;
+}
+}
+size_t arm_idx = 0;
+{
+size_t __for_n = std__collections__List_compiler__ast__WhenArm_count(&we->arms);
+size_t __for_i = 0;
+while (__for_i < __for_n) {
+compiler__ast__WhenArm* arm = std__collections__List_compiler__ast__WhenArm_at_ptr(&we->arms, __for_i);
+bool is_last = arm_idx == we->arms.len - 1;
+kobel_str cast_decl = KOBEL_STR("");
+kobel_str bound = compiler__codegen__CCodeGen_when_arm_binding(self, &arm->patterns, we->condition);
+if (!str_empty(bound)) {
+compiler__ast__AstNode* pat_node = compiler__ast__AstNode_unwrap_group(__kobel_unwrap___kobel_eu_mut_ptr_compiler__ast__AstNode__std__collections__CollectionErr(std__collections__List_mut_ptr_compiler__ast__AstNode_first(&arm->patterns), "src/compiler/codegen/control.kb", 352, 40, "CCodeGen_gen_when_with_target"));
+{
+compiler__ast__NodeData__IsExpr* is_e = NULL;
+if (pat_node != NULL && pat_node->data.tag == compiler__ast__NodeData__IsExpr__TAG && (is_e = (compiler__ast__NodeData__IsExpr*)(&pat_node->data.u.IsExpr), 1)) {
+compiler__ast__AstNode* raw_cond = compiler__ast__AstNode_unwrap_group(we->condition);
+kobel_str subj_expr = compiler__codegen__CCodeGen_gen_expr(self, we->condition);
+{
+compiler__ast__NodeData__IdentifierExpr* id = NULL;
+if (raw_cond != NULL && raw_cond->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG && (id = (compiler__ast__NodeData__IdentifierExpr*)(&raw_cond->data.u.IdentifierExpr), 1)) {
+subj_expr = compiler__codegen__CCodeGen_ident_c_name(self, raw_cond, id->name);
+}
+}
+compiler__ast__AstNode* is_subj = compiler__codegen__CCodeGen_is_subject(self, pat_node, is_e);
+if (is_subj == NULL) is_subj = we->condition;
+cast_decl = compiler__codegen__CCodeGen_gen_smart_cast_decl(self, pat_node, is_e, compiler__ast__AstNode_unwrap_group(is_subj), subj_expr);
+}
+}
+}
+if (arm->is_else) {
+std__string__StringBuilder_plus_assign_2(&self->out, first ? KOBEL_STR("{\n") : KOBEL_STR("} else {\n"));
+} else if (!has_else && is_last && !first) {
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("} else {\n"));
+} else {
+kobel_str test = compiler__codegen__CCodeGen_gen_when_test(self, cond, &arm->patterns);
+std__string__StringBuilder_plus_assign_2(&self->out, first ? KOBEL_STR("if (") : KOBEL_STR("} else if ("));
+std__string__StringBuilder_plus_assign_2(&self->out, test);
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(") {\n"));
+}
+if (!str_empty(cast_decl)) {
+std__string__StringBuilder_plus_assign_2(&self->out, cast_decl);
+std__string__StringBuilder_plus_assign_2_2(&self->out, '\n');
+}
+compiler__ast__AstNode* arm_b = arm->body;
+{
+compiler__ast__NodeData__BlockStmt* blk = NULL;
+if (arm_b != NULL && arm_b->data.tag == compiler__ast__NodeData__BlockStmt__TAG && (blk = (compiler__ast__NodeData__BlockStmt*)(&arm_b->data.u.BlockStmt), 1)) {
+compiler__codegen__CCodeGen_enter_defer_scope(self);
+{
+size_t __for_n = std__collections__List_mut_ptr_compiler__ast__AstNode_count(&blk->statements);
+size_t __for_i = 0;
+while (__for_i < __for_n) {
+compiler__ast__AstNode* s = std__collections__List_mut_ptr_compiler__ast__AstNode_at(&blk->statements, __for_i);
+compiler__codegen__CCodeGen_gen_statement(self, s);
+__for_i = __for_i + 1;
+}
+}
+compiler__codegen__CCodeGen_exit_defer_scope(self);
+} else {
+compiler__ast__AstNode* raw_arm = compiler__ast__AstNode_unwrap_group(arm_b);
+{
+compiler__ast__NodeData__CatchExpr* ace = NULL;
+if (raw_arm != NULL && raw_arm->data.tag == compiler__ast__NodeData__CatchExpr__TAG && (ace = (compiler__ast__NodeData__CatchExpr*)(&raw_arm->data.u.CatchExpr), 1)) {
+if (is_ret) {
+bool is_void_ret = compiler__codegen__CCodeGen_active_return_is_void(self, arm_b);
+kobel_str ret_ty = compiler__codegen__CCodeGen_active_return_c_type(self, arm_b, KOBEL_STR("int32_t"));
+if (compiler__codegen__CCodeGen_has_active_defers(self)) {
+compiler__codegen__CCodeGen_mark_current_scope_jumped(self);
+}
+if (is_void_ret) {
+compiler__codegen__CCodeGen_gen_catch_with_target(self, ace, KOBEL_STR(""));
+compiler__codegen__CCodeGen_gen_defers_unwind(self, 0);
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("return;\n"));
+} else {
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("{\n"));
+std__string__StringBuilder_plus_assign_2(&self->out, ret_ty);
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(" __ret_tmp;\n"));
+compiler__codegen__CCodeGen_gen_catch_with_target(self, ace, KOBEL_STR("__ret_tmp"));
+compiler__codegen__CCodeGen_gen_defers_unwind(self, 0);
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("return __ret_tmp;\n"));
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("}\n"));
+}
+} else {
+compiler__codegen__CCodeGen_gen_catch_with_target(self, ace, target_name);
+}
+} else if (is_ret) {
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("return "));
+std__string__StringBuilder_plus_assign_2(&self->out, compiler__codegen__CCodeGen_gen_expr(self, arm_b));
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(";\n"));
+} else if (str_empty(target_name)) {
+std__string__StringBuilder_plus_assign_2(&self->out, compiler__codegen__CCodeGen_gen_expr(self, arm_b));
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(";\n"));
+} else {
+std__string__StringBuilder_plus_assign_2(&self->out, target_name);
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(" = "));
+std__string__StringBuilder_plus_assign_2(&self->out, compiler__codegen__CCodeGen_gen_expr(self, arm_b));
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(";\n"));
+}
+}
+}
+}
+first = false;
+arm_idx++;
+__for_i = __for_i + 1;
+}
+}
+if (!first) {
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("}\n"));
+}
+if (!is_ret) {
+std__string__StringBuilder_plus_assign_2(&self->out, self->yield_exit_label);
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(":;\n"));
+}
+self->yield_target = prev_target;
+self->is_yield_return = prev_is_ret;
+self->yield_exit_label = prev_exit;
+self->yield_defer_depth = prev_defer_depth;
+}
+
+void compiler__codegen__CCodeGen_gen_catch_with_target(compiler__codegen__CCodeGen* self, compiler__ast__NodeData__CatchExpr* ce, kobel_str target_name) {
+self->when_label_counter++;
+size_t cid = self->when_label_counter;
+kobel_str tmp = kobel_concat(2, KOBEL_STR("__eu_src_"), usz_to_str(cid));
+compiler__ast__AstNode* raw_e = compiler__ast__AstNode_unwrap_group(ce->expr);
+kobel_str src_c = compiler__codegen__CCodeGen_c_type_or(self, raw_e, KOBEL_STR("int32_t"));
+compiler__semantic__types__Type* src_ty = compiler__codegen__CCodeGen_node_type(self, raw_e);
+bool ok_is_void = false;
+kobel_str err_c = KOBEL_STR("int32_t");
+{
+compiler__semantic__types__TypePayload__ErrorUnion* eu = NULL;
+if (src_ty != NULL && src_ty->data.tag == compiler__semantic__types__TypePayload__ErrorUnion__TAG && (eu = (compiler__semantic__types__TypePayload__ErrorUnion*)(&src_ty->data.u.ErrorUnion), 1)) {
+ok_is_void = (*eu->ok).kind == 0;
+err_c = compiler__codegen__c_type_from_type(eu->err);
+}
+}
+compiler__ast__AstNode* raw_h = compiler__ast__AstNode_unwrap_group(ce->handler);
+bool has_block = raw_h != NULL && raw_h->data.tag == compiler__ast__NodeData__BlockStmt__TAG;
+kobel_str end_label = kobel_concat(2, KOBEL_STR("__catch_end_"), usz_to_str(cid));
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("{\n"));
+std__string__StringBuilder_plus_assign_2(&self->out, kobel_concat(4, src_c, KOBEL_STR(" "), tmp, KOBEL_STR(" = ")));
+std__string__StringBuilder_plus_assign_2(&self->out, compiler__codegen__CCodeGen_gen_expr(self, ce->expr));
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(";\n"));
+bool assign_ok = !ok_is_void && !str_empty(target_name);
+if (assign_ok) {
+std__string__StringBuilder_plus_assign_2(&self->out, kobel_concat(3, KOBEL_STR("if ("), tmp, KOBEL_STR(".is_ok) {\n")));
+std__string__StringBuilder_plus_assign_2(&self->out, kobel_concat(4, target_name, KOBEL_STR(" = "), tmp, KOBEL_STR(".u.ok;\n")));
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("} else {\n"));
+} else {
+std__string__StringBuilder_plus_assign_2(&self->out, kobel_concat(3, KOBEL_STR("if (!"), tmp, KOBEL_STR(".is_ok) {\n")));
+}
+if (!str_empty(ce->err_name)) {
+std__string__StringBuilder_plus_assign_2(&self->out, kobel_concat(6, err_c, KOBEL_STR(" "), ce->err_name, KOBEL_STR(" = "), tmp, KOBEL_STR(".u.err;\n")));
+std__string__StringBuilder_plus_assign_2(&self->out, kobel_concat(3, KOBEL_STR("(void)"), ce->err_name, KOBEL_STR(";\n")));
+}
+{
+compiler__ast__NodeData__CatchExpr* inner_ce = NULL;
+compiler__ast__NodeData__WhenExpr* we = NULL;
+if (has_block) {
+kobel_str prev_target = self->yield_target;
+bool prev_is_ret = self->is_yield_return;
+kobel_str prev_exit = self->yield_exit_label;
+size_t prev_defer_depth = self->yield_defer_depth;
+self->yield_target = target_name;
+self->is_yield_return = false;
+self->yield_exit_label = end_label;
+self->yield_defer_depth = self->scope_starts.len;
+compiler__codegen__CCodeGen_gen_block_body(self, raw_h);
+self->yield_target = prev_target;
+self->is_yield_return = prev_is_ret;
+self->yield_exit_label = prev_exit;
+self->yield_defer_depth = prev_defer_depth;
+} else if ((raw_h != NULL && raw_h->data.tag == compiler__ast__NodeData__ReturnStmt__TAG) || (raw_h != NULL && raw_h->data.tag == compiler__ast__NodeData__BreakStmt__TAG) || (raw_h != NULL && raw_h->data.tag == compiler__ast__NodeData__ContinueStmt__TAG) || (raw_h != NULL && raw_h->data.tag == compiler__ast__NodeData__YieldStmt__TAG)) {
+compiler__codegen__CCodeGen_gen_statement(self, raw_h);
+} else if (raw_h != NULL && raw_h->data.tag == compiler__ast__NodeData__CatchExpr__TAG && (inner_ce = (compiler__ast__NodeData__CatchExpr*)(&raw_h->data.u.CatchExpr), 1)) {
+compiler__codegen__CCodeGen_gen_catch_with_target(self, inner_ce, target_name);
+} else if (raw_h != NULL && raw_h->data.tag == compiler__ast__NodeData__WhenExpr__TAG && (we = (compiler__ast__NodeData__WhenExpr*)(&raw_h->data.u.WhenExpr), 1) && compiler__ast__NodeData__WhenExpr_has_blocks(we)) {
+compiler__codegen__CCodeGen_gen_when_with_target(self, we, target_name, false);
+} else if (!str_empty(target_name)) {
+std__string__StringBuilder_plus_assign_2(&self->out, kobel_concat(2, target_name, KOBEL_STR(" = ")));
+std__string__StringBuilder_plus_assign_2(&self->out, compiler__codegen__CCodeGen_gen_expr(self, ce->handler));
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(";\n"));
+} else {
+std__string__StringBuilder_plus_assign_2(&self->out, compiler__codegen__CCodeGen_gen_expr(self, ce->handler));
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(";\n"));
+}
+}
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("}\n"));
+if (has_block) {
+std__string__StringBuilder_plus_assign_2(&self->out, kobel_concat(2, end_label, KOBEL_STR(":;\n")));
+}
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("}\n"));
+}
+
 bool compiler__codegen__ReachableSet_has_fn(compiler__codegen__ReachableSet* self, kobel_str name) {
     return !self->active || std__collections__HashSet_str_contains(&self->fns, name);
 }
@@ -39850,33 +40477,33 @@ kobel_str compiler__codegen__CCodeGen_gen_expr(compiler__codegen__CCodeGen* self
     return compiler__codegen__CCodeGen_gen_expr_prec(self, node, compiler__codegen__PREC_NONE);
 }
 
-struct __lambda_env_66 {
+struct __lambda_env_73 {
     compiler__codegen__CCodeGen** self;
 };
 
-static kobel_str __lambda_fn_66(void* __raw_env, compiler__ast__AstNode* a) {
-    struct __lambda_env_66* __env = (struct __lambda_env_66*)__raw_env;
+static kobel_str __lambda_fn_73(void* __raw_env, compiler__ast__AstNode* a) {
+    struct __lambda_env_73* __env = (struct __lambda_env_73*)__raw_env;
 if (compiler__codegen__CCodeGen_node_type((*(__env->self)), a) != NULL && compiler__semantic__types__Type_needs_drop(compiler__codegen__CCodeGen_node_type((*(__env->self)), a))) {
 return compiler__codegen__CCodeGen_gen_move_expr((*(__env->self)), a);
 }
 return compiler__codegen__CCodeGen_gen_expr((*(__env->self)), a);
 }
 
-struct __lambda_env_67 {
+struct __lambda_env_74 {
     compiler__codegen__CCodeGen** self;
 };
 
-static kobel_str __lambda_fn_67(void* __raw_env, compiler__ast__AstNode* a) {
-    struct __lambda_env_67* __env = (struct __lambda_env_67*)__raw_env;
+static kobel_str __lambda_fn_74(void* __raw_env, compiler__ast__AstNode* a) {
+    struct __lambda_env_74* __env = (struct __lambda_env_74*)__raw_env;
     return compiler__codegen__CCodeGen_gen_move_expr((*(__env->self)), a);
 }
 
-struct __lambda_env_68 {
+struct __lambda_env_75 {
     compiler__codegen__CCodeGen** self;
 };
 
-static kobel_str __lambda_fn_68(void* __raw_env, compiler__ast__AstNode* a) {
-    struct __lambda_env_68* __env = (struct __lambda_env_68*)__raw_env;
+static kobel_str __lambda_fn_75(void* __raw_env, compiler__ast__AstNode* a) {
+    struct __lambda_env_75* __env = (struct __lambda_env_75*)__raw_env;
     return compiler__codegen__CCodeGen_gen_move_expr((*(__env->self)), a);
 }
 
@@ -39982,7 +40609,7 @@ return compiler__codegen__CCodeGen_gen_is_expr(self, ast_node, node, min_prec);
 } else if (node != NULL && node->data.tag == compiler__ast__NodeData__StructCtorExpr__TAG) {
 void* __orig_node = (void*)node;
 compiler__ast__NodeData__StructCtorExpr* node = (compiler__ast__NodeData__StructCtorExpr*)((&((compiler__ast__AstNode*)__orig_node)->data.u.StructCtorExpr));
-std__collections__List_str ctor_args = std__collections__std__collections__List_mut_ptr_compiler__ast__AstNode_map_str(&node->args, (kobel_closure){ (void*)__lambda_fn_66, (void*)&(struct __lambda_env_66){ &self } });
+std__collections__List_str ctor_args = std__collections__std__collections__List_mut_ptr_compiler__ast__AstNode_map_str(&node->args, (kobel_closure){ (void*)__lambda_fn_73, (void*)&(struct __lambda_env_73){ &self } });
 bool __kobel_alive_ctor_args = true;
 kobel_str joined = str_join(KOBEL_STR(", "), &ctor_args);
 {
@@ -40006,7 +40633,7 @@ kobel_str hdr = kobel_concat(15, KOBEL_STR("."), node->tag_field, KOBEL_STR(" = 
 if (str_empty(node->payload_path)) {
 return kobel_concat(5, KOBEL_STR("("), node->c_name, KOBEL_STR("){ "), hdr, KOBEL_STR(" }"));
 }
-std__collections__List_str ctor_args = std__collections__std__collections__List_mut_ptr_compiler__ast__AstNode_map_str(&node->args, (kobel_closure){ (void*)__lambda_fn_67, (void*)&(struct __lambda_env_67){ &self } });
+std__collections__List_str ctor_args = std__collections__std__collections__List_mut_ptr_compiler__ast__AstNode_map_str(&node->args, (kobel_closure){ (void*)__lambda_fn_74, (void*)&(struct __lambda_env_74){ &self } });
 bool __kobel_alive_ctor_args = true;
 kobel_str joined = str_join(KOBEL_STR(", "), &ctor_args);
 {
@@ -40018,7 +40645,7 @@ return __ret_tmp;
 if (str_empty(node->payload_path)) {
 return kobel_concat(7, KOBEL_STR("("), node->c_name, KOBEL_STR("){ ."), node->tag_field, KOBEL_STR(" = "), i64_to_str(node->tag_value), KOBEL_STR(" }"));
 }
-std__collections__List_str ctor_args = std__collections__std__collections__List_mut_ptr_compiler__ast__AstNode_map_str(&node->args, (kobel_closure){ (void*)__lambda_fn_68, (void*)&(struct __lambda_env_68){ &self } });
+std__collections__List_str ctor_args = std__collections__std__collections__List_mut_ptr_compiler__ast__AstNode_map_str(&node->args, (kobel_closure){ (void*)__lambda_fn_75, (void*)&(struct __lambda_env_75){ &self } });
 bool __kobel_alive_ctor_args = true;
 kobel_str joined = str_join(KOBEL_STR(", "), &ctor_args);
 {
@@ -40084,12 +40711,12 @@ __for_i = __for_i + 1;
 return c_name;
 }
 
-struct __lambda_env_69 {
+struct __lambda_env_76 {
     compiler__codegen__CCodeGen* self;
 };
 
-static kobel_str __lambda_fn_69(void* __raw_env, compiler__semantic__symbols__LambdaCapture cap) {
-    struct __lambda_env_69* __env = (struct __lambda_env_69*)__raw_env;
+static kobel_str __lambda_fn_76(void* __raw_env, compiler__semantic__symbols__LambdaCapture cap) {
+    struct __lambda_env_76* __env = (struct __lambda_env_76*)__raw_env;
 kobel_str expr_s = compiler__codegen__CCodeGen_gen_ident_expr((__env->self), cap.name);
 return cap.is_mutable ? kobel_concat(2, KOBEL_STR("&"), expr_s) : expr_s;
 }
@@ -40111,70 +40738,13 @@ if (__kobel_alive_info) __kobel_drop_compiler__semantic__symbols__LambdaInfo(&in
 return __ret_tmp;
 }
 }
-std__collections__List_str cap_inits = std__collections__std__collections__List_compiler__semantic__symbols__LambdaCapture_map_str(&info.captures, (kobel_closure){ (void*)__lambda_fn_69, (void*)&(struct __lambda_env_69){ self } });
+std__collections__List_str cap_inits = std__collections__std__collections__List_compiler__semantic__symbols__LambdaCapture_map_str(&info.captures, (kobel_closure){ (void*)__lambda_fn_76, (void*)&(struct __lambda_env_76){ self } });
 bool __kobel_alive_cap_inits = true;
 kobel_str joined = str_join(KOBEL_STR(", "), &cap_inits);
 {
 kobel_str __ret_tmp = kobel_concat(7, KOBEL_STR("(kobel_closure){ (void*)__lambda_fn_"), usz_to_str(info.id), KOBEL_STR(", (void*)&(struct __lambda_env_"), usz_to_str(info.id), KOBEL_STR("){ "), joined, KOBEL_STR(" } }"));
 if (__kobel_alive_cap_inits) __kobel_drop_std__collections__List_str(&cap_inits);
 if (__kobel_alive_info) __kobel_drop_compiler__semantic__symbols__LambdaInfo(&info);
-return __ret_tmp;
-}
-}
-
-kobel_str compiler__codegen__CCodeGen_c_escape_string_literal(compiler__codegen__CCodeGen* self, kobel_str raw) {
-bool has_outer_quotes = raw.len >= 2 && raw.data[0] == '"' && raw.data[raw.len - 1] == '"';
-kobel_str inner = has_outer_quotes ? kobel_slice(raw, 1, raw.len - 1) : raw;
-std__string__StringBuilder out = std__string__StringBuilder_init(inner.len + 4);
-bool __kobel_alive_out = true;
-std__string__StringBuilder_plus_assign_2_2(&out, '"');
-size_t i = 0;
-while (i < inner.len) {
-char c = inner.data[i];
-if (c == '\\') {
-if (i + 1 < inner.len) {
-char next_c = inner.data[i + 1];
-if (next_c == '$') {
-std__string__StringBuilder_plus_assign_2_2(&out, '$');
-i += 2;
-continue;
-} else if (next_c == '\\') {
-std__string__StringBuilder_plus_assign_2(&out, KOBEL_STR("\\\\"));
-i += 2;
-continue;
-} else if (next_c == '"') {
-std__string__StringBuilder_plus_assign_2(&out, KOBEL_STR("\\\""));
-i += 2;
-continue;
-}
-std__string__StringBuilder_plus_assign_2_2(&out, '\\');
-std__string__StringBuilder_plus_assign_2_2(&out, next_c);
-i += 2;
-continue;
-}
-std__string__StringBuilder_plus_assign_2(&out, KOBEL_STR("\\\\"));
-i++;
-continue;
-} else if (c == '"') {
-std__string__StringBuilder_plus_assign_2(&out, KOBEL_STR("\\\""));
-i++;
-continue;
-} else if (c == '\n') {
-std__string__StringBuilder_plus_assign_2(&out, KOBEL_STR("\\n"));
-i++;
-continue;
-} else if (c == '\r') {
-i++;
-continue;
-} else {
-std__string__StringBuilder_plus_assign_2_2(&out, c);
-i++;
-}
-}
-std__string__StringBuilder_plus_assign_2_2(&out, '"');
-{
-kobel_str __ret_tmp = std__string__StringBuilder_to_str(&out);
-if (__kobel_alive_out) __kobel_drop_std__string__StringBuilder(&out);
 return __ret_tmp;
 }
 }
@@ -40189,7 +40759,7 @@ return lit->raw_text;
 } else if (lit->literal_kind == 4) {
 compiler__semantic__types__Type* lit_ty = compiler__codegen__CCodeGen_node_type(self, ast_node);
 bool is_ptr_lit = lit_ty != NULL && lit_ty->kind == 16;
-kobel_str quoted = compiler__codegen__CCodeGen_c_escape_string_literal(self, lit->raw_text);
+kobel_str quoted = compiler__codegen__c_escape_string_literal(lit->raw_text);
 if (is_ptr_lit) {
 return quoted;
 }
@@ -40844,41 +41414,6 @@ kobel_str val_s = asgn->op == 5 && compiler__codegen__CCodeGen_node_type(self, a
 return compiler__codegen__wrap_prec(kobel_concat(5, tgt, KOBEL_STR(" "), op_str, KOBEL_STR(" "), val_s), compiler__codegen__PREC_ASSIGN, min_prec);
 }
 
-static bool __lambda_fn_70(void* __raw_env, compiler__ast__WhenArm* arm) {
-    (void)__raw_env;
-    return arm->is_else;
-}
-
-kobel_str compiler__codegen__CCodeGen_gen_when_expr(compiler__codegen__CCodeGen* self, compiler__ast__NodeData__WhenExpr* we, int32_t min_prec) {
-if (std__collections__List_compiler__ast__WhenArm_empty(&we->arms)) {
-return KOBEL_STR("0");
-}
-kobel_str cond = we->condition != NULL ? compiler__codegen__CCodeGen_gen_expr_prec(self, we->condition, compiler__codegen__PREC_POSTFIX) : KOBEL_STR("");
-bool has_else = std__collections__List_compiler__ast__WhenArm_any_ptr(&we->arms, (kobel_closure){ (void*)__lambda_fn_70, NULL });
-if (we->arms.len == 1) {
-compiler__ast__WhenArm* only = std__collections__List_compiler__ast__WhenArm_at_ptr(&we->arms, 0);
-if (only->is_else || !has_else) {
-return compiler__codegen__CCodeGen_gen_expr_prec(self, only->body, min_prec);
-}
-}
-kobel_str res = KOBEL_STR("0");
-size_t i = we->arms.len;
-if (!has_else) {
-i--;
-res = compiler__codegen__CCodeGen_gen_expr_prec(self, (*std__collections__List_compiler__ast__WhenArm_at_ptr(&we->arms, i)).body, compiler__codegen__PREC_TERNARY);
-}
-while (i > 0) {
-i--;
-compiler__ast__WhenArm* arm = std__collections__List_compiler__ast__WhenArm_at_ptr(&we->arms, i);
-res = arm->is_else ? compiler__codegen__CCodeGen_gen_expr_prec(self, arm->body, compiler__codegen__PREC_TERNARY) : kobel_concat(5, compiler__codegen__CCodeGen_gen_when_test_prec(self, cond, &arm->patterns, compiler__codegen__PREC_TERNARY + 1), KOBEL_STR(" ? "), compiler__codegen__CCodeGen_gen_expr_prec(self, arm->body, compiler__codegen__PREC_TERNARY + 1), KOBEL_STR(" : "), res);
-}
-return compiler__codegen__wrap_prec(res, compiler__codegen__PREC_TERNARY, min_prec);
-}
-
-kobel_str compiler__codegen__CCodeGen_gen_tag_test(compiler__codegen__CCodeGen* self, kobel_str subject, bool is_ptr, kobel_str tag_field, kobel_str tag_const) {
-    return is_ptr ? kobel_concat(7, subject, KOBEL_STR(" != NULL && "), subject, KOBEL_STR("->"), tag_field, KOBEL_STR(" == "), tag_const) : kobel_concat(5, subject, KOBEL_STR("."), tag_field, KOBEL_STR(" == "), tag_const);
-}
-
 kobel_str compiler__codegen__CCodeGen_gen_cast_expr(compiler__codegen__CCodeGen* self, compiler__ast__NodeData__CastExpr* cst, int32_t min_prec) {
 kobel_str ty = compiler__codegen__CCodeGen_c_type_from_type_node(self, cst->target_type);
 compiler__semantic__types__Type* target_sem_ty = compiler__codegen__CCodeGen_node_type(self, cst->target_type);
@@ -40895,184 +41430,6 @@ if (is_str_target && cst->expr != NULL && compiler__codegen__CCodeGen_is_pointer
 return kobel_concat(3, KOBEL_STR("kobel_from_cstr((const char*)"), compiler__codegen__CCodeGen_gen_expr_prec(self, cst->expr, compiler__codegen__PREC_UNARY), KOBEL_STR(")"));
 }
 return compiler__codegen__wrap_prec(kobel_concat(4, KOBEL_STR("("), ty, KOBEL_STR(")"), compiler__codegen__CCodeGen_gen_expr_prec(self, cst->expr, compiler__codegen__PREC_UNARY)), compiler__codegen__PREC_UNARY, min_prec);
-}
-
-bool compiler__codegen__CCodeGen_pat_has_and(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* node) {
-compiler__semantic__symbols__IsPatternInfo info = compiler__codegen__CCodeGen_is_pattern_info(self, node);
-return info.is_ptr || !str_empty(info.prefix_tag_field);
-}
-
-kobel_str compiler__codegen__CCodeGen_gen_is_single_test(compiler__codegen__CCodeGen* self, kobel_str obj_str, compiler__ast__AstNode* info_node, compiler__ast__AstNode* target_node) {
-compiler__semantic__symbols__IsPatternInfo pat_info = compiler__codegen__CCodeGen_is_pattern_info(self, info_node);
-kobel_str target_name = compiler__codegen__CCodeGen_c_type_from_type_node(self, target_node);
-kobel_str tag_field = pat_info.tag_field;
-if (str_empty(tag_field)) {
-tag_field = KOBEL_STR("tag");
-}
-kobel_str tag_const = str_empty(pat_info.tag_const) ? kobel_concat(2, target_name, KOBEL_STR("__TAG")) : pat_info.tag_const;
-if (!str_empty(pat_info.prefix_tag_field)) {
-kobel_str pfx = compiler__codegen__CCodeGen_gen_tag_test(self, obj_str, pat_info.is_ptr, pat_info.prefix_tag_field, pat_info.prefix_tag_const);
-if (pat_info.is_ptr) {
-return kobel_concat(7, pfx, KOBEL_STR(" && "), obj_str, KOBEL_STR("->"), tag_field, KOBEL_STR(" == "), tag_const);
-}
-kobel_str sfx = compiler__codegen__CCodeGen_gen_tag_test(self, obj_str, false, tag_field, tag_const);
-return kobel_concat(3, pfx, KOBEL_STR(" && "), sfx);
-}
-return compiler__codegen__CCodeGen_gen_tag_test(self, obj_str, pat_info.is_ptr, tag_field, tag_const);
-}
-
-kobel_str compiler__codegen__CCodeGen_gen_is_expr(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* ast_node, compiler__ast__NodeData__IsExpr* is_e, int32_t min_prec) {
-kobel_str prefix = KOBEL_STR("");
-kobel_str obj_str = KOBEL_STR("");
-compiler__ast__AstNode* is_subj = compiler__codegen__CCodeGen_is_subject(self, ast_node, is_e);
-if (is_subj != NULL) {
-compiler__ast__AstNode* unwrapped_subj = compiler__ast__AstNode_unwrap_group(is_subj);
-{
-compiler__ast__NodeData__MemberExpr* mem = NULL;
-if (unwrapped_subj != NULL && unwrapped_subj->data.tag == compiler__ast__NodeData__MemberExpr__TAG && (mem = (compiler__ast__NodeData__MemberExpr*)(&unwrapped_subj->data.u.MemberExpr), 1) && mem->is_safe) {
-kobel_str base_wrap = compiler__codegen__CCodeGen_gen_expr_prec(self, compiler__codegen__CCodeGen_member_object(self, unwrapped_subj, mem), compiler__codegen__PREC_POSTFIX);
-prefix = kobel_concat(2, base_wrap, KOBEL_STR(" != NULL && "));
-obj_str = kobel_concat(3, base_wrap, KOBEL_STR("->"), compiler__core__escape_c_ident(mem->member));
-} else {
-obj_str = compiler__codegen__CCodeGen_gen_expr_prec(self, is_subj, compiler__codegen__PREC_POSTFIX);
-}
-}
-}
-{
-compiler__ast__NodeData__ArrayLiteralExpr* al = NULL;
-if (is_e->target_type != NULL && is_e->target_type->data.tag == compiler__ast__NodeData__ArrayLiteralExpr__TAG && (al = (compiler__ast__NodeData__ArrayLiteralExpr*)(&is_e->target_type->data.u.ArrayLiteralExpr), 1)) {
-kobel_str res = compiler__codegen__CCodeGen_gen_is_target_list_test(self, obj_str, &al->elements);
-if (!str_empty(prefix)) {
-kobel_str inner = al->elements.len > 1 ? kobel_concat(3, KOBEL_STR("("), res, KOBEL_STR(")")) : res;
-return compiler__codegen__wrap_prec(kobel_concat(2, prefix, inner), compiler__codegen__PREC_AND, min_prec);
-}
-int32_t r_prec = al->elements.len > 1 ? compiler__codegen__PREC_OR : !std__collections__List_mut_ptr_compiler__ast__AstNode_empty(&al->elements) && compiler__codegen__CCodeGen_pat_has_and(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&al->elements, 0)) ? compiler__codegen__PREC_AND : compiler__codegen__PREC_EQ;
-return compiler__codegen__wrap_prec(res, r_prec, min_prec);
-}
-}
-compiler__semantic__symbols__IsPatternInfo pat_info = compiler__codegen__CCodeGen_is_pattern_info(self, ast_node);
-kobel_str target_name = compiler__codegen__CCodeGen_c_type_from_type_node(self, is_e->target_type);
-kobel_str tag_test = compiler__codegen__CCodeGen_gen_is_single_test(self, obj_str, ast_node, is_e->target_type);
-if (!str_empty(is_e->alias)) {
-kobel_str cast_val = pat_info.is_ptr ? (!str_empty(pat_info.payload_path) ? (pat_info.payload_ptr ? kobel_concat(3, obj_str, KOBEL_STR("->"), pat_info.payload_path) : kobel_concat(7, KOBEL_STR("("), target_name, KOBEL_STR("*)(&"), obj_str, KOBEL_STR("->"), pat_info.payload_path, KOBEL_STR(")"))) : kobel_concat(4, KOBEL_STR("("), target_name, KOBEL_STR("*)"), obj_str)) : !str_empty(pat_info.payload_path) ? (pat_info.payload_ptr ? kobel_concat(3, obj_str, KOBEL_STR("."), pat_info.payload_path) : kobel_concat(7, KOBEL_STR("("), target_name, KOBEL_STR("*)(&"), obj_str, KOBEL_STR("."), pat_info.payload_path, KOBEL_STR(")"))) : kobel_concat(4, KOBEL_STR("("), target_name, KOBEL_STR("*)&"), obj_str);
-return compiler__codegen__wrap_prec(kobel_concat(7, prefix, tag_test, KOBEL_STR(" && ("), is_e->alias, KOBEL_STR(" = "), cast_val, KOBEL_STR(", 1)")), compiler__codegen__PREC_AND, min_prec);
-}
-int32_t r_prec = !str_empty(prefix) || compiler__codegen__CCodeGen_pat_has_and(self, ast_node) ? compiler__codegen__PREC_AND : compiler__codegen__PREC_EQ;
-return compiler__codegen__wrap_prec(kobel_concat(2, prefix, tag_test), r_prec, min_prec);
-}
-
-struct __lambda_env_71 {
-    compiler__codegen__CCodeGen* self;
-    kobel_str obj_str;
-    bool multi;
-};
-
-static kobel_str __lambda_fn_71(void* __raw_env, compiler__ast__AstNode* t_node) {
-    struct __lambda_env_71* __env = (struct __lambda_env_71*)__raw_env;
-kobel_str raw_t = compiler__codegen__CCodeGen_gen_is_single_test((__env->self), (__env->obj_str), t_node, t_node);
-return (__env->multi) && compiler__codegen__CCodeGen_pat_has_and((__env->self), t_node) ? kobel_concat(3, KOBEL_STR("("), raw_t, KOBEL_STR(")")) : raw_t;
-}
-
-kobel_str compiler__codegen__CCodeGen_gen_is_target_list_test(compiler__codegen__CCodeGen* self, kobel_str obj_str, std__collections__List_mut_ptr_compiler__ast__AstNode* elements) {
-bool multi = elements->len > 1;
-return str_join(KOBEL_STR(" || "), &((std__collections__List_str[1]){ std__collections__std__collections__List_mut_ptr_compiler__ast__AstNode_map_str(elements, (kobel_closure){ (void*)__lambda_fn_71, (void*)&(struct __lambda_env_71){ self, obj_str, multi } }) }[0]));
-}
-
-kobel_str compiler__codegen__CCodeGen_gen_when_test(compiler__codegen__CCodeGen* self, kobel_str cond, std__collections__List_mut_ptr_compiler__ast__AstNode* patterns) {
-    return compiler__codegen__CCodeGen_gen_when_test_prec(self, cond, patterns, compiler__codegen__PREC_NONE);
-}
-
-kobel_str compiler__codegen__CCodeGen_gen_when_test_prec(compiler__codegen__CCodeGen* self, kobel_str cond, std__collections__List_mut_ptr_compiler__ast__AstNode* patterns, int32_t min_prec) {
-if (std__collections__List_mut_ptr_compiler__ast__AstNode_empty(patterns)) {
-return KOBEL_STR("1");
-}
-bool multi_or = patterns->len > 1;
-kobel_str res = KOBEL_STR("");
-int32_t res_prec = compiler__codegen__PREC_ATOM;
-{
-size_t __for_e = patterns->len;
-size_t __for_i = __for_e;
-__for_i = 0;
-bool __for_up = __for_i <= __for_e;
-bool __for_go = false;
-if (__for_up) {
-__for_go = __for_i < __for_e;
-} else {
-__for_go = __for_i > __for_e;
-}
-while (__for_go) {
-size_t i = __for_i;
-compiler__ast__AstNode* p = std__collections__List_mut_ptr_compiler__ast__AstNode_get(patterns, i);
-kobel_str test = KOBEL_STR("");
-int32_t test_prec = compiler__codegen__PREC_ATOM;
-compiler__ast__AstNode* unwrapped_p = compiler__ast__AstNode_unwrap_group(p);
-{
-compiler__ast__NodeData__IsExpr* is_e = NULL;
-compiler__ast__NodeData__BinaryExpr* bin = NULL;
-compiler__ast__NodeData__LiteralExpr* lit = NULL;
-if (str_empty(cond) || compiler__codegen__CCodeGen_is_predicate_pattern(self, p)) {
-if (!multi_or) {
-return compiler__codegen__CCodeGen_gen_expr_prec(self, p, min_prec);
-}
-test = compiler__codegen__CCodeGen_gen_expr_prec(self, p, compiler__codegen__PREC_AND + 1);
-test_prec = compiler__codegen__PREC_AND + 1;
-} else if (unwrapped_p != NULL && unwrapped_p->data.tag == compiler__ast__NodeData__IsExpr__TAG && (is_e = (compiler__ast__NodeData__IsExpr*)(&unwrapped_p->data.u.IsExpr), 1)) {
-{
-compiler__ast__NodeData__ArrayLiteralExpr* al = NULL;
-if (is_e->target_type != NULL && is_e->target_type->data.tag == compiler__ast__NodeData__ArrayLiteralExpr__TAG && (al = (compiler__ast__NodeData__ArrayLiteralExpr*)(&is_e->target_type->data.u.ArrayLiteralExpr), 1)) {
-test = compiler__codegen__CCodeGen_gen_is_target_list_test(self, cond, &al->elements);
-test_prec = al->elements.len > 1 ? compiler__codegen__PREC_OR : !std__collections__List_mut_ptr_compiler__ast__AstNode_empty(&al->elements) && compiler__codegen__CCodeGen_pat_has_and(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&al->elements, 0)) ? compiler__codegen__PREC_AND : compiler__codegen__PREC_EQ;
-} else {
-test = compiler__codegen__CCodeGen_gen_is_single_test(self, cond, unwrapped_p, is_e->target_type);
-test_prec = compiler__codegen__CCodeGen_pat_has_and(self, unwrapped_p) ? compiler__codegen__PREC_AND : compiler__codegen__PREC_EQ;
-}
-}
-} else if (unwrapped_p != NULL && unwrapped_p->data.tag == compiler__ast__NodeData__BinaryExpr__TAG && (bin = (compiler__ast__NodeData__BinaryExpr*)(&unwrapped_p->data.u.BinaryExpr), 1) && (bin->op == 34 || bin->op == 35)) {
-kobel_str s = compiler__codegen__CCodeGen_gen_expr_prec(self, bin->left, compiler__codegen__PREC_REL + 1);
-kobel_str e = compiler__codegen__CCodeGen_gen_expr_prec(self, bin->right, compiler__codegen__PREC_REL + 1);
-kobel_str op1 = bin->op == 34 ? KOBEL_STR("<=") : KOBEL_STR("<");
-kobel_str op2 = bin->op == 34 ? KOBEL_STR(">=") : KOBEL_STR(">");
-test = kobel_concat(21, KOBEL_STR("("), cond, KOBEL_STR(" >= "), s, KOBEL_STR(" && "), cond, KOBEL_STR(" "), op1, KOBEL_STR(" "), e, KOBEL_STR(") || ("), cond, KOBEL_STR(" <= "), s, KOBEL_STR(" && "), cond, KOBEL_STR(" "), op2, KOBEL_STR(" "), e, KOBEL_STR(")"));
-test_prec = compiler__codegen__PREC_OR;
-} else if (unwrapped_p != NULL && unwrapped_p->data.tag == compiler__ast__NodeData__LiteralExpr__TAG && (lit = (compiler__ast__NodeData__LiteralExpr*)(&unwrapped_p->data.u.LiteralExpr), 1)) {
-if (lit->literal_kind == 4) {
-test = kobel_concat(5, KOBEL_STR("kobel_streq("), cond, KOBEL_STR(", "), compiler__codegen__CCodeGen_gen_expr(self, unwrapped_p), KOBEL_STR(")"));
-test_prec = compiler__codegen__PREC_POSTFIX;
-} else {
-test = kobel_concat(3, cond, KOBEL_STR(" == "), compiler__codegen__CCodeGen_gen_expr_prec(self, p, compiler__codegen__PREC_EQ + 1));
-test_prec = compiler__codegen__PREC_EQ;
-}
-} else if (compiler__codegen__CCodeGen_is_str_value(self, unwrapped_p)) {
-test = kobel_concat(5, KOBEL_STR("kobel_streq("), cond, KOBEL_STR(", "), compiler__codegen__CCodeGen_gen_expr(self, unwrapped_p), KOBEL_STR(")"));
-test_prec = compiler__codegen__PREC_POSTFIX;
-} else {
-test = kobel_concat(3, cond, KOBEL_STR(" == "), compiler__codegen__CCodeGen_gen_expr_prec(self, p, compiler__codegen__PREC_EQ + 1));
-test_prec = compiler__codegen__PREC_EQ;
-}
-}
-if (multi_or && test_prec <= compiler__codegen__PREC_AND && test_prec != compiler__codegen__PREC_OR) {
-test = kobel_concat(3, KOBEL_STR("("), test, KOBEL_STR(")"));
-}
-res = i == 0 ? test : kobel_concat(3, res, KOBEL_STR(" || "), test);
-res_prec = i == 0 ? test_prec : compiler__codegen__PREC_OR;
-if (__for_up) {
-__for_go = __for_i + 1 < __for_e;
-} else {
-__for_go = __for_i - 1 > __for_e;
-}
-if (__for_go) {
-if (__for_up) {
-__for_i = __for_i + 1;
-} else {
-__for_i = __for_i - 1;
-}
-}
-}
-}
-if (str_empty(res)) {
-return KOBEL_STR("1");
-}
-return compiler__codegen__wrap_prec(res, res_prec, min_prec);
 }
 
 kobel_str compiler__codegen__CCodeGen_c_type_of(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* expr) {
@@ -41113,6 +41470,822 @@ if (ty == NULL) {
 return false;
 }
 return ty->kind == 2;
+}
+
+bool compiler__codegen__CCodeGen_ast_is_none_or_null(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* node) {
+if (node == NULL) {
+return true;
+}
+{
+compiler__ast__NodeData__NamedType* nt = NULL;
+if (node != NULL && node->data.tag == compiler__ast__NodeData__NamedType__TAG && (nt = (compiler__ast__NodeData__NamedType*)(&node->data.u.NamedType), 1)) {
+return kobel_streq(nt->name, KOBEL_STR("none"));
+}
+}
+return false;
+}
+
+kobel_str compiler__codegen__CCodeGen_fn_display_name_for_c(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* fn_node, compiler__ast__NodeData__FnDecl* f) {
+kobel_str fn_name = compiler__codegen__CCodeGen_decl_c_name(self, fn_node, f->name);
+if (kobel_streq(fn_name, KOBEL_STR("main"))) {
+return KOBEL_STR("main");
+}
+kobel_str fn_mod = self->symtab != NULL ? compiler__semantic__symbols__SymbolTable_get_fn_module(self->symtab, fn_node) : KOBEL_STR("");
+return compiler__core__short_symbol_name(fn_name, fn_mod);
+}
+
+void compiler__codegen__CCodeGen_gen_fn_decl(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* fn_node, compiler__ast__NodeData__FnDecl* f, bool is_proto, kobel_str self_c_type) {
+kobel_str fn_c_name = compiler__codegen__CCodeGen_decl_c_name(self, fn_node, f->name);
+compiler__semantic__types__Type* ret_sem_ty = compiler__codegen__CCodeGen_fn_ret_sem_type(self, fn_node, f, self_c_type);
+kobel_str ret_ty = compiler__codegen__CCodeGen_fn_ret_c_type(self, fn_node, f, ret_sem_ty);
+compiler__ast__AstNode* f_body = f->body;
+if (!is_proto && f_body == NULL) {
+return;
+}
+bool has_explicit_ret = f->return_type != NULL || compiler__codegen__CCodeGen_var_type_of(self, fn_node) != NULL;
+bool is_any_fault_main = kobel_streq(fn_c_name, KOBEL_STR("main")) && !has_explicit_ret && (self->symtab != NULL ? self->symtab->sem : NULL) != NULL && (self->symtab != NULL ? self->symtab->sem : NULL)->main_uses_any_fault;
+bool is_eu_main = kobel_streq(fn_c_name, KOBEL_STR("main")) && !is_any_fault_main && compiler__codegen__CCodeGen_is_eu_type(self, ret_sem_ty);
+bool is_plain_main = kobel_streq(fn_c_name, KOBEL_STR("main")) && !is_any_fault_main && !is_eu_main && compiler__codegen__CCodeGen_is_void_type(self, ret_sem_ty);
+bool is_wrapped_main = is_any_fault_main || is_eu_main || is_plain_main;
+bool is_tuple_ret = ret_sem_ty != NULL && ret_sem_ty->data.tag == compiler__semantic__types__TypePayload__Tuple__TAG;
+kobel_str eff_ret_ty = is_any_fault_main ? KOBEL_STR("__kobel_main_result") : is_tuple_ret ? KOBEL_STR("void") : ret_ty;
+kobel_str c_fn_name = is_wrapped_main ? KOBEL_STR("__kobel_user_main") : fn_c_name;
+if (is_wrapped_main) {
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("static "));
+}
+if (!is_proto && f_body != NULL) {
+std__collections__List_mut_ptr_compiler__ast__AstNode lambdas = std__collections__List_mut_ptr_compiler__ast__AstNode_init(NULL, 0);
+bool __kobel_alive_lambdas = true;
+compiler__codegen__CCodeGen_collect_lambdas_in_node(self, f_body, &lambdas);
+{
+size_t __for_n = std__collections__List_mut_ptr_compiler__ast__AstNode_count(&lambdas);
+size_t __for_i = 0;
+while (__for_i < __for_n) {
+compiler__ast__AstNode* lam_node = std__collections__List_mut_ptr_compiler__ast__AstNode_at(&lambdas, __for_i);
+compiler__codegen__CCodeGen_gen_lambda_helper(self, lam_node);
+__for_i = __for_i + 1;
+}
+}
+if (__kobel_alive_lambdas) __kobel_drop_std__collections__List_mut_ptr_compiler__ast__AstNode(&lambdas);
+}
+std__string__StringBuilder_plus_assign_2(&self->out, eff_ret_ty);
+std__string__StringBuilder_plus_assign_2_2(&self->out, ' ');
+std__string__StringBuilder_plus_assign_2(&self->out, c_fn_name);
+std__string__StringBuilder_plus_assign_2_2(&self->out, '(');
+if (is_eu_main) {
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("kobel_loc* __fail_loc_out"));
+if (!std__collections__List_compiler__ast__Param_empty(&f->params)) {
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(", "));
+}
+}
+if (std__collections__List_compiler__ast__Param_empty(&f->params) && !is_eu_main) {
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("void"));
+} else {
+{
+size_t __for_e = f->params.len;
+size_t __for_i = __for_e;
+__for_i = 0;
+bool __for_up = __for_i <= __for_e;
+bool __for_go = false;
+if (__for_up) {
+__for_go = __for_i < __for_e;
+} else {
+__for_go = __for_i > __for_e;
+}
+while (__for_go) {
+size_t i = __for_i;
+if (i > 0) {
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(", "));
+}
+compiler__ast__Param p = std__collections__List_compiler__ast__Param_get(&f->params, i);
+{
+compiler__ast__NodeData__VariadicType* vt = NULL;
+if (p.type_node != NULL && p.type_node->data.tag == compiler__ast__NodeData__VariadicType__TAG && (vt = (compiler__ast__NodeData__VariadicType*)(&p.type_node->data.u.VariadicType), 1)) {
+kobel_str elem_c = compiler__codegen__CCodeGen_c_type_from_type_node(self, vt->element_type);
+std__string__StringBuilder_plus_assign_2(&self->out, kobel_concat(6, elem_c, KOBEL_STR("* "), p.name, KOBEL_STR("_data, size_t "), p.name, KOBEL_STR("_len")));
+{
+if (__for_up) {
+__for_go = __for_i + 1 < __for_e;
+} else {
+__for_go = __for_i - 1 > __for_e;
+}
+if (__for_go) {
+if (__for_up) {
+__for_i = __for_i + 1;
+} else {
+__for_i = __for_i - 1;
+}
+}
+continue;
+}
+}
+}
+kobel_str p_ty = p.type_node != NULL ? compiler__codegen__CCodeGen_c_type_from_type_node(self, p.type_node) : KOBEL_STR("void*");
+if (kobel_streq(p.name, KOBEL_STR("self")) && p.type_node == NULL) {
+if (!str_empty(self_c_type)) {
+p_ty = p.receiver == 1 || p.receiver == 2 ? kobel_concat(2, self_c_type, KOBEL_STR("*")) : self_c_type;
+} else {
+compiler__semantic__types__MethodInfo* prim_mi = self->symtab != NULL ? compiler__semantic__symbols__SymbolTable_find_prim_method_c(self->symtab, fn_c_name) : NULL;
+{
+compiler__semantic__types__TypePayload__Fn* fn_t = NULL;
+if (prim_mi != NULL && prim_mi->fn_type != NULL && prim_mi->fn_type->data.tag == compiler__semantic__types__TypePayload__Fn__TAG && (fn_t = (compiler__semantic__types__TypePayload__Fn*)(&prim_mi->fn_type->data.u.Fn), 1)) {
+if (!std__collections__List_ptr_compiler__semantic__types__Type_empty(&fn_t->param_types)) {
+p_ty = compiler__codegen__c_type_from_type(std__collections__List_ptr_compiler__semantic__types__Type_get(&fn_t->param_types, 0));
+}
+}
+}
+}
+} else if (!kobel_streq(p.name, KOBEL_STR("self"))) {
+if (p.receiver == 1 || p.receiver == 2) {
+p_ty = kobel_concat(2, p_ty, KOBEL_STR("*"));
+}
+}
+std__string__StringBuilder_plus_assign_2(&self->out, p_ty);
+std__string__StringBuilder_plus_assign_2_2(&self->out, ' ');
+std__string__StringBuilder_plus_assign_2(&self->out, compiler__core__escape_c_ident(p.name));
+if (__for_up) {
+__for_go = __for_i + 1 < __for_e;
+} else {
+__for_go = __for_i - 1 > __for_e;
+}
+if (__for_go) {
+if (__for_up) {
+__for_i = __for_i + 1;
+} else {
+__for_i = __for_i - 1;
+}
+}
+}
+}
+}
+{
+compiler__semantic__types__TypePayload__Tuple* tup = NULL;
+if (ret_sem_ty != NULL && ret_sem_ty->data.tag == compiler__semantic__types__TypePayload__Tuple__TAG && (tup = (compiler__semantic__types__TypePayload__Tuple*)(&ret_sem_ty->data.u.Tuple), 1)) {
+{
+size_t __for_e = tup->elements.len;
+size_t __for_i = __for_e;
+__for_i = 0;
+bool __for_up = __for_i <= __for_e;
+bool __for_go = false;
+if (__for_up) {
+__for_go = __for_i < __for_e;
+} else {
+__for_go = __for_i > __for_e;
+}
+while (__for_go) {
+size_t ti = __for_i;
+if (!std__collections__List_compiler__ast__Param_empty(&f->params) || ti > 0) {
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(", "));
+}
+kobel_str el_c = compiler__codegen__c_type_from_type(std__collections__List_ptr_compiler__semantic__types__Type_get(&tup->elements, ti));
+std__string__StringBuilder_plus_assign_2(&self->out, kobel_concat(3, el_c, KOBEL_STR("* __kobel_out_"), usz_to_str(ti)));
+if (__for_up) {
+__for_go = __for_i + 1 < __for_e;
+} else {
+__for_go = __for_i - 1 > __for_e;
+}
+if (__for_go) {
+if (__for_up) {
+__for_i = __for_i + 1;
+} else {
+__for_i = __for_i - 1;
+}
+}
+}
+}
+}
+}
+std__string__StringBuilder_plus_assign_2_2(&self->out, ')');
+if (is_proto) {
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(";\n"));
+return;
+}
+self->current_fn_ret_type = eff_ret_ty;
+self->current_fn_ret_ty = ret_sem_ty;
+self->current_fn_display_name = compiler__codegen__CCodeGen_fn_display_name_for_c(self, fn_node, f);
+self->in_eu_main = is_eu_main;
+std__collections__List_compiler__codegen__UnwindItem_clear(&self->unwind_items);
+std__collections__List_usz_clear(&self->scope_starts);
+std__collections__List_bool_clear(&self->scope_jumped);
+std__collections__List_usz_clear(&self->loop_defer_depths);
+std__collections__List_str_clear(&self->current_borrow_params);
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(" {\n"));
+bool has_owned_drop_params = false;
+{
+size_t __for_n = std__collections__List_compiler__ast__Param_count(&f->params);
+size_t __for_i = 0;
+while (__for_i < __for_n) {
+compiler__ast__Param p = std__collections__List_compiler__ast__Param_at(&f->params, __for_i);
+if (!kobel_streq(p.name, KOBEL_STR("self")) && (p.receiver == 1 || p.receiver == 2)) {
+std__collections__List_str_plus_assign(&self->current_borrow_params, p.name);
+} else if (p.receiver == 0 && p.type_node != NULL && !(p.type_node != NULL && p.type_node->data.tag == compiler__ast__NodeData__VariadicType__TAG)) {
+compiler__semantic__types__Type* p_sem_ty = compiler__codegen__CCodeGen_node_type(self, p.type_node);
+if (p_sem_ty != NULL && compiler__semantic__types__Type_needs_drop(p_sem_ty)) {
+if (!has_owned_drop_params) {
+compiler__codegen__CCodeGen_enter_defer_scope(self);
+has_owned_drop_params = true;
+}
+kobel_str c_pname = compiler__core__escape_c_ident(p.name);
+std__string__StringBuilder_plus_assign_2(&self->out, kobel_concat(3, KOBEL_STR("    bool __kobel_alive_"), c_pname, KOBEL_STR(" = true;\n")));
+compiler__codegen__CCodeGen_add_drop(self, c_pname, compiler__semantic__types__Type_drop_c_name(p_sem_ty));
+}
+} else if (kobel_streq(p.name, KOBEL_STR("self")) && p.receiver == 3 && !str_empty(self_c_type)) {
+compiler__semantic__types__Type* self_ty = self->symtab != NULL ? compiler__semantic__symbols__SymbolTable_find_mut_struct_type(self->symtab, self_c_type) : NULL;
+if (self_ty != NULL && compiler__semantic__types__Type_needs_drop(self_ty)) {
+if (!has_owned_drop_params) {
+compiler__codegen__CCodeGen_enter_defer_scope(self);
+has_owned_drop_params = true;
+}
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    bool __kobel_alive_self = true;\n"));
+compiler__codegen__CCodeGen_add_drop(self, KOBEL_STR("self"), compiler__semantic__types__Type_drop_c_name(self_ty));
+}
+}
+__for_i = __for_i + 1;
+}
+}
+if (f_body != NULL && f_body->data.tag == compiler__ast__NodeData__BlockStmt__TAG) {
+compiler__ast__NodeData__BlockStmt* blk = (compiler__ast__NodeData__BlockStmt*)(&f_body->data.u.BlockStmt);
+compiler__codegen__CCodeGen_gen_block_body(self, f_body);
+} else if (f_body != NULL && f_body->data.tag == compiler__ast__NodeData__ExprStmt__TAG) {
+compiler__ast__NodeData__ExprStmt* es = (compiler__ast__NodeData__ExprStmt*)(&f_body->data.u.ExprStmt);
+compiler__ast__AstNode* es_e = es->expr;
+bool is_special = false;
+{
+compiler__ast__NodeData__TupleExpr* te = NULL;
+if (is_tuple_ret && es_e != NULL && compiler__ast__AstNode_unwrap_group(es_e) != NULL && compiler__ast__AstNode_unwrap_group(es_e)->data.tag == compiler__ast__NodeData__TupleExpr__TAG && (te = (compiler__ast__NodeData__TupleExpr*)(&compiler__ast__AstNode_unwrap_group(es_e)->data.u.TupleExpr), 1)) {
+{
+size_t __for_e = te->elements.len;
+size_t __for_i = __for_e;
+__for_i = 0;
+bool __for_up = __for_i <= __for_e;
+bool __for_go = false;
+if (__for_up) {
+__for_go = __for_i < __for_e;
+} else {
+__for_go = __for_i > __for_e;
+}
+while (__for_go) {
+size_t ti = __for_i;
+std__string__StringBuilder_plus_assign_2(&self->out, kobel_concat(3, KOBEL_STR("    *__kobel_out_"), usz_to_str(ti), KOBEL_STR(" = ")));
+std__string__StringBuilder_plus_assign_2(&self->out, compiler__codegen__CCodeGen_gen_move_expr(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&te->elements, ti)));
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(";\n"));
+if (__for_up) {
+__for_go = __for_i + 1 < __for_e;
+} else {
+__for_go = __for_i - 1 > __for_e;
+}
+if (__for_go) {
+if (__for_up) {
+__for_i = __for_i + 1;
+} else {
+__for_i = __for_i - 1;
+}
+}
+}
+}
+if (has_owned_drop_params) {
+compiler__codegen__CCodeGen_exit_defer_scope(self);
+}
+is_special = true;
+}
+}
+if (!is_special && !compiler__codegen__CCodeGen_is_void_type(self, ret_sem_ty) && es_e != NULL) {
+compiler__ast__AstNode* es_candidate = compiler__ast__AstNode_unwrap_group(es_e);
+{
+compiler__ast__NodeData__WhenExpr* we = NULL;
+compiler__ast__NodeData__BinaryExpr* bin = NULL;
+if (es_candidate != NULL && es_candidate->data.tag == compiler__ast__NodeData__WhenExpr__TAG && (we = (compiler__ast__NodeData__WhenExpr*)(&es_candidate->data.u.WhenExpr), 1) && compiler__ast__NodeData__WhenExpr_has_blocks(we)) {
+compiler__codegen__CCodeGen_gen_when_with_target(self, we, KOBEL_STR(""), true);
+is_special = true;
+} else if (es_candidate != NULL && es_candidate->data.tag == compiler__ast__NodeData__BinaryExpr__TAG && (bin = (compiler__ast__NodeData__BinaryExpr*)(&es_candidate->data.u.BinaryExpr), 1) && bin->op == 48) {
+bool is_str_ret = compiler__codegen__CCodeGen_is_str_type(self, ret_sem_ty) || compiler__codegen__CCodeGen_is_str_value(self, bin->left);
+kobel_str not_null_chk = is_str_ret ? KOBEL_STR(".data != NULL") : KOBEL_STR(" != NULL");
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    "));
+std__string__StringBuilder_plus_assign_2(&self->out, ret_ty);
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(" __ret_tmp;\n"));
+compiler__ast__AstNode* cur = es_candidate;
+while (true) {
+{
+compiler__ast__NodeData__BinaryExpr* b = NULL;
+if (cur != NULL && cur->data.tag == compiler__ast__NodeData__BinaryExpr__TAG && (b = (compiler__ast__NodeData__BinaryExpr*)(&cur->data.u.BinaryExpr), 1) && b->op == 48) {
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    __ret_tmp = "));
+std__string__StringBuilder_plus_assign_2(&self->out, compiler__codegen__CCodeGen_gen_expr(self, b->left));
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(";\n    if (__ret_tmp"));
+std__string__StringBuilder_plus_assign_2(&self->out, not_null_chk);
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(") return __ret_tmp;\n"));
+cur = compiler__ast__AstNode_unwrap_group(b->right);
+} else {
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    return "));
+std__string__StringBuilder_plus_assign_2(&self->out, compiler__codegen__CCodeGen_gen_expr(self, cur));
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(";\n"));
+break;
+}
+}
+}
+is_special = true;
+}
+}
+}
+if (!is_special) {
+if (compiler__codegen__CCodeGen_is_void_type(self, ret_sem_ty)) {
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    "));
+std__string__StringBuilder_plus_assign_2(&self->out, compiler__codegen__CCodeGen_gen_expr(self, es->expr));
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(";\n"));
+if (has_owned_drop_params) {
+compiler__codegen__CCodeGen_exit_defer_scope(self);
+}
+} else if (has_owned_drop_params) {
+std__string__StringBuilder_plus_assign_2(&self->out, kobel_concat(3, KOBEL_STR("    "), ret_ty, KOBEL_STR(" __ret_tmp = ")));
+std__string__StringBuilder_plus_assign_2(&self->out, compiler__codegen__CCodeGen_gen_move_expr(self, es->expr));
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(";\n"));
+compiler__codegen__CCodeGen_exit_defer_scope(self);
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    return __ret_tmp;\n"));
+} else {
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    return "));
+std__string__StringBuilder_plus_assign_2(&self->out, compiler__codegen__CCodeGen_gen_move_expr(self, es->expr));
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(";\n"));
+}
+}
+}
+if (has_owned_drop_params && f_body != NULL && f_body->data.tag == compiler__ast__NodeData__BlockStmt__TAG) {
+compiler__codegen__CCodeGen_exit_defer_scope(self);
+}
+bool is_void_ok_eu = false;
+{
+compiler__semantic__types__TypePayload__ErrorUnion* eu_t = NULL;
+compiler__ast__NodeData__ErrorUnionType* eu = NULL;
+if (ret_sem_ty != NULL && ret_sem_ty->data.tag == compiler__semantic__types__TypePayload__ErrorUnion__TAG && (eu_t = (compiler__semantic__types__TypePayload__ErrorUnion*)(&ret_sem_ty->data.u.ErrorUnion), 1)) {
+is_void_ok_eu = (*eu_t->ok).kind == 0;
+} else if (f->return_type != NULL && f->return_type != NULL && f->return_type->data.tag == compiler__ast__NodeData__ErrorUnionType__TAG && (eu = (compiler__ast__NodeData__ErrorUnionType*)(&f->return_type->data.u.ErrorUnionType), 1)) {
+is_void_ok_eu = compiler__codegen__CCodeGen_ast_is_none_or_null(self, eu->ok_type);
+}
+}
+if (is_any_fault_main && f_body != NULL && f_body->data.tag == compiler__ast__NodeData__BlockStmt__TAG) {
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    return (__kobel_main_result){ .is_ok = true };\n"));
+} else if (f_body != NULL && f_body->data.tag == compiler__ast__NodeData__BlockStmt__TAG && is_void_ok_eu) {
+std__string__StringBuilder_plus_assign_2(&self->out, kobel_concat(3, KOBEL_STR("    return ("), ret_ty, KOBEL_STR("){ .is_ok = true };\n")));
+}
+self->in_eu_main = false;
+self->current_fn_ret_ty = NULL;
+self->current_fn_display_name = KOBEL_STR("");
+std__collections__List_str_clear(&self->current_borrow_params);
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("}\n\n"));
+if (is_wrapped_main) {
+bool has_cli_args = f->params.len == 1;
+kobel_str sig = has_cli_args ? KOBEL_STR("int main(int argc, char** argv)") : KOBEL_STR("int main(void)");
+kobel_str args_pass = has_cli_args ? KOBEL_STR("__kobel_args") : KOBEL_STR("");
+std__string__StringBuilder_plus_assign_2(&self->out, kobel_concat(2, sig, KOBEL_STR(" {\n")));
+if (has_cli_args) {
+kobel_str arr_c_ty = std__collections__List_compiler__ast__Param_get(&f->params, 0).type_node != NULL ? compiler__codegen__CCodeGen_c_type_from_type_node(self, std__collections__List_compiler__ast__Param_get(&f->params, 0).type_node) : KOBEL_STR("std__collections__Slice_str");
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    size_t __kobel_argc = argc > 0 ? (size_t)argc : 0;\n"));
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    kobel_str* __kobel_args_buf = __kobel_argc > 0 ? (kobel_str*)malloc(__kobel_argc * sizeof(kobel_str)) : NULL;\n"));
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    for (size_t __i = 0; __i < __kobel_argc; __i++) {\n"));
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("        __kobel_args_buf[__i] = kobel_from_cstr(argv[__i]);\n"));
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    }\n"));
+std__string__StringBuilder_plus_assign_2(&self->out, kobel_concat(3, KOBEL_STR("    "), arr_c_ty, KOBEL_STR(" __kobel_args = { .data = __kobel_args_buf, .len = __kobel_argc };\n")));
+}
+if (is_plain_main) {
+std__string__StringBuilder_plus_assign_2(&self->out, kobel_concat(3, KOBEL_STR("    __kobel_user_main("), args_pass, KOBEL_STR(");\n")));
+if (has_cli_args) {
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    free(__kobel_args_buf);\n"));
+}
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    return 0;\n"));
+} else if (is_any_fault_main) {
+std__string__StringBuilder_plus_assign_2(&self->out, kobel_concat(3, KOBEL_STR("    __kobel_main_result __eu_main = __kobel_user_main("), args_pass, KOBEL_STR(");\n")));
+if (has_cli_args) {
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    free(__kobel_args_buf);\n"));
+}
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    if (!__eu_main.is_ok) {\n"));
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("        __kobel_report_fault(\"unhandled error in main\", __eu_main.code, __eu_main.origin, __eu_main.fail_at);\n"));
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("        return 1;\n"));
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    }\n"));
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    return 0;\n"));
+} else if (is_eu_main) {
+kobel_str sep = has_cli_args ? KOBEL_STR(", ") : KOBEL_STR("");
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    kobel_loc __main_fail_loc = { NULL, 0, 0, \"main\" };\n"));
+std__string__StringBuilder_plus_assign_2(&self->out, kobel_concat(6, KOBEL_STR("    "), ret_ty, KOBEL_STR(" __eu_main = __kobel_user_main(&__main_fail_loc"), sep, args_pass, KOBEL_STR(");\n")));
+if (has_cli_args) {
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    free(__kobel_args_buf);\n"));
+}
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    if (!__eu_main.is_ok) {\n"));
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("        __kobel_report_fault(\"unhandled error in main\", __eu_main.u.err.__err_code, __eu_main.u.err.__origin, __main_fail_loc);\n"));
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("        return 1;\n"));
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    }\n"));
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    return 0;\n"));
+}
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("}\n\n"));
+}
+}
+
+compiler__semantic__types__Type* compiler__codegen__CCodeGen_fn_ret_sem_type(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* fn_node, compiler__ast__NodeData__FnDecl* f, kobel_str self_c_type) {
+kobel_str fn_c_name = compiler__codegen__CCodeGen_decl_c_name(self, fn_node, f->name);
+if (!str_empty(self_c_type)) {
+compiler__semantic__types__Type* st = self->symtab != NULL ? compiler__semantic__symbols__SymbolTable_find_mut_struct_type(self->symtab, self_c_type) : NULL;
+{
+compiler__semantic__types__TypePayload__Struct* sp = NULL;
+if (st != NULL && st != NULL && st->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (sp = (compiler__semantic__types__TypePayload__Struct*)(&st->data.u.Struct), 1)) {
+compiler__semantic__types__MethodInfo* mi = compiler__semantic__types__StructType_find_method_c(sp->info, fn_c_name);
+{
+compiler__semantic__types__TypePayload__Fn* mfn = NULL;
+if (mi != NULL && mi->fn_type != NULL && mi->fn_type->data.tag == compiler__semantic__types__TypePayload__Fn__TAG && (mfn = (compiler__semantic__types__TypePayload__Fn*)(&mi->fn_type->data.u.Fn), 1) && (*mfn->return_type).kind != 0) {
+return mfn->return_type;
+}
+}
+}
+}
+}
+compiler__semantic__types__Type* var_ret = compiler__codegen__CCodeGen_var_type_of(self, fn_node);
+if (kobel_streq(fn_c_name, KOBEL_STR("main")) && f->return_type == NULL && var_ret == NULL) {
+return self->symtab != NULL && self->symtab->prims != NULL ? compiler__semantic__types__PrimTypes_t_none(self->symtab != NULL ? self->symtab->prims : NULL) : NULL;
+}
+if (var_ret != NULL) {
+return var_ret;
+}
+if (f->return_type != NULL) {
+compiler__semantic__types__Type* rt = compiler__codegen__CCodeGen_node_type(self, f->return_type);
+if (rt != NULL) {
+return rt;
+}
+}
+compiler__ast__AstNode* f_body = f->body;
+{
+compiler__ast__NodeData__ExprStmt* es = NULL;
+if (f_body != NULL && f_body->data.tag == compiler__ast__NodeData__ExprStmt__TAG && (es = (compiler__ast__NodeData__ExprStmt*)(&f_body->data.u.ExprStmt), 1)) {
+compiler__semantic__types__Type* bty = compiler__codegen__CCodeGen_node_type(self, es->expr);
+if (bty != NULL) {
+return bty;
+}
+}
+}
+compiler__semantic__symbols__Symbol* sym = self->symtab != NULL ? compiler__semantic__symbols__SymbolTable_lookup_or_instance(self->symtab, fn_c_name) : NULL;
+{
+compiler__semantic__types__TypePayload__Fn* fn_t = NULL;
+if (sym != NULL && sym->type_ptr != NULL && sym->type_ptr->data.tag == compiler__semantic__types__TypePayload__Fn__TAG && (fn_t = (compiler__semantic__types__TypePayload__Fn*)(&sym->type_ptr->data.u.Fn), 1)) {
+return fn_t->return_type;
+}
+}
+return self->symtab != NULL && self->symtab->prims != NULL ? compiler__semantic__types__PrimTypes_t_none(self->symtab != NULL ? self->symtab->prims : NULL) : NULL;
+}
+
+kobel_str compiler__codegen__CCodeGen_fn_ret_c_type(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* fn_node, compiler__ast__NodeData__FnDecl* f, compiler__semantic__types__Type* ret_sem_ty) {
+kobel_str fn_c_name = compiler__codegen__CCodeGen_decl_c_name(self, fn_node, f->name);
+if (kobel_streq(fn_c_name, KOBEL_STR("main")) && f->return_type == NULL && compiler__codegen__CCodeGen_var_type_of(self, fn_node) == NULL) {
+return KOBEL_STR("void");
+}
+if (ret_sem_ty != NULL) {
+return compiler__codegen__c_type_from_type(ret_sem_ty);
+}
+if (f->return_type != NULL) {
+return compiler__codegen__CCodeGen_c_type_from_type_node(self, f->return_type);
+}
+compiler__ast__AstNode* f_body = f->body;
+if (f_body != NULL && f_body->data.tag == compiler__ast__NodeData__ExprStmt__TAG) {
+void* __orig_f_body = (void*)f_body;
+compiler__ast__NodeData__ExprStmt* f_body = (compiler__ast__NodeData__ExprStmt*)((&((compiler__ast__AstNode*)__orig_f_body)->data.u.ExprStmt));
+kobel_str ty = compiler__codegen__CCodeGen_c_type_of(self, f_body->expr);
+if (!str_empty(ty)) {
+return ty;
+}
+}
+return KOBEL_STR("void");
+}
+
+void compiler__codegen__CCodeGen_collect_lambdas_in_node(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* node, std__collections__List_mut_ptr_compiler__ast__AstNode* out) {
+if (node == NULL) {
+return;
+}
+compiler__ast__AstNode* cur = node;
+if (cur != NULL && cur->data.tag == compiler__ast__NodeData__LambdaExpr__TAG) {
+compiler__ast__NodeData__LambdaExpr* lam = (compiler__ast__NodeData__LambdaExpr*)(&cur->data.u.LambdaExpr);
+compiler__codegen__CCodeGen_collect_lambdas_in_node(self, lam->body, out);
+std__collections__List_mut_ptr_compiler__ast__AstNode_plus_assign(out, cur);
+} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__BlockStmt__TAG) {
+compiler__ast__NodeData__BlockStmt* b = (compiler__ast__NodeData__BlockStmt*)(&cur->data.u.BlockStmt);
+{
+size_t __for_n = std__collections__List_mut_ptr_compiler__ast__AstNode_count(&b->statements);
+size_t __for_i = 0;
+while (__for_i < __for_n) {
+compiler__ast__AstNode* s = std__collections__List_mut_ptr_compiler__ast__AstNode_at(&b->statements, __for_i);
+compiler__codegen__CCodeGen_collect_lambdas_in_node(self, s, out);
+__for_i = __for_i + 1;
+}
+}
+} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__ExprStmt__TAG) {
+compiler__ast__NodeData__ExprStmt* e = (compiler__ast__NodeData__ExprStmt*)(&cur->data.u.ExprStmt);
+compiler__codegen__CCodeGen_collect_lambdas_in_node(self, e->expr, out);
+} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__VarDeclStmt__TAG) {
+compiler__ast__NodeData__VarDeclStmt* v = (compiler__ast__NodeData__VarDeclStmt*)(&cur->data.u.VarDeclStmt);
+compiler__codegen__CCodeGen_collect_lambdas_in_node(self, v->initializer, out);
+} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__DestructDeclStmt__TAG) {
+compiler__ast__NodeData__DestructDeclStmt* d = (compiler__ast__NodeData__DestructDeclStmt*)(&cur->data.u.DestructDeclStmt);
+compiler__codegen__CCodeGen_collect_lambdas_in_node(self, d->initializer, out);
+} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__IfStmt__TAG) {
+compiler__ast__NodeData__IfStmt* s = (compiler__ast__NodeData__IfStmt*)(&cur->data.u.IfStmt);
+compiler__codegen__CCodeGen_collect_lambdas_in_node(self, s->condition, out);
+compiler__codegen__CCodeGen_collect_lambdas_in_node(self, s->then_branch, out);
+compiler__codegen__CCodeGen_collect_lambdas_in_node(self, s->else_branch, out);
+} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__WhileStmt__TAG) {
+compiler__ast__NodeData__WhileStmt* w = (compiler__ast__NodeData__WhileStmt*)(&cur->data.u.WhileStmt);
+compiler__codegen__CCodeGen_collect_lambdas_in_node(self, w->condition, out);
+compiler__codegen__CCodeGen_collect_lambdas_in_node(self, w->body, out);
+} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__ForStmt__TAG) {
+compiler__ast__NodeData__ForStmt* f = (compiler__ast__NodeData__ForStmt*)(&cur->data.u.ForStmt);
+compiler__codegen__CCodeGen_collect_lambdas_in_node(self, f->iterable, out);
+compiler__codegen__CCodeGen_collect_lambdas_in_node(self, f->range_start, out);
+compiler__codegen__CCodeGen_collect_lambdas_in_node(self, f->range_end, out);
+compiler__codegen__CCodeGen_collect_lambdas_in_node(self, f->body, out);
+} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__ReturnStmt__TAG) {
+compiler__ast__NodeData__ReturnStmt* r = (compiler__ast__NodeData__ReturnStmt*)(&cur->data.u.ReturnStmt);
+compiler__codegen__CCodeGen_collect_lambdas_in_node(self, r->value, out);
+} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__YieldStmt__TAG) {
+compiler__ast__NodeData__YieldStmt* y = (compiler__ast__NodeData__YieldStmt*)(&cur->data.u.YieldStmt);
+compiler__codegen__CCodeGen_collect_lambdas_in_node(self, y->value, out);
+} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__DeferStmt__TAG) {
+compiler__ast__NodeData__DeferStmt* d = (compiler__ast__NodeData__DeferStmt*)(&cur->data.u.DeferStmt);
+compiler__codegen__CCodeGen_collect_lambdas_in_node(self, d->body, out);
+} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__WhenStmt__TAG) {
+compiler__ast__NodeData__WhenStmt* w = (compiler__ast__NodeData__WhenStmt*)(&cur->data.u.WhenStmt);
+compiler__codegen__CCodeGen_collect_lambdas_in_node(self, w->condition, out);
+{
+size_t __for_n = std__collections__List_compiler__ast__WhenArm_count(&w->arms);
+size_t __for_i = 0;
+while (__for_i < __for_n) {
+compiler__ast__WhenArm* arm = std__collections__List_compiler__ast__WhenArm_at_ptr(&w->arms, __for_i);
+{
+size_t __for_n = std__collections__List_mut_ptr_compiler__ast__AstNode_count(&arm->patterns);
+size_t __for_i = 0;
+while (__for_i < __for_n) {
+compiler__ast__AstNode* p = std__collections__List_mut_ptr_compiler__ast__AstNode_at(&arm->patterns, __for_i);
+compiler__codegen__CCodeGen_collect_lambdas_in_node(self, p, out);
+__for_i = __for_i + 1;
+}
+}
+compiler__codegen__CCodeGen_collect_lambdas_in_node(self, arm->body, out);
+__for_i = __for_i + 1;
+}
+}
+} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__CallExpr__TAG) {
+compiler__ast__NodeData__CallExpr* c = (compiler__ast__NodeData__CallExpr*)(&cur->data.u.CallExpr);
+compiler__codegen__CCodeGen_collect_lambdas_in_node(self, c->callee, out);
+{
+size_t __for_n = std__collections__List_mut_ptr_compiler__ast__AstNode_count(&c->args);
+size_t __for_i = 0;
+while (__for_i < __for_n) {
+compiler__ast__AstNode* a = std__collections__List_mut_ptr_compiler__ast__AstNode_at(&c->args, __for_i);
+compiler__codegen__CCodeGen_collect_lambdas_in_node(self, a, out);
+__for_i = __for_i + 1;
+}
+}
+} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__BinaryExpr__TAG) {
+compiler__ast__NodeData__BinaryExpr* b = (compiler__ast__NodeData__BinaryExpr*)(&cur->data.u.BinaryExpr);
+compiler__codegen__CCodeGen_collect_lambdas_in_node(self, b->left, out);
+compiler__codegen__CCodeGen_collect_lambdas_in_node(self, b->right, out);
+} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__UnaryExpr__TAG) {
+compiler__ast__NodeData__UnaryExpr* u = (compiler__ast__NodeData__UnaryExpr*)(&cur->data.u.UnaryExpr);
+compiler__codegen__CCodeGen_collect_lambdas_in_node(self, u->operand, out);
+} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__MemberExpr__TAG) {
+compiler__ast__NodeData__MemberExpr* m = (compiler__ast__NodeData__MemberExpr*)(&cur->data.u.MemberExpr);
+compiler__codegen__CCodeGen_collect_lambdas_in_node(self, compiler__codegen__CCodeGen_member_object(self, cur, m), out);
+} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__IndexExpr__TAG) {
+compiler__ast__NodeData__IndexExpr* ix = (compiler__ast__NodeData__IndexExpr*)(&cur->data.u.IndexExpr);
+compiler__codegen__CCodeGen_collect_lambdas_in_node(self, ix->target, out);
+compiler__codegen__CCodeGen_collect_lambdas_in_node(self, ix->index, out);
+} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__AssignExpr__TAG) {
+compiler__ast__NodeData__AssignExpr* a = (compiler__ast__NodeData__AssignExpr*)(&cur->data.u.AssignExpr);
+compiler__codegen__CCodeGen_collect_lambdas_in_node(self, a->target, out);
+compiler__codegen__CCodeGen_collect_lambdas_in_node(self, a->value, out);
+} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__UpdateExpr__TAG) {
+compiler__ast__NodeData__UpdateExpr* u = (compiler__ast__NodeData__UpdateExpr*)(&cur->data.u.UpdateExpr);
+compiler__codegen__CCodeGen_collect_lambdas_in_node(self, u->target, out);
+} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__CastExpr__TAG) {
+compiler__ast__NodeData__CastExpr* cst = (compiler__ast__NodeData__CastExpr*)(&cur->data.u.CastExpr);
+compiler__codegen__CCodeGen_collect_lambdas_in_node(self, cst->expr, out);
+} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__GroupExpr__TAG) {
+compiler__ast__NodeData__GroupExpr* g = (compiler__ast__NodeData__GroupExpr*)(&cur->data.u.GroupExpr);
+compiler__codegen__CCodeGen_collect_lambdas_in_node(self, g->expr, out);
+} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__IfExpr__TAG) {
+compiler__ast__NodeData__IfExpr* ie = (compiler__ast__NodeData__IfExpr*)(&cur->data.u.IfExpr);
+compiler__codegen__CCodeGen_collect_lambdas_in_node(self, ie->condition, out);
+compiler__codegen__CCodeGen_collect_lambdas_in_node(self, ie->then_branch, out);
+compiler__codegen__CCodeGen_collect_lambdas_in_node(self, ie->else_branch, out);
+} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__ArrayLiteralExpr__TAG) {
+compiler__ast__NodeData__ArrayLiteralExpr* al = (compiler__ast__NodeData__ArrayLiteralExpr*)(&cur->data.u.ArrayLiteralExpr);
+{
+size_t __for_n = std__collections__List_mut_ptr_compiler__ast__AstNode_count(&al->elements);
+size_t __for_i = 0;
+while (__for_i < __for_n) {
+compiler__ast__AstNode* el = std__collections__List_mut_ptr_compiler__ast__AstNode_at(&al->elements, __for_i);
+compiler__codegen__CCodeGen_collect_lambdas_in_node(self, el, out);
+__for_i = __for_i + 1;
+}
+}
+} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__WhenExpr__TAG) {
+compiler__ast__NodeData__WhenExpr* we = (compiler__ast__NodeData__WhenExpr*)(&cur->data.u.WhenExpr);
+compiler__codegen__CCodeGen_collect_lambdas_in_node(self, we->condition, out);
+{
+size_t __for_n = std__collections__List_compiler__ast__WhenArm_count(&we->arms);
+size_t __for_i = 0;
+while (__for_i < __for_n) {
+compiler__ast__WhenArm* arm = std__collections__List_compiler__ast__WhenArm_at_ptr(&we->arms, __for_i);
+{
+size_t __for_n = std__collections__List_mut_ptr_compiler__ast__AstNode_count(&arm->patterns);
+size_t __for_i = 0;
+while (__for_i < __for_n) {
+compiler__ast__AstNode* p = std__collections__List_mut_ptr_compiler__ast__AstNode_at(&arm->patterns, __for_i);
+compiler__codegen__CCodeGen_collect_lambdas_in_node(self, p, out);
+__for_i = __for_i + 1;
+}
+}
+compiler__codegen__CCodeGen_collect_lambdas_in_node(self, arm->body, out);
+__for_i = __for_i + 1;
+}
+}
+} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__StructCtorExpr__TAG) {
+compiler__ast__NodeData__StructCtorExpr* sc = (compiler__ast__NodeData__StructCtorExpr*)(&cur->data.u.StructCtorExpr);
+{
+size_t __for_n = std__collections__List_mut_ptr_compiler__ast__AstNode_count(&sc->args);
+size_t __for_i = 0;
+while (__for_i < __for_n) {
+compiler__ast__AstNode* a = std__collections__List_mut_ptr_compiler__ast__AstNode_at(&sc->args, __for_i);
+compiler__codegen__CCodeGen_collect_lambdas_in_node(self, a, out);
+__for_i = __for_i + 1;
+}
+}
+} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__EnumCtorExpr__TAG) {
+compiler__ast__NodeData__EnumCtorExpr* ec = (compiler__ast__NodeData__EnumCtorExpr*)(&cur->data.u.EnumCtorExpr);
+{
+size_t __for_n = std__collections__List_mut_ptr_compiler__ast__AstNode_count(&ec->args);
+size_t __for_i = 0;
+while (__for_i < __for_n) {
+compiler__ast__AstNode* a = std__collections__List_mut_ptr_compiler__ast__AstNode_at(&ec->args, __for_i);
+compiler__codegen__CCodeGen_collect_lambdas_in_node(self, a, out);
+__for_i = __for_i + 1;
+}
+}
+} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__CatchExpr__TAG) {
+compiler__ast__NodeData__CatchExpr* ce = (compiler__ast__NodeData__CatchExpr*)(&cur->data.u.CatchExpr);
+compiler__codegen__CCodeGen_collect_lambdas_in_node(self, ce->expr, out);
+compiler__codegen__CCodeGen_collect_lambdas_in_node(self, ce->handler, out);
+} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__ErrorUnionWrapExpr__TAG) {
+compiler__ast__NodeData__ErrorUnionWrapExpr* w = (compiler__ast__NodeData__ErrorUnionWrapExpr*)(&cur->data.u.ErrorUnionWrapExpr);
+compiler__codegen__CCodeGen_collect_lambdas_in_node(self, w->value, out);
+}
+}
+
+void compiler__codegen__CCodeGen_gen_lambda_helper(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* node) {
+{
+compiler__ast__NodeData__LambdaExpr* lam = NULL;
+if (node != NULL && node->data.tag == compiler__ast__NodeData__LambdaExpr__TAG && (lam = (compiler__ast__NodeData__LambdaExpr*)(&node->data.u.LambdaExpr), 1)) {
+compiler__semantic__symbols__LambdaInfo info = compiler__codegen__CCodeGen_lambda_info_of(self, node);
+bool __kobel_alive_info = true;
+if (info.id == 0) {
+if (__kobel_alive_info) __kobel_drop_compiler__semantic__symbols__LambdaInfo(&info);
+return;
+}
+compiler__semantic__types__Type* fn_ty = info.fn_type;
+if (fn_ty == NULL) {
+if (__kobel_alive_info) __kobel_drop_compiler__semantic__symbols__LambdaInfo(&info);
+return;
+}
+compiler__semantic__types__TypePayload__Fn* fn_opt;
+if (fn_ty != NULL && fn_ty->data.tag == compiler__semantic__types__TypePayload__Fn__TAG) {
+compiler__semantic__types__TypePayload__Fn* f = (compiler__semantic__types__TypePayload__Fn*)(&fn_ty->data.u.Fn);
+fn_opt = f;
+} else {
+fn_opt = NULL;
+}
+__when_end_137:;
+compiler__semantic__types__TypePayload__Fn* fn_info = fn_opt;
+if (fn_info == NULL) {
+if (__kobel_alive_info) __kobel_drop_compiler__semantic__symbols__LambdaInfo(&info);
+return;
+}
+kobel_str ret_c = compiler__codegen__c_type_from_type(fn_info->return_type);
+if (!std__collections__List_compiler__semantic__symbols__LambdaCapture_empty(&info.captures)) {
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("struct __lambda_env_"));
+std__string__StringBuilder_plus_assign_2_7(&self->out, info.id);
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(" {\n"));
+{
+size_t __for_n = std__collections__List_compiler__semantic__symbols__LambdaCapture_count(&info.captures);
+size_t __for_i = 0;
+while (__for_i < __for_n) {
+compiler__semantic__symbols__LambdaCapture cap = std__collections__List_compiler__semantic__symbols__LambdaCapture_at(&info.captures, __for_i);
+kobel_str cap_c = cap.ty != NULL ? compiler__codegen__c_type_from_type(cap.ty) : KOBEL_STR("int32_t");
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    "));
+std__string__StringBuilder_plus_assign_2(&self->out, cap_c);
+if (cap.is_mutable) {
+std__string__StringBuilder_plus_assign_2_2(&self->out, '*');
+}
+std__string__StringBuilder_plus_assign_2_2(&self->out, ' ');
+std__string__StringBuilder_plus_assign_2(&self->out, compiler__core__escape_c_ident(cap.name));
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(";\n"));
+__for_i = __for_i + 1;
+}
+}
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("};\n\n"));
+}
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("static "));
+std__string__StringBuilder_plus_assign_2(&self->out, ret_c);
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(" __lambda_fn_"));
+std__string__StringBuilder_plus_assign_2_7(&self->out, info.id);
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("(void* __raw_env"));
+{
+size_t __for_e = lam->params.len;
+size_t __for_i = __for_e;
+__for_i = 0;
+bool __for_up = __for_i <= __for_e;
+bool __for_go = false;
+if (__for_up) {
+__for_go = __for_i < __for_e;
+} else {
+__for_go = __for_i > __for_e;
+}
+while (__for_go) {
+size_t i = __for_i;
+compiler__ast__Param p = std__collections__List_compiler__ast__Param_get(&lam->params, i);
+kobel_str p_c = i < fn_info->param_types.len ? compiler__codegen__c_type_from_type(std__collections__List_ptr_compiler__semantic__types__Type_get(&fn_info->param_types, i)) : KOBEL_STR("int32_t");
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(", "));
+std__string__StringBuilder_plus_assign_2(&self->out, p_c);
+std__string__StringBuilder_plus_assign_2_2(&self->out, ' ');
+std__string__StringBuilder_plus_assign_2(&self->out, compiler__core__escape_c_ident(p.name));
+if (__for_up) {
+__for_go = __for_i + 1 < __for_e;
+} else {
+__for_go = __for_i - 1 > __for_e;
+}
+if (__for_go) {
+if (__for_up) {
+__for_i = __for_i + 1;
+} else {
+__for_i = __for_i - 1;
+}
+}
+}
+}
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(") {\n"));
+if (!std__collections__List_compiler__semantic__symbols__LambdaCapture_empty(&info.captures)) {
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    struct __lambda_env_"));
+std__string__StringBuilder_plus_assign_2_7(&self->out, info.id);
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("* __env = (struct __lambda_env_"));
+std__string__StringBuilder_plus_assign_2_7(&self->out, info.id);
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("*)__raw_env;\n"));
+} else {
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    (void)__raw_env;\n"));
+}
+kobel_str saved_ret_ty = self->current_fn_ret_type;
+compiler__semantic__types__Type* saved_ret_sem_ty = self->current_fn_ret_ty;
+bool saved_yield_ret = self->is_yield_return;
+kobel_str saved_yield_target = self->yield_target;
+kobel_str saved_yield_exit = self->yield_exit_label;
+std__collections__List_compiler__semantic__symbols__LambdaCapture saved_captures = std__collections__List_compiler__semantic__symbols__LambdaCapture_clone(&self->active_lambda_captures);
+bool __kobel_alive_saved_captures = true;
+std__collections__List_compiler__codegen__UnwindItem saved_defers = std__collections__List_compiler__codegen__UnwindItem_clone(&self->unwind_items);
+bool __kobel_alive_saved_defers = true;
+std__collections__List_usz saved_starts = std__collections__List_usz_clone(&self->scope_starts);
+bool __kobel_alive_saved_starts = true;
+std__collections__List_bool saved_jumped = std__collections__List_bool_clone(&self->scope_jumped);
+bool __kobel_alive_saved_jumped = true;
+std__collections__List_usz saved_loop_depths = std__collections__List_usz_clone(&self->loop_defer_depths);
+bool __kobel_alive_saved_loop_depths = true;
+self->current_fn_ret_type = ret_c;
+self->current_fn_ret_ty = fn_info->return_type;
+self->is_yield_return = true;
+self->yield_target = KOBEL_STR("");
+self->yield_exit_label = KOBEL_STR("");
+self->active_lambda_captures = std__collections__List_compiler__semantic__symbols__LambdaCapture_clone(&info.captures);
+std__collections__List_compiler__codegen__UnwindItem_clear(&self->unwind_items);
+std__collections__List_usz_clear(&self->scope_starts);
+std__collections__List_bool_clear(&self->scope_jumped);
+std__collections__List_usz_clear(&self->loop_defer_depths);
+{
+compiler__ast__NodeData__WhenExpr* we = NULL;
+if (lam->body != NULL && lam->body->data.tag == compiler__ast__NodeData__BlockStmt__TAG) {
+compiler__codegen__CCodeGen_gen_block_body(self, lam->body);
+} else if (compiler__codegen__CCodeGen_is_void_type(self, fn_info->return_type)) {
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    "));
+std__string__StringBuilder_plus_assign_2(&self->out, compiler__codegen__CCodeGen_gen_expr(self, lam->body));
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(";\n"));
+} else if (lam->body != NULL && lam->body->data.tag == compiler__ast__NodeData__WhenExpr__TAG && (we = (compiler__ast__NodeData__WhenExpr*)(&lam->body->data.u.WhenExpr), 1) && compiler__ast__NodeData__WhenExpr_has_blocks(we)) {
+compiler__codegen__CCodeGen_gen_when_with_target(self, we, KOBEL_STR(""), true);
+} else {
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    return "));
+std__string__StringBuilder_plus_assign_2(&self->out, compiler__codegen__CCodeGen_gen_expr(self, lam->body));
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(";\n"));
+}
+}
+self->current_fn_ret_type = saved_ret_ty;
+self->current_fn_ret_ty = saved_ret_sem_ty;
+self->is_yield_return = saved_yield_ret;
+self->yield_target = saved_yield_target;
+self->yield_exit_label = saved_yield_exit;
+self->active_lambda_captures = (__kobel_alive_saved_captures = false, saved_captures);
+self->unwind_items = (__kobel_alive_saved_defers = false, saved_defers);
+self->scope_starts = (__kobel_alive_saved_starts = false, saved_starts);
+self->scope_jumped = (__kobel_alive_saved_jumped = false, saved_jumped);
+self->loop_defer_depths = (__kobel_alive_saved_loop_depths = false, saved_loop_depths);
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("}\n\n"));
+}
+}
 }
 
 compiler__codegen__ConditionAlias compiler__codegen__ConditionAlias_init(kobel_str name, kobel_str c_type, kobel_str decl) {
@@ -41473,18 +42646,288 @@ kobel_str body = str_strip_char(str_strip_suffix(raw, sfx.len), '_');
 return kobel_streq(sfx, KOBEL_STR("Z")) ? kobel_concat(3, KOBEL_STR("((intptr_t)"), body, KOBEL_STR("LL)")) : kobel_streq(sfx, KOBEL_STR("L")) ? kobel_concat(2, body, KOBEL_STR("LL")) : kobel_streq(sfx, KOBEL_STR("S")) ? kobel_concat(3, KOBEL_STR("((int16_t)"), body, KOBEL_STR(")")) : kobel_streq(sfx, KOBEL_STR("B")) ? kobel_concat(3, KOBEL_STR("((int8_t)"), body, KOBEL_STR(")")) : kobel_streq(sfx, KOBEL_STR("U")) ? kobel_concat(2, body, KOBEL_STR("U")) : kobel_streq(sfx, KOBEL_STR("UZ")) ? kobel_concat(3, KOBEL_STR("((size_t)"), body, KOBEL_STR("ULL)")) : kobel_streq(sfx, KOBEL_STR("UL")) ? kobel_concat(2, body, KOBEL_STR("ULL")) : kobel_streq(sfx, KOBEL_STR("UB")) ? kobel_concat(3, KOBEL_STR("((uint8_t)"), body, KOBEL_STR(")")) : kobel_streq(sfx, KOBEL_STR("US")) ? kobel_concat(3, KOBEL_STR("((uint16_t)"), body, KOBEL_STR(")")) : body;
 }
 
-static bool __lambda_fn_72(void* __raw_env, char c) {
+static bool __lambda_fn_77(void* __raw_env, char c) {
     (void)__raw_env;
     return c == '.' || c == 'e' || c == 'E';
 }
 
 kobel_str compiler__codegen__c_format_float_literal(kobel_str raw) {
 kobel_str text = str_strip_char(raw, '_');
-if (str_any(text, (kobel_closure){ (void*)__lambda_fn_72, NULL })) {
+if (str_any(text, (kobel_closure){ (void*)__lambda_fn_77, NULL })) {
 return text;
 }
 size_t len = text.len;
 return str_ends_with(text, KOBEL_STR("F")) ? kobel_concat(2, kobel_slice(text, 0, len - 1), KOBEL_STR(".0f")) : str_ends_with(text, KOBEL_STR("D")) ? kobel_concat(2, kobel_slice(text, 0, len - 1), KOBEL_STR(".0")) : kobel_concat(2, text, KOBEL_STR(".0"));
+}
+
+kobel_str compiler__codegen__c_escape_string_literal(kobel_str raw) {
+bool has_outer_quotes = raw.len >= 2 && raw.data[0] == '"' && raw.data[raw.len - 1] == '"';
+kobel_str inner = has_outer_quotes ? kobel_slice(raw, 1, raw.len - 1) : raw;
+std__string__StringBuilder out = std__string__StringBuilder_init(inner.len + 4);
+bool __kobel_alive_out = true;
+std__string__StringBuilder_plus_assign_2_2(&out, '"');
+size_t i = 0;
+while (i < inner.len) {
+char c = inner.data[i];
+if (c == '\\') {
+if (i + 1 < inner.len) {
+char next_c = inner.data[i + 1];
+if (next_c == '$') {
+std__string__StringBuilder_plus_assign_2_2(&out, '$');
+i += 2;
+continue;
+} else if (next_c == '\\') {
+std__string__StringBuilder_plus_assign_2(&out, KOBEL_STR("\\\\"));
+i += 2;
+continue;
+} else if (next_c == '"') {
+std__string__StringBuilder_plus_assign_2(&out, KOBEL_STR("\\\""));
+i += 2;
+continue;
+}
+std__string__StringBuilder_plus_assign_2_2(&out, '\\');
+std__string__StringBuilder_plus_assign_2_2(&out, next_c);
+i += 2;
+continue;
+}
+std__string__StringBuilder_plus_assign_2(&out, KOBEL_STR("\\\\"));
+i++;
+continue;
+} else if (c == '"') {
+std__string__StringBuilder_plus_assign_2(&out, KOBEL_STR("\\\""));
+i++;
+continue;
+} else if (c == '\n') {
+std__string__StringBuilder_plus_assign_2(&out, KOBEL_STR("\\n"));
+i++;
+continue;
+} else if (c == '\r') {
+i++;
+continue;
+} else {
+std__string__StringBuilder_plus_assign_2_2(&out, c);
+i++;
+}
+}
+std__string__StringBuilder_plus_assign_2_2(&out, '"');
+{
+kobel_str __ret_tmp = std__string__StringBuilder_to_str(&out);
+if (__kobel_alive_out) __kobel_drop_std__string__StringBuilder(&out);
+return __ret_tmp;
+}
+}
+
+static bool __lambda_fn_78(void* __raw_env, compiler__ast__WhenArm* arm) {
+    (void)__raw_env;
+    return arm->is_else;
+}
+
+kobel_str compiler__codegen__CCodeGen_gen_when_expr(compiler__codegen__CCodeGen* self, compiler__ast__NodeData__WhenExpr* we, int32_t min_prec) {
+if (std__collections__List_compiler__ast__WhenArm_empty(&we->arms)) {
+return KOBEL_STR("0");
+}
+kobel_str cond = we->condition != NULL ? compiler__codegen__CCodeGen_gen_expr_prec(self, we->condition, compiler__codegen__PREC_POSTFIX) : KOBEL_STR("");
+bool has_else = std__collections__List_compiler__ast__WhenArm_any_ptr(&we->arms, (kobel_closure){ (void*)__lambda_fn_78, NULL });
+if (we->arms.len == 1) {
+compiler__ast__WhenArm* only = std__collections__List_compiler__ast__WhenArm_at_ptr(&we->arms, 0);
+if (only->is_else || !has_else) {
+return compiler__codegen__CCodeGen_gen_expr_prec(self, only->body, min_prec);
+}
+}
+kobel_str res = KOBEL_STR("0");
+size_t i = we->arms.len;
+if (!has_else) {
+i--;
+res = compiler__codegen__CCodeGen_gen_expr_prec(self, (*std__collections__List_compiler__ast__WhenArm_at_ptr(&we->arms, i)).body, compiler__codegen__PREC_TERNARY);
+}
+while (i > 0) {
+i--;
+compiler__ast__WhenArm* arm = std__collections__List_compiler__ast__WhenArm_at_ptr(&we->arms, i);
+res = arm->is_else ? compiler__codegen__CCodeGen_gen_expr_prec(self, arm->body, compiler__codegen__PREC_TERNARY) : kobel_concat(5, compiler__codegen__CCodeGen_gen_when_test_prec(self, cond, &arm->patterns, compiler__codegen__PREC_TERNARY + 1), KOBEL_STR(" ? "), compiler__codegen__CCodeGen_gen_expr_prec(self, arm->body, compiler__codegen__PREC_TERNARY + 1), KOBEL_STR(" : "), res);
+}
+return compiler__codegen__wrap_prec(res, compiler__codegen__PREC_TERNARY, min_prec);
+}
+
+kobel_str compiler__codegen__CCodeGen_gen_tag_test(compiler__codegen__CCodeGen* self, kobel_str subject, bool is_ptr, kobel_str tag_field, kobel_str tag_const) {
+    return is_ptr ? kobel_concat(7, subject, KOBEL_STR(" != NULL && "), subject, KOBEL_STR("->"), tag_field, KOBEL_STR(" == "), tag_const) : kobel_concat(5, subject, KOBEL_STR("."), tag_field, KOBEL_STR(" == "), tag_const);
+}
+
+bool compiler__codegen__CCodeGen_pat_has_and(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* node) {
+compiler__semantic__symbols__IsPatternInfo info = compiler__codegen__CCodeGen_is_pattern_info(self, node);
+return info.is_ptr || !str_empty(info.prefix_tag_field);
+}
+
+kobel_str compiler__codegen__CCodeGen_gen_is_single_test(compiler__codegen__CCodeGen* self, kobel_str obj_str, compiler__ast__AstNode* info_node, compiler__ast__AstNode* target_node) {
+compiler__semantic__symbols__IsPatternInfo pat_info = compiler__codegen__CCodeGen_is_pattern_info(self, info_node);
+kobel_str target_name = compiler__codegen__CCodeGen_c_type_from_type_node(self, target_node);
+kobel_str tag_field = pat_info.tag_field;
+if (str_empty(tag_field)) {
+tag_field = KOBEL_STR("tag");
+}
+kobel_str tag_const = str_empty(pat_info.tag_const) ? kobel_concat(2, target_name, KOBEL_STR("__TAG")) : pat_info.tag_const;
+if (!str_empty(pat_info.prefix_tag_field)) {
+kobel_str pfx = compiler__codegen__CCodeGen_gen_tag_test(self, obj_str, pat_info.is_ptr, pat_info.prefix_tag_field, pat_info.prefix_tag_const);
+if (pat_info.is_ptr) {
+return kobel_concat(7, pfx, KOBEL_STR(" && "), obj_str, KOBEL_STR("->"), tag_field, KOBEL_STR(" == "), tag_const);
+}
+kobel_str sfx = compiler__codegen__CCodeGen_gen_tag_test(self, obj_str, false, tag_field, tag_const);
+return kobel_concat(3, pfx, KOBEL_STR(" && "), sfx);
+}
+return compiler__codegen__CCodeGen_gen_tag_test(self, obj_str, pat_info.is_ptr, tag_field, tag_const);
+}
+
+kobel_str compiler__codegen__CCodeGen_gen_is_expr(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* ast_node, compiler__ast__NodeData__IsExpr* is_e, int32_t min_prec) {
+kobel_str prefix = KOBEL_STR("");
+kobel_str obj_str = KOBEL_STR("");
+compiler__ast__AstNode* is_subj = compiler__codegen__CCodeGen_is_subject(self, ast_node, is_e);
+if (is_subj != NULL) {
+compiler__ast__AstNode* unwrapped_subj = compiler__ast__AstNode_unwrap_group(is_subj);
+{
+compiler__ast__NodeData__MemberExpr* mem = NULL;
+if (unwrapped_subj != NULL && unwrapped_subj->data.tag == compiler__ast__NodeData__MemberExpr__TAG && (mem = (compiler__ast__NodeData__MemberExpr*)(&unwrapped_subj->data.u.MemberExpr), 1) && mem->is_safe) {
+kobel_str base_wrap = compiler__codegen__CCodeGen_gen_expr_prec(self, compiler__codegen__CCodeGen_member_object(self, unwrapped_subj, mem), compiler__codegen__PREC_POSTFIX);
+prefix = kobel_concat(2, base_wrap, KOBEL_STR(" != NULL && "));
+obj_str = kobel_concat(3, base_wrap, KOBEL_STR("->"), compiler__core__escape_c_ident(mem->member));
+} else {
+obj_str = compiler__codegen__CCodeGen_gen_expr_prec(self, is_subj, compiler__codegen__PREC_POSTFIX);
+}
+}
+}
+{
+compiler__ast__NodeData__ArrayLiteralExpr* al = NULL;
+if (is_e->target_type != NULL && is_e->target_type->data.tag == compiler__ast__NodeData__ArrayLiteralExpr__TAG && (al = (compiler__ast__NodeData__ArrayLiteralExpr*)(&is_e->target_type->data.u.ArrayLiteralExpr), 1)) {
+kobel_str res = compiler__codegen__CCodeGen_gen_is_target_list_test(self, obj_str, &al->elements);
+if (!str_empty(prefix)) {
+kobel_str inner = al->elements.len > 1 ? kobel_concat(3, KOBEL_STR("("), res, KOBEL_STR(")")) : res;
+return compiler__codegen__wrap_prec(kobel_concat(2, prefix, inner), compiler__codegen__PREC_AND, min_prec);
+}
+int32_t r_prec = al->elements.len > 1 ? compiler__codegen__PREC_OR : !std__collections__List_mut_ptr_compiler__ast__AstNode_empty(&al->elements) && compiler__codegen__CCodeGen_pat_has_and(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&al->elements, 0)) ? compiler__codegen__PREC_AND : compiler__codegen__PREC_EQ;
+return compiler__codegen__wrap_prec(res, r_prec, min_prec);
+}
+}
+compiler__semantic__symbols__IsPatternInfo pat_info = compiler__codegen__CCodeGen_is_pattern_info(self, ast_node);
+kobel_str target_name = compiler__codegen__CCodeGen_c_type_from_type_node(self, is_e->target_type);
+kobel_str tag_test = compiler__codegen__CCodeGen_gen_is_single_test(self, obj_str, ast_node, is_e->target_type);
+if (!str_empty(is_e->alias)) {
+kobel_str cast_val = pat_info.is_ptr ? (!str_empty(pat_info.payload_path) ? (pat_info.payload_ptr ? kobel_concat(3, obj_str, KOBEL_STR("->"), pat_info.payload_path) : kobel_concat(7, KOBEL_STR("("), target_name, KOBEL_STR("*)(&"), obj_str, KOBEL_STR("->"), pat_info.payload_path, KOBEL_STR(")"))) : kobel_concat(4, KOBEL_STR("("), target_name, KOBEL_STR("*)"), obj_str)) : !str_empty(pat_info.payload_path) ? (pat_info.payload_ptr ? kobel_concat(3, obj_str, KOBEL_STR("."), pat_info.payload_path) : kobel_concat(7, KOBEL_STR("("), target_name, KOBEL_STR("*)(&"), obj_str, KOBEL_STR("."), pat_info.payload_path, KOBEL_STR(")"))) : kobel_concat(4, KOBEL_STR("("), target_name, KOBEL_STR("*)&"), obj_str);
+return compiler__codegen__wrap_prec(kobel_concat(7, prefix, tag_test, KOBEL_STR(" && ("), is_e->alias, KOBEL_STR(" = "), cast_val, KOBEL_STR(", 1)")), compiler__codegen__PREC_AND, min_prec);
+}
+int32_t r_prec = !str_empty(prefix) || compiler__codegen__CCodeGen_pat_has_and(self, ast_node) ? compiler__codegen__PREC_AND : compiler__codegen__PREC_EQ;
+return compiler__codegen__wrap_prec(kobel_concat(2, prefix, tag_test), r_prec, min_prec);
+}
+
+struct __lambda_env_79 {
+    compiler__codegen__CCodeGen* self;
+    kobel_str obj_str;
+    bool multi;
+};
+
+static kobel_str __lambda_fn_79(void* __raw_env, compiler__ast__AstNode* t_node) {
+    struct __lambda_env_79* __env = (struct __lambda_env_79*)__raw_env;
+kobel_str raw_t = compiler__codegen__CCodeGen_gen_is_single_test((__env->self), (__env->obj_str), t_node, t_node);
+return (__env->multi) && compiler__codegen__CCodeGen_pat_has_and((__env->self), t_node) ? kobel_concat(3, KOBEL_STR("("), raw_t, KOBEL_STR(")")) : raw_t;
+}
+
+kobel_str compiler__codegen__CCodeGen_gen_is_target_list_test(compiler__codegen__CCodeGen* self, kobel_str obj_str, std__collections__List_mut_ptr_compiler__ast__AstNode* elements) {
+bool multi = elements->len > 1;
+return str_join(KOBEL_STR(" || "), &((std__collections__List_str[1]){ std__collections__std__collections__List_mut_ptr_compiler__ast__AstNode_map_str(elements, (kobel_closure){ (void*)__lambda_fn_79, (void*)&(struct __lambda_env_79){ self, obj_str, multi } }) }[0]));
+}
+
+kobel_str compiler__codegen__CCodeGen_gen_when_test(compiler__codegen__CCodeGen* self, kobel_str cond, std__collections__List_mut_ptr_compiler__ast__AstNode* patterns) {
+    return compiler__codegen__CCodeGen_gen_when_test_prec(self, cond, patterns, compiler__codegen__PREC_NONE);
+}
+
+kobel_str compiler__codegen__CCodeGen_gen_when_test_prec(compiler__codegen__CCodeGen* self, kobel_str cond, std__collections__List_mut_ptr_compiler__ast__AstNode* patterns, int32_t min_prec) {
+if (std__collections__List_mut_ptr_compiler__ast__AstNode_empty(patterns)) {
+return KOBEL_STR("1");
+}
+bool multi_or = patterns->len > 1;
+kobel_str res = KOBEL_STR("");
+int32_t res_prec = compiler__codegen__PREC_ATOM;
+{
+size_t __for_e = patterns->len;
+size_t __for_i = __for_e;
+__for_i = 0;
+bool __for_up = __for_i <= __for_e;
+bool __for_go = false;
+if (__for_up) {
+__for_go = __for_i < __for_e;
+} else {
+__for_go = __for_i > __for_e;
+}
+while (__for_go) {
+size_t i = __for_i;
+compiler__ast__AstNode* p = std__collections__List_mut_ptr_compiler__ast__AstNode_get(patterns, i);
+kobel_str test = KOBEL_STR("");
+int32_t test_prec = compiler__codegen__PREC_ATOM;
+compiler__ast__AstNode* unwrapped_p = compiler__ast__AstNode_unwrap_group(p);
+{
+compiler__ast__NodeData__IsExpr* is_e = NULL;
+compiler__ast__NodeData__BinaryExpr* bin = NULL;
+compiler__ast__NodeData__LiteralExpr* lit = NULL;
+if (str_empty(cond) || compiler__codegen__CCodeGen_is_predicate_pattern(self, p)) {
+if (!multi_or) {
+return compiler__codegen__CCodeGen_gen_expr_prec(self, p, min_prec);
+}
+test = compiler__codegen__CCodeGen_gen_expr_prec(self, p, compiler__codegen__PREC_AND + 1);
+test_prec = compiler__codegen__PREC_AND + 1;
+} else if (unwrapped_p != NULL && unwrapped_p->data.tag == compiler__ast__NodeData__IsExpr__TAG && (is_e = (compiler__ast__NodeData__IsExpr*)(&unwrapped_p->data.u.IsExpr), 1)) {
+{
+compiler__ast__NodeData__ArrayLiteralExpr* al = NULL;
+if (is_e->target_type != NULL && is_e->target_type->data.tag == compiler__ast__NodeData__ArrayLiteralExpr__TAG && (al = (compiler__ast__NodeData__ArrayLiteralExpr*)(&is_e->target_type->data.u.ArrayLiteralExpr), 1)) {
+test = compiler__codegen__CCodeGen_gen_is_target_list_test(self, cond, &al->elements);
+test_prec = al->elements.len > 1 ? compiler__codegen__PREC_OR : !std__collections__List_mut_ptr_compiler__ast__AstNode_empty(&al->elements) && compiler__codegen__CCodeGen_pat_has_and(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&al->elements, 0)) ? compiler__codegen__PREC_AND : compiler__codegen__PREC_EQ;
+} else {
+test = compiler__codegen__CCodeGen_gen_is_single_test(self, cond, unwrapped_p, is_e->target_type);
+test_prec = compiler__codegen__CCodeGen_pat_has_and(self, unwrapped_p) ? compiler__codegen__PREC_AND : compiler__codegen__PREC_EQ;
+}
+}
+} else if (unwrapped_p != NULL && unwrapped_p->data.tag == compiler__ast__NodeData__BinaryExpr__TAG && (bin = (compiler__ast__NodeData__BinaryExpr*)(&unwrapped_p->data.u.BinaryExpr), 1) && (bin->op == 34 || bin->op == 35)) {
+kobel_str s = compiler__codegen__CCodeGen_gen_expr_prec(self, bin->left, compiler__codegen__PREC_REL + 1);
+kobel_str e = compiler__codegen__CCodeGen_gen_expr_prec(self, bin->right, compiler__codegen__PREC_REL + 1);
+kobel_str op1 = bin->op == 34 ? KOBEL_STR("<=") : KOBEL_STR("<");
+kobel_str op2 = bin->op == 34 ? KOBEL_STR(">=") : KOBEL_STR(">");
+test = kobel_concat(21, KOBEL_STR("("), cond, KOBEL_STR(" >= "), s, KOBEL_STR(" && "), cond, KOBEL_STR(" "), op1, KOBEL_STR(" "), e, KOBEL_STR(") || ("), cond, KOBEL_STR(" <= "), s, KOBEL_STR(" && "), cond, KOBEL_STR(" "), op2, KOBEL_STR(" "), e, KOBEL_STR(")"));
+test_prec = compiler__codegen__PREC_OR;
+} else if (unwrapped_p != NULL && unwrapped_p->data.tag == compiler__ast__NodeData__LiteralExpr__TAG && (lit = (compiler__ast__NodeData__LiteralExpr*)(&unwrapped_p->data.u.LiteralExpr), 1)) {
+if (lit->literal_kind == 4) {
+test = kobel_concat(5, KOBEL_STR("kobel_streq("), cond, KOBEL_STR(", "), compiler__codegen__CCodeGen_gen_expr(self, unwrapped_p), KOBEL_STR(")"));
+test_prec = compiler__codegen__PREC_POSTFIX;
+} else {
+test = kobel_concat(3, cond, KOBEL_STR(" == "), compiler__codegen__CCodeGen_gen_expr_prec(self, p, compiler__codegen__PREC_EQ + 1));
+test_prec = compiler__codegen__PREC_EQ;
+}
+} else if (compiler__codegen__CCodeGen_is_str_value(self, unwrapped_p)) {
+test = kobel_concat(5, KOBEL_STR("kobel_streq("), cond, KOBEL_STR(", "), compiler__codegen__CCodeGen_gen_expr(self, unwrapped_p), KOBEL_STR(")"));
+test_prec = compiler__codegen__PREC_POSTFIX;
+} else {
+test = kobel_concat(3, cond, KOBEL_STR(" == "), compiler__codegen__CCodeGen_gen_expr_prec(self, p, compiler__codegen__PREC_EQ + 1));
+test_prec = compiler__codegen__PREC_EQ;
+}
+}
+if (multi_or && test_prec <= compiler__codegen__PREC_AND && test_prec != compiler__codegen__PREC_OR) {
+test = kobel_concat(3, KOBEL_STR("("), test, KOBEL_STR(")"));
+}
+res = i == 0 ? test : kobel_concat(3, res, KOBEL_STR(" || "), test);
+res_prec = i == 0 ? test_prec : compiler__codegen__PREC_OR;
+if (__for_up) {
+__for_go = __for_i + 1 < __for_e;
+} else {
+__for_go = __for_i - 1 > __for_e;
+}
+if (__for_go) {
+if (__for_up) {
+__for_i = __for_i + 1;
+} else {
+__for_i = __for_i - 1;
+}
+}
+}
+}
+if (str_empty(res)) {
+return KOBEL_STR("1");
+}
+return compiler__codegen__wrap_prec(res, res_prec, min_prec);
 }
 
 kobel_str compiler__codegen__CCodeGen_gen_program(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* program_node) {
@@ -42405,836 +43848,6 @@ std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    return r.u.o
 std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("}\n\n"));
 }
 
-bool compiler__codegen__CCodeGen_ast_is_none_or_null(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* node) {
-if (node == NULL) {
-return true;
-}
-{
-compiler__ast__NodeData__NamedType* nt = NULL;
-if (node != NULL && node->data.tag == compiler__ast__NodeData__NamedType__TAG && (nt = (compiler__ast__NodeData__NamedType*)(&node->data.u.NamedType), 1)) {
-return kobel_streq(nt->name, KOBEL_STR("none"));
-}
-}
-return false;
-}
-
-kobel_str compiler__codegen__CCodeGen_fn_display_name_for_c(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* fn_node, compiler__ast__NodeData__FnDecl* f) {
-kobel_str fn_name = compiler__codegen__CCodeGen_decl_c_name(self, fn_node, f->name);
-if (kobel_streq(fn_name, KOBEL_STR("main"))) {
-return KOBEL_STR("main");
-}
-kobel_str fn_mod = self->symtab != NULL ? compiler__semantic__symbols__SymbolTable_get_fn_module(self->symtab, fn_node) : KOBEL_STR("");
-return compiler__core__short_symbol_name(fn_name, fn_mod);
-}
-
-void compiler__codegen__CCodeGen_gen_fn_decl(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* fn_node, compiler__ast__NodeData__FnDecl* f, bool is_proto, kobel_str self_c_type) {
-kobel_str fn_c_name = compiler__codegen__CCodeGen_decl_c_name(self, fn_node, f->name);
-compiler__semantic__types__Type* ret_sem_ty = compiler__codegen__CCodeGen_fn_ret_sem_type(self, fn_node, f, self_c_type);
-kobel_str ret_ty = compiler__codegen__CCodeGen_fn_ret_c_type(self, fn_node, f, ret_sem_ty);
-compiler__ast__AstNode* f_body = f->body;
-if (!is_proto && f_body == NULL) {
-return;
-}
-bool has_explicit_ret = f->return_type != NULL || compiler__codegen__CCodeGen_var_type_of(self, fn_node) != NULL;
-bool is_any_fault_main = kobel_streq(fn_c_name, KOBEL_STR("main")) && !has_explicit_ret && (self->symtab != NULL ? self->symtab->sem : NULL) != NULL && (self->symtab != NULL ? self->symtab->sem : NULL)->main_uses_any_fault;
-bool is_eu_main = kobel_streq(fn_c_name, KOBEL_STR("main")) && !is_any_fault_main && compiler__codegen__CCodeGen_is_eu_type(self, ret_sem_ty);
-bool is_plain_main = kobel_streq(fn_c_name, KOBEL_STR("main")) && !is_any_fault_main && !is_eu_main && compiler__codegen__CCodeGen_is_void_type(self, ret_sem_ty);
-bool is_wrapped_main = is_any_fault_main || is_eu_main || is_plain_main;
-bool is_tuple_ret = ret_sem_ty != NULL && ret_sem_ty->data.tag == compiler__semantic__types__TypePayload__Tuple__TAG;
-kobel_str eff_ret_ty = is_any_fault_main ? KOBEL_STR("__kobel_main_result") : is_tuple_ret ? KOBEL_STR("void") : ret_ty;
-kobel_str c_fn_name = is_wrapped_main ? KOBEL_STR("__kobel_user_main") : fn_c_name;
-if (is_wrapped_main) {
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("static "));
-}
-if (!is_proto && f_body != NULL) {
-std__collections__List_mut_ptr_compiler__ast__AstNode lambdas = std__collections__List_mut_ptr_compiler__ast__AstNode_init(NULL, 0);
-bool __kobel_alive_lambdas = true;
-compiler__codegen__CCodeGen_collect_lambdas_in_node(self, f_body, &lambdas);
-{
-size_t __for_n = std__collections__List_mut_ptr_compiler__ast__AstNode_count(&lambdas);
-size_t __for_i = 0;
-while (__for_i < __for_n) {
-compiler__ast__AstNode* lam_node = std__collections__List_mut_ptr_compiler__ast__AstNode_at(&lambdas, __for_i);
-compiler__codegen__CCodeGen_gen_lambda_helper(self, lam_node);
-__for_i = __for_i + 1;
-}
-}
-if (__kobel_alive_lambdas) __kobel_drop_std__collections__List_mut_ptr_compiler__ast__AstNode(&lambdas);
-}
-std__string__StringBuilder_plus_assign_2(&self->out, eff_ret_ty);
-std__string__StringBuilder_plus_assign_2_2(&self->out, ' ');
-std__string__StringBuilder_plus_assign_2(&self->out, c_fn_name);
-std__string__StringBuilder_plus_assign_2_2(&self->out, '(');
-if (is_eu_main) {
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("kobel_loc* __fail_loc_out"));
-if (!std__collections__List_compiler__ast__Param_empty(&f->params)) {
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(", "));
-}
-}
-if (std__collections__List_compiler__ast__Param_empty(&f->params) && !is_eu_main) {
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("void"));
-} else {
-{
-size_t __for_e = f->params.len;
-size_t __for_i = __for_e;
-__for_i = 0;
-bool __for_up = __for_i <= __for_e;
-bool __for_go = false;
-if (__for_up) {
-__for_go = __for_i < __for_e;
-} else {
-__for_go = __for_i > __for_e;
-}
-while (__for_go) {
-size_t i = __for_i;
-if (i > 0) {
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(", "));
-}
-compiler__ast__Param p = std__collections__List_compiler__ast__Param_get(&f->params, i);
-{
-compiler__ast__NodeData__VariadicType* vt = NULL;
-if (p.type_node != NULL && p.type_node->data.tag == compiler__ast__NodeData__VariadicType__TAG && (vt = (compiler__ast__NodeData__VariadicType*)(&p.type_node->data.u.VariadicType), 1)) {
-kobel_str elem_c = compiler__codegen__CCodeGen_c_type_from_type_node(self, vt->element_type);
-std__string__StringBuilder_plus_assign_2(&self->out, kobel_concat(6, elem_c, KOBEL_STR("* "), p.name, KOBEL_STR("_data, size_t "), p.name, KOBEL_STR("_len")));
-{
-if (__for_up) {
-__for_go = __for_i + 1 < __for_e;
-} else {
-__for_go = __for_i - 1 > __for_e;
-}
-if (__for_go) {
-if (__for_up) {
-__for_i = __for_i + 1;
-} else {
-__for_i = __for_i - 1;
-}
-}
-continue;
-}
-}
-}
-kobel_str p_ty = p.type_node != NULL ? compiler__codegen__CCodeGen_c_type_from_type_node(self, p.type_node) : KOBEL_STR("void*");
-if (kobel_streq(p.name, KOBEL_STR("self")) && p.type_node == NULL) {
-if (!str_empty(self_c_type)) {
-p_ty = p.receiver == 1 || p.receiver == 2 ? kobel_concat(2, self_c_type, KOBEL_STR("*")) : self_c_type;
-} else {
-compiler__semantic__types__MethodInfo* prim_mi = self->symtab != NULL ? compiler__semantic__symbols__SymbolTable_find_prim_method_c(self->symtab, fn_c_name) : NULL;
-{
-compiler__semantic__types__TypePayload__Fn* fn_t = NULL;
-if (prim_mi != NULL && prim_mi->fn_type != NULL && prim_mi->fn_type->data.tag == compiler__semantic__types__TypePayload__Fn__TAG && (fn_t = (compiler__semantic__types__TypePayload__Fn*)(&prim_mi->fn_type->data.u.Fn), 1)) {
-if (!std__collections__List_ptr_compiler__semantic__types__Type_empty(&fn_t->param_types)) {
-p_ty = compiler__codegen__c_type_from_type(std__collections__List_ptr_compiler__semantic__types__Type_get(&fn_t->param_types, 0));
-}
-}
-}
-}
-} else if (!kobel_streq(p.name, KOBEL_STR("self"))) {
-if (p.receiver == 1 || p.receiver == 2) {
-p_ty = kobel_concat(2, p_ty, KOBEL_STR("*"));
-}
-}
-std__string__StringBuilder_plus_assign_2(&self->out, p_ty);
-std__string__StringBuilder_plus_assign_2_2(&self->out, ' ');
-std__string__StringBuilder_plus_assign_2(&self->out, compiler__core__escape_c_ident(p.name));
-if (__for_up) {
-__for_go = __for_i + 1 < __for_e;
-} else {
-__for_go = __for_i - 1 > __for_e;
-}
-if (__for_go) {
-if (__for_up) {
-__for_i = __for_i + 1;
-} else {
-__for_i = __for_i - 1;
-}
-}
-}
-}
-}
-{
-compiler__semantic__types__TypePayload__Tuple* tup = NULL;
-if (ret_sem_ty != NULL && ret_sem_ty->data.tag == compiler__semantic__types__TypePayload__Tuple__TAG && (tup = (compiler__semantic__types__TypePayload__Tuple*)(&ret_sem_ty->data.u.Tuple), 1)) {
-{
-size_t __for_e = tup->elements.len;
-size_t __for_i = __for_e;
-__for_i = 0;
-bool __for_up = __for_i <= __for_e;
-bool __for_go = false;
-if (__for_up) {
-__for_go = __for_i < __for_e;
-} else {
-__for_go = __for_i > __for_e;
-}
-while (__for_go) {
-size_t ti = __for_i;
-if (!std__collections__List_compiler__ast__Param_empty(&f->params) || ti > 0) {
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(", "));
-}
-kobel_str el_c = compiler__codegen__c_type_from_type(std__collections__List_ptr_compiler__semantic__types__Type_get(&tup->elements, ti));
-std__string__StringBuilder_plus_assign_2(&self->out, kobel_concat(3, el_c, KOBEL_STR("* __kobel_out_"), usz_to_str(ti)));
-if (__for_up) {
-__for_go = __for_i + 1 < __for_e;
-} else {
-__for_go = __for_i - 1 > __for_e;
-}
-if (__for_go) {
-if (__for_up) {
-__for_i = __for_i + 1;
-} else {
-__for_i = __for_i - 1;
-}
-}
-}
-}
-}
-}
-std__string__StringBuilder_plus_assign_2_2(&self->out, ')');
-if (is_proto) {
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(";\n"));
-return;
-}
-self->current_fn_ret_type = eff_ret_ty;
-self->current_fn_ret_ty = ret_sem_ty;
-self->current_fn_display_name = compiler__codegen__CCodeGen_fn_display_name_for_c(self, fn_node, f);
-self->in_eu_main = is_eu_main;
-std__collections__List_compiler__codegen__UnwindItem_clear(&self->unwind_items);
-std__collections__List_usz_clear(&self->scope_starts);
-std__collections__List_bool_clear(&self->scope_jumped);
-std__collections__List_usz_clear(&self->loop_defer_depths);
-std__collections__List_str_clear(&self->current_borrow_params);
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(" {\n"));
-bool has_owned_drop_params = false;
-{
-size_t __for_n = std__collections__List_compiler__ast__Param_count(&f->params);
-size_t __for_i = 0;
-while (__for_i < __for_n) {
-compiler__ast__Param p = std__collections__List_compiler__ast__Param_at(&f->params, __for_i);
-if (!kobel_streq(p.name, KOBEL_STR("self")) && (p.receiver == 1 || p.receiver == 2)) {
-std__collections__List_str_plus_assign(&self->current_borrow_params, p.name);
-} else if (p.receiver == 0 && p.type_node != NULL && !(p.type_node != NULL && p.type_node->data.tag == compiler__ast__NodeData__VariadicType__TAG)) {
-compiler__semantic__types__Type* p_sem_ty = compiler__codegen__CCodeGen_node_type(self, p.type_node);
-if (p_sem_ty != NULL && compiler__semantic__types__Type_needs_drop(p_sem_ty)) {
-if (!has_owned_drop_params) {
-compiler__codegen__CCodeGen_enter_defer_scope(self);
-has_owned_drop_params = true;
-}
-kobel_str c_pname = compiler__core__escape_c_ident(p.name);
-std__string__StringBuilder_plus_assign_2(&self->out, kobel_concat(3, KOBEL_STR("    bool __kobel_alive_"), c_pname, KOBEL_STR(" = true;\n")));
-compiler__codegen__CCodeGen_add_drop(self, c_pname, compiler__semantic__types__Type_drop_c_name(p_sem_ty));
-}
-} else if (kobel_streq(p.name, KOBEL_STR("self")) && p.receiver == 3 && !str_empty(self_c_type)) {
-compiler__semantic__types__Type* self_ty = self->symtab != NULL ? compiler__semantic__symbols__SymbolTable_find_mut_struct_type(self->symtab, self_c_type) : NULL;
-if (self_ty != NULL && compiler__semantic__types__Type_needs_drop(self_ty)) {
-if (!has_owned_drop_params) {
-compiler__codegen__CCodeGen_enter_defer_scope(self);
-has_owned_drop_params = true;
-}
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    bool __kobel_alive_self = true;\n"));
-compiler__codegen__CCodeGen_add_drop(self, KOBEL_STR("self"), compiler__semantic__types__Type_drop_c_name(self_ty));
-}
-}
-__for_i = __for_i + 1;
-}
-}
-if (f_body != NULL && f_body->data.tag == compiler__ast__NodeData__BlockStmt__TAG) {
-compiler__ast__NodeData__BlockStmt* blk = (compiler__ast__NodeData__BlockStmt*)(&f_body->data.u.BlockStmt);
-compiler__codegen__CCodeGen_gen_block_body(self, f_body);
-} else if (f_body != NULL && f_body->data.tag == compiler__ast__NodeData__ExprStmt__TAG) {
-compiler__ast__NodeData__ExprStmt* es = (compiler__ast__NodeData__ExprStmt*)(&f_body->data.u.ExprStmt);
-compiler__ast__AstNode* es_e = es->expr;
-bool is_special = false;
-{
-compiler__ast__NodeData__TupleExpr* te = NULL;
-if (is_tuple_ret && es_e != NULL && compiler__ast__AstNode_unwrap_group(es_e) != NULL && compiler__ast__AstNode_unwrap_group(es_e)->data.tag == compiler__ast__NodeData__TupleExpr__TAG && (te = (compiler__ast__NodeData__TupleExpr*)(&compiler__ast__AstNode_unwrap_group(es_e)->data.u.TupleExpr), 1)) {
-{
-size_t __for_e = te->elements.len;
-size_t __for_i = __for_e;
-__for_i = 0;
-bool __for_up = __for_i <= __for_e;
-bool __for_go = false;
-if (__for_up) {
-__for_go = __for_i < __for_e;
-} else {
-__for_go = __for_i > __for_e;
-}
-while (__for_go) {
-size_t ti = __for_i;
-std__string__StringBuilder_plus_assign_2(&self->out, kobel_concat(3, KOBEL_STR("    *__kobel_out_"), usz_to_str(ti), KOBEL_STR(" = ")));
-std__string__StringBuilder_plus_assign_2(&self->out, compiler__codegen__CCodeGen_gen_move_expr(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&te->elements, ti)));
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(";\n"));
-if (__for_up) {
-__for_go = __for_i + 1 < __for_e;
-} else {
-__for_go = __for_i - 1 > __for_e;
-}
-if (__for_go) {
-if (__for_up) {
-__for_i = __for_i + 1;
-} else {
-__for_i = __for_i - 1;
-}
-}
-}
-}
-if (has_owned_drop_params) {
-compiler__codegen__CCodeGen_exit_defer_scope(self);
-}
-is_special = true;
-}
-}
-if (!is_special && !compiler__codegen__CCodeGen_is_void_type(self, ret_sem_ty) && es_e != NULL) {
-compiler__ast__AstNode* es_candidate = compiler__ast__AstNode_unwrap_group(es_e);
-{
-compiler__ast__NodeData__WhenExpr* we = NULL;
-compiler__ast__NodeData__BinaryExpr* bin = NULL;
-if (es_candidate != NULL && es_candidate->data.tag == compiler__ast__NodeData__WhenExpr__TAG && (we = (compiler__ast__NodeData__WhenExpr*)(&es_candidate->data.u.WhenExpr), 1) && compiler__ast__NodeData__WhenExpr_has_blocks(we)) {
-compiler__codegen__CCodeGen_gen_when_with_target(self, we, KOBEL_STR(""), true);
-is_special = true;
-} else if (es_candidate != NULL && es_candidate->data.tag == compiler__ast__NodeData__BinaryExpr__TAG && (bin = (compiler__ast__NodeData__BinaryExpr*)(&es_candidate->data.u.BinaryExpr), 1) && bin->op == 48) {
-bool is_str_ret = compiler__codegen__CCodeGen_is_str_type(self, ret_sem_ty) || compiler__codegen__CCodeGen_is_str_value(self, bin->left);
-kobel_str not_null_chk = is_str_ret ? KOBEL_STR(".data != NULL") : KOBEL_STR(" != NULL");
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    "));
-std__string__StringBuilder_plus_assign_2(&self->out, ret_ty);
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(" __ret_tmp;\n"));
-compiler__ast__AstNode* cur = es_candidate;
-while (true) {
-{
-compiler__ast__NodeData__BinaryExpr* b = NULL;
-if (cur != NULL && cur->data.tag == compiler__ast__NodeData__BinaryExpr__TAG && (b = (compiler__ast__NodeData__BinaryExpr*)(&cur->data.u.BinaryExpr), 1) && b->op == 48) {
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    __ret_tmp = "));
-std__string__StringBuilder_plus_assign_2(&self->out, compiler__codegen__CCodeGen_gen_expr(self, b->left));
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(";\n    if (__ret_tmp"));
-std__string__StringBuilder_plus_assign_2(&self->out, not_null_chk);
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(") return __ret_tmp;\n"));
-cur = compiler__ast__AstNode_unwrap_group(b->right);
-} else {
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    return "));
-std__string__StringBuilder_plus_assign_2(&self->out, compiler__codegen__CCodeGen_gen_expr(self, cur));
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(";\n"));
-break;
-}
-}
-}
-is_special = true;
-}
-}
-}
-if (!is_special) {
-if (compiler__codegen__CCodeGen_is_void_type(self, ret_sem_ty)) {
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    "));
-std__string__StringBuilder_plus_assign_2(&self->out, compiler__codegen__CCodeGen_gen_expr(self, es->expr));
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(";\n"));
-if (has_owned_drop_params) {
-compiler__codegen__CCodeGen_exit_defer_scope(self);
-}
-} else if (has_owned_drop_params) {
-std__string__StringBuilder_plus_assign_2(&self->out, kobel_concat(3, KOBEL_STR("    "), ret_ty, KOBEL_STR(" __ret_tmp = ")));
-std__string__StringBuilder_plus_assign_2(&self->out, compiler__codegen__CCodeGen_gen_move_expr(self, es->expr));
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(";\n"));
-compiler__codegen__CCodeGen_exit_defer_scope(self);
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    return __ret_tmp;\n"));
-} else {
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    return "));
-std__string__StringBuilder_plus_assign_2(&self->out, compiler__codegen__CCodeGen_gen_move_expr(self, es->expr));
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(";\n"));
-}
-}
-}
-if (has_owned_drop_params && f_body != NULL && f_body->data.tag == compiler__ast__NodeData__BlockStmt__TAG) {
-compiler__codegen__CCodeGen_exit_defer_scope(self);
-}
-bool is_void_ok_eu = false;
-{
-compiler__semantic__types__TypePayload__ErrorUnion* eu_t = NULL;
-compiler__ast__NodeData__ErrorUnionType* eu = NULL;
-if (ret_sem_ty != NULL && ret_sem_ty->data.tag == compiler__semantic__types__TypePayload__ErrorUnion__TAG && (eu_t = (compiler__semantic__types__TypePayload__ErrorUnion*)(&ret_sem_ty->data.u.ErrorUnion), 1)) {
-is_void_ok_eu = (*eu_t->ok).kind == 0;
-} else if (f->return_type != NULL && f->return_type != NULL && f->return_type->data.tag == compiler__ast__NodeData__ErrorUnionType__TAG && (eu = (compiler__ast__NodeData__ErrorUnionType*)(&f->return_type->data.u.ErrorUnionType), 1)) {
-is_void_ok_eu = compiler__codegen__CCodeGen_ast_is_none_or_null(self, eu->ok_type);
-}
-}
-if (is_any_fault_main && f_body != NULL && f_body->data.tag == compiler__ast__NodeData__BlockStmt__TAG) {
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    return (__kobel_main_result){ .is_ok = true };\n"));
-} else if (f_body != NULL && f_body->data.tag == compiler__ast__NodeData__BlockStmt__TAG && is_void_ok_eu) {
-std__string__StringBuilder_plus_assign_2(&self->out, kobel_concat(3, KOBEL_STR("    return ("), ret_ty, KOBEL_STR("){ .is_ok = true };\n")));
-}
-self->in_eu_main = false;
-self->current_fn_ret_ty = NULL;
-self->current_fn_display_name = KOBEL_STR("");
-std__collections__List_str_clear(&self->current_borrow_params);
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("}\n\n"));
-if (is_wrapped_main) {
-bool has_cli_args = f->params.len == 1;
-kobel_str sig = has_cli_args ? KOBEL_STR("int main(int argc, char** argv)") : KOBEL_STR("int main(void)");
-kobel_str args_pass = has_cli_args ? KOBEL_STR("__kobel_args") : KOBEL_STR("");
-std__string__StringBuilder_plus_assign_2(&self->out, kobel_concat(2, sig, KOBEL_STR(" {\n")));
-if (has_cli_args) {
-kobel_str arr_c_ty = std__collections__List_compiler__ast__Param_get(&f->params, 0).type_node != NULL ? compiler__codegen__CCodeGen_c_type_from_type_node(self, std__collections__List_compiler__ast__Param_get(&f->params, 0).type_node) : KOBEL_STR("std__collections__Slice_str");
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    size_t __kobel_argc = argc > 0 ? (size_t)argc : 0;\n"));
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    kobel_str* __kobel_args_buf = __kobel_argc > 0 ? (kobel_str*)malloc(__kobel_argc * sizeof(kobel_str)) : NULL;\n"));
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    for (size_t __i = 0; __i < __kobel_argc; __i++) {\n"));
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("        __kobel_args_buf[__i] = kobel_from_cstr(argv[__i]);\n"));
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    }\n"));
-std__string__StringBuilder_plus_assign_2(&self->out, kobel_concat(3, KOBEL_STR("    "), arr_c_ty, KOBEL_STR(" __kobel_args = { .data = __kobel_args_buf, .len = __kobel_argc };\n")));
-}
-if (is_plain_main) {
-std__string__StringBuilder_plus_assign_2(&self->out, kobel_concat(3, KOBEL_STR("    __kobel_user_main("), args_pass, KOBEL_STR(");\n")));
-if (has_cli_args) {
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    free(__kobel_args_buf);\n"));
-}
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    return 0;\n"));
-} else if (is_any_fault_main) {
-std__string__StringBuilder_plus_assign_2(&self->out, kobel_concat(3, KOBEL_STR("    __kobel_main_result __eu_main = __kobel_user_main("), args_pass, KOBEL_STR(");\n")));
-if (has_cli_args) {
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    free(__kobel_args_buf);\n"));
-}
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    if (!__eu_main.is_ok) {\n"));
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("        __kobel_report_fault(\"unhandled error in main\", __eu_main.code, __eu_main.origin, __eu_main.fail_at);\n"));
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("        return 1;\n"));
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    }\n"));
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    return 0;\n"));
-} else if (is_eu_main) {
-kobel_str sep = has_cli_args ? KOBEL_STR(", ") : KOBEL_STR("");
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    kobel_loc __main_fail_loc = { NULL, 0, 0, \"main\" };\n"));
-std__string__StringBuilder_plus_assign_2(&self->out, kobel_concat(6, KOBEL_STR("    "), ret_ty, KOBEL_STR(" __eu_main = __kobel_user_main(&__main_fail_loc"), sep, args_pass, KOBEL_STR(");\n")));
-if (has_cli_args) {
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    free(__kobel_args_buf);\n"));
-}
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    if (!__eu_main.is_ok) {\n"));
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("        __kobel_report_fault(\"unhandled error in main\", __eu_main.u.err.__err_code, __eu_main.u.err.__origin, __main_fail_loc);\n"));
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("        return 1;\n"));
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    }\n"));
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    return 0;\n"));
-}
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("}\n\n"));
-}
-}
-
-compiler__semantic__types__Type* compiler__codegen__CCodeGen_fn_ret_sem_type(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* fn_node, compiler__ast__NodeData__FnDecl* f, kobel_str self_c_type) {
-kobel_str fn_c_name = compiler__codegen__CCodeGen_decl_c_name(self, fn_node, f->name);
-if (!str_empty(self_c_type)) {
-compiler__semantic__types__Type* st = self->symtab != NULL ? compiler__semantic__symbols__SymbolTable_find_mut_struct_type(self->symtab, self_c_type) : NULL;
-{
-compiler__semantic__types__TypePayload__Struct* sp = NULL;
-if (st != NULL && st != NULL && st->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (sp = (compiler__semantic__types__TypePayload__Struct*)(&st->data.u.Struct), 1)) {
-compiler__semantic__types__MethodInfo* mi = compiler__semantic__types__StructType_find_method_c(sp->info, fn_c_name);
-{
-compiler__semantic__types__TypePayload__Fn* mfn = NULL;
-if (mi != NULL && mi->fn_type != NULL && mi->fn_type->data.tag == compiler__semantic__types__TypePayload__Fn__TAG && (mfn = (compiler__semantic__types__TypePayload__Fn*)(&mi->fn_type->data.u.Fn), 1) && (*mfn->return_type).kind != 0) {
-return mfn->return_type;
-}
-}
-}
-}
-}
-compiler__semantic__types__Type* var_ret = compiler__codegen__CCodeGen_var_type_of(self, fn_node);
-if (kobel_streq(fn_c_name, KOBEL_STR("main")) && f->return_type == NULL && var_ret == NULL) {
-return self->symtab != NULL && self->symtab->prims != NULL ? compiler__semantic__types__PrimTypes_t_none(self->symtab != NULL ? self->symtab->prims : NULL) : NULL;
-}
-if (var_ret != NULL) {
-return var_ret;
-}
-if (f->return_type != NULL) {
-compiler__semantic__types__Type* rt = compiler__codegen__CCodeGen_node_type(self, f->return_type);
-if (rt != NULL) {
-return rt;
-}
-}
-compiler__ast__AstNode* f_body = f->body;
-{
-compiler__ast__NodeData__ExprStmt* es = NULL;
-if (f_body != NULL && f_body->data.tag == compiler__ast__NodeData__ExprStmt__TAG && (es = (compiler__ast__NodeData__ExprStmt*)(&f_body->data.u.ExprStmt), 1)) {
-compiler__semantic__types__Type* bty = compiler__codegen__CCodeGen_node_type(self, es->expr);
-if (bty != NULL) {
-return bty;
-}
-}
-}
-compiler__semantic__symbols__Symbol* sym = self->symtab != NULL ? compiler__semantic__symbols__SymbolTable_lookup_or_instance(self->symtab, fn_c_name) : NULL;
-{
-compiler__semantic__types__TypePayload__Fn* fn_t = NULL;
-if (sym != NULL && sym->type_ptr != NULL && sym->type_ptr->data.tag == compiler__semantic__types__TypePayload__Fn__TAG && (fn_t = (compiler__semantic__types__TypePayload__Fn*)(&sym->type_ptr->data.u.Fn), 1)) {
-return fn_t->return_type;
-}
-}
-return self->symtab != NULL && self->symtab->prims != NULL ? compiler__semantic__types__PrimTypes_t_none(self->symtab != NULL ? self->symtab->prims : NULL) : NULL;
-}
-
-kobel_str compiler__codegen__CCodeGen_fn_ret_c_type(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* fn_node, compiler__ast__NodeData__FnDecl* f, compiler__semantic__types__Type* ret_sem_ty) {
-kobel_str fn_c_name = compiler__codegen__CCodeGen_decl_c_name(self, fn_node, f->name);
-if (kobel_streq(fn_c_name, KOBEL_STR("main")) && f->return_type == NULL && compiler__codegen__CCodeGen_var_type_of(self, fn_node) == NULL) {
-return KOBEL_STR("void");
-}
-if (ret_sem_ty != NULL) {
-return compiler__codegen__c_type_from_type(ret_sem_ty);
-}
-if (f->return_type != NULL) {
-return compiler__codegen__CCodeGen_c_type_from_type_node(self, f->return_type);
-}
-compiler__ast__AstNode* f_body = f->body;
-if (f_body != NULL && f_body->data.tag == compiler__ast__NodeData__ExprStmt__TAG) {
-void* __orig_f_body = (void*)f_body;
-compiler__ast__NodeData__ExprStmt* f_body = (compiler__ast__NodeData__ExprStmt*)((&((compiler__ast__AstNode*)__orig_f_body)->data.u.ExprStmt));
-kobel_str ty = compiler__codegen__CCodeGen_c_type_of(self, f_body->expr);
-if (!str_empty(ty)) {
-return ty;
-}
-}
-return KOBEL_STR("void");
-}
-
-void compiler__codegen__CCodeGen_collect_lambdas_in_node(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* node, std__collections__List_mut_ptr_compiler__ast__AstNode* out) {
-if (node == NULL) {
-return;
-}
-compiler__ast__AstNode* cur = node;
-if (cur != NULL && cur->data.tag == compiler__ast__NodeData__LambdaExpr__TAG) {
-compiler__ast__NodeData__LambdaExpr* lam = (compiler__ast__NodeData__LambdaExpr*)(&cur->data.u.LambdaExpr);
-compiler__codegen__CCodeGen_collect_lambdas_in_node(self, lam->body, out);
-std__collections__List_mut_ptr_compiler__ast__AstNode_plus_assign(out, cur);
-} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__BlockStmt__TAG) {
-compiler__ast__NodeData__BlockStmt* b = (compiler__ast__NodeData__BlockStmt*)(&cur->data.u.BlockStmt);
-{
-size_t __for_n = std__collections__List_mut_ptr_compiler__ast__AstNode_count(&b->statements);
-size_t __for_i = 0;
-while (__for_i < __for_n) {
-compiler__ast__AstNode* s = std__collections__List_mut_ptr_compiler__ast__AstNode_at(&b->statements, __for_i);
-compiler__codegen__CCodeGen_collect_lambdas_in_node(self, s, out);
-__for_i = __for_i + 1;
-}
-}
-} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__ExprStmt__TAG) {
-compiler__ast__NodeData__ExprStmt* e = (compiler__ast__NodeData__ExprStmt*)(&cur->data.u.ExprStmt);
-compiler__codegen__CCodeGen_collect_lambdas_in_node(self, e->expr, out);
-} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__VarDeclStmt__TAG) {
-compiler__ast__NodeData__VarDeclStmt* v = (compiler__ast__NodeData__VarDeclStmt*)(&cur->data.u.VarDeclStmt);
-compiler__codegen__CCodeGen_collect_lambdas_in_node(self, v->initializer, out);
-} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__DestructDeclStmt__TAG) {
-compiler__ast__NodeData__DestructDeclStmt* d = (compiler__ast__NodeData__DestructDeclStmt*)(&cur->data.u.DestructDeclStmt);
-compiler__codegen__CCodeGen_collect_lambdas_in_node(self, d->initializer, out);
-} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__IfStmt__TAG) {
-compiler__ast__NodeData__IfStmt* s = (compiler__ast__NodeData__IfStmt*)(&cur->data.u.IfStmt);
-compiler__codegen__CCodeGen_collect_lambdas_in_node(self, s->condition, out);
-compiler__codegen__CCodeGen_collect_lambdas_in_node(self, s->then_branch, out);
-compiler__codegen__CCodeGen_collect_lambdas_in_node(self, s->else_branch, out);
-} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__WhileStmt__TAG) {
-compiler__ast__NodeData__WhileStmt* w = (compiler__ast__NodeData__WhileStmt*)(&cur->data.u.WhileStmt);
-compiler__codegen__CCodeGen_collect_lambdas_in_node(self, w->condition, out);
-compiler__codegen__CCodeGen_collect_lambdas_in_node(self, w->body, out);
-} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__ForStmt__TAG) {
-compiler__ast__NodeData__ForStmt* f = (compiler__ast__NodeData__ForStmt*)(&cur->data.u.ForStmt);
-compiler__codegen__CCodeGen_collect_lambdas_in_node(self, f->iterable, out);
-compiler__codegen__CCodeGen_collect_lambdas_in_node(self, f->range_start, out);
-compiler__codegen__CCodeGen_collect_lambdas_in_node(self, f->range_end, out);
-compiler__codegen__CCodeGen_collect_lambdas_in_node(self, f->body, out);
-} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__ReturnStmt__TAG) {
-compiler__ast__NodeData__ReturnStmt* r = (compiler__ast__NodeData__ReturnStmt*)(&cur->data.u.ReturnStmt);
-compiler__codegen__CCodeGen_collect_lambdas_in_node(self, r->value, out);
-} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__YieldStmt__TAG) {
-compiler__ast__NodeData__YieldStmt* y = (compiler__ast__NodeData__YieldStmt*)(&cur->data.u.YieldStmt);
-compiler__codegen__CCodeGen_collect_lambdas_in_node(self, y->value, out);
-} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__DeferStmt__TAG) {
-compiler__ast__NodeData__DeferStmt* d = (compiler__ast__NodeData__DeferStmt*)(&cur->data.u.DeferStmt);
-compiler__codegen__CCodeGen_collect_lambdas_in_node(self, d->body, out);
-} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__WhenStmt__TAG) {
-compiler__ast__NodeData__WhenStmt* w = (compiler__ast__NodeData__WhenStmt*)(&cur->data.u.WhenStmt);
-compiler__codegen__CCodeGen_collect_lambdas_in_node(self, w->condition, out);
-{
-size_t __for_n = std__collections__List_compiler__ast__WhenArm_count(&w->arms);
-size_t __for_i = 0;
-while (__for_i < __for_n) {
-compiler__ast__WhenArm* arm = std__collections__List_compiler__ast__WhenArm_at_ptr(&w->arms, __for_i);
-{
-size_t __for_n = std__collections__List_mut_ptr_compiler__ast__AstNode_count(&arm->patterns);
-size_t __for_i = 0;
-while (__for_i < __for_n) {
-compiler__ast__AstNode* p = std__collections__List_mut_ptr_compiler__ast__AstNode_at(&arm->patterns, __for_i);
-compiler__codegen__CCodeGen_collect_lambdas_in_node(self, p, out);
-__for_i = __for_i + 1;
-}
-}
-compiler__codegen__CCodeGen_collect_lambdas_in_node(self, arm->body, out);
-__for_i = __for_i + 1;
-}
-}
-} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__CallExpr__TAG) {
-compiler__ast__NodeData__CallExpr* c = (compiler__ast__NodeData__CallExpr*)(&cur->data.u.CallExpr);
-compiler__codegen__CCodeGen_collect_lambdas_in_node(self, c->callee, out);
-{
-size_t __for_n = std__collections__List_mut_ptr_compiler__ast__AstNode_count(&c->args);
-size_t __for_i = 0;
-while (__for_i < __for_n) {
-compiler__ast__AstNode* a = std__collections__List_mut_ptr_compiler__ast__AstNode_at(&c->args, __for_i);
-compiler__codegen__CCodeGen_collect_lambdas_in_node(self, a, out);
-__for_i = __for_i + 1;
-}
-}
-} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__BinaryExpr__TAG) {
-compiler__ast__NodeData__BinaryExpr* b = (compiler__ast__NodeData__BinaryExpr*)(&cur->data.u.BinaryExpr);
-compiler__codegen__CCodeGen_collect_lambdas_in_node(self, b->left, out);
-compiler__codegen__CCodeGen_collect_lambdas_in_node(self, b->right, out);
-} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__UnaryExpr__TAG) {
-compiler__ast__NodeData__UnaryExpr* u = (compiler__ast__NodeData__UnaryExpr*)(&cur->data.u.UnaryExpr);
-compiler__codegen__CCodeGen_collect_lambdas_in_node(self, u->operand, out);
-} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__MemberExpr__TAG) {
-compiler__ast__NodeData__MemberExpr* m = (compiler__ast__NodeData__MemberExpr*)(&cur->data.u.MemberExpr);
-compiler__codegen__CCodeGen_collect_lambdas_in_node(self, compiler__codegen__CCodeGen_member_object(self, cur, m), out);
-} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__IndexExpr__TAG) {
-compiler__ast__NodeData__IndexExpr* ix = (compiler__ast__NodeData__IndexExpr*)(&cur->data.u.IndexExpr);
-compiler__codegen__CCodeGen_collect_lambdas_in_node(self, ix->target, out);
-compiler__codegen__CCodeGen_collect_lambdas_in_node(self, ix->index, out);
-} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__AssignExpr__TAG) {
-compiler__ast__NodeData__AssignExpr* a = (compiler__ast__NodeData__AssignExpr*)(&cur->data.u.AssignExpr);
-compiler__codegen__CCodeGen_collect_lambdas_in_node(self, a->target, out);
-compiler__codegen__CCodeGen_collect_lambdas_in_node(self, a->value, out);
-} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__UpdateExpr__TAG) {
-compiler__ast__NodeData__UpdateExpr* u = (compiler__ast__NodeData__UpdateExpr*)(&cur->data.u.UpdateExpr);
-compiler__codegen__CCodeGen_collect_lambdas_in_node(self, u->target, out);
-} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__CastExpr__TAG) {
-compiler__ast__NodeData__CastExpr* cst = (compiler__ast__NodeData__CastExpr*)(&cur->data.u.CastExpr);
-compiler__codegen__CCodeGen_collect_lambdas_in_node(self, cst->expr, out);
-} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__GroupExpr__TAG) {
-compiler__ast__NodeData__GroupExpr* g = (compiler__ast__NodeData__GroupExpr*)(&cur->data.u.GroupExpr);
-compiler__codegen__CCodeGen_collect_lambdas_in_node(self, g->expr, out);
-} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__IfExpr__TAG) {
-compiler__ast__NodeData__IfExpr* ie = (compiler__ast__NodeData__IfExpr*)(&cur->data.u.IfExpr);
-compiler__codegen__CCodeGen_collect_lambdas_in_node(self, ie->condition, out);
-compiler__codegen__CCodeGen_collect_lambdas_in_node(self, ie->then_branch, out);
-compiler__codegen__CCodeGen_collect_lambdas_in_node(self, ie->else_branch, out);
-} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__ArrayLiteralExpr__TAG) {
-compiler__ast__NodeData__ArrayLiteralExpr* al = (compiler__ast__NodeData__ArrayLiteralExpr*)(&cur->data.u.ArrayLiteralExpr);
-{
-size_t __for_n = std__collections__List_mut_ptr_compiler__ast__AstNode_count(&al->elements);
-size_t __for_i = 0;
-while (__for_i < __for_n) {
-compiler__ast__AstNode* el = std__collections__List_mut_ptr_compiler__ast__AstNode_at(&al->elements, __for_i);
-compiler__codegen__CCodeGen_collect_lambdas_in_node(self, el, out);
-__for_i = __for_i + 1;
-}
-}
-} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__WhenExpr__TAG) {
-compiler__ast__NodeData__WhenExpr* we = (compiler__ast__NodeData__WhenExpr*)(&cur->data.u.WhenExpr);
-compiler__codegen__CCodeGen_collect_lambdas_in_node(self, we->condition, out);
-{
-size_t __for_n = std__collections__List_compiler__ast__WhenArm_count(&we->arms);
-size_t __for_i = 0;
-while (__for_i < __for_n) {
-compiler__ast__WhenArm* arm = std__collections__List_compiler__ast__WhenArm_at_ptr(&we->arms, __for_i);
-{
-size_t __for_n = std__collections__List_mut_ptr_compiler__ast__AstNode_count(&arm->patterns);
-size_t __for_i = 0;
-while (__for_i < __for_n) {
-compiler__ast__AstNode* p = std__collections__List_mut_ptr_compiler__ast__AstNode_at(&arm->patterns, __for_i);
-compiler__codegen__CCodeGen_collect_lambdas_in_node(self, p, out);
-__for_i = __for_i + 1;
-}
-}
-compiler__codegen__CCodeGen_collect_lambdas_in_node(self, arm->body, out);
-__for_i = __for_i + 1;
-}
-}
-} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__StructCtorExpr__TAG) {
-compiler__ast__NodeData__StructCtorExpr* sc = (compiler__ast__NodeData__StructCtorExpr*)(&cur->data.u.StructCtorExpr);
-{
-size_t __for_n = std__collections__List_mut_ptr_compiler__ast__AstNode_count(&sc->args);
-size_t __for_i = 0;
-while (__for_i < __for_n) {
-compiler__ast__AstNode* a = std__collections__List_mut_ptr_compiler__ast__AstNode_at(&sc->args, __for_i);
-compiler__codegen__CCodeGen_collect_lambdas_in_node(self, a, out);
-__for_i = __for_i + 1;
-}
-}
-} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__EnumCtorExpr__TAG) {
-compiler__ast__NodeData__EnumCtorExpr* ec = (compiler__ast__NodeData__EnumCtorExpr*)(&cur->data.u.EnumCtorExpr);
-{
-size_t __for_n = std__collections__List_mut_ptr_compiler__ast__AstNode_count(&ec->args);
-size_t __for_i = 0;
-while (__for_i < __for_n) {
-compiler__ast__AstNode* a = std__collections__List_mut_ptr_compiler__ast__AstNode_at(&ec->args, __for_i);
-compiler__codegen__CCodeGen_collect_lambdas_in_node(self, a, out);
-__for_i = __for_i + 1;
-}
-}
-} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__CatchExpr__TAG) {
-compiler__ast__NodeData__CatchExpr* ce = (compiler__ast__NodeData__CatchExpr*)(&cur->data.u.CatchExpr);
-compiler__codegen__CCodeGen_collect_lambdas_in_node(self, ce->expr, out);
-compiler__codegen__CCodeGen_collect_lambdas_in_node(self, ce->handler, out);
-} else if (cur != NULL && cur->data.tag == compiler__ast__NodeData__ErrorUnionWrapExpr__TAG) {
-compiler__ast__NodeData__ErrorUnionWrapExpr* w = (compiler__ast__NodeData__ErrorUnionWrapExpr*)(&cur->data.u.ErrorUnionWrapExpr);
-compiler__codegen__CCodeGen_collect_lambdas_in_node(self, w->value, out);
-}
-}
-
-void compiler__codegen__CCodeGen_gen_lambda_helper(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* node) {
-{
-compiler__ast__NodeData__LambdaExpr* lam = NULL;
-if (node != NULL && node->data.tag == compiler__ast__NodeData__LambdaExpr__TAG && (lam = (compiler__ast__NodeData__LambdaExpr*)(&node->data.u.LambdaExpr), 1)) {
-compiler__semantic__symbols__LambdaInfo info = compiler__codegen__CCodeGen_lambda_info_of(self, node);
-bool __kobel_alive_info = true;
-if (info.id == 0) {
-if (__kobel_alive_info) __kobel_drop_compiler__semantic__symbols__LambdaInfo(&info);
-return;
-}
-compiler__semantic__types__Type* fn_ty = info.fn_type;
-if (fn_ty == NULL) {
-if (__kobel_alive_info) __kobel_drop_compiler__semantic__symbols__LambdaInfo(&info);
-return;
-}
-compiler__semantic__types__TypePayload__Fn* fn_opt;
-if (fn_ty != NULL && fn_ty->data.tag == compiler__semantic__types__TypePayload__Fn__TAG) {
-compiler__semantic__types__TypePayload__Fn* f = (compiler__semantic__types__TypePayload__Fn*)(&fn_ty->data.u.Fn);
-fn_opt = f;
-} else {
-fn_opt = NULL;
-}
-__when_end_140:;
-compiler__semantic__types__TypePayload__Fn* fn_info = fn_opt;
-if (fn_info == NULL) {
-if (__kobel_alive_info) __kobel_drop_compiler__semantic__symbols__LambdaInfo(&info);
-return;
-}
-kobel_str ret_c = compiler__codegen__c_type_from_type(fn_info->return_type);
-if (!std__collections__List_compiler__semantic__symbols__LambdaCapture_empty(&info.captures)) {
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("struct __lambda_env_"));
-std__string__StringBuilder_plus_assign_2_7(&self->out, info.id);
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(" {\n"));
-{
-size_t __for_n = std__collections__List_compiler__semantic__symbols__LambdaCapture_count(&info.captures);
-size_t __for_i = 0;
-while (__for_i < __for_n) {
-compiler__semantic__symbols__LambdaCapture cap = std__collections__List_compiler__semantic__symbols__LambdaCapture_at(&info.captures, __for_i);
-kobel_str cap_c = cap.ty != NULL ? compiler__codegen__c_type_from_type(cap.ty) : KOBEL_STR("int32_t");
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    "));
-std__string__StringBuilder_plus_assign_2(&self->out, cap_c);
-if (cap.is_mutable) {
-std__string__StringBuilder_plus_assign_2_2(&self->out, '*');
-}
-std__string__StringBuilder_plus_assign_2_2(&self->out, ' ');
-std__string__StringBuilder_plus_assign_2(&self->out, compiler__core__escape_c_ident(cap.name));
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(";\n"));
-__for_i = __for_i + 1;
-}
-}
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("};\n\n"));
-}
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("static "));
-std__string__StringBuilder_plus_assign_2(&self->out, ret_c);
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(" __lambda_fn_"));
-std__string__StringBuilder_plus_assign_2_7(&self->out, info.id);
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("(void* __raw_env"));
-{
-size_t __for_e = lam->params.len;
-size_t __for_i = __for_e;
-__for_i = 0;
-bool __for_up = __for_i <= __for_e;
-bool __for_go = false;
-if (__for_up) {
-__for_go = __for_i < __for_e;
-} else {
-__for_go = __for_i > __for_e;
-}
-while (__for_go) {
-size_t i = __for_i;
-compiler__ast__Param p = std__collections__List_compiler__ast__Param_get(&lam->params, i);
-kobel_str p_c = i < fn_info->param_types.len ? compiler__codegen__c_type_from_type(std__collections__List_ptr_compiler__semantic__types__Type_get(&fn_info->param_types, i)) : KOBEL_STR("int32_t");
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(", "));
-std__string__StringBuilder_plus_assign_2(&self->out, p_c);
-std__string__StringBuilder_plus_assign_2_2(&self->out, ' ');
-std__string__StringBuilder_plus_assign_2(&self->out, compiler__core__escape_c_ident(p.name));
-if (__for_up) {
-__for_go = __for_i + 1 < __for_e;
-} else {
-__for_go = __for_i - 1 > __for_e;
-}
-if (__for_go) {
-if (__for_up) {
-__for_i = __for_i + 1;
-} else {
-__for_i = __for_i - 1;
-}
-}
-}
-}
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(") {\n"));
-if (!std__collections__List_compiler__semantic__symbols__LambdaCapture_empty(&info.captures)) {
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    struct __lambda_env_"));
-std__string__StringBuilder_plus_assign_2_7(&self->out, info.id);
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("* __env = (struct __lambda_env_"));
-std__string__StringBuilder_plus_assign_2_7(&self->out, info.id);
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("*)__raw_env;\n"));
-} else {
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    (void)__raw_env;\n"));
-}
-kobel_str saved_ret_ty = self->current_fn_ret_type;
-compiler__semantic__types__Type* saved_ret_sem_ty = self->current_fn_ret_ty;
-bool saved_yield_ret = self->is_yield_return;
-kobel_str saved_yield_target = self->yield_target;
-kobel_str saved_yield_exit = self->yield_exit_label;
-std__collections__List_compiler__semantic__symbols__LambdaCapture saved_captures = std__collections__List_compiler__semantic__symbols__LambdaCapture_clone(&self->active_lambda_captures);
-bool __kobel_alive_saved_captures = true;
-std__collections__List_compiler__codegen__UnwindItem saved_defers = std__collections__List_compiler__codegen__UnwindItem_clone(&self->unwind_items);
-bool __kobel_alive_saved_defers = true;
-std__collections__List_usz saved_starts = std__collections__List_usz_clone(&self->scope_starts);
-bool __kobel_alive_saved_starts = true;
-std__collections__List_bool saved_jumped = std__collections__List_bool_clone(&self->scope_jumped);
-bool __kobel_alive_saved_jumped = true;
-std__collections__List_usz saved_loop_depths = std__collections__List_usz_clone(&self->loop_defer_depths);
-bool __kobel_alive_saved_loop_depths = true;
-self->current_fn_ret_type = ret_c;
-self->current_fn_ret_ty = fn_info->return_type;
-self->is_yield_return = true;
-self->yield_target = KOBEL_STR("");
-self->yield_exit_label = KOBEL_STR("");
-self->active_lambda_captures = std__collections__List_compiler__semantic__symbols__LambdaCapture_clone(&info.captures);
-std__collections__List_compiler__codegen__UnwindItem_clear(&self->unwind_items);
-std__collections__List_usz_clear(&self->scope_starts);
-std__collections__List_bool_clear(&self->scope_jumped);
-std__collections__List_usz_clear(&self->loop_defer_depths);
-{
-compiler__ast__NodeData__WhenExpr* we = NULL;
-if (lam->body != NULL && lam->body->data.tag == compiler__ast__NodeData__BlockStmt__TAG) {
-compiler__codegen__CCodeGen_gen_block_body(self, lam->body);
-} else if (compiler__codegen__CCodeGen_is_void_type(self, fn_info->return_type)) {
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    "));
-std__string__StringBuilder_plus_assign_2(&self->out, compiler__codegen__CCodeGen_gen_expr(self, lam->body));
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(";\n"));
-} else if (lam->body != NULL && lam->body->data.tag == compiler__ast__NodeData__WhenExpr__TAG && (we = (compiler__ast__NodeData__WhenExpr*)(&lam->body->data.u.WhenExpr), 1) && compiler__ast__NodeData__WhenExpr_has_blocks(we)) {
-compiler__codegen__CCodeGen_gen_when_with_target(self, we, KOBEL_STR(""), true);
-} else {
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("    return "));
-std__string__StringBuilder_plus_assign_2(&self->out, compiler__codegen__CCodeGen_gen_expr(self, lam->body));
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(";\n"));
-}
-}
-self->current_fn_ret_type = saved_ret_ty;
-self->current_fn_ret_ty = saved_ret_sem_ty;
-self->is_yield_return = saved_yield_ret;
-self->yield_target = saved_yield_target;
-self->yield_exit_label = saved_yield_exit;
-self->active_lambda_captures = (__kobel_alive_saved_captures = false, saved_captures);
-self->unwind_items = (__kobel_alive_saved_defers = false, saved_defers);
-self->scope_starts = (__kobel_alive_saved_starts = false, saved_starts);
-self->scope_jumped = (__kobel_alive_saved_jumped = false, saved_jumped);
-self->loop_defer_depths = (__kobel_alive_saved_loop_depths = false, saved_loop_depths);
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("}\n\n"));
-}
-}
-}
-
-static bool __lambda_fn_73(void* __raw_env, compiler__ast__AstNode* p) {
-    (void)__raw_env;
-    return compiler__ast__AstNode_unwrap_group(p) != NULL && compiler__ast__AstNode_unwrap_group(p)->data.tag == compiler__ast__NodeData__IsExpr__TAG;
-}
-
-static bool __lambda_fn_74(void* __raw_env, compiler__ast__WhenArm* arm) {
-    (void)__raw_env;
-    return (arm->body != NULL && arm->body->data.tag == compiler__ast__NodeData__BlockStmt__TAG) || std__collections__List_mut_ptr_compiler__ast__AstNode_any(&arm->patterns, (kobel_closure){ (void*)__lambda_fn_73, NULL });
-}
-
-bool compiler__ast__NodeData__WhenExpr_has_blocks(compiler__ast__NodeData__WhenExpr* self) {
-    return std__collections__List_compiler__ast__WhenArm_any_ptr(&self->arms, (kobel_closure){ (void*)__lambda_fn_74, NULL });
-}
-
 kobel_str compiler__codegen__CCodeGen_gen_cond(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* cond) {
 kobel_str s = compiler__codegen__CCodeGen_gen_expr(self, cond);
 if (compiler__ast__AstNode_unwrap_group(cond) != NULL && compiler__ast__AstNode_unwrap_group(cond)->data.tag == compiler__ast__NodeData__AssignExpr__TAG) {
@@ -43337,7 +43950,7 @@ std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("}\n"));
 void compiler__codegen__CCodeGen_gen_break_stmt(compiler__codegen__CCodeGen* self) {
 compiler__codegen__CCodeGen_mark_current_scope_jumped(self);
 if (!std__collections__List_usz_empty(&self->loop_defer_depths)) {
-size_t target_depth = __kobel_unwrap___kobel_eu_usz__std__collections__CollectionErr(std__collections__List_usz_last(&self->loop_defer_depths), "src/compiler/codegen/statement.kb", 82, 52, "CCodeGen_gen_break_stmt");
+size_t target_depth = __kobel_unwrap___kobel_eu_usz__std__collections__CollectionErr(std__collections__List_usz_last(&self->loop_defer_depths), "src/compiler/codegen/statement.kb", 75, 52, "CCodeGen_gen_break_stmt");
 compiler__codegen__CCodeGen_gen_defers_unwind(self, target_depth);
 }
 std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("break;\n"));
@@ -43346,7 +43959,7 @@ std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("break;\n"));
 void compiler__codegen__CCodeGen_gen_continue_stmt(compiler__codegen__CCodeGen* self) {
 compiler__codegen__CCodeGen_mark_current_scope_jumped(self);
 if (!std__collections__List_usz_empty(&self->loop_defer_depths)) {
-size_t target_depth = __kobel_unwrap___kobel_eu_usz__std__collections__CollectionErr(std__collections__List_usz_last(&self->loop_defer_depths), "src/compiler/codegen/statement.kb", 91, 52, "CCodeGen_gen_continue_stmt");
+size_t target_depth = __kobel_unwrap___kobel_eu_usz__std__collections__CollectionErr(std__collections__List_usz_last(&self->loop_defer_depths), "src/compiler/codegen/statement.kb", 84, 52, "CCodeGen_gen_continue_stmt");
 compiler__codegen__CCodeGen_gen_defers_unwind(self, target_depth);
 }
 std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("continue;\n"));
@@ -43682,7 +44295,7 @@ __for_go = __for_i > __for_e;
 while (__for_go) {
 size_t i = __for_i;
 kobel_str raw_name = std__collections__List_str_get(&ds->names, i);
-kobel_str vname = kobel_streq(raw_name, KOBEL_STR("_")) ? kobel_concat(4, KOBEL_STR("__destruct_unused_"), usz_to_str(destruct_id), KOBEL_STR("_"), usz_to_str(i)) : raw_name;
+kobel_str vname = kobel_streq(raw_name, KOBEL_STR("_")) ? kobel_concat(4, KOBEL_STR("__destruct_unused_"), usz_to_str(destruct_id), KOBEL_STR("_"), usz_to_str(i)) : compiler__core__escape_c_ident(raw_name);
 std__string__StringBuilder_plus_assign_2(&self->out, kobel_concat(2, KOBEL_STR(", &"), vname));
 if (__for_up) {
 __for_go = __for_i + 1 < __for_e;
@@ -43705,277 +44318,11 @@ if (kobel_streq(raw_name, KOBEL_STR("_"))) {
 std__string__StringBuilder_plus_assign_2(&self->out, kobel_concat(5, KOBEL_STR("(void)"), mi->c_name, KOBEL_STR("("), pass_recv, KOBEL_STR(");\n")));
 } else {
 kobel_str vtype_str = compiler__codegen__c_type_from_type(fn_t->return_type);
-std__string__StringBuilder_plus_assign_2(&self->out, kobel_concat(8, vtype_str, KOBEL_STR(" "), raw_name, KOBEL_STR(" = "), mi->c_name, KOBEL_STR("("), pass_recv, KOBEL_STR(");\n")));
+kobel_str vname = compiler__core__escape_c_ident(raw_name);
+std__string__StringBuilder_plus_assign_2(&self->out, kobel_concat(8, vtype_str, KOBEL_STR(" "), vname, KOBEL_STR(" = "), mi->c_name, KOBEL_STR("("), pass_recv, KOBEL_STR(");\n")));
 }
 }
 }
-}
-
-struct __lambda_env_75 {
-    compiler__codegen__ConditionAlias l;
-};
-
-static bool __lambda_fn_75(void* __raw_env, compiler__codegen__ConditionAlias item) {
-    struct __lambda_env_75* __env = (struct __lambda_env_75*)__raw_env;
-    return kobel_streq(item.name, (__env->l).name);
-}
-
-struct __lambda_env_76 {
-    compiler__codegen__ConditionAlias r;
-};
-
-static bool __lambda_fn_76(void* __raw_env, compiler__codegen__ConditionAlias item) {
-    struct __lambda_env_76* __env = (struct __lambda_env_76*)__raw_env;
-    return kobel_streq(item.name, (__env->r).name);
-}
-
-std__collections__List_compiler__codegen__ConditionAlias compiler__codegen__CCodeGen_collect_condition_aliases(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* expr) {
-std__collections__List_compiler__codegen__ConditionAlias res = std__collections__List_compiler__codegen__ConditionAlias_init(NULL, 0);
-bool __kobel_alive_res = true;
-if (expr == NULL) {
-{
-std__collections__List_compiler__codegen__ConditionAlias __ret_tmp = (__kobel_alive_res = false, res);
-if (__kobel_alive_res) __kobel_drop_std__collections__List_compiler__codegen__ConditionAlias(&res);
-return __ret_tmp;
-}
-}
-compiler__ast__AstNode* cur = compiler__ast__AstNode_unwrap_group(expr);
-{
-compiler__ast__NodeData__BinaryExpr* bin = NULL;
-if (cur != NULL && cur->data.tag == compiler__ast__NodeData__BinaryExpr__TAG && (bin = (compiler__ast__NodeData__BinaryExpr*)(&cur->data.u.BinaryExpr), 1) && bin->op == 30) {
-std__collections__List_compiler__codegen__ConditionAlias left = compiler__codegen__CCodeGen_collect_condition_aliases(self, bin->left);
-bool __kobel_alive_left = true;
-std__collections__List_compiler__codegen__ConditionAlias right = compiler__codegen__CCodeGen_collect_condition_aliases(self, bin->right);
-bool __kobel_alive_right = true;
-{
-size_t __for_n = std__collections__List_compiler__codegen__ConditionAlias_count(&left);
-size_t __for_i = 0;
-while (__for_i < __for_n) {
-compiler__codegen__ConditionAlias l = std__collections__List_compiler__codegen__ConditionAlias_at(&left, __for_i);
-if (!std__collections__List_compiler__codegen__ConditionAlias_any(&res, (kobel_closure){ (void*)__lambda_fn_75, (void*)&(struct __lambda_env_75){ l } })) {
-std__collections__List_compiler__codegen__ConditionAlias_plus_assign(&res, l);
-}
-__for_i = __for_i + 1;
-}
-}
-{
-size_t __for_n = std__collections__List_compiler__codegen__ConditionAlias_count(&right);
-size_t __for_i = 0;
-while (__for_i < __for_n) {
-compiler__codegen__ConditionAlias r = std__collections__List_compiler__codegen__ConditionAlias_at(&right, __for_i);
-if (!std__collections__List_compiler__codegen__ConditionAlias_any(&res, (kobel_closure){ (void*)__lambda_fn_76, (void*)&(struct __lambda_env_76){ r } })) {
-std__collections__List_compiler__codegen__ConditionAlias_plus_assign(&res, r);
-}
-__for_i = __for_i + 1;
-}
-}
-{
-std__collections__List_compiler__codegen__ConditionAlias __ret_tmp = (__kobel_alive_res = false, res);
-if (__kobel_alive_right) __kobel_drop_std__collections__List_compiler__codegen__ConditionAlias(&right);
-if (__kobel_alive_left) __kobel_drop_std__collections__List_compiler__codegen__ConditionAlias(&left);
-if (__kobel_alive_res) __kobel_drop_std__collections__List_compiler__codegen__ConditionAlias(&res);
-return __ret_tmp;
-}
-}
-}
-{
-compiler__ast__NodeData__IsExpr* is_e = NULL;
-if (cur != NULL && cur->data.tag == compiler__ast__NodeData__IsExpr__TAG && (is_e = (compiler__ast__NodeData__IsExpr*)(&cur->data.u.IsExpr), 1) && !str_empty(is_e->alias)) {
-kobel_str target_name = compiler__codegen__CCodeGen_c_type_from_type_node(self, is_e->target_type);
-kobel_str decl = kobel_concat(4, target_name, KOBEL_STR("* "), is_e->alias, KOBEL_STR(" = NULL;"));
-std__collections__List_compiler__codegen__ConditionAlias_plus_assign(&res, compiler__codegen__ConditionAlias_init(is_e->alias, target_name, decl));
-}
-}
-{
-std__collections__List_compiler__codegen__ConditionAlias __ret_tmp = (__kobel_alive_res = false, res);
-if (__kobel_alive_res) __kobel_drop_std__collections__List_compiler__codegen__ConditionAlias(&res);
-return __ret_tmp;
-}
-}
-
-struct __lambda_env_77 {
-    compiler__codegen__ConditionAlias ca;
-};
-
-static bool __lambda_fn_77(void* __raw_env, compiler__codegen__ConditionAlias a) {
-    struct __lambda_env_77* __env = (struct __lambda_env_77*)__raw_env;
-    return kobel_streq((__env->ca).name, a.name) && !kobel_streq((__env->ca).c_type, a.c_type);
-}
-
-struct __lambda_env_78 {
-    std__collections__List_compiler__codegen__ConditionAlias aliases;
-};
-
-static bool __lambda_fn_78(void* __raw_env, compiler__codegen__ConditionAlias ca) {
-    struct __lambda_env_78* __env = (struct __lambda_env_78*)__raw_env;
-    return std__collections__List_compiler__codegen__ConditionAlias_any(&(__env->aliases), (kobel_closure){ (void*)__lambda_fn_77, (void*)&(struct __lambda_env_77){ ca } });
-}
-
-bool compiler__codegen__CCodeGen_has_alias_type_conflict(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* expr, std__collections__List_compiler__codegen__ConditionAlias* aliases) {
-std__collections__List_compiler__codegen__ConditionAlias cond_aliases = compiler__codegen__CCodeGen_collect_condition_aliases(self, expr);
-bool __kobel_alive_cond_aliases = true;
-{
-bool __ret_tmp = std__collections__List_compiler__codegen__ConditionAlias_any(&cond_aliases, (kobel_closure){ (void*)__lambda_fn_78, (void*)&(struct __lambda_env_78){ (*aliases) } });
-if (__kobel_alive_cond_aliases) __kobel_drop_std__collections__List_compiler__codegen__ConditionAlias(&cond_aliases);
-return __ret_tmp;
-}
-}
-
-struct __lambda_env_79 {
-    compiler__codegen__ConditionAlias ea;
-};
-
-static bool __lambda_fn_79(void* __raw_env, compiler__codegen__ConditionAlias a) {
-    struct __lambda_env_79* __env = (struct __lambda_env_79*)__raw_env;
-    return kobel_streq(a.name, (__env->ea).name);
-}
-
-void compiler__codegen__CCodeGen_gen_if_stmt(compiler__codegen__CCodeGen* self, compiler__ast__NodeData__IfStmt* ifs) {
-std__collections__List_compiler__codegen__ConditionAlias aliases = compiler__codegen__CCodeGen_collect_condition_aliases(self, ifs->condition);
-bool __kobel_alive_aliases = true;
-compiler__ast__AstNode* cur_elif = ifs->else_branch;
-while (cur_elif != NULL) {
-{
-compiler__ast__NodeData__IfStmt* elif = NULL;
-if (cur_elif != NULL && cur_elif->data.tag == compiler__ast__NodeData__IfStmt__TAG && (elif = (compiler__ast__NodeData__IfStmt*)(&cur_elif->data.u.IfStmt), 1)) {
-if (compiler__codegen__CCodeGen_has_alias_type_conflict(self, elif->condition, &aliases)) {
-break;
-}
-std__collections__List_compiler__codegen__ConditionAlias elif_aliases = compiler__codegen__CCodeGen_collect_condition_aliases(self, elif->condition);
-bool __kobel_alive_elif_aliases = true;
-{
-size_t __for_n = std__collections__List_compiler__codegen__ConditionAlias_count(&elif_aliases);
-size_t __for_i = 0;
-while (__for_i < __for_n) {
-compiler__codegen__ConditionAlias ea = std__collections__List_compiler__codegen__ConditionAlias_at(&elif_aliases, __for_i);
-if (!std__collections__List_compiler__codegen__ConditionAlias_any(&aliases, (kobel_closure){ (void*)__lambda_fn_79, (void*)&(struct __lambda_env_79){ ea } })) {
-std__collections__List_compiler__codegen__ConditionAlias_plus_assign(&aliases, ea);
-}
-__for_i = __for_i + 1;
-}
-}
-cur_elif = elif->else_branch;
-if (__kobel_alive_elif_aliases) __kobel_drop_std__collections__List_compiler__codegen__ConditionAlias(&elif_aliases);
-} else {
-break;
-}
-}
-}
-compiler__ast__AstNode* cond = compiler__ast__AstNode_unwrap_group(ifs->condition);
-kobel_str cast_decl = KOBEL_STR("");
-{
-compiler__ast__NodeData__IsExpr* is_e = NULL;
-if (cond != NULL && cond->data.tag == compiler__ast__NodeData__IsExpr__TAG && (is_e = (compiler__ast__NodeData__IsExpr*)(&cond->data.u.IsExpr), 1) && !compiler__codegen__CCodeGen_is_multi_target_list(self, is_e) && str_empty(is_e->alias)) {
-compiler__ast__AstNode* subj_raw = compiler__codegen__CCodeGen_is_subject(self, cond, is_e) != NULL ? compiler__ast__AstNode_unwrap_group(compiler__codegen__CCodeGen_is_subject(self, cond, is_e)) : NULL;
-if (subj_raw != NULL) {
-compiler__ast__AstNode* subj_node = subj_raw;
-{
-compiler__ast__NodeData__IdentifierExpr* id = NULL;
-if (subj_raw != NULL && subj_raw->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG && (id = (compiler__ast__NodeData__IdentifierExpr*)(&subj_raw->data.u.IdentifierExpr), 1)) {
-cast_decl = compiler__codegen__CCodeGen_gen_smart_cast_decl(self, cond, is_e, subj_node, compiler__codegen__CCodeGen_ident_c_name(self, subj_node, id->name));
-}
-}
-}
-}
-}
-bool has_aliases = !std__collections__List_compiler__codegen__ConditionAlias_empty(&aliases);
-if (has_aliases) {
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("{\n"));
-{
-size_t __for_n = std__collections__List_compiler__codegen__ConditionAlias_count(&aliases);
-size_t __for_i = 0;
-while (__for_i < __for_n) {
-compiler__codegen__ConditionAlias a = std__collections__List_compiler__codegen__ConditionAlias_at(&aliases, __for_i);
-std__string__StringBuilder_plus_assign_2(&self->out, a.decl);
-std__string__StringBuilder_plus_assign_2_2(&self->out, '\n');
-__for_i = __for_i + 1;
-}
-}
-}
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("if "));
-std__string__StringBuilder_plus_assign_2(&self->out, compiler__codegen__CCodeGen_gen_cond(self, ifs->condition));
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(" {\n"));
-if (!str_empty(cast_decl)) {
-std__string__StringBuilder_plus_assign_2(&self->out, cast_decl);
-std__string__StringBuilder_plus_assign_2_2(&self->out, '\n');
-}
-compiler__codegen__CCodeGen_gen_block_body(self, ifs->then_branch);
-compiler__ast__AstNode* last_cond = cond;
-compiler__ast__AstNode* cur_else = ifs->else_branch;
-while (cur_else != NULL) {
-{
-compiler__ast__NodeData__IfStmt* elif = NULL;
-if (cur_else != NULL && cur_else->data.tag == compiler__ast__NodeData__IfStmt__TAG && (elif = (compiler__ast__NodeData__IfStmt*)(&cur_else->data.u.IfStmt), 1)) {
-if (compiler__codegen__CCodeGen_has_alias_type_conflict(self, elif->condition, &aliases)) {
-break;
-}
-compiler__ast__AstNode* elif_cond = compiler__ast__AstNode_unwrap_group(elif->condition);
-last_cond = elif_cond;
-kobel_str elif_cast = KOBEL_STR("");
-{
-compiler__ast__NodeData__IsExpr* elif_is_e = NULL;
-if (elif_cond != NULL && elif_cond->data.tag == compiler__ast__NodeData__IsExpr__TAG && (elif_is_e = (compiler__ast__NodeData__IsExpr*)(&elif_cond->data.u.IsExpr), 1) && !compiler__codegen__CCodeGen_is_multi_target_list(self, elif_is_e) && str_empty(elif_is_e->alias)) {
-compiler__ast__AstNode* elif_subj = compiler__codegen__CCodeGen_is_subject(self, elif_cond, elif_is_e) != NULL ? compiler__ast__AstNode_unwrap_group(compiler__codegen__CCodeGen_is_subject(self, elif_cond, elif_is_e)) : NULL;
-if (elif_subj != NULL) {
-compiler__ast__AstNode* elif_subj_node = elif_subj;
-{
-compiler__ast__NodeData__IdentifierExpr* id = NULL;
-if (elif_subj != NULL && elif_subj->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG && (id = (compiler__ast__NodeData__IdentifierExpr*)(&elif_subj->data.u.IdentifierExpr), 1)) {
-elif_cast = compiler__codegen__CCodeGen_gen_smart_cast_decl(self, elif_cond, elif_is_e, elif_subj_node, compiler__codegen__CCodeGen_ident_c_name(self, elif_subj_node, id->name));
-}
-}
-}
-}
-}
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("} else if "));
-std__string__StringBuilder_plus_assign_2(&self->out, compiler__codegen__CCodeGen_gen_cond(self, elif->condition));
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(" {\n"));
-if (!str_empty(elif_cast)) {
-std__string__StringBuilder_plus_assign_2(&self->out, elif_cast);
-std__string__StringBuilder_plus_assign_2_2(&self->out, '\n');
-}
-compiler__codegen__CCodeGen_gen_block_body(self, elif->then_branch);
-cur_else = elif->else_branch;
-} else {
-break;
-}
-}
-}
-if (cur_else != NULL) {
-kobel_str else_cast = KOBEL_STR("");
-{
-compiler__ast__NodeData__UnaryExpr* neg_un = NULL;
-if (last_cond != NULL && last_cond->data.tag == compiler__ast__NodeData__UnaryExpr__TAG && (neg_un = (compiler__ast__NodeData__UnaryExpr*)(&last_cond->data.u.UnaryExpr), 1) && neg_un->op == 4 && !neg_un->is_postfix) {
-compiler__ast__AstNode* inner_is = compiler__ast__AstNode_unwrap_group(neg_un->operand);
-{
-compiler__ast__NodeData__IsExpr* else_is_e = NULL;
-if (inner_is != NULL && inner_is->data.tag == compiler__ast__NodeData__IsExpr__TAG && (else_is_e = (compiler__ast__NodeData__IsExpr*)(&inner_is->data.u.IsExpr), 1) && !compiler__codegen__CCodeGen_is_multi_target_list(self, else_is_e) && str_empty(else_is_e->alias)) {
-compiler__ast__AstNode* else_subj = compiler__codegen__CCodeGen_is_subject(self, inner_is, else_is_e) != NULL ? compiler__ast__AstNode_unwrap_group(compiler__codegen__CCodeGen_is_subject(self, inner_is, else_is_e)) : NULL;
-if (else_subj != NULL) {
-compiler__ast__AstNode* else_subj_node = else_subj;
-{
-compiler__ast__NodeData__IdentifierExpr* id = NULL;
-if (else_subj != NULL && else_subj->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG && (id = (compiler__ast__NodeData__IdentifierExpr*)(&else_subj->data.u.IdentifierExpr), 1)) {
-else_cast = compiler__codegen__CCodeGen_gen_smart_cast_decl(self, inner_is, else_is_e, else_subj_node, compiler__codegen__CCodeGen_ident_c_name(self, else_subj_node, id->name));
-}
-}
-}
-}
-}
-}
-}
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("} else {\n"));
-if (!str_empty(else_cast)) {
-std__string__StringBuilder_plus_assign_2(&self->out, else_cast);
-std__string__StringBuilder_plus_assign_2_2(&self->out, '\n');
-}
-compiler__codegen__CCodeGen_gen_block_body(self, cur_else);
-}
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("}\n"));
-if (has_aliases) {
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("}\n"));
-}
-if (__kobel_alive_aliases) __kobel_drop_std__collections__List_compiler__codegen__ConditionAlias(&aliases);
 }
 
 void compiler__codegen__CCodeGen_gen_while_stmt(compiler__codegen__CCodeGen* self, compiler__ast__NodeData__WhileStmt* wh) {
@@ -43984,7 +44331,7 @@ std__string__StringBuilder_plus_assign_2(&self->out, compiler__codegen__CCodeGen
 std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(" {\n"));
 std__collections__List_usz_plus_assign(&self->loop_defer_depths, self->scope_starts.len);
 compiler__codegen__CCodeGen_gen_block_body(self, wh->body);
-__kobel_unwrap___kobel_eu_usz__std__collections__CollectionErr(std__collections__List_usz_pop(&self->loop_defer_depths), "src/compiler/codegen/statement.kb", 541, 31, "CCodeGen_gen_while_stmt");
+__kobel_unwrap___kobel_eu_usz__std__collections__CollectionErr(std__collections__List_usz_pop(&self->loop_defer_depths), "src/compiler/codegen/statement.kb", 362, 31, "CCodeGen_gen_while_stmt");
 std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("}\n"));
 }
 
@@ -44319,352 +44666,6 @@ std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("goto "));
 std__string__StringBuilder_plus_assign_2(&self->out, self->yield_exit_label);
 std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(";\n"));
 }
-}
-
-bool compiler__codegen__CCodeGen_is_multi_target_list(compiler__codegen__CCodeGen* self, compiler__ast__NodeData__IsExpr* is_e) {
-{
-compiler__ast__NodeData__ArrayLiteralExpr* al = NULL;
-if (is_e->target_type != NULL && is_e->target_type->data.tag == compiler__ast__NodeData__ArrayLiteralExpr__TAG && (al = (compiler__ast__NodeData__ArrayLiteralExpr*)(&is_e->target_type->data.u.ArrayLiteralExpr), 1)) {
-return al->elements.len != 1;
-}
-}
-return false;
-}
-
-kobel_str compiler__codegen__CCodeGen_when_arm_binding(compiler__codegen__CCodeGen* self, std__collections__List_mut_ptr_compiler__ast__AstNode* patterns, compiler__ast__AstNode* cond) {
-if (cond == NULL || patterns->len != 1) {
-return KOBEL_STR("");
-}
-compiler__ast__AstNode* pat = compiler__ast__AstNode_unwrap_group(__kobel_unwrap___kobel_eu_mut_ptr_compiler__ast__AstNode__std__collections__CollectionErr(std__collections__List_mut_ptr_compiler__ast__AstNode_first(patterns), "src/compiler/codegen/statement.kb", 837, 29, "CCodeGen_when_arm_binding"));
-{
-compiler__ast__NodeData__IsExpr* is_e = NULL;
-if (pat != NULL && pat->data.tag == compiler__ast__NodeData__IsExpr__TAG && (is_e = (compiler__ast__NodeData__IsExpr*)(&pat->data.u.IsExpr), 1)) {
-if (compiler__codegen__CCodeGen_is_multi_target_list(self, is_e)) {
-return KOBEL_STR("");
-}
-if (!str_empty(is_e->alias)) {
-return is_e->alias;
-}
-compiler__ast__AstNode* unwrapped_cond = compiler__ast__AstNode_unwrap_group(cond);
-{
-compiler__ast__NodeData__IdentifierExpr* id = NULL;
-if (unwrapped_cond != NULL && unwrapped_cond->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG && (id = (compiler__ast__NodeData__IdentifierExpr*)(&unwrapped_cond->data.u.IdentifierExpr), 1)) {
-return compiler__codegen__CCodeGen_ident_c_name(self, unwrapped_cond, id->name);
-}
-}
-}
-}
-return KOBEL_STR("");
-}
-
-void compiler__codegen__CCodeGen_gen_when_stmt(compiler__codegen__CCodeGen* self, compiler__ast__NodeData__WhenStmt* ws) {
-kobel_str cond = ws->condition != NULL ? compiler__codegen__CCodeGen_gen_expr_prec(self, ws->condition, compiler__codegen__PREC_POSTFIX) : KOBEL_STR("");
-bool first = true;
-{
-size_t __for_n = std__collections__List_compiler__ast__WhenArm_count(&ws->arms);
-size_t __for_i = 0;
-while (__for_i < __for_n) {
-compiler__ast__WhenArm* arm = std__collections__List_compiler__ast__WhenArm_at_ptr(&ws->arms, __for_i);
-kobel_str cast_decl = KOBEL_STR("");
-kobel_str bound = compiler__codegen__CCodeGen_when_arm_binding(self, &arm->patterns, ws->condition);
-if (!str_empty(bound)) {
-compiler__ast__AstNode* pat_node = compiler__ast__AstNode_unwrap_group(__kobel_unwrap___kobel_eu_mut_ptr_compiler__ast__AstNode__std__collections__CollectionErr(std__collections__List_mut_ptr_compiler__ast__AstNode_first(&arm->patterns), "src/compiler/codegen/statement.kb", 856, 40, "CCodeGen_gen_when_stmt"));
-{
-compiler__ast__NodeData__IsExpr* is_e = NULL;
-if (pat_node != NULL && pat_node->data.tag == compiler__ast__NodeData__IsExpr__TAG && (is_e = (compiler__ast__NodeData__IsExpr*)(&pat_node->data.u.IsExpr), 1)) {
-compiler__ast__AstNode* raw_cond = compiler__ast__AstNode_unwrap_group(ws->condition);
-kobel_str subj_expr = compiler__codegen__CCodeGen_gen_expr(self, ws->condition);
-{
-compiler__ast__NodeData__IdentifierExpr* id = NULL;
-if (raw_cond != NULL && raw_cond->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG && (id = (compiler__ast__NodeData__IdentifierExpr*)(&raw_cond->data.u.IdentifierExpr), 1)) {
-subj_expr = compiler__codegen__CCodeGen_ident_c_name(self, raw_cond, id->name);
-}
-}
-compiler__ast__AstNode* is_subj = compiler__codegen__CCodeGen_is_subject(self, pat_node, is_e);
-if (is_subj == NULL) is_subj = ws->condition;
-cast_decl = compiler__codegen__CCodeGen_gen_smart_cast_decl(self, pat_node, is_e, compiler__ast__AstNode_unwrap_group(is_subj), subj_expr);
-}
-}
-}
-if (arm->is_else) {
-std__string__StringBuilder_plus_assign_2(&self->out, first ? KOBEL_STR("{\n") : KOBEL_STR("} else {\n"));
-} else {
-kobel_str test = compiler__codegen__CCodeGen_gen_when_test(self, cond, &arm->patterns);
-std__string__StringBuilder_plus_assign_2(&self->out, first ? KOBEL_STR("if (") : KOBEL_STR("} else if ("));
-std__string__StringBuilder_plus_assign_2(&self->out, test);
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(") {\n"));
-}
-if (!str_empty(cast_decl)) {
-std__string__StringBuilder_plus_assign_2(&self->out, cast_decl);
-std__string__StringBuilder_plus_assign_2_2(&self->out, '\n');
-}
-compiler__codegen__CCodeGen_gen_block_body(self, arm->body);
-first = false;
-__for_i = __for_i + 1;
-}
-}
-if (!first) {
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("}\n"));
-}
-}
-
-kobel_str compiler__codegen__CCodeGen_gen_smart_cast_decl(compiler__codegen__CCodeGen* self, compiler__ast__AstNode* is_node, compiler__ast__NodeData__IsExpr* is_e, compiler__ast__AstNode* subject, kobel_str var_name) {
-compiler__semantic__symbols__IsPatternInfo pat_info = compiler__codegen__CCodeGen_is_pattern_info(self, is_node);
-compiler__ast__AstNode* target_node = is_e->target_type;
-{
-compiler__ast__NodeData__ArrayLiteralExpr* al = NULL;
-if (target_node != NULL && target_node->data.tag == compiler__ast__NodeData__ArrayLiteralExpr__TAG && (al = (compiler__ast__NodeData__ArrayLiteralExpr*)(&target_node->data.u.ArrayLiteralExpr), 1) && !std__collections__List_mut_ptr_compiler__ast__AstNode_empty(&al->elements)) {
-target_node = __kobel_unwrap___kobel_eu_mut_ptr_compiler__ast__AstNode__std__collections__CollectionErr(std__collections__List_mut_ptr_compiler__ast__AstNode_first(&al->elements), "src/compiler/codegen/statement.kb", 897, 37, "CCodeGen_gen_smart_cast_decl");
-}
-}
-kobel_str target_name = compiler__codegen__CCodeGen_c_type_from_type_node(self, target_node);
-kobel_str bound_name = !str_empty(is_e->alias) ? is_e->alias : var_name;
-bool is_ptr = pat_info.is_ptr ? true : compiler__codegen__CCodeGen_is_pointer_value(self, subject);
-kobel_str subj = compiler__codegen__expr_needs_parens_for_member(subject) ? kobel_concat(3, KOBEL_STR("("), var_name, KOBEL_STR(")")) : var_name;
-if (!str_empty(is_e->alias)) {
-if (is_ptr) {
-if (!str_empty(pat_info.payload_path)) {
-if (pat_info.payload_ptr) {
-return kobel_concat(8, target_name, KOBEL_STR("* "), bound_name, KOBEL_STR(" = "), subj, KOBEL_STR("->"), pat_info.payload_path, KOBEL_STR(";"));
-}
-return kobel_concat(10, target_name, KOBEL_STR("* "), bound_name, KOBEL_STR(" = ("), target_name, KOBEL_STR("*)(&"), subj, KOBEL_STR("->"), pat_info.payload_path, KOBEL_STR(");"));
-}
-return kobel_concat(8, target_name, KOBEL_STR("* "), bound_name, KOBEL_STR(" = ("), target_name, KOBEL_STR("*)"), var_name, KOBEL_STR(";"));
-}
-if (!str_empty(pat_info.payload_path)) {
-if (pat_info.payload_ptr) {
-return kobel_concat(8, target_name, KOBEL_STR("* "), bound_name, KOBEL_STR(" = "), subj, KOBEL_STR("."), pat_info.payload_path, KOBEL_STR(";"));
-}
-return kobel_concat(10, target_name, KOBEL_STR("* "), bound_name, KOBEL_STR(" = ("), target_name, KOBEL_STR("*)(&"), subj, KOBEL_STR("."), pat_info.payload_path, KOBEL_STR(");"));
-}
-return kobel_concat(8, target_name, KOBEL_STR("* "), bound_name, KOBEL_STR(" = ("), target_name, KOBEL_STR("*)&"), var_name, KOBEL_STR(";"));
-}
-if (!str_empty(pat_info.payload_path)) {
-kobel_str src = is_ptr ? var_name : kobel_concat(2, KOBEL_STR("&"), var_name);
-kobel_str bound = pat_info.payload_ptr ? kobel_concat(6, KOBEL_STR("(("), pat_info.base_c_name, KOBEL_STR("*)__orig_"), var_name, KOBEL_STR(")->"), pat_info.payload_path) : kobel_concat(7, KOBEL_STR("(&(("), pat_info.base_c_name, KOBEL_STR("*)__orig_"), var_name, KOBEL_STR(")->"), pat_info.payload_path, KOBEL_STR(")"));
-return kobel_concat(13, KOBEL_STR("void* __orig_"), var_name, KOBEL_STR(" = (void*)"), src, KOBEL_STR(";\n"), target_name, KOBEL_STR("* "), var_name, KOBEL_STR(" = ("), target_name, KOBEL_STR("*)("), bound, KOBEL_STR(");"));
-}
-if (is_ptr) {
-return kobel_concat(13, KOBEL_STR("void* __orig_"), var_name, KOBEL_STR(" = (void*)"), var_name, KOBEL_STR(";\n"), target_name, KOBEL_STR("* "), var_name, KOBEL_STR(" = ("), target_name, KOBEL_STR("*)__orig_"), var_name, KOBEL_STR(";"));
-}
-return kobel_concat(13, KOBEL_STR("void* __orig_"), var_name, KOBEL_STR(" = (void*)&"), var_name, KOBEL_STR(";\n"), target_name, KOBEL_STR("* "), var_name, KOBEL_STR(" = ("), target_name, KOBEL_STR("*)__orig_"), var_name, KOBEL_STR(";"));
-}
-
-void compiler__codegen__CCodeGen_gen_when_with_target(compiler__codegen__CCodeGen* self, compiler__ast__NodeData__WhenExpr* we, kobel_str target_name, bool is_ret) {
-kobel_str cond = we->condition != NULL ? compiler__codegen__CCodeGen_gen_expr_prec(self, we->condition, compiler__codegen__PREC_POSTFIX) : KOBEL_STR("");
-bool first = true;
-kobel_str prev_target = self->yield_target;
-bool prev_is_ret = self->is_yield_return;
-kobel_str prev_exit = self->yield_exit_label;
-size_t prev_defer_depth = self->yield_defer_depth;
-self->when_label_counter++;
-size_t when_id = self->when_label_counter;
-self->yield_exit_label = is_ret ? KOBEL_STR("") : kobel_concat(2, KOBEL_STR("__when_end_"), usz_to_str(when_id));
-self->yield_target = target_name;
-self->is_yield_return = is_ret;
-self->yield_defer_depth = self->scope_starts.len;
-bool has_else = false;
-{
-size_t __for_n = std__collections__List_compiler__ast__WhenArm_count(&we->arms);
-size_t __for_i = 0;
-while (__for_i < __for_n) {
-compiler__ast__WhenArm* arm = std__collections__List_compiler__ast__WhenArm_at_ptr(&we->arms, __for_i);
-if (arm->is_else) {
-has_else = true;
-}
-__for_i = __for_i + 1;
-}
-}
-size_t arm_idx = 0;
-{
-size_t __for_n = std__collections__List_compiler__ast__WhenArm_count(&we->arms);
-size_t __for_i = 0;
-while (__for_i < __for_n) {
-compiler__ast__WhenArm* arm = std__collections__List_compiler__ast__WhenArm_at_ptr(&we->arms, __for_i);
-bool is_last = arm_idx == we->arms.len - 1;
-kobel_str cast_decl = KOBEL_STR("");
-kobel_str bound = compiler__codegen__CCodeGen_when_arm_binding(self, &arm->patterns, we->condition);
-if (!str_empty(bound)) {
-compiler__ast__AstNode* pat_node = compiler__ast__AstNode_unwrap_group(__kobel_unwrap___kobel_eu_mut_ptr_compiler__ast__AstNode__std__collections__CollectionErr(std__collections__List_mut_ptr_compiler__ast__AstNode_first(&arm->patterns), "src/compiler/codegen/statement.kb", 978, 40, "CCodeGen_gen_when_with_target"));
-{
-compiler__ast__NodeData__IsExpr* is_e = NULL;
-if (pat_node != NULL && pat_node->data.tag == compiler__ast__NodeData__IsExpr__TAG && (is_e = (compiler__ast__NodeData__IsExpr*)(&pat_node->data.u.IsExpr), 1)) {
-compiler__ast__AstNode* raw_cond = compiler__ast__AstNode_unwrap_group(we->condition);
-kobel_str subj_expr = compiler__codegen__CCodeGen_gen_expr(self, we->condition);
-{
-compiler__ast__NodeData__IdentifierExpr* id = NULL;
-if (raw_cond != NULL && raw_cond->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG && (id = (compiler__ast__NodeData__IdentifierExpr*)(&raw_cond->data.u.IdentifierExpr), 1)) {
-subj_expr = compiler__codegen__CCodeGen_ident_c_name(self, raw_cond, id->name);
-}
-}
-compiler__ast__AstNode* is_subj = compiler__codegen__CCodeGen_is_subject(self, pat_node, is_e);
-if (is_subj == NULL) is_subj = we->condition;
-cast_decl = compiler__codegen__CCodeGen_gen_smart_cast_decl(self, pat_node, is_e, compiler__ast__AstNode_unwrap_group(is_subj), subj_expr);
-}
-}
-}
-if (arm->is_else) {
-std__string__StringBuilder_plus_assign_2(&self->out, first ? KOBEL_STR("{\n") : KOBEL_STR("} else {\n"));
-} else if (!has_else && is_last && !first) {
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("} else {\n"));
-} else {
-kobel_str test = compiler__codegen__CCodeGen_gen_when_test(self, cond, &arm->patterns);
-std__string__StringBuilder_plus_assign_2(&self->out, first ? KOBEL_STR("if (") : KOBEL_STR("} else if ("));
-std__string__StringBuilder_plus_assign_2(&self->out, test);
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(") {\n"));
-}
-if (!str_empty(cast_decl)) {
-std__string__StringBuilder_plus_assign_2(&self->out, cast_decl);
-std__string__StringBuilder_plus_assign_2_2(&self->out, '\n');
-}
-compiler__ast__AstNode* arm_b = arm->body;
-{
-compiler__ast__NodeData__BlockStmt* blk = NULL;
-if (arm_b != NULL && arm_b->data.tag == compiler__ast__NodeData__BlockStmt__TAG && (blk = (compiler__ast__NodeData__BlockStmt*)(&arm_b->data.u.BlockStmt), 1)) {
-compiler__codegen__CCodeGen_enter_defer_scope(self);
-{
-size_t __for_n = std__collections__List_mut_ptr_compiler__ast__AstNode_count(&blk->statements);
-size_t __for_i = 0;
-while (__for_i < __for_n) {
-compiler__ast__AstNode* s = std__collections__List_mut_ptr_compiler__ast__AstNode_at(&blk->statements, __for_i);
-compiler__codegen__CCodeGen_gen_statement(self, s);
-__for_i = __for_i + 1;
-}
-}
-compiler__codegen__CCodeGen_exit_defer_scope(self);
-} else {
-compiler__ast__AstNode* raw_arm = compiler__ast__AstNode_unwrap_group(arm_b);
-{
-compiler__ast__NodeData__CatchExpr* ace = NULL;
-if (raw_arm != NULL && raw_arm->data.tag == compiler__ast__NodeData__CatchExpr__TAG && (ace = (compiler__ast__NodeData__CatchExpr*)(&raw_arm->data.u.CatchExpr), 1)) {
-if (is_ret) {
-bool is_void_ret = compiler__codegen__CCodeGen_active_return_is_void(self, arm_b);
-kobel_str ret_ty = compiler__codegen__CCodeGen_active_return_c_type(self, arm_b, KOBEL_STR("int32_t"));
-if (compiler__codegen__CCodeGen_has_active_defers(self)) {
-compiler__codegen__CCodeGen_mark_current_scope_jumped(self);
-}
-if (is_void_ret) {
-compiler__codegen__CCodeGen_gen_catch_with_target(self, ace, KOBEL_STR(""));
-compiler__codegen__CCodeGen_gen_defers_unwind(self, 0);
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("return;\n"));
-} else {
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("{\n"));
-std__string__StringBuilder_plus_assign_2(&self->out, ret_ty);
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(" __ret_tmp;\n"));
-compiler__codegen__CCodeGen_gen_catch_with_target(self, ace, KOBEL_STR("__ret_tmp"));
-compiler__codegen__CCodeGen_gen_defers_unwind(self, 0);
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("return __ret_tmp;\n"));
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("}\n"));
-}
-} else {
-compiler__codegen__CCodeGen_gen_catch_with_target(self, ace, target_name);
-}
-} else if (is_ret) {
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("return "));
-std__string__StringBuilder_plus_assign_2(&self->out, compiler__codegen__CCodeGen_gen_expr(self, arm_b));
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(";\n"));
-} else if (str_empty(target_name)) {
-std__string__StringBuilder_plus_assign_2(&self->out, compiler__codegen__CCodeGen_gen_expr(self, arm_b));
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(";\n"));
-} else {
-std__string__StringBuilder_plus_assign_2(&self->out, target_name);
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(" = "));
-std__string__StringBuilder_plus_assign_2(&self->out, compiler__codegen__CCodeGen_gen_expr(self, arm_b));
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(";\n"));
-}
-}
-}
-}
-first = false;
-arm_idx++;
-__for_i = __for_i + 1;
-}
-}
-if (!first) {
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("}\n"));
-}
-if (!is_ret) {
-std__string__StringBuilder_plus_assign_2(&self->out, self->yield_exit_label);
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(":;\n"));
-}
-self->yield_target = prev_target;
-self->is_yield_return = prev_is_ret;
-self->yield_exit_label = prev_exit;
-self->yield_defer_depth = prev_defer_depth;
-}
-
-void compiler__codegen__CCodeGen_gen_catch_with_target(compiler__codegen__CCodeGen* self, compiler__ast__NodeData__CatchExpr* ce, kobel_str target_name) {
-self->when_label_counter++;
-size_t cid = self->when_label_counter;
-kobel_str tmp = kobel_concat(2, KOBEL_STR("__eu_src_"), usz_to_str(cid));
-compiler__ast__AstNode* raw_e = compiler__ast__AstNode_unwrap_group(ce->expr);
-kobel_str src_c = compiler__codegen__CCodeGen_c_type_or(self, raw_e, KOBEL_STR("int32_t"));
-compiler__semantic__types__Type* src_ty = compiler__codegen__CCodeGen_node_type(self, raw_e);
-bool ok_is_void = false;
-kobel_str err_c = KOBEL_STR("int32_t");
-{
-compiler__semantic__types__TypePayload__ErrorUnion* eu = NULL;
-if (src_ty != NULL && src_ty->data.tag == compiler__semantic__types__TypePayload__ErrorUnion__TAG && (eu = (compiler__semantic__types__TypePayload__ErrorUnion*)(&src_ty->data.u.ErrorUnion), 1)) {
-ok_is_void = (*eu->ok).kind == 0;
-err_c = compiler__codegen__c_type_from_type(eu->err);
-}
-}
-compiler__ast__AstNode* raw_h = compiler__ast__AstNode_unwrap_group(ce->handler);
-bool has_block = raw_h != NULL && raw_h->data.tag == compiler__ast__NodeData__BlockStmt__TAG;
-kobel_str end_label = kobel_concat(2, KOBEL_STR("__catch_end_"), usz_to_str(cid));
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("{\n"));
-std__string__StringBuilder_plus_assign_2(&self->out, kobel_concat(4, src_c, KOBEL_STR(" "), tmp, KOBEL_STR(" = ")));
-std__string__StringBuilder_plus_assign_2(&self->out, compiler__codegen__CCodeGen_gen_expr(self, ce->expr));
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(";\n"));
-bool assign_ok = !ok_is_void && !str_empty(target_name);
-if (assign_ok) {
-std__string__StringBuilder_plus_assign_2(&self->out, kobel_concat(3, KOBEL_STR("if ("), tmp, KOBEL_STR(".is_ok) {\n")));
-std__string__StringBuilder_plus_assign_2(&self->out, kobel_concat(4, target_name, KOBEL_STR(" = "), tmp, KOBEL_STR(".u.ok;\n")));
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("} else {\n"));
-} else {
-std__string__StringBuilder_plus_assign_2(&self->out, kobel_concat(3, KOBEL_STR("if (!"), tmp, KOBEL_STR(".is_ok) {\n")));
-}
-if (!str_empty(ce->err_name)) {
-std__string__StringBuilder_plus_assign_2(&self->out, kobel_concat(6, err_c, KOBEL_STR(" "), ce->err_name, KOBEL_STR(" = "), tmp, KOBEL_STR(".u.err;\n")));
-std__string__StringBuilder_plus_assign_2(&self->out, kobel_concat(3, KOBEL_STR("(void)"), ce->err_name, KOBEL_STR(";\n")));
-}
-{
-compiler__ast__NodeData__CatchExpr* inner_ce = NULL;
-compiler__ast__NodeData__WhenExpr* we = NULL;
-if (has_block) {
-kobel_str prev_target = self->yield_target;
-bool prev_is_ret = self->is_yield_return;
-kobel_str prev_exit = self->yield_exit_label;
-size_t prev_defer_depth = self->yield_defer_depth;
-self->yield_target = target_name;
-self->is_yield_return = false;
-self->yield_exit_label = end_label;
-self->yield_defer_depth = self->scope_starts.len;
-compiler__codegen__CCodeGen_gen_block_body(self, raw_h);
-self->yield_target = prev_target;
-self->is_yield_return = prev_is_ret;
-self->yield_exit_label = prev_exit;
-self->yield_defer_depth = prev_defer_depth;
-} else if ((raw_h != NULL && raw_h->data.tag == compiler__ast__NodeData__ReturnStmt__TAG) || (raw_h != NULL && raw_h->data.tag == compiler__ast__NodeData__BreakStmt__TAG) || (raw_h != NULL && raw_h->data.tag == compiler__ast__NodeData__ContinueStmt__TAG) || (raw_h != NULL && raw_h->data.tag == compiler__ast__NodeData__YieldStmt__TAG)) {
-compiler__codegen__CCodeGen_gen_statement(self, raw_h);
-} else if (raw_h != NULL && raw_h->data.tag == compiler__ast__NodeData__CatchExpr__TAG && (inner_ce = (compiler__ast__NodeData__CatchExpr*)(&raw_h->data.u.CatchExpr), 1)) {
-compiler__codegen__CCodeGen_gen_catch_with_target(self, inner_ce, target_name);
-} else if (raw_h != NULL && raw_h->data.tag == compiler__ast__NodeData__WhenExpr__TAG && (we = (compiler__ast__NodeData__WhenExpr*)(&raw_h->data.u.WhenExpr), 1) && compiler__ast__NodeData__WhenExpr_has_blocks(we)) {
-compiler__codegen__CCodeGen_gen_when_with_target(self, we, target_name, false);
-} else if (!str_empty(target_name)) {
-std__string__StringBuilder_plus_assign_2(&self->out, kobel_concat(2, target_name, KOBEL_STR(" = ")));
-std__string__StringBuilder_plus_assign_2(&self->out, compiler__codegen__CCodeGen_gen_expr(self, ce->handler));
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(";\n"));
-} else {
-std__string__StringBuilder_plus_assign_2(&self->out, compiler__codegen__CCodeGen_gen_expr(self, ce->handler));
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR(";\n"));
-}
-}
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("}\n"));
-if (has_block) {
-std__string__StringBuilder_plus_assign_2(&self->out, kobel_concat(2, end_label, KOBEL_STR(":;\n")));
-}
-std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("}\n"));
 }
 
 bool compiler__codegen__is_jump_or_block(compiler__ast__AstNode* node) {

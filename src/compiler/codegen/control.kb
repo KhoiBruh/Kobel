@@ -1,0 +1,514 @@
+mod compiler.codegen;
+
+// ============================================================================
+// Control-Flow & Smart-Cast Code Generation
+// ============================================================================
+
+use std.string.*;
+use std.collections.*;
+
+use compiler.lexer.*;
+use compiler.ast.*;
+
+use compiler.semantic.types.*;
+use compiler.semantic.symbols.*;
+
+impl WhenExpr {
+	pub fn has_blocks(*self): bool => self.arms.any_ptr { arm ->
+		arm.body is BlockStmt || arm.patterns.any { p -> p.unwrap_group() is IsExpr }
+	};
+}
+
+
+impl CCodeGen {
+
+
+	pub fn collect_condition_aliases(&self, expr: *AstNode): List<ConditionAlias> {
+		var res = List<ConditionAlias>();
+		if (expr == null) return res;
+		val cur = expr.unwrap_group();
+
+		if (cur is BinaryExpr as bin && bin.op == TokenType.AND_AND) {
+			val left = self.collect_condition_aliases(bin.left);
+
+			val right = self.collect_condition_aliases(bin.right);
+
+			for (l in left) {
+				if (!res.any { item -> item.name == l.name }) res += l;
+			}
+
+			for (r in right) {
+				if (!res.any { item -> item.name == r.name }) res += r;
+			}
+
+			return res;
+		}
+
+		if (cur is IsExpr as is_e && !is_e.alias.empty()) {
+			val target_name = self.c_type_from_type_node(is_e.target_type);
+			val decl = "${target_name}* ${is_e.alias} = NULL;";
+			res += ConditionAlias(is_e.alias, target_name, decl);
+		}
+
+		return res;
+	}
+
+	fn has_alias_type_conflict(
+		&self, expr: *AstNode,
+		*aliases: List<ConditionAlias>
+	): bool {
+		val cond_aliases = self.collect_condition_aliases(expr);
+		return cond_aliases.any { ca ->
+			aliases.any { a -> ca.name == a.name && ca.c_type != a.c_type }
+		};
+	}
+
+	fn gen_if_stmt(&self, ifs: *IfStmt) {
+		var aliases = self.collect_condition_aliases(ifs.condition);
+
+		var cur_elif = ifs.else_branch;
+		while (cur_elif != null) {
+			if (cur_elif is IfStmt as elif) {
+				if (self.has_alias_type_conflict(elif.condition, aliases)) break;
+				val elif_aliases = self.collect_condition_aliases(elif.condition);
+				for (ea in elif_aliases) {
+					if (!aliases.any { a -> a.name == ea.name }) aliases += ea;
+				}
+				cur_elif = elif.else_branch;
+			} else break;
+		}
+
+		val cond = ifs.condition.unwrap_group();
+
+		var cast_decl = "";
+		if (
+			cond is IsExpr as is_e &&
+			!self.is_multi_target_list(is_e) &&
+			is_e.alias.empty()
+		) {
+			val subj_raw = self.is_subject(cond, is_e)?.unwrap_group();
+			if (subj_raw != null) {
+				val subj_node = subj_raw;
+				if (subj_raw is IdentifierExpr as id) {
+					cast_decl = self.gen_smart_cast_decl(
+						cond, is_e, subj_node, self.ident_c_name(subj_node, id.name)
+					);
+				}
+			}
+		}
+
+		val has_aliases = !aliases.empty();
+
+		if (has_aliases) {
+			self.out += "{\n";
+			for (a in aliases) {
+				self.out += a.decl;
+				self.out += '\n';
+			}
+		}
+
+		self.out += "if ";
+		self.out += self.gen_cond(ifs.condition);
+		self.out += " {\n";
+		if (!cast_decl.empty()) {
+			self.out += cast_decl;
+			self.out += '\n';
+		}
+		self.gen_block_body(ifs.then_branch);
+
+		var last_cond = cond;
+		var cur_else = ifs.else_branch;
+		while (cur_else != null) {
+			if (cur_else is IfStmt as elif) {
+				if (self.has_alias_type_conflict(elif.condition, aliases)) break;
+
+				val elif_cond = elif.condition.unwrap_group();
+				last_cond = elif_cond;
+
+				var elif_cast = "";
+				if (
+					elif_cond is IsExpr as elif_is_e &&
+					!self.is_multi_target_list(elif_is_e) &&
+					elif_is_e.alias.empty()
+				) {
+					val elif_subj = self.is_subject(elif_cond, elif_is_e)?.unwrap_group();
+					if (elif_subj != null) {
+						val elif_subj_node = elif_subj;
+						if (elif_subj is IdentifierExpr as id) {
+							elif_cast = self.gen_smart_cast_decl(
+								elif_cond, elif_is_e, elif_subj_node,
+								self.ident_c_name(elif_subj_node, id.name)
+							);
+						}
+					}
+				}
+
+				self.out += "} else if ";
+				self.out += self.gen_cond(elif.condition);
+				self.out += " {\n";
+				if (!elif_cast.empty()) {
+					self.out += elif_cast;
+					self.out += '\n';
+				}
+				self.gen_block_body(elif.then_branch);
+
+				cur_else = elif.else_branch;
+			} else break;
+		}
+
+		if (cur_else != null) {
+			var else_cast = "";
+			if (
+				last_cond is UnaryExpr as neg_un &&
+				neg_un.op == TokenType.BANG &&
+				!neg_un.is_postfix
+			) {
+				val inner_is = neg_un.operand.unwrap_group();
+				if (
+					inner_is is IsExpr as else_is_e &&
+					!self.is_multi_target_list(else_is_e) &&
+					else_is_e.alias.empty()
+				) {
+					val else_subj = self.is_subject(inner_is, else_is_e)?.unwrap_group();
+					if (else_subj != null) {
+						val else_subj_node = else_subj;
+						if (else_subj is IdentifierExpr as id) {
+							else_cast = self.gen_smart_cast_decl(
+								inner_is, else_is_e, else_subj_node,
+								self.ident_c_name(else_subj_node, id.name)
+							);
+						}
+					}
+				}
+			}
+			self.out += "} else {\n";
+			if (!else_cast.empty()) {
+				self.out += else_cast;
+				self.out += '\n';
+			}
+			self.gen_block_body(cur_else);
+		}
+
+		self.out += "}\n";
+
+		if (has_aliases) {
+			self.out += "}\n";
+		}
+	}
+
+
+	fn is_multi_target_list(*self, is_e: *IsExpr): bool {
+		if (is_e.target_type is ArrayLiteralExpr as al) {
+			return al.elements.len != 1;
+		}
+		return false;
+	}
+
+	// Name an arm binds: its alias, or the subject's own name for a plain
+	// identifier subject. Empty when the arm binds nothing.
+	fn when_arm_binding(*self, *patterns: List<&AstNode>, cond: ?*AstNode): str {
+		if (cond == null || patterns.len != 1) return "";
+		val pat = patterns.first()!.unwrap_group();
+		if (pat is IsExpr as is_e) {
+			if (self.is_multi_target_list(is_e)) return "";
+			if (!is_e.alias.empty()) return is_e.alias;
+			val unwrapped_cond = cond.unwrap_group();
+			if (unwrapped_cond is IdentifierExpr as id) {
+				return self.ident_c_name(unwrapped_cond, id.name);
+			}
+		}
+		return "";
+	}
+
+	fn gen_when_stmt(&self, ws: *WhenStmt) {
+		val cond = if (ws.condition != null) self.gen_expr_prec(ws.condition, PREC_POSTFIX) else "";
+		var first = true;
+		for (arm in ws.arms) {
+			var cast_decl = "";
+			val bound = self.when_arm_binding(arm.patterns, ws.condition);
+			if (!bound.empty()) {
+				val pat_node = arm.patterns.first()!.unwrap_group();
+				if (pat_node is IsExpr as is_e) {
+					val raw_cond = ws.condition!.unwrap_group();
+					var subj_expr = self.gen_expr(ws.condition!);
+					if (raw_cond is IdentifierExpr as id) {
+						subj_expr = self.ident_c_name(raw_cond, id.name);
+					}
+					val is_subj = self.is_subject(pat_node, is_e) ?: ws.condition!;
+					cast_decl = self.gen_smart_cast_decl(
+						pat_node, is_e, is_subj.unwrap_group(), subj_expr
+					);
+				}
+			}
+
+			if (arm.is_else) {
+				self.out += if (first) "{\n" else "} else {\n";
+			} else {
+				val test = self.gen_when_test(cond, arm.patterns);
+				self.out += if (first) "if (" else "} else if (";
+				self.out += test;
+				self.out += ") {\n";
+			}
+			if (!cast_decl.empty()) {
+				self.out += cast_decl;
+				self.out += '\n';
+			}
+			self.gen_block_body(arm.body);
+			first = false;
+		}
+		if (!first) {
+			self.out += "}\n";
+		}
+	}
+
+	pub fn gen_smart_cast_decl(
+		*self, is_node: *AstNode, is_e: *IsExpr,
+		subject: *AstNode, var_name: str
+	): str {
+		val pat_info = self.is_pattern_info(is_node);
+		var target_node = is_e.target_type;
+		if (target_node is ArrayLiteralExpr as al && !al.elements.empty()) {
+			target_node = al.elements.first()!;
+		}
+		val target_name = self.c_type_from_type_node(target_node);
+		val bound_name = if (!is_e.alias.empty()) is_e.alias else var_name;
+		val is_ptr = if (pat_info.is_ptr) true else self.is_pointer_value(subject);
+		val subj = if (expr_needs_parens_for_member(subject)) "(${var_name})" else var_name;
+		if (!is_e.alias.empty()) {
+			if (is_ptr) {
+				if (!pat_info.payload_path.empty()) {
+					if (pat_info.payload_ptr) {
+						return "${target_name}* ${bound_name} = ${subj}->${pat_info.payload_path};";
+					}
+
+					return "${target_name}* ${bound_name} = (${target_name}*)"
+							"(&${subj}->${pat_info.payload_path});";
+				}
+
+				return "${target_name}* ${bound_name} = (${target_name}*)${var_name};";
+			}
+
+			if (!pat_info.payload_path.empty()) {
+				if (pat_info.payload_ptr) {
+					return "${target_name}* ${bound_name} = ${subj}.${pat_info.payload_path};";
+				}
+				return "${target_name}* ${bound_name} = (${target_name}*)"
+						"(&${subj}.${pat_info.payload_path});";
+			}
+
+			return "${target_name}* ${bound_name} = (${target_name}*)&${var_name};";
+		}
+
+		if (!pat_info.payload_path.empty()) {
+			val src = if (is_ptr) var_name else "&${var_name}";
+			val bound = if (pat_info.payload_ptr)
+				"((${pat_info.base_c_name}*)__orig_${var_name})->${pat_info.payload_path}"
+				else "(&((${pat_info.base_c_name}*)__orig_${var_name})->${pat_info.payload_path})";
+
+			return "void* __orig_${var_name} = (void*)${src};"
+					"\n${target_name}* ${var_name} = (${target_name}*)(${bound});";
+		}
+
+		if (is_ptr) {
+			return "void* __orig_${var_name} = (void*)${var_name};"
+					"\n${target_name}* ${var_name} = "
+					"(${target_name}*)__orig_${var_name};";
+		}
+
+		return "void* __orig_${var_name} = (void*)&${var_name};"
+				"\n${target_name}* ${var_name} = "
+				"(${target_name}*)__orig_${var_name};";
+	}
+
+	pub fn gen_when_with_target(&self, we: *WhenExpr, target_name: str, is_ret: bool) {
+		val cond = if (we.condition != null) self.gen_expr_prec(we.condition, PREC_POSTFIX) else "";
+		var first = true;
+
+		val prev_target = self.yield_target;
+		val prev_is_ret = self.is_yield_return;
+		val prev_exit = self.yield_exit_label;
+		val prev_defer_depth = self.yield_defer_depth;
+
+		self.when_label_counter++;
+		val when_id = self.when_label_counter;
+
+		self.yield_exit_label = if (is_ret) "" else "__when_end_${when_id}";
+
+		self.yield_target = target_name;
+		self.is_yield_return = is_ret;
+		self.yield_defer_depth = self.scope_starts.len;
+
+		var has_else = false;
+		for (arm in we.arms) {
+			if (arm.is_else) has_else = true;
+		}
+
+		var arm_idx: usz = 0;
+		for (arm in we.arms) {
+			val is_last = (arm_idx == we.arms.len - 1);
+			var cast_decl = "";
+			val bound = self.when_arm_binding(arm.patterns, we.condition);
+			if (!bound.empty()) {
+				val pat_node = arm.patterns.first()!.unwrap_group();
+				if (pat_node is IsExpr as is_e) {
+					val raw_cond = we.condition!.unwrap_group();
+					var subj_expr = self.gen_expr(we.condition!);
+					if (raw_cond is IdentifierExpr as id) {
+						subj_expr = self.ident_c_name(raw_cond, id.name);
+					}
+					val is_subj = self.is_subject(pat_node, is_e) ?: we.condition!;
+					cast_decl = self.gen_smart_cast_decl(
+						pat_node, is_e, is_subj.unwrap_group(), subj_expr
+					);
+				}
+			}
+
+			if (arm.is_else) {
+				self.out += if (first) "{\n" else "} else {\n";
+			} else if (!has_else && is_last && !first) {
+				self.out += "} else {\n";
+			} else {
+				val test = self.gen_when_test(cond, arm.patterns);
+				self.out += if (first) "if (" else "} else if (";
+				self.out += test;
+				self.out += ") {\n";
+			}
+			if (!cast_decl.empty()) {
+				self.out += cast_decl;
+				self.out += '\n';
+			}
+			val arm_b = arm.body;
+			if (arm_b is BlockStmt as blk) {
+				self.enter_defer_scope();
+				for (s in blk.statements) {
+					self.gen_statement(s);
+				}
+				self.exit_defer_scope();
+			} else {
+				val raw_arm = arm_b.unwrap_group();
+				if (raw_arm is CatchExpr as ace) {
+					if (is_ret) {
+						val is_void_ret = self.active_return_is_void(arm_b);
+						val ret_ty = self.active_return_c_type(arm_b, "int32_t");
+						if (self.has_active_defers()) self.mark_current_scope_jumped();
+						if (is_void_ret) {
+							self.gen_catch_with_target(ace, "");
+							self.gen_defers_unwind(0);
+							self.out += "return;\n";
+						} else {
+							self.out += "{\n";
+							self.out += ret_ty;
+							self.out += " __ret_tmp;\n";
+							self.gen_catch_with_target(ace, "__ret_tmp");
+							self.gen_defers_unwind(0);
+							self.out += "return __ret_tmp;\n";
+							self.out += "}\n";
+						}
+					} else {
+						self.gen_catch_with_target(ace, target_name);
+					}
+				} else if (is_ret) {
+					self.out += "return ";
+					self.out += self.gen_expr(arm_b);
+					self.out += ";\n";
+				} else if (target_name.empty()) {
+					self.out += self.gen_expr(arm_b);
+					self.out += ";\n";
+				} else {
+					self.out += target_name;
+					self.out += " = ";
+					self.out += self.gen_expr(arm_b);
+					self.out += ";\n";
+				}
+			}
+			first = false;
+			arm_idx++;
+		}
+		if (!first) {
+			self.out += "}\n";
+		}
+		if (!is_ret) {
+			self.out += self.yield_exit_label;
+			self.out += ":;\n";
+		}
+
+		self.yield_target = prev_target;
+		self.is_yield_return = prev_is_ret;
+		self.yield_exit_label = prev_exit;
+		self.yield_defer_depth = prev_defer_depth;
+	}
+
+	// Emits a `expr !: [err ->] handler` catch block assigning to `target_name` when non-empty.
+	pub fn gen_catch_with_target(&self, ce: *CatchExpr, target_name: str) {
+		self.when_label_counter++;
+		val cid = self.when_label_counter;
+		val tmp = "__eu_src_${cid}";
+		val raw_e = ce.expr.unwrap_group();
+		val src_c = self.c_type_or(raw_e, "int32_t");
+		val src_ty = self.node_type(raw_e);
+		var ok_is_void = false;
+		var err_c = "int32_t";
+		if (src_ty is TypePayload.ErrorUnion as eu) {
+			ok_is_void = eu.ok.kind == DataType.NONE;
+			err_c = c_type_from_type(eu.err);
+		}
+		val raw_h = ce.handler.unwrap_group();
+		val has_block = raw_h is BlockStmt;
+		val end_label = "__catch_end_${cid}";
+
+		self.out += "{\n";
+		self.out += "${src_c} ${tmp} = ";
+		self.out += self.gen_expr(ce.expr);
+		self.out += ";\n";
+
+		val assign_ok = !ok_is_void && !target_name.empty();
+		if (assign_ok) {
+			self.out += "if (${tmp}.is_ok) {\n";
+			self.out += "${target_name} = ${tmp}.u.ok;\n";
+			self.out += "} else {\n";
+		} else {
+			self.out += "if (!${tmp}.is_ok) {\n";
+		}
+
+		if (!ce.err_name.empty()) {
+			self.out += "${err_c} ${ce.err_name} = ${tmp}.u.err;\n";
+			self.out += "(void)${ce.err_name};\n";
+		}
+
+		if (has_block) {
+			val prev_target = self.yield_target;
+			val prev_is_ret = self.is_yield_return;
+			val prev_exit = self.yield_exit_label;
+			val prev_defer_depth = self.yield_defer_depth;
+			self.yield_target = target_name;
+			self.is_yield_return = false;
+			self.yield_exit_label = end_label;
+			self.yield_defer_depth = self.scope_starts.len;
+			self.gen_block_body(raw_h);
+			self.yield_target = prev_target;
+			self.is_yield_return = prev_is_ret;
+			self.yield_exit_label = prev_exit;
+			self.yield_defer_depth = prev_defer_depth;
+		} else if (raw_h is ReturnStmt || raw_h is BreakStmt || raw_h is ContinueStmt || raw_h is YieldStmt) {
+			self.gen_statement(raw_h);
+		} else if (raw_h is CatchExpr as inner_ce) {
+			self.gen_catch_with_target(inner_ce, target_name);
+		} else if (raw_h is WhenExpr as we && we.has_blocks()) {
+			self.gen_when_with_target(we, target_name, false);
+		} else if (!target_name.empty()) {
+			self.out += "${target_name} = ";
+			self.out += self.gen_expr(ce.handler);
+			self.out += ";\n";
+		} else {
+			self.out += self.gen_expr(ce.handler);
+			self.out += ";\n";
+		}
+
+		self.out += "}\n";
+		if (has_block) {
+			self.out += "${end_label}:;\n";
+		}
+		self.out += "}\n";
+	}
+
+}
