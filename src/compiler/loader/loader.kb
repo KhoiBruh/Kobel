@@ -48,7 +48,7 @@ pub struct ModuleFile {
 }
 
 impl ModuleFile {
-	pub op unpack(*self): (str, str) => (self.path, self.source);
+	pub op unpack(*self) => (self.path, self.source);
 }
 
 pub struct ModuleLoader {

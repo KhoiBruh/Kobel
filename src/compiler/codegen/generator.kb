@@ -23,9 +23,9 @@ impl ConditionAlias {
 
 	pub new(name: str, c_type: str, decl: str) => Self(name, c_type, decl);
 
-	pub op unpack(*self): (str, str) => (self.name, self.c_type);
+	pub op unpack(*self) => (self.name, self.c_type);
 
-	pub op unpack(*self): (str, str, str) => (self.name, self.c_type, self.decl);
+	pub op unpack(*self) => (self.name, self.c_type, self.decl);
 
 }
 

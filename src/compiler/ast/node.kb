@@ -159,7 +159,7 @@ impl AstNode {
 		else -> false;
 	};
 
-	pub op unpack(*self): (usz, usz) => (self.span.line, self.span.col);
+	pub op unpack(*self) => (self.span.line, self.span.col);
 
 }
 

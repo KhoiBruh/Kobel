@@ -7,7 +7,7 @@ pub struct Pair<F, S> {
 
 impl Pair<F, S> {
 
-	pub op unpack(*self): (F, S) => (self.first, self.second);
+	pub op unpack(*self) => (self.first, self.second);
 
 }
 
@@ -19,6 +19,6 @@ pub struct Triple<F, S, T> {
 
 impl Triple<F, S, T> {
 
-	pub op unpack(*self): (F, S, T) => (self.first, self.second, self.third);
+	pub op unpack(*self) => (self.first, self.second, self.third);
 
 }

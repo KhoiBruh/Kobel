@@ -25,10 +25,9 @@ impl Span {
 
 	pub fn is_valid(*self) => self.line > 0;
 
-	pub op unpack(*self): (usz, usz) => (self.line, self.col);
+	pub op unpack(*self) => (self.line, self.col);
 
-	pub op unpack(*self): (u32, usz, usz, usz)
-		=> (self.file_id, self.line, self.col, self.length);
+	pub op unpack(*self) => (self.file_id, self.line, self.col, self.length);
 
 }
 

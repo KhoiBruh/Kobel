@@ -52,11 +52,11 @@ impl Token {
 		TokenType.LESS_LESS_EQUAL, TokenType.GREATER_GREATER_EQUAL
 	];
 
-	pub op unpack(*self): (usz, usz) => (self.span.line, self.span.col);
+	pub op unpack(*self) => (self.span.line, self.span.col);
 
-	pub op unpack(*self): (TokenType, usz, usz) => (self.type, self.span.line, self.span.col);
+	pub op unpack(*self) => (self.type, self.span.line, self.span.col);
 
-	pub op unpack(*self): (TokenType, str, usz, usz) => (self.type, self.text, self.span.line, self.span.col);
+	pub op unpack(*self) => (self.type, self.text, self.span.line, self.span.col);
 
 }
 
