@@ -56,8 +56,13 @@ impl LlvmBuilder {
 	pub fn load(*self, ty: LlvmType, ptr_v: LlvmValue, name: str = "") =>
 		LlvmValue(build_load2(self.raw!, ty.raw, ptr_v.raw, name.c_str()));
 
-	pub fn store(*self, val_v: LlvmValue, ptr_v: LlvmValue) =>
-		LlvmValue(build_store(self.raw!, val_v.raw, ptr_v.raw));
+	pub fn store(*self, val_v: LlvmValue, ptr_v: LlvmValue) {
+		val _s = build_store(self.raw!, val_v.raw, ptr_v.raw);
+	}
+
+	pub fn store_zero(*self, ty: LlvmType, ptr_v: LlvmValue) {
+		self.store(ty.null_val(), ptr_v);
+	}
 
 	pub fn gep(
 		*self, elem_ty: LlvmType, ptr_v: LlvmValue,
@@ -75,11 +80,49 @@ impl LlvmBuilder {
 		);
 	}
 
+	pub fn gep_elem(
+		*self, elem_ty: LlvmType, ptr_v: LlvmValue, index: LlvmValue, name: str = ""
+	): LlvmValue {
+		var buffer = array_uninit<*RawValue>(1);
+		buffer[0] = index.raw;
+		return LlvmValue(
+			build_inbounds_gep2(self.raw!, elem_ty.raw, ptr_v.raw, buffer.data, 1, name.c_str())
+		);
+	}
+
+	pub fn gep_array(
+		*self, arr_ty: LlvmType, ptr_v: LlvmValue,
+		zero_idx: LlvmValue, index: LlvmValue, name: str = ""
+	): LlvmValue {
+		var buffer = array_uninit<*RawValue>(2);
+		buffer[0] = zero_idx.raw;
+		buffer[1] = index.raw;
+		return LlvmValue(
+			build_inbounds_gep2(self.raw!, arr_ty.raw, ptr_v.raw, buffer.data, 2, name.c_str())
+		);
+	}
+
 	pub fn struct_gep(
 		*self, struct_ty: LlvmType, ptr_v: LlvmValue, index: u32, name: str = ""
 	) => LlvmValue(
 		build_struct_gep2(self.raw!, struct_ty.raw, ptr_v.raw, index, name.c_str())
 	);
+
+	pub fn load_field(
+		*self, struct_ty: LlvmType, ptr_v: LlvmValue,
+		index: u32, field_ty: LlvmType, name: str = ""
+	): LlvmValue {
+		val fp = self.struct_gep(struct_ty, ptr_v, index, "${name}.p");
+		return self.load(field_ty, fp, name);
+	}
+
+	pub fn store_field(
+		*self, struct_ty: LlvmType, ptr_v: LlvmValue,
+		index: u32, val_v: LlvmValue, name: str = ""
+	) {
+		val fp = self.struct_gep(struct_ty, ptr_v, index, name);
+		self.store(val_v, fp);
+	}
 
 	pub fn extract_value(*self, agg: LlvmValue, index: u32, name: str = "") => LlvmValue(
 		build_extract_value(self.raw!, agg.raw, index, name.c_str())
@@ -97,19 +140,28 @@ impl LlvmBuilder {
 	);
 
 	// Terminators
-	pub fn ret_void(*self) => LlvmValue(build_ret_void(self.raw!));
+	pub fn ret_void(*self) {
+		val _r = build_ret_void(self.raw!);
+	}
 
-	pub fn ret(*self, val_v: LlvmValue) => LlvmValue(build_ret(self.raw!, val_v.raw));
+	pub fn ret(*self, val_v: LlvmValue) {
+		val _r = build_ret(self.raw!, val_v.raw);
+	}
 
-	pub fn br(*self, dest: LlvmBlock) => LlvmValue(build_br(self.raw!, dest.raw));
+	pub fn br(*self, dest: LlvmBlock) {
+		val _b = build_br(self.raw!, dest.raw);
+	}
 
-	pub fn cond_br(*self, cond: LlvmValue, then_bb: LlvmBlock, else_bb: LlvmBlock) =>
-		LlvmValue(build_cond_br(self.raw!, cond.raw, then_bb.raw, else_bb.raw));
+	pub fn cond_br(*self, cond: LlvmValue, then_bb: LlvmBlock, else_bb: LlvmBlock) {
+		val _c = build_cond_br(self.raw!, cond.raw, then_bb.raw, else_bb.raw);
+	}
 
 	pub fn switch_on(*self, val_v: LlvmValue, else_bb: LlvmBlock, num_cases: u32) =>
 		LlvmValue(build_switch(self.raw!, val_v.raw, else_bb.raw, num_cases));
 
-	pub fn unreachable(*self) => LlvmValue(build_unreachable(self.raw!));
+	pub fn unreachable(*self) {
+		val _u = build_unreachable(self.raw!);
+	}
 
 	// Integer arithmetic
 	pub fn add(*self, lhs: LlvmValue, rhs: LlvmValue, name: str = "") =>
@@ -234,11 +286,17 @@ impl LlvmBuilder {
 			build_call2(self.raw!, fn_type.raw, fn_value.raw, null, 0, name.c_str())
 		);
 
-		var bufferfer = array_uninit<*RawValue>(len);
-		for (i in 0..<len) bufferfer[i] = args[i].raw;
+		var buffer = array_uninit<*RawValue>(len);
+		for (i in 0..<len) buffer[i] = args[i].raw;
 		return LlvmValue(
-			build_call2(self.raw!, fn_type.raw, fn_value.raw, bufferfer.data, len as u32, name.c_str())
+			build_call2(self.raw!, fn_type.raw, fn_value.raw, buffer.data, len as u32, name.c_str())
 		);
+	}
+
+	pub fn call_void(
+		*self, fn_type: LlvmType, fn_value: LlvmValue, args: *List<LlvmValue>
+	) {
+		val _c = self.call(fn_type, fn_value, args);
 	}
 
 	pub fn phi(*self, type: LlvmType, name: str = "") => LlvmValue(

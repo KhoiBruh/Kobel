@@ -41,7 +41,7 @@ fn test_build_verify_optimize_emit(): i32 {
 
 	// Private constant global `MAGIC: i32 = 42`
 	val magic = module.add_global(i32_ty, "MAGIC");
-	magic.set_initializer(i32_ty.const_int(42));
+	magic.set_initializer(ctx.const_i32(42));
 	magic.set_constant(true);
 	magic.set_linkage(Linkage.PRIVATE);
 
@@ -55,10 +55,9 @@ fn test_build_verify_optimize_emit(): i32 {
 	val add_fn = module.add_fn("add_point_x", add_fn_ty);
 	val add_entry = ctx.append_block(add_fn, "entry");
 	b.position_at_end(add_entry);
-	val x_ptr = b.struct_gep(point_ty, add_fn.param(0), 0, "x.ptr");
-	val x_val = b.load(i32_ty, x_ptr, "x");
+	val x_val = b.load_field(point_ty, add_fn.param(0), 0, i32_ty, "x");
 	val sum = b.add(x_val, add_fn.param(1), "sum");
-	val _r1 = b.ret(sum);
+	b.ret(sum);
 
 	// `fn max_i32(a: i32, b: i32): i32` using `icmp` + `cond_br` + `phi`
 	var max_params = List<LlvmType>();
@@ -75,19 +74,19 @@ fn test_build_verify_optimize_emit(): i32 {
 	val bv = max_fn.param(1);
 	b.position_at_end(m_entry);
 	val cmp = b.icmp(IntPred.SGT, a, bv, "gt");
-	val _cb = b.cond_br(cmp, m_then, m_else);
+	b.cond_br(cmp, m_then, m_else);
 
 	b.position_at_end(m_then);
-	val _b1 = b.br(m_merge);
+	b.br(m_merge);
 
 	b.position_at_end(m_else);
-	val _b2 = b.br(m_merge);
+	b.br(m_merge);
 
 	b.position_at_end(m_merge);
 	val res = b.phi(i32_ty, "max");
 	res.add_incoming(a, m_then);
 	res.add_incoming(bv, m_else);
-	val _r2 = b.ret(res);
+	b.ret(res);
 
 	// Verify IR before optimization.
 	module.verify() !: {
@@ -131,7 +130,7 @@ fn test_verify_catches_invalid_ir(): i32 {
 	val entry = ctx.append_block(f, "entry");
 	b.position_at_end(entry);
 	// Returning void from an i32 function must fail verification.
-	val _rv = b.ret_void();
+	b.ret_void();
 
 	var caught = false;
 	module.verify() !: {

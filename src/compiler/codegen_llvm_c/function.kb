@@ -38,8 +38,7 @@ impl LlvmCodeGen {
 				is FnDecl as f -> self.register_fn_def(decl, f, null, null);
 				is ObjectDecl as od -> {
 					for (m in od.methods) {
-						if (m.is_template()) continue;
-						if (m is FnDecl as mf && !mf.is_drop) {
+						if (!m.is_template() && m is FnDecl as mf && !mf.is_drop) {
 							self.register_fn_def(m, mf, null, null);
 						}
 					}
@@ -48,22 +47,14 @@ impl LlvmCodeGen {
 					val st = self.find_struct_by_cname(impl_d.struct_name);
 					if (st != null) {
 						for (m in impl_d.methods) {
-							if (m.is_template()) continue;
-							if (m is FnDecl as mf) self.register_fn_def(m, mf, st, null);
-						}
-					} else {
-						var fb = self.llvm_type_from_name(impl_d.struct_name);
-						val en = self.symtab?.find_enum_info(impl_d.struct_name);
-						if (en != null) {
-							if (en.is_payload || en.is_fault) {
-								fb = self.ensure_payload_enum_def(en);
-							} else {
-								fb = self.llvm_type_from_type(en.underlying);
+							if (!m.is_template() && m is FnDecl as mf) {
+								self.register_fn_def(m, mf, st, null);
 							}
 						}
+					} else {
+						val fb = self.resolve_impl_fallback(impl_d.struct_name);
 						for (m in impl_d.methods) {
-							if (m.is_template()) continue;
-							if (m is FnDecl as mf && !mf.is_drop) {
+							if (!m.is_template() && m is FnDecl as mf && !mf.is_drop) {
 								self.register_fn_def(m, mf, null, fb.raw);
 							}
 						}
@@ -95,8 +86,7 @@ impl LlvmCodeGen {
 				is ConstDecl as cd -> self.emit_global_const(decl, cd, "");
 				is VarDeclStmt as vd -> self.emit_global_var(decl, vd);
 				is ObjectDecl as od -> {
-					val cname = self.decl_name(decl, od.name);
-					if (cname.starts_with("std__")) continue;
+					if (self.decl_name(decl, od.name).starts_with("std__")) continue;
 					for (c in od.consts) {
 						if (c is ConstDecl as cd) self.emit_global_const(c, cd, "");
 					}
@@ -123,11 +113,9 @@ impl LlvmCodeGen {
 			when (decl) {
 				is FnDecl as f -> self.emit_fn(decl, f, null, null, false);
 				is ObjectDecl as od -> {
-					val cname = self.decl_name(decl, od.name);
-					if (cname.starts_with("std__")) continue;
+					if (self.decl_name(decl, od.name).starts_with("std__")) continue;
 					for (m in od.methods) {
-						if (m.is_template()) continue;
-						if (m is FnDecl as mf && !mf.is_drop) {
+						if (!m.is_template() && m is FnDecl as mf && !mf.is_drop) {
 							self.emit_fn(m, mf, null, null, false);
 						}
 					}
@@ -138,24 +126,14 @@ impl LlvmCodeGen {
 					if (st != null) {
 						if (st.module.starts_with("std.")) continue;
 						for (m in impl_d.methods) {
-							if (m.is_template() || self.is_std_node(m)) continue;
-							if (m is FnDecl as mf && !mf.is_drop) {
+							if (!m.is_template() && !self.is_std_node(m) && m is FnDecl as mf && !mf.is_drop) {
 								self.emit_fn(m, mf, st, null, false);
 							}
 						}
 					} else {
-						var fb = self.llvm_type_from_name(impl_d.struct_name);
-						val en = self.symtab?.find_enum_info(impl_d.struct_name);
-						if (en != null) {
-							if (en.is_payload || en.is_fault) {
-								fb = self.ensure_payload_enum_def(en);
-							} else {
-								fb = self.llvm_type_from_type(en.underlying);
-							}
-						}
+						val fb = self.resolve_impl_fallback(impl_d.struct_name);
 						for (m in impl_d.methods) {
-							if (m.is_template() || self.is_std_node(m)) continue;
-							if (m is FnDecl as mf && !mf.is_drop) {
+							if (!m.is_template() && !self.is_std_node(m) && m is FnDecl as mf && !mf.is_drop) {
 								self.emit_fn(m, mf, null, fb.raw, false);
 							}
 						}
@@ -171,8 +149,7 @@ impl LlvmCodeGen {
 			val cname = self.fn_worklist[idx];
 			idx++;
 			if (self.emitted_fns.contains(cname)) continue;
-			val entry = self.fn_defs[cname];
-			if (entry == null) continue;
+			val entry = self.fn_defs[cname] ?: continue;
 			val def = *entry;
 			if (def.node is FnDecl as f) {
 				self.emit_fn(def.node, f, def.self_struct, def.self_ty_fb, true);
@@ -196,9 +173,8 @@ impl LlvmCodeGen {
 			param_tys += self.llvm_type_from_ast(p.type_node);
 		}
 		val fn_ty = LlvmType.fn_of(ret_ty, &param_tys, is_vararg);
-		val existing_raw = self.module.find_fn(cname);
-		val fn_val = if (existing_raw != null) LlvmValue(existing_raw!)
-			else self.module.add_fn(cname, fn_ty);
+		val found = self.module.find_fn(cname);
+		val fn_val = if (found != null) LlvmValue(found!) else self.module.add_fn(cname, fn_ty);
 		val info = LlvmFnInfo(fn_val, fn_ty, ret_ty, is_vararg, -1, null);
 		self.fn_infos[cname] = info;
 		return info;
@@ -219,17 +195,13 @@ impl LlvmCodeGen {
 		if (fn_sem is TypePayload.Fn as ft) return self.llvm_type_from_type(ft.return_type);
 		if (fn_sem != null) return self.llvm_type_from_type(fn_sem);
 		val sym = self.symtab?.lookup_or_instance(cname);
-		if (sym != null && sym.type_ptr is TypePayload.Fn as sfn) {
-			return self.llvm_type_from_type(sfn.return_type);
-		}
+		if (sym?.type_ptr is TypePayload.Fn as sfn) return self.llvm_type_from_type(sfn.return_type);
 		if (f.body is ExprStmt as es) {
 			val es_ty = self.node_ty(es.expr);
 			if (es_ty != null) return self.llvm_type_from_type(es_ty);
 			if (es.expr is CallExpr) {
 				val rmi = self.symtab?.get_resolved_method(es.expr);
-				if (rmi != null && rmi.fn_type is TypePayload.Fn as rfn) {
-					return self.llvm_type_from_type(rfn.return_type);
-				}
+				if (rmi?.fn_type is TypePayload.Fn as rfn) return self.llvm_type_from_type(rfn.return_type);
 			}
 		}
 		return self.ctx.void_ty();
@@ -286,9 +258,8 @@ impl LlvmCodeGen {
 			param_tys += self.compute_param_llvm_ty(f.params.at_ptr(i), f.is_drop, self_struct, self_ty_fb);
 		}
 		val fn_ty = LlvmType.fn_of(ret_ty, &param_tys);
-		val existing_raw = self.module.find_fn(cname);
-		val fn_val = if (existing_raw != null) LlvmValue(existing_raw!)
-			else self.module.add_fn(cname, fn_ty);
+		val found = self.module.find_fn(cname);
+		val fn_val = if (found != null) LlvmValue(found!) else self.module.add_fn(cname, fn_ty);
 		val info = LlvmFnInfo(fn_val, fn_ty, ret_ty, is_vararg, vararg_idx, vararg_elem);
 		self.fn_infos[cname] = info;
 		return info;
@@ -302,8 +273,7 @@ impl LlvmCodeGen {
 			}
 			return existing;
 		}
-		val entry = self.fn_defs[cname];
-		if (entry == null) return null;
+		val entry = self.fn_defs[cname] ?: return null;
 		val def = *entry;
 		if (def.node is FnDecl as f) {
 			val _info = self.build_fn_info(cname, def.node, f, def.self_struct, def.self_ty_fb);
@@ -313,6 +283,25 @@ impl LlvmCodeGen {
 		return null;
 	}
 
+	pub fn emit_ret_default(*self, ret_ty: LlvmType, ret_sem: ?*Type) {
+		if (self.in_main) {
+			self.builder.ret(self.ctx.const_i32(0));
+			return;
+		}
+		if (ret_ty.is_void()) {
+			self.builder.ret_void();
+			return;
+		}
+		if (ret_sem is TypePayload.ErrorUnion as eu && eu.ok.kind == DataType.NONE) {
+			val ok_slot = self.entry_alloca(ret_ty, "eu.ok");
+			self.builder.store_zero(ret_ty, ok_slot);
+			self.builder.store_field(ret_ty, ok_slot, 0, self.ctx.const_i1(true), "ok.p");
+			self.builder.ret(self.builder.load(ret_ty, ok_slot, "eu.okv"));
+			return;
+		}
+		self.builder.ret(self.zero_val(ret_ty));
+	}
+
 	pub fn emit_fn(
 		&self, fn_node: *AstNode, f: *FnDecl,
 		self_struct: ?*StructType, self_ty_fb: ?*RawType, force_emit: bool
@@ -320,38 +309,18 @@ impl LlvmCodeGen {
 		val f_body = f.body ?: return;
 		val cname = self.decl_name(fn_node, f.name);
 		if (!force_emit) {
-			if (cname.starts_with("std__")) return;
-			if (self.is_std_node(fn_node)) return;
+			if (cname.starts_with("std__") || self.is_std_node(fn_node)) return;
 			if (self.symtab != null && self.symtab.get_fn_module(fn_node).starts_with("std.")) return;
 		}
 		if (!self.emitted_fns.add(cname)) return;
 
 		val info = self.build_fn_info(cname, fn_node, f, self_struct, self_ty_fb);
 		val fn_val = info.val_ref;
-		val is_main = cname == "main";
-
 		val entry_bb = self.ctx.append_block(fn_val, "entry");
 		self.builder.position_at_end(entry_bb);
 
-		// Reset per-function codegen state.
-		self.current_fn = fn_val.raw;
-		self.current_fn_name = cname;
-		self.current_ret_ty = info.ret_ty.raw;
-		self.in_main = is_main;
-		self.self_pointee_ty = if (self_struct != null) self.ensure_struct_def(self_struct).raw
-			else self_ty_fb;
-		self.locals.clear();
-		self.shadow_log.clear();
-		self.shadow_marks.clear();
-		self.defer_entries.clear();
-		self.defer_marks.clear();
-		self.loop_breaks.clear();
-		self.loop_conts.clear();
-		self.loop_defer_depths.clear();
-		self.yield_slots.clear();
-		self.yield_tys.clear();
-		self.yield_ends.clear();
-		self.yield_defer_depths.clear();
+		val self_ty = if (self_struct != null) self.ensure_struct_def(self_struct).raw else self_ty_fb;
+		self.reset_fn_state(fn_val, cname, info.ret_ty, self_ty);
 
 		self.enter_scope();
 		var arg_idx: u32 = 0;
@@ -361,9 +330,9 @@ impl LlvmCodeGen {
 				val l_name = "${p.name}_len";
 				val d_slot = self.entry_alloca(self.ctx.ptr_ty(), d_name);
 				val l_slot = self.entry_alloca(self.ctx.i64_ty(), l_name);
-				val _sd = self.builder.store(fn_val.param(arg_idx), d_slot);
+				self.builder.store(fn_val.param(arg_idx), d_slot);
 				arg_idx++;
-				val _sl = self.builder.store(fn_val.param(arg_idx), l_slot);
+				self.builder.store(fn_val.param(arg_idx), l_slot);
 				arg_idx++;
 				self.bind_local(d_name, LlvmLocal(d_slot, self.ctx.ptr_ty(), null, false));
 				self.bind_local(l_name, LlvmLocal(l_slot, self.ctx.i64_ty(), null, false));
@@ -371,7 +340,7 @@ impl LlvmCodeGen {
 			}
 			val p_ty = self.compute_param_llvm_ty(f.params.at_ptr(pi), f.is_drop, self_struct, self_ty_fb);
 			val slot = self.entry_alloca(p_ty, p.name);
-			val _st = self.builder.store(fn_val.param(arg_idx), slot);
+			self.builder.store(fn_val.param(arg_idx), slot);
 			arg_idx++;
 			val is_borrow = p.receiver == Receiver.PTR_MUT
 				|| (p.receiver == Receiver.PTR_CONST && p_ty.is_pointer());
@@ -382,40 +351,19 @@ impl LlvmCodeGen {
 			val v = self.emit_expr(es.expr);
 			if (!self.builder.has_terminator()) {
 				self.exit_scope();
-				if (is_main) {
-					val _r = self.builder.ret(self.ctx.i32_ty().const_int(0));
-				} else if (info.ret_ty.is_void()) {
-					val _r = self.builder.ret_void();
+				if (self.in_main || info.ret_ty.is_void()) {
+					self.emit_ret_default(info.ret_ty, null);
 				} else {
-					val cv = self.coerce_val(v, self.node_ty(es.expr), info.ret_ty);
-					val _r = self.builder.ret(cv);
+					self.builder.ret(self.coerce_val(v, self.node_ty(es.expr), info.ret_ty));
 				}
 			}
 		} else {
 			self.emit_stmt(f_body);
 			if (!self.builder.has_terminator()) {
 				self.exit_scope();
-				if (is_main) {
-					val _r = self.builder.ret(self.ctx.i32_ty().const_int(0));
-				} else if (info.ret_ty.is_void()) {
-					val _r = self.builder.ret_void();
-				} else {
-					val ret_sem = self.node_ty(f.return_type);
-					if (ret_sem is TypePayload.ErrorUnion as eu && eu.ok.kind == DataType.NONE) {
-						val ok_slot = self.entry_alloca(info.ret_ty, "eu.ok");
-						val _z = self.builder.store(self.zero_val(info.ret_ty), ok_slot);
-						val _s = self.builder.store(
-							self.ctx.i1_ty().const_int(1),
-							self.builder.struct_gep(info.ret_ty, ok_slot, 0, "ok.p")
-						);
-						val _r = self.builder.ret(self.builder.load(info.ret_ty, ok_slot, "eu.okv"));
-					} else {
-						val _r = self.builder.ret(self.zero_val(info.ret_ty));
-					}
-				}
+				self.emit_ret_default(info.ret_ty, self.node_ty(f.return_type));
 			}
 		}
-
 		self.current_fn = null;
 	}
 
@@ -451,8 +399,7 @@ impl LlvmCodeGen {
 		if (uv is MemberExpr as mem) {
 			val em = self.enum_member_info(mem);
 			if (em != null) return EvalInt(true, em.value);
-			val key1 = self.decl_name(uv, mem.member);
-			val g1 = self.globals[key1];
+			val g1 = self.globals[self.decl_name(uv, mem.member)];
 			if (g1 != null && g1.has_raw_int) return EvalInt(true, g1.raw_int);
 			if (mem.object is IdentifierExpr as oid) {
 				val k_full = "${oid.name}__${mem.member}";
@@ -497,8 +444,7 @@ impl LlvmCodeGen {
 		}
 		if (uv is UnaryExpr as un && un.op == TokenType.MINUS) {
 			val sub = self.eval_const_float(un.operand);
-			if (!sub.ok) return EvalFloat();
-			return EvalFloat(true, -sub.value);
+			return if (sub.ok) EvalFloat(true, -sub.value) else EvalFloat();
 		}
 		return EvalFloat();
 	}
@@ -514,20 +460,24 @@ impl LlvmCodeGen {
 		}
 		if (ty.is_float()) {
 			val fv = self.eval_const_float(uv);
-			if (fv.ok) return ty.const_real(fv.value);
-			return self.zero_val(ty);
+			return if (fv.ok) ty.const_real(fv.value) else self.zero_val(ty);
 		}
 		if (ty.is_int()) {
 			val iv = self.eval_const_int(uv);
-			if (iv.ok) return ty.const_int(iv.value as u64, iv.value < 0);
-			return self.zero_val(ty);
+			return if (iv.ok) ty.const_int(iv.value as u64, iv.value < 0) else self.zero_val(ty);
 		}
 		return self.zero_val(ty);
 	}
 
-	pub fn emit_global_const(
-		&self, node: *AstNode, cd: *ConstDecl, override_cname: str
-	) {
+	fn add_private_global(*self, cname: str, ty: LlvmType, is_const: bool, init: LlvmValue): LlvmValue {
+		val g = self.module.add_global(ty, cname);
+		g.set_linkage(Linkage.PRIVATE);
+		g.set_constant(is_const);
+		g.set_initializer(init);
+		return g;
+	}
+
+	pub fn emit_global_const(&self, node: *AstNode, cd: *ConstDecl, override_cname: str) {
 		val cname = if (!override_cname.empty()) override_cname else self.decl_name(node, cd.name);
 		if (self.globals.contains(cname)) return;
 
@@ -536,11 +486,7 @@ impl LlvmCodeGen {
 			else self.llvm_type_from_type(sem_ty);
 		if (ty.is_void()) return;
 
-		val g = self.module.add_global(ty, cname);
-		g.set_linkage(Linkage.PRIVATE);
-		g.set_constant(!cd.is_mut);
-		val init_val = self.emit_global_init(cd.value, ty);
-		g.set_initializer(init_val);
+		val g = self.add_private_global(cname, ty, !cd.is_mut, self.emit_global_init(cd.value, ty));
 
 		var raw_int: i64 = 0;
 		var has_raw = false;
@@ -556,10 +502,8 @@ impl LlvmCodeGen {
 			} else if (ty.eq(self.kobel_str_ty()) && !cd.is_mut) {
 				var is_str_lit = false;
 				if (uv is LiteralExpr as slit) is_str_lit = slit.literal_kind == Literal.STRING;
-				if (!is_str_lit) {
-					// Dynamic string const (e.g. interpolation) evaluates at use sites.
-					dyn_node = uv;
-				}
+				// Dynamic string const (e.g. interpolation) evaluates at use sites.
+				if (!is_str_lit) dyn_node = uv;
 			}
 		}
 		val info = LlvmGlobalInfo(g, ty, raw_int, has_raw, dyn_node);
@@ -576,12 +520,8 @@ impl LlvmCodeGen {
 			else self.llvm_type_from_ast(vd.type_annotation);
 		if (ty.is_void()) return;
 
-		val g = self.module.add_global(ty, cname);
-		g.set_linkage(Linkage.PRIVATE);
-		g.set_constant(false);
-		g.set_initializer(self.emit_global_init(vd.initializer, ty));
-
-		val info = LlvmGlobalInfo(g, ty, 0, false, null);
+		val g = self.add_private_global(cname, ty, false, self.emit_global_init(vd.initializer, ty));
+		val info = LlvmGlobalInfo(g, ty);
 		self.globals[cname] = info;
 		if (vd.name != cname) self.globals[vd.name] = info;
 	}

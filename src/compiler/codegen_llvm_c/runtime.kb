@@ -24,9 +24,8 @@ impl LlvmCodeGen {
 		if (existing != null) return *existing;
 
 		val fn_ty = LlvmType.fn_of(ret_ty, params);
-		val existing_raw = self.module.find_fn(name);
-		val fn_val = if (existing_raw != null) LlvmValue(existing_raw!)
-			else self.module.add_fn(name, fn_ty);
+		val found = self.module.find_fn(name);
+		val fn_val = if (found != null) LlvmValue(found!) else self.module.add_fn(name, fn_ty);
 		val info = LlvmFnInfo(fn_val, fn_ty, ret_ty);
 		self.rt_fns[name] = info;
 		return info;
@@ -35,8 +34,9 @@ impl LlvmCodeGen {
 	pub fn ensure_rt_print(&self, is_ln: bool): LlvmFnInfo {
 		var ps = List<LlvmType>();
 		ps += self.ctx.ptr_ty();
-		val nm = if (is_ln) "kobel_rt_println" else "kobel_rt_print";
-		return self.ensure_rt_fn(nm, self.ctx.void_ty(), &ps);
+		return self.ensure_rt_fn(
+			if (is_ln) "kobel_rt_println" else "kobel_rt_print", self.ctx.void_ty(), &ps
+		);
 	}
 
 	pub fn ensure_rt_streq(&self): LlvmFnInfo {
@@ -89,7 +89,7 @@ impl LlvmCodeGen {
 
 	pub fn spill_str(*self, s_val: LlvmValue): LlvmValue {
 		val slot = self.entry_alloca(self.kobel_str_ty(), "str.tmp");
-		val _st = self.builder.store(s_val, slot);
+		self.builder.store(s_val, slot);
 		return slot;
 	}
 
@@ -103,16 +103,15 @@ impl LlvmCodeGen {
 		while (i < text.len) {
 			if (text[i] == '\\' && i + 1 < text.len) {
 				i++;
-				val e = text[i];
-				when (e) {
-					'n' -> out += "\n";
-					'r' -> out += "\r";
-					't' -> out += "\t";
-					'0' -> out += "\0";
-					'\\' -> out += "\\";
-					'"' -> out += "\"";
-					else -> out += text.slice(i, i + 1);
-				}
+				out += when (text[i]) {
+					'n' -> "\n";
+					'r' -> "\r";
+					't' -> "\t";
+					'0' -> "\0";
+					'\\' -> "\\";
+					'"' -> "\"";
+					else -> text.slice(i, i + 1);
+				};
 			} else {
 				out += text.slice(i, i + 1);
 			}
@@ -128,17 +127,15 @@ impl LlvmCodeGen {
 
 		val g_name = ".str.${self.str_counter}";
 		self.str_counter++;
-		val bytes_val = self.ctx.const_string(text, true);
 		val arr_ty = self.ctx.i8_ty().array_of((text.len + 1) as u64);
 		val g = self.module.add_global(arr_ty, g_name);
-		g.set_initializer(bytes_val);
+		g.set_initializer(self.ctx.const_string(text, true));
 		g.set_constant(true);
 		g.set_linkage(Linkage.PRIVATE);
 
-		val len_v = self.ctx.i64_ty().const_int(text.len as u64);
 		var parts = List<LlvmValue>();
 		parts += g;
-		parts += len_v;
+		parts += self.ctx.const_i64(text.len as i64);
 		val s_const = self.ctx.const_named_struct(s_ty, &parts);
 		self.str_cache[text] = s_const;
 		return s_const;
@@ -150,8 +147,9 @@ impl LlvmCodeGen {
 		args += self.spill_str(a);
 		args += self.spill_str(b);
 		val raw = self.builder.call(info.fn_ty, info.val_ref, &args, "streq");
-		val pred = if (is_neq) IntPred.EQ else IntPred.NE;
-		return self.builder.icmp(pred, raw, self.ctx.i32_ty().const_int(0), "streq.b");
+		return self.builder.icmp(
+			if (is_neq) IntPred.EQ else IntPred.NE, raw, self.ctx.const_i32(0), "streq.b"
+		);
 	}
 
 	pub fn emit_str_cmp(&self, a: LlvmValue, b: LlvmValue, pred: IntPred): LlvmValue {
@@ -160,7 +158,7 @@ impl LlvmCodeGen {
 		args += self.spill_str(a);
 		args += self.spill_str(b);
 		val raw = self.builder.call(info.fn_ty, info.val_ref, &args, "strcmp");
-		return self.builder.icmp(pred, raw, self.ctx.i32_ty().const_int(0), "strcmp.b");
+		return self.builder.icmp(pred, raw, self.ctx.const_i32(0), "strcmp.b");
 	}
 
 	pub fn emit_str_concat(&self, parts: *List<LlvmValue>): LlvmValue {
@@ -171,72 +169,57 @@ impl LlvmCodeGen {
 		val s_ty = self.kobel_str_ty();
 		val arr_ty = s_ty.array_of(n as u64);
 		val buf = self.entry_alloca(arr_ty, "sparts");
+		val zero = self.ctx.const_i64(0);
 		for (i in 0..<n) {
-			var idxs = List<LlvmValue>();
-			idxs += self.ctx.i64_ty().const_int(0);
-			idxs += self.ctx.i64_ty().const_int(i as u64);
-			val ep = self.builder.gep(arr_ty, buf, &idxs, "spart.p");
-			val _st = self.builder.store(parts[i], ep);
+			val ep = self.builder.gep_array(arr_ty, buf, zero, self.ctx.const_i64(i as i64), "spart.p");
+			self.builder.store(parts[i], ep);
 		}
 		val out = self.entry_alloca(s_ty, "scat");
 		val info = self.ensure_rt_concat();
 		var args = List<LlvmValue>();
 		args += buf;
-		args += self.ctx.i64_ty().const_int(n as u64);
+		args += self.ctx.const_i64(n as i64);
 		args += out;
-		val _c = self.builder.call(info.fn_ty, info.val_ref, &args);
+		self.builder.call_void(info.fn_ty, info.val_ref, &args);
 		return self.builder.load(s_ty, out, "scat.v");
+	}
+
+	fn emit_rt_to_str(
+		&self, fn_name: str, arg_ty: LlvmType, v: LlvmValue, from_ty: ?*Type
+	): LlvmValue {
+		val s_ty = self.kobel_str_ty();
+		var ps = List<LlvmType>();
+		ps += arg_ty;
+		ps += self.ctx.ptr_ty();
+		val info = self.ensure_rt_fn(fn_name, self.ctx.void_ty(), &ps);
+		val out = self.entry_alloca(s_ty, "tostr.out");
+		var args = List<LlvmValue>();
+		args += self.coerce_val(v, from_ty, arg_ty);
+		args += out;
+		self.builder.call_void(info.fn_ty, info.val_ref, &args);
+		return self.builder.load(s_ty, out, "tostr.v");
 	}
 
 	pub fn emit_expr_to_str(&self, node: ?*AstNode): LlvmValue {
 		val n = node ?: return self.make_str_value("");
 		val ty = self.node_ty(n);
 		val v = self.emit_expr(n);
-		val s_ty = self.kobel_str_ty();
-		if (v.ty().eq(s_ty)) return v;
+		if (v.ty().eq(self.kobel_str_ty())) return v;
 
-		if (ty != null && ty.kind == DataType.BOOL) {
-			val t_s = self.make_str_value("true");
-			val f_s = self.make_str_value("false");
-			return self.builder.select(v, t_s, f_s, "bool.s");
+		if (ty?.kind == DataType.BOOL) {
+			return self.builder.select(
+				v, self.make_str_value("true"), self.make_str_value("false"), "bool.s"
+			);
 		}
-		if (ty != null && ty.kind == DataType.CHAR) {
-			var ps = List<LlvmType>();
-			ps += self.ctx.i8_ty();
-			ps += self.ctx.ptr_ty();
-			val info = self.ensure_rt_fn("kobel_rt_char_to_str", self.ctx.void_ty(), &ps);
-			val out = self.entry_alloca(s_ty, "cstr.out");
-			var args = List<LlvmValue>();
-			args += self.coerce_val(v, ty, self.ctx.i8_ty());
-			args += out;
-			val _c = self.builder.call(info.fn_ty, info.val_ref, &args);
-			return self.builder.load(s_ty, out, "cstr.v");
+		if (ty?.kind == DataType.CHAR) {
+			return self.emit_rt_to_str("kobel_rt_char_to_str", self.ctx.i8_ty(), v, ty);
 		}
 		if (v.ty().is_float()) {
-			var ps = List<LlvmType>();
-			ps += self.ctx.f64_ty();
-			ps += self.ctx.ptr_ty();
-			val info = self.ensure_rt_fn("kobel_rt_f64_to_str", self.ctx.void_ty(), &ps);
-			val out = self.entry_alloca(s_ty, "fstr.out");
-			var args = List<LlvmValue>();
-			args += self.coerce_val(v, ty, self.ctx.f64_ty());
-			args += out;
-			val _c = self.builder.call(info.fn_ty, info.val_ref, &args);
-			return self.builder.load(s_ty, out, "fstr.v");
+			return self.emit_rt_to_str("kobel_rt_f64_to_str", self.ctx.f64_ty(), v, ty);
 		}
 		if (v.ty().is_int()) {
-			val is_u = self.is_unsigned_type(ty);
-			val nm = if (is_u) "kobel_rt_u64_to_str" else "kobel_rt_i64_to_str";
-			var ps = List<LlvmType>();
-			ps += self.ctx.i64_ty();
-			ps += self.ctx.ptr_ty();
-			val info = self.ensure_rt_fn(nm, self.ctx.void_ty(), &ps);
-			val out = self.entry_alloca(s_ty, "istr.out");
-			var args = List<LlvmValue>();
-			args += self.coerce_val(v, ty, self.ctx.i64_ty());
-			args += out;
-			val _c = self.builder.call(info.fn_ty, info.val_ref, &args);
-			return self.builder.load(s_ty, out, "istr.v");
+			val nm = if (self.is_unsigned_type(ty)) "kobel_rt_u64_to_str" else "kobel_rt_i64_to_str";
+			return self.emit_rt_to_str(nm, self.ctx.i64_ty(), v, ty);
 		}
 		return self.make_str_value("");
 	}
@@ -247,16 +230,10 @@ impl LlvmCodeGen {
 		val loc_ty = LlvmType(self.loc_ty!);
 		val f_ptr = self.builder.extract_value(self.make_str_value(file), 0, "loc.f");
 		val fn_ptr = self.builder.extract_value(self.make_str_value(fn_name), 0, "loc.fn");
-		val _s0 = self.builder.store(f_ptr, self.builder.struct_gep(loc_ty, loc_ptr, 0, "loc.p0"));
-		val _s1 = self.builder.store(
-			self.ctx.i64_ty().const_int(line as u64),
-			self.builder.struct_gep(loc_ty, loc_ptr, 1, "loc.p1")
-		);
-		val _s2 = self.builder.store(
-			self.ctx.i64_ty().const_int(col as u64),
-			self.builder.struct_gep(loc_ty, loc_ptr, 2, "loc.p2")
-		);
-		val _s3 = self.builder.store(fn_ptr, self.builder.struct_gep(loc_ty, loc_ptr, 3, "loc.p3"));
+		self.builder.store_field(loc_ty, loc_ptr, 0, f_ptr, "loc.p0");
+		self.builder.store_field(loc_ty, loc_ptr, 1, self.ctx.const_i64(line as i64), "loc.p1");
+		self.builder.store_field(loc_ty, loc_ptr, 2, self.ctx.const_i64(col as i64), "loc.p2");
+		self.builder.store_field(loc_ty, loc_ptr, 3, fn_ptr, "loc.p3");
 	}
 
 	pub fn emit_interp_expr(&self, ie: *InterpExpr): LlvmValue {

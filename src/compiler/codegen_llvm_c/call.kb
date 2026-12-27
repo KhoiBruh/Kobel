@@ -1,0 +1,300 @@
+mod compiler.codegen_llvm_c;
+
+use std.collections.*;
+
+use compiler.ast.*;
+use compiler.semantic.types.*;
+use llvm.*;
+
+/*
+ * ============================================================================
+ * compiler.codegen_llvm_c.call — Calls, intrinsics, builtins, and varargs
+ *
+ * Intercepts member intrinsics (`Type.size()`, `p.addr()`, `s.slice()`, etc.)
+ * and LoweringPass runtime helpers (`kobel_*`, `raw_*`, `print`/`println`,
+ * `exit`, `str`/`char`, `*_to_str`), then dispatches resolved calls with
+ * variadic packing and parameter-type coercion.
+ * ============================================================================
+ */
+
+struct EmitResult {
+	pub matched: bool = false,
+	pub value: LlvmValue
+}
+
+impl LlvmCodeGen {
+
+	fn emit_slice_helper(&self, sv: LlvmValue, start_n: ?*AstNode, end_n: ?*AstNode): LlvmValue {
+		val sp = self.spill_str(sv);
+		val s_v = if (start_n != null) {
+			self.coerce_val(self.emit_expr(start_n), self.node_ty(start_n), self.ctx.i64_ty())
+		} else self.ctx.const_i64(0);
+		val e_v = if (end_n != null) {
+			self.coerce_val(self.emit_expr(end_n), self.node_ty(end_n), self.ctx.i64_ty())
+		} else self.builder.extract_value(sv, 1, "str.len");
+		val out = self.entry_alloca(self.kobel_str_ty(), "sslice");
+		val info = self.ensure_rt_slice();
+		var args = List<LlvmValue>();
+		args += sp;
+		args += s_v;
+		args += e_v;
+		args += out;
+		self.builder.call_void(info.fn_ty, info.val_ref, &args);
+		return self.builder.load(self.kobel_str_ty(), out, "sslice.v");
+	}
+
+	fn emit_safe_ptr_read(*self, p: LlvmValue, pt_ty: LlvmType): LlvmValue {
+		val fn_val = LlvmValue(self.current_fn!);
+		val slot = self.entry_alloca(pt_ty, "safe.rd");
+		val nn_bb = self.ctx.append_block(fn_val, "safe.nn");
+		val nl_bb = self.ctx.append_block(fn_val, "safe.nl");
+		val end_bb = self.ctx.append_block(fn_val, "safe.end");
+		self.builder.cond_br(self.builder.icmp(IntPred.NE, p, p.ty().null_val(), "safe.nz"), nn_bb, nl_bb);
+		self.builder.position_at_end(nn_bb);
+		self.builder.store(self.builder.load(pt_ty, p, "p.val"), slot);
+		self.builder.br(end_bb);
+		self.builder.position_at_end(nl_bb);
+		self.builder.store(self.zero_val(pt_ty), slot);
+		self.builder.br(end_bb);
+		self.builder.position_at_end(end_bb);
+		return self.builder.load(pt_ty, slot, "safe.v");
+	}
+
+	fn try_emit_member_intrinsic(&self, call: *CallExpr, mem: *MemberExpr): EmitResult {
+		val zero = self.ctx.const_i32(0);
+		if (mem.member == "size" && call.args.empty() && mem.object.unwrap_group() is IdentifierExpr as tid) {
+			val st = self.find_struct_by_cname(tid.name);
+			if (st != null) return EmitResult(true, self.ensure_struct_def(st).size_of_val());
+			val en = self.symtab?.find_enum_info(tid.name);
+			if (en != null) {
+				val e_ty = if (en.is_payload || en.is_fault) self.ensure_payload_enum_def(en)
+					else self.llvm_type_from_type(en.underlying);
+				return EmitResult(true, e_ty.size_of_val());
+			}
+			val p_ty = self.llvm_type_from_name(tid.name);
+			if (!p_ty.is_pointer() && !p_ty.is_void()) return EmitResult(true, p_ty.size_of_val());
+		}
+		val obj_sem = self.node_ty(mem.object);
+		if (mem.member == "addr" && call.args.empty() && obj_sem is TypePayload.Pointer) {
+			return EmitResult(true, self.builder.ptr_to_int(self.emit_expr(mem.object), self.ctx.i64_ty(), "p.addr"));
+		}
+		if (mem.member == "c_str") {
+			return EmitResult(true, self.builder.extract_value(self.emit_expr(mem.object), 0, "c_str"));
+		}
+		if (mem.member == "code" && call.args.empty() && obj_sem?.kind == DataType.CHAR) {
+			return EmitResult(true, self.builder.zext(self.emit_expr(mem.object), self.ctx.i32_ty(), "ch.code"));
+		}
+		if (mem.member == "empty" && call.args.empty() && obj_sem?.kind == DataType.STR) {
+			val l = self.builder.extract_value(self.emit_expr(mem.object), 1, "str.len");
+			return EmitResult(true, self.builder.icmp(IntPred.EQ, l, self.ctx.const_i64(0), "str.empty"));
+		}
+		if (mem.member == "slice" && obj_sem?.kind == DataType.STR) {
+			val st_n: ?*AstNode = if (call.args.len >= 1) call.args[0] else null;
+			val en_n: ?*AstNode = if (call.args.len >= 2) call.args[1] else null;
+			return EmitResult(true, self.emit_slice_helper(self.emit_expr(mem.object), st_n, en_n));
+		}
+		if (obj_sem is TypePayload.Pointer as pt) {
+			if (mem.member == "read" && call.args.empty()) {
+				val p = self.emit_expr(mem.object);
+				val pt_ty = self.llvm_type_from_type(pt.pointee);
+				return EmitResult(
+					true,
+					if (mem.is_safe) self.emit_safe_ptr_read(p, pt_ty) else self.builder.load(pt_ty, p, "p.read")
+				);
+			}
+			if (mem.member == "write" && call.args.len == 1) {
+				val p = self.emit_expr(mem.object);
+				val pt_ty = self.llvm_type_from_type(pt.pointee);
+				self.builder.store(self.coerce_val(self.emit_expr(call.args[0]), self.node_ty(call.args[0]), pt_ty), p);
+				return EmitResult(true, zero);
+			}
+		}
+		return EmitResult(false, zero);
+	}
+
+	fn try_emit_builtin_call(&self, node: *AstNode, call: *CallExpr, callee: str): EmitResult {
+		val zero = self.ctx.const_i32(0);
+		if (callee == "print" || callee == "println") {
+			val p_info = self.ensure_rt_print(callee == "println");
+			val s_val = if (call.args.len >= 1) self.emit_expr_to_str(call.args[0]) else self.make_str_value("");
+			var p_args = List<LlvmValue>();
+			p_args += self.spill_str(s_val);
+			self.builder.call_void(p_info.fn_ty, p_info.val_ref, &p_args);
+			return EmitResult(true, zero);
+		}
+		if (callee == "exit" && call.args.len == 1) {
+			val e_info = self.ensure_rt_exit();
+			var e_args = List<LlvmValue>();
+			e_args += self.coerce_val(self.emit_expr(call.args[0]), self.node_ty(call.args[0]), self.ctx.i32_ty());
+			self.builder.call_void(e_info.fn_ty, e_info.val_ref, &e_args);
+			self.builder.unreachable();
+			return EmitResult(true, zero);
+		}
+		if (callee == "kobel_null_str") return EmitResult(true, self.zero_val(self.kobel_str_ty()));
+		if (callee == "str_empty" && call.args.len == 1) {
+			val l = self.builder.extract_value(self.emit_expr(call.args[0]), 1, "str.len");
+			return EmitResult(true, self.builder.icmp(IntPred.EQ, l, self.ctx.const_i64(0), "str.empty"));
+		}
+		if ((callee == "kobel_slice" && call.args.len == 3) || (callee == "kobel_slice1" && call.args.len == 2)) {
+			val en_n: ?*AstNode = if (callee == "kobel_slice") call.args[2] else null;
+			return EmitResult(true, self.emit_slice_helper(self.emit_expr(call.args[0]), call.args[1], en_n));
+		}
+		if (callee == "kobel_concat" && call.args.len >= 1) {
+			var parts = List<LlvmValue>();
+			for (i in 1..<call.args.len) parts += self.emit_expr_to_str(call.args[i]);
+			return EmitResult(true, self.emit_str_concat(&parts));
+		}
+		if (callee == "kobel_streq" && call.args.len == 2) {
+			return EmitResult(true, self.emit_str_eq(self.emit_expr(call.args[0]), self.emit_expr(call.args[1]), false));
+		}
+		if (callee == "kobel_strcmp" && call.args.len == 2) {
+			val info = self.ensure_rt_strcmp();
+			var c_args = List<LlvmValue>();
+			c_args += self.spill_str(self.emit_expr(call.args[0]));
+			c_args += self.spill_str(self.emit_expr(call.args[1]));
+			return EmitResult(true, self.builder.call(info.fn_ty, info.val_ref, &c_args, "strcmp"));
+		}
+		if (callee == "kobel_memeq" && call.args.len == 3) {
+			val info = self.ensure_rt_memeq();
+			var c_args = List<LlvmValue>();
+			c_args += self.emit_expr(call.args[0]);
+			c_args += self.emit_expr(call.args[1]);
+			c_args += self.coerce_val(self.emit_expr(call.args[2]), self.node_ty(call.args[2]), self.ctx.i64_ty());
+			val raw = self.builder.call(info.fn_ty, info.val_ref, &c_args, "memeq");
+			return EmitResult(true, self.builder.icmp(IntPred.NE, raw, zero, "memeq.b"));
+		}
+		if (callee == "str") {
+			if (call.args.len == 1) return EmitResult(true, self.emit_expr_to_str(call.args[0]));
+			if (call.args.len == 2) {
+				val p = self.emit_expr(call.args[0]);
+				val l = self.coerce_val(self.emit_expr(call.args[1]), self.node_ty(call.args[1]), self.ctx.i64_ty());
+				val agg = self.builder.insert_value(self.zero_val(self.kobel_str_ty()), p, 0, "str.p");
+				return EmitResult(true, self.builder.insert_value(agg, l, 1, "str.l"));
+			}
+		}
+		if (callee == "char" && call.args.len == 1) {
+			return EmitResult(true, self.coerce_val(self.emit_expr(call.args[0]), self.node_ty(call.args[0]), self.ctx.i8_ty()));
+		}
+		if (
+			callee in [
+				"i8_to_str", "i16_to_str", "i32_to_str", "i64_to_str",
+				"u8_to_str", "u16_to_str", "u32_to_str", "u64_to_str",
+				"isz_to_str", "usz_to_str", "f32_to_str", "f64_to_str",
+				"bool_to_str", "char_to_str"
+			] && call.args.len == 1
+		) {
+			return EmitResult(true, self.emit_expr_to_str(call.args[0]));
+		}
+		if (callee in ["raw_offset", "raw_read", "raw_write"] && call.args.len >= 2) {
+			val p = self.emit_expr(call.args[0]);
+			val idx_v = self.coerce_val(self.emit_expr(call.args[1]), self.node_ty(call.args[1]), self.ctx.i64_ty());
+			val p_ty = self.node_ty(call.args[0]);
+			var elem_ty = if (callee == "raw_offset") self.ctx.i8_ty()
+				else if (callee == "raw_read") self.llvm_type_from_type(self.node_ty(node))
+				else self.llvm_type_from_type(self.node_ty(call.args[2]));
+			if (p_ty is TypePayload.Pointer as pt) elem_ty = self.llvm_type_from_type(pt.pointee);
+			val ep = self.builder.gep_elem(elem_ty, p, idx_v, "raw.p");
+			if (callee == "raw_offset") return EmitResult(true, ep);
+			if (callee == "raw_read") return EmitResult(true, self.builder.load(elem_ty, ep, "rrd"));
+			if (call.args.len == 3) {
+				self.builder.store(self.coerce_val(self.emit_expr(call.args[2]), self.node_ty(call.args[2]), elem_ty), ep);
+				return EmitResult(true, zero);
+			}
+			return EmitResult(true, zero);
+		}
+		return EmitResult(false, zero);
+	}
+
+	fn pack_varargs(&self, call: *CallExpr, info: *LlvmFnInfo, args: &List<LlvmValue>) {
+		val v_start = info.vararg_idx as usz;
+		val fixed_n = if (v_start < call.args.len) v_start else call.args.len;
+		for (i in 0..<fixed_n) args.add(self.emit_expr(call.args[i]));
+
+		val count = if (call.args.len > v_start) call.args.len - v_start else 0;
+		if (count == 0) {
+			args.add(self.ctx.ptr_ty().null_val());
+			args.add(self.ctx.const_i64(0));
+			return;
+		}
+		val elem_ty = LlvmType(info.vararg_elem_ty!);
+		val arr_ty = elem_ty.array_of(count as u64);
+		val buf = self.entry_alloca(arr_ty, "varargs");
+		val zero = self.ctx.const_i64(0);
+		for (i in 0..<count) {
+			val ep = self.builder.gep_array(arr_ty, buf, zero, self.ctx.const_i64(i as i64), "va.p");
+			val arg_n = call.args[v_start + i];
+			self.builder.store(self.coerce_val(self.emit_expr(arg_n), self.node_ty(arg_n), elem_ty), ep);
+		}
+		args.add(buf);
+		args.add(self.ctx.const_i64(count as i64));
+	}
+
+	pub fn emit_call(&self, node: *AstNode, call: *CallExpr): LlvmValue {
+		if (call.callee is MemberExpr as mem) {
+			val intr = self.try_emit_member_intrinsic(call, mem);
+			if (intr.matched) return intr.value;
+		}
+
+		var callee_name = "";
+		var args = List<LlvmValue>();
+		val resolved_mi = self.symtab?.get_resolved_method(node);
+		if (resolved_mi != null) {
+			callee_name = resolved_mi.c_name;
+			if (!resolved_mi.is_static && call.callee is MemberExpr as mem) {
+				val recv_node = self.member_object(call.callee, mem);
+				val recv_ty = self.node_ty(recv_node);
+				var pass_ptr = true;
+				if (resolved_mi.fn_type is TypePayload.Fn as fn_t && fn_t.param_types.len > 0) {
+					pass_ptr = fn_t.param_types[0] is TypePayload.Pointer;
+				}
+				if (pass_ptr) {
+					var is_local_ptr = recv_ty is TypePayload.Pointer;
+					if (!is_local_ptr && recv_node.unwrap_group() is IdentifierExpr as roid) {
+						val loc = self.locals[roid.name];
+						if (loc != null && loc.is_ptr_borrow) is_local_ptr = true;
+					}
+					args += if (is_local_ptr) self.emit_expr(recv_node) else self.emit_lvalue(recv_node);
+				} else {
+					args += self.emit_expr(recv_node);
+				}
+			}
+		} else if (call.callee is IdentifierExpr as id) {
+			callee_name = self.decl_name(call.callee, id.name);
+		} else {
+			self.errors += "llvm-c: indirect calls not yet supported in Milestone 1";
+			return self.ctx.const_i64(0);
+		}
+
+		val builtin = self.try_emit_builtin_call(node, call, callee_name);
+		if (builtin.matched) return builtin.value;
+
+		val info_opt = self.get_or_declare_fn(callee_name);
+		if (info_opt == null) {
+			self.errors += "llvm-c: unresolved call target '${callee_name}'";
+			return self.ctx.const_i64(0);
+		}
+		val info = *info_opt;
+
+		if (info.vararg_idx >= 0 && info.vararg_elem_ty != null) {
+			self.pack_varargs(call, &info, &args);
+		} else {
+			for (arg in call.args) args += self.emit_expr(arg);
+		}
+
+		// Coerce arguments to match the callee's declared LLVM parameter types.
+		val fn_param_tys = info.fn_ty.param_types();
+		val base_off = args.len - call.args.len;
+		for (i in 0..<args.len) {
+			if (i < fn_param_tys.len) {
+				val from_sem = if (i >= base_off && (i - base_off) < call.args.len) {
+					self.node_ty(call.args[i - base_off])
+				} else null;
+				args[i] = self.coerce_val(args[i], from_sem, fn_param_tys[i]);
+			}
+		}
+
+		val name_hint = if (info.ret_ty.is_void()) "" else "call";
+		return self.builder.call(info.fn_ty, info.val_ref, &args, name_hint);
+	}
+
+}

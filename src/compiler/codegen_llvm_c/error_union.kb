@@ -1,0 +1,289 @@
+mod compiler.codegen_llvm_c;
+
+use std.collections.*;
+
+use compiler.ast.*;
+use compiler.semantic.types.*;
+use compiler.semantic.symbols.*;
+use llvm.*;
+
+/*
+ * ============================================================================
+ * compiler.codegen_llvm_c.error_union — Payload enums, faults, `!:`, and `is`
+ *
+ * Emits tagged enum/fault construction, `ErrorUnion` wrapping/unwrapping,
+ * catch expressions (`!:`), and tag/ok-vs-err `is` checks.
+ * ============================================================================
+ */
+
+impl LlvmCodeGen {
+
+	pub fn emit_postfix_unwrap(&self, operand: *AstNode): LlvmValue {
+		val op_sem = self.node_ty(operand);
+		val op_v = self.emit_expr(operand);
+		if (op_sem is TypePayload.ErrorUnion as eu) {
+			val eu_ty = op_v.ty();
+			val eu_slot = self.entry_alloca(eu_ty, "unwrap.eu");
+			self.builder.store(op_v, eu_slot);
+			val is_ok = self.builder.load_field(eu_ty, eu_slot, 0, self.ctx.i1_ty(), "eu.ok");
+			val fn_val = LlvmValue(self.current_fn!);
+			val ok_bb = self.ctx.append_block(fn_val, "unwrap.ok");
+			val err_bb = self.ctx.append_block(fn_val, "unwrap.err");
+			self.builder.cond_br(is_ok, ok_bb, err_bb);
+			self.builder.position_at_end(err_bb);
+			val e_info = self.ensure_rt_exit();
+			var e_args = List<LlvmValue>();
+			e_args += self.ctx.const_i32(1);
+			self.builder.call_void(e_info.fn_ty, e_info.val_ref, &e_args);
+			self.builder.unreachable();
+			self.builder.position_at_end(ok_bb);
+			val ok_ty = self.llvm_type_from_type(eu.ok);
+			if (ok_ty.is_void()) return self.ctx.const_i32(0);
+			return self.builder.load_field(eu_ty, eu_slot, 1, ok_ty, "unwrap.v");
+		}
+		return op_v;
+	}
+
+	pub fn emit_enum_ctor(&self, node: *AstNode, ec: *EnumCtorExpr): LlvmValue {
+		val sem_ty = self.node_ty(node);
+		var is_fault = ec.err_code > 0;
+		var enum_ty = self.ctx.i32_ty();
+		if (sem_ty is TypePayload.Enum as ep) {
+			is_fault = is_fault || ep.info.is_fault;
+			enum_ty = self.ensure_payload_enum_def(ep.info);
+		} else {
+			val ei = self.symtab?.find_enum_info(ec.c_name);
+			if (ei != null) {
+				is_fault = is_fault || ei.is_fault;
+				enum_ty = self.ensure_payload_enum_def(ei);
+			}
+		}
+		if (!enum_ty.is_struct()) return enum_ty.const_int(ec.tag_value as u64, ec.tag_value < 0);
+
+		val slot = self.entry_alloca(enum_ty, "enum");
+		self.builder.store_zero(enum_ty, slot);
+		self.builder.store_field(enum_ty, slot, 0, self.ctx.const_i32(ec.tag_value), "tag.p");
+
+		if (is_fault && ec.err_code > 0) {
+			self.builder.store_field(enum_ty, slot, 1, self.ctx.const_i32(ec.err_code as i64), "code.p");
+			self.emit_loc_store(
+				self.builder.struct_gep(enum_ty, slot, 2, "orig.p"),
+				ec.origin?.file ?: "",
+				ec.origin?.line ?: 0,
+				ec.origin?.col ?: 0,
+				ec.origin?.fn_name ?: ""
+			);
+		}
+
+		if (!ec.payload_path.empty() && !ec.args.empty()) {
+			val pay_p = self.builder.struct_gep(enum_ty, slot, if (is_fault) 3 else 1, "pay.p");
+			if (ec.args.len == 1) {
+				self.builder.store(self.emit_expr(ec.args[0]), pay_p);
+			} else {
+				var offset: i64 = 0;
+				for (arg in ec.args) {
+					val av = self.emit_expr(arg);
+					val arg_ty = self.node_ty(arg);
+					val ep = self.builder.gep_elem(self.ctx.i8_ty(), pay_p, self.ctx.const_i64(offset), "pay.el");
+					self.builder.store(av, ep);
+					offset += if (arg_ty != null && arg_ty.size > 0) arg_ty.size as i64 else 8;
+				}
+			}
+		}
+		return self.builder.load(enum_ty, slot, "enum.v");
+	}
+
+	pub fn emit_eu_wrap(&self, node: *AstNode, euw: *ErrorUnionWrapExpr): LlvmValue {
+		if (euw.is_any_fault) {
+			val mres_ty = LlvmType(self.main_res_ty!);
+			val slot = self.entry_alloca(mres_ty, "mres");
+			self.builder.store_zero(mres_ty, slot);
+			self.builder.store_field(mres_ty, slot, 0, self.ctx.const_i1(euw.is_ok), "ok.p");
+			if (!euw.is_ok && euw.value != null) {
+				val fv = self.emit_expr(euw.value);
+				val f_ty = fv.ty();
+				if (f_ty.is_struct()) {
+					val fslot = self.entry_alloca(f_ty, "flt");
+					self.builder.store(fv, fslot);
+					val code_v = self.builder.load_field(f_ty, fslot, 1, self.ctx.i32_ty(), "code.v");
+					self.builder.store_field(mres_ty, slot, 1, code_v, "code.d");
+					val orig_v = self.builder.load_field(f_ty, fslot, 2, LlvmType(self.loc_ty!), "orig.v");
+					self.builder.store_field(mres_ty, slot, 2, orig_v, "orig.d");
+				}
+				self.emit_loc_store(
+					self.builder.struct_gep(mres_ty, slot, 3, "fail.d"),
+					euw.fail_file, euw.fail_line, euw.fail_col, "main"
+				);
+			}
+			return self.builder.load(mres_ty, slot, "mres.v");
+		}
+
+		val sem_ty = self.node_ty(node);
+		var eu_ty = self.ctx.i64_ty();
+		if (sem_ty is TypePayload.ErrorUnion as eu) {
+			eu_ty = self.ensure_error_union_def(eu.c_name, eu.ok, eu.err);
+		} else {
+			val cached = self.cached_struct_ty(euw.c_type);
+			if (cached != null) eu_ty = LlvmType(cached!);
+		}
+		if (!eu_ty.is_struct()) return self.zero_val(eu_ty);
+
+		val slot = self.entry_alloca(eu_ty, "eu");
+		self.builder.store_zero(eu_ty, slot);
+		self.builder.store_field(eu_ty, slot, 0, self.ctx.const_i1(euw.is_ok), "ok.p");
+		if (euw.value != null) {
+			val v = self.emit_expr(euw.value);
+			if (!v.ty().is_void()) self.builder.store_field(eu_ty, slot, 1, v, "pay.p");
+		}
+		return self.builder.load(eu_ty, slot, "eu.v");
+	}
+
+	pub fn emit_catch_expr(&self, node: *AstNode, ce: *CatchExpr): LlvmValue {
+		val res_ty = self.llvm_type_from_type(self.node_ty(node));
+		val is_void = res_ty.is_void();
+		val slot = if (!is_void) self.entry_alloca(res_ty, "catch.res") else self.ctx.const_i32(0);
+		self.emit_catch_with_target(ce, slot, res_ty);
+		return if (is_void) self.ctx.const_i32(0) else self.builder.load(res_ty, slot, "catch.v");
+	}
+
+	fn emit_catch_with_target(&self, ce: *CatchExpr, target_slot: LlvmValue, target_ty: LlvmType) {
+		val fn_val = LlvmValue(self.current_fn!);
+		val src_ty = self.node_ty(ce.expr.unwrap_group());
+		val src_ll = self.llvm_type_from_type(src_ty);
+		var ok_is_void = target_ty.is_void();
+		var err_ty = self.ctx.i32_ty();
+		var ok_ty = target_ty;
+		var err_sem: ?*Type = null;
+		if (src_ty is TypePayload.ErrorUnion as eu) {
+			ok_is_void = eu.ok.kind == DataType.NONE;
+			err_ty = self.llvm_type_from_type(eu.err);
+			ok_ty = self.llvm_type_from_type(eu.ok);
+			err_sem = eu.err;
+		}
+
+		val eu_slot = self.entry_alloca(src_ll, "eu.src");
+		self.builder.store(self.emit_expr(ce.expr), eu_slot);
+		val is_ok = self.builder.load_field(src_ll, eu_slot, 0, self.ctx.i1_ty(), "eu.ok");
+
+		val ok_bb = self.ctx.append_block(fn_val, "catch.ok");
+		val err_bb = self.ctx.append_block(fn_val, "catch.err");
+		val end_bb = self.ctx.append_block(fn_val, "catch.end");
+		self.builder.cond_br(is_ok, ok_bb, err_bb);
+
+		self.builder.position_at_end(ok_bb);
+		if (!ok_is_void && !target_ty.is_void() && !ok_ty.is_void()) {
+			self.builder.store(self.builder.load_field(src_ll, eu_slot, 1, ok_ty, "ok.v"), target_slot);
+		}
+		self.builder.br(end_bb);
+
+		self.builder.position_at_end(err_bb);
+		self.enter_scope();
+		if (!ce.err_name.empty()) {
+			val err_slot = self.entry_alloca(err_ty, ce.err_name);
+			self.builder.store(self.builder.load_field(src_ll, eu_slot, 1, err_ty, "err.v"), err_slot);
+			self.bind_local(ce.err_name, LlvmLocal(err_slot, err_ty, err_sem, false));
+		}
+
+		val raw_h = ce.handler.unwrap_group();
+		val h_node: ?*AstNode = raw_h;
+		if (raw_h is BlockStmt) {
+			self.push_yield_frame(target_slot, target_ty, end_bb);
+			self.emit_stmt(h_node);
+			self.pop_yield_frame();
+		} else if (
+			raw_h is ReturnStmt
+			|| raw_h is BreakStmt
+			|| raw_h is ContinueStmt
+			|| raw_h is YieldStmt
+		) {
+			self.emit_stmt(h_node);
+		} else if (raw_h is CatchExpr as inner_ce) {
+			self.emit_catch_with_target(inner_ce, target_slot, target_ty);
+		} else if (!target_ty.is_void()) {
+			val hv = self.emit_expr(h_node);
+			if (!self.builder.has_terminator()) {
+				self.builder.store(self.coerce_val(hv, self.node_ty(h_node), target_ty), target_slot);
+			}
+		} else {
+			val _hv = self.emit_expr(h_node);
+		}
+
+		if (!self.builder.has_terminator()) {
+			self.exit_scope();
+			self.builder.br(end_bb);
+		} else {
+			self.pop_scope_marks();
+		}
+		self.builder.position_at_end(end_bb);
+	}
+
+	fn resolve_is_tag(&self, node: *AstNode, is_e: *IsExpr, subj_ty: ?*Type): EvalInt {
+		val st = self.symtab ?: return EvalInt();
+		var pat = st.get_is_pattern(is_e.target_type);
+		if (pat.tag_const.empty()) pat = st.get_is_pattern(node);
+		if (!pat.tag_const.empty()) {
+			val ev = self.enum_vals[pat.tag_const];
+			if (ev != null) return EvalInt(true, *ev);
+			for (en in st.enums) {
+				for (m in en.members) {
+					if (
+						pat.tag_const == "${en.c_name}__${m.name}__TAG"
+						|| pat.tag_const == "${en.name}__${m.name}__TAG"
+						|| pat.tag_const == "${en.c_name}__${m.name}"
+					) {
+						return EvalInt(true, m.value);
+					}
+				}
+			}
+		}
+		var vname = "";
+		val iu = is_e.target_type.unwrap_group();
+		if (iu is MemberExpr as ime) {
+			vname = ime.member;
+			if (ime.object.unwrap_group() is IdentifierExpr as oid) {
+				val em_d = st.find_enum_info(oid.name)?.find_member(vname);
+				if (em_d != null) return EvalInt(true, em_d.value);
+			}
+		} else if (iu is IdentifierExpr as iid) {
+			vname = iid.name;
+		}
+		if (vname.empty()) return EvalInt();
+		var enum_cand: ?*EnumInfo = null;
+		if (subj_ty is TypePayload.Enum as e1) enum_cand = e1.info;
+		else if (subj_ty is TypePayload.Pointer as pt1 && pt1.pointee is TypePayload.Enum as e2) {
+			enum_cand = e2.info;
+		} else if (subj_ty is TypePayload.Struct as sp1) {
+			enum_cand = st.find_enum_info(sp1.info.c_name) ?: st.find_enum_info(sp1.info.name);
+		}
+		val em = enum_cand?.find_member(vname) ?: return EvalInt();
+		return EvalInt(true, em.value);
+	}
+
+	pub fn emit_is_expr(&self, node: *AstNode, is_e: *IsExpr): LlvmValue {
+		val subj_node = is_e.expr ?: return self.ctx.const_i1(false);
+		val subj_ty = self.node_ty(subj_node);
+		if (subj_ty is TypePayload.ErrorUnion as eu) {
+			val eu_val = self.emit_expr(subj_node);
+			val eu_ty = eu_val.ty();
+			val slot = self.entry_alloca(eu_ty, "is.eu");
+			self.builder.store(eu_val, slot);
+			val is_ok = self.builder.load_field(eu_ty, slot, 0, self.ctx.i1_ty(), "is.ok");
+			val t_ty = self.node_ty(is_e.target_type);
+			val is_err = t_ty != null && t_ty.is_fault() && !eu.ok.is_fault();
+			return if (is_err) self.builder.bit_xor(is_ok, self.ctx.const_i1(true), "is.err") else is_ok;
+		}
+		val tag_res = self.resolve_is_tag(node, is_e, subj_ty);
+		if (!tag_res.ok) return self.ctx.const_i1(false);
+		val tag_val = tag_res.value;
+		val sv = self.emit_expr(subj_node);
+		val s_ty = sv.ty();
+		if (s_ty.is_struct()) {
+			val slot = self.entry_alloca(s_ty, "is.tmp");
+			self.builder.store(sv, slot);
+			val tag = self.builder.load_field(s_ty, slot, 0, self.ctx.i32_ty(), "is.tag");
+			return self.builder.icmp(IntPred.EQ, tag, self.ctx.const_i32(tag_val), "is.eq");
+		}
+		return self.builder.icmp(IntPred.EQ, sv, s_ty.const_int(tag_val as u64, tag_val < 0), "is.eq");
+	}
+
+}

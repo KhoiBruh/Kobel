@@ -1,7 +1,6 @@
 mod compiler.codegen_llvm_c;
 
 use std.collections.*;
-use std.string.*;
 
 use compiler.ast.*;
 use compiler.lexer.*;
@@ -11,10 +10,10 @@ use llvm.*;
 
 /*
  * ============================================================================
- * compiler.codegen_llvm_c — LLVM-C API backend (Milestone 1)
+ * compiler.codegen_llvm_c — LLVM-C API backend
  *
  * Emits LLVM IR directly through the `llvm` binding package instead of
- * concatenating `.ll` text. Field order (`ctx`, `module`, `builder`) guarantees
+ * concatenating `.ll` text. Field order (`ctx`, `module`, `builder`) ensures
  * safe LIFO disposal via RAII `drop` (`builder` -> `module` -> `ctx`).
  *
  * Read-only with respect to AST and `symtab`: all type resolution lives in
@@ -38,6 +37,7 @@ pub struct LlvmLocal {
 	pub drop_flag: ?*RawValue = null
 }
 
+// Keep `LlvmFnInfo` strictly POD (no owning `List` fields) so map copies never double-free.
 pub struct LlvmFnInfo {
 	pub val_ref: LlvmValue,
 	pub fn_ty: LlvmType,
@@ -129,12 +129,29 @@ impl LlvmCodeGen {
 		self.module.verify()?;
 	}
 
-	pub fn print_ir(*self): str {
-		if (!self.module.is_valid()) return "";
-		return self.module.print_to_string();
-	}
+	pub fn print_ir(*self): str => if (self.module.is_valid()) self.module.print_to_string() else "";
 
 	pub fn has_errors(*self): bool => !self.errors.empty();
+
+	pub fn reset_fn_state(&self, fn_val: LlvmValue, cname: str, ret_ty: LlvmType, self_ty: ?*RawType) {
+		self.current_fn = fn_val.raw;
+		self.current_fn_name = cname;
+		self.current_ret_ty = ret_ty.raw;
+		self.in_main = cname == "main";
+		self.self_pointee_ty = self_ty;
+		self.locals.clear();
+		self.shadow_log.clear();
+		self.shadow_marks.clear();
+		self.defer_entries.clear();
+		self.defer_marks.clear();
+		self.loop_breaks.clear();
+		self.loop_conts.clear();
+		self.loop_defer_depths.clear();
+		self.yield_slots.clear();
+		self.yield_tys.clear();
+		self.yield_ends.clear();
+		self.yield_defer_depths.clear();
+	}
 
 	pub fn gen_program(&self, program_node: *AstNode, module_name: str = "kobel_module"): !LlvmError {
 		self.init_module(module_name)?;
@@ -153,7 +170,6 @@ impl LlvmCodeGen {
 		if (self.symtab != null) {
 			for (en in self.symtab.enums) self.register_enum_vals(en);
 		}
-
 		if (program_node is Program as prog) {
 			self.collect_fn_defs(prog);
 			self.emit_decls_pass(prog);

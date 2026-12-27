@@ -43,7 +43,7 @@ impl LlvmTargetMachine {
 		code_model: CodeModel = CodeModel.DEFAULT,
 		cpu: str = "generic",
 		features: str = ""
-	): LlvmTargetMachine !  LlvmError {
+	): LlvmTargetMachine ! LlvmError {
 		init_x86_target();
 		val triple = default_target_triple();
 		return Self.for_triple(triple, opt_level, reloc_mode, code_model, cpu, features);
@@ -56,7 +56,7 @@ impl LlvmTargetMachine {
 		code_model: CodeModel = CodeModel.DEFAULT,
 		cpu: str = "generic",
 		features: str = ""
-	): LlvmTargetMachine !  LlvmError {
+	): LlvmTargetMachine ! LlvmError {
 		init_x86_target();
 		var target: ?*RawTarget = null;
 		var err_msg: ?*char = null;
@@ -65,7 +65,7 @@ impl LlvmTargetMachine {
 		if (failed != 0 || target == null) {
 			var out = LlvmTargetMachine();
 			out.last_error = err_text;
-			return  LlvmError.TargetNotFound;
+			return LlvmError.TargetNotFound;
 		}
 
 		val target_machine = create_target_machine(
@@ -76,7 +76,7 @@ impl LlvmTargetMachine {
 			opt_level.value,
 			reloc_mode.value,
 			code_model.value
-		) ?: return  LlvmError.InvalidHandle;
+		) ?: return LlvmError.InvalidHandle;
 
 		return LlvmTargetMachine(target_machine, triple);
 	}
@@ -89,13 +89,13 @@ impl LlvmTargetMachine {
 	}
 
 	pub fn run_passes(&self, mod_ref: *LlvmModule, passes: str): ! LlvmError {
-		val options = create_pass_builder_options() ?: return  LlvmError.InvalidHandle;
+		val options = create_pass_builder_options() ?: return LlvmError.InvalidHandle;
 		val error = run_passes(mod_ref.raw!, passes.c_str(), self.raw!, options);
 		dispose_pass_builder_options(options);
 
 		if (error != null) {
 			self.last_error = consume_llvm_error(error);
-			return  LlvmError.PassFailed;
+			return LlvmError.PassFailed;
 		}
 
 		self.last_error = "";
@@ -113,7 +113,7 @@ impl LlvmTargetMachine {
 		val text = consume_llvm_message(error_message);
 		if (failed != 0) {
 			self.last_error = text;
-			return  LlvmError.EmitFailed;
+			return LlvmError.EmitFailed;
 		}
 
 		self.last_error = "";

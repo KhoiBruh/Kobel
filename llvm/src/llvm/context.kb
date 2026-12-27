@@ -28,15 +28,16 @@ impl LlvmContext {
 
 	pub fn is_valid(*self): bool => self.raw != null;
 
-	pub fn create_module(*self, name: str): LlvmModule !  LlvmError {
-		val context = self.raw ?: return  LlvmError.InvalidHandle;
-		val module = module_create_with_name_in_context(name.c_str(), context) ?: return  LlvmError.InvalidHandle;
+	pub fn create_module(*self, name: str): LlvmModule ! LlvmError {
+		val context = self.raw ?: return LlvmError.InvalidHandle;
+		val module = module_create_with_name_in_context(name.c_str(), context)
+			?: return LlvmError.InvalidHandle;
 		return LlvmModule(module, context);
 	}
 
-	pub fn create_builder(*self): LlvmBuilder !  LlvmError {
-		val context = self.raw ?: return  LlvmError.InvalidHandle;
-		val builder = create_builder_in_ctx(context) ?: return  LlvmError.InvalidHandle;
+	pub fn create_builder(*self): LlvmBuilder ! LlvmError {
+		val context = self.raw ?: return LlvmError.InvalidHandle;
+		val builder = create_builder_in_ctx(context) ?: return LlvmError.InvalidHandle;
 		return LlvmBuilder(builder);
 	}
 
@@ -58,6 +59,14 @@ impl LlvmContext {
 	pub fn f64_ty(*self) => LlvmType(double_type_in_ctx(self.raw!));
 
 	pub fn ptr_ty(*self, addr_space: u32 = 0) => LlvmType(pointer_type_in_ctx(self.raw!, addr_space));
+
+	pub fn const_i1(*self, value: bool) => self.i1_ty().const_int(if (value) 1 else 0);
+
+	pub fn const_i8(*self, value: u64) => self.i8_ty().const_int(value);
+
+	pub fn const_i32(*self, value: i64) => self.i32_ty().const_int(value as u64, value < 0);
+
+	pub fn const_i64(*self, value: i64) => self.i64_ty().const_int(value as u64, value < 0);
 
 	pub fn named_struct_ty(*self, name: str) => LlvmType(struct_create_named(self.raw!, name.c_str()));
 
@@ -155,9 +164,8 @@ impl LlvmModule {
 		val text = consume_llvm_message(err_msg);
 		if (failed != 0) {
 			self.last_error = text;
-			return  LlvmError.VerifyFailed;
+			return LlvmError.VerifyFailed;
 		}
-		
 		self.last_error = "";
 	}
 
