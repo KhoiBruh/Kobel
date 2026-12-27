@@ -20,6 +20,14 @@ use config.*;
 
 pub fn cmd_build(manifest_path: str): !CompilerErr {
 	val config = load_project_config_required(manifest_path)?;
+	if (config.package_type == "lib") {
+		val manifest_p = Path(manifest_path);
+		val lib_dir = if (!manifest_p.parent().empty()) manifest_p.parent().raw else ".";
+		val out_path = if (config.output_explicit) config.output else "";
+		println("Packing library ${config.name} v${config.version} [${lib_dir}]...");
+		cmd_pack(manifest_path, lib_dir, out_path)?;
+		return;
+	}
 	println("Building ${config.name} v${config.version} [${config.entry} -> ${config.output}]...");
 
 	var options = CompileOptions();

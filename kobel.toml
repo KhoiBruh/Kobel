@@ -1,6 +1,14 @@
 [package]
 name = "kobel"
 version = "1.0.0"
+type = "bin"
+
+[workspace]
+members = ["json", "toml"]
+
+[dependencies]
+json = "json"
+toml = "toml"
 
 [build]
 entry = "src/main.kb"

@@ -4,6 +4,7 @@ use std.io.*;
 use std.filesystem.*;
 use std.system.*;
 use std.collections.List;
+use toml.*;
 
 // ============================================================================
 // Mini-TOML Parser and Project Configuration
@@ -32,8 +33,11 @@ pub struct Dependency {
 pub struct ProjectConfig {
 	pub name: str = "kobel",
 	pub version: str = "1.0.0",
+	pub package_type: str = "bin",
+	pub src: str = "src",
 	pub entry: str = "src/main.kb",
 	pub output: str = "build/kobel.exe",
+	pub output_explicit: bool = false,
 	pub cc: str = "cl",
 	pub build_cmd: str = "",
 	pub quiet_redirect: str = "",
@@ -43,6 +47,7 @@ pub struct ProjectConfig {
 	pub pack_cmd: str = "",
 	pub unpack_cmd: str = "",
 	pub dependencies: List<Dependency> = List<Dependency>(),
+	pub workspace_members: List<str> = List<str>(),
 	pub test_dir: str = "tests"
 }
 
@@ -67,7 +72,10 @@ fn apply_build_section(
 	val output_key = "${section}.output";
 	if (output_key in doc) {
 		val v = doc.try_get(output_key) !: "";
-		if (!v.empty()) cfg.output = v;
+		if (!v.empty()) {
+			cfg.output = v;
+			cfg.output_explicit = true;
+		}
 	}
 	val cc_key = "${section}.cc";
 	if (cc_key in doc) {
@@ -119,6 +127,18 @@ fn apply_native_section(cfg: &LibraryConfig, doc: *Toml, section: str) {
 	}
 }
 
+fn toml_err_to_config_err(err: TomlErr): ConfigErr => when (err) {
+	is .MalformedHeader -> ConfigErr.MalformedHeader;
+	is .MalformedLine -> ConfigErr.MalformedLine;
+	is .EmptyKey -> ConfigErr.EmptyKey;
+	is .UnterminatedString -> ConfigErr.UnterminatedString;
+	is .MalformedArray -> ConfigErr.MalformedArray;
+	is .KeyNotFound -> ConfigErr.KeyNotFound;
+};
+
+fn parse_config_toml(content: str): Toml ! ConfigErr =>
+	Toml.parse(content) !: err -> return toml_err_to_config_err(err);
+
 impl ProjectConfig {
 
 	pub fn load_for_os(manifest_path: str, target_os: str): ProjectConfig ! ConfigErr {
@@ -129,7 +149,7 @@ impl ProjectConfig {
 		val content = manifest_p.read_text() !: return ConfigErr.ReadFailed;
 		if (content.blank()) return ConfigErr.EmptyManifest;
 
-		val doc = Toml.parse(content)?;
+		val doc = parse_config_toml(content)?;
 
 		var package_entry = "";
 		var build_entry = "";
@@ -139,8 +159,18 @@ impl ProjectConfig {
 		if (!pkg_ver.empty()) cfg.version = pkg_ver;
 		val pkg_entry = doc.get("package.entry", "");
 		if (!pkg_entry.empty()) package_entry = pkg_entry;
+		val pkg_type = doc.get("package.type", "").trim();
+		if (!pkg_type.empty()) {
+			if (pkg_type !in ["bin", "lib"]) return ConfigErr.InvalidLibrary;
+			cfg.package_type = pkg_type;
+		}
+		val pkg_src = doc.get("package.src", "").trim();
+		if (!pkg_src.empty()) cfg.src = pkg_src;
 		val test_dir = doc.get("test.dir", "");
 		if (!test_dir.empty()) cfg.test_dir = test_dir;
+		if ("workspace.members" in doc) {
+			cfg.workspace_members = doc.get_list("workspace.members");
+		}
 
 		// Resolution order: [build] -> [build.unix] (non-Windows) -> [build.<target_os>]
 		build_entry = apply_build_section(&cfg, &doc, "build", build_entry);
@@ -196,13 +226,27 @@ impl LibraryConfig {
 		val content = manifest_p.read_text() !: return ConfigErr.ReadFailed;
 		if (content.blank()) return ConfigErr.EmptyManifest;
 
-		val doc = Toml.parse(content)?;
+		val doc = parse_config_toml(content)?;
 
-		cfg.name = doc.get("library.name", "").trim();
-		cfg.version = doc.get("library.version", "").trim();
-		cfg.format = doc.get("library.format", "").trim();
-		val src_dir = doc.get("library.src", "").trim();
-		cfg.src = if (src_dir.empty()) "src" else src_dir;
+		// Accept either a dedicated `kblib.toml` (`[library]`) or a unified
+		// `kobel.toml` (`[package]` with `type = "lib"`).
+		val is_package_manifest = "package.name" in doc && !("library.name" in doc);
+		if (is_package_manifest) {
+			val ptype = doc.get("package.type", "bin").trim();
+			if (ptype != "lib") return ConfigErr.InvalidLibrary;
+			cfg.name = doc.get("package.name", "").trim();
+			cfg.version = doc.get("package.version", "").trim();
+			val fmt = doc.get("package.format", "1").trim();
+			cfg.format = if (fmt.empty()) "1" else fmt;
+			val src_dir = doc.get("package.src", "").trim();
+			cfg.src = if (src_dir.empty()) "src" else src_dir;
+		} else {
+			cfg.name = doc.get("library.name", "").trim();
+			cfg.version = doc.get("library.version", "").trim();
+			cfg.format = doc.get("library.format", "").trim();
+			val src_dir = doc.get("library.src", "").trim();
+			cfg.src = if (src_dir.empty()) "src" else src_dir;
+		}
 
 		if (cfg.name.empty() || cfg.version.empty() || cfg.format.empty()) {
 			return ConfigErr.InvalidLibrary;
@@ -225,5 +269,27 @@ impl LibraryConfig {
 
 	pub fn load(manifest_path: str): LibraryConfig ! ConfigErr =>
 		Self.load_for_os(manifest_path, host_os_name());
+
+	// Render a clean standalone `kblib.toml` when packing a `kobel.toml` library.
+	pub fn to_kblib_toml(*self, source_manifest_path: str): str {
+		var out = "[library]\n";
+		out += "name = \"${self.name}\"\n";
+		out += "version = \"${self.version}\"\n";
+		out += "format = \"${self.format}\"\n";
+		out += "src = \"${self.src}\"\n";
+
+		val raw = Path(source_manifest_path).read_text() !: return out;
+		val doc = Toml.parse(raw) !: return out;
+		val sections = Array<str>("native", "native.windows", "native.unix", "native.linux", "native.macos");
+		for (sec in sections) {
+			val has_cf = "${sec}.cflags" in doc;
+			val has_lf = "${sec}.ldflags" in doc;
+			if (!has_cf && !has_lf) continue;
+			out += "\n[${sec}]\n";
+			if (has_cf) out += "cflags = ${doc.get("${sec}.cflags", "[]")}\n";
+			if (has_lf) out += "ldflags = ${doc.get("${sec}.ldflags", "[]")}\n";
+		}
+		return out;
+	}
 
 }

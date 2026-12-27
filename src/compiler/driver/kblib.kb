@@ -106,7 +106,7 @@ fn remove_dir_recursive(p: Path) {
 
 fn load_library_config_required(manifest_path: str, dep_label: str): LibraryConfig ! CompilerErr =>
 	LibraryConfig.load(manifest_path) !: err -> {
-		println("Error: Invalid kblib.toml for '${dep_label}' at '${manifest_path}' (${err}).");
+		println("Error: Invalid library manifest for '${dep_label}' at '${manifest_path}' (${err}).");
 		return CompilerErr.LibraryError;
 	};
 
@@ -169,17 +169,23 @@ pub fn resolve_dependencies(config: *ProjectConfig, opts: &CompileOptions): !Com
 			}
 		}
 
-		val manifest_p = lib_root.join("kblib.toml");
-		if (!manifest_p.is_file()) {
-			println("Error: Invalid library '${dep.name}': missing 'kblib.toml' in '${lib_root.raw}'.");
+		val kblib_p = lib_root.join("kblib.toml");
+		val kobel_p = lib_root.join("kobel.toml");
+		var manifest_path = "";
+		if (kblib_p.is_file()) {
+			manifest_path = kblib_p.raw;
+		} else if (kobel_p.is_file()) {
+			manifest_path = kobel_p.raw;
+		} else {
+			println("Error: Invalid library '${dep.name}': missing 'kblib.toml' or 'kobel.toml' in '${lib_root.raw}'.");
 			return CompilerErr.LibraryError;
 		}
 
-		val lib_cfg = load_library_config_required(manifest_p.raw, dep.name)?;
+		val lib_cfg = load_library_config_required(manifest_path, dep.name)?;
 		if (lib_cfg.name != dep.name) {
 			println(
 				"Error: Dependency key '${dep.name}' does not match library name " +
-				"'${lib_cfg.name}' in '${manifest_p.raw}'."
+				"'${lib_cfg.name}' in '${manifest_path}'."
 			);
 			return CompilerErr.LibraryError;
 		}
@@ -219,12 +225,19 @@ pub fn cmd_pack(manifest_path: str, lib_dir: str, out_path: str): !CompilerErr {
 	}
 
 	val kblib_manifest = dir_p.join("kblib.toml");
-	if (!kblib_manifest.is_file()) {
-		println("Error: Missing 'kblib.toml' in '${dir}'.");
+	val kobel_manifest = dir_p.join("kobel.toml");
+	val has_kblib = kblib_manifest.is_file();
+	var lib_manifest_path = "";
+	if (has_kblib) {
+		lib_manifest_path = kblib_manifest.raw;
+	} else if (kobel_manifest.is_file()) {
+		lib_manifest_path = kobel_manifest.raw;
+	} else {
+		println("Error: Missing 'kblib.toml' or 'kobel.toml' in '${dir}'.");
 		return CompilerErr.LibraryError;
 	}
 
-	val lib_cfg = load_library_config_required(kblib_manifest.raw, dir)?;
+	val lib_cfg = load_library_config_required(lib_manifest_path, dir)?;
 	val src_dir = dir_p.join(lib_cfg.src);
 	if (!src_dir.is_dir()) {
 		println(
@@ -240,12 +253,25 @@ pub fn cmd_pack(manifest_path: str, lib_dir: str, out_path: str): !CompilerErr {
 	if (!out_parent.empty()) ensure_dir(out_parent, "output directory '${out_parent.raw}'")?;
 	if (out_p.exists()) out_p.remove() !: {};
 
+	// When packing a `kobel.toml` (`type = "lib"`) directory without a standalone
+	// `kblib.toml`, materialize a clean `kblib.toml` only for the duration of packing.
+	var wrote_temp_kblib = false;
+	if (!has_kblib) {
+		kblib_manifest.write_text(lib_cfg.to_kblib_toml(lib_manifest_path)) !: err -> {
+			println("Error: Failed to write temporary kblib.toml (${err}).");
+			return CompilerErr.OutputWriteFailed;
+		};
+		wrote_temp_kblib = true;
+	}
+
 	val cmd = expand_archive_cmd(config.pack_cmd, out_p.raw, dir_p.raw);
 	val exit_code = Process.exec(cmd) !: err -> {
+		if (wrote_temp_kblib && kblib_manifest.exists()) kblib_manifest.remove() !: {};
 		println("Error: Could not launch pack command (${err}).");
 		println("  cmd was '${cmd}'");
 		return CompilerErr.LibraryError;
 	};
+	if (wrote_temp_kblib && kblib_manifest.exists()) kblib_manifest.remove() !: {};
 	if (exit_code != 0 || !out_p.exists()) {
 		println("Error: Failed to pack '${dir}' into '${out}' (exit code ${exit_code}).");
 		println("  cmd was '${cmd}'");

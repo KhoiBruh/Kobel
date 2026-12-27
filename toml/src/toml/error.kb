@@ -1,0 +1,16 @@
+mod toml;
+
+/*
+ * ============================================================================
+ * toml.error — Fault definitions for TOML parsing
+ * ============================================================================
+ */
+
+pub fault TomlErr {
+	MalformedHeader("Malformed TOML section header"),
+	MalformedLine("Expected 'key = value' entry in TOML"),
+	EmptyKey("TOML key cannot be empty"),
+	UnterminatedString("Unterminated quoted string in TOML"),
+	MalformedArray("Malformed TOML array value"),
+	KeyNotFound("Configuration key not found")
+}

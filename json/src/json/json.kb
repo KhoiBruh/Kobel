@@ -1,4 +1,4 @@
-mod lsp;
+mod json;
 
 use std.io.*;
 use std.string.*;

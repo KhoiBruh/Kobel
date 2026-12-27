@@ -1,0 +1,8 @@
+[package]
+name = "json"
+version = "1.0.0"
+type = "lib"
+src = "src"
+
+[test]
+dir = "tests"

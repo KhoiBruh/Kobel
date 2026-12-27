@@ -4,6 +4,7 @@ use std.io.*;
 use std.string.*;
 use std.ascii.*;
 use std.collections.*;
+use json.*;
 
 // ============================================================================
 // Sending LSP Frames

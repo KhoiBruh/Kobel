@@ -123,6 +123,8 @@ impl Kobel {
 		val cfg = load_project_config_optional("kobel.toml")?;
 		val out_path = if (self.args.len >= 3) self.args[2] else "dist/bootstrap.c";
 		var compiler = Compiler();
+		apply_project_build_config(&compiler.options, &cfg);
+		resolve_dependencies(&cfg, &compiler.options)?;
 		compiler.emit_c(cfg.entry, out_path)?;
 	}
 

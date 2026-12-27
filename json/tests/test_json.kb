@@ -1,0 +1,40 @@
+mod test_json;
+
+use std.io.println;
+use std.process.Process;
+use json.*;
+
+fn test_parse_and_fields(): bool {
+	val doc = JsonValue.parse("{\"name\":\"Kobel\",\"ver\":2,\"arr\":[true,\"\\u0041\"]}") !: return false;
+	if (!doc.is_obj()) return false;
+	if (doc.get_or("name", "") != "Kobel") return false;
+	if (doc.get_or("ver", 0) != 2) return false;
+	if ("arr" !in doc) return false;
+	val arr = doc["arr"];
+	if (!arr.is_arr() || arr.arr_val.len != 2) return false;
+	if (arr.at(1).str_val != "A") return false;
+	JsonValue.free_tree(doc);
+	return true;
+}
+
+fn test_errors(): bool {
+	if (JsonValue.parse("") !is JsonErr.EmptyInput) return false;
+	if (JsonValue.parse("\"unterminated") !is JsonErr.UnterminatedString) return false;
+	if (JsonValue.parse("{\"a\":}") !is JsonErr.UnexpectedToken) return false;
+	return true;
+}
+
+fn main() {
+	println("[RUNNING] json library tests...");
+	if (!test_parse_and_fields()) {
+		println("  [FAIL] test_parse_and_fields");
+		Process.exit(1);
+	}
+	println("  [PASS] test_parse_and_fields");
+	if (!test_errors()) {
+		println("  [FAIL] test_errors");
+		Process.exit(1);
+	}
+	println("  [PASS] test_errors");
+	println("[ALL PASSED] json library tests passed!");
+}

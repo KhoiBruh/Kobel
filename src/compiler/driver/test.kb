@@ -20,11 +20,49 @@ use config.*;
 
 pub fn discover_test_files(test_dir: str) => collect_kb_files(test_dir, "test_");
 
+pub struct TestTarget {
+	pub file: str,
+	pub extra_roots: List<str>
+}
+
+fn collect_test_targets(config: *ProjectConfig, filter: str): List<TestTarget> {
+	var targets = List<TestTarget>();
+
+	val root_tests = discover_test_files(config.test_dir);
+	for (t in root_tests) {
+		if (filter.empty() || filter in t) {
+			var roots = List<str>();
+			roots += config.test_dir;
+			targets += TestTarget(t, roots);
+		}
+	}
+
+	// Each workspace member keeps its own `tests/` directory isolated from root.
+	for (member in config.workspace_members) {
+		val member_p = Path(member);
+		val member_manifest = member_p.join("kobel.toml");
+		val m_cfg = if (member_manifest.is_file()) {
+			ProjectConfig.load(member_manifest.raw) !: ProjectConfig()
+		} else ProjectConfig();
+		val m_test_dir = member_p.join(m_cfg.test_dir);
+		val m_src_dir = member_p.join(m_cfg.src);
+		val member_tests = discover_test_files(m_test_dir.raw);
+		for (t in member_tests) {
+			if (filter.empty() || filter in t) {
+				var roots = List<str>();
+				if (m_src_dir.is_dir()) roots += m_src_dir.raw;
+				roots += m_test_dir.raw;
+				targets += TestTarget(t, roots);
+			}
+		}
+	}
+
+	return targets;
+}
+
 pub fn cmd_test(manifest_path: str, filter: str): !CompilerErr {
 	val config = load_project_config_optional(manifest_path)?;
-
-	val all_tests = discover_test_files(config.test_dir);
-	val active_tests = all_tests.filter { t -> filter.empty() || filter in t };
+	val active_tests = collect_test_targets(&config, filter);
 
 	println("============================================================");
 	if (filter.empty()) println("  Running Kobel Test Suite (${active_tests.len} tests)");
@@ -47,7 +85,9 @@ pub fn cmd_test(manifest_path: str, filter: str): !CompilerErr {
 	apply_project_build_config(&dep_opts, &config);
 	resolve_dependencies(&config, &dep_opts)?;
 
-	for (test in active_tests) {
+	for (i in 0..<active_tests.len) {
+		val target = active_tests.at_ptr(i);
+		val test = target.file;
 		print("[*] ${test} ... ");
 
 		val test_path = Path(test);
@@ -65,9 +105,8 @@ pub fn cmd_test(manifest_path: str, filter: str): !CompilerErr {
 		opts.input_path = test;
 		opts.output_bin = test_bin_path.raw;
 		opts.quiet = true;
-		// Shared fixtures live under `tests/testsupport`, importable as
-		// `testsupport.*` from every suite.
-		opts.extra_roots += config.test_dir;
+		// Shared fixtures live under each project's `tests/testsupport`.
+		opts.extra_roots.extend(target.extra_roots);
 
 		var compile_ok = true;
 		opts.compile() !: {

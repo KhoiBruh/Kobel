@@ -67,6 +67,10 @@ pub fn cmd_snap(manifest_path: str, update: bool): !CompilerErr {
 	else println("  Checking C snapshots (${corpus.len} sources)");
 	println("============================================================");
 
+	var dep_opts = CompileOptions();
+	apply_project_build_config(&dep_opts, &config);
+	resolve_dependencies(&config, &dep_opts)?;
+
 	var fail_count = 0;
 	for (source in corpus) {
 		print("[*] ${source} ... ");
@@ -78,6 +82,7 @@ pub fn cmd_snap(manifest_path: str, update: bool): !CompilerErr {
 		opts.emit_c_path = c_p.raw;
 		opts.only_emit_c = true;
 		opts.quiet = true;
+		opts.extra_roots.extend(dep_opts.extra_roots);
 		opts.extra_roots += config.test_dir;
 
 		var emit_ok = true;
@@ -161,6 +166,8 @@ pub fn cmd_fixpoint(manifest_path: str): !CompilerErr {
 
 	println("[1/3] Emitting C from the current compiler...");
 	var opts = CompileOptions();
+	apply_project_build_config(&opts, &config);
+	resolve_dependencies(&config, &opts)?;
 	opts.input_path = config.entry;
 	opts.emit_c_path = s1_p.raw;
 	opts.only_emit_c = true;
