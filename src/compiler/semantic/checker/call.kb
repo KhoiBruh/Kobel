@@ -503,7 +503,7 @@ impl BodyChecker {
 				if (lam.body is LambdaExpr) {
 					self.report_error(lam.body, "Lambda cannot return another lambda/closure");
 				}
-				if (inferred_ret != null && inferred_ret.kind != DataType.NONE) {
+				if ((inferred_ret?.kind ?: DataType.NONE) != DataType.NONE) {
 					var lam_hint = inferred_ret;
 					if (lam_hint is TypePayload.ErrorUnion as eu) {
 						if (eu.ok.kind != DataType.NONE) lam_hint = eu.ok;

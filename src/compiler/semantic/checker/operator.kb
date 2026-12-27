@@ -76,7 +76,7 @@ impl BodyChecker {
 			if (!is_shift && left_untyped_sym != null && right_untyped_sym != null) {
 				self.finalize_untyped_int(left_untyped_sym);
 				self.finalize_untyped_int(right_untyped_sym);
-			} else if (left_untyped_sym != null && left_untyped_sym.untyped_int_decl != null && !is_shift) {
+			} else if (left_untyped_sym?.untyped_int_decl != null && !is_shift) {
 				if (!self.is_untyped_int_literal(bin.right)) {
 					if (self.can_adopt_untyped_int(left_untyped_sym, rt)) {
 						self.adopt_untyped_int_var(left_untyped_sym, rt);
@@ -86,7 +86,7 @@ impl BodyChecker {
 						self.finalize_untyped_int(left_untyped_sym);
 					}
 				}
-			} else if (right_untyped_sym != null && right_untyped_sym.untyped_int_decl != null && !is_shift) {
+			} else if (right_untyped_sym?.untyped_int_decl != null && !is_shift) {
 				if (!self.is_untyped_int_literal(bin.left)) {
 					if (self.can_adopt_untyped_int(right_untyped_sym, lt)) {
 						self.adopt_untyped_int_var(right_untyped_sym, lt);
@@ -303,7 +303,7 @@ impl BodyChecker {
 	}
 
 	fn check_equality_op(&self, node: *AstNode, bin: *BinaryExpr, lt: *Type, rt: *Type): *Type {
-		if (lt.kind == DataType.ERROR_UNION || rt.kind == DataType.ERROR_UNION) {
+		if (DataType.ERROR_UNION in [lt.kind, rt.kind]) {
 			self.report_error(
 				node,
 				"Cannot compare error union with '==' or '!=' directly; " +
@@ -337,7 +337,7 @@ impl BodyChecker {
 		}
 
 		if (lt is TypePayload.Pointer as lp && rt is TypePayload.Pointer as rp) {
-			if (lp.pointee.kind == DataType.NONE || rp.pointee.kind == DataType.NONE) {
+			if (DataType.NONE in [lp.pointee.kind, rp.pointee.kind]) {
 				return self.prims().t_bool();
 			}
 		}

@@ -92,7 +92,7 @@ impl SourceMapper {
 	pub fn line_end_offset(*self, line1: usz): usz {
 		val s = self.line_start_offset(line1);
 		var e = if (line1 < self.line_starts.len) self.line_starts[line1] else self.src.len;
-		while (e > s && (self.src[e - 1] == '\n' || self.src[e - 1] == '\r')) e--;
+		while (e > s && self.src[e - 1] in ['\n', '\r']) e--;
 		return e;
 	}
 
@@ -121,7 +121,7 @@ impl SourceMapper {
 	pub fn line_indent(*self, line1: usz): str {
 		val ln = self.line_text(line1);
 		var i = 0;
-		while (i < ln.len && (ln[i] == ' ' || ln[i] == '\t')) i++;
+		while (i < ln.len && ln[i] in [' ', '\t']) i++;
 		return ln.slice(0, i);
 	}
 
@@ -187,7 +187,7 @@ fn has_comment_in_text(text: str): bool {
 			}
 			continue;
 		}
-		if (ch == '/' && i + 1 < text.len && (text[i + 1] == '/' || text[i + 1] == '*')) {
+		if (ch == '/' && i + 1 < text.len && text[i + 1] in ['/', '*']) {
 			return true;
 		}
 		i++;
@@ -197,12 +197,12 @@ fn has_comment_in_text(text: str): bool {
 
 fn trim_outer_blank_lines(text: str): str {
 	var start = 0;
-	while (start < text.len && (text[start] == '\r' || text[start] == '\n')) start++;
+	while (start < text.len && text[start] in ['\r', '\n']) start++;
 	var end = text.len;
-	while (end > start && (text[end - 1] == ' ' || text[end - 1] == '\t' || text[end - 1] == '\r')) {
+	while (end > start && text[end - 1] in [' ', '\t', '\r']) {
 		end--;
 	}
-	while (end > start && (text[end - 1] == '\n' || text[end - 1] == '\r')) end--;
+	while (end > start && text[end - 1] in ['\n', '\r']) end--;
 	return text.slice(start, end);
 }
 
@@ -218,7 +218,7 @@ fn dedent_block_interior(inner_raw: str, outer_indent: str): str {
 		val t = ln.trim();
 		if (!t.empty()) {
 			var k = 0;
-			while (k < ln.len && (ln[k] == ' ' || ln[k] == '\t')) k++;
+			while (k < ln.len && ln[k] in [' ', '\t']) k++;
 			first_ws = ln.slice(0, k);
 			has_nonempty = true;
 			break;

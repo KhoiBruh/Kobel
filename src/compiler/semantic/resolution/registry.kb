@@ -238,7 +238,7 @@ impl TypeResolver {
 
 			val arg = arg_asts[i];
 			val ty = self.resolve_ast_type(arg);
-			if (ty == null || ty.kind == DataType.NONE) continue;
+			if ((ty?.kind ?: DataType.NONE) == DataType.NONE) continue;
 			if (ty.kind == DataType.FN) {
 				self.report_error(arg, "Lambda/closure type cannot be used as a generic type argument");
 				continue;

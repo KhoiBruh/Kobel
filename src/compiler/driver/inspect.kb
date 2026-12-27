@@ -811,7 +811,7 @@ pub fn build_inspect_html(file_path: str, src: str): str {
 		// Render line comment as dimmed comment span
 		if (c == '/' && i + 1 < src.len && src[i + 1] == '/') {
 			var end_i = i;
-			while (end_i < src.len && src[end_i] != '\n' && src[end_i] != '\r') end_i++;
+			while (end_i < src.len && src[end_i] !in ['\n', '\r']) end_i++;
 			val cmt = src.slice(i, end_i);
 			code_html += "<span class=\"tok r-comment\" data-t=\"COMMENT\" data-r=\"comment\" data-s=\"${line}:${col}\" data-d=\"Line comment (skipped by lexer)\" data-a=\"\" data-e=\"\">${html_escape(cmt)}</span>";
 			col += end_i - i;

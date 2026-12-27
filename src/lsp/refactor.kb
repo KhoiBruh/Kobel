@@ -322,7 +322,7 @@ pub fn code_actions_json(
 			if (!imp.wildcard && !imp.used) {
 				unused_edits += make_text_edit(imp.line, 1, imp.line + 1, 1, "");
 				unused_count++;
-				if (imp.line >= req_start1 && imp.line <= req_end1) {
+				if (imp.line in req_start1..req_end1) {
 					val single_edits = JsonValue.arr();
 					single_edits += make_text_edit(imp.line, 1, imp.line + 1, 1, "");
 					actions += make_code_action(
@@ -476,7 +476,7 @@ pub fn code_actions_json(
 			if (tok.span.line == def.line && tok.type == TokenType.KW_VAR && tok.span.col < def.col) {
 				all_var_edits += make_text_edit(tok.span.line, tok.span.col, tok.span.line, tok.span.col + 3, "val");
 				all_var_count++;
-				if (def.line >= req_start1 && def.line <= req_end1) {
+				if (def.line in req_start1..req_end1) {
 					val edits = JsonValue.arr();
 					edits += make_text_edit(tok.span.line, tok.span.col, tok.span.line, tok.span.col + 3, "val");
 					actions += make_code_action(
@@ -522,7 +522,7 @@ pub fn code_actions_json(
 		if (def.role !in [SymRole.LOCAL, SymRole.PARAM]) continue;
 		if (!paths_equal(def.file_path, file_path)) continue;
 		if (def.name.empty() || def.name == "self" || def.name.starts_with("_")) continue;
-		if (def.line < req_start1 || def.line > req_end1) continue;
+		if (def.line !in req_start1..req_end1) continue;
 		if (has_usage_ref(index, def.key)) continue;
 		if (def.role == SymRole.PARAM && !def.container.empty()) {
 			val owner_res = index.get_def(def.container);

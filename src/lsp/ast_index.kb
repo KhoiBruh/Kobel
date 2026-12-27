@@ -467,7 +467,7 @@ impl SemanticIndex {
 		var best_len = 0;
 		for (idx in list) {
 			val r = self.refs[idx];
-			if (r.line == line1 && col1 >= r.col && col1 <= r.col + r.len) {
+			if (r.line == line1 && col1 in r.col..(r.col + r.len)) {
 				if (!has_match || r.len <= best_len) {
 					best = r;
 					best_len = r.len;
@@ -1838,7 +1838,7 @@ pub fn finish_semantic_index(
 
 	if (has_symtab && symtab != null) {
 		for (inst in symtab.gen.records) {
-			if (inst != null && inst.template != null && !inst.c_name.empty() && !inst.template.name.empty()) {
+			if (inst?.template != null && !inst.c_name.empty() && !inst.template.name.empty()) {
 				val tmod = if (!inst.template.module.empty()) inst.template.module else "std";
 				val base_val = "${tmod}:${inst.template.name}";
 				index.c_inst_to_base[inst.c_name] = base_val;

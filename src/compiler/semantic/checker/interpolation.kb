@@ -37,7 +37,7 @@ impl BodyChecker {
 	}
 
 	fn ensure_to_str(&self, node: *AstNode, ty: *Type) {
-		if (ty == null || ty.kind == DataType.STR) return;
+		if ((ty?.kind ?: DataType.NONE) == DataType.STR) return;
 
 		val trait_to_str = self.symtab.find_trait("Stringer");
 		if (trait_to_str != null) {

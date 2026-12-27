@@ -355,7 +355,7 @@ fn compute_live_module_defs(index: *SemanticIndex, doc_mod: str): HashSet<str> {
 	var private_types = HashSet<str>();
 
 	for (def in index.defs) {
-		if ((def.role == SymRole.STRUCT || def.role == SymRole.OBJECT || def.role == SymRole.ENUM) && !def.is_public) {
+		if (def.role in [SymRole.STRUCT, SymRole.OBJECT, SymRole.ENUM] && !def.is_public) {
 			private_types += def.key;
 		}
 		if (def.module_name == doc_mod && def.role == SymRole.METHOD && !def.container.empty()) {

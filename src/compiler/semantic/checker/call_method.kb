@@ -54,7 +54,7 @@ impl BodyChecker {
 				if (matched == null) matched = m;
 			}
 		}
-		if (matched != null && matched.ast_node != null) {
+		if (matched?.ast_node != null) {
 			self.append_defaults(matched.ast_node, argc, call);
 		}
 		return matched;

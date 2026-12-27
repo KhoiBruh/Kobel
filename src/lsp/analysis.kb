@@ -188,7 +188,7 @@ pub fn find_token_at(*tokens: List<Token>, target_line: usz, target_col: usz): T
 	for (tok in tokens) {
 		if (tok.span.line == target_line) {
 			val len = tok.text.len;
-			if (target_col >= tok.span.col && target_col <= (tok.span.col + len)) return tok;
+			if (target_col in tok.span.col..(tok.span.col + len)) return tok;
 		}
 	}
 	return IndexErr.NotFound;
@@ -770,7 +770,7 @@ impl AnalysisResult {
 
 	fn strip_type_base(*self, raw_ty: str): str {
 		var ts = raw_ty.trim();
-		while (!ts.empty() && (ts[0] == '?' || ts[0] == '*' || ts[0] == '&')) {
+		while (!ts.empty() && ts[0] in ['?', '*', '&']) {
 			ts = ts.slice(1).trim();
 		}
 		if (ts.ends_with("?")) ts = ts.strip_suffix("?").trim();
@@ -787,7 +787,7 @@ impl AnalysisResult {
 
 	fn extract_index_elem_type(raw_ty: str): str {
 		var ts = raw_ty.trim();
-		while (!ts.empty() && (ts[0] == '?' || ts[0] == '*' || ts[0] == '&')) {
+		while (!ts.empty() && ts[0] in ['?', '*', '&']) {
 			ts = ts.slice(1).trim();
 		}
 		if (ts == "str") return "char";
@@ -804,8 +804,8 @@ impl AnalysisResult {
 				// Extract value type (second generic arg at top-level comma)
 				var depth = 0;
 				for (i, ch in args) {
-					if (ch == '<' || ch == '[') depth++;
-					else if (ch == '>' || ch == ']') { if (depth > 0) depth--; }
+					if (ch in ['<', '[']) depth++;
+					else if (ch in ['>', ']']) { if (depth > 0) depth--; }
 					else if (ch == ',' && depth == 0) return args.slice(i + 1).trim();
 				}
 			}
@@ -1018,7 +1018,7 @@ impl AnalysisResult {
 			val member = seg_names[k];
 			val want_call = seg_is_call[k];
 			var next_ty = "";
-			if ((base == "str" || base == "__array__") && member == "len") {
+			if (base in ["str", "__array__"] && member == "len") {
 				next_ty = "usz";
 			} else {
 				for (d in self.index.defs) {
@@ -1356,7 +1356,7 @@ impl AnalysisResult {
 			val target_type_name = if (!raw_ty.empty()) self.strip_type_base(raw_ty) else "";
 			var seen = HashSet<str>();
 
-			if (target_type_name == "str" || target_type_name == "__array__") {
+			if (target_type_name in ["str", "__array__"]) {
 				seen += "len";
 				add_completion_item(items, "len", Completion.FIELD.value, "len: usz", "0_len");
 			}
@@ -1407,7 +1407,7 @@ impl AnalysisResult {
 			var sort_p = "2_";
 			if (def.role in [SymRole.LOCAL, SymRole.PARAM]) {
 				if (!paths_equal(def.file_path, self.file_path)) continue;
-				if (def.line > line1 || def.line < fn_line) continue;
+				if (def.line !in fn_line..line1) continue;
 				sort_p = "0_";
 			} else if (
 				def.role in [SymRole.FIELD, SymRole.METHOD, SymRole.ENUM_VARIANT, SymRole.MODULE]

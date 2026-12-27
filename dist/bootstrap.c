@@ -22593,7 +22593,7 @@ continue;
 }
 if (c == '/' && i + 1 < src.len && src.data[i + 1] == '/') {
 size_t end_i = i;
-while (end_i < src.len && src.data[end_i] != '\n' && src.data[end_i] != '\r') {
+while (end_i < src.len && !(src.data[end_i] == '\n' || src.data[end_i] == '\r')) {
 end_i++;
 }
 kobel_str cmt = kobel_slice(src, i, end_i);
@@ -28211,7 +28211,7 @@ continue;
 }
 compiler__ast__AstNode* arg = std__collections__List_mut_ptr_compiler__ast__AstNode_get(arg_asts, i);
 compiler__semantic__types__Type* ty = compiler__semantic__resolution__TypeResolver_resolve_ast_type(self, arg);
-if (ty == NULL || ty->kind == 0) {
+if ((ty != NULL ? ty->kind : 0) == 0) {
 if (__for_up) {
 __for_go = __for_i + 1 < __for_e;
 } else {
@@ -36345,7 +36345,7 @@ compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat((
 return ty;
 }
 }
-if (src_ty->kind == 21 || ty->kind == 21 || compiler__semantic__types__Type_is_fault(src_ty) || compiler__semantic__types__Type_is_fault(ty)) {
+if ((21 == src_ty->kind || 21 == ty->kind) || compiler__semantic__types__Type_is_fault(src_ty) || compiler__semantic__types__Type_is_fault(ty)) {
 compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Cannot cast fault or error union with 'as'"));
 return ty;
 }
@@ -36998,7 +36998,7 @@ compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat((
 if (lam->body != NULL && lam->body->data.tag == compiler__ast__NodeData__LambdaExpr__TAG) {
 compiler__semantic__checker__BodyChecker_report_error(self, lam->body, KOBEL_STR("Lambda cannot return another lambda/closure"));
 }
-if (inferred_ret != NULL && inferred_ret->kind != 0) {
+if ((inferred_ret != NULL ? inferred_ret->kind : 0) != 0) {
 compiler__semantic__types__Type* lam_hint = inferred_ret;
 {
 compiler__semantic__types__TypePayload__ErrorUnion* eu = NULL;
@@ -40554,7 +40554,7 @@ compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Err
 return op_eu->ok;
 }
 compiler__semantic__types__Type* ret_ty = self->current_fn_return_type;
-if (self->in_main_fn && (ret_ty == NULL || ret_ty->kind == 0)) {
+if (self->in_main_fn && (ret_ty != NULL ? ret_ty->kind : 0) == 0) {
 (*(*self->symtab).sem).main_uses_any_fault = true;
 return op_eu->ok;
 }
@@ -41091,7 +41091,7 @@ __for_i = __for_i + 1;
 continue;
 }
 compiler__semantic__types__Type* arg_ty = compiler__semantic__checker__BodyChecker_check_expr(self, arg, NULL);
-if (arg_ty == NULL || arg_ty->kind == 0) {
+if ((arg_ty != NULL ? arg_ty->kind : 0) == 0) {
 __for_i = __for_i + 1;
 continue;
 }
@@ -41278,7 +41278,7 @@ break;
 }
 compiler__ast__StructField f = std__collections__List_compiler__ast__StructField_get(&decl->fields, i);
 compiler__semantic__types__Type* arg_ty = compiler__semantic__checker__BodyChecker_check_expr(self, arg, NULL);
-if (arg_ty == NULL || arg_ty->kind == 0) {
+if ((arg_ty != NULL ? arg_ty->kind : 0) == 0) {
 __for_i = __for_i + 1;
 continue;
 }
@@ -41428,7 +41428,7 @@ return compiler__semantic__types__PrimTypes_t_str(compiler__semantic__checker__B
 }
 
 void compiler__semantic__checker__BodyChecker_ensure_to_str(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__semantic__types__Type* ty) {
-if (ty == NULL || ty->kind == 15) {
+if ((ty != NULL ? ty->kind : 0) == 15) {
 return;
 }
 compiler__semantic__types__TraitInfo* trait_to_str = compiler__semantic__symbols__SymbolTable_find_trait(self->symtab, KOBEL_STR("Stringer"));
@@ -41780,7 +41780,7 @@ return lt;
 }
 
 compiler__semantic__types__Type* compiler__semantic__checker__BodyChecker_check_equality_op(compiler__semantic__checker__BodyChecker* self, compiler__ast__AstNode* node, compiler__ast__NodeData__BinaryExpr* bin, compiler__semantic__types__Type* lt, compiler__semantic__types__Type* rt) {
-if (lt->kind == 21 || rt->kind == 21) {
+if (21 == lt->kind || 21 == rt->kind) {
 compiler__semantic__checker__BodyChecker_report_error(self, node, kobel_concat((const kobel_str[]){ KOBEL_STR("Cannot compare error union with '==' or '!=' directly; "), KOBEL_STR("handle with '!:', '!', or match with 'is' / 'when'") }, 2));
 return compiler__semantic__types__PrimTypes_t_bool(compiler__semantic__checker__BodyChecker_prims(self));
 }
@@ -41816,7 +41816,7 @@ return compiler__semantic__types__PrimTypes_t_bool(compiler__semantic__checker__
 compiler__semantic__types__TypePayload__Pointer* lp = NULL;
 compiler__semantic__types__TypePayload__Pointer* rp = NULL;
 if (lt != NULL && lt->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (lp = (compiler__semantic__types__TypePayload__Pointer*)(&lt->data.u.Pointer), 1) && rt != NULL && rt->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (rp = (compiler__semantic__types__TypePayload__Pointer*)(&rt->data.u.Pointer), 1)) {
-if ((*lp->pointee).kind == 0 || (*rp->pointee).kind == 0) {
+if (0 == (*lp->pointee).kind || 0 == (*rp->pointee).kind) {
 return compiler__semantic__types__PrimTypes_t_bool(compiler__semantic__checker__BodyChecker_prims(self));
 }
 }
@@ -45307,7 +45307,7 @@ if (val_ty->kind == 19) {
 compiler__semantic__checker__BodyChecker_report_error(self, node, KOBEL_STR("Function cannot return a lambda/closure"));
 }
 self->current_fn_return_type = val_ty;
-} else if (self->in_main_fn && !self->in_lambda && (self->current_fn_return_type == NULL || (*self->current_fn_return_type).kind == 0)) {
+} else if (self->in_main_fn && !self->in_lambda && (self->current_fn_return_type != NULL ? self->current_fn_return_type->kind : 0) == 0) {
 compiler__semantic__types__Type* val_ty = compiler__semantic__checker__BodyChecker_check_expr(self, ret->value, NULL);
 checked_ret_ty = val_ty;
 if (compiler__semantic__types__Type_is_fault(val_ty)) {
@@ -66627,7 +66627,7 @@ while (__for_i < __for_n) {
 compiler__lexer__Token tok = std__collections__List_compiler__lexer__Token_at(tokens, __for_i);
 if (tok.span.line == target_line) {
 size_t len = tok.text.len;
-if (target_col >= tok.span.col && target_col <= tok.span.col + len) {
+if (std__range__Range_usz_contains(&(std__range__Range_usz){ tok.span.col, tok.span.col + len, true }, target_col)) {
 return (__kobel_eu_compiler__lexer__Token__lsp__IndexErr){ .is_ok = true, .u = { .ok = tok } };
 }
 }
@@ -68336,7 +68336,7 @@ if (!lsp__paths_equal(def->file_path, self->file_path)) {
 __for_i = __for_i + 1;
 continue;
 }
-if (def->line > line1 || def->line < fn_line) {
+if (!std__range__Range_usz_contains(&(std__range__Range_usz){ fn_line, line1, true }, def->line)) {
 __for_i = __for_i + 1;
 continue;
 }
@@ -69427,7 +69427,7 @@ size_t __for_i = 0;
 while (__for_i < __for_n) {
 size_t idx = std__collections__List_usz_at(list, __for_i);
 lsp__RefInfo r = std__collections__List_lsp__RefInfo_get(&self->refs, idx);
-if (r.line == line1 && col1 >= r.col && col1 <= r.col + r.len) {
+if (r.line == line1 && std__range__Range_usz_contains(&(std__range__Range_usz){ r.col, r.col + r.len, true }, col1)) {
 if (!has_match || r.len <= best_len) {
 best = r;
 best_len = r.len;
@@ -72764,7 +72764,7 @@ if (str_empty(ty_str) || line1 == 0) {
 return;
 }
 size_t l0 = line1 - 1;
-if (l0 < self->start_line0 || l0 > self->end_line0) {
+if (!std__range__Range_usz_contains(&(std__range__Range_usz){ self->start_line0, self->end_line0, true }, l0)) {
 return;
 }
 size_t c0 = end_col1 > 0 ? end_col1 - 1 : 0;
@@ -78146,7 +78146,7 @@ lsp__ImportInfo imp = std__collections__List_lsp__ImportInfo_at(imps, __for_i);
 if (!imp.wildcard && !imp.used) {
 json__JsonValue_plus_assign(unused_edits, lsp__make_text_edit(imp.line, 1, imp.line + 1, 1, KOBEL_STR("")));
 unused_count++;
-if (imp.line >= req_start1 && imp.line <= req_end1) {
+if (std__range__Range_usz_contains(&(std__range__Range_usz){ req_start1, req_end1, true }, imp.line)) {
 json__JsonValue* single_edits = json__JsonValue_arr();
 json__JsonValue_plus_assign(single_edits, lsp__make_text_edit(imp.line, 1, imp.line + 1, 1, KOBEL_STR("")));
 json__JsonValue_plus_assign(actions, lsp__make_code_action(kobel_concat((const kobel_str[]){ KOBEL_STR("Remove unused import '"), imp.target_module, KOBEL_STR("."), imp.symbol_name, KOBEL_STR("'") }, 5), KOBEL_STR("quickfix"), uri, single_edits, true));
@@ -78348,7 +78348,7 @@ compiler__lexer__Token tok = std__collections__List_compiler__lexer__Token_at(to
 if (tok.span.line == def->line && tok.type == 65 && tok.span.col < def->col) {
 json__JsonValue_plus_assign(all_var_edits, lsp__make_text_edit(tok.span.line, tok.span.col, tok.span.line, tok.span.col + 3, KOBEL_STR("val")));
 all_var_count++;
-if (def->line >= req_start1 && def->line <= req_end1) {
+if (std__range__Range_usz_contains(&(std__range__Range_usz){ req_start1, req_end1, true }, def->line)) {
 json__JsonValue* edits = json__JsonValue_arr();
 json__JsonValue_plus_assign(edits, lsp__make_text_edit(tok.span.line, tok.span.col, tok.span.line, tok.span.col + 3, KOBEL_STR("val")));
 json__JsonValue_plus_assign(actions, lsp__make_code_action(kobel_concat((const kobel_str[]){ KOBEL_STR("Convert 'var "), def->name, KOBEL_STR("' to 'val "), def->name, KOBEL_STR("'") }, 5), KOBEL_STR("quickfix"), uri, edits, true));
@@ -78414,7 +78414,7 @@ if (str_empty(def->name) || kobel_streq(def->name, KOBEL_STR("self")) || str_sta
 __for_i = __for_i + 1;
 continue;
 }
-if (def->line < req_start1 || def->line > req_end1) {
+if (!std__range__Range_usz_contains(&(std__range__Range_usz){ req_start1, req_end1, true }, def->line)) {
 __for_i = __for_i + 1;
 continue;
 }

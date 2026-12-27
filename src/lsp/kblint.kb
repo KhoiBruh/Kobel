@@ -331,7 +331,7 @@ fn desugar_kblint_pattern(raw: str): str {
 			i++;
 			continue;
 		}
-		if (ch == '"' || ch == '\'') {
+		if (ch in ['"', '\'']) {
 			in_str = true;
 			quote = ch;
 			sb += ch;
@@ -458,7 +458,7 @@ pub fn parse_kblint_source(src: str, ruleset: &KblintRuleSet) {
 				"unnecessary" -> unnecessary = value == "true";
 				"severity" -> {
 					val sv = kblint_strip_quotes(value);
-					if (sv == "info" || sv == "information") severity = 3;
+					if (sv in ["info", "information"]) severity = 3;
 					else if (sv == "hint") severity = 4;
 					else severity = LINT_SEV_WARNING;
 				}

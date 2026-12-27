@@ -51,7 +51,7 @@ impl BodyChecker {
 			if (p.type_node == null) continue;
 
 			val arg_ty = self.check_expr(arg);
-			if (arg_ty == null || arg_ty.kind == DataType.NONE) continue;
+			if ((arg_ty?.kind ?: DataType.NONE) == DataType.NONE) continue;
 
 			self.match_type_param(p.type_node, arg_ty, fn_decl.type_params, inferred);
 		}
@@ -148,7 +148,7 @@ impl BodyChecker {
 			val f = decl.fields[i];
 
 			val arg_ty = self.check_expr(arg);
-			if (arg_ty == null || arg_ty.kind == DataType.NONE) continue;
+			if ((arg_ty?.kind ?: DataType.NONE) == DataType.NONE) continue;
 
 			self.match_type_param(f.type_node, arg_ty, decl.type_params, inferred);
 		}

@@ -441,8 +441,8 @@ impl StructType {
 
 	pub fn find_method_overload(*self, name: str, argc: usz, recv_is_mut: bool): ?*MethodInfo {
 		for (pass in 0..<4) {
-			val want_op = (pass == 1 || pass == 3);
-			val want_var = (pass == 2 || pass == 3);
+			val want_op = pass in [1, 3];
+			val want_var = pass in [2, 3];
 			var first_match: ?*MethodInfo = null;
 			var matched_count: usz = 0;
 			var const_match: ?*MethodInfo = null;

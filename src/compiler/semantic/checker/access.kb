@@ -368,7 +368,7 @@ impl BodyChecker {
 			};
 
 			if (base_ty.kind in [DataType.ARRAY, DataType.STR]) {
-				if (idx_untyped_sym != null && idx_untyped_sym.untyped_int_decl != null) {
+				if (idx_untyped_sym?.untyped_int_decl != null) {
 					val usz_ty = self.prims().t_usz();
 					if (self.can_adopt_untyped_int(idx_untyped_sym, usz_ty)) {
 						self.adopt_untyped_int_var(idx_untyped_sym, usz_ty);
@@ -397,7 +397,7 @@ impl BodyChecker {
 				arg_types += base_ty;
 				arg_types += index_ty;
 				val mi = (
-					if (idx_untyped_sym != null && idx_untyped_sym.untyped_int_decl != null)
+					if (idx_untyped_sym?.untyped_int_decl != null)
 						self.find_index_op_for_untyped(node, s_info, "get", 2, idx_untyped_sym, recv_is_mut)
 					else
 						s_info.find_operator("get", arg_types, recv_is_mut)
@@ -409,7 +409,7 @@ impl BodyChecker {
 					val mi_fn_ty = mi.fn_type;
 					if (mi_fn_ty is TypePayload.Fn as fn_info) {
 						val param_ty = fn_info.param_types[1];
-						if (idx_untyped_sym != null && idx_untyped_sym.untyped_int_decl != null) {
+						if (idx_untyped_sym?.untyped_int_decl != null) {
 							if (self.can_adopt_untyped_int(idx_untyped_sym, param_ty)) {
 								self.adopt_untyped_int_var(idx_untyped_sym, param_ty);
 								index_ty = param_ty;
@@ -666,7 +666,7 @@ impl BodyChecker {
 			val val_ty = self.check_expr(asgn.value, val_expected);
 			self.is_stmt_level = prev_stmt;
 
-			if (untyped_target_sym != null && untyped_target_sym.untyped_int_decl != null) {
+			if (untyped_target_sym?.untyped_int_decl != null) {
 				if (self.is_untyped_int_literal(asgn.value)) {
 					if (asgn.op == TokenType.EQUAL && self.is_neg_untyped_int_literal(asgn.value)) {
 						untyped_target_sym.untyped_int_signed = true;
@@ -863,7 +863,7 @@ impl BodyChecker {
 		if (val_ty_raw != null) arg_types += val_ty_raw;
 
 		val mi = (
-			if (idx_untyped_sym != null && idx_untyped_sym.untyped_int_decl != null)
+			if (idx_untyped_sym?.untyped_int_decl != null)
 				self.find_index_op_for_untyped(node, s_info, "set", 3, idx_untyped_sym, true)
 			else
 				s_info.find_operator("set", arg_types)
@@ -908,7 +908,7 @@ impl BodyChecker {
 			val_expr = self.arena.node(NodeData.BinaryExpr(get_expr, op, operand), node.span);
 		}
 
-		if (idx_untyped_sym != null && idx_untyped_sym.untyped_int_decl != null) {
+		if (idx_untyped_sym?.untyped_int_decl != null) {
 			if (self.can_adopt_untyped_int(idx_untyped_sym, idx_param_ty)) {
 				self.adopt_untyped_int_var(idx_untyped_sym, idx_param_ty);
 				idx_ty_raw = idx_param_ty;
@@ -921,7 +921,7 @@ impl BodyChecker {
 		}
 		self.ensure(idx_param_ty.can_assign(idx_ty_raw), node, "Index type mismatch in index ${what}");
 
-		if (rhs != null && rhs_untyped_sym != null && rhs_untyped_sym.untyped_int_decl != null) {
+		if (rhs != null && rhs_untyped_sym?.untyped_int_decl != null) {
 			if (self.can_adopt_untyped_int(rhs_untyped_sym, val_param_ty)) {
 				self.adopt_untyped_int_var(rhs_untyped_sym, val_param_ty);
 				val_ty_raw = val_param_ty;
@@ -1041,7 +1041,7 @@ impl BodyChecker {
 				);
 				return ty;
 			}
-			if (src_ty.kind == DataType.ERROR_UNION || ty.kind == DataType.ERROR_UNION || src_ty.is_fault() || ty.is_fault()) {
+			if (DataType.ERROR_UNION in [src_ty.kind, ty.kind] || src_ty.is_fault() || ty.is_fault()) {
 				self.report_error(node, "Cannot cast fault or error union with 'as'");
 				return ty;
 			}

@@ -164,7 +164,7 @@ impl InlayCollector {
 	fn add_type_hint(&self, line1: usz, end_col1: usz, ty_str: str) {
 		if (ty_str.empty() || line1 == 0) return;
 		val l0 = line1 - 1;
-		if (l0 < self.start_line0 || l0 > self.end_line0) return;
+		if (l0 !in self.start_line0..self.end_line0) return;
 		val c0 = if (end_col1 > 0) end_col1 - 1 else 0;
 
 		val pos = JsonValue.obj();

@@ -631,7 +631,7 @@ impl BodyChecker {
 				} else if (
 					self.in_main_fn &&
 					!self.in_lambda &&
-					(self.current_fn_return_type == null || self.current_fn_return_type.kind == DataType.NONE)
+					(self.current_fn_return_type?.kind ?: DataType.NONE) == DataType.NONE
 				) {
 					val val_ty = self.check_expr(ret.value);
 					checked_ret_ty = val_ty;

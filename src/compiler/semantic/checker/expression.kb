@@ -189,7 +189,7 @@ impl BodyChecker {
 			}
 			if (!self.is_assign_target && sym.untyped_int_decl != null) {
 				val mut_sym = self.symtab.lookup_local_mut(id.name);
-				if (mut_sym != null && mut_sym.untyped_int_decl != null) {
+				if (mut_sym?.untyped_int_decl != null) {
 					if (self.can_adopt_untyped_int(mut_sym, expected)) {
 						self.adopt_untyped_int_var(mut_sym, expected!);
 					} else if (!self.defer_untyped_int_finalize) {
@@ -235,7 +235,7 @@ impl BodyChecker {
 						return op_eu.ok;
 					}
 					val ret_ty = self.current_fn_return_type;
-					if (self.in_main_fn && (ret_ty == null || ret_ty.kind == DataType.NONE)) {
+					if (self.in_main_fn && (ret_ty?.kind ?: DataType.NONE) == DataType.NONE) {
 						self.symtab.sem.main_uses_any_fault = true;
 						return op_eu.ok;
 					}
