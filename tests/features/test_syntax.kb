@@ -25,15 +25,21 @@ struct Counter {
 }
 
 struct PointConst {
-	pub const TAG: i32 = 42;
-	pub const ZERO = 0;
 	pub x: i32,
 	pub y: i32
 }
 
+impl PointConst {
+	pub const TAG: i32 = 42;
+	pub const ZERO = 0;
+}
+
 struct NodeConst {
-	const KIND = 100;
 	pub value: i32
+}
+
+impl NodeConst {
+	const KIND = 100;
 }
 
 struct ConfigWithDefaults {

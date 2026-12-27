@@ -62,9 +62,9 @@ impl Parser {
 			else -> {
 				if (token.type == TokenType.IDENTIFIER && (public || !next_is_expr)) {
 					when (token.text) {
-						"struct" -> yield self.parse_struct_decl(public, out_consts);
+						"struct" -> yield self.parse_struct_decl(public);
 						"trait" -> yield self.parse_trait_decl(public);
-						"impl" -> yield self.parse_impl_decl();
+						"impl" -> yield self.parse_impl_decl(out_consts);
 						"const" -> yield self.parse_const_decl(public);
 						"mod" -> yield self.parse_module_decl();
 						"object" -> yield self.parse_object_decl(public);

@@ -534,6 +534,8 @@ fn test_error_union_parsing() {
 	check_bad_program_syntax("fault Bad: u8 { A }", "Must reject fault with underlying type");
 	check_bad_program_syntax("fault Bad { A = 1 }", "Must reject fault variant with explicit integer value");
 	check_bad_program_syntax("fault Empty {}", "Must reject empty fault declaration");
+	check_bad_program_syntax("struct BadConst { pub const X: i32 = 1; x: i32 }", "Must reject const inside struct");
+	check_bad_program_syntax("trait T { fn f(*self); } struct S { x: i32 } impl T for S { const X: i32 = 1; fn f(*self) {} }", "Must reject const inside trait impl");
 	println("  [PASS] test_error_union_parsing");
 }
 

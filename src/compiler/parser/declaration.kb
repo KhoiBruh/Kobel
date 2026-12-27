@@ -197,7 +197,7 @@ impl Parser {
 		);
 	}
 
-	pub fn parse_struct_decl(&self, public: bool, out_consts: ?&List<&AstNode> = null): &AstNode {
+	pub fn parse_struct_decl(&self, public: bool): &AstNode {
 		val kw = self.advance(); // 'struct'
 		val name_tok = self.consume(TokenType.IDENTIFIER, "Expected struct name");
 		val type_params = self.parse_generic_params();
@@ -228,11 +228,8 @@ impl Parser {
 			}
 
 			if (self.check_ctx("const") && self.peek(1).type != TokenType.COLON) {
-				val c_decl = self.parse_const_decl(f_pub);
-				if (c_decl is ConstDecl as c) {
-					c.name = "${name_tok.text}__${c.name}";
-				}
-				if (out_consts != null) out_consts += c_decl;
+				self.error(self.peek(), "Constants belong in 'impl ${name_tok.text} { ... }', not inside 'struct'");
+				val _bad_const = self.parse_const_decl(f_pub);
 				continue;
 			}
 
@@ -403,7 +400,7 @@ impl Parser {
 		);
 	}
 
-	pub fn parse_impl_decl(&self): &AstNode {
+	pub fn parse_impl_decl(&self, out_consts: ?&List<&AstNode> = null): &AstNode {
 		val kw = self.advance(); // 'impl'
 		var type_params = self.parse_generic_params();
 		val first_name = self.consume(TokenType.IDENTIFIER, "Expected struct or trait name").text;
@@ -444,6 +441,20 @@ impl Parser {
 					val a_ty = self.parse_type();
 					self.consume(TokenType.SEMI_COLON, "Expected ';' after associated type binding");
 					bindings += AssocBinding(a_name.text, a_ty);
+				}
+				.check_ctx("const") -> {
+					val c_decl = self.parse_const_decl(m_pub);
+					if (!trait_name.empty()) {
+						self.error(
+							Token(TokenType.IDENTIFIER, "const", c_decl.span),
+							"Constants cannot be declared inside a trait implementation"
+						);
+					}
+					if (c_decl is ConstDecl as c) {
+						c.name = "${struct_name}__${c.name}";
+					}
+					val _attached = self.attach_attrs(c_decl, attrs);
+					if (out_consts != null) out_consts += c_decl;
 				}
 				.check(TokenType.KW_FN) -> methods += self.attach_attrs(self.parse_fn_decl(m_pub), attrs);
 				.check_ctx("op") -> methods += self.attach_attrs(self.parse_op_decl(m_pub), attrs);

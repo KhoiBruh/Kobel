@@ -6377,10 +6377,10 @@ compiler__ast__AstNode* compiler__parser__Parser_parse_fn_decl(compiler__parser_
 compiler__ast__AstNode* compiler__parser__Parser_parse_op_decl(compiler__parser__Parser* self, bool public);
 compiler__ast__AstNode* compiler__parser__Parser_parse_new_decl(compiler__parser__Parser* self, bool public);
 compiler__ast__AstNode* compiler__parser__Parser_parse_drop_decl(compiler__parser__Parser* self, bool public);
-compiler__ast__AstNode* compiler__parser__Parser_parse_struct_decl(compiler__parser__Parser* self, bool public, std__collections__List_mut_ptr_compiler__ast__AstNode* out_consts);
+compiler__ast__AstNode* compiler__parser__Parser_parse_struct_decl(compiler__parser__Parser* self, bool public);
 compiler__ast__AstNode* compiler__parser__Parser_parse_trait_decl(compiler__parser__Parser* self, bool public);
 compiler__ast__AstNode* compiler__parser__Parser_parse_object_decl(compiler__parser__Parser* self, bool public);
-compiler__ast__AstNode* compiler__parser__Parser_parse_impl_decl(compiler__parser__Parser* self);
+compiler__ast__AstNode* compiler__parser__Parser_parse_impl_decl(compiler__parser__Parser* self, std__collections__List_mut_ptr_compiler__ast__AstNode* out_consts);
 kobel_str compiler__parser__Parser_extract_fault_desc(compiler__parser__Parser* self, compiler__lexer__Token tok);
 std__collections__List_compiler__ast__EnumMember compiler__parser__Parser_parse_variant_members(compiler__parser__Parser* self, bool allow_value, kobel_str kind_label);
 compiler__ast__AstNode* compiler__parser__Parser_parse_enum_decl(compiler__parser__Parser* self, bool public);
@@ -15401,7 +15401,7 @@ return __ret_tmp;
 }
 }
 
-compiler__ast__AstNode* compiler__parser__Parser_parse_struct_decl(compiler__parser__Parser* self, bool public, std__collections__List_mut_ptr_compiler__ast__AstNode* out_consts) {
+compiler__ast__AstNode* compiler__parser__Parser_parse_struct_decl(compiler__parser__Parser* self, bool public) {
 compiler__lexer__Token kw = compiler__parser__Parser_advance(self);
 compiler__lexer__Token name_tok = compiler__parser__Parser_consume(self, 55, KOBEL_STR("Expected struct name"));
 std__collections__List_compiler__ast__GenericParam type_params = compiler__parser__Parser_parse_generic_params(self);
@@ -15424,16 +15424,8 @@ compiler__parser__Parser_advance(self);
 f_pub = true;
 }
 if (compiler__parser__Parser_check_ctx(self, KOBEL_STR("const")) && compiler__parser__Parser_peek_2(self, 1).type != 1) {
-compiler__ast__AstNode* c_decl = compiler__parser__Parser_parse_const_decl(self, f_pub);
-{
-compiler__ast__NodeData__ConstDecl* c = NULL;
-if (c_decl != NULL && c_decl->data.tag == compiler__ast__NodeData__ConstDecl__TAG && (c = (compiler__ast__NodeData__ConstDecl*)(&c_decl->data.u.ConstDecl), 1)) {
-c->name = kobel_concat(3, name_tok.text, KOBEL_STR("__"), c->name);
-}
-}
-if (out_consts != NULL) {
-std__collections__List_mut_ptr_compiler__ast__AstNode_plus_assign(out_consts, c_decl);
-}
+compiler__parser__Parser_error(self, compiler__parser__Parser_peek_1(self), kobel_concat(3, KOBEL_STR("Constants belong in 'impl "), name_tok.text, KOBEL_STR(" { ... }', not inside 'struct'")));
+compiler__ast__AstNode* _bad_const = compiler__parser__Parser_parse_const_decl(self, f_pub);
 continue;
 }
 if (compiler__parser__Parser_check_ctx(self, KOBEL_STR("op")) && compiler__parser__Parser_peek_2(self, 1).type != 1) {
@@ -15603,7 +15595,7 @@ return __ret_tmp;
 }
 }
 
-compiler__ast__AstNode* compiler__parser__Parser_parse_impl_decl(compiler__parser__Parser* self) {
+compiler__ast__AstNode* compiler__parser__Parser_parse_impl_decl(compiler__parser__Parser* self, std__collections__List_mut_ptr_compiler__ast__AstNode* out_consts) {
 compiler__lexer__Token kw = compiler__parser__Parser_advance(self);
 std__collections__List_compiler__ast__GenericParam type_params = compiler__parser__Parser_parse_generic_params(self);
 bool __kobel_alive_type_params = true;
@@ -15651,6 +15643,21 @@ compiler__parser__Parser_consume(self, 5, KOBEL_STR("Expected '=' in associated 
 compiler__ast__AstNode* a_ty = compiler__parser__Parser_parse_type(self);
 compiler__parser__Parser_consume(self, 0, KOBEL_STR("Expected ';' after associated type binding"));
 std__collections__List_compiler__ast__AssocBinding_plus_assign(&bindings, (compiler__ast__AssocBinding){ a_name.text, a_ty });
+} else if (compiler__parser__Parser_check_ctx(self, KOBEL_STR("const"))) {
+compiler__ast__AstNode* c_decl = compiler__parser__Parser_parse_const_decl(self, m_pub);
+if (!str_empty(trait_name)) {
+compiler__parser__Parser_error(self, (compiler__lexer__Token){ 55, KOBEL_STR("const"), c_decl->span }, KOBEL_STR("Constants cannot be declared inside a trait implementation"));
+}
+{
+compiler__ast__NodeData__ConstDecl* c = NULL;
+if (c_decl != NULL && c_decl->data.tag == compiler__ast__NodeData__ConstDecl__TAG && (c = (compiler__ast__NodeData__ConstDecl*)(&c_decl->data.u.ConstDecl), 1)) {
+c->name = kobel_concat(3, struct_name, KOBEL_STR("__"), c->name);
+}
+}
+compiler__ast__AstNode* _attached = compiler__parser__Parser_attach_attrs(self, c_decl, (__kobel_alive_attrs = false, attrs));
+if (out_consts != NULL) {
+std__collections__List_mut_ptr_compiler__ast__AstNode_plus_assign(out_consts, c_decl);
+}
 } else if (compiler__parser__Parser_check(self, 58)) {
 std__collections__List_mut_ptr_compiler__ast__AstNode_plus_assign(&methods, compiler__parser__Parser_attach_attrs(self, compiler__parser__Parser_parse_fn_decl(self, m_pub), (__kobel_alive_attrs = false, attrs)));
 } else if (compiler__parser__Parser_check_ctx(self, KOBEL_STR("op"))) {
@@ -17071,13 +17078,13 @@ decl = compiler__parser__Parser_parse_global_var_decl(self, public);
 } else {
 if (token.type == 55 && (public || !next_is_expr)) {
 if (kobel_streq(token.text, KOBEL_STR("struct"))) {
-decl = compiler__parser__Parser_parse_struct_decl(self, public, out_consts);
+decl = compiler__parser__Parser_parse_struct_decl(self, public);
 goto __when_end_43;
 } else if (kobel_streq(token.text, KOBEL_STR("trait"))) {
 decl = compiler__parser__Parser_parse_trait_decl(self, public);
 goto __when_end_43;
 } else if (kobel_streq(token.text, KOBEL_STR("impl"))) {
-decl = compiler__parser__Parser_parse_impl_decl(self);
+decl = compiler__parser__Parser_parse_impl_decl(self, out_consts);
 goto __when_end_43;
 } else if (kobel_streq(token.text, KOBEL_STR("const"))) {
 decl = compiler__parser__Parser_parse_const_decl(self, public);

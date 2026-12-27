@@ -8,16 +8,22 @@ struct Node {
 }
 
 struct Literal {
-	pub const TAG: i32 = 1;
 	pub tag: i32,
 	pub value: i32
 }
 
+impl Literal {
+	pub const TAG: i32 = 1;
+}
+
 struct Binary {
-	pub const TAG: i32 = 2;
 	pub tag: i32,
 	pub left: *Node,
 	pub right: *Node
+}
+
+impl Binary {
+	pub const TAG: i32 = 2;
 }
 
 fn eval(node: ?*Node): i32 {
@@ -58,15 +64,21 @@ struct BaseExpr {
 }
 
 struct NumExpr {
-	pub const TAG: ExprKind = ExprKind.NUM;
 	pub kind: ExprKind,
 	pub num: i32
 }
 
+impl NumExpr {
+	pub const TAG: ExprKind = ExprKind.NUM;
+}
+
 struct NegExpr {
-	pub const TAG: ExprKind = ExprKind.NEG;
 	pub kind: ExprKind,
 	pub inner: *BaseExpr
+}
+
+impl NegExpr {
+	pub const TAG: ExprKind = ExprKind.NEG;
 }
 
 fn eval_expr(e: *BaseExpr): i32 {
