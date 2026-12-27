@@ -1,0 +1,225 @@
+mod llvm;
+
+use std.collections.*;
+
+/*
+ * ============================================================================
+ * llvm.builder — RAII wrapper over LLVM IRBuilder
+ *
+ * Provides typed, concise IR emission helpers with zero string concatenation.
+ * ============================================================================
+ */
+
+pub struct LlvmBuilder {
+	pub raw: ?*RawBuilder = null
+}
+
+impl LlvmBuilder {
+
+	pub new(raw: ?*RawBuilder = null) => Self(raw);
+
+	drop {
+		val b = self.raw ?: return;
+		self.raw = null;
+		dispose_builder(b);
+	}
+
+	pub fn position_at_end(*self, block: LlvmBlock) =>
+		position_builder_at_end(self.raw!, block.raw);
+
+	pub fn insert_block(*self): ?*RawBasicBlock => get_insert_block(self.raw!);
+
+	pub fn has_terminator(*self): bool {
+		val bb = get_insert_block(self.raw!) ?: return false;
+		return get_basic_block_terminator(bb) != null;
+	}
+
+	// Memory & aggregates
+	pub fn alloca(*self, ty: LlvmType, name: str = ""): LlvmValue =>
+		LlvmValue(build_alloca(self.raw!, ty.raw, name.c_str()));
+
+	pub fn load(*self, ty: LlvmType, ptr_v: LlvmValue, name: str = ""): LlvmValue =>
+		LlvmValue(build_load2(self.raw!, ty.raw, ptr_v.raw, name.c_str()));
+
+	pub fn store(*self, val_v: LlvmValue, ptr_v: LlvmValue): LlvmValue =>
+		LlvmValue(build_store(self.raw!, val_v.raw, ptr_v.raw));
+
+	pub fn gep(
+		*self, elem_ty: LlvmType, ptr_v: LlvmValue, indices: *List<LlvmValue>, name: str = ""
+	): LlvmValue {
+		val n = indices.len;
+		if (n == 0) {
+			return LlvmValue(build_inbounds_gep2(self.raw!, elem_ty.raw, ptr_v.raw, null, 0, name.c_str()));
+		}
+		var buf = array_uninit<*RawValue>(n);
+		for (i in 0..<n) buf[i] = indices[i].raw;
+		return LlvmValue(
+			build_inbounds_gep2(self.raw!, elem_ty.raw, ptr_v.raw, buf.data, n as u32, name.c_str())
+		);
+	}
+
+	pub fn struct_gep(
+		*self, struct_ty: LlvmType, ptr_v: LlvmValue, index: u32, name: str = ""
+	): LlvmValue =>
+		LlvmValue(build_struct_gep2(self.raw!, struct_ty.raw, ptr_v.raw, index, name.c_str()));
+
+	pub fn extract_value(*self, agg: LlvmValue, index: u32, name: str = ""): LlvmValue =>
+		LlvmValue(build_extract_value(self.raw!, agg.raw, index, name.c_str()));
+
+	pub fn insert_value(
+		*self, agg: LlvmValue, elem: LlvmValue, index: u32, name: str = ""
+	): LlvmValue =>
+		LlvmValue(build_insert_value(self.raw!, agg.raw, elem.raw, index, name.c_str()));
+
+	pub fn global_string_ptr(*self, text: str, name: str = "str"): LlvmValue =>
+		LlvmValue(build_global_string_ptr(self.raw!, text.c_str(), name.c_str()));
+
+	// Terminators
+	pub fn ret_void(*self): LlvmValue => LlvmValue(build_ret_void(self.raw!));
+
+	pub fn ret(*self, val_v: LlvmValue): LlvmValue => LlvmValue(build_ret(self.raw!, val_v.raw));
+
+	pub fn br(*self, dest: LlvmBlock): LlvmValue => LlvmValue(build_br(self.raw!, dest.raw));
+
+	pub fn cond_br(*self, cond: LlvmValue, then_bb: LlvmBlock, else_bb: LlvmBlock): LlvmValue =>
+		LlvmValue(build_cond_br(self.raw!, cond.raw, then_bb.raw, else_bb.raw));
+
+	pub fn switch_on(*self, val_v: LlvmValue, else_bb: LlvmBlock, num_cases: u32): LlvmValue =>
+		LlvmValue(build_switch(self.raw!, val_v.raw, else_bb.raw, num_cases));
+
+	pub fn unreachable(*self): LlvmValue => LlvmValue(build_unreachable(self.raw!));
+
+	// Integer arithmetic
+	pub fn add(*self, lhs: LlvmValue, rhs: LlvmValue, name: str = ""): LlvmValue =>
+		LlvmValue(build_add(self.raw!, lhs.raw, rhs.raw, name.c_str()));
+
+	pub fn sub(*self, lhs: LlvmValue, rhs: LlvmValue, name: str = ""): LlvmValue =>
+		LlvmValue(build_sub(self.raw!, lhs.raw, rhs.raw, name.c_str()));
+
+	pub fn mul(*self, lhs: LlvmValue, rhs: LlvmValue, name: str = ""): LlvmValue =>
+		LlvmValue(build_mul(self.raw!, lhs.raw, rhs.raw, name.c_str()));
+
+	pub fn sdiv(*self, lhs: LlvmValue, rhs: LlvmValue, name: str = ""): LlvmValue =>
+		LlvmValue(build_sdiv(self.raw!, lhs.raw, rhs.raw, name.c_str()));
+
+	pub fn udiv(*self, lhs: LlvmValue, rhs: LlvmValue, name: str = ""): LlvmValue =>
+		LlvmValue(build_udiv(self.raw!, lhs.raw, rhs.raw, name.c_str()));
+
+	pub fn srem(*self, lhs: LlvmValue, rhs: LlvmValue, name: str = ""): LlvmValue =>
+		LlvmValue(build_srem(self.raw!, lhs.raw, rhs.raw, name.c_str()));
+
+	pub fn urem(*self, lhs: LlvmValue, rhs: LlvmValue, name: str = ""): LlvmValue =>
+		LlvmValue(build_urem(self.raw!, lhs.raw, rhs.raw, name.c_str()));
+
+	// Floating-point arithmetic
+	pub fn fadd(*self, lhs: LlvmValue, rhs: LlvmValue, name: str = ""): LlvmValue =>
+		LlvmValue(build_fadd(self.raw!, lhs.raw, rhs.raw, name.c_str()));
+
+	pub fn fsub(*self, lhs: LlvmValue, rhs: LlvmValue, name: str = ""): LlvmValue =>
+		LlvmValue(build_fsub(self.raw!, lhs.raw, rhs.raw, name.c_str()));
+
+	pub fn fmul(*self, lhs: LlvmValue, rhs: LlvmValue, name: str = ""): LlvmValue =>
+		LlvmValue(build_fmul(self.raw!, lhs.raw, rhs.raw, name.c_str()));
+
+	pub fn fdiv(*self, lhs: LlvmValue, rhs: LlvmValue, name: str = ""): LlvmValue =>
+		LlvmValue(build_fdiv(self.raw!, lhs.raw, rhs.raw, name.c_str()));
+
+	pub fn frem(*self, lhs: LlvmValue, rhs: LlvmValue, name: str = ""): LlvmValue =>
+		LlvmValue(build_frem(self.raw!, lhs.raw, rhs.raw, name.c_str()));
+
+	// Unary & bitwise
+	pub fn neg(*self, v: LlvmValue, name: str = ""): LlvmValue =>
+		LlvmValue(build_neg(self.raw!, v.raw, name.c_str()));
+
+	pub fn fneg(*self, v: LlvmValue, name: str = ""): LlvmValue =>
+		LlvmValue(build_fneg(self.raw!, v.raw, name.c_str()));
+
+	pub fn bit_not(*self, v: LlvmValue, name: str = ""): LlvmValue =>
+		LlvmValue(build_not(self.raw!, v.raw, name.c_str()));
+
+	pub fn bit_and(*self, lhs: LlvmValue, rhs: LlvmValue, name: str = ""): LlvmValue =>
+		LlvmValue(build_and(self.raw!, lhs.raw, rhs.raw, name.c_str()));
+
+	pub fn bit_or(*self, lhs: LlvmValue, rhs: LlvmValue, name: str = ""): LlvmValue =>
+		LlvmValue(build_or(self.raw!, lhs.raw, rhs.raw, name.c_str()));
+
+	pub fn bit_xor(*self, lhs: LlvmValue, rhs: LlvmValue, name: str = ""): LlvmValue =>
+		LlvmValue(build_xor(self.raw!, lhs.raw, rhs.raw, name.c_str()));
+
+	pub fn shl(*self, lhs: LlvmValue, rhs: LlvmValue, name: str = ""): LlvmValue =>
+		LlvmValue(build_shl(self.raw!, lhs.raw, rhs.raw, name.c_str()));
+
+	pub fn lshr(*self, lhs: LlvmValue, rhs: LlvmValue, name: str = ""): LlvmValue =>
+		LlvmValue(build_lshr(self.raw!, lhs.raw, rhs.raw, name.c_str()));
+
+	pub fn ashr(*self, lhs: LlvmValue, rhs: LlvmValue, name: str = ""): LlvmValue =>
+		LlvmValue(build_ashr(self.raw!, lhs.raw, rhs.raw, name.c_str()));
+
+	// Comparisons
+	pub fn icmp(*self, pred: IntPred, lhs: LlvmValue, rhs: LlvmValue, name: str = ""): LlvmValue =>
+		LlvmValue(build_icmp(self.raw!, pred.value, lhs.raw, rhs.raw, name.c_str()));
+
+	pub fn fcmp(*self, pred: RealPred, lhs: LlvmValue, rhs: LlvmValue, name: str = ""): LlvmValue =>
+		LlvmValue(build_fcmp(self.raw!, pred.value, lhs.raw, rhs.raw, name.c_str()));
+
+	// Casts
+	pub fn trunc(*self, v: LlvmValue, dest_ty: LlvmType, name: str = ""): LlvmValue =>
+		LlvmValue(build_trunc(self.raw!, v.raw, dest_ty.raw, name.c_str()));
+
+	pub fn zext(*self, v: LlvmValue, dest_ty: LlvmType, name: str = ""): LlvmValue =>
+		LlvmValue(build_zext(self.raw!, v.raw, dest_ty.raw, name.c_str()));
+
+	pub fn sext(*self, v: LlvmValue, dest_ty: LlvmType, name: str = ""): LlvmValue =>
+		LlvmValue(build_sext(self.raw!, v.raw, dest_ty.raw, name.c_str()));
+
+	pub fn fp_to_si(*self, v: LlvmValue, dest_ty: LlvmType, name: str = ""): LlvmValue =>
+		LlvmValue(build_fp_to_si(self.raw!, v.raw, dest_ty.raw, name.c_str()));
+
+	pub fn fp_to_ui(*self, v: LlvmValue, dest_ty: LlvmType, name: str = ""): LlvmValue =>
+		LlvmValue(build_fp_to_ui(self.raw!, v.raw, dest_ty.raw, name.c_str()));
+
+	pub fn si_to_fp(*self, v: LlvmValue, dest_ty: LlvmType, name: str = ""): LlvmValue =>
+		LlvmValue(build_si_to_fp(self.raw!, v.raw, dest_ty.raw, name.c_str()));
+
+	pub fn ui_to_fp(*self, v: LlvmValue, dest_ty: LlvmType, name: str = ""): LlvmValue =>
+		LlvmValue(build_ui_to_fp(self.raw!, v.raw, dest_ty.raw, name.c_str()));
+
+	pub fn fp_trunc(*self, v: LlvmValue, dest_ty: LlvmType, name: str = ""): LlvmValue =>
+		LlvmValue(build_fp_trunc(self.raw!, v.raw, dest_ty.raw, name.c_str()));
+
+	pub fn fp_ext(*self, v: LlvmValue, dest_ty: LlvmType, name: str = ""): LlvmValue =>
+		LlvmValue(build_fp_ext(self.raw!, v.raw, dest_ty.raw, name.c_str()));
+
+	pub fn ptr_to_int(*self, v: LlvmValue, dest_ty: LlvmType, name: str = ""): LlvmValue =>
+		LlvmValue(build_ptr_to_int(self.raw!, v.raw, dest_ty.raw, name.c_str()));
+
+	pub fn int_to_ptr(*self, v: LlvmValue, dest_ty: LlvmType, name: str = ""): LlvmValue =>
+		LlvmValue(build_int_to_ptr(self.raw!, v.raw, dest_ty.raw, name.c_str()));
+
+	pub fn bit_cast(*self, v: LlvmValue, dest_ty: LlvmType, name: str = ""): LlvmValue =>
+		LlvmValue(build_bit_cast(self.raw!, v.raw, dest_ty.raw, name.c_str()));
+
+	// Calls, phi, select
+	pub fn call(
+		*self, fn_ty: LlvmType, fn_val: LlvmValue, args: *List<LlvmValue>, name: str = ""
+	): LlvmValue {
+		val n = args.len;
+		if (n == 0) {
+			return LlvmValue(build_call2(self.raw!, fn_ty.raw, fn_val.raw, null, 0, name.c_str()));
+		}
+		var buf = array_uninit<*RawValue>(n);
+		for (i in 0..<n) buf[i] = args[i].raw;
+		return LlvmValue(
+			build_call2(self.raw!, fn_ty.raw, fn_val.raw, buf.data, n as u32, name.c_str())
+		);
+	}
+
+	pub fn phi(*self, ty: LlvmType, name: str = ""): LlvmValue =>
+		LlvmValue(build_phi(self.raw!, ty.raw, name.c_str()));
+
+	pub fn select(
+		*self, cond: LlvmValue, then_v: LlvmValue, else_v: LlvmValue, name: str = ""
+	): LlvmValue =>
+		LlvmValue(build_select(self.raw!, cond.raw, then_v.raw, else_v.raw, name.c_str()));
+
+}

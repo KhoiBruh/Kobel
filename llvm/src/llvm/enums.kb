@@ -1,0 +1,91 @@
+mod llvm;
+
+/*
+ * ============================================================================
+ * llvm.enums — Typed wrappers for LLVM-C enumeration values
+ *
+ * Keeps raw integer constants out of public APIs. Values match LLVM 23.1.1
+ * (`llvm-c/Core.h`, `llvm-c/Analysis.h`, `llvm-c/TargetMachine.h`).
+ * ============================================================================
+ */
+
+pub enum IntPred: i32 {
+	EQ = 32,
+	NE = 33,
+	UGT = 34,
+	UGE = 35,
+	ULT = 36,
+	ULE = 37,
+	SGT = 38,
+	SGE = 39,
+	SLT = 40,
+	SLE = 41
+}
+
+pub enum RealPred: i32 {
+	FALSE = 0,
+	OEQ = 1,
+	OGT = 2,
+	OGE = 3,
+	OLT = 4,
+	OLE = 5,
+	ONE = 6,
+	ORD = 7,
+	UNO = 8,
+	UEQ = 9,
+	UGT = 10,
+	UGE = 11,
+	ULT = 12,
+	ULE = 13,
+	UNE = 14,
+	TRUE = 15
+}
+
+pub enum Linkage: i32 {
+	EXTERNAL = 0,
+	AVAILABLE_EXTERNALLY = 1,
+	LINK_ONCE_ANY = 2,
+	LINK_ONCE_ODR = 3,
+	WEAK_ANY = 5,
+	WEAK_ODR = 6,
+	APPENDING = 7,
+	INTERNAL = 8,
+	PRIVATE = 9,
+	EXTERNAL_WEAK = 12,
+	COMMON = 14
+}
+
+pub enum OptLevel: i32 {
+	NONE = 0,
+	LESS = 1,
+	DEFAULT = 2,
+	AGGRESSIVE = 3
+}
+
+pub enum RelocMode: i32 {
+	DEFAULT = 0,
+	STATIC = 1,
+	PIC = 2,
+	DYNAMIC_NO_PIC = 3
+}
+
+pub enum CodeModel: i32 {
+	DEFAULT = 0,
+	JIT_DEFAULT = 1,
+	TINY = 2,
+	SMALL = 3,
+	KERNEL = 4,
+	MEDIUM = 5,
+	LARGE = 6
+}
+
+pub enum FileType: i32 {
+	ASM = 0,
+	OBJ = 1
+}
+
+pub enum VerifyAction: i32 {
+	ABORT_PROCESS = 0,
+	PRINT_MESSAGE = 1,
+	RETURN_STATUS = 2
+}

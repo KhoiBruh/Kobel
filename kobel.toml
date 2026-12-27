@@ -4,7 +4,7 @@ version = "1.0.0"
 type = "bin"
 
 [workspace]
-members = ["json", "toml"]
+members = ["json", "toml", "llvm"]
 
 [dependencies]
 json = "json"
@@ -63,24 +63,28 @@ unpack_cmd = 'tar -xzf {archive} -C {dir}'
 cc = "clang-cl"
 exe_ext = ".exe"
 cmd = 'set "TMP=%CD%\build" && set "TEMP=%CD%\build" && {cc} -Wno-override-module -o {output} {input} runtime/kobel_rt.c {cflags} {ldflags} /link /DEFAULTLIB:libcmt'
+obj_cmd = 'set "TMP=%CD%\build" && set "TEMP=%CD%\build" && {cc} -o {output} {input} runtime/kobel_rt.c {cflags} {ldflags} /link /DEFAULTLIB:libcmt'
 quiet = ">nul 2>nul"
 
 [llvm.unix]
 cc = "clang"
 exe_ext = ""
 cmd = 'TMPDIR="build" {cc} -Wno-override-module -o {output} {input} runtime/kobel_rt.c {cflags} {ldflags}'
+obj_cmd = 'TMPDIR="build" {cc} -o {output} {input} runtime/kobel_rt.c {cflags} {ldflags}'
 quiet = ">/dev/null 2>&1"
 
 [llvm.linux]
 cc = "clang"
 exe_ext = ""
 cmd = 'TMPDIR="build" {cc} -Wno-override-module -o {output} {input} runtime/kobel_rt.c {cflags} {ldflags}'
+obj_cmd = 'TMPDIR="build" {cc} -o {output} {input} runtime/kobel_rt.c {cflags} {ldflags}'
 quiet = ">/dev/null 2>&1"
 
 [llvm.macos]
 cc = "clang"
 exe_ext = ""
 cmd = 'TMPDIR="build" {cc} -Wno-override-module -o {output} {input} runtime/kobel_rt.c {cflags} {ldflags}'
+obj_cmd = 'TMPDIR="build" {cc} -o {output} {input} runtime/kobel_rt.c {cflags} {ldflags}'
 quiet = ">/dev/null 2>&1"
 
 [test]

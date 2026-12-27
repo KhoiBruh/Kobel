@@ -1,0 +1,146 @@
+mod llvm;
+
+use std.collections.*;
+
+/*
+ * ============================================================================
+ * llvm.types — Distinct opaque C handles and lightweight IR value wrappers
+ *
+ * Separate marker structs give Kobel compile-time handle safety (a `Value`
+ * cannot be passed where a `Type` or `Module` is expected) while preserving
+ * identical pointer layout for LLVM-C linkage.
+ * ============================================================================
+ */
+
+pub struct RawContext {
+	_opaque: i8
+}
+
+pub struct RawModule {
+	_opaque: i8
+}
+
+pub struct RawBuilder {
+	_opaque: i8
+}
+
+pub struct RawType {
+	_opaque: i8
+}
+
+pub struct RawValue {
+	_opaque: i8
+}
+
+pub struct RawBasicBlock {
+	_opaque: i8
+}
+
+pub struct RawTarget {
+	_opaque: i8
+}
+
+pub struct RawTargetMachine {
+	_opaque: i8
+}
+
+pub struct RawTargetData {
+	_opaque: i8
+}
+
+pub struct RawPassBuilderOptions {
+	_opaque: i8
+}
+
+pub struct RawError {
+	_opaque: i8
+}
+
+// Non-owning handle to an LLVM IR type owned by its `LlvmContext`.
+pub struct LlvmType {
+	pub raw: *RawType
+}
+
+impl LlvmType {
+
+	pub new(raw: *RawType) => Self(raw);
+
+	pub fn null_val(*self): LlvmValue => LlvmValue(const_null(self.raw));
+
+	pub fn const_int(*self, value: u64, sign_extend: bool = false): LlvmValue =>
+		LlvmValue(const_int(self.raw, value, if (sign_extend) 1 else 0));
+
+	pub fn const_real(*self, value: f64): LlvmValue =>
+		LlvmValue(const_real(self.raw, value));
+
+	pub fn array_of(*self, count: u64): LlvmType =>
+		LlvmType(array_type2(self.raw, count));
+
+	pub fn set_struct_body(*self, fields: *List<LlvmType>, packed: bool = false) {
+		val n = fields.len;
+		if (n == 0) {
+			struct_set_body(self.raw, null, 0, if (packed) 1 else 0);
+			return;
+		}
+		var buf = array_uninit<*RawType>(n);
+		for (i in 0..<n) buf[i] = fields[i].raw;
+		struct_set_body(self.raw, buf.data, n as u32, if (packed) 1 else 0);
+	}
+
+	pub fn fn_of(ret: LlvmType, params: *List<LlvmType>, is_vararg: bool = false): LlvmType {
+		val n = params.len;
+		if (n == 0) {
+			return LlvmType(function_type(ret.raw, null, 0, if (is_vararg) 1 else 0));
+		}
+		var buf = array_uninit<*RawType>(n);
+		for (i in 0..<n) buf[i] = params[i].raw;
+		return LlvmType(function_type(ret.raw, buf.data, n as u32, if (is_vararg) 1 else 0));
+	}
+
+}
+
+// Non-owning handle to an LLVM IR value owned by its `LlvmModule` / `LlvmContext`.
+pub struct LlvmValue {
+	pub raw: *RawValue
+}
+
+impl LlvmValue {
+
+	pub new(raw: *RawValue) => Self(raw);
+
+	pub fn set_linkage(*self, linkage: Linkage) => set_linkage(self.raw, linkage.value);
+
+	pub fn set_initializer(*self, init: LlvmValue) => set_initializer(self.raw, init.raw);
+
+	pub fn set_constant(*self, is_const: bool) =>
+		set_global_constant(self.raw, if (is_const) 1 else 0);
+
+	pub fn param(*self, index: u32): LlvmValue => LlvmValue(get_param(self.raw, index));
+
+	pub fn global_value_type(*self): LlvmType => LlvmType(global_get_value_type(self.raw));
+
+	pub fn add_case(*self, on_val: LlvmValue, dest: LlvmBlock) =>
+		add_case(self.raw, on_val.raw, dest.raw);
+
+	pub fn add_incoming(*self, value: LlvmValue, block: LlvmBlock) {
+		var vals = array_uninit<*RawValue>(1);
+		var blocks = array_uninit<*RawBasicBlock>(1);
+		vals[0] = value.raw;
+		blocks[0] = block.raw;
+		add_incoming(self.raw, vals.data, blocks.data, 1);
+	}
+
+}
+
+// Non-owning handle to an LLVM IR basic block owned by its enclosing function.
+pub struct LlvmBlock {
+	pub raw: *RawBasicBlock
+}
+
+impl LlvmBlock {
+
+	pub new(raw: *RawBasicBlock) => Self(raw);
+
+	pub fn has_terminator(*self): bool => get_basic_block_terminator(self.raw) != null;
+
+}

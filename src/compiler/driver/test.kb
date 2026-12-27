@@ -22,7 +22,9 @@ pub fn discover_test_files(test_dir: str) => collect_kb_files(test_dir, "test_")
 
 pub struct TestTarget {
 	pub file: str,
-	pub extra_roots: List<str>
+	pub extra_roots: List<str>,
+	pub cflags: List<str>,
+	pub ldflags: List<str>
 }
 
 fn collect_test_targets(config: *ProjectConfig, filter: str): List<TestTarget> {
@@ -33,17 +35,24 @@ fn collect_test_targets(config: *ProjectConfig, filter: str): List<TestTarget> {
 		if (filter.empty() || filter in t) {
 			var roots = List<str>();
 			roots += config.test_dir;
-			targets += TestTarget(t, roots);
+			targets += TestTarget(t, roots, List<str>(), List<str>());
 		}
 	}
 
-	// Each workspace member keeps its own `tests/` directory isolated from root.
+	// Each workspace member keeps its own `tests/` directory and `[native.<os>]` flags isolated.
 	for (member in config.workspace_members) {
 		val member_p = Path(member);
 		val member_manifest = member_p.join("kobel.toml");
 		val m_cfg = if (member_manifest.is_file()) {
 			ProjectConfig.load(member_manifest.raw) !: ProjectConfig()
 		} else ProjectConfig();
+		val m_lib_cfg = if (member_manifest.is_file() && m_cfg.package_type == "lib") {
+			load_library_config_required(member_manifest.raw, member) !: LibraryConfig()
+		} else LibraryConfig();
+		var m_cflags = List<str>();
+		var m_ldflags = List<str>();
+		for (f in m_lib_cfg.cflags) m_cflags += replace_root_placeholder(f, member_p.raw);
+		for (f in m_lib_cfg.ldflags) m_ldflags += replace_root_placeholder(f, member_p.raw);
 		val m_test_dir = member_p.join(m_cfg.test_dir);
 		val m_src_dir = member_p.join(m_cfg.src);
 		val member_tests = discover_test_files(m_test_dir.raw);
@@ -52,7 +61,7 @@ fn collect_test_targets(config: *ProjectConfig, filter: str): List<TestTarget> {
 				var roots = List<str>();
 				if (m_src_dir.is_dir()) roots += m_src_dir.raw;
 				roots += m_test_dir.raw;
-				targets += TestTarget(t, roots);
+				targets += TestTarget(t, roots, m_cflags, m_ldflags);
 			}
 		}
 	}
@@ -100,7 +109,9 @@ pub fn cmd_test(manifest_path: str, filter: str): !CompilerErr {
 		opts.quiet_redirect = dep_opts.quiet_redirect;
 		opts.exe_suffix = dep_opts.exe_suffix;
 		opts.cflags.extend(dep_opts.cflags);
+		opts.cflags.extend(target.cflags);
 		opts.ldflags.extend(dep_opts.ldflags);
+		opts.ldflags.extend(target.ldflags);
 		opts.extra_roots.extend(dep_opts.extra_roots);
 		opts.input_path = test;
 		opts.output_bin = test_bin_path.raw;

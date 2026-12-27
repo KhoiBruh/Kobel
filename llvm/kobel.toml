@@ -1,0 +1,20 @@
+[package]
+name = "llvm"
+version = "1.0.0"
+type = "lib"
+src = "src"
+
+[native.windows]
+cflags = ['-ID:\LLVM\include']
+ldflags = ['D:\LLVM\lib\LLVM-C.lib']
+
+[native.linux]
+cflags = []
+ldflags = ['-lLLVM']
+
+[native.macos]
+cflags = []
+ldflags = ['-lLLVM']
+
+[test]
+dir = "tests"

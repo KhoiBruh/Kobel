@@ -48,6 +48,7 @@ pub struct ProjectConfig {
 	pub unpack_cmd: str = "",
 	pub llvm_cc: str = "",
 	pub llvm_cmd: str = "",
+	pub llvm_obj_cmd: str = "",
 	pub llvm_quiet_redirect: str = "",
 	pub llvm_exe_ext: str = "",
 	pub llvm_cflags: List<str> = List<str>(),
@@ -131,6 +132,10 @@ fn apply_llvm_section(cfg: &ProjectConfig, doc: *Toml, section: str) {
 	val cmd_key = "${section}.cmd";
 	if (cmd_key in doc) {
 		cfg.llvm_cmd = doc.try_get(cmd_key) !: "";
+	}
+	val obj_cmd_key = "${section}.obj_cmd";
+	if (obj_cmd_key in doc) {
+		cfg.llvm_obj_cmd = doc.try_get(obj_cmd_key) !: "";
 	}
 	val quiet_key = "${section}.quiet";
 	if (quiet_key in doc) {

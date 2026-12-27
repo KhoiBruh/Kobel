@@ -1,0 +1,149 @@
+mod test.llvm;
+
+use std.io.*;
+use std.filesystem.*;
+use std.collections.*;
+use std.process.Process;
+
+use llvm.*;
+
+/*
+ * ============================================================================
+ * test_llvm — Verification suite for the minimal LLVM-C 23.1.1 binding
+ *
+ * Covers RAII handles, types, named structs, globals, IRBuilder control flow
+ * (`if`/`else` + `phi`), module verification (valid & invalid), New Pass
+ * Manager (`default<O2>`), and x86_64 object file emission.
+ * ============================================================================
+ */
+
+fn fail(msg: str): i32 {
+	println("FAIL: ${msg}");
+	return 1;
+}
+
+fn test_build_verify_optimize_emit(): i32 {
+	val ctx = LlvmContext();
+	if (!ctx.is_valid()) return fail("LlvmContext.new() returned null");
+
+	var module = ctx.create_module("kobel_llvm_test") !: return fail("create_module failed");
+	var tm = LlvmTargetMachine.host_x86(OptLevel.DEFAULT) !: return fail("host_x86 failed");
+	module.set_target_machine(&tm);
+
+	val i32_ty = ctx.i32_ty();
+
+	// Named struct `Point { i32, i32 }`
+	val point_ty = ctx.named_struct_ty("Point");
+	var fields = List<LlvmType>();
+	fields += i32_ty;
+	fields += i32_ty;
+	point_ty.set_struct_body(&fields);
+
+	// Private constant global `MAGIC: i32 = 42`
+	val magic = module.add_global(i32_ty, "MAGIC");
+	magic.set_initializer(i32_ty.const_int(42));
+	magic.set_constant(true);
+	magic.set_linkage(Linkage.PRIVATE);
+
+	val b = ctx.create_builder() !: return fail("create_builder failed");
+
+	// `fn add_point_x(p: *Point, delta: i32): i32`
+	var add_params = List<LlvmType>();
+	add_params += ctx.ptr_ty();
+	add_params += i32_ty;
+	val add_fn_ty = LlvmType.fn_of(i32_ty, &add_params);
+	val add_fn = module.add_fn("add_point_x", add_fn_ty);
+	val add_entry = ctx.append_block(add_fn, "entry");
+	b.position_at_end(add_entry);
+	val x_ptr = b.struct_gep(point_ty, add_fn.param(0), 0, "x.ptr");
+	val x_val = b.load(i32_ty, x_ptr, "x");
+	val sum = b.add(x_val, add_fn.param(1), "sum");
+	val _r1 = b.ret(sum);
+
+	// `fn max_i32(a: i32, b: i32): i32` using `icmp` + `cond_br` + `phi`
+	var max_params = List<LlvmType>();
+	max_params += i32_ty;
+	max_params += i32_ty;
+	val max_fn_ty = LlvmType.fn_of(i32_ty, &max_params);
+	val max_fn = module.add_fn("max_i32", max_fn_ty);
+	val m_entry = ctx.append_block(max_fn, "entry");
+	val m_then = ctx.append_block(max_fn, "then");
+	val m_else = ctx.append_block(max_fn, "else");
+	val m_merge = ctx.append_block(max_fn, "merge");
+
+	val a = max_fn.param(0);
+	val bv = max_fn.param(1);
+	b.position_at_end(m_entry);
+	val cmp = b.icmp(IntPred.SGT, a, bv, "gt");
+	val _cb = b.cond_br(cmp, m_then, m_else);
+
+	b.position_at_end(m_then);
+	val _b1 = b.br(m_merge);
+
+	b.position_at_end(m_else);
+	val _b2 = b.br(m_merge);
+
+	b.position_at_end(m_merge);
+	val res = b.phi(i32_ty, "max");
+	res.add_incoming(a, m_then);
+	res.add_incoming(bv, m_else);
+	val _r2 = b.ret(res);
+
+	// Verify IR before optimization.
+	module.verify() !: {
+		return fail("verify failed: ${module.last_error}");
+	};
+
+	val ir_text = module.print_to_string();
+	if ("define i32 @add_point_x(" !in ir_text) return fail("missing add_point_x in IR");
+	if ("define i32 @max_i32(" !in ir_text) return fail("missing max_i32 in IR");
+	if ("%Point = type { i32, i32 }" !in ir_text) return fail("missing Point struct in IR");
+
+	// Optimize with New Pass Manager (`default<O2>`).
+	tm.run_passes(&module, "default<O2>") !: {
+		return fail("run_passes failed: ${tm.last_error}");
+	};
+
+	// Emit x86_64 object file.
+	val obj_path = "build/test_llvm_out.obj";
+	val obj_p = Path(obj_path);
+	if (obj_p.exists()) obj_p.remove() !: {};
+	tm.emit_to_file(&module, obj_path, FileType.OBJ) !: {
+		return fail("emit_to_file failed: ${tm.last_error}");
+	};
+
+	if (!obj_p.exists()) return fail("emitted object file does not exist");
+	val sz = obj_p.file_size();
+	if (sz <= 0) return fail("emitted object file is empty");
+	obj_p.remove() !: {};
+
+	return 0;
+}
+
+fn test_verify_catches_invalid_ir(): i32 {
+	val ctx = LlvmContext();
+	var module = ctx.create_module("invalid_mod") !: return fail("create_module failed");
+	val b = ctx.create_builder() !: return fail("create_builder failed");
+	val i32_ty = ctx.i32_ty();
+	val empty_params = List<LlvmType>();
+	val fn_ty = LlvmType.fn_of(i32_ty, &empty_params);
+	val f = module.add_fn("broken", fn_ty);
+	val entry = ctx.append_block(f, "entry");
+	b.position_at_end(entry);
+	// Returning void from an i32 function must fail verification.
+	val _rv = b.ret_void();
+
+	var caught = false;
+	module.verify() !: {
+		caught = true;
+	};
+	if (!caught) return fail("expected verify() to fail on invalid IR");
+	if (module.last_error.empty()) return fail("expected diagnostic in last_error");
+	return 0;
+}
+
+fn main() {
+	if (test_build_verify_optimize_emit() != 0) Process.exit(1);
+	if (test_verify_catches_invalid_ir() != 0) Process.exit(1);
+	println("[PASS] test_llvm passed all assertions!");
+}

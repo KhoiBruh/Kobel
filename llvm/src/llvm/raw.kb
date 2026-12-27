@@ -1,0 +1,477 @@
+mod llvm;
+
+/*
+ * ============================================================================
+ * llvm.raw — Minimal LLVM-C 23.1.1 FFI surface (`x86_64` only)
+ *
+ * Uses `@proto` + `@link_name` so Kobel emits clean prototypes matching the
+ * exact `LLVM-C` C ABI while keeping distinct opaque handle pointer types.
+ * ============================================================================
+ */
+
+@proto
+extern "C" {
+
+	// ------------------------------------------------------------------------
+	// Core: Context, Module, Messages, Errors
+	// ------------------------------------------------------------------------
+
+	@link_name("LLVMContextCreate")
+	fn context_create(): ?*RawContext;
+
+	@link_name("LLVMContextDispose")
+	fn context_dispose(ctx: *RawContext);
+
+	@link_name("LLVMModuleCreateWithNameInContext")
+	fn module_create_with_name_in_context(name: *char, ctx: *RawContext): ?*RawModule;
+
+	@link_name("LLVMDisposeModule")
+	fn dispose_module(mod_ref: *RawModule);
+
+	@link_name("LLVMSetTarget")
+	fn set_target(mod_ref: *RawModule, triple: *char);
+
+	@link_name("LLVMSetDataLayout")
+	fn set_data_layout(mod_ref: *RawModule, layout: *char);
+
+	@link_name("LLVMPrintModuleToString")
+	fn print_module_to_string(mod_ref: *RawModule): ?*char;
+
+	@link_name("LLVMDisposeMessage")
+	fn dispose_message(msg: *char);
+
+	@link_name("LLVMGetErrorMessage")
+	fn get_error_message(err: *RawError): ?*char;
+
+	@link_name("LLVMConsumeError")
+	fn consume_error(err: *RawError);
+
+	// ------------------------------------------------------------------------
+	// Core: Types
+	// ------------------------------------------------------------------------
+
+	@link_name("LLVMVoidTypeInContext")
+	fn void_type_in_ctx(ctx: *RawContext): *RawType;
+
+	@link_name("LLVMInt1TypeInContext")
+	fn int1_type_in_ctx(ctx: *RawContext): *RawType;
+
+	@link_name("LLVMInt8TypeInContext")
+	fn int8_type_in_ctx(ctx: *RawContext): *RawType;
+
+	@link_name("LLVMInt16TypeInContext")
+	fn int16_type_in_ctx(ctx: *RawContext): *RawType;
+
+	@link_name("LLVMInt32TypeInContext")
+	fn int32_type_in_ctx(ctx: *RawContext): *RawType;
+
+	@link_name("LLVMInt64TypeInContext")
+	fn int64_type_in_ctx(ctx: *RawContext): *RawType;
+
+	@link_name("LLVMFloatTypeInContext")
+	fn float_type_in_ctx(ctx: *RawContext): *RawType;
+
+	@link_name("LLVMDoubleTypeInContext")
+	fn double_type_in_ctx(ctx: *RawContext): *RawType;
+
+	@link_name("LLVMPointerTypeInContext")
+	fn pointer_type_in_ctx(ctx: *RawContext, addr_space: u32): *RawType;
+
+	@link_name("LLVMStructCreateNamed")
+	fn struct_create_named(ctx: *RawContext, name: *char): *RawType;
+
+	@link_name("LLVMStructSetBody")
+	fn struct_set_body(struct_ty: *RawType, elems: ?&*RawType, count: u32, packed: i32);
+
+	@link_name("LLVMStructTypeInContext")
+	fn struct_type_in_ctx(ctx: *RawContext, elems: ?&*RawType, count: u32, packed: i32): *RawType;
+
+	@link_name("LLVMArrayType2")
+	fn array_type2(elem_ty: *RawType, count: u64): *RawType;
+
+	@link_name("LLVMFunctionType")
+	fn function_type(
+		ret_ty: *RawType, params: ?&*RawType, count: u32, is_vararg: i32
+	): *RawType;
+
+	// ------------------------------------------------------------------------
+	// Core: Constants, Globals, Functions, Basic Blocks
+	// ------------------------------------------------------------------------
+
+	@link_name("LLVMConstInt")
+	fn const_int(int_ty: *RawType, val_u: u64, sign_extend: i32): *RawValue;
+
+	@link_name("LLVMConstReal")
+	fn const_real(real_ty: *RawType, val_f: f64): *RawValue;
+
+	@link_name("LLVMConstNull")
+	fn const_null(ty: *RawType): *RawValue;
+
+	@link_name("LLVMConstStructInContext")
+	fn const_struct_in_ctx(
+		ctx: *RawContext, vals: ?&*RawValue, count: u32, packed: i32
+	): *RawValue;
+
+	@link_name("LLVMConstStringInContext2")
+	fn const_string_in_ctx2(
+		ctx: *RawContext, text: *char, length: usz, dont_null_terminate: i32
+	): *RawValue;
+
+	@link_name("LLVMAddGlobal")
+	fn add_global(mod_ref: *RawModule, ty: *RawType, name: *char): *RawValue;
+
+	@link_name("LLVMGetNamedGlobal")
+	fn get_named_global(mod_ref: *RawModule, name: *char): ?*RawValue;
+
+	@link_name("LLVMSetInitializer")
+	fn set_initializer(global: *RawValue, init: *RawValue);
+
+	@link_name("LLVMSetGlobalConstant")
+	fn set_global_constant(global: *RawValue, is_const: i32);
+
+	@link_name("LLVMSetLinkage")
+	fn set_linkage(global: *RawValue, linkage: i32);
+
+	@link_name("LLVMGlobalGetValueType")
+	fn global_get_value_type(global: *RawValue): *RawType;
+
+	@link_name("LLVMAddFunction")
+	fn add_function(mod_ref: *RawModule, name: *char, fn_ty: *RawType): *RawValue;
+
+	@link_name("LLVMGetNamedFunction")
+	fn get_named_function(mod_ref: *RawModule, name: *char): ?*RawValue;
+
+	@link_name("LLVMGetParam")
+	fn get_param(fn_val: *RawValue, index: u32): *RawValue;
+
+	@link_name("LLVMAppendBasicBlockInContext")
+	fn append_basic_block_in_ctx(
+		ctx: *RawContext, fn_val: *RawValue, name: *char
+	): *RawBasicBlock;
+
+	@link_name("LLVMGetBasicBlockTerminator")
+	fn get_basic_block_terminator(bb: *RawBasicBlock): ?*RawValue;
+
+	// ------------------------------------------------------------------------
+	// Core: IR Builder
+	// ------------------------------------------------------------------------
+
+	@link_name("LLVMCreateBuilderInContext")
+	fn create_builder_in_ctx(ctx: *RawContext): ?*RawBuilder;
+
+	@link_name("LLVMDisposeBuilder")
+	fn dispose_builder(builder: *RawBuilder);
+
+	@link_name("LLVMPositionBuilderAtEnd")
+	fn position_builder_at_end(builder: *RawBuilder, bb: *RawBasicBlock);
+
+	@link_name("LLVMGetInsertBlock")
+	fn get_insert_block(builder: *RawBuilder): ?*RawBasicBlock;
+
+	@link_name("LLVMBuildAlloca")
+	fn build_alloca(builder: *RawBuilder, ty: *RawType, name: *char): *RawValue;
+
+	@link_name("LLVMBuildLoad2")
+	fn build_load2(builder: *RawBuilder, ty: *RawType, ptr_v: *RawValue, name: *char): *RawValue;
+
+	@link_name("LLVMBuildStore")
+	fn build_store(builder: *RawBuilder, val_v: *RawValue, ptr_v: *RawValue): *RawValue;
+
+	@link_name("LLVMBuildInBoundsGEP2")
+	fn build_inbounds_gep2(
+		builder: *RawBuilder,
+		ty: *RawType,
+		ptr_v: *RawValue,
+		indices: ?&*RawValue,
+		num_indices: u32,
+		name: *char
+	): *RawValue;
+
+	@link_name("LLVMBuildStructGEP2")
+	fn build_struct_gep2(
+		builder: *RawBuilder,
+		ty: *RawType,
+		ptr_v: *RawValue,
+		index: u32,
+		name: *char
+	): *RawValue;
+
+	@link_name("LLVMBuildExtractValue")
+	fn build_extract_value(
+		builder: *RawBuilder, agg: *RawValue, index: u32, name: *char
+	): *RawValue;
+
+	@link_name("LLVMBuildInsertValue")
+	fn build_insert_value(
+		builder: *RawBuilder, agg: *RawValue, elem: *RawValue, index: u32, name: *char
+	): *RawValue;
+
+	@link_name("LLVMBuildGlobalStringPtr")
+	fn build_global_string_ptr(builder: *RawBuilder, text: *char, name: *char): *RawValue;
+
+	@link_name("LLVMBuildRetVoid")
+	fn build_ret_void(builder: *RawBuilder): *RawValue;
+
+	@link_name("LLVMBuildRet")
+	fn build_ret(builder: *RawBuilder, val_v: *RawValue): *RawValue;
+
+	@link_name("LLVMBuildBr")
+	fn build_br(builder: *RawBuilder, dest: *RawBasicBlock): *RawValue;
+
+	@link_name("LLVMBuildCondBr")
+	fn build_cond_br(
+		builder: *RawBuilder,
+		cond: *RawValue,
+		then_bb: *RawBasicBlock,
+		else_bb: *RawBasicBlock
+	): *RawValue;
+
+	@link_name("LLVMBuildSwitch")
+	fn build_switch(
+		builder: *RawBuilder, val_v: *RawValue, else_bb: *RawBasicBlock, num_cases: u32
+	): *RawValue;
+
+	@link_name("LLVMAddCase")
+	fn add_case(switch_v: *RawValue, on_val: *RawValue, dest: *RawBasicBlock);
+
+	@link_name("LLVMBuildUnreachable")
+	fn build_unreachable(builder: *RawBuilder): *RawValue;
+
+	@link_name("LLVMBuildAdd")
+	fn build_add(builder: *RawBuilder, lhs: *RawValue, rhs: *RawValue, name: *char): *RawValue;
+
+	@link_name("LLVMBuildSub")
+	fn build_sub(builder: *RawBuilder, lhs: *RawValue, rhs: *RawValue, name: *char): *RawValue;
+
+	@link_name("LLVMBuildMul")
+	fn build_mul(builder: *RawBuilder, lhs: *RawValue, rhs: *RawValue, name: *char): *RawValue;
+
+	@link_name("LLVMBuildSDiv")
+	fn build_sdiv(builder: *RawBuilder, lhs: *RawValue, rhs: *RawValue, name: *char): *RawValue;
+
+	@link_name("LLVMBuildUDiv")
+	fn build_udiv(builder: *RawBuilder, lhs: *RawValue, rhs: *RawValue, name: *char): *RawValue;
+
+	@link_name("LLVMBuildSRem")
+	fn build_srem(builder: *RawBuilder, lhs: *RawValue, rhs: *RawValue, name: *char): *RawValue;
+
+	@link_name("LLVMBuildURem")
+	fn build_urem(builder: *RawBuilder, lhs: *RawValue, rhs: *RawValue, name: *char): *RawValue;
+
+	@link_name("LLVMBuildFAdd")
+	fn build_fadd(builder: *RawBuilder, lhs: *RawValue, rhs: *RawValue, name: *char): *RawValue;
+
+	@link_name("LLVMBuildFSub")
+	fn build_fsub(builder: *RawBuilder, lhs: *RawValue, rhs: *RawValue, name: *char): *RawValue;
+
+	@link_name("LLVMBuildFMul")
+	fn build_fmul(builder: *RawBuilder, lhs: *RawValue, rhs: *RawValue, name: *char): *RawValue;
+
+	@link_name("LLVMBuildFDiv")
+	fn build_fdiv(builder: *RawBuilder, lhs: *RawValue, rhs: *RawValue, name: *char): *RawValue;
+
+	@link_name("LLVMBuildFRem")
+	fn build_frem(builder: *RawBuilder, lhs: *RawValue, rhs: *RawValue, name: *char): *RawValue;
+
+	@link_name("LLVMBuildNeg")
+	fn build_neg(builder: *RawBuilder, v: *RawValue, name: *char): *RawValue;
+
+	@link_name("LLVMBuildFNeg")
+	fn build_fneg(builder: *RawBuilder, v: *RawValue, name: *char): *RawValue;
+
+	@link_name("LLVMBuildNot")
+	fn build_not(builder: *RawBuilder, v: *RawValue, name: *char): *RawValue;
+
+	@link_name("LLVMBuildAnd")
+	fn build_and(builder: *RawBuilder, lhs: *RawValue, rhs: *RawValue, name: *char): *RawValue;
+
+	@link_name("LLVMBuildOr")
+	fn build_or(builder: *RawBuilder, lhs: *RawValue, rhs: *RawValue, name: *char): *RawValue;
+
+	@link_name("LLVMBuildXor")
+	fn build_xor(builder: *RawBuilder, lhs: *RawValue, rhs: *RawValue, name: *char): *RawValue;
+
+	@link_name("LLVMBuildShl")
+	fn build_shl(builder: *RawBuilder, lhs: *RawValue, rhs: *RawValue, name: *char): *RawValue;
+
+	@link_name("LLVMBuildLShr")
+	fn build_lshr(builder: *RawBuilder, lhs: *RawValue, rhs: *RawValue, name: *char): *RawValue;
+
+	@link_name("LLVMBuildAShr")
+	fn build_ashr(builder: *RawBuilder, lhs: *RawValue, rhs: *RawValue, name: *char): *RawValue;
+
+	@link_name("LLVMBuildICmp")
+	fn build_icmp(
+		builder: *RawBuilder, op: i32, lhs: *RawValue, rhs: *RawValue, name: *char
+	): *RawValue;
+
+	@link_name("LLVMBuildFCmp")
+	fn build_fcmp(
+		builder: *RawBuilder, op: i32, lhs: *RawValue, rhs: *RawValue, name: *char
+	): *RawValue;
+
+	@link_name("LLVMBuildTrunc")
+	fn build_trunc(builder: *RawBuilder, v: *RawValue, dest_ty: *RawType, name: *char): *RawValue;
+
+	@link_name("LLVMBuildZExt")
+	fn build_zext(builder: *RawBuilder, v: *RawValue, dest_ty: *RawType, name: *char): *RawValue;
+
+	@link_name("LLVMBuildSExt")
+	fn build_sext(builder: *RawBuilder, v: *RawValue, dest_ty: *RawType, name: *char): *RawValue;
+
+	@link_name("LLVMBuildFPToSI")
+	fn build_fp_to_si(
+		builder: *RawBuilder, v: *RawValue, dest_ty: *RawType, name: *char
+	): *RawValue;
+
+	@link_name("LLVMBuildFPToUI")
+	fn build_fp_to_ui(
+		builder: *RawBuilder, v: *RawValue, dest_ty: *RawType, name: *char
+	): *RawValue;
+
+	@link_name("LLVMBuildSIToFP")
+	fn build_si_to_fp(
+		builder: *RawBuilder, v: *RawValue, dest_ty: *RawType, name: *char
+	): *RawValue;
+
+	@link_name("LLVMBuildUIToFP")
+	fn build_ui_to_fp(
+		builder: *RawBuilder, v: *RawValue, dest_ty: *RawType, name: *char
+	): *RawValue;
+
+	@link_name("LLVMBuildFPTrunc")
+	fn build_fp_trunc(
+		builder: *RawBuilder, v: *RawValue, dest_ty: *RawType, name: *char
+	): *RawValue;
+
+	@link_name("LLVMBuildFPExt")
+	fn build_fp_ext(builder: *RawBuilder, v: *RawValue, dest_ty: *RawType, name: *char): *RawValue;
+
+	@link_name("LLVMBuildPtrToInt")
+	fn build_ptr_to_int(
+		builder: *RawBuilder, v: *RawValue, dest_ty: *RawType, name: *char
+	): *RawValue;
+
+	@link_name("LLVMBuildIntToPtr")
+	fn build_int_to_ptr(
+		builder: *RawBuilder, v: *RawValue, dest_ty: *RawType, name: *char
+	): *RawValue;
+
+	@link_name("LLVMBuildBitCast")
+	fn build_bit_cast(
+		builder: *RawBuilder, v: *RawValue, dest_ty: *RawType, name: *char
+	): *RawValue;
+
+	@link_name("LLVMBuildCall2")
+	fn build_call2(
+		builder: *RawBuilder,
+		fn_ty: *RawType,
+		fn_val: *RawValue,
+		args: ?&*RawValue,
+		num_args: u32,
+		name: *char
+	): *RawValue;
+
+	@link_name("LLVMBuildPhi")
+	fn build_phi(builder: *RawBuilder, ty: *RawType, name: *char): *RawValue;
+
+	@link_name("LLVMAddIncoming")
+	fn add_incoming(
+		phi: *RawValue,
+		incoming_vals: ?&*RawValue,
+		incoming_blocks: ?&*RawBasicBlock,
+		count: u32
+	);
+
+	@link_name("LLVMBuildSelect")
+	fn build_select(
+		builder: *RawBuilder,
+		cond: *RawValue,
+		then_v: *RawValue,
+		else_v: *RawValue,
+		name: *char
+	): *RawValue;
+
+	// ------------------------------------------------------------------------
+	// Analysis
+	// ------------------------------------------------------------------------
+
+	@link_name("LLVMVerifyModule")
+	fn verify_module(mod_ref: *RawModule, action: i32, out_msg: &?*char): i32;
+
+	// ------------------------------------------------------------------------
+	// Target & TargetMachine (X86 only)
+	// ------------------------------------------------------------------------
+
+	@link_name("LLVMInitializeX86TargetInfo")
+	fn init_x86_target_info();
+
+	@link_name("LLVMInitializeX86Target")
+	fn init_x86_target_raw();
+
+	@link_name("LLVMInitializeX86TargetMC")
+	fn init_x86_target_mc();
+
+	@link_name("LLVMInitializeX86AsmPrinter")
+	fn init_x86_asm_printer();
+
+	@link_name("LLVMInitializeX86AsmParser")
+	fn init_x86_asm_parser();
+
+	@link_name("LLVMGetDefaultTargetTriple")
+	fn get_default_target_triple(): ?*char;
+
+	@link_name("LLVMGetTargetFromTriple")
+	fn get_target_from_triple(triple: *char, out_target: &?*RawTarget, out_err: &?*char): i32;
+
+	@link_name("LLVMCreateTargetMachine")
+	fn create_target_machine(
+		target: *RawTarget,
+		triple: *char,
+		cpu: *char,
+		features: *char,
+		opt_level: i32,
+		reloc_mode: i32,
+		code_model: i32
+	): ?*RawTargetMachine;
+
+	@link_name("LLVMDisposeTargetMachine")
+	fn dispose_target_machine(tm: *RawTargetMachine);
+
+	@link_name("LLVMCreateTargetDataLayout")
+	fn create_target_data_layout(tm: *RawTargetMachine): *RawTargetData;
+
+	@link_name("LLVMCopyStringRepOfTargetData")
+	fn copy_string_rep_of_target_data(td: *RawTargetData): ?*char;
+
+	@link_name("LLVMDisposeTargetData")
+	fn dispose_target_data(td: *RawTargetData);
+
+	@link_name("LLVMTargetMachineEmitToFile")
+	fn target_machine_emit_to_file(
+		tm: *RawTargetMachine,
+		mod_ref: *RawModule,
+		filename: *char,
+		file_type: i32,
+		out_err: &?*char
+	): i32;
+
+	// ------------------------------------------------------------------------
+	// Transforms: New Pass Manager
+	// ------------------------------------------------------------------------
+
+	@link_name("LLVMCreatePassBuilderOptions")
+	fn create_pass_builder_options(): ?*RawPassBuilderOptions;
+
+	@link_name("LLVMDisposePassBuilderOptions")
+	fn dispose_pass_builder_options(opts: *RawPassBuilderOptions);
+
+	@link_name("LLVMRunPasses")
+	fn run_passes(
+		mod_ref: *RawModule,
+		passes: *char,
+		tm: *RawTargetMachine,
+		opts: *RawPassBuilderOptions
+	): ?*RawError;
+
+}

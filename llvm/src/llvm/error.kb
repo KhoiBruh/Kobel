@@ -1,0 +1,36 @@
+mod llvm;
+
+use std.collections.*;
+
+/*
+ * ============================================================================
+ * llvm.error — Fault definitions and owned string conversion for LLVM-C
+ * ============================================================================
+ */
+
+pub fault LlvmErr {
+	InvalidHandle("LLVM returned a null handle"),
+	VerifyFailed("LLVM module verification failed"),
+	TargetNotFound("LLVM target triple could not be resolved"),
+	PassFailed("LLVM optimization pass pipeline failed"),
+	EmitFailed("LLVM failed to emit output file")
+}
+
+// Copies a NUL-terminated LLVM-allocated string into an owned Kobel `str` and frees it.
+pub fn consume_llvm_message(msg: ?*char): str {
+	val p = msg ?: return "";
+	var len: usz = 0;
+	while (raw_read(p, len).code() != 0) len++;
+	var out = array_uninit<u8>(len + 1);
+	for (i in 0..<len) out[i] = raw_read(p, i).code() as u8;
+	out[len] = 0;
+	dispose_message(p);
+	return str(out.release(), len);
+}
+
+pub fn consume_llvm_error(err: *RawError): str {
+	val msg = get_error_message(err);
+	val text = consume_llvm_message(msg);
+	consume_error(err);
+	return text;
+}
