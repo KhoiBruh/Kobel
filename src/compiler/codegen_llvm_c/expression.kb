@@ -60,6 +60,7 @@ impl LlvmCodeGen {
 				yield if (info != null) info.val_ref else self.ctx.ptr_ty().null_val();
 			}
 			is SizeOfParam as sop -> self.ctx.const_i64(parse_i64_literal(sop.size_text));
+			is LambdaExpr as lam -> self.emit_lambda_expr(n, lam);
 			is EnumCtorExpr as ec -> self.emit_enum_ctor(n, ec);
 			is ErrorUnionWrapExpr as euw -> self.emit_eu_wrap(n, euw);
 			is CatchExpr as ce -> self.emit_catch_expr(n, ce);
@@ -79,7 +80,7 @@ impl LlvmCodeGen {
 					is NamedType -> "NamedType";
 					else -> "other";
 				};
-				self.errors += "llvm-c: unsupported expression node (${kind_name}) in Milestone 1";
+				self.errors += "llvm-c: unsupported expression node (${kind_name})";
 				yield self.ctx.const_i64(0);
 			}
 		};
@@ -88,6 +89,12 @@ impl LlvmCodeGen {
 	pub fn emit_ident(&self, node: *AstNode, id: *IdentifierExpr): LlvmValue {
 		val loc = self.locals[id.name];
 		if (loc != null) return self.builder.load(loc.ty, loc.slot, id.name);
+
+		val cap_p = self.find_capture_ptr(id.name);
+		val cap_t = self.find_capture_ty(id.name);
+		if (cap_p != null && cap_t != null) {
+			return self.builder.load(LlvmType(cap_t!), LlvmValue(cap_p!), id.name);
+		}
 
 		val cname = self.decl_name(node, id.name);
 		val g = self.globals[cname] ?: self.globals[id.name];
@@ -115,6 +122,8 @@ impl LlvmCodeGen {
 		if (n is IdentifierExpr as id) {
 			val loc = self.locals[id.name];
 			if (loc != null) return loc.slot;
+			val cap_p = self.find_capture_ptr(id.name);
+			if (cap_p != null) return LlvmValue(cap_p!);
 			val cname = self.decl_name(n, id.name);
 			val g = self.globals[cname] ?: self.globals[id.name];
 			if (g != null) return g.val_ref;

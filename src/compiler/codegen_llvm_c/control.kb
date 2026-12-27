@@ -138,7 +138,7 @@ impl LlvmCodeGen {
 
 	pub fn emit_for_stmt(&self, fs: *ForStmt) {
 		if (!fs.is_range || fs.var_names.empty() || fs.range_start == null || fs.range_end == null) {
-			self.errors += "llvm-c: only range for-loops are supported in Milestone 1";
+			self.errors += "llvm-c: only range for-loops are supported";
 			return;
 		}
 		val fn_val = LlvmValue(self.current_fn!);

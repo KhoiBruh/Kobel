@@ -214,6 +214,7 @@ impl LlvmCodeGen {
 			if (callee == "raw_read") return EmitResult(true, self.builder.load(elem_ty, ep, "rrd"));
 			if (call.args.len == 3) {
 				self.builder.store(self.coerce_val(self.emit_expr(call.args[2]), self.node_ty(call.args[2]), elem_ty), ep);
+				self.mark_moved_if_ident(call.args[2]);
 				return EmitResult(true, zero);
 			}
 			return EmitResult(true, zero);
@@ -343,11 +344,29 @@ impl LlvmCodeGen {
 					args += self.emit_expr(recv_node);
 				}
 			}
-		} else if (call.callee is IdentifierExpr as id) {
-			callee_name = self.decl_name(call.callee, id.name);
 		} else {
-			self.errors += "llvm-c: indirect calls not yet supported in Milestone 1";
-			return self.ctx.const_i64(0);
+			val callee_ty = self.node_ty(call.callee);
+			var is_clos = self.symtab?.is_closure_call(node) == true;
+			var is_fn_ptr = callee_ty is TypePayload.FnPtr;
+			if (!is_fn_ptr && callee_ty is TypePayload.Pointer as cp && cp.pointee is TypePayload.FnPtr) {
+				is_fn_ptr = true;
+			}
+			if (!is_clos && !is_fn_ptr && call.callee.unwrap_group() is IdentifierExpr as cid) {
+				val loc = self.locals[cid.name];
+				if (loc != null) {
+					if (loc.ty.eq(LlvmType(self.closure_ty!))) is_clos = true;
+					else if (loc.ty.is_pointer() && callee_ty is TypePayload.FnPtr) is_fn_ptr = true;
+				}
+			}
+			if (is_clos) return self.emit_indirect_call(node, call, true);
+			if (is_fn_ptr) return self.emit_indirect_call(node, call, false);
+
+			if (call.callee is IdentifierExpr as id) {
+				callee_name = self.decl_name(call.callee, id.name);
+			} else {
+				self.errors += "llvm-c: unsupported indirect call target";
+				return self.ctx.const_i64(0);
+			}
 		}
 
 		val builtin = self.try_emit_builtin_call(node, call, callee_name);

@@ -92,6 +92,12 @@ pub struct LlvmCodeGen {
 	fn_worklist: List<str> = List<str>(),
 	drop_helpers_queued: HashSet<str> = HashSet<str>(),
 	drop_helpers_queue: List<*StructType> = List<*StructType>(),
+	lambda_queue: List<LlvmLambdaItem> = List<LlvmLambdaItem>(),
+	active_cap_names: List<str> = List<str>(),
+	active_cap_raws: List<*RawType> = List<*RawType>(),
+	active_cap_muts: List<bool> = List<bool>(),
+	active_env_raw: ?*RawType = null,
+	active_env_ptr: ?*RawValue = null,
 	rt_fns: HashMap<str, LlvmFnInfo> = HashMap<str, LlvmFnInfo>(),
 	str_cache: HashMap<str, LlvmValue> = HashMap<str, LlvmValue>(),
 	str_counter: usz = 0,
@@ -168,6 +174,12 @@ impl LlvmCodeGen {
 		self.fn_worklist.clear();
 		self.drop_helpers_queued.clear();
 		self.drop_helpers_queue.clear();
+		self.lambda_queue.clear();
+		self.active_cap_names.clear();
+		self.active_cap_raws.clear();
+		self.active_cap_muts.clear();
+		self.active_env_raw = null;
+		self.active_env_ptr = null;
 		self.rt_fns.clear();
 		self.str_cache.clear();
 		self.str_counter = 0;

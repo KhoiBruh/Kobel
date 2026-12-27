@@ -146,7 +146,12 @@ impl LlvmCodeGen {
 	pub fn drain_worklist(&self) {
 		var idx: usz = 0;
 		var dh_idx: usz = 0;
-		while (idx < self.fn_worklist.len || dh_idx < self.drop_helpers_queue.len) {
+		var lam_idx: usz = 0;
+		while (
+			idx < self.fn_worklist.len
+			|| dh_idx < self.drop_helpers_queue.len
+			|| lam_idx < self.lambda_queue.len
+		) {
 			while (idx < self.fn_worklist.len) {
 				val cname = self.fn_worklist[idx];
 				idx++;
@@ -156,6 +161,10 @@ impl LlvmCodeGen {
 				if (def.node is FnDecl as f) {
 					self.emit_fn(def.node, f, def.self_struct, def.self_ty_fb, true);
 				}
+			}
+			while (lam_idx < self.lambda_queue.len) {
+				self.emit_lambda_fn(lam_idx);
+				lam_idx++;
 			}
 			while (dh_idx < self.drop_helpers_queue.len) {
 				val dst = self.drop_helpers_queue[dh_idx];
@@ -362,6 +371,9 @@ impl LlvmCodeGen {
 		if (f_body is ExprStmt as es) {
 			val v = self.emit_expr(es.expr);
 			if (!self.builder.has_terminator()) {
+				if (!self.in_main && !info.ret_ty.is_void()) {
+					self.mark_moved_if_ident(es.expr);
+				}
 				self.exit_scope();
 				if (self.in_main || info.ret_ty.is_void()) {
 					self.emit_ret_default(info.ret_ty, null);
