@@ -56,12 +56,14 @@ pub struct LlvmGen {
 	global_tys: HashMap<str, str> = HashMap<str, str>(),
 	global_int_vals: HashMap<str, i64> = HashMap<str, i64>(),
 	global_const_raw: HashMap<str, str> = HashMap<str, str>(),
+	global_const_nodes: HashMap<str, *AstNode> = HashMap<str, *AstNode>(),
 	declared_externs: HashSet<str> = HashSet<str>(),
 	emitted_structs: HashSet<str> = HashSet<str>(),
 	emitted_fns: HashSet<str> = HashSet<str>(),
 	fn_defs: HashMap<str, *AstNode> = HashMap<str, *AstNode>(),
 	fn_self_structs: HashMap<str, *StructType> = HashMap<str, *StructType>(),
 	fn_self_lls: HashMap<str, str> = HashMap<str, str>(),
+	fn_ret_lls: HashMap<str, str> = HashMap<str, str>(),
 	fn_worklist: List<str> = List<str>(),
 	lambda_queue: List<LlvmLambdaItem> = List<LlvmLambdaItem>(),
 	active_cap_names: List<str> = List<str>(),
@@ -72,12 +74,24 @@ pub struct LlvmGen {
 	loop_break_lbls: List<str> = List<str>(),
 	loop_cont_lbls: List<str> = List<str>(),
 	loop_defer_depths: List<usz> = List<usz>(),
-	defer_bodies: List<*AstNode> = List<*AstNode>(),
+	defer_bodies: List<?*AstNode> = List<?*AstNode>(),
+	defer_is_drop: List<bool> = List<bool>(),
+	defer_drop_slots: List<str> = List<str>(),
+	defer_drop_flags: List<str> = List<str>(),
+	defer_drop_fns: List<str> = List<str>(),
 	defer_scope_starts: List<usz> = List<usz>(),
+	local_drop_flags: HashMap<str, str> = HashMap<str, str>(),
+	local_drop_fns: HashMap<str, str> = HashMap<str, str>(),
+	drop_helpers_queued: HashSet<str> = HashSet<str>(),
+	drop_helpers_queue: List<*StructType> = List<*StructType>(),
 	yield_slots: List<str> = List<str>(),
 	yield_tys: List<str> = List<str>(),
 	yield_ends: List<str> = List<str>(),
 	yield_defer_depths: List<usz> = List<usz>(),
+	shadow_names: List<str> = List<str>(),
+	shadow_slots: List<str> = List<str>(),
+	shadow_tys: List<str> = List<str>(),
+	shadow_marks: List<usz> = List<usz>(),
 	current_ret_ty: str = "void",
 	current_fn_name: str = "",
 	self_pointee_ll: str = "",
@@ -216,6 +230,14 @@ impl LlvmGen {
 	fn resolve_tag_int(*self, tag_const: str, fallback: i64): i64 {
 		val p = self.global_int_vals.get(tag_const);
 		if (p != null) return *p;
+		val rs = self.global_const_raw.get(tag_const);
+		if (rs != null) return self.parse_const_i64_raw(*rs);
+		if (!tag_const.empty()) {
+			val c0 = tag_const[0].code();
+			if ((c0 >= '0'.code() && c0 <= '9'.code()) || c0 == '-'.code()) {
+				return self.parse_const_i64_raw(tag_const);
+			}
+		}
 		val st = self.symtab ?: return fallback;
 		for (e in st.enums) {
 			for (m in e.members) {
@@ -231,8 +253,123 @@ impl LlvmGen {
 		return fallback;
 	}
 
+	fn enter_block_scope(&self) {
+		self.enter_defer_scope();
+		self.shadow_marks += self.shadow_names.len;
+	}
+
+	fn exit_block_scope(&self) {
+		self.exit_defer_scope();
+		if (self.shadow_marks.empty()) return;
+		val mark = self.shadow_marks.pop() !: 0;
+		while (self.shadow_names.len > mark) {
+			val nm = self.shadow_names.pop() !: break;
+			val old_slot = self.shadow_slots.pop() !: "";
+			val old_ty = self.shadow_tys.pop() !: "";
+			if (old_slot.empty()) {
+				val _r1 = self.locals.remove(nm);
+				val _r2 = self.local_tys.remove(nm);
+			} else {
+				self.locals[nm] = old_slot;
+				self.local_tys[nm] = old_ty;
+			}
+		}
+	}
+
+	fn bind_local(&self, name: str, slot: str, ll_ty: str, sem_ty: ?*Type = null) {
+		val prev_slot = self.locals[name];
+		val prev_ty = self.local_tys[name];
+		self.shadow_names += name;
+		self.shadow_slots += if (prev_slot != null) *prev_slot else "";
+		self.shadow_tys += if (prev_ty != null) *prev_ty else "";
+		self.locals[name] = slot;
+		self.local_tys[name] = ll_ty;
+		if (sem_ty != null) self.local_sem_tys[name] = sem_ty;
+	}
+
 	fn enter_defer_scope(&self) {
 		self.defer_scope_starts += self.defer_bodies.len;
+	}
+
+	fn ensure_drop_helper(&self, ty: ?*Type): str {
+		if (ty == null || !ty.needs_drop()) return "";
+		if (ty is TypePayload.Struct as sp) {
+			self.ensure_struct_def(sp.info);
+			val helper = "__kobel_drop_${sp.info.c_name}";
+			if (self.drop_helpers_queued.add(sp.info.c_name)) {
+				self.drop_helpers_queue += sp.info;
+			}
+			return helper;
+		}
+		return "";
+	}
+
+	fn emit_drop_helper(&self, st: *StructType) {
+		val helper = "__kobel_drop_${st.c_name}";
+		if (!self.emitted_fns.add(helper)) return;
+		var buf = StringBuilder();
+		buf += "define void @${helper}(ptr %arg.self) {\n";
+		buf += "entry:\n";
+		if (!st.drop_c_name.empty()) {
+			if (!self.emitted_fns.contains(st.drop_c_name) && self.fn_defs.contains(st.drop_c_name)) {
+				self.fn_worklist += st.drop_c_name;
+			}
+			buf += "  call void @${st.drop_c_name}(ptr %arg.self)\n";
+		}
+		var fi = st.fields.len;
+		var ridx = 0;
+		while (fi > 0) {
+			fi--;
+			val f_info = st.fields[fi];
+			if (f_info.type_ptr.needs_drop()) {
+				val f_drop = self.ensure_drop_helper(f_info.type_ptr);
+				if (!f_drop.empty()) {
+					val fp = "%fp.${ridx}";
+					ridx++;
+					buf += "  ${fp} = getelementptr inbounds %${st.c_name}, ptr %arg.self, i32 0, i32 ${fi}\n";
+					buf += "  call void @${f_drop}(ptr ${fp})\n";
+				}
+			}
+		}
+		buf += "  ret void\n";
+		buf += "}\n\n";
+		self.out += buf.to_str();
+	}
+
+	fn emit_conditional_drop(&self, slot: str, flag_slot: str, drop_fn: str, clear_flag: bool) {
+		val flag_v = self.next_reg();
+		self.emit("${flag_v} = load i1, ptr ${flag_slot}");
+		val do_lbl = self.next_lbl("drop.do");
+		val skip_lbl = self.next_lbl("drop.skip");
+		self.emit("br i1 ${flag_v}, label %${do_lbl}, label %${skip_lbl}");
+		self.emit_label(do_lbl);
+		if (clear_flag) self.emit("store i1 false, ptr ${flag_slot}");
+		self.emit("call void @${drop_fn}(ptr ${slot})");
+		self.emit("br label %${skip_lbl}");
+		self.emit_label(skip_lbl);
+	}
+
+	fn mark_moved_if_ident(&self, expr: ?*AstNode) {
+		val e = expr ?: return;
+		val u = e.unwrap_group();
+		if (u is IdentifierExpr as id) {
+			val fp = self.local_drop_flags[id.name];
+			if (fp != null) self.emit("store i1 false, ptr ${*fp}");
+		}
+	}
+
+	fn register_local_drop(&self, name: str, slot: str, ty: ?*Type, init_alive: bool) {
+		val helper = self.ensure_drop_helper(ty);
+		if (helper.empty()) return;
+		val flag_slot = self.emit_alloca("__alive_${name}", "i1");
+		self.emit("store i1 ${if (init_alive) "true" else "false"}, ptr ${flag_slot}");
+		self.local_drop_flags[name] = flag_slot;
+		self.local_drop_fns[name] = helper;
+		self.defer_bodies += null;
+		self.defer_is_drop += true;
+		self.defer_drop_slots += slot;
+		self.defer_drop_flags += flag_slot;
+		self.defer_drop_fns += helper;
 	}
 
 	fn exit_defer_scope(&self) {
@@ -241,8 +378,18 @@ impl LlvmGen {
 		var i = self.defer_bodies.len;
 		while (i > start) {
 			i--;
-			val body = self.defer_bodies.pop() !: break;
-			if (!self.block_terminated) self.gen_stmt(body);
+			val body = self.defer_bodies.pop() !: null;
+			val is_dr = self.defer_is_drop.pop() !: false;
+			val dslot = self.defer_drop_slots.pop() !: "";
+			val dflag = self.defer_drop_flags.pop() !: "";
+			val dfn = self.defer_drop_fns.pop() !: "";
+			if (!self.block_terminated) {
+				if (is_dr) {
+					self.emit_conditional_drop(dslot, dflag, dfn, true);
+				} else if (body != null) {
+					self.gen_stmt(body);
+				}
+			}
 		}
 	}
 
@@ -257,7 +404,11 @@ impl LlvmGen {
 				i--;
 				val was_term = self.block_terminated;
 				self.block_terminated = false;
-				self.gen_stmt(self.defer_bodies[i]);
+				if (self.defer_is_drop[i]) {
+					self.emit_conditional_drop(self.defer_drop_slots[i], self.defer_drop_flags[i], self.defer_drop_fns[i], false);
+				} else if (self.defer_bodies[i] != null) {
+					self.gen_stmt(self.defer_bodies[i]);
+				}
 				self.block_terminated = was_term;
 			}
 			top = start;
@@ -316,6 +467,96 @@ impl LlvmGen {
 	fn node_ty(*self, node: ?*AstNode): ?*Type {
 		if (node == null || self.symtab == null) return null;
 		return self.symtab.get_node_type(node);
+	}
+
+	fn member_object(*self, mem_node: *AstNode, mem: *MemberExpr): &AstNode {
+		val rep = self.symtab?.get_obj_replace(mem_node);
+		if (rep != null) return rep;
+		return mem.object;
+	}
+
+	fn has_safe_chain(*self, node: ?*AstNode): bool {
+		var cur = node;
+		while (cur != null) {
+			val u = cur.unwrap_group();
+			if (u is MemberExpr as m) {
+				if (m.is_safe) return true;
+				cur = m.object;
+			} else {
+				return false;
+			}
+		}
+		return false;
+	}
+
+	/*
+	 * Evaluate a member chain that contains `?.` links, branching to `null_lbl`
+	 * as soon as any guarded pointer receiver is null.
+	 */
+	fn gen_safe_chain_val(&self, node: *AstNode, null_lbl: str): str {
+		val u = node.unwrap_group();
+		if (u is MemberExpr as mem) {
+			val obj = self.member_object(u, mem);
+			var obj_ty = self.node_ty(obj);
+			var base_ptr = "";
+			var struct_info: ?*StructType = null;
+			var is_ptr_obj = false;
+			if (obj_ty == null) {
+				val obj_u = obj.unwrap_group();
+				if (obj_u is UnaryExpr as ou && ou.op == TokenType.AMPERSAND) {
+					val inner_ty = self.node_ty(ou.operand);
+					if (inner_ty is TypePayload.Struct as isp) {
+						base_ptr = self.gen_expr(obj);
+						struct_info = isp.info;
+						is_ptr_obj = true;
+					}
+				} else if (obj_u is CallExpr as oc && oc.callee is MemberExpr as ocm && ocm.member == "read") {
+					val pty = self.node_ty(ocm.object);
+					if (pty is TypePayload.Pointer as outer_p) obj_ty = outer_p.pointee;
+				} else {
+					val rmi = self.symtab?.get_resolved_method(obj_u);
+					if (rmi != null && rmi.fn_type is TypePayload.Fn as rfn) {
+						obj_ty = rfn.return_type;
+					}
+				}
+			}
+			if (struct_info == null) {
+				if (obj_ty is TypePayload.Pointer as pt && pt.pointee is TypePayload.Struct as sp) {
+					base_ptr = if (self.has_safe_chain(obj)) self.gen_safe_chain_val(obj, null_lbl) else self.gen_expr(obj);
+					struct_info = sp.info;
+					is_ptr_obj = true;
+				} else if (obj_ty is TypePayload.Struct as sp) {
+					base_ptr = self.gen_lvalue(obj);
+					struct_info = sp.info;
+				}
+			}
+			if (mem.is_safe && is_ptr_obj) {
+				val nn_lbl = self.next_lbl("snav.nn");
+				val nn = self.next_reg();
+				self.emit("${nn} = icmp ne ptr ${base_ptr}, null");
+				self.emit("br i1 ${nn}, label %${nn_lbl}, label %${null_lbl}");
+				self.emit_label(nn_lbl);
+			}
+			if (struct_info == null) {
+				self.errors += "llvm-ir: member '.${mem.member}' on non-struct type";
+				return "0";
+			}
+			self.ensure_struct_def(struct_info);
+			val idx = self.find_field_index(struct_info, mem.member);
+			if (idx < 0) {
+				self.errors += "llvm-ir: unknown field '${struct_info.name}.${mem.member}'";
+				return "0";
+			}
+			val fp = self.next_reg();
+			self.emit("${fp} = getelementptr inbounds %${struct_info.c_name}, ptr ${base_ptr}, i32 0, i32 ${idx}");
+			val f_ll = self.llvm_type_from_type(self.node_ty(u));
+			if (f_ll == "void") return "0";
+			val r = self.next_reg();
+			self.reg_tys[r] = f_ll;
+			self.emit("${r} = load ${f_ll}, ptr ${fp}");
+			return r;
+		}
+		return self.gen_expr(u);
 	}
 
 	fn decl_name(*self, node: ?*AstNode, fallback: str): str {
@@ -597,6 +838,10 @@ impl LlvmGen {
 			self.local_sem_tys.clear();
 			self.reg_tys.clear();
 			self.defer_bodies.clear();
+			self.defer_is_drop.clear();
+			self.defer_drop_slots.clear();
+			self.defer_drop_flags.clear();
+			self.defer_drop_fns.clear();
 			self.defer_scope_starts.clear();
 			self.yield_slots.clear();
 			self.yield_tys.clear();
@@ -970,12 +1215,13 @@ impl LlvmGen {
 					}
 				}
 			}
-			val obj_ty = self.node_ty(mem.object);
+			val obj_node = self.member_object(n, mem);
+			val obj_ty = self.node_ty(obj_node);
 			if (obj_ty is TypePayload.Struct as sp) {
 				val en = self.symtab?.find_enum_info(sp.info.c_name) ?: self.symtab?.find_enum_info(sp.info.name);
 				if (en != null && (en.is_payload || en.is_fault)) {
 					self.ensure_payload_enum_def(en);
-					val ebase = self.gen_lvalue(mem.object);
+					val ebase = self.gen_lvalue(obj_node);
 					val field_i = if (mem.member == "tag") 0 else if (en.is_fault) 3 else 1;
 					val pp = self.next_reg();
 					self.emit("${pp} = getelementptr inbounds %${en.c_name}, ptr ${ebase}, i32 0, i32 ${field_i}");
@@ -986,24 +1232,29 @@ impl LlvmGen {
 			var struct_info: ?*StructType = null;
 			if (obj_ty is TypePayload.Pointer as pt) {
 				if (pt.pointee is TypePayload.Struct as sp) {
-					base_ptr = self.gen_expr(mem.object);
+					base_ptr = self.gen_expr(obj_node);
 					struct_info = sp.info;
 				}
 			} else if (obj_ty is TypePayload.Struct as sp) {
-				base_ptr = self.gen_lvalue(mem.object);
+				var use_loaded_ptr = false;
+				if (obj_node.unwrap_group() is IdentifierExpr as oid) {
+					val lty_p = self.local_tys[oid.name];
+					if (lty_p != null && *lty_p == "ptr") use_loaded_ptr = true;
+				}
+				base_ptr = if (use_loaded_ptr) self.gen_expr(obj_node) else self.gen_lvalue(obj_node);
 				struct_info = sp.info;
 			}
 			// Handle smart-casted payload enum field read (`if (s is Shape.Circle) s.radius`) and `.tag`.
 			if (struct_info == null && obj_ty is TypePayload.Enum as ep && (ep.info.is_payload || ep.info.is_fault)) {
 				self.ensure_payload_enum_def(ep.info);
-				val ebase = self.gen_lvalue(mem.object);
+				val ebase = self.gen_lvalue(obj_node);
 				val field_i = if (mem.member == "tag") 0 else if (ep.info.is_fault) 3 else 1;
 				val pp = self.next_reg();
 				self.emit("${pp} = getelementptr inbounds %${ep.info.c_name}, ptr ${ebase}, i32 0, i32 ${field_i}");
 				return pp;
 			}
 			if (struct_info == null && obj_ty == null) {
-				val mem_obj = mem.object.unwrap_group();
+				val mem_obj = obj_node.unwrap_group();
 				val rmi = self.symtab?.get_resolved_method(mem_obj);
 				if (rmi != null && rmi.fn_type is TypePayload.Fn as rfn) {
 					val rty = rfn.return_type;
@@ -1078,6 +1329,15 @@ impl LlvmGen {
 			}
 			if (tgt_ty is TypePayload.Pointer as pt) {
 				val base = self.gen_expr(ix.target);
+				if (pt.pointee.kind == DataType.STR) {
+					val s_val = self.next_reg();
+					self.emit("${s_val} = load %kobel_str, ptr ${base}");
+					val data_p = self.next_reg();
+					self.emit("${data_p} = extractvalue %kobel_str ${s_val}, 0");
+					val r = self.next_reg();
+					self.emit("${r} = getelementptr inbounds i8, ptr ${data_p}, ${idx_final_ll} ${idx_final}");
+					return r;
+				}
 				val elem_ll = self.llvm_type_from_type(pt.pointee);
 				val r = self.next_reg();
 				self.emit("${r} = getelementptr inbounds ${elem_ll}, ptr ${base}, ${idx_final_ll} ${idx_final}");
@@ -1152,6 +1412,10 @@ impl LlvmGen {
 					yield r;
 				}
 				val cname = self.decl_name(n, id.name);
+				val dyn_node = self.global_const_nodes[cname] ?: self.global_const_nodes[id.name];
+				if (dyn_node != null) {
+					yield self.gen_expr(*dyn_node);
+				}
 				val gsym = self.global_syms[cname];
 				val gty = self.global_tys[cname];
 				if (gsym != null && gty != null) {
@@ -1206,7 +1470,22 @@ impl LlvmGen {
 				yield "0";
 			}
 
+			is YieldStmt -> {
+				self.gen_stmt(node);
+				yield "0";
+			}
+
 			is ContinueStmt -> {
+				self.gen_stmt(node);
+				yield "0";
+			}
+
+			is BlockStmt -> {
+				self.gen_stmt(node);
+				yield "0";
+			}
+
+			is YieldStmt -> {
 				self.gen_stmt(node);
 				yield "0";
 			}
@@ -1239,26 +1518,47 @@ impl LlvmGen {
 			is MemberExpr as mem -> {
 				val em = self.enum_member_info(mem);
 				if (em != null) yield "${em.value}";
-				val obj_ty = self.node_ty(mem.object);
+				val obj_node = self.member_object(n, mem);
+				val obj_ty = self.node_ty(obj_node);
 				if (obj_ty != null && obj_ty.kind == DataType.STR) {
 					if (mem.member == "c_str" || mem.member == "data") {
-						val s_val = self.gen_expr(mem.object);
+						val s_val = self.gen_expr(obj_node);
 						val r = self.next_reg();
 						self.emit("${r} = extractvalue %kobel_str ${s_val}, 0");
 						yield r;
 					}
 					if (mem.member == "len") {
-						val s_val = self.gen_expr(mem.object);
+						val s_val = self.gen_expr(obj_node);
 						val r = self.next_reg();
 						self.emit("${r} = extractvalue %kobel_str ${s_val}, 1");
 						yield r;
 					}
 				}
 				if (obj_ty == null && mem.member == "c_str") {
-					val s_val = self.gen_expr(mem.object);
+					val s_val = self.gen_expr(obj_node);
 					val r = self.next_reg();
 					self.emit("${r} = extractvalue %kobel_str ${s_val}, 0");
 					yield r;
+				}
+				if (self.has_safe_chain(n)) {
+					val f_ll_s = self.llvm_type_from_type(self.node_ty(n));
+					val slot_s = if (f_ll_s != "void") self.emit_alloca("snav", f_ll_s) else "";
+					val null_lbl = self.next_lbl("snav.null");
+					val end_lbl = self.next_lbl("snav.end");
+					val sv = self.gen_safe_chain_val(n, null_lbl);
+					if (!self.block_terminated && !slot_s.empty()) {
+						self.emit("store ${f_ll_s} ${sv}, ptr ${slot_s}");
+					}
+					if (!self.block_terminated) self.emit("br label %${end_lbl}");
+					self.emit_label(null_lbl);
+					if (!slot_s.empty()) self.emit("store ${f_ll_s} zeroinitializer, ptr ${slot_s}");
+					self.emit("br label %${end_lbl}");
+					self.emit_label(end_lbl);
+					if (slot_s.empty()) yield "0";
+					val sr = self.next_reg();
+					self.reg_tys[sr] = f_ll_s;
+					self.emit("${sr} = load ${f_ll_s}, ptr ${slot_s}");
+					yield sr;
 				}
 				if (mem.member == "is_ok" && obj_ty is TypePayload.ErrorUnion as eu) {
 					val ptr = self.gen_lvalue(node);
@@ -1339,6 +1639,13 @@ impl LlvmGen {
 			return self.gen_expr(inner_op);
 		}
 		if (un.op == TokenType.AMPERSAND) {
+			val u_op = un.operand.unwrap_group();
+			if (u_op is IdentifierExpr as oid) {
+				val lty = self.local_tys[oid.name];
+				if (lty != null && *lty == "ptr" && self.node_ty(u_op) is TypePayload.Struct) {
+					return self.gen_expr(u_op);
+				}
+			}
 			return self.gen_lvalue(un.operand);
 		}
 		if (un.op == TokenType.STAR) {
@@ -1399,6 +1706,7 @@ impl LlvmGen {
 			val fptr = self.next_reg();
 			self.emit("${fptr} = getelementptr inbounds ${struct_ll}, ptr ${slot}, i32 0, i32 ${i}");
 			self.emit("store ${at} ${av}, ptr ${fptr}");
+			if (self.node_ty(arg)?.needs_drop()) self.mark_moved_if_ident(arg);
 		}
 		val r = self.next_reg();
 		self.emit("${r} = load ${struct_ll}, ptr ${slot}");
@@ -1557,6 +1865,7 @@ impl LlvmGen {
 				val pay_p = self.next_reg();
 				self.emit("${pay_p} = getelementptr inbounds ${eu_ll}, ptr ${slot}, i32 0, i32 1");
 				self.emit("store ${v_ll} ${v}, ptr ${pay_p}");
+				if (self.node_ty(euw.value)?.needs_drop()) self.mark_moved_if_ident(euw.value);
 			}
 		}
 		val r = self.next_reg();
@@ -1657,8 +1966,28 @@ impl LlvmGen {
 
 	fn gen_is_single_test(&self, subj_node: *AstNode, info_node: *AstNode, alias: str): str {
 		val pat = if (self.symtab != null) self.symtab.get_is_pattern(info_node) else IsPatternInfo();
-		val tag_val = self.resolve_tag_int(pat.tag_const, 0);
 		val subj_ty = self.node_ty(subj_node);
+		var tag_val = self.resolve_tag_int(pat.tag_const, 0);
+		if (pat.tag_const.empty()) {
+			var vname = "";
+			val iu = info_node.unwrap_group();
+			if (iu is MemberExpr as ime) vname = ime.member;
+			else if (iu is IdentifierExpr as iid) vname = iid.name;
+			if (!vname.empty() && self.symtab != null) {
+				var enum_cand: ?*EnumInfo = null;
+				if (subj_ty is TypePayload.Enum as e1) enum_cand = e1.info;
+				else if (subj_ty is TypePayload.Pointer as pt1 && pt1.pointee is TypePayload.Enum as e2) enum_cand = e2.info;
+				else if (subj_ty is TypePayload.Struct as sp1) enum_cand = self.symtab.find_enum_info(sp1.info.c_name) ?: self.symtab.find_enum_info(sp1.info.name);
+				if (enum_cand != null) {
+					for (em in enum_cand.members) {
+						if (em.name == vname) {
+							tag_val = em.value;
+							break;
+						}
+					}
+				}
+			}
+		}
 		var obj_ptr = "";
 		var struct_ll = "%${pat.base_c_name}";
 		var is_fault = false;
@@ -1991,8 +2320,20 @@ impl LlvmGen {
 				val op_e = if (bin.op == TokenType.DOT_DOT) "icmp sle" else "icmp slt";
 				val le_e = self.next_reg();
 				self.emit("${le_e} = ${op_e} ${subj_ty} ${subj}, ${ev}");
+				val fwd = self.next_reg();
+				self.emit("${fwd} = and i1 ${ge_s}, ${le_e}");
+				// Support descending ranges in `when` arms (e.g. `50..30`, `10..<0`).
+				val r_le = self.next_reg();
+				self.emit("${r_le} = icmp sle ${subj_ty} ${subj}, ${sv}");
+				val r_op = if (bin.op == TokenType.DOT_DOT) "icmp sge" else "icmp sgt";
+				val r_ge = self.next_reg();
+				self.emit("${r_ge} = ${r_op} ${subj_ty} ${subj}, ${ev}");
+				val rev = self.next_reg();
+				self.emit("${rev} = and i1 ${r_le}, ${r_ge}");
 				cmp = self.next_reg();
-				self.emit("${cmp} = and i1 ${ge_s}, ${le_e}");
+				self.emit("${cmp} = or i1 ${fwd}, ${rev}");
+			} else if (subj_ty != "i1" && self.node_ty(pat)?.kind == DataType.BOOL) {
+				cmp = self.gen_expr(pat);
 			} else if (subj_ty == "%kobel_str") {
 				self.emit_rt_decl("kobel_rt_streq", "declare i32 @kobel_rt_streq(ptr, ptr)");
 				val a = self.spill_str(subj);
@@ -2119,29 +2460,187 @@ impl LlvmGen {
 	}
 
 	fn gen_binary(&self, node: *AstNode, bin: *BinaryExpr): str {
+		if (bin.op == TokenType.KW_IN) {
+			val lv = self.gen_expr(bin.left);
+			val l_ty = self.node_ty(bin.left);
+			var l_ll = self.llvm_type_from_type(l_ty);
+			val rty_l = self.reg_tys[lv];
+			if (rty_l != null && *rty_l != "void") l_ll = *rty_l;
+			val rhs_u = bin.right.unwrap_group();
+			var res_b = "0";
+			if (rhs_u is ArrayLiteralExpr as al) {
+				var acc = "";
+				for (el in al.elements) {
+					val el_u = el.unwrap_group();
+					var cmp = "";
+					if (el_u is BinaryExpr as erng && erng.op in [TokenType.DOT_DOT, TokenType.DOT_DOT_LESS]) {
+						val sv = self.gen_expr(erng.left);
+						val ev = self.gen_expr(erng.right);
+						val is_u = self.is_unsigned_type(l_ty);
+						val ge_op = if (is_u) "icmp uge" else "icmp sge";
+						var le_op = "icmp sle";
+						if (erng.op == TokenType.DOT_DOT) {
+							le_op = if (is_u) "icmp ule" else "icmp sle";
+						} else {
+							le_op = if (is_u) "icmp ult" else "icmp slt";
+						}
+						val c_ge = self.next_reg();
+						self.emit("${c_ge} = ${ge_op} ${l_ll} ${lv}, ${sv}");
+						val c_le = self.next_reg();
+						self.emit("${c_le} = ${le_op} ${l_ll} ${lv}, ${ev}");
+						val fwd = self.next_reg();
+						self.emit("${fwd} = and i1 ${c_ge}, ${c_le}");
+						val rev_le_op = if (is_u) "icmp ule" else "icmp sle";
+						var rev_gt_op = "icmp sge";
+						if (erng.op == TokenType.DOT_DOT) {
+							rev_gt_op = if (is_u) "icmp uge" else "icmp sge";
+						} else {
+							rev_gt_op = if (is_u) "icmp ugt" else "icmp sgt";
+						}
+						val r_le = self.next_reg();
+						self.emit("${r_le} = ${rev_le_op} ${l_ll} ${lv}, ${sv}");
+						val r_ge = self.next_reg();
+						self.emit("${r_ge} = ${rev_gt_op} ${l_ll} ${lv}, ${ev}");
+						val rev = self.next_reg();
+						self.emit("${rev} = and i1 ${r_le}, ${r_ge}");
+						cmp = self.next_reg();
+						self.emit("${cmp} = or i1 ${fwd}, ${rev}");
+					} else if (el_u is IsExpr || (l_ll != "i1" && self.node_ty(el_u)?.kind == DataType.BOOL)) {
+						cmp = self.gen_expr(el_u);
+					} else if (l_ll == "%kobel_str") {
+						self.emit_rt_decl("kobel_rt_streq", "declare i32 @kobel_rt_streq(ptr, ptr)");
+						val a = self.spill_str(lv);
+						val b = self.spill_str(self.gen_expr(el));
+						val eq_i = self.next_reg();
+						self.emit("${eq_i} = call i32 @kobel_rt_streq(ptr ${a}, ptr ${b})");
+						cmp = self.next_reg();
+						self.emit("${cmp} = icmp ne i32 ${eq_i}, 0");
+					} else {
+						val ev = self.gen_expr(el);
+						cmp = self.next_reg();
+						val pred = if (Self.is_float_ll(l_ll)) "fcmp oeq" else "icmp eq";
+						self.emit("${cmp} = ${pred} ${l_ll} ${lv}, ${ev}");
+					}
+					if (acc.empty()) acc = cmp;
+					else {
+						val or_r = self.next_reg();
+						self.emit("${or_r} = or i1 ${acc}, ${cmp}");
+						acc = or_r;
+					}
+				}
+				res_b = if (acc.empty()) "0" else acc;
+			} else if (rhs_u is BinaryExpr as rng && rng.op in [TokenType.DOT_DOT, TokenType.DOT_DOT_LESS]) {
+				val sv = self.gen_expr(rng.left);
+				val ev = self.gen_expr(rng.right);
+				val is_u = self.is_unsigned_type(l_ty);
+				val ge_op = if (is_u) "icmp uge" else "icmp sge";
+				var le_op = "icmp sle";
+				if (rng.op == TokenType.DOT_DOT) {
+					le_op = if (is_u) "icmp ule" else "icmp sle";
+				} else {
+					le_op = if (is_u) "icmp ult" else "icmp slt";
+				}
+				val c_ge = self.next_reg();
+				self.emit("${c_ge} = ${ge_op} ${l_ll} ${lv}, ${sv}");
+				val c_le = self.next_reg();
+				self.emit("${c_le} = ${le_op} ${l_ll} ${lv}, ${ev}");
+				val fwd = self.next_reg();
+				self.emit("${fwd} = and i1 ${c_ge}, ${c_le}");
+				// Support descending ranges (`x in 10..0`).
+				val rev_le_op = if (is_u) "icmp ule" else "icmp sle";
+				var rev_gt_op = "icmp sge";
+				if (rng.op == TokenType.DOT_DOT) {
+					rev_gt_op = if (is_u) "icmp uge" else "icmp sge";
+				} else {
+					rev_gt_op = if (is_u) "icmp ugt" else "icmp sgt";
+				}
+				val r_le = self.next_reg();
+				self.emit("${r_le} = ${rev_le_op} ${l_ll} ${lv}, ${sv}");
+				val r_ge = self.next_reg();
+				self.emit("${r_ge} = ${rev_gt_op} ${l_ll} ${lv}, ${ev}");
+				val rev = self.next_reg();
+				self.emit("${rev} = and i1 ${r_le}, ${r_ge}");
+				res_b = self.next_reg();
+				self.emit("${res_b} = or i1 ${fwd}, ${rev}");
+			}
+			self.reg_tys[res_b] = "i1";
+			return res_b;
+		}
+		if (bin.op in [TokenType.DOT_DOT, TokenType.DOT_DOT_LESS]) {
+			val r_ty = self.node_ty(node);
+			val r_ll = self.llvm_type_from_type(r_ty);
+			val lv = self.gen_expr(bin.left);
+			val rv = self.gen_expr(bin.right);
+			val inc = if (bin.op == TokenType.DOT_DOT) "1" else "0";
+			val slot = self.emit_alloca("rng", r_ll);
+			var elem_ll = "i32";
+			if (r_ty is TypePayload.Struct as rsp && rsp.info.fields.len >= 2) {
+				elem_ll = self.llvm_type_from_type(rsp.info.fields[0].type_ptr);
+			}
+			val p0 = self.next_reg();
+			self.emit("${p0} = getelementptr inbounds ${r_ll}, ptr ${slot}, i32 0, i32 0");
+			self.emit("store ${elem_ll} ${lv}, ptr ${p0}");
+			val p1 = self.next_reg();
+			self.emit("${p1} = getelementptr inbounds ${r_ll}, ptr ${slot}, i32 0, i32 1");
+			self.emit("store ${elem_ll} ${rv}, ptr ${p1}");
+			val p2 = self.next_reg();
+			self.emit("${p2} = getelementptr inbounds ${r_ll}, ptr ${slot}, i32 0, i32 2");
+			self.emit("store i1 ${inc}, ptr ${p2}");
+			val r = self.next_reg();
+			self.reg_tys[r] = r_ll;
+			self.emit("${r} = load ${r_ll}, ptr ${slot}");
+			return r;
+		}
 		if (bin.op == TokenType.QUESTION_COLON) {
 			val res_ll = self.llvm_type_from_type(self.node_ty(node));
 			val slot = if (res_ll != "void") self.emit_alloca("elvis", res_ll) else "";
-			val lv = self.gen_expr(bin.left);
-			val lv_ll = self.llvm_type_from_type(self.node_ty(bin.left));
 			val null_lbl = self.next_lbl("elvis.null");
 			val ok_lbl = self.next_lbl("elvis.ok");
 			val end_lbl = self.next_lbl("elvis.end");
-			var is_null = "0";
-			if (lv_ll == "ptr") {
-				is_null = self.next_reg();
-				self.emit("${is_null} = icmp eq ptr ${lv}, null");
-			} else if (lv_ll == "i1") {
-				is_null = self.next_reg();
-				self.emit("${is_null} = xor i1 ${lv}, true");
+			val lv_u = bin.left.unwrap_group();
+			if (self.has_safe_chain(lv_u)) {
+				val lv = self.gen_safe_chain_val(lv_u, null_lbl);
+				val lv_ll = self.llvm_type_from_type(self.node_ty(lv_u));
+				if (lv_ll == "%kobel_str") {
+					val dp = self.next_reg();
+					self.emit("${dp} = extractvalue %kobel_str ${lv}, 0");
+					val is_null = self.next_reg();
+					self.emit("${is_null} = icmp eq ptr ${dp}, null");
+					self.emit("br i1 ${is_null}, label %${null_lbl}, label %${ok_lbl}");
+				} else if (lv_ll == "ptr") {
+					val is_null = self.next_reg();
+					self.emit("${is_null} = icmp eq ptr ${lv}, null");
+					self.emit("br i1 ${is_null}, label %${null_lbl}, label %${ok_lbl}");
+				} else {
+					self.emit("br label %${ok_lbl}");
+				}
+				self.emit_label(ok_lbl);
+				if (!slot.empty()) self.emit("store ${res_ll} ${lv}, ptr ${slot}");
+				self.emit("br label %${end_lbl}");
 			} else {
-				is_null = self.next_reg();
-				self.emit("${is_null} = icmp eq ${lv_ll} ${lv}, 0");
+				val lv = self.gen_expr(bin.left);
+				val lv_ll = self.llvm_type_from_type(self.node_ty(bin.left));
+				var is_null = "0";
+				if (lv_ll == "%kobel_str") {
+					val dp = self.next_reg();
+					self.emit("${dp} = extractvalue %kobel_str ${lv}, 0");
+					is_null = self.next_reg();
+					self.emit("${is_null} = icmp eq ptr ${dp}, null");
+				} else if (lv_ll == "ptr") {
+					is_null = self.next_reg();
+					self.emit("${is_null} = icmp eq ptr ${lv}, null");
+				} else if (lv_ll == "i1") {
+					is_null = self.next_reg();
+					self.emit("${is_null} = xor i1 ${lv}, true");
+				} else {
+					is_null = self.next_reg();
+					self.emit("${is_null} = icmp eq ${lv_ll} ${lv}, 0");
+				}
+				self.emit("br i1 ${is_null}, label %${null_lbl}, label %${ok_lbl}");
+				self.emit_label(ok_lbl);
+				if (!slot.empty()) self.emit("store ${res_ll} ${lv}, ptr ${slot}");
+				self.emit("br label %${end_lbl}");
 			}
-			self.emit("br i1 ${is_null}, label %${null_lbl}, label %${ok_lbl}");
-			self.emit_label(ok_lbl);
-			if (!slot.empty()) self.emit("store ${res_ll} ${lv}, ptr ${slot}");
-			self.emit("br label %${end_lbl}");
 			self.emit_label(null_lbl);
 			val rv = self.gen_expr(bin.right);
 			if (!self.block_terminated) {
@@ -2151,6 +2650,7 @@ impl LlvmGen {
 			self.emit_label(end_lbl);
 			if (!slot.empty()) {
 				val r = self.next_reg();
+				self.reg_tys[r] = res_ll;
 				self.emit("${r} = load ${res_ll}, ptr ${slot}");
 				return r;
 			}
@@ -2199,10 +2699,81 @@ impl LlvmGen {
 			return r;
 		}
 
+		// Safe-navigation comparison (`p?.kind == X`, `p?.count < 100`): null short-circuits to false.
+		if (
+			bin.op in [
+				TokenType.EQUAL_EQUAL, TokenType.BANG_EQUAL,
+				TokenType.LESS, TokenType.LESS_EQUAL,
+				TokenType.GREATER, TokenType.GREATER_EQUAL
+			]
+			&& self.has_safe_chain(bin.left)
+		) {
+			val slot_sc = self.emit_alloca("scmp", "i1");
+			val null_lbl = self.next_lbl("scmp.null");
+			val end_lbl = self.next_lbl("scmp.end");
+			var lv_s = self.gen_safe_chain_val(bin.left, null_lbl);
+			val l_ty_s = self.node_ty(bin.left);
+			var cmp_ll = self.llvm_type_from_type(l_ty_s);
+			val rty_s = self.reg_tys[lv_s];
+			if (rty_s != null && *rty_s != "void") cmp_ll = *rty_s;
+			val rv_s = self.gen_expr(bin.right);
+			var cmp_res = "0";
+			if (cmp_ll == "%kobel_str") {
+				self.emit_rt_decl("kobel_rt_streq", "declare i32 @kobel_rt_streq(ptr, ptr)");
+				val a = self.spill_str(lv_s);
+				val b = self.spill_str(rv_s);
+				val eq_i = self.next_reg();
+				self.emit("${eq_i} = call i32 @kobel_rt_streq(ptr ${a}, ptr ${b})");
+				val pred_s = if (bin.op == TokenType.BANG_EQUAL) "icmp eq" else "icmp ne";
+				cmp_res = self.next_reg();
+				self.emit("${cmp_res} = ${pred_s} i32 ${eq_i}, 0");
+			} else {
+				val is_u = self.is_unsigned_type(l_ty_s);
+				val is_flt = Self.is_float_ll(cmp_ll);
+				var pred = "icmp eq";
+				if (is_flt) {
+					pred = when (bin.op) {
+						TokenType.EQUAL_EQUAL -> "fcmp oeq";
+						TokenType.BANG_EQUAL -> "fcmp one";
+						TokenType.LESS -> "fcmp olt";
+						TokenType.LESS_EQUAL -> "fcmp ole";
+						TokenType.GREATER -> "fcmp ogt";
+						else -> "fcmp oge";
+					};
+				} else {
+					pred = when (bin.op) {
+						TokenType.EQUAL_EQUAL -> "icmp eq";
+						TokenType.BANG_EQUAL -> "icmp ne";
+						TokenType.LESS -> if (is_u) "icmp ult" else "icmp slt";
+						TokenType.LESS_EQUAL -> if (is_u) "icmp ule" else "icmp sle";
+						TokenType.GREATER -> if (is_u) "icmp ugt" else "icmp sgt";
+						else -> if (is_u) "icmp uge" else "icmp sge";
+					};
+				}
+				cmp_res = self.next_reg();
+				self.emit("${cmp_res} = ${pred} ${cmp_ll} ${lv_s}, ${rv_s}");
+			}
+			self.emit("store i1 ${cmp_res}, ptr ${slot_sc}");
+			self.emit("br label %${end_lbl}");
+			self.emit_label(null_lbl);
+			self.emit("store i1 false, ptr ${slot_sc}");
+			self.emit("br label %${end_lbl}");
+			self.emit_label(end_lbl);
+			val sr = self.next_reg();
+			self.reg_tys[sr] = "i1";
+			self.emit("${sr} = load i1, ptr ${slot_sc}");
+			return sr;
+		}
+
 		var lv = self.gen_expr(bin.left);
 		var rv = self.gen_expr(bin.right);
 		val op_sem = self.node_ty(bin.left) ?: self.node_ty(node);
 		var ll_ty = self.llvm_type_from_type(op_sem);
+		if (ll_ty == "void" && (bin.right.unwrap_group() is LiteralExpr as rnl && rnl.literal_kind == Literal.NULL_VAL)) {
+			ll_ty = "ptr";
+		} else if (ll_ty == "void" && (bin.left.unwrap_group() is LiteralExpr as lnl && lnl.literal_kind == Literal.NULL_VAL)) {
+			ll_ty = "ptr";
+		}
 		if (bin.left.unwrap_group() is IdentifierExpr as lid) {
 			val l_ll = self.local_tys[lid.name];
 			if (l_ll != null) ll_ty = *l_ll;
@@ -2284,6 +2855,34 @@ impl LlvmGen {
 		if (is_flt) {
 			if (!lv.starts_with("%") && "." !in lv && "e" !in lv && "E" !in lv) lv += ".0";
 			if (!rv.starts_with("%") && "." !in rv && "e" !in rv && "E" !in rv) rv += ".0";
+		} else if (ll_ty.starts_with("i") && ll_ty != "i1") {
+			val target_w: i64 = when (ll_ty) { "i8" -> 8; "i16" -> 16; "i32" -> 32; "i64" -> 64; else -> 0; };
+			val lv_ty_p = self.reg_tys[lv];
+			val rv_ty_p = self.reg_tys[rv];
+			var lv_ll = if (lv_ty_p != null) *lv_ty_p else self.llvm_type_from_type(self.node_ty(bin.left));
+			var rv_ll = if (rv_ty_p != null) *rv_ty_p else self.llvm_type_from_type(self.node_ty(bin.right));
+			if (bin.left.unwrap_group() is IdentifierExpr as lid2) {
+				val lp = self.local_tys[lid2.name];
+				if (lp != null) lv_ll = *lp;
+			}
+			if (bin.right.unwrap_group() is IdentifierExpr as rid2) {
+				val rp = self.local_tys[rid2.name];
+				if (rp != null) rv_ll = *rp;
+			}
+			val lw: i64 = when (lv_ll) { "i8" -> 8; "i16" -> 16; "i32" -> 32; "i64" -> 64; else -> 0; };
+			val rw: i64 = when (rv_ll) { "i8" -> 8; "i16" -> 16; "i32" -> 32; "i64" -> 64; else -> 0; };
+			if (target_w > 0 && lw > 0 && lw != target_w && lv.starts_with("%")) {
+				val cr = self.next_reg();
+				val cop = if (lw > target_w) "trunc" else if (self.is_unsigned_type(self.node_ty(bin.left))) "zext" else "sext";
+				self.emit("${cr} = ${cop} ${lv_ll} ${lv} to ${ll_ty}");
+				lv = cr;
+			}
+			if (target_w > 0 && rw > 0 && rw != target_w && rv.starts_with("%")) {
+				val cr = self.next_reg();
+				val cop = if (rw > target_w) "trunc" else if (self.is_unsigned_type(self.node_ty(bin.right))) "zext" else "sext";
+				self.emit("${cr} = ${cop} ${rv_ll} ${rv} to ${ll_ty}");
+				rv = cr;
+			}
 		}
 		val is_u = self.is_unsigned_type(op_sem);
 		val r = self.next_reg();
@@ -2494,20 +3093,44 @@ impl LlvmGen {
 		var arg_strs = List<str>();
 
 		val resolved_mi = self.symtab?.get_resolved_method(node);
+		var safe_call_null_lbl = "";
+		var safe_call_end_lbl = "";
+		var safe_call_slot = "";
+		var safe_call_ret_ll = "";
 		if (resolved_mi != null) {
 			callee_name = resolved_mi.c_name;
 			if (!resolved_mi.is_static && call.callee is MemberExpr as mem) {
-				val recv_ty = self.node_ty(mem.object);
+				val recv_node = self.member_object(call.callee, mem);
+				val recv_ty = self.node_ty(recv_node);
 				var pass_ptr = true;
 				if (resolved_mi.fn_type is TypePayload.Fn as fn_t && fn_t.param_types.len > 0) {
 					pass_ptr = fn_t.param_types[0] is TypePayload.Pointer;
 				}
-				if (pass_ptr) {
-					val self_ptr = if (recv_ty is TypePayload.Pointer) self.gen_expr(mem.object)
-						else self.gen_lvalue(mem.object);
+				if (mem.is_safe && recv_ty is TypePayload.Pointer) {
+					safe_call_null_lbl = self.next_lbl("safec.nl");
+					safe_call_end_lbl = self.next_lbl("safec.end");
+					val nn_lbl = self.next_lbl("safec.nn");
+					val recv_p = if (self.has_safe_chain(recv_node)) {
+						self.gen_safe_chain_val(recv_node, safe_call_null_lbl)
+					} else {
+						self.gen_expr(recv_node)
+					};
+					val nn = self.next_reg();
+					self.emit("${nn} = icmp ne ptr ${recv_p}, null");
+					self.emit("br i1 ${nn}, label %${nn_lbl}, label %${safe_call_null_lbl}");
+					self.emit_label(nn_lbl);
+					arg_strs += "ptr ${recv_p}";
+				} else if (pass_ptr) {
+					var is_local_ptr = recv_ty is TypePayload.Pointer;
+					if (!is_local_ptr && recv_node.unwrap_group() is IdentifierExpr as roid) {
+						val rlty = self.local_tys[roid.name];
+						if (rlty != null && *rlty == "ptr") is_local_ptr = true;
+					}
+					val self_ptr = if (is_local_ptr) self.gen_expr(recv_node)
+						else self.gen_lvalue(recv_node);
 					arg_strs += "ptr ${self_ptr}";
 				} else {
-					val self_val = self.gen_expr(mem.object);
+					val self_val = self.gen_expr(recv_node);
 					val self_ll = self.llvm_type_from_type(recv_ty);
 					arg_strs += "${self_ll} ${self_val}";
 				}
@@ -2576,6 +3199,7 @@ impl LlvmGen {
 			val ep = self.next_reg();
 			self.emit("${ep} = getelementptr inbounds ${elem_ll}, ptr ${p}, ${idx_ll} ${idx_raw}");
 			self.emit("store ${elem_ll} ${v}, ptr ${ep}");
+			if (self.node_ty(call.args[2])?.needs_drop()) self.mark_moved_if_ident(call.args[2]);
 			return "0";
 		}
 		if (callee_name == "kobel_null_str") {
@@ -2872,7 +3496,7 @@ impl LlvmGen {
 					}
 				}
 			}
-			val p_off: usz = if (resolved_mi != null && !resolved_mi.is_static && call.callee is MemberExpr) 1 else 0;
+			val p_off: usz = if (resolved_mi != null && !resolved_mi.is_static && call.callee is MemberExpr && call.args.len < expected_params.len) 1 else 0;
 			for (ai, arg in call.args) {
 				var av = self.gen_expr(arg);
 				val arg_sem = self.node_ty(arg);
@@ -2881,8 +3505,47 @@ impl LlvmGen {
 				else if (arg is UnaryExpr as u && u.op == TokenType.AMPERSAND) at = "ptr";
 				val rty = self.reg_tys[av];
 				if (rty != null && *rty != "void") at = *rty;
+				val fp_mv = if (!callee_is_indirect) self.fn_defs[callee_name] else null;
+				var handled_move = false;
+				if (fp_mv != null && *fp_mv is FnDecl as fdm) {
+					val real_pi = if (call.args.len == fdm.params.len) ai else ai + p_off;
+					if (real_pi < fdm.params.len) {
+						val fp_p = fdm.params[real_pi];
+						val pr = fp_p.receiver;
+						if (pr == Receiver.PTR_CONST || pr == Receiver.PTR_MUT) {
+							handled_move = true;
+							val fp_ll = self.llvm_type_from_ast(fp_p.type_node);
+							if (pr == Receiver.PTR_MUT || (fp_ll.starts_with("%") && fp_ll != "%kobel_str")) {
+								if (at != "ptr") {
+									av = self.gen_lvalue(arg);
+									at = "ptr";
+								}
+							}
+						} else if (!(fp_p.type_node is PointerType) && !(fp_p.type_node is FnPtrType)) {
+							handled_move = true;
+							val _au = arg.unwrap_group();
+							if (_au is IdentifierExpr as _aid && self.local_drop_flags.contains(_aid.name)) {
+								self.mark_moved_if_ident(arg);
+							} else if (arg_sem != null && arg_sem.needs_drop()) {
+								self.mark_moved_if_ident(arg);
+							}
+						} else {
+							handled_move = true;
+						}
+					}
+				}
 				if (ai + p_off < expected_params.len) {
-					val exp_ll = self.llvm_type_from_type(expected_params[ai + p_off]);
+					val exp_p = expected_params[ai + p_off];
+					var exp_ll = self.llvm_type_from_type(exp_p);
+					var is_borrow_param = exp_p is TypePayload.Pointer;
+					if (!handled_move && !is_borrow_param && exp_ll != "ptr") {
+						val _au = arg.unwrap_group();
+						if (_au is IdentifierExpr as _aid && self.local_drop_flags.contains(_aid.name)) {
+							self.mark_moved_if_ident(arg);
+						} else if (arg_sem != null && arg_sem.needs_drop()) {
+							self.mark_moved_if_ident(arg);
+						}
+					}
 					if ((exp_ll == "double" || exp_ll == "float") && !av.starts_with("%") && "." !in av && "e" !in av && "E" !in av) {
 						av += ".0";
 						at = exp_ll;
@@ -2908,22 +3571,31 @@ impl LlvmGen {
 				arg_strs += "${at} ${av}";
 			}
 		}
+		// Prefer the callee's declared return type over the node type (LoweringPass may
+		// attach the RHS type of `a[i] = v` to the lowered `Array.set` CallExpr).
 		var ret_ll = self.llvm_type_from_type(self.node_ty(node));
-		if (self.node_ty(node) == null && !callee_is_indirect) {
+		if (!callee_is_indirect) {
 			if (resolved_mi != null && resolved_mi.fn_type is TypePayload.Fn as rfn) {
 				ret_ll = self.llvm_type_from_type(rfn.return_type);
 			} else {
-				val fn_p = self.fn_defs[callee_name];
-				if (fn_p != null) {
-					val fsem = self.symtab?.get_node_type(*fn_p);
-					if (fsem is TypePayload.Fn as fnt) {
-						ret_ll = self.llvm_type_from_type(fnt.return_type);
-					} else if (*fn_p is FnDecl as fd) {
-						if (fd.return_type != null) {
-							ret_ll = self.llvm_type_from_ast(fd.return_type);
-						} else if (fd.body is ExprStmt as fes) {
-							val fest = self.node_ty(fes.expr);
-							if (fest != null) ret_ll = self.llvm_type_from_type(fest);
+				val cached_ret = self.fn_ret_lls[callee_name];
+				if (cached_ret != null) {
+					ret_ll = *cached_ret;
+				} else {
+					val fn_p = self.fn_defs[callee_name];
+					if (fn_p != null) {
+						val fsem = self.symtab?.get_node_type(*fn_p);
+						if (fsem is TypePayload.Fn as fnt) {
+							ret_ll = self.llvm_type_from_type(fnt.return_type);
+						} else if (fsem != null) {
+							ret_ll = self.llvm_type_from_type(fsem);
+						} else if (*fn_p is FnDecl as fd) {
+							if (fd.return_type != null) {
+								ret_ll = self.llvm_type_from_ast(fd.return_type);
+							} else if (fd.body is ExprStmt as fes) {
+								val fest = self.node_ty(fes.expr);
+								if (fest != null) ret_ll = self.llvm_type_from_type(fest);
+							}
 						}
 					}
 				}
@@ -2933,40 +3605,26 @@ impl LlvmGen {
 			self.fn_worklist += callee_name;
 		}
 		val target_ref = if (callee_is_indirect) callee_ptr_reg else "@${callee_name}";
-		// Safe-navigation method call (`p?.foo(...)`): guard receiver pointer against null.
-		if (
-			resolved_mi != null
-			&& !resolved_mi.is_static
-			&& call.callee is MemberExpr as smem
-			&& smem.is_safe
-			&& !arg_strs.empty()
-			&& arg_strs[0].starts_with("ptr ")
-		) {
-			val recv_p = arg_strs[0].slice(4, arg_strs[0].len);
-			val nn_lbl = self.next_lbl("safec.nn");
-			val nl_lbl = self.next_lbl("safec.nl");
-			val end_lbl = self.next_lbl("safec.end");
-			val slot = if (ret_ll != "void") self.emit_alloca("safec", ret_ll) else "";
-			val nn = self.next_reg();
-			self.emit("${nn} = icmp ne ptr ${recv_p}, null");
-			self.emit("br i1 ${nn}, label %${nn_lbl}, label %${nl_lbl}");
-			self.emit_label(nn_lbl);
+		// Safe-navigation method call (`p?.foo(...)` or `a?.b?.foo(...)`).
+		if (!safe_call_null_lbl.empty()) {
+			safe_call_ret_ll = ret_ll;
+			safe_call_slot = if (ret_ll != "void") self.emit_alloca("safec", ret_ll) else "";
 			if (ret_ll == "void") {
 				self.emit("call void ${target_ref}(${arg_strs.join(", ")})");
 			} else {
 				val cr = self.next_reg();
 				self.emit("${cr} = call ${ret_ll} ${target_ref}(${arg_strs.join(", ")})");
-				self.emit("store ${ret_ll} ${cr}, ptr ${slot}");
+				self.emit("store ${ret_ll} ${cr}, ptr ${safe_call_slot}");
 			}
-			self.emit("br label %${end_lbl}");
-			self.emit_label(nl_lbl);
-			if (!slot.empty()) self.emit("store ${ret_ll} zeroinitializer, ptr ${slot}");
-			self.emit("br label %${end_lbl}");
-			self.emit_label(end_lbl);
-			if (slot.empty()) return "0";
+			self.emit("br label %${safe_call_end_lbl}");
+			self.emit_label(safe_call_null_lbl);
+			if (!safe_call_slot.empty()) self.emit("store ${ret_ll} zeroinitializer, ptr ${safe_call_slot}");
+			self.emit("br label %${safe_call_end_lbl}");
+			self.emit_label(safe_call_end_lbl);
+			if (safe_call_slot.empty()) return "0";
 			val sr = self.next_reg();
 			self.reg_tys[sr] = ret_ll;
-			self.emit("${sr} = load ${ret_ll}, ptr ${slot}");
+			self.emit("${sr} = load ${ret_ll}, ptr ${safe_call_slot}");
 			return sr;
 		}
 		if (ret_ll == "void") {
@@ -2985,12 +3643,12 @@ impl LlvmGen {
 
 		when (n) {
 			is BlockStmt as blk -> {
-				self.enter_defer_scope();
+				self.enter_block_scope();
 				for (st in blk.statements) {
 					self.gen_stmt(st);
 					if (self.block_terminated) break;
 				}
-				self.exit_defer_scope();
+				self.exit_block_scope();
 			}
 
 			is DestructDeclStmt as dd -> {
@@ -3006,27 +3664,89 @@ impl LlvmGen {
 					base_ptr = self.emit_alloca("destruct", init_ll);
 					self.emit("store ${init_ll} ${init_v}, ptr ${base_ptr}");
 				}
-				val base_ll = self.llvm_type_from_type(inner_ty);
-				for (i, nm in dd.names) {
-					var f_ll = "i64";
-					if (inner_ty is TypePayload.Tuple as tup && i < tup.elements.len) {
-						f_ll = self.llvm_type_from_type(tup.elements[i]);
-					} else if (inner_ty is TypePayload.Struct as sp && i < sp.info.fields.len) {
-						f_ll = self.llvm_type_from_type(sp.info.fields[i].type_ptr);
+				val mi = self.symtab?.get_resolved_method(node);
+				if (mi != null && mi.fn_type is TypePayload.Fn as fn_t) {
+					if (!self.emitted_fns.contains(mi.c_name) && self.fn_defs.contains(mi.c_name)) {
+						self.fn_worklist += mi.c_name;
 					}
-					val fp = self.next_reg();
-					self.emit("${fp} = getelementptr inbounds ${base_ll}, ptr ${base_ptr}, i32 0, i32 ${i}");
-					val fv = self.next_reg();
-					self.emit("${fv} = load ${f_ll}, ptr ${fp}");
-					val slot = self.emit_alloca(nm, f_ll);
-					self.emit("store ${f_ll} ${fv}, ptr ${slot}");
-					self.locals[nm] = slot;
-					self.local_tys[nm] = f_ll;
+					val is_indexed = fn_t.param_types.len == 2 && fn_t.param_types[1].is_integer() && fn_t.return_type.kind != DataType.NONE;
+					var pass_ptr = true;
+					if (fn_t.param_types.len > 0) pass_ptr = fn_t.param_types[0] is TypePayload.Pointer;
+					val base_ll = self.llvm_type_from_type(inner_ty);
+					var recv_arg = "ptr ${base_ptr}";
+					if (!pass_ptr) {
+						val rv = self.next_reg();
+						self.emit("${rv} = load ${base_ll}, ptr ${base_ptr}");
+						recv_arg = "${base_ll} ${rv}";
+					}
+					if (is_indexed) {
+						val elem_ll = self.llvm_type_from_type(fn_t.return_type);
+						val idx_ll = self.llvm_type_from_type(fn_t.param_types[1]);
+						for (i, nm in dd.names) {
+							val fv = self.next_reg();
+							self.emit("${fv} = call ${elem_ll} @${mi.c_name}(${recv_arg}, ${idx_ll} ${i})");
+							val slot = self.emit_alloca(nm, elem_ll);
+							self.emit("store ${elem_ll} ${fv}, ptr ${slot}");
+							self.locals[nm] = slot;
+							self.local_tys[nm] = elem_ll;
+						}
+					} else {
+						val ret_ty = fn_t.return_type;
+						val ret_ll = self.llvm_type_from_type(ret_ty);
+						val tup_v = self.next_reg();
+						self.emit("${tup_v} = call ${ret_ll} @${mi.c_name}(${recv_arg})");
+						if (dd.names.len == 1 && !(ret_ty is TypePayload.Tuple)) {
+							val nm = dd.names[0];
+							val slot = self.emit_alloca(nm, ret_ll);
+							self.emit("store ${ret_ll} ${tup_v}, ptr ${slot}");
+							self.locals[nm] = slot;
+							self.local_tys[nm] = ret_ll;
+						} else {
+							val tup_p = self.emit_alloca("unpack", ret_ll);
+							self.emit("store ${ret_ll} ${tup_v}, ptr ${tup_p}");
+							for (i, nm in dd.names) {
+								var f_ll = "i64";
+								if (ret_ty is TypePayload.Tuple as tup && i < tup.elements.len) {
+									f_ll = self.llvm_type_from_type(tup.elements[i]);
+								}
+								val fp = self.next_reg();
+								self.emit("${fp} = getelementptr inbounds ${ret_ll}, ptr ${tup_p}, i32 0, i32 ${i}");
+								val fv = self.next_reg();
+								self.emit("${fv} = load ${f_ll}, ptr ${fp}");
+								val slot = self.emit_alloca(nm, f_ll);
+								self.emit("store ${f_ll} ${fv}, ptr ${slot}");
+								self.locals[nm] = slot;
+								self.local_tys[nm] = f_ll;
+							}
+						}
+					}
+				} else {
+					val base_ll = self.llvm_type_from_type(inner_ty);
+					for (i, nm in dd.names) {
+						var f_ll = "i64";
+						if (inner_ty is TypePayload.Tuple as tup && i < tup.elements.len) {
+							f_ll = self.llvm_type_from_type(tup.elements[i]);
+						} else if (inner_ty is TypePayload.Struct as sp && i < sp.info.fields.len) {
+							f_ll = self.llvm_type_from_type(sp.info.fields[i].type_ptr);
+						}
+						val fp = self.next_reg();
+						self.emit("${fp} = getelementptr inbounds ${base_ll}, ptr ${base_ptr}, i32 0, i32 ${i}");
+						val fv = self.next_reg();
+						self.emit("${fv} = load ${f_ll}, ptr ${fp}");
+						val slot = self.emit_alloca(nm, f_ll);
+						self.emit("store ${f_ll} ${fv}, ptr ${slot}");
+						self.locals[nm] = slot;
+						self.local_tys[nm] = f_ll;
+					}
 				}
 			}
 
 			is DeferStmt as df -> {
 				self.defer_bodies += df.body;
+				self.defer_is_drop += false;
+				self.defer_drop_slots += "";
+				self.defer_drop_flags += "";
+				self.defer_drop_fns += "";
 			}
 
 			is YieldStmt as ys -> {
@@ -3066,24 +3786,43 @@ impl LlvmGen {
 					else if (init_ty != null) self.llvm_type_from_type(init_ty)
 					else self.llvm_type_from_ast(vd.type_annotation);
 				val slot = self.emit_alloca(vd.name, ll_ty);
-				self.locals[vd.name] = slot;
-				self.local_tys[vd.name] = ll_ty;
-				if (sem_ty != null) self.local_sem_tys[vd.name] = sem_ty;
+				self.bind_local(vd.name, slot, ll_ty, sem_ty);
 				if (vd.initializer != null) {
 					var v = self.gen_expr(vd.initializer);
+					val v_ty_p = self.reg_tys[v];
+					val actual_ll = if (v_ty_p != null && *v_ty_p != "void") *v_ty_p
+						else if (init_ty != null) self.llvm_type_from_type(init_ty)
+						else ll_ty;
 					if (
-						ann_ty != null
-						&& init_ty != null
-						&& ann_ty.is_integer()
-						&& init_ty.is_integer()
-						&& ann_ty.size > init_ty.size
+						actual_ll != ll_ty
+						&& actual_ll.starts_with("i")
+						&& ll_ty.starts_with("i")
+						&& actual_ll != "i1"
+						&& ll_ty != "i1"
 					) {
-						val init_ll = self.llvm_type_from_type(init_ty);
-						if (init_ll != ll_ty) {
+						val aw: i64 = when (actual_ll) {
+							"i8" -> 8;
+							"i16" -> 16;
+							"i32" -> 32;
+							"i64" -> 64;
+							else -> 0;
+						};
+						val lw: i64 = when (ll_ty) {
+							"i8" -> 8;
+							"i16" -> 16;
+							"i32" -> 32;
+							"i64" -> 64;
+							else -> 0;
+						};
+						if (aw > 0 && lw > aw) {
 							val ext_r = self.next_reg();
-							val op = if (init_ty.is_unsigned_integer()) "zext" else "sext";
-							self.emit("${ext_r} = ${op} ${init_ll} ${v} to ${ll_ty}");
+							val op = if (init_ty != null && init_ty.is_unsigned_integer()) "zext" else "sext";
+							self.emit("${ext_r} = ${op} ${actual_ll} ${v} to ${ll_ty}");
 							v = ext_r;
+						} else if (lw > 0 && lw < aw) {
+							val tr_r = self.next_reg();
+							self.emit("${tr_r} = trunc ${actual_ll} ${v} to ${ll_ty}");
+							v = tr_r;
 						}
 					} else if ((ll_ty == "double" || ll_ty == "float") && !v.starts_with("%") && "." !in v && "e" !in v && "E" !in v) {
 						v += ".0";
@@ -3095,6 +3834,12 @@ impl LlvmGen {
 						v = fp_r;
 					}
 					self.emit("store ${ll_ty} ${v}, ptr ${slot}");
+					if (sem_ty != null && sem_ty.needs_drop()) {
+						self.mark_moved_if_ident(vd.initializer);
+						self.register_local_drop(vd.name, slot, sem_ty, true);
+					}
+				} else if (sem_ty != null && sem_ty.needs_drop()) {
+					self.register_local_drop(vd.name, slot, sem_ty, false);
 				}
 			}
 
@@ -3104,6 +3849,9 @@ impl LlvmGen {
 					self.emit("ret i32 0");
 				} else if (ret.value != null && self.current_ret_ty != "void") {
 					val v = self.gen_expr(ret.value);
+					if (self.node_ty(ret.value)?.needs_drop()) {
+						self.mark_moved_if_ident(ret.value);
+					}
 					self.emit_defers_unwind(0);
 					self.emit("ret ${self.current_ret_ty} ${v}");
 				} else {
@@ -3258,19 +4006,41 @@ impl LlvmGen {
 		val cur = self.next_reg();
 		self.emit("${cur} = load ${ll_ty}, ptr ${ptr}");
 		val res = self.next_reg();
-		val op_s = if (upd.op == TokenType.PLUS_PLUS) "add" else "sub";
-		self.emit("${res} = ${op_s} ${ll_ty} ${cur}, 1");
+		val is_flt = Self.is_float_ll(ll_ty);
+		var op_s = "";
+		if (upd.op == TokenType.PLUS_PLUS) op_s = if (is_flt) "fadd" else "add";
+		else op_s = if (is_flt) "fsub" else "sub";
+		val one = if (is_flt) "1.0" else "1";
+		self.emit("${res} = ${op_s} ${ll_ty} ${cur}, ${one}");
 		self.emit("store ${ll_ty} ${res}, ptr ${ptr}");
 	}
 
 	fn gen_assign_expr(&self, asgn: *AssignExpr) {
 		val ptr = self.gen_lvalue(asgn.target);
-		val ll_ty = self.llvm_type_from_type(self.node_ty(asgn.target));
-		val rhs = self.gen_expr(asgn.value);
+		val tgt_ty = self.node_ty(asgn.target);
+		val ll_ty = self.llvm_type_from_type(tgt_ty);
 		if (asgn.op == TokenType.EQUAL) {
+			val tgt_u = asgn.target.unwrap_group();
+			if (tgt_u is IdentifierExpr as tid) {
+				val fp = self.local_drop_flags[tid.name];
+				val dfn = self.local_drop_fns[tid.name];
+				if (fp != null && dfn != null) {
+					self.emit_conditional_drop(ptr, *fp, *dfn, true);
+					val rhs = self.gen_expr(asgn.value);
+					self.mark_moved_if_ident(asgn.value);
+					self.emit("store ${ll_ty} ${rhs}, ptr ${ptr}");
+					self.emit("store i1 true, ptr ${*fp}");
+					return;
+				}
+			}
+			val rhs = self.gen_expr(asgn.value);
+			if (self.node_ty(asgn.value)?.needs_drop() || (tgt_ty != null && tgt_ty.needs_drop())) {
+				self.mark_moved_if_ident(asgn.value);
+			}
 			self.emit("store ${ll_ty} ${rhs}, ptr ${ptr}");
 			return;
 		}
+		val rhs = self.gen_expr(asgn.value);
 		val cur = self.next_reg();
 		self.emit("${cur} = load ${ll_ty}, ptr ${ptr}");
 		val res = self.next_reg();
@@ -3369,9 +4139,9 @@ impl LlvmGen {
 		return "zeroinitializer";
 	}
 
-	fn gen_global_const(&self, node: *AstNode, cd: *ConstDecl) {
-		val cname = self.decl_name(node, cd.name);
-		val sem_ty = self.node_ty(cd.type_node) ?: self.node_ty(cd.value);
+	fn gen_global_const(&self, node: *AstNode, cd: *ConstDecl, override_cname: str = "") {
+		val cname = if (!override_cname.empty()) override_cname else self.decl_name(node, cd.name);
+		val sem_ty = self.node_ty(node) ?: self.node_ty(cd.type_node) ?: self.node_ty(cd.value);
 		val ll_ty = if (cd.type_node != null) self.llvm_type_from_ast(cd.type_node)
 			else self.llvm_type_from_type(sem_ty);
 		if (ll_ty == "void") return;
@@ -3390,6 +4160,10 @@ impl LlvmGen {
 					self.global_const_raw[cname] = init_str;
 					self.global_const_raw[cd.name] = init_str;
 				}
+			} else if (!cd.is_mut) {
+				// Dynamic string const (e.g. interpolation) evaluates at use sites like C `#define`.
+				self.global_const_nodes[cname] = uv;
+				self.global_const_nodes[cd.name] = uv;
 			}
 		}
 		val kind = if (cd.is_mut) "global" else "constant";
@@ -3453,7 +4227,30 @@ impl LlvmGen {
 		if (f.body == null) return;
 		if (self.fn_defs.contains(cname)) return;
 		self.fn_defs[cname] = fn_node;
-		if (self_struct != null) self.fn_self_structs[cname] = self_struct;
+		if (self_struct != null) {
+			self.fn_self_structs[cname] = self_struct;
+			for (m in self_struct.methods) {
+				if (m.c_name == cname && m.fn_type is TypePayload.Fn as mfn) {
+					self.fn_ret_lls[cname] = self.llvm_type_from_type(mfn.return_type);
+					break;
+				}
+			}
+		}
+		if (!self.fn_ret_lls.contains(cname)) {
+			val fn_var_ty = self.symtab?.get_node_type(fn_node);
+			if (fn_var_ty is TypePayload.Fn as ft) {
+				self.fn_ret_lls[cname] = self.llvm_type_from_type(ft.return_type);
+			} else if (fn_var_ty != null) {
+				self.fn_ret_lls[cname] = self.llvm_type_from_type(fn_var_ty);
+			} else {
+				val sym = self.symtab?.lookup_or_instance(cname);
+				if (sym != null && sym.type_ptr is TypePayload.Fn as sfn) {
+					self.fn_ret_lls[cname] = self.llvm_type_from_type(sfn.return_type);
+				} else if (f.return_type != null) {
+					self.fn_ret_lls[cname] = self.llvm_type_from_ast(f.return_type);
+				}
+			}
+		}
 		if (!self_ll_fb.empty()) self.fn_self_lls[cname] = self_ll_fb;
 	}
 
@@ -3474,12 +4271,22 @@ impl LlvmGen {
 		self.local_sem_tys.clear();
 		self.reg_tys.clear();
 		self.defer_bodies.clear();
+		self.defer_is_drop.clear();
+		self.defer_drop_slots.clear();
+		self.defer_drop_flags.clear();
+		self.defer_drop_fns.clear();
 		self.defer_scope_starts.clear();
+		self.local_drop_flags.clear();
+		self.local_drop_fns.clear();
 		self.yield_slots.clear();
 		self.yield_tys.clear();
 		self.yield_ends.clear();
 		self.yield_defer_depths.clear();
 		self.loop_defer_depths.clear();
+		self.shadow_names.clear();
+		self.shadow_slots.clear();
+		self.shadow_tys.clear();
+		self.shadow_marks.clear();
 		self.entry_allocas.clear();
 		self.body.clear();
 		self.reg_counter = 0;
@@ -3492,20 +4299,33 @@ impl LlvmGen {
 			val fn_sem = self.symtab?.get_node_type(fn_node);
 			if (fn_sem is TypePayload.Fn as ft) {
 				ret_ty_ll = self.llvm_type_from_type(ft.return_type);
-			} else if (f_body is ExprStmt as es) {
-				val es_ty = self.node_ty(es.expr);
-				if (es_ty != null) {
-					ret_ty_ll = self.llvm_type_from_type(es_ty);
-				} else if (es.expr is CallExpr) {
-					val rmi = self.symtab?.get_resolved_method(es.expr);
-					if (rmi != null && rmi.fn_type is TypePayload.Fn as rfn) {
-						ret_ty_ll = self.llvm_type_from_type(rfn.return_type);
+			} else if (fn_sem != null) {
+				ret_ty_ll = self.llvm_type_from_type(fn_sem);
+			} else {
+				val known_ret = self.fn_ret_lls[cname];
+				if (known_ret != null && *known_ret != "void") {
+					ret_ty_ll = *known_ret;
+				} else if (f_body is ExprStmt as es) {
+					val es_ty = self.node_ty(es.expr);
+					if (es_ty != null) {
+						ret_ty_ll = self.llvm_type_from_type(es_ty);
+					} else if (es.expr is CallExpr) {
+						val rmi = self.symtab?.get_resolved_method(es.expr);
+						if (rmi != null && rmi.fn_type is TypePayload.Fn as rfn) {
+							ret_ty_ll = self.llvm_type_from_type(rfn.return_type);
+						}
+					}
+				} else {
+					val sym = self.symtab?.lookup_or_instance(cname);
+					if (sym != null && sym.type_ptr is TypePayload.Fn as sfn) {
+						ret_ty_ll = self.llvm_type_from_type(sfn.return_type);
 					}
 				}
 			}
 		}
 		self.current_ret_ty = ret_ty_ll;
 
+		self.enter_block_scope();
 		var params_sig = List<str>();
 		for (p in f.params) {
 			if (p.type_node is VariadicType) {
@@ -3524,8 +4344,9 @@ impl LlvmGen {
 				continue;
 			}
 			var p_ll = "";
+			var is_owned_drop = false;
 			if (p.name == "self") {
-				if (p.receiver == Receiver.PTR_MUT) {
+				if (p.receiver == Receiver.PTR_MUT || f.is_drop) {
 					p_ll = "ptr";
 					if (!self_ll_fallback.empty()) self.self_pointee_ll = self_ll_fallback;
 				} else if (p.receiver == Receiver.PTR_CONST) {
@@ -3549,6 +4370,12 @@ impl LlvmGen {
 				}
 			} else {
 				p_ll = self.llvm_type_from_ast(p.type_node);
+				val p_sem = self.node_ty(p.type_node);
+				if (p.receiver == Receiver.PTR_MUT || (p.receiver == Receiver.PTR_CONST && p_ll.starts_with("%") && p_ll != "%kobel_str")) {
+					p_ll = "ptr";
+				} else if (p.receiver == Receiver.NONE && p_sem != null && !(p_sem is TypePayload.Pointer) && p_sem.needs_drop()) {
+					is_owned_drop = true;
+				}
 			}
 			val p_reg = "%arg.${p.name}";
 			params_sig += "${p_ll} ${p_reg}";
@@ -3556,16 +4383,24 @@ impl LlvmGen {
 			self.locals[p.name] = slot;
 			self.local_tys[p.name] = p_ll;
 			self.body += "  store ${p_ll} ${p_reg}, ptr ${slot}\n";
+			if (is_owned_drop) {
+				self.register_local_drop(p.name, slot, self.node_ty(p.type_node), true);
+			}
 		}
 
 		if (f_body is ExprStmt as es) {
 			val v = self.gen_expr(es.expr);
+			if (self.node_ty(es.expr)?.needs_drop()) {
+				self.mark_moved_if_ident(es.expr);
+			}
+			self.exit_block_scope();
 			if (is_main) self.emit("ret i32 0");
 			else if (self.current_ret_ty == "void") self.emit("ret void");
 			else self.emit("ret ${self.current_ret_ty} ${v}");
 			self.block_terminated = true;
 		} else {
 			self.gen_stmt(f_body);
+			if (!self.block_terminated) self.exit_block_scope();
 		}
 
 		if (!self.block_terminated) {
@@ -3600,14 +4435,18 @@ impl LlvmGen {
 		self.global_tys.clear();
 		self.global_int_vals.clear();
 		self.global_const_raw.clear();
+		self.global_const_nodes.clear();
 		self.declared_externs.clear();
 		self.emitted_structs.clear();
 		self.emitted_fns.clear();
 		self.fn_defs.clear();
 		self.fn_self_structs.clear();
 		self.fn_self_lls.clear();
+		self.fn_ret_lls.clear();
 		self.fn_worklist.clear();
 		self.lambda_queue.clear();
+		self.drop_helpers_queued.clear();
+		self.drop_helpers_queue.clear();
 		self.active_cap_names.clear();
 		self.active_cap_lls.clear();
 		self.active_cap_muts.clear();
@@ -3643,7 +4482,7 @@ impl LlvmGen {
 						if (st != null) {
 							for (m in impl_d.methods) {
 								if (m.is_template()) continue;
-								if (m is FnDecl as mf && !mf.is_drop) self.register_fn_def(m, mf, st, "");
+								if (m is FnDecl as mf) self.register_fn_def(m, mf, st, "");
 							}
 						} else {
 							var self_ll_fb = llvm_type_from_name(impl_d.struct_name);
@@ -3665,7 +4504,7 @@ impl LlvmGen {
 				}
 			}
 
-			// Pass 2: emit externs, globals, and user-module declarations.
+			// Pass 2a: emit externs, consts, and globals first so every function sees them.
 			for (decl in prog) {
 				if (decl.is_template()) continue;
 				when (decl) {
@@ -3703,13 +4542,35 @@ impl LlvmGen {
 							}
 						}
 					}
-					is FnDecl as f -> self.gen_fn(decl, f, null);
 					is ObjectDecl as od -> {
 						val cname = self.decl_name(decl, od.name);
 						if (cname.starts_with("std__")) continue;
 						for (c in od.consts) {
 							if (c is ConstDecl as cd) self.gen_global_const(c, cd);
 						}
+					}
+					is ImplDecl as impl_d -> {
+						if (self.is_std_node(decl)) continue;
+						for (m in impl_d.methods) {
+							if (m.is_template() || self.is_std_node(m)) continue;
+							if (m is ConstDecl as cd) {
+								val sc_sym = self.symtab?.lookup_struct_const(impl_d.struct_name, cd.name);
+								val sc_cname = sc_sym?.c_name ?: self.decl_name(m, "${impl_d.struct_name}__${cd.name}");
+								self.gen_global_const(m, cd, sc_cname);
+							}
+						}
+					}
+				}
+			}
+
+			// Pass 2b: emit user-module functions and methods.
+			for (decl in prog) {
+				if (decl.is_template()) continue;
+				when (decl) {
+					is FnDecl as f -> self.gen_fn(decl, f, null);
+					is ObjectDecl as od -> {
+						val cname = self.decl_name(decl, od.name);
+						if (cname.starts_with("std__")) continue;
 						for (m in od.methods) {
 							if (m.is_template()) continue;
 							if (m is FnDecl as mf && !mf.is_drop) self.gen_fn(m, mf, null);
@@ -3722,9 +4583,7 @@ impl LlvmGen {
 							if (st.module.starts_with("std.")) continue;
 							for (m in impl_d.methods) {
 								if (m.is_template() || self.is_std_node(m)) continue;
-								if (m is ConstDecl as cd) {
-									self.gen_global_const(m, cd);
-								} else if (m is FnDecl as mf && !mf.is_drop) {
+								if (m is FnDecl as mf && !mf.is_drop) {
 									self.gen_fn(m, mf, st);
 								}
 							}
@@ -3741,9 +4600,7 @@ impl LlvmGen {
 							}
 							for (m in impl_d.methods) {
 								if (m.is_template() || self.is_std_node(m)) continue;
-								if (m is ConstDecl as cd) {
-									self.gen_global_const(m, cd);
-								} else if (m is FnDecl as mf && !mf.is_drop) {
+								if (m is FnDecl as mf && !mf.is_drop) {
 									self.gen_fn(m, mf, null, self_ll_fb);
 								}
 							}
@@ -3752,10 +4609,11 @@ impl LlvmGen {
 				}
 			}
 
-			// Pass 3: drain worklists of actually-called std.* helpers and lambda closures.
+			// Pass 3: drain worklists of actually-called std.* helpers, lambdas, and drop helpers.
 			var wl_i: usz = 0;
 			var lq_i: usz = 0;
-			while (wl_i < self.fn_worklist.len || lq_i < self.lambda_queue.len) {
+			var dh_i: usz = 0;
+			while (wl_i < self.fn_worklist.len || lq_i < self.lambda_queue.len || dh_i < self.drop_helpers_queue.len) {
 				while (wl_i < self.fn_worklist.len) {
 					val target_name = self.fn_worklist[wl_i];
 					wl_i++;
@@ -3774,6 +4632,11 @@ impl LlvmGen {
 					val item = self.lambda_queue.at_ptr(lq_i);
 					lq_i++;
 					self.emit_lambda_fn(item);
+				}
+				while (dh_i < self.drop_helpers_queue.len) {
+					val dst = self.drop_helpers_queue[dh_i];
+					dh_i++;
+					self.emit_drop_helper(dst);
 				}
 			}
 		}
