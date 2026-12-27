@@ -132,6 +132,19 @@ impl LlvmCodeGen {
 			return EmitResult(true, zero);
 		}
 		if (callee == "kobel_null_str") return EmitResult(true, self.zero_val(self.kobel_str_ty()));
+		if (callee.starts_with("__kobel_fault_str_") && call.args.len == 1) {
+			val fname = callee.slice(18, callee.len);
+			val en = self.symtab?.find_enum_info(fname);
+			if (en != null && en.is_fault) {
+				val f_info_opt = self.emit_fault_str_fn(en);
+				if (f_info_opt != null) {
+					val f_info = *f_info_opt;
+					var f_args = List<LlvmValue>();
+					f_args += self.emit_expr(call.args[0]);
+					return EmitResult(true, self.builder.call(f_info.fn_ty, f_info.val_ref, &f_args, "fstr"));
+				}
+			}
+		}
 		if (callee == "str_empty" && call.args.len == 1) {
 			val l = self.builder.extract_value(self.emit_expr(call.args[0]), 1, "str.len");
 			return EmitResult(true, self.builder.icmp(IntPred.EQ, l, self.ctx.const_i64(0), "str.empty"));
@@ -353,7 +366,12 @@ impl LlvmCodeGen {
 		} else {
 			val arg_base = args.len;
 			for (i in 0..<call.args.len) {
-				args += self.emit_arg_for_param(callee_name, arg_base + i, call.args[i]);
+				val p_idx = arg_base + i;
+				val arg_n = call.args[i];
+				args += self.emit_arg_for_param(callee_name, p_idx, arg_n);
+				if (!self.is_param_borrow(callee_name, p_idx)) {
+					self.mark_moved_if_ident(arg_n);
+				}
 			}
 		}
 

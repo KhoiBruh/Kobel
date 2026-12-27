@@ -48,6 +48,7 @@ impl LlvmCodeGen {
 
 	pub fn emit_if_stmt(&self, ifs: *IfStmt) {
 		val fn_val = LlvmValue(self.current_fn!);
+		self.enter_scope();
 		val cond = self.to_i1(self.emit_expr(ifs.condition));
 		val then_bb = self.ctx.append_block(fn_val, "if.then");
 		val end_bb = self.ctx.append_block(fn_val, "if.end");
@@ -57,7 +58,12 @@ impl LlvmCodeGen {
 
 		self.builder.position_at_end(then_bb);
 		self.emit_stmt(ifs.then_branch);
-		if (!self.builder.has_terminator()) self.builder.br(end_bb);
+		if (!self.builder.has_terminator()) {
+			self.exit_scope();
+			self.builder.br(end_bb);
+		} else {
+			self.pop_scope_marks();
+		}
 
 		if (ifs.else_branch != null) {
 			self.builder.position_at_end(else_bb);
@@ -73,6 +79,7 @@ impl LlvmCodeGen {
 		val is_void = ty.is_void();
 		val slot = if (!is_void) self.entry_alloca(ty, "if.res") else self.ctx.const_i32(0);
 
+		self.enter_scope();
 		val cond = self.to_i1(self.emit_expr(ie.condition));
 		val then_bb = self.ctx.append_block(fn_val, "ife.then");
 		val else_bb = self.ctx.append_block(fn_val, "ife.else");
@@ -81,7 +88,12 @@ impl LlvmCodeGen {
 
 		self.builder.position_at_end(then_bb);
 		self.emit_branch_value(ie.then_branch, slot, ty, end_bb);
-		if (!self.builder.has_terminator()) self.builder.br(end_bb);
+		if (!self.builder.has_terminator()) {
+			self.exit_scope();
+			self.builder.br(end_bb);
+		} else {
+			self.pop_scope_marks();
+		}
 
 		self.builder.position_at_end(else_bb);
 		self.emit_branch_value(ie.else_branch, slot, ty, end_bb);
@@ -186,30 +198,8 @@ impl LlvmCodeGen {
 		self.exit_scope();
 	}
 
-	pub fn emit_range_test(
-		*self, val_v: LlvmValue, start_v: LlvmValue, end_v: LlvmValue, is_incl: bool, is_u: bool
-	): LlvmValue {
-		val ge_p = if (is_u) IntPred.UGE else IntPred.SGE;
-		val le_p = if (is_incl) (if (is_u) IntPred.ULE else IntPred.SLE)
-			else (if (is_u) IntPred.ULT else IntPred.SLT);
-		val r_le_p = if (is_u) IntPred.ULE else IntPred.SLE;
-		val r_ge_p = if (is_incl) (if (is_u) IntPred.UGE else IntPred.SGE)
-			else (if (is_u) IntPred.UGT else IntPred.SGT);
-		val fwd = self.builder.bit_and(
-			self.builder.icmp(ge_p, val_v, start_v, "rng.ge"),
-			self.builder.icmp(le_p, val_v, end_v, "rng.le"),
-			"rng.fwd"
-		);
-		val rev = self.builder.bit_and(
-			self.builder.icmp(r_le_p, val_v, start_v, "rng.rle"),
-			self.builder.icmp(r_ge_p, val_v, end_v, "rng.rge"),
-			"rng.rev"
-		);
-		return self.builder.bit_or(fwd, rev, "rng.hit");
-	}
-
 	pub fn emit_arm_cond(
-		&self, subj: LlvmValue, has_subj: bool, subj_sem: ?*Type, arm: *WhenArm
+		&self, subj: LlvmValue, has_subj: bool, subj_sem: ?*Type, subj_node: ?*AstNode, arm: *WhenArm
 	): LlvmValue {
 		var acc = self.ctx.const_i1(false);
 		var has_acc = false;
@@ -222,17 +212,33 @@ impl LlvmCodeGen {
 
 			if (!has_subj) {
 				cmp = self.to_i1(self.emit_expr(pat));
+			} else if (upat is IsExpr as is_e) {
+				cmp = if (is_e.expr != null) self.emit_is_expr(upat, is_e)
+					else if (subj_node != null) self.emit_is_target(subj_node, is_e.target_type, is_e.alias, upat)
+					else self.ctx.const_i1(false);
+			} else if (upat is UnaryExpr as u_not && u_not.op == TokenType.BANG && u_not.operand.unwrap_group() is IsExpr as is_neg) {
+				val inner = if (is_neg.expr != null) self.emit_is_expr(u_not.operand, is_neg)
+					else if (subj_node != null) self.emit_is_target(subj_node, is_neg.target_type, is_neg.alias, u_not.operand)
+					else self.ctx.const_i1(false);
+				cmp = self.builder.bit_xor(inner, self.ctx.const_i1(true), "is.not");
+			} else if (subj_node != null && self.symtab?.has_is_pattern(pat) == true) {
+				cmp = self.emit_is_single_test(subj_node, pat, "");
+			} else if (subj_node != null && self.symtab?.has_is_pattern(upat) == true) {
+				cmp = self.emit_is_single_test(subj_node, upat, "");
 			} else if (upat is BinaryExpr as bin && bin.op in [TokenType.DOT_DOT, TokenType.DOT_DOT_LESS]) {
 				val sv = self.coerce_val(self.emit_expr(bin.left), self.node_ty(bin.left), subj_ty);
 				val ev = self.coerce_val(self.emit_expr(bin.right), self.node_ty(bin.right), subj_ty);
 				cmp = self.emit_range_test(subj, sv, ev, bin.op == TokenType.DOT_DOT, is_u);
+			} else if (
+				!subj_ty.eq(self.ctx.i1_ty())
+				&& (self.node_ty(pat)?.kind == DataType.BOOL || self.symtab?.is_predicate_pattern(pat) == true)
+			) {
+				cmp = self.to_i1(self.emit_expr(pat));
 			} else if (subj_ty.eq(self.kobel_str_ty())) {
 				cmp = self.emit_str_eq(subj, self.emit_expr(pat), false);
 			} else if (subj_ty.is_float()) {
 				val pv = self.coerce_val(self.emit_expr(pat), self.node_ty(pat), subj_ty);
 				cmp = self.builder.fcmp(RealPred.OEQ, subj, pv, "when.feq");
-			} else if (!subj_ty.eq(self.ctx.i1_ty()) && self.node_ty(pat)?.kind == DataType.BOOL) {
-				cmp = self.to_i1(self.emit_expr(pat));
 			} else {
 				val pv = self.coerce_val(self.emit_expr(pat), self.node_ty(pat), subj_ty);
 				cmp = self.builder.icmp(IntPred.EQ, subj, pv, "when.eq");
@@ -260,10 +266,17 @@ impl LlvmCodeGen {
 			}
 			val arm_bb = self.ctx.append_block(fn_val, "when.arm");
 			val next_bb = self.ctx.append_block(fn_val, "when.next");
-			self.builder.cond_br(self.emit_arm_cond(subj, has_subj, subj_sem, arm), arm_bb, next_bb);
+			self.enter_scope();
+			val cond = self.emit_arm_cond(subj, has_subj, subj_sem, ws.condition, arm);
+			self.builder.cond_br(cond, arm_bb, next_bb);
 			self.builder.position_at_end(arm_bb);
 			self.emit_stmt(arm.body);
-			if (!self.builder.has_terminator()) self.builder.br(end_bb);
+			if (!self.builder.has_terminator()) {
+				self.exit_scope();
+				self.builder.br(end_bb);
+			} else {
+				self.pop_scope_marks();
+			}
 			self.builder.position_at_end(next_bb);
 		}
 		if (!self.builder.has_terminator()) self.builder.br(end_bb);
@@ -290,10 +303,17 @@ impl LlvmCodeGen {
 			}
 			val arm_bb = self.ctx.append_block(fn_val, "when.arm");
 			val next_bb = self.ctx.append_block(fn_val, "when.next");
-			self.builder.cond_br(self.emit_arm_cond(subj, has_subj, subj_sem, arm), arm_bb, next_bb);
+			self.enter_scope();
+			val cond = self.emit_arm_cond(subj, has_subj, subj_sem, we.condition, arm);
+			self.builder.cond_br(cond, arm_bb, next_bb);
 			self.builder.position_at_end(arm_bb);
 			self.emit_branch_value(arm.body, slot, ty, end_bb);
-			if (!self.builder.has_terminator()) self.builder.br(end_bb);
+			if (!self.builder.has_terminator()) {
+				self.exit_scope();
+				self.builder.br(end_bb);
+			} else {
+				self.pop_scope_marks();
+			}
 			self.builder.position_at_end(next_bb);
 		}
 		if (!self.builder.has_terminator()) self.builder.br(end_bb);

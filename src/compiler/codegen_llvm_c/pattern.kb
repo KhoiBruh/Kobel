@@ -1,0 +1,365 @@
+mod compiler.codegen_llvm_c;
+
+use std.collections.*;
+
+use compiler.ast.*;
+use compiler.lexer.*;
+use compiler.semantic.types.*;
+use compiler.semantic.symbols.*;
+use llvm.*;
+
+/*
+ * ============================================================================
+ * compiler.codegen_llvm_c.pattern — `is` tests, aliases, ranges, & `when` arms
+ *
+ * Unifies `IsPatternInfo` tag/payload checking (error unions, payload enums,
+ * fault enums, plain enums, tagged structs, pointers, and safe-nav subjects),
+ * `as <alias>` binding into lexical scope, `!is`, `is [...]`, and symmetric
+ * range membership tests for both `in` expressions and `when` arms.
+ * ============================================================================
+ */
+
+impl LlvmCodeGen {
+
+	pub fn emit_range_test(
+		*self, val_v: LlvmValue, start_v: LlvmValue, end_v: LlvmValue, is_incl: bool, is_u: bool
+	): LlvmValue {
+		val ge_p = if (is_u) IntPred.UGE else IntPred.SGE;
+		val le_p = if (is_incl) (if (is_u) IntPred.ULE else IntPred.SLE)
+			else (if (is_u) IntPred.ULT else IntPred.SLT);
+		val r_le_p = if (is_u) IntPred.ULE else IntPred.SLE;
+		val r_ge_p = if (is_incl) (if (is_u) IntPred.UGE else IntPred.SGE)
+			else (if (is_u) IntPred.UGT else IntPred.SGT);
+		val fwd = self.builder.bit_and(
+			self.builder.icmp(ge_p, val_v, start_v, "rng.ge"),
+			self.builder.icmp(le_p, val_v, end_v, "rng.le"),
+			"rng.fwd"
+		);
+		val rev = self.builder.bit_and(
+			self.builder.icmp(r_le_p, val_v, start_v, "rng.rle"),
+			self.builder.icmp(r_ge_p, val_v, end_v, "rng.rge"),
+			"rng.rev"
+		);
+		return self.builder.bit_or(fwd, rev, "rng.hit");
+	}
+
+	pub fn resolve_tag_int(&self, tag_const: str, fallback: i64): i64 {
+		if (tag_const.empty()) return fallback;
+		val c0 = tag_const[0];
+		if (c0 in '0'..'9' || (c0 == '-' && tag_const.len > 1 && tag_const[1] in '0'..'9')) {
+			return parse_i64_literal(tag_const);
+		}
+		val ev = self.enum_vals[tag_const];
+		if (ev != null) return *ev;
+		val gv = self.globals[tag_const];
+		if (gv != null && gv.has_raw_int) return gv.raw_int;
+		val st = self.symtab ?: return fallback;
+		for (en in st.enums) {
+			for (m in en.members) {
+				if (
+					tag_const in [
+						"${en.c_name}__${m.name}__TAG",
+						"${en.name}__${m.name}__TAG",
+						"${en.c_name}__${m.name}"
+					]
+				) {
+					return m.value;
+				}
+			}
+		}
+		return fallback;
+	}
+
+	pub fn resolve_is_tag(&self, node: *AstNode, info_node: *AstNode, subj_ty: ?*Type): EvalInt {
+		val st = self.symtab ?: return EvalInt();
+		var pat = st.get_is_pattern(info_node);
+		if (pat.tag_const.empty()) pat = st.get_is_pattern(node);
+		if (!pat.tag_const.empty()) {
+			val c0 = pat.tag_const[0];
+			if (c0 in '0'..'9' || (c0 == '-' && pat.tag_const.len > 1 && pat.tag_const[1] in '0'..'9')) {
+				return EvalInt(true, parse_i64_literal(pat.tag_const));
+			}
+			val ev = self.enum_vals[pat.tag_const];
+			if (ev != null) return EvalInt(true, *ev);
+			val gv = self.globals[pat.tag_const];
+			if (gv != null && gv.has_raw_int) return EvalInt(true, gv.raw_int);
+			for (en in st.enums) {
+				for (m in en.members) {
+					if (
+						pat.tag_const in [
+							"${en.c_name}__${m.name}__TAG",
+							"${en.name}__${m.name}__TAG",
+							"${en.c_name}__${m.name}"
+						]
+					) {
+						return EvalInt(true, m.value);
+					}
+				}
+			}
+		}
+		var vname = "";
+		val iu = info_node.unwrap_group();
+		if (iu is MemberExpr as ime) {
+			vname = ime.member;
+			if (ime.object.unwrap_group() is IdentifierExpr as oid) {
+				val em_d = st.find_enum_info(oid.name)?.find_member(vname);
+				if (em_d != null) return EvalInt(true, em_d.value);
+			}
+		} else if (iu is IdentifierExpr as iid) {
+			vname = iid.name;
+		}
+		if (vname.empty()) return EvalInt();
+		val enum_cand: ?*EnumInfo = when (subj_ty) {
+			is TypePayload.Enum as e1 -> e1.info;
+			is TypePayload.Pointer as pt1 -> {
+				var res: ?*EnumInfo = null;
+				if (pt1.pointee is TypePayload.Enum as e2) res = e2.info;
+				yield res;
+			}
+			is TypePayload.Struct as sp1 -> {
+				yield st.find_enum_info(sp1.info.c_name) ?: st.find_enum_info(sp1.info.name);
+			}
+			else -> null;
+		};
+		val em = enum_cand?.find_member(vname) ?: return EvalInt();
+		return EvalInt(true, em.value);
+	}
+
+	pub fn emit_is_single_test(
+		&self, subj_node: *AstNode, info_node: *AstNode, alias: str, extra_node: ?*AstNode = null
+	): LlvmValue {
+		val st = self.symtab;
+		var pat = if (st != null) st.get_is_pattern(info_node) else IsPatternInfo();
+		if (pat.tag_const.empty() && st != null && extra_node != null) {
+			pat = st.get_is_pattern(extra_node);
+		}
+		val subj_ty = self.node_ty(subj_node);
+		val fallback_res = self.resolve_is_tag(extra_node ?: info_node, info_node, subj_ty);
+		val tag_val = if (fallback_res.ok) fallback_res.value else self.resolve_tag_int(pat.tag_const, 0);
+
+		val fn_val = LlvmValue(self.current_fn!);
+		val has_safe = self.has_safe_chain(subj_node);
+		var safe_slot: ?*RawValue = null;
+		var safe_null_raw: ?*RawBasicBlock = null;
+		var safe_end_raw: ?*RawBasicBlock = null;
+		var obj_ptr = self.ctx.ptr_ty().null_val();
+
+		if (has_safe) {
+			val slot = self.entry_alloca(self.ctx.i1_ty(), "safeis");
+			val null_bb = self.ctx.append_block(fn_val, "safeis.nl");
+			val end_bb = self.ctx.append_block(fn_val, "safeis.end");
+			safe_slot = slot.raw;
+			safe_null_raw = null_bb.raw;
+			safe_end_raw = end_bb.raw;
+			val sv = self.emit_safe_chain_val(subj_node, null_bb);
+			if (sv.ty().is_pointer()) {
+				obj_ptr = sv;
+			} else {
+				val tmp = self.entry_alloca(sv.ty(), "safeis.tmp");
+				self.builder.store(sv, tmp);
+				obj_ptr = tmp;
+			}
+		} else {
+			val is_subj_ptr = subj_ty is TypePayload.Pointer;
+			var is_borrow = false;
+			if (!is_subj_ptr && subj_node.unwrap_group() is IdentifierExpr as sid) {
+				val loc = self.locals[sid.name];
+				if (loc != null && (loc.is_ptr_borrow || loc.ty.is_pointer())) is_borrow = true;
+			}
+			obj_ptr = if (is_subj_ptr || is_borrow) self.emit_expr(subj_node)
+				else self.emit_lvalue(subj_node);
+		}
+
+		val do_null_check = pat.is_ptr && (subj_ty is TypePayload.Pointer);
+		var nn_slot: ?*RawValue = null;
+		var nn_fail_raw: ?*RawBasicBlock = null;
+		var nn_end_raw: ?*RawBasicBlock = null;
+		if (do_null_check) {
+			val slot = self.entry_alloca(self.ctx.i1_ty(), "isres");
+			val nn_bb = self.ctx.append_block(fn_val, "is.nn");
+			val fail_bb = self.ctx.append_block(fn_val, "is.null");
+			val end_bb = self.ctx.append_block(fn_val, "is.end");
+			nn_slot = slot.raw;
+			nn_fail_raw = fail_bb.raw;
+			nn_end_raw = end_bb.raw;
+			val nn = self.builder.icmp(IntPred.NE, obj_ptr, obj_ptr.ty().null_val(), "is.nz");
+			self.builder.cond_br(nn, nn_bb, fail_bb);
+			self.builder.position_at_end(nn_bb);
+		}
+
+		var struct_ll = self.ctx.ptr_ty();
+		var is_fault = false;
+		var is_eu_subj = false;
+		var eu_name = "";
+		var eu_ok: ?*Type = null;
+		var eu_err: ?*Type = null;
+		when (subj_ty) {
+			is TypePayload.ErrorUnion as e1 -> {
+				is_eu_subj = true;
+				eu_name = e1.c_name;
+				eu_ok = e1.ok;
+				eu_err = e1.err;
+			}
+			is TypePayload.Pointer as pt -> {
+				if (pt.pointee is TypePayload.ErrorUnion as e2) {
+					is_eu_subj = true;
+					eu_name = e2.c_name;
+					eu_ok = e2.ok;
+					eu_err = e2.err;
+				}
+			}
+			else -> {}
+		}
+
+		var cmp = self.ctx.const_i1(false);
+		if (is_eu_subj && eu_ok != null && eu_err != null) {
+			struct_ll = self.ensure_error_union_def(eu_name, eu_ok, eu_err);
+			val is_ok_v = self.builder.load_field(struct_ll, obj_ptr, 0, self.ctx.i1_ty(), "is.ok");
+			if (pat.prefix_tag_field.empty()) {
+				cmp = if (pat.tag_const == "true") is_ok_v
+					else self.builder.bit_xor(is_ok_v, self.ctx.const_i1(true), "is.err");
+			} else {
+				val pfx_ok = if (pat.prefix_tag_const == "true") is_ok_v
+					else self.builder.bit_xor(is_ok_v, self.ctx.const_i1(true), "is.pfx");
+				val pay_p = self.builder.struct_gep(struct_ll, obj_ptr, 1, "eu.pay");
+				val ft_v = self.builder.load(self.ctx.i32_ty(), pay_p, "eu.ftag");
+				val tag_eq = self.builder.icmp(IntPred.EQ, ft_v, self.ctx.const_i32(tag_val), "eu.teq");
+				cmp = self.builder.bit_and(pfx_ok, tag_eq, "is.eueq");
+			}
+		} else if (subj_ty is TypePayload.Enum as ep) {
+			struct_ll = self.ensure_payload_enum_def(ep.info);
+			is_fault = ep.info.is_fault;
+			val tag_v = self.builder.load_field(struct_ll, obj_ptr, 0, self.ctx.i32_ty(), "is.tag");
+			cmp = self.builder.icmp(IntPred.EQ, tag_v, self.ctx.const_i32(tag_val), "is.eq");
+		} else if (subj_ty is TypePayload.Pointer as pty && pty.pointee is TypePayload.Enum as ep) {
+			if (ep.info.is_payload || ep.info.is_fault) {
+				struct_ll = self.ensure_payload_enum_def(ep.info);
+				is_fault = ep.info.is_fault;
+				val tag_v = self.builder.load_field(struct_ll, obj_ptr, 0, self.ctx.i32_ty(), "is.ptag");
+				cmp = self.builder.icmp(IntPred.EQ, tag_v, self.ctx.const_i32(tag_val), "is.eq");
+			} else {
+				val u_ty = self.llvm_type_from_type(ep.info.underlying);
+				val v = self.builder.load(u_ty, obj_ptr, "is.pval");
+				cmp = self.builder.icmp(IntPred.EQ, v, u_ty.const_int(tag_val as u64, tag_val < 0), "is.eq");
+			}
+		} else {
+			var base_st: ?*StructType = null;
+			if (subj_ty is TypePayload.Struct as sp) base_st = sp.info;
+			else if (subj_ty is TypePayload.Pointer as pty && pty.pointee is TypePayload.Struct as sp) {
+				base_st = sp.info;
+			}
+			if (base_st != null) {
+				struct_ll = self.ensure_struct_def(base_st);
+				val tag_field = if (pat.tag_field.empty()) "tag" else pat.tag_field;
+				if (tag_field == "data.tag") {
+					val data_idx = self.find_field_index(base_st, "data");
+					val data_p = self.builder.struct_gep(struct_ll, obj_ptr, data_idx as u32, "is.dp");
+					val tag_v = self.builder.load(self.ctx.i32_ty(), data_p, "is.dtag");
+					cmp = self.builder.icmp(IntPred.EQ, tag_v, self.ctx.const_i32(tag_val), "is.eq");
+				} else {
+					val tf_idx = self.find_field_index(base_st, tag_field);
+					if (tf_idx >= 0) {
+						val tf_ll = self.llvm_type_from_type(base_st.fields[tf_idx as usz].type_ptr);
+						val tag_v = self.builder.load_field(struct_ll, obj_ptr, tf_idx as u32, tf_ll, "is.tag");
+						cmp = self.builder.icmp(
+							IntPred.EQ, tag_v, tf_ll.const_int(tag_val as u64, tag_val < 0), "is.eq"
+						);
+					}
+				}
+			} else if (fallback_res.ok) {
+				val tag_v = self.builder.load(self.ctx.i32_ty(), obj_ptr, "is.ptag");
+				cmp = self.builder.icmp(IntPred.EQ, tag_v, self.ctx.const_i32(tag_val), "is.eq");
+			}
+		}
+
+		if (!alias.empty()) {
+			val alias_slot = self.entry_alloca(self.ctx.ptr_ty(), alias);
+			var bind_ptr = obj_ptr;
+			var subj_is_enum = false;
+			if (subj_ty is TypePayload.Enum as ep) {
+				subj_is_enum = true;
+				is_fault = ep.info.is_fault;
+			} else if (subj_ty is TypePayload.Pointer as pty && pty.pointee is TypePayload.Enum as ep) {
+				subj_is_enum = true;
+				is_fault = ep.info.is_fault;
+			} else if (subj_ty is TypePayload.Struct as sp) {
+				val en = st?.find_enum_info(sp.info.c_name) ?: st?.find_enum_info(sp.info.name);
+				if (en != null && (en.is_payload || en.is_fault)) {
+					subj_is_enum = true;
+					is_fault = en.is_fault;
+				}
+			} else if (subj_ty is TypePayload.Pointer as pty && pty.pointee is TypePayload.Struct as sp) {
+				val en = st?.find_enum_info(sp.info.c_name) ?: st?.find_enum_info(sp.info.name);
+				if (en != null && (en.is_payload || en.is_fault)) {
+					subj_is_enum = true;
+					is_fault = en.is_fault;
+				}
+			}
+			if (subj_is_enum && !struct_ll.is_pointer()) {
+				val pay_field: u32 = if (is_fault) 3 else 1;
+				val pp = self.builder.struct_gep(struct_ll, obj_ptr, pay_field, "is.pay");
+				bind_ptr = if (pat.payload_ptr) self.builder.load(self.ctx.ptr_ty(), pp, "is.pptr") else pp;
+			} else if (is_eu_subj && !struct_ll.is_pointer()) {
+				val eu_pay = self.builder.struct_gep(struct_ll, obj_ptr, 1, "eu.pay");
+				if (!pat.prefix_tag_field.empty() && eu_err != null) {
+					val err_ll = self.llvm_type_from_type(eu_err);
+					bind_ptr = self.builder.struct_gep(err_ll, eu_pay, 3, "eu.epay");
+				} else {
+					bind_ptr = eu_pay;
+				}
+			}
+			self.builder.store(bind_ptr, alias_slot);
+			self.bind_local(alias, LlvmLocal(alias_slot, self.ctx.ptr_ty(), null, true));
+		}
+
+		var res = cmp;
+		if (nn_slot != null && nn_fail_raw != null && nn_end_raw != null) {
+			val slot = LlvmValue(nn_slot!);
+			val fail_bb = LlvmBlock(nn_fail_raw!);
+			val end_bb = LlvmBlock(nn_end_raw!);
+			self.builder.store(res, slot);
+			self.builder.br(end_bb);
+			self.builder.position_at_end(fail_bb);
+			self.builder.store(self.ctx.const_i1(false), slot);
+			self.builder.br(end_bb);
+			self.builder.position_at_end(end_bb);
+			res = self.builder.load(self.ctx.i1_ty(), slot, "is.nnv");
+		}
+		if (safe_slot != null && safe_null_raw != null && safe_end_raw != null) {
+			val slot = LlvmValue(safe_slot!);
+			val null_bb = LlvmBlock(safe_null_raw!);
+			val end_bb = LlvmBlock(safe_end_raw!);
+			self.builder.store(res, slot);
+			self.builder.br(end_bb);
+			self.builder.position_at_end(null_bb);
+			self.builder.store(self.ctx.const_i1(false), slot);
+			self.builder.br(end_bb);
+			self.builder.position_at_end(end_bb);
+			res = self.builder.load(self.ctx.i1_ty(), slot, "is.sv");
+		}
+		return res;
+	}
+
+	pub fn emit_is_target(
+		&self, subj_node: *AstNode, target_node: *AstNode, alias: str, extra_node: ?*AstNode = null
+	): LlvmValue {
+		if (target_node is ArrayLiteralExpr as al) {
+			var acc = self.ctx.const_i1(false);
+			var has_acc = false;
+			for (t_node in al.elements) {
+				val one = self.emit_is_single_test(subj_node, t_node, "");
+				acc = if (!has_acc) one else self.builder.bit_or(acc, one, "is.or");
+				has_acc = true;
+			}
+			return acc;
+		}
+		val info_node = extra_node ?: target_node;
+		return self.emit_is_single_test(subj_node, info_node, alias, target_node);
+	}
+
+	pub fn emit_is_expr(&self, node: *AstNode, is_e: *IsExpr): LlvmValue {
+		val subj_node = is_e.expr ?: return self.ctx.const_i1(false);
+		return self.emit_is_target(subj_node, is_e.target_type, is_e.alias, node);
+	}
+
+}

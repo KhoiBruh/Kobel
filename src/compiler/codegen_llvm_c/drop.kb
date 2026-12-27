@@ -1,0 +1,165 @@
+mod compiler.codegen_llvm_c;
+
+use std.collections.*;
+
+use compiler.ast.*;
+use compiler.semantic.types.*;
+use llvm.*;
+
+/*
+ * ============================================================================
+ * compiler.codegen_llvm_c.drop — RAII drop helpers, move flags, and defers
+ *
+ * Manages recursive `__kobel_drop_<Struct>` helpers (struct's own `drop` runs
+ * first, then `needs_drop()` fields in reverse declaration order), per-local
+ * `i1` drop flags cleared on move (`return`, `var` init, reassign, `MOVE` arg,
+ * `ErrorUnion` wrap), drop-on-reassign, and LIFO scope/defer unwinding.
+ * ============================================================================
+ */
+
+impl LlvmCodeGen {
+
+	pub fn ensure_drop_helper(&self, ty: ?*Type): str {
+		val t = ty ?: return "";
+		if (!t.needs_drop()) return "";
+		if (t is TypePayload.Struct as sp) {
+			val _ = self.ensure_struct_def(sp.info);
+			val helper = "__kobel_drop_${sp.info.c_name}";
+			if (self.drop_helpers_queued.add(sp.info.c_name)) {
+				self.drop_helpers_queue += sp.info;
+			}
+			val _d = self.ensure_drop_helper_decl(helper);
+			return helper;
+		}
+		return "";
+	}
+
+	pub fn emit_drop_helper(&self, st: *StructType) {
+		val helper = "__kobel_drop_${st.c_name}";
+		if (!self.emitted_fns.add(helper)) return;
+		val _ = self.ensure_drop_helper_decl(helper);
+		val info = *self.fn_infos[helper]!;
+		val fn_val = info.val_ref;
+		val st_ty = self.ensure_struct_def(st);
+		val entry_bb = self.ctx.append_block(fn_val, "entry");
+		self.builder.position_at_end(entry_bb);
+		val self_p = fn_val.param(0);
+
+		if (!st.drop_c_name.empty()) {
+			val d_info_opt = self.get_or_declare_fn(st.drop_c_name);
+			if (d_info_opt != null) {
+				val d_info = *d_info_opt;
+				var args = List<LlvmValue>();
+				args += self_p;
+				self.builder.call_void(d_info.fn_ty, d_info.val_ref, &args);
+			}
+		}
+
+		var fi = st.fields.len;
+		while (fi > 0) {
+			fi--;
+			val f_info = st.fields[fi];
+			val f_drop = self.ensure_drop_helper(f_info.type_ptr);
+			if (!f_drop.empty()) {
+				val fp = self.builder.struct_gep(st_ty, self_p, fi as u32, "drop.fp");
+				val f_info_opt = self.fn_infos[f_drop];
+				if (f_info_opt != null) {
+					val fi_val = *f_info_opt;
+					var f_args = List<LlvmValue>();
+					f_args += fp;
+					self.builder.call_void(fi_val.fn_ty, fi_val.val_ref, &f_args);
+				}
+			}
+		}
+		self.builder.ret_void();
+	}
+
+	fn ensure_drop_helper_decl(&self, helper: str): bool {
+		if (self.fn_infos.contains(helper)) return true;
+		var params = List<LlvmType>();
+		params += self.ctx.ptr_ty();
+		val fn_ty = LlvmType.fn_of(self.ctx.void_ty(), &params);
+		val fn_val = self.module.add_fn(helper, fn_ty);
+		self.fn_infos[helper] = LlvmFnInfo(fn_val, fn_ty, self.ctx.void_ty());
+		return true;
+	}
+
+	pub fn emit_conditional_drop(
+		&self, slot: LlvmValue, flag: LlvmValue, drop_fn: str, clear_flag: bool
+	) {
+		var info_opt: ?*LlvmFnInfo = self.fn_infos[drop_fn];
+		if (info_opt == null) info_opt = self.get_or_declare_fn(drop_fn);
+		if (info_opt == null) return;
+		val info = *info_opt;
+		val fn_val = LlvmValue(self.current_fn!);
+		val live = self.builder.load(self.ctx.i1_ty(), flag, "drop.live");
+		val do_bb = self.ctx.append_block(fn_val, "drop.run");
+		val skip_bb = self.ctx.append_block(fn_val, "drop.skip");
+		self.builder.cond_br(live, do_bb, skip_bb);
+		self.builder.position_at_end(do_bb);
+		if (clear_flag) self.builder.store(self.ctx.const_i1(false), flag);
+		var d_args = List<LlvmValue>();
+		d_args += slot;
+		self.builder.call_void(info.fn_ty, info.val_ref, &d_args);
+		self.builder.br(skip_bb);
+		self.builder.position_at_end(skip_bb);
+	}
+
+	pub fn register_local_drop(&self, name: str, slot: LlvmValue, sem_ty: ?*Type) {
+		val helper = self.ensure_drop_helper(sem_ty);
+		if (helper.empty()) return;
+		val flag = self.entry_alloca(self.ctx.i1_ty(), "${name}.live");
+		self.builder.store(self.ctx.const_i1(true), flag);
+		self.defer_entries += LlvmDeferEntry(true, null, slot.raw, flag.raw, helper);
+		val loc = self.locals[name] ?: return;
+		var updated = *loc;
+		updated.drop_flag = flag.raw;
+		updated.drop_fn = helper;
+		self.locals[name] = updated;
+	}
+
+	pub fn mark_moved_if_ident(&self, node: ?*AstNode) {
+		val n = node ?: return;
+		if (n.unwrap_group() is IdentifierExpr as id) {
+			val loc = self.locals[id.name] ?: return;
+			val flag = loc.drop_flag ?: return;
+			self.builder.store(self.ctx.const_i1(false), LlvmValue(flag));
+		}
+	}
+
+	pub fn drop_local_before_overwrite(&self, target: ?*AstNode) {
+		val n = target ?: return;
+		if (n.unwrap_group() is IdentifierExpr as id) {
+			val loc = self.locals[id.name] ?: return;
+			val flag = loc.drop_flag ?: return;
+			if (loc.drop_fn.empty()) return;
+			self.emit_conditional_drop(loc.slot, LlvmValue(flag), loc.drop_fn, true);
+		}
+	}
+
+	pub fn reactivate_local_drop(&self, target: ?*AstNode) {
+		val n = target ?: return;
+		if (n.unwrap_group() is IdentifierExpr as id) {
+			val loc = self.locals[id.name] ?: return;
+			val flag = loc.drop_flag ?: return;
+			self.builder.store(self.ctx.const_i1(true), LlvmValue(flag));
+		}
+	}
+
+	pub fn emit_defers_unwind(&self, target_depth: usz) {
+		var i = self.defer_entries.len;
+		while (i > target_depth) {
+			i--;
+			if (self.builder.has_terminator()) break;
+			val entry = self.defer_entries[i];
+			if (!entry.is_drop) {
+				self.emit_stmt(entry.body);
+				continue;
+			}
+			val drop_slot = entry.drop_slot ?: continue;
+			val drop_flag = entry.drop_flag ?: continue;
+			self.emit_conditional_drop(LlvmValue(drop_slot), LlvmValue(drop_flag), entry.drop_fn, false);
+		}
+	}
+
+}

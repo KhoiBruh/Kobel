@@ -145,14 +145,22 @@ impl LlvmCodeGen {
 
 	pub fn drain_worklist(&self) {
 		var idx: usz = 0;
-		while (idx < self.fn_worklist.len) {
-			val cname = self.fn_worklist[idx];
-			idx++;
-			if (self.emitted_fns.contains(cname)) continue;
-			val entry = self.fn_defs[cname] ?: continue;
-			val def = *entry;
-			if (def.node is FnDecl as f) {
-				self.emit_fn(def.node, f, def.self_struct, def.self_ty_fb, true);
+		var dh_idx: usz = 0;
+		while (idx < self.fn_worklist.len || dh_idx < self.drop_helpers_queue.len) {
+			while (idx < self.fn_worklist.len) {
+				val cname = self.fn_worklist[idx];
+				idx++;
+				if (self.emitted_fns.contains(cname)) continue;
+				val entry = self.fn_defs[cname] ?: continue;
+				val def = *entry;
+				if (def.node is FnDecl as f) {
+					self.emit_fn(def.node, f, def.self_struct, def.self_ty_fb, true);
+				}
+			}
+			while (dh_idx < self.drop_helpers_queue.len) {
+				val dst = self.drop_helpers_queue[dh_idx];
+				dh_idx++;
+				self.emit_drop_helper(dst);
 			}
 		}
 	}
@@ -344,7 +352,11 @@ impl LlvmCodeGen {
 			arg_idx++;
 			val is_borrow = p.receiver == Receiver.PTR_MUT
 				|| (p.receiver == Receiver.PTR_CONST && p_ty.is_pointer());
-			self.bind_local(p.name, LlvmLocal(slot, p_ty, self.node_ty(p.type_node), is_borrow));
+			val p_sem = self.node_ty(p.type_node);
+			self.bind_local(p.name, LlvmLocal(slot, p_ty, p_sem, is_borrow));
+			if (!is_borrow && !f.is_drop && p.name != "self" && !p_ty.is_pointer()) {
+				self.register_local_drop(p.name, slot, p_sem);
+			}
 		}
 
 		if (f_body is ExprStmt as es) {

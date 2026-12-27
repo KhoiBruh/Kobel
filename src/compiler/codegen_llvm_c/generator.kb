@@ -34,7 +34,8 @@ pub struct LlvmLocal {
 	pub ty: LlvmType,
 	pub sem_ty: ?*Type = null,
 	pub is_ptr_borrow: bool = false,
-	pub drop_flag: ?*RawValue = null
+	pub drop_flag: ?*RawValue = null,
+	pub drop_fn: str = ""
 }
 
 // Keep `LlvmFnInfo` strictly POD (no owning `List` fields) so map copies never double-free.
@@ -89,6 +90,8 @@ pub struct LlvmCodeGen {
 	fn_defs: HashMap<str, LlvmDefEntry> = HashMap<str, LlvmDefEntry>(),
 	emitted_fns: HashSet<str> = HashSet<str>(),
 	fn_worklist: List<str> = List<str>(),
+	drop_helpers_queued: HashSet<str> = HashSet<str>(),
+	drop_helpers_queue: List<*StructType> = List<*StructType>(),
 	rt_fns: HashMap<str, LlvmFnInfo> = HashMap<str, LlvmFnInfo>(),
 	str_cache: HashMap<str, LlvmValue> = HashMap<str, LlvmValue>(),
 	str_counter: usz = 0,
@@ -163,6 +166,8 @@ impl LlvmCodeGen {
 		self.fn_defs.clear();
 		self.emitted_fns.clear();
 		self.fn_worklist.clear();
+		self.drop_helpers_queued.clear();
+		self.drop_helpers_queue.clear();
 		self.rt_fns.clear();
 		self.str_cache.clear();
 		self.str_counter = 0;

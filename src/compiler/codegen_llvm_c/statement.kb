@@ -53,56 +53,6 @@ impl LlvmCodeGen {
 		self.locals[name] = loc;
 	}
 
-	pub fn register_local_drop(&self, name: str, slot: LlvmValue, sem_ty: ?*Type) {
-		val t = sem_ty ?: return;
-		if (t is TypePayload.Struct as sp && !sp.info.drop_c_name.empty()) {
-			val flag = self.entry_alloca(self.ctx.i1_ty(), "${name}.live");
-			self.builder.store(self.ctx.const_i1(true), flag);
-			self.defer_entries += LlvmDeferEntry(true, null, slot.raw, flag.raw, sp.info.drop_c_name);
-			val loc = self.locals[name] ?: return;
-			var updated = *loc;
-			updated.drop_flag = flag.raw;
-			self.locals[name] = updated;
-		}
-	}
-
-	pub fn mark_moved_if_ident(&self, node: ?*AstNode) {
-		val n = node ?: return;
-		if (n.unwrap_group() is IdentifierExpr as id) {
-			val loc = self.locals[id.name] ?: return;
-			val flag = loc.drop_flag ?: return;
-			self.builder.store(self.ctx.const_i1(false), LlvmValue(flag));
-		}
-	}
-
-	pub fn emit_defers_unwind(&self, target_depth: usz) {
-		var i = self.defer_entries.len;
-		while (i > target_depth) {
-			i--;
-			if (self.builder.has_terminator()) break;
-			val entry = self.defer_entries[i];
-			if (!entry.is_drop) {
-				self.emit_stmt(entry.body);
-				continue;
-			}
-			val drop_slot = entry.drop_slot ?: continue;
-			val drop_flag = entry.drop_flag ?: continue;
-			val info_opt = self.get_or_declare_fn(entry.drop_fn) ?: continue;
-			val info = *info_opt;
-			val fn_val = LlvmValue(self.current_fn!);
-			val live = self.builder.load(self.ctx.i1_ty(), LlvmValue(drop_flag), "drop.live");
-			val do_bb = self.ctx.append_block(fn_val, "drop.run");
-			val skip_bb = self.ctx.append_block(fn_val, "drop.skip");
-			self.builder.cond_br(live, do_bb, skip_bb);
-			self.builder.position_at_end(do_bb);
-			var d_args = List<LlvmValue>();
-			d_args += LlvmValue(drop_slot);
-			self.builder.call_void(info.fn_ty, info.val_ref, &d_args);
-			self.builder.br(skip_bb);
-			self.builder.position_at_end(skip_bb);
-		}
-	}
-
 	pub fn emit_stmt(&self, node: ?*AstNode) {
 		val n = node ?: return;
 		if (self.builder.has_terminator()) return;
@@ -128,6 +78,7 @@ impl LlvmCodeGen {
 				val slot = self.entry_alloca(ty, vd.name);
 				if (vd.initializer != null) {
 					val init_v = self.emit_expr(vd.initializer);
+					self.mark_moved_if_ident(vd.initializer);
 					if (!self.builder.has_terminator()) {
 						self.builder.store(self.coerce_val(init_v, self.node_ty(vd.initializer), ty), slot);
 					}
@@ -294,8 +245,10 @@ impl LlvmCodeGen {
 		if (asgn.op == TokenType.EQUAL) {
 			val rhs = self.emit_expr(asgn.value);
 			self.mark_moved_if_ident(asgn.value);
+			self.drop_local_before_overwrite(asgn.target);
 			if (!self.builder.has_terminator()) {
 				self.builder.store(self.coerce_val(rhs, self.node_ty(asgn.value), ty), ptr);
+				self.reactivate_local_drop(asgn.target);
 			}
 			return;
 		}
