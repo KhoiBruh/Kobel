@@ -50,6 +50,9 @@ pub fn c_type_from_ast(node: *AstNode): str {
 		is NamedType -> c_type_for_name(node.name);
 
 		is PointerType -> {
+			if (node.pointee is FnPtrType) {
+				yield "void*";
+			}
 			val sub = c_type_from_ast(node.pointee);
 			val pointee = node.pointee;
 			if (pointee is NamedType) {
@@ -61,6 +64,8 @@ pub fn c_type_from_ast(node: *AstNode): str {
 		is ArrayType -> "${c_type_from_ast(node.element_type)}*";
 
 		is FnType -> "kobel_closure";
+
+		is FnPtrType -> "void*";
 
 		is ErrorUnionType -> eu_c_name_from_ast(node);
 
@@ -76,14 +81,18 @@ pub fn c_type_from_type(ty: *Type): str {
 	// An enum is its carrier integer, but C knows the enum's typedef name.
 	return when (ty) {
 		is TypePayload.Enum as e -> e.info.c_name;
-		is TypePayload.Pointer as ptr -> c_pointer_type(
-			c_type_from_type(ptr.pointee),
-			ptr.mutable,
-			ptr.pointee.kind == DataType.CHAR
-		);
+		is TypePayload.Pointer as ptr -> {
+			if (ptr.pointee is TypePayload.FnPtr as fp) yield fp.c_name;
+			yield c_pointer_type(
+				c_type_from_type(ptr.pointee),
+				ptr.mutable,
+				ptr.pointee.kind == DataType.CHAR
+			);
+		}
 		is TypePayload.Array as arr -> "${c_type_from_type(arr.elem)}*";
 		is TypePayload.Struct as s -> s.info.c_name;
 		is TypePayload.Fn -> "kobel_closure";
+		is TypePayload.FnPtr as fp -> fp.c_name;
 		is TypePayload.ErrorUnion as eu -> eu.c_name;
 		else -> c_type_for_name(primitive_type_name(ty));
 	};

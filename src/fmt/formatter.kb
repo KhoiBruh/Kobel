@@ -167,6 +167,12 @@ impl Formatter {
 				self.buf += ") -> ";
 				self.format_type(ft.return_type);
 			}
+			is FnPtrType as fp -> {
+				self.buf += "fn(";
+				self.format_type_list(fp.param_types);
+				self.buf += ") -> ";
+				self.format_type(fp.return_type);
+			}
 			is TupleType as tt -> {
 				self.buf += "(";
 				self.format_type_list(tt.elements);
@@ -203,6 +209,10 @@ impl Formatter {
 				else self.buf += lit.raw_text;
 			}
 			is IdentifierExpr as id -> self.buf += id.name;
+			is FnRefExpr as fr -> {
+				self.buf += "::";
+				self.buf += fr.name;
+			}
 			is BinaryExpr as b -> {
 				val is_range = b.op in [TokenType.DOT_DOT, TokenType.DOT_DOT_LESS];
 				self.format_expr(b.left);

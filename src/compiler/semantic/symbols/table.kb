@@ -389,13 +389,7 @@ impl SymbolTable {
 		return null;
 	}
 
-	pub fn lookup(*self, name: str): ?*Symbol {
-		var curr: ?*Scope = self.current_scope;
-		while (curr != null) {
-			for (sym in curr) if (sym.name == name) return sym;
-			curr = curr.parent;
-		}
-
+	pub fn lookup_global(*self, name: str): ?*Symbol {
 		val own = self.lookup_in_module(self.current_module, name);
 		if (own != null) return own;
 
@@ -413,6 +407,16 @@ impl SymbolTable {
 		}
 
 		return self.gen.find_instance_symbol(name) ?: self.lookup_c_name(name);
+	}
+
+	pub fn lookup(*self, name: str): ?*Symbol {
+		var curr: ?*Scope = self.current_scope;
+		while (curr != null) {
+			for (sym in curr) if (sym.name == name) return sym;
+			curr = curr.parent;
+		}
+
+		return self.lookup_global(name);
 	}
 
 	pub fn define(&self, sym: Symbol): bool {

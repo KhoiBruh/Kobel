@@ -134,7 +134,10 @@ impl Lexer {
 					}
 					yield self.token(TokenType.DOT, start_cursor, start_col);
 				}
-				':' -> self.token(TokenType.COLON, start_cursor, start_col);
+				':' -> {
+					if (self.match(':')) yield self.token(TokenType.COLON_COLON, start_cursor, start_col);
+					yield self.token(TokenType.COLON, start_cursor, start_col);
+				}
 				';' -> self.token(TokenType.SEMI_COLON, start_cursor, start_col);
 				'(' -> self.token(TokenType.OPEN_PAREN, start_cursor, start_col);
 				')' -> self.token(TokenType.CLOSE_PAREN, start_cursor, start_col);

@@ -45,6 +45,14 @@ impl Arena {
 				span
 			);
 		}
+		is TypePayload.FnPtr as fp_info -> {
+			var p_nodes = List<&AstNode>();
+			for (pt in fp_info.param_types) p_nodes += self.ast_type_from_type(pt, span);
+			yield self.node(
+				NodeData.FnPtrType(p_nodes, self.ast_type_from_type(fp_info.return_type, span)),
+				span
+			);
+		}
 		is TypePayload.ErrorUnion as eu -> {
 			val ok_n = if (eu.ok.kind == DataType.NONE) null else self.ast_type_from_type(eu.ok, span);
 			yield self.node(
@@ -55,6 +63,28 @@ impl Arena {
 		else -> self.ast_named_type(primitive_type_name(ty), span);
 	};
 
+}
+
+pub fn fn_ptr_type_token(ty: *Type): str => when (ty) {
+	is TypePayload.Enum as e -> e.info.c_name;
+	is TypePayload.Struct as s -> s.info.c_name;
+	is TypePayload.Pointer as p -> {
+		if (p.pointee is TypePayload.FnPtr as fp) yield "fp_${fp.c_name}";
+		val m = if (p.mutable) "m" else "c";
+		yield "p${m}_${fn_ptr_type_token(p.pointee)}";
+	}
+	is TypePayload.Array as a -> "a${a.length}_${fn_ptr_type_token(a.elem)}";
+	is TypePayload.ErrorUnion as eu -> eu.c_name;
+	is TypePayload.FnPtr as fp -> fp.c_name;
+	else -> primitive_type_name(ty);
+};
+
+pub fn fn_ptr_mangle_c_name(param_types: *List<*Type>, return_type: *Type): str {
+	var parts = List<str>();
+	for (pt in param_types) parts += fn_ptr_type_token(pt);
+	val p_str = if (parts.empty()) "void" else parts.join("_");
+	val r_str = fn_ptr_type_token(return_type);
+	return "__kobel_fnptr_${p_str}__${r_str}";
 }
 
 pub fn eu_ast_type_token(node: ?*AstNode): str => when (node) {

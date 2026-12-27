@@ -65,6 +65,7 @@ impl CCodeGen {
 			is LiteralExpr -> self.gen_literal_expr(ast_node, node);
 
 			is IdentifierExpr -> self.gen_ident_expr(self.ident_c_name(ast_node, node.name));
+			is FnRefExpr -> self.ident_c_name(ast_node, node.name);
 
 			is GroupExpr -> self.gen_expr_prec(node.expr, min_prec);
 

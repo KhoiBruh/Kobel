@@ -102,6 +102,29 @@ impl BodyChecker {
 		self.lambda_captures += LambdaCapture(sym.name, cap_ty, sym.mutable);
 	}
 
+	pub fn check_fn_ref_expr(&self, node: &AstNode): *Type {
+		if (node is FnRefExpr as fr) {
+			// Skip local scopes so local variables never shadow `::func_name`.
+			val sym = self.symtab.lookup_global(fr.name);
+			if (sym == null || sym.kind != SymbolKind.FN) {
+				self.report_error(node, "Function reference '::${fr.name}' must refer to a declared function");
+				return self.prims().t_none();
+			}
+			if (sym.type_ptr is TypePayload.Fn as fn_info) {
+				if (fn_info.is_variadic) {
+					self.report_error(node, "Cannot take a C function pointer to variadic function '${fr.name}'");
+					return self.prims().t_none();
+				}
+				self.set_ident_name(node, sym.c_name);
+				var p_types = List<*Type>();
+				for (pt in fn_info.param_types) p_types += pt;
+				val fp = self.arena.fn_ptr_type(p_types, fn_info.return_type);
+				return self.arena.pointer_type(fp, false);
+			}
+		}
+		return self.prims().t_none();
+	}
+
 	pub fn check_ident_expr(&self, node: &AstNode, expected: ?*Type = null): *Type {
 		if (node is IdentifierExpr as id) {
 			if (id.name.empty()) {

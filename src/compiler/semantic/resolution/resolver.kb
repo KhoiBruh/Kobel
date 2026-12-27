@@ -147,14 +147,19 @@ impl TypeResolver {
 				if (pointee.kind == DataType.FN) {
 					self.report_error(node, "Pointer to a lambda/closure type is not allowed");
 				}
+				if (pointee.kind == DataType.FN_PTR && ptr_ast.mutable) {
+					self.report_error(node, "Mutable pointer '&fn(...)' is not allowed; use '*fn(...)' instead");
+				}
 				if (pointee.kind == DataType.NONE && self.errors.len == errs_before) {
 					self.report_error(
 						node,
 						"Pointer to 'none' is not allowed; use '*u8' or '&u8' for raw/opaque pointers instead"
 					);
 				}
-				if (ptr_ast.nullable) yield self.arena.nullable_pointer_type(pointee, ptr_ast.mutable);
-				yield self.arena.pointer_type(pointee, ptr_ast.mutable);
+				val res = if (ptr_ast.nullable) self.arena.nullable_pointer_type(pointee, ptr_ast.mutable)
+					else self.arena.pointer_type(pointee, ptr_ast.mutable);
+				if (pointee.kind == DataType.FN_PTR) self.symtab.set_node_type(node, res);
+				yield res;
 			}
 
 			is ArrayType as arr_ast -> {
@@ -163,6 +168,22 @@ impl TypeResolver {
 					self.report_error(node, "Array of lambda/closure types is not allowed");
 				}
 				yield self.arena.array_type(elem, arr_ast.size);
+			}
+
+			is FnPtrType as fp_ast -> {
+				var p_types = List<*Type>();
+				for (pt in fp_ast.param_types) {
+					val resolved_pt = self.resolve_ast_type(pt);
+					if (resolved_pt.kind == DataType.FN) {
+						self.report_error(pt, "C function pointer cannot take a lambda/closure parameter");
+					}
+					p_types += resolved_pt;
+				}
+				val ret_ty = self.resolve_ast_type(fp_ast.return_type);
+				if (ret_ty.kind == DataType.FN) {
+					self.report_error(fp_ast.return_type, "C function pointer cannot return a lambda/closure type");
+				}
+				yield self.arena.fn_ptr_type(p_types, ret_ty);
 			}
 
 			is FnType as fn_ast -> {

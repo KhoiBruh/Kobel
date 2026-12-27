@@ -108,6 +108,14 @@ impl TypeResolver {
 				node.span
 			);
 
+			is FnPtrType as fp -> self.arena.node(
+				NodeData.FnPtrType(
+					self.clone_type_args(fp.param_types, subst),
+					self.clone_type(fp.return_type, subst)
+				),
+				node.span
+			);
+
 			is TupleType as tt -> self.arena.node(
 				NodeData.TupleType(self.clone_type_args(tt.elements, subst)),
 				node.span

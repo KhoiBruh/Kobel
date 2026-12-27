@@ -104,7 +104,7 @@ impl BodyChecker {
 			val callee_ty = self.check_expr(call.callee);
 			self.allowing_fn_param_ref = prev_allow_fn;
 
-			// 1. Function call
+			// 1. Function call (closure / direct fn)
 			if (callee_ty.kind == DataType.FN) {
 				if (call.callee is IdentifierExpr as cid) {
 					val c_sym = self.symtab.lookup(cid.name);
@@ -113,6 +113,18 @@ impl BodyChecker {
 					}
 				}
 				return self.check_fn_call(node, callee_ty, call);
+			}
+
+			// 1b. Raw C function pointer call: `*fn(P...) -> R`
+			if (callee_ty is TypePayload.Pointer as ptr && ptr.pointee is TypePayload.FnPtr as fp) {
+				if (ptr.nullable) {
+					self.report_error(
+						node,
+						"Cannot call nullable function pointer '${self.type_display(callee_ty)}' without checking for null"
+					);
+					return fp.return_type;
+				}
+				return self.check_fn_ptr_call(node, fp, call);
 			}
 
 			// 2. Struct construction: Point(1, 2)
@@ -255,6 +267,23 @@ impl BodyChecker {
 		return null;
 	}
 
+
+	pub fn check_fn_ptr_call(&self, node: &AstNode, fp: *TypePayload.FnPtr, call: &CallExpr): *Type {
+		if (call.args.len != fp.param_types.len) {
+			self.report_error(node, "Argument count mismatch in function pointer call");
+		} else {
+			for (i in 0..<call.args.len) {
+				val arg_n = call.args[i];
+				val exp_ty = fp.param_types[i];
+				val arg_ty = self.check_expr(arg_n, exp_ty);
+				if (!exp_ty.can_assign(arg_ty)) {
+					self.report_error(arg_n, "Argument type mismatch in function pointer call");
+				}
+				self.consume_if_needs_drop(arg_n, arg_ty, node);
+			}
+		}
+		return fp.return_type;
+	}
 
 	pub fn check_fn_call(&self, node: &AstNode, callee_ty: *Type, call: &CallExpr): *Type {
 		val callee = call.callee;

@@ -55,12 +55,14 @@ pub enum NodeData {
 	ArrayType(element_type: &AstNode, size: usz),
 	VariadicType(element_type: &AstNode),
 	FnType(param_types: List<&AstNode>, return_type: &AstNode),
+	FnPtrType(param_types: List<&AstNode>, return_type: &AstNode),
 	TupleType(elements: List<&AstNode>),
 	ErrorUnionType(ok_type: ?&AstNode, err_type: &AstNode),
 
 	// Expressions
 	LiteralExpr(literal_kind: Literal, raw_text: str),
 	IdentifierExpr(name: str),
+	FnRefExpr(name: str),
 	BinaryExpr(left: &AstNode, op: TokenType, right: &AstNode),
 	UnaryExpr(op: TokenType, operand: &AstNode, is_postfix: bool),
 	CallExpr(callee: &AstNode, args: List<&AstNode>, type_args: List<&AstNode>),

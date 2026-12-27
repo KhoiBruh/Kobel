@@ -690,6 +690,7 @@ impl BodyChecker {
 			}
 			DataType.STRUCT, DataType.ERROR_UNION -> ty.size;
 			DataType.FN -> 16;
+			DataType.FN_PTR -> 8;
 			DataType.TUPLE -> 0;
 		};
 	}
@@ -717,6 +718,7 @@ impl BodyChecker {
 		return when (target) {
 			is LiteralExpr -> self.check_literal_expr(node, expected);
 			is IdentifierExpr -> self.check_ident_expr(node, expected);
+			is FnRefExpr -> self.check_fn_ref_expr(node);
 			is BinaryExpr -> self.check_binary_expr(node, expected);
 			is UnaryExpr -> self.check_unary_expr(node, expected);
 			is CallExpr -> self.check_call_expr(node, expected);

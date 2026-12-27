@@ -56,6 +56,7 @@ pub enum TokenType: u8 {
 	QUESTION_COLON,        // ?:
 	QUESTION_DOT,          // ?.
 	BANG_COLON,            // !:
+	COLON_COLON,           // ::
 
 	// Literals & identifiers
 	CHAR,
@@ -155,6 +156,7 @@ impl TokenType {
 		TokenType.QUESTION_COLON -> "?:";
 		TokenType.QUESTION_DOT -> "?.";
 		TokenType.BANG_COLON -> "!:";
+		TokenType.COLON_COLON -> "::";
 		TokenType.KW_EXTERN -> "extern";
 		TokenType.KW_ENUM -> "enum";
 		TokenType.KW_FN -> "fn";

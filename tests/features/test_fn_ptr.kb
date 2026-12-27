@@ -1,0 +1,59 @@
+use std.process.Process;
+
+@proto
+@link_name("abs")
+extern fn my_abs(x: i32): i32;
+
+@header("<ctype.h>")
+extern "C" {
+	fn isdigit(c: i32): i32;
+}
+
+fn add_vals(a: i32, b: i32): i32 => a + b;
+fn mul_vals(a: i32, b: i32): i32 => a * b;
+
+struct ProcTable {
+	pub op_fn: ?*fn(i32, i32) -> i32 = null,
+	pub unary: ?*fn(i32) -> i32 = null
+}
+
+fn pick_op(use_mul: bool): *fn(i32, i32) -> i32 => if (use_mul) ::mul_vals else ::add_vals;
+
+fn apply_binary(f: *fn(i32, i32) -> i32, x: i32, y: i32): i32 => f(x, y);
+
+fn main() {
+	// Local variable shadowing `add_vals` must NOT affect `::add_vals`.
+	val add_vals = 999;
+	if (add_vals != 999) Process.exit(1);
+
+	val f_add: *fn(i32, i32) -> i32 = ::add_vals;
+	if (f_add(10, 20) != 30) Process.exit(1);
+
+	val f_mul = pick_op(true);
+	if (apply_binary(f_mul, 6, 7) != 42) Process.exit(1);
+
+	// Struct proc-table holding nullable C function pointers (OpenGL/Vulkan pattern).
+	var procs = ProcTable();
+	if (procs.op_fn != null) Process.exit(1);
+	procs.op_fn = ::add_vals;
+	procs.unary = ::my_abs;
+
+	val op = procs.op_fn;
+	if (op != null) {
+		if (op(3, 4) != 7) Process.exit(1);
+	} else Process.exit(1);
+
+	val un = procs.unary;
+	if (un != null) {
+		if (un(-15) != 15) Process.exit(1);
+	} else Process.exit(1);
+
+	// Reference to a C header function (`isdigit`) and round-trip cast via `?*u8`.
+	val digit_fn: ?*fn(i32) -> i32 = ::isdigit;
+	val raw_ptr: ?*u8 = digit_fn as ?*u8;
+	val restored: ?*fn(i32) -> i32 = raw_ptr as ?*fn(i32) -> i32;
+	if (restored != null) {
+		if (restored('5'.code()) == 0) Process.exit(1);
+		if (restored('x'.code()) != 0) Process.exit(1);
+	} else Process.exit(1);
+}

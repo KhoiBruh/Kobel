@@ -13,6 +13,22 @@ use compiler.ast.*;
 
 impl Parser {
 
+	fn parse_fn_ptr_type(&self): &AstNode {
+		val fn_tok = self.advance(); // 'fn'
+		self.consume(TokenType.OPEN_PAREN, "Expected '(' after 'fn' in function pointer type");
+		var param_types = List<&AstNode>();
+		if (!self.check(TokenType.CLOSE_PAREN)) {
+			param_types += self.parse_type();
+			while (self.match_token(TokenType.COMMA)) {
+				param_types += self.parse_type();
+			}
+		}
+		self.consume(TokenType.CLOSE_PAREN, "Expected ')' after function pointer parameter types");
+		self.consume(TokenType.ARROW, "Expected '->' after function pointer parameters");
+		val ret_type = self.parse_type();
+		return self.node(NodeData.FnPtrType(param_types, ret_type), self.span_from(fn_tok.span));
+	}
+
 	pub fn parse_primary_type(&self): &AstNode {
 		val start = self.peek_span();
 
@@ -23,9 +39,14 @@ impl Parser {
 				return self.node(NodeData.VariadicType(elem_type), self.span_from(start));
 			}
 
-			// 2. Pointer type: *T (read-only), &T (read-write), ?*T / ?&T (nullable)
+			// 2. Pointer type: *T (read-only), &T (read-write), ?*T / ?&T (nullable),
+			//    or raw C function pointer: *fn(T1, T2) -> R / ?*fn(T1, T2) -> R
 			.match_token(TokenType.QUESTION) -> {
 				if (self.match_token(TokenType.STAR)) {
+					if (self.check(TokenType.KW_FN)) {
+						val fp = self.parse_fn_ptr_type();
+						return self.node(NodeData.PointerType(false, true, fp), self.span_from(start));
+					}
 					val pointee = self.parse_primary_type();
 					return self.node(NodeData.PointerType(false, true, pointee), self.span_from(start));
 				}
@@ -38,6 +59,10 @@ impl Parser {
 			}
 
 			.match_token(TokenType.STAR) -> {
+				if (self.check(TokenType.KW_FN)) {
+					val fp = self.parse_fn_ptr_type();
+					return self.node(NodeData.PointerType(false, false, fp), self.span_from(start));
+				}
 				val pointee = self.parse_primary_type();
 				return self.node(NodeData.PointerType(false, false, pointee), self.span_from(start));
 			}

@@ -27,6 +27,7 @@ pub enum DataType {
 	ARRAY,
 	STRUCT,
 	FN,
+	FN_PTR,
 	ERROR_UNION,
 	TUPLE
 }
@@ -41,6 +42,7 @@ pub enum TypePayload {
 	Array(elem: *Type, length: usz),
 	Struct(info: &StructType),
 	Fn(param_types: List<*Type>, return_type: *Type, is_variadic: bool),
+	FnPtr(param_types: List<*Type>, return_type: *Type, c_name: str),
 	Enum(info: *EnumInfo),
 	ErrorUnion(ok: *Type, err: *Type, c_name: str),
 	Tuple(elements: List<*Type>)
@@ -144,6 +146,17 @@ impl Arena {
 		DataType.FN, 16, 8,
 		TypePayload.Fn(param_types, return_type, is_variadic)
 	);
+
+	pub fn fn_ptr_type(
+		&self,
+		param_types: List<*Type>, return_type: *Type
+	): &Type {
+		val c_name = fn_ptr_mangle_c_name(param_types, return_type);
+		return self.type_payload(
+			DataType.FN_PTR, 8, 8,
+			TypePayload.FnPtr(param_types, return_type, c_name)
+		);
+	}
 
 	pub fn error_union_type(&self, ok: *Type, err: *Type): *Type {
 		val c_name = eu_mangle_c_name(eu_type_token(ok), eu_type_token(err));
@@ -369,6 +382,17 @@ impl Type {
 				}
 				yield false;
 			}
+			is TypePayload.FnPtr as fp_a -> {
+				if (b is TypePayload.FnPtr as fp_b) {
+					if (fp_a.param_types.len != fp_b.param_types.len) yield false;
+					if (!fp_a.return_type.equals(fp_b.return_type)) yield false;
+					for (i, pt in fp_a.param_types) {
+						if (!pt.equals(fp_b.param_types[i])) yield false;
+					}
+					yield true;
+				}
+				yield false;
+			}
 			is TypePayload.ErrorUnion as eu_a -> {
 				if (b is TypePayload.ErrorUnion as eu_b) {
 					yield eu_a.ok.equals(eu_b.ok) && eu_a.err.equals(eu_b.err);
@@ -467,6 +491,11 @@ impl Stringer for Type {
 	pub fn to_str(*self): str => when (self) {
 		is TypePayload.Pointer as ptr -> {
 			val q = if (ptr.nullable) "?" else "";
+			if (ptr.pointee is TypePayload.FnPtr as fp) {
+				var parts = List<str>();
+				for (pt in fp.param_types) parts += pt.to_str();
+				yield "${q}*fn(${parts.join(", ")}) -> ${fp.return_type.to_str()}";
+			}
 			if (ptr.mutable) yield "${q}&${ptr.pointee.to_str()}";
 			yield "${q}*${ptr.pointee.to_str()}";
 		}

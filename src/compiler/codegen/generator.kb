@@ -156,6 +156,7 @@ impl CCodeGen {
 		if (ty != null) return c_type_from_type(ty);
 		return when (node) {
 			is PointerType as p -> {
+				if (p.pointee is FnPtrType) yield self.c_type_from_type_node(p.pointee);
 				val sub = self.c_type_from_type_node(p.pointee);
 				val pointee_ty = self.node_type(p.pointee);
 				var is_char = false;

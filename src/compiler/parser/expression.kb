@@ -280,6 +280,12 @@ impl Parser {
 			TokenType.KW_NULL -> self.node(NodeData.LiteralExpr(Literal.NULL_VAL, "null"), sp);
 			TokenType.IDENTIFIER -> self.node(NodeData.IdentifierExpr(tok.text), sp);
 
+			// Kotlin-style function reference: `::func_name` -> `*fn(P...) -> R`
+			TokenType.COLON_COLON -> {
+				val id_tok = self.consume(TokenType.IDENTIFIER, "Expected function name after '::'");
+				yield self.node(NodeData.FnRefExpr(id_tok.text), self.span_from(sp));
+			}
+
 			// Grouping `(expr)` or tuple return expression `(e1, e2, ...)` (for `op unpack`)
 			TokenType.OPEN_PAREN -> {
 				val inner = self.parse_expression_bp(0);

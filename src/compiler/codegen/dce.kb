@@ -24,12 +24,19 @@ pub struct ErrorUnionDesc {
 	pub deps: List<str>
 }
 
+pub struct FnPtrDesc {
+	pub c_name: str,
+	pub ret_c: str,
+	pub params_c: str
+}
+
 pub struct ReachableSet {
 	pub active: bool = false,
 	pub fns: HashSet<str> = HashSet<str>(),
 	pub types: HashSet<str> = HashSet<str>(),
 	pub consts: HashSet<str> = HashSet<str>(),
-	pub error_unions: List<ErrorUnionDesc> = List<ErrorUnionDesc>()
+	pub error_unions: List<ErrorUnionDesc> = List<ErrorUnionDesc>(),
+	pub fn_ptrs: List<FnPtrDesc> = List<FnPtrDesc>()
 }
 
 impl ReachableSet {
@@ -57,6 +64,8 @@ struct DceWalker {
 	consts: HashSet<str> = HashSet<str>(),
 	eu_seen: HashSet<str> = HashSet<str>(),
 	error_unions: List<ErrorUnionDesc> = List<ErrorUnionDesc>(),
+	fp_seen: HashSet<str> = HashSet<str>(),
+	fn_ptrs: List<FnPtrDesc> = List<FnPtrDesc>(),
 	fn_queue: List<str> = List<str>(),
 	type_queue: List<str> = List<str>(),
 	const_queue: List<str> = List<str>()
@@ -205,6 +214,17 @@ impl DceWalker {
 				self.mark_type_obj(fi.return_type);
 				for (pt in fi.param_types) self.mark_type_obj(pt);
 			}
+			is TypePayload.FnPtr as fp -> {
+				self.mark_type_obj(fp.return_type);
+				for (pt in fp.param_types) self.mark_type_obj(pt);
+				if (self.fp_seen.add(fp.c_name)) {
+					val ret_c = c_type_from_type(fp.return_type);
+					var p_parts = List<str>();
+					for (pt in fp.param_types) p_parts += c_type_from_type(pt);
+					val params_c = if (p_parts.empty()) "void" else p_parts.join(", ");
+					self.fn_ptrs += FnPtrDesc(fp.c_name, ret_c, params_c);
+				}
+			}
 			is TypePayload.ErrorUnion as eu -> {
 				self.mark_type_obj(eu.ok);
 				self.mark_type_obj(eu.err);
@@ -238,6 +258,10 @@ impl DceWalker {
 			is FnType as ft -> {
 				for (pt in ft.param_types) self.mark_type_ast(pt);
 				self.mark_type_ast(ft.return_type);
+			}
+			is FnPtrType as fp -> {
+				for (pt in fp.param_types) self.mark_type_ast(pt);
+				self.mark_type_ast(fp.return_type);
 			}
 			is TupleType as tt -> {
 				for (el in tt.elements) self.mark_type_ast(el);
@@ -375,6 +399,12 @@ impl DceWalker {
 				self.mark_type_ast(cst.target_type);
 				self.walk_node(cst.expr);
 			}
+			is FnRefExpr as fr -> {
+				val fn_name = self.cg.ident_c_name(cur, fr.name);
+				self.mark_fn(fn_name);
+				val resolved_ty = self.cg.node_type(cur);
+				if (resolved_ty != null) self.mark_type_obj(resolved_ty);
+			}
 			is GroupExpr as g -> self.walk_node(g.expr);
 			is TupleExpr as te -> {
 				for (el in te.elements) self.walk_node(el);
@@ -497,6 +527,12 @@ impl DceWalker {
 		return eus;
 	}
 
+	fn clone_fn_ptrs(*self): List<FnPtrDesc> {
+		var fps = List<FnPtrDesc>();
+		for (fp in self.fn_ptrs) fps += FnPtrDesc(fp.c_name, fp.ret_c, fp.params_c);
+		return fps;
+	}
+
 }
 
 impl CCodeGen {
@@ -504,17 +540,17 @@ impl CCodeGen {
 	pub fn compute_reachable(*self, prog: *Program): ReachableSet {
 		var w = DceWalker(self);
 		if (!w.index_program(prog)) {
-			// Walk all indexed items anyway so `error_unions` descriptors stay complete.
+			// Walk all indexed items anyway so `error_unions` and `fn_ptrs` descriptors stay complete.
 			for (decl in prog) w.mark_all_decl(decl);
 			w.drain();
-			return ReachableSet(false, HashSet<str>(), HashSet<str>(), HashSet<str>(), w.clone_error_unions());
+			return ReachableSet(false, HashSet<str>(), HashSet<str>(), HashSet<str>(), w.clone_error_unions(), w.clone_fn_ptrs());
 		}
 		w.mark_fn("main");
 		w.drain();
 		val fns = w.fns.clone();
 		val types = w.types.clone();
 		val consts = w.consts.clone();
-		return ReachableSet(true, fns, types, consts, w.clone_error_unions());
+		return ReachableSet(true, fns, types, consts, w.clone_error_unions(), w.clone_fn_ptrs());
 	}
 
 }

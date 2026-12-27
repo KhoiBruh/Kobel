@@ -128,6 +128,9 @@ impl CCodeGen {
 				self.out += eu.c_name;
 				self.out += ";\n";
 			}
+			for (fp in live.fn_ptrs) {
+				self.out += "typedef ${fp.ret_c} (*${fp.c_name})(${fp.params_c});\n";
+			}
 			self.out += "\n\n";
 			self.gen_fault_runtime_helpers(prog, &live);
 
