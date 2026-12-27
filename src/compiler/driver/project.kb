@@ -61,6 +61,22 @@ pub fn compute_project_stamp(config: *ProjectConfig, manifest_path: str): str {
 		stamp_seed += entry_path.read_text() !: "";
 	}
 
+	for (dep in config.dependencies) {
+		val dep_p = Path(dep.path);
+		if (dep_p.is_file()) {
+			stamp_seed = "${stamp_seed}:dep:${dep.name}:${compute_file_stamp(dep_p)}";
+		} else if (dep_p.is_dir()) {
+			val mf = dep_p.join("kblib.toml");
+			val mf_text = mf.read_text() !: "";
+			stamp_seed = "${stamp_seed}:depdir:${dep.name}:${mf_text.hash_stamp()}";
+			val dep_files = collect_kb_files(dep_p.raw, "");
+			for (df in dep_files) {
+				val df_text = Path(df).read_text() !: "";
+				stamp_seed = "${stamp_seed}:${df_text.hash_stamp()}";
+			}
+		}
+	}
+
 	return stamp_seed.hash_stamp();
 }
 

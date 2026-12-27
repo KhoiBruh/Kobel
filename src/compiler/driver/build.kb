@@ -24,6 +24,7 @@ pub fn cmd_build(manifest_path: str): !CompilerErr {
 
 	var options = CompileOptions();
 	apply_project_build_config(&options, &config);
+	resolve_dependencies(&config, &options)?;
 	options.input_path = config.entry;
 	options.output_bin = config.output;
 	options.compile()?;

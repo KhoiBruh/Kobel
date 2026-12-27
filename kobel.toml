@@ -35,5 +35,21 @@ exe_ext = ""
 cmd = 'TMPDIR="build" {cc} -o {output} {input} {cflags} {ldflags}'
 quiet = ">/dev/null 2>&1"
 
+[archive.windows]
+pack_cmd = 'tar -czf {archive} -C {dir} .'
+unpack_cmd = 'tar -xzf {archive} -C {dir}'
+
+[archive.unix]
+pack_cmd = 'tar -czf {archive} -C {dir} .'
+unpack_cmd = 'tar -xzf {archive} -C {dir}'
+
+[archive.linux]
+pack_cmd = 'tar -czf {archive} -C {dir} .'
+unpack_cmd = 'tar -xzf {archive} -C {dir}'
+
+[archive.macos]
+pack_cmd = 'tar -czf {archive} -C {dir} .'
+unpack_cmd = 'tar -xzf {archive} -C {dir}'
+
 [test]
 dir = "tests"

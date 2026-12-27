@@ -24,6 +24,11 @@ pub fn host_os_name(): str {
 	return "unix";
 }
 
+pub struct Dependency {
+	pub name: str,
+	pub path: str
+}
+
 pub struct ProjectConfig {
 	pub name: str = "kobel",
 	pub version: str = "1.0.0",
@@ -35,7 +40,19 @@ pub struct ProjectConfig {
 	pub exe_ext: str = "",
 	pub cflags: List<str> = List<str>(),
 	pub ldflags: List<str> = List<str>(),
+	pub pack_cmd: str = "",
+	pub unpack_cmd: str = "",
+	pub dependencies: List<Dependency> = List<Dependency>(),
 	pub test_dir: str = "tests"
+}
+
+pub struct LibraryConfig {
+	pub name: str = "",
+	pub version: str = "",
+	pub format: str = "1",
+	pub src: str = "src",
+	pub cflags: List<str> = List<str>(),
+	pub ldflags: List<str> = List<str>()
 }
 
 fn apply_build_section(
@@ -80,6 +97,28 @@ fn apply_build_section(
 	return next_entry;
 }
 
+fn apply_archive_section(cfg: &ProjectConfig, doc: *Toml, section: str) {
+	val pack_key = "${section}.pack_cmd";
+	if (pack_key in doc) {
+		cfg.pack_cmd = doc.try_get(pack_key) !: "";
+	}
+	val unpack_key = "${section}.unpack_cmd";
+	if (unpack_key in doc) {
+		cfg.unpack_cmd = doc.try_get(unpack_key) !: "";
+	}
+}
+
+fn apply_native_section(cfg: &LibraryConfig, doc: *Toml, section: str) {
+	val cflags_key = "${section}.cflags";
+	if (cflags_key in doc) {
+		cfg.cflags = doc.get_list(cflags_key);
+	}
+	val ldflags_key = "${section}.ldflags";
+	if (ldflags_key in doc) {
+		cfg.ldflags = doc.get_list(ldflags_key);
+	}
+}
+
 impl ProjectConfig {
 
 	pub fn load_for_os(manifest_path: str, target_os: str): ProjectConfig ! ConfigErr {
@@ -112,6 +151,30 @@ impl ProjectConfig {
 			build_entry = apply_build_section(&cfg, &doc, "build.${target_os}", build_entry);
 		}
 
+		// Resolution order: [archive] -> [archive.unix] (non-Windows) -> [archive.<target_os>]
+		apply_archive_section(&cfg, &doc, "archive");
+		if (target_os != "windows") {
+			apply_archive_section(&cfg, &doc, "archive.unix");
+		}
+		if (target_os != "unix" && !target_os.empty()) {
+			apply_archive_section(&cfg, &doc, "archive.${target_os}");
+		}
+
+		// Collect `[dependencies]` sorted by name so builds remain deterministic.
+		var dep_names = List<str>();
+		val prefix = "dependencies.";
+		for ((key, val_str) in doc) {
+			if (key.starts_with(prefix) && !val_str.empty()) {
+				val dep_name = key.strip_prefix(prefix);
+				if (!dep_name.empty()) dep_names += dep_name;
+			}
+		}
+		dep_names.sort_by { a, b -> a < b };
+		for (name in dep_names) {
+			val dep_path = doc.get("${prefix}${name}", "");
+			if (!dep_path.empty()) cfg.dependencies += Dependency(name, dep_path);
+		}
+
 		if (!package_entry.empty()) cfg.entry = package_entry;
 		else if (!build_entry.empty()) cfg.entry = build_entry;
 
@@ -119,6 +182,48 @@ impl ProjectConfig {
 	}
 
 	pub fn load(manifest_path: str): ProjectConfig ! ConfigErr =>
+		Self.load_for_os(manifest_path, host_os_name());
+
+}
+
+impl LibraryConfig {
+
+	pub fn load_for_os(manifest_path: str, target_os: str): LibraryConfig ! ConfigErr {
+		var cfg = LibraryConfig();
+		val manifest_p = Path(manifest_path);
+		if (!manifest_p.exists()) return ConfigErr.ManifestNotFound;
+
+		val content = manifest_p.read_text() !: return ConfigErr.ReadFailed;
+		if (content.blank()) return ConfigErr.EmptyManifest;
+
+		val doc = Toml.parse(content)?;
+
+		cfg.name = doc.get("library.name", "").trim();
+		cfg.version = doc.get("library.version", "").trim();
+		cfg.format = doc.get("library.format", "").trim();
+		val src_dir = doc.get("library.src", "").trim();
+		cfg.src = if (src_dir.empty()) "src" else src_dir;
+
+		if (cfg.name.empty() || cfg.version.empty() || cfg.format.empty()) {
+			return ConfigErr.InvalidLibrary;
+		}
+		if (cfg.format != "1") {
+			return ConfigErr.UnsupportedFormat;
+		}
+
+		// `[native]` is optional; resolution order: [native] -> [native.unix] -> [native.<target_os>]
+		apply_native_section(&cfg, &doc, "native");
+		if (target_os != "windows") {
+			apply_native_section(&cfg, &doc, "native.unix");
+		}
+		if (target_os != "unix" && !target_os.empty()) {
+			apply_native_section(&cfg, &doc, "native.${target_os}");
+		}
+
+		return cfg;
+	}
+
+	pub fn load(manifest_path: str): LibraryConfig ! ConfigErr =>
 		Self.load_for_os(manifest_path, host_os_name());
 
 }

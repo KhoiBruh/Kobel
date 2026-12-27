@@ -14,7 +14,7 @@ use std.system.*;
  * Supported command template placeholders:
  *   {cc}, {input}, {output}, {cflags}, {ldflags}, {build_dir}, {quiet}
  */
-fn quote_arg(arg: str): str =>
+pub fn quote_arg(arg: str): str =>
 	if ((" " in arg) && !arg.starts_with("\"")) "\"${arg}\"" else arg;
 
 fn join_args(args: *List<str>): str {

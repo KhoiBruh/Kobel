@@ -31,6 +31,7 @@ pub fault CompilerErr {
 	ExecutableInstallFailed("Could not place compiled executable"),
 	ManifestNotFound("Project manifest kobel.toml not found"),
 	SubprocessFailed("Executed command or subprocess failed"),
+	LibraryError("Library packaging or dependency resolution failed"),
 	TestsFailed("One or more tests failed"),
 	SnapshotMismatch("One or more C snapshots changed"),
 	FixpointMismatch("Self-hosted compiler fixpoint output diverged")

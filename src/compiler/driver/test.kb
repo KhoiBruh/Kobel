@@ -43,6 +43,10 @@ pub fn cmd_test(manifest_path: str, filter: str): !CompilerErr {
 	val build_dir = Path("build");
 	ensure_dir(build_dir, "build directory")?;
 
+	var dep_opts = CompileOptions();
+	apply_project_build_config(&dep_opts, &config);
+	resolve_dependencies(&config, &dep_opts)?;
+
 	for (test in active_tests) {
 		print("[*] ${test} ... ");
 
@@ -51,7 +55,13 @@ pub fn cmd_test(manifest_path: str, filter: str): !CompilerErr {
 		val test_bin_path = build_dir.join("${test_name}.test_bin${config.exe_ext}");
 
 		var opts = CompileOptions();
-		apply_project_build_config(&opts, &config);
+		opts.c_compiler = dep_opts.c_compiler;
+		opts.build_cmd = dep_opts.build_cmd;
+		opts.quiet_redirect = dep_opts.quiet_redirect;
+		opts.exe_suffix = dep_opts.exe_suffix;
+		opts.cflags.extend(dep_opts.cflags);
+		opts.ldflags.extend(dep_opts.ldflags);
+		opts.extra_roots.extend(dep_opts.extra_roots);
 		opts.input_path = test;
 		opts.output_bin = test_bin_path.raw;
 		opts.quiet = true;

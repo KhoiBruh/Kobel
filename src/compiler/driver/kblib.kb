@@ -1,0 +1,256 @@
+mod compiler.driver;
+
+use std.io.*;
+use std.filesystem.*;
+use std.process.*;
+use std.collections.*;
+
+use config.*;
+
+/*
+ * ============================================================================
+ * compiler.driver.kblib — `.kblib` package resolution, caching, and packing
+ *
+ * All archive commands come from `kobel.toml` (`[archive.<os>]`):
+ *   pack_cmd   — placeholders: {archive}, {dir}
+ *   unpack_cmd — placeholders: {archive}, {dir}
+ *
+ * Dependencies in `[dependencies]` may point to either a `.kblib` archive
+ * (extracted into `build/.kblib_cache/<name>/` with content-hash stamp checks)
+ * or an unpacked library directory containing `kblib.toml` (dev mode).
+ * ============================================================================
+ */
+
+pub fn replace_root_placeholder(arg: str, root: str): str {
+	val needle = "{root}";
+	val norm_root = Path(root).to_posix_path().raw;
+	var out = "";
+	var seg_start: usz = 0;
+	var i: usz = 0;
+	while (i + needle.len <= arg.len) {
+		if (arg.slice(i, i + needle.len) == needle) {
+			if (i > seg_start) out += arg.slice(seg_start, i);
+			out += norm_root;
+			i += needle.len;
+			seg_start = i;
+		} else {
+			i++;
+		}
+	}
+	if (seg_start < arg.len) out += arg.slice(seg_start, arg.len);
+	return out;
+}
+
+// Single-pass substitution for archive command templates (`{archive}`, `{dir}`).
+pub fn expand_archive_cmd(template: str, archive_path: str, dir_path: str): str {
+	val arch_arg = quote_arg(archive_path);
+	val dir_arg = quote_arg(dir_path);
+
+	var out = "";
+	var seg_start: usz = 0;
+	var i: usz = 0;
+	while (i < template.len) {
+		if (template[i] != '{') {
+			i++;
+			continue;
+		}
+		var close = i + 1;
+		while (close < template.len && template[close] != '}') close++;
+		if (close >= template.len) {
+			i++;
+			continue;
+		}
+		val key = template.slice(i + 1, close);
+		var handled = true;
+		val repl = when (key) {
+			"archive" -> arch_arg;
+			"dir" -> dir_arg;
+			else -> {
+				handled = false;
+				yield "";
+			}
+		};
+		if (!handled) {
+			i = close + 1;
+			continue;
+		}
+		if (i > seg_start) out += template.slice(seg_start, i);
+		out += repl;
+		seg_start = close + 1;
+		i = close + 1;
+	}
+	if (seg_start < template.len) out += template.slice(seg_start, template.len);
+	return out.trim();
+}
+
+pub fn compute_file_stamp(p: Path): str {
+	val f = File.open(p.raw, "rb") !: return "";
+	val sz = f.size() !: return "";
+	val bytes = f.read_all() !: return "";
+	return "${sz}_${bytes.hash_stamp()}";
+}
+
+fn remove_dir_recursive(p: Path) {
+	if (!p.exists()) return;
+	if (!p.is_dir()) {
+		p.remove() !: {};
+		return;
+	}
+	val entries = p.list_dir() !: return;
+	for (entry in entries) {
+		if (entry == "." || entry == "..") continue;
+		remove_dir_recursive(p.join(entry));
+	}
+	p.remove() !: {};
+}
+
+fn load_library_config_required(manifest_path: str, dep_label: str): LibraryConfig ! CompilerErr =>
+	LibraryConfig.load(manifest_path) !: err -> {
+		println("Error: Invalid kblib.toml for '${dep_label}' at '${manifest_path}' (${err}).");
+		return CompilerErr.LibraryError;
+	};
+
+fn unpack_kblib(config: *ProjectConfig, archive_p: Path, dep_name: str): Path ! CompilerErr {
+	if (config.unpack_cmd.empty()) {
+		println("Error: Missing unpack command template for '.kblib' dependency '${dep_name}'.");
+		println("  Configure [archive.<os>] unpack_cmd = '...' in kobel.toml.");
+		return CompilerErr.LibraryError;
+	}
+
+	val cache_root = Path("build/.kblib_cache");
+	ensure_dir(cache_root, "kblib cache directory")?;
+
+	val cache_dir = cache_root.join(dep_name);
+	val stamp_path = cache_root.join("${dep_name}.stamp");
+	val current_stamp = compute_file_stamp(archive_p);
+
+	val saved_stamp = if (stamp_path.exists()) (stamp_path.read_text() !: "").trim() else "";
+	val up_to_date = cache_dir.is_dir() && !current_stamp.empty() && saved_stamp == current_stamp;
+	if (up_to_date) return cache_dir;
+
+	if (cache_dir.exists()) remove_dir_recursive(cache_dir);
+	cache_dir.create_dir_all() !: err -> {
+		println("Error: Failed to create cache directory '${cache_dir.raw}' (${err}).");
+		return CompilerErr.OutputWriteFailed;
+	};
+
+	val cmd = expand_archive_cmd(config.unpack_cmd, archive_p.raw, cache_dir.raw);
+	val exit_code = Process.exec(cmd) !: err -> {
+		println("Error: Could not launch unpack command for '${archive_p.raw}' (${err}).");
+		println("  cmd was '${cmd}'");
+		return CompilerErr.LibraryError;
+	};
+	if (exit_code != 0) {
+		remove_dir_recursive(cache_dir);
+		println("Error: Failed to unpack '${archive_p.raw}' (exit code ${exit_code}).");
+		println("  cmd was '${cmd}'");
+		return CompilerErr.LibraryError;
+	}
+
+	stamp_path.write_text(current_stamp) !: err -> {
+		println("Error: Failed to write kblib stamp '${stamp_path.raw}' (${err}).");
+		return CompilerErr.OutputWriteFailed;
+	};
+	return cache_dir;
+}
+
+pub fn resolve_dependencies(config: *ProjectConfig, opts: &CompileOptions): !CompilerErr {
+	if (config.dependencies.empty()) return;
+
+	for (dep in config.dependencies) {
+		val dep_p = Path(dep.path);
+		var lib_root = dep_p;
+		if (!dep_p.is_dir()) {
+			if (dep_p.is_file()) {
+				lib_root = unpack_kblib(config, dep_p, dep.name)?;
+			} else {
+				println("Error: Dependency '${dep.name}' not found at '${dep.path}'.");
+				return CompilerErr.LibraryError;
+			}
+		}
+
+		val manifest_p = lib_root.join("kblib.toml");
+		if (!manifest_p.is_file()) {
+			println("Error: Invalid library '${dep.name}': missing 'kblib.toml' in '${lib_root.raw}'.");
+			return CompilerErr.LibraryError;
+		}
+
+		val lib_cfg = load_library_config_required(manifest_p.raw, dep.name)?;
+		if (lib_cfg.name != dep.name) {
+			println(
+				"Error: Dependency key '${dep.name}' does not match library name " +
+				"'${lib_cfg.name}' in '${manifest_p.raw}'."
+			);
+			return CompilerErr.LibraryError;
+		}
+
+		val src_dir = lib_root.join(lib_cfg.src);
+		if (!src_dir.is_dir()) {
+			println(
+				"Error: Library '${dep.name}' declares src='${lib_cfg.src}', " +
+				"but directory '${src_dir.raw}' does not exist."
+			);
+			return CompilerErr.LibraryError;
+		}
+
+		opts.extra_roots += src_dir.raw;
+		for (flag in lib_cfg.cflags) {
+			opts.cflags += replace_root_placeholder(flag, lib_root.raw);
+		}
+		for (flag in lib_cfg.ldflags) {
+			opts.ldflags += replace_root_placeholder(flag, lib_root.raw);
+		}
+	}
+}
+
+pub fn cmd_pack(manifest_path: str, lib_dir: str, out_path: str): !CompilerErr {
+	val config = load_project_config_optional(manifest_path)?;
+	if (config.pack_cmd.empty()) {
+		println("Error: Missing pack command template.");
+		println("  Configure [archive.<os>] pack_cmd = '...' in kobel.toml.");
+		return CompilerErr.LibraryError;
+	}
+
+	val dir = if (lib_dir.empty()) "." else lib_dir;
+	val dir_p = Path(dir);
+	if (!dir_p.is_dir()) {
+		println("Error: Library directory not found: '${dir}'.");
+		return CompilerErr.LibraryError;
+	}
+
+	val kblib_manifest = dir_p.join("kblib.toml");
+	if (!kblib_manifest.is_file()) {
+		println("Error: Missing 'kblib.toml' in '${dir}'.");
+		return CompilerErr.LibraryError;
+	}
+
+	val lib_cfg = load_library_config_required(kblib_manifest.raw, dir)?;
+	val src_dir = dir_p.join(lib_cfg.src);
+	if (!src_dir.is_dir()) {
+		println(
+			"Error: Library '${lib_cfg.name}' declares src='${lib_cfg.src}', " +
+			"but directory '${src_dir.raw}' does not exist."
+		);
+		return CompilerErr.LibraryError;
+	}
+
+	val out = if (out_path.empty()) "${lib_cfg.name}-${lib_cfg.version}.kblib" else out_path;
+	val out_p = Path(out);
+	val out_parent = out_p.parent();
+	if (!out_parent.empty()) ensure_dir(out_parent, "output directory '${out_parent.raw}'")?;
+	if (out_p.exists()) out_p.remove() !: {};
+
+	val cmd = expand_archive_cmd(config.pack_cmd, out_p.raw, dir_p.raw);
+	val exit_code = Process.exec(cmd) !: err -> {
+		println("Error: Could not launch pack command (${err}).");
+		println("  cmd was '${cmd}'");
+		return CompilerErr.LibraryError;
+	};
+	if (exit_code != 0 || !out_p.exists()) {
+		println("Error: Failed to pack '${dir}' into '${out}' (exit code ${exit_code}).");
+		println("  cmd was '${cmd}'");
+		return CompilerErr.LibraryError;
+	}
+
+	println("[SUCCESS] Packed library: ${out}");
+}

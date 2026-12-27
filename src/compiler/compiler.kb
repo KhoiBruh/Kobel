@@ -60,6 +60,12 @@ impl Compiler {
 
 	pub fn fixpoint(manifest_path: str = "kobel.toml") => cmd_fixpoint(manifest_path);
 
+	pub fn pack(
+		manifest_path: str = "kobel.toml",
+		lib_dir: str = ".",
+		out_path: str = ""
+	) => cmd_pack(manifest_path, lib_dir, out_path);
+
 	pub fn inspect(input_path: str, out_path: str = "") => cmd_inspect(input_path, out_path);
 
 	pub fn emit_c(

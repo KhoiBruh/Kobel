@@ -15,5 +15,7 @@ pub fault ConfigErr {
 	EmptyKey("TOML key cannot be empty"),
 	UnterminatedString("Unterminated quoted string in TOML"),
 	MalformedArray("Malformed TOML array value"),
+	InvalidLibrary("Invalid or incomplete kblib.toml library manifest"),
+	UnsupportedFormat("Unsupported kblib manifest format version"),
 	KeyNotFound("Configuration key not found")
 }

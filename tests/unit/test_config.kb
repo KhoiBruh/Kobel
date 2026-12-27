@@ -4,7 +4,7 @@ use std.io.*;
 use std.filesystem.Path;
 use std.process.Process;
 use config.*;
-use compiler.driver.expand_cmd_template;
+use compiler.driver.*;
 use std.collections.List;
 
 fn test_toml_parser(): bool {
@@ -222,6 +222,144 @@ fn test_expand_cmd_template(): bool {
 	return no_quiet == "clang-cl -o build/a.exe build/a.c -lvulkan";
 }
 
+fn test_archive_and_deps_config(): bool {
+	val tmp_path = "build/test_archive_deps.toml";
+	val p = Path(tmp_path);
+	p.write_text("""
+		[package]
+		name = "skia2d"
+		version = "0.1.0"
+
+		[archive.windows]
+		pack_cmd = 'tar -czf {archive} -C {dir} .'
+		unpack_cmd = 'tar -xzf {archive} -C {dir}'
+
+		[archive.unix]
+		pack_cmd = 'tar -czf {archive} -C {dir} .'
+		unpack_cmd = 'tar -xzf {archive} -C {dir}'
+
+		[dependencies]
+		vulkan = "libs/vulkan.kblib"
+		opengl = "libs/opengl.kblib"
+	""") !: return false;
+	defer {
+		if (p.exists()) p.remove() !: {};
+	}
+
+	val win = ProjectConfig.load_for_os(tmp_path, "windows") !: return false;
+	if (win.pack_cmd != "tar -czf {archive} -C {dir} .") return false;
+	if (win.unpack_cmd != "tar -xzf {archive} -C {dir}") return false;
+	if (win.dependencies.len != 2) return false;
+	// Sorted alphabetically for deterministic builds.
+	if (win.dependencies[0].name != "opengl") return false;
+	if (win.dependencies[1].name != "vulkan") return false;
+
+	val replaced = replace_root_placeholder("-I{root}/native/include", "build/.kblib_cache/vulkan");
+	if (replaced != "-Ibuild/.kblib_cache/vulkan/native/include") return false;
+
+	val cmd = expand_archive_cmd(win.pack_cmd, "dist/my lib.kblib", "libs/my lib");
+	return cmd == "tar -czf \"dist/my lib.kblib\" -C \"libs/my lib\" .";
+}
+
+fn test_library_config_and_errors(): bool {
+	val tmp_path = "build/test_kblib.toml";
+	val p = Path(tmp_path);
+	p.write_text("""
+		[library]
+		name = "vulkan"
+		version = "1.2.0"
+		format = "1"
+		src = "src"
+
+		[native]
+		cflags = ["-I{root}/include"]
+
+		[native.windows]
+		ldflags = ["{root}/win/vulkan-1.lib"]
+
+		[native.unix]
+		ldflags = ["-lvulkan"]
+	""") !: return false;
+	defer {
+		if (p.exists()) p.remove() !: {};
+	}
+
+	val win = LibraryConfig.load_for_os(tmp_path, "windows") !: return false;
+	if (win.name != "vulkan" || win.version != "1.2.0" || win.format != "1" || win.src != "src") return false;
+	if (win.cflags.len != 1 || win.cflags[0] != "-I{root}/include") return false;
+	if (win.ldflags.len != 1 || win.ldflags[0] != "{root}/win/vulkan-1.lib") return false;
+
+	val lin = LibraryConfig.load_for_os(tmp_path, "linux") !: return false;
+	if (lin.cflags.len != 1 || lin.cflags[0] != "-I{root}/include") return false;
+	if (lin.ldflags.len != 1 || lin.ldflags[0] != "-lvulkan") return false;
+
+	p.write_text("[library]\nname = \"x\"\nversion = \"1.0\"\nformat = \"99\"\n") !: return false;
+	val bad_fmt = LibraryConfig.load(tmp_path);
+	if (bad_fmt !is ConfigErr.UnsupportedFormat) return false;
+
+	p.write_text("[library]\nname = \"x\"\n") !: return false;
+	val bad_lib = LibraryConfig.load(tmp_path);
+	if (bad_lib !is ConfigErr.InvalidLibrary) return false;
+	return true;
+}
+
+fn test_kblib_pack_and_resolve_e2e(): bool {
+	val lib_dir = Path("build/test_kblib_e2e_src");
+	val src_dir = lib_dir.join("src/demolib");
+	src_dir.create_dir_all() !: return false;
+
+	val kblib_toml = lib_dir.join("kblib.toml");
+	kblib_toml.write_text("""
+		[library]
+		name = "demolib"
+		version = "1.0.0"
+		format = "1"
+		src = "src"
+
+		[native]
+		cflags = ["-I{root}/native/include"]
+	""") !: return false;
+	src_dir.join("math.kb").write_text("mod demolib;\npub fn answer(): i32 => 42;\n") !: return false;
+
+	val archive_path = "build/test_demolib-1.0.0.kblib";
+	val pack_res = cmd_pack("kobel.toml", lib_dir.raw, archive_path);
+	if (pack_res !is none) return false;
+	if (!Path(archive_path).is_file()) return false;
+
+	val proj = load_project_config_optional("kobel.toml") !: return false;
+	var proj_with_dep = ProjectConfig();
+	proj_with_dep.unpack_cmd = proj.unpack_cmd;
+	proj_with_dep.dependencies += Dependency("demolib", archive_path);
+
+	var opts = CompileOptions();
+	val res1 = resolve_dependencies(&proj_with_dep, &opts);
+	if (res1 !is none) return false;
+	if (opts.extra_roots.len != 1) return false;
+	if (!opts.extra_roots[0].ends_with("src")) return false;
+	if (opts.cflags.len != 1 || !opts.cflags[0].starts_with("-Ibuild/.kblib_cache/demolib/")) return false;
+
+	// Second resolve should hit the stamp cache cleanly.
+	var opts2 = CompileOptions();
+	val res2 = resolve_dependencies(&proj_with_dep, &opts2);
+	if (res2 !is none) return false;
+
+	// Dev directory mode works without archive extraction.
+	var dev_proj = ProjectConfig();
+	dev_proj.dependencies += Dependency("demolib", lib_dir.raw);
+	var dev_opts = CompileOptions();
+	val res_dev = resolve_dependencies(&dev_proj, &dev_opts);
+	if (res_dev !is none) return false;
+	if (dev_opts.extra_roots.len != 1) return false;
+
+	// Mismatched dependency key must fail.
+	var bad_proj = ProjectConfig();
+	bad_proj.unpack_cmd = proj.unpack_cmd;
+	bad_proj.dependencies += Dependency("wrong_name", lib_dir.raw);
+	var bad_opts = CompileOptions();
+	val res_bad = resolve_dependencies(&bad_proj, &bad_opts);
+	return res_bad is CompilerErr.LibraryError;
+}
+
 fn run_tests(): i32 {
 	println("[RUNNING] Test Mini-TOML & Project Configuration...");
 
@@ -272,6 +410,24 @@ fn run_tests(): i32 {
 		return 1;
 	}
 	println("  [PASS] test_expand_cmd_template");
+
+	if (!test_archive_and_deps_config()) {
+		println("  [FAIL] test_archive_and_deps_config");
+		return 1;
+	}
+	println("  [PASS] test_archive_and_deps_config");
+
+	if (!test_library_config_and_errors()) {
+		println("  [FAIL] test_library_config_and_errors");
+		return 1;
+	}
+	println("  [PASS] test_library_config_and_errors");
+
+	if (!test_kblib_pack_and_resolve_e2e()) {
+		println("  [FAIL] test_kblib_pack_and_resolve_e2e");
+		return 1;
+	}
+	println("  [PASS] test_kblib_pack_and_resolve_e2e");
 
 	println("[ALL PASSED] Mini-TOML and Project Config tests passed successfully!");
 	return 0;
