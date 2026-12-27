@@ -8921,6 +8921,8 @@ llvm__LlvmValue compiler__codegen_llvm_c__LlvmCodeGen_emit_safe_ptr_read(compile
 compiler__codegen_llvm_c__EmitResult compiler__codegen_llvm_c__LlvmCodeGen_try_emit_member_intrinsic(compiler__codegen_llvm_c__LlvmCodeGen* self, compiler__ast__NodeData__CallExpr* call, compiler__ast__NodeData__MemberExpr* mem);
 compiler__codegen_llvm_c__EmitResult compiler__codegen_llvm_c__LlvmCodeGen_try_emit_builtin_call(compiler__codegen_llvm_c__LlvmCodeGen* self, compiler__ast__AstNode* node, compiler__ast__NodeData__CallExpr* call, kobel_str callee);
 void compiler__codegen_llvm_c__LlvmCodeGen_pack_varargs(compiler__codegen_llvm_c__LlvmCodeGen* self, compiler__ast__NodeData__CallExpr* call, compiler__codegen_llvm_c__LlvmFnInfo* info, std__collections__List_llvm__LlvmValue* args);
+bool compiler__codegen_llvm_c__LlvmCodeGen_is_param_borrow(compiler__codegen_llvm_c__LlvmCodeGen* self, kobel_str callee_name, size_t p_idx);
+llvm__LlvmValue compiler__codegen_llvm_c__LlvmCodeGen_emit_arg_for_param(compiler__codegen_llvm_c__LlvmCodeGen* self, kobel_str callee_name, size_t p_idx, compiler__ast__AstNode* arg);
 llvm__LlvmValue compiler__codegen_llvm_c__LlvmCodeGen_emit_call(compiler__codegen_llvm_c__LlvmCodeGen* self, compiler__ast__AstNode* node, compiler__ast__NodeData__CallExpr* call);
 void compiler__codegen_llvm_c__LlvmCodeGen_push_yield_frame(compiler__codegen_llvm_c__LlvmCodeGen* self, llvm__LlvmValue slot, llvm__LlvmType ty, llvm__LlvmBlock end_bb);
 void compiler__codegen_llvm_c__LlvmCodeGen_pop_yield_frame(compiler__codegen_llvm_c__LlvmCodeGen* self);
@@ -8931,6 +8933,7 @@ llvm__LlvmValue compiler__codegen_llvm_c__LlvmCodeGen_emit_if_expr(compiler__cod
 void compiler__codegen_llvm_c__LlvmCodeGen_emit_branch_value(compiler__codegen_llvm_c__LlvmCodeGen* self, compiler__ast__AstNode* branch, llvm__LlvmValue slot, llvm__LlvmType ty, llvm__LlvmBlock end_bb);
 void compiler__codegen_llvm_c__LlvmCodeGen_emit_while_stmt(compiler__codegen_llvm_c__LlvmCodeGen* self, compiler__ast__NodeData__WhileStmt* ws);
 void compiler__codegen_llvm_c__LlvmCodeGen_emit_for_stmt(compiler__codegen_llvm_c__LlvmCodeGen* self, compiler__ast__NodeData__ForStmt* fs);
+llvm__LlvmValue compiler__codegen_llvm_c__LlvmCodeGen_emit_range_test(compiler__codegen_llvm_c__LlvmCodeGen* self, llvm__LlvmValue val_v, llvm__LlvmValue start_v, llvm__LlvmValue end_v, bool is_incl, bool is_u);
 llvm__LlvmValue compiler__codegen_llvm_c__LlvmCodeGen_emit_arm_cond(compiler__codegen_llvm_c__LlvmCodeGen* self, llvm__LlvmValue subj, bool has_subj, compiler__semantic__types__Type* subj_sem, compiler__ast__WhenArm* arm);
 void compiler__codegen_llvm_c__LlvmCodeGen_emit_when_stmt(compiler__codegen_llvm_c__LlvmCodeGen* self, compiler__ast__NodeData__WhenStmt* ws);
 llvm__LlvmValue compiler__codegen_llvm_c__LlvmCodeGen_emit_when_expr(compiler__codegen_llvm_c__LlvmCodeGen* self, compiler__ast__AstNode* node, compiler__ast__NodeData__WhenExpr* we);
@@ -8949,6 +8952,12 @@ llvm__RawValue* compiler__codegen_llvm_c__LlvmCodeGen_try_member_field_ptr(compi
 llvm__RawValue* compiler__codegen_llvm_c__LlvmCodeGen_try_index_elem_ptr(compiler__codegen_llvm_c__LlvmCodeGen* self, compiler__ast__AstNode* node, compiler__ast__NodeData__IndexExpr* idx);
 llvm__LlvmValue compiler__codegen_llvm_c__LlvmCodeGen_emit_unary(compiler__codegen_llvm_c__LlvmCodeGen* self, compiler__ast__AstNode* node, compiler__ast__NodeData__UnaryExpr* un);
 llvm__LlvmValue compiler__codegen_llvm_c__LlvmCodeGen_emit_arith_op(compiler__codegen_llvm_c__LlvmCodeGen* self, compiler__lexer__TokenType op, llvm__LlvmValue lv, llvm__LlvmValue rv, bool is_flt, bool is_u);
+bool compiler__codegen_llvm_c__LlvmCodeGen_has_safe_chain(compiler__codegen_llvm_c__LlvmCodeGen* self, compiler__ast__AstNode* node);
+llvm__LlvmValue compiler__codegen_llvm_c__LlvmCodeGen_emit_safe_chain_val(compiler__codegen_llvm_c__LlvmCodeGen* self, compiler__ast__AstNode* node, llvm__LlvmBlock null_bb);
+llvm__LlvmValue compiler__codegen_llvm_c__LlvmCodeGen_emit_cmp_op(compiler__codegen_llvm_c__LlvmCodeGen* self, compiler__lexer__TokenType op, llvm__LlvmValue lv, llvm__LlvmValue rv, bool is_flt, bool is_u);
+llvm__LlvmValue compiler__codegen_llvm_c__LlvmCodeGen_emit_safe_cmp(compiler__codegen_llvm_c__LlvmCodeGen* self, compiler__ast__NodeData__BinaryExpr* bin);
+llvm__LlvmValue compiler__codegen_llvm_c__LlvmCodeGen_emit_range_value(compiler__codegen_llvm_c__LlvmCodeGen* self, compiler__ast__AstNode* node, compiler__ast__NodeData__BinaryExpr* bin);
+llvm__LlvmValue compiler__codegen_llvm_c__LlvmCodeGen_emit_in_expr(compiler__codegen_llvm_c__LlvmCodeGen* self, compiler__ast__NodeData__BinaryExpr* bin);
 llvm__LlvmValue compiler__codegen_llvm_c__LlvmCodeGen_emit_binary(compiler__codegen_llvm_c__LlvmCodeGen* self, compiler__ast__AstNode* node, compiler__ast__NodeData__BinaryExpr* bin);
 llvm__LlvmValue compiler__codegen_llvm_c__LlvmCodeGen_emit_logical(compiler__codegen_llvm_c__LlvmCodeGen* self, compiler__ast__NodeData__BinaryExpr* bin);
 llvm__LlvmValue compiler__codegen_llvm_c__LlvmCodeGen_emit_elvis(compiler__codegen_llvm_c__LlvmCodeGen* self, compiler__ast__AstNode* node, compiler__ast__NodeData__BinaryExpr* bin);
@@ -9014,6 +9023,7 @@ void compiler__codegen_llvm_c__LlvmCodeGen_register_local_drop(compiler__codegen
 void compiler__codegen_llvm_c__LlvmCodeGen_mark_moved_if_ident(compiler__codegen_llvm_c__LlvmCodeGen* self, compiler__ast__AstNode* node);
 void compiler__codegen_llvm_c__LlvmCodeGen_emit_defers_unwind(compiler__codegen_llvm_c__LlvmCodeGen* self, size_t target_depth);
 void compiler__codegen_llvm_c__LlvmCodeGen_emit_stmt(compiler__codegen_llvm_c__LlvmCodeGen* self, compiler__ast__AstNode* node);
+void compiler__codegen_llvm_c__LlvmCodeGen_emit_destruct_decl(compiler__codegen_llvm_c__LlvmCodeGen* self, compiler__ast__AstNode* node, compiler__ast__NodeData__DestructDeclStmt* dd);
 void compiler__codegen_llvm_c__LlvmCodeGen_emit_assign_expr(compiler__codegen_llvm_c__LlvmCodeGen* self, compiler__ast__NodeData__AssignExpr* asgn);
 void compiler__codegen_llvm_c__LlvmCodeGen_emit_update_expr(compiler__codegen_llvm_c__LlvmCodeGen* self, compiler__ast__NodeData__UpdateExpr* upd);
 llvm__LlvmType compiler__codegen_llvm_c__LlvmCodeGen_define_named_struct(compiler__codegen_llvm_c__LlvmCodeGen* self, kobel_str name, llvm__LlvmType* fields_data, size_t fields_len);
@@ -59013,6 +59023,79 @@ std__collections__List_llvm__LlvmValue_add(args, buf);
 std__collections__List_llvm__LlvmValue_add(args, llvm__LlvmContext_const_i64(&self->ctx, (int64_t)count));
 }
 
+bool compiler__codegen_llvm_c__LlvmCodeGen_is_param_borrow(compiler__codegen_llvm_c__LlvmCodeGen* self, kobel_str callee_name, size_t p_idx) {
+compiler__codegen_llvm_c__LlvmDefEntry* def = std__collections__HashMap_str_compiler__codegen_llvm_c__LlvmDefEntry_get_2_2(&self->fn_defs, callee_name);
+if (def == NULL) {
+return false;
+}
+{
+compiler__ast__NodeData__FnDecl* f = NULL;
+if (def->node != NULL && def->node->data.tag == compiler__ast__NodeData__FnDecl__TAG && (f = (compiler__ast__NodeData__FnDecl*)(&def->node->data.u.FnDecl), 1) && p_idx < f->params.len) {
+compiler__ast__Param* p = std__collections__List_compiler__ast__Param_at_ptr_2(&f->params, p_idx);
+if (kobel_streq(p->name, KOBEL_STR("self"))) {
+if (p->receiver == 2 || f->is_drop) {
+return true;
+}
+if (p->receiver == 1) {
+if (def->self_struct == NULL && def->self_ty_fb != NULL) {
+llvm__LlvmType fb = (llvm__LlvmType){ def->self_ty_fb };
+if (!llvm__LlvmType_is_struct(&fb) || llvm__LlvmType_eq(&fb, compiler__codegen_llvm_c__LlvmCodeGen_kobel_str_ty(self))) {
+return false;
+}
+}
+return true;
+}
+return false;
+}
+llvm__LlvmType p_ty = compiler__codegen_llvm_c__LlvmCodeGen_llvm_type_from_ast(self, p->type_node);
+return p->receiver == 2 || (p->receiver == 1 && llvm__LlvmType_is_struct(&p_ty) && !llvm__LlvmType_eq(&p_ty, compiler__codegen_llvm_c__LlvmCodeGen_kobel_str_ty(self)));
+}
+}
+return false;
+}
+
+llvm__LlvmValue compiler__codegen_llvm_c__LlvmCodeGen_emit_arg_for_param(compiler__codegen_llvm_c__LlvmCodeGen* self, kobel_str callee_name, size_t p_idx, compiler__ast__AstNode* arg) {
+compiler__ast__AstNode* a = arg;
+if (a == NULL) {
+return llvm__LlvmContext_const_i64(&self->ctx, 0);
+}
+compiler__ast__AstNode* au = compiler__ast__AstNode_unwrap_group(a);
+{
+compiler__ast__NodeData__UnaryExpr* ua = NULL;
+if (au != NULL && au->data.tag == compiler__ast__NodeData__UnaryExpr__TAG && (ua = (compiler__ast__NodeData__UnaryExpr*)(&au->data.u.UnaryExpr), 1) && ua->op == 19) {
+return compiler__codegen_llvm_c__LlvmCodeGen_emit_expr(self, a);
+}
+}
+compiler__semantic__types__Type* a_sem = compiler__codegen_llvm_c__LlvmCodeGen_node_ty(self, a);
+if (compiler__codegen_llvm_c__LlvmCodeGen_is_param_borrow(self, callee_name, p_idx) && a_sem != NULL && !(a_sem != NULL && a_sem->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG)) {
+{
+compiler__ast__NodeData__IdentifierExpr* id = NULL;
+compiler__ast__NodeData__UnaryExpr* u = NULL;
+if (au != NULL && au->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG && (id = (compiler__ast__NodeData__IdentifierExpr*)(&au->data.u.IdentifierExpr), 1)) {
+compiler__codegen_llvm_c__LlvmLocal* loc = std__collections__HashMap_str_compiler__codegen_llvm_c__LlvmLocal_get_2_2(&self->locals, id->name);
+if (loc != NULL && (loc->is_ptr_borrow || llvm__LlvmType_is_pointer(&loc->ty))) {
+return compiler__codegen_llvm_c__LlvmCodeGen_emit_expr(self, a);
+}
+if (loc != NULL || std__collections__HashMap_str_compiler__codegen_llvm_c__LlvmGlobalInfo_get_2_2(&self->globals, compiler__codegen_llvm_c__LlvmCodeGen_decl_name(self, au, id->name)) != NULL || std__collections__HashMap_str_compiler__codegen_llvm_c__LlvmGlobalInfo_get_2_2(&self->globals, id->name) != NULL) {
+return compiler__codegen_llvm_c__LlvmCodeGen_emit_lvalue(self, a);
+}
+} else if ((au != NULL && au->data.tag == compiler__ast__NodeData__MemberExpr__TAG) || (au != NULL && au->data.tag == compiler__ast__NodeData__IndexExpr__TAG)) {
+return compiler__codegen_llvm_c__LlvmCodeGen_emit_lvalue(self, a);
+} else if (au != NULL && au->data.tag == compiler__ast__NodeData__UnaryExpr__TAG && (u = (compiler__ast__NodeData__UnaryExpr*)(&au->data.u.UnaryExpr), 1) && u->op == 8) {
+return compiler__codegen_llvm_c__LlvmCodeGen_emit_lvalue(self, a);
+}
+}
+llvm__LlvmValue v = compiler__codegen_llvm_c__LlvmCodeGen_emit_expr(self, a);
+if (llvm__LlvmType_is_pointer(((llvm__LlvmType[1]){llvm__LlvmValue_ty(&v)}))) {
+return v;
+}
+llvm__LlvmValue slot = compiler__codegen_llvm_c__LlvmCodeGen_entry_alloca(self, llvm__LlvmValue_ty(&v), KOBEL_STR("arg.tmp"));
+llvm__LlvmBuilder_store(&self->builder, v, slot);
+return slot;
+}
+return compiler__codegen_llvm_c__LlvmCodeGen_emit_expr(self, a);
+}
+
 llvm__LlvmValue compiler__codegen_llvm_c__LlvmCodeGen_emit_call(compiler__codegen_llvm_c__LlvmCodeGen* self, compiler__ast__AstNode* node, compiler__ast__NodeData__CallExpr* call) {
 {
 compiler__ast__NodeData__MemberExpr* mem = NULL;
@@ -59026,6 +59109,8 @@ return intr.value;
 kobel_str callee_name = KOBEL_STR("");
 std__collections__List_llvm__LlvmValue args = std__collections__List_llvm__LlvmValue_new(NULL, 0);
 bool __kobel_alive_args = true;
+llvm__RawBasicBlock* safe_null_raw = NULL;
+llvm__RawBasicBlock* safe_end_raw = NULL;
 compiler__semantic__types__MethodInfo* resolved_mi = self->symtab != NULL ? compiler__semantic__symbols__SymbolTable_get_resolved_method(self->symtab, node) : NULL;
 {
 compiler__ast__NodeData__IdentifierExpr* id = NULL;
@@ -59043,13 +59128,24 @@ if (resolved_mi->fn_type != NULL && resolved_mi->fn_type->data.tag == compiler__
 pass_ptr = std__collections__List_ptr_compiler__semantic__types__Type_get(&fn_t->param_types, 0) != NULL && std__collections__List_ptr_compiler__semantic__types__Type_get(&fn_t->param_types, 0)->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG;
 }
 }
-if (pass_ptr) {
+if (mem->is_safe && recv_ty != NULL && recv_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG) {
+llvm__LlvmValue fn_val = (llvm__LlvmValue){ self->current_fn };
+llvm__LlvmBlock null_bb = llvm__LlvmContext_append_block(&self->ctx, fn_val, KOBEL_STR("safec.nl"));
+llvm__LlvmBlock end_bb = llvm__LlvmContext_append_block(&self->ctx, fn_val, KOBEL_STR("safec.end"));
+llvm__LlvmBlock nn_bb = llvm__LlvmContext_append_block(&self->ctx, fn_val, KOBEL_STR("safec.nn"));
+safe_null_raw = null_bb.raw;
+safe_end_raw = end_bb.raw;
+llvm__LlvmValue recv_p = compiler__codegen_llvm_c__LlvmCodeGen_has_safe_chain(self, recv_node) ? compiler__codegen_llvm_c__LlvmCodeGen_emit_safe_chain_val(self, recv_node, null_bb) : compiler__codegen_llvm_c__LlvmCodeGen_emit_expr(self, recv_node);
+llvm__LlvmBuilder_cond_br(&self->builder, llvm__LlvmBuilder_icmp(&self->builder, 33, recv_p, llvm__LlvmType_null_val(((llvm__LlvmType[1]){llvm__LlvmValue_ty(&recv_p)})), KOBEL_STR("safec.nz")), nn_bb, null_bb);
+llvm__LlvmBuilder_position_at_end(&self->builder, nn_bb);
+std__collections__List_llvm__LlvmValue_plus_assign(&args, recv_p);
+} else if (pass_ptr) {
 bool is_local_ptr = recv_ty != NULL && recv_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG;
 {
 compiler__ast__NodeData__IdentifierExpr* roid = NULL;
 if (!is_local_ptr && compiler__ast__AstNode_unwrap_group(recv_node) != NULL && compiler__ast__AstNode_unwrap_group(recv_node)->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG && (roid = (compiler__ast__NodeData__IdentifierExpr*)(&compiler__ast__AstNode_unwrap_group(recv_node)->data.u.IdentifierExpr), 1)) {
 compiler__codegen_llvm_c__LlvmLocal* loc = std__collections__HashMap_str_compiler__codegen_llvm_c__LlvmLocal_get_2_2(&self->locals, roid->name);
-if (loc != NULL && loc->is_ptr_borrow) {
+if (loc != NULL && (loc->is_ptr_borrow || llvm__LlvmType_is_pointer(&loc->ty))) {
 is_local_ptr = true;
 }
 }
@@ -59089,21 +59185,41 @@ return __ret_tmp;
 }
 }
 compiler__codegen_llvm_c__LlvmFnInfo info = *info_opt;
+std__collections__List_llvm__LlvmType fn_param_tys = llvm__LlvmType_param_types(&info.fn_ty);
+bool __kobel_alive_fn_param_tys = true;
 if (info.vararg_idx >= 0 && info.vararg_elem_ty != NULL) {
 compiler__codegen_llvm_c__LlvmCodeGen_pack_varargs(self, call, &info, &args);
 } else {
+size_t arg_base = args.len;
 {
-size_t __for_n = std__collections__List_mut_ptr_compiler__ast__AstNode_count(&call->args);
-size_t __for_i = 0;
-while (__for_i < __for_n) {
-compiler__ast__AstNode* arg = std__collections__List_mut_ptr_compiler__ast__AstNode_at(&call->args, __for_i);
-std__collections__List_llvm__LlvmValue_plus_assign(&args, compiler__codegen_llvm_c__LlvmCodeGen_emit_expr(self, arg));
+size_t __for_e = call->args.len;
+size_t __for_i = __for_e;
+__for_i = 0;
+bool __for_up = __for_i <= __for_e;
+bool __for_go = false;
+if (__for_up) {
+__for_go = __for_i < __for_e;
+} else {
+__for_go = __for_i > __for_e;
+}
+while (__for_go) {
+size_t i = __for_i;
+std__collections__List_llvm__LlvmValue_plus_assign(&args, compiler__codegen_llvm_c__LlvmCodeGen_emit_arg_for_param(self, callee_name, arg_base + i, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, i)));
+if (__for_up) {
+__for_go = __for_i + 1 < __for_e;
+} else {
+__for_go = __for_i - 1 > __for_e;
+}
+if (__for_go) {
+if (__for_up) {
 __for_i = __for_i + 1;
+} else {
+__for_i = __for_i - 1;
 }
 }
 }
-std__collections__List_llvm__LlvmType fn_param_tys = llvm__LlvmType_param_types(&info.fn_ty);
-bool __kobel_alive_fn_param_tys = true;
+}
+}
 size_t base_off = args.len - call->args.len;
 {
 size_t __for_e = args.len;
@@ -59134,6 +59250,30 @@ __for_i = __for_i + 1;
 __for_i = __for_i - 1;
 }
 }
+}
+}
+if (safe_null_raw != NULL && safe_end_raw != NULL) {
+llvm__LlvmBlock null_bb = (llvm__LlvmBlock){ safe_null_raw };
+llvm__LlvmBlock end_bb = (llvm__LlvmBlock){ safe_end_raw };
+bool is_void = llvm__LlvmType_is_void(&info.ret_ty);
+llvm__LlvmValue slot = !is_void ? compiler__codegen_llvm_c__LlvmCodeGen_entry_alloca(self, info.ret_ty, KOBEL_STR("safec.res")) : llvm__LlvmContext_const_i32(&self->ctx, 0);
+if (is_void) {
+llvm__LlvmBuilder_call_void(&self->builder, info.fn_ty, info.val_ref, &args);
+} else {
+llvm__LlvmBuilder_store(&self->builder, llvm__LlvmBuilder_call(&self->builder, info.fn_ty, info.val_ref, &args, KOBEL_STR("safec.v")), slot);
+}
+llvm__LlvmBuilder_br(&self->builder, end_bb);
+llvm__LlvmBuilder_position_at_end(&self->builder, null_bb);
+if (!is_void) {
+llvm__LlvmBuilder_store(&self->builder, compiler__codegen_llvm_c__LlvmCodeGen_zero_val(self, info.ret_ty), slot);
+}
+llvm__LlvmBuilder_br(&self->builder, end_bb);
+llvm__LlvmBuilder_position_at_end(&self->builder, end_bb);
+{
+llvm__LlvmValue __ret_tmp = is_void ? llvm__LlvmContext_const_i32(&self->ctx, 0) : llvm__LlvmBuilder_load(&self->builder, info.ret_ty, slot, KOBEL_STR("safec.out"));
+if (__kobel_alive_fn_param_tys) __kobel_drop_std__collections__List_llvm__LlvmType(&fn_param_tys);
+if (__kobel_alive_args) __kobel_drop_std__collections__List_llvm__LlvmValue(&args);
+return __ret_tmp;
 }
 }
 kobel_str name_hint = llvm__LlvmType_is_void(&info.ret_ty) ? KOBEL_STR("") : KOBEL_STR("call");
@@ -59320,12 +59460,13 @@ llvm__LlvmType ty = start_sem != NULL ? compiler__codegen_llvm_c__LlvmCodeGen_ll
 bool is_u = compiler__codegen_llvm_c__LlvmCodeGen_is_unsigned_type(self, start_sem);
 llvm__LlvmValue start_v = compiler__codegen_llvm_c__LlvmCodeGen_coerce_val(self, compiler__codegen_llvm_c__LlvmCodeGen_emit_expr(self, fs->range_start), start_sem, ty);
 llvm__LlvmValue end_v = compiler__codegen_llvm_c__LlvmCodeGen_coerce_val(self, compiler__codegen_llvm_c__LlvmCodeGen_emit_expr(self, fs->range_end), compiler__codegen_llvm_c__LlvmCodeGen_node_ty(self, fs->range_end), ty);
-compiler__codegen_llvm_c__LlvmCodeGen_enter_scope(self);
-llvm__LlvmValue slot = compiler__codegen_llvm_c__LlvmCodeGen_entry_alloca(self, ty, vname);
-llvm__LlvmBuilder_store(&self->builder, start_v, slot);
-compiler__codegen_llvm_c__LlvmCodeGen_bind_local(self, vname, (compiler__codegen_llvm_c__LlvmLocal){ slot, ty, start_sem, false, NULL });
 llvm__LlvmValue is_desc = llvm__LlvmBuilder_icmp(&self->builder, is_u ? 34 : 38, start_v, end_v, KOBEL_STR("for.desc"));
 llvm__LlvmValue step_v = llvm__LlvmBuilder_select(&self->builder, is_desc, llvm__LlvmType_const_int(&ty, 0 - (uint64_t)1, true), llvm__LlvmType_const_int(&ty, 1, false), KOBEL_STR("for.stepv"));
+llvm__LlvmValue init_v = fs->is_open ? llvm__LlvmBuilder_add(&self->builder, start_v, step_v, KOBEL_STR("for.open.i")) : start_v;
+compiler__codegen_llvm_c__LlvmCodeGen_enter_scope(self);
+llvm__LlvmValue slot = compiler__codegen_llvm_c__LlvmCodeGen_entry_alloca(self, ty, vname);
+llvm__LlvmBuilder_store(&self->builder, init_v, slot);
+compiler__codegen_llvm_c__LlvmCodeGen_bind_local(self, vname, (compiler__codegen_llvm_c__LlvmLocal){ slot, ty, start_sem, false, NULL });
 llvm__LlvmBlock cond_bb = llvm__LlvmContext_append_block(&self->ctx, fn_val, KOBEL_STR("for.cond"));
 llvm__LlvmBlock body_bb = llvm__LlvmContext_append_block(&self->ctx, fn_val, KOBEL_STR("for.body"));
 llvm__LlvmBlock step_bb = llvm__LlvmContext_append_block(&self->ctx, fn_val, KOBEL_STR("for.step"));
@@ -59351,6 +59492,16 @@ llvm__LlvmBuilder_position_at_end(&self->builder, end_bb);
 compiler__codegen_llvm_c__LlvmCodeGen_exit_scope(self);
 }
 
+llvm__LlvmValue compiler__codegen_llvm_c__LlvmCodeGen_emit_range_test(compiler__codegen_llvm_c__LlvmCodeGen* self, llvm__LlvmValue val_v, llvm__LlvmValue start_v, llvm__LlvmValue end_v, bool is_incl, bool is_u) {
+llvm__IntPred ge_p = is_u ? 35 : 39;
+llvm__IntPred le_p = is_incl ? (is_u ? 37 : 41) : is_u ? 36 : 40;
+llvm__IntPred r_le_p = is_u ? 37 : 41;
+llvm__IntPred r_ge_p = is_incl ? (is_u ? 35 : 39) : is_u ? 34 : 38;
+llvm__LlvmValue fwd = llvm__LlvmBuilder_bit_and(&self->builder, llvm__LlvmBuilder_icmp(&self->builder, ge_p, val_v, start_v, KOBEL_STR("rng.ge")), llvm__LlvmBuilder_icmp(&self->builder, le_p, val_v, end_v, KOBEL_STR("rng.le")), KOBEL_STR("rng.fwd"));
+llvm__LlvmValue rev = llvm__LlvmBuilder_bit_and(&self->builder, llvm__LlvmBuilder_icmp(&self->builder, r_le_p, val_v, start_v, KOBEL_STR("rng.rle")), llvm__LlvmBuilder_icmp(&self->builder, r_ge_p, val_v, end_v, KOBEL_STR("rng.rge")), KOBEL_STR("rng.rev"));
+return llvm__LlvmBuilder_bit_or(&self->builder, fwd, rev, KOBEL_STR("rng.hit"));
+}
+
 llvm__LlvmValue compiler__codegen_llvm_c__LlvmCodeGen_emit_arm_cond(compiler__codegen_llvm_c__LlvmCodeGen* self, llvm__LlvmValue subj, bool has_subj, compiler__semantic__types__Type* subj_sem, compiler__ast__WhenArm* arm) {
 llvm__LlvmValue acc = llvm__LlvmContext_const_i1(&self->ctx, false);
 bool has_acc = false;
@@ -59370,14 +59521,7 @@ cmp = compiler__codegen_llvm_c__LlvmCodeGen_to_i1(self, compiler__codegen_llvm_c
 } else if (upat != NULL && upat->data.tag == compiler__ast__NodeData__BinaryExpr__TAG && (bin = (compiler__ast__NodeData__BinaryExpr*)(&upat->data.u.BinaryExpr), 1) && (bin->op == 35 || bin->op == 36)) {
 llvm__LlvmValue sv = compiler__codegen_llvm_c__LlvmCodeGen_coerce_val(self, compiler__codegen_llvm_c__LlvmCodeGen_emit_expr(self, bin->left), compiler__codegen_llvm_c__LlvmCodeGen_node_ty(self, bin->left), subj_ty);
 llvm__LlvmValue ev = compiler__codegen_llvm_c__LlvmCodeGen_coerce_val(self, compiler__codegen_llvm_c__LlvmCodeGen_emit_expr(self, bin->right), compiler__codegen_llvm_c__LlvmCodeGen_node_ty(self, bin->right), subj_ty);
-bool is_incl = bin->op == 35;
-llvm__IntPred ge_p = is_u ? 35 : 39;
-llvm__IntPred le_p = is_incl ? (is_u ? 37 : 41) : is_u ? 36 : 40;
-llvm__IntPred r_le_p = is_u ? 37 : 41;
-llvm__IntPred r_ge_p = is_incl ? (is_u ? 35 : 39) : is_u ? 34 : 38;
-llvm__LlvmValue fwd = llvm__LlvmBuilder_bit_and(&self->builder, llvm__LlvmBuilder_icmp(&self->builder, ge_p, subj, sv, KOBEL_STR("rng.ge")), llvm__LlvmBuilder_icmp(&self->builder, le_p, subj, ev, KOBEL_STR("rng.le")), KOBEL_STR("rng.fwd"));
-llvm__LlvmValue rev = llvm__LlvmBuilder_bit_and(&self->builder, llvm__LlvmBuilder_icmp(&self->builder, r_le_p, subj, sv, KOBEL_STR("rng.rle")), llvm__LlvmBuilder_icmp(&self->builder, r_ge_p, subj, ev, KOBEL_STR("rng.rge")), KOBEL_STR("rng.rev"));
-cmp = llvm__LlvmBuilder_bit_or(&self->builder, fwd, rev, KOBEL_STR("rng.hit"));
+cmp = compiler__codegen_llvm_c__LlvmCodeGen_emit_range_test(self, subj, sv, ev, bin->op == 35, is_u);
 } else if (llvm__LlvmType_eq(&subj_ty, compiler__codegen_llvm_c__LlvmCodeGen_kobel_str_ty(self))) {
 cmp = compiler__codegen_llvm_c__LlvmCodeGen_emit_str_eq(self, subj, compiler__codegen_llvm_c__LlvmCodeGen_emit_expr(self, pat), false);
 } else if (llvm__LlvmType_is_float(&subj_ty)) {
@@ -59736,6 +59880,10 @@ if (str_empty(pat.tag_const)) {
 pat = compiler__semantic__symbols__SymbolTable_get_is_pattern(st, node);
 }
 if (!str_empty(pat.tag_const)) {
+char first_c = pat.tag_const.data[0];
+if (std__range__Range_char_contains(&(std__range__Range_char){ '0', '9', true }, first_c) || (first_c == '-' && pat.tag_const.len > 1 && std__range__Range_char_contains(&(std__range__Range_char){ '0', '9', true }, pat.tag_const.data[1]))) {
+return (compiler__codegen_llvm_c__EvalInt){ true, compiler__codegen_llvm_c__parse_i64_literal(pat.tag_const) };
+}
 int64_t* ev = std__collections__HashMap_str_i64_get_2_2(&self->enum_vals, pat.tag_const);
 if (ev != NULL) {
 return (compiler__codegen_llvm_c__EvalInt){ true, *ev };
@@ -59789,14 +59937,14 @@ compiler__semantic__types__TypePayload__Enum* e1 = (compiler__semantic__types__T
 enum_cand = e1->info;
 } else if (subj_ty != NULL && subj_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG) {
 compiler__semantic__types__TypePayload__Pointer* pt1 = (compiler__semantic__types__TypePayload__Pointer*)(&subj_ty->data.u.Pointer);
+compiler__semantic__types__EnumInfo* res = NULL;
 {
 compiler__semantic__types__TypePayload__Enum* e2 = NULL;
 if (pt1->pointee != NULL && pt1->pointee->data.tag == compiler__semantic__types__TypePayload__Enum__TAG && (e2 = (compiler__semantic__types__TypePayload__Enum*)(&pt1->pointee->data.u.Enum), 1)) {
-enum_cand = e2->info;
-goto __when_end_254;
+res = e2->info;
 }
 }
-enum_cand = NULL;
+enum_cand = res;
 goto __when_end_254;
 } else if (subj_ty != NULL && subj_ty->data.tag == compiler__semantic__types__TypePayload__Struct__TAG) {
 compiler__semantic__types__TypePayload__Struct* sp1 = (compiler__semantic__types__TypePayload__Struct*)(&subj_ty->data.u.Struct);
@@ -59837,8 +59985,61 @@ if (!tag_res.ok) {
 return llvm__LlvmContext_const_i1(&self->ctx, false);
 }
 int64_t tag_val = tag_res.value;
+if (compiler__codegen_llvm_c__LlvmCodeGen_has_safe_chain(self, subj_node)) {
+llvm__LlvmValue fn_val = (llvm__LlvmValue){ self->current_fn };
+llvm__LlvmValue slot = compiler__codegen_llvm_c__LlvmCodeGen_entry_alloca(self, llvm__LlvmContext_i1_ty(&self->ctx), KOBEL_STR("is.snav"));
+llvm__LlvmBlock null_bb = llvm__LlvmContext_append_block(&self->ctx, fn_val, KOBEL_STR("is.nl"));
+llvm__LlvmBlock end_bb = llvm__LlvmContext_append_block(&self->ctx, fn_val, KOBEL_STR("is.end"));
+llvm__LlvmValue sv = compiler__codegen_llvm_c__LlvmCodeGen_emit_safe_chain_val(self, subj_node, null_bb);
+llvm__LlvmType s_ty = llvm__LlvmValue_ty(&sv);
+llvm__LlvmValue eq = llvm__LlvmContext_const_i1(&self->ctx, false);
+if (llvm__LlvmType_is_struct(&s_ty)) {
+llvm__LlvmValue tmp = compiler__codegen_llvm_c__LlvmCodeGen_entry_alloca(self, s_ty, KOBEL_STR("is.tmp"));
+llvm__LlvmBuilder_store(&self->builder, sv, tmp);
+llvm__LlvmValue tag = llvm__LlvmBuilder_load_field(&self->builder, s_ty, tmp, 0, llvm__LlvmContext_i32_ty(&self->ctx), KOBEL_STR("is.tag"));
+eq = llvm__LlvmBuilder_icmp(&self->builder, 32, tag, llvm__LlvmContext_const_i32(&self->ctx, tag_val), KOBEL_STR("is.eq"));
+} else {
+eq = llvm__LlvmBuilder_icmp(&self->builder, 32, sv, llvm__LlvmType_const_int(&s_ty, (uint64_t)tag_val, tag_val < 0), KOBEL_STR("is.eq"));
+}
+llvm__LlvmBuilder_store(&self->builder, eq, slot);
+llvm__LlvmBuilder_br(&self->builder, end_bb);
+llvm__LlvmBuilder_position_at_end(&self->builder, null_bb);
+llvm__LlvmBuilder_store(&self->builder, llvm__LlvmContext_const_i1(&self->ctx, false), slot);
+llvm__LlvmBuilder_br(&self->builder, end_bb);
+llvm__LlvmBuilder_position_at_end(&self->builder, end_bb);
+return llvm__LlvmBuilder_load(&self->builder, llvm__LlvmContext_i1_ty(&self->ctx), slot, KOBEL_STR("is.sv"));
+}
 llvm__LlvmValue sv = compiler__codegen_llvm_c__LlvmCodeGen_emit_expr(self, subj_node);
 llvm__LlvmType s_ty = llvm__LlvmValue_ty(&sv);
+if (llvm__LlvmType_is_pointer(&s_ty)) {
+{
+compiler__semantic__types__TypePayload__Pointer* pt = NULL;
+if (subj_ty != NULL && subj_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (pt = (compiler__semantic__types__TypePayload__Pointer*)(&subj_ty->data.u.Pointer), 1)) {
+{
+compiler__semantic__types__TypePayload__Enum* ep = NULL;
+if (pt->pointee != NULL && pt->pointee->data.tag == compiler__semantic__types__TypePayload__Enum__TAG && (ep = (compiler__semantic__types__TypePayload__Enum*)(&pt->pointee->data.u.Enum), 1)) {
+if ((*ep->info).is_payload || (*ep->info).is_fault) {
+llvm__LlvmType e_ty = compiler__codegen_llvm_c__LlvmCodeGen_ensure_payload_enum_def(self, ep->info);
+llvm__LlvmValue tag = llvm__LlvmBuilder_load_field(&self->builder, e_ty, sv, 0, llvm__LlvmContext_i32_ty(&self->ctx), KOBEL_STR("is.ptag"));
+return llvm__LlvmBuilder_icmp(&self->builder, 32, tag, llvm__LlvmContext_const_i32(&self->ctx, tag_val), KOBEL_STR("is.eq"));
+}
+llvm__LlvmType u_ty = compiler__codegen_llvm_c__LlvmCodeGen_llvm_type_from_type(self, (*ep->info).underlying);
+llvm__LlvmValue v = llvm__LlvmBuilder_load(&self->builder, u_ty, sv, KOBEL_STR("is.pval"));
+return llvm__LlvmBuilder_icmp(&self->builder, 32, v, llvm__LlvmType_const_int(&u_ty, (uint64_t)tag_val, tag_val < 0), KOBEL_STR("is.eq"));
+}
+}
+{
+compiler__semantic__types__TypePayload__Struct* sp = NULL;
+if (pt->pointee != NULL && pt->pointee->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (sp = (compiler__semantic__types__TypePayload__Struct*)(&pt->pointee->data.u.Struct), 1)) {
+llvm__LlvmValue tag = llvm__LlvmBuilder_load_field(&self->builder, compiler__codegen_llvm_c__LlvmCodeGen_ensure_struct_def(self, sp->info), sv, 0, llvm__LlvmContext_i32_ty(&self->ctx), KOBEL_STR("is.ptag"));
+return llvm__LlvmBuilder_icmp(&self->builder, 32, tag, llvm__LlvmContext_const_i32(&self->ctx, tag_val), KOBEL_STR("is.eq"));
+}
+}
+}
+}
+llvm__LlvmValue tag = llvm__LlvmBuilder_load(&self->builder, llvm__LlvmContext_i32_ty(&self->ctx), sv, KOBEL_STR("is.ptag"));
+return llvm__LlvmBuilder_icmp(&self->builder, 32, tag, llvm__LlvmContext_const_i32(&self->ctx, tag_val), KOBEL_STR("is.eq"));
+}
 if (llvm__LlvmType_is_struct(&s_ty)) {
 llvm__LlvmValue slot = compiler__codegen_llvm_c__LlvmCodeGen_entry_alloca(self, s_ty, KOBEL_STR("is.tmp"));
 llvm__LlvmBuilder_store(&self->builder, sv, slot);
@@ -60122,7 +60323,17 @@ st_info = sp->info;
 }
 }
 } else {
-struct_ptr = compiler__codegen_llvm_c__LlvmCodeGen_emit_lvalue(self, obj);
+bool is_borrow_ptr = false;
+{
+compiler__ast__NodeData__IdentifierExpr* oid = NULL;
+if (compiler__ast__AstNode_unwrap_group(obj) != NULL && compiler__ast__AstNode_unwrap_group(obj)->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG && (oid = (compiler__ast__NodeData__IdentifierExpr*)(&compiler__ast__AstNode_unwrap_group(obj)->data.u.IdentifierExpr), 1)) {
+compiler__codegen_llvm_c__LlvmLocal* loc = std__collections__HashMap_str_compiler__codegen_llvm_c__LlvmLocal_get_2_2(&self->locals, oid->name);
+if (loc != NULL && loc->is_ptr_borrow) {
+is_borrow_ptr = true;
+}
+}
+}
+struct_ptr = is_borrow_ptr ? compiler__codegen_llvm_c__LlvmCodeGen_emit_expr(self, obj) : compiler__codegen_llvm_c__LlvmCodeGen_emit_lvalue(self, obj);
 {
 compiler__semantic__types__TypePayload__Struct* sp = NULL;
 if (obj_sem != NULL && obj_sem->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (sp = (compiler__semantic__types__TypePayload__Struct*)(&obj_sem->data.u.Struct), 1)) {
@@ -60179,6 +60390,15 @@ if (un->is_postfix && un->op == 4) {
 return compiler__codegen_llvm_c__LlvmCodeGen_emit_postfix_unwrap(self, un->operand);
 }
 if (un->op == 19) {
+{
+compiler__ast__NodeData__IdentifierExpr* aid = NULL;
+if (compiler__ast__AstNode_unwrap_group(un->operand) != NULL && compiler__ast__AstNode_unwrap_group(un->operand)->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG && (aid = (compiler__ast__NodeData__IdentifierExpr*)(&compiler__ast__AstNode_unwrap_group(un->operand)->data.u.IdentifierExpr), 1)) {
+compiler__codegen_llvm_c__LlvmLocal* loc = std__collections__HashMap_str_compiler__codegen_llvm_c__LlvmLocal_get_2_2(&self->locals, aid->name);
+if (loc != NULL && loc->is_ptr_borrow) {
+return llvm__LlvmBuilder_load(&self->builder, loc->ty, loc->slot, aid->name);
+}
+}
+}
 return compiler__codegen_llvm_c__LlvmCodeGen_emit_lvalue(self, un->operand);
 }
 if (un->op == 8) {
@@ -60215,12 +60435,221 @@ return lv;
 }
 }
 
+bool compiler__codegen_llvm_c__LlvmCodeGen_has_safe_chain(compiler__codegen_llvm_c__LlvmCodeGen* self, compiler__ast__AstNode* node) {
+compiler__ast__AstNode* cur = node;
+while (cur != NULL) {
+compiler__ast__AstNode* u = compiler__ast__AstNode_unwrap_group(cur);
+{
+compiler__ast__NodeData__MemberExpr* m = NULL;
+if (u != NULL && u->data.tag == compiler__ast__NodeData__MemberExpr__TAG && (m = (compiler__ast__NodeData__MemberExpr*)(&u->data.u.MemberExpr), 1)) {
+if (m->is_safe) {
+return true;
+}
+cur = m->object;
+} else {
+return false;
+}
+}
+}
+return false;
+}
+
+llvm__LlvmValue compiler__codegen_llvm_c__LlvmCodeGen_emit_safe_chain_val(compiler__codegen_llvm_c__LlvmCodeGen* self, compiler__ast__AstNode* node, llvm__LlvmBlock null_bb) {
+compiler__ast__AstNode* u = compiler__ast__AstNode_unwrap_group(node);
+{
+compiler__ast__NodeData__MemberExpr* mem = NULL;
+if (u != NULL && u->data.tag == compiler__ast__NodeData__MemberExpr__TAG && (mem = (compiler__ast__NodeData__MemberExpr*)(&u->data.u.MemberExpr), 1)) {
+compiler__ast__AstNode* obj = compiler__codegen_llvm_c__LlvmCodeGen_member_object(self, u, mem);
+compiler__semantic__types__Type* obj_ty = compiler__codegen_llvm_c__LlvmCodeGen_node_ty(self, obj);
+llvm__LlvmValue base_ptr = llvm__LlvmType_null_val(((llvm__LlvmType[1]){llvm__LlvmContext_ptr_ty(&self->ctx, 0)}));
+compiler__semantic__types__StructType* struct_info = NULL;
+bool is_ptr_obj = false;
+if (obj_ty == NULL) {
+compiler__ast__AstNode* obj_u = compiler__ast__AstNode_unwrap_group(obj);
+{
+compiler__ast__NodeData__UnaryExpr* ou = NULL;
+compiler__ast__NodeData__CallExpr* oc = NULL;
+compiler__ast__NodeData__MemberExpr* ocm = NULL;
+if (obj_u != NULL && obj_u->data.tag == compiler__ast__NodeData__UnaryExpr__TAG && (ou = (compiler__ast__NodeData__UnaryExpr*)(&obj_u->data.u.UnaryExpr), 1) && ou->op == 19) {
+{
+compiler__semantic__types__TypePayload__Struct* isp = NULL;
+if (compiler__codegen_llvm_c__LlvmCodeGen_node_ty(self, ou->operand) != NULL && compiler__codegen_llvm_c__LlvmCodeGen_node_ty(self, ou->operand)->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (isp = (compiler__semantic__types__TypePayload__Struct*)(&compiler__codegen_llvm_c__LlvmCodeGen_node_ty(self, ou->operand)->data.u.Struct), 1)) {
+base_ptr = compiler__codegen_llvm_c__LlvmCodeGen_emit_expr(self, obj);
+struct_info = isp->info;
+is_ptr_obj = true;
+}
+}
+} else if (obj_u != NULL && obj_u->data.tag == compiler__ast__NodeData__CallExpr__TAG && (oc = (compiler__ast__NodeData__CallExpr*)(&obj_u->data.u.CallExpr), 1) && oc->callee != NULL && oc->callee->data.tag == compiler__ast__NodeData__MemberExpr__TAG && (ocm = (compiler__ast__NodeData__MemberExpr*)(&oc->callee->data.u.MemberExpr), 1) && kobel_streq(ocm->member, KOBEL_STR("read"))) {
+{
+compiler__semantic__types__TypePayload__Pointer* outer_p = NULL;
+if (compiler__codegen_llvm_c__LlvmCodeGen_node_ty(self, ocm->object) != NULL && compiler__codegen_llvm_c__LlvmCodeGen_node_ty(self, ocm->object)->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (outer_p = (compiler__semantic__types__TypePayload__Pointer*)(&compiler__codegen_llvm_c__LlvmCodeGen_node_ty(self, ocm->object)->data.u.Pointer), 1)) {
+obj_ty = outer_p->pointee;
+}
+}
+} else {
+compiler__semantic__types__MethodInfo* rmi = self->symtab != NULL ? compiler__semantic__symbols__SymbolTable_get_resolved_method(self->symtab, obj_u) : NULL;
+{
+compiler__semantic__types__TypePayload__Fn* rfn = NULL;
+if (rmi != NULL && rmi->fn_type != NULL && rmi->fn_type->data.tag == compiler__semantic__types__TypePayload__Fn__TAG && (rfn = (compiler__semantic__types__TypePayload__Fn*)(&rmi->fn_type->data.u.Fn), 1)) {
+obj_ty = rfn->return_type;
+}
+}
+}
+}
+}
+if (struct_info == NULL) {
+{
+compiler__semantic__types__TypePayload__Pointer* pt = NULL;
+compiler__semantic__types__TypePayload__Struct* sp = NULL;
+if (obj_ty != NULL && obj_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (pt = (compiler__semantic__types__TypePayload__Pointer*)(&obj_ty->data.u.Pointer), 1) && pt->pointee != NULL && pt->pointee->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (sp = (compiler__semantic__types__TypePayload__Struct*)(&pt->pointee->data.u.Struct), 1)) {
+base_ptr = compiler__codegen_llvm_c__LlvmCodeGen_has_safe_chain(self, obj) ? compiler__codegen_llvm_c__LlvmCodeGen_emit_safe_chain_val(self, obj, null_bb) : compiler__codegen_llvm_c__LlvmCodeGen_emit_expr(self, obj);
+struct_info = sp->info;
+is_ptr_obj = true;
+} else if (obj_ty != NULL && obj_ty->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (sp = (compiler__semantic__types__TypePayload__Struct*)(&obj_ty->data.u.Struct), 1)) {
+base_ptr = compiler__codegen_llvm_c__LlvmCodeGen_emit_lvalue(self, obj);
+struct_info = sp->info;
+}
+}
+}
+if (mem->is_safe && is_ptr_obj) {
+llvm__LlvmBlock nn_bb = llvm__LlvmContext_append_block(&self->ctx, (llvm__LlvmValue){ self->current_fn }, KOBEL_STR("snav.nn"));
+llvm__LlvmValue nn = llvm__LlvmBuilder_icmp(&self->builder, 33, base_ptr, llvm__LlvmType_null_val(((llvm__LlvmType[1]){llvm__LlvmValue_ty(&base_ptr)})), KOBEL_STR("snav.nz"));
+llvm__LlvmBuilder_cond_br(&self->builder, nn, nn_bb, null_bb);
+llvm__LlvmBuilder_position_at_end(&self->builder, nn_bb);
+}
+compiler__semantic__types__StructType* st = struct_info;
+if (st == NULL) {
+return llvm__LlvmContext_const_i32(&self->ctx, 0);
+}
+int64_t idx = compiler__codegen_llvm_c__LlvmCodeGen_find_field_index(self, st, mem->member);
+if (idx < 0) {
+std__collections__List_str_plus_assign(&self->errors, kobel_concat((const kobel_str[]){ KOBEL_STR("llvm-c: unknown field '"), st->name, KOBEL_STR("."), mem->member, KOBEL_STR("'") }, 5));
+return llvm__LlvmContext_const_i32(&self->ctx, 0);
+}
+llvm__LlvmType f_ty = compiler__codegen_llvm_c__LlvmCodeGen_llvm_type_from_type(self, compiler__codegen_llvm_c__LlvmCodeGen_node_ty(self, u));
+if (llvm__LlvmType_is_void(&f_ty)) {
+return llvm__LlvmContext_const_i32(&self->ctx, 0);
+}
+return llvm__LlvmBuilder_load_field(&self->builder, compiler__codegen_llvm_c__LlvmCodeGen_ensure_struct_def(self, st), base_ptr, (uint32_t)idx, f_ty, mem->member);
+}
+}
+return compiler__codegen_llvm_c__LlvmCodeGen_emit_expr(self, u);
+}
+
+llvm__LlvmValue compiler__codegen_llvm_c__LlvmCodeGen_emit_cmp_op(compiler__codegen_llvm_c__LlvmCodeGen* self, compiler__lexer__TokenType op, llvm__LlvmValue lv, llvm__LlvmValue rv, bool is_flt, bool is_u) {
+    return op == 25 ? (is_flt ? llvm__LlvmBuilder_fcmp(&self->builder, 1, lv, rv, KOBEL_STR("feq")) : llvm__LlvmBuilder_icmp(&self->builder, 32, lv, rv, KOBEL_STR("eq"))) : op == 26 ? (is_flt ? llvm__LlvmBuilder_fcmp(&self->builder, 6, lv, rv, KOBEL_STR("fne")) : llvm__LlvmBuilder_icmp(&self->builder, 33, lv, rv, KOBEL_STR("ne"))) : op == 12 ? (is_flt ? llvm__LlvmBuilder_fcmp(&self->builder, 4, lv, rv, KOBEL_STR("flt")) : llvm__LlvmBuilder_icmp(&self->builder, is_u ? 36 : 40, lv, rv, KOBEL_STR("lt"))) : op == 27 ? (is_flt ? llvm__LlvmBuilder_fcmp(&self->builder, 5, lv, rv, KOBEL_STR("fle")) : llvm__LlvmBuilder_icmp(&self->builder, is_u ? 37 : 41, lv, rv, KOBEL_STR("le"))) : op == 11 ? (is_flt ? llvm__LlvmBuilder_fcmp(&self->builder, 2, lv, rv, KOBEL_STR("fgt")) : llvm__LlvmBuilder_icmp(&self->builder, is_u ? 34 : 38, lv, rv, KOBEL_STR("gt"))) : is_flt ? llvm__LlvmBuilder_fcmp(&self->builder, 3, lv, rv, KOBEL_STR("fge")) : llvm__LlvmBuilder_icmp(&self->builder, is_u ? 35 : 39, lv, rv, KOBEL_STR("ge"));
+}
+
+llvm__LlvmValue compiler__codegen_llvm_c__LlvmCodeGen_emit_safe_cmp(compiler__codegen_llvm_c__LlvmCodeGen* self, compiler__ast__NodeData__BinaryExpr* bin) {
+llvm__LlvmValue fn_val = (llvm__LlvmValue){ self->current_fn };
+llvm__LlvmValue slot = compiler__codegen_llvm_c__LlvmCodeGen_entry_alloca(self, llvm__LlvmContext_i1_ty(&self->ctx), KOBEL_STR("scmp"));
+llvm__LlvmBlock null_bb = llvm__LlvmContext_append_block(&self->ctx, fn_val, KOBEL_STR("scmp.null"));
+llvm__LlvmBlock end_bb = llvm__LlvmContext_append_block(&self->ctx, fn_val, KOBEL_STR("scmp.end"));
+llvm__LlvmValue lv = compiler__codegen_llvm_c__LlvmCodeGen_emit_safe_chain_val(self, bin->left, null_bb);
+compiler__semantic__types__Type* l_sem = compiler__codegen_llvm_c__LlvmCodeGen_node_ty(self, bin->left);
+llvm__LlvmValue rv = compiler__codegen_llvm_c__LlvmCodeGen_coerce_val(self, compiler__codegen_llvm_c__LlvmCodeGen_emit_expr(self, bin->right), compiler__codegen_llvm_c__LlvmCodeGen_node_ty(self, bin->right), llvm__LlvmValue_ty(&lv));
+llvm__LlvmValue cmp = llvm__LlvmType_eq(((llvm__LlvmType[1]){llvm__LlvmValue_ty(&lv)}), compiler__codegen_llvm_c__LlvmCodeGen_kobel_str_ty(self)) ? compiler__codegen_llvm_c__LlvmCodeGen_emit_str_eq(self, lv, rv, bin->op == 26) : compiler__codegen_llvm_c__LlvmCodeGen_emit_cmp_op(self, bin->op, lv, rv, llvm__LlvmType_is_float(((llvm__LlvmType[1]){llvm__LlvmValue_ty(&lv)})), compiler__codegen_llvm_c__LlvmCodeGen_is_unsigned_type(self, l_sem));
+llvm__LlvmBuilder_store(&self->builder, cmp, slot);
+llvm__LlvmBuilder_br(&self->builder, end_bb);
+llvm__LlvmBuilder_position_at_end(&self->builder, null_bb);
+llvm__LlvmBuilder_store(&self->builder, llvm__LlvmContext_const_i1(&self->ctx, false), slot);
+llvm__LlvmBuilder_br(&self->builder, end_bb);
+llvm__LlvmBuilder_position_at_end(&self->builder, end_bb);
+return llvm__LlvmBuilder_load(&self->builder, llvm__LlvmContext_i1_ty(&self->ctx), slot, KOBEL_STR("scmp.v"));
+}
+
+llvm__LlvmValue compiler__codegen_llvm_c__LlvmCodeGen_emit_range_value(compiler__codegen_llvm_c__LlvmCodeGen* self, compiler__ast__AstNode* node, compiler__ast__NodeData__BinaryExpr* bin) {
+llvm__LlvmType ty = compiler__codegen_llvm_c__LlvmCodeGen_llvm_type_from_type(self, compiler__codegen_llvm_c__LlvmCodeGen_node_ty(self, node));
+llvm__LlvmValue slot = compiler__codegen_llvm_c__LlvmCodeGen_entry_alloca(self, ty, KOBEL_STR("range"));
+llvm__LlvmBuilder_store_zero(&self->builder, ty, slot);
+llvm__LlvmValue sv = compiler__codegen_llvm_c__LlvmCodeGen_emit_expr(self, bin->left);
+llvm__LlvmValue ev = compiler__codegen_llvm_c__LlvmCodeGen_coerce_val(self, compiler__codegen_llvm_c__LlvmCodeGen_emit_expr(self, bin->right), compiler__codegen_llvm_c__LlvmCodeGen_node_ty(self, bin->right), llvm__LlvmValue_ty(&sv));
+llvm__LlvmBuilder_store_field(&self->builder, ty, slot, 0, sv, KOBEL_STR("rng.s"));
+llvm__LlvmBuilder_store_field(&self->builder, ty, slot, 1, ev, KOBEL_STR("rng.e"));
+llvm__LlvmBuilder_store_field(&self->builder, ty, slot, 2, llvm__LlvmContext_const_i1(&self->ctx, bin->op == 35), KOBEL_STR("rng.i"));
+return llvm__LlvmBuilder_load(&self->builder, ty, slot, KOBEL_STR("rng.v"));
+}
+
+llvm__LlvmValue compiler__codegen_llvm_c__LlvmCodeGen_emit_in_expr(compiler__codegen_llvm_c__LlvmCodeGen* self, compiler__ast__NodeData__BinaryExpr* bin) {
+llvm__LlvmValue lv = compiler__codegen_llvm_c__LlvmCodeGen_emit_expr(self, bin->left);
+compiler__semantic__types__Type* l_sem = compiler__codegen_llvm_c__LlvmCodeGen_node_ty(self, bin->left);
+llvm__LlvmType l_ty = llvm__LlvmValue_ty(&lv);
+bool is_u = compiler__codegen_llvm_c__LlvmCodeGen_is_unsigned_type(self, l_sem);
+compiler__ast__AstNode* rhs_u = compiler__ast__AstNode_unwrap_group(bin->right);
+{
+compiler__ast__NodeData__BinaryExpr* erng = NULL;
+if (rhs_u != NULL && rhs_u->data.tag == compiler__ast__NodeData__BinaryExpr__TAG && (erng = (compiler__ast__NodeData__BinaryExpr*)(&rhs_u->data.u.BinaryExpr), 1) && (erng->op == 35 || erng->op == 36)) {
+llvm__LlvmValue sv = compiler__codegen_llvm_c__LlvmCodeGen_coerce_val(self, compiler__codegen_llvm_c__LlvmCodeGen_emit_expr(self, erng->left), compiler__codegen_llvm_c__LlvmCodeGen_node_ty(self, erng->left), l_ty);
+llvm__LlvmValue ev = compiler__codegen_llvm_c__LlvmCodeGen_coerce_val(self, compiler__codegen_llvm_c__LlvmCodeGen_emit_expr(self, erng->right), compiler__codegen_llvm_c__LlvmCodeGen_node_ty(self, erng->right), l_ty);
+return compiler__codegen_llvm_c__LlvmCodeGen_emit_range_test(self, lv, sv, ev, erng->op == 35, is_u);
+}
+}
+{
+compiler__ast__NodeData__ArrayLiteralExpr* al = NULL;
+if (rhs_u != NULL && rhs_u->data.tag == compiler__ast__NodeData__ArrayLiteralExpr__TAG && (al = (compiler__ast__NodeData__ArrayLiteralExpr*)(&rhs_u->data.u.ArrayLiteralExpr), 1)) {
+llvm__LlvmValue acc = llvm__LlvmContext_const_i1(&self->ctx, false);
+bool has_acc = false;
+{
+size_t __for_n = std__collections__List_mut_ptr_compiler__ast__AstNode_count(&al->elements);
+size_t __for_i = 0;
+while (__for_i < __for_n) {
+compiler__ast__AstNode* el = std__collections__List_mut_ptr_compiler__ast__AstNode_at(&al->elements, __for_i);
+compiler__ast__AstNode* el_u = compiler__ast__AstNode_unwrap_group(el);
+llvm__LlvmValue cmp = llvm__LlvmContext_const_i1(&self->ctx, false);
+{
+compiler__ast__NodeData__BinaryExpr* erng = NULL;
+if (el_u != NULL && el_u->data.tag == compiler__ast__NodeData__BinaryExpr__TAG && (erng = (compiler__ast__NodeData__BinaryExpr*)(&el_u->data.u.BinaryExpr), 1) && (erng->op == 35 || erng->op == 36)) {
+llvm__LlvmValue sv = compiler__codegen_llvm_c__LlvmCodeGen_coerce_val(self, compiler__codegen_llvm_c__LlvmCodeGen_emit_expr(self, erng->left), compiler__codegen_llvm_c__LlvmCodeGen_node_ty(self, erng->left), l_ty);
+llvm__LlvmValue ev = compiler__codegen_llvm_c__LlvmCodeGen_coerce_val(self, compiler__codegen_llvm_c__LlvmCodeGen_emit_expr(self, erng->right), compiler__codegen_llvm_c__LlvmCodeGen_node_ty(self, erng->right), l_ty);
+cmp = compiler__codegen_llvm_c__LlvmCodeGen_emit_range_test(self, lv, sv, ev, erng->op == 35, is_u);
+} else if ((el_u != NULL && el_u->data.tag == compiler__ast__NodeData__IsExpr__TAG) || (!llvm__LlvmType_eq(&l_ty, llvm__LlvmContext_i1_ty(&self->ctx)) && compiler__codegen_llvm_c__LlvmCodeGen_node_ty(self, el_u) != NULL && compiler__codegen_llvm_c__LlvmCodeGen_node_ty(self, el_u)->kind == 1)) {
+cmp = compiler__codegen_llvm_c__LlvmCodeGen_to_i1(self, compiler__codegen_llvm_c__LlvmCodeGen_emit_expr(self, el_u));
+} else if (llvm__LlvmType_eq(&l_ty, compiler__codegen_llvm_c__LlvmCodeGen_kobel_str_ty(self))) {
+cmp = compiler__codegen_llvm_c__LlvmCodeGen_emit_str_eq(self, lv, compiler__codegen_llvm_c__LlvmCodeGen_emit_expr(self, el), false);
+} else {
+llvm__LlvmValue ev = compiler__codegen_llvm_c__LlvmCodeGen_coerce_val(self, compiler__codegen_llvm_c__LlvmCodeGen_emit_expr(self, el), compiler__codegen_llvm_c__LlvmCodeGen_node_ty(self, el), l_ty);
+cmp = compiler__codegen_llvm_c__LlvmCodeGen_emit_cmp_op(self, 25, lv, ev, llvm__LlvmType_is_float(&l_ty), is_u);
+}
+}
+acc = !has_acc ? cmp : llvm__LlvmBuilder_bit_or(&self->builder, acc, cmp, KOBEL_STR("in.or"));
+has_acc = true;
+__for_i = __for_i + 1;
+}
+}
+return acc;
+}
+}
+if (compiler__codegen_llvm_c__LlvmCodeGen_node_ty(self, bin->right) != NULL && compiler__codegen_llvm_c__LlvmCodeGen_node_ty(self, bin->right)->data.tag == compiler__semantic__types__TypePayload__Struct__TAG) {
+llvm__LlvmValue rv = compiler__codegen_llvm_c__LlvmCodeGen_emit_expr(self, bin->right);
+llvm__LlvmType r_ty = llvm__LlvmValue_ty(&rv);
+llvm__LlvmValue rslot = compiler__codegen_llvm_c__LlvmCodeGen_entry_alloca(self, r_ty, KOBEL_STR("in.rng"));
+llvm__LlvmBuilder_store(&self->builder, rv, rslot);
+llvm__LlvmValue sv = llvm__LlvmBuilder_load_field(&self->builder, r_ty, rslot, 0, l_ty, KOBEL_STR("rng.s"));
+llvm__LlvmValue ev = llvm__LlvmBuilder_load_field(&self->builder, r_ty, rslot, 1, l_ty, KOBEL_STR("rng.e"));
+llvm__LlvmValue incl = llvm__LlvmBuilder_load_field(&self->builder, r_ty, rslot, 2, llvm__LlvmContext_i1_ty(&self->ctx), KOBEL_STR("rng.i"));
+llvm__LlvmValue c_inc = compiler__codegen_llvm_c__LlvmCodeGen_emit_range_test(self, lv, sv, ev, true, is_u);
+llvm__LlvmValue c_exc = compiler__codegen_llvm_c__LlvmCodeGen_emit_range_test(self, lv, sv, ev, false, is_u);
+return llvm__LlvmBuilder_select(&self->builder, incl, c_inc, c_exc, KOBEL_STR("in.rv"));
+}
+std__collections__List_str_plus_assign(&self->errors, KOBEL_STR("llvm-c: unsupported RHS for 'in' operator"));
+return llvm__LlvmContext_const_i1(&self->ctx, false);
+}
+
 llvm__LlvmValue compiler__codegen_llvm_c__LlvmCodeGen_emit_binary(compiler__codegen_llvm_c__LlvmCodeGen* self, compiler__ast__AstNode* node, compiler__ast__NodeData__BinaryExpr* bin) {
 if (bin->op == 31 || bin->op == 32) {
 return compiler__codegen_llvm_c__LlvmCodeGen_emit_logical(self, bin);
 }
 if (bin->op == 49) {
 return compiler__codegen_llvm_c__LlvmCodeGen_emit_elvis(self, node, bin);
+}
+if (bin->op == 75) {
+return compiler__codegen_llvm_c__LlvmCodeGen_emit_in_expr(self, bin);
+}
+if (bin->op == 35 || bin->op == 36) {
+return compiler__codegen_llvm_c__LlvmCodeGen_emit_range_value(self, node, bin);
+}
+if ((bin->op == 25 || bin->op == 26 || bin->op == 12 || bin->op == 27 || bin->op == 11 || bin->op == 28) && compiler__codegen_llvm_c__LlvmCodeGen_has_safe_chain(self, bin->left)) {
+return compiler__codegen_llvm_c__LlvmCodeGen_emit_safe_cmp(self, bin);
 }
 compiler__semantic__types__Type* l_sem = compiler__codegen_llvm_c__LlvmCodeGen_node_ty(self, bin->left);
 compiler__semantic__types__Type* r_sem = compiler__codegen_llvm_c__LlvmCodeGen_node_ty(self, bin->right);
@@ -60263,7 +60692,7 @@ llvm__LlvmValue lv = compiler__codegen_llvm_c__LlvmCodeGen_coerce_val(self, lv0,
 llvm__LlvmValue rv = compiler__codegen_llvm_c__LlvmCodeGen_coerce_val(self, rv0, r_sem, target_ty);
 bool is_flt = llvm__LlvmType_is_float(&target_ty);
 bool is_u = compiler__codegen_llvm_c__LlvmCodeGen_is_unsigned_type(self, l_sem) || compiler__codegen_llvm_c__LlvmCodeGen_is_unsigned_type(self, r_sem);
-return bin->op == 25 ? (is_flt ? llvm__LlvmBuilder_fcmp(&self->builder, 1, lv, rv, KOBEL_STR("feq")) : llvm__LlvmBuilder_icmp(&self->builder, 32, lv, rv, KOBEL_STR("eq"))) : bin->op == 26 ? (is_flt ? llvm__LlvmBuilder_fcmp(&self->builder, 6, lv, rv, KOBEL_STR("fne")) : llvm__LlvmBuilder_icmp(&self->builder, 33, lv, rv, KOBEL_STR("ne"))) : bin->op == 12 ? (is_flt ? llvm__LlvmBuilder_fcmp(&self->builder, 4, lv, rv, KOBEL_STR("flt")) : llvm__LlvmBuilder_icmp(&self->builder, is_u ? 36 : 40, lv, rv, KOBEL_STR("lt"))) : bin->op == 27 ? (is_flt ? llvm__LlvmBuilder_fcmp(&self->builder, 5, lv, rv, KOBEL_STR("fle")) : llvm__LlvmBuilder_icmp(&self->builder, is_u ? 37 : 41, lv, rv, KOBEL_STR("le"))) : bin->op == 11 ? (is_flt ? llvm__LlvmBuilder_fcmp(&self->builder, 2, lv, rv, KOBEL_STR("fgt")) : llvm__LlvmBuilder_icmp(&self->builder, is_u ? 34 : 38, lv, rv, KOBEL_STR("gt"))) : bin->op == 28 ? (is_flt ? llvm__LlvmBuilder_fcmp(&self->builder, 3, lv, rv, KOBEL_STR("fge")) : llvm__LlvmBuilder_icmp(&self->builder, is_u ? 35 : 39, lv, rv, KOBEL_STR("ge"))) : compiler__codegen_llvm_c__LlvmCodeGen_emit_arith_op(self, bin->op, lv, rv, is_flt, is_u);
+return bin->op == 25 || bin->op == 26 || bin->op == 12 || bin->op == 27 || bin->op == 11 || bin->op == 28 ? compiler__codegen_llvm_c__LlvmCodeGen_emit_cmp_op(self, bin->op, lv, rv, is_flt, is_u) : compiler__codegen_llvm_c__LlvmCodeGen_emit_arith_op(self, bin->op, lv, rv, is_flt, is_u);
 }
 
 llvm__LlvmValue compiler__codegen_llvm_c__LlvmCodeGen_emit_logical(compiler__codegen_llvm_c__LlvmCodeGen* self, compiler__ast__NodeData__BinaryExpr* bin) {
@@ -60291,12 +60720,17 @@ llvm__LlvmValue fn_val = (llvm__LlvmValue){ self->current_fn };
 llvm__LlvmType res_ty = compiler__codegen_llvm_c__LlvmCodeGen_llvm_type_from_type(self, compiler__codegen_llvm_c__LlvmCodeGen_node_ty(self, node));
 bool is_void = llvm__LlvmType_is_void(&res_ty);
 llvm__LlvmValue slot = !is_void ? compiler__codegen_llvm_c__LlvmCodeGen_entry_alloca(self, res_ty, KOBEL_STR("elvis")) : llvm__LlvmContext_const_i32(&self->ctx, 0);
-llvm__LlvmValue lv = compiler__codegen_llvm_c__LlvmCodeGen_emit_expr(self, bin->left);
-llvm__LlvmValue is_ok = llvm__LlvmType_is_pointer(((llvm__LlvmType[1]){llvm__LlvmValue_ty(&lv)})) ? llvm__LlvmBuilder_icmp(&self->builder, 33, lv, llvm__LlvmType_null_val(((llvm__LlvmType[1]){llvm__LlvmValue_ty(&lv)})), KOBEL_STR("elvis.nn")) : llvm__LlvmType_eq(((llvm__LlvmType[1]){llvm__LlvmValue_ty(&lv)}), compiler__codegen_llvm_c__LlvmCodeGen_kobel_str_ty(self)) ? llvm__LlvmBuilder_icmp(&self->builder, 33, llvm__LlvmBuilder_extract_value(&self->builder, lv, 1, KOBEL_STR("elvis.slen")), llvm__LlvmContext_const_i64(&self->ctx, 0), KOBEL_STR("elvis.sne")) : compiler__codegen_llvm_c__LlvmCodeGen_to_i1(self, lv);
 llvm__LlvmBlock ok_bb = llvm__LlvmContext_append_block(&self->ctx, fn_val, KOBEL_STR("elvis.ok"));
 llvm__LlvmBlock fb_bb = llvm__LlvmContext_append_block(&self->ctx, fn_val, KOBEL_STR("elvis.fb"));
 llvm__LlvmBlock end_bb = llvm__LlvmContext_append_block(&self->ctx, fn_val, KOBEL_STR("elvis.end"));
+compiler__ast__AstNode* lv_u = compiler__ast__AstNode_unwrap_group(bin->left);
+llvm__LlvmValue lv = compiler__codegen_llvm_c__LlvmCodeGen_has_safe_chain(self, lv_u) ? compiler__codegen_llvm_c__LlvmCodeGen_emit_safe_chain_val(self, lv_u, fb_bb) : compiler__codegen_llvm_c__LlvmCodeGen_emit_expr(self, bin->left);
+if (compiler__codegen_llvm_c__LlvmCodeGen_has_safe_chain(self, lv_u) && !llvm__LlvmType_is_pointer(((llvm__LlvmType[1]){llvm__LlvmValue_ty(&lv)})) && !llvm__LlvmType_eq(((llvm__LlvmType[1]){llvm__LlvmValue_ty(&lv)}), compiler__codegen_llvm_c__LlvmCodeGen_kobel_str_ty(self))) {
+llvm__LlvmBuilder_br(&self->builder, ok_bb);
+} else {
+llvm__LlvmValue is_ok = llvm__LlvmType_is_pointer(((llvm__LlvmType[1]){llvm__LlvmValue_ty(&lv)})) ? llvm__LlvmBuilder_icmp(&self->builder, 33, lv, llvm__LlvmType_null_val(((llvm__LlvmType[1]){llvm__LlvmValue_ty(&lv)})), KOBEL_STR("elvis.nn")) : llvm__LlvmType_eq(((llvm__LlvmType[1]){llvm__LlvmValue_ty(&lv)}), compiler__codegen_llvm_c__LlvmCodeGen_kobel_str_ty(self)) ? llvm__LlvmBuilder_icmp(&self->builder, 33, llvm__LlvmBuilder_extract_value(&self->builder, lv, 0, KOBEL_STR("elvis.sp")), llvm__LlvmType_null_val(((llvm__LlvmType[1]){llvm__LlvmContext_ptr_ty(&self->ctx, 0)})), KOBEL_STR("elvis.snn")) : compiler__codegen_llvm_c__LlvmCodeGen_to_i1(self, lv);
 llvm__LlvmBuilder_cond_br(&self->builder, is_ok, ok_bb, fb_bb);
+}
 llvm__LlvmBuilder_position_at_end(&self->builder, ok_bb);
 if (!is_void) {
 llvm__LlvmBuilder_store(&self->builder, compiler__codegen_llvm_c__LlvmCodeGen_coerce_val(self, lv, compiler__codegen_llvm_c__LlvmCodeGen_node_ty(self, bin->left), res_ty), slot);
@@ -60413,6 +60847,26 @@ return llvm__LlvmBuilder_extract_value(&self->builder, sv, 1, KOBEL_STR("str.len
 if (kobel_streq(mem->member, KOBEL_STR("data")) || kobel_streq(mem->member, KOBEL_STR("c_str"))) {
 return llvm__LlvmBuilder_extract_value(&self->builder, sv, 0, KOBEL_STR("str.data"));
 }
+}
+if (compiler__codegen_llvm_c__LlvmCodeGen_has_safe_chain(self, node)) {
+llvm__LlvmType res_ty = compiler__codegen_llvm_c__LlvmCodeGen_llvm_type_from_type(self, compiler__codegen_llvm_c__LlvmCodeGen_node_ty(self, node));
+bool is_void = llvm__LlvmType_is_void(&res_ty);
+llvm__LlvmValue slot = !is_void ? compiler__codegen_llvm_c__LlvmCodeGen_entry_alloca(self, res_ty, KOBEL_STR("snav")) : llvm__LlvmContext_const_i32(&self->ctx, 0);
+llvm__LlvmValue fn_val = (llvm__LlvmValue){ self->current_fn };
+llvm__LlvmBlock null_bb = llvm__LlvmContext_append_block(&self->ctx, fn_val, KOBEL_STR("snav.null"));
+llvm__LlvmBlock end_bb = llvm__LlvmContext_append_block(&self->ctx, fn_val, KOBEL_STR("snav.end"));
+llvm__LlvmValue sv = compiler__codegen_llvm_c__LlvmCodeGen_emit_safe_chain_val(self, node, null_bb);
+if (!is_void) {
+llvm__LlvmBuilder_store(&self->builder, sv, slot);
+}
+llvm__LlvmBuilder_br(&self->builder, end_bb);
+llvm__LlvmBuilder_position_at_end(&self->builder, null_bb);
+if (!is_void) {
+llvm__LlvmBuilder_store(&self->builder, compiler__codegen_llvm_c__LlvmCodeGen_zero_val(self, res_ty), slot);
+}
+llvm__LlvmBuilder_br(&self->builder, end_bb);
+llvm__LlvmBuilder_position_at_end(&self->builder, end_bb);
+return is_void ? llvm__LlvmContext_const_i32(&self->ctx, 0) : llvm__LlvmBuilder_load(&self->builder, res_ty, slot, KOBEL_STR("snav.v"));
 }
 llvm__RawValue* field_ptr = compiler__codegen_llvm_c__LlvmCodeGen_try_member_field_ptr(self, node, mem);
 llvm__LlvmType res_ty = compiler__codegen_llvm_c__LlvmCodeGen_llvm_type_from_type(self, compiler__codegen_llvm_c__LlvmCodeGen_node_ty(self, node));
@@ -62066,6 +62520,9 @@ compiler__codegen_llvm_c__LlvmCodeGen_bind_local(self, vd->name, (compiler__code
 if (vd->initializer != NULL) {
 compiler__codegen_llvm_c__LlvmCodeGen_register_local_drop(self, vd->name, slot, sem_ty);
 }
+} else if (n != NULL && n->data.tag == compiler__ast__NodeData__DestructDeclStmt__TAG) {
+compiler__ast__NodeData__DestructDeclStmt* dd = (compiler__ast__NodeData__DestructDeclStmt*)(&n->data.u.DestructDeclStmt);
+compiler__codegen_llvm_c__LlvmCodeGen_emit_destruct_decl(self, n, dd);
 } else if (n != NULL && n->data.tag == compiler__ast__NodeData__AssignExpr__TAG) {
 compiler__ast__NodeData__AssignExpr* asgn = (compiler__ast__NodeData__AssignExpr*)(&n->data.u.AssignExpr);
 compiler__codegen_llvm_c__LlvmCodeGen_emit_assign_expr(self, asgn);
@@ -62138,6 +62595,126 @@ compiler__ast__NodeData__ExprStmt* es = (compiler__ast__NodeData__ExprStmt*)(&n-
 llvm__LlvmValue _v = compiler__codegen_llvm_c__LlvmCodeGen_emit_expr(self, es->expr);
 } else {
 llvm__LlvmValue _v = compiler__codegen_llvm_c__LlvmCodeGen_emit_expr(self, n);
+}
+}
+
+void compiler__codegen_llvm_c__LlvmCodeGen_emit_destruct_decl(compiler__codegen_llvm_c__LlvmCodeGen* self, compiler__ast__AstNode* node, compiler__ast__NodeData__DestructDeclStmt* dd) {
+compiler__semantic__types__Type* init_ty = compiler__codegen_llvm_c__LlvmCodeGen_node_ty(self, dd->initializer);
+compiler__semantic__types__Type* inner_ty = init_ty;
+llvm__LlvmValue base_ptr = llvm__LlvmType_null_val(((llvm__LlvmType[1]){llvm__LlvmContext_ptr_ty(&self->ctx, 0)}));
+{
+compiler__semantic__types__TypePayload__Pointer* pt = NULL;
+if (init_ty != NULL && init_ty->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG && (pt = (compiler__semantic__types__TypePayload__Pointer*)(&init_ty->data.u.Pointer), 1)) {
+inner_ty = pt->pointee;
+base_ptr = compiler__codegen_llvm_c__LlvmCodeGen_emit_expr(self, dd->initializer);
+} else {
+llvm__LlvmType init_ll = compiler__codegen_llvm_c__LlvmCodeGen_llvm_type_from_type(self, init_ty);
+llvm__LlvmValue init_v = compiler__codegen_llvm_c__LlvmCodeGen_emit_expr(self, dd->initializer);
+base_ptr = compiler__codegen_llvm_c__LlvmCodeGen_entry_alloca(self, init_ll, KOBEL_STR("destruct"));
+llvm__LlvmBuilder_store(&self->builder, init_v, base_ptr);
+}
+}
+compiler__semantic__types__MethodInfo* mi = self->symtab != NULL ? compiler__semantic__symbols__SymbolTable_get_resolved_method(self->symtab, node) : NULL;
+{
+compiler__semantic__types__TypePayload__Fn* fn_t = NULL;
+if (mi != NULL && mi->fn_type != NULL && mi->fn_type->data.tag == compiler__semantic__types__TypePayload__Fn__TAG && (fn_t = (compiler__semantic__types__TypePayload__Fn*)(&mi->fn_type->data.u.Fn), 1)) {
+compiler__codegen_llvm_c__LlvmFnInfo* info_opt = compiler__codegen_llvm_c__LlvmCodeGen_get_or_declare_fn(self, mi->c_name);
+if (info_opt == NULL) {
+std__collections__List_str_plus_assign(&self->errors, kobel_concat((const kobel_str[]){ KOBEL_STR("llvm-c: unresolved unpack method '"), mi->c_name, KOBEL_STR("'") }, 3));
+return;
+}
+compiler__codegen_llvm_c__LlvmFnInfo info = *info_opt;
+bool is_indexed = fn_t->param_types.len == 2 && compiler__semantic__types__Type_is_integer(std__collections__List_ptr_compiler__semantic__types__Type_get(&fn_t->param_types, 1)) && (*fn_t->return_type).kind != 0;
+bool pass_ptr = fn_t->param_types.len > 0 ? std__collections__List_ptr_compiler__semantic__types__Type_get(&fn_t->param_types, 0) != NULL && std__collections__List_ptr_compiler__semantic__types__Type_get(&fn_t->param_types, 0)->data.tag == compiler__semantic__types__TypePayload__Pointer__TAG : true;
+llvm__LlvmValue recv_arg = pass_ptr ? base_ptr : llvm__LlvmBuilder_load(&self->builder, compiler__codegen_llvm_c__LlvmCodeGen_llvm_type_from_type(self, inner_ty), base_ptr, KOBEL_STR("unpack.self"));
+if (is_indexed) {
+llvm__LlvmType elem_ty = compiler__codegen_llvm_c__LlvmCodeGen_llvm_type_from_type(self, fn_t->return_type);
+llvm__LlvmType idx_ty = compiler__codegen_llvm_c__LlvmCodeGen_llvm_type_from_type(self, std__collections__List_ptr_compiler__semantic__types__Type_get(&fn_t->param_types, 1));
+{
+size_t __for_n = std__collections__List_str_count(&dd->names);
+size_t __for_i = 0;
+while (__for_i < __for_n) {
+size_t i = __for_i;
+kobel_str nm = std__collections__List_str_at(&dd->names, __for_i);
+std__collections__List_llvm__LlvmValue args = std__collections__List_llvm__LlvmValue_new(NULL, 0);
+bool __kobel_alive_args = true;
+std__collections__List_llvm__LlvmValue_plus_assign(&args, recv_arg);
+std__collections__List_llvm__LlvmValue_plus_assign(&args, llvm__LlvmType_const_int(&idx_ty, (uint64_t)i, false));
+llvm__LlvmValue fv = llvm__LlvmBuilder_call(&self->builder, info.fn_ty, info.val_ref, &args, nm);
+llvm__LlvmValue slot = compiler__codegen_llvm_c__LlvmCodeGen_entry_alloca(self, elem_ty, nm);
+llvm__LlvmBuilder_store(&self->builder, fv, slot);
+compiler__codegen_llvm_c__LlvmCodeGen_bind_local(self, nm, (compiler__codegen_llvm_c__LlvmLocal){ slot, elem_ty, fn_t->return_type, false, NULL });
+__for_i = __for_i + 1;
+if (__kobel_alive_args) __kobel_drop_std__collections__List_llvm__LlvmValue(&args);
+}
+}
+return;
+}
+compiler__semantic__types__Type* ret_ty = fn_t->return_type;
+llvm__LlvmType ret_ll = compiler__codegen_llvm_c__LlvmCodeGen_llvm_type_from_type(self, ret_ty);
+std__collections__List_llvm__LlvmValue args = std__collections__List_llvm__LlvmValue_new(NULL, 0);
+bool __kobel_alive_args = true;
+std__collections__List_llvm__LlvmValue_plus_assign(&args, recv_arg);
+llvm__LlvmValue tup_v = llvm__LlvmBuilder_call(&self->builder, info.fn_ty, info.val_ref, &args, KOBEL_STR("unpack"));
+if (dd->names.len == 1 && !(ret_ty != NULL && ret_ty->data.tag == compiler__semantic__types__TypePayload__Tuple__TAG)) {
+kobel_str nm = std__collections__List_str_get(&dd->names, 0);
+llvm__LlvmValue slot = compiler__codegen_llvm_c__LlvmCodeGen_entry_alloca(self, ret_ll, nm);
+llvm__LlvmBuilder_store(&self->builder, tup_v, slot);
+compiler__codegen_llvm_c__LlvmCodeGen_bind_local(self, nm, (compiler__codegen_llvm_c__LlvmLocal){ slot, ret_ll, ret_ty, false, NULL });
+if (__kobel_alive_args) __kobel_drop_std__collections__List_llvm__LlvmValue(&args);
+return;
+}
+llvm__LlvmValue tup_p = compiler__codegen_llvm_c__LlvmCodeGen_entry_alloca(self, ret_ll, KOBEL_STR("unpack.tup"));
+llvm__LlvmBuilder_store(&self->builder, tup_v, tup_p);
+{
+size_t __for_n = std__collections__List_str_count(&dd->names);
+size_t __for_i = 0;
+while (__for_i < __for_n) {
+size_t i = __for_i;
+kobel_str nm = std__collections__List_str_at(&dd->names, __for_i);
+compiler__semantic__types__Type* f_sem = NULL;
+{
+compiler__semantic__types__TypePayload__Tuple* tup = NULL;
+if (ret_ty != NULL && ret_ty->data.tag == compiler__semantic__types__TypePayload__Tuple__TAG && (tup = (compiler__semantic__types__TypePayload__Tuple*)(&ret_ty->data.u.Tuple), 1) && i < tup->elements.len) {
+f_sem = std__collections__List_ptr_compiler__semantic__types__Type_get(&tup->elements, i);
+}
+}
+llvm__LlvmType f_ll = f_sem != NULL ? compiler__codegen_llvm_c__LlvmCodeGen_llvm_type_from_type(self, f_sem) : llvm__LlvmContext_i64_ty(&self->ctx);
+llvm__LlvmValue fv = llvm__LlvmBuilder_load_field(&self->builder, ret_ll, tup_p, (uint32_t)i, f_ll, nm);
+llvm__LlvmValue slot = compiler__codegen_llvm_c__LlvmCodeGen_entry_alloca(self, f_ll, nm);
+llvm__LlvmBuilder_store(&self->builder, fv, slot);
+compiler__codegen_llvm_c__LlvmCodeGen_bind_local(self, nm, (compiler__codegen_llvm_c__LlvmLocal){ slot, f_ll, f_sem, false, NULL });
+__for_i = __for_i + 1;
+}
+}
+if (__kobel_alive_args) __kobel_drop_std__collections__List_llvm__LlvmValue(&args);
+return;
+}
+}
+llvm__LlvmType base_ll = compiler__codegen_llvm_c__LlvmCodeGen_llvm_type_from_type(self, inner_ty);
+{
+size_t __for_n = std__collections__List_str_count(&dd->names);
+size_t __for_i = 0;
+while (__for_i < __for_n) {
+size_t i = __for_i;
+kobel_str nm = std__collections__List_str_at(&dd->names, __for_i);
+compiler__semantic__types__Type* f_sem = NULL;
+{
+compiler__semantic__types__TypePayload__Tuple* tup = NULL;
+compiler__semantic__types__TypePayload__Struct* sp = NULL;
+if (inner_ty != NULL && inner_ty->data.tag == compiler__semantic__types__TypePayload__Tuple__TAG && (tup = (compiler__semantic__types__TypePayload__Tuple*)(&inner_ty->data.u.Tuple), 1) && i < tup->elements.len) {
+f_sem = std__collections__List_ptr_compiler__semantic__types__Type_get(&tup->elements, i);
+} else if (inner_ty != NULL && inner_ty->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (sp = (compiler__semantic__types__TypePayload__Struct*)(&inner_ty->data.u.Struct), 1) && i < (*sp->info).fields.len) {
+f_sem = std__collections__List_compiler__semantic__types__StructField_get(&(*sp->info).fields, i).type_ptr;
+}
+}
+llvm__LlvmType f_ll = f_sem != NULL ? compiler__codegen_llvm_c__LlvmCodeGen_llvm_type_from_type(self, f_sem) : llvm__LlvmContext_i64_ty(&self->ctx);
+llvm__LlvmValue fv = llvm__LlvmBuilder_load_field(&self->builder, base_ll, base_ptr, (uint32_t)i, f_ll, nm);
+llvm__LlvmValue slot = compiler__codegen_llvm_c__LlvmCodeGen_entry_alloca(self, f_ll, nm);
+llvm__LlvmBuilder_store(&self->builder, fv, slot);
+compiler__codegen_llvm_c__LlvmCodeGen_bind_local(self, nm, (compiler__codegen_llvm_c__LlvmLocal){ slot, f_ll, f_sem, false, NULL });
+__for_i = __for_i + 1;
+}
 }
 }
 

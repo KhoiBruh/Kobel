@@ -138,18 +138,19 @@ impl LlvmCodeGen {
 		val start_v = self.coerce_val(self.emit_expr(fs.range_start), start_sem, ty);
 		val end_v = self.coerce_val(self.emit_expr(fs.range_end), self.node_ty(fs.range_end), ty);
 
-		self.enter_scope();
-		val slot = self.entry_alloca(ty, vname);
-		self.builder.store(start_v, slot);
-		self.bind_local(vname, LlvmLocal(slot, ty, start_sem, false));
-
-		// Detect descending range at runtime so `5..0` and `5..<0` both work.
+		// Detect descending range at runtime so `5..0`, `5..<0`, and `4>..<0` all work.
 		val is_desc = self.builder.icmp(
 			if (is_u) IntPred.UGT else IntPred.SGT, start_v, end_v, "for.desc"
 		);
 		val step_v = self.builder.select(
 			is_desc, ty.const_int(0 - 1 as u64, true), ty.const_int(1), "for.stepv"
 		);
+		val init_v = if (fs.is_open) self.builder.add(start_v, step_v, "for.open.i") else start_v;
+
+		self.enter_scope();
+		val slot = self.entry_alloca(ty, vname);
+		self.builder.store(init_v, slot);
+		self.bind_local(vname, LlvmLocal(slot, ty, start_sem, false));
 
 		val cond_bb = self.ctx.append_block(fn_val, "for.cond");
 		val body_bb = self.ctx.append_block(fn_val, "for.body");
@@ -185,6 +186,28 @@ impl LlvmCodeGen {
 		self.exit_scope();
 	}
 
+	pub fn emit_range_test(
+		*self, val_v: LlvmValue, start_v: LlvmValue, end_v: LlvmValue, is_incl: bool, is_u: bool
+	): LlvmValue {
+		val ge_p = if (is_u) IntPred.UGE else IntPred.SGE;
+		val le_p = if (is_incl) (if (is_u) IntPred.ULE else IntPred.SLE)
+			else (if (is_u) IntPred.ULT else IntPred.SLT);
+		val r_le_p = if (is_u) IntPred.ULE else IntPred.SLE;
+		val r_ge_p = if (is_incl) (if (is_u) IntPred.UGE else IntPred.SGE)
+			else (if (is_u) IntPred.UGT else IntPred.SGT);
+		val fwd = self.builder.bit_and(
+			self.builder.icmp(ge_p, val_v, start_v, "rng.ge"),
+			self.builder.icmp(le_p, val_v, end_v, "rng.le"),
+			"rng.fwd"
+		);
+		val rev = self.builder.bit_and(
+			self.builder.icmp(r_le_p, val_v, start_v, "rng.rle"),
+			self.builder.icmp(r_ge_p, val_v, end_v, "rng.rge"),
+			"rng.rev"
+		);
+		return self.builder.bit_or(fwd, rev, "rng.hit");
+	}
+
 	pub fn emit_arm_cond(
 		&self, subj: LlvmValue, has_subj: bool, subj_sem: ?*Type, arm: *WhenArm
 	): LlvmValue {
@@ -202,24 +225,7 @@ impl LlvmCodeGen {
 			} else if (upat is BinaryExpr as bin && bin.op in [TokenType.DOT_DOT, TokenType.DOT_DOT_LESS]) {
 				val sv = self.coerce_val(self.emit_expr(bin.left), self.node_ty(bin.left), subj_ty);
 				val ev = self.coerce_val(self.emit_expr(bin.right), self.node_ty(bin.right), subj_ty);
-				val is_incl = bin.op == TokenType.DOT_DOT;
-				val ge_p = if (is_u) IntPred.UGE else IntPred.SGE;
-				val le_p = if (is_incl) (if (is_u) IntPred.ULE else IntPred.SLE)
-					else (if (is_u) IntPred.ULT else IntPred.SLT);
-				val r_le_p = if (is_u) IntPred.ULE else IntPred.SLE;
-				val r_ge_p = if (is_incl) (if (is_u) IntPred.UGE else IntPred.SGE)
-					else (if (is_u) IntPred.UGT else IntPred.SGT);
-				val fwd = self.builder.bit_and(
-					self.builder.icmp(ge_p, subj, sv, "rng.ge"),
-					self.builder.icmp(le_p, subj, ev, "rng.le"),
-					"rng.fwd"
-				);
-				val rev = self.builder.bit_and(
-					self.builder.icmp(r_le_p, subj, sv, "rng.rle"),
-					self.builder.icmp(r_ge_p, subj, ev, "rng.rge"),
-					"rng.rev"
-				);
-				cmp = self.builder.bit_or(fwd, rev, "rng.hit");
+				cmp = self.emit_range_test(subj, sv, ev, bin.op == TokenType.DOT_DOT, is_u);
 			} else if (subj_ty.eq(self.kobel_str_ty())) {
 				cmp = self.emit_str_eq(subj, self.emit_expr(pat), false);
 			} else if (subj_ty.is_float()) {

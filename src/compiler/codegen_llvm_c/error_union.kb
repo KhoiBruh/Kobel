@@ -216,6 +216,10 @@ impl LlvmCodeGen {
 		var pat = st.get_is_pattern(is_e.target_type);
 		if (pat.tag_const.empty()) pat = st.get_is_pattern(node);
 		if (!pat.tag_const.empty()) {
+			val first_c = pat.tag_const[0];
+			if (first_c in '0'..'9' || (first_c == '-' && pat.tag_const.len > 1 && pat.tag_const[1] in '0'..'9')) {
+				return EvalInt(true, parse_i64_literal(pat.tag_const));
+			}
 			val ev = self.enum_vals[pat.tag_const];
 			if (ev != null) return EvalInt(true, *ev);
 			for (en in st.enums) {
@@ -247,8 +251,9 @@ impl LlvmCodeGen {
 		val enum_cand: ?*EnumInfo = when (subj_ty) {
 			is TypePayload.Enum as e1 -> e1.info;
 			is TypePayload.Pointer as pt1 -> {
-				if (pt1.pointee is TypePayload.Enum as e2) yield e2.info;
-				yield null;
+				var res: ?*EnumInfo = null;
+				if (pt1.pointee is TypePayload.Enum as e2) res = e2.info;
+				yield res;
 			}
 			is TypePayload.Struct as sp1 -> {
 				yield st.find_enum_info(sp1.info.c_name) ?: st.find_enum_info(sp1.info.name);
@@ -275,8 +280,52 @@ impl LlvmCodeGen {
 		val tag_res = self.resolve_is_tag(node, is_e, subj_ty);
 		if (!tag_res.ok) return self.ctx.const_i1(false);
 		val tag_val = tag_res.value;
+		if (self.has_safe_chain(subj_node)) {
+			val fn_val = LlvmValue(self.current_fn!);
+			val slot = self.entry_alloca(self.ctx.i1_ty(), "is.snav");
+			val null_bb = self.ctx.append_block(fn_val, "is.nl");
+			val end_bb = self.ctx.append_block(fn_val, "is.end");
+			val sv = self.emit_safe_chain_val(subj_node, null_bb);
+			val s_ty = sv.ty();
+			var eq = self.ctx.const_i1(false);
+			if (s_ty.is_struct()) {
+				val tmp = self.entry_alloca(s_ty, "is.tmp");
+				self.builder.store(sv, tmp);
+				val tag = self.builder.load_field(s_ty, tmp, 0, self.ctx.i32_ty(), "is.tag");
+				eq = self.builder.icmp(IntPred.EQ, tag, self.ctx.const_i32(tag_val), "is.eq");
+			} else {
+				eq = self.builder.icmp(IntPred.EQ, sv, s_ty.const_int(tag_val as u64, tag_val < 0), "is.eq");
+			}
+			self.builder.store(eq, slot);
+			self.builder.br(end_bb);
+			self.builder.position_at_end(null_bb);
+			self.builder.store(self.ctx.const_i1(false), slot);
+			self.builder.br(end_bb);
+			self.builder.position_at_end(end_bb);
+			return self.builder.load(self.ctx.i1_ty(), slot, "is.sv");
+		}
 		val sv = self.emit_expr(subj_node);
 		val s_ty = sv.ty();
+		if (s_ty.is_pointer()) {
+			if (subj_ty is TypePayload.Pointer as pt) {
+				if (pt.pointee is TypePayload.Enum as ep) {
+					if (ep.info.is_payload || ep.info.is_fault) {
+						val e_ty = self.ensure_payload_enum_def(ep.info);
+						val tag = self.builder.load_field(e_ty, sv, 0, self.ctx.i32_ty(), "is.ptag");
+						return self.builder.icmp(IntPred.EQ, tag, self.ctx.const_i32(tag_val), "is.eq");
+					}
+					val u_ty = self.llvm_type_from_type(ep.info.underlying);
+					val v = self.builder.load(u_ty, sv, "is.pval");
+					return self.builder.icmp(IntPred.EQ, v, u_ty.const_int(tag_val as u64, tag_val < 0), "is.eq");
+				}
+				if (pt.pointee is TypePayload.Struct as sp) {
+					val tag = self.builder.load_field(self.ensure_struct_def(sp.info), sv, 0, self.ctx.i32_ty(), "is.ptag");
+					return self.builder.icmp(IntPred.EQ, tag, self.ctx.const_i32(tag_val), "is.eq");
+				}
+			}
+			val tag = self.builder.load(self.ctx.i32_ty(), sv, "is.ptag");
+			return self.builder.icmp(IntPred.EQ, tag, self.ctx.const_i32(tag_val), "is.eq");
+		}
 		if (s_ty.is_struct()) {
 			val slot = self.entry_alloca(s_ty, "is.tmp");
 			self.builder.store(sv, slot);

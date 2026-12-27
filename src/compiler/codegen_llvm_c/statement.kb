@@ -137,6 +137,7 @@ impl LlvmCodeGen {
 				self.bind_local(vd.name, LlvmLocal(slot, ty, sem_ty, false));
 				if (vd.initializer != null) self.register_local_drop(vd.name, slot, sem_ty);
 			}
+			is DestructDeclStmt as dd -> self.emit_destruct_decl(n, dd);
 			is AssignExpr as asgn -> self.emit_assign_expr(asgn);
 			is UpdateExpr as upd -> self.emit_update_expr(upd);
 			is ReturnStmt as ret -> {
@@ -194,6 +195,91 @@ impl LlvmCodeGen {
 			else -> {
 				val _v = self.emit_expr(n);
 			}
+		}
+	}
+
+	fn emit_destruct_decl(&self, node: *AstNode, dd: *DestructDeclStmt) {
+		val init_ty = self.node_ty(dd.initializer);
+		var inner_ty = init_ty;
+		var base_ptr = self.ctx.ptr_ty().null_val();
+		if (init_ty is TypePayload.Pointer as pt) {
+			inner_ty = pt.pointee;
+			base_ptr = self.emit_expr(dd.initializer);
+		} else {
+			val init_ll = self.llvm_type_from_type(init_ty);
+			val init_v = self.emit_expr(dd.initializer);
+			base_ptr = self.entry_alloca(init_ll, "destruct");
+			self.builder.store(init_v, base_ptr);
+		}
+		val mi = self.symtab?.get_resolved_method(node);
+		if (mi != null && mi.fn_type is TypePayload.Fn as fn_t) {
+			val info_opt = self.get_or_declare_fn(mi.c_name);
+			if (info_opt == null) {
+				self.errors += "llvm-c: unresolved unpack method '${mi.c_name}'";
+				return;
+			}
+			val info = *info_opt;
+			val is_indexed = fn_t.param_types.len == 2
+				&& fn_t.param_types[1].is_integer()
+				&& fn_t.return_type.kind != DataType.NONE;
+			val pass_ptr = if (fn_t.param_types.len > 0) fn_t.param_types[0] is TypePayload.Pointer
+				else true;
+			val recv_arg = if (pass_ptr) base_ptr
+				else self.builder.load(self.llvm_type_from_type(inner_ty), base_ptr, "unpack.self");
+
+			if (is_indexed) {
+				val elem_ty = self.llvm_type_from_type(fn_t.return_type);
+				val idx_ty = self.llvm_type_from_type(fn_t.param_types[1]);
+				for (i, nm in dd.names) {
+					var args = List<LlvmValue>();
+					args += recv_arg;
+					args += idx_ty.const_int(i as u64);
+					val fv = self.builder.call(info.fn_ty, info.val_ref, &args, nm);
+					val slot = self.entry_alloca(elem_ty, nm);
+					self.builder.store(fv, slot);
+					self.bind_local(nm, LlvmLocal(slot, elem_ty, fn_t.return_type, false));
+				}
+				return;
+			}
+
+			val ret_ty = fn_t.return_type;
+			val ret_ll = self.llvm_type_from_type(ret_ty);
+			var args = List<LlvmValue>();
+			args += recv_arg;
+			val tup_v = self.builder.call(info.fn_ty, info.val_ref, &args, "unpack");
+			if (dd.names.len == 1 && !(ret_ty is TypePayload.Tuple)) {
+				val nm = dd.names[0];
+				val slot = self.entry_alloca(ret_ll, nm);
+				self.builder.store(tup_v, slot);
+				self.bind_local(nm, LlvmLocal(slot, ret_ll, ret_ty, false));
+				return;
+			}
+			val tup_p = self.entry_alloca(ret_ll, "unpack.tup");
+			self.builder.store(tup_v, tup_p);
+			for (i, nm in dd.names) {
+				var f_sem: ?*Type = null;
+				if (ret_ty is TypePayload.Tuple as tup && i < tup.elements.len) f_sem = tup.elements[i];
+				val f_ll = if (f_sem != null) self.llvm_type_from_type(f_sem) else self.ctx.i64_ty();
+				val fv = self.builder.load_field(ret_ll, tup_p, i as u32, f_ll, nm);
+				val slot = self.entry_alloca(f_ll, nm);
+				self.builder.store(fv, slot);
+				self.bind_local(nm, LlvmLocal(slot, f_ll, f_sem, false));
+			}
+			return;
+		}
+
+		val base_ll = self.llvm_type_from_type(inner_ty);
+		for (i, nm in dd.names) {
+			var f_sem: ?*Type = null;
+			if (inner_ty is TypePayload.Tuple as tup && i < tup.elements.len) f_sem = tup.elements[i];
+			else if (inner_ty is TypePayload.Struct as sp && i < sp.info.fields.len) {
+				f_sem = sp.info.fields[i].type_ptr;
+			}
+			val f_ll = if (f_sem != null) self.llvm_type_from_type(f_sem) else self.ctx.i64_ty();
+			val fv = self.builder.load_field(base_ll, base_ptr, i as u32, f_ll, nm);
+			val slot = self.entry_alloca(f_ll, nm);
+			self.builder.store(fv, slot);
+			self.bind_local(nm, LlvmLocal(slot, f_ll, f_sem, false));
 		}
 	}
 

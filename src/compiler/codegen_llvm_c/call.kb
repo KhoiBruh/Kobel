@@ -3,6 +3,7 @@ mod compiler.codegen_llvm_c;
 use std.collections.*;
 
 use compiler.ast.*;
+use compiler.lexer.*;
 use compiler.semantic.types.*;
 use llvm.*;
 
@@ -231,6 +232,58 @@ impl LlvmCodeGen {
 		args.add(self.ctx.const_i64(count as i64));
 	}
 
+	fn is_param_borrow(&self, callee_name: str, p_idx: usz): bool {
+		val def = self.fn_defs[callee_name] ?: return false;
+		if (def.node is FnDecl as f && p_idx < f.params.len) {
+			val p = f.params.at_ptr(p_idx);
+			if (p.name == "self") {
+				if (p.receiver == Receiver.PTR_MUT || f.is_drop) return true;
+				if (p.receiver == Receiver.PTR_CONST) {
+					if (def.self_struct == null && def.self_ty_fb != null) {
+						val fb = LlvmType(def.self_ty_fb!);
+						if (!fb.is_struct() || fb.eq(self.kobel_str_ty())) return false;
+					}
+					return true;
+				}
+				return false;
+			}
+			val p_ty = self.llvm_type_from_ast(p.type_node);
+			return p.receiver == Receiver.PTR_MUT
+				|| (p.receiver == Receiver.PTR_CONST && p_ty.is_struct() && !p_ty.eq(self.kobel_str_ty()));
+		}
+		return false;
+	}
+
+	fn emit_arg_for_param(&self, callee_name: str, p_idx: usz, arg: ?*AstNode): LlvmValue {
+		val a = arg ?: return self.ctx.const_i64(0);
+		val au = a.unwrap_group();
+		if (au is UnaryExpr as ua && ua.op == TokenType.AMPERSAND) return self.emit_expr(a);
+		val a_sem = self.node_ty(a);
+		if (self.is_param_borrow(callee_name, p_idx) && a_sem != null && !(a_sem is TypePayload.Pointer)) {
+			if (au is IdentifierExpr as id) {
+				val loc = self.locals[id.name];
+				if (loc != null && (loc.is_ptr_borrow || loc.ty.is_pointer())) return self.emit_expr(a);
+				if (
+					loc != null
+					|| self.globals[self.decl_name(au, id.name)] != null
+					|| self.globals[id.name] != null
+				) {
+					return self.emit_lvalue(a);
+				}
+			} else if (au is MemberExpr || au is IndexExpr) {
+				return self.emit_lvalue(a);
+			} else if (au is UnaryExpr as u && u.op == TokenType.STAR) {
+				return self.emit_lvalue(a);
+			}
+			val v = self.emit_expr(a);
+			if (v.ty().is_pointer()) return v;
+			val slot = self.entry_alloca(v.ty(), "arg.tmp");
+			self.builder.store(v, slot);
+			return slot;
+		}
+		return self.emit_expr(a);
+	}
+
 	pub fn emit_call(&self, node: *AstNode, call: *CallExpr): LlvmValue {
 		if (call.callee is MemberExpr as mem) {
 			val intr = self.try_emit_member_intrinsic(call, mem);
@@ -239,6 +292,8 @@ impl LlvmCodeGen {
 
 		var callee_name = "";
 		var args = List<LlvmValue>();
+		var safe_null_raw: ?*RawBasicBlock = null;
+		var safe_end_raw: ?*RawBasicBlock = null;
 		val resolved_mi = self.symtab?.get_resolved_method(node);
 		if (resolved_mi != null) {
 			callee_name = resolved_mi.c_name;
@@ -249,11 +304,26 @@ impl LlvmCodeGen {
 				if (resolved_mi.fn_type is TypePayload.Fn as fn_t && fn_t.param_types.len > 0) {
 					pass_ptr = fn_t.param_types[0] is TypePayload.Pointer;
 				}
-				if (pass_ptr) {
+				if (mem.is_safe && recv_ty is TypePayload.Pointer) {
+					val fn_val = LlvmValue(self.current_fn!);
+					val null_bb = self.ctx.append_block(fn_val, "safec.nl");
+					val end_bb = self.ctx.append_block(fn_val, "safec.end");
+					val nn_bb = self.ctx.append_block(fn_val, "safec.nn");
+					safe_null_raw = null_bb.raw;
+					safe_end_raw = end_bb.raw;
+					val recv_p = if (self.has_safe_chain(recv_node)) self.emit_safe_chain_val(recv_node, null_bb)
+						else self.emit_expr(recv_node);
+					self.builder.cond_br(
+						self.builder.icmp(IntPred.NE, recv_p, recv_p.ty().null_val(), "safec.nz"),
+						nn_bb, null_bb
+					);
+					self.builder.position_at_end(nn_bb);
+					args += recv_p;
+				} else if (pass_ptr) {
 					var is_local_ptr = recv_ty is TypePayload.Pointer;
 					if (!is_local_ptr && recv_node.unwrap_group() is IdentifierExpr as roid) {
 						val loc = self.locals[roid.name];
-						if (loc != null && loc.is_ptr_borrow) is_local_ptr = true;
+						if (loc != null && (loc.is_ptr_borrow || loc.ty.is_pointer())) is_local_ptr = true;
 					}
 					args += if (is_local_ptr) self.emit_expr(recv_node) else self.emit_lvalue(recv_node);
 				} else {
@@ -277,14 +347,17 @@ impl LlvmCodeGen {
 		}
 		val info = *info_opt;
 
+		val fn_param_tys = info.fn_ty.param_types();
 		if (info.vararg_idx >= 0 && info.vararg_elem_ty != null) {
 			self.pack_varargs(call, &info, &args);
 		} else {
-			for (arg in call.args) args += self.emit_expr(arg);
+			val arg_base = args.len;
+			for (i in 0..<call.args.len) {
+				args += self.emit_arg_for_param(callee_name, arg_base + i, call.args[i]);
+			}
 		}
 
 		// Coerce arguments to match the callee's declared LLVM parameter types.
-		val fn_param_tys = info.fn_ty.param_types();
 		val base_off = args.len - call.args.len;
 		for (i in 0..<args.len) {
 			if (i < fn_param_tys.len) {
@@ -295,6 +368,23 @@ impl LlvmCodeGen {
 			}
 		}
 
+		if (safe_null_raw != null && safe_end_raw != null) {
+			val null_bb = LlvmBlock(safe_null_raw!);
+			val end_bb = LlvmBlock(safe_end_raw!);
+			val is_void = info.ret_ty.is_void();
+			val slot = if (!is_void) self.entry_alloca(info.ret_ty, "safec.res") else self.ctx.const_i32(0);
+			if (is_void) {
+				self.builder.call_void(info.fn_ty, info.val_ref, &args);
+			} else {
+				self.builder.store(self.builder.call(info.fn_ty, info.val_ref, &args, "safec.v"), slot);
+			}
+			self.builder.br(end_bb);
+			self.builder.position_at_end(null_bb);
+			if (!is_void) self.builder.store(self.zero_val(info.ret_ty), slot);
+			self.builder.br(end_bb);
+			self.builder.position_at_end(end_bb);
+			return if (is_void) self.ctx.const_i32(0) else self.builder.load(info.ret_ty, slot, "safec.out");
+		}
 		val name_hint = if (info.ret_ty.is_void()) "" else "call";
 		return self.builder.call(info.fn_ty, info.val_ref, &args, name_hint);
 	}
