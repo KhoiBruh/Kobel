@@ -77,6 +77,78 @@ int kobel_memeq(const void* a, const void* b, size_t n) {
 	return memcmp(a, b, n) == 0;
 }
 
+int kobel_rt_streq(const kobel_str* a, const kobel_str* b) {
+	return (a && b) ? kobel_streq(*a, *b) : (a == b);
+}
+
+int kobel_rt_strcmp(const kobel_str* a, const kobel_str* b) {
+	kobel_str sa = a ? *a : (kobel_str){ NULL, 0 };
+	kobel_str sb = b ? *b : (kobel_str){ NULL, 0 };
+	return kobel_strcmp(sa, sb);
+}
+
+void kobel_rt_concat(const kobel_str* parts, size_t count, kobel_str* out) {
+	if (out) *out = kobel_concat(parts, count);
+}
+
+void kobel_rt_slice(const kobel_str* s, size_t start, size_t end, kobel_str* out) {
+	if (out) *out = s ? kobel_slice(*s, start, end) : (kobel_str){ NULL, 0 };
+}
+
+void kobel_rt_print(const kobel_str* s) {
+	if (s && s->data && s->len > 0) fwrite(s->data, 1, s->len, stdout);
+}
+
+void kobel_rt_println(const kobel_str* s) {
+	if (s && s->data && s->len > 0) fwrite(s->data, 1, s->len, stdout);
+	putchar('\n');
+}
+
+void kobel_rt_i64_to_str(int64_t v, kobel_str* out) {
+	char buf[32];
+	int n = snprintf(buf, sizeof(buf), "%lld", (long long)v);
+	if (n < 0) n = 0;
+	char* r = (char*)kobel_alloc((size_t)n + 1);
+	if (r) {
+		memcpy(r, buf, (size_t)n);
+		r[n] = 0;
+	}
+	if (out) *out = r ? (kobel_str){ r, (size_t)n } : KOBEL_STR("");
+}
+
+void kobel_rt_u64_to_str(uint64_t v, kobel_str* out) {
+	char buf[32];
+	int n = snprintf(buf, sizeof(buf), "%llu", (unsigned long long)v);
+	if (n < 0) n = 0;
+	char* r = (char*)kobel_alloc((size_t)n + 1);
+	if (r) {
+		memcpy(r, buf, (size_t)n);
+		r[n] = 0;
+	}
+	if (out) *out = r ? (kobel_str){ r, (size_t)n } : KOBEL_STR("");
+}
+
+void kobel_rt_f64_to_str(double v, kobel_str* out) {
+	char buf[64];
+	int n = snprintf(buf, sizeof(buf), "%g", v);
+	if (n < 0) n = 0;
+	char* r = (char*)kobel_alloc((size_t)n + 1);
+	if (r) {
+		memcpy(r, buf, (size_t)n);
+		r[n] = 0;
+	}
+	if (out) *out = r ? (kobel_str){ r, (size_t)n } : KOBEL_STR("");
+}
+
+void kobel_rt_char_to_str(int8_t c, kobel_str* out) {
+	char* r = (char*)kobel_alloc(2);
+	if (r) {
+		r[0] = (char)c;
+		r[1] = 0;
+	}
+	if (out) *out = r ? (kobel_str){ r, 1 } : KOBEL_STR("");
+}
+
 #ifndef _WIN32
 int kobel_path_info(const char* path, int32_t* kind_out, int64_t* mtime_out, int64_t* size_out) {
 	struct stat st;

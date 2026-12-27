@@ -216,6 +216,132 @@ impl LlvmGen {
 		self.body += "\n";
 	}
 
+	fn emit_rt_decl(&self, name: str, decl: str) {
+		if (!self.declared_externs.add(name)) return;
+		self.globals += "${decl}\n";
+	}
+
+	fn spill_str(&self, s_val: str): str {
+		val slot = self.emit_alloca("str", "%kobel_str");
+		self.emit("store %kobel_str ${s_val}, ptr ${slot}");
+		return slot;
+	}
+
+	fn emit_const_str(&self, text: str): str {
+		val gname = "@.str.${self.str_counter}";
+		self.str_counter++;
+		val total = text.len + 1;
+		val esc = escape_llvm_str(text);
+		self.globals += "${gname} = private unnamed_addr constant [${total} x i8] c\"${esc}\\00\", align 1\n";
+		val r1 = self.next_reg();
+		self.emit("${r1} = insertvalue %kobel_str zeroinitializer, ptr ${gname}, 0");
+		val r2 = self.next_reg();
+		self.emit("${r2} = insertvalue %kobel_str ${r1}, i64 ${text.len}, 1");
+		return r2;
+	}
+
+	fn gen_expr_to_str(&self, node: ?*AstNode): str {
+		val n = node ?: return "zeroinitializer";
+		// Unwrap synthetic primitive `*_to_str(x)` calls inserted by LoweringPass.
+		if (
+			n is CallExpr as tc
+			&& tc.args.len == 1
+			&& tc.callee is IdentifierExpr as tcid
+			&& tcid.name.ends_with("_to_str")
+		) {
+			return self.gen_expr_to_str(tc.args[0]);
+		}
+		if (
+			n is CallExpr as tc
+			&& tc.args.empty()
+			&& tc.callee is MemberExpr as tm
+			&& tm.member == "to_str"
+		) {
+			return self.gen_expr_to_str(tm.object);
+		}
+		val ty = self.node_ty(n);
+		val v = self.gen_expr(n);
+		if (ty == null || ty.kind == DataType.STR) return v;
+
+		if (ty.kind == DataType.BOOL) {
+			val t_str = self.emit_const_str("true");
+			val f_str = self.emit_const_str("false");
+			val r = self.next_reg();
+			self.emit("${r} = select i1 ${v}, %kobel_str ${t_str}, %kobel_str ${f_str}");
+			return r;
+		}
+		if (ty.kind == DataType.CHAR) {
+			self.emit_rt_decl("kobel_rt_char_to_str", "declare void @kobel_rt_char_to_str(i8, ptr)");
+			val out = self.emit_alloca("cstr", "%kobel_str");
+			self.emit("call void @kobel_rt_char_to_str(i8 ${v}, ptr ${out})");
+			val r = self.next_reg();
+			self.emit("${r} = load %kobel_str, ptr ${out}");
+			return r;
+		}
+		if (ty.kind == DataType.F32 || ty.kind == DataType.F64) {
+			self.emit_rt_decl("kobel_rt_f64_to_str", "declare void @kobel_rt_f64_to_str(double, ptr)");
+			var dv = v;
+			if (ty.kind == DataType.F32) {
+				dv = self.next_reg();
+				self.emit("${dv} = fpext float ${v} to double");
+			}
+			val out = self.emit_alloca("fstr", "%kobel_str");
+			self.emit("call void @kobel_rt_f64_to_str(double ${dv}, ptr ${out})");
+			val r = self.next_reg();
+			self.emit("${r} = load %kobel_str, ptr ${out}");
+			return r;
+		}
+		if (ty.is_integer()) {
+			val src_ll = self.llvm_type_from_type(ty);
+			val is_u = ty.is_unsigned_integer();
+			var iv = v;
+			if (ty.size < 8) {
+				iv = self.next_reg();
+				val op = if (is_u) "zext" else "sext";
+				self.emit("${iv} = ${op} ${src_ll} ${v} to i64");
+			}
+			val out = self.emit_alloca("istr", "%kobel_str");
+			if (is_u) {
+				self.emit_rt_decl("kobel_rt_u64_to_str", "declare void @kobel_rt_u64_to_str(i64, ptr)");
+				self.emit("call void @kobel_rt_u64_to_str(i64 ${iv}, ptr ${out})");
+			} else {
+				self.emit_rt_decl("kobel_rt_i64_to_str", "declare void @kobel_rt_i64_to_str(i64, ptr)");
+				self.emit("call void @kobel_rt_i64_to_str(i64 ${iv}, ptr ${out})");
+			}
+			val r = self.next_reg();
+			self.emit("${r} = load %kobel_str, ptr ${out}");
+			return r;
+		}
+		self.errors += "llvm-ir: unsupported interpolated expression type";
+		return "zeroinitializer";
+	}
+
+	fn gen_interp_expr(&self, ie: *InterpExpr): str {
+		if (ie.parts.empty()) return "zeroinitializer";
+		if (ie.parts.len == 1) {
+			val p0 = ie.parts[0];
+			if (p0 is InterpPart.Literal as lit) return self.gen_expr(lit.node);
+			if (p0 is InterpPart.Hole as h) return self.gen_expr_to_str(h.node);
+		}
+		self.emit_rt_decl("kobel_rt_concat", "declare void @kobel_rt_concat(ptr, i64, ptr)");
+		val count = ie.parts.len;
+		val parts_ll = "[${count} x %kobel_str]";
+		val parts_slot = self.emit_alloca("parts", parts_ll);
+		for (i, part in ie.parts) {
+			var sv = "zeroinitializer";
+			if (part is InterpPart.Literal as lit) sv = self.gen_expr(lit.node);
+			else if (part is InterpPart.Hole as h) sv = self.gen_expr_to_str(h.node);
+			val eptr = self.next_reg();
+			self.emit("${eptr} = getelementptr inbounds ${parts_ll}, ptr ${parts_slot}, i64 0, i64 ${i}");
+			self.emit("store %kobel_str ${sv}, ptr ${eptr}");
+		}
+		val out_slot = self.emit_alloca("cat", "%kobel_str");
+		self.emit("call void @kobel_rt_concat(ptr ${parts_slot}, i64 ${count}, ptr ${out_slot})");
+		val r = self.next_reg();
+		self.emit("${r} = load %kobel_str, ptr ${out_slot}");
+		return r;
+	}
+
 	fn emit_label(&self, lbl: str) {
 		self.body += "${lbl}:\n";
 		self.block_terminated = false;
@@ -467,6 +593,8 @@ impl LlvmGen {
 			is GroupExpr as g -> self.gen_expr(g.expr);
 
 			is LiteralExpr as lit -> self.gen_literal(lit);
+
+			is InterpExpr as ie -> self.gen_interp_expr(ie);
 
 			is IdentifierExpr as id -> {
 				val slot = self.locals[id.name];
@@ -825,7 +953,64 @@ impl LlvmGen {
 		val lv = self.gen_expr(bin.left);
 		val rv = self.gen_expr(bin.right);
 		val op_sem = self.node_ty(bin.left) ?: self.node_ty(node);
-		val ll_ty = self.llvm_type_from_type(op_sem);
+		var ll_ty = self.llvm_type_from_type(op_sem);
+		if (
+			bin.left is CallExpr as lc
+			&& lc.callee is IdentifierExpr as lcid
+			&& lcid.name == "kobel_strcmp"
+		) {
+			ll_ty = "i32";
+		}
+
+		if (ll_ty == "%kobel_str") {
+			if (bin.op == TokenType.PLUS) {
+				self.emit_rt_decl("kobel_rt_concat", "declare void @kobel_rt_concat(ptr, i64, ptr)");
+				val parts_slot = self.emit_alloca("sparts", "[2 x %kobel_str]");
+				val p0 = self.next_reg();
+				self.emit("${p0} = getelementptr inbounds [2 x %kobel_str], ptr ${parts_slot}, i64 0, i64 0");
+				self.emit("store %kobel_str ${lv}, ptr ${p0}");
+				val p1 = self.next_reg();
+				self.emit("${p1} = getelementptr inbounds [2 x %kobel_str], ptr ${parts_slot}, i64 0, i64 1");
+				self.emit("store %kobel_str ${rv}, ptr ${p1}");
+				val out = self.emit_alloca("scat", "%kobel_str");
+				self.emit("call void @kobel_rt_concat(ptr ${parts_slot}, i64 2, ptr ${out})");
+				val r = self.next_reg();
+				self.emit("${r} = load %kobel_str, ptr ${out}");
+				return r;
+			}
+			val la = self.spill_str(lv);
+			val rb = self.spill_str(rv);
+			if (bin.op == TokenType.EQUAL_EQUAL || bin.op == TokenType.BANG_EQUAL) {
+				self.emit_rt_decl("kobel_rt_streq", "declare i32 @kobel_rt_streq(ptr, ptr)");
+				val eq_i = self.next_reg();
+				self.emit("${eq_i} = call i32 @kobel_rt_streq(ptr ${la}, ptr ${rb})");
+				val r = self.next_reg();
+				val pred = if (bin.op == TokenType.EQUAL_EQUAL) "icmp ne" else "icmp eq";
+				self.emit("${r} = ${pred} i32 ${eq_i}, 0");
+				return r;
+			}
+			if (
+				bin.op == TokenType.LESS
+				|| bin.op == TokenType.LESS_EQUAL
+				|| bin.op == TokenType.GREATER
+				|| bin.op == TokenType.GREATER_EQUAL
+			) {
+				self.emit_rt_decl("kobel_rt_strcmp", "declare i32 @kobel_rt_strcmp(ptr, ptr)");
+				val cmp_i = self.next_reg();
+				self.emit("${cmp_i} = call i32 @kobel_rt_strcmp(ptr ${la}, ptr ${rb})");
+				val r = self.next_reg();
+				val pred = when (bin.op) {
+					TokenType.LESS -> "icmp slt";
+					TokenType.LESS_EQUAL -> "icmp sle";
+					TokenType.GREATER -> "icmp sgt";
+					else -> "icmp sge";
+				};
+				self.emit("${r} = ${pred} i32 ${cmp_i}, 0");
+				return r;
+			}
+			self.errors += "llvm-ir: unsupported str binary op '${bin.op.lexeme()}'";
+			return "0";
+		}
 		val is_flt = Self.is_float_ll(ll_ty);
 		val is_u = self.is_unsigned_type(op_sem);
 		val r = self.next_reg();
@@ -902,6 +1087,46 @@ impl LlvmGen {
 				self.emit("${r} = extractvalue %kobel_str ${s_val}, 0");
 				return r;
 			}
+			if (mem.member == "empty" && call.args.empty() && self.node_ty(mem.object)?.kind == DataType.STR) {
+				val s_val = self.gen_expr(mem.object);
+				val len_r = self.next_reg();
+				self.emit("${len_r} = extractvalue %kobel_str ${s_val}, 1");
+				val r = self.next_reg();
+				self.emit("${r} = icmp eq i64 ${len_r}, 0");
+				return r;
+			}
+			if (mem.member == "slice" && self.node_ty(mem.object)?.kind == DataType.STR) {
+				self.emit_rt_decl("kobel_rt_slice", "declare void @kobel_rt_slice(ptr, i64, i64, ptr)");
+				val s_val = self.gen_expr(mem.object);
+				val sp = self.spill_str(s_val);
+				val st_raw = if (call.args.len >= 1) self.gen_expr(call.args[0]) else "0";
+				val st_ty = if (call.args.len >= 1) self.node_ty(call.args[0]) else null;
+				var st_v = st_raw;
+				if (st_ty != null && st_ty.size < 8) {
+					val st_ll = self.llvm_type_from_type(st_ty);
+					st_v = self.next_reg();
+					self.emit("${st_v} = ${if (st_ty.is_unsigned_integer()) "zext" else "sext"} ${st_ll} ${st_raw} to i64");
+				}
+				var en_v = "";
+				if (call.args.len >= 2) {
+					val en_raw = self.gen_expr(call.args[1]);
+					val en_ty = self.node_ty(call.args[1]);
+					en_v = en_raw;
+					if (en_ty != null && en_ty.size < 8) {
+						val en_ll = self.llvm_type_from_type(en_ty);
+						en_v = self.next_reg();
+						self.emit("${en_v} = ${if (en_ty.is_unsigned_integer()) "zext" else "sext"} ${en_ll} ${en_raw} to i64");
+					}
+				} else {
+					en_v = self.next_reg();
+					self.emit("${en_v} = extractvalue %kobel_str ${s_val}, 1");
+				}
+				val out = self.emit_alloca("sslice", "%kobel_str");
+				self.emit("call void @kobel_rt_slice(ptr ${sp}, i64 ${st_v}, i64 ${en_v}, ptr ${out})");
+				val r = self.next_reg();
+				self.emit("${r} = load %kobel_str, ptr ${out}");
+				return r;
+			}
 			val obj_ty = self.node_ty(mem.object);
 			if (obj_ty is TypePayload.Pointer as pt) {
 				if (mem.member == "read" && call.args.empty()) {
@@ -947,6 +1172,117 @@ impl LlvmGen {
 			callee_name = self.decl_name(call.callee, id.name);
 		} else {
 			self.errors += "llvm-ir: indirect calls not yet supported";
+			return "0";
+		}
+
+		// Intercept synthetic runtime calls produced by LoweringPass using pointer-ABI wrappers.
+		if (callee_name == "kobel_null_str") {
+			return "zeroinitializer";
+		}
+		if (callee_name == "str_empty" && call.args.len == 1) {
+			val sv = self.gen_expr(call.args[0]);
+			val len_r = self.next_reg();
+			self.emit("${len_r} = extractvalue %kobel_str ${sv}, 1");
+			val r = self.next_reg();
+			self.emit("${r} = icmp eq i64 ${len_r}, 0");
+			return r;
+		}
+		if (callee_name == "kobel_concat" && call.args.len >= 1) {
+			val count = call.args.len - 1;
+			if (count == 0) return "zeroinitializer";
+			self.emit_rt_decl("kobel_rt_concat", "declare void @kobel_rt_concat(ptr, i64, ptr)");
+			val parts_ll = "[${count} x %kobel_str]";
+			val parts_slot = self.emit_alloca("parts", parts_ll);
+			for (i in 1..<call.args.len) {
+				val sv = self.gen_expr_to_str(call.args[i]);
+				val eptr = self.next_reg();
+				val idx = i - 1;
+				self.emit("${eptr} = getelementptr inbounds ${parts_ll}, ptr ${parts_slot}, i64 0, i64 ${idx}");
+				self.emit("store %kobel_str ${sv}, ptr ${eptr}");
+			}
+			val out_slot = self.emit_alloca("cat", "%kobel_str");
+			self.emit("call void @kobel_rt_concat(ptr ${parts_slot}, i64 ${count}, ptr ${out_slot})");
+			val r = self.next_reg();
+			self.emit("${r} = load %kobel_str, ptr ${out_slot}");
+			return r;
+		}
+		if (callee_name == "kobel_streq" && call.args.len == 2) {
+			self.emit_rt_decl("kobel_rt_streq", "declare i32 @kobel_rt_streq(ptr, ptr)");
+			val a = self.spill_str(self.gen_expr(call.args[0]));
+			val b = self.spill_str(self.gen_expr(call.args[1]));
+			val raw = self.next_reg();
+			self.emit("${raw} = call i32 @kobel_rt_streq(ptr ${a}, ptr ${b})");
+			val r = self.next_reg();
+			self.emit("${r} = icmp ne i32 ${raw}, 0");
+			return r;
+		}
+		if (callee_name == "kobel_strcmp" && call.args.len == 2) {
+			self.emit_rt_decl("kobel_rt_strcmp", "declare i32 @kobel_rt_strcmp(ptr, ptr)");
+			val a = self.spill_str(self.gen_expr(call.args[0]));
+			val b = self.spill_str(self.gen_expr(call.args[1]));
+			val r = self.next_reg();
+			self.emit("${r} = call i32 @kobel_rt_strcmp(ptr ${a}, ptr ${b})");
+			return r;
+		}
+		if ((callee_name == "kobel_slice" && call.args.len == 3) || (callee_name == "kobel_slice1" && call.args.len == 2)) {
+			self.emit_rt_decl("kobel_rt_slice", "declare void @kobel_rt_slice(ptr, i64, i64, ptr)");
+			val sv = self.gen_expr(call.args[0]);
+			val sp = self.spill_str(sv);
+			val st_raw = self.gen_expr(call.args[1]);
+			val st_ty = self.node_ty(call.args[1]);
+			var st_v = st_raw;
+			if (st_ty != null && st_ty.size < 8) {
+				val st_ll = self.llvm_type_from_type(st_ty);
+				st_v = self.next_reg();
+				self.emit("${st_v} = ${if (st_ty.is_unsigned_integer()) "zext" else "sext"} ${st_ll} ${st_raw} to i64");
+			}
+			var en_v = "";
+			if (callee_name == "kobel_slice") {
+				val en_raw = self.gen_expr(call.args[2]);
+				val en_ty = self.node_ty(call.args[2]);
+				en_v = en_raw;
+				if (en_ty != null && en_ty.size < 8) {
+					val en_ll = self.llvm_type_from_type(en_ty);
+					en_v = self.next_reg();
+					self.emit("${en_v} = ${if (en_ty.is_unsigned_integer()) "zext" else "sext"} ${en_ll} ${en_raw} to i64");
+				}
+			} else {
+				en_v = self.next_reg();
+				self.emit("${en_v} = extractvalue %kobel_str ${sv}, 1");
+			}
+			val out = self.emit_alloca("sslice", "%kobel_str");
+			self.emit("call void @kobel_rt_slice(ptr ${sp}, i64 ${st_v}, i64 ${en_v}, ptr ${out})");
+			val r = self.next_reg();
+			self.emit("${r} = load %kobel_str, ptr ${out}");
+			return r;
+		}
+		if (callee_name == "kobel_memeq" && call.args.len == 3) {
+			self.emit_rt_decl("kobel_memeq", "declare i32 @kobel_memeq(ptr, ptr, i64)");
+			val a = self.gen_expr(call.args[0]);
+			val b = self.gen_expr(call.args[1]);
+			val n = self.gen_expr(call.args[2]);
+			val raw = self.next_reg();
+			self.emit("${raw} = call i32 @kobel_memeq(ptr ${a}, ptr ${b}, i64 ${n})");
+			val r = self.next_reg();
+			self.emit("${r} = icmp ne i32 ${raw}, 0");
+			return r;
+		}
+
+		// Route std.io print/println through pointer-ABI kobel_rt helpers.
+		if (
+			(callee_name == "std__io__println" || callee_name == "println" || callee_name == "std__io__print" || callee_name == "print")
+			&& call.args.len == 1
+		) {
+			val is_ln = callee_name == "std__io__println" || callee_name == "println";
+			val sv = self.gen_expr_to_str(call.args[0]);
+			val sp = self.spill_str(sv);
+			if (is_ln) {
+				self.emit_rt_decl("kobel_rt_println", "declare void @kobel_rt_println(ptr)");
+				self.emit("call void @kobel_rt_println(ptr ${sp})");
+			} else {
+				self.emit_rt_decl("kobel_rt_print", "declare void @kobel_rt_print(ptr)");
+				self.emit("call void @kobel_rt_print(ptr ${sp})");
+			}
 			return "0";
 		}
 

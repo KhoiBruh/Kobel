@@ -59,6 +59,18 @@ int kobel_streq(kobel_str a, kobel_str b);
 int kobel_strcmp(kobel_str a, kobel_str b);
 int kobel_memeq(const void* a, const void* b, size_t n);
 
+/* Pointer-ABI helpers (identical on Win64, SysV x64, and ARM64) for IR backends. */
+int kobel_rt_streq(const kobel_str* a, const kobel_str* b);
+int kobel_rt_strcmp(const kobel_str* a, const kobel_str* b);
+void kobel_rt_concat(const kobel_str* parts, size_t count, kobel_str* out);
+void kobel_rt_slice(const kobel_str* s, size_t start, size_t end, kobel_str* out);
+void kobel_rt_print(const kobel_str* s);
+void kobel_rt_println(const kobel_str* s);
+void kobel_rt_i64_to_str(int64_t v, kobel_str* out);
+void kobel_rt_u64_to_str(uint64_t v, kobel_str* out);
+void kobel_rt_f64_to_str(double v, kobel_str* out);
+void kobel_rt_char_to_str(int8_t c, kobel_str* out);
+
 #ifndef _WIN32
 int kobel_path_info(const char* path, int32_t* kind_out, int64_t* mtime_out, int64_t* size_out);
 void kobel_errno_clear(void);

@@ -152,9 +152,45 @@ fn test_llvm_ir_structs_methods_ptrs_and_control() {
 	println("  [PASS] test_llvm_ir_structs_methods_ptrs_and_control");
 }
 
+fn test_llvm_ir_runtime_strings_and_io() {
+	val src = """
+		fn print(s: str) {}
+		fn println(s: str) {}
+		fn kobel_concat(n: i64, a: str, b: i32): str => a;
+		fn kobel_slice(s: str, a: i64, b: i64): str => s;
+		fn kobel_streq(a: str, b: str): bool => true;
+		fn str_empty(s: str): bool => false;
+
+		fn main() {
+			val a = "hello ";
+			val n = 42;
+			val greeting = kobel_concat(2, a, n);
+			val head = kobel_slice(greeting, 0, 5);
+			val ok = kobel_streq(head, "hello") && !str_empty(greeting);
+			if (ok) {
+				println(greeting);
+			} else {
+				print("fail");
+			}
+		}
+	""";
+
+	val ir = compile_to_llvm(src);
+	assert_true("declare void @kobel_rt_concat(ptr, i64, ptr)" in ir, "must declare kobel_rt_concat");
+	assert_true("declare void @kobel_rt_slice(ptr, i64, i64, ptr)" in ir, "must declare kobel_rt_slice");
+	assert_true("declare i32 @kobel_rt_streq(ptr, ptr)" in ir, "must declare kobel_rt_streq");
+	assert_true("declare void @kobel_rt_i64_to_str(i64, ptr)" in ir, "must declare kobel_rt_i64_to_str");
+	assert_true("declare void @kobel_rt_println(ptr)" in ir, "must declare kobel_rt_println");
+	assert_true("declare void @kobel_rt_print(ptr)" in ir, "must declare kobel_rt_print");
+	assert_true("icmp eq i64" in ir, "must inline str_empty length check");
+
+	println("  [PASS] test_llvm_ir_runtime_strings_and_io");
+}
+
 fn main() {
 	println("=== LLVM IR Backend Tests ===");
 	test_llvm_ir_basic_pipeline();
 	test_llvm_ir_structs_methods_ptrs_and_control();
+	test_llvm_ir_runtime_strings_and_io();
 	println("[SUCCESS] All LLVM IR backend tests passed!");
 }

@@ -7679,6 +7679,11 @@ compiler__semantic__types__Type* compiler__codegen_llvm__LlvmGen_node_ty(compile
 kobel_str compiler__codegen_llvm__LlvmGen_decl_name(compiler__codegen_llvm__LlvmGen* self, compiler__ast__AstNode* node, kobel_str fallback);
 kobel_str compiler__codegen_llvm__LlvmGen_llvm_type_from_ast(compiler__codegen_llvm__LlvmGen* self, compiler__ast__AstNode* node);
 void compiler__codegen_llvm__LlvmGen_emit(compiler__codegen_llvm__LlvmGen* self, kobel_str line);
+void compiler__codegen_llvm__LlvmGen_emit_rt_decl(compiler__codegen_llvm__LlvmGen* self, kobel_str name, kobel_str decl);
+kobel_str compiler__codegen_llvm__LlvmGen_spill_str(compiler__codegen_llvm__LlvmGen* self, kobel_str s_val);
+kobel_str compiler__codegen_llvm__LlvmGen_emit_const_str(compiler__codegen_llvm__LlvmGen* self, kobel_str text);
+kobel_str compiler__codegen_llvm__LlvmGen_gen_expr_to_str(compiler__codegen_llvm__LlvmGen* self, compiler__ast__AstNode* node);
+kobel_str compiler__codegen_llvm__LlvmGen_gen_interp_expr(compiler__codegen_llvm__LlvmGen* self, compiler__ast__NodeData__InterpExpr* ie);
 void compiler__codegen_llvm__LlvmGen_emit_label(compiler__codegen_llvm__LlvmGen* self, kobel_str lbl);
 bool compiler__codegen_llvm__LlvmGen_is_unsigned_type(compiler__codegen_llvm__LlvmGen* self, compiler__semantic__types__Type* ty);
 bool compiler__codegen_llvm__LlvmGen_is_float_ll(kobel_str ll_ty);
@@ -49559,6 +49564,161 @@ std__string__StringBuilder_plus_assign_2(&self->body, line);
 std__string__StringBuilder_plus_assign_2(&self->body, KOBEL_STR("\n"));
 }
 
+void compiler__codegen_llvm__LlvmGen_emit_rt_decl(compiler__codegen_llvm__LlvmGen* self, kobel_str name, kobel_str decl) {
+if (!std__collections__HashSet_str_add(&self->declared_externs, name)) {
+return;
+}
+std__string__StringBuilder_plus_assign_2(&self->globals, kobel_concat((const kobel_str[]){ decl, KOBEL_STR("\n") }, 2));
+}
+
+kobel_str compiler__codegen_llvm__LlvmGen_spill_str(compiler__codegen_llvm__LlvmGen* self, kobel_str s_val) {
+kobel_str slot = compiler__codegen_llvm__LlvmGen_emit_alloca(self, KOBEL_STR("str"), KOBEL_STR("%kobel_str"));
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ KOBEL_STR("store %kobel_str "), s_val, KOBEL_STR(", ptr "), slot }, 4));
+return slot;
+}
+
+kobel_str compiler__codegen_llvm__LlvmGen_emit_const_str(compiler__codegen_llvm__LlvmGen* self, kobel_str text) {
+kobel_str gname = kobel_concat((const kobel_str[]){ KOBEL_STR("@.str."), usz_to_str(self->str_counter) }, 2);
+self->str_counter++;
+size_t total = text.len + 1;
+kobel_str esc = compiler__codegen_llvm__escape_llvm_str(text);
+std__string__StringBuilder_plus_assign_2(&self->globals, kobel_concat((const kobel_str[]){ gname, KOBEL_STR(" = private unnamed_addr constant ["), usz_to_str(total), KOBEL_STR(" x i8] c\""), esc, KOBEL_STR("\\00\", align 1\n") }, 6));
+kobel_str r1 = compiler__codegen_llvm__LlvmGen_next_reg(self);
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ r1, KOBEL_STR(" = insertvalue %kobel_str zeroinitializer, ptr "), gname, KOBEL_STR(", 0") }, 4));
+kobel_str r2 = compiler__codegen_llvm__LlvmGen_next_reg(self);
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ r2, KOBEL_STR(" = insertvalue %kobel_str "), r1, KOBEL_STR(", i64 "), usz_to_str(text.len), KOBEL_STR(", 1") }, 6));
+return r2;
+}
+
+kobel_str compiler__codegen_llvm__LlvmGen_gen_expr_to_str(compiler__codegen_llvm__LlvmGen* self, compiler__ast__AstNode* node) {
+compiler__ast__AstNode* n = node;
+if (n == NULL) {
+return KOBEL_STR("zeroinitializer");
+}
+{
+compiler__ast__NodeData__CallExpr* tc = NULL;
+compiler__ast__NodeData__IdentifierExpr* tcid = NULL;
+if (n != NULL && n->data.tag == compiler__ast__NodeData__CallExpr__TAG && (tc = (compiler__ast__NodeData__CallExpr*)(&n->data.u.CallExpr), 1) && tc->args.len == 1 && tc->callee != NULL && tc->callee->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG && (tcid = (compiler__ast__NodeData__IdentifierExpr*)(&tc->callee->data.u.IdentifierExpr), 1) && str_ends_with(tcid->name, KOBEL_STR("_to_str"))) {
+return compiler__codegen_llvm__LlvmGen_gen_expr_to_str(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&tc->args, 0));
+}
+}
+{
+compiler__ast__NodeData__CallExpr* tc = NULL;
+compiler__ast__NodeData__MemberExpr* tm = NULL;
+if (n != NULL && n->data.tag == compiler__ast__NodeData__CallExpr__TAG && (tc = (compiler__ast__NodeData__CallExpr*)(&n->data.u.CallExpr), 1) && std__collections__List_mut_ptr_compiler__ast__AstNode_empty(&tc->args) && tc->callee != NULL && tc->callee->data.tag == compiler__ast__NodeData__MemberExpr__TAG && (tm = (compiler__ast__NodeData__MemberExpr*)(&tc->callee->data.u.MemberExpr), 1) && kobel_streq(tm->member, KOBEL_STR("to_str"))) {
+return compiler__codegen_llvm__LlvmGen_gen_expr_to_str(self, tm->object);
+}
+}
+compiler__semantic__types__Type* ty = compiler__codegen_llvm__LlvmGen_node_ty(self, n);
+kobel_str v = compiler__codegen_llvm__LlvmGen_gen_expr(self, n);
+if (ty == NULL || ty->kind == 15) {
+return v;
+}
+if (ty->kind == 1) {
+kobel_str t_str = compiler__codegen_llvm__LlvmGen_emit_const_str(self, KOBEL_STR("true"));
+kobel_str f_str = compiler__codegen_llvm__LlvmGen_emit_const_str(self, KOBEL_STR("false"));
+kobel_str r = compiler__codegen_llvm__LlvmGen_next_reg(self);
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ r, KOBEL_STR(" = select i1 "), v, KOBEL_STR(", %kobel_str "), t_str, KOBEL_STR(", %kobel_str "), f_str }, 7));
+return r;
+}
+if (ty->kind == 2) {
+compiler__codegen_llvm__LlvmGen_emit_rt_decl(self, KOBEL_STR("kobel_rt_char_to_str"), KOBEL_STR("declare void @kobel_rt_char_to_str(i8, ptr)"));
+kobel_str out = compiler__codegen_llvm__LlvmGen_emit_alloca(self, KOBEL_STR("cstr"), KOBEL_STR("%kobel_str"));
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ KOBEL_STR("call void @kobel_rt_char_to_str(i8 "), v, KOBEL_STR(", ptr "), out, KOBEL_STR(")") }, 5));
+kobel_str r = compiler__codegen_llvm__LlvmGen_next_reg(self);
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ r, KOBEL_STR(" = load %kobel_str, ptr "), out }, 3));
+return r;
+}
+if (ty->kind == 13 || ty->kind == 14) {
+compiler__codegen_llvm__LlvmGen_emit_rt_decl(self, KOBEL_STR("kobel_rt_f64_to_str"), KOBEL_STR("declare void @kobel_rt_f64_to_str(double, ptr)"));
+kobel_str dv = v;
+if (ty->kind == 13) {
+dv = compiler__codegen_llvm__LlvmGen_next_reg(self);
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ dv, KOBEL_STR(" = fpext float "), v, KOBEL_STR(" to double") }, 4));
+}
+kobel_str out = compiler__codegen_llvm__LlvmGen_emit_alloca(self, KOBEL_STR("fstr"), KOBEL_STR("%kobel_str"));
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ KOBEL_STR("call void @kobel_rt_f64_to_str(double "), dv, KOBEL_STR(", ptr "), out, KOBEL_STR(")") }, 5));
+kobel_str r = compiler__codegen_llvm__LlvmGen_next_reg(self);
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ r, KOBEL_STR(" = load %kobel_str, ptr "), out }, 3));
+return r;
+}
+if (compiler__semantic__types__Type_is_integer(ty)) {
+kobel_str src_ll = compiler__codegen_llvm__LlvmGen_llvm_type_from_type(self, ty);
+bool is_u = compiler__semantic__types__Type_is_unsigned_integer(ty);
+kobel_str iv = v;
+if (ty->size < 8) {
+iv = compiler__codegen_llvm__LlvmGen_next_reg(self);
+kobel_str op = is_u ? KOBEL_STR("zext") : KOBEL_STR("sext");
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ iv, KOBEL_STR(" = "), op, KOBEL_STR(" "), src_ll, KOBEL_STR(" "), v, KOBEL_STR(" to i64") }, 8));
+}
+kobel_str out = compiler__codegen_llvm__LlvmGen_emit_alloca(self, KOBEL_STR("istr"), KOBEL_STR("%kobel_str"));
+if (is_u) {
+compiler__codegen_llvm__LlvmGen_emit_rt_decl(self, KOBEL_STR("kobel_rt_u64_to_str"), KOBEL_STR("declare void @kobel_rt_u64_to_str(i64, ptr)"));
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ KOBEL_STR("call void @kobel_rt_u64_to_str(i64 "), iv, KOBEL_STR(", ptr "), out, KOBEL_STR(")") }, 5));
+} else {
+compiler__codegen_llvm__LlvmGen_emit_rt_decl(self, KOBEL_STR("kobel_rt_i64_to_str"), KOBEL_STR("declare void @kobel_rt_i64_to_str(i64, ptr)"));
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ KOBEL_STR("call void @kobel_rt_i64_to_str(i64 "), iv, KOBEL_STR(", ptr "), out, KOBEL_STR(")") }, 5));
+}
+kobel_str r = compiler__codegen_llvm__LlvmGen_next_reg(self);
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ r, KOBEL_STR(" = load %kobel_str, ptr "), out }, 3));
+return r;
+}
+std__collections__List_str_plus_assign(&self->errors, KOBEL_STR("llvm-ir: unsupported interpolated expression type"));
+return KOBEL_STR("zeroinitializer");
+}
+
+kobel_str compiler__codegen_llvm__LlvmGen_gen_interp_expr(compiler__codegen_llvm__LlvmGen* self, compiler__ast__NodeData__InterpExpr* ie) {
+if (std__collections__List_compiler__ast__InterpPart_empty(&ie->parts)) {
+return KOBEL_STR("zeroinitializer");
+}
+if (ie->parts.len == 1) {
+compiler__ast__InterpPart p0 = std__collections__List_compiler__ast__InterpPart_get(&ie->parts, 0);
+{
+compiler__ast__InterpPart__Literal* lit = NULL;
+if (p0.tag == compiler__ast__InterpPart__Literal__TAG && (lit = (compiler__ast__InterpPart__Literal*)(&p0.u.Literal), 1)) {
+return compiler__codegen_llvm__LlvmGen_gen_expr(self, lit->node);
+}
+}
+{
+compiler__ast__InterpPart__Hole* h = NULL;
+if (p0.tag == compiler__ast__InterpPart__Hole__TAG && (h = (compiler__ast__InterpPart__Hole*)(&p0.u.Hole), 1)) {
+return compiler__codegen_llvm__LlvmGen_gen_expr_to_str(self, h->node);
+}
+}
+}
+compiler__codegen_llvm__LlvmGen_emit_rt_decl(self, KOBEL_STR("kobel_rt_concat"), KOBEL_STR("declare void @kobel_rt_concat(ptr, i64, ptr)"));
+size_t count = ie->parts.len;
+kobel_str parts_ll = kobel_concat((const kobel_str[]){ KOBEL_STR("["), usz_to_str(count), KOBEL_STR(" x %kobel_str]") }, 3);
+kobel_str parts_slot = compiler__codegen_llvm__LlvmGen_emit_alloca(self, KOBEL_STR("parts"), parts_ll);
+{
+size_t __for_n = std__collections__List_compiler__ast__InterpPart_count(&ie->parts);
+size_t __for_i = 0;
+while (__for_i < __for_n) {
+size_t i = __for_i;
+compiler__ast__InterpPart part = std__collections__List_compiler__ast__InterpPart_at(&ie->parts, __for_i);
+kobel_str sv = KOBEL_STR("zeroinitializer");
+{
+compiler__ast__InterpPart__Literal* lit = NULL;
+compiler__ast__InterpPart__Hole* h = NULL;
+if (part.tag == compiler__ast__InterpPart__Literal__TAG && (lit = (compiler__ast__InterpPart__Literal*)(&part.u.Literal), 1)) {
+sv = compiler__codegen_llvm__LlvmGen_gen_expr(self, lit->node);
+} else if (part.tag == compiler__ast__InterpPart__Hole__TAG && (h = (compiler__ast__InterpPart__Hole*)(&part.u.Hole), 1)) {
+sv = compiler__codegen_llvm__LlvmGen_gen_expr_to_str(self, h->node);
+}
+}
+kobel_str eptr = compiler__codegen_llvm__LlvmGen_next_reg(self);
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ eptr, KOBEL_STR(" = getelementptr inbounds "), parts_ll, KOBEL_STR(", ptr "), parts_slot, KOBEL_STR(", i64 0, i64 "), usz_to_str(i) }, 7));
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ KOBEL_STR("store %kobel_str "), sv, KOBEL_STR(", ptr "), eptr }, 4));
+__for_i = __for_i + 1;
+}
+}
+kobel_str out_slot = compiler__codegen_llvm__LlvmGen_emit_alloca(self, KOBEL_STR("cat"), KOBEL_STR("%kobel_str"));
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ KOBEL_STR("call void @kobel_rt_concat(ptr "), parts_slot, KOBEL_STR(", i64 "), usz_to_str(count), KOBEL_STR(", ptr "), out_slot, KOBEL_STR(")") }, 7));
+kobel_str r = compiler__codegen_llvm__LlvmGen_next_reg(self);
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ r, KOBEL_STR(" = load %kobel_str, ptr "), out_slot }, 3));
+return r;
+}
+
 void compiler__codegen_llvm__LlvmGen_emit_label(compiler__codegen_llvm__LlvmGen* self, kobel_str lbl) {
 std__string__StringBuilder_plus_assign_2(&self->body, kobel_concat((const kobel_str[]){ lbl, KOBEL_STR(":\n") }, 2));
 self->block_terminated = false;
@@ -49867,6 +50027,9 @@ return compiler__codegen_llvm__LlvmGen_gen_expr(self, g->expr);
 } else if (n != NULL && n->data.tag == compiler__ast__NodeData__LiteralExpr__TAG) {
 compiler__ast__NodeData__LiteralExpr* lit = (compiler__ast__NodeData__LiteralExpr*)(&n->data.u.LiteralExpr);
 return compiler__codegen_llvm__LlvmGen_gen_literal(self, lit);
+} else if (n != NULL && n->data.tag == compiler__ast__NodeData__InterpExpr__TAG) {
+compiler__ast__NodeData__InterpExpr* ie = (compiler__ast__NodeData__InterpExpr*)(&n->data.u.InterpExpr);
+return compiler__codegen_llvm__LlvmGen_gen_interp_expr(self, ie);
 } else if (n != NULL && n->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG) {
 compiler__ast__NodeData__IdentifierExpr* id = (compiler__ast__NodeData__IdentifierExpr*)(&n->data.u.IdentifierExpr);
 kobel_str* slot = std__collections__HashMap_str_str_get_2_2(&self->locals, id->name);
@@ -50322,6 +50485,52 @@ kobel_str rv = compiler__codegen_llvm__LlvmGen_gen_expr(self, bin->right);
 compiler__semantic__types__Type* op_sem = compiler__codegen_llvm__LlvmGen_node_ty(self, bin->left);
 if (op_sem == NULL) op_sem = compiler__codegen_llvm__LlvmGen_node_ty(self, node);
 kobel_str ll_ty = compiler__codegen_llvm__LlvmGen_llvm_type_from_type(self, op_sem);
+{
+compiler__ast__NodeData__CallExpr* lc = NULL;
+compiler__ast__NodeData__IdentifierExpr* lcid = NULL;
+if (bin->left != NULL && bin->left->data.tag == compiler__ast__NodeData__CallExpr__TAG && (lc = (compiler__ast__NodeData__CallExpr*)(&bin->left->data.u.CallExpr), 1) && lc->callee != NULL && lc->callee->data.tag == compiler__ast__NodeData__IdentifierExpr__TAG && (lcid = (compiler__ast__NodeData__IdentifierExpr*)(&lc->callee->data.u.IdentifierExpr), 1) && kobel_streq(lcid->name, KOBEL_STR("kobel_strcmp"))) {
+ll_ty = KOBEL_STR("i32");
+}
+}
+if (kobel_streq(ll_ty, KOBEL_STR("%kobel_str"))) {
+if (bin->op == 6) {
+compiler__codegen_llvm__LlvmGen_emit_rt_decl(self, KOBEL_STR("kobel_rt_concat"), KOBEL_STR("declare void @kobel_rt_concat(ptr, i64, ptr)"));
+kobel_str parts_slot = compiler__codegen_llvm__LlvmGen_emit_alloca(self, KOBEL_STR("sparts"), KOBEL_STR("[2 x %kobel_str]"));
+kobel_str p0 = compiler__codegen_llvm__LlvmGen_next_reg(self);
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ p0, KOBEL_STR(" = getelementptr inbounds [2 x %kobel_str], ptr "), parts_slot, KOBEL_STR(", i64 0, i64 0") }, 4));
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ KOBEL_STR("store %kobel_str "), lv, KOBEL_STR(", ptr "), p0 }, 4));
+kobel_str p1 = compiler__codegen_llvm__LlvmGen_next_reg(self);
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ p1, KOBEL_STR(" = getelementptr inbounds [2 x %kobel_str], ptr "), parts_slot, KOBEL_STR(", i64 0, i64 1") }, 4));
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ KOBEL_STR("store %kobel_str "), rv, KOBEL_STR(", ptr "), p1 }, 4));
+kobel_str out = compiler__codegen_llvm__LlvmGen_emit_alloca(self, KOBEL_STR("scat"), KOBEL_STR("%kobel_str"));
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ KOBEL_STR("call void @kobel_rt_concat(ptr "), parts_slot, KOBEL_STR(", i64 2, ptr "), out, KOBEL_STR(")") }, 5));
+kobel_str r = compiler__codegen_llvm__LlvmGen_next_reg(self);
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ r, KOBEL_STR(" = load %kobel_str, ptr "), out }, 3));
+return r;
+}
+kobel_str la = compiler__codegen_llvm__LlvmGen_spill_str(self, lv);
+kobel_str rb = compiler__codegen_llvm__LlvmGen_spill_str(self, rv);
+if (bin->op == 25 || bin->op == 26) {
+compiler__codegen_llvm__LlvmGen_emit_rt_decl(self, KOBEL_STR("kobel_rt_streq"), KOBEL_STR("declare i32 @kobel_rt_streq(ptr, ptr)"));
+kobel_str eq_i = compiler__codegen_llvm__LlvmGen_next_reg(self);
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ eq_i, KOBEL_STR(" = call i32 @kobel_rt_streq(ptr "), la, KOBEL_STR(", ptr "), rb, KOBEL_STR(")") }, 6));
+kobel_str r = compiler__codegen_llvm__LlvmGen_next_reg(self);
+kobel_str pred = bin->op == 25 ? KOBEL_STR("icmp ne") : KOBEL_STR("icmp eq");
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ r, KOBEL_STR(" = "), pred, KOBEL_STR(" i32 "), eq_i, KOBEL_STR(", 0") }, 6));
+return r;
+}
+if (bin->op == 12 || bin->op == 27 || bin->op == 11 || bin->op == 28) {
+compiler__codegen_llvm__LlvmGen_emit_rt_decl(self, KOBEL_STR("kobel_rt_strcmp"), KOBEL_STR("declare i32 @kobel_rt_strcmp(ptr, ptr)"));
+kobel_str cmp_i = compiler__codegen_llvm__LlvmGen_next_reg(self);
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ cmp_i, KOBEL_STR(" = call i32 @kobel_rt_strcmp(ptr "), la, KOBEL_STR(", ptr "), rb, KOBEL_STR(")") }, 6));
+kobel_str r = compiler__codegen_llvm__LlvmGen_next_reg(self);
+kobel_str pred = bin->op == 12 ? KOBEL_STR("icmp slt") : bin->op == 27 ? KOBEL_STR("icmp sle") : bin->op == 11 ? KOBEL_STR("icmp sgt") : KOBEL_STR("icmp sge");
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ r, KOBEL_STR(" = "), pred, KOBEL_STR(" i32 "), cmp_i, KOBEL_STR(", 0") }, 6));
+return r;
+}
+std__collections__List_str_plus_assign(&self->errors, kobel_concat((const kobel_str[]){ KOBEL_STR("llvm-ir: unsupported str binary op '"), compiler__lexer__TokenType_lexeme(bin->op), KOBEL_STR("'") }, 3));
+return KOBEL_STR("0");
+}
 bool is_flt = compiler__codegen_llvm__LlvmGen_is_float_ll(ll_ty);
 bool is_u = compiler__codegen_llvm__LlvmGen_is_unsigned_type(self, op_sem);
 kobel_str r = compiler__codegen_llvm__LlvmGen_next_reg(self);
@@ -50413,6 +50622,46 @@ kobel_str r = compiler__codegen_llvm__LlvmGen_next_reg(self);
 compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ r, KOBEL_STR(" = extractvalue %kobel_str "), s_val, KOBEL_STR(", 0") }, 4));
 return r;
 }
+if (kobel_streq(mem->member, KOBEL_STR("empty")) && std__collections__List_mut_ptr_compiler__ast__AstNode_empty(&call->args) && compiler__codegen_llvm__LlvmGen_node_ty(self, mem->object) != NULL && compiler__codegen_llvm__LlvmGen_node_ty(self, mem->object)->kind == 15) {
+kobel_str s_val = compiler__codegen_llvm__LlvmGen_gen_expr(self, mem->object);
+kobel_str len_r = compiler__codegen_llvm__LlvmGen_next_reg(self);
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ len_r, KOBEL_STR(" = extractvalue %kobel_str "), s_val, KOBEL_STR(", 1") }, 4));
+kobel_str r = compiler__codegen_llvm__LlvmGen_next_reg(self);
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ r, KOBEL_STR(" = icmp eq i64 "), len_r, KOBEL_STR(", 0") }, 4));
+return r;
+}
+if (kobel_streq(mem->member, KOBEL_STR("slice")) && compiler__codegen_llvm__LlvmGen_node_ty(self, mem->object) != NULL && compiler__codegen_llvm__LlvmGen_node_ty(self, mem->object)->kind == 15) {
+compiler__codegen_llvm__LlvmGen_emit_rt_decl(self, KOBEL_STR("kobel_rt_slice"), KOBEL_STR("declare void @kobel_rt_slice(ptr, i64, i64, ptr)"));
+kobel_str s_val = compiler__codegen_llvm__LlvmGen_gen_expr(self, mem->object);
+kobel_str sp = compiler__codegen_llvm__LlvmGen_spill_str(self, s_val);
+kobel_str st_raw = call->args.len >= 1 ? compiler__codegen_llvm__LlvmGen_gen_expr(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 0)) : KOBEL_STR("0");
+compiler__semantic__types__Type* st_ty = call->args.len >= 1 ? compiler__codegen_llvm__LlvmGen_node_ty(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 0)) : NULL;
+kobel_str st_v = st_raw;
+if (st_ty != NULL && st_ty->size < 8) {
+kobel_str st_ll = compiler__codegen_llvm__LlvmGen_llvm_type_from_type(self, st_ty);
+st_v = compiler__codegen_llvm__LlvmGen_next_reg(self);
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ st_v, KOBEL_STR(" = "), compiler__semantic__types__Type_is_unsigned_integer(st_ty) ? KOBEL_STR("zext") : KOBEL_STR("sext"), KOBEL_STR(" "), st_ll, KOBEL_STR(" "), st_raw, KOBEL_STR(" to i64") }, 8));
+}
+kobel_str en_v = KOBEL_STR("");
+if (call->args.len >= 2) {
+kobel_str en_raw = compiler__codegen_llvm__LlvmGen_gen_expr(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 1));
+compiler__semantic__types__Type* en_ty = compiler__codegen_llvm__LlvmGen_node_ty(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 1));
+en_v = en_raw;
+if (en_ty != NULL && en_ty->size < 8) {
+kobel_str en_ll = compiler__codegen_llvm__LlvmGen_llvm_type_from_type(self, en_ty);
+en_v = compiler__codegen_llvm__LlvmGen_next_reg(self);
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ en_v, KOBEL_STR(" = "), compiler__semantic__types__Type_is_unsigned_integer(en_ty) ? KOBEL_STR("zext") : KOBEL_STR("sext"), KOBEL_STR(" "), en_ll, KOBEL_STR(" "), en_raw, KOBEL_STR(" to i64") }, 8));
+}
+} else {
+en_v = compiler__codegen_llvm__LlvmGen_next_reg(self);
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ en_v, KOBEL_STR(" = extractvalue %kobel_str "), s_val, KOBEL_STR(", 1") }, 4));
+}
+kobel_str out = compiler__codegen_llvm__LlvmGen_emit_alloca(self, KOBEL_STR("sslice"), KOBEL_STR("%kobel_str"));
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ KOBEL_STR("call void @kobel_rt_slice(ptr "), sp, KOBEL_STR(", i64 "), st_v, KOBEL_STR(", i64 "), en_v, KOBEL_STR(", ptr "), out, KOBEL_STR(")") }, 9));
+kobel_str r = compiler__codegen_llvm__LlvmGen_next_reg(self);
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ r, KOBEL_STR(" = load %kobel_str, ptr "), out }, 3));
+return r;
+}
 compiler__semantic__types__Type* obj_ty = compiler__codegen_llvm__LlvmGen_node_ty(self, mem->object);
 {
 compiler__semantic__types__TypePayload__Pointer* pt = NULL;
@@ -50473,6 +50722,173 @@ kobel_str __ret_tmp = KOBEL_STR("0");
 if (__kobel_alive_arg_strs) __kobel_drop_std__collections__List_str(&arg_strs);
 return __ret_tmp;
 }
+}
+}
+if (kobel_streq(callee_name, KOBEL_STR("kobel_null_str"))) {
+{
+kobel_str __ret_tmp = KOBEL_STR("zeroinitializer");
+if (__kobel_alive_arg_strs) __kobel_drop_std__collections__List_str(&arg_strs);
+return __ret_tmp;
+}
+}
+if (kobel_streq(callee_name, KOBEL_STR("str_empty")) && call->args.len == 1) {
+kobel_str sv = compiler__codegen_llvm__LlvmGen_gen_expr(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 0));
+kobel_str len_r = compiler__codegen_llvm__LlvmGen_next_reg(self);
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ len_r, KOBEL_STR(" = extractvalue %kobel_str "), sv, KOBEL_STR(", 1") }, 4));
+kobel_str r = compiler__codegen_llvm__LlvmGen_next_reg(self);
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ r, KOBEL_STR(" = icmp eq i64 "), len_r, KOBEL_STR(", 0") }, 4));
+{
+kobel_str __ret_tmp = r;
+if (__kobel_alive_arg_strs) __kobel_drop_std__collections__List_str(&arg_strs);
+return __ret_tmp;
+}
+}
+if (kobel_streq(callee_name, KOBEL_STR("kobel_concat")) && call->args.len >= 1) {
+size_t count = call->args.len - 1;
+if (count == 0) {
+{
+kobel_str __ret_tmp = KOBEL_STR("zeroinitializer");
+if (__kobel_alive_arg_strs) __kobel_drop_std__collections__List_str(&arg_strs);
+return __ret_tmp;
+}
+}
+compiler__codegen_llvm__LlvmGen_emit_rt_decl(self, KOBEL_STR("kobel_rt_concat"), KOBEL_STR("declare void @kobel_rt_concat(ptr, i64, ptr)"));
+kobel_str parts_ll = kobel_concat((const kobel_str[]){ KOBEL_STR("["), usz_to_str(count), KOBEL_STR(" x %kobel_str]") }, 3);
+kobel_str parts_slot = compiler__codegen_llvm__LlvmGen_emit_alloca(self, KOBEL_STR("parts"), parts_ll);
+{
+size_t __for_e = call->args.len;
+size_t __for_i = __for_e;
+__for_i = 1;
+bool __for_up = __for_i <= __for_e;
+bool __for_go = false;
+if (__for_up) {
+__for_go = __for_i < __for_e;
+} else {
+__for_go = __for_i > __for_e;
+}
+while (__for_go) {
+size_t i = __for_i;
+kobel_str sv = compiler__codegen_llvm__LlvmGen_gen_expr_to_str(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, i));
+kobel_str eptr = compiler__codegen_llvm__LlvmGen_next_reg(self);
+size_t idx = i - 1;
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ eptr, KOBEL_STR(" = getelementptr inbounds "), parts_ll, KOBEL_STR(", ptr "), parts_slot, KOBEL_STR(", i64 0, i64 "), usz_to_str(idx) }, 7));
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ KOBEL_STR("store %kobel_str "), sv, KOBEL_STR(", ptr "), eptr }, 4));
+if (__for_up) {
+__for_go = __for_i + 1 < __for_e;
+} else {
+__for_go = __for_i - 1 > __for_e;
+}
+if (__for_go) {
+if (__for_up) {
+__for_i = __for_i + 1;
+} else {
+__for_i = __for_i - 1;
+}
+}
+}
+}
+kobel_str out_slot = compiler__codegen_llvm__LlvmGen_emit_alloca(self, KOBEL_STR("cat"), KOBEL_STR("%kobel_str"));
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ KOBEL_STR("call void @kobel_rt_concat(ptr "), parts_slot, KOBEL_STR(", i64 "), usz_to_str(count), KOBEL_STR(", ptr "), out_slot, KOBEL_STR(")") }, 7));
+kobel_str r = compiler__codegen_llvm__LlvmGen_next_reg(self);
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ r, KOBEL_STR(" = load %kobel_str, ptr "), out_slot }, 3));
+{
+kobel_str __ret_tmp = r;
+if (__kobel_alive_arg_strs) __kobel_drop_std__collections__List_str(&arg_strs);
+return __ret_tmp;
+}
+}
+if (kobel_streq(callee_name, KOBEL_STR("kobel_streq")) && call->args.len == 2) {
+compiler__codegen_llvm__LlvmGen_emit_rt_decl(self, KOBEL_STR("kobel_rt_streq"), KOBEL_STR("declare i32 @kobel_rt_streq(ptr, ptr)"));
+kobel_str a = compiler__codegen_llvm__LlvmGen_spill_str(self, compiler__codegen_llvm__LlvmGen_gen_expr(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 0)));
+kobel_str b = compiler__codegen_llvm__LlvmGen_spill_str(self, compiler__codegen_llvm__LlvmGen_gen_expr(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 1)));
+kobel_str raw = compiler__codegen_llvm__LlvmGen_next_reg(self);
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ raw, KOBEL_STR(" = call i32 @kobel_rt_streq(ptr "), a, KOBEL_STR(", ptr "), b, KOBEL_STR(")") }, 6));
+kobel_str r = compiler__codegen_llvm__LlvmGen_next_reg(self);
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ r, KOBEL_STR(" = icmp ne i32 "), raw, KOBEL_STR(", 0") }, 4));
+{
+kobel_str __ret_tmp = r;
+if (__kobel_alive_arg_strs) __kobel_drop_std__collections__List_str(&arg_strs);
+return __ret_tmp;
+}
+}
+if (kobel_streq(callee_name, KOBEL_STR("kobel_strcmp")) && call->args.len == 2) {
+compiler__codegen_llvm__LlvmGen_emit_rt_decl(self, KOBEL_STR("kobel_rt_strcmp"), KOBEL_STR("declare i32 @kobel_rt_strcmp(ptr, ptr)"));
+kobel_str a = compiler__codegen_llvm__LlvmGen_spill_str(self, compiler__codegen_llvm__LlvmGen_gen_expr(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 0)));
+kobel_str b = compiler__codegen_llvm__LlvmGen_spill_str(self, compiler__codegen_llvm__LlvmGen_gen_expr(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 1)));
+kobel_str r = compiler__codegen_llvm__LlvmGen_next_reg(self);
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ r, KOBEL_STR(" = call i32 @kobel_rt_strcmp(ptr "), a, KOBEL_STR(", ptr "), b, KOBEL_STR(")") }, 6));
+{
+kobel_str __ret_tmp = r;
+if (__kobel_alive_arg_strs) __kobel_drop_std__collections__List_str(&arg_strs);
+return __ret_tmp;
+}
+}
+if ((kobel_streq(callee_name, KOBEL_STR("kobel_slice")) && call->args.len == 3) || (kobel_streq(callee_name, KOBEL_STR("kobel_slice1")) && call->args.len == 2)) {
+compiler__codegen_llvm__LlvmGen_emit_rt_decl(self, KOBEL_STR("kobel_rt_slice"), KOBEL_STR("declare void @kobel_rt_slice(ptr, i64, i64, ptr)"));
+kobel_str sv = compiler__codegen_llvm__LlvmGen_gen_expr(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 0));
+kobel_str sp = compiler__codegen_llvm__LlvmGen_spill_str(self, sv);
+kobel_str st_raw = compiler__codegen_llvm__LlvmGen_gen_expr(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 1));
+compiler__semantic__types__Type* st_ty = compiler__codegen_llvm__LlvmGen_node_ty(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 1));
+kobel_str st_v = st_raw;
+if (st_ty != NULL && st_ty->size < 8) {
+kobel_str st_ll = compiler__codegen_llvm__LlvmGen_llvm_type_from_type(self, st_ty);
+st_v = compiler__codegen_llvm__LlvmGen_next_reg(self);
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ st_v, KOBEL_STR(" = "), compiler__semantic__types__Type_is_unsigned_integer(st_ty) ? KOBEL_STR("zext") : KOBEL_STR("sext"), KOBEL_STR(" "), st_ll, KOBEL_STR(" "), st_raw, KOBEL_STR(" to i64") }, 8));
+}
+kobel_str en_v = KOBEL_STR("");
+if (kobel_streq(callee_name, KOBEL_STR("kobel_slice"))) {
+kobel_str en_raw = compiler__codegen_llvm__LlvmGen_gen_expr(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 2));
+compiler__semantic__types__Type* en_ty = compiler__codegen_llvm__LlvmGen_node_ty(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 2));
+en_v = en_raw;
+if (en_ty != NULL && en_ty->size < 8) {
+kobel_str en_ll = compiler__codegen_llvm__LlvmGen_llvm_type_from_type(self, en_ty);
+en_v = compiler__codegen_llvm__LlvmGen_next_reg(self);
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ en_v, KOBEL_STR(" = "), compiler__semantic__types__Type_is_unsigned_integer(en_ty) ? KOBEL_STR("zext") : KOBEL_STR("sext"), KOBEL_STR(" "), en_ll, KOBEL_STR(" "), en_raw, KOBEL_STR(" to i64") }, 8));
+}
+} else {
+en_v = compiler__codegen_llvm__LlvmGen_next_reg(self);
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ en_v, KOBEL_STR(" = extractvalue %kobel_str "), sv, KOBEL_STR(", 1") }, 4));
+}
+kobel_str out = compiler__codegen_llvm__LlvmGen_emit_alloca(self, KOBEL_STR("sslice"), KOBEL_STR("%kobel_str"));
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ KOBEL_STR("call void @kobel_rt_slice(ptr "), sp, KOBEL_STR(", i64 "), st_v, KOBEL_STR(", i64 "), en_v, KOBEL_STR(", ptr "), out, KOBEL_STR(")") }, 9));
+kobel_str r = compiler__codegen_llvm__LlvmGen_next_reg(self);
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ r, KOBEL_STR(" = load %kobel_str, ptr "), out }, 3));
+{
+kobel_str __ret_tmp = r;
+if (__kobel_alive_arg_strs) __kobel_drop_std__collections__List_str(&arg_strs);
+return __ret_tmp;
+}
+}
+if (kobel_streq(callee_name, KOBEL_STR("kobel_memeq")) && call->args.len == 3) {
+compiler__codegen_llvm__LlvmGen_emit_rt_decl(self, KOBEL_STR("kobel_memeq"), KOBEL_STR("declare i32 @kobel_memeq(ptr, ptr, i64)"));
+kobel_str a = compiler__codegen_llvm__LlvmGen_gen_expr(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 0));
+kobel_str b = compiler__codegen_llvm__LlvmGen_gen_expr(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 1));
+kobel_str n = compiler__codegen_llvm__LlvmGen_gen_expr(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 2));
+kobel_str raw = compiler__codegen_llvm__LlvmGen_next_reg(self);
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ raw, KOBEL_STR(" = call i32 @kobel_memeq(ptr "), a, KOBEL_STR(", ptr "), b, KOBEL_STR(", i64 "), n, KOBEL_STR(")") }, 8));
+kobel_str r = compiler__codegen_llvm__LlvmGen_next_reg(self);
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ r, KOBEL_STR(" = icmp ne i32 "), raw, KOBEL_STR(", 0") }, 4));
+{
+kobel_str __ret_tmp = r;
+if (__kobel_alive_arg_strs) __kobel_drop_std__collections__List_str(&arg_strs);
+return __ret_tmp;
+}
+}
+if ((kobel_streq(callee_name, KOBEL_STR("std__io__println")) || kobel_streq(callee_name, KOBEL_STR("println")) || kobel_streq(callee_name, KOBEL_STR("std__io__print")) || kobel_streq(callee_name, KOBEL_STR("print"))) && call->args.len == 1) {
+bool is_ln = kobel_streq(callee_name, KOBEL_STR("std__io__println")) || kobel_streq(callee_name, KOBEL_STR("println"));
+kobel_str sv = compiler__codegen_llvm__LlvmGen_gen_expr_to_str(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&call->args, 0));
+kobel_str sp = compiler__codegen_llvm__LlvmGen_spill_str(self, sv);
+if (is_ln) {
+compiler__codegen_llvm__LlvmGen_emit_rt_decl(self, KOBEL_STR("kobel_rt_println"), KOBEL_STR("declare void @kobel_rt_println(ptr)"));
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ KOBEL_STR("call void @kobel_rt_println(ptr "), sp, KOBEL_STR(")") }, 3));
+} else {
+compiler__codegen_llvm__LlvmGen_emit_rt_decl(self, KOBEL_STR("kobel_rt_print"), KOBEL_STR("declare void @kobel_rt_print(ptr)"));
+compiler__codegen_llvm__LlvmGen_emit(self, kobel_concat((const kobel_str[]){ KOBEL_STR("call void @kobel_rt_print(ptr "), sp, KOBEL_STR(")") }, 3));
+}
+{
+kobel_str __ret_tmp = KOBEL_STR("0");
+if (__kobel_alive_arg_strs) __kobel_drop_std__collections__List_str(&arg_strs);
+return __ret_tmp;
 }
 }
 {
