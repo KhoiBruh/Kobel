@@ -248,11 +248,54 @@ fn test_llvm_ir_faults_payloads_fnptrs_and_defer() {
 	println("  [PASS] test_llvm_ir_faults_payloads_fnptrs_and_defer");
 }
 
+fn test_llvm_ir_closures_consts_and_literals() {
+	val src = """
+		const BASE: i32 = 10;
+		const DOUBLE_BASE: i32 = BASE * 2;
+
+		struct Box {
+			pub v: i32
+		}
+
+		fn apply_pred(x: i32, pred: (i32) -> bool): bool => pred(x);
+
+		fn sum_varargs(items: ..i32): i32 {
+			var s = 0;
+			for (i in 0..<items.len) s += items[i];
+			return s;
+		}
+
+		fn inferred_add(a: i32, b: i32) => a + b;
+
+		fn main() {
+			val mask: u32 = 0xFFU;
+			val bits: u32 = 0b1010_0101U;
+			val sz = Box.size();
+			val target = DOUBLE_BASE;
+			val ok = apply_pred(target) { x -> x == target };
+			val total = sum_varargs(1, 2, 3, 4);
+			val sum2 = inferred_add(5, 6);
+			if (ok && total == 10 && sum2 == 11 && sz == 4 && (mask & bits) == bits) return;
+		}
+	""";
+
+	val ir = compile_to_llvm(src);
+	assert_true("%kobel_closure = type { ptr, ptr }" in ir, "must define %kobel_closure");
+	assert_true("define i1 @__lambda_fn_" in ir, "must emit lambda closure body");
+	assert_true("private constant i32 20" in ir, "must constant-fold DOUBLE_BASE = BASE * 2");
+	assert_true("getelementptr %Box, ptr null, i32 1" in ir, "must emit target ABI sizeof");
+	assert_true("ptr %vargs.addr." in ir, "must pack variadic args at call site");
+	assert_true("define i32 @inferred_add(" in ir, "must infer expression-body return type");
+
+	println("  [PASS] test_llvm_ir_closures_consts_and_literals");
+}
+
 fn main() {
 	println("=== LLVM IR Backend Tests ===");
 	test_llvm_ir_basic_pipeline();
 	test_llvm_ir_structs_methods_ptrs_and_control();
 	test_llvm_ir_runtime_strings_and_io();
 	test_llvm_ir_faults_payloads_fnptrs_and_defer();
+	test_llvm_ir_closures_consts_and_literals();
 	println("[SUCCESS] All LLVM IR backend tests passed!");
 }
