@@ -1,0 +1,160 @@
+mod test.llvm_ir;
+
+use std.io.println;
+use std.memory.Arena;
+
+use compiler.lexer.Lexer;
+use compiler.parser.*;
+use compiler.semantic.symbols.SymbolTable;
+use compiler.semantic.checker.BodyChecker;
+use compiler.semantic.lowering.LoweringPass;
+use compiler.codegen_llvm.*;
+use testsupport.assert.*;
+
+/*
+ * ============================================================================
+ * Test: LLVM IR backend (--backend llvm-ir / -emit-ll)
+ * Portable: verifies emitted opaque-pointer IR text without invoking clang.
+ * ============================================================================
+ */
+
+fn compile_to_llvm(src: str): str {
+	var lexer = Lexer(src);
+	val tokens = lexer.tokenize();
+
+	var arena = Arena();
+	var parser = Parser(tokens, &arena);
+	val prog = parser.parse_program();
+	assert_eq_usz(parser.errors.len, 0, "Parser must have 0 syntax errors");
+
+	var symtab = SymbolTable(&arena);
+	var bp = BodyChecker(&symtab);
+	bp.check_program(prog);
+	assert_eq_usz(bp.errors.len, 0, "Semantic analysis must have 0 errors");
+
+	var lp = LoweringPass(&symtab, &arena, null);
+	lp.lower_program(prog);
+
+	var gen = LlvmGen(&symtab);
+	val ir = gen.gen_program(prog);
+	assert_eq_usz(gen.errors.len, 0, "LLVM IR codegen must have 0 errors");
+	return ir;
+}
+
+fn test_llvm_ir_basic_pipeline() {
+	val src = """
+		extern "C" {
+			fn abs(x: i32): i32;
+			fn puts(s: *char): i32;
+		}
+
+		fn add(a: i32, b: i32): i32 => a + b;
+
+		fn sum_to(n: i32): i32 {
+			var total = 0;
+			var i = 0;
+			while (i <= n) {
+				i++;
+				if (i == 3) continue;
+				if (i > n) break;
+				total += i;
+			}
+			return total;
+		}
+
+		fn main() {
+			val a = add(10, 32);
+			val b = abs(-7);
+			val d = sum_to(5);
+			val ok = if (a == 42 && b == 7 && d == 12) 1 else 0;
+			val wide = (a as i64) + (d as i64);
+			if (ok == 1 && wide == 54) {
+				val msg = "ok";
+				val _r = puts(msg.c_str());
+			}
+		}
+	""";
+
+	val ir = compile_to_llvm(src);
+	assert_true("%kobel_str = type { ptr, i64 }" in ir, "must define %kobel_str");
+	assert_true("declare i32 @abs(i32)" in ir, "must declare extern abs");
+	assert_true("declare i32 @puts(ptr)" in ir, "must declare extern puts");
+	assert_true("define i32 @main()" in ir, "must define i32 @main()");
+	assert_true("add i32" in ir, "must emit i32 add");
+	assert_true("sext i32" in ir, "must emit sext cast");
+	assert_true("insertvalue %kobel_str" in ir, "must construct %kobel_str literal");
+	assert_true("extractvalue %kobel_str" in ir, "must extract c_str pointer");
+	assert_true("br label %while.cond." in ir, "must emit while loop header");
+	assert_true("ret i32 0" in ir, "main must return i32 0");
+
+	println("  [PASS] test_llvm_ir_basic_pipeline");
+}
+
+fn test_llvm_ir_structs_methods_ptrs_and_control() {
+	val src = """
+		const BASE: i32 = 10;
+
+		enum Kind {
+			A = 1,
+			B = 2
+		}
+
+		struct Vec2 {
+			pub x: i32,
+			pub y: i32
+		}
+
+		impl Vec2 {
+			pub fn sum(*self): i32 => self.x + self.y;
+			pub fn shift(&self, dx: i32) {
+				self.x += dx;
+			}
+		}
+
+		fn bump(p: &i32) {
+			p.write(p.read() + 5);
+		}
+
+		fn main() {
+			var v = Vec2(3, 4);
+			v.shift(BASE);
+			val s = v.sum();
+
+			var total = 0;
+			for (i in 0..<5) {
+				total += i;
+			}
+
+			var n = 2;
+			bump(&n);
+
+			val k = Kind.B;
+			val bonus = when (k) {
+				Kind.A -> 100;
+				Kind.B -> 50;
+			};
+
+			val msg = "hi";
+			val ch = msg[0];
+			if (s == 17 && total == 10 && n == 7 && bonus == 50 && ch == 'h') return;
+		}
+	""";
+
+	val ir = compile_to_llvm(src);
+	assert_true("= type { i32, i32 }" in ir, "must emit struct type definition");
+	assert_true("getelementptr inbounds %" in ir, "must emit struct field GEP");
+	assert_true("getelementptr inbounds i8" in ir, "must emit str index GEP");
+	assert_true("private constant i32 10" in ir, "must emit global const");
+	assert_true("while.cond." in ir, "must emit lowered for-range loop");
+	assert_true("when.arm." in ir, "must emit when expression");
+	assert_true("call void @" in ir, "must emit method/pointer call");
+
+	println("  [PASS] test_llvm_ir_structs_methods_ptrs_and_control");
+}
+
+fn main() {
+	println("=== LLVM IR Backend Tests ===");
+	test_llvm_ir_basic_pipeline();
+	test_llvm_ir_structs_methods_ptrs_and_control();
+	println("[SUCCESS] All LLVM IR backend tests passed!");
+}

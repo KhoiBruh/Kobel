@@ -210,6 +210,17 @@ impl Kobel {
 						opts.only_emit_c = true;
 					}
 				}
+				"-emit-ll" -> {
+					i++;
+					if (i < self.args.len) {
+						opts.emit_ll_path = self.args[i];
+						opts.only_emit_ll = true;
+					}
+				}
+				"-backend", "--backend" -> {
+					i++;
+					if (i < self.args.len) opts.backend = self.args[i];
+				}
 				"-cc", "--cc" -> {
 					i++;
 					if (i < self.args.len) opts.c_compiler = self.args[i];

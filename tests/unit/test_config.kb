@@ -412,6 +412,60 @@ fn test_unified_kobel_toml_lib_and_workspace(): bool {
 	return bad_res is ConfigErr.InvalidLibrary;
 }
 
+fn test_llvm_os_overrides(): bool {
+	val tmp_path = "build/test_llvm_os.toml";
+	val p = Path(tmp_path);
+	p.write_text("""
+		[package]
+		name = "app"
+		version = "0.1.0"
+
+		[build]
+		cc = "cc"
+		exe_ext = ""
+		quiet = ">/dev/null 2>&1"
+
+		[llvm]
+		cc = "clang"
+		cflags = ["-O1"]
+
+		[llvm.windows]
+		cc = "clang-cl"
+		exe_ext = ".exe"
+		cmd = '{cc} -o {output} {input} {cflags} {ldflags} /link /DEFAULTLIB:libcmt'
+		quiet = ">nul 2>nul"
+		ldflags = ["/NOLOGO"]
+
+		[llvm.unix]
+		cmd = '{cc} -Wno-override-module -o {output} {input} {cflags} {ldflags}'
+
+		[llvm.linux]
+		ldflags = ["-lm"]
+	""") !: return false;
+
+	val win = ProjectConfig.load_for_os(tmp_path, "windows") !: return false;
+	if (win.llvm_cc != "clang-cl") return false;
+	if (win.llvm_exe_ext != ".exe") return false;
+	if (win.llvm_quiet_redirect != ">nul 2>nul") return false;
+	if (win.llvm_cflags.len != 1 || win.llvm_cflags[0] != "-O1") return false;
+	if (win.llvm_ldflags.len != 1 || win.llvm_ldflags[0] != "/NOLOGO") return false;
+	if ("DEFAULTLIB:libcmt" !in win.llvm_cmd) return false;
+
+	val lin = ProjectConfig.load_for_os(tmp_path, "linux") !: return false;
+	if (lin.llvm_cc != "clang") return false;
+	if (lin.llvm_ldflags.len != 1 || lin.llvm_ldflags[0] != "-lm") return false;
+	if ("-Wno-override-module" !in lin.llvm_cmd) return false;
+
+	var opts = CompileOptions();
+	apply_project_build_config(&opts, &win);
+	if (opts.llvm_compiler != "clang-cl") return false;
+	if (opts.llvm_exe_suffix != ".exe") return false;
+	if (opts.llvm_cmd != win.llvm_cmd) return false;
+
+	p.remove() !: {};
+	return true;
+}
+
 fn run_tests(): i32 {
 	println("[RUNNING] Test Mini-TOML & Project Configuration...");
 
@@ -486,6 +540,12 @@ fn run_tests(): i32 {
 		return 1;
 	}
 	println("  [PASS] test_unified_kobel_toml_lib_and_workspace");
+
+	if (!test_llvm_os_overrides()) {
+		println("  [FAIL] test_llvm_os_overrides");
+		return 1;
+	}
+	println("  [PASS] test_llvm_os_overrides");
 
 	println("[ALL PASSED] Mini-TOML and Project Config tests passed successfully!");
 	return 0;

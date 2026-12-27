@@ -46,6 +46,12 @@ pub struct ProjectConfig {
 	pub ldflags: List<str> = List<str>(),
 	pub pack_cmd: str = "",
 	pub unpack_cmd: str = "",
+	pub llvm_cc: str = "",
+	pub llvm_cmd: str = "",
+	pub llvm_quiet_redirect: str = "",
+	pub llvm_exe_ext: str = "",
+	pub llvm_cflags: List<str> = List<str>(),
+	pub llvm_ldflags: List<str> = List<str>(),
 	pub dependencies: List<Dependency> = List<Dependency>(),
 	pub workspace_members: List<str> = List<str>(),
 	pub test_dir: str = "tests"
@@ -113,6 +119,34 @@ fn apply_archive_section(cfg: &ProjectConfig, doc: *Toml, section: str) {
 	val unpack_key = "${section}.unpack_cmd";
 	if (unpack_key in doc) {
 		cfg.unpack_cmd = doc.try_get(unpack_key) !: "";
+	}
+}
+
+fn apply_llvm_section(cfg: &ProjectConfig, doc: *Toml, section: str) {
+	val cc_key = "${section}.cc";
+	if (cc_key in doc) {
+		val v = doc.try_get(cc_key) !: "";
+		if (!v.empty()) cfg.llvm_cc = v;
+	}
+	val cmd_key = "${section}.cmd";
+	if (cmd_key in doc) {
+		cfg.llvm_cmd = doc.try_get(cmd_key) !: "";
+	}
+	val quiet_key = "${section}.quiet";
+	if (quiet_key in doc) {
+		cfg.llvm_quiet_redirect = doc.try_get(quiet_key) !: "";
+	}
+	val ext_key = "${section}.exe_ext";
+	if (ext_key in doc) {
+		cfg.llvm_exe_ext = doc.try_get(ext_key) !: "";
+	}
+	val cflags_key = "${section}.cflags";
+	if (cflags_key in doc) {
+		cfg.llvm_cflags = doc.get_list(cflags_key);
+	}
+	val ldflags_key = "${section}.ldflags";
+	if (ldflags_key in doc) {
+		cfg.llvm_ldflags = doc.get_list(ldflags_key);
 	}
 }
 
@@ -188,6 +222,15 @@ impl ProjectConfig {
 		}
 		if (target_os != "unix" && !target_os.empty()) {
 			apply_archive_section(&cfg, &doc, "archive.${target_os}");
+		}
+
+		// Resolution order: [llvm] -> [llvm.unix] (non-Windows) -> [llvm.<target_os>]
+		apply_llvm_section(&cfg, &doc, "llvm");
+		if (target_os != "windows") {
+			apply_llvm_section(&cfg, &doc, "llvm.unix");
+		}
+		if (target_os != "unix" && !target_os.empty()) {
+			apply_llvm_section(&cfg, &doc, "llvm.${target_os}");
 		}
 
 		// Collect `[dependencies]` sorted by name so builds remain deterministic.

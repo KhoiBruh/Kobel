@@ -147,16 +147,51 @@ pub fn exe_cmd_str(path: Path, redirect: str, prefix_dot: bool): str {
 
 impl CompileOptions {
 
-	pub fn link_executable(*self, c_code: str): !CompilerErr {
-		if (self.build_cmd.empty()) {
-			println("Error: Missing build command template.");
-			println("  Configure [build.<os>] cmd = '...' in kobel.toml.");
+	pub fn link_executable(*self, c_code: str): !CompilerErr =>
+		self.link_source_file(
+			c_code, ".tmp.c", self.build_cmd, self.c_compiler,
+			&self.cflags, &self.ldflags, self.quiet_redirect, self.exe_suffix, "build"
+		);
+
+	pub fn link_llvm_executable(*self, ll_code: str): !CompilerErr {
+		if (self.llvm_cmd.empty()) {
+			println("Error: Missing LLVM build command template.");
+			println("  Configure [llvm.<os>] cmd = '...' in kobel.toml.");
+			return CompilerErr.BackendFailed;
+		}
+		var merged_cflags = List<str>();
+		merged_cflags.extend(self.llvm_cflags);
+		merged_cflags.extend(self.cflags);
+		var merged_ldflags = List<str>();
+		merged_ldflags.extend(self.llvm_ldflags);
+		merged_ldflags.extend(self.ldflags);
+		self.link_source_file(
+			ll_code, ".tmp.ll", self.llvm_cmd, self.llvm_compiler,
+			&merged_cflags, &merged_ldflags, self.llvm_quiet_redirect, self.llvm_exe_suffix, "llvm"
+		)?;
+	}
+
+	fn link_source_file(
+		*self,
+		code: str,
+		tmp_suffix: str,
+		cmd_template: str,
+		compiler: str,
+		cflags: *List<str>,
+		ldflags: *List<str>,
+		quiet_redirect: str,
+		exe_suffix: str,
+		section_name: str
+	): !CompilerErr {
+		if (cmd_template.empty()) {
+			println("Error: Missing ${section_name} command template.");
+			println("  Configure [${section_name}.<os>] cmd = '...' in kobel.toml.");
 			return CompilerErr.BackendFailed;
 		}
 
 		// Native binary compilation
 		var out = self.output_bin;
-		if (out.empty()) out = "${self.input_path.strip_kb()}${self.exe_suffix}";
+		if (out.empty()) out = "${self.input_path.strip_kb()}${exe_suffix}";
 
 		val out_path = Path(out);
 		val out_dir = out_path.parent();
@@ -166,37 +201,37 @@ impl CompileOptions {
 		ensure_dir(build_dir, "build directory")?;
 
 		val base_name = out_path.file_name();
-		val c_tmp = build_dir.join("${base_name}.tmp.c");
+		val c_tmp = build_dir.join("${base_name}${tmp_suffix}");
 		val obj_tmp = build_dir.join("${base_name}.tmp.obj");
 		val stage = Path("${out}.new");
 		if (stage.exists()) stage.remove() !: {};
 
-		c_tmp.write_text(c_code) !: err -> {
-			println("Error: Failed to write temporary C file '${c_tmp.raw}' (${err})");
+		c_tmp.write_text(code) !: err -> {
+			println("Error: Failed to write temporary source file '${c_tmp.raw}' (${err})");
 			return CompilerErr.OutputWriteFailed;
 		};
 
-		if (!self.quiet) println("[BUILDING] Invoking backend compiler (${self.c_compiler})...");
+		if (!self.quiet) println("[BUILDING] Invoking backend compiler (${compiler})...");
 
 		// Build to a staging path: a failed backend must never remove the working
 		// executable, and the linker must not have to overwrite a running image.
 		val compile_cmd = expand_cmd_template(
-			self.build_cmd, c_tmp.raw, stage.raw, self.c_compiler,
-			&self.cflags, &self.ldflags, self.quiet_redirect, self.quiet
+			cmd_template, c_tmp.raw, stage.raw, compiler,
+			cflags, ldflags, quiet_redirect, self.quiet
 		);
 
 		val exit_code = Process.exec(compile_cmd) !: err -> {
 			if (stage.exists()) stage.remove() !: {};
-			println("Error: Could not launch backend C compiler '${self.c_compiler}' (${err})");
+			println("Error: Could not launch backend compiler '${compiler}' (${err})");
 			println("  cmd was '${compile_cmd}'");
 			return CompilerErr.BackendFailed;
 		};
 		if (exit_code != 0 || !stage.exists()) {
 			if (stage.exists()) stage.remove() !: {};
 			if (exit_code != 0) {
-				println("Error: Backend C compiler failed with exit code ${exit_code}:");
+				println("Error: Backend compiler failed with exit code ${exit_code}:");
 			} else {
-				println("Error: Backend C compiler produced no executable: ${stage.raw}");
+				println("Error: Backend compiler produced no executable: ${stage.raw}");
 			}
 			println("  cmd was '${compile_cmd}'");
 			return CompilerErr.BackendFailed;

@@ -59,5 +59,29 @@ unpack_cmd = 'tar -xzf {archive} -C {dir}'
 pack_cmd = 'tar -czf {archive} -C {dir} .'
 unpack_cmd = 'tar -xzf {archive} -C {dir}'
 
+[llvm.windows]
+cc = "clang-cl"
+exe_ext = ".exe"
+cmd = 'set "TMP=%CD%\build" && set "TEMP=%CD%\build" && {cc} -Wno-override-module -o {output} {input} {cflags} {ldflags} /link /DEFAULTLIB:libcmt'
+quiet = ">nul 2>nul"
+
+[llvm.unix]
+cc = "clang"
+exe_ext = ""
+cmd = 'TMPDIR="build" {cc} -Wno-override-module -o {output} {input} {cflags} {ldflags}'
+quiet = ">/dev/null 2>&1"
+
+[llvm.linux]
+cc = "clang"
+exe_ext = ""
+cmd = 'TMPDIR="build" {cc} -Wno-override-module -o {output} {input} {cflags} {ldflags}'
+quiet = ">/dev/null 2>&1"
+
+[llvm.macos]
+cc = "clang"
+exe_ext = ""
+cmd = 'TMPDIR="build" {cc} -Wno-override-module -o {output} {input} {cflags} {ldflags}'
+quiet = ">/dev/null 2>&1"
+
 [test]
 dir = "tests"

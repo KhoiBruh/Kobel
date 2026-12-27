@@ -1,0 +1,1333 @@
+mod compiler.codegen_llvm;
+
+use std.string.*;
+use std.collections.*;
+
+use compiler.ast.*;
+use compiler.lexer.*;
+use compiler.semantic.types.*;
+use compiler.semantic.symbols.*;
+
+/*
+ * ============================================================================
+ * compiler.codegen_llvm — LLVM IR text backend (`.ll`, opaque pointers)
+ *
+ * Targets modern LLVM IR (`ptr`, LLVM 17–23+). Supports:
+ *   - Functions, `extern "C"` declarations, `impl` methods & static methods
+ *   - Primitives, pointers (`&x`, `*p`), raw fn ptrs, `str` (`%kobel_str`)
+ *   - Structs (lazy `%T = type { ... }`, `StructCtorExpr`, field read/write,
+ *     auto-deref on `*T`/`&T` receivers)
+ *   - Fixed arrays (`[N x T]`), array literals, indexing (arrays, ptrs, `str`)
+ *   - Plain integer enums & top-level constants/globals
+ *   - Arithmetic, bitwise, comparison, short-circuit `&&`/`||`, unary, casts
+ *   - `if`/`else` (stmt & expr), `while`, `for` ranges, `when` (stmt & expr),
+ *     `break`, `continue`, `return`, assignments, `++`/`--`
+ *
+ * Unsupported constructs append a clear diagnostic to `errors` instead of
+ * emitting invalid IR.
+ * ============================================================================
+ */
+
+pub struct LlvmGen {
+	pub symtab: ?*SymbolTable = null,
+	pub type_defs: StringBuilder = StringBuilder(),
+	pub globals: StringBuilder = StringBuilder(),
+	pub out: StringBuilder = StringBuilder(),
+	pub entry_allocas: StringBuilder = StringBuilder(),
+	pub body: StringBuilder = StringBuilder(),
+	pub errors: List<str> = List<str>(),
+	reg_counter: usz = 0,
+	lbl_counter: usz = 0,
+	str_counter: usz = 0,
+	locals: HashMap<str, str> = HashMap<str, str>(),
+	local_tys: HashMap<str, str> = HashMap<str, str>(),
+	local_sem_tys: HashMap<str, *Type> = HashMap<str, *Type>(),
+	global_syms: HashMap<str, str> = HashMap<str, str>(),
+	global_tys: HashMap<str, str> = HashMap<str, str>(),
+	declared_externs: HashSet<str> = HashSet<str>(),
+	emitted_structs: HashSet<str> = HashSet<str>(),
+	emitted_fns: HashSet<str> = HashSet<str>(),
+	loop_break_lbls: List<str> = List<str>(),
+	loop_cont_lbls: List<str> = List<str>(),
+	current_ret_ty: str = "void",
+	in_main: bool = false,
+	block_terminated: bool = false
+}
+
+fn llvm_type_from_name(name: str): str => when (name) {
+	"none" -> "void";
+	"bool" -> "i1";
+	"char", "i8", "u8" -> "i8";
+	"i16", "u16" -> "i16";
+	"i32", "u32" -> "i32";
+	"i64", "u64", "isz", "usz" -> "i64";
+	"f32" -> "float";
+	"f64" -> "double";
+	"str" -> "%kobel_str";
+	else -> "ptr";
+};
+
+fn escape_llvm_str(s: str): str {
+	val hex = "0123456789ABCDEF";
+	var out = "";
+	for (i in 0..<s.len) {
+		val code = s[i].code();
+		if (code >= 32 && code <= 126 && s[i] != '\\' && s[i] != '"') {
+			out += s.slice(i, i + 1);
+		} else {
+			val hi = (code >> 4) & 15;
+			val lo = code & 15;
+			out += "\\${hex.slice(hi as usz, (hi + 1) as usz)}${hex.slice(lo as usz, (lo + 1) as usz)}";
+		}
+	}
+	return out;
+}
+
+fn sanitize_ll_name(name: str): str {
+	if (name.empty()) return "anon";
+	return name;
+}
+
+impl LlvmGen {
+
+	pub new(symtab: *SymbolTable) => Self(symtab);
+
+	pub fn llvm_type_from_type(&self, ty: ?*Type): str {
+		val t = ty ?: return "void";
+		return when (t.kind) {
+			DataType.NONE -> "void";
+			DataType.BOOL -> "i1";
+			DataType.CHAR, DataType.I8, DataType.U8 -> "i8";
+			DataType.I16, DataType.U16 -> "i16";
+			DataType.I32, DataType.U32 -> "i32";
+			DataType.I64, DataType.U64, DataType.ISZ, DataType.USZ -> "i64";
+			DataType.F32 -> "float";
+			DataType.F64 -> "double";
+			DataType.STR -> "%kobel_str";
+			DataType.POINTER, DataType.FN_PTR -> "ptr";
+			DataType.ARRAY -> {
+				if (t is TypePayload.Array as arr && arr.length > 0) {
+					val elem_ll = self.llvm_type_from_type(arr.elem);
+					yield "[${arr.length} x ${elem_ll}]";
+				}
+				yield "ptr";
+			}
+			DataType.STRUCT -> {
+				if (t is TypePayload.Struct as st) {
+					self.ensure_struct_def(st.info);
+					yield "%${st.info.c_name}";
+				}
+				yield "ptr";
+			}
+			else -> {
+				if (t is TypePayload.Enum as e) {
+					if (!e.info.is_payload) yield self.llvm_type_from_type(e.info.underlying);
+				}
+				yield "ptr";
+			}
+		};
+	}
+
+	fn ensure_struct_def(&self, info: *StructType) {
+		val sname = sanitize_ll_name(info.c_name);
+		if (!self.emitted_structs.add(sname)) return;
+
+		var fields_ll = List<str>();
+		for (f in info.fields) {
+			fields_ll += self.llvm_type_from_type(f.type_ptr);
+		}
+		if (fields_ll.empty()) {
+			self.type_defs += "%${sname} = type { i8 }\n";
+		} else {
+			self.type_defs += "%${sname} = type { ${fields_ll.join(", ")} }\n";
+		}
+	}
+
+	fn find_struct_by_cname(*self, cname: str): ?*StructType {
+		val st = self.symtab ?: return null;
+		for (entry in st.struct_types) {
+			if (entry.ty is TypePayload.Struct as sp) {
+				if (sp.info.c_name == cname || sp.info.name == cname) return sp.info;
+			}
+		}
+		return null;
+	}
+
+	fn find_field_index(*self, st: *StructType, name: str): i64 {
+		for (i, f in st.fields) {
+			if (f.name == name) return i as i64;
+		}
+		return -1;
+	}
+
+	fn next_reg(&self): str {
+		val r = "%t${self.reg_counter}";
+		self.reg_counter++;
+		return r;
+	}
+
+	fn next_lbl(&self, prefix: str): str {
+		val l = "${prefix}.${self.lbl_counter}";
+		self.lbl_counter++;
+		return l;
+	}
+
+	fn node_ty(*self, node: ?*AstNode): ?*Type {
+		if (node == null || self.symtab == null) return null;
+		return self.symtab.get_node_type(node);
+	}
+
+	fn decl_name(*self, node: ?*AstNode, fallback: str): str {
+		if (node == null || self.symtab == null) return fallback;
+		return self.symtab.node_c_name(node, fallback);
+	}
+
+	fn llvm_type_from_ast(&self, node: ?*AstNode): str {
+		if (node == null) return "void";
+		val sem = self.node_ty(node);
+		if (sem != null) return self.llvm_type_from_type(sem);
+		return when (node) {
+			is NamedType as nt -> {
+				val st = self.find_struct_by_cname(nt.name);
+				if (st != null) {
+					self.ensure_struct_def(st);
+					yield "%${st.c_name}";
+				}
+				val en = self.symtab?.find_enum_info(nt.name);
+				if (en != null && !en.is_payload) yield self.llvm_type_from_type(en.underlying);
+				yield llvm_type_from_name(nt.name);
+			}
+			is PointerType, FnPtrType -> "ptr";
+			is ArrayType as at -> {
+				if (at.size > 0) {
+					val el = self.llvm_type_from_ast(at.element_type);
+					yield "[${at.size} x ${el}]";
+				}
+				yield "ptr";
+			}
+			else -> "i64";
+		};
+	}
+
+	fn emit(&self, line: str) {
+		if (self.block_terminated) return;
+		self.body += "  ";
+		self.body += line;
+		self.body += "\n";
+	}
+
+	fn emit_label(&self, lbl: str) {
+		self.body += "${lbl}:\n";
+		self.block_terminated = false;
+	}
+
+	fn is_unsigned_type(*self, ty: ?*Type): bool =>
+		ty != null && ty.is_unsigned_integer();
+
+	fn is_float_ll(ll_ty: str): bool => ll_ty == "float" || ll_ty == "double";
+
+	fn intern_string(&self, raw: str): str {
+		var text = raw;
+		if (text.len >= 2 && text[0] == '"' && text[text.len - 1] == '"') {
+			text = text.slice(1, text.len - 1);
+		}
+		var unescaped = "";
+		var i: usz = 0;
+		while (i < text.len) {
+			if (text[i] == '\\' && i + 1 < text.len) {
+				i++;
+				val e = text[i];
+				when (e) {
+					'n' -> unescaped += "\n";
+					'r' -> unescaped += "\r";
+					't' -> unescaped += "\t";
+					'0' -> unescaped += "\0";
+					'\\' -> unescaped += "\\";
+					'"' -> unescaped += "\"";
+					else -> unescaped += text.slice(i, i + 1);
+				}
+			} else {
+				unescaped += text.slice(i, i + 1);
+			}
+			i++;
+		}
+		val gname = "@.str.${self.str_counter}";
+		self.str_counter++;
+		val total = unescaped.len + 1;
+		val esc = escape_llvm_str(unescaped);
+		self.globals += "${gname} = private unnamed_addr constant [${total} x i8] c\"${esc}\\00\", align 1\n";
+		return gname;
+	}
+
+	fn gen_str_len(raw: str): usz {
+		var text = raw;
+		if (text.len >= 2 && text[0] == '"' && text[text.len - 1] == '"') {
+			text = text.slice(1, text.len - 1);
+		}
+		var len: usz = 0;
+		var i: usz = 0;
+		while (i < text.len) {
+			if (text[i] == '\\' && i + 1 < text.len) i++;
+			len++;
+			i++;
+		}
+		return len;
+	}
+
+	fn emit_alloca(&self, name: str, ll_ty: str): str {
+		val slot = "%${name}.addr.${self.reg_counter}";
+		self.reg_counter++;
+		self.entry_allocas += "  ${slot} = alloca ${ll_ty}\n";
+		return slot;
+	}
+
+	fn coerce_int_or_val(&self, v: str, src_ty: ?*Type, dst_ll: str, dst_ty: ?*Type): str {
+		val src_ll = self.llvm_type_from_type(src_ty);
+		if (src_ty == null || src_ll == dst_ll) return v;
+		if (Self.is_float_ll(src_ll) || Self.is_float_ll(dst_ll)) return v;
+		if (src_ll == "ptr" || dst_ll == "ptr" || src_ll == "%kobel_str" || dst_ll == "%kobel_str") return v;
+		if (dst_ty != null && dst_ty.size > src_ty.size) {
+			val r = self.next_reg();
+			val op = if (self.is_unsigned_type(src_ty)) "zext" else "sext";
+			self.emit("${r} = ${op} ${src_ll} ${v} to ${dst_ll}");
+			return r;
+		}
+		if (dst_ty != null && dst_ty.size < src_ty.size) {
+			val r = self.next_reg();
+			self.emit("${r} = trunc ${src_ll} ${v} to ${dst_ll}");
+			return r;
+		}
+		return v;
+	}
+
+	fn gen_literal(&self, lit: *LiteralExpr): str {
+		if (lit.literal_kind == Literal.INTEGER) {
+			val sfx = lit.raw_text.num_suffix();
+			return lit.raw_text.strip_suffix(sfx.len).strip_char('_');
+		}
+		if (lit.literal_kind == Literal.FLOAT) {
+			val s = lit.raw_text.strip_suffix(1).strip_char('_');
+			return if (lit.raw_text.ends_with("F") || lit.raw_text.ends_with("D")) s else lit.raw_text.strip_char('_');
+		}
+		if (lit.literal_kind == Literal.BOOLEAN) {
+			return if (lit.raw_text == "true") "1" else "0";
+		}
+		if (lit.literal_kind == Literal.CHARACTER) {
+			val t = lit.raw_text;
+			var code = 0;
+			if (t.len >= 3 && t[0] == '\'') {
+				if (t[1] == '\\' && t.len >= 4) {
+					code = when (t[2]) {
+						'n' -> 10;
+						'r' -> 13;
+						't' -> 9;
+						'0' -> 0;
+						'\\' -> 92;
+						'\'' -> 39;
+						else -> t[2].code();
+					};
+				} else {
+					code = t[1].code();
+				}
+			}
+			return "${code}";
+		}
+		if (lit.literal_kind == Literal.NULL_VAL) return "null";
+		if (lit.literal_kind == Literal.STRING) {
+			val g = self.intern_string(lit.raw_text);
+			val len = Self.gen_str_len(lit.raw_text);
+			val r1 = self.next_reg();
+			self.emit("${r1} = insertvalue %kobel_str zeroinitializer, ptr ${g}, 0");
+			val r2 = self.next_reg();
+			self.emit("${r2} = insertvalue %kobel_str ${r1}, i64 ${len}, 1");
+			return r2;
+		}
+		return "0";
+	}
+
+	fn enum_member_info(*self, node: *MemberExpr): ?*EnumMemberInfo {
+		if (node.object is IdentifierExpr as id) {
+			val en = self.symtab?.find_enum_info(id.name) ?: return null;
+			if (en.is_payload) return null;
+			return en.find_member(node.member);
+		}
+		return null;
+	}
+
+	// Returns an LLVM `ptr` pointing to the storage of `node` (spills rvalues if needed).
+	fn gen_lvalue(&self, node: ?*AstNode): str {
+		val n = node ?: return "null";
+		if (n is GroupExpr as g) return self.gen_lvalue(g.expr);
+
+		if (n is IdentifierExpr as id) {
+			val slot = self.locals[id.name];
+			if (slot != null) return *slot;
+			val cname = self.decl_name(n, id.name);
+			val gsym = self.global_syms[cname];
+			if (gsym != null) return *gsym;
+			val gsym2 = self.global_syms[id.name];
+			if (gsym2 != null) return *gsym2;
+			self.errors += "llvm-ir: unresolved lvalue identifier '${id.name}'";
+			return "null";
+		}
+
+		if (n is UnaryExpr as un && un.op == TokenType.STAR) {
+			return self.gen_expr(un.operand);
+		}
+
+		if (n is MemberExpr as mem) {
+			val obj_ty = self.node_ty(mem.object);
+			if (obj_ty == null) {
+				self.errors += "llvm-ir: unknown receiver type for '.${mem.member}'";
+				return "null";
+			}
+			var base_ptr = "";
+			var struct_info: ?*StructType = null;
+			if (obj_ty is TypePayload.Pointer as pt) {
+				if (pt.pointee is TypePayload.Struct as sp) {
+					base_ptr = self.gen_expr(mem.object);
+					struct_info = sp.info;
+				}
+			} else if (obj_ty is TypePayload.Struct as sp) {
+				base_ptr = self.gen_lvalue(mem.object);
+				struct_info = sp.info;
+			}
+			if (struct_info == null) {
+				self.errors += "llvm-ir: member '.${mem.member}' on non-struct type";
+				return "null";
+			}
+			val st = struct_info;
+			self.ensure_struct_def(st);
+			val idx = self.find_field_index(st, mem.member);
+			if (idx < 0) {
+				self.errors += "llvm-ir: unknown field '${st.name}.${mem.member}'";
+				return "null";
+			}
+			val r = self.next_reg();
+			self.emit("${r} = getelementptr inbounds %${st.c_name}, ptr ${base_ptr}, i32 0, i32 ${idx}");
+			return r;
+		}
+
+		if (n is IndexExpr as ix) {
+			val tgt_ty = self.node_ty(ix.target);
+			if (tgt_ty == null) {
+				self.errors += "llvm-ir: unknown index target type";
+				return "null";
+			}
+			val idx_raw = self.gen_expr(ix.index);
+			val idx_ty = self.node_ty(ix.index);
+			val idx_v = self.coerce_int_or_val(idx_raw, idx_ty, "i64", null);
+			val idx_ll = if (idx_ty != null && idx_ty.size == 8) "i64" else self.llvm_type_from_type(idx_ty);
+			val idx_final = if (idx_ll == "i32" || idx_ll == "i64") idx_raw else idx_v;
+			val idx_final_ll = if (idx_ll == "i32" || idx_ll == "i64") idx_ll else "i64";
+
+			if (tgt_ty is TypePayload.Array as arr) {
+				val elem_ll = self.llvm_type_from_type(arr.elem);
+				val r = self.next_reg();
+				if (arr.length > 0) {
+					val base = self.gen_lvalue(ix.target);
+					self.emit("${r} = getelementptr inbounds [${arr.length} x ${elem_ll}], ptr ${base}, i64 0, ${idx_final_ll} ${idx_final}");
+				} else {
+					val base = self.gen_expr(ix.target);
+					self.emit("${r} = getelementptr inbounds ${elem_ll}, ptr ${base}, ${idx_final_ll} ${idx_final}");
+				}
+				return r;
+			}
+			if (tgt_ty is TypePayload.Pointer as pt) {
+				val base = self.gen_expr(ix.target);
+				val elem_ll = self.llvm_type_from_type(pt.pointee);
+				val r = self.next_reg();
+				self.emit("${r} = getelementptr inbounds ${elem_ll}, ptr ${base}, ${idx_final_ll} ${idx_final}");
+				return r;
+			}
+			if (tgt_ty.kind == DataType.STR) {
+				val s_val = self.gen_expr(ix.target);
+				val data_p = self.next_reg();
+				self.emit("${data_p} = extractvalue %kobel_str ${s_val}, 0");
+				val r = self.next_reg();
+				self.emit("${r} = getelementptr inbounds i8, ptr ${data_p}, ${idx_final_ll} ${idx_final}");
+				return r;
+			}
+			self.errors += "llvm-ir: unsupported index target";
+			return "null";
+		}
+
+		// Spill rvalue expression into a temporary entry alloca so methods on temporaries work.
+		val v = self.gen_expr(n);
+		val ll_ty = self.llvm_type_from_type(self.node_ty(n));
+		if (ll_ty == "void") return "null";
+		val tmp = self.emit_alloca("tmp", ll_ty);
+		self.emit("store ${ll_ty} ${v}, ptr ${tmp}");
+		return tmp;
+	}
+
+	fn gen_expr(&self, node: ?*AstNode): str {
+		val n = node ?: return "0";
+		return when (n) {
+			is GroupExpr as g -> self.gen_expr(g.expr);
+
+			is LiteralExpr as lit -> self.gen_literal(lit);
+
+			is IdentifierExpr as id -> {
+				val slot = self.locals[id.name];
+				val ll_ty = self.local_tys[id.name];
+				if (slot != null && ll_ty != null) {
+					val r = self.next_reg();
+					self.emit("${r} = load ${*ll_ty}, ptr ${*slot}");
+					yield r;
+				}
+				val cname = self.decl_name(n, id.name);
+				val gsym = self.global_syms[cname];
+				val gty = self.global_tys[cname];
+				if (gsym != null && gty != null) {
+					val r = self.next_reg();
+					self.emit("${r} = load ${*gty}, ptr ${*gsym}");
+					yield r;
+				}
+				val gsym2 = self.global_syms[id.name];
+				val gty2 = self.global_tys[id.name];
+				if (gsym2 != null && gty2 != null) {
+					val r = self.next_reg();
+					self.emit("${r} = load ${*gty2}, ptr ${*gsym2}");
+					yield r;
+				}
+				self.errors += "llvm-ir: unresolved identifier '${id.name}'";
+				yield "0";
+			}
+
+			is FnRefExpr as fr -> "@${self.decl_name(n, fr.name)}";
+
+			is UnaryExpr as un -> self.gen_unary(n, un);
+
+			is BinaryExpr as bin -> self.gen_binary(n, bin);
+
+			is CastExpr as cst -> self.gen_cast(cst);
+
+			is CallExpr as call -> self.gen_call(n, call);
+
+			is StructCtorExpr as sc -> self.gen_struct_ctor(n, sc);
+
+			is ArrayLiteralExpr as al -> self.gen_array_literal(n, al);
+
+			is IndexExpr -> {
+				val ptr = self.gen_lvalue(node);
+				val elem_ll = self.llvm_type_from_type(self.node_ty(node));
+				if (elem_ll == "void") yield "0";
+				val r = self.next_reg();
+				self.emit("${r} = load ${elem_ll}, ptr ${ptr}");
+				yield r;
+			}
+
+			is IfExpr as ie -> self.gen_if_expr(n, ie);
+
+			is WhenExpr as we -> self.gen_when_expr(n, we);
+
+			is MemberExpr as mem -> {
+				val em = self.enum_member_info(mem);
+				if (em != null) yield "${em.value}";
+				val obj_ty = self.node_ty(mem.object);
+				if (obj_ty != null && obj_ty.kind == DataType.STR) {
+					if (mem.member == "c_str") {
+						val s_val = self.gen_expr(mem.object);
+						val r = self.next_reg();
+						self.emit("${r} = extractvalue %kobel_str ${s_val}, 0");
+						yield r;
+					}
+					if (mem.member == "len") {
+						val s_val = self.gen_expr(mem.object);
+						val r = self.next_reg();
+						self.emit("${r} = extractvalue %kobel_str ${s_val}, 1");
+						yield r;
+					}
+				}
+				if (mem.member == "c_str") {
+					val s_val = self.gen_expr(mem.object);
+					val r = self.next_reg();
+					self.emit("${r} = extractvalue %kobel_str ${s_val}, 0");
+					yield r;
+				}
+				if (mem.member == "len") {
+					val s_val = self.gen_expr(mem.object);
+					val r = self.next_reg();
+					self.emit("${r} = extractvalue %kobel_str ${s_val}, 1");
+					yield r;
+				}
+				val ptr = self.gen_lvalue(n);
+				val f_ll = self.llvm_type_from_type(self.node_ty(n));
+				if (f_ll == "void") yield "0";
+				val r = self.next_reg();
+				self.emit("${r} = load ${f_ll}, ptr ${ptr}");
+				yield r;
+			}
+
+			else -> {
+				self.errors += "llvm-ir: unsupported expression node";
+				yield "0";
+			}
+		};
+	}
+
+	fn gen_unary(&self, node: *AstNode, un: *UnaryExpr): str {
+		if (un.op == TokenType.AMPERSAND) {
+			return self.gen_lvalue(un.operand);
+		}
+		if (un.op == TokenType.STAR) {
+			val ptr = self.gen_expr(un.operand);
+			val res_ll = self.llvm_type_from_type(self.node_ty(node));
+			val r = self.next_reg();
+			self.emit("${r} = load ${res_ll}, ptr ${ptr}");
+			return r;
+		}
+		val v = self.gen_expr(un.operand);
+		val ty = self.llvm_type_from_type(self.node_ty(un.operand));
+		val r = self.next_reg();
+		if (un.op == TokenType.MINUS) {
+			if (Self.is_float_ll(ty)) self.emit("${r} = fneg ${ty} ${v}");
+			else self.emit("${r} = sub ${ty} 0, ${v}");
+			return r;
+		}
+		if (un.op == TokenType.BANG) {
+			self.emit("${r} = xor i1 ${v}, true");
+			return r;
+		}
+		if (un.op == TokenType.TILDE) {
+			self.emit("${r} = xor ${ty} ${v}, -1");
+			return r;
+		}
+		self.errors += "llvm-ir: unsupported unary op '${un.op.lexeme()}'";
+		return v;
+	}
+
+	fn gen_struct_ctor(&self, node: *AstNode, sc: *StructCtorExpr): str {
+		val sem_ty = self.node_ty(node);
+		var struct_ll = "%${sc.c_name}";
+		if (sem_ty is TypePayload.Struct as sp) {
+			self.ensure_struct_def(sp.info);
+			struct_ll = "%${sp.info.c_name}";
+		} else {
+			val st = self.find_struct_by_cname(sc.c_name);
+			if (st != null) {
+				self.ensure_struct_def(st);
+				struct_ll = "%${st.c_name}";
+			}
+		}
+
+		val slot = self.emit_alloca("struct", struct_ll);
+		for (i, arg in sc.args) {
+			val av = self.gen_expr(arg);
+			val at = self.llvm_type_from_type(self.node_ty(arg));
+			val fptr = self.next_reg();
+			self.emit("${fptr} = getelementptr inbounds ${struct_ll}, ptr ${slot}, i32 0, i32 ${i}");
+			self.emit("store ${at} ${av}, ptr ${fptr}");
+		}
+		val r = self.next_reg();
+		self.emit("${r} = load ${struct_ll}, ptr ${slot}");
+		return r;
+	}
+
+	fn gen_array_literal(&self, node: *AstNode, al: *ArrayLiteralExpr): str {
+		val arr_ty = self.node_ty(node);
+		val arr_ll = self.llvm_type_from_type(arr_ty);
+		var elem_ll = "i64";
+		if (arr_ty is TypePayload.Array as arr) {
+			elem_ll = self.llvm_type_from_type(arr.elem);
+		} else if (!al.elements.empty()) {
+			elem_ll = self.llvm_type_from_type(self.node_ty(al.elements[0]));
+		}
+		val slot = self.emit_alloca("arr", arr_ll);
+		for (i, el in al.elements) {
+			val ev = self.gen_expr(el);
+			val eptr = self.next_reg();
+			self.emit("${eptr} = getelementptr inbounds ${arr_ll}, ptr ${slot}, i64 0, i64 ${i}");
+			self.emit("store ${elem_ll} ${ev}, ptr ${eptr}");
+		}
+		val r = self.next_reg();
+		self.emit("${r} = load ${arr_ll}, ptr ${slot}");
+		return r;
+	}
+
+	fn gen_if_expr(&self, node: *AstNode, ie: *IfExpr): str {
+		val cond = self.gen_expr(ie.condition);
+		val ty = self.llvm_type_from_type(self.node_ty(node));
+		val res_slot = if (ty != "void") self.emit_alloca("ifres", ty) else "";
+		val then_lbl = self.next_lbl("if.then");
+		val else_lbl = self.next_lbl("if.else");
+		val end_lbl = self.next_lbl("if.end");
+		self.emit("br i1 ${cond}, label %${then_lbl}, label %${else_lbl}");
+
+		self.emit_label(then_lbl);
+		val tv = self.gen_expr(ie.then_branch);
+		if (!self.block_terminated) {
+			if (!res_slot.empty()) self.emit("store ${ty} ${tv}, ptr ${res_slot}");
+			self.emit("br label %${end_lbl}");
+		}
+
+		self.emit_label(else_lbl);
+		val ev = self.gen_expr(ie.else_branch);
+		if (!self.block_terminated) {
+			if (!res_slot.empty()) self.emit("store ${ty} ${ev}, ptr ${res_slot}");
+			self.emit("br label %${end_lbl}");
+		}
+
+		self.emit_label(end_lbl);
+		if (!res_slot.empty()) {
+			val r = self.next_reg();
+			self.emit("${r} = load ${ty}, ptr ${res_slot}");
+			return r;
+		}
+		return "0";
+	}
+
+	fn gen_arm_cond(&self, subj: str, subj_ty: str, subj_sem: ?*Type, arm: *WhenArm): str {
+		if (arm.patterns.empty()) return "0";
+		var acc = "";
+		for (pat in arm.patterns) {
+			var cmp = "";
+			if (subj_ty.empty()) {
+				cmp = self.gen_expr(pat);
+			} else {
+				val pv = self.gen_expr(pat);
+				val is_flt = Self.is_float_ll(subj_ty);
+				val r = self.next_reg();
+				val pred = if (is_flt) "fcmp oeq" else "icmp eq";
+				self.emit("${r} = ${pred} ${subj_ty} ${subj}, ${pv}");
+				cmp = r;
+			}
+			if (acc.empty()) {
+				acc = cmp;
+			} else {
+				val or_r = self.next_reg();
+				self.emit("${or_r} = or i1 ${acc}, ${cmp}");
+				acc = or_r;
+			}
+		}
+		return acc;
+	}
+
+	fn gen_when_expr(&self, node: *AstNode, we: *WhenExpr): str {
+		val ty = self.llvm_type_from_type(self.node_ty(node));
+		val res_slot = if (ty != "void") self.emit_alloca("whenres", ty) else "";
+		val end_lbl = self.next_lbl("when.end");
+
+		val has_subj = we.condition != null;
+		val subj_sem = if (has_subj) self.node_ty(we.condition) else null;
+		val subj_ty = if (has_subj) self.llvm_type_from_type(subj_sem) else "";
+		val subj = if (has_subj) self.gen_expr(we.condition) else "";
+
+		for (i in 0..<we.arms.len) {
+			val arm = we.arms.at_ptr(i);
+			if (arm.is_else) {
+				val v = self.gen_expr(arm.body);
+				if (!self.block_terminated) {
+					if (!res_slot.empty()) self.emit("store ${ty} ${v}, ptr ${res_slot}");
+					self.emit("br label %${end_lbl}");
+				}
+				break;
+			}
+			val cond = self.gen_arm_cond(subj, subj_ty, subj_sem, arm);
+			val arm_lbl = self.next_lbl("when.arm");
+			val next_lbl = self.next_lbl("when.next");
+			self.emit("br i1 ${cond}, label %${arm_lbl}, label %${next_lbl}");
+
+			self.emit_label(arm_lbl);
+			val v = self.gen_expr(arm.body);
+			if (!self.block_terminated) {
+				if (!res_slot.empty()) self.emit("store ${ty} ${v}, ptr ${res_slot}");
+				self.emit("br label %${end_lbl}");
+			}
+			self.emit_label(next_lbl);
+		}
+
+		if (!self.block_terminated) {
+			self.emit("br label %${end_lbl}");
+		}
+		self.emit_label(end_lbl);
+		if (!res_slot.empty()) {
+			val r = self.next_reg();
+			self.emit("${r} = load ${ty}, ptr ${res_slot}");
+			return r;
+		}
+		return "0";
+	}
+
+	fn gen_when_stmt(&self, ws: *WhenStmt) {
+		val end_lbl = self.next_lbl("when.end");
+		val has_subj = ws.condition != null;
+		val subj_sem = if (has_subj) self.node_ty(ws.condition) else null;
+		val subj_ty = if (has_subj) self.llvm_type_from_type(subj_sem) else "";
+		val subj = if (has_subj) self.gen_expr(ws.condition) else "";
+
+		for (i in 0..<ws.arms.len) {
+			val arm = ws.arms.at_ptr(i);
+			if (arm.is_else) {
+				self.gen_stmt(arm.body);
+				if (!self.block_terminated) self.emit("br label %${end_lbl}");
+				break;
+			}
+			val cond = self.gen_arm_cond(subj, subj_ty, subj_sem, arm);
+			val arm_lbl = self.next_lbl("when.arm");
+			val next_lbl = self.next_lbl("when.next");
+			self.emit("br i1 ${cond}, label %${arm_lbl}, label %${next_lbl}");
+
+			self.emit_label(arm_lbl);
+			self.gen_stmt(arm.body);
+			if (!self.block_terminated) self.emit("br label %${end_lbl}");
+			self.emit_label(next_lbl);
+		}
+		if (!self.block_terminated) self.emit("br label %${end_lbl}");
+		self.emit_label(end_lbl);
+	}
+
+	fn gen_binary(&self, node: *AstNode, bin: *BinaryExpr): str {
+		if (bin.op == TokenType.AND_AND) {
+			val slot = self.emit_alloca("and", "i1");
+			val rhs_lbl = self.next_lbl("and.rhs");
+			val false_lbl = self.next_lbl("and.false");
+			val end_lbl = self.next_lbl("and.end");
+			val lv = self.gen_expr(bin.left);
+			self.emit("br i1 ${lv}, label %${rhs_lbl}, label %${false_lbl}");
+			self.emit_label(rhs_lbl);
+			val rv = self.gen_expr(bin.right);
+			if (!self.block_terminated) {
+				self.emit("store i1 ${rv}, ptr ${slot}");
+				self.emit("br label %${end_lbl}");
+			}
+			self.emit_label(false_lbl);
+			self.emit("store i1 false, ptr ${slot}");
+			self.emit("br label %${end_lbl}");
+			self.emit_label(end_lbl);
+			val r = self.next_reg();
+			self.emit("${r} = load i1, ptr ${slot}");
+			return r;
+		}
+		if (bin.op == TokenType.OR_OR) {
+			val slot = self.emit_alloca("or", "i1");
+			val rhs_lbl = self.next_lbl("or.rhs");
+			val true_lbl = self.next_lbl("or.true");
+			val end_lbl = self.next_lbl("or.end");
+			val lv = self.gen_expr(bin.left);
+			self.emit("br i1 ${lv}, label %${true_lbl}, label %${rhs_lbl}");
+			self.emit_label(true_lbl);
+			self.emit("store i1 true, ptr ${slot}");
+			self.emit("br label %${end_lbl}");
+			self.emit_label(rhs_lbl);
+			val rv = self.gen_expr(bin.right);
+			if (!self.block_terminated) {
+				self.emit("store i1 ${rv}, ptr ${slot}");
+				self.emit("br label %${end_lbl}");
+			}
+			self.emit_label(end_lbl);
+			val r = self.next_reg();
+			self.emit("${r} = load i1, ptr ${slot}");
+			return r;
+		}
+
+		val lv = self.gen_expr(bin.left);
+		val rv = self.gen_expr(bin.right);
+		val op_sem = self.node_ty(bin.left) ?: self.node_ty(node);
+		val ll_ty = self.llvm_type_from_type(op_sem);
+		val is_flt = Self.is_float_ll(ll_ty);
+		val is_u = self.is_unsigned_type(op_sem);
+		val r = self.next_reg();
+
+		when (bin.op) {
+			TokenType.PLUS -> self.emit("${r} = ${if (is_flt) "fadd" else "add"} ${ll_ty} ${lv}, ${rv}");
+			TokenType.MINUS -> self.emit("${r} = ${if (is_flt) "fsub" else "sub"} ${ll_ty} ${lv}, ${rv}");
+			TokenType.STAR -> self.emit("${r} = ${if (is_flt) "fmul" else "mul"} ${ll_ty} ${lv}, ${rv}");
+			TokenType.SLASH -> self.emit("${r} = ${if (is_flt) "fdiv" else if (is_u) "udiv" else "sdiv"} ${ll_ty} ${lv}, ${rv}");
+			TokenType.PERCENT -> self.emit("${r} = ${if (is_flt) "frem" else if (is_u) "urem" else "srem"} ${ll_ty} ${lv}, ${rv}");
+			TokenType.AMPERSAND -> self.emit("${r} = and ${ll_ty} ${lv}, ${rv}");
+			TokenType.PIPE -> self.emit("${r} = or ${ll_ty} ${lv}, ${rv}");
+			TokenType.CARET -> self.emit("${r} = xor ${ll_ty} ${lv}, ${rv}");
+			TokenType.LESS_LESS -> self.emit("${r} = shl ${ll_ty} ${lv}, ${rv}");
+			TokenType.GREATER_GREATER -> self.emit("${r} = ${if (is_u) "lshr" else "ashr"} ${ll_ty} ${lv}, ${rv}");
+			TokenType.EQUAL_EQUAL -> self.emit("${r} = ${if (is_flt) "fcmp oeq" else "icmp eq"} ${ll_ty} ${lv}, ${rv}");
+			TokenType.BANG_EQUAL -> self.emit("${r} = ${if (is_flt) "fcmp one" else "icmp ne"} ${ll_ty} ${lv}, ${rv}");
+			TokenType.LESS -> self.emit("${r} = ${if (is_flt) "fcmp olt" else if (is_u) "icmp ult" else "icmp slt"} ${ll_ty} ${lv}, ${rv}");
+			TokenType.LESS_EQUAL -> self.emit("${r} = ${if (is_flt) "fcmp ole" else if (is_u) "icmp ule" else "icmp sle"} ${ll_ty} ${lv}, ${rv}");
+			TokenType.GREATER -> self.emit("${r} = ${if (is_flt) "fcmp ogt" else if (is_u) "icmp ugt" else "icmp sgt"} ${ll_ty} ${lv}, ${rv}");
+			TokenType.GREATER_EQUAL -> self.emit("${r} = ${if (is_flt) "fcmp oge" else if (is_u) "icmp uge" else "icmp sge"} ${ll_ty} ${lv}, ${rv}");
+			else -> {
+				self.errors += "llvm-ir: unsupported binary op '${bin.op.lexeme()}'";
+				return "0";
+			}
+		}
+		return r;
+	}
+
+	fn gen_cast(&self, cst: *CastExpr): str {
+		val v = self.gen_expr(cst.expr);
+		val src_ty = self.node_ty(cst.expr);
+		val dst_ty = self.node_ty(cst.target_type);
+		val src_ll = self.llvm_type_from_type(src_ty);
+		val dst_ll = self.llvm_type_from_type(dst_ty);
+		if (src_ll == dst_ll) return v;
+
+		val r = self.next_reg();
+		val src_f = Self.is_float_ll(src_ll);
+		val dst_f = Self.is_float_ll(dst_ll);
+		val src_u = self.is_unsigned_type(src_ty);
+		val dst_u = self.is_unsigned_type(dst_ty);
+
+		if (src_f && dst_f) {
+			val op = if (dst_ll == "double") "fpext" else "fptrunc";
+			self.emit("${r} = ${op} ${src_ll} ${v} to ${dst_ll}");
+		} else if (!src_f && dst_f) {
+			val op = if (src_u) "uitofp" else "sitofp";
+			self.emit("${r} = ${op} ${src_ll} ${v} to ${dst_ll}");
+		} else if (src_f && !dst_f) {
+			val op = if (dst_u) "fptoui" else "fptosi";
+			self.emit("${r} = ${op} ${src_ll} ${v} to ${dst_ll}");
+		} else if (src_ty != null && dst_ty != null) {
+			var op = "";
+			if (dst_ty.size > src_ty.size) {
+				op = if (src_u) "zext" else "sext";
+			} else if (dst_ty.size < src_ty.size) {
+				op = "trunc";
+			} else {
+				return v;
+			}
+			self.emit("${r} = ${op} ${src_ll} ${v} to ${dst_ll}");
+		} else {
+			return v;
+		}
+		return r;
+	}
+
+	fn gen_call(&self, node: *AstNode, call: *CallExpr): str {
+		if (call.callee is MemberExpr as mem) {
+			if (mem.member == "c_str") {
+				val s_val = self.gen_expr(mem.object);
+				val r = self.next_reg();
+				self.emit("${r} = extractvalue %kobel_str ${s_val}, 0");
+				return r;
+			}
+			val obj_ty = self.node_ty(mem.object);
+			if (obj_ty is TypePayload.Pointer as pt) {
+				if (mem.member == "read" && call.args.empty()) {
+					val p = self.gen_expr(mem.object);
+					val pt_ll = self.llvm_type_from_type(pt.pointee);
+					val r = self.next_reg();
+					self.emit("${r} = load ${pt_ll}, ptr ${p}");
+					return r;
+				}
+				if (mem.member == "write" && call.args.len == 1) {
+					val p = self.gen_expr(mem.object);
+					val v = self.gen_expr(call.args[0]);
+					val vt = self.llvm_type_from_type(pt.pointee);
+					self.emit("store ${vt} ${v}, ptr ${p}");
+					return "0";
+				}
+			}
+		}
+
+		var callee_name = "";
+		var arg_strs = List<str>();
+
+		val resolved_mi = self.symtab?.get_resolved_method(node);
+		if (resolved_mi != null) {
+			callee_name = resolved_mi.c_name;
+			if (!resolved_mi.is_static && call.callee is MemberExpr as mem) {
+				val recv_ty = self.node_ty(mem.object);
+				var pass_ptr = true;
+				if (resolved_mi.fn_type is TypePayload.Fn as fn_t && fn_t.param_types.len > 0) {
+					pass_ptr = fn_t.param_types[0] is TypePayload.Pointer;
+				}
+				if (pass_ptr) {
+					val self_ptr = if (recv_ty is TypePayload.Pointer) self.gen_expr(mem.object)
+						else self.gen_lvalue(mem.object);
+					arg_strs += "ptr ${self_ptr}";
+				} else {
+					val self_val = self.gen_expr(mem.object);
+					val self_ll = self.llvm_type_from_type(recv_ty);
+					arg_strs += "${self_ll} ${self_val}";
+				}
+			}
+		} else if (call.callee is IdentifierExpr as id) {
+			callee_name = self.decl_name(call.callee, id.name);
+		} else {
+			self.errors += "llvm-ir: indirect calls not yet supported";
+			return "0";
+		}
+
+		for (arg in call.args) {
+			val av = self.gen_expr(arg);
+			val arg_sem = self.node_ty(arg);
+			var at = "ptr";
+			if (arg_sem != null) at = self.llvm_type_from_type(arg_sem);
+			else if (arg is UnaryExpr as u && u.op == TokenType.AMPERSAND) at = "ptr";
+			arg_strs += "${at} ${av}";
+		}
+		val ret_ll = self.llvm_type_from_type(self.node_ty(node));
+		if (ret_ll == "void") {
+			self.emit("call void @${callee_name}(${arg_strs.join(", ")})");
+			return "0";
+		}
+		val r = self.next_reg();
+		self.emit("${r} = call ${ret_ll} @${callee_name}(${arg_strs.join(", ")})");
+		return r;
+	}
+
+	fn gen_stmt(&self, node: ?*AstNode) {
+		val n = node ?: return;
+		if (self.block_terminated) return;
+
+		when (n) {
+			is BlockStmt as blk -> {
+				for (st in blk.statements) {
+					self.gen_stmt(st);
+					if (self.block_terminated) break;
+				}
+			}
+
+			is ExprStmt as es -> {
+				if (es.expr is AssignExpr as asgn) {
+					self.gen_assign_expr(asgn);
+				} else if (es.expr is UpdateExpr as upd) {
+					self.gen_update_expr(upd);
+				} else {
+					val _v = self.gen_expr(es.expr);
+				}
+			}
+
+			is VarDeclStmt as vd -> {
+				val sem_ty = self.node_ty(vd.type_annotation) ?: self.node_ty(vd.initializer);
+				val ll_ty = if (vd.type_annotation != null) self.llvm_type_from_ast(vd.type_annotation)
+					else self.llvm_type_from_type(sem_ty);
+				val slot = self.emit_alloca(vd.name, ll_ty);
+				self.locals[vd.name] = slot;
+				self.local_tys[vd.name] = ll_ty;
+				if (sem_ty != null) self.local_sem_tys[vd.name] = sem_ty;
+				if (vd.initializer != null) {
+					val v = self.gen_expr(vd.initializer);
+					self.emit("store ${ll_ty} ${v}, ptr ${slot}");
+				}
+			}
+
+			is ReturnStmt as ret -> {
+				if (self.in_main) {
+					self.emit("ret i32 0");
+				} else if (ret.value != null && self.current_ret_ty != "void") {
+					val v = self.gen_expr(ret.value);
+					self.emit("ret ${self.current_ret_ty} ${v}");
+				} else {
+					self.emit("ret void");
+				}
+				self.block_terminated = true;
+			}
+
+			is IfStmt as ifs -> {
+				val cond = self.gen_expr(ifs.condition);
+				val then_lbl = self.next_lbl("if.then");
+				val else_lbl = self.next_lbl("if.else");
+				val end_lbl = self.next_lbl("if.end");
+				if (ifs.else_branch != null) {
+					self.emit("br i1 ${cond}, label %${then_lbl}, label %${else_lbl}");
+				} else {
+					self.emit("br i1 ${cond}, label %${then_lbl}, label %${end_lbl}");
+				}
+
+				self.emit_label(then_lbl);
+				self.gen_stmt(ifs.then_branch);
+				if (!self.block_terminated) self.emit("br label %${end_lbl}");
+
+				if (ifs.else_branch != null) {
+					self.emit_label(else_lbl);
+					self.gen_stmt(ifs.else_branch);
+					if (!self.block_terminated) self.emit("br label %${end_lbl}");
+				}
+
+				self.emit_label(end_lbl);
+			}
+
+			is WhileStmt as ws -> {
+				val cond_lbl = self.next_lbl("while.cond");
+				val body_lbl = self.next_lbl("while.body");
+				val end_lbl = self.next_lbl("while.end");
+				self.emit("br label %${cond_lbl}");
+
+				self.emit_label(cond_lbl);
+				val cond = self.gen_expr(ws.condition);
+				self.emit("br i1 ${cond}, label %${body_lbl}, label %${end_lbl}");
+
+				self.loop_break_lbls += end_lbl;
+				self.loop_cont_lbls += cond_lbl;
+				self.emit_label(body_lbl);
+				self.gen_stmt(ws.body);
+				if (!self.block_terminated) self.emit("br label %${cond_lbl}");
+				val _b = self.loop_break_lbls.pop() !: "";
+				val _c = self.loop_cont_lbls.pop() !: "";
+
+				self.emit_label(end_lbl);
+			}
+
+			is ForStmt as fs -> self.gen_for_stmt(fs);
+
+			is WhenStmt as ws -> self.gen_when_stmt(ws);
+
+			is BreakStmt -> {
+				val lbl = self.loop_break_lbls.last() !: {
+					self.errors += "llvm-ir: break outside loop";
+					return;
+				};
+				self.emit("br label %${lbl}");
+				self.block_terminated = true;
+			}
+
+			is ContinueStmt -> {
+				val lbl = self.loop_cont_lbls.last() !: {
+					self.errors += "llvm-ir: continue outside loop";
+					return;
+				};
+				self.emit("br label %${lbl}");
+				self.block_terminated = true;
+			}
+
+			else -> {
+				self.errors += "llvm-ir: unsupported statement node";
+			}
+		}
+	}
+
+	fn gen_for_stmt(&self, fs: *ForStmt) {
+		if (!fs.is_range || fs.var_names.empty() || fs.range_start == null || fs.range_end == null) {
+			self.errors += "llvm-ir: only range for-loops are supported";
+			return;
+		}
+		val vname = fs.var_names[0];
+		val start_sem = self.node_ty(fs.range_start);
+		val ll_ty = if (start_sem != null) self.llvm_type_from_type(start_sem) else "i64";
+		val is_u = self.is_unsigned_type(start_sem);
+
+		val start_v = self.gen_expr(fs.range_start);
+		val end_v = self.gen_expr(fs.range_end);
+		val slot = self.emit_alloca(vname, ll_ty);
+		self.locals[vname] = slot;
+		self.local_tys[vname] = ll_ty;
+		if (start_sem != null) self.local_sem_tys[vname] = start_sem;
+		self.emit("store ${ll_ty} ${start_v}, ptr ${slot}");
+
+		val cond_lbl = self.next_lbl("for.cond");
+		val body_lbl = self.next_lbl("for.body");
+		val step_lbl = self.next_lbl("for.step");
+		val end_lbl = self.next_lbl("for.end");
+		self.emit("br label %${cond_lbl}");
+
+		self.emit_label(cond_lbl);
+		val cur = self.next_reg();
+		self.emit("${cur} = load ${ll_ty}, ptr ${slot}");
+		val cmp = self.next_reg();
+		var pred = "";
+		if (fs.is_half_open) {
+			pred = if (is_u) "icmp ult" else "icmp slt";
+		} else {
+			pred = if (is_u) "icmp ule" else "icmp sle";
+		}
+		self.emit("${cmp} = ${pred} ${ll_ty} ${cur}, ${end_v}");
+		self.emit("br i1 ${cmp}, label %${body_lbl}, label %${end_lbl}");
+
+		self.loop_break_lbls += end_lbl;
+		self.loop_cont_lbls += step_lbl;
+		self.emit_label(body_lbl);
+		self.gen_stmt(fs.body);
+		if (!self.block_terminated) self.emit("br label %${step_lbl}");
+		val _b = self.loop_break_lbls.pop() !: "";
+		val _c = self.loop_cont_lbls.pop() !: "";
+
+		self.emit_label(step_lbl);
+		val cur2 = self.next_reg();
+		self.emit("${cur2} = load ${ll_ty}, ptr ${slot}");
+		val next_v = self.next_reg();
+		self.emit("${next_v} = add ${ll_ty} ${cur2}, 1");
+		self.emit("store ${ll_ty} ${next_v}, ptr ${slot}");
+		self.emit("br label %${cond_lbl}");
+
+		self.emit_label(end_lbl);
+	}
+
+	fn gen_update_expr(&self, upd: *UpdateExpr) {
+		val ptr = self.gen_lvalue(upd.target);
+		val ll_ty = self.llvm_type_from_type(self.node_ty(upd.target));
+		val cur = self.next_reg();
+		self.emit("${cur} = load ${ll_ty}, ptr ${ptr}");
+		val res = self.next_reg();
+		val op_s = if (upd.op == TokenType.PLUS_PLUS) "add" else "sub";
+		self.emit("${res} = ${op_s} ${ll_ty} ${cur}, 1");
+		self.emit("store ${ll_ty} ${res}, ptr ${ptr}");
+	}
+
+	fn gen_assign_expr(&self, asgn: *AssignExpr) {
+		val ptr = self.gen_lvalue(asgn.target);
+		val ll_ty = self.llvm_type_from_type(self.node_ty(asgn.target));
+		val rhs = self.gen_expr(asgn.value);
+		if (asgn.op == TokenType.EQUAL) {
+			self.emit("store ${ll_ty} ${rhs}, ptr ${ptr}");
+			return;
+		}
+		val cur = self.next_reg();
+		self.emit("${cur} = load ${ll_ty}, ptr ${ptr}");
+		val res = self.next_reg();
+		val is_flt = Self.is_float_ll(ll_ty);
+		val is_u = self.is_unsigned_type(self.node_ty(asgn.target));
+		var op_s = "";
+		if (asgn.op == TokenType.PLUS_EQUAL) op_s = if (is_flt) "fadd" else "add";
+		else if (asgn.op == TokenType.MINUS_EQUAL) op_s = if (is_flt) "fsub" else "sub";
+		else if (asgn.op == TokenType.STAR_EQUAL) op_s = if (is_flt) "fmul" else "mul";
+		else if (asgn.op == TokenType.SLASH_EQUAL) op_s = if (is_flt) "fdiv" else if (is_u) "udiv" else "sdiv";
+		else {
+			self.errors += "llvm-ir: unsupported compound assignment";
+			return;
+		}
+		self.emit("${res} = ${op_s} ${ll_ty} ${cur}, ${rhs}");
+		self.emit("store ${ll_ty} ${res}, ptr ${ptr}");
+	}
+
+	fn gen_global_const(&self, node: *AstNode, cd: *ConstDecl) {
+		val cname = self.decl_name(node, cd.name);
+		if (cname.starts_with("std__")) return;
+		val sem_ty = self.node_ty(cd.type_node) ?: self.node_ty(cd.value);
+		val ll_ty = if (cd.type_node != null) self.llvm_type_from_ast(cd.type_node)
+			else self.llvm_type_from_type(sem_ty);
+		if (ll_ty == "void" || ll_ty == "%kobel_str") return;
+
+		var init_str = "zeroinitializer";
+		if (cd.value != null) {
+			val uv = cd.value.unwrap_group();
+			if (uv is LiteralExpr as lit) {
+				init_str = self.gen_literal(lit);
+			} else if (uv is UnaryExpr as un && un.op == TokenType.MINUS && un.operand is LiteralExpr as nlit) {
+				init_str = "-${self.gen_literal(nlit)}";
+			} else {
+				return;
+			}
+		}
+		val kind = if (cd.is_mut) "global" else "constant";
+		self.globals += "@${cname} = private ${kind} ${ll_ty} ${init_str}\n";
+		self.global_syms[cname] = "@${cname}";
+		self.global_tys[cname] = ll_ty;
+		if (cd.name != cname) {
+			self.global_syms[cd.name] = "@${cname}";
+			self.global_tys[cd.name] = ll_ty;
+		}
+	}
+
+	fn gen_extern_fn(&self, fn_node: *AstNode, f: *FnDecl) {
+		val cname = self.decl_name(fn_node, f.name);
+		if (!self.declared_externs.add(cname)) return;
+		val ret_ll = self.llvm_type_from_ast(f.return_type);
+		var params = List<str>();
+		for (p in f.params) params += self.llvm_type_from_ast(p.type_node);
+		self.globals += "declare ${ret_ll} @${cname}(${params.join(", ")})\n";
+	}
+
+	fn gen_fn(&self, fn_node: *AstNode, f: *FnDecl, self_struct: ?*StructType) {
+		val f_body = f.body ?: return;
+		val cname = self.decl_name(fn_node, f.name);
+		if (cname.starts_with("std__")) return;
+		if (self.symtab != null && self.symtab.get_fn_module(fn_node).starts_with("std.")) return;
+		if (!self.emitted_fns.add(cname)) return;
+
+		val is_main = cname == "main";
+
+		self.locals.clear();
+		self.local_tys.clear();
+		self.local_sem_tys.clear();
+		self.entry_allocas.clear();
+		self.body.clear();
+		self.reg_counter = 0;
+		self.block_terminated = false;
+		self.in_main = is_main;
+		self.current_ret_ty = if (is_main) "i32" else self.llvm_type_from_ast(f.return_type);
+
+		var params_sig = List<str>();
+		for (p in f.params) {
+			var p_ll = "";
+			if (p.name == "self" && self_struct != null) {
+				if (p.receiver == Receiver.PTR_CONST || p.receiver == Receiver.PTR_MUT) {
+					p_ll = "ptr";
+				} else {
+					self.ensure_struct_def(self_struct);
+					p_ll = "%${self_struct.c_name}";
+				}
+			} else {
+				p_ll = self.llvm_type_from_ast(p.type_node);
+			}
+			val p_reg = "%arg.${p.name}";
+			params_sig += "${p_ll} ${p_reg}";
+			val slot = self.emit_alloca(p.name, p_ll);
+			self.locals[p.name] = slot;
+			self.local_tys[p.name] = p_ll;
+			self.body += "  store ${p_ll} ${p_reg}, ptr ${slot}\n";
+		}
+
+		if (f_body is ExprStmt as es) {
+			val v = self.gen_expr(es.expr);
+			if (is_main) self.emit("ret i32 0");
+			else if (self.current_ret_ty == "void") self.emit("ret void");
+			else self.emit("ret ${self.current_ret_ty} ${v}");
+			self.block_terminated = true;
+		} else {
+			self.gen_stmt(f_body);
+		}
+
+		if (!self.block_terminated) {
+			if (is_main) self.emit("ret i32 0");
+			else if (self.current_ret_ty == "void") self.emit("ret void");
+			else self.emit("ret ${self.current_ret_ty} zeroinitializer");
+		}
+
+		self.out += "define ${self.current_ret_ty} @${cname}(${params_sig.join(", ")}) {\n";
+		self.out += "entry:\n";
+		self.out += self.entry_allocas.to_str();
+		self.out += self.body.to_str();
+		self.out += "}\n\n";
+	}
+
+	pub fn gen_program(&self, program_node: *AstNode): str {
+		self.type_defs.clear();
+		self.globals.clear();
+		self.out.clear();
+		self.errors.clear();
+		self.global_syms.clear();
+		self.global_tys.clear();
+		self.declared_externs.clear();
+		self.emitted_structs.clear();
+		self.emitted_fns.clear();
+
+		self.type_defs += "; Generated by Kobel compiler (--backend llvm-ir)\n";
+		self.type_defs += "%kobel_str = type { ptr, i64 }\n";
+
+		if (program_node is Program as prog) {
+			for (decl in prog) {
+				if (decl.is_template()) continue;
+				when (decl) {
+					is ExternBlock as ext -> {
+						for (inner in ext) {
+							if (inner is FnDecl as f) self.gen_extern_fn(inner, f);
+						}
+					}
+					is ConstDecl as cd -> self.gen_global_const(decl, cd);
+					is FnDecl as f -> self.gen_fn(decl, f, null);
+					is ImplDecl as impl_d -> {
+						val st = self.find_struct_by_cname(impl_d.struct_name);
+						if (st == null || st.module.starts_with("std.")) continue;
+						for (m in impl_d.methods) {
+							if (m.is_template()) continue;
+							if (m is FnDecl as mf && !mf.is_drop) {
+								self.gen_fn(m, mf, st);
+							}
+						}
+					}
+				}
+			}
+		}
+
+		var res = self.type_defs.to_str();
+		res += "\n";
+		res += self.globals.to_str();
+		res += "\n";
+		res += self.out.to_str();
+		return res;
+	}
+
+}
