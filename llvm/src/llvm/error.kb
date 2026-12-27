@@ -8,7 +8,7 @@ use std.collections.*;
  * ============================================================================
  */
 
-pub fault LlvmErr {
+pub fault LlvmError {
 	InvalidHandle("LLVM returned a null handle"),
 	VerifyFailed("LLVM module verification failed"),
 	TargetNotFound("LLVM target triple could not be resolved"),

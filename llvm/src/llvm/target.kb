@@ -21,7 +21,7 @@ pub fn init_x86_target() {
 	x86_initialized = true;
 }
 
-pub fn default_target_triple(): str => consume_llvm_message(get_default_target_triple());
+pub fn default_target_triple() => consume_llvm_message(get_default_target_triple());
 
 pub struct LlvmTargetMachine {
 	pub raw: ?*RawTargetMachine = null,
@@ -31,12 +31,10 @@ pub struct LlvmTargetMachine {
 
 impl LlvmTargetMachine {
 
-	pub new(raw: ?*RawTargetMachine = null, triple: str = "") => Self(raw, triple, "");
-
 	drop {
-		val tm = self.raw ?: return;
+		val target_machine = self.raw ?: return;
 		self.raw = null;
-		dispose_target_machine(tm);
+		dispose_target_machine(target_machine);
 	}
 
 	pub fn host_x86(
@@ -45,7 +43,7 @@ impl LlvmTargetMachine {
 		code_model: CodeModel = CodeModel.DEFAULT,
 		cpu: str = "generic",
 		features: str = ""
-	): LlvmTargetMachine ! LlvmErr {
+	): LlvmTargetMachine !  LlvmError {
 		init_x86_target();
 		val triple = default_target_triple();
 		return Self.for_triple(triple, opt_level, reloc_mode, code_model, cpu, features);
@@ -58,7 +56,7 @@ impl LlvmTargetMachine {
 		code_model: CodeModel = CodeModel.DEFAULT,
 		cpu: str = "generic",
 		features: str = ""
-	): LlvmTargetMachine ! LlvmErr {
+	): LlvmTargetMachine !  LlvmError {
 		init_x86_target();
 		var target: ?*RawTarget = null;
 		var err_msg: ?*char = null;
@@ -67,9 +65,10 @@ impl LlvmTargetMachine {
 		if (failed != 0 || target == null) {
 			var out = LlvmTargetMachine();
 			out.last_error = err_text;
-			return LlvmErr.TargetNotFound;
+			return  LlvmError.TargetNotFound;
 		}
-		val tm = create_target_machine(
+
+		val target_machine = create_target_machine(
 			target!,
 			triple.c_str(),
 			cpu.c_str(),
@@ -77,40 +76,46 @@ impl LlvmTargetMachine {
 			opt_level.value,
 			reloc_mode.value,
 			code_model.value
-		) ?: return LlvmErr.InvalidHandle;
-		return LlvmTargetMachine(tm, triple);
+		) ?: return  LlvmError.InvalidHandle;
+
+		return LlvmTargetMachine(target_machine, triple);
 	}
 
 	pub fn data_layout_str(*self): str {
-		val td = create_target_data_layout(self.raw!);
-		val text = consume_llvm_message(copy_string_rep_of_target_data(td));
-		dispose_target_data(td);
+		val target_data = create_target_data_layout(self.raw!);
+		val text = consume_llvm_message(copy_string_rep_of_target_data(target_data));
+		dispose_target_data(target_data);
 		return text;
 	}
 
-	pub fn run_passes(&self, mod_ref: *LlvmModule, passes: str): !LlvmErr {
-		val opts = create_pass_builder_options() ?: return LlvmErr.InvalidHandle;
-		val err = run_passes(mod_ref.raw!, passes.c_str(), self.raw!, opts);
-		dispose_pass_builder_options(opts);
-		if (err != null) {
-			self.last_error = consume_llvm_error(err);
-			return LlvmErr.PassFailed;
+	pub fn run_passes(&self, mod_ref: *LlvmModule, passes: str): ! LlvmError {
+		val options = create_pass_builder_options() ?: return  LlvmError.InvalidHandle;
+		val error = run_passes(mod_ref.raw!, passes.c_str(), self.raw!, options);
+		dispose_pass_builder_options(options);
+
+		if (error != null) {
+			self.last_error = consume_llvm_error(error);
+			return  LlvmError.PassFailed;
 		}
+
 		self.last_error = "";
 	}
 
 	pub fn emit_to_file(
-		&self, mod_ref: *LlvmModule, path: str, file_type: FileType = FileType.OBJ
-	): !LlvmErr {
-		var err_msg: ?*char = null;
+		&self, mod_ref: *LlvmModule, path: str,
+		file_type: FileType = FileType.OBJ
+	): ! LlvmError {
+		var error_message: ?*char = null;
 		val failed = target_machine_emit_to_file(
-			self.raw!, mod_ref.raw!, path.c_str(), file_type.value, &err_msg
+			self.raw!, mod_ref.raw!, path.c_str(),
+			file_type.value, &error_message
 		);
-		val text = consume_llvm_message(err_msg);
+		val text = consume_llvm_message(error_message);
 		if (failed != 0) {
 			self.last_error = text;
-			return LlvmErr.EmitFailed;
+			return  LlvmError.EmitFailed;
 		}
+
 		self.last_error = "";
 	}
 

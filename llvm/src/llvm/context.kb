@@ -21,73 +21,79 @@ impl LlvmContext {
 	pub new() => Self(context_create());
 
 	drop {
-		val c = self.raw ?: return;
+		val context = self.raw ?: return;
 		self.raw = null;
-		context_dispose(c);
+		context_dispose(context);
 	}
 
 	pub fn is_valid(*self): bool => self.raw != null;
 
-	pub fn create_module(*self, name: str): LlvmModule ! LlvmErr {
-		val c = self.raw ?: return LlvmErr.InvalidHandle;
-		val m = module_create_with_name_in_context(name.c_str(), c) ?: return LlvmErr.InvalidHandle;
-		return LlvmModule(m, c);
+	pub fn create_module(*self, name: str): LlvmModule !  LlvmError {
+		val context = self.raw ?: return  LlvmError.InvalidHandle;
+		val module = module_create_with_name_in_context(name.c_str(), context) ?: return  LlvmError.InvalidHandle;
+		return LlvmModule(module, context);
 	}
 
-	pub fn create_builder(*self): LlvmBuilder ! LlvmErr {
-		val c = self.raw ?: return LlvmErr.InvalidHandle;
-		val b = create_builder_in_ctx(c) ?: return LlvmErr.InvalidHandle;
-		return LlvmBuilder(b);
+	pub fn create_builder(*self): LlvmBuilder !  LlvmError {
+		val context = self.raw ?: return  LlvmError.InvalidHandle;
+		val builder = create_builder_in_ctx(context) ?: return  LlvmError.InvalidHandle;
+		return LlvmBuilder(builder);
 	}
 
 	// Primitive and pointer types (opaque pointers on LLVM 17+).
-	pub fn void_ty(*self): LlvmType => LlvmType(void_type_in_ctx(self.raw!));
+	pub fn void_ty(*self) => LlvmType(void_type_in_ctx(self.raw!));
 
-	pub fn i1_ty(*self): LlvmType => LlvmType(int1_type_in_ctx(self.raw!));
+	pub fn i1_ty(*self) => LlvmType(int1_type_in_ctx(self.raw!));
 
-	pub fn i8_ty(*self): LlvmType => LlvmType(int8_type_in_ctx(self.raw!));
+	pub fn i8_ty(*self) => LlvmType(int8_type_in_ctx(self.raw!));
 
-	pub fn i16_ty(*self): LlvmType => LlvmType(int16_type_in_ctx(self.raw!));
+	pub fn i16_ty(*self) => LlvmType(int16_type_in_ctx(self.raw!));
 
-	pub fn i32_ty(*self): LlvmType => LlvmType(int32_type_in_ctx(self.raw!));
+	pub fn i32_ty(*self) => LlvmType(int32_type_in_ctx(self.raw!));
 
-	pub fn i64_ty(*self): LlvmType => LlvmType(int64_type_in_ctx(self.raw!));
+	pub fn i64_ty(*self) => LlvmType(int64_type_in_ctx(self.raw!));
 
-	pub fn f32_ty(*self): LlvmType => LlvmType(float_type_in_ctx(self.raw!));
+	pub fn f32_ty(*self) => LlvmType(float_type_in_ctx(self.raw!));
 
-	pub fn f64_ty(*self): LlvmType => LlvmType(double_type_in_ctx(self.raw!));
+	pub fn f64_ty(*self) => LlvmType(double_type_in_ctx(self.raw!));
 
-	pub fn ptr_ty(*self, addr_space: u32 = 0): LlvmType =>
-		LlvmType(pointer_type_in_ctx(self.raw!, addr_space));
+	pub fn ptr_ty(*self, addr_space: u32 = 0) => LlvmType(pointer_type_in_ctx(self.raw!, addr_space));
 
-	pub fn named_struct_ty(*self, name: str): LlvmType =>
-		LlvmType(struct_create_named(self.raw!, name.c_str()));
+	pub fn named_struct_ty(*self, name: str) => LlvmType(struct_create_named(self.raw!, name.c_str()));
 
 	pub fn struct_ty(*self, fields: *List<LlvmType>, packed: bool = false): LlvmType {
-		val n = fields.len;
-		if (n == 0) return LlvmType(struct_type_in_ctx(self.raw!, null, 0, if (packed) 1 else 0));
-		var buf = array_uninit<*RawType>(n);
-		for (i in 0..<n) buf[i] = fields[i].raw;
-		return LlvmType(struct_type_in_ctx(self.raw!, buf.data, n as u32, if (packed) 1 else 0));
+		val len = fields.len;
+		if (len == 0) return LlvmType(
+			struct_type_in_ctx(self.raw!, null, 0, if (packed) 1 else 0)
+		);
+
+		var buffer = array_uninit<*RawType>(len);
+		for (i in 0..<len) buffer[i] = fields[i].raw;
+		return LlvmType(
+			struct_type_in_ctx(self.raw!, buffer.data, len as u32, if (packed) 1 else 0)
+		);
 	}
 
 	pub fn const_struct(*self, values: *List<LlvmValue>, packed: bool = false): LlvmValue {
-		val n = values.len;
-		if (n == 0) {
-			return LlvmValue(const_struct_in_ctx(self.raw!, null, 0, if (packed) 1 else 0));
-		}
-		var buf = array_uninit<*RawValue>(n);
-		for (i in 0..<n) buf[i] = values[i].raw;
-		return LlvmValue(const_struct_in_ctx(self.raw!, buf.data, n as u32, if (packed) 1 else 0));
-	}
-
-	pub fn const_string(*self, text: str, null_terminate: bool = true): LlvmValue =>
-		LlvmValue(
-			const_string_in_ctx2(self.raw!, text.c_str(), text.len, if (null_terminate) 0 else 1)
+		val len = values.len;
+		if (len == 0) return LlvmValue(
+			const_struct_in_ctx(self.raw!, null, 0, if (packed) 1 else 0)
 		);
 
-	pub fn append_block(*self, fn_val: LlvmValue, name: str): LlvmBlock =>
-		LlvmBlock(append_basic_block_in_ctx(self.raw!, fn_val.raw, name.c_str()));
+		var buffer = array_uninit<*RawValue>(len);
+		for (i in 0..<len) buffer[i] = values[i].raw;
+		return LlvmValue(
+			const_struct_in_ctx(self.raw!, buffer.data, len as u32, if (packed) 1 else 0)
+		);
+	}
+
+	pub fn const_string(*self, text: str, null_terminate: bool = true) => LlvmValue(
+		const_string_in_ctx2(self.raw!, text.c_str(), text.len, if (null_terminate) 0 else 1)
+	);
+
+	pub fn append_block(*self, fn_val: LlvmValue, name: str) => LlvmBlock(
+		append_basic_block_in_ctx(self.raw!, fn_val.raw, name.c_str())
+	);
 
 }
 
@@ -102,9 +108,9 @@ impl LlvmModule {
 	pub new(raw: ?*RawModule = null, ctx_raw: ?*RawContext = null) => Self(raw, ctx_raw, "");
 
 	drop {
-		val m = self.raw ?: return;
+		val module = self.raw ?: return;
 		self.raw = null;
-		dispose_module(m);
+		dispose_module(module);
 	}
 
 	pub fn is_valid(*self): bool => self.raw != null;
@@ -116,30 +122,31 @@ impl LlvmModule {
 	pub fn set_target_machine(*self, tm: *LlvmTargetMachine) {
 		val triple = tm.triple;
 		if (!triple.empty()) self.set_target(triple);
+
 		val layout = tm.data_layout_str();
 		if (!layout.empty()) self.set_data_layout(layout);
 	}
 
-	pub fn add_fn(*self, name: str, fn_ty: LlvmType): LlvmValue =>
+	pub fn add_fn(*self, name: str, fn_ty: LlvmType) =>
 		LlvmValue(add_function(self.raw!, name.c_str(), fn_ty.raw));
 
-	pub fn find_fn(*self, name: str): ?*RawValue =>
+	pub fn find_fn(*self, name: str) =>
 		get_named_function(self.raw!, name.c_str());
 
-	pub fn add_global(*self, ty: LlvmType, name: str): LlvmValue =>
+	pub fn add_global(*self, ty: LlvmType, name: str) =>
 		LlvmValue(add_global(self.raw!, ty.raw, name.c_str()));
 
-	pub fn find_global(*self, name: str): ?*RawValue =>
-		get_named_global(self.raw!, name.c_str());
+	pub fn find_global(*self, name: str) => get_named_global(self.raw!, name.c_str());
 
-	pub fn verify(&self): !LlvmErr {
+	pub fn verify(&self): ! LlvmError {
 		var err_msg: ?*char = null;
 		val failed = verify_module(self.raw!, VerifyAction.RETURN_STATUS.value, &err_msg);
 		val text = consume_llvm_message(err_msg);
 		if (failed != 0) {
 			self.last_error = text;
-			return LlvmErr.VerifyFailed;
+			return  LlvmError.VerifyFailed;
 		}
+		
 		self.last_error = "";
 	}
 
