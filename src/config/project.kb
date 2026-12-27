@@ -318,13 +318,14 @@ impl LibraryConfig {
 	pub fn load(manifest_path: str): LibraryConfig ! ConfigErr =>
 		Self.load_for_os(manifest_path, host_os_name());
 
-	// Render a clean standalone `kblib.toml` when packing a `kobel.toml` library.
-	pub fn to_kblib_toml(*self, source_manifest_path: str): str {
+	// Render a clean standalone `kblib.toml` when packing a library archive.
+	pub fn to_kblib_toml(*self, source_manifest_path: str, packed_src: str = ""): str {
+		val eff_src = if (!packed_src.empty()) packed_src else self.src;
 		var out = "[library]\n";
 		out += "name = \"${self.name}\"\n";
 		out += "version = \"${self.version}\"\n";
 		out += "format = \"${self.format}\"\n";
-		out += "src = \"${self.src}\"\n";
+		out += "src = \"${eff_src}\"\n";
 
 		val raw = Path(source_manifest_path).read_text() !: return out;
 		val doc = Toml.parse(raw) !: return out;

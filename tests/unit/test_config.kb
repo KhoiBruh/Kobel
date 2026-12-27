@@ -336,7 +336,9 @@ fn test_kblib_pack_and_resolve_e2e(): bool {
 	val res1 = resolve_dependencies(&proj_with_dep, &opts);
 	if (res1 !is none) return false;
 	if (opts.extra_roots.len != 1) return false;
-	if (!opts.extra_roots[0].ends_with("src")) return false;
+	if (!opts.extra_roots[0].ends_with("demolib")) return false;
+	if (Path("build/.kblib_cache/demolib/src").exists()) return false;
+	if (!Path("build/.kblib_cache/demolib/demolib/math.kb").is_file()) return false;
 	if (opts.cflags.len != 1 || !opts.cflags[0].starts_with("-Ibuild/.kblib_cache/demolib/")) return false;
 
 	// Second resolve should hit the stamp cache cleanly.
