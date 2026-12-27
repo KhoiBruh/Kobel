@@ -132,10 +132,22 @@ pub enum NodeData {
 pub struct AstNode {
 	pub span: Span = Span(),
 	pub id: NodeId = NodeId(0),
-	pub data: NodeData
+	pub data: NodeData,
+	pub attrs: ?*List<Attribute> = null
 }
 
 impl AstNode {
+
+	pub fn find_attr(*self, name: str): ?*Attribute {
+		val list = self.attrs ?: return null;
+		for (i in 0..<list.len) {
+			val attr = list.at_ptr(i);
+			if (attr.name == name) return attr;
+		}
+		return null;
+	}
+
+	pub fn has_attr(*self, name: str) => self.find_attr(name) != null;
 
 	pub fn unwrap_group(*self): *AstNode {
 		var cur = self;

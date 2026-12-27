@@ -1,0 +1,181 @@
+mod test.attributes;
+
+use std.io.println;
+use std.memory.Arena;
+
+use compiler.lexer.*;
+use compiler.ast.*;
+use compiler.parser.Parser;
+use compiler.semantic.symbols.SymbolTable;
+use compiler.semantic.declaration.DeclarationCollector;
+use fmt.*;
+use testsupport.assert.*;
+
+fn parse_with_arena(src: str, arena: &Arena): Parser {
+	var lexer = Lexer(src);
+	val tokens = lexer.tokenize();
+	assert_eq_usz(lexer.errors.len, 0, "Lexer must succeed for attribute source");
+	var parser = Parser(tokens, arena);
+	return parser;
+}
+
+fn test_lex_at_token() {
+	var lexer = Lexer("@header(\"<vulkan/vulkan.h>\")");
+	val tokens = lexer.tokenize();
+	assert_eq_usz(lexer.errors.len, 0, "No lexer errors expected");
+	assert_true(tokens[0].type == TokenType.AT, "First token must be AT");
+	assert_true(tokens[0].text == "@", "AT token text must be '@'");
+	assert_true(tokens[1].type == TokenType.IDENTIFIER, "Second token must be IDENTIFIER");
+	assert_true(tokens[1].text == "header", "Attribute name must be 'header'");
+	assert_true(tokens[2].type == TokenType.OPEN_PAREN, "Third token must be '('");
+	assert_true(tokens[3].type == TokenType.STRING, "Fourth token must be STRING");
+	assert_true(tokens[4].type == TokenType.CLOSE_PAREN, "Fifth token must be ')'");
+	println("  [PASS] test_lex_at_token");
+}
+
+fn test_parse_declaration_attrs() {
+	var arena = Arena();
+	val src = """
+		@header("<vulkan/vulkan.h>")
+		extern "C" {
+			@link_name("vkCreateInstance")
+			fn create_instance(): i32;
+		}
+
+		@inline
+		@meta("ok", count = 4, flag = true, mode = fast,)
+		pub fn hello(): i32 => 0;
+
+		trait Greeter {
+			@doc("greet user")
+			pub fn greet(*self): str;
+		}
+
+		object Math {
+			@inline
+			pub fn square(x: i32): i32 => x * x;
+		}
+
+		struct Box {
+			pub x: i32
+		}
+
+		impl Box {
+			@inline
+			pub fn get(*self): i32 => self.x;
+		}
+	""";
+
+	var parser = parse_with_arena(src, &arena);
+	val prog_node = parser.parse_program();
+	assert_eq_usz(parser.errors.len, 0, "Parser must accept valid attribute syntax");
+
+	if (prog_node is Program as prog) {
+		val ext = prog.declarations[0];
+		assert_true(ext.has_attr("header"), "extern block must carry @header");
+		val hdr = ext.find_attr("header");
+		assert_true(hdr != null && hdr.first_str() == "<vulkan/vulkan.h>", "header arg value mismatch");
+		if (ext is ExternBlock as eb) {
+			val inner_fn = eb.declarations[0];
+			assert_true(inner_fn.has_attr("link_name"), "extern fn must carry @link_name");
+			val ln = inner_fn.find_attr("link_name");
+			assert_true(ln != null && ln.first_str() == "vkCreateInstance", "link_name arg mismatch");
+		}
+
+		val hello = prog.declarations[1];
+		assert_true(hello.has_attr("inline"), "fn must carry @inline");
+		val meta = hello.find_attr("meta");
+		assert_true(meta != null && meta.args.len == 4, "@meta must have 4 args");
+		if (meta != null) {
+			assert_true(meta.args[0].kind == AttributeArgKind.STRING && meta.args[0].value == "ok", "arg0 string");
+			assert_true(meta.args[1].kind == AttributeArgKind.NUMBER && meta.args[1].name == "count" && meta.args[1].value == "4", "arg1 named number");
+			assert_true(meta.args[2].kind == AttributeArgKind.BOOL && meta.args[2].name == "flag" && meta.args[2].value == "true", "arg2 named bool");
+			assert_true(meta.args[3].kind == AttributeArgKind.IDENT && meta.args[3].name == "mode" && meta.args[3].value == "fast", "arg3 named ident");
+		}
+
+		val tr = prog.declarations[2];
+		if (tr is TraitDecl as td) assert_true(td.methods[0].has_attr("doc"), "trait method must carry @doc");
+
+		val obj = prog.declarations[3];
+		if (obj is ObjectDecl as od) assert_true(od.methods[0].has_attr("inline"), "object method must carry @inline");
+
+		val im = prog.declarations[5];
+		if (im is ImplDecl as id) assert_true(id.methods[0].has_attr("inline"), "impl method must carry @inline");
+	}
+	println("  [PASS] test_parse_declaration_attrs");
+}
+
+fn test_parse_attr_errors() {
+	val cases = Array<str>(
+		"@ fn f() {}",
+		"@foo( fn f() {}",
+		"@foo(1 + 2) fn f() {}",
+		"@foo val x = 1;",
+		"@foo",
+		"trait T { @foo type Item; }",
+		"struct S { x: i32 } impl S { @foo type Item = i32; }"
+	);
+	for (src in cases) {
+		var arena = Arena();
+		var parser = parse_with_arena(src, &arena);
+		val _prog = parser.parse_program();
+		assert_true(parser.errors.len > 0, "Expected parse error for invalid attribute syntax");
+	}
+	println("  [PASS] test_parse_attr_errors");
+}
+
+fn test_sema_rejects_unknown_attrs() {
+	var arena = Arena();
+	val src = """
+		@unknown_top
+		fn top() {}
+
+		@header("x.h")
+		extern "C" {
+			@unknown_ext
+			fn ext_fn();
+		}
+
+		struct S { x: i32 }
+		impl S {
+			@unknown_impl
+			pub fn get(*self): i32 => self.x;
+		}
+		trait T {
+			@unknown_trait
+			fn m(*self);
+		}
+		object O {
+			@unknown_obj
+			pub fn f() {}
+		}
+	""";
+	var parser = parse_with_arena(src, &arena);
+	val prog = parser.parse_program();
+	assert_eq_usz(parser.errors.len, 0, "Parser must succeed before semantic validation");
+
+	var symtab = SymbolTable(&arena);
+	var decl_p = DeclarationCollector(&symtab, &arena);
+	decl_p.collect_program(prog);
+	assert_eq_usz(decl_p.errors.len, 6, "All 6 unknown attributes must be reported");
+	println("  [PASS] test_sema_rejects_unknown_attrs");
+}
+
+fn test_format_attrs() {
+	val src = "@header(\"<vulkan/vulkan.h>\")\nextern \"C\" {\n@link_name(\"vkInit\")\nfn init(): i32;\n}\n@inline\n@cfg(windows = true, level = 2)\npub fn run(): i32 => 0;\n";
+	val formatted = format_source(src, FormatOptions());
+	assert_true("@header(\"<vulkan/vulkan.h>\")\nextern \"C\" {" in formatted, "@header must stay above extern block");
+	assert_true("@link_name(\"vkInit\")\n\tfn init(): i32;" in formatted, "@link_name must stay indented above extern fn");
+	assert_true("@inline\n@cfg(windows = true, level = 2)\npub fn run(): i32 => 0;" in formatted, "stacked attrs must format cleanly");
+	println("  [PASS] test_format_attrs");
+}
+
+fn main() {
+	println("[RUNNING] Test Attribute Infrastructure...");
+	test_lex_at_token();
+	test_parse_declaration_attrs();
+	test_parse_attr_errors();
+	test_sema_rejects_unknown_attrs();
+	test_format_attrs();
+	println("[ALL PASSED] Attribute infrastructure tests passed!");
+}

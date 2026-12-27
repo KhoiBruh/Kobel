@@ -18,6 +18,38 @@ pub enum Receiver {
 	MOVE
 }
 
+pub enum AttributeArgKind {
+	STRING,
+	IDENT,
+	NUMBER,
+	BOOL
+}
+
+pub struct AttributeArg {
+	pub kind: AttributeArgKind,
+	pub value: str,
+	pub name: str = "",
+	pub span: Span = Span()
+}
+
+pub struct Attribute {
+	pub name: str,
+	pub args: List<AttributeArg> = List(),
+	pub span: Span = Span()
+}
+
+impl Attribute {
+
+	pub fn has_args(*self) => !self.args.empty();
+
+	pub fn first_str(*self): str {
+		if (self.args.empty()) return "";
+		val a = self.args[0];
+		return if (a.kind == AttributeArgKind.STRING) a.value else "";
+	}
+
+}
+
 pub struct Param {
 	pub name: str,
 	pub type_node: ?&AstNode = null,

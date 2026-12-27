@@ -293,19 +293,24 @@ impl Parser {
 		var assoc = List<str>();
 
 		while (!self.check(TokenType.CLOSE_BRACE) && !self.is_end()) {
+			val attrs = self.parse_attributes();
 			var m_pub = false;
+			if (self.match_ctx("pub")) m_pub = true;
 
 			when (self) {
-				.match_ctx("pub") -> m_pub = true;
 				.check_ctx("type") -> {
+					if (!attrs.empty()) {
+						val first = attrs[0];
+						self.error(Token(TokenType.AT, first.name, first.span), "Attributes are not allowed on associated type declarations");
+					}
 					self.advance(); // 'type'
 					val a_name = self.consume(TokenType.IDENTIFIER, "Expected associated type name");
 					self.consume(TokenType.SEMI_COLON, "Expected ';' after associated type");
 					assoc += a_name.text;
 				}
-				.check(TokenType.KW_FN) -> methods += self.parse_fn_decl(m_pub);
-				.check_ctx("op") -> methods += self.parse_op_decl(m_pub);
-				.check_ctx("new") -> methods += self.parse_new_decl(m_pub);
+				.check(TokenType.KW_FN) -> methods += self.attach_attrs(self.parse_fn_decl(m_pub), attrs);
+				.check_ctx("op") -> methods += self.attach_attrs(self.parse_op_decl(m_pub), attrs);
+				.check_ctx("new") -> methods += self.attach_attrs(self.parse_new_decl(m_pub), attrs);
 				.check_ctx("drop") -> {
 					self.error(self.peek(), "Destructor 'drop' cannot be declared inside a trait");
 					val _bad_drop = self.parse_drop_decl(m_pub);
@@ -350,12 +355,13 @@ impl Parser {
 
 		self.consume(TokenType.OPEN_BRACE, "Expected '{' before object body");
 		while (!self.check(TokenType.CLOSE_BRACE) && !self.is_end()) {
+			val attrs = self.parse_attributes();
 			var m_pub = false;
 			if (self.match_ctx("pub")) m_pub = true;
 
 			when (self) {
-				.check(TokenType.KW_FN) -> methods += self.parse_fn_decl(m_pub);
-				.check_ctx("const") && .peek(1).type != TokenType.COLON -> consts += self.parse_const_decl(m_pub);
+				.check(TokenType.KW_FN) -> methods += self.attach_attrs(self.parse_fn_decl(m_pub), attrs);
+				.check_ctx("const") && .peek(1).type != TokenType.COLON -> consts += self.attach_attrs(self.parse_const_decl(m_pub), attrs);
 				.check_ctx("new") && .peek(1).type != TokenType.COLON -> {
 					self.error(self.peek(), "Objects cannot declare 'new' constructors; an object cannot be instantiated");
 					val _bad_new = self.parse_new_decl(m_pub);
@@ -422,11 +428,16 @@ impl Parser {
 		var bindings = List<AssocBinding>();
 
 		while (!self.check(TokenType.CLOSE_BRACE) && !self.is_end()) {
+			val attrs = self.parse_attributes();
 			var m_pub = false;
 			if (self.match_ctx("pub")) m_pub = true;
 
 			when (self) {
 				.check_ctx("type") -> {
+					if (!attrs.empty()) {
+						val first = attrs[0];
+						self.error(Token(TokenType.AT, first.name, first.span), "Attributes are not allowed on associated type bindings");
+					}
 					self.advance(); // 'type'
 					val a_name = self.consume(TokenType.IDENTIFIER, "Expected associated type name");
 					self.consume(TokenType.EQUAL, "Expected '=' in associated type binding");
@@ -434,14 +445,14 @@ impl Parser {
 					self.consume(TokenType.SEMI_COLON, "Expected ';' after associated type binding");
 					bindings += AssocBinding(a_name.text, a_ty);
 				}
-				.check(TokenType.KW_FN) -> methods += self.parse_fn_decl(m_pub);
-				.check_ctx("op") -> methods += self.parse_op_decl(m_pub);
-				.check_ctx("new") -> methods += self.parse_new_decl(m_pub);
+				.check(TokenType.KW_FN) -> methods += self.attach_attrs(self.parse_fn_decl(m_pub), attrs);
+				.check_ctx("op") -> methods += self.attach_attrs(self.parse_op_decl(m_pub), attrs);
+				.check_ctx("new") -> methods += self.attach_attrs(self.parse_new_decl(m_pub), attrs);
 				.check_ctx("drop") -> {
 					if (!trait_name.empty()) {
 						self.error(self.peek(), "Destructor 'drop' cannot be declared inside a trait implementation");
 					}
-					methods += self.parse_drop_decl(m_pub);
+					methods += self.attach_attrs(self.parse_drop_decl(m_pub), attrs);
 				}
 				else -> {
 					val tok = self.peek();
@@ -640,6 +651,75 @@ impl Parser {
 			NodeData.UseDecl(path, full_path, symbol_name, alias, wildcard),
 			kw.span
 		);
+	}
+
+	pub fn attach_attrs(&self, node: &AstNode, attrs: List<Attribute>): &AstNode {
+		if (!attrs.empty()) node.attrs = self.arena.create_val(attrs);
+		return node;
+	}
+
+	fn parse_attribute_arg(&self, out_args: &List<AttributeArg>) {
+		var arg_name = "";
+		if (self.check(TokenType.IDENTIFIER) && self.peek(1).type == TokenType.EQUAL) {
+			arg_name = self.advance().text;
+			self.advance(); // '='
+		}
+
+		val tok = self.peek();
+		when (tok.type) {
+			TokenType.STRING -> {
+				self.advance();
+				val raw = tok.text;
+				val val_text = if (raw.len >= 2 && raw[0] == '"' && raw[raw.len - 1] == '"') {
+					raw.slice(1, raw.len - 1)
+				} else raw;
+				out_args += AttributeArg(AttributeArgKind.STRING, val_text, arg_name, tok.span);
+			}
+			TokenType.NUMBER -> {
+				self.advance();
+				out_args += AttributeArg(AttributeArgKind.NUMBER, tok.text, arg_name, tok.span);
+			}
+			TokenType.KW_TRUE, TokenType.KW_FALSE -> {
+				self.advance();
+				out_args += AttributeArg(AttributeArgKind.BOOL, tok.text, arg_name, tok.span);
+			}
+			TokenType.IDENTIFIER -> {
+				self.advance();
+				out_args += AttributeArg(AttributeArgKind.IDENT, tok.text, arg_name, tok.span);
+			}
+			else -> {
+				self.error(tok, "Expected attribute argument (string, number, bool, or identifier)");
+			}
+		}
+	}
+
+	pub fn parse_attribute(&self, out_attrs: &List<Attribute>) {
+		val at_tok = self.consume(TokenType.AT, "Expected '@'");
+		val name_tok = self.consume(TokenType.IDENTIFIER, "Expected attribute name after '@'");
+		if (name_tok.type != TokenType.IDENTIFIER) return;
+
+		var args = List<AttributeArg>();
+		if (self.match_token(TokenType.OPEN_PAREN)) {
+			while (!self.check(TokenType.CLOSE_PAREN) && !self.is_end()) {
+				val iter_start = self.current;
+				self.parse_attribute_arg(&args);
+				if (!self.match_token(TokenType.COMMA)) break;
+				self.ensure_progress(iter_start);
+			}
+			self.consume(TokenType.CLOSE_PAREN, "Expected ')' after attribute arguments");
+		}
+
+		out_attrs += Attribute(name_tok.text, args, at_tok.span);
+	}
+
+	pub fn parse_attributes(&self): List<Attribute> {
+		var attrs = List<Attribute>();
+		while (self.check(TokenType.AT)) {
+			val iter_start = self.current;
+			self.parse_attribute(&attrs);
+			self.ensure_progress(iter_start);
+		}
+		return attrs;
 	}
 
 	pub fn parse_extern_block(&self, out_consts: ?&List<&AstNode> = null): &AstNode {

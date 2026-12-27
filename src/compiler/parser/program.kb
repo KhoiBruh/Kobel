@@ -15,9 +15,22 @@ use compiler.ast.*;
  * ============================================================================
  */
 
+fn is_declaration_node(node: *AstNode): bool => when (node) {
+	is ModuleDecl, UseDecl, FnDecl, StructDecl, EnumDecl, FaultDecl,
+	TraitDecl, ImplDecl, ObjectDecl, ConstDecl, ExternBlock -> true;
+	else -> false;
+};
+
 impl Parser {
 
 	pub fn parse_declaration(&self, out_consts: ?&List<&AstNode> = null): ?&AstNode {
+		val attrs = self.parse_attributes();
+		if (!attrs.empty() && (self.is_end() || self.check(TokenType.CLOSE_BRACE))) {
+			val first = attrs[0];
+			self.error(Token(TokenType.AT, first.name, first.span), "Expected declaration after attribute '@${first.name}'");
+			return null;
+		}
+
 		var public = false;
 		if (self.check_ctx("pub") && self.is_decl_keyword_after_pub()) {
 			self.advance();
@@ -26,7 +39,7 @@ impl Parser {
 
 		val token = self.peek();
 		val next_is_expr = self.is_expr_continuation(self.peek(1).type);
-		return when (token.type) {
+		val decl: ?&AstNode = when (token.type) {
 			TokenType.KW_FN -> self.parse_fn_decl(public);
 			TokenType.KW_ENUM -> self.parse_enum_decl(public);
 			TokenType.KW_FAULT -> self.parse_fault_decl(public);
@@ -57,6 +70,17 @@ impl Parser {
 				yield stmt;
 			}
 		};
+
+		if (!attrs.empty()) {
+			val d = decl ?: return null;
+			if (!is_declaration_node(d)) {
+				val first = attrs[0];
+				self.error(Token(TokenType.AT, first.name, first.span), "Attributes are only allowed on declarations");
+				return d;
+			}
+			return self.attach_attrs(d, attrs);
+		}
+		return decl;
 	}
 
 	pub fn parse_program(&self): &AstNode {

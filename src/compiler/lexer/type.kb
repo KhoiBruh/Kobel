@@ -26,6 +26,7 @@ pub enum TokenType: u8 {
 	CARET,         // ^
 	TILDE,         // ~
 	QUESTION,      // ?
+	AT,            // @
 
 	// Multi-character operators & punctuation
 	EQUAL_EQUAL,           // ==
@@ -126,6 +127,7 @@ impl TokenType {
 		TokenType.CARET -> "^";
 		TokenType.TILDE -> "~";
 		TokenType.QUESTION -> "?";
+		TokenType.AT -> "@";
 		TokenType.EQUAL_EQUAL -> "==";
 		TokenType.BANG_EQUAL -> "!=";
 		TokenType.LESS_EQUAL -> "<=";

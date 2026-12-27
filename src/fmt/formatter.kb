@@ -762,9 +762,40 @@ impl Formatter {
 	// Declarations
 	// ------------------------------------------------------------------------
 
+	fn format_attributes(&self, attrs: ?*List<Attribute>) {
+		val list = attrs ?: return;
+		for (attr in list) {
+			self.buf += "@";
+			self.buf += attr.name;
+			if (!attr.args.empty()) {
+				self.buf += "(";
+				for (i, arg in attr.args) {
+					if (i > 0) self.buf += ", ";
+					if (!arg.name.empty()) {
+						self.buf += arg.name;
+						self.buf += " = ";
+					}
+					when (arg.kind) {
+						AttributeArgKind.STRING -> {
+							self.buf += "\"";
+							self.buf += arg.value;
+							self.buf += "\"";
+						}
+						else -> self.buf += arg.value;
+					}
+				}
+				self.buf += ")";
+			}
+			self.buf.newline();
+		}
+	}
+
 	pub fn format_decl(&self, node: *AstNode) {
 		if (node == null) return;
-		self.comments.emit_before(&self.buf, node.span.line);
+		val attrs = node.attrs;
+		val first_line = if (attrs != null && !attrs.empty()) attrs[0].span.line else node.span.line;
+		self.comments.emit_before(&self.buf, first_line);
+		self.format_attributes(attrs);
 
 		when (node) {
 			is ModuleDecl as m -> {

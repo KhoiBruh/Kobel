@@ -795,8 +795,51 @@ impl DeclarationCollector {
 		}
 	}
 
+	/*
+	 * Central validation entry point for declaration attributes.
+	 * Built-in attributes (e.g. `@header`, `@link_name`, `@inline`, `@infix`)
+	 * will be registered in this `when (attr.name)` table as they are introduced.
+	 */
+	fn validate_attr(&self, node: *AstNode, attr: *Attribute) {
+		when (attr.name) {
+			else -> self.errors += Diagnostic.error(
+				attr.span, self.current_module,
+				"Unknown attribute '@${attr.name}'"
+			);
+		}
+	}
+
+	fn validate_decl_attrs(&self, node: *AstNode) {
+		val attrs = node.attrs;
+		if (attrs != null) {
+			for (i in 0..<attrs.len) {
+				self.validate_attr(node, attrs.at_ptr(i));
+			}
+		}
+
+		when (node) {
+			is TraitDecl as t -> for (m in t.methods) self.validate_decl_attrs(m);
+			is ImplDecl as im -> for (m in im.methods) self.validate_decl_attrs(m);
+			is ObjectDecl as obj -> {
+				for (c in obj.consts) self.validate_decl_attrs(c);
+				for (m in obj.methods) self.validate_decl_attrs(m);
+			}
+			is ExternBlock as ext -> for (d in ext) self.validate_decl_attrs(d);
+		}
+	}
+
+	fn validate_program_attrs(&self, prog: *Program) {
+		for (d in prog) {
+			if (d is ModuleDecl as m) {
+				self.current_module = m.full_path;
+			}
+			self.validate_decl_attrs(d);
+		}
+	}
+
 	pub fn collect_program(&self, program_node: &AstNode) {
 		if (program_node is Program as prog) {
+			self.validate_program_attrs(prog);
 			self.pass0_register_templates(prog);
 			self.pass0_wildcard_imports(prog);
 			self.pass0_struct_shells(prog);

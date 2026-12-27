@@ -252,7 +252,7 @@ fn test_lexical_diagnostics(): bool {
 	val t3 = lex3.tokenize();
 	val tok3 = t3[0];
 	if (lex3.errors.len != 1 || !tok3.is_unknown()) return false;
-	var lex4 = Lexer("@");
+	var lex4 = Lexer("`");
 	val t4 = lex4.tokenize();
 	val tok4 = t4[0];
 	if (lex4.errors.len != 1 || !tok4.is_unknown()) return false;

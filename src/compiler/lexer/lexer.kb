@@ -259,6 +259,7 @@ impl Lexer {
 				}
 
 				'~' -> self.token(TokenType.TILDE, start_cursor, start_col);
+				'@' -> self.token(TokenType.AT, start_cursor, start_col);
 
 				'?' -> {
 					if (self.match(':')) yield self.token(TokenType.QUESTION_COLON, start_cursor, start_col);
