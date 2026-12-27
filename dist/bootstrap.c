@@ -848,19 +848,19 @@ typedef struct __kobel_eu_mut_ptr_u8__std__memory__MemErr __kobel_eu_mut_ptr_u8_
 typedef struct __kobel_eu_usz__std__string__SearchErr __kobel_eu_usz__std__string__SearchErr;
 typedef struct __kobel_eu_std__filesystem__File__std__filesystem__FsErr __kobel_eu_std__filesystem__File__std__filesystem__FsErr;
 typedef struct __kobel_eu_mut_ptr_ptr_compiler__semantic__types__StructType__std__memory__MemErr __kobel_eu_mut_ptr_ptr_compiler__semantic__types__StructType__std__memory__MemErr;
-typedef struct __kobel_eu_mut_ptr_bool__std__memory__MemErr __kobel_eu_mut_ptr_bool__std__memory__MemErr;
-typedef struct __kobel_eu_mut_ptr_usz__std__memory__MemErr __kobel_eu_mut_ptr_usz__std__memory__MemErr;
-typedef struct __kobel_eu_mut_ptr_str__std__memory__MemErr __kobel_eu_mut_ptr_str__std__memory__MemErr;
 typedef struct __kobel_eu_mut_ptr_compiler__semantic__symbols__LambdaCapture__std__memory__MemErr __kobel_eu_mut_ptr_compiler__semantic__symbols__LambdaCapture__std__memory__MemErr;
 typedef struct __kobel_eu_mut_ptr_compiler__ast__AstNode__std__collections__CollectionErr __kobel_eu_mut_ptr_compiler__ast__AstNode__std__collections__CollectionErr;
 typedef struct __kobel_eu_bool__std__collections__CollectionErr __kobel_eu_bool__std__collections__CollectionErr;
+typedef struct __kobel_eu_mut_ptr_bool__std__memory__MemErr __kobel_eu_mut_ptr_bool__std__memory__MemErr;
 typedef struct __kobel_eu_mut_ptr_compiler__codegen__UnwindItem__std__memory__MemErr __kobel_eu_mut_ptr_compiler__codegen__UnwindItem__std__memory__MemErr;
 typedef struct __kobel_eu_usz__std__collections__CollectionErr __kobel_eu_usz__std__collections__CollectionErr;
+typedef struct __kobel_eu_mut_ptr_usz__std__memory__MemErr __kobel_eu_mut_ptr_usz__std__memory__MemErr;
 typedef struct __kobel_eu_mut_ptr_compiler__codegen__ConditionAlias__std__memory__MemErr __kobel_eu_mut_ptr_compiler__codegen__ConditionAlias__std__memory__MemErr;
 typedef struct __kobel_eu_compiler__codegen__UnwindItem__std__collections__CollectionErr __kobel_eu_compiler__codegen__UnwindItem__std__collections__CollectionErr;
 typedef struct __kobel_eu_mut_ptr_ptr_compiler__semantic__types__MethodInfo__std__memory__MemErr __kobel_eu_mut_ptr_ptr_compiler__semantic__types__MethodInfo__std__memory__MemErr;
 typedef struct __kobel_eu_mut_ptr_ptr_compiler__codegen__ErrorUnionDesc__std__memory__MemErr __kobel_eu_mut_ptr_ptr_compiler__codegen__ErrorUnionDesc__std__memory__MemErr;
 typedef struct __kobel_eu_mut_ptr_mut_ptr_compiler__ast__AstNode__std__memory__MemErr __kobel_eu_mut_ptr_mut_ptr_compiler__ast__AstNode__std__memory__MemErr;
+typedef struct __kobel_eu_mut_ptr_str__std__memory__MemErr __kobel_eu_mut_ptr_str__std__memory__MemErr;
 typedef struct __kobel_eu_mut_ptr_compiler__codegen__ErrorUnionDesc__std__memory__MemErr __kobel_eu_mut_ptr_compiler__codegen__ErrorUnionDesc__std__memory__MemErr;
 typedef struct __kobel_eu_str__std__collections__CollectionErr __kobel_eu_str__std__collections__CollectionErr;
 typedef struct __kobel_eu_mut_ptr_std__memory__ArenaBlock__std__memory__MemErr __kobel_eu_mut_ptr_std__memory__ArenaBlock__std__memory__MemErr;
@@ -3136,57 +3136,6 @@ static inline compiler__semantic__types__StructType** __kobel_unwrap___kobel_eu_
     return r.u.ok;
 }
 
-struct __kobel_eu_mut_ptr_bool__std__memory__MemErr {
-    bool is_ok;
-    union {
-        bool* ok;
-        std__memory__MemErr err;
-    } u;
-};
-
-static inline bool* __kobel_unwrap___kobel_eu_mut_ptr_bool__std__memory__MemErr(__kobel_eu_mut_ptr_bool__std__memory__MemErr r, const char* file, size_t line, size_t col, const char* fn) {
-    if (!r.is_ok) {
-        kobel_loc at = { file, line, col, fn };
-        __kobel_report_fault("unwrapped error", r.u.err.__err_code, r.u.err.__origin, at);
-        exit(1);
-    }
-    return r.u.ok;
-}
-
-struct __kobel_eu_mut_ptr_usz__std__memory__MemErr {
-    bool is_ok;
-    union {
-        size_t* ok;
-        std__memory__MemErr err;
-    } u;
-};
-
-static inline size_t* __kobel_unwrap___kobel_eu_mut_ptr_usz__std__memory__MemErr(__kobel_eu_mut_ptr_usz__std__memory__MemErr r, const char* file, size_t line, size_t col, const char* fn) {
-    if (!r.is_ok) {
-        kobel_loc at = { file, line, col, fn };
-        __kobel_report_fault("unwrapped error", r.u.err.__err_code, r.u.err.__origin, at);
-        exit(1);
-    }
-    return r.u.ok;
-}
-
-struct __kobel_eu_mut_ptr_str__std__memory__MemErr {
-    bool is_ok;
-    union {
-        kobel_str* ok;
-        std__memory__MemErr err;
-    } u;
-};
-
-static inline kobel_str* __kobel_unwrap___kobel_eu_mut_ptr_str__std__memory__MemErr(__kobel_eu_mut_ptr_str__std__memory__MemErr r, const char* file, size_t line, size_t col, const char* fn) {
-    if (!r.is_ok) {
-        kobel_loc at = { file, line, col, fn };
-        __kobel_report_fault("unwrapped error", r.u.err.__err_code, r.u.err.__origin, at);
-        exit(1);
-    }
-    return r.u.ok;
-}
-
 struct __kobel_eu_mut_ptr_compiler__semantic__symbols__LambdaCapture__std__memory__MemErr {
     bool is_ok;
     union {
@@ -3238,6 +3187,23 @@ static inline bool __kobel_unwrap___kobel_eu_bool__std__collections__CollectionE
     return r.u.ok;
 }
 
+struct __kobel_eu_mut_ptr_bool__std__memory__MemErr {
+    bool is_ok;
+    union {
+        bool* ok;
+        std__memory__MemErr err;
+    } u;
+};
+
+static inline bool* __kobel_unwrap___kobel_eu_mut_ptr_bool__std__memory__MemErr(__kobel_eu_mut_ptr_bool__std__memory__MemErr r, const char* file, size_t line, size_t col, const char* fn) {
+    if (!r.is_ok) {
+        kobel_loc at = { file, line, col, fn };
+        __kobel_report_fault("unwrapped error", r.u.err.__err_code, r.u.err.__origin, at);
+        exit(1);
+    }
+    return r.u.ok;
+}
+
 struct __kobel_eu_mut_ptr_compiler__codegen__UnwindItem__std__memory__MemErr {
     bool is_ok;
     union {
@@ -3264,6 +3230,23 @@ struct __kobel_eu_usz__std__collections__CollectionErr {
 };
 
 static inline size_t __kobel_unwrap___kobel_eu_usz__std__collections__CollectionErr(__kobel_eu_usz__std__collections__CollectionErr r, const char* file, size_t line, size_t col, const char* fn) {
+    if (!r.is_ok) {
+        kobel_loc at = { file, line, col, fn };
+        __kobel_report_fault("unwrapped error", r.u.err.__err_code, r.u.err.__origin, at);
+        exit(1);
+    }
+    return r.u.ok;
+}
+
+struct __kobel_eu_mut_ptr_usz__std__memory__MemErr {
+    bool is_ok;
+    union {
+        size_t* ok;
+        std__memory__MemErr err;
+    } u;
+};
+
+static inline size_t* __kobel_unwrap___kobel_eu_mut_ptr_usz__std__memory__MemErr(__kobel_eu_mut_ptr_usz__std__memory__MemErr r, const char* file, size_t line, size_t col, const char* fn) {
     if (!r.is_ok) {
         kobel_loc at = { file, line, col, fn };
         __kobel_report_fault("unwrapped error", r.u.err.__err_code, r.u.err.__origin, at);
@@ -3349,6 +3332,23 @@ struct __kobel_eu_mut_ptr_mut_ptr_compiler__ast__AstNode__std__memory__MemErr {
 };
 
 static inline compiler__ast__AstNode** __kobel_unwrap___kobel_eu_mut_ptr_mut_ptr_compiler__ast__AstNode__std__memory__MemErr(__kobel_eu_mut_ptr_mut_ptr_compiler__ast__AstNode__std__memory__MemErr r, const char* file, size_t line, size_t col, const char* fn) {
+    if (!r.is_ok) {
+        kobel_loc at = { file, line, col, fn };
+        __kobel_report_fault("unwrapped error", r.u.err.__err_code, r.u.err.__origin, at);
+        exit(1);
+    }
+    return r.u.ok;
+}
+
+struct __kobel_eu_mut_ptr_str__std__memory__MemErr {
+    bool is_ok;
+    union {
+        kobel_str* ok;
+        std__memory__MemErr err;
+    } u;
+};
+
+static inline kobel_str* __kobel_unwrap___kobel_eu_mut_ptr_str__std__memory__MemErr(__kobel_eu_mut_ptr_str__std__memory__MemErr r, const char* file, size_t line, size_t col, const char* fn) {
     if (!r.is_ok) {
         kobel_loc at = { file, line, col, fn };
         __kobel_report_fault("unwrapped error", r.u.err.__err_code, r.u.err.__origin, at);
@@ -6357,6 +6357,7 @@ void compiler__lexer__Token_unpack_1(compiler__lexer__Token* self, size_t* __kob
 void compiler__lexer__Token_unpack_1_2(compiler__lexer__Token* self, compiler__lexer__TokenType* __kobel_out_0, size_t* __kobel_out_1, size_t* __kobel_out_2);
 kobel_str compiler__lexer__TokenType_lexeme(compiler__lexer__TokenType self);
 compiler__lexer__TokenType compiler__lexer__TokenType_from_keyword(kobel_str text);
+kobel_str compiler__ast__Attribute_first_str(compiler__ast__Attribute* self);
 kobel_str compiler__ast__NodeData__Program_declared_module_name(compiler__ast__NodeData__Program* self);
 size_t compiler__ast__NodeData__ExternBlock_count(compiler__ast__NodeData__ExternBlock* self);
 compiler__ast__AstNode* compiler__ast__NodeData__ExternBlock_at(compiler__ast__NodeData__ExternBlock* self, size_t i);
@@ -6794,6 +6795,7 @@ void compiler__semantic__declaration__DeclarationCollector_collect_const(compile
 void compiler__semantic__declaration__DeclarationCollector_collect_extern_block(compiler__semantic__declaration__DeclarationCollector* self, compiler__ast__AstNode* node);
 void compiler__semantic__declaration__DeclarationCollector_collect_trait(compiler__semantic__declaration__DeclarationCollector* self, compiler__ast__AstNode* node);
 void compiler__semantic__declaration__DeclarationCollector_collect_declaration(compiler__semantic__declaration__DeclarationCollector* self, compiler__ast__AstNode* node);
+void compiler__semantic__declaration__DeclarationCollector_validate_header_attr(compiler__semantic__declaration__DeclarationCollector* self, compiler__ast__AstNode* node, compiler__ast__Attribute* attr);
 void compiler__semantic__declaration__DeclarationCollector_validate_attr(compiler__semantic__declaration__DeclarationCollector* self, compiler__ast__AstNode* node, compiler__ast__Attribute* attr);
 void compiler__semantic__declaration__DeclarationCollector_validate_decl_attrs(compiler__semantic__declaration__DeclarationCollector* self, compiler__ast__AstNode* node);
 void compiler__semantic__declaration__DeclarationCollector_validate_program_attrs(compiler__semantic__declaration__DeclarationCollector* self, compiler__ast__NodeData__Program* prog);
@@ -7962,14 +7964,17 @@ std__collections__Array_compiler__ast__AttributeArg std__collections__Array_comp
 void std__collections__Array_compiler__ast__AttributeArg_drop(std__collections__Array_compiler__ast__AttributeArg* self);
 void std__collections__Array_compiler__ast__AttributeArg_reset_uninit(std__collections__Array_compiler__ast__AttributeArg* self, size_t len);
 void std__collections__Array_compiler__ast__AttributeArg_resize(std__collections__Array_compiler__ast__AttributeArg* self, size_t new_len);
+compiler__ast__AttributeArg* std__collections__Array_compiler__ast__AttributeArg_at_ptr_2(std__collections__Array_compiler__ast__AttributeArg* self, size_t i);
 compiler__ast__AttributeArg std__collections__Array_compiler__ast__AttributeArg_get(std__collections__Array_compiler__ast__AttributeArg* self, size_t i);
 void std__collections__Array_compiler__ast__AttributeArg_set(std__collections__Array_compiler__ast__AttributeArg* self, size_t i, compiler__ast__AttributeArg value);
 size_t std__collections__List_compiler__ast__AttributeArg_count(std__collections__List_compiler__ast__AttributeArg* self);
 compiler__ast__AttributeArg std__collections__List_compiler__ast__AttributeArg_at(std__collections__List_compiler__ast__AttributeArg* self, size_t i);
+compiler__ast__AttributeArg* std__collections__List_compiler__ast__AttributeArg_at_ptr_2(std__collections__List_compiler__ast__AttributeArg* self, size_t i);
 std__collections__List_compiler__ast__AttributeArg std__collections__List_compiler__ast__AttributeArg_new(compiler__ast__AttributeArg* items_data, size_t items_len);
 bool std__collections__List_compiler__ast__AttributeArg_empty(std__collections__List_compiler__ast__AttributeArg* self);
 void std__collections__List_compiler__ast__AttributeArg_add(std__collections__List_compiler__ast__AttributeArg* self, compiler__ast__AttributeArg value);
 void std__collections__List_compiler__ast__AttributeArg_grow(std__collections__List_compiler__ast__AttributeArg* self);
+compiler__ast__AttributeArg std__collections__List_compiler__ast__AttributeArg_get(std__collections__List_compiler__ast__AttributeArg* self, size_t index);
 void std__collections__List_compiler__ast__AttributeArg_plus_assign(std__collections__List_compiler__ast__AttributeArg* self, compiler__ast__AttributeArg value);
 std__collections__Array_compiler__ast__EnumField std__collections__Array_compiler__ast__EnumField_new(compiler__ast__EnumField* items_data, size_t items_len);
 void std__collections__Array_compiler__ast__EnumField_drop(std__collections__Array_compiler__ast__EnumField* self);
@@ -15070,6 +15075,14 @@ kobel_str compiler__lexer__TokenType_lexeme(compiler__lexer__TokenType self) {
 
 compiler__lexer__TokenType compiler__lexer__TokenType_from_keyword(kobel_str text) {
     return kobel_streq(text, KOBEL_STR("extern")) ? 56 : kobel_streq(text, KOBEL_STR("enum")) ? 57 : kobel_streq(text, KOBEL_STR("fault")) ? 78 : kobel_streq(text, KOBEL_STR("fn")) ? 58 : kobel_streq(text, KOBEL_STR("return")) ? 59 : kobel_streq(text, KOBEL_STR("null")) ? 60 : kobel_streq(text, KOBEL_STR("true")) ? 61 : kobel_streq(text, KOBEL_STR("false")) ? 62 : kobel_streq(text, KOBEL_STR("val")) ? 63 : kobel_streq(text, KOBEL_STR("var")) ? 64 : kobel_streq(text, KOBEL_STR("as")) ? 65 : kobel_streq(text, KOBEL_STR("while")) ? 66 : kobel_streq(text, KOBEL_STR("break")) ? 67 : kobel_streq(text, KOBEL_STR("continue")) ? 68 : kobel_streq(text, KOBEL_STR("if")) ? 69 : kobel_streq(text, KOBEL_STR("else")) ? 70 : kobel_streq(text, KOBEL_STR("when")) ? 71 : kobel_streq(text, KOBEL_STR("use")) ? 72 : kobel_streq(text, KOBEL_STR("for")) ? 73 : kobel_streq(text, KOBEL_STR("in")) ? 74 : kobel_streq(text, KOBEL_STR("yield")) ? 75 : kobel_streq(text, KOBEL_STR("is")) ? 77 : kobel_streq(text, KOBEL_STR("defer")) ? 76 : 55;
+}
+
+kobel_str compiler__ast__Attribute_first_str(compiler__ast__Attribute* self) {
+if (std__collections__List_compiler__ast__AttributeArg_empty(&self->args)) {
+return KOBEL_STR("");
+}
+compiler__ast__AttributeArg a = std__collections__List_compiler__ast__AttributeArg_get(&self->args, 0);
+return a.kind == 0 ? a.value : KOBEL_STR("");
 }
 
 kobel_str compiler__ast__NodeData__Program_declared_module_name(compiler__ast__NodeData__Program* self) {
@@ -26013,8 +26026,34 @@ compiler__semantic__declaration__DeclarationCollector_collect_extern_block(self,
 }
 }
 
+void compiler__semantic__declaration__DeclarationCollector_validate_header_attr(compiler__semantic__declaration__DeclarationCollector* self, compiler__ast__AstNode* node, compiler__ast__Attribute* attr) {
+if (!(node != NULL && node->data.tag == compiler__ast__NodeData__ExternBlock__TAG)) {
+std__collections__List_compiler__core__Diagnostic_plus_assign(&self->errors, compiler__core__Diagnostic_error(attr->span, self->current_module, KOBEL_STR("Attribute '@header' is only allowed on 'extern' blocks"), KOBEL_STR("")));
+return;
+}
+if (attr->args.len != 1) {
+std__collections__List_compiler__core__Diagnostic_plus_assign(&self->errors, compiler__core__Diagnostic_error(attr->span, self->current_module, KOBEL_STR("Attribute '@header' requires exactly 1 string argument"), KOBEL_STR("")));
+return;
+}
+compiler__ast__AttributeArg* arg = std__collections__List_compiler__ast__AttributeArg_at_ptr_2(&attr->args, 0);
+if (!str_empty(arg->name) || arg->kind != 0) {
+std__collections__List_compiler__core__Diagnostic_plus_assign(&self->errors, compiler__core__Diagnostic_error(arg->span, self->current_module, KOBEL_STR("Attribute '@header' argument must be a string literal"), KOBEL_STR("")));
+return;
+}
+kobel_str path = str_trim(arg->value);
+if (str_empty(path) || (str_starts_with(path, KOBEL_STR("<")) && str_ends_with(path, KOBEL_STR(">")) && path.len < 3)) {
+std__collections__List_compiler__core__Diagnostic_plus_assign(&self->errors, compiler__core__Diagnostic_error(arg->span, self->current_module, KOBEL_STR("Attribute '@header' path cannot be empty"), KOBEL_STR("")));
+return;
+}
+if (str_starts_with(path, KOBEL_STR("<")) != str_ends_with(path, KOBEL_STR(">"))) {
+std__collections__List_compiler__core__Diagnostic_plus_assign(&self->errors, compiler__core__Diagnostic_error(arg->span, self->current_module, KOBEL_STR("Attribute '@header' angle-bracket path must match both '<' and '>'"), KOBEL_STR("")));
+}
+}
+
 void compiler__semantic__declaration__DeclarationCollector_validate_attr(compiler__semantic__declaration__DeclarationCollector* self, compiler__ast__AstNode* node, compiler__ast__Attribute* attr) {
-{
+if (kobel_streq(attr->name, KOBEL_STR("header"))) {
+compiler__semantic__declaration__DeclarationCollector_validate_header_attr(self, node, attr);
+} else {
 std__collections__List_compiler__core__Diagnostic_plus_assign(&self->errors, compiler__core__Diagnostic_error(attr->span, self->current_module, kobel_concat(3, KOBEL_STR("Unknown attribute '@"), attr->name, KOBEL_STR("'")), KOBEL_STR("")));
 }
 }
@@ -45128,6 +45167,129 @@ if (compiler__codegen__ReachableSet_has_fn(&live, KOBEL_STR("std__memory__os_all
 std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("#define KOBEL_HAS_ALLOC_BACKEND 1\n"));
 }
 std__string__StringBuilder_plus_assign_2(&self->out, compiler__codegen__C_PRELUDE);
+std__collections__HashSet_str emitted_headers = std__collections__HashSet_str_new(0);
+bool __kobel_alive_emitted_headers = true;
+{
+size_t __for_n = compiler__ast__NodeData__Program_count(prog);
+size_t __for_i = 0;
+while (__for_i < __for_n) {
+compiler__ast__AstNode* decl = compiler__ast__NodeData__Program_at(prog, __for_i);
+{
+compiler__ast__NodeData__ExternBlock* ext = NULL;
+if (decl != NULL && decl->data.tag == compiler__ast__NodeData__ExternBlock__TAG && (ext = (compiler__ast__NodeData__ExternBlock*)(&decl->data.u.ExternBlock), 1)) {
+std__collections__List_compiler__ast__Attribute* attrs = decl->attrs;
+if (attrs == NULL) {
+{
+__for_i = __for_i + 1;
+continue;
+}
+}
+bool has_live = false;
+{
+size_t __for_n = compiler__ast__NodeData__ExternBlock_count(ext);
+size_t __for_i = 0;
+while (__for_i < __for_n) {
+compiler__ast__AstNode* inner = compiler__ast__NodeData__ExternBlock_at(ext, __for_i);
+if (inner != NULL && inner->data.tag == compiler__ast__NodeData__FnDecl__TAG) {
+compiler__ast__NodeData__FnDecl* f = (compiler__ast__NodeData__FnDecl*)(&inner->data.u.FnDecl);
+if (compiler__codegen__ReachableSet_has_fn(&live, compiler__codegen__CCodeGen_decl_c_name(self, inner, f->name))) {
+has_live = true;
+}
+} else if (inner != NULL && inner->data.tag == compiler__ast__NodeData__ConstDecl__TAG) {
+compiler__ast__NodeData__ConstDecl* c = (compiler__ast__NodeData__ConstDecl*)(&inner->data.u.ConstDecl);
+if (compiler__codegen__ReachableSet_has_const(&live, compiler__codegen__CCodeGen_decl_c_name(self, inner, c->name))) {
+has_live = true;
+}
+} else if (inner != NULL && inner->data.tag == compiler__ast__NodeData__StructDecl__TAG) {
+compiler__ast__NodeData__StructDecl* s = (compiler__ast__NodeData__StructDecl*)(&inner->data.u.StructDecl);
+if (compiler__codegen__ReachableSet_has_type(&live, compiler__codegen__CCodeGen_decl_c_name(self, inner, s->name))) {
+has_live = true;
+}
+} else if (inner != NULL && inner->data.tag == compiler__ast__NodeData__EnumDecl__TAG) {
+compiler__ast__NodeData__EnumDecl* e = (compiler__ast__NodeData__EnumDecl*)(&inner->data.u.EnumDecl);
+if (compiler__codegen__ReachableSet_has_type(&live, compiler__codegen__CCodeGen_decl_c_name(self, inner, e->name))) {
+has_live = true;
+}
+}
+if (has_live) {
+break;
+}
+__for_i = __for_i + 1;
+}
+}
+if (!has_live) {
+__for_i = __for_i + 1;
+continue;
+}
+{
+size_t __for_e = attrs->len;
+size_t __for_i = __for_e;
+__for_i = 0;
+bool __for_up = __for_i <= __for_e;
+bool __for_go = false;
+if (__for_up) {
+__for_go = __for_i < __for_e;
+} else {
+__for_go = __for_i > __for_e;
+}
+while (__for_go) {
+size_t i = __for_i;
+compiler__ast__Attribute* attr = std__collections__List_compiler__ast__Attribute_at_ptr_2(attrs, i);
+if (!kobel_streq(attr->name, KOBEL_STR("header"))) {
+if (__for_up) {
+__for_go = __for_i + 1 < __for_e;
+} else {
+__for_go = __for_i - 1 > __for_e;
+}
+if (__for_go) {
+if (__for_up) {
+__for_i = __for_i + 1;
+} else {
+__for_i = __for_i - 1;
+}
+}
+continue;
+}
+kobel_str raw = str_trim(compiler__ast__Attribute_first_str(attr));
+if (str_empty(raw)) {
+if (__for_up) {
+__for_go = __for_i + 1 < __for_e;
+} else {
+__for_go = __for_i - 1 > __for_e;
+}
+if (__for_go) {
+if (__for_up) {
+__for_i = __for_i + 1;
+} else {
+__for_i = __for_i - 1;
+}
+}
+continue;
+}
+kobel_str inc = str_starts_with(raw, KOBEL_STR("<")) && str_ends_with(raw, KOBEL_STR(">")) ? kobel_concat(2, KOBEL_STR("#include "), raw) : kobel_concat(3, KOBEL_STR("#include \""), raw, KOBEL_STR("\""));
+if (std__collections__HashSet_str_add(&emitted_headers, inc)) {
+std__string__StringBuilder_plus_assign_2(&self->out, inc);
+std__string__StringBuilder_plus_assign_2(&self->out, KOBEL_STR("\n"));
+}
+if (__for_up) {
+__for_go = __for_i + 1 < __for_e;
+} else {
+__for_go = __for_i - 1 > __for_e;
+}
+if (__for_go) {
+if (__for_up) {
+__for_i = __for_i + 1;
+} else {
+__for_i = __for_i - 1;
+}
+}
+}
+}
+}
+}
+__for_i = __for_i + 1;
+}
+}
 {
 size_t __for_n = compiler__ast__NodeData__Program_count(prog);
 size_t __for_i = 0;
@@ -45672,6 +45834,7 @@ if (__kobel_alive_order) __kobel_drop_std__collections__List_mut_ptr_compiler__a
 if (__kobel_alive_pending) __kobel_drop_std__collections__HashSet_str(&pending);
 if (__kobel_alive_eu_items) __kobel_drop_std__collections__List_ptr_compiler__codegen__ErrorUnionDesc(&eu_items);
 if (__kobel_alive_items) __kobel_drop_std__collections__List_mut_ptr_compiler__ast__AstNode(&items);
+if (__kobel_alive_emitted_headers) __kobel_drop_std__collections__HashSet_str(&emitted_headers);
 if (__kobel_alive_live) __kobel_drop_compiler__codegen__ReachableSet(&live);
 return __ret_tmp;
 }
@@ -68053,6 +68216,10 @@ self->data = std__memory__Heap_resize_compiler__ast__AttributeArg(self->data, ne
 self->len = new_len;
 }
 
+compiler__ast__AttributeArg* std__collections__Array_compiler__ast__AttributeArg_at_ptr_2(std__collections__Array_compiler__ast__AttributeArg* self, size_t i) {
+    return self->data + i;
+}
+
 compiler__ast__AttributeArg std__collections__Array_compiler__ast__AttributeArg_get(std__collections__Array_compiler__ast__AttributeArg* self, size_t i) {
     return self->data[i];
 }
@@ -68067,6 +68234,10 @@ size_t std__collections__List_compiler__ast__AttributeArg_count(std__collections
 
 compiler__ast__AttributeArg std__collections__List_compiler__ast__AttributeArg_at(std__collections__List_compiler__ast__AttributeArg* self, size_t i) {
     return std__collections__Array_compiler__ast__AttributeArg_get(&self->buf, i);
+}
+
+compiler__ast__AttributeArg* std__collections__List_compiler__ast__AttributeArg_at_ptr_2(std__collections__List_compiler__ast__AttributeArg* self, size_t i) {
+    return std__collections__Array_compiler__ast__AttributeArg_at_ptr_2(&self->buf, i);
 }
 
 std__collections__List_compiler__ast__AttributeArg std__collections__List_compiler__ast__AttributeArg_new(compiler__ast__AttributeArg* items_data, size_t items_len) {
@@ -68126,6 +68297,10 @@ self->len++;
 void std__collections__List_compiler__ast__AttributeArg_grow(std__collections__List_compiler__ast__AttributeArg* self) {
 size_t new_cap = self->buf.len == 0 ? 4 : self->buf.len * 2;
 std__collections__Array_compiler__ast__AttributeArg_resize(&self->buf, new_cap);
+}
+
+compiler__ast__AttributeArg std__collections__List_compiler__ast__AttributeArg_get(std__collections__List_compiler__ast__AttributeArg* self, size_t index) {
+    return std__collections__Array_compiler__ast__AttributeArg_get(&self->buf, index);
 }
 
 void std__collections__List_compiler__ast__AttributeArg_plus_assign(std__collections__List_compiler__ast__AttributeArg* self, compiler__ast__AttributeArg value) {

@@ -1,0 +1,19 @@
+use std.process.Process;
+
+@header("<ctype.h>")
+extern "C" {
+	fn isdigit(c: i32): i32;
+	fn isalpha(c: i32): i32;
+}
+
+@header("<kobel_unused_header_should_not_emit.h>")
+extern "C" {
+	fn never_called_extern();
+}
+
+fn main() {
+	if (isdigit('5'.code()) == 0) Process.exit(1);
+	if (isdigit('a'.code()) != 0) Process.exit(1);
+	if (isalpha('Z'.code()) == 0) Process.exit(1);
+	if (isalpha('9'.code()) != 0) Process.exit(1);
+}

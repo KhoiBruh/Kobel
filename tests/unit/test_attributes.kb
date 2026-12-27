@@ -8,6 +8,7 @@ use compiler.ast.*;
 use compiler.parser.Parser;
 use compiler.semantic.symbols.SymbolTable;
 use compiler.semantic.declaration.DeclarationCollector;
+use compiler.codegen.CCodeGen;
 use fmt.*;
 use testsupport.assert.*;
 
@@ -157,8 +158,74 @@ fn test_sema_rejects_unknown_attrs() {
 	var symtab = SymbolTable(&arena);
 	var decl_p = DeclarationCollector(&symtab, &arena);
 	decl_p.collect_program(prog);
-	assert_eq_usz(decl_p.errors.len, 6, "All 6 unknown attributes must be reported");
+	assert_eq_usz(decl_p.errors.len, 5, "All 5 unknown attributes must be reported (valid @header accepted)");
 	println("  [PASS] test_sema_rejects_unknown_attrs");
+}
+
+fn test_header_attr_validation() {
+	val bad_cases = Array<str>(
+		"@header(\"a.h\") fn not_extern() {}",
+		"@header(\"a.h\") struct S { x: i32 }",
+		"@header extern \"C\" { fn f(); }",
+		"@header(\"a.h\", \"b.h\") extern \"C\" { fn f(); }",
+		"@header(123) extern \"C\" { fn f(); }",
+		"@header(path = \"a.h\") extern \"C\" { fn f(); }",
+		"@header(\"\") extern \"C\" { fn f(); }",
+		"@header(\"<>\") extern \"C\" { fn f(); }",
+		"@header(\"<math.h\") extern \"C\" { fn f(); }"
+	);
+	for (src in bad_cases) {
+		var arena = Arena();
+		var parser = parse_with_arena(src, &arena);
+		val prog = parser.parse_program();
+		assert_eq_usz(parser.errors.len, 0, "Bad @header case should parse cleanly");
+		var symtab = SymbolTable(&arena);
+		var decl_p = DeclarationCollector(&symtab, &arena);
+		decl_p.collect_program(prog);
+		assert_true(decl_p.errors.len > 0, "Semantic validation must reject invalid @header");
+	}
+	println("  [PASS] test_header_attr_validation");
+}
+
+fn test_header_attr_codegen_and_dce() {
+	var arena = Arena();
+	val src = """
+		@header("<ctype.h>")
+		@header("custom_api.h")
+		@header("<ctype.h>")
+		extern "C" {
+			fn isdigit(c: i32): i32;
+		}
+
+		@header("<never_used.h>")
+		extern "C" {
+			fn dead_fn();
+		}
+
+		fn main() {
+			val _r = isdigit(48);
+		}
+	""";
+	var parser = parse_with_arena(src, &arena);
+	val prog = parser.parse_program();
+	assert_eq_usz(parser.errors.len, 0, "Parser must succeed");
+
+	var symtab = SymbolTable(&arena);
+	var decl_p = DeclarationCollector(&symtab, &arena);
+	decl_p.collect_program(prog);
+	assert_eq_usz(decl_p.errors.len, 0, "Valid @header attributes must pass sema");
+
+	var cg = CCodeGen(&symtab);
+	val c_code = cg.gen_program(prog);
+	assert_true("#include <ctype.h>\n" in c_code, "live angle-bracket header must be emitted");
+	assert_true("#include \"custom_api.h\"\n" in c_code, "live quoted header must be emitted");
+	assert_true(!("#include <never_used.h>" in c_code), "dead extern block header must be dropped by DCE");
+
+	// Verify deduplication: `<ctype.h>` must appear exactly once.
+	val first = c_code.index_of("#include <ctype.h>") !: 0;
+	val rest = c_code.slice(first + 1);
+	assert_true(!("#include <ctype.h>" in rest), "duplicate @header must be emitted once");
+	println("  [PASS] test_header_attr_codegen_and_dce");
 }
 
 fn test_format_attrs() {
@@ -176,6 +243,8 @@ fn main() {
 	test_parse_declaration_attrs();
 	test_parse_attr_errors();
 	test_sema_rejects_unknown_attrs();
+	test_header_attr_validation();
+	test_header_attr_codegen_and_dce();
 	test_format_attrs();
 	println("[ALL PASSED] Attribute infrastructure tests passed!");
 }

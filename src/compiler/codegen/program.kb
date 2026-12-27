@@ -28,6 +28,38 @@ impl CCodeGen {
 			}
 			self.out += C_PRELUDE;
 
+			// 1b. Emit deduplicated C `#include` directives from live `@header` extern blocks
+			var emitted_headers = HashSet<str>();
+			for (decl in prog) {
+				if (decl is ExternBlock as ext) {
+					val attrs = decl.attrs ?: continue;
+					var has_live = false;
+					for (inner in ext) {
+						when (inner) {
+							is FnDecl as f -> if (live.has_fn(self.decl_c_name(inner, f.name))) has_live = true;
+							is ConstDecl as c -> if (live.has_const(self.decl_c_name(inner, c.name))) has_live = true;
+							is StructDecl as s -> if (live.has_type(self.decl_c_name(inner, s.name))) has_live = true;
+							is EnumDecl as e -> if (live.has_type(self.decl_c_name(inner, e.name))) has_live = true;
+						}
+						if (has_live) break;
+					}
+					if (!has_live) continue;
+					for (i in 0..<attrs.len) {
+						val attr = attrs.at_ptr(i);
+						if (attr.name != "header") continue;
+						val raw = attr.first_str().trim();
+						if (raw.empty()) continue;
+						val inc = if (raw.starts_with("<") && raw.ends_with(">")) {
+							"#include ${raw}"
+						} else "#include \"${raw}\"";
+						if (emitted_headers.add(inc)) {
+							self.out += inc;
+							self.out += "\n";
+						}
+					}
+				}
+			}
+
 			// 2. First collect struct names, function names and return types
 			for (decl in prog) {
 				if (decl.is_template()) continue;

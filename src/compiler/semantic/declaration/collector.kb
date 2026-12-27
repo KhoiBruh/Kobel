@@ -795,13 +795,53 @@ impl DeclarationCollector {
 		}
 	}
 
+	fn validate_header_attr(&self, node: *AstNode, attr: *Attribute) {
+		if (node !is ExternBlock) {
+			self.errors += Diagnostic.error(
+				attr.span, self.current_module,
+				"Attribute '@header' is only allowed on 'extern' blocks"
+			);
+			return;
+		}
+		if (attr.args.len != 1) {
+			self.errors += Diagnostic.error(
+				attr.span, self.current_module,
+				"Attribute '@header' requires exactly 1 string argument"
+			);
+			return;
+		}
+		val arg = attr.args.at_ptr(0);
+		if (!arg.name.empty() || arg.kind != AttributeArgKind.STRING) {
+			self.errors += Diagnostic.error(
+				arg.span, self.current_module,
+				"Attribute '@header' argument must be a string literal"
+			);
+			return;
+		}
+		val path = arg.value.trim();
+		if (path.empty() || (path.starts_with("<") && path.ends_with(">") && path.len < 3)) {
+			self.errors += Diagnostic.error(
+				arg.span, self.current_module,
+				"Attribute '@header' path cannot be empty"
+			);
+			return;
+		}
+		if (path.starts_with("<") != path.ends_with(">")) {
+			self.errors += Diagnostic.error(
+				arg.span, self.current_module,
+				"Attribute '@header' angle-bracket path must match both '<' and '>'"
+			);
+		}
+	}
+
 	/*
 	 * Central validation entry point for declaration attributes.
 	 * Built-in attributes (e.g. `@header`, `@link_name`, `@inline`, `@infix`)
-	 * will be registered in this `when (attr.name)` table as they are introduced.
+	 * are registered in this `when (attr.name)` table.
 	 */
 	fn validate_attr(&self, node: *AstNode, attr: *Attribute) {
 		when (attr.name) {
+			"header" -> self.validate_header_attr(node, attr);
 			else -> self.errors += Diagnostic.error(
 				attr.span, self.current_module,
 				"Unknown attribute '@${attr.name}'"
