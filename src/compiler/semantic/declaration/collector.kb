@@ -430,7 +430,9 @@ impl DeclarationCollector {
 
 			val fn_type = self.arena.fn_type(param_types, ret_type, is_vararg);
 			self.symtab.register_fn_type(fn_type);
-			val c_name = self.c_name_for(f.name);
+			val link_attr = node.find_attr("link_name");
+			val link_name = if (link_attr != null && self.is_extern) link_attr.first_str().trim() else "";
+			val c_name = if (!link_name.empty()) link_name else self.c_name_for(f.name);
 			val ok = self.symtab.define_global(
 				Symbol(f.name, c_name, SymbolKind.FN, fn_type, false, f.public, node.span.line, node.span.col, node)
 			);
@@ -834,14 +836,81 @@ impl DeclarationCollector {
 		}
 	}
 
+	fn validate_proto_attr(&self, node: *AstNode, attr: *Attribute) {
+		if (node !is ExternBlock) {
+			self.errors += Diagnostic.error(
+				attr.span, self.current_module,
+				"Attribute '@proto' is only allowed on 'extern' blocks or 'extern fn' declarations"
+			);
+			return;
+		}
+		if (!attr.args.empty()) {
+			self.errors += Diagnostic.error(
+				attr.span, self.current_module,
+				"Attribute '@proto' does not take any arguments"
+			);
+		}
+	}
+
+	fn validate_link_name_attr(&self, node: *AstNode, attr: *Attribute, in_extern: bool) {
+		if (!in_extern || node !is FnDecl) {
+			self.errors += Diagnostic.error(
+				attr.span, self.current_module,
+				"Attribute '@link_name' is only allowed on extern function declarations"
+			);
+			return;
+		}
+		if (node is FnDecl as f && f.body != null) {
+			self.errors += Diagnostic.error(
+				attr.span, self.current_module,
+				"Attribute '@link_name' cannot be applied to a function with a body"
+			);
+			return;
+		}
+		if (attr.args.len != 1) {
+			self.errors += Diagnostic.error(
+				attr.span, self.current_module,
+				"Attribute '@link_name' requires exactly 1 string argument"
+			);
+			return;
+		}
+		val arg = attr.args.at_ptr(0);
+		if (!arg.name.empty() || arg.kind != AttributeArgKind.STRING) {
+			self.errors += Diagnostic.error(
+				arg.span, self.current_module,
+				"Attribute '@link_name' argument must be a string literal"
+			);
+			return;
+		}
+		val sym = arg.value.trim();
+		if (sym.empty()) {
+			self.errors += Diagnostic.error(
+				arg.span, self.current_module,
+				"Attribute '@link_name' symbol name cannot be empty"
+			);
+			return;
+		}
+		for (c in sym) {
+			if (c.is_whitespace()) {
+				self.errors += Diagnostic.error(
+					arg.span, self.current_module,
+					"Attribute '@link_name' symbol name cannot contain whitespace"
+				);
+				return;
+			}
+		}
+	}
+
 	/*
 	 * Central validation entry point for declaration attributes.
-	 * Built-in attributes (e.g. `@header`, `@link_name`, `@inline`, `@infix`)
+	 * Built-in attributes (e.g. `@header`, `@proto`, `@link_name`, `@inline`, `@infix`)
 	 * are registered in this `when (attr.name)` table.
 	 */
-	fn validate_attr(&self, node: *AstNode, attr: *Attribute) {
+	fn validate_attr(&self, node: *AstNode, attr: *Attribute, in_extern: bool) {
 		when (attr.name) {
 			"header" -> self.validate_header_attr(node, attr);
+			"proto" -> self.validate_proto_attr(node, attr);
+			"link_name" -> self.validate_link_name_attr(node, attr, in_extern);
 			else -> self.errors += Diagnostic.error(
 				attr.span, self.current_module,
 				"Unknown attribute '@${attr.name}'"
@@ -849,22 +918,22 @@ impl DeclarationCollector {
 		}
 	}
 
-	fn validate_decl_attrs(&self, node: *AstNode) {
+	fn validate_decl_attrs(&self, node: *AstNode, in_extern: bool = false) {
 		val attrs = node.attrs;
 		if (attrs != null) {
 			for (i in 0..<attrs.len) {
-				self.validate_attr(node, attrs.at_ptr(i));
+				self.validate_attr(node, attrs.at_ptr(i), in_extern);
 			}
 		}
 
 		when (node) {
-			is TraitDecl as t -> for (m in t.methods) self.validate_decl_attrs(m);
-			is ImplDecl as im -> for (m in im.methods) self.validate_decl_attrs(m);
+			is TraitDecl as t -> for (m in t.methods) self.validate_decl_attrs(m, false);
+			is ImplDecl as im -> for (m in im.methods) self.validate_decl_attrs(m, false);
 			is ObjectDecl as obj -> {
-				for (c in obj.consts) self.validate_decl_attrs(c);
-				for (m in obj.methods) self.validate_decl_attrs(m);
+				for (c in obj.consts) self.validate_decl_attrs(c, false);
+				for (m in obj.methods) self.validate_decl_attrs(m, false);
 			}
-			is ExternBlock as ext -> for (d in ext) self.validate_decl_attrs(d);
+			is ExternBlock as ext -> for (d in ext) self.validate_decl_attrs(d, true);
 		}
 	}
 

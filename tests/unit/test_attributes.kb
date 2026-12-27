@@ -8,6 +8,7 @@ use compiler.ast.*;
 use compiler.parser.Parser;
 use compiler.semantic.symbols.SymbolTable;
 use compiler.semantic.declaration.DeclarationCollector;
+use compiler.semantic.checker.BodyChecker;
 use compiler.codegen.CCodeGen;
 use fmt.*;
 use testsupport.assert.*;
@@ -228,6 +229,92 @@ fn test_header_attr_codegen_and_dce() {
 	println("  [PASS] test_header_attr_codegen_and_dce");
 }
 
+fn test_link_name_and_proto_validation() {
+	val bad_cases = Array<str>(
+		"@link_name(\"foo\") fn not_extern() {}",
+		"@link_name(\"foo\") extern \"C\" { fn f(); }",
+		"@link_name(\"foo\") extern fn has_body() {}",
+		"@link_name extern fn f();",
+		"@link_name(\"a\", \"b\") extern fn f();",
+		"@link_name(123) extern fn f();",
+		"@link_name(name = \"a\") extern fn f();",
+		"@link_name(\"\") extern fn f();",
+		"@link_name(\"bad name\") extern fn f();",
+		"@proto fn not_extern() {}",
+		"@proto struct S { x: i32 }",
+		"@proto(1) extern \"C\" { fn f(); }",
+		"@proto(1) extern fn f();"
+	);
+	for (src in bad_cases) {
+		var arena = Arena();
+		var lexer = Lexer(src);
+		val tokens = lexer.tokenize();
+		var parser = Parser(tokens, &arena);
+		val prog = parser.parse_program();
+		var symtab = SymbolTable(&arena);
+		var decl_p = DeclarationCollector(&symtab, &arena);
+		decl_p.collect_program(prog);
+		assert_true(
+			parser.errors.len > 0 || decl_p.errors.len > 0,
+			"Expected error for invalid @link_name / @proto"
+		);
+	}
+	println("  [PASS] test_link_name_and_proto_validation");
+}
+
+fn test_link_name_and_proto_codegen() {
+	var arena = Arena();
+	val src = """
+		@proto
+		@link_name("real_add")
+		extern fn kobel_add(a: i32, b: i32): i32;
+
+		@proto
+		extern "C" {
+			@link_name("real_add")
+			fn kobel_add_dup(a: i32, b: i32): i32;
+
+			@link_name("dead_sym")
+			fn kobel_dead();
+		}
+
+		@link_name("no_proto_fn")
+		extern fn alias_no_proto(x: i32): i32;
+
+		fn main() {
+			val _a = kobel_add(1, 2);
+			val _b = kobel_add_dup(3, 4);
+			val _c = alias_no_proto(5);
+		}
+	""";
+	var parser = parse_with_arena(src, &arena);
+	val prog = parser.parse_program();
+	assert_eq_usz(parser.errors.len, 0, "Parser must accept standalone & block @link_name/@proto");
+
+	var symtab = SymbolTable(&arena);
+	var decl_p = DeclarationCollector(&symtab, &arena);
+	decl_p.collect_program(prog);
+	assert_eq_usz(decl_p.errors.len, 0, "Valid @link_name/@proto must pass sema");
+	var body_p = BodyChecker(&symtab, &decl_p);
+	body_p.check_program(prog);
+	assert_eq_usz(body_p.errors.len, 0, "Valid @link_name/@proto calls must pass body check");
+
+	var cg = CCodeGen(&symtab);
+	val c_code = cg.gen_program(prog);
+	assert_true("int32_t real_add(int32_t a, int32_t b);" in c_code, "@proto must emit C prototype with @link_name");
+	assert_true("real_add(1, 2)" in c_code, "call site must use @link_name symbol");
+	assert_true("real_add(3, 4)" in c_code, "second alias call site must use @link_name symbol");
+	assert_true("no_proto_fn(5)" in c_code, "no-proto @link_name call site must use C symbol");
+	assert_true(!("int32_t no_proto_fn(" in c_code), "without @proto no prototype may be emitted");
+	assert_true(!("dead_sym" in c_code), "dead extern fn must be omitted by DCE");
+	assert_true(!("kobel_add(" in c_code), "Kobel alias name must not appear in emitted C calls");
+
+	val first = c_code.index_of("int32_t real_add(") !: 0;
+	val rest = c_code.slice(first + 1);
+	assert_true(!("int32_t real_add(" in rest), "duplicate @link_name prototype must be emitted once");
+	println("  [PASS] test_link_name_and_proto_codegen");
+}
+
 fn test_format_attrs() {
 	val src = "@header(\"<vulkan/vulkan.h>\")\nextern \"C\" {\n@link_name(\"vkInit\")\nfn init(): i32;\n}\n@inline\n@cfg(windows = true, level = 2)\npub fn run(): i32 => 0;\n";
 	val formatted = format_source(src, FormatOptions());
@@ -245,6 +332,8 @@ fn main() {
 	test_sema_rejects_unknown_attrs();
 	test_header_attr_validation();
 	test_header_attr_codegen_and_dce();
+	test_link_name_and_proto_validation();
+	test_link_name_and_proto_codegen();
 	test_format_attrs();
 	println("[ALL PASSED] Attribute infrastructure tests passed!");
 }

@@ -906,11 +906,11 @@ typedef struct __kobel_eu_mut_ptr_compiler__loader__ModuleFile__std__memory__Mem
 typedef struct __kobel_eu_mut_ptr_compiler__loader__CachedSource__std__memory__MemErr __kobel_eu_mut_ptr_compiler__loader__CachedSource__std__memory__MemErr;
 typedef struct __kobel_eu_mut_ptr_compiler__loader__LoadedModule__std__memory__MemErr __kobel_eu_mut_ptr_compiler__loader__LoadedModule__std__memory__MemErr;
 typedef struct __kobel_eu_compiler__lexer__Token__std__collections__CollectionErr __kobel_eu_compiler__lexer__Token__std__collections__CollectionErr;
+typedef struct __kobel_eu_mut_ptr_compiler__ast__AttributeArg__std__memory__MemErr __kobel_eu_mut_ptr_compiler__ast__AttributeArg__std__memory__MemErr;
+typedef struct __kobel_eu_mut_ptr_compiler__ast__Attribute__std__memory__MemErr __kobel_eu_mut_ptr_compiler__ast__Attribute__std__memory__MemErr;
 typedef struct __kobel_eu_compiler__ast__Param__std__collections__CollectionErr __kobel_eu_compiler__ast__Param__std__collections__CollectionErr;
 typedef struct __kobel_eu_mut_ptr_compiler__ast__EnumMember__std__memory__MemErr __kobel_eu_mut_ptr_compiler__ast__EnumMember__std__memory__MemErr;
 typedef struct __kobel_eu_mut_ptr_compiler__ast__EnumField__std__memory__MemErr __kobel_eu_mut_ptr_compiler__ast__EnumField__std__memory__MemErr;
-typedef struct __kobel_eu_mut_ptr_compiler__ast__Attribute__std__memory__MemErr __kobel_eu_mut_ptr_compiler__ast__Attribute__std__memory__MemErr;
-typedef struct __kobel_eu_mut_ptr_compiler__ast__AttributeArg__std__memory__MemErr __kobel_eu_mut_ptr_compiler__ast__AttributeArg__std__memory__MemErr;
 typedef struct __kobel_eu_mut_ptr_compiler__lexer__Token__std__memory__MemErr __kobel_eu_mut_ptr_compiler__lexer__Token__std__memory__MemErr;
 typedef struct __kobel_eu_mut_ptr_u32__std__memory__MemErr __kobel_eu_mut_ptr_u32__std__memory__MemErr;
 typedef struct __kobel_eu_mut_ptr_compiler__core__SourceFile__std__memory__MemErr __kobel_eu_mut_ptr_compiler__core__SourceFile__std__memory__MemErr;
@@ -4103,6 +4103,40 @@ static inline compiler__lexer__Token __kobel_unwrap___kobel_eu_compiler__lexer__
     return r.u.ok;
 }
 
+struct __kobel_eu_mut_ptr_compiler__ast__AttributeArg__std__memory__MemErr {
+    bool is_ok;
+    union {
+        compiler__ast__AttributeArg* ok;
+        std__memory__MemErr err;
+    } u;
+};
+
+static inline compiler__ast__AttributeArg* __kobel_unwrap___kobel_eu_mut_ptr_compiler__ast__AttributeArg__std__memory__MemErr(__kobel_eu_mut_ptr_compiler__ast__AttributeArg__std__memory__MemErr r, const char* file, size_t line, size_t col, const char* fn) {
+    if (!r.is_ok) {
+        kobel_loc at = { file, line, col, fn };
+        __kobel_report_fault("unwrapped error", r.u.err.__err_code, r.u.err.__origin, at);
+        exit(1);
+    }
+    return r.u.ok;
+}
+
+struct __kobel_eu_mut_ptr_compiler__ast__Attribute__std__memory__MemErr {
+    bool is_ok;
+    union {
+        compiler__ast__Attribute* ok;
+        std__memory__MemErr err;
+    } u;
+};
+
+static inline compiler__ast__Attribute* __kobel_unwrap___kobel_eu_mut_ptr_compiler__ast__Attribute__std__memory__MemErr(__kobel_eu_mut_ptr_compiler__ast__Attribute__std__memory__MemErr r, const char* file, size_t line, size_t col, const char* fn) {
+    if (!r.is_ok) {
+        kobel_loc at = { file, line, col, fn };
+        __kobel_report_fault("unwrapped error", r.u.err.__err_code, r.u.err.__origin, at);
+        exit(1);
+    }
+    return r.u.ok;
+}
+
 struct __kobel_eu_compiler__ast__Param__std__collections__CollectionErr {
     bool is_ok;
     union {
@@ -4146,40 +4180,6 @@ struct __kobel_eu_mut_ptr_compiler__ast__EnumField__std__memory__MemErr {
 };
 
 static inline compiler__ast__EnumField* __kobel_unwrap___kobel_eu_mut_ptr_compiler__ast__EnumField__std__memory__MemErr(__kobel_eu_mut_ptr_compiler__ast__EnumField__std__memory__MemErr r, const char* file, size_t line, size_t col, const char* fn) {
-    if (!r.is_ok) {
-        kobel_loc at = { file, line, col, fn };
-        __kobel_report_fault("unwrapped error", r.u.err.__err_code, r.u.err.__origin, at);
-        exit(1);
-    }
-    return r.u.ok;
-}
-
-struct __kobel_eu_mut_ptr_compiler__ast__Attribute__std__memory__MemErr {
-    bool is_ok;
-    union {
-        compiler__ast__Attribute* ok;
-        std__memory__MemErr err;
-    } u;
-};
-
-static inline compiler__ast__Attribute* __kobel_unwrap___kobel_eu_mut_ptr_compiler__ast__Attribute__std__memory__MemErr(__kobel_eu_mut_ptr_compiler__ast__Attribute__std__memory__MemErr r, const char* file, size_t line, size_t col, const char* fn) {
-    if (!r.is_ok) {
-        kobel_loc at = { file, line, col, fn };
-        __kobel_report_fault("unwrapped error", r.u.err.__err_code, r.u.err.__origin, at);
-        exit(1);
-    }
-    return r.u.ok;
-}
-
-struct __kobel_eu_mut_ptr_compiler__ast__AttributeArg__std__memory__MemErr {
-    bool is_ok;
-    union {
-        compiler__ast__AttributeArg* ok;
-        std__memory__MemErr err;
-    } u;
-};
-
-static inline compiler__ast__AttributeArg* __kobel_unwrap___kobel_eu_mut_ptr_compiler__ast__AttributeArg__std__memory__MemErr(__kobel_eu_mut_ptr_compiler__ast__AttributeArg__std__memory__MemErr r, const char* file, size_t line, size_t col, const char* fn) {
     if (!r.is_ok) {
         kobel_loc at = { file, line, col, fn };
         __kobel_report_fault("unwrapped error", r.u.err.__err_code, r.u.err.__origin, at);
@@ -6363,6 +6363,8 @@ size_t compiler__ast__NodeData__ExternBlock_count(compiler__ast__NodeData__Exter
 compiler__ast__AstNode* compiler__ast__NodeData__ExternBlock_at(compiler__ast__NodeData__ExternBlock* self, size_t i);
 size_t compiler__ast__NodeData__Program_count(compiler__ast__NodeData__Program* self);
 compiler__ast__AstNode* compiler__ast__NodeData__Program_at(compiler__ast__NodeData__Program* self, size_t i);
+compiler__ast__Attribute* compiler__ast__AstNode_find_attr(compiler__ast__AstNode* self, kobel_str name);
+bool compiler__ast__AstNode_has_attr(compiler__ast__AstNode* self, kobel_str name);
 compiler__ast__AstNode* compiler__ast__AstNode_unwrap_group(compiler__ast__AstNode* self);
 bool compiler__ast__AstNode_is_template(compiler__ast__AstNode* self);
 compiler__ast__AstNode* std__memory__Arena_node(std__memory__Arena* self, compiler__ast__NodeData data, compiler__core__Span span);
@@ -6451,6 +6453,7 @@ compiler__ast__AstNode* compiler__parser__Parser_parse_is_pattern(compiler__pars
 std__collections__List_mut_ptr_compiler__ast__AstNode compiler__parser__Parser_parse_when_patterns(compiler__parser__Parser* self);
 std__collections__List_compiler__ast__WhenArm compiler__parser__Parser_parse_when_arms(compiler__parser__Parser* self, bool is_stmt);
 bool compiler__parser__is_declaration_node(compiler__ast__AstNode* node);
+compiler__ast__Attribute compiler__parser__clone_attr(compiler__ast__Attribute* a);
 compiler__ast__AstNode* compiler__parser__Parser_parse_declaration(compiler__parser__Parser* self, std__collections__List_mut_ptr_compiler__ast__AstNode* out_consts);
 compiler__ast__AstNode* compiler__parser__Parser_parse_program(compiler__parser__Parser* self);
 bool compiler__parser__is_lambda_brace(std__collections__List_compiler__lexer__Token* tokens, size_t index);
@@ -6796,8 +6799,10 @@ void compiler__semantic__declaration__DeclarationCollector_collect_extern_block(
 void compiler__semantic__declaration__DeclarationCollector_collect_trait(compiler__semantic__declaration__DeclarationCollector* self, compiler__ast__AstNode* node);
 void compiler__semantic__declaration__DeclarationCollector_collect_declaration(compiler__semantic__declaration__DeclarationCollector* self, compiler__ast__AstNode* node);
 void compiler__semantic__declaration__DeclarationCollector_validate_header_attr(compiler__semantic__declaration__DeclarationCollector* self, compiler__ast__AstNode* node, compiler__ast__Attribute* attr);
-void compiler__semantic__declaration__DeclarationCollector_validate_attr(compiler__semantic__declaration__DeclarationCollector* self, compiler__ast__AstNode* node, compiler__ast__Attribute* attr);
-void compiler__semantic__declaration__DeclarationCollector_validate_decl_attrs(compiler__semantic__declaration__DeclarationCollector* self, compiler__ast__AstNode* node);
+void compiler__semantic__declaration__DeclarationCollector_validate_proto_attr(compiler__semantic__declaration__DeclarationCollector* self, compiler__ast__AstNode* node, compiler__ast__Attribute* attr);
+void compiler__semantic__declaration__DeclarationCollector_validate_link_name_attr(compiler__semantic__declaration__DeclarationCollector* self, compiler__ast__AstNode* node, compiler__ast__Attribute* attr, bool in_extern);
+void compiler__semantic__declaration__DeclarationCollector_validate_attr(compiler__semantic__declaration__DeclarationCollector* self, compiler__ast__AstNode* node, compiler__ast__Attribute* attr, bool in_extern);
+void compiler__semantic__declaration__DeclarationCollector_validate_decl_attrs(compiler__semantic__declaration__DeclarationCollector* self, compiler__ast__AstNode* node, bool in_extern);
 void compiler__semantic__declaration__DeclarationCollector_validate_program_attrs(compiler__semantic__declaration__DeclarationCollector* self, compiler__ast__NodeData__Program* prog);
 void compiler__semantic__declaration__DeclarationCollector_collect_program(compiler__semantic__declaration__DeclarationCollector* self, compiler__ast__AstNode* program_node);
 void compiler__semantic__declaration__DeclarationCollector_pass0_register_templates(compiler__semantic__declaration__DeclarationCollector* self, compiler__ast__NodeData__Program* prog);
@@ -15118,6 +15123,49 @@ compiler__ast__AstNode* compiler__ast__NodeData__Program_at(compiler__ast__NodeD
     return std__collections__List_mut_ptr_compiler__ast__AstNode_get(&self->declarations, i);
 }
 
+compiler__ast__Attribute* compiler__ast__AstNode_find_attr(compiler__ast__AstNode* self, kobel_str name) {
+std__collections__List_compiler__ast__Attribute* list = self->attrs;
+if (list == NULL) {
+return NULL;
+}
+{
+size_t __for_e = list->len;
+size_t __for_i = __for_e;
+__for_i = 0;
+bool __for_up = __for_i <= __for_e;
+bool __for_go = false;
+if (__for_up) {
+__for_go = __for_i < __for_e;
+} else {
+__for_go = __for_i > __for_e;
+}
+while (__for_go) {
+size_t i = __for_i;
+compiler__ast__Attribute* attr = std__collections__List_compiler__ast__Attribute_at_ptr_2(list, i);
+if (kobel_streq(attr->name, name)) {
+return attr;
+}
+if (__for_up) {
+__for_go = __for_i + 1 < __for_e;
+} else {
+__for_go = __for_i - 1 > __for_e;
+}
+if (__for_go) {
+if (__for_up) {
+__for_i = __for_i + 1;
+} else {
+__for_i = __for_i - 1;
+}
+}
+}
+}
+return NULL;
+}
+
+bool compiler__ast__AstNode_has_attr(compiler__ast__AstNode* self, kobel_str name) {
+    return compiler__ast__AstNode_find_attr(self, name) != NULL;
+}
+
 compiler__ast__AstNode* compiler__ast__AstNode_unwrap_group(compiler__ast__AstNode* self) {
 compiler__ast__AstNode* cur = self;
 while (true) {
@@ -15909,7 +15957,24 @@ if (compiler__parser__Parser_check(self, 54)) {
 kobel_str raw = compiler__parser__Parser_advance(self).text;
 abi = raw.len >= 2 && raw.data[0] == '"' && raw.data[raw.len - 1] == '"' ? kobel_slice(raw, 1, raw.len - 1) : raw;
 }
-compiler__parser__Parser_consume(self, 17, KOBEL_STR("Expected '{' before extern declarations"));
+if (compiler__parser__Parser_check(self, 58)) {
+compiler__ast__AstNode* fn_node = compiler__parser__Parser_parse_fn_decl(self, false);
+{
+compiler__ast__NodeData__FnDecl* f = NULL;
+if (fn_node != NULL && fn_node->data.tag == compiler__ast__NodeData__FnDecl__TAG && (f = (compiler__ast__NodeData__FnDecl*)(&fn_node->data.u.FnDecl), 1) && f->body != NULL) {
+compiler__parser__Parser_error(self, (compiler__lexer__Token){ 56, KOBEL_STR("extern"), kw.span }, KOBEL_STR("Extern function declaration cannot have a body"));
+}
+}
+std__collections__List_mut_ptr_compiler__ast__AstNode declarations = std__collections__List_mut_ptr_compiler__ast__AstNode_new(NULL, 0);
+bool __kobel_alive_declarations = true;
+std__collections__List_mut_ptr_compiler__ast__AstNode_plus_assign(&declarations, fn_node);
+{
+compiler__ast__AstNode* __ret_tmp = compiler__parser__Parser_node(self, (compiler__ast__NodeData){ .tag = 54, .u.ExternBlock = { abi, (__kobel_alive_declarations = false, declarations) } }, kw.span);
+if (__kobel_alive_declarations) __kobel_drop_std__collections__List_mut_ptr_compiler__ast__AstNode(&declarations);
+return __ret_tmp;
+}
+}
+compiler__parser__Parser_consume(self, 17, KOBEL_STR("Expected '{' or 'fn' before extern declarations"));
 std__collections__List_mut_ptr_compiler__ast__AstNode declarations = std__collections__List_mut_ptr_compiler__ast__AstNode_new(NULL, 0);
 bool __kobel_alive_declarations = true;
 while (!compiler__parser__Parser_check(self, 18) && !compiler__parser__Parser_is_end(self)) {
@@ -16929,6 +16994,45 @@ return false;
 }
 }
 
+compiler__ast__Attribute compiler__parser__clone_attr(compiler__ast__Attribute* a) {
+std__collections__List_compiler__ast__AttributeArg args = std__collections__List_compiler__ast__AttributeArg_new(NULL, 0);
+bool __kobel_alive_args = true;
+{
+size_t __for_e = a->args.len;
+size_t __for_i = __for_e;
+__for_i = 0;
+bool __for_up = __for_i <= __for_e;
+bool __for_go = false;
+if (__for_up) {
+__for_go = __for_i < __for_e;
+} else {
+__for_go = __for_i > __for_e;
+}
+while (__for_go) {
+size_t i = __for_i;
+compiler__ast__AttributeArg* arg = std__collections__List_compiler__ast__AttributeArg_at_ptr_2(&a->args, i);
+std__collections__List_compiler__ast__AttributeArg_plus_assign(&args, (compiler__ast__AttributeArg){ arg->kind, arg->value, arg->name, arg->span });
+if (__for_up) {
+__for_go = __for_i + 1 < __for_e;
+} else {
+__for_go = __for_i - 1 > __for_e;
+}
+if (__for_go) {
+if (__for_up) {
+__for_i = __for_i + 1;
+} else {
+__for_i = __for_i - 1;
+}
+}
+}
+}
+{
+compiler__ast__Attribute __ret_tmp = (compiler__ast__Attribute){ a->name, (__kobel_alive_args = false, args), a->span };
+if (__kobel_alive_args) __kobel_drop_std__collections__List_compiler__ast__AttributeArg(&args);
+return __ret_tmp;
+}
+}
+
 compiler__ast__AstNode* compiler__parser__Parser_parse_declaration(compiler__parser__Parser* self, std__collections__List_mut_ptr_compiler__ast__AstNode* out_consts) {
 std__collections__List_compiler__ast__Attribute attrs = compiler__parser__Parser_parse_attributes(self);
 bool __kobel_alive_attrs = true;
@@ -16950,6 +17054,7 @@ public = true;
 }
 compiler__lexer__Token token = compiler__parser__Parser_peek_1(self);
 bool next_is_expr = compiler__parser__Parser_is_expr_continuation(self, compiler__parser__Parser_peek_2(self, 1).type);
+bool is_standalone_extern = token.type == 56 && (compiler__parser__Parser_peek_2(self, 1).type == 58 || (compiler__parser__Parser_peek_2(self, 1).type == 54 && compiler__parser__Parser_peek_2(self, 2).type == 58));
 compiler__ast__AstNode* decl;
 if (token.type == 58) {
 decl = compiler__parser__Parser_parse_fn_decl(self, public);
@@ -17017,6 +17122,61 @@ compiler__ast__AstNode* __ret_tmp = d;
 if (__kobel_alive_first) __kobel_drop_compiler__ast__Attribute(&first);
 if (__kobel_alive_attrs) __kobel_drop_std__collections__List_compiler__ast__Attribute(&attrs);
 return __ret_tmp;
+}
+}
+{
+compiler__ast__NodeData__ExternBlock* eb = NULL;
+if (is_standalone_extern && d != NULL && d->data.tag == compiler__ast__NodeData__ExternBlock__TAG && (eb = (compiler__ast__NodeData__ExternBlock*)(&d->data.u.ExternBlock), 1) && eb->declarations.len == 1) {
+std__collections__List_compiler__ast__Attribute block_attrs = std__collections__List_compiler__ast__Attribute_new(NULL, 0);
+bool __kobel_alive_block_attrs = true;
+std__collections__List_compiler__ast__Attribute fn_attrs = std__collections__List_compiler__ast__Attribute_new(NULL, 0);
+bool __kobel_alive_fn_attrs = true;
+{
+size_t __for_e = attrs.len;
+size_t __for_i = __for_e;
+__for_i = 0;
+bool __for_up = __for_i <= __for_e;
+bool __for_go = false;
+if (__for_up) {
+__for_go = __for_i < __for_e;
+} else {
+__for_go = __for_i > __for_e;
+}
+while (__for_go) {
+size_t i = __for_i;
+compiler__ast__Attribute* a = std__collections__List_compiler__ast__Attribute_at_ptr_2(&attrs, i);
+if (kobel_streq(a->name, KOBEL_STR("header")) || kobel_streq(a->name, KOBEL_STR("proto"))) {
+std__collections__List_compiler__ast__Attribute_plus_assign(&block_attrs, compiler__parser__clone_attr(a));
+} else {
+std__collections__List_compiler__ast__Attribute_plus_assign(&fn_attrs, compiler__parser__clone_attr(a));
+}
+if (__for_up) {
+__for_go = __for_i + 1 < __for_e;
+} else {
+__for_go = __for_i - 1 > __for_e;
+}
+if (__for_go) {
+if (__for_up) {
+__for_i = __for_i + 1;
+} else {
+__for_i = __for_i - 1;
+}
+}
+}
+}
+if (!std__collections__List_compiler__ast__Attribute_empty(&fn_attrs)) {
+compiler__ast__AstNode* _fn = compiler__parser__Parser_attach_attrs(self, std__collections__List_mut_ptr_compiler__ast__AstNode_get(&eb->declarations, 0), (__kobel_alive_fn_attrs = false, fn_attrs));
+}
+if (!std__collections__List_compiler__ast__Attribute_empty(&block_attrs)) {
+compiler__ast__AstNode* _blk = compiler__parser__Parser_attach_attrs(self, d, (__kobel_alive_block_attrs = false, block_attrs));
+}
+{
+compiler__ast__AstNode* __ret_tmp = d;
+if (__kobel_alive_fn_attrs) __kobel_drop_std__collections__List_compiler__ast__Attribute(&fn_attrs);
+if (__kobel_alive_block_attrs) __kobel_drop_std__collections__List_compiler__ast__Attribute(&block_attrs);
+if (__kobel_alive_attrs) __kobel_drop_std__collections__List_compiler__ast__Attribute(&attrs);
+return __ret_tmp;
+}
 }
 }
 {
@@ -25539,7 +25699,9 @@ __for_i = __for_i + 1;
 compiler__semantic__types__Type* ret_type = f->return_type != NULL ? compiler__semantic__declaration__DeclarationCollector_resolve_ast_type(self, f->return_type) : kobel_streq(f->name, KOBEL_STR("main")) ? compiler__semantic__types__PrimTypes_t_none(compiler__semantic__declaration__DeclarationCollector_prims(self)) : compiler__semantic__declaration__DeclarationCollector_infer_decl_return_type(self, node, f) != NULL ? compiler__semantic__declaration__DeclarationCollector_infer_decl_return_type(self, node, f) : compiler__semantic__types__PrimTypes_t_none(compiler__semantic__declaration__DeclarationCollector_prims(self));
 compiler__semantic__types__Type* fn_type = std__memory__Arena_fn_type(self->arena, (__kobel_alive_param_types = false, param_types), ret_type, is_vararg);
 compiler__semantic__symbols__SymbolTable_register_fn_type(self->symtab, fn_type);
-kobel_str c_name = compiler__semantic__declaration__DeclarationCollector_c_name_for(self, f->name);
+compiler__ast__Attribute* link_attr = compiler__ast__AstNode_find_attr(node, KOBEL_STR("link_name"));
+kobel_str link_name = link_attr != NULL && self->is_extern ? str_trim(compiler__ast__Attribute_first_str(link_attr)) : KOBEL_STR("");
+kobel_str c_name = !str_empty(link_name) ? link_name : compiler__semantic__declaration__DeclarationCollector_c_name_for(self, f->name);
 bool ok = compiler__semantic__symbols__SymbolTable_define_global(self->symtab, (compiler__semantic__symbols__Symbol){ f->name, c_name, 3, fn_type, false, f->public, node->span.line, node->span.col, node, NULL, false, false, false, 0, false, KOBEL_STR(""), NULL, NULL, false });
 if (!ok) {
 compiler__semantic__declaration__DeclarationCollector_report_error(self, node, kobel_concat(3, KOBEL_STR("Duplicate function declaration '"), f->name, KOBEL_STR("'")));
@@ -26050,15 +26212,69 @@ std__collections__List_compiler__core__Diagnostic_plus_assign(&self->errors, com
 }
 }
 
-void compiler__semantic__declaration__DeclarationCollector_validate_attr(compiler__semantic__declaration__DeclarationCollector* self, compiler__ast__AstNode* node, compiler__ast__Attribute* attr) {
+void compiler__semantic__declaration__DeclarationCollector_validate_proto_attr(compiler__semantic__declaration__DeclarationCollector* self, compiler__ast__AstNode* node, compiler__ast__Attribute* attr) {
+if (!(node != NULL && node->data.tag == compiler__ast__NodeData__ExternBlock__TAG)) {
+std__collections__List_compiler__core__Diagnostic_plus_assign(&self->errors, compiler__core__Diagnostic_error(attr->span, self->current_module, KOBEL_STR("Attribute '@proto' is only allowed on 'extern' blocks or 'extern fn' declarations"), KOBEL_STR("")));
+return;
+}
+if (!std__collections__List_compiler__ast__AttributeArg_empty(&attr->args)) {
+std__collections__List_compiler__core__Diagnostic_plus_assign(&self->errors, compiler__core__Diagnostic_error(attr->span, self->current_module, KOBEL_STR("Attribute '@proto' does not take any arguments"), KOBEL_STR("")));
+}
+}
+
+void compiler__semantic__declaration__DeclarationCollector_validate_link_name_attr(compiler__semantic__declaration__DeclarationCollector* self, compiler__ast__AstNode* node, compiler__ast__Attribute* attr, bool in_extern) {
+if (!in_extern || !(node != NULL && node->data.tag == compiler__ast__NodeData__FnDecl__TAG)) {
+std__collections__List_compiler__core__Diagnostic_plus_assign(&self->errors, compiler__core__Diagnostic_error(attr->span, self->current_module, KOBEL_STR("Attribute '@link_name' is only allowed on extern function declarations"), KOBEL_STR("")));
+return;
+}
+{
+compiler__ast__NodeData__FnDecl* f = NULL;
+if (node != NULL && node->data.tag == compiler__ast__NodeData__FnDecl__TAG && (f = (compiler__ast__NodeData__FnDecl*)(&node->data.u.FnDecl), 1) && f->body != NULL) {
+std__collections__List_compiler__core__Diagnostic_plus_assign(&self->errors, compiler__core__Diagnostic_error(attr->span, self->current_module, KOBEL_STR("Attribute '@link_name' cannot be applied to a function with a body"), KOBEL_STR("")));
+return;
+}
+}
+if (attr->args.len != 1) {
+std__collections__List_compiler__core__Diagnostic_plus_assign(&self->errors, compiler__core__Diagnostic_error(attr->span, self->current_module, KOBEL_STR("Attribute '@link_name' requires exactly 1 string argument"), KOBEL_STR("")));
+return;
+}
+compiler__ast__AttributeArg* arg = std__collections__List_compiler__ast__AttributeArg_at_ptr_2(&attr->args, 0);
+if (!str_empty(arg->name) || arg->kind != 0) {
+std__collections__List_compiler__core__Diagnostic_plus_assign(&self->errors, compiler__core__Diagnostic_error(arg->span, self->current_module, KOBEL_STR("Attribute '@link_name' argument must be a string literal"), KOBEL_STR("")));
+return;
+}
+kobel_str sym = str_trim(arg->value);
+if (str_empty(sym)) {
+std__collections__List_compiler__core__Diagnostic_plus_assign(&self->errors, compiler__core__Diagnostic_error(arg->span, self->current_module, KOBEL_STR("Attribute '@link_name' symbol name cannot be empty"), KOBEL_STR("")));
+return;
+}
+{
+size_t __for_n = sym.len;
+size_t __for_i = 0;
+while (__for_i < __for_n) {
+char c = sym.data[__for_i];
+if (char_is_whitespace(c)) {
+std__collections__List_compiler__core__Diagnostic_plus_assign(&self->errors, compiler__core__Diagnostic_error(arg->span, self->current_module, KOBEL_STR("Attribute '@link_name' symbol name cannot contain whitespace"), KOBEL_STR("")));
+return;
+}
+__for_i = __for_i + 1;
+}
+}
+}
+
+void compiler__semantic__declaration__DeclarationCollector_validate_attr(compiler__semantic__declaration__DeclarationCollector* self, compiler__ast__AstNode* node, compiler__ast__Attribute* attr, bool in_extern) {
 if (kobel_streq(attr->name, KOBEL_STR("header"))) {
 compiler__semantic__declaration__DeclarationCollector_validate_header_attr(self, node, attr);
+} else if (kobel_streq(attr->name, KOBEL_STR("proto"))) {
+compiler__semantic__declaration__DeclarationCollector_validate_proto_attr(self, node, attr);
+} else if (kobel_streq(attr->name, KOBEL_STR("link_name"))) {
+compiler__semantic__declaration__DeclarationCollector_validate_link_name_attr(self, node, attr, in_extern);
 } else {
 std__collections__List_compiler__core__Diagnostic_plus_assign(&self->errors, compiler__core__Diagnostic_error(attr->span, self->current_module, kobel_concat(3, KOBEL_STR("Unknown attribute '@"), attr->name, KOBEL_STR("'")), KOBEL_STR("")));
 }
 }
 
-void compiler__semantic__declaration__DeclarationCollector_validate_decl_attrs(compiler__semantic__declaration__DeclarationCollector* self, compiler__ast__AstNode* node) {
+void compiler__semantic__declaration__DeclarationCollector_validate_decl_attrs(compiler__semantic__declaration__DeclarationCollector* self, compiler__ast__AstNode* node, bool in_extern) {
 std__collections__List_compiler__ast__Attribute* attrs = node->attrs;
 if (attrs != NULL) {
 {
@@ -26074,7 +26290,7 @@ __for_go = __for_i > __for_e;
 }
 while (__for_go) {
 size_t i = __for_i;
-compiler__semantic__declaration__DeclarationCollector_validate_attr(self, node, std__collections__List_compiler__ast__Attribute_at_ptr_2(attrs, i));
+compiler__semantic__declaration__DeclarationCollector_validate_attr(self, node, std__collections__List_compiler__ast__Attribute_at_ptr_2(attrs, i), in_extern);
 if (__for_up) {
 __for_go = __for_i + 1 < __for_e;
 } else {
@@ -26096,7 +26312,7 @@ size_t __for_n = std__collections__List_mut_ptr_compiler__ast__AstNode_count(&t-
 size_t __for_i = 0;
 while (__for_i < __for_n) {
 compiler__ast__AstNode* m = std__collections__List_mut_ptr_compiler__ast__AstNode_at(&t->methods, __for_i);
-compiler__semantic__declaration__DeclarationCollector_validate_decl_attrs(self, m);
+compiler__semantic__declaration__DeclarationCollector_validate_decl_attrs(self, m, false);
 __for_i = __for_i + 1;
 }
 } else if (node != NULL && node->data.tag == compiler__ast__NodeData__ImplDecl__TAG) {
@@ -26105,7 +26321,7 @@ size_t __for_n = std__collections__List_mut_ptr_compiler__ast__AstNode_count(&im
 size_t __for_i = 0;
 while (__for_i < __for_n) {
 compiler__ast__AstNode* m = std__collections__List_mut_ptr_compiler__ast__AstNode_at(&im->methods, __for_i);
-compiler__semantic__declaration__DeclarationCollector_validate_decl_attrs(self, m);
+compiler__semantic__declaration__DeclarationCollector_validate_decl_attrs(self, m, false);
 __for_i = __for_i + 1;
 }
 } else if (node != NULL && node->data.tag == compiler__ast__NodeData__ObjectDecl__TAG) {
@@ -26115,7 +26331,7 @@ size_t __for_n = std__collections__List_mut_ptr_compiler__ast__AstNode_count(&ob
 size_t __for_i = 0;
 while (__for_i < __for_n) {
 compiler__ast__AstNode* c = std__collections__List_mut_ptr_compiler__ast__AstNode_at(&obj->consts, __for_i);
-compiler__semantic__declaration__DeclarationCollector_validate_decl_attrs(self, c);
+compiler__semantic__declaration__DeclarationCollector_validate_decl_attrs(self, c, false);
 __for_i = __for_i + 1;
 }
 }
@@ -26124,7 +26340,7 @@ size_t __for_n = std__collections__List_mut_ptr_compiler__ast__AstNode_count(&ob
 size_t __for_i = 0;
 while (__for_i < __for_n) {
 compiler__ast__AstNode* m = std__collections__List_mut_ptr_compiler__ast__AstNode_at(&obj->methods, __for_i);
-compiler__semantic__declaration__DeclarationCollector_validate_decl_attrs(self, m);
+compiler__semantic__declaration__DeclarationCollector_validate_decl_attrs(self, m, false);
 __for_i = __for_i + 1;
 }
 }
@@ -26134,7 +26350,7 @@ size_t __for_n = compiler__ast__NodeData__ExternBlock_count(ext);
 size_t __for_i = 0;
 while (__for_i < __for_n) {
 compiler__ast__AstNode* d = compiler__ast__NodeData__ExternBlock_at(ext, __for_i);
-compiler__semantic__declaration__DeclarationCollector_validate_decl_attrs(self, d);
+compiler__semantic__declaration__DeclarationCollector_validate_decl_attrs(self, d, true);
 __for_i = __for_i + 1;
 }
 }
@@ -26152,7 +26368,7 @@ if (d != NULL && d->data.tag == compiler__ast__NodeData__ModuleDecl__TAG && (m =
 self->current_module = m->full_path;
 }
 }
-compiler__semantic__declaration__DeclarationCollector_validate_decl_attrs(self, d);
+compiler__semantic__declaration__DeclarationCollector_validate_decl_attrs(self, d, false);
 __for_i = __for_i + 1;
 }
 }
@@ -45682,7 +45898,8 @@ __for_i = __for_i + 1;
 }
 } else if (decl != NULL && decl->data.tag == compiler__ast__NodeData__ExternBlock__TAG) {
 compiler__ast__NodeData__ExternBlock* ext = (compiler__ast__NodeData__ExternBlock*)(&decl->data.u.ExternBlock);
-if (kobel_streq(ext->abi, KOBEL_STR("win32"))) {
+bool is_win32 = kobel_streq(ext->abi, KOBEL_STR("win32"));
+if (is_win32 || compiler__ast__AstNode_has_attr(decl, KOBEL_STR("proto"))) {
 {
 size_t __for_n = compiler__ast__NodeData__ExternBlock_count(ext);
 size_t __for_i = 0;
@@ -45693,7 +45910,7 @@ compiler__ast__NodeData__FnDecl* f = NULL;
 if (inner != NULL && inner->data.tag == compiler__ast__NodeData__FnDecl__TAG && (f = (compiler__ast__NodeData__FnDecl*)(&inner->data.u.FnDecl), 1)) {
 kobel_str ename = compiler__codegen__CCodeGen_decl_c_name(self, inner, f->name);
 if (compiler__codegen__ReachableSet_has_fn(&live, ename) && std__collections__HashSet_str_add(&emitted_externs, ename)) {
-compiler__codegen__CCodeGen_gen_fn_decl(self, inner, f, true, KOBEL_STR(""), true);
+compiler__codegen__CCodeGen_gen_fn_decl(self, inner, f, true, KOBEL_STR(""), is_win32);
 }
 }
 }

@@ -1,0 +1,26 @@
+use std.process.Process;
+
+@header("<ctype.h>")
+@link_name("isdigit")
+extern fn is_digit_char(c: i32): i32;
+
+@header("<ctype.h>")
+extern "C" {
+	@link_name("isalpha")
+	fn is_alpha_char(c: i32): i32;
+}
+
+@proto
+@link_name("abs")
+extern fn my_abs(x: i32): i32;
+
+@proto
+@link_name("kobel_unused_dead_c_sym")
+extern fn unused_dead_alias(): i32;
+
+fn main() {
+	if (is_digit_char('7'.code()) == 0) Process.exit(1);
+	if (is_digit_char('x'.code()) != 0) Process.exit(1);
+	if (is_alpha_char('Q'.code()) == 0) Process.exit(1);
+	if (my_abs(-42) != 42) Process.exit(1);
+}

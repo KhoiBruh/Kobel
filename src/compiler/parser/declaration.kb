@@ -732,7 +732,18 @@ impl Parser {
 			} else raw;
 		}
 
-		self.consume(TokenType.OPEN_BRACE, "Expected '{' before extern declarations");
+		// Standalone form: `extern ["C"|"win32"] fn name(...);`
+		if (self.check(TokenType.KW_FN)) {
+			val fn_node = self.parse_fn_decl(false);
+			if (fn_node is FnDecl as f && f.body != null) {
+				self.error(Token(TokenType.KW_EXTERN, "extern", kw.span), "Extern function declaration cannot have a body");
+			}
+			var declarations = List<&AstNode>();
+			declarations += fn_node;
+			return self.node(NodeData.ExternBlock(abi, declarations), kw.span);
+		}
+
+		self.consume(TokenType.OPEN_BRACE, "Expected '{' or 'fn' before extern declarations");
 		var declarations = List<&AstNode>();
 
 		while (!self.check(TokenType.CLOSE_BRACE) && !self.is_end()) {

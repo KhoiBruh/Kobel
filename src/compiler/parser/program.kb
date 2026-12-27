@@ -21,6 +21,15 @@ fn is_declaration_node(node: *AstNode): bool => when (node) {
 	else -> false;
 };
 
+fn clone_attr(a: *Attribute): Attribute {
+	var args = List<AttributeArg>();
+	for (i in 0..<a.args.len) {
+		val arg = a.args.at_ptr(i);
+		args += AttributeArg(arg.kind, arg.value, arg.name, arg.span);
+	}
+	return Attribute(a.name, args, a.span);
+}
+
 impl Parser {
 
 	pub fn parse_declaration(&self, out_consts: ?&List<&AstNode> = null): ?&AstNode {
@@ -39,6 +48,10 @@ impl Parser {
 
 		val token = self.peek();
 		val next_is_expr = self.is_expr_continuation(self.peek(1).type);
+		val is_standalone_extern = token.type == TokenType.KW_EXTERN && (
+			self.peek(1).type == TokenType.KW_FN
+			|| (self.peek(1).type == TokenType.STRING && self.peek(2).type == TokenType.KW_FN)
+		);
 		val decl: ?&AstNode = when (token.type) {
 			TokenType.KW_FN -> self.parse_fn_decl(public);
 			TokenType.KW_ENUM -> self.parse_enum_decl(public);
@@ -76,6 +89,24 @@ impl Parser {
 			if (!is_declaration_node(d)) {
 				val first = attrs[0];
 				self.error(Token(TokenType.AT, first.name, first.span), "Attributes are only allowed on declarations");
+				return d;
+			}
+			// On standalone `extern fn`, route block attributes to the ExternBlock
+			// and function-level attributes (such as `@link_name`) to the inner FnDecl.
+			if (is_standalone_extern && d is ExternBlock as eb && eb.declarations.len == 1) {
+				var block_attrs = List<Attribute>();
+				var fn_attrs = List<Attribute>();
+				for (i in 0..<attrs.len) {
+					val a = attrs.at_ptr(i);
+					if (a.name in ["header", "proto"]) block_attrs += clone_attr(a);
+					else fn_attrs += clone_attr(a);
+				}
+				if (!fn_attrs.empty()) {
+					val _fn = self.attach_attrs(eb.declarations[0], fn_attrs);
+				}
+				if (!block_attrs.empty()) {
+					val _blk = self.attach_attrs(d, block_attrs);
+				}
 				return d;
 			}
 			return self.attach_attrs(d, attrs);

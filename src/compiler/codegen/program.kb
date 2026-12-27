@@ -274,12 +274,13 @@ impl CCodeGen {
 						}
 					}
 					is ExternBlock as ext -> {
-						if (ext.abi == "win32") {
+						val is_win32 = ext.abi == "win32";
+						if (is_win32 || decl.has_attr("proto")) {
 							for (inner in ext) {
 								if (inner is FnDecl as f) {
 									val ename = self.decl_c_name(inner, f.name);
 									if (live.has_fn(ename) && emitted_externs.add(ename)) {
-										self.gen_fn_decl(inner, f, true, "", true);
+										self.gen_fn_decl(inner, f, true, "", is_win32);
 									}
 								}
 							}
