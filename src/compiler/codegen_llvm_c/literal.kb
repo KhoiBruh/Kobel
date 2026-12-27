@@ -18,7 +18,7 @@ pub fn parse_i64_literal(raw: str): i64 {
 	var s = raw.strip_suffix(sfx.len).strip_char('_');
 	while (!s.empty()) {
 		val last = s[s.len - 1];
-		if (last == 'u' || last == 'U' || last == 'l' || last == 'L' || last == 'i' || last == 'I') {
+		if (last in ['u', 'U', 'l', 'L', 'i', 'I']) {
 			s = s.slice(0, s.len - 1);
 		} else {
 			break;
@@ -30,7 +30,7 @@ pub fn parse_i64_literal(raw: str): i64 {
 		s = s.slice(1, s.len);
 	}
 	var acc: u64 = 0;
-	if (s.len > 2 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) {
+	if (s.len > 2 && s[0] == '0' && s[1] in ['x', 'X']) {
 		for (i in 2..<s.len) {
 			val c = s[i].code();
 			if (c >= '0'.code() && c <= '9'.code()) acc = acc * 16 + ((c - '0'.code()) as u64);
@@ -38,12 +38,12 @@ pub fn parse_i64_literal(raw: str): i64 {
 			else if (c >= 'A'.code() && c <= 'F'.code()) acc = acc * 16 + ((c - 'A'.code() + 10) as u64);
 			else break;
 		}
-	} else if (s.len > 2 && s[0] == '0' && (s[1] == 'b' || s[1] == 'B')) {
+	} else if (s.len > 2 && s[0] == '0' && s[1] in ['b', 'B']) {
 		for (i in 2..<s.len) {
-			if (s[i] != '0' && s[i] != '1') break;
+			if (s[i] !in ['0', '1']) break;
 			acc = acc * 2 + (if (s[i] == '1') 1 as u64 else 0 as u64);
 		}
-	} else if (s.len > 2 && s[0] == '0' && (s[1] == 'o' || s[1] == 'O')) {
+	} else if (s.len > 2 && s[0] == '0' && s[1] in ['o', 'O']) {
 		for (i in 2..<s.len) {
 			if (s[i] < '0' || s[i] > '7') break;
 			acc = acc * 8 + ((s[i].code() - '0'.code()) as u64);
@@ -61,7 +61,7 @@ pub fn parse_i64_literal(raw: str): i64 {
 
 pub fn parse_f64_literal(raw: str): f64 {
 	var s = raw.strip_char('_');
-	if (s.ends_with("F") || s.ends_with("f") || s.ends_with("D") || s.ends_with("d")) {
+	if (!s.empty() && s[s.len - 1] in ['F', 'f', 'D', 'd']) {
 		s = s.slice(0, s.len - 1);
 	}
 	var i: usz = 0;
@@ -86,7 +86,7 @@ pub fn parse_f64_literal(raw: str): f64 {
 			i++;
 		}
 	}
-	if (i < s.len && (s[i] == 'e' || s[i] == 'E')) {
+	if (i < s.len && s[i] in ['e', 'E']) {
 		i++;
 		var exp_neg = false;
 		if (i < s.len && s[i] == '-') {

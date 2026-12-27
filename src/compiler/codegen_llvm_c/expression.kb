@@ -148,7 +148,7 @@ impl LlvmCodeGen {
 			}
 		}
 		if (
-			(mem.member == "ok" || mem.member == "err")
+			mem.member in ["ok", "err"]
 			&& mem.object is MemberExpr as inner_u
 			&& inner_u.member == "u"
 		) {
@@ -219,7 +219,7 @@ impl LlvmCodeGen {
 	}
 
 	pub fn emit_binary(&self, node: *AstNode, bin: *BinaryExpr): LlvmValue {
-		if (bin.op == TokenType.AND_AND || bin.op == TokenType.OR_OR) return self.emit_logical(bin);
+		if (bin.op in [TokenType.AND_AND, TokenType.OR_OR]) return self.emit_logical(bin);
 		if (bin.op == TokenType.QUESTION_COLON) return self.emit_elvis(node, bin);
 
 		val l_sem = self.node_ty(bin.left);
@@ -338,13 +338,7 @@ impl LlvmCodeGen {
 
 		self.builder.position_at_end(fb_bb);
 		val rhs_u = bin.right.unwrap_group();
-		if (
-			rhs_u is BlockStmt
-			|| rhs_u is ReturnStmt
-			|| rhs_u is BreakStmt
-			|| rhs_u is ContinueStmt
-			|| rhs_u is YieldStmt
-		) {
+		if (rhs_u is [BlockStmt, ReturnStmt, BreakStmt, ContinueStmt, YieldStmt]) {
 			self.emit_stmt(bin.right);
 		} else {
 			val rv = self.emit_expr(bin.right);
@@ -421,7 +415,7 @@ impl LlvmCodeGen {
 		if (self.node_ty(obj)?.kind == DataType.STR) {
 			val sv = self.emit_expr(obj);
 			if (mem.member == "len") return self.builder.extract_value(sv, 1, "str.len");
-			if (mem.member == "data" || mem.member == "c_str") {
+			if (mem.member in ["data", "c_str"]) {
 				return self.builder.extract_value(sv, 0, "str.data");
 			}
 		}

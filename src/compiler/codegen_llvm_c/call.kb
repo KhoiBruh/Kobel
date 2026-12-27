@@ -114,7 +114,7 @@ impl LlvmCodeGen {
 
 	fn try_emit_builtin_call(&self, node: *AstNode, call: *CallExpr, callee: str): EmitResult {
 		val zero = self.ctx.const_i32(0);
-		if (callee == "print" || callee == "println") {
+		if (callee in ["print", "println"]) {
 			val p_info = self.ensure_rt_print(callee == "println");
 			val s_val = if (call.args.len >= 1) self.emit_expr_to_str(call.args[0]) else self.make_str_value("");
 			var p_args = List<LlvmValue>();

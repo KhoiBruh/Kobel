@@ -102,7 +102,7 @@ impl LlvmCodeGen {
 		val st = self.symtab ?: return null;
 		for (entry in st.struct_types) {
 			if (entry.ty is TypePayload.Struct as sp) {
-				if (sp.info.c_name == cname || sp.info.name == cname) return sp.info;
+				if (cname in [sp.info.c_name, sp.info.name]) return sp.info;
 			}
 		}
 		return null;

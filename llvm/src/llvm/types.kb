@@ -69,10 +69,8 @@ impl LlvmType {
 
 	pub fn is_int(*self): bool => get_type_kind(self.raw) == TypeKind.INTEGER.value;
 
-	pub fn is_float(*self): bool {
-		val k = get_type_kind(self.raw);
-		return k == TypeKind.FLOAT.value || k == TypeKind.DOUBLE.value;
-	}
+	pub fn is_float(*self): bool =>
+		get_type_kind(self.raw) in [TypeKind.FLOAT.value, TypeKind.DOUBLE.value];
 
 	pub fn is_pointer(*self): bool => get_type_kind(self.raw) == TypeKind.POINTER.value;
 

@@ -190,12 +190,7 @@ impl LlvmCodeGen {
 			self.push_yield_frame(target_slot, target_ty, end_bb);
 			self.emit_stmt(h_node);
 			self.pop_yield_frame();
-		} else if (
-			raw_h is ReturnStmt
-			|| raw_h is BreakStmt
-			|| raw_h is ContinueStmt
-			|| raw_h is YieldStmt
-		) {
+		} else if (raw_h is [ReturnStmt, BreakStmt, ContinueStmt, YieldStmt]) {
 			self.emit_stmt(h_node);
 		} else if (raw_h is CatchExpr as inner_ce) {
 			self.emit_catch_with_target(inner_ce, target_slot, target_ty);
@@ -227,9 +222,11 @@ impl LlvmCodeGen {
 			for (en in st.enums) {
 				for (m in en.members) {
 					if (
-						pat.tag_const == "${en.c_name}__${m.name}__TAG"
-						|| pat.tag_const == "${en.name}__${m.name}__TAG"
-						|| pat.tag_const == "${en.c_name}__${m.name}"
+						pat.tag_const in [
+							"${en.c_name}__${m.name}__TAG",
+							"${en.name}__${m.name}__TAG",
+							"${en.c_name}__${m.name}"
+						]
 					) {
 						return EvalInt(true, m.value);
 					}

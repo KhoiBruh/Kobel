@@ -58491,8 +58491,7 @@ bool llvm__LlvmType_is_int(llvm__LlvmType* self) {
 }
 
 bool llvm__LlvmType_is_float(llvm__LlvmType* self) {
-int32_t k = LLVMGetTypeKind(self->raw);
-return k == 2 || k == 3;
+    return LLVMGetTypeKind(self->raw) == 2 || LLVMGetTypeKind(self->raw) == 3;
 }
 
 bool llvm__LlvmType_is_pointer(llvm__LlvmType* self) {
@@ -61423,7 +61422,7 @@ __for_go = __for_i > __for_e;
 }
 while (__for_go) {
 size_t i = __for_i;
-if (s.data[i] != '0' && s.data[i] != '1') {
+if (!(s.data[i] == '0' || s.data[i] == '1')) {
 break;
 }
 acc = acc * 2 + (s.data[i] == '1' ? (uint64_t)1 : (uint64_t)0);
@@ -61513,7 +61512,7 @@ return neg ? -signed_val : signed_val;
 
 double compiler__codegen_llvm_c__parse_f64_literal(kobel_str raw) {
 kobel_str s = str_strip_char(raw, '_');
-if (str_ends_with(s, KOBEL_STR("F")) || str_ends_with(s, KOBEL_STR("f")) || str_ends_with(s, KOBEL_STR("D")) || str_ends_with(s, KOBEL_STR("d"))) {
+if (!str_empty(s) && (s.data[s.len - 1] == 'F' || s.data[s.len - 1] == 'f' || s.data[s.len - 1] == 'D' || s.data[s.len - 1] == 'd')) {
 s = kobel_slice(s, 0, s.len - 1);
 }
 size_t i = 0;
@@ -62405,7 +62404,7 @@ compiler__semantic__symbols__MutTypeEntry entry = std__collections__List_compile
 {
 compiler__semantic__types__TypePayload__Struct* sp = NULL;
 if (entry.ty != NULL && entry.ty->data.tag == compiler__semantic__types__TypePayload__Struct__TAG && (sp = (compiler__semantic__types__TypePayload__Struct*)(&entry.ty->data.u.Struct), 1)) {
-if (kobel_streq((*sp->info).c_name, cname) || kobel_streq((*sp->info).name, cname)) {
+if (kobel_streq(cname, (*sp->info).c_name) || kobel_streq(cname, (*sp->info).name)) {
 return sp->info;
 }
 }
