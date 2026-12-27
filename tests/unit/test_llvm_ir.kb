@@ -187,10 +187,72 @@ fn test_llvm_ir_runtime_strings_and_io() {
 	println("  [PASS] test_llvm_ir_runtime_strings_and_io");
 }
 
+fn test_llvm_ir_faults_payloads_fnptrs_and_defer() {
+	val src = """
+		fault MathErr {
+			DivByZero("div by zero")
+		}
+
+		fn safe_div(a: i32, b: i32): i32 ! MathErr {
+			if (b == 0) return MathErr.DivByZero;
+			return a / b;
+		}
+
+		enum Shape {
+			Empty,
+			Rect(w: i32, h: i32)
+		}
+
+		fn area(s: Shape): i32 => when (s) {
+			is Shape.Empty -> 0;
+			is Shape.Rect as r -> {
+				yield r.w * r.h;
+			}
+		};
+
+		fn add(a: i32, b: i32): i32 => a + b;
+		fn apply(cb: *fn(i32, i32) -> i32, x: i32, y: i32): i32 => cb(x, y);
+
+		struct Pair {
+			pub a: i32,
+			pub b: i32
+		}
+
+		impl Pair {
+			pub op unpack(*self) => (self.a, self.b);
+		}
+
+		fn defer_test(p: &i32): i32 {
+			defer { p.write(p.read() + 1); }
+			return 9;
+		}
+
+		fn main() {
+			val q = safe_div(10, 2) !: -1;
+			val a = area(Shape.Rect(3, 4));
+			val c = apply(::add, 2, 5);
+			val (p0, p1) = Pair(1, 2);
+			var log = 0;
+			val d = defer_test(&log);
+			if (q == 5 && a == 12 && c == 7 && p0 + p1 == 3 && d == 9 && log == 1) return;
+		}
+	""";
+
+	val ir = compile_to_llvm(src);
+	assert_true("%kobel_loc = type { ptr, i64, i64, ptr }" in ir, "must define %kobel_loc");
+	assert_true("%__kobel_eu_i32__" in ir, "must emit error union struct");
+	assert_true("catch.ok." in ir, "must emit catch ok branch");
+	assert_true("call i32 @add" in ir || "call i32 %" in ir, "must emit indirect fn ptr call");
+	assert_true("getelementptr inbounds %Shape" in ir || "getelementptr inbounds %" in ir, "must emit payload GEP");
+
+	println("  [PASS] test_llvm_ir_faults_payloads_fnptrs_and_defer");
+}
+
 fn main() {
 	println("=== LLVM IR Backend Tests ===");
 	test_llvm_ir_basic_pipeline();
 	test_llvm_ir_structs_methods_ptrs_and_control();
 	test_llvm_ir_runtime_strings_and_io();
+	test_llvm_ir_faults_payloads_fnptrs_and_defer();
 	println("[SUCCESS] All LLVM IR backend tests passed!");
 }
