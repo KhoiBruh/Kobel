@@ -87,6 +87,10 @@ int kobel_rt_strcmp(const kobel_str* a, const kobel_str* b) {
 	return kobel_strcmp(sa, sb);
 }
 
+const char* kobel_rt_cstr(const kobel_str* s) {
+	return s ? kobel_cstr(*s) : "";
+}
+
 void kobel_rt_concat(const kobel_str* parts, size_t count, kobel_str* out) {
 	if (out) *out = kobel_concat(parts, count);
 }

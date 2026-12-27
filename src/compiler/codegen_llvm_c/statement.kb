@@ -80,10 +80,12 @@ impl LlvmCodeGen {
 					val init_v = self.emit_expr(vd.initializer);
 					self.mark_moved_if_ident(vd.initializer);
 					if (!self.builder.has_terminator()) {
+						// Zero padding holes so struct `kobel_memeq` never reads stack garbage.
+						if (ty.is_struct()) self.builder.store_zero(ty, slot);
 						self.builder.store(self.coerce_val(init_v, self.node_ty(vd.initializer), ty), slot);
 					}
 				} else {
-					self.builder.store(self.zero_val(ty), slot);
+					self.builder.store_zero(ty, slot);
 				}
 				self.bind_local(vd.name, LlvmLocal(slot, ty, sem_ty, false));
 				if (vd.initializer != null) self.register_local_drop(vd.name, slot, sem_ty);

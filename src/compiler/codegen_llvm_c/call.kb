@@ -80,7 +80,7 @@ impl LlvmCodeGen {
 			return EmitResult(true, self.builder.ptr_to_int(self.emit_expr(mem.object), self.ctx.i64_ty(), "p.addr"));
 		}
 		if (mem.member == "c_str") {
-			return EmitResult(true, self.builder.extract_value(self.emit_expr(mem.object), 0, "c_str"));
+			return EmitResult(true, self.emit_str_cstr(self.emit_expr(mem.object)));
 		}
 		if (mem.member == "code" && call.args.empty() && obj_sem?.kind == DataType.CHAR) {
 			return EmitResult(true, self.builder.zext(self.emit_expr(mem.object), self.ctx.i32_ty(), "ch.code"));
@@ -107,6 +107,7 @@ impl LlvmCodeGen {
 				val p = self.emit_expr(mem.object);
 				val pt_ty = self.llvm_type_from_type(pt.pointee);
 				self.builder.store(self.coerce_val(self.emit_expr(call.args[0]), self.node_ty(call.args[0]), pt_ty), p);
+				self.mark_moved_if_ident(call.args[0]);
 				return EmitResult(true, zero);
 			}
 		}
@@ -169,10 +170,20 @@ impl LlvmCodeGen {
 			return EmitResult(true, self.builder.call(info.fn_ty, info.val_ref, &c_args, "strcmp"));
 		}
 		if (callee == "kobel_memeq" && call.args.len == 3) {
+			val a_ptr = self.emit_expr(call.args[0]);
+			val b_ptr = self.emit_expr(call.args[1]);
+			val a_u = call.args[0].unwrap_group();
+			var lhs_ty: ?*Type = null;
+			if (a_u is UnaryExpr as au && au.op == TokenType.AMPERSAND) {
+				lhs_ty = self.node_ty(au.operand);
+			}
+			if (lhs_ty is TypePayload.Struct as sp) {
+				return EmitResult(true, self.emit_struct_eq(sp.info, a_ptr, b_ptr));
+			}
 			val info = self.ensure_rt_memeq();
 			var c_args = List<LlvmValue>();
-			c_args += self.emit_expr(call.args[0]);
-			c_args += self.emit_expr(call.args[1]);
+			c_args += a_ptr;
+			c_args += b_ptr;
 			c_args += self.coerce_val(self.emit_expr(call.args[2]), self.node_ty(call.args[2]), self.ctx.i64_ty());
 			val raw = self.builder.call(info.fn_ty, info.val_ref, &c_args, "memeq");
 			return EmitResult(true, self.builder.icmp(IntPred.NE, raw, zero, "memeq.b"));
@@ -244,6 +255,64 @@ impl LlvmCodeGen {
 		}
 		args.add(buf);
 		args.add(self.ctx.const_i64(count as i64));
+	}
+
+	fn emit_raw_memeq(&self, a_ptr: LlvmValue, b_ptr: LlvmValue, n_bytes: u64): LlvmValue {
+		val info = self.ensure_rt_memeq();
+		var c_args = List<LlvmValue>();
+		c_args += a_ptr;
+		c_args += b_ptr;
+		c_args += self.ctx.const_i64(n_bytes as i64);
+		val raw = self.builder.call(info.fn_ty, info.val_ref, &c_args, "memeq");
+		return self.builder.icmp(IntPred.NE, raw, self.ctx.const_i32(0), "memeq.b");
+	}
+
+	// Compares struct fields directly so padding holes between fields are never read.
+	fn emit_struct_eq(&self, st: *StructType, a_ptr: LlvmValue, b_ptr: LlvmValue): LlvmValue {
+		if (st.fields.empty()) return self.ctx.const_i1(true);
+		val s_ty = self.ensure_struct_def(st);
+		var acc = self.ctx.const_i1(true);
+		for (i, f in st.fields) {
+			val ft = f.type_ptr;
+			val ap = self.builder.struct_gep(s_ty, a_ptr, i as u32, "eq.ap");
+			val bp = self.builder.struct_gep(s_ty, b_ptr, i as u32, "eq.bp");
+			var eq_v = self.ctx.const_i1(true);
+			var is_plain_enum = false;
+			if (ft is TypePayload.Enum as ep && !ep.info.is_payload && !ep.info.is_fault) {
+				is_plain_enum = true;
+			}
+			if (ft is TypePayload.Struct as sub) {
+				eq_v = self.emit_struct_eq(sub.info, ap, bp);
+			} else if (
+				is_plain_enum
+				|| ft.kind in [
+					DataType.BOOL, DataType.CHAR,
+					DataType.I8, DataType.U8, DataType.I16, DataType.U16,
+					DataType.I32, DataType.U32, DataType.I64, DataType.U64,
+					DataType.ISZ, DataType.USZ, DataType.POINTER
+				]
+			) {
+				val ll_t = self.llvm_type_from_type(ft);
+				eq_v = self.builder.icmp(
+					IntPred.EQ,
+					self.builder.load(ll_t, ap, "eq.a"),
+					self.builder.load(ll_t, bp, "eq.b"),
+					"eq.f"
+				);
+			} else if (ft.kind in [DataType.F32, DataType.F64]) {
+				val ll_t = self.llvm_type_from_type(ft);
+				eq_v = self.builder.fcmp(
+					RealPred.OEQ,
+					self.builder.load(ll_t, ap, "eq.fa"),
+					self.builder.load(ll_t, bp, "eq.fb"),
+					"eq.ff"
+				);
+			} else {
+				eq_v = self.emit_raw_memeq(ap, bp, ft.size as u64);
+			}
+			acc = if (i == 0) eq_v else self.builder.bit_and(acc, eq_v, "eq.and");
+		}
+		return acc;
 	}
 
 	fn is_param_borrow(&self, callee_name: str, p_idx: usz): bool {
@@ -339,7 +408,16 @@ impl LlvmCodeGen {
 						val loc = self.locals[roid.name];
 						if (loc != null && (loc.is_ptr_borrow || loc.ty.is_pointer())) is_local_ptr = true;
 					}
-					args += if (is_local_ptr) self.emit_expr(recv_node) else self.emit_lvalue(recv_node);
+					var self_ptr = if (is_local_ptr) self.emit_expr(recv_node) else self.emit_lvalue(recv_node);
+					val target_st = self.fn_defs[callee_name]?.self_struct;
+					if (target_st != null) {
+						self_ptr = self.adjust_smartcast_ptr(recv_node, self_ptr, target_st);
+					} else if (recv_ty is TypePayload.Pointer as rpt && rpt.pointee is TypePayload.Struct as rsp) {
+						self_ptr = self.adjust_smartcast_ptr(recv_node, self_ptr, rsp.info);
+					} else if (recv_ty is TypePayload.Struct as rs) {
+						self_ptr = self.adjust_smartcast_ptr(recv_node, self_ptr, rs.info);
+					}
+					args += self_ptr;
 				} else {
 					args += self.emit_expr(recv_node);
 				}
@@ -384,10 +462,24 @@ impl LlvmCodeGen {
 			self.pack_varargs(call, &info, &args);
 		} else {
 			val arg_base = args.len;
+			val def_opt = self.fn_defs[callee_name];
 			for (i in 0..<call.args.len) {
 				val p_idx = arg_base + i;
 				val arg_n = call.args[i];
-				args += self.emit_arg_for_param(callee_name, p_idx, arg_n);
+				var av = self.emit_arg_for_param(callee_name, p_idx, arg_n);
+				if (def_opt != null && av.ty().is_pointer()) {
+					if (def_opt.node is FnDecl as fd && p_idx < fd.params.len) {
+						val p_sem = self.node_ty(fd.params.at_ptr(p_idx).type_node);
+						if (p_sem is TypePayload.Pointer as ppt && ppt.pointee is TypePayload.Struct as psp) {
+							av = self.adjust_smartcast_ptr(arg_n, av, psp.info);
+						} else if (p_idx == 0 && def_opt.self_struct != null) {
+							av = self.adjust_smartcast_ptr(arg_n, av, def_opt.self_struct);
+						}
+					} else if (p_idx == 0 && def_opt.self_struct != null) {
+						av = self.adjust_smartcast_ptr(arg_n, av, def_opt.self_struct);
+					}
+				}
+				args += av;
 				if (!self.is_param_borrow(callee_name, p_idx)) {
 					self.mark_moved_if_ident(arg_n);
 				}

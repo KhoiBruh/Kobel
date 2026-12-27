@@ -130,7 +130,16 @@ impl LlvmCodeGen {
 			self.errors += "llvm-c: unresolved lvalue '${id.name}'";
 			return self.ctx.ptr_ty().null_val();
 		}
-		if (n is UnaryExpr as un && (un.op == TokenType.STAR || (un.is_postfix && un.op == TokenType.BANG))) {
+		if (n is UnaryExpr as un && un.is_postfix && un.op == TokenType.BANG) {
+			if (self.node_ty(un.operand) is TypePayload.ErrorUnion) {
+				val uv = self.emit_postfix_unwrap(un.operand);
+				val slot = self.entry_alloca(uv.ty(), "unwrap.lv");
+				self.builder.store(uv, slot);
+				return slot;
+			}
+			return self.emit_expr(un.operand);
+		}
+		if (n is UnaryExpr as un && un.op == TokenType.STAR) {
 			return self.emit_expr(un.operand);
 		}
 		if (n is MemberExpr as mem) {
@@ -144,8 +153,43 @@ impl LlvmCodeGen {
 		// Spill rvalue into a temporary entry-block slot.
 		val v = self.emit_expr(n);
 		val slot = self.entry_alloca(v.ty(), "rval.tmp");
+		if (v.ty().is_struct()) self.builder.store_zero(v.ty(), slot);
 		self.builder.store(v, slot);
 		return slot;
+	}
+
+	pub fn adjust_smartcast_ptr(&self, obj: *AstNode, p: LlvmValue, target_st: *StructType): LlvmValue {
+		if (!p.ty().is_pointer()) return p;
+		if (obj.unwrap_group() is IdentifierExpr as oid) {
+			val loc = self.locals[oid.name] ?: return p;
+			var base_st: ?*StructType = null;
+			val loc_sem = loc.sem_ty;
+			if (loc_sem is TypePayload.Struct as sp) base_st = sp.info;
+			else if (loc_sem is TypePayload.Pointer as pt && pt.pointee is TypePayload.Struct as sp) {
+				base_st = sp.info;
+			}
+			if (base_st == null && oid.name == "self") base_st = self.current_self_struct;
+			val bs = base_st ?: return p;
+			if (bs.c_name == target_st.c_name) return p;
+			// Only unwrap `AstNode`/`Type` -> `<DataEnum>__<Variant>` smart-casts.
+			if (!target_st.c_name.contains("__")) return p;
+			val data_idx = self.find_field_index(bs, "data");
+			if (data_idx < 0) return p;
+			val data_sem = bs.fields[data_idx as usz].type_ptr;
+			val data_en = when (data_sem) {
+				is TypePayload.Enum as de -> de.info;
+				is TypePayload.Struct as ds ->
+					self.symtab?.find_enum_info(ds.info.c_name) ?: self.symtab?.find_enum_info(ds.info.name);
+				else -> null;
+			};
+			if (data_en == null || !target_st.c_name.starts_with("${data_en.c_name}__")) return p;
+			val bs_ty = self.ensure_struct_def(bs);
+			val data_p = self.builder.struct_gep(bs_ty, p, data_idx as u32, "sc.dp");
+			val data_ty = self.ensure_payload_enum_def(data_en);
+			val pay_i: u32 = if (data_en.is_fault) 3 else 1;
+			return self.builder.struct_gep(data_ty, data_p, pay_i, "sc.pay");
+		}
+		return p;
 	}
 
 	fn try_member_field_ptr(&self, node: *AstNode, mem: *MemberExpr): ?*RawValue {
@@ -167,7 +211,10 @@ impl LlvmCodeGen {
 			}
 		}
 		val obj = self.member_object(node, mem);
-		val obj_sem = self.node_ty(obj) ?: self.node_ty(mem.object);
+		var obj_sem = self.node_ty(obj) ?: self.node_ty(mem.object);
+		if (obj_sem == null && obj.unwrap_group() is IdentifierExpr as oid) {
+			obj_sem = self.locals[oid.name]?.sem_ty;
+		}
 		var struct_ptr = self.ctx.ptr_ty().null_val();
 		var st_info: ?*StructType = null;
 		if (obj_sem is TypePayload.Pointer as pt) {
@@ -197,10 +244,15 @@ impl LlvmCodeGen {
 			val fi: u32 = if (mem.member == "tag") 0 else if (ep.info.is_fault) 3 else 1;
 			return self.builder.struct_gep(e_ty, struct_ptr, fi, mem.member).raw;
 		}
-		val st = st_info ?: return null;
-		val f_idx = self.find_field_index(st, mem.member);
+		var st = st_info;
+		if (st == null && obj.unwrap_group() is IdentifierExpr as oid && oid.name == "self") {
+			st = self.current_self_struct;
+		}
+		val st_ok = st ?: return null;
+		val f_idx = self.find_field_index(st_ok, mem.member);
 		if (f_idx < 0) return null;
-		return self.builder.struct_gep(self.ensure_struct_def(st), struct_ptr, f_idx as u32, mem.member).raw;
+		val adj_ptr = self.adjust_smartcast_ptr(obj, struct_ptr, st_ok);
+		return self.builder.struct_gep(self.ensure_struct_def(st_ok), adj_ptr, f_idx as u32, mem.member).raw;
 	}
 
 	fn try_index_elem_ptr(&self, node: *AstNode, idx: *IndexExpr): ?*RawValue {
@@ -401,7 +453,24 @@ impl LlvmCodeGen {
 	}
 
 	fn emit_in_expr(&self, bin: *BinaryExpr): LlvmValue {
-		val lv = self.emit_expr(bin.left);
+		if (self.has_safe_chain(bin.left)) {
+			val fn_val = LlvmValue(self.current_fn!);
+			val slot = self.entry_alloca(self.ctx.i1_ty(), "sin.res");
+			val null_bb = self.ctx.append_block(fn_val, "sin.nl");
+			val end_bb = self.ctx.append_block(fn_val, "sin.end");
+			val lv = self.emit_safe_chain_val(bin.left, null_bb);
+			self.builder.store(self.emit_in_with_lhs(lv, bin), slot);
+			self.builder.br(end_bb);
+			self.builder.position_at_end(null_bb);
+			self.builder.store(self.ctx.const_i1(false), slot);
+			self.builder.br(end_bb);
+			self.builder.position_at_end(end_bb);
+			return self.builder.load(self.ctx.i1_ty(), slot, "sin.v");
+		}
+		return self.emit_in_with_lhs(self.emit_expr(bin.left), bin);
+	}
+
+	fn emit_in_with_lhs(&self, lv: LlvmValue, bin: *BinaryExpr): LlvmValue {
 		val l_sem = self.node_ty(bin.left);
 		val l_ty = lv.ty();
 		val is_u = self.is_unsigned_type(l_sem);
@@ -641,9 +710,8 @@ impl LlvmCodeGen {
 		if (self.node_ty(obj)?.kind == DataType.STR) {
 			val sv = self.emit_expr(obj);
 			if (mem.member == "len") return self.builder.extract_value(sv, 1, "str.len");
-			if (mem.member in ["data", "c_str"]) {
-				return self.builder.extract_value(sv, 0, "str.data");
-			}
+			if (mem.member == "data") return self.builder.extract_value(sv, 0, "str.data");
+			if (mem.member == "c_str") return self.emit_str_cstr(sv);
 		}
 		if (self.has_safe_chain(node)) {
 			val res_ty = self.llvm_type_from_type(self.node_ty(node));
@@ -667,7 +735,7 @@ impl LlvmCodeGen {
 			res_ty = self.ctx.i1_ty();
 		}
 		if (field_ptr == null) {
-			self.errors += "llvm-c: unresolved member '${mem.member}'";
+			self.errors += "llvm-c: unresolved member '${mem.member}' in '${self.current_fn_name}'";
 			return self.zero_val(res_ty);
 		}
 		if (res_ty.is_void()) return self.ctx.const_i32(0);

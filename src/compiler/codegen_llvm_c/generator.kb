@@ -108,6 +108,7 @@ pub struct LlvmCodeGen {
 	current_ret_ty: ?*RawType = null,
 	in_main: bool = false,
 	self_pointee_ty: ?*RawType = null,
+	current_self_struct: ?*StructType = null,
 	locals: HashMap<str, LlvmLocal> = HashMap<str, LlvmLocal>(),
 	shadow_log: List<LlvmShadowEntry> = List<LlvmShadowEntry>(),
 	shadow_marks: List<usz> = List<usz>(),
@@ -148,6 +149,7 @@ impl LlvmCodeGen {
 		self.current_ret_ty = ret_ty.raw;
 		self.in_main = cname == "main";
 		self.self_pointee_ty = self_ty;
+		self.current_self_struct = null;
 		self.locals.clear();
 		self.shadow_log.clear();
 		self.shadow_marks.clear();

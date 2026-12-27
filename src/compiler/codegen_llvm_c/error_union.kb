@@ -77,13 +77,29 @@ impl LlvmCodeGen {
 
 		if (!ec.payload_path.empty() && !ec.args.empty()) {
 			val pay_p = self.builder.struct_gep(enum_ty, slot, if (is_fault) 3 else 1, "pay.p");
-			if (ec.args.len == 1) {
+			var vname = ec.payload_path;
+			if (vname.starts_with("u.")) vname = vname.slice(2, vname.len);
+			val p_st = self.find_struct_by_cname("${ec.c_name}__${vname}");
+			if (p_st != null) {
+				val p_ty = self.ensure_struct_def(p_st);
+				for (i, arg in ec.args) {
+					var f_ty = self.llvm_type_from_type(self.node_ty(arg));
+					if (i < p_st.fields.len) f_ty = self.llvm_type_from_type(p_st.fields[i].type_ptr);
+					val av = self.coerce_val(self.emit_expr(arg), self.node_ty(arg), f_ty);
+					self.mark_moved_if_ident(arg);
+					self.builder.store_field(p_ty, pay_p, i as u32, av, "pay.el");
+				}
+			} else if (ec.args.len == 1) {
 				self.builder.store(self.emit_expr(ec.args[0]), pay_p);
+				self.mark_moved_if_ident(ec.args[0]);
 			} else {
 				var offset: i64 = 0;
 				for (arg in ec.args) {
 					val av = self.emit_expr(arg);
+					self.mark_moved_if_ident(arg);
 					val arg_ty = self.node_ty(arg);
+					val f_align: i64 = if (arg_ty != null && arg_ty.align > 0) arg_ty.align as i64 else 8;
+					offset = ((offset + f_align - 1) / f_align) * f_align;
 					val ep = self.builder.gep_elem(self.ctx.i8_ty(), pay_p, self.ctx.const_i64(offset), "pay.el");
 					self.builder.store(av, ep);
 					offset += if (arg_ty != null && arg_ty.size > 0) arg_ty.size as i64 else 8;

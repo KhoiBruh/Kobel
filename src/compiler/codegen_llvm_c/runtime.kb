@@ -36,6 +36,9 @@ impl LlvmCodeGen {
 	pub fn ensure_rt_print(&self, is_ln: bool): LlvmFnInfo =>
 		self.ensure_rt_fn(if (is_ln) "kobel_rt_println" else "kobel_rt_print", self.ctx.void_ty(), self.ctx.ptr_ty());
 
+	pub fn ensure_rt_cstr(&self): LlvmFnInfo =>
+		self.ensure_rt_fn("kobel_rt_cstr", self.ctx.ptr_ty(), self.ctx.ptr_ty());
+
 	pub fn ensure_rt_streq(&self): LlvmFnInfo =>
 		self.ensure_rt_fn("kobel_rt_streq", self.ctx.i32_ty(), self.ctx.ptr_ty(), self.ctx.ptr_ty());
 
@@ -56,6 +59,13 @@ impl LlvmCodeGen {
 
 	pub fn entry_alloca(*self, ty: LlvmType, name: str = ""): LlvmValue =>
 		self.builder.entry_alloca(LlvmValue(self.current_fn!), ty, name);
+
+	pub fn emit_str_cstr(&self, s_val: LlvmValue): LlvmValue {
+		val info = self.ensure_rt_cstr();
+		var args = List<LlvmValue>();
+		args += self.spill_str(s_val);
+		return self.builder.call(info.fn_ty, info.val_ref, &args, "c_str");
+	}
 
 	pub fn spill_str(*self, s_val: LlvmValue): LlvmValue {
 		val slot = self.entry_alloca(self.kobel_str_ty(), "str.tmp");

@@ -60,6 +60,7 @@ int kobel_strcmp(kobel_str a, kobel_str b);
 int kobel_memeq(const void* a, const void* b, size_t n);
 
 /* Pointer-ABI helpers (identical on Win64, SysV x64, and ARM64) for IR backends. */
+const char* kobel_rt_cstr(const kobel_str* s);
 int kobel_rt_streq(const kobel_str* a, const kobel_str* b);
 int kobel_rt_strcmp(const kobel_str* a, const kobel_str* b);
 void kobel_rt_concat(const kobel_str* parts, size_t count, kobel_str* out);

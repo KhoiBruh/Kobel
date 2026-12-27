@@ -83,6 +83,14 @@ impl LlvmCodeGen {
 				if (cname in [sp.info.c_name, sp.info.name]) return sp.info;
 			}
 		}
+		for (en in st.enums) {
+			if (!en.is_payload && !en.is_fault) continue;
+			for (m in en.members) {
+				if (m.payload_ty is TypePayload.Struct as sp) {
+					if (cname in [sp.info.c_name, sp.info.name]) return sp.info;
+				}
+			}
+		}
 		return null;
 	}
 
@@ -125,17 +133,20 @@ impl LlvmCodeGen {
 		max_p = ((max_p + 7) / 8) * 8;
 
 		var fields = List<LlvmType>();
-		fields += self.ctx.i32_ty();
 		if (info.is_fault) {
 			fields += self.ctx.i32_ty();
+			fields += self.ctx.i32_ty();
 			fields += LlvmType(self.loc_ty!);
+		} else {
+			// Pack tag (bytes 0..4) + explicit zero pad (bytes 4..8) so memeq never reads stack garbage.
+			fields += self.ctx.i64_ty();
 		}
-		fields += self.ctx.i8_ty().array_of(max_p as u64);
+		fields += self.ctx.i64_ty().array_of((max_p / 8) as u64);
 		s_ty.set_struct_body(&fields);
 		return s_ty;
 	}
 
-	pub fn ensure_error_union_def(&self, cname: str, ok_ty: *Type, err_ty: *Type): LlvmType {
+	pub fn ensure_error_union_sizes(&self, cname: str, ok_sz: usz, err_sz: usz): LlvmType {
 		val existing = self.cached_struct_ty(cname);
 		if (existing != null) return LlvmType(existing!);
 
@@ -143,15 +154,69 @@ impl LlvmCodeGen {
 		self.struct_tys[cname] = s_ty.raw;
 
 		var max_b: usz = 8;
-		if (ok_ty.size > max_b) max_b = ok_ty.size;
-		if (err_ty.size > max_b) max_b = err_ty.size;
+		if (ok_sz > max_b) max_b = ok_sz;
+		if (err_sz > max_b) max_b = err_sz;
 		max_b = ((max_b + 7) / 8) * 8;
 
 		var fields = List<LlvmType>();
-		fields += self.ctx.i1_ty();
-		fields += self.ctx.i8_ty().array_of(max_b as u64);
+		fields += self.ctx.i64_ty();
+		fields += self.ctx.i64_ty().array_of((max_b / 8) as u64);
 		s_ty.set_struct_body(&fields);
 		return s_ty;
+	}
+
+	pub fn ensure_error_union_def(&self, cname: str, ok_ty: *Type, err_ty: *Type): LlvmType =>
+		self.ensure_error_union_sizes(cname, ok_ty.size, err_ty.size);
+
+	fn eu_ast_token(&self, node: ?*AstNode): str {
+		val n = node ?: return "none";
+		val sem = self.node_ty(n);
+		if (sem != null) return eu_type_token(sem);
+		return when (n) {
+			is NamedType as nt -> nt.name;
+			is PointerType as pt -> eu_ptr_token(pt.nullable, pt.mutable, self.eu_ast_token(pt.pointee));
+			is ArrayType as at -> eu_arr_token(at.size, self.eu_ast_token(at.element_type));
+			is ErrorUnionType as eut -> eu_nested_token(self.eu_ast_token(eut.ok_type), self.eu_ast_token(eut.err_type));
+			is FnType -> "fn";
+			else -> "none";
+		};
+	}
+
+	fn ast_ty_byte_size(&self, node: ?*AstNode): usz {
+		val n = node ?: return 0;
+		val sem = self.node_ty(n);
+		if (sem != null) return sem.size;
+		return when (n) {
+			is NamedType as nt -> {
+				val en = self.symtab?.find_enum_info(nt.name);
+				if (en != null) {
+					if (en.is_payload || en.is_fault) {
+						var max_p: usz = 8;
+						for (m in en.members) {
+							if (m.payload_ty != null && m.payload_ty.size > max_p) max_p = m.payload_ty.size;
+						}
+						max_p = ((max_p + 7) / 8) * 8;
+						val hdr: usz = if (en.is_fault) 40 else 8;
+						yield hdr + max_p;
+					}
+					yield en.underlying.size;
+				}
+				val sym = self.symtab?.lookup(nt.name);
+				if (sym != null) yield sym.type_ptr.size;
+				yield when (nt.name) {
+					"none" -> 0;
+					"bool", "char", "i8", "u8" -> 1;
+					"i16", "u16" -> 2;
+					"i32", "u32", "f32" -> 4;
+					"str" -> 16;
+					else -> 8;
+				};
+			}
+			is PointerType, FnPtrType -> 8;
+			is FnType -> 16;
+			is ArrayType as at -> at.size * self.ast_ty_byte_size(at.element_type);
+			else -> 8;
+		};
 	}
 
 	pub fn ensure_struct_def(&self, info: *StructType): LlvmType {
@@ -256,6 +321,12 @@ impl LlvmCodeGen {
 			is ArrayType as at -> {
 				if (at.size > 0) yield self.llvm_type_from_ast(at.element_type).array_of(at.size as u64);
 				yield self.ctx.ptr_ty();
+			}
+			is ErrorUnionType as eut -> {
+				val cname = eu_mangle_c_name(self.eu_ast_token(eut.ok_type), self.eu_ast_token(eut.err_type));
+				yield self.ensure_error_union_sizes(
+					cname, self.ast_ty_byte_size(eut.ok_type), self.ast_ty_byte_size(eut.err_type)
+				);
 			}
 			else -> self.ctx.i64_ty();
 		};

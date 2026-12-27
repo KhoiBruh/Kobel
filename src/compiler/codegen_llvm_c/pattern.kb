@@ -307,6 +307,25 @@ impl LlvmCodeGen {
 				} else {
 					bind_ptr = eu_pay;
 				}
+			} else if (pat.tag_field == "data.tag" && !struct_ll.is_pointer()) {
+				var base_st: ?*StructType = null;
+				if (subj_ty is TypePayload.Struct as sp) base_st = sp.info;
+				else if (subj_ty is TypePayload.Pointer as pty && pty.pointee is TypePayload.Struct as sp) {
+					base_st = sp.info;
+				}
+				if (base_st != null) {
+					val data_idx = self.find_field_index(base_st, "data");
+					if (data_idx >= 0) {
+						val data_p = self.builder.struct_gep(struct_ll, obj_ptr, data_idx as u32, "is.dp");
+						val data_ty = self.llvm_type_from_type(base_st.fields[data_idx as usz].type_ptr);
+						if (data_ty.is_struct()) {
+							val pp = self.builder.struct_gep(data_ty, data_p, 1, "is.dpay");
+							bind_ptr = if (pat.payload_ptr) {
+								self.builder.load(self.ctx.ptr_ty(), pp, "is.dpptr")
+							} else pp;
+						}
+					}
+				}
 			}
 			self.builder.store(bind_ptr, alias_slot);
 			self.bind_local(alias, LlvmLocal(alias_slot, self.ctx.ptr_ty(), null, true));
