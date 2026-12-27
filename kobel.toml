@@ -4,8 +4,36 @@ version = "1.0.0"
 
 [build]
 entry = "src/main.kb"
-output = "build/kobel.exe"
+output = "build/kobel"
+cc = "cc"
+
+[build.windows]
 cc = "clang-cl"
+output = "build/kobel.exe"
+exe_ext = ".exe"
+cmd = 'set "TMP=%CD%\build" && set "TEMP=%CD%\build" && {cc} -o {output} {input} {cflags} {ldflags}'
+quiet = ">nul 2>nul"
+
+[build.unix]
+cc = "cc"
+output = "build/kobel"
+exe_ext = ""
+cmd = 'TMPDIR="build" {cc} -o {output} {input} {cflags} {ldflags}'
+quiet = ">/dev/null 2>&1"
+
+[build.linux]
+cc = "gcc"
+output = "build/kobel"
+exe_ext = ""
+cmd = 'TMPDIR="build" {cc} -o {output} {input} {cflags} {ldflags}'
+quiet = ">/dev/null 2>&1"
+
+[build.macos]
+cc = "clang"
+output = "build/kobel"
+exe_ext = ""
+cmd = 'TMPDIR="build" {cc} -o {output} {input} {cflags} {ldflags}'
+quiet = ">/dev/null 2>&1"
 
 [test]
 dir = "tests"

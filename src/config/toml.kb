@@ -5,7 +5,50 @@ use std.collections.List;
 use std.collections.HashMap;
 
 pub struct Toml {
-	pub entries: HashMap<str, str> = HashMap()
+	pub entries: HashMap<str, str> = HashMap(),
+	pub arrays: HashMap<str, List<str>> = HashMap()
+}
+
+fn parse_toml_array(raw: str): List<str> ! ConfigErr {
+	var items = List<str>();
+	if (raw.len < 2 || raw[0] != '[' || raw[raw.len - 1] != ']') {
+		return ConfigErr.MalformedArray;
+	}
+	val inner = raw.slice(1, raw.len - 1).trim();
+	if (inner.empty()) return items;
+
+	var i: usz = 0;
+	while (i < inner.len) {
+		while (i < inner.len && inner[i].is_whitespace()) i++;
+		if (i >= inner.len) break;
+
+		if (inner[i] in ['"', '\'']) {
+			val q = inner[i];
+			i++;
+			val start = i;
+			while (i < inner.len && inner[i] != q) i++;
+			if (i >= inner.len) return ConfigErr.UnterminatedString;
+			items += inner.slice(start, i);
+			i++;
+		} else {
+			val start = i;
+			while (i < inner.len && inner[i] != ',') i++;
+			val elem = inner.slice(start, i).trim();
+			if (elem.empty()) return ConfigErr.MalformedArray;
+			items += elem;
+		}
+
+		while (i < inner.len && inner[i].is_whitespace()) i++;
+		if (i < inner.len) {
+			if (inner[i] != ',') return ConfigErr.MalformedArray;
+			i++;
+			// Allow trailing comma before closing bracket
+			while (i < inner.len && inner[i].is_whitespace()) i++;
+			if (i >= inner.len) break;
+		}
+	}
+
+	return items;
 }
 
 impl Toml {
@@ -31,6 +74,16 @@ impl Toml {
 			if (key_raw.empty()) return ConfigErr.EmptyKey;
 			val val_raw = val_part.trim();
 
+			val full_key = if (!current_section.empty()) "${current_section}.${key_raw}"
+			else key_raw;
+
+			if (!val_raw.empty() && val_raw[0] == '[') {
+				val parsed_items = parse_toml_array(val_raw)?;
+				res.arrays[full_key] = parsed_items;
+				res.entries[full_key] = val_raw;
+				continue;
+			}
+
 			// Unquote string literals if surrounded by matching quotes; reject stray opening quote.
 			var val_clean = val_raw;
 			if (!val_raw.empty() && val_raw[0] in ['"', '\'']) {
@@ -40,9 +93,6 @@ impl Toml {
 				}
 				val_clean = val_raw.slice(1, val_raw.len - 1);
 			}
-
-			val full_key = if (!current_section.empty()) "${current_section}.${key_raw}"
-			else key_raw;
 
 			res.entries[full_key] = val_clean;
 		}
@@ -55,6 +105,20 @@ impl Toml {
 	pub fn try_get(*self, key: str): str ! ConfigErr {
 		val p = self.entries[key] ?: return ConfigErr.KeyNotFound;
 		return *p;
+	}
+
+	pub fn get_list(*self, key: str): List<str> {
+		val p = self.arrays[key] ?: return List<str>();
+		var out = List<str>();
+		for (item in p) out += item;
+		return out;
+	}
+
+	pub fn try_get_list(*self, key: str): List<str> ! ConfigErr {
+		val p = self.arrays[key] ?: return ConfigErr.KeyNotFound;
+		var out = List<str>();
+		for (item in p) out += item;
+		return out;
 	}
 
 	pub op set(&self, key: str, value: str) {

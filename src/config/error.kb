@@ -14,5 +14,6 @@ pub fault ConfigErr {
 	MalformedLine("Expected 'key = value' entry in TOML"),
 	EmptyKey("TOML key cannot be empty"),
 	UnterminatedString("Unterminated quoted string in TOML"),
+	MalformedArray("Malformed TOML array value"),
 	KeyNotFound("Configuration key not found")
 }

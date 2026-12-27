@@ -169,7 +169,9 @@ impl Kobel {
 	}
 
 	fn run_compile(*self): !CompilerErr {
+		val cfg = load_project_config_optional("kobel.toml")?;
 		var opts = CompileOptions();
+		apply_project_build_config(&opts, &cfg);
 
 		var i = 1;
 		while (i < self.args.len) {
@@ -186,9 +188,13 @@ impl Kobel {
 						opts.only_emit_c = true;
 					}
 				}
-				"-cc" -> {
+				"-cc", "--cc" -> {
 					i++;
 					if (i < self.args.len) opts.c_compiler = self.args[i];
+				}
+				"-I" -> {
+					i++;
+					if (i < self.args.len) opts.extra_roots += self.args[i];
 				}
 				else -> {
 					if (!arg.empty() && !arg.starts_with("-")) {

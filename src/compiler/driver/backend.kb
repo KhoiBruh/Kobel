@@ -6,30 +6,111 @@ use std.process.*;
 use std.system.*;
 
 /*
- * The backend compiler is invoked exactly as configured; Kobel does not
- * discover a toolchain, load vcvars or translate per-compiler flags.
+ * The backend build command is supplied entirely by `kobel.toml` under
+ * `[build]` / `[build.<os>]` (`cmd`, `quiet`, `cc`, `exe_ext`, `cflags`,
+ * `ldflags`). Kobel performs no toolchain discovery, embeds no OS-specific
+ * build commands, and performs no per-compiler flag translation.
  *
- * The one environment value it does set is the child's temp directory. IDEs and
- * sandboxed shells routinely deny the user's %TEMP% to a process spawned by
- * another process, which makes every backend fail with "cannot create
- * temporary file"; pointing TMP/TEMP (TMPDIR on POSIX) at build/ keeps the
- * scratch space writable and inside the project.
+ * Supported command template placeholders:
+ *   {cc}, {input}, {output}, {cflags}, {ldflags}, {build_dir}, {quiet}
  */
-pub fn c_compile_cmd(c_path: str, exe_path: str, cc: str, quiet: bool): str {
-	val cc_bin = if ((" " in cc) && !cc.starts_with("\"")) "\"${cc}\"" else cc;
-	val exe_arg = if (" " in exe_path) "\"${exe_path}\"" else exe_path;
-	val c_arg = if (" " in c_path) "\"${c_path}\"" else c_path;
+fn quote_arg(arg: str): str =>
+	if ((" " in arg) && !arg.starts_with("\"")) "\"${arg}\"" else arg;
 
-	if (System.is_windows()) {
-		var cmd = "set \"TMP=%CD%\\build\" && set \"TEMP=%CD%\\build\""
-			" && ${cc_bin} -o ${exe_arg} ${c_arg}";
-		if (quiet) cmd = "${cmd} >nul 2>nul";
-		return cmd;
+fn join_args(args: *List<str>): str {
+	var out = "";
+	for (arg in args) {
+		if (arg.empty()) continue;
+		val q = quote_arg(arg);
+		if (!out.empty()) out += " ";
+		out += q;
+	}
+	return out;
+}
+
+// Single-pass template expansion avoids double-expanding substituted values.
+pub fn expand_cmd_template(
+	template: str,
+	c_path: str,
+	exe_path: str,
+	cc: str,
+	cflags: *List<str>,
+	ldflags: *List<str>,
+	quiet_redirect: str,
+	quiet: bool
+): str {
+	val cc_arg = quote_arg(cc);
+	val exe_arg = quote_arg(exe_path);
+	val c_arg = quote_arg(c_path);
+	val cflags_arg = join_args(cflags);
+	val ldflags_arg = join_args(ldflags);
+
+	var out = "";
+	var has_quiet_slot = false;
+	var seg_start: usz = 0;
+	var i: usz = 0;
+
+	while (i < template.len) {
+		if (template[i] != '{') {
+			i++;
+			continue;
+		}
+		var close = i + 1;
+		while (close < template.len && template[close] != '}') close++;
+		if (close >= template.len) {
+			i++;
+			continue;
+		}
+
+		val key = template.slice(i + 1, close);
+		var handled = true;
+		val replacement = when (key) {
+			"cc" -> cc_arg;
+			"input" -> c_arg;
+			"output" -> exe_arg;
+			"cflags" -> cflags_arg;
+			"ldflags" -> ldflags_arg;
+			"build_dir" -> "build";
+			"quiet" -> {
+				has_quiet_slot = true;
+				yield if (quiet) quiet_redirect else "";
+			}
+			else -> {
+				handled = false;
+				yield "";
+			}
+		};
+
+		if (!handled) {
+			i = close + 1;
+			continue;
+		}
+
+		if (i > seg_start) out += template.slice(seg_start, i);
+		if (replacement.empty()) {
+			// Avoid leaving double spaces when an optional placeholder expands to empty.
+			var next_idx = close + 1;
+			if (
+				!out.empty()
+				&& out[out.len - 1] == ' '
+				&& (next_idx >= template.len || template[next_idx] == ' ')
+			) {
+				out = out.slice(0, out.len - 1);
+			}
+			seg_start = next_idx;
+		} else {
+			out += replacement;
+			seg_start = close + 1;
+		}
+		i = close + 1;
 	}
 
-	var cmd = "TMPDIR=\"build\" ${cc_bin} -o ${exe_arg} ${c_arg}";
-	if (quiet) cmd = "${cmd} >/dev/null 2>&1";
-	return cmd;
+	if (seg_start < template.len) out += template.slice(seg_start, template.len);
+	val trimmed = out.trim();
+	if (quiet && !has_quiet_slot && !quiet_redirect.empty()) {
+		return "${trimmed} ${quiet_redirect}";
+	}
+	return trimmed;
 }
 
 pub fn ensure_dir(path: Path, what: str): !CompilerErr {
@@ -67,9 +148,15 @@ pub fn exe_cmd_str(path: Path, redirect: str, prefix_dot: bool): str {
 impl CompileOptions {
 
 	pub fn link_executable(*self, c_code: str): !CompilerErr {
+		if (self.build_cmd.empty()) {
+			println("Error: Missing build command template.");
+			println("  Configure [build.<os>] cmd = '...' in kobel.toml.");
+			return CompilerErr.BackendFailed;
+		}
+
 		// Native binary compilation
 		var out = self.output_bin;
-		if (out.empty()) out = "${self.input_path.strip_kb()}.exe";
+		if (out.empty()) out = "${self.input_path.strip_kb()}${self.exe_suffix}";
 
 		val out_path = Path(out);
 		val out_dir = out_path.parent();
@@ -93,7 +180,10 @@ impl CompileOptions {
 
 		// Build to a staging path: a failed backend must never remove the working
 		// executable, and the linker must not have to overwrite a running image.
-		val compile_cmd = c_compile_cmd(c_tmp.raw, stage.raw, self.c_compiler, self.quiet);
+		val compile_cmd = expand_cmd_template(
+			self.build_cmd, c_tmp.raw, stage.raw, self.c_compiler,
+			&self.cflags, &self.ldflags, self.quiet_redirect, self.quiet
+		);
 
 		val exit_code = Process.exec(compile_cmd) !: err -> {
 			if (stage.exists()) stage.remove() !: {};

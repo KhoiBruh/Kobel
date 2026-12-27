@@ -41,7 +41,12 @@ pub struct CompileOptions {
 	pub input_path: str = "",
 	pub output_bin: str = "",
 	pub emit_c_path: str = "",
-	pub c_compiler: str = "cl",
+	pub c_compiler: str = "",
+	pub build_cmd: str = "",
+	pub quiet_redirect: str = "",
+	pub exe_suffix: str = "",
+	pub cflags: List<str> = List<str>(),
+	pub ldflags: List<str> = List<str>(),
 	pub only_emit_c: bool = false,
 	pub extra_roots: List<str> = List(),
 	pub quiet: bool = false

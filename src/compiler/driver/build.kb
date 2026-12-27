@@ -23,9 +23,9 @@ pub fn cmd_build(manifest_path: str): !CompilerErr {
 	println("Building ${config.name} v${config.version} [${config.entry} -> ${config.output}]...");
 
 	var options = CompileOptions();
+	apply_project_build_config(&options, &config);
 	options.input_path = config.entry;
 	options.output_bin = config.output;
-	options.c_compiler = config.cc;
 	options.compile()?;
 
 	val build_dir = Path("build");

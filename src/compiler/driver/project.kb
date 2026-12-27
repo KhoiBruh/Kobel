@@ -42,7 +42,7 @@ pub fn collect_kb_files(dir: str, prefix: str): List<str> {
 	return files;
 }
 
-pub fn compute_project_stamp(config: ProjectConfig, manifest_path: str): str {
+pub fn compute_project_stamp(config: *ProjectConfig, manifest_path: str): str {
 	val manifest = Path(manifest_path);
 	var stamp_seed = manifest.read_text() !: "";
 	val entry_path = Path(config.entry);
@@ -77,4 +77,15 @@ pub fn load_project_config_optional(manifest_path: str): ProjectConfig ! Compile
 		println("Error: Invalid '${manifest_path}' (${err}).");
 		return CompilerErr.ManifestNotFound;
 	};
+}
+
+pub fn apply_project_build_config(opts: &CompileOptions, config: *ProjectConfig) {
+	opts.c_compiler = config.cc;
+	opts.build_cmd = config.build_cmd;
+	opts.quiet_redirect = config.quiet_redirect;
+	opts.exe_suffix = config.exe_ext;
+	opts.cflags.clear();
+	opts.cflags.extend(config.cflags);
+	opts.ldflags.clear();
+	opts.ldflags.extend(config.ldflags);
 }

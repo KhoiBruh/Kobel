@@ -48,12 +48,12 @@ pub fn cmd_test(manifest_path: str, filter: str): !CompilerErr {
 
 		val test_path = Path(test);
 		val test_name = test_path.stem();
-		val test_bin_path = build_dir.join("${test_name}.test_bin.exe");
+		val test_bin_path = build_dir.join("${test_name}.test_bin${config.exe_ext}");
 
 		var opts = CompileOptions();
+		apply_project_build_config(&opts, &config);
 		opts.input_path = test;
 		opts.output_bin = test_bin_path.raw;
-		opts.c_compiler = config.cc;
 		opts.quiet = true;
 		// Shared fixtures live under `tests/testsupport`, importable as
 		// `testsupport.*` from every suite.
@@ -70,9 +70,8 @@ pub fn cmd_test(manifest_path: str, filter: str): !CompilerErr {
 			continue;
 		}
 
-		val run_cmd = exe_cmd_str(
-			test_bin_path, if (System.is_windows()) " >nul 2>nul" else " >/dev/null 2>&1", false
-		);
+		val run_redirect = if (config.quiet_redirect.empty()) "" else " ${config.quiet_redirect}";
+		val run_cmd = exe_cmd_str(test_bin_path, run_redirect, false);
 		var spawn_ok = true;
 		val test_res = Process.exec(run_cmd) !: {
 			spawn_ok = false;

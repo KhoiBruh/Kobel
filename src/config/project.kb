@@ -2,16 +2,27 @@ mod config;
 
 use std.io.*;
 use std.filesystem.*;
+use std.system.*;
+use std.collections.List;
 
 // ============================================================================
 // Mini-TOML Parser and Project Configuration
 //
 // Parses a lightweight subset of TOML sufficient for project manifests
-// like `kobel.toml`:
-//   [section]
-//   key = "value"
-//   key = value
+// like `kobel.toml`, including per-OS build overrides:
+//   [build]
+//   [build.windows]
+//   [build.unix]
+//   [build.linux]
+//   [build.macos]
 // ============================================================================
+
+pub fn host_os_name(): str {
+	if (System.is_windows()) return "windows";
+	if (Path("/System/Library/CoreServices/SystemVersion.plist").exists()) return "macos";
+	if (Path("/proc/version").exists()) return "linux";
+	return "unix";
+}
 
 pub struct ProjectConfig {
 	pub name: str = "kobel",
@@ -19,12 +30,59 @@ pub struct ProjectConfig {
 	pub entry: str = "src/main.kb",
 	pub output: str = "build/kobel.exe",
 	pub cc: str = "cl",
+	pub build_cmd: str = "",
+	pub quiet_redirect: str = "",
+	pub exe_ext: str = "",
+	pub cflags: List<str> = List<str>(),
+	pub ldflags: List<str> = List<str>(),
 	pub test_dir: str = "tests"
+}
+
+fn apply_build_section(
+	cfg: &ProjectConfig, doc: *Toml, section: str, cur_entry: str
+): str {
+	var next_entry = cur_entry;
+	val entry_key = "${section}.entry";
+	if (entry_key in doc) {
+		val v = doc.try_get(entry_key) !: "";
+		if (!v.empty()) next_entry = v;
+	}
+	val output_key = "${section}.output";
+	if (output_key in doc) {
+		val v = doc.try_get(output_key) !: "";
+		if (!v.empty()) cfg.output = v;
+	}
+	val cc_key = "${section}.cc";
+	if (cc_key in doc) {
+		val v = doc.try_get(cc_key) !: "";
+		if (!v.empty()) cfg.cc = v;
+	}
+	val cmd_key = "${section}.cmd";
+	if (cmd_key in doc) {
+		cfg.build_cmd = doc.try_get(cmd_key) !: "";
+	}
+	val quiet_key = "${section}.quiet";
+	if (quiet_key in doc) {
+		cfg.quiet_redirect = doc.try_get(quiet_key) !: "";
+	}
+	val ext_key = "${section}.exe_ext";
+	if (ext_key in doc) {
+		cfg.exe_ext = doc.try_get(ext_key) !: "";
+	}
+	val cflags_key = "${section}.cflags";
+	if (cflags_key in doc) {
+		cfg.cflags = doc.get_list(cflags_key);
+	}
+	val ldflags_key = "${section}.ldflags";
+	if (ldflags_key in doc) {
+		cfg.ldflags = doc.get_list(ldflags_key);
+	}
+	return next_entry;
 }
 
 impl ProjectConfig {
 
-	pub fn load(manifest_path: str): ProjectConfig ! ConfigErr {
+	pub fn load_for_os(manifest_path: str, target_os: str): ProjectConfig ! ConfigErr {
 		var cfg = ProjectConfig();
 		val manifest_p = Path(manifest_path);
 		if (!manifest_p.exists()) return ConfigErr.ManifestNotFound;
@@ -36,22 +94,31 @@ impl ProjectConfig {
 
 		var package_entry = "";
 		var build_entry = "";
-		for ((key, val_str) in doc) {
-			if (val_str.empty()) continue;
-			when (key) {
-				"package.name" -> cfg.name = val_str;
-				"package.version" -> cfg.version = val_str;
-				"package.entry" -> package_entry = val_str;
-				"build.entry" -> build_entry = val_str;
-				"build.output" -> cfg.output = val_str;
-				"build.cc" -> cfg.cc = val_str;
-				"test.dir" -> cfg.test_dir = val_str;
-			}
+		val pkg_name = doc.get("package.name", "");
+		if (!pkg_name.empty()) cfg.name = pkg_name;
+		val pkg_ver = doc.get("package.version", "");
+		if (!pkg_ver.empty()) cfg.version = pkg_ver;
+		val pkg_entry = doc.get("package.entry", "");
+		if (!pkg_entry.empty()) package_entry = pkg_entry;
+		val test_dir = doc.get("test.dir", "");
+		if (!test_dir.empty()) cfg.test_dir = test_dir;
+
+		// Resolution order: [build] -> [build.unix] (non-Windows) -> [build.<target_os>]
+		build_entry = apply_build_section(&cfg, &doc, "build", build_entry);
+		if (target_os != "windows") {
+			build_entry = apply_build_section(&cfg, &doc, "build.unix", build_entry);
 		}
+		if (target_os != "unix" && !target_os.empty()) {
+			build_entry = apply_build_section(&cfg, &doc, "build.${target_os}", build_entry);
+		}
+
 		if (!package_entry.empty()) cfg.entry = package_entry;
 		else if (!build_entry.empty()) cfg.entry = build_entry;
 
 		return cfg;
 	}
+
+	pub fn load(manifest_path: str): ProjectConfig ! ConfigErr =>
+		Self.load_for_os(manifest_path, host_os_name());
 
 }
