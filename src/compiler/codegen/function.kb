@@ -263,6 +263,9 @@ impl CCodeGen {
 			val sig = if (has_cli_args) "int main(int argc, char** argv)" else "int main(void)";
 			val args_pass = if (has_cli_args) "__kobel_args" else "";
 			self.out += "${sig} {\n";
+			if (self.has_alloc_backend) {
+				self.out += "    kobel_alloc_hook = std__memory__os_alloc;\n";
+			}
 			if (has_cli_args) {
 				val arr_c_ty = if (f.params[0].type_node != null) self.c_type_from_type_node(f.params[0].type_node) else "std__collections__Slice_str";
 				self.out += "    size_t __kobel_argc = argc > 0 ? (size_t)argc : 0;\n";

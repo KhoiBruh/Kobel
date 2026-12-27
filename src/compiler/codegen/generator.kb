@@ -56,7 +56,8 @@ pub struct CCodeGen {
 	pub symtab: ?*SymbolTable = null,
 	pub active_lambda_captures: List<LambdaCapture> = List(),
 	pub current_fn_display_name: str = "",
-	pub in_eu_main: bool = false
+	pub in_eu_main: bool = false,
+	pub has_alloc_backend: bool = false
 }
 
 impl CCodeGen {

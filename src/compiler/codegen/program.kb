@@ -23,10 +23,11 @@ impl CCodeGen {
 
 			// 1. C Standard Headers & Runtime Helpers & Reachability Analysis
 			val live = self.compute_reachable(prog);
-			if (live.has_fn("std__memory__os_alloc")) {
-				self.out += "#define KOBEL_HAS_ALLOC_BACKEND 1\n";
-			}
+			self.has_alloc_backend = live.has_fn("std__memory__os_alloc");
 			self.out += C_PRELUDE;
+			if (self.has_alloc_backend) {
+				self.out += "uint8_t* std__memory__os_alloc(size_t size);\n";
+			}
 
 			// 1b. Emit deduplicated C `#include` directives from live `@header` declarations
 			var emitted_headers = HashSet<str>();

@@ -565,6 +565,15 @@ impl CCodeGen {
 			return "((kobel_str){ (const char*)${ptr_c}, (size_t)${len_c} })";
 		}
 
+		if (callee is IdentifierExpr as id && id.name == "kobel_concat" && call.args.len >= 1) {
+			val count_c = self.gen_expr(call.args[0]);
+			var parts = List<str>();
+			for (i in 1..<call.args.len) {
+				parts += self.gen_expr(call.args[i]);
+			}
+			return "kobel_concat((const kobel_str[]){ ${parts.join(", ")} }, ${count_c})";
+		}
+
 		val callee_str = self.gen_expr_prec(call.callee, PREC_POSTFIX);
 
 		var is_vararg_call = false;
