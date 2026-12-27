@@ -166,7 +166,8 @@ fn test_sema_rejects_unknown_attrs() {
 fn test_header_attr_validation() {
 	val bad_cases = Array<str>(
 		"@header(\"a.h\") fn not_extern() {}",
-		"@header(\"a.h\") struct S { x: i32 }",
+		"@header(\"a.h\") struct S<T> { x: T }",
+		"@header(\"a.h\") enum E { A(x: i32), B }",
 		"@header extern \"C\" { fn f(); }",
 		"@header(\"a.h\", \"b.h\") extern \"C\" { fn f(); }",
 		"@header(123) extern \"C\" { fn f(); }",
@@ -315,6 +316,83 @@ fn test_link_name_and_proto_codegen() {
 	println("  [PASS] test_link_name_and_proto_codegen");
 }
 
+fn test_link_name_and_header_on_types() {
+	val bad_cases = Array<str>(
+		"@link_name(\"g\") struct G<T> { x: T }",
+		"@link_name(\"e\") enum E { A(x: i32), B }"
+	);
+	for (src in bad_cases) {
+		var arena = Arena();
+		var parser = parse_with_arena(src, &arena);
+		val prog = parser.parse_program();
+		var symtab = SymbolTable(&arena);
+		var decl_p = DeclarationCollector(&symtab, &arena);
+		decl_p.collect_program(prog);
+		assert_true(decl_p.errors.len > 0, "Must reject @link_name on generic struct or payload enum");
+	}
+
+	var arena = Arena();
+	val src = """
+		@header("vec2.h")
+		@link_name("k_vec2")
+		struct Vec2 {
+			pub x: f32,
+			pub y: f32
+		}
+
+		@header("vec2.h")
+		@link_name("k_kind")
+		enum Kind: i32 {
+			ZERO = 0,
+			ONE = 1
+		}
+
+		@link_name("exported_pt")
+		struct Pt {
+			pub x: i32
+		}
+
+		@header("vec2.h")
+		extern "C" {
+			@link_name("k_vec2_dot")
+			fn dot(a: Vec2, b: Vec2): f32;
+		}
+
+		fn main() {
+			val a = Vec2(1.0F, 2.0F);
+			val b = Vec2(3.0F, 4.0F);
+			val _d = dot(a, b);
+			val _k = Kind.ONE;
+			val _p = Pt(7);
+		}
+	""";
+	var parser = parse_with_arena(src, &arena);
+	val prog = parser.parse_program();
+	assert_eq_usz(parser.errors.len, 0, "Parser must accept @header/@link_name on struct/enum");
+	var symtab = SymbolTable(&arena);
+	var decl_p = DeclarationCollector(&symtab, &arena);
+	decl_p.collect_program(prog);
+	assert_eq_usz(decl_p.errors.len, 0, "Valid @header/@link_name on types must pass sema");
+	var body_p = BodyChecker(&symtab, &decl_p);
+	body_p.check_program(prog);
+	assert_eq_usz(body_p.errors.len, 0, "Type body check must pass");
+
+	var cg = CCodeGen(&symtab);
+	val c_code = cg.gen_program(prog);
+	assert_true("#include \"vec2.h\"\n" in c_code, "must emit #include \"vec2.h\"");
+	assert_true(!("typedef struct k_vec2" in c_code), "must not re-emit typedef for @header struct");
+	assert_true(!("struct k_vec2 {" in c_code), "must not re-emit body for @header struct");
+	assert_true(!("typedef int32_t k_kind;" in c_code), "must not re-emit typedef for @header enum");
+	assert_true("typedef struct exported_pt exported_pt;" in c_code, "non-header @link_name struct must emit typedef with custom C name");
+	assert_true("k_vec2 a =" in c_code, "local variable must use C type name k_vec2");
+	assert_true("k_vec2_dot(a, b)" in c_code, "call must invoke k_vec2_dot");
+
+	val first = c_code.index_of("#include \"vec2.h\"") !: 0;
+	val rest = c_code.slice(first + 1);
+	assert_true(!("#include \"vec2.h\"" in rest), "#include \"vec2.h\" must be deduplicated");
+	println("  [PASS] test_link_name_and_header_on_types");
+}
+
 fn test_format_attrs() {
 	val src = "@header(\"<vulkan/vulkan.h>\")\nextern \"C\" {\n@link_name(\"vkInit\")\nfn init(): i32;\n}\n@inline\n@cfg(windows = true, level = 2)\npub fn run(): i32 => 0;\n";
 	val formatted = format_source(src, FormatOptions());
@@ -334,6 +412,7 @@ fn main() {
 	test_header_attr_codegen_and_dce();
 	test_link_name_and_proto_validation();
 	test_link_name_and_proto_codegen();
+	test_link_name_and_header_on_types();
 	test_format_attrs();
 	println("[ALL PASSED] Attribute infrastructure tests passed!");
 }
