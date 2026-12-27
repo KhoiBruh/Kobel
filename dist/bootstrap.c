@@ -62164,6 +62164,13 @@ llvm__LlvmBlock entry_bb = llvm__LlvmContext_append_block(&self->ctx, fn_val, KO
 llvm__LlvmBuilder_position_at_end(&self->builder, entry_bb);
 llvm__RawType* self_ty = self_struct != NULL ? compiler__codegen_llvm_c__LlvmCodeGen_ensure_struct_def(self, self_struct).raw : self_ty_fb;
 compiler__codegen_llvm_c__LlvmCodeGen_reset_fn_state(self, fn_val, cname, info.ret_ty, self_ty);
+if (self->in_main && std__collections__HashMap_str_compiler__codegen_llvm_c__LlvmDefEntry_contains(&self->fn_defs, KOBEL_STR("std__memory__os_alloc"))) {
+compiler__codegen_llvm_c__LlvmFnInfo* alloc_info_opt = compiler__codegen_llvm_c__LlvmCodeGen_get_or_declare_fn(self, KOBEL_STR("std__memory__os_alloc"));
+if (alloc_info_opt != NULL) {
+llvm__LlvmValue hook = llvm__LlvmModule_add_global(&self->module, llvm__LlvmContext_ptr_ty(&self->ctx, 0), KOBEL_STR("kobel_alloc_hook"));
+llvm__LlvmBuilder_store(&self->builder, alloc_info_opt->val_ref, hook);
+}
+}
 compiler__codegen_llvm_c__LlvmCodeGen_enter_scope(self);
 uint32_t arg_idx = 0;
 {
@@ -63444,6 +63451,34 @@ return compiler__codegen_llvm_c__LlvmCodeGen_emit_rt_to_str(self, KOBEL_STR("kob
 if (llvm__LlvmType_is_int(((llvm__LlvmType[1]){llvm__LlvmValue_ty(&v)}))) {
 kobel_str nm = compiler__codegen_llvm_c__LlvmCodeGen_is_unsigned_type(self, ty) ? KOBEL_STR("kobel_rt_u64_to_str") : KOBEL_STR("kobel_rt_i64_to_str");
 return compiler__codegen_llvm_c__LlvmCodeGen_emit_rt_to_str(self, nm, llvm__LlvmContext_i64_ty(&self->ctx), v, ty);
+}
+if (llvm__LlvmType_is_pointer(((llvm__LlvmType[1]){llvm__LlvmValue_ty(&v)}))) {
+llvm__LlvmType s_ty = compiler__codegen_llvm_c__LlvmCodeGen_kobel_str_ty(self);
+llvm__LlvmValue slot = compiler__codegen_llvm_c__LlvmCodeGen_entry_alloca(self, s_ty, KOBEL_STR("cstr.out"));
+llvm__LlvmValue fn_val = (llvm__LlvmValue){ self->current_fn };
+llvm__LlvmBlock nn_bb = llvm__LlvmContext_append_block(&self->ctx, fn_val, KOBEL_STR("cstr.nn"));
+llvm__LlvmBlock nl_bb = llvm__LlvmContext_append_block(&self->ctx, fn_val, KOBEL_STR("cstr.nl"));
+llvm__LlvmBlock end_bb = llvm__LlvmContext_append_block(&self->ctx, fn_val, KOBEL_STR("cstr.end"));
+llvm__LlvmValue nz = llvm__LlvmBuilder_icmp(&self->builder, 33, v, llvm__LlvmType_null_val(((llvm__LlvmType[1]){llvm__LlvmValue_ty(&v)})), KOBEL_STR("cstr.nz"));
+llvm__LlvmBuilder_cond_br(&self->builder, nz, nn_bb, nl_bb);
+llvm__LlvmBuilder_position_at_end(&self->builder, nn_bb);
+compiler__codegen_llvm_c__LlvmFnInfo sl_info = compiler__codegen_llvm_c__LlvmCodeGen_ensure_rt_fn(self, KOBEL_STR("strlen"), llvm__LlvmContext_i64_ty(&self->ctx), (llvm__LlvmType[]){ llvm__LlvmContext_ptr_ty(&self->ctx, 0) }, 1);
+std__collections__List_llvm__LlvmValue s_args = std__collections__List_llvm__LlvmValue_new(NULL, 0);
+bool __kobel_alive_s_args = true;
+std__collections__List_llvm__LlvmValue_plus_assign(&s_args, v);
+llvm__LlvmValue sl = llvm__LlvmBuilder_call(&self->builder, sl_info.fn_ty, sl_info.val_ref, &s_args, KOBEL_STR("cstr.len"));
+llvm__LlvmBuilder_store_field(&self->builder, s_ty, slot, 0, v, KOBEL_STR("cstr.p"));
+llvm__LlvmBuilder_store_field(&self->builder, s_ty, slot, 1, sl, KOBEL_STR("cstr.l"));
+llvm__LlvmBuilder_br(&self->builder, end_bb);
+llvm__LlvmBuilder_position_at_end(&self->builder, nl_bb);
+llvm__LlvmBuilder_store_zero(&self->builder, s_ty, slot);
+llvm__LlvmBuilder_br(&self->builder, end_bb);
+llvm__LlvmBuilder_position_at_end(&self->builder, end_bb);
+{
+llvm__LlvmValue __ret_tmp = llvm__LlvmBuilder_load(&self->builder, s_ty, slot, KOBEL_STR("cstr.v"));
+if (__kobel_alive_s_args) __kobel_drop_std__collections__List_llvm__LlvmValue(&s_args);
+return __ret_tmp;
+}
 }
 return compiler__codegen_llvm_c__LlvmCodeGen_make_str_value(self, KOBEL_STR(""));
 }

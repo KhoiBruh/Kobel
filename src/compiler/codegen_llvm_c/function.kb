@@ -339,6 +339,14 @@ impl LlvmCodeGen {
 		val self_ty = if (self_struct != null) self.ensure_struct_def(self_struct).raw else self_ty_fb;
 		self.reset_fn_state(fn_val, cname, info.ret_ty, self_ty);
 
+		if (self.in_main && self.fn_defs.contains("std__memory__os_alloc")) {
+			val alloc_info_opt = self.get_or_declare_fn("std__memory__os_alloc");
+			if (alloc_info_opt != null) {
+				val hook = self.module.add_global(self.ctx.ptr_ty(), "kobel_alloc_hook");
+				self.builder.store(alloc_info_opt.val_ref, hook);
+			}
+		}
+
 		self.enter_scope();
 		var arg_idx: u32 = 0;
 		for (pi, p in f.params) {

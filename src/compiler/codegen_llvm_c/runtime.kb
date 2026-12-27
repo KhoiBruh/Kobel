@@ -188,6 +188,29 @@ impl LlvmCodeGen {
 			val nm = if (self.is_unsigned_type(ty)) "kobel_rt_u64_to_str" else "kobel_rt_i64_to_str";
 			return self.emit_rt_to_str(nm, self.ctx.i64_ty(), v, ty);
 		}
+		if (v.ty().is_pointer()) {
+			val s_ty = self.kobel_str_ty();
+			val slot = self.entry_alloca(s_ty, "cstr.out");
+			val fn_val = LlvmValue(self.current_fn!);
+			val nn_bb = self.ctx.append_block(fn_val, "cstr.nn");
+			val nl_bb = self.ctx.append_block(fn_val, "cstr.nl");
+			val end_bb = self.ctx.append_block(fn_val, "cstr.end");
+			val nz = self.builder.icmp(IntPred.NE, v, v.ty().null_val(), "cstr.nz");
+			self.builder.cond_br(nz, nn_bb, nl_bb);
+			self.builder.position_at_end(nn_bb);
+			val sl_info = self.ensure_rt_fn("strlen", self.ctx.i64_ty(), self.ctx.ptr_ty());
+			var s_args = List<LlvmValue>();
+			s_args += v;
+			val sl = self.builder.call(sl_info.fn_ty, sl_info.val_ref, &s_args, "cstr.len");
+			self.builder.store_field(s_ty, slot, 0, v, "cstr.p");
+			self.builder.store_field(s_ty, slot, 1, sl, "cstr.l");
+			self.builder.br(end_bb);
+			self.builder.position_at_end(nl_bb);
+			self.builder.store_zero(s_ty, slot);
+			self.builder.br(end_bb);
+			self.builder.position_at_end(end_bb);
+			return self.builder.load(s_ty, slot, "cstr.v");
+		}
 		return self.make_str_value("");
 	}
 
