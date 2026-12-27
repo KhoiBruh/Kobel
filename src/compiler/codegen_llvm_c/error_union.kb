@@ -186,21 +186,20 @@ impl LlvmCodeGen {
 
 		val raw_h = ce.handler.unwrap_group();
 		val h_node: ?*AstNode = raw_h;
-		if (raw_h is BlockStmt) {
-			self.push_yield_frame(target_slot, target_ty, end_bb);
-			self.emit_stmt(h_node);
-			self.pop_yield_frame();
-		} else if (raw_h is [ReturnStmt, BreakStmt, ContinueStmt, YieldStmt]) {
-			self.emit_stmt(h_node);
-		} else if (raw_h is CatchExpr as inner_ce) {
-			self.emit_catch_with_target(inner_ce, target_slot, target_ty);
-		} else if (!target_ty.is_void()) {
-			val hv = self.emit_expr(h_node);
-			if (!self.builder.has_terminator()) {
-				self.builder.store(self.coerce_val(hv, self.node_ty(h_node), target_ty), target_slot);
+		when (raw_h) {
+			is BlockStmt -> {
+				self.push_yield_frame(target_slot, target_ty, end_bb);
+				self.emit_stmt(h_node);
+				self.pop_yield_frame();
 			}
-		} else {
-			val _hv = self.emit_expr(h_node);
+			is ReturnStmt, BreakStmt, ContinueStmt, YieldStmt -> self.emit_stmt(h_node);
+			is CatchExpr as inner_ce -> self.emit_catch_with_target(inner_ce, target_slot, target_ty);
+			else -> {
+				val hv = self.emit_expr(h_node);
+				if (!target_ty.is_void() && !self.builder.has_terminator()) {
+					self.builder.store(self.coerce_val(hv, self.node_ty(h_node), target_ty), target_slot);
+				}
+			}
 		}
 
 		if (!self.builder.has_terminator()) {
@@ -245,13 +244,17 @@ impl LlvmCodeGen {
 			vname = iid.name;
 		}
 		if (vname.empty()) return EvalInt();
-		var enum_cand: ?*EnumInfo = null;
-		if (subj_ty is TypePayload.Enum as e1) enum_cand = e1.info;
-		else if (subj_ty is TypePayload.Pointer as pt1 && pt1.pointee is TypePayload.Enum as e2) {
-			enum_cand = e2.info;
-		} else if (subj_ty is TypePayload.Struct as sp1) {
-			enum_cand = st.find_enum_info(sp1.info.c_name) ?: st.find_enum_info(sp1.info.name);
-		}
+		val enum_cand: ?*EnumInfo = when (subj_ty) {
+			is TypePayload.Enum as e1 -> e1.info;
+			is TypePayload.Pointer as pt1 -> {
+				if (pt1.pointee is TypePayload.Enum as e2) yield e2.info;
+				yield null;
+			}
+			is TypePayload.Struct as sp1 -> {
+				yield st.find_enum_info(sp1.info.c_name) ?: st.find_enum_info(sp1.info.name);
+			}
+			else -> null;
+		};
 		val em = enum_cand?.find_member(vname) ?: return EvalInt();
 		return EvalInt(true, em.value);
 	}

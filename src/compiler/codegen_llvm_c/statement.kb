@@ -122,7 +122,7 @@ impl LlvmCodeGen {
 				val ty = if (sem_ty != null) self.llvm_type_from_type(sem_ty)
 					else self.llvm_type_from_ast(vd.type_annotation);
 				if (ty.is_void()) {
-					if (vd.initializer != null) val _v = self.emit_expr(vd.initializer);
+					val _v = self.emit_expr(vd.initializer);
 					return;
 				}
 				val slot = self.entry_alloca(ty, vd.name);
@@ -148,7 +148,7 @@ impl LlvmCodeGen {
 					self.emit_defers_unwind(0);
 					self.builder.ret(cv);
 				} else {
-					if (ret.value != null) val _v = self.emit_expr(ret.value);
+					val _v = self.emit_expr(ret.value);
 					self.emit_defers_unwind(0);
 					self.emit_ret_default(ret_ty, null);
 				}
@@ -215,32 +215,7 @@ impl LlvmCodeGen {
 		}
 		val rhs = self.coerce_val(self.emit_expr(asgn.value), self.node_ty(asgn.value), ty);
 		val cur = self.builder.load(ty, ptr, "cur");
-		val is_flt = ty.is_float();
-		val is_u = self.is_unsigned_type(tgt_sem);
-		val res = when (asgn.op) {
-			TokenType.PLUS_EQUAL -> if (is_flt) self.builder.fadd(cur, rhs, "add")
-				else self.builder.add(cur, rhs, "add");
-			TokenType.MINUS_EQUAL -> if (is_flt) self.builder.fsub(cur, rhs, "sub")
-				else self.builder.sub(cur, rhs, "sub");
-			TokenType.STAR_EQUAL -> if (is_flt) self.builder.fmul(cur, rhs, "mul")
-				else self.builder.mul(cur, rhs, "mul");
-			TokenType.SLASH_EQUAL -> if (is_flt) self.builder.fdiv(cur, rhs, "div")
-				else if (is_u) self.builder.udiv(cur, rhs, "udiv")
-				else self.builder.sdiv(cur, rhs, "sdiv");
-			TokenType.PERCENT_EQUAL -> if (is_flt) self.builder.frem(cur, rhs, "rem")
-				else if (is_u) self.builder.urem(cur, rhs, "urem")
-				else self.builder.srem(cur, rhs, "srem");
-			TokenType.AMPERSAND_EQUAL -> self.builder.bit_and(cur, rhs, "and");
-			TokenType.PIPE_EQUAL -> self.builder.bit_or(cur, rhs, "or");
-			TokenType.CARET_EQUAL -> self.builder.bit_xor(cur, rhs, "xor");
-			TokenType.LESS_LESS_EQUAL -> self.builder.shl(cur, rhs, "shl");
-			TokenType.GREATER_GREATER_EQUAL -> if (is_u) self.builder.lshr(cur, rhs, "lshr")
-				else self.builder.ashr(cur, rhs, "ashr");
-			else -> {
-				self.errors += "llvm-c: unsupported compound assignment '${asgn.op.lexeme()}'";
-				yield cur;
-			}
-		};
+		val res = self.emit_arith_op(asgn.op, cur, rhs, ty.is_float(), self.is_unsigned_type(tgt_sem));
 		self.builder.store(res, ptr);
 	}
 

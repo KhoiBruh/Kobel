@@ -19,47 +19,25 @@ use llvm.*;
 
 impl LlvmCodeGen {
 
+	fn define_named_struct(*self, name: str, fields: ..LlvmType): LlvmType {
+		val s_ty = self.ctx.named_struct_ty(name);
+		var body = List<LlvmType>();
+		for (f in fields) body += f;
+		s_ty.set_struct_body(&body);
+		return s_ty;
+	}
+
 	pub fn init_builtin_types(&self) {
 		val i1_t = self.ctx.i1_ty();
 		val i32_t = self.ctx.i32_ty();
 		val i64_t = self.ctx.i64_ty();
 		val ptr_t = self.ctx.ptr_ty();
 
-		// %kobel_str = { ptr, i64 }
-		val str_s = self.ctx.named_struct_ty("kobel_str");
-		var str_fields = List<LlvmType>();
-		str_fields += ptr_t;
-		str_fields += i64_t;
-		str_s.set_struct_body(&str_fields);
-		self.str_ty = str_s.raw;
-
-		// %kobel_closure = { ptr, ptr }
-		val cls_s = self.ctx.named_struct_ty("kobel_closure");
-		var cls_fields = List<LlvmType>();
-		cls_fields += ptr_t;
-		cls_fields += ptr_t;
-		cls_s.set_struct_body(&cls_fields);
-		self.closure_ty = cls_s.raw;
-
-		// %kobel_loc = { ptr, i64, i64, ptr }
-		val loc_s = self.ctx.named_struct_ty("kobel_loc");
-		var loc_fields = List<LlvmType>();
-		loc_fields += ptr_t;
-		loc_fields += i64_t;
-		loc_fields += i64_t;
-		loc_fields += ptr_t;
-		loc_s.set_struct_body(&loc_fields);
+		self.str_ty = self.define_named_struct("kobel_str", ptr_t, i64_t).raw;
+		self.closure_ty = self.define_named_struct("kobel_closure", ptr_t, ptr_t).raw;
+		val loc_s = self.define_named_struct("kobel_loc", ptr_t, i64_t, i64_t, ptr_t);
 		self.loc_ty = loc_s.raw;
-
-		// %__kobel_main_result = { i1, i32, %kobel_loc, %kobel_loc }
-		val mr_s = self.ctx.named_struct_ty("__kobel_main_result");
-		var mr_fields = List<LlvmType>();
-		mr_fields += i1_t;
-		mr_fields += i32_t;
-		mr_fields += loc_s;
-		mr_fields += loc_s;
-		mr_s.set_struct_body(&mr_fields);
-		self.main_res_ty = mr_s.raw;
+		self.main_res_ty = self.define_named_struct("__kobel_main_result", i1_t, i32_t, loc_s, loc_s).raw;
 	}
 
 	pub fn kobel_str_ty(*self): LlvmType => LlvmType(self.str_ty!);

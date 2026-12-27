@@ -218,6 +218,33 @@ impl LlvmCodeGen {
 		};
 	}
 
+	pub fn emit_arith_op(
+		&self, op: TokenType, lv: LlvmValue, rv: LlvmValue, is_flt: bool, is_u: bool
+	): LlvmValue => when (op) {
+		TokenType.PLUS, TokenType.PLUS_EQUAL ->
+			if (is_flt) self.builder.fadd(lv, rv, "fadd") else self.builder.add(lv, rv, "add");
+		TokenType.MINUS, TokenType.MINUS_EQUAL ->
+			if (is_flt) self.builder.fsub(lv, rv, "fsub") else self.builder.sub(lv, rv, "sub");
+		TokenType.STAR, TokenType.STAR_EQUAL ->
+			if (is_flt) self.builder.fmul(lv, rv, "fmul") else self.builder.mul(lv, rv, "mul");
+		TokenType.SLASH, TokenType.SLASH_EQUAL -> if (is_flt) self.builder.fdiv(lv, rv, "fdiv")
+			else if (is_u) self.builder.udiv(lv, rv, "udiv")
+			else self.builder.sdiv(lv, rv, "sdiv");
+		TokenType.PERCENT, TokenType.PERCENT_EQUAL -> if (is_flt) self.builder.frem(lv, rv, "frem")
+			else if (is_u) self.builder.urem(lv, rv, "urem")
+			else self.builder.srem(lv, rv, "srem");
+		TokenType.AMPERSAND, TokenType.AMPERSAND_EQUAL -> self.builder.bit_and(lv, rv, "and");
+		TokenType.PIPE, TokenType.PIPE_EQUAL -> self.builder.bit_or(lv, rv, "or");
+		TokenType.CARET, TokenType.CARET_EQUAL -> self.builder.bit_xor(lv, rv, "xor");
+		TokenType.LESS_LESS, TokenType.LESS_LESS_EQUAL -> self.builder.shl(lv, rv, "shl");
+		TokenType.GREATER_GREATER, TokenType.GREATER_GREATER_EQUAL ->
+			if (is_u) self.builder.lshr(lv, rv, "lshr") else self.builder.ashr(lv, rv, "ashr");
+		else -> {
+			self.errors += "llvm-c: unsupported arithmetic op '${op.lexeme()}'";
+			yield lv;
+		}
+	};
+
 	pub fn emit_binary(&self, node: *AstNode, bin: *BinaryExpr): LlvmValue {
 		if (bin.op in [TokenType.AND_AND, TokenType.OR_OR]) return self.emit_logical(bin);
 		if (bin.op == TokenType.QUESTION_COLON) return self.emit_elvis(node, bin);
@@ -259,21 +286,6 @@ impl LlvmCodeGen {
 		val is_u = self.is_unsigned_type(l_sem) || self.is_unsigned_type(r_sem);
 
 		return when (bin.op) {
-			TokenType.PLUS -> if (is_flt) self.builder.fadd(lv, rv, "fadd") else self.builder.add(lv, rv, "add");
-			TokenType.MINUS -> if (is_flt) self.builder.fsub(lv, rv, "fsub") else self.builder.sub(lv, rv, "sub");
-			TokenType.STAR -> if (is_flt) self.builder.fmul(lv, rv, "fmul") else self.builder.mul(lv, rv, "mul");
-			TokenType.SLASH -> if (is_flt) self.builder.fdiv(lv, rv, "fdiv")
-				else if (is_u) self.builder.udiv(lv, rv, "udiv")
-				else self.builder.sdiv(lv, rv, "sdiv");
-			TokenType.PERCENT -> if (is_flt) self.builder.frem(lv, rv, "frem")
-				else if (is_u) self.builder.urem(lv, rv, "urem")
-				else self.builder.srem(lv, rv, "srem");
-			TokenType.AMPERSAND -> self.builder.bit_and(lv, rv, "and");
-			TokenType.PIPE -> self.builder.bit_or(lv, rv, "or");
-			TokenType.CARET -> self.builder.bit_xor(lv, rv, "xor");
-			TokenType.LESS_LESS -> self.builder.shl(lv, rv, "shl");
-			TokenType.GREATER_GREATER -> if (is_u) self.builder.lshr(lv, rv, "lshr")
-				else self.builder.ashr(lv, rv, "ashr");
 			TokenType.EQUAL_EQUAL -> if (is_flt) self.builder.fcmp(RealPred.OEQ, lv, rv, "feq")
 				else self.builder.icmp(IntPred.EQ, lv, rv, "eq");
 			TokenType.BANG_EQUAL -> if (is_flt) self.builder.fcmp(RealPred.ONE, lv, rv, "fne")
@@ -286,10 +298,7 @@ impl LlvmCodeGen {
 				else self.builder.icmp(if (is_u) IntPred.UGT else IntPred.SGT, lv, rv, "gt");
 			TokenType.GREATER_EQUAL -> if (is_flt) self.builder.fcmp(RealPred.OGE, lv, rv, "fge")
 				else self.builder.icmp(if (is_u) IntPred.UGE else IntPred.SGE, lv, rv, "ge");
-			else -> {
-				self.errors += "llvm-c: unsupported binary op '${bin.op.lexeme()}'";
-				yield lv;
-			}
+			else -> self.emit_arith_op(bin.op, lv, rv, is_flt, is_u);
 		};
 	}
 

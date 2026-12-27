@@ -33,6 +33,19 @@ impl LlvmCodeGen {
 		val _d = self.yield_defer_depths.pop() !: 0;
 	}
 
+	pub fn push_loop_frame(&self, break_bb: LlvmBlock, cont_bb: LlvmBlock) {
+		self.loop_breaks += break_bb;
+		self.loop_conts += cont_bb;
+		self.loop_defer_depths += self.defer_entries.len;
+	}
+
+	pub fn pop_loop_frame(&self) {
+		val fallback = LlvmValue(self.current_fn!).entry_block();
+		val _br = self.loop_breaks.pop() !: fallback;
+		val _cn = self.loop_conts.pop() !: fallback;
+		val _dp = self.loop_defer_depths.pop() !: 0;
+	}
+
 	pub fn emit_if_stmt(&self, ifs: *IfStmt) {
 		val fn_val = LlvmValue(self.current_fn!);
 		val cond = self.to_i1(self.emit_expr(ifs.condition));
@@ -102,15 +115,11 @@ impl LlvmCodeGen {
 		self.builder.position_at_end(cond_bb);
 		self.builder.cond_br(self.to_i1(self.emit_expr(ws.condition)), body_bb, end_bb);
 
-		self.loop_breaks += end_bb;
-		self.loop_conts += cond_bb;
-		self.loop_defer_depths += self.defer_entries.len;
+		self.push_loop_frame(end_bb, cond_bb);
 		self.builder.position_at_end(body_bb);
 		self.emit_stmt(ws.body);
 		if (!self.builder.has_terminator()) self.builder.br(cond_bb);
-		val _br = self.loop_breaks.pop() !: end_bb;
-		val _cn = self.loop_conts.pop() !: cond_bb;
-		val _dp = self.loop_defer_depths.pop() !: 0;
+		self.pop_loop_frame();
 
 		self.builder.position_at_end(end_bb);
 	}
@@ -162,15 +171,11 @@ impl LlvmCodeGen {
 		);
 		self.builder.cond_br(cmp, body_bb, end_bb);
 
-		self.loop_breaks += end_bb;
-		self.loop_conts += step_bb;
-		self.loop_defer_depths += self.defer_entries.len;
+		self.push_loop_frame(end_bb, step_bb);
 		self.builder.position_at_end(body_bb);
 		self.emit_stmt(fs.body);
 		if (!self.builder.has_terminator()) self.builder.br(step_bb);
-		val _br = self.loop_breaks.pop() !: end_bb;
-		val _cn = self.loop_conts.pop() !: step_bb;
-		val _dp = self.loop_defer_depths.pop() !: 0;
+		self.pop_loop_frame();
 
 		self.builder.position_at_end(step_bb);
 		self.builder.store(self.builder.add(self.builder.load(ty, slot, "for.i2"), step_v, "for.next"), slot);

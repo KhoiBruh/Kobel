@@ -189,9 +189,11 @@ impl LlvmCodeGen {
 			val p = self.emit_expr(call.args[0]);
 			val idx_v = self.coerce_val(self.emit_expr(call.args[1]), self.node_ty(call.args[1]), self.ctx.i64_ty());
 			val p_ty = self.node_ty(call.args[0]);
-			var elem_ty = if (callee == "raw_offset") self.ctx.i8_ty()
-				else if (callee == "raw_read") self.llvm_type_from_type(self.node_ty(node))
-				else self.llvm_type_from_type(self.node_ty(call.args[2]));
+			var elem_ty = when (callee) {
+				"raw_offset" -> self.ctx.i8_ty();
+				"raw_read" -> self.llvm_type_from_type(self.node_ty(node));
+				else -> self.llvm_type_from_type(self.node_ty(call.args[2]));
+			};
 			if (p_ty is TypePayload.Pointer as pt) elem_ty = self.llvm_type_from_type(pt.pointee);
 			val ep = self.builder.gep_elem(elem_ty, p, idx_v, "raw.p");
 			if (callee == "raw_offset") return EmitResult(true, ep);

@@ -16,13 +16,8 @@ use llvm.*;
 pub fn parse_i64_literal(raw: str): i64 {
 	val sfx = raw.num_suffix();
 	var s = raw.strip_suffix(sfx.len).strip_char('_');
-	while (!s.empty()) {
-		val last = s[s.len - 1];
-		if (last in ['u', 'U', 'l', 'L', 'i', 'I']) {
-			s = s.slice(0, s.len - 1);
-		} else {
-			break;
-		}
+	while (!s.empty() && s[s.len - 1] in ['u', 'U', 'l', 'L', 'i', 'I']) {
+		s = s.slice(0, s.len - 1);
 	}
 	var neg = false;
 	if (s.starts_with("-")) {
@@ -30,29 +25,34 @@ pub fn parse_i64_literal(raw: str): i64 {
 		s = s.slice(1, s.len);
 	}
 	var acc: u64 = 0;
-	if (s.len > 2 && s[0] == '0' && s[1] in ['x', 'X']) {
-		for (i in 2..<s.len) {
-			val c = s[i].code();
-			if (c >= '0'.code() && c <= '9'.code()) acc = acc * 16 + ((c - '0'.code()) as u64);
-			else if (c >= 'a'.code() && c <= 'f'.code()) acc = acc * 16 + ((c - 'a'.code() + 10) as u64);
-			else if (c >= 'A'.code() && c <= 'F'.code()) acc = acc * 16 + ((c - 'A'.code() + 10) as u64);
-			else break;
-		}
-	} else if (s.len > 2 && s[0] == '0' && s[1] in ['b', 'B']) {
-		for (i in 2..<s.len) {
-			if (s[i] !in ['0', '1']) break;
-			acc = acc * 2 + (if (s[i] == '1') 1 as u64 else 0 as u64);
-		}
-	} else if (s.len > 2 && s[0] == '0' && s[1] in ['o', 'O']) {
-		for (i in 2..<s.len) {
-			if (s[i] < '0' || s[i] > '7') break;
-			acc = acc * 8 + ((s[i].code() - '0'.code()) as u64);
+	if (s.len > 2 && s[0] == '0' && s[1] in ['x', 'X', 'b', 'B', 'o', 'O']) {
+		when (s[1]) {
+			'x', 'X' -> {
+				for (i in 2..<s.len) {
+					val ch = s[i];
+					if (ch in '0'..'9') acc = acc * 16 + ((ch.code() - '0'.code()) as u64);
+					else if (ch in 'a'..'f') acc = acc * 16 + ((ch.code() - 'a'.code() + 10) as u64);
+					else if (ch in 'A'..'F') acc = acc * 16 + ((ch.code() - 'A'.code() + 10) as u64);
+					else break;
+				}
+			}
+			'b', 'B' -> {
+				for (i in 2..<s.len) {
+					if (s[i] !in ['0', '1']) break;
+					acc = acc * 2 + (if (s[i] == '1') 1 as u64 else 0 as u64);
+				}
+			}
+			else -> {
+				for (i in 2..<s.len) {
+					if (s[i] !in '0'..'7') break;
+					acc = acc * 8 + ((s[i].code() - '0'.code()) as u64);
+				}
+			}
 		}
 	} else {
 		for (i in 0..<s.len) {
-			val c = s[i].code();
-			if (c < '0'.code() || c > '9'.code()) break;
-			acc = acc * 10 + ((c - '0'.code()) as u64);
+			if (s[i] !in '0'..'9') break;
+			acc = acc * 10 + ((s[i].code() - '0'.code()) as u64);
 		}
 	}
 	val signed_val = acc as i64;
@@ -66,21 +66,19 @@ pub fn parse_f64_literal(raw: str): f64 {
 	}
 	var i: usz = 0;
 	var neg = false;
-	if (i < s.len && s[i] == '-') {
-		neg = true;
-		i++;
-	} else if (i < s.len && s[i] == '+') {
+	if (i < s.len && s[i] in ['-', '+']) {
+		neg = s[i] == '-';
 		i++;
 	}
 	var val_f: f64 = 0.0;
-	while (i < s.len && s[i] >= '0' && s[i] <= '9') {
+	while (i < s.len && s[i] in '0'..'9') {
 		val_f = val_f * 10.0 + ((s[i].code() - '0'.code()) as f64);
 		i++;
 	}
 	if (i < s.len && s[i] == '.') {
 		i++;
 		var place: f64 = 0.1;
-		while (i < s.len && s[i] >= '0' && s[i] <= '9') {
+		while (i < s.len && s[i] in '0'..'9') {
 			val_f = val_f + ((s[i].code() - '0'.code()) as f64) * place;
 			place = place * 0.1;
 			i++;
@@ -89,14 +87,12 @@ pub fn parse_f64_literal(raw: str): f64 {
 	if (i < s.len && s[i] in ['e', 'E']) {
 		i++;
 		var exp_neg = false;
-		if (i < s.len && s[i] == '-') {
-			exp_neg = true;
-			i++;
-		} else if (i < s.len && s[i] == '+') {
+		if (i < s.len && s[i] in ['-', '+']) {
+			exp_neg = s[i] == '-';
 			i++;
 		}
 		var exp_n = 0;
-		while (i < s.len && s[i] >= '0' && s[i] <= '9') {
+		while (i < s.len && s[i] in '0'..'9') {
 			exp_n = exp_n * 10 + (s[i].code() - '0'.code());
 			i++;
 		}
