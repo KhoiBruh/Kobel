@@ -1,0 +1,319 @@
+mod compiler.codegen_llvm_c;
+
+use std.collections.*;
+
+use compiler.ast.*;
+use compiler.lexer.*;
+use compiler.semantic.types.*;
+use compiler.semantic.symbols.*;
+use llvm.*;
+
+/*
+ * ============================================================================
+ * compiler.codegen_llvm_c.types — Type mapping and structural layout cache
+ *
+ * Registers named structs before populating bodies so recursive pointer cycles
+ * (`Node -> ?*Node`) resolve without infinite recursion.
+ * ============================================================================
+ */
+
+impl LlvmCodeGen {
+
+	pub fn init_builtin_types(&self) {
+		val i1_t = self.ctx.i1_ty();
+		val i32_t = self.ctx.i32_ty();
+		val i64_t = self.ctx.i64_ty();
+		val ptr_t = self.ctx.ptr_ty();
+
+		// %kobel_str = { ptr, i64 }
+		val str_s = self.ctx.named_struct_ty("kobel_str");
+		var str_fields = List<LlvmType>();
+		str_fields += ptr_t;
+		str_fields += i64_t;
+		str_s.set_struct_body(&str_fields);
+		self.str_ty = str_s.raw;
+
+		// %kobel_closure = { ptr, ptr }
+		val cls_s = self.ctx.named_struct_ty("kobel_closure");
+		var cls_fields = List<LlvmType>();
+		cls_fields += ptr_t;
+		cls_fields += ptr_t;
+		cls_s.set_struct_body(&cls_fields);
+		self.closure_ty = cls_s.raw;
+
+		// %kobel_loc = { ptr, i64, i64, ptr }
+		val loc_s = self.ctx.named_struct_ty("kobel_loc");
+		var loc_fields = List<LlvmType>();
+		loc_fields += ptr_t;
+		loc_fields += i64_t;
+		loc_fields += i64_t;
+		loc_fields += ptr_t;
+		loc_s.set_struct_body(&loc_fields);
+		self.loc_ty = loc_s.raw;
+
+		// %__kobel_main_result = { i1, i32, %kobel_loc, %kobel_loc }
+		val mr_s = self.ctx.named_struct_ty("__kobel_main_result");
+		var mr_fields = List<LlvmType>();
+		mr_fields += i1_t;
+		mr_fields += i32_t;
+		mr_fields += loc_s;
+		mr_fields += loc_s;
+		mr_s.set_struct_body(&mr_fields);
+		self.main_res_ty = mr_s.raw;
+	}
+
+	pub fn kobel_str_ty(*self): LlvmType => LlvmType(self.str_ty!);
+
+	pub fn node_ty(*self, node: ?*AstNode): ?*Type {
+		val n = node ?: return null;
+		val st = self.symtab ?: return null;
+		val direct = st.get_node_type(n);
+		if (direct != null) return direct;
+		if (n is GroupExpr as g) return self.node_ty(g.expr);
+		return null;
+	}
+
+	pub fn decl_name(*self, node: ?*AstNode, fallback: str): str {
+		val n = node ?: return fallback;
+		val st = self.symtab ?: return fallback;
+		return st.node_c_name(n, fallback);
+	}
+
+	pub fn member_object(*self, mem_node: *AstNode, mem: *MemberExpr): &AstNode {
+		val rep = self.symtab?.get_obj_replace(mem_node);
+		return rep ?: mem.object;
+	}
+
+	pub fn is_std_node(*self, node: *AstNode): bool {
+		if (self.symtab == null || node.span.file_id == 0) return false;
+		val path = self.symtab.file_path_of(node.span.file_id);
+		return "/lib/std/" in path || path.starts_with("lib/std/");
+	}
+
+	pub fn is_unsigned_type(*self, ty: ?*Type): bool {
+		val t = ty ?: return false;
+		return t.is_unsigned_integer() || t.kind == DataType.CHAR;
+	}
+
+	pub fn find_struct_by_cname(*self, cname: str): ?*StructType {
+		val st = self.symtab ?: return null;
+		for (entry in st.struct_types) {
+			if (entry.ty is TypePayload.Struct as sp) {
+				if (sp.info.c_name == cname || sp.info.name == cname) return sp.info;
+			}
+		}
+		return null;
+	}
+
+	pub fn find_field_index(*self, st: *StructType, name: str): i64 {
+		for (i, f in st.fields) {
+			if (f.name == name) return i as i64;
+		}
+		return -1;
+	}
+
+	pub fn register_enum_vals(&self, info: *EnumInfo) {
+		for (m in info.members) {
+			self.enum_vals["${info.c_name}__${m.name}"] = m.value;
+			self.enum_vals["${info.c_name}__${m.name}__TAG"] = m.value;
+			self.enum_vals["${info.name}__${m.name}__TAG"] = m.value;
+			self.enum_vals["${info.name}.${m.name}"] = m.value;
+		}
+	}
+
+	pub fn enum_member_info(*self, mem: *MemberExpr): ?*EnumMemberInfo {
+		val st = self.symtab ?: return null;
+		val obj_u = mem.object.unwrap_group();
+		if (obj_u is IdentifierExpr as oid) {
+			val en = st.find_enum_info(oid.name) ?: return null;
+			return en.find_member(mem.member);
+		}
+		return null;
+	}
+
+	pub fn ensure_payload_enum_def(&self, info: *EnumInfo): LlvmType {
+		val existing = self.struct_tys[info.c_name];
+		if (existing != null) return LlvmType(*existing);
+
+		val s_ty = self.ctx.named_struct_ty(info.c_name);
+		self.struct_tys[info.c_name] = s_ty.raw;
+
+		var max_p: usz = 8;
+		for (m in info.members) {
+			if (m.payload_ty != null && m.payload_ty.size > max_p) max_p = m.payload_ty.size;
+		}
+		max_p = ((max_p + 7) / 8) * 8;
+
+		var fields = List<LlvmType>();
+		fields += self.ctx.i32_ty();
+		if (info.is_fault) {
+			fields += self.ctx.i32_ty();
+			fields += LlvmType(self.loc_ty!);
+		}
+		fields += self.ctx.i8_ty().array_of(max_p as u64);
+		s_ty.set_struct_body(&fields);
+		return s_ty;
+	}
+
+	pub fn ensure_error_union_def(&self, cname: str, ok_ty: *Type, err_ty: *Type): LlvmType {
+		val existing = self.struct_tys[cname];
+		if (existing != null) return LlvmType(*existing);
+
+		val s_ty = self.ctx.named_struct_ty(cname);
+		self.struct_tys[cname] = s_ty.raw;
+
+		var max_b: usz = 8;
+		if (ok_ty.size > max_b) max_b = ok_ty.size;
+		if (err_ty.size > max_b) max_b = err_ty.size;
+		max_b = ((max_b + 7) / 8) * 8;
+
+		var fields = List<LlvmType>();
+		fields += self.ctx.i1_ty();
+		fields += self.ctx.i8_ty().array_of(max_b as u64);
+		s_ty.set_struct_body(&fields);
+		return s_ty;
+	}
+
+	pub fn ensure_struct_def(&self, info: *StructType): LlvmType {
+		val en = self.symtab?.find_enum_info(info.c_name) ?: self.symtab?.find_enum_info(info.name);
+		if (en != null && (en.is_payload || en.is_fault)) {
+			return self.ensure_payload_enum_def(en);
+		}
+		val existing = self.struct_tys[info.c_name];
+		if (existing != null) return LlvmType(*existing);
+
+		// Register opaque named type first so self-referential fields terminate cleanly.
+		val s_ty = self.ctx.named_struct_ty(info.c_name);
+		self.struct_tys[info.c_name] = s_ty.raw;
+
+		var fields = List<LlvmType>();
+		for (f in info.fields) fields += self.llvm_type_from_type(f.type_ptr);
+		if (fields.empty()) fields += self.ctx.i8_ty();
+		s_ty.set_struct_body(&fields);
+		return s_ty;
+	}
+
+	pub fn llvm_type_from_name(*self, name: str): LlvmType => when (name) {
+		"none" -> self.ctx.void_ty();
+		"bool" -> self.ctx.i1_ty();
+		"char", "i8", "u8" -> self.ctx.i8_ty();
+		"i16", "u16" -> self.ctx.i16_ty();
+		"i32", "u32" -> self.ctx.i32_ty();
+		"i64", "u64", "isz", "usz" -> self.ctx.i64_ty();
+		"f32" -> self.ctx.f32_ty();
+		"f64" -> self.ctx.f64_ty();
+		"str" -> LlvmType(self.str_ty!);
+		else -> self.ctx.ptr_ty();
+	};
+
+	pub fn llvm_type_from_type(&self, ty: ?*Type): LlvmType {
+		val t = ty ?: return self.ctx.void_ty();
+		if (t is TypePayload.Enum as ep) {
+			if (ep.info.is_payload || ep.info.is_fault) return self.ensure_payload_enum_def(ep.info);
+			return self.llvm_type_from_type(ep.info.underlying);
+		}
+		return when (t.kind) {
+			DataType.NONE -> self.ctx.void_ty();
+			DataType.BOOL -> self.ctx.i1_ty();
+			DataType.CHAR, DataType.I8, DataType.U8 -> self.ctx.i8_ty();
+			DataType.I16, DataType.U16 -> self.ctx.i16_ty();
+			DataType.I32, DataType.U32 -> self.ctx.i32_ty();
+			DataType.I64, DataType.U64, DataType.ISZ, DataType.USZ -> self.ctx.i64_ty();
+			DataType.F32 -> self.ctx.f32_ty();
+			DataType.F64 -> self.ctx.f64_ty();
+			DataType.STR -> LlvmType(self.str_ty!);
+			DataType.POINTER, DataType.FN_PTR -> self.ctx.ptr_ty();
+			DataType.FN -> LlvmType(self.closure_ty!);
+			DataType.STRUCT -> {
+				if (t is TypePayload.Struct as sp) yield self.ensure_struct_def(sp.info);
+				yield self.ctx.ptr_ty();
+			}
+			DataType.ARRAY -> {
+				if (t is TypePayload.Array as arr) {
+					val elem = self.llvm_type_from_type(arr.elem);
+					if (arr.length > 0) yield elem.array_of(arr.length as u64);
+				}
+				yield self.ctx.ptr_ty();
+			}
+			DataType.ERROR_UNION -> {
+				if (t is TypePayload.ErrorUnion as eu) {
+					yield self.ensure_error_union_def(eu.c_name, eu.ok, eu.err);
+				}
+				yield self.ctx.ptr_ty();
+			}
+			DataType.TUPLE -> {
+				if (t is TypePayload.Tuple as tup) {
+					var parts = List<LlvmType>();
+					for (el in tup.elements) parts += self.llvm_type_from_type(el);
+					yield self.ctx.struct_ty(&parts);
+				}
+				yield self.ctx.ptr_ty();
+			}
+		};
+	}
+
+	pub fn llvm_type_from_ast(&self, node: ?*AstNode): LlvmType {
+		val n = node ?: return self.ctx.void_ty();
+		val sem = self.node_ty(n);
+		if (sem != null) return self.llvm_type_from_type(sem);
+		return when (n) {
+			is NamedType as nt -> {
+				val cached = self.struct_tys[nt.name];
+				if (cached != null) yield LlvmType(*cached);
+				val st = self.find_struct_by_cname(nt.name);
+				if (st != null) yield self.ensure_struct_def(st);
+				val en = self.symtab?.find_enum_info(nt.name);
+				if (en != null && !en.is_payload) yield self.llvm_type_from_type(en.underlying);
+				yield self.llvm_type_from_name(nt.name);
+			}
+			is FnType -> LlvmType(self.closure_ty!);
+			is PointerType, FnPtrType -> self.ctx.ptr_ty();
+			is ArrayType as at -> {
+				if (at.size > 0) yield self.llvm_type_from_ast(at.element_type).array_of(at.size as u64);
+				yield self.ctx.ptr_ty();
+			}
+			else -> self.ctx.i64_ty();
+		};
+	}
+
+	pub fn coerce_val(*self, v: LlvmValue, from_ty: ?*Type, to_ty: LlvmType): LlvmValue {
+		val cur_ty = v.ty();
+		if (cur_ty.eq(to_ty) || to_ty.is_void()) return v;
+
+		if (cur_ty.is_int() && to_ty.is_int()) {
+			val cw = cur_ty.int_width();
+			val tw = to_ty.int_width();
+			if (tw > cw) {
+				if (self.is_unsigned_type(from_ty)) return self.builder.zext(v, to_ty, "zext");
+				return self.builder.sext(v, to_ty, "sext");
+			}
+			if (tw < cw) return self.builder.trunc(v, to_ty, "trunc");
+			return v;
+		}
+		if (cur_ty.is_int() && to_ty.is_float()) {
+			if (self.is_unsigned_type(from_ty)) return self.builder.ui_to_fp(v, to_ty, "uitofp");
+			return self.builder.si_to_fp(v, to_ty, "sitofp");
+		}
+		if (cur_ty.is_float() && to_ty.is_int()) {
+			if (self.is_unsigned_type(from_ty)) return self.builder.fp_to_ui(v, to_ty, "fptoui");
+			return self.builder.fp_to_si(v, to_ty, "fptosi");
+		}
+		if (cur_ty.is_float() && to_ty.is_float()) {
+			if (to_ty.kind_raw() == TypeKind.DOUBLE.value) return self.builder.fp_ext(v, to_ty, "fpext");
+			return self.builder.fp_trunc(v, to_ty, "fptrunc");
+		}
+		if (cur_ty.is_pointer() && to_ty.is_int()) {
+			return self.builder.ptr_to_int(v, to_ty, "p2i");
+		}
+		if (cur_ty.is_int() && to_ty.is_pointer()) {
+			return self.builder.int_to_ptr(v, to_ty, "i2p");
+		}
+		return v;
+	}
+
+	pub fn zero_val(*self, ty: LlvmType): LlvmValue {
+		if (ty.is_void()) return self.ctx.i32_ty().const_int(0);
+		return ty.null_val();
+	}
+
+}

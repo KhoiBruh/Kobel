@@ -87,6 +87,17 @@ impl LlvmContext {
 		);
 	}
 
+	pub fn const_named_struct(
+		*self, struct_ty: LlvmType, values: *List<LlvmValue>
+	): LlvmValue {
+		val len = values.len;
+		if (len == 0) return LlvmValue(const_named_struct(struct_ty.raw, null, 0));
+
+		var buffer = array_uninit<*RawValue>(len);
+		for (i in 0..<len) buffer[i] = values[i].raw;
+		return LlvmValue(const_named_struct(struct_ty.raw, buffer.data, len as u32));
+	}
+
 	pub fn const_string(*self, text: str, null_terminate: bool = true) => LlvmValue(
 		const_string_in_ctx2(self.raw!, text.c_str(), text.len, if (null_terminate) 0 else 1)
 	);

@@ -1,0 +1,1336 @@
+mod compiler.codegen_llvm_c;
+
+use std.collections.*;
+
+use compiler.ast.*;
+use compiler.lexer.*;
+use compiler.semantic.types.*;
+use compiler.semantic.symbols.*;
+use llvm.*;
+
+/*
+ * ============================================================================
+ * compiler.codegen_llvm_c.expression — Expressions, calls, structs, & lvalues
+ *
+ * Covers the Milestone 1 core expression set directly via `LlvmBuilder`.
+ * Numeric literal parsers handle hex/bin/oct/`_`/type-suffix integers and
+ * decimal/exponent floats with zero external C calls.
+ * ============================================================================
+ */
+
+pub fn parse_i64_literal(raw: str): i64 {
+	val sfx = raw.num_suffix();
+	var s = raw.strip_suffix(sfx.len).strip_char('_');
+	while (!s.empty()) {
+		val last = s[s.len - 1];
+		if (last == 'u' || last == 'U' || last == 'l' || last == 'L' || last == 'i' || last == 'I') {
+			s = s.slice(0, s.len - 1);
+		} else {
+			break;
+		}
+	}
+	var neg = false;
+	if (s.starts_with("-")) {
+		neg = true;
+		s = s.slice(1, s.len);
+	}
+	var acc: u64 = 0;
+	if (s.len > 2 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) {
+		for (i in 2..<s.len) {
+			val c = s[i].code();
+			if (c >= '0'.code() && c <= '9'.code()) acc = acc * 16 + ((c - '0'.code()) as u64);
+			else if (c >= 'a'.code() && c <= 'f'.code()) acc = acc * 16 + ((c - 'a'.code() + 10) as u64);
+			else if (c >= 'A'.code() && c <= 'F'.code()) acc = acc * 16 + ((c - 'A'.code() + 10) as u64);
+			else break;
+		}
+	} else if (s.len > 2 && s[0] == '0' && (s[1] == 'b' || s[1] == 'B')) {
+		for (i in 2..<s.len) {
+			if (s[i] != '0' && s[i] != '1') break;
+			acc = acc * 2 + (if (s[i] == '1') 1 as u64 else 0 as u64);
+		}
+	} else if (s.len > 2 && s[0] == '0' && (s[1] == 'o' || s[1] == 'O')) {
+		for (i in 2..<s.len) {
+			if (s[i] < '0' || s[i] > '7') break;
+			acc = acc * 8 + ((s[i].code() - '0'.code()) as u64);
+		}
+	} else {
+		for (i in 0..<s.len) {
+			val c = s[i].code();
+			if (c < '0'.code() || c > '9'.code()) break;
+			acc = acc * 10 + ((c - '0'.code()) as u64);
+		}
+	}
+	val signed_val = acc as i64;
+	return if (neg) -signed_val else signed_val;
+}
+
+pub fn parse_f64_literal(raw: str): f64 {
+	var s = raw.strip_char('_');
+	if (s.ends_with("F") || s.ends_with("f") || s.ends_with("D") || s.ends_with("d")) {
+		s = s.slice(0, s.len - 1);
+	}
+	var i: usz = 0;
+	var neg = false;
+	if (i < s.len && s[i] == '-') {
+		neg = true;
+		i++;
+	} else if (i < s.len && s[i] == '+') {
+		i++;
+	}
+	var val_f: f64 = 0.0;
+	while (i < s.len && s[i] >= '0' && s[i] <= '9') {
+		val_f = val_f * 10.0 + ((s[i].code() - '0'.code()) as f64);
+		i++;
+	}
+	if (i < s.len && s[i] == '.') {
+		i++;
+		var place: f64 = 0.1;
+		while (i < s.len && s[i] >= '0' && s[i] <= '9') {
+			val_f = val_f + ((s[i].code() - '0'.code()) as f64) * place;
+			place = place * 0.1;
+			i++;
+		}
+	}
+	if (i < s.len && (s[i] == 'e' || s[i] == 'E')) {
+		i++;
+		var exp_neg = false;
+		if (i < s.len && s[i] == '-') {
+			exp_neg = true;
+			i++;
+		} else if (i < s.len && s[i] == '+') {
+			i++;
+		}
+		var exp_n = 0;
+		while (i < s.len && s[i] >= '0' && s[i] <= '9') {
+			exp_n = exp_n * 10 + (s[i].code() - '0'.code());
+			i++;
+		}
+		var scale: f64 = 1.0;
+		for (_ in 0..<exp_n) scale = scale * 10.0;
+		if (exp_neg) val_f = val_f / scale;
+		else val_f = val_f * scale;
+	}
+	return if (neg) -val_f else val_f;
+}
+
+pub fn parse_char_literal(t: str): i32 {
+	if (t.len >= 3 && t[0] == '\'') {
+		if (t[1] == '\\' && t.len >= 4) {
+			return when (t[2]) {
+				'n' -> 10;
+				'r' -> 13;
+				't' -> 9;
+				'0' -> 0;
+				'\\' -> 92;
+				'\'' -> 39;
+				else -> t[2].code();
+			};
+		}
+		return t[1].code();
+	}
+	return 0;
+}
+
+impl LlvmCodeGen {
+
+	pub fn to_i1(*self, v: LlvmValue): LlvmValue {
+		val ty = v.ty();
+		if (ty.eq(self.ctx.i1_ty())) return v;
+		if (ty.is_pointer()) {
+			return self.builder.icmp(IntPred.NE, v, ty.null_val(), "p.nz");
+		}
+		if (ty.is_int()) {
+			return self.builder.icmp(IntPred.NE, v, ty.const_int(0), "i.nz");
+		}
+		if (ty.is_float()) {
+			return self.builder.fcmp(RealPred.ONE, v, ty.const_real(0.0), "f.nz");
+		}
+		return self.ctx.i1_ty().const_int(0);
+	}
+
+	pub fn emit_expr(&self, node: ?*AstNode): LlvmValue {
+		val n = node ?: return self.ctx.i64_ty().const_int(0);
+		return when (n) {
+			is GroupExpr as g -> self.emit_expr(g.expr);
+			is LiteralExpr as lit -> self.emit_literal(n, lit);
+			is InterpExpr as ie -> self.emit_interp_expr(ie);
+			is IdentifierExpr as id -> self.emit_ident(n, id);
+			is UnaryExpr as un -> self.emit_unary(n, un);
+			is BinaryExpr as bin -> self.emit_binary(n, bin);
+			is CastExpr as cst -> self.emit_cast(cst);
+			is CallExpr as call -> self.emit_call(n, call);
+			is StructCtorExpr as sc -> self.emit_struct_ctor(n, sc);
+			is MemberExpr as mem -> self.emit_member(n, mem);
+			is IndexExpr as idx -> self.emit_index(n, idx);
+			is ArrayLiteralExpr as al -> self.emit_array_literal(n, al);
+			is TupleExpr as tup -> self.emit_tuple_expr(n, tup);
+			is IfExpr as ie -> self.emit_if_expr(n, ie);
+			is WhenExpr as we -> self.emit_when_expr(n, we);
+			is AssignExpr as asgn -> {
+				self.emit_assign_expr(asgn);
+				yield self.ctx.i32_ty().const_int(0);
+			}
+			is UpdateExpr as upd -> {
+				self.emit_update_expr(upd);
+				yield self.ctx.i32_ty().const_int(0);
+			}
+			is FnRefExpr as fr -> {
+				val cname = self.decl_name(n, fr.name);
+				val info = self.get_or_declare_fn(cname);
+				yield if (info != null) info.val_ref else self.ctx.ptr_ty().null_val();
+			}
+			is SizeOfParam as sop -> self.ctx.i64_ty().const_int(
+				parse_i64_literal(sop.size_text) as u64
+			);
+			is EnumCtorExpr as ec -> self.emit_enum_ctor(n, ec);
+			is ErrorUnionWrapExpr as euw -> self.emit_eu_wrap(n, euw);
+			is CatchExpr as ce -> self.emit_catch_expr(n, ce);
+			is IsExpr as is_e -> self.emit_is_expr(n, is_e);
+			else -> {
+				val kind_name = when (n) {
+					is LambdaExpr -> "LambdaExpr";
+					is BlockStmt -> "BlockStmt";
+					is IfStmt -> "IfStmt";
+					is WhileStmt -> "WhileStmt";
+					is ForStmt -> "ForStmt";
+					is ReturnStmt -> "ReturnStmt";
+					is VarDeclStmt -> "VarDeclStmt";
+					is DestructDeclStmt -> "DestructDeclStmt";
+					is WhenStmt -> "WhenStmt";
+					is ExprStmt -> "ExprStmt";
+					is InterpExpr -> "InterpExpr";
+					is NamedType -> "NamedType";
+					else -> "other";
+				};
+				self.errors += "llvm-c: unsupported expression node (${kind_name}) in Milestone 1";
+				yield self.ctx.i64_ty().const_int(0);
+			}
+		};
+	}
+
+	pub fn emit_literal(&self, node: *AstNode, lit: *LiteralExpr): LlvmValue {
+		val ty = self.llvm_type_from_type(self.node_ty(node));
+		return when (lit.literal_kind) {
+			Literal.INTEGER -> {
+				val iv = parse_i64_literal(lit.raw_text);
+				val int_ty = if (ty.is_int()) ty else self.ctx.i64_ty();
+				yield int_ty.const_int(iv as u64, iv < 0);
+			}
+			Literal.FLOAT -> {
+				val fv = parse_f64_literal(lit.raw_text);
+				val flt_ty = if (ty.is_float()) ty else self.ctx.f64_ty();
+				yield flt_ty.const_real(fv);
+			}
+			Literal.BOOLEAN -> self.ctx.i1_ty().const_int(if (lit.raw_text == "true") 1 else 0);
+			Literal.CHARACTER -> self.ctx.i8_ty().const_int(parse_char_literal(lit.raw_text) as u64);
+			Literal.NULL_VAL -> self.ctx.ptr_ty().null_val();
+			Literal.STRING -> self.make_str_value(Self.unescape_str_literal(lit.raw_text));
+		};
+	}
+
+	pub fn emit_ident(&self, node: *AstNode, id: *IdentifierExpr): LlvmValue {
+		val loc = self.locals[id.name];
+		if (loc != null) {
+			return self.builder.load(loc.ty, loc.slot, id.name);
+		}
+		val cname = self.decl_name(node, id.name);
+		val g = self.globals[cname] ?: self.globals[id.name];
+		if (g != null) {
+			if (g.dyn_node != null) return self.emit_expr(g.dyn_node);
+			return self.builder.load(g.ty, g.val_ref, id.name);
+		}
+		val ev = self.enum_vals[cname] ?: self.enum_vals[id.name];
+		if (ev != null) {
+			val ty = self.llvm_type_from_type(self.node_ty(node));
+			val int_ty = if (ty.is_int()) ty else self.ctx.i32_ty();
+			return int_ty.const_int(*ev as u64, *ev < 0);
+		}
+		val fn_info = self.get_or_declare_fn(cname);
+		if (fn_info != null) return fn_info.val_ref;
+
+		self.errors += "llvm-c: unresolved identifier '${id.name}'";
+		return self.ctx.i64_ty().const_int(0);
+	}
+
+	pub fn emit_lvalue(&self, node: ?*AstNode): LlvmValue {
+		val n = node ?: return self.ctx.ptr_ty().null_val();
+		if (n is GroupExpr as g) return self.emit_lvalue(g.expr);
+
+		if (n is IdentifierExpr as id) {
+			val loc = self.locals[id.name];
+			if (loc != null) return loc.slot;
+			val cname = self.decl_name(n, id.name);
+			val g = self.globals[cname] ?: self.globals[id.name];
+			if (g != null) return g.val_ref;
+			self.errors += "llvm-c: unresolved lvalue '${id.name}'";
+			return self.ctx.ptr_ty().null_val();
+		}
+		if (n is UnaryExpr as un && un.op == TokenType.STAR) {
+			return self.emit_expr(un.operand);
+		}
+		if (n is UnaryExpr as un && un.is_postfix && un.op == TokenType.BANG) {
+			return self.emit_expr(un.operand);
+		}
+		if (n is MemberExpr as mem) {
+			val mp = self.try_member_field_ptr(n, mem);
+			if (mp != null) return LlvmValue(mp!);
+		}
+		if (n is IndexExpr as idx) {
+			val ip = self.try_index_elem_ptr(n, idx);
+			if (ip != null) return LlvmValue(ip!);
+		}
+		// Spill rvalue into a temporary entry-block slot.
+		val v = self.emit_expr(n);
+		val slot = self.entry_alloca(v.ty(), "rval.tmp");
+		val _st = self.builder.store(v, slot);
+		return slot;
+	}
+
+	fn try_member_field_ptr(&self, node: *AstNode, mem: *MemberExpr): ?*RawValue {
+		// Error union synthetic accessors generated by LoweringPass (`x.is_ok`, `x.u.ok`, `x.u.err`).
+		if (mem.member == "is_ok") {
+			val obj_ty = self.node_ty(mem.object);
+			if (obj_ty is TypePayload.ErrorUnion as eu) {
+				val eu_ty = self.ensure_error_union_def(eu.c_name, eu.ok, eu.err);
+				val base = self.emit_lvalue(mem.object);
+				return self.builder.struct_gep(eu_ty, base, 0, "eu.okp").raw;
+			}
+		}
+		if (
+			(mem.member == "ok" || mem.member == "err")
+			&& mem.object is MemberExpr as inner_u
+			&& inner_u.member == "u"
+		) {
+			val eu_sem = self.node_ty(inner_u.object);
+			if (eu_sem is TypePayload.ErrorUnion as eu) {
+				val eu_ty = self.ensure_error_union_def(eu.c_name, eu.ok, eu.err);
+				val base = self.emit_lvalue(inner_u.object);
+				return self.builder.struct_gep(eu_ty, base, 1, "eu.pay").raw;
+			}
+		}
+		val obj = self.member_object(node, mem);
+		val obj_sem = self.node_ty(obj) ?: self.node_ty(mem.object);
+		var struct_ptr = self.ctx.ptr_ty().null_val();
+		var st_info: ?*StructType = null;
+		if (obj_sem is TypePayload.Pointer as pt) {
+			struct_ptr = self.emit_expr(obj);
+			if (pt.pointee is TypePayload.Struct as sp) st_info = sp.info;
+		} else {
+			struct_ptr = self.emit_lvalue(obj);
+			if (obj_sem is TypePayload.Struct as sp) st_info = sp.info;
+		}
+		if (st_info != null) {
+			val s_ty = self.ensure_struct_def(st_info);
+			val f_idx = self.find_field_index(st_info, mem.member);
+			if (f_idx >= 0) {
+				return self.builder.struct_gep(s_ty, struct_ptr, f_idx as u32, mem.member).raw;
+			}
+		}
+		return null;
+	}
+
+	fn try_index_elem_ptr(&self, node: *AstNode, idx: *IndexExpr): ?*RawValue {
+		if (idx.target.unwrap_group() is IdentifierExpr as vid) {
+			val is_va = vid.name.ends_with("_data") && self.locals[vid.name] != null;
+			val vd = if (is_va) self.locals[vid.name] else self.locals["${vid.name}_data"];
+			if (vd != null) {
+				val base = self.builder.load(self.ctx.ptr_ty(), vd.slot, "va.base");
+				val i_val = self.coerce_val(
+					self.emit_expr(idx.index), self.node_ty(idx.index), self.ctx.i64_ty()
+				);
+				val elem_ty = self.llvm_type_from_type(self.node_ty(node));
+				var idxs = List<LlvmValue>();
+				idxs += i_val;
+				return self.builder.gep(elem_ty, base, &idxs, "va.elem").raw;
+			}
+		}
+		val tgt_sem = self.node_ty(idx.target);
+		val tgt_ll = self.llvm_type_from_type(tgt_sem);
+		val i_val = self.coerce_val(
+			self.emit_expr(idx.index), self.node_ty(idx.index), self.ctx.i64_ty()
+		);
+		if (tgt_sem is TypePayload.Array) {
+			val base = self.emit_lvalue(idx.target);
+			var idxs = List<LlvmValue>();
+			idxs += self.ctx.i64_ty().const_int(0);
+			idxs += i_val;
+			return self.builder.gep(tgt_ll, base, &idxs, "elem.p").raw;
+		}
+		if (tgt_sem is TypePayload.Pointer as pt) {
+			val elem_ty = self.llvm_type_from_type(pt.pointee);
+			val base = self.emit_expr(idx.target);
+			var idxs = List<LlvmValue>();
+			idxs += i_val;
+			return self.builder.gep(elem_ty, base, &idxs, "ptr.elem").raw;
+		}
+		return null;
+	}
+
+	pub fn emit_unary(&self, node: *AstNode, un: *UnaryExpr): LlvmValue {
+		if (un.is_postfix && un.op == TokenType.BANG) {
+			val op_sem = self.node_ty(un.operand);
+			val op_v = self.emit_expr(un.operand);
+			if (op_sem is TypePayload.ErrorUnion as eu) {
+				val eu_ty = op_v.ty();
+				val eu_slot = self.entry_alloca(eu_ty, "unwrap.eu");
+				val _seu = self.builder.store(op_v, eu_slot);
+				val is_ok = self.builder.load(
+					self.ctx.i1_ty(), self.builder.struct_gep(eu_ty, eu_slot, 0, "ok.p"), "eu.ok"
+				);
+				val fn_val = LlvmValue(self.current_fn!);
+				val ok_bb = self.ctx.append_block(fn_val, "unwrap.ok");
+				val err_bb = self.ctx.append_block(fn_val, "unwrap.err");
+				val _cbr = self.builder.cond_br(is_ok, ok_bb, err_bb);
+				self.builder.position_at_end(err_bb);
+				val e_info = self.ensure_rt_exit();
+				var e_args = List<LlvmValue>();
+				e_args += self.ctx.i32_ty().const_int(1);
+				val _c = self.builder.call(e_info.fn_ty, e_info.val_ref, &e_args);
+				val _u = self.builder.unreachable();
+				self.builder.position_at_end(ok_bb);
+				val ok_ty = self.llvm_type_from_type(eu.ok);
+				if (ok_ty.is_void()) return self.ctx.i32_ty().const_int(0);
+				return self.builder.load(
+					ok_ty, self.builder.struct_gep(eu_ty, eu_slot, 1, "ok.pay"), "unwrap.v"
+				);
+			}
+			return op_v;
+		}
+		if (un.op == TokenType.AMPERSAND) return self.emit_lvalue(un.operand);
+		if (un.op == TokenType.STAR) {
+			val ptr = self.emit_expr(un.operand);
+			val res_ty = self.llvm_type_from_type(self.node_ty(node));
+			return self.builder.load(res_ty, ptr, "deref");
+		}
+		val v = self.emit_expr(un.operand);
+		return when (un.op) {
+			TokenType.MINUS -> if (v.ty().is_float()) self.builder.fneg(v, "fneg")
+				else self.builder.neg(v, "neg");
+			TokenType.BANG -> self.builder.bit_xor(self.to_i1(v), self.ctx.i1_ty().const_int(1), "not");
+			TokenType.TILDE -> self.builder.bit_not(v, "bnot");
+			else -> v;
+		};
+	}
+
+	pub fn emit_binary(&self, node: *AstNode, bin: *BinaryExpr): LlvmValue {
+		val fn_val = LlvmValue(self.current_fn!);
+
+		// Short-circuit `&&` and `||`
+		if (bin.op == TokenType.AND_AND || bin.op == TokenType.OR_OR) {
+			val is_and = bin.op == TokenType.AND_AND;
+			val slot = self.entry_alloca(self.ctx.i1_ty(), "logic");
+			val lv = self.to_i1(self.emit_expr(bin.left));
+			val _st0 = self.builder.store(lv, slot);
+			val rhs_bb = self.ctx.append_block(fn_val, "logic.rhs");
+			val end_bb = self.ctx.append_block(fn_val, "logic.end");
+			if (is_and) {
+				val _c = self.builder.cond_br(lv, rhs_bb, end_bb);
+			} else {
+				val _c = self.builder.cond_br(lv, end_bb, rhs_bb);
+			}
+
+			self.builder.position_at_end(rhs_bb);
+			val rv = self.to_i1(self.emit_expr(bin.right));
+			val _st1 = self.builder.store(rv, slot);
+			val _br = self.builder.br(end_bb);
+
+			self.builder.position_at_end(end_bb);
+			return self.builder.load(self.ctx.i1_ty(), slot, "logic.v");
+		}
+
+		// Elvis `?:` (supports `BlockStmt` RHS like `p ?: return x`)
+		if (bin.op == TokenType.QUESTION_COLON) {
+			val res_ty = self.llvm_type_from_type(self.node_ty(node));
+			val is_void = res_ty.is_void();
+			val slot = if (!is_void) self.entry_alloca(res_ty, "elvis")
+				else self.ctx.i32_ty().const_int(0);
+			val lv = self.emit_expr(bin.left);
+			val is_ok = if (lv.ty().is_pointer()) {
+				self.builder.icmp(IntPred.NE, lv, lv.ty().null_val(), "elvis.nn")
+			} else if (lv.ty().eq(self.kobel_str_ty())) {
+				self.builder.icmp(
+					IntPred.NE,
+					self.builder.extract_value(lv, 1, "elvis.slen"),
+					self.ctx.i64_ty().const_int(0),
+					"elvis.sne"
+				)
+			} else {
+				self.to_i1(lv)
+			};
+			val ok_bb = self.ctx.append_block(fn_val, "elvis.ok");
+			val fb_bb = self.ctx.append_block(fn_val, "elvis.fb");
+			val end_bb = self.ctx.append_block(fn_val, "elvis.end");
+			val _c = self.builder.cond_br(is_ok, ok_bb, fb_bb);
+
+			self.builder.position_at_end(ok_bb);
+			if (!is_void) {
+				val _st = self.builder.store(self.coerce_val(lv, self.node_ty(bin.left), res_ty), slot);
+			}
+			val _b0 = self.builder.br(end_bb);
+
+			self.builder.position_at_end(fb_bb);
+			val rhs_u = bin.right.unwrap_group();
+			if (
+				rhs_u is BlockStmt
+				|| rhs_u is ReturnStmt
+				|| rhs_u is BreakStmt
+				|| rhs_u is ContinueStmt
+				|| rhs_u is YieldStmt
+			) {
+				self.emit_stmt(bin.right);
+			} else {
+				val rv = self.emit_expr(bin.right);
+				if (!self.builder.has_terminator() && !is_void) {
+					val _st = self.builder.store(self.coerce_val(rv, self.node_ty(bin.right), res_ty), slot);
+				}
+			}
+			if (!self.builder.has_terminator()) val _b1 = self.builder.br(end_bb);
+
+			self.builder.position_at_end(end_bb);
+			if (is_void) return self.ctx.i32_ty().const_int(0);
+			return self.builder.load(res_ty, slot, "elvis.v");
+		}
+
+		val l_sem = self.node_ty(bin.left);
+		val r_sem = self.node_ty(bin.right);
+		val lv0 = self.emit_expr(bin.left);
+		val rv0 = self.emit_expr(bin.right);
+
+		// String equality & ordering via pointer-ABI runtime wrappers.
+		if (lv0.ty().eq(self.kobel_str_ty()) && rv0.ty().eq(self.kobel_str_ty())) {
+			return when (bin.op) {
+				TokenType.EQUAL_EQUAL -> self.emit_str_eq(lv0, rv0, false);
+				TokenType.BANG_EQUAL -> self.emit_str_eq(lv0, rv0, true);
+				TokenType.LESS -> self.emit_str_cmp(lv0, rv0, IntPred.SLT);
+				TokenType.LESS_EQUAL -> self.emit_str_cmp(lv0, rv0, IntPred.SLE);
+				TokenType.GREATER -> self.emit_str_cmp(lv0, rv0, IntPred.SGT);
+				TokenType.GREATER_EQUAL -> self.emit_str_cmp(lv0, rv0, IntPred.SGE);
+				else -> {
+					var parts = List<LlvmValue>();
+					parts += lv0;
+					parts += rv0;
+					yield self.emit_str_concat(&parts);
+				}
+			};
+		}
+
+		// Align operand widths for arithmetic/bitwise/comparison.
+		var target_ty = lv0.ty();
+		if (lv0.ty().is_int() && rv0.ty().is_int() && rv0.ty().int_width() > lv0.ty().int_width()) {
+			target_ty = rv0.ty();
+		} else if (lv0.ty().is_int() && rv0.ty().is_float()) {
+			target_ty = rv0.ty();
+		} else if (lv0.ty().is_float() && rv0.ty().is_float() && rv0.ty().kind_raw() == TypeKind.DOUBLE.value) {
+			target_ty = rv0.ty();
+		}
+		val lv = self.coerce_val(lv0, l_sem, target_ty);
+		val rv = self.coerce_val(rv0, r_sem, target_ty);
+		val is_flt = target_ty.is_float();
+		val is_u = self.is_unsigned_type(l_sem) || self.is_unsigned_type(r_sem);
+
+		return when (bin.op) {
+			TokenType.PLUS -> if (is_flt) self.builder.fadd(lv, rv, "fadd")
+				else self.builder.add(lv, rv, "add");
+			TokenType.MINUS -> if (is_flt) self.builder.fsub(lv, rv, "fsub")
+				else self.builder.sub(lv, rv, "sub");
+			TokenType.STAR -> if (is_flt) self.builder.fmul(lv, rv, "fmul")
+				else self.builder.mul(lv, rv, "mul");
+			TokenType.SLASH -> if (is_flt) self.builder.fdiv(lv, rv, "fdiv")
+				else if (is_u) self.builder.udiv(lv, rv, "udiv")
+				else self.builder.sdiv(lv, rv, "sdiv");
+			TokenType.PERCENT -> if (is_flt) self.builder.frem(lv, rv, "frem")
+				else if (is_u) self.builder.urem(lv, rv, "urem")
+				else self.builder.srem(lv, rv, "srem");
+			TokenType.AMPERSAND -> self.builder.bit_and(lv, rv, "and");
+			TokenType.PIPE -> self.builder.bit_or(lv, rv, "or");
+			TokenType.CARET -> self.builder.bit_xor(lv, rv, "xor");
+			TokenType.LESS_LESS -> self.builder.shl(lv, rv, "shl");
+			TokenType.GREATER_GREATER -> if (is_u) self.builder.lshr(lv, rv, "lshr")
+				else self.builder.ashr(lv, rv, "ashr");
+			TokenType.EQUAL_EQUAL -> if (is_flt) self.builder.fcmp(RealPred.OEQ, lv, rv, "feq")
+				else self.builder.icmp(IntPred.EQ, lv, rv, "eq");
+			TokenType.BANG_EQUAL -> if (is_flt) self.builder.fcmp(RealPred.ONE, lv, rv, "fne")
+				else self.builder.icmp(IntPred.NE, lv, rv, "ne");
+			TokenType.LESS -> if (is_flt) self.builder.fcmp(RealPred.OLT, lv, rv, "flt")
+				else self.builder.icmp(if (is_u) IntPred.ULT else IntPred.SLT, lv, rv, "lt");
+			TokenType.LESS_EQUAL -> if (is_flt) self.builder.fcmp(RealPred.OLE, lv, rv, "fle")
+				else self.builder.icmp(if (is_u) IntPred.ULE else IntPred.SLE, lv, rv, "le");
+			TokenType.GREATER -> if (is_flt) self.builder.fcmp(RealPred.OGT, lv, rv, "fgt")
+				else self.builder.icmp(if (is_u) IntPred.UGT else IntPred.SGT, lv, rv, "gt");
+			TokenType.GREATER_EQUAL -> if (is_flt) self.builder.fcmp(RealPred.OGE, lv, rv, "fge")
+				else self.builder.icmp(if (is_u) IntPred.UGE else IntPred.SGE, lv, rv, "ge");
+			else -> {
+				self.errors += "llvm-c: unsupported binary op '${bin.op.lexeme()}'";
+				yield lv;
+			}
+		};
+	}
+
+	pub fn emit_cast(&self, cst: *CastExpr): LlvmValue {
+		val v = self.emit_expr(cst.expr);
+		val dst_ty = self.llvm_type_from_ast(cst.target_type);
+		return self.coerce_val(v, self.node_ty(cst.expr), dst_ty);
+	}
+
+	pub fn emit_struct_ctor(&self, node: *AstNode, sc: *StructCtorExpr): LlvmValue {
+		val st_info = self.find_struct_by_cname(sc.c_name);
+		val ty = if (st_info != null) self.ensure_struct_def(st_info)
+			else self.llvm_type_from_type(self.node_ty(node));
+		val slot = self.entry_alloca(ty, sc.c_name);
+		val _z = self.builder.store(self.zero_val(ty), slot);
+		for (i, arg in sc.args) {
+			val fp = self.builder.struct_gep(ty, slot, i as u32, "field.p");
+			var f_ty = self.llvm_type_from_type(self.node_ty(arg));
+			if (st_info != null && i < st_info.fields.len) {
+				f_ty = self.llvm_type_from_type(st_info.fields[i].type_ptr);
+			}
+			val av = self.coerce_val(self.emit_expr(arg), self.node_ty(arg), f_ty);
+			val _st = self.builder.store(av, fp);
+		}
+		return self.builder.load(ty, slot, "struct.v");
+	}
+
+	pub fn emit_array_literal(&self, node: *AstNode, al: *ArrayLiteralExpr): LlvmValue {
+		val ty = self.llvm_type_from_type(self.node_ty(node));
+		val slot = self.entry_alloca(ty, "arr.lit");
+		val _z = self.builder.store(self.zero_val(ty), slot);
+		for (i, el in al.elements) {
+			var idxs = List<LlvmValue>();
+			idxs += self.ctx.i64_ty().const_int(0);
+			idxs += self.ctx.i64_ty().const_int(i as u64);
+			val ep = self.builder.gep(ty, slot, &idxs, "arr.el");
+			val ev = self.emit_expr(el);
+			val _st = self.builder.store(ev, ep);
+		}
+		return self.builder.load(ty, slot, "arr.v");
+	}
+
+	pub fn emit_tuple_expr(&self, node: *AstNode, tup: *TupleExpr): LlvmValue {
+		val ty = self.llvm_type_from_type(self.node_ty(node));
+		val slot = self.entry_alloca(ty, "tup");
+		val _z = self.builder.store(self.zero_val(ty), slot);
+		for (i, el in tup.elements) {
+			val ep = self.builder.struct_gep(ty, slot, i as u32, "tup.el");
+			val _st = self.builder.store(self.emit_expr(el), ep);
+		}
+		return self.builder.load(ty, slot, "tup.v");
+	}
+
+	pub fn emit_member(&self, node: *AstNode, mem: *MemberExpr): LlvmValue {
+		val em = self.enum_member_info(mem);
+		if (em != null) {
+			val ty = self.llvm_type_from_type(self.node_ty(node));
+			val int_ty = if (ty.is_int()) ty else self.ctx.i32_ty();
+			return int_ty.const_int(em.value as u64, em.value < 0);
+		}
+		if (mem.object is IdentifierExpr as oid) {
+			val sc_sym = self.symtab?.lookup_struct_const(oid.name, mem.member);
+			if (sc_sym != null) {
+				val g = self.globals[sc_sym.c_name];
+				if (g != null) {
+					if (g.dyn_node != null) return self.emit_expr(g.dyn_node);
+					return self.builder.load(g.ty, g.val_ref, mem.member);
+				}
+			}
+		}
+		val obj = self.member_object(node, mem);
+		val obj_sem = self.node_ty(obj) ?: self.node_ty(mem.object);
+		if (obj_sem?.kind == DataType.STR) {
+			val sv = self.emit_expr(obj);
+			if (mem.member == "len") return self.builder.extract_value(sv, 1, "str.len");
+			if (mem.member == "data" || mem.member == "c_str") {
+				return self.builder.extract_value(sv, 0, "str.data");
+			}
+		}
+		val field_ptr = self.try_member_field_ptr(node, mem);
+		if (field_ptr == null) {
+			self.errors += "llvm-c: unresolved member '${mem.member}'";
+			return self.zero_val(self.llvm_type_from_type(self.node_ty(node)));
+		}
+		val res_ty = self.llvm_type_from_type(self.node_ty(node));
+		if (res_ty.is_void()) return self.ctx.i32_ty().const_int(0);
+		return self.builder.load(res_ty, LlvmValue(field_ptr!), mem.member);
+	}
+
+	pub fn emit_index(&self, node: *AstNode, idx: *IndexExpr): LlvmValue {
+		val tgt_sem = self.node_ty(idx.target);
+		val i_val = self.coerce_val(
+			self.emit_expr(idx.index), self.node_ty(idx.index), self.ctx.i64_ty()
+		);
+		if (tgt_sem?.kind == DataType.STR) {
+			val sv = self.emit_expr(idx.target);
+			val data = self.builder.extract_value(sv, 0, "str.data");
+			var idxs = List<LlvmValue>();
+			idxs += i_val;
+			val ep = self.builder.gep(self.ctx.i8_ty(), data, &idxs, "ch.p");
+			return self.builder.load(self.ctx.i8_ty(), ep, "ch");
+		}
+		if (tgt_sem is TypePayload.Pointer as pt && pt.pointee.kind == DataType.STR) {
+			val sp = self.emit_expr(idx.target);
+			val sv = self.builder.load(self.kobel_str_ty(), sp, "str.deref");
+			val data = self.builder.extract_value(sv, 0, "str.data");
+			var idxs = List<LlvmValue>();
+			idxs += i_val;
+			val ep = self.builder.gep(self.ctx.i8_ty(), data, &idxs, "ch.p");
+			return self.builder.load(self.ctx.i8_ty(), ep, "ch");
+		}
+		val ptr = self.try_index_elem_ptr(node, idx);
+		if (ptr == null) {
+			val tgt_kind = if (tgt_sem != null) "${tgt_sem.kind.value}" else "null";
+			self.errors += "llvm-c: unsupported index target (kind=${tgt_kind})";
+			return self.zero_val(self.llvm_type_from_type(self.node_ty(node)));
+		}
+		val res_ty = self.llvm_type_from_type(self.node_ty(node));
+		return self.builder.load(res_ty, LlvmValue(ptr!), "idx.v");
+	}
+
+	pub fn emit_call(&self, node: *AstNode, call: *CallExpr): LlvmValue {
+		// Handle intrinsic member calls (`Type.size()`, `p.addr()`, `s.c_str()`, `c.code()`, etc.)
+		if (call.callee is MemberExpr as mem) {
+			if (mem.member == "size" && call.args.empty()) {
+				val obj_id = mem.object.unwrap_group();
+				if (obj_id is IdentifierExpr as tid) {
+					val st = self.find_struct_by_cname(tid.name);
+					if (st != null) return self.ensure_struct_def(st).size_of_val();
+					val en = self.symtab?.find_enum_info(tid.name);
+					if (en != null) {
+						val e_ty = if (en.is_payload || en.is_fault) self.ensure_payload_enum_def(en)
+							else self.llvm_type_from_type(en.underlying);
+						return e_ty.size_of_val();
+					}
+					val p_ty = self.llvm_type_from_name(tid.name);
+					if (!p_ty.is_pointer() && !p_ty.is_void()) return p_ty.size_of_val();
+				}
+			}
+			val obj_sem = self.node_ty(mem.object);
+			if (mem.member == "addr" && call.args.empty() && obj_sem is TypePayload.Pointer) {
+				val pv = self.emit_expr(mem.object);
+				return self.builder.ptr_to_int(pv, self.ctx.i64_ty(), "p.addr");
+			}
+			if (mem.member == "c_str") {
+				val sv = self.emit_expr(mem.object);
+				return self.builder.extract_value(sv, 0, "c_str");
+			}
+			if (mem.member == "code" && call.args.empty() && obj_sem?.kind == DataType.CHAR) {
+				val cv = self.emit_expr(mem.object);
+				return self.builder.zext(cv, self.ctx.i32_ty(), "ch.code");
+			}
+			if (mem.member == "empty" && call.args.empty() && obj_sem?.kind == DataType.STR) {
+				val sv = self.emit_expr(mem.object);
+				val l = self.builder.extract_value(sv, 1, "str.len");
+				return self.builder.icmp(IntPred.EQ, l, self.ctx.i64_ty().const_int(0), "str.empty");
+			}
+			if (mem.member == "slice" && obj_sem?.kind == DataType.STR) {
+				val sv = self.emit_expr(mem.object);
+				val sp = self.spill_str(sv);
+				val s_v = if (call.args.len >= 1) {
+					self.coerce_val(self.emit_expr(call.args[0]), self.node_ty(call.args[0]), self.ctx.i64_ty())
+				} else self.ctx.i64_ty().const_int(0);
+				val e_v = if (call.args.len >= 2) {
+					self.coerce_val(self.emit_expr(call.args[1]), self.node_ty(call.args[1]), self.ctx.i64_ty())
+				} else self.builder.extract_value(sv, 1, "str.len");
+				val out = self.entry_alloca(self.kobel_str_ty(), "sslice");
+				val info = self.ensure_rt_slice();
+				var args = List<LlvmValue>();
+				args += sp;
+				args += s_v;
+				args += e_v;
+				args += out;
+				val _c = self.builder.call(info.fn_ty, info.val_ref, &args);
+				return self.builder.load(self.kobel_str_ty(), out, "sslice.v");
+			}
+			if (obj_sem is TypePayload.Pointer as pt) {
+				if (mem.member == "read" && call.args.empty()) {
+					val p = self.emit_expr(mem.object);
+					val pt_ty = self.llvm_type_from_type(pt.pointee);
+					if (mem.is_safe) {
+						val fn_val = LlvmValue(self.current_fn!);
+						val slot = self.entry_alloca(pt_ty, "safe.rd");
+						val nn_bb = self.ctx.append_block(fn_val, "safe.nn");
+						val nl_bb = self.ctx.append_block(fn_val, "safe.nl");
+						val end_bb = self.ctx.append_block(fn_val, "safe.end");
+						val nn = self.builder.icmp(IntPred.NE, p, p.ty().null_val(), "safe.nz");
+						val _cbr = self.builder.cond_br(nn, nn_bb, nl_bb);
+						self.builder.position_at_end(nn_bb);
+						val _s1 = self.builder.store(self.builder.load(pt_ty, p, "p.val"), slot);
+						val _b1 = self.builder.br(end_bb);
+						self.builder.position_at_end(nl_bb);
+						val _s2 = self.builder.store(self.zero_val(pt_ty), slot);
+						val _b2 = self.builder.br(end_bb);
+						self.builder.position_at_end(end_bb);
+						return self.builder.load(pt_ty, slot, "safe.v");
+					}
+					return self.builder.load(pt_ty, p, "p.read");
+				}
+				if (mem.member == "write" && call.args.len == 1) {
+					val p = self.emit_expr(mem.object);
+					val pt_ty = self.llvm_type_from_type(pt.pointee);
+					val v = self.coerce_val(self.emit_expr(call.args[0]), self.node_ty(call.args[0]), pt_ty);
+					val _st = self.builder.store(v, p);
+					return self.ctx.i32_ty().const_int(0);
+				}
+			}
+		}
+
+		var callee_name = "";
+		var args = List<LlvmValue>();
+		val resolved_mi = self.symtab?.get_resolved_method(node);
+		if (resolved_mi != null) {
+			callee_name = resolved_mi.c_name;
+			if (!resolved_mi.is_static && call.callee is MemberExpr as mem) {
+				val recv_node = self.member_object(call.callee, mem);
+				val recv_ty = self.node_ty(recv_node);
+				var pass_ptr = true;
+				if (resolved_mi.fn_type is TypePayload.Fn as fn_t && fn_t.param_types.len > 0) {
+					pass_ptr = fn_t.param_types[0] is TypePayload.Pointer;
+				}
+				if (pass_ptr) {
+					var is_local_ptr = recv_ty is TypePayload.Pointer;
+					if (!is_local_ptr && recv_node.unwrap_group() is IdentifierExpr as roid) {
+						val loc = self.locals[roid.name];
+						if (loc != null && loc.is_ptr_borrow) is_local_ptr = true;
+					}
+					args += if (is_local_ptr) self.emit_expr(recv_node) else self.emit_lvalue(recv_node);
+				} else {
+					args += self.emit_expr(recv_node);
+				}
+			}
+		} else if (call.callee is IdentifierExpr as id) {
+			callee_name = self.decl_name(call.callee, id.name);
+		} else {
+			self.errors += "llvm-c: indirect calls not yet supported in Milestone 1";
+			return self.ctx.i64_ty().const_int(0);
+		}
+
+		// Builtins and synthetic runtime helpers emitted by LoweringPass.
+		if (callee_name == "print" || callee_name == "println") {
+			val is_ln = callee_name == "println";
+			val p_info = self.ensure_rt_print(is_ln);
+			val s_val = if (call.args.len >= 1) self.emit_expr_to_str(call.args[0])
+				else self.make_str_value("");
+			var p_args = List<LlvmValue>();
+			p_args += self.spill_str(s_val);
+			val _c = self.builder.call(p_info.fn_ty, p_info.val_ref, &p_args);
+			return self.ctx.i32_ty().const_int(0);
+		}
+		if (callee_name == "exit" && call.args.len == 1) {
+			val e_info = self.ensure_rt_exit();
+			var e_args = List<LlvmValue>();
+			e_args += self.coerce_val(
+				self.emit_expr(call.args[0]), self.node_ty(call.args[0]), self.ctx.i32_ty()
+			);
+			val _c = self.builder.call(e_info.fn_ty, e_info.val_ref, &e_args);
+			val _u = self.builder.unreachable();
+			return self.ctx.i32_ty().const_int(0);
+		}
+		if (callee_name == "kobel_null_str") return self.zero_val(self.kobel_str_ty());
+		if (callee_name == "str_empty" && call.args.len == 1) {
+			val sv = self.emit_expr(call.args[0]);
+			val l = self.builder.extract_value(sv, 1, "str.len");
+			return self.builder.icmp(IntPred.EQ, l, self.ctx.i64_ty().const_int(0), "str.empty");
+		}
+		if (
+			(callee_name == "kobel_slice" && call.args.len == 3)
+			|| (callee_name == "kobel_slice1" && call.args.len == 2)
+		) {
+			val sv = self.emit_expr(call.args[0]);
+			val sp = self.spill_str(sv);
+			val s_v = self.coerce_val(
+				self.emit_expr(call.args[1]), self.node_ty(call.args[1]), self.ctx.i64_ty()
+			);
+			val e_v = if (callee_name == "kobel_slice") {
+				self.coerce_val(
+					self.emit_expr(call.args[2]), self.node_ty(call.args[2]), self.ctx.i64_ty()
+				)
+			} else self.builder.extract_value(sv, 1, "str.len");
+			val out = self.entry_alloca(self.kobel_str_ty(), "sslice");
+			val info = self.ensure_rt_slice();
+			var s_args = List<LlvmValue>();
+			s_args += sp;
+			s_args += s_v;
+			s_args += e_v;
+			s_args += out;
+			val _c = self.builder.call(info.fn_ty, info.val_ref, &s_args);
+			return self.builder.load(self.kobel_str_ty(), out, "sslice.v");
+		}
+		if (callee_name == "kobel_concat" && call.args.len >= 1) {
+			var parts = List<LlvmValue>();
+			for (i in 1..<call.args.len) parts += self.emit_expr_to_str(call.args[i]);
+			return self.emit_str_concat(&parts);
+		}
+		if (callee_name == "kobel_streq" && call.args.len == 2) {
+			return self.emit_str_eq(self.emit_expr(call.args[0]), self.emit_expr(call.args[1]), false);
+		}
+		if (callee_name == "kobel_strcmp" && call.args.len == 2) {
+			val info = self.ensure_rt_strcmp();
+			var c_args = List<LlvmValue>();
+			c_args += self.spill_str(self.emit_expr(call.args[0]));
+			c_args += self.spill_str(self.emit_expr(call.args[1]));
+			return self.builder.call(info.fn_ty, info.val_ref, &c_args, "strcmp");
+		}
+		if (callee_name == "kobel_memeq" && call.args.len == 3) {
+			val info = self.ensure_rt_memeq();
+			var c_args = List<LlvmValue>();
+			c_args += self.emit_expr(call.args[0]);
+			c_args += self.emit_expr(call.args[1]);
+			c_args += self.coerce_val(
+				self.emit_expr(call.args[2]), self.node_ty(call.args[2]), self.ctx.i64_ty()
+			);
+			val raw = self.builder.call(info.fn_ty, info.val_ref, &c_args, "memeq");
+			return self.builder.icmp(IntPred.NE, raw, self.ctx.i32_ty().const_int(0), "memeq.b");
+		}
+		if (callee_name == "str") {
+			if (call.args.len == 1) return self.emit_expr_to_str(call.args[0]);
+			if (call.args.len == 2) {
+				val p = self.emit_expr(call.args[0]);
+				val l = self.coerce_val(
+					self.emit_expr(call.args[1]), self.node_ty(call.args[1]), self.ctx.i64_ty()
+				);
+				var agg = self.zero_val(self.kobel_str_ty());
+				agg = self.builder.insert_value(agg, p, 0, "str.p");
+				return self.builder.insert_value(agg, l, 1, "str.l");
+			}
+		}
+		if (callee_name == "char" && call.args.len == 1) {
+			return self.coerce_val(
+				self.emit_expr(call.args[0]), self.node_ty(call.args[0]), self.ctx.i8_ty()
+			);
+		}
+		if (
+			callee_name in [
+				"i8_to_str", "i16_to_str", "i32_to_str", "i64_to_str",
+				"u8_to_str", "u16_to_str", "u32_to_str", "u64_to_str",
+				"isz_to_str", "usz_to_str", "f32_to_str", "f64_to_str",
+				"bool_to_str", "char_to_str"
+			] && call.args.len == 1
+		) {
+			return self.emit_expr_to_str(call.args[0]);
+		}
+		if (callee_name == "raw_offset" && call.args.len == 2) {
+			val p = self.emit_expr(call.args[0]);
+			val idx_v = self.coerce_val(
+				self.emit_expr(call.args[1]), self.node_ty(call.args[1]), self.ctx.i64_ty()
+			);
+			val p_ty = self.node_ty(call.args[0]);
+			var elem_ty = self.ctx.i8_ty();
+			if (p_ty is TypePayload.Pointer as pt) elem_ty = self.llvm_type_from_type(pt.pointee);
+			var idxs = List<LlvmValue>();
+			idxs += idx_v;
+			return self.builder.gep(elem_ty, p, &idxs, "roff");
+		}
+		if (callee_name == "raw_read" && call.args.len == 2) {
+			val p = self.emit_expr(call.args[0]);
+			val idx_v = self.coerce_val(
+				self.emit_expr(call.args[1]), self.node_ty(call.args[1]), self.ctx.i64_ty()
+			);
+			val p_ty = self.node_ty(call.args[0]);
+			var elem_ty = self.llvm_type_from_type(self.node_ty(node));
+			if (p_ty is TypePayload.Pointer as pt) elem_ty = self.llvm_type_from_type(pt.pointee);
+			var idxs = List<LlvmValue>();
+			idxs += idx_v;
+			val ep = self.builder.gep(elem_ty, p, &idxs, "rrd.p");
+			return self.builder.load(elem_ty, ep, "rrd");
+		}
+		if (callee_name == "raw_write" && call.args.len == 3) {
+			val p = self.emit_expr(call.args[0]);
+			val idx_v = self.coerce_val(
+				self.emit_expr(call.args[1]), self.node_ty(call.args[1]), self.ctx.i64_ty()
+			);
+			val p_ty = self.node_ty(call.args[0]);
+			var elem_ty = self.llvm_type_from_type(self.node_ty(call.args[2]));
+			if (p_ty is TypePayload.Pointer as pt) elem_ty = self.llvm_type_from_type(pt.pointee);
+			val v = self.coerce_val(self.emit_expr(call.args[2]), self.node_ty(call.args[2]), elem_ty);
+			var idxs = List<LlvmValue>();
+			idxs += idx_v;
+			val ep = self.builder.gep(elem_ty, p, &idxs, "rwr.p");
+			val _st = self.builder.store(v, ep);
+			return self.ctx.i32_ty().const_int(0);
+		}
+
+		val info_opt = self.get_or_declare_fn(callee_name);
+		if (info_opt == null) {
+			self.errors += "llvm-c: unresolved call target '${callee_name}'";
+			return self.ctx.i64_ty().const_int(0);
+		}
+		val info = info_opt!;
+
+		// Pack Kobel variadic trailing arguments into `(ptr data, i64 len)`.
+		if (info.vararg_idx >= 0 && info.vararg_elem_ty != null) {
+			val v_start = info.vararg_idx as usz;
+			val fixed_n = if (v_start < call.args.len) v_start else call.args.len;
+			for (i in 0..<fixed_n) args += self.emit_expr(call.args[i]);
+			val elem_ty = LlvmType(info.vararg_elem_ty!);
+			val count = if (call.args.len > v_start) call.args.len - v_start else 0;
+			if (count == 0) {
+				args += self.ctx.ptr_ty().null_val();
+				args += self.ctx.i64_ty().const_int(0);
+			} else {
+				val arr_ty = elem_ty.array_of(count as u64);
+				val buf = self.entry_alloca(arr_ty, "varargs");
+				for (i in 0..<count) {
+					var idxs = List<LlvmValue>();
+					idxs += self.ctx.i64_ty().const_int(0);
+					idxs += self.ctx.i64_ty().const_int(i as u64);
+					val ep = self.builder.gep(arr_ty, buf, &idxs, "va.p");
+					val av = self.coerce_val(
+						self.emit_expr(call.args[v_start + i]),
+						self.node_ty(call.args[v_start + i]),
+						elem_ty
+					);
+					val _st = self.builder.store(av, ep);
+				}
+				args += buf;
+				args += self.ctx.i64_ty().const_int(count as u64);
+			}
+		} else {
+			for (arg in call.args) {
+				args += self.emit_expr(arg);
+			}
+		}
+
+		// Coerce arguments to match the callee's declared LLVM parameter types.
+		val fn_param_tys = info.fn_ty.param_types();
+		val base_off = args.len - call.args.len;
+		for (i in 0..<args.len) {
+			if (i < fn_param_tys.len) {
+				val from_sem = if (i >= base_off && (i - base_off) < call.args.len) {
+					self.node_ty(call.args[i - base_off])
+				} else null;
+				args[i] = self.coerce_val(args[i], from_sem, fn_param_tys[i]);
+			}
+		}
+
+		val name_hint = if (info.ret_ty.is_void()) "" else "call";
+		return self.builder.call(info.fn_ty, info.val_ref, &args, name_hint);
+	}
+
+	pub fn emit_enum_ctor(&self, node: *AstNode, ec: *EnumCtorExpr): LlvmValue {
+		val sem_ty = self.node_ty(node);
+		var is_fault = ec.err_code > 0;
+		var enum_ty = self.ctx.i32_ty();
+		if (sem_ty is TypePayload.Enum as ep) {
+			is_fault = is_fault || ep.info.is_fault;
+			enum_ty = self.ensure_payload_enum_def(ep.info);
+		} else {
+			val ei = self.symtab?.find_enum_info(ec.c_name);
+			if (ei != null) {
+				is_fault = is_fault || ei.is_fault;
+				enum_ty = self.ensure_payload_enum_def(ei);
+			}
+		}
+		if (!enum_ty.is_struct()) {
+			return enum_ty.const_int(ec.tag_value as u64, ec.tag_value < 0);
+		}
+
+		val slot = self.entry_alloca(enum_ty, "enum");
+		val _z = self.builder.store(self.zero_val(enum_ty), slot);
+		val _st = self.builder.store(
+			self.ctx.i32_ty().const_int(ec.tag_value as u64, ec.tag_value < 0),
+			self.builder.struct_gep(enum_ty, slot, 0, "tag.p")
+		);
+
+		if (is_fault && ec.err_code > 0) {
+			val _sc = self.builder.store(
+				self.ctx.i32_ty().const_int(ec.err_code as u64),
+				self.builder.struct_gep(enum_ty, slot, 1, "code.p")
+			);
+			val o_file = ec.origin?.file ?: "";
+			val o_line: usz = ec.origin?.line ?: 0;
+			val o_col: usz = ec.origin?.col ?: 0;
+			val o_fn = ec.origin?.fn_name ?: "";
+			val orig_p = self.builder.struct_gep(enum_ty, slot, 2, "orig.p");
+			self.emit_loc_store(orig_p, o_file, o_line, o_col, o_fn);
+		}
+
+		if (!ec.payload_path.empty() && !ec.args.empty()) {
+			val pay_idx: u32 = if (is_fault) 3 else 1;
+			val pay_p = self.builder.struct_gep(enum_ty, slot, pay_idx, "pay.p");
+			if (ec.args.len == 1) {
+				val av = self.emit_expr(ec.args[0]);
+				val _sp = self.builder.store(av, pay_p);
+			} else {
+				var offset: u64 = 0;
+				for (arg in ec.args) {
+					val av = self.emit_expr(arg);
+					val arg_ty = self.node_ty(arg);
+					var idxs = List<LlvmValue>();
+					idxs += self.ctx.i64_ty().const_int(offset);
+					val ep = self.builder.gep(self.ctx.i8_ty(), pay_p, &idxs, "pay.el");
+					val _sp = self.builder.store(av, ep);
+					offset += if (arg_ty != null && arg_ty.size > 0) arg_ty.size as u64 else 8;
+				}
+			}
+		}
+		return self.builder.load(enum_ty, slot, "enum.v");
+	}
+
+	pub fn emit_eu_wrap(&self, node: *AstNode, euw: *ErrorUnionWrapExpr): LlvmValue {
+		if (euw.is_any_fault) {
+			val mres_ty = LlvmType(self.main_res_ty!);
+			val slot = self.entry_alloca(mres_ty, "mres");
+			val _z = self.builder.store(self.zero_val(mres_ty), slot);
+			val _sok = self.builder.store(
+				self.ctx.i1_ty().const_int(if (euw.is_ok) 1 else 0),
+				self.builder.struct_gep(mres_ty, slot, 0, "ok.p")
+			);
+			if (!euw.is_ok && euw.value != null) {
+				val fv = self.emit_expr(euw.value);
+				val f_ty = fv.ty();
+				if (f_ty.is_struct()) {
+					val fslot = self.entry_alloca(f_ty, "flt");
+					val _sf = self.builder.store(fv, fslot);
+					val code_v = self.builder.load(
+						self.ctx.i32_ty(), self.builder.struct_gep(f_ty, fslot, 1, "code.s"), "code.v"
+					);
+					val _sc = self.builder.store(
+						code_v, self.builder.struct_gep(mres_ty, slot, 1, "code.d")
+					);
+					val loc_ty = LlvmType(self.loc_ty!);
+					val orig_v = self.builder.load(
+						loc_ty, self.builder.struct_gep(f_ty, fslot, 2, "orig.s"), "orig.v"
+					);
+					val _so = self.builder.store(
+						orig_v, self.builder.struct_gep(mres_ty, slot, 2, "orig.d")
+					);
+				}
+				self.emit_loc_store(
+					self.builder.struct_gep(mres_ty, slot, 3, "fail.d"),
+					euw.fail_file, euw.fail_line, euw.fail_col, "main"
+				);
+			}
+			return self.builder.load(mres_ty, slot, "mres.v");
+		}
+
+		val sem_ty = self.node_ty(node);
+		var eu_ty = self.ctx.i64_ty();
+		if (sem_ty is TypePayload.ErrorUnion as eu) {
+			eu_ty = self.ensure_error_union_def(eu.c_name, eu.ok, eu.err);
+		} else {
+			val cached = self.struct_tys[euw.c_type];
+			if (cached != null) eu_ty = LlvmType(*cached);
+		}
+		if (!eu_ty.is_struct()) return self.zero_val(eu_ty);
+
+		val slot = self.entry_alloca(eu_ty, "eu");
+		val _z = self.builder.store(self.zero_val(eu_ty), slot);
+		val _sok = self.builder.store(
+			self.ctx.i1_ty().const_int(if (euw.is_ok) 1 else 0),
+			self.builder.struct_gep(eu_ty, slot, 0, "ok.p")
+		);
+		if (euw.value != null) {
+			val v = self.emit_expr(euw.value);
+			if (!v.ty().is_void()) {
+				val pay_p = self.builder.struct_gep(eu_ty, slot, 1, "pay.p");
+				val _sp = self.builder.store(v, pay_p);
+			}
+		}
+		return self.builder.load(eu_ty, slot, "eu.v");
+	}
+
+	pub fn emit_catch_expr(&self, node: *AstNode, ce: *CatchExpr): LlvmValue {
+		val res_ty = self.llvm_type_from_type(self.node_ty(node));
+		val is_void = res_ty.is_void();
+		val slot = if (!is_void) self.entry_alloca(res_ty, "catch.res")
+			else self.ctx.i32_ty().const_int(0);
+		self.emit_catch_with_target(ce, slot, res_ty);
+		if (is_void) return self.ctx.i32_ty().const_int(0);
+		return self.builder.load(res_ty, slot, "catch.v");
+	}
+
+	fn emit_catch_with_target(&self, ce: *CatchExpr, target_slot: LlvmValue, target_ty: LlvmType) {
+		val fn_val = LlvmValue(self.current_fn!);
+		val raw_e = ce.expr.unwrap_group();
+		val src_ty = self.node_ty(raw_e);
+		val src_ll = self.llvm_type_from_type(src_ty);
+		var ok_is_void = target_ty.is_void();
+		var err_ty = self.ctx.i32_ty();
+		var ok_ty = target_ty;
+		if (src_ty is TypePayload.ErrorUnion as eu) {
+			ok_is_void = eu.ok.kind == DataType.NONE;
+			err_ty = self.llvm_type_from_type(eu.err);
+			ok_ty = self.llvm_type_from_type(eu.ok);
+		}
+
+		val eu_val = self.emit_expr(ce.expr);
+		val eu_slot = self.entry_alloca(src_ll, "eu.src");
+		val _seu = self.builder.store(eu_val, eu_slot);
+		val is_ok = self.builder.load(
+			self.ctx.i1_ty(), self.builder.struct_gep(src_ll, eu_slot, 0, "ok.p"), "eu.ok"
+		);
+
+		val ok_bb = self.ctx.append_block(fn_val, "catch.ok");
+		val err_bb = self.ctx.append_block(fn_val, "catch.err");
+		val end_bb = self.ctx.append_block(fn_val, "catch.end");
+		val _cbr = self.builder.cond_br(is_ok, ok_bb, err_bb);
+
+		self.builder.position_at_end(ok_bb);
+		if (!ok_is_void && !target_ty.is_void() && !ok_ty.is_void()) {
+			val ok_v = self.builder.load(
+				ok_ty, self.builder.struct_gep(src_ll, eu_slot, 1, "ok.pay"), "ok.v"
+			);
+			val _st = self.builder.store(ok_v, target_slot);
+		}
+		val _b0 = self.builder.br(end_bb);
+
+		self.builder.position_at_end(err_bb);
+		self.enter_scope();
+		if (!ce.err_name.empty()) {
+			val ev = self.builder.load(
+				err_ty, self.builder.struct_gep(src_ll, eu_slot, 1, "err.pay"), "err.v"
+			);
+			val err_slot = self.entry_alloca(err_ty, ce.err_name);
+			val _se = self.builder.store(ev, err_slot);
+			var err_sem: ?*Type = null;
+			if (src_ty is TypePayload.ErrorUnion as eu2) err_sem = eu2.err;
+			self.bind_local(ce.err_name, LlvmLocal(err_slot, err_ty, err_sem, false));
+		}
+
+		val raw_h = ce.handler.unwrap_group();
+		val h_node: ?*AstNode = raw_h;
+		if (raw_h is BlockStmt) {
+			self.yield_slots += target_slot;
+			self.yield_tys += target_ty;
+			self.yield_ends += end_bb;
+			self.yield_defer_depths += self.defer_entries.len;
+			self.emit_stmt(h_node);
+			val _s = self.yield_slots.pop() !: target_slot;
+			val _t = self.yield_tys.pop() !: target_ty;
+			val _e = self.yield_ends.pop() !: end_bb;
+			val _d = self.yield_defer_depths.pop() !: 0;
+		} else if (
+			raw_h is ReturnStmt
+			|| raw_h is BreakStmt
+			|| raw_h is ContinueStmt
+			|| raw_h is YieldStmt
+		) {
+			self.emit_stmt(h_node);
+		} else if (raw_h is CatchExpr as inner_ce) {
+			self.emit_catch_with_target(inner_ce, target_slot, target_ty);
+		} else if (!target_ty.is_void()) {
+			val hv = self.emit_expr(h_node);
+			if (!self.builder.has_terminator()) {
+				val _sh = self.builder.store(self.coerce_val(hv, self.node_ty(h_node), target_ty), target_slot);
+			}
+		} else {
+			val _hv = self.emit_expr(h_node);
+		}
+
+		if (!self.builder.has_terminator()) {
+			self.exit_scope();
+			val _b1 = self.builder.br(end_bb);
+		} else {
+			val d_mark = self.defer_marks.pop() !: 0;
+			while (self.defer_entries.len > d_mark) { val _dp = self.defer_entries.pop() !: break; }
+			val s_mark = self.shadow_marks.pop() !: 0;
+			while (self.shadow_log.len > s_mark) {
+				val entry = self.shadow_log.pop() !: continue;
+				if (entry.had_prev) self.locals[entry.name] = entry.prev;
+				else { val _rm = self.locals.remove(entry.name); }
+			}
+		}
+		self.builder.position_at_end(end_bb);
+	}
+
+	pub fn emit_is_expr(&self, node: *AstNode, is_e: *IsExpr): LlvmValue {
+		val subj_node = is_e.expr ?: return self.ctx.i1_ty().const_int(0);
+		val subj_ty = self.node_ty(subj_node);
+		if (subj_ty is TypePayload.ErrorUnion as eu) {
+			val eu_val = self.emit_expr(subj_node);
+			val eu_ty = eu_val.ty();
+			val slot = self.entry_alloca(eu_ty, "is.eu");
+			val _st = self.builder.store(eu_val, slot);
+			val is_ok = self.builder.load(
+				self.ctx.i1_ty(), self.builder.struct_gep(eu_ty, slot, 0, "is.okp"), "is.ok"
+			);
+			val t_ty = self.node_ty(is_e.target_type);
+			val is_err_check = t_ty != null && t_ty.is_fault() && !eu.ok.is_fault();
+			if (is_err_check) {
+				return self.builder.bit_xor(is_ok, self.ctx.i1_ty().const_int(1), "is.err");
+			}
+			return is_ok;
+		}
+		var pat = if (self.symtab != null) self.symtab.get_is_pattern(is_e.target_type)
+			else IsPatternInfo();
+		if (pat.tag_const.empty() && self.symtab != null) {
+			pat = self.symtab.get_is_pattern(node);
+		}
+		var tag_val: i64 = 0;
+		var has_tag = false;
+		if (!pat.tag_const.empty()) {
+			val ev = self.enum_vals[pat.tag_const];
+			if (ev != null) {
+				tag_val = *ev;
+				has_tag = true;
+			}
+			if (!has_tag && self.symtab != null) {
+				for (en in self.symtab.enums) {
+					for (m in en.members) {
+						if (
+							pat.tag_const == "${en.c_name}__${m.name}__TAG"
+							|| pat.tag_const == "${en.name}__${m.name}__TAG"
+							|| pat.tag_const == "${en.c_name}__${m.name}"
+						) {
+							tag_val = m.value;
+							has_tag = true;
+							break;
+						}
+					}
+					if (has_tag) break;
+				}
+			}
+		}
+		if (!has_tag && self.symtab != null) {
+			var vname = "";
+			val iu = is_e.target_type.unwrap_group();
+			if (iu is MemberExpr as ime) {
+				vname = ime.member;
+				if (ime.object.unwrap_group() is IdentifierExpr as oid) {
+					val en_direct = self.symtab.find_enum_info(oid.name);
+					if (en_direct != null) {
+						val em_d = en_direct.find_member(vname);
+						if (em_d != null) {
+							tag_val = em_d.value;
+							has_tag = true;
+						}
+					}
+				}
+			} else if (iu is IdentifierExpr as iid) {
+				vname = iid.name;
+			}
+			if (!has_tag && !vname.empty()) {
+				var enum_cand: ?*EnumInfo = null;
+				if (subj_ty is TypePayload.Enum as e1) enum_cand = e1.info;
+				else if (subj_ty is TypePayload.Pointer as pt1 && pt1.pointee is TypePayload.Enum as e2) {
+					enum_cand = e2.info;
+				} else if (subj_ty is TypePayload.Struct as sp1) {
+					enum_cand = self.symtab.find_enum_info(sp1.info.c_name)
+						?: self.symtab.find_enum_info(sp1.info.name);
+				}
+				if (enum_cand != null) {
+					val em = enum_cand.find_member(vname);
+					if (em != null) {
+						tag_val = em.value;
+						has_tag = true;
+					}
+				}
+			}
+		}
+		if (!has_tag) return self.ctx.i1_ty().const_int(0);
+		val sv = self.emit_expr(subj_node);
+		val s_ty = sv.ty();
+		if (s_ty.is_struct()) {
+			val slot = self.entry_alloca(s_ty, "is.tmp");
+			val _st = self.builder.store(sv, slot);
+			val tag = self.builder.load(
+				self.ctx.i32_ty(), self.builder.struct_gep(s_ty, slot, 0, "is.tagp"), "is.tag"
+			);
+			return self.builder.icmp(
+				IntPred.EQ, tag, self.ctx.i32_ty().const_int(tag_val as u64, tag_val < 0), "is.eq"
+			);
+		}
+		return self.builder.icmp(
+			IntPred.EQ, sv, s_ty.const_int(tag_val as u64, tag_val < 0), "is.eq"
+		);
+	}
+
+}

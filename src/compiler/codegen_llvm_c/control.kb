@@ -1,0 +1,314 @@
+mod compiler.codegen_llvm_c;
+
+use std.collections.*;
+
+use compiler.ast.*;
+use compiler.lexer.*;
+use compiler.semantic.types.*;
+use llvm.*;
+
+/*
+ * ============================================================================
+ * compiler.codegen_llvm_c.control — Structured control flow & `when`
+ *
+ * Handles `if`/`else` (statement and expression), `while`, range `for` loops
+ * (ascending and descending, inclusive and half-open), and `when` statements
+ * and expressions with value, range, string, and `else` arms.
+ * ============================================================================
+ */
+
+impl LlvmCodeGen {
+
+	pub fn emit_if_stmt(&self, ifs: *IfStmt) {
+		val fn_val = LlvmValue(self.current_fn!);
+		val cond = self.to_i1(self.emit_expr(ifs.condition));
+		val then_bb = self.ctx.append_block(fn_val, "if.then");
+		val end_bb = self.ctx.append_block(fn_val, "if.end");
+		val else_bb = if (ifs.else_branch != null) self.ctx.append_block(fn_val, "if.else")
+			else end_bb;
+
+		val _cbr = self.builder.cond_br(cond, then_bb, else_bb);
+
+		self.builder.position_at_end(then_bb);
+		self.emit_stmt(ifs.then_branch);
+		if (!self.builder.has_terminator()) val _b = self.builder.br(end_bb);
+
+		if (ifs.else_branch != null) {
+			self.builder.position_at_end(else_bb);
+			self.emit_stmt(ifs.else_branch);
+			if (!self.builder.has_terminator()) val _b = self.builder.br(end_bb);
+		}
+		self.builder.position_at_end(end_bb);
+	}
+
+	pub fn emit_if_expr(&self, node: *AstNode, ie: *IfExpr): LlvmValue {
+		val fn_val = LlvmValue(self.current_fn!);
+		val ty = self.llvm_type_from_type(self.node_ty(node));
+		val is_void = ty.is_void();
+		val slot = if (!is_void) self.entry_alloca(ty, "if.res") else self.ctx.i32_ty().const_int(0);
+
+		val cond = self.to_i1(self.emit_expr(ie.condition));
+		val then_bb = self.ctx.append_block(fn_val, "ife.then");
+		val else_bb = self.ctx.append_block(fn_val, "ife.else");
+		val end_bb = self.ctx.append_block(fn_val, "ife.end");
+		val _cbr = self.builder.cond_br(cond, then_bb, else_bb);
+
+		self.builder.position_at_end(then_bb);
+		self.emit_branch_value(ie.then_branch, slot, ty, end_bb);
+		if (!self.builder.has_terminator()) val _b = self.builder.br(end_bb);
+
+		self.builder.position_at_end(else_bb);
+		self.emit_branch_value(ie.else_branch, slot, ty, end_bb);
+		if (!self.builder.has_terminator()) val _b = self.builder.br(end_bb);
+
+		self.builder.position_at_end(end_bb);
+		if (is_void) return self.ctx.i32_ty().const_int(0);
+		return self.builder.load(ty, slot, "if.v");
+	}
+
+	fn emit_branch_value(&self, branch: *AstNode, slot: LlvmValue, ty: LlvmType, end_bb: LlvmBlock) {
+		val b_node: ?*AstNode = branch;
+		if (branch is BlockStmt) {
+			self.yield_slots += slot;
+			self.yield_tys += ty;
+			self.yield_ends += end_bb;
+			self.yield_defer_depths += self.defer_entries.len;
+			self.emit_stmt(b_node);
+			val _s = self.yield_slots.pop() !: slot;
+			val _t = self.yield_tys.pop() !: ty;
+			val _e = self.yield_ends.pop() !: end_bb;
+			val _d = self.yield_defer_depths.pop() !: 0;
+			return;
+		}
+		val v = self.emit_expr(branch);
+		if (!self.builder.has_terminator() && !ty.is_void()) {
+			val cv = self.coerce_val(v, self.node_ty(branch), ty);
+			val _st = self.builder.store(cv, slot);
+		}
+	}
+
+	pub fn emit_while_stmt(&self, ws: *WhileStmt) {
+		val fn_val = LlvmValue(self.current_fn!);
+		val cond_bb = self.ctx.append_block(fn_val, "while.cond");
+		val body_bb = self.ctx.append_block(fn_val, "while.body");
+		val end_bb = self.ctx.append_block(fn_val, "while.end");
+
+		val _b0 = self.builder.br(cond_bb);
+		self.builder.position_at_end(cond_bb);
+		val cond = self.to_i1(self.emit_expr(ws.condition));
+		val _cbr = self.builder.cond_br(cond, body_bb, end_bb);
+
+		self.loop_breaks += end_bb;
+		self.loop_conts += cond_bb;
+		self.loop_defer_depths += self.defer_entries.len;
+		self.builder.position_at_end(body_bb);
+		self.emit_stmt(ws.body);
+		if (!self.builder.has_terminator()) val _b1 = self.builder.br(cond_bb);
+		val _br = self.loop_breaks.pop() !: end_bb;
+		val _cn = self.loop_conts.pop() !: cond_bb;
+		val _dp = self.loop_defer_depths.pop() !: 0;
+
+		self.builder.position_at_end(end_bb);
+	}
+
+	pub fn emit_for_stmt(&self, fs: *ForStmt) {
+		if (!fs.is_range || fs.var_names.empty() || fs.range_start == null || fs.range_end == null) {
+			self.errors += "llvm-c: only range for-loops are supported in Milestone 1";
+			return;
+		}
+		val fn_val = LlvmValue(self.current_fn!);
+		val vname = fs.var_names[0];
+		val start_sem = self.node_ty(fs.range_start);
+		val ty = if (start_sem != null) self.llvm_type_from_type(start_sem) else self.ctx.i64_ty();
+		val is_u = self.is_unsigned_type(start_sem);
+
+		val start_v = self.coerce_val(self.emit_expr(fs.range_start), start_sem, ty);
+		val end_v = self.coerce_val(self.emit_expr(fs.range_end), self.node_ty(fs.range_end), ty);
+
+		self.enter_scope();
+		val slot = self.entry_alloca(ty, vname);
+		val _st = self.builder.store(start_v, slot);
+		self.bind_local(vname, LlvmLocal(slot, ty, start_sem, false));
+
+		// Detect descending range at runtime so `5..0` and `5..<0` both work.
+		val desc_pred = if (is_u) IntPred.UGT else IntPred.SGT;
+		val is_desc = self.builder.icmp(desc_pred, start_v, end_v, "for.desc");
+		val step_v = self.builder.select(
+			is_desc,
+			ty.const_int(0 - 1 as u64, true),
+			ty.const_int(1),
+			"for.stepv"
+		);
+
+		val cond_bb = self.ctx.append_block(fn_val, "for.cond");
+		val body_bb = self.ctx.append_block(fn_val, "for.body");
+		val step_bb = self.ctx.append_block(fn_val, "for.step");
+		val end_bb = self.ctx.append_block(fn_val, "for.end");
+		val _b0 = self.builder.br(cond_bb);
+
+		self.builder.position_at_end(cond_bb);
+		val cur = self.builder.load(ty, slot, "for.i");
+		val asc_pred = if (fs.is_half_open) {
+			if (is_u) IntPred.ULT else IntPred.SLT
+		} else {
+			if (is_u) IntPred.ULE else IntPred.SLE
+		};
+		val desc_cmp_pred = if (fs.is_half_open) {
+			if (is_u) IntPred.UGT else IntPred.SGT
+		} else {
+			if (is_u) IntPred.UGE else IntPred.SGE
+		};
+		val c_asc = self.builder.icmp(asc_pred, cur, end_v, "for.asc.c");
+		val c_desc = self.builder.icmp(desc_cmp_pred, cur, end_v, "for.desc.c");
+		val cmp = self.builder.select(is_desc, c_desc, c_asc, "for.c");
+		val _cbr = self.builder.cond_br(cmp, body_bb, end_bb);
+
+		self.loop_breaks += end_bb;
+		self.loop_conts += step_bb;
+		self.loop_defer_depths += self.defer_entries.len;
+		self.builder.position_at_end(body_bb);
+		self.emit_stmt(fs.body);
+		if (!self.builder.has_terminator()) val _b1 = self.builder.br(step_bb);
+		val _br = self.loop_breaks.pop() !: end_bb;
+		val _cn = self.loop_conts.pop() !: step_bb;
+		val _dp = self.loop_defer_depths.pop() !: 0;
+
+		self.builder.position_at_end(step_bb);
+		val cur2 = self.builder.load(ty, slot, "for.i2");
+		val next_v = self.builder.add(cur2, step_v, "for.next");
+		val _st2 = self.builder.store(next_v, slot);
+		val _b2 = self.builder.br(cond_bb);
+
+		self.builder.position_at_end(end_bb);
+		self.exit_scope();
+	}
+
+	pub fn emit_arm_cond(
+		&self, subj: LlvmValue, has_subj: bool, subj_sem: ?*Type, arm: *WhenArm
+	): LlvmValue {
+		var acc = self.ctx.i1_ty().const_int(0);
+		var has_acc = false;
+		val subj_ty = subj.ty();
+		val is_u = self.is_unsigned_type(subj_sem);
+
+		for (pat in arm.patterns) {
+			val upat = pat.unwrap_group();
+			var cmp = self.ctx.i1_ty().const_int(0);
+
+			if (!has_subj) {
+				cmp = self.to_i1(self.emit_expr(pat));
+			} else if (upat is BinaryExpr as bin && bin.op in [TokenType.DOT_DOT, TokenType.DOT_DOT_LESS]) {
+				val sv = self.coerce_val(self.emit_expr(bin.left), self.node_ty(bin.left), subj_ty);
+				val ev = self.coerce_val(self.emit_expr(bin.right), self.node_ty(bin.right), subj_ty);
+				val ge_p = if (is_u) IntPred.UGE else IntPred.SGE;
+				val le_p = if (bin.op == TokenType.DOT_DOT) {
+					if (is_u) IntPred.ULE else IntPred.SLE
+				} else {
+					if (is_u) IntPred.ULT else IntPred.SLT
+				};
+				val fwd = self.builder.bit_and(
+					self.builder.icmp(ge_p, subj, sv, "rng.ge"),
+					self.builder.icmp(le_p, subj, ev, "rng.le"),
+					"rng.fwd"
+				);
+				val r_le_p = if (is_u) IntPred.ULE else IntPred.SLE;
+				val r_ge_p = if (bin.op == TokenType.DOT_DOT) {
+					if (is_u) IntPred.UGE else IntPred.SGE
+				} else {
+					if (is_u) IntPred.UGT else IntPred.SGT
+				};
+				val rev = self.builder.bit_and(
+					self.builder.icmp(r_le_p, subj, sv, "rng.rle"),
+					self.builder.icmp(r_ge_p, subj, ev, "rng.rge"),
+					"rng.rev"
+				);
+				cmp = self.builder.bit_or(fwd, rev, "rng.hit");
+			} else if (subj_ty.eq(self.kobel_str_ty())) {
+				val pv = self.emit_expr(pat);
+				cmp = self.emit_str_eq(subj, pv, false);
+			} else if (subj_ty.is_float()) {
+				val pv = self.coerce_val(self.emit_expr(pat), self.node_ty(pat), subj_ty);
+				cmp = self.builder.fcmp(RealPred.OEQ, subj, pv, "when.feq");
+			} else if (
+				!subj_ty.eq(self.ctx.i1_ty()) &&
+				self.node_ty(pat)?.kind == DataType.BOOL
+			) {
+				cmp = self.to_i1(self.emit_expr(pat));
+			} else {
+				val pv = self.coerce_val(self.emit_expr(pat), self.node_ty(pat), subj_ty);
+				cmp = self.builder.icmp(IntPred.EQ, subj, pv, "when.eq");
+			}
+
+			if (!has_acc) {
+				acc = cmp;
+				has_acc = true;
+			} else {
+				acc = self.builder.bit_or(acc, cmp, "when.or");
+			}
+		}
+		return acc;
+	}
+
+	pub fn emit_when_stmt(&self, ws: *WhenStmt) {
+		val fn_val = LlvmValue(self.current_fn!);
+		val end_bb = self.ctx.append_block(fn_val, "when.end");
+		val has_subj = ws.condition != null;
+		val subj_sem = if (has_subj) self.node_ty(ws.condition) else null;
+		val subj = if (has_subj) self.emit_expr(ws.condition) else self.ctx.i1_ty().const_int(0);
+
+		for (i in 0..<ws.arms.len) {
+			val arm = ws.arms.at_ptr(i);
+			if (arm.is_else) {
+				self.emit_stmt(arm.body);
+				if (!self.builder.has_terminator()) val _b = self.builder.br(end_bb);
+				break;
+			}
+			val cond = self.emit_arm_cond(subj, has_subj, subj_sem, arm);
+			val arm_bb = self.ctx.append_block(fn_val, "when.arm");
+			val next_bb = self.ctx.append_block(fn_val, "when.next");
+			val _cbr = self.builder.cond_br(cond, arm_bb, next_bb);
+
+			self.builder.position_at_end(arm_bb);
+			self.emit_stmt(arm.body);
+			if (!self.builder.has_terminator()) val _b = self.builder.br(end_bb);
+			self.builder.position_at_end(next_bb);
+		}
+		if (!self.builder.has_terminator()) val _b = self.builder.br(end_bb);
+		self.builder.position_at_end(end_bb);
+	}
+
+	pub fn emit_when_expr(&self, node: *AstNode, we: *WhenExpr): LlvmValue {
+		val fn_val = LlvmValue(self.current_fn!);
+		val ty = self.llvm_type_from_type(self.node_ty(node));
+		val is_void = ty.is_void();
+		val slot = if (!is_void) self.entry_alloca(ty, "when.res") else self.ctx.i32_ty().const_int(0);
+		val end_bb = self.ctx.append_block(fn_val, "when.end");
+
+		val has_subj = we.condition != null;
+		val subj_sem = if (has_subj) self.node_ty(we.condition) else null;
+		val subj = if (has_subj) self.emit_expr(we.condition) else self.ctx.i1_ty().const_int(0);
+
+		for (i in 0..<we.arms.len) {
+			val arm = we.arms.at_ptr(i);
+			if (arm.is_else) {
+				self.emit_branch_value(arm.body, slot, ty, end_bb);
+				if (!self.builder.has_terminator()) val _b = self.builder.br(end_bb);
+				break;
+			}
+			val cond = self.emit_arm_cond(subj, has_subj, subj_sem, arm);
+			val arm_bb = self.ctx.append_block(fn_val, "when.arm");
+			val next_bb = self.ctx.append_block(fn_val, "when.next");
+			val _cbr = self.builder.cond_br(cond, arm_bb, next_bb);
+
+			self.builder.position_at_end(arm_bb);
+			self.emit_branch_value(arm.body, slot, ty, end_bb);
+			if (!self.builder.has_terminator()) val _b = self.builder.br(end_bb);
+			self.builder.position_at_end(next_bb);
+		}
+		if (!self.builder.has_terminator()) val _b = self.builder.br(end_bb);
+		self.builder.position_at_end(end_bb);
+		if (is_void) return self.ctx.i32_ty().const_int(0);
+		return self.builder.load(ty, slot, "when.v");
+	}
+
+}

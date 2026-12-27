@@ -69,6 +69,10 @@ impl Kobel {
 		  fmt [-w] <files>  Format Kobel source code
 		  lsp               Start Language Server Protocol server
 		  version           Display compiler version
+
+		Compile flags:
+		  <source.kb> [-o exe] [-emit-c f.c] [-emit-ll f.ll]
+		              [--backend c|llvm|llvm-ir] [-O0|-O1|-O2|-O3] [--cc cc] [-I dir]
 	""");
 	}
 
@@ -221,6 +225,10 @@ impl Kobel {
 					i++;
 					if (i < self.args.len) opts.backend = self.args[i];
 				}
+				"-O0" -> opts.opt_level = 0;
+				"-O1" -> opts.opt_level = 1;
+				"-O2" -> opts.opt_level = 2;
+				"-O3" -> opts.opt_level = 3;
 				"-cc", "--cc" -> {
 					i++;
 					if (i < self.args.len) opts.c_compiler = self.args[i];

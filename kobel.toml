@@ -9,6 +9,7 @@ members = ["json", "toml", "llvm"]
 [dependencies]
 json = "json"
 toml = "toml"
+llvm = "llvm"
 
 [build]
 entry = "src/main.kb"

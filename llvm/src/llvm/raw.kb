@@ -94,6 +94,12 @@ extern "C" {
 		ret_ty: *RawType, params: ?&*RawType, count: u32, is_vararg: i32
 	): *RawType;
 
+	@link_name("LLVMCountParamTypes")
+	fn count_param_types(fn_ty: *RawType): u32;
+
+	@link_name("LLVMGetParamTypes")
+	fn get_param_types(fn_ty: *RawType, dest: ?&*RawType);
+
 	// ------------------------------------------------------------------------
 	// Core: Constants, Globals, Functions, Basic Blocks
 	// ------------------------------------------------------------------------
@@ -111,6 +117,9 @@ extern "C" {
 	fn const_struct_in_ctx(
 		ctx: *RawContext, vals: ?&*RawValue, count: u32, packed: i32
 	): *RawValue;
+
+	@link_name("LLVMConstNamedStruct")
+	fn const_named_struct(struct_ty: *RawType, vals: ?&*RawValue, count: u32): *RawValue;
 
 	@link_name("LLVMConstStringInContext2")
 	fn const_string_in_ctx2(
@@ -152,6 +161,24 @@ extern "C" {
 	@link_name("LLVMGetBasicBlockTerminator")
 	fn get_basic_block_terminator(bb: *RawBasicBlock): ?*RawValue;
 
+	@link_name("LLVMGetEntryBasicBlock")
+	fn get_entry_basic_block(fn_val: *RawValue): *RawBasicBlock;
+
+	@link_name("LLVMGetFirstInstruction")
+	fn get_first_instruction(bb: *RawBasicBlock): ?*RawValue;
+
+	@link_name("LLVMTypeOf")
+	fn type_of(val_ref: *RawValue): *RawType;
+
+	@link_name("LLVMGetTypeKind")
+	fn get_type_kind(ty: *RawType): i32;
+
+	@link_name("LLVMGetIntTypeWidth")
+	fn get_int_type_width(ty: *RawType): u32;
+
+	@link_name("LLVMSizeOf")
+	fn size_of(ty: *RawType): *RawValue;
+
 	// ------------------------------------------------------------------------
 	// Core: IR Builder
 	// ------------------------------------------------------------------------
@@ -164,6 +191,9 @@ extern "C" {
 
 	@link_name("LLVMPositionBuilderAtEnd")
 	fn position_builder_at_end(builder: *RawBuilder, bb: *RawBasicBlock);
+
+	@link_name("LLVMPositionBuilderBefore")
+	fn position_builder_before(builder: *RawBuilder, instr: *RawValue);
 
 	@link_name("LLVMGetInsertBlock")
 	fn get_insert_block(builder: *RawBuilder): ?*RawBasicBlock;

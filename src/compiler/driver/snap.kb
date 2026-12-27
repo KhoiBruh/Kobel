@@ -190,7 +190,7 @@ pub fn cmd_fixpoint(manifest_path: str): !CompilerErr {
 	if (s2_exe_p.exists()) s2_exe_p.remove() !: {};
 	val compile_cmd = expand_cmd_template(
 		config.build_cmd, s1_p.raw, s2_exe_p.raw, config.cc,
-		&config.cflags, &config.ldflags, config.quiet_redirect, true
+		&opts.cflags, &opts.ldflags, config.quiet_redirect, true
 	);
 	val compile_res = Process.exec(compile_cmd) !: {
 		println("[ERROR] Failed to launch backend compiler '${config.cc}'.");

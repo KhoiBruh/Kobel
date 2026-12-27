@@ -171,6 +171,77 @@ impl CompileOptions {
 		)?;
 	}
 
+	pub fn link_llvm_object(*self, obj_path: str): !CompilerErr {
+		if (self.llvm_obj_cmd.empty()) {
+			println("Error: Missing LLVM object link command template.");
+			println("  Configure [llvm.<os>] obj_cmd = '...' in kobel.toml.");
+			return CompilerErr.BackendFailed;
+		}
+		var merged_cflags = List<str>();
+		merged_cflags.extend(self.llvm_cflags);
+		merged_cflags.extend(self.cflags);
+		var merged_ldflags = List<str>();
+		merged_ldflags.extend(self.llvm_ldflags);
+		merged_ldflags.extend(self.ldflags);
+
+		var out = self.output_bin;
+		if (out.empty()) out = "${self.input_path.strip_kb()}${self.llvm_exe_suffix}";
+
+		val out_path = Path(out);
+		val out_dir = out_path.parent();
+		if (!out_dir.empty()) ensure_dir(out_dir, "output directory '${out_dir.raw}'")?;
+
+		val obj_p = Path(obj_path);
+		val stage = Path("${out}.new");
+		if (stage.exists()) stage.remove() !: {};
+
+		if (!self.quiet) println("[LINKING] Linking object with (${self.llvm_compiler})...");
+
+		val link_cmd = expand_cmd_template(
+			self.llvm_obj_cmd, obj_p.raw, stage.raw, self.llvm_compiler,
+			&merged_cflags, &merged_ldflags, self.llvm_quiet_redirect, self.quiet
+		);
+
+		val exit_code = Process.exec(link_cmd) !: err -> {
+			if (stage.exists()) stage.remove() !: {};
+			if (obj_p.exists()) obj_p.remove() !: {};
+			println("Error: Could not launch linker '${self.llvm_compiler}' (${err})");
+			println("  cmd was '${link_cmd}'");
+			return CompilerErr.BackendFailed;
+		};
+		if (exit_code != 0 || !stage.exists()) {
+			if (stage.exists()) stage.remove() !: {};
+			if (obj_p.exists()) obj_p.remove() !: {};
+			if (exit_code != 0) {
+				println("Error: Object linker failed with exit code ${exit_code}:");
+			} else {
+				println("Error: Object linker produced no executable: ${stage.raw}");
+			}
+			println("  cmd was '${link_cmd}'");
+			return CompilerErr.BackendFailed;
+		}
+
+		val old_p = Path("${out}.old");
+		if (out_path.exists()) {
+			if (old_p.exists()) old_p.remove() !: {};
+			out_path.rename_to(old_p) !: err -> {
+				if (obj_p.exists()) obj_p.remove() !: {};
+				println("Error: Could not back up existing executable '${out}' (${err})");
+				return CompilerErr.ExecutableInstallFailed;
+			};
+		}
+		stage.rename_to(out_path) !: err -> {
+			if (old_p.exists() && !out_path.exists()) old_p.rename_to(out_path) !: {};
+			if (obj_p.exists()) obj_p.remove() !: {};
+			println("Error: Could not move the new executable into place: ${out} (${err})");
+			return CompilerErr.ExecutableInstallFailed;
+		};
+
+		if (obj_p.exists()) obj_p.remove() !: {};
+		if (old_p.exists()) old_p.remove() !: {};
+		if (!self.quiet) println("[SUCCESS] Executable created: ${out}");
+	}
+
 	fn link_source_file(
 		*self,
 		code: str,

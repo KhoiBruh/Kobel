@@ -1,0 +1,296 @@
+mod compiler.codegen_llvm_c;
+
+use std.collections.*;
+
+use compiler.ast.*;
+use compiler.lexer.*;
+use compiler.semantic.types.*;
+use llvm.*;
+
+/*
+ * ============================================================================
+ * compiler.codegen_llvm_c.statement — Lexical scopes, defers, and statements
+ *
+ * Uses a shadow undo log so inner-scope rebindings restore the enclosing
+ * local cleanly on `exit_scope`, and unwinds `defer` statements in LIFO order
+ * across block exits, `return`, `break`, `continue`, and `yield`.
+ * ============================================================================
+ */
+
+impl LlvmCodeGen {
+
+	pub fn enter_scope(&self) {
+		self.shadow_marks += self.shadow_log.len;
+		self.defer_marks += self.defer_entries.len;
+	}
+
+	pub fn exit_scope(&self) {
+		val d_mark = self.defer_marks.pop() !: 0;
+		self.emit_defers_unwind(d_mark);
+		while (self.defer_entries.len > d_mark) {
+			val _dp = self.defer_entries.pop() !: break;
+		}
+
+		val s_mark = self.shadow_marks.pop() !: 0;
+		while (self.shadow_log.len > s_mark) {
+			val entry = self.shadow_log.pop() !: continue;
+			if (entry.had_prev) self.locals[entry.name] = entry.prev;
+			else {
+				val _rm = self.locals.remove(entry.name);
+			}
+		}
+	}
+
+	pub fn bind_local(&self, name: str, loc: LlvmLocal) {
+		val existing = self.locals[name];
+		if (existing != null) {
+			self.shadow_log += LlvmShadowEntry(name, true, *existing);
+		} else {
+			self.shadow_log += LlvmShadowEntry(name, false, loc);
+		}
+		self.locals[name] = loc;
+	}
+
+	pub fn register_local_drop(&self, name: str, slot: LlvmValue, sem_ty: ?*Type) {
+		val t = sem_ty ?: return;
+		if (t is TypePayload.Struct as sp && !sp.info.drop_c_name.empty()) {
+			val flag = self.entry_alloca(self.ctx.i1_ty(), "${name}.live");
+			val _sf = self.builder.store(self.ctx.i1_ty().const_int(1), flag);
+			self.defer_entries += LlvmDeferEntry(true, null, slot.raw, flag.raw, sp.info.drop_c_name);
+			val loc = self.locals[name];
+			if (loc != null) {
+				var updated = *loc;
+				updated.drop_flag = flag.raw;
+				self.locals[name] = updated;
+			}
+		}
+	}
+
+	pub fn mark_moved_if_ident(&self, node: ?*AstNode) {
+		val n = node ?: return;
+		val u = n.unwrap_group();
+		if (u is IdentifierExpr as id) {
+			val loc = self.locals[id.name];
+			if (loc != null && loc.drop_flag != null) {
+				val _sf = self.builder.store(self.ctx.i1_ty().const_int(0), LlvmValue(loc.drop_flag!));
+			}
+		}
+	}
+
+	pub fn emit_defers_unwind(&self, target_depth: usz) {
+		var i = self.defer_entries.len;
+		while (i > target_depth) {
+			i--;
+			if (self.builder.has_terminator()) break;
+			val entry = self.defer_entries[i];
+			if (entry.is_drop) {
+				if (entry.drop_slot == null || entry.drop_flag == null) continue;
+				val info_opt = self.get_or_declare_fn(entry.drop_fn);
+				if (info_opt == null) continue;
+				val info = info_opt!;
+				val fn_val = LlvmValue(self.current_fn!);
+				val live = self.builder.load(self.ctx.i1_ty(), LlvmValue(entry.drop_flag!), "drop.live");
+				val do_bb = self.ctx.append_block(fn_val, "drop.run");
+				val skip_bb = self.ctx.append_block(fn_val, "drop.skip");
+				val _cbr = self.builder.cond_br(live, do_bb, skip_bb);
+				self.builder.position_at_end(do_bb);
+				var d_args = List<LlvmValue>();
+				d_args += LlvmValue(entry.drop_slot!);
+				val _c = self.builder.call(info.fn_ty, info.val_ref, &d_args);
+				val _br = self.builder.br(skip_bb);
+				self.builder.position_at_end(skip_bb);
+			} else {
+				self.emit_stmt(entry.body);
+			}
+		}
+	}
+
+	pub fn emit_stmt(&self, node: ?*AstNode) {
+		val n = node ?: return;
+		if (self.builder.has_terminator()) return;
+
+		when (n) {
+			is BlockStmt as blk -> {
+				self.enter_scope();
+				for (s in blk.statements) {
+					if (self.builder.has_terminator()) break;
+					self.emit_stmt(s);
+				}
+				if (!self.builder.has_terminator()) self.exit_scope();
+				else {
+					// Pop marks without emitting dead unwind instructions.
+					val d_mark = self.defer_marks.pop() !: 0;
+					while (self.defer_entries.len > d_mark) {
+						val _dp = self.defer_entries.pop() !: break;
+					}
+					val s_mark = self.shadow_marks.pop() !: 0;
+					while (self.shadow_log.len > s_mark) {
+						val entry = self.shadow_log.pop() !: continue;
+						if (entry.had_prev) self.locals[entry.name] = entry.prev;
+						else {
+							val _rm = self.locals.remove(entry.name);
+						}
+					}
+				}
+			}
+			is VarDeclStmt as vd -> {
+				val sem_ty = self.node_ty(vd.type_annotation) ?: self.node_ty(vd.initializer);
+				val ty = if (sem_ty != null) self.llvm_type_from_type(sem_ty)
+					else self.llvm_type_from_ast(vd.type_annotation);
+				if (ty.is_void()) {
+					if (vd.initializer != null) val _v = self.emit_expr(vd.initializer);
+					return;
+				}
+				val slot = self.entry_alloca(ty, vd.name);
+				if (vd.initializer != null) {
+					val init_v = self.emit_expr(vd.initializer);
+					if (!self.builder.has_terminator()) {
+						val cv = self.coerce_val(init_v, self.node_ty(vd.initializer), ty);
+						val _st = self.builder.store(cv, slot);
+					}
+				} else {
+					val _st = self.builder.store(self.zero_val(ty), slot);
+				}
+				self.bind_local(vd.name, LlvmLocal(slot, ty, sem_ty, false));
+				if (vd.initializer != null) self.register_local_drop(vd.name, slot, sem_ty);
+			}
+			is AssignExpr as asgn -> self.emit_assign_expr(asgn);
+			is UpdateExpr as upd -> self.emit_update_expr(upd);
+			is ReturnStmt as ret -> {
+				val ret_ty = LlvmType(self.current_ret_ty!);
+				if (ret.value != null && !self.in_main && !ret_ty.is_void()) {
+					val v = self.emit_expr(ret.value);
+					self.mark_moved_if_ident(ret.value);
+					val cv = self.coerce_val(v, self.node_ty(ret.value), ret_ty);
+					self.emit_defers_unwind(0);
+					val _r = self.builder.ret(cv);
+				} else {
+					if (ret.value != null) val _v = self.emit_expr(ret.value);
+					self.emit_defers_unwind(0);
+					if (self.in_main) {
+						val _r = self.builder.ret(self.ctx.i32_ty().const_int(0));
+					} else if (ret_ty.is_void()) {
+						val _r = self.builder.ret_void();
+					} else {
+						val _r = self.builder.ret(self.zero_val(ret_ty));
+					}
+				}
+			}
+			is BreakStmt -> {
+				if (self.loop_breaks.empty()) {
+					self.errors += "llvm-c: 'break' outside of loop";
+					return;
+				}
+				val target_depth = self.loop_defer_depths[self.loop_defer_depths.len - 1];
+				val dest = self.loop_breaks[self.loop_breaks.len - 1];
+				self.emit_defers_unwind(target_depth);
+				val _br = self.builder.br(dest);
+			}
+			is ContinueStmt -> {
+				if (self.loop_conts.empty()) {
+					self.errors += "llvm-c: 'continue' outside of loop";
+					return;
+				}
+				val target_depth = self.loop_defer_depths[self.loop_defer_depths.len - 1];
+				val dest = self.loop_conts[self.loop_conts.len - 1];
+				self.emit_defers_unwind(target_depth);
+				val _br = self.builder.br(dest);
+			}
+			is DeferStmt as df -> self.defer_entries += LlvmDeferEntry(false, df.body);
+			is YieldStmt as ys -> {
+				if (self.yield_ends.empty()) {
+					self.errors += "llvm-c: 'yield' outside of value-producing block";
+					return;
+				}
+				val idx = self.yield_ends.len - 1;
+				val y_ty = self.yield_tys[idx];
+				val y_slot = self.yield_slots[idx];
+				val y_end = self.yield_ends[idx];
+				val y_depth = self.yield_defer_depths[idx];
+				if (ys.value != null && !y_ty.is_void()) {
+					val v = self.emit_expr(ys.value);
+					val cv = self.coerce_val(v, self.node_ty(ys.value), y_ty);
+					val _st = self.builder.store(cv, y_slot);
+				}
+				self.emit_defers_unwind(y_depth);
+				val _br = self.builder.br(y_end);
+			}
+			is IfStmt as ifs -> self.emit_if_stmt(ifs);
+			is WhileStmt as ws -> self.emit_while_stmt(ws);
+			is ForStmt as fs -> self.emit_for_stmt(fs);
+			is WhenStmt as ws -> self.emit_when_stmt(ws);
+			is ExprStmt as es -> {
+				val _v = self.emit_expr(es.expr);
+			}
+			else -> {
+				val _v = self.emit_expr(n);
+			}
+		}
+	}
+
+	pub fn emit_assign_expr(&self, asgn: *AssignExpr) {
+		val ptr = self.emit_lvalue(asgn.target);
+		val tgt_sem = self.node_ty(asgn.target);
+		val ty = self.llvm_type_from_type(tgt_sem);
+		if (ty.is_void()) {
+			val _v = self.emit_expr(asgn.value);
+			return;
+		}
+		if (asgn.op == TokenType.EQUAL) {
+			val rhs = self.emit_expr(asgn.value);
+			self.mark_moved_if_ident(asgn.value);
+			if (!self.builder.has_terminator()) {
+				val cv = self.coerce_val(rhs, self.node_ty(asgn.value), ty);
+				val _st = self.builder.store(cv, ptr);
+			}
+			return;
+		}
+		val rhs_raw = self.emit_expr(asgn.value);
+		val rhs = self.coerce_val(rhs_raw, self.node_ty(asgn.value), ty);
+		val cur = self.builder.load(ty, ptr, "cur");
+		val is_flt = ty.is_float();
+		val is_u = self.is_unsigned_type(tgt_sem);
+		val res = when (asgn.op) {
+			TokenType.PLUS_EQUAL -> if (is_flt) self.builder.fadd(cur, rhs, "add")
+				else self.builder.add(cur, rhs, "add");
+			TokenType.MINUS_EQUAL -> if (is_flt) self.builder.fsub(cur, rhs, "sub")
+				else self.builder.sub(cur, rhs, "sub");
+			TokenType.STAR_EQUAL -> if (is_flt) self.builder.fmul(cur, rhs, "mul")
+				else self.builder.mul(cur, rhs, "mul");
+			TokenType.SLASH_EQUAL -> if (is_flt) self.builder.fdiv(cur, rhs, "div")
+				else if (is_u) self.builder.udiv(cur, rhs, "udiv")
+				else self.builder.sdiv(cur, rhs, "sdiv");
+			TokenType.PERCENT_EQUAL -> if (is_flt) self.builder.frem(cur, rhs, "rem")
+				else if (is_u) self.builder.urem(cur, rhs, "urem")
+				else self.builder.srem(cur, rhs, "srem");
+			TokenType.AMPERSAND_EQUAL -> self.builder.bit_and(cur, rhs, "and");
+			TokenType.PIPE_EQUAL -> self.builder.bit_or(cur, rhs, "or");
+			TokenType.CARET_EQUAL -> self.builder.bit_xor(cur, rhs, "xor");
+			TokenType.LESS_LESS_EQUAL -> self.builder.shl(cur, rhs, "shl");
+			TokenType.GREATER_GREATER_EQUAL -> if (is_u) self.builder.lshr(cur, rhs, "lshr")
+				else self.builder.ashr(cur, rhs, "ashr");
+			else -> {
+				self.errors += "llvm-c: unsupported compound assignment '${asgn.op.lexeme()}'";
+				yield cur;
+			}
+		};
+		val _st = self.builder.store(res, ptr);
+	}
+
+	pub fn emit_update_expr(&self, upd: *UpdateExpr) {
+		val ptr = self.emit_lvalue(upd.target);
+		val tgt_sem = self.node_ty(upd.target);
+		val ty = self.llvm_type_from_type(tgt_sem);
+		val cur = self.builder.load(ty, ptr, "cur");
+		val is_flt = ty.is_float();
+		val res = if (upd.op == TokenType.PLUS_PLUS) {
+			if (is_flt) self.builder.fadd(cur, ty.const_real(1.0), "inc")
+			else self.builder.add(cur, ty.const_int(1), "inc")
+		} else {
+			if (is_flt) self.builder.fsub(cur, ty.const_real(1.0), "dec")
+			else self.builder.sub(cur, ty.const_int(1), "dec")
+		};
+		val _st = self.builder.store(res, ptr);
+	}
+
+}

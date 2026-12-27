@@ -1,0 +1,165 @@
+mod compiler.codegen_llvm_c;
+
+use std.collections.*;
+use std.string.*;
+
+use compiler.ast.*;
+use compiler.lexer.*;
+use compiler.semantic.types.*;
+use compiler.semantic.symbols.*;
+use llvm.*;
+
+/*
+ * ============================================================================
+ * compiler.codegen_llvm_c — LLVM-C API backend (Milestone 1)
+ *
+ * Emits LLVM IR directly through the `llvm` binding package instead of
+ * concatenating `.ll` text. Field order (`ctx`, `module`, `builder`) guarantees
+ * safe LIFO disposal via RAII `drop` (`builder` -> `module` -> `ctx`).
+ *
+ * Read-only with respect to AST and `symtab`: all type resolution lives in
+ * `compiler.semantic.*`.
+ * ============================================================================
+ */
+
+pub struct LlvmDeferEntry {
+	pub is_drop: bool = false,
+	pub body: ?*AstNode = null,
+	pub drop_slot: ?*RawValue = null,
+	pub drop_flag: ?*RawValue = null,
+	pub drop_fn: str = ""
+}
+
+pub struct LlvmLocal {
+	pub slot: LlvmValue,
+	pub ty: LlvmType,
+	pub sem_ty: ?*Type = null,
+	pub is_ptr_borrow: bool = false,
+	pub drop_flag: ?*RawValue = null
+}
+
+pub struct LlvmFnInfo {
+	pub val_ref: LlvmValue,
+	pub fn_ty: LlvmType,
+	pub ret_ty: LlvmType,
+	pub is_variadic: bool = false,
+	pub vararg_idx: i64 = -1,
+	pub vararg_elem_ty: ?*RawType = null
+}
+
+pub struct LlvmGlobalInfo {
+	pub val_ref: LlvmValue,
+	pub ty: LlvmType,
+	pub raw_int: i64 = 0,
+	pub has_raw_int: bool = false,
+	pub dyn_node: ?*AstNode = null
+}
+
+pub struct LlvmShadowEntry {
+	pub name: str,
+	pub had_prev: bool,
+	pub prev: LlvmLocal
+}
+
+pub struct LlvmDefEntry {
+	pub node: *AstNode,
+	pub self_struct: ?*StructType = null,
+	pub self_ty_fb: ?*RawType = null
+}
+
+pub struct LlvmCodeGen {
+	pub symtab: ?*SymbolTable = null,
+	// Declaration order matters: RAII drops in reverse (`builder`, `module`, `ctx`).
+	pub ctx: LlvmContext = LlvmContext(),
+	pub module: LlvmModule = LlvmModule(),
+	pub builder: LlvmBuilder = LlvmBuilder(),
+	pub errors: List<str> = List<str>(),
+
+	// Cached built-in aggregate types
+	str_ty: ?*RawType = null,
+	closure_ty: ?*RawType = null,
+	loc_ty: ?*RawType = null,
+	main_res_ty: ?*RawType = null,
+
+	// Module-level symbol caches
+	struct_tys: HashMap<str, *RawType> = HashMap<str, *RawType>(),
+	globals: HashMap<str, LlvmGlobalInfo> = HashMap<str, LlvmGlobalInfo>(),
+	enum_vals: HashMap<str, i64> = HashMap<str, i64>(),
+	fn_infos: HashMap<str, LlvmFnInfo> = HashMap<str, LlvmFnInfo>(),
+	fn_defs: HashMap<str, LlvmDefEntry> = HashMap<str, LlvmDefEntry>(),
+	emitted_fns: HashSet<str> = HashSet<str>(),
+	fn_worklist: List<str> = List<str>(),
+	rt_fns: HashMap<str, LlvmFnInfo> = HashMap<str, LlvmFnInfo>(),
+	str_cache: HashMap<str, LlvmValue> = HashMap<str, LlvmValue>(),
+	str_counter: usz = 0,
+
+	// Per-function state
+	current_fn: ?*RawValue = null,
+	current_fn_name: str = "",
+	current_ret_ty: ?*RawType = null,
+	in_main: bool = false,
+	self_pointee_ty: ?*RawType = null,
+	locals: HashMap<str, LlvmLocal> = HashMap<str, LlvmLocal>(),
+	shadow_log: List<LlvmShadowEntry> = List<LlvmShadowEntry>(),
+	shadow_marks: List<usz> = List<usz>(),
+	defer_entries: List<LlvmDeferEntry> = List<LlvmDeferEntry>(),
+	defer_marks: List<usz> = List<usz>(),
+	loop_breaks: List<LlvmBlock> = List<LlvmBlock>(),
+	loop_conts: List<LlvmBlock> = List<LlvmBlock>(),
+	loop_defer_depths: List<usz> = List<usz>(),
+	yield_slots: List<LlvmValue> = List<LlvmValue>(),
+	yield_tys: List<LlvmType> = List<LlvmType>(),
+	yield_ends: List<LlvmBlock> = List<LlvmBlock>(),
+	yield_defer_depths: List<usz> = List<usz>()
+}
+
+impl LlvmCodeGen {
+
+	pub new(symtab: ?*SymbolTable = null) => Self(symtab);
+
+	pub fn init_module(&self, module_name: str): !LlvmError {
+		if (!self.ctx.is_valid()) return LlvmError.InvalidHandle;
+		self.module = self.ctx.create_module(module_name)?;
+		self.builder = self.ctx.create_builder()?;
+		self.init_builtin_types();
+	}
+
+	pub fn verify(&self): !LlvmError {
+		if (!self.module.is_valid()) return LlvmError.InvalidHandle;
+		self.module.verify()?;
+	}
+
+	pub fn print_ir(*self): str {
+		if (!self.module.is_valid()) return "";
+		return self.module.print_to_string();
+	}
+
+	pub fn has_errors(*self): bool => !self.errors.empty();
+
+	pub fn gen_program(&self, program_node: *AstNode, module_name: str = "kobel_module"): !LlvmError {
+		self.init_module(module_name)?;
+		self.errors.clear();
+		self.struct_tys.clear();
+		self.globals.clear();
+		self.enum_vals.clear();
+		self.fn_infos.clear();
+		self.fn_defs.clear();
+		self.emitted_fns.clear();
+		self.fn_worklist.clear();
+		self.rt_fns.clear();
+		self.str_cache.clear();
+		self.str_counter = 0;
+
+		if (self.symtab != null) {
+			for (en in self.symtab.enums) self.register_enum_vals(en);
+		}
+
+		if (program_node is Program as prog) {
+			self.collect_fn_defs(prog);
+			self.emit_decls_pass(prog);
+			self.emit_user_fns_pass(prog);
+			self.drain_worklist();
+		}
+	}
+
+}

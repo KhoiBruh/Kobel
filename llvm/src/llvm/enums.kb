@@ -89,3 +89,22 @@ pub enum VerifyAction: i32 {
 	PRINT_MESSAGE = 1,
 	RETURN_STATUS = 2
 }
+
+pub enum TypeKind: i32 {
+	VOID = 0,
+	HALF = 1,
+	FLOAT = 2,
+	DOUBLE = 3,
+	X86_FP80 = 4,
+	FP128 = 5,
+	PPC_FP128 = 6,
+	LABEL = 7,
+	INTEGER = 8,
+	FUNCTION = 9,
+	STRUCT = 10,
+	ARRAY = 11,
+	POINTER = 12,
+	VECTOR = 13,
+	METADATA = 14,
+	TOKEN = 16
+}

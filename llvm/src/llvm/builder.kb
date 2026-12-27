@@ -25,6 +25,23 @@ impl LlvmBuilder {
 	pub fn position_at_end(*self, block: LlvmBlock) =>
 		position_builder_at_end(self.raw!, block.raw);
 
+	pub fn position_before(*self, instr: *RawValue) =>
+		position_builder_before(self.raw!, instr);
+
+	// Insert an `alloca` at the start of `fn_val`'s entry block so `mem2reg` promotes locals.
+	pub fn entry_alloca(
+		*self, fn_val: LlvmValue, ty: LlvmType, name: str = ""
+	): LlvmValue {
+		val saved = self.insert_block();
+		val entry = fn_val.entry_block();
+		val first = entry.first_instruction();
+		if (first != null) position_builder_before(self.raw!, first!);
+		else position_builder_at_end(self.raw!, entry.raw);
+		val slot = LlvmValue(build_alloca(self.raw!, ty.raw, name.c_str()));
+		if (saved != null) position_builder_at_end(self.raw!, saved!);
+		return slot;
+	}
+
 	pub fn insert_block(*self) => get_insert_block(self.raw!);
 
 	pub fn has_terminator(*self): bool {

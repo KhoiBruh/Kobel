@@ -65,6 +65,27 @@ impl LlvmType {
 
 	pub fn null_val(*self) => LlvmValue(const_null(self.raw));
 
+	pub fn kind_raw(*self): i32 => get_type_kind(self.raw);
+
+	pub fn is_int(*self): bool => get_type_kind(self.raw) == TypeKind.INTEGER.value;
+
+	pub fn is_float(*self): bool {
+		val k = get_type_kind(self.raw);
+		return k == TypeKind.FLOAT.value || k == TypeKind.DOUBLE.value;
+	}
+
+	pub fn is_pointer(*self): bool => get_type_kind(self.raw) == TypeKind.POINTER.value;
+
+	pub fn is_void(*self): bool => get_type_kind(self.raw) == TypeKind.VOID.value;
+
+	pub fn is_struct(*self): bool => get_type_kind(self.raw) == TypeKind.STRUCT.value;
+
+	pub fn int_width(*self): u32 => get_int_type_width(self.raw);
+
+	pub fn size_of_val(*self): LlvmValue => LlvmValue(size_of(self.raw));
+
+	pub fn eq(*self, other: LlvmType): bool => self.raw == other.raw;
+
 	pub fn const_int(*self, value: u64, sign_extend: bool = false) =>
 		LlvmValue(const_int(self.raw, value, if (sign_extend) 1 else 0));
 
@@ -97,6 +118,16 @@ impl LlvmType {
 		);
 	}
 
+	pub fn param_types(*self): List<LlvmType> {
+		var out = List<LlvmType>();
+		val count = count_param_types(self.raw) as usz;
+		if (count == 0) return out;
+		var buffer = array_uninit<*RawType>(count);
+		get_param_types(self.raw, buffer.data);
+		for (i in 0..<count) out += LlvmType(buffer[i]);
+		return out;
+	}
+
 }
 
 // Non-owning handle to an LLVM IR value owned by its `LlvmModule` / `LlvmContext`.
@@ -115,6 +146,10 @@ impl LlvmValue {
 	pub fn param(*self, index: u32) => LlvmValue(get_param(self.raw, index));
 
 	pub fn global_value_type(*self) => LlvmType(global_get_value_type(self.raw));
+
+	pub fn ty(*self): LlvmType => LlvmType(type_of(self.raw));
+
+	pub fn entry_block(*self): LlvmBlock => LlvmBlock(get_entry_basic_block(self.raw));
 
 	pub fn add_case(*self, on_val: LlvmValue, dest: LlvmBlock) =>
 		add_case(self.raw, on_val.raw, dest.raw);
@@ -135,5 +170,9 @@ pub struct LlvmBlock {
 }
 
 impl LlvmBlock {
+
 	pub fn has_terminator(*self) => get_basic_block_terminator(self.raw) != null;
+
+	pub fn first_instruction(*self): ?*RawValue => get_first_instruction(self.raw);
+
 }
