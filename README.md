@@ -1,11 +1,11 @@
 # Kobel
 
-A small, self-hosted systems language. The compiler is written in Kobel itself, emits C99, and links with any C compiler (`cl` by default).
+A small, self-hosted systems language. The compiler is written in Kobel itself, emits LLVM IR through the LLVM-C API, and links the resulting object with the configured linker (`lld-link` in the preview bundle).
 
-Kobel only runs the configured compiler command (no `vcvars`, no flag translation); the one thing it adjusts is the backend's scratch directory, pointed at `build/`. Run it from a shell where your C compiler already works, and point `[build] cc` in `kobel.toml` (or `-cc`) at that compiler.
+Kobel only runs the configured link command (no `vcvars`, no flag translation); the one thing it adjusts is the backend's scratch directory, pointed at `build/`. Run it from a shell where the linker already works — on Windows that still means MSVC CRT/Windows SDK libraries must be reachable (Developer Prompt environment). Building the compiler itself from source additionally needs the LLVM-C import library and headers (see `llvm/kobel.toml`).
 
 ```
-.kb source → Kobel v1 → C99 → native binary
+.kb source → Kobel v1 → LLVM IR → object → native binary
 ```
 
 ## Features
@@ -23,10 +23,10 @@ Kobel only runs the configured compiler command (no `vcvars`, no flag translatio
 ## Quickstart
 
 ```bat
-scripts\build_seed.bat               :: compile dist/bootstrap.c → build\seed\kobel_seed.exe
-.\build\seed\kobel_seed.exe build    :: self-compile → build\kobel.exe
-.\build\kobel.exe hello.kb -o hello  :: compile a program
-powershell -File scripts/check.ps1   :: full gate: build → test → snap → fixpoint
+:: extract kobel-preview-win-x64.zip (release bundle) and add its folder to PATH
+dist\kobel-preview-win-x64\kobel.exe build    :: seed-build → build\kobel.exe
+.\build\kobel.exe hello.kb -o hello          :: compile a program
+powershell -File scripts/check.ps1           :: full gate: build → test → snap → fixpoint
 ```
 
 ```kobel
@@ -40,10 +40,10 @@ pub fn main() {
 
 ## Roadmap
 
-- [x] Self-hosted compiler (Kobel → C99 → native)
+- [x] Self-hosted compiler (Kobel → LLVM IR → native)
 - [x] Generics, traits, pattern matching, null-safety operators
-- [x] Bootstrap fixpoint: v2 emits byte-identical C vs v1
-- [x] Bootstrap purely from generated C seed (dist/bootstrap.c)
+- [x] Bootstrap fixpoint: v2 emits byte-identical LLVM IR vs v1
+- [x] Bootstrap from the preview bundle seed (kobel.exe + LLVM-C.dll + lld-link.exe)
 - [ ] Error union types / faults
 - [ ] Lambda / closures
 - [ ] Freestanding (no-libc) target

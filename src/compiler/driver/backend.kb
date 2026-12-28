@@ -6,8 +6,8 @@ use std.process.*;
 use std.system.*;
 
 /*
- * The backend build command is supplied entirely by `kobel.toml` under
- * `[build]` / `[build.<os>]` (`cmd`, `quiet`, `cc`, `exe_ext`, `cflags`,
+ * The backend link command is supplied entirely by `kobel.toml` under
+ * `[llvm]` / `[llvm.<os>]` (`obj_cmd`, `quiet`, `cc`, `exe_ext`, `cflags`,
  * `ldflags`). Kobel performs no toolchain discovery, embeds no OS-specific
  * build commands, and performs no per-compiler flag translation.
  *
@@ -147,12 +147,6 @@ pub fn exe_cmd_str(path: Path, redirect: str, prefix_dot: bool): str {
 
 impl CompileOptions {
 
-	pub fn link_executable(*self, c_code: str): !CompilerErr =>
-		self.link_source_file(
-			c_code, ".tmp.c", self.build_cmd, self.c_compiler,
-			&self.cflags, &self.ldflags, self.quiet_redirect, self.exe_suffix, "build"
-		);
-
 	pub fn link_llvm_object(*self, obj_path: str): !CompilerErr {
 		if (self.llvm_obj_cmd.empty()) {
 			println("Error: Missing LLVM object link command template.");
@@ -223,94 +217,4 @@ impl CompileOptions {
 		if (old_p.exists()) old_p.remove() !: {};
 		if (!self.quiet) println("[SUCCESS] Executable created: ${out}");
 	}
-
-	fn link_source_file(
-		*self,
-		code: str,
-		tmp_suffix: str,
-		cmd_template: str,
-		compiler: str,
-		cflags: *List<str>,
-		ldflags: *List<str>,
-		quiet_redirect: str,
-		exe_suffix: str,
-		section_name: str
-	): !CompilerErr {
-		if (cmd_template.empty()) {
-			println("Error: Missing ${section_name} command template.");
-			println("  Configure [${section_name}.<os>] cmd = '...' in kobel.toml.");
-			return CompilerErr.BackendFailed;
-		}
-
-		// Native binary compilation
-		var out = self.output_bin;
-		if (out.empty()) out = "${self.input_path.strip_kb()}${exe_suffix}";
-
-		val out_path = Path(out);
-		val out_dir = out_path.parent();
-		if (!out_dir.empty()) ensure_dir(out_dir, "output directory '${out_dir.raw}'")?;
-
-		val build_dir = Path("build");
-		ensure_dir(build_dir, "build directory")?;
-
-		val base_name = out_path.file_name();
-		val c_tmp = build_dir.join("${base_name}${tmp_suffix}");
-		val obj_tmp = build_dir.join("${base_name}.tmp.obj");
-		val stage = Path("${out}.new");
-		if (stage.exists()) stage.remove() !: {};
-
-		c_tmp.write_text(code) !: err -> {
-			println("Error: Failed to write temporary source file '${c_tmp.raw}' (${err})");
-			return CompilerErr.OutputWriteFailed;
-		};
-
-		if (!self.quiet) println("[BUILDING] Invoking backend compiler (${compiler})...");
-
-		// Build to a staging path: a failed backend must never remove the working
-		// executable, and the linker must not have to overwrite a running image.
-		val compile_cmd = expand_cmd_template(
-			cmd_template, c_tmp.raw, stage.raw, compiler,
-			cflags, ldflags, quiet_redirect, self.quiet
-		);
-
-		val exit_code = Process.exec(compile_cmd) !: err -> {
-			if (stage.exists()) stage.remove() !: {};
-			println("Error: Could not launch backend compiler '${compiler}' (${err})");
-			println("  cmd was '${compile_cmd}'");
-			return CompilerErr.BackendFailed;
-		};
-		if (exit_code != 0 || !stage.exists()) {
-			if (stage.exists()) stage.remove() !: {};
-			if (exit_code != 0) {
-				println("Error: Backend compiler failed with exit code ${exit_code}:");
-			} else {
-				println("Error: Backend compiler produced no executable: ${stage.raw}");
-			}
-			println("  cmd was '${compile_cmd}'");
-			return CompilerErr.BackendFailed;
-		}
-
-		// Swap the new binary in. `<out>.old` is only a parking spot for the
-		// previous image; if the swap fails the old executable is restored.
-		val old_p = Path("${out}.old");
-		if (out_path.exists()) {
-			if (old_p.exists()) old_p.remove() !: {};
-			out_path.rename_to(old_p) !: err -> {
-				println("Error: Could not back up existing executable '${out}' (${err})");
-				return CompilerErr.ExecutableInstallFailed;
-			};
-		}
-		stage.rename_to(out_path) !: err -> {
-			if (old_p.exists() && !out_path.exists()) old_p.rename_to(out_path) !: {};
-			println("Error: Could not move the new executable into place: ${out} (${err})");
-			return CompilerErr.ExecutableInstallFailed;
-		};
-
-		if (c_tmp.exists()) c_tmp.remove() !: {};
-		if (obj_tmp.exists()) obj_tmp.remove() !: {};
-		if (old_p.exists()) old_p.remove() !: {};
-
-		if (!self.quiet) println("[SUCCESS] Executable created: ${out}");
-	}
-
 }

@@ -104,8 +104,6 @@ pub fn cmd_test(manifest_path: str, filter: str): !CompilerErr {
 		val test_bin_path = build_dir.join("${test_name}.test_bin${config.exe_ext}");
 
 		var opts = CompileOptions();
-		opts.c_compiler = dep_opts.c_compiler;
-		opts.build_cmd = dep_opts.build_cmd;
 		opts.quiet_redirect = dep_opts.quiet_redirect;
 		opts.exe_suffix = dep_opts.exe_suffix;
 		opts.cflags.extend(dep_opts.cflags);

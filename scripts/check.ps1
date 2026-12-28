@@ -1,11 +1,11 @@
 # Kobel gate runner - the four checks that must be green before a commit.
 #
 #   powershell -File scripts/check.ps1              # build -> test -> snap -> fixpoint
-#   powershell -File scripts/check.ps1 -Update      # ... accepting the current C output
+#   powershell -File scripts/check.ps1 -Update      # ... accepting the current LLVM IR output
 #
 # Every gate uses the compiler in $Kobel (default: build/kobel.exe), so rebuild
-# that binary first if you changed the C++/seed path. Before committing a source
-# change, also regenerate the seed:  build/kobel.exe src/main.kb -emit-c dist/bootstrap.c
+# that binary first if you changed compiler sources (`kobel build`), or point
+# -Kobel at the preview bundle compiler in dist/kobel-preview-win-x64/.
 
 param(
     [switch]$Update,
@@ -16,7 +16,7 @@ $ErrorActionPreference = "Stop"
 
 if (-not (Test-Path $Kobel)) {
     Write-Host "[ERROR] compiler not found: $Kobel" -ForegroundColor Red
-    Write-Host "        build it first (e.g. scripts\build_seed.bat, then .\build\seed\kobel_seed.exe build)"
+    Write-Host "        build it first (e.g. .\dist\kobel-preview-win-x64\kobel.exe build)"
     exit 1
 }
 
@@ -43,4 +43,4 @@ Invoke-Gate "fixpoint"  @("fixpoint")
 
 Write-Host ""
 Write-Host "[OK] all gates green: build, test, snap, fixpoint" -ForegroundColor Green
-Write-Host "     remember to regenerate dist/bootstrap.c and commit tests/golden with a deliberate C change."
+Write-Host "     remember to commit tests/golden when the IR digest change is deliberate (snap --update)."

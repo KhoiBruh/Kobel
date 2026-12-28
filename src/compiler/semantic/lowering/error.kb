@@ -10,7 +10,7 @@ mod compiler.semantic.lowering;
  *      assignments, call/ctor arguments, yields, `if`/`when` branches).
  *   2. Hoists error propagation (`expr?`) and nested catch (`expr !: ...`)
  *      out of sub-expressions and loop/short-circuit conditions into prelude
- *      statements so generated C99 remains portable and single-evaluation.
+ *      statements so lowered code remains single-evaluation.
  * ============================================================================
  */
 

@@ -69,7 +69,7 @@ pub fn str_join_dots(*parts: List<str>, count: usz): str {
 	return sb.to_str();
 }
 
-// Escape Kobel contextual keywords that collide with C99 reserved words.
+// Escape Kobel contextual keywords that collide with C reserved words.
 pub fn escape_c_ident(name: str): str => when (name) {
 	"struct" -> "kb_kw_struct";
 	"const" -> "kb_kw_const";

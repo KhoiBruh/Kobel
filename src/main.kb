@@ -40,7 +40,6 @@ impl Kobel {
 			"snap" -> self.run_snap()?;
 			"fixpoint" -> self.run_fixpoint()?;
 			"pack" -> self.run_pack()?;
-			"emit-c" -> self.run_emit_c()?;
 			"inspect" -> self.run_inspect()?;
 			"fmt" -> self.run_fmt()?;
 			"lsp" -> self.run_lsp();
@@ -61,18 +60,17 @@ impl Kobel {
 		  build             Build project (kobel.toml)
 		  run [args...]     Run project (rebuilds if changed)
 		  test [filter]     Run test suite
-		  snap [--update]   Check emitted C against tests/golden (or update it)
+		  snap [--update]   Check emitted LLVM IR against tests/golden (or update it)
 		  fixpoint          Verify the compiler reproduces its own LLVM IR output
 		  pack [dir] [-o]   Validate kblib.toml and pack a .kblib library archive
-		  emit-c [file]     Emit generated C99 source (default: dist/bootstrap.c)
 		  inspect <f> [-o]  Generate standalone HTML token/AST inspector (default: build/inspect.html)
 		  fmt [-w] <files>  Format Kobel source code
 		  lsp               Start Language Server Protocol server
 		  version           Display compiler version
 
 		Compile flags:
-		  <source.kb> [-o exe] [-emit-c f.c] [-emit-ll f.ll]
-		              [--backend llvm|c] [-O0|-O1|-O2|-O3] [--cc cc] [-I dir]
+		  <source.kb> [-o exe] [-emit-ll f.ll]
+		              [-O0|-O1|-O2|-O3] [-I dir]
 	""");
 	}
 
@@ -121,15 +119,6 @@ impl Kobel {
 			i++;
 		}
 		Compiler.pack("kobel.toml", lib_dir, out_path)?;
-	}
-
-	fn run_emit_c(*self): !CompilerErr {
-		val cfg = load_project_config_optional("kobel.toml")?;
-		val out_path = if (self.args.len >= 3) self.args[2] else "dist/bootstrap.c";
-		var compiler = Compiler();
-		apply_project_build_config(&compiler.options, &cfg);
-		resolve_dependencies(&cfg, &compiler.options)?;
-		compiler.emit_c(cfg.entry, out_path)?;
 	}
 
 	fn run_inspect(*self): !CompilerErr {
@@ -207,34 +196,17 @@ impl Kobel {
 					i++;
 					if (i < self.args.len) opts.output_bin = self.args[i];
 				}
-				"-emit-c" -> {
-					i++;
-					if (i < self.args.len) {
-						opts.emit_c_path = self.args[i];
-						opts.only_emit_c = true;
-						opts.backend = "c";
-					}
-				}
 				"-emit-ll" -> {
 					i++;
 					if (i < self.args.len) {
 						opts.emit_ll_path = self.args[i];
 						opts.only_emit_ll = true;
-						opts.backend = "llvm";
 					}
-				}
-				"-backend", "--backend" -> {
-					i++;
-					if (i < self.args.len) opts.backend = self.args[i];
 				}
 				"-O0" -> opts.opt_level = 0;
 				"-O1" -> opts.opt_level = 1;
 				"-O2" -> opts.opt_level = 2;
 				"-O3" -> opts.opt_level = 3;
-				"-cc", "--cc" -> {
-					i++;
-					if (i < self.args.len) opts.c_compiler = self.args[i];
-				}
 				"-I" -> {
 					i++;
 					if (i < self.args.len) opts.extra_roots += self.args[i];

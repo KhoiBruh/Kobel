@@ -11,8 +11,8 @@ use compiler.ast.*;
  * ============================================================================
  * compiler.parser.interp — String literal and interpolation parsing
  *
- * Keeps raw Kobel string text in the AST (no C99 escaping here; the C backend
- * owns `c_escape_string_literal`). Reuses `interp_find_close` from
+ * Keeps raw Kobel string text in the AST (no target escaping here; codegen
+ * owns string-literal encoding). Reuses `interp_find_close` from
  * `compiler.lexer` so hole-skipping lives in one place.
  * ============================================================================
  */
@@ -69,7 +69,7 @@ impl Parser {
 	}
 
 	// One scan loop for both plain and multiline strings. Keeps raw source
-	// slices in literal chunks; codegen performs C99 escaping when emitting.
+	// slices in literal chunks; codegen performs target escaping when emitting.
 	pub fn parse_interp_text(&self, text: str, span: Span, multiline: bool): &AstNode {
 		var parts = List<InterpPart>();
 		val end = if (multiline) text.len else text.len - 1;

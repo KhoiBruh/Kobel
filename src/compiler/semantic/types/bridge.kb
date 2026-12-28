@@ -12,7 +12,7 @@ use compiler.core.Span;
  *
  * Converts a resolved semantic `*Type` back into an explicit syntactic
  * `*AstNode` type annotation for synthesized locals and monomorphized
- * signatures consumed by the C99 code generator.
+ * signatures consumed by the LLVM-C code generator.
  * ============================================================================
  */
 

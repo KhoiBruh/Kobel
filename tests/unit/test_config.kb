@@ -103,7 +103,6 @@ fn test_per_os_overrides(): bool {
 		cc = "clang-cl"
 		output = "build/app.exe"
 		exe_ext = ".exe"
-		cmd = 'set "TMP=%CD%\\build" && {cc} -o {output} {input} {cflags} {ldflags}'
 		quiet = ">nul 2>nul"
 		cflags = ["/W4"]
 		ldflags = ["opengl32.lib"]
@@ -111,7 +110,6 @@ fn test_per_os_overrides(): bool {
 		[build.unix]
 		cc = "cc"
 		exe_ext = ""
-		cmd = 'TMPDIR="build" {cc} -o {output} {input} {cflags} {ldflags}'
 		quiet = ">/dev/null 2>&1"
 
 		[build.linux]
@@ -131,7 +129,6 @@ fn test_per_os_overrides(): bool {
 	if (win.quiet_redirect != ">nul 2>nul") return false;
 	if (win.cflags.len != 1 || win.cflags[0] != "/W4") return false;
 	if (win.ldflags.len != 1 || win.ldflags[0] != "opengl32.lib") return false;
-	if (win.build_cmd != "set \"TMP=%CD%\\build\" && {cc} -o {output} {input} {cflags} {ldflags}") return false;
 
 	val lin = ProjectConfig.load_for_os(tmp_path, "linux") !: return false;
 	if (lin.cc != "gcc") return false;
@@ -140,7 +137,6 @@ fn test_per_os_overrides(): bool {
 	if (lin.quiet_redirect != ">/dev/null 2>&1") return false;
 	if (lin.cflags.len != 1 || lin.cflags[0] != "-Wall") return false;
 	if (lin.ldflags.len != 1 || lin.ldflags[0] != "-lvulkan") return false;
-	if (lin.build_cmd != "TMPDIR=\"build\" {cc} -o {output} {input} {cflags} {ldflags}") return false;
 
 	val mac = ProjectConfig.load_for_os(tmp_path, "macos") !: return false;
 	if (mac.cc != "cc") return false;

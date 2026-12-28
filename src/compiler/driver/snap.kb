@@ -21,7 +21,7 @@ use config.*;
 // ============================================================================
 // Snapshot & Fixpoint Gates
 //
-// `snap` pins the C emitted for the compiler source and the test corpus: any
+// `snap` pins the LLVM IR emitted for the compiler source and the test corpus: any
 // change in semantic analysis or codegen shows up as a digest diff instead of
 // leaking into a binary that happens to still pass its own tests.
 //
@@ -46,12 +46,23 @@ pub fn snap_name(path: str) => path.map_chars { c ->
 };
 
 /*
- * Feature tests keep the emitted C text, so a codegen change is reviewable as a
- * git diff. Entries that pull in the compiler modules (the unit suites and the
- * compiler itself) emit megabytes of C; those stay as a digest to keep the
- * repository small while still pinning the output.
+ * Goldens are digests of the emitted LLVM IR text. IR diffs are unreadable at
+ * scale (the compiler's own IR is tens of megabytes), so every corpus entry —
+ * feature tests included — is pinned by hash; behavior itself is covered by
+ * running the programs (`kobel test`) plus the IR fixpoint below.
  */
-pub fn snapshot_as_text(src: str) => src.starts_with("tests/features/");
+/*
+ * Digest input: everything after the `target triple` header line. Both host
+ * header lines (`target datalayout`, `target triple`) precede it, and this is
+ * a plain slice — IR of the compiler itself is tens of megabytes, so no
+ * line-splitting or re-concatenation may happen here.
+ */
+pub fn ir_body(text: str): str {
+	val idx = text.index_of("\ntarget triple") !: return text;
+	val rest = text.slice(idx + 1);
+	val nl = rest.index_of("\n") !: return text;
+	return rest.slice(nl + 1);
+}
 
 pub fn cmd_snap(manifest_path: str, update: bool): !CompilerErr {
 	val config = load_project_config_optional(manifest_path)?;
@@ -63,8 +74,8 @@ pub fn cmd_snap(manifest_path: str, update: bool): !CompilerErr {
 
 	val corpus = snap_corpus(config.test_dir);
 	println("============================================================");
-	if (update) println("  Updating C snapshots (${corpus.len} sources)");
-	else println("  Checking C snapshots (${corpus.len} sources)");
+	if (update) println("  Updating LLVM IR snapshots (${corpus.len} sources)");
+	else println("  Checking LLVM IR snapshots (${corpus.len} sources)");
 	println("============================================================");
 
 	var dep_opts = CompileOptions();
@@ -75,13 +86,13 @@ pub fn cmd_snap(manifest_path: str, update: bool): !CompilerErr {
 	for (source in corpus) {
 		print("[*] ${source} ... ");
 		val flat = snap_name(source);
-		val c_p = tmp_dir.join("${flat}.c");
+		val ll_p = tmp_dir.join("${flat}.ll");
 
 		var opts = CompileOptions();
 		opts.input_path = source;
-		opts.backend = "c";
-		opts.emit_c_path = c_p.raw;
-		opts.only_emit_c = true;
+		opts.only_emit_ll = true;
+		opts.emit_ll_path = ll_p.raw;
+		opts.opt_level = 0;
 		opts.quiet = true;
 		opts.extra_roots.extend(dep_opts.extra_roots);
 		opts.extra_roots += config.test_dir;
@@ -91,30 +102,26 @@ pub fn cmd_snap(manifest_path: str, update: bool): !CompilerErr {
 			emit_ok = false;
 		};
 		if (!emit_ok) {
-			println("FAIL (emit-c error)");
+			println("FAIL (emit-ll error)");
 			fail_count++;
 			continue;
 		}
 
-		val c_text = c_p.read_text() !: {
-			println("FAIL (could not read emitted C)");
+		val ll_text = ll_p.read_text() !: {
+			println("FAIL (could not read emitted IR)");
 			fail_count++;
 			continue;
 		};
-		val digest = c_text.hash_stamp();
-		val as_text = snapshot_as_text(source);
+		val digest = ir_body(ll_text).hash_stamp();
 		val golden_txt_p = golden_dir.join("${flat}.txt");
-		val golden_c_p = golden_dir.join("${flat}.c");
-		val golden_p = if (as_text) golden_c_p else golden_txt_p;
+		val golden_p = golden_txt_p;
 
 		if (update) {
-			if (as_text) {
-				golden_c_p.write_text(c_text) !: return CompilerErr.OutputWriteFailed;
-				if (golden_txt_p.exists()) golden_txt_p.remove() !: {};
-			} else {
-				golden_txt_p.write_text("${digest}\n") !: return CompilerErr.OutputWriteFailed;
-				if (golden_c_p.exists()) golden_c_p.remove() !: {};
-			}
+			golden_txt_p.write_text("${digest}\n") !: return CompilerErr.OutputWriteFailed;
+			val golden_c_p = golden_dir.join("${flat}.c");
+			val golden_ll_p = golden_dir.join("${flat}.ll");
+			if (golden_c_p.exists()) golden_c_p.remove() !: {};
+			if (golden_ll_p.exists()) golden_ll_p.remove() !: {};
 
 			println("UPDATED");
 			continue;
@@ -131,16 +138,12 @@ pub fn cmd_snap(manifest_path: str, update: bool): !CompilerErr {
 			fail_count++;
 			continue;
 		};
-		val expected = if (as_text) expected_raw else expected_raw.trim();
-		val actual = if (as_text) c_text else digest;
-		if (expected == actual) println("PASS");
+		val expected = expected_raw.trim();
+		if (expected == digest) println("PASS");
 		else {
 			println("FAIL");
-			if (as_text) println("    ${source} C output differs from ${golden_c_p.raw}");
-			else {
-				println("    expected ${expected}");
-				println("    actual   ${actual}");
-			}
+			println("    expected ${expected}");
+			println("    actual   ${digest}");
 			fail_count++;
 		}
 	}
@@ -171,7 +174,6 @@ pub fn cmd_fixpoint(manifest_path: str): !CompilerErr {
 	apply_project_build_config(&opts, &config);
 	resolve_dependencies(&config, &opts)?;
 	opts.input_path = config.entry;
-	opts.backend = "llvm";
 	opts.opt_level = 0;
 	opts.emit_ll_path = s1_p.raw;
 	opts.only_emit_ll = true;
@@ -193,7 +195,6 @@ pub fn cmd_fixpoint(manifest_path: str): !CompilerErr {
 	resolve_dependencies(&config, &bopts)?;
 	bopts.input_path = config.entry;
 	bopts.output_bin = s2_exe_p.raw;
-	bopts.backend = "llvm";
 	bopts.opt_level = 0;
 	bopts.quiet = true;
 

@@ -1,49 +1,51 @@
 # AGENTS.md — Kobel
 
-Self-hosted Kobel language. The real compiler is written in Kobel (`src/`), emits C99, then invokes a C compiler (`cl` by default).
+Self-hosted Kobel language. The real compiler is written in Kobel (`src/`), emits LLVM IR via the LLVM-C API, emits an object, then links it with the configured linker (`lld-link` on Windows).
 
 ## Bootstrap lifecycle (must understand)
 
 ```
-v0 (C++/LLVM, branch v0-cpp, frozen) ──▶ kobel_v1.exe
-kobel_v1.exe <src> ──▶ self-compile ──▶ C99 ──▶ kobel_seed.exe
-kobel_seed.exe <src> ──▶ byte-identical C99 output vs v1 → FIXPOINT
+preview bundle (kobel.exe + LLVM-C.dll + lld-link.exe, via scripts/package_win.ps1) ──▶ build/kobel.exe (v1)
+build/kobel.exe <src> ──▶ self-compile ──▶ byte-identical LLVM IR vs v1 → FIXPOINT
 ```
 
-End goal: drop v0/LLVM entirely, use v1's own C output as the seed (`docs/architecture.md` §9).
+The preview bundle is the seed (release artifact under `dist/`, gitignored); there is no C seed anymore. See `docs/remove-c-backend-plan.md`.
 
 ## Build / check commands
 
 ```bat
-scripts\build_seed.bat                        :: cl dist/bootstrap.c → build\seed\kobel_seed.exe
-.\build\seed\kobel_seed.exe build             :: build v1 from src/main.kb → build/kobel.exe
+dist\kobel-preview-win-x64\kobel.exe build    :: seed-build v1 from src/main.kb → build/kobel.exe
 powershell -File scripts/check.ps1            :: standard gate: build → test → snap → fixpoint
-powershell -File scripts/check.ps1 -Update    :: accept current C output (snap --update)
+powershell -File scripts/check.ps1 -Update    :: accept current IR digests (snap --update)
 ```
 
-The configured C compiler is invoked as-is: no `vcvars` discovery and no
-per-compiler flag translation. Kobel only points the backend's scratch
-directory at `build/` (`TMP`/`TEMP`/`TMPDIR`), because shells and IDEs often
-deny the user's temp directory to a process spawned by another process. The
-compiler itself must work in the current shell.
+The configured linker (`[llvm.<os>] cc`/`obj_cmd` in `kobel.toml`) is invoked
+as-is: no `vcvars` discovery and no per-compiler flag translation. Kobel only
+points the backend's scratch directory at `build/` (`TMP`/`TEMP`/`TMPDIR`),
+because shells and IDEs often deny the user's temp directory to a process
+spawned by another process. The linker — and, to build the compiler itself,
+the LLVM-C import library/headers (`llvm/kobel.toml`) plus CRT/SDK libs on
+Windows — must work in the current shell.
 
 v1 compiler commands (`build/kobel.exe`):
 
 ```
-kobel build                  :: build per kobel.toml ([build] entry/output/cc)
+kobel build                  :: build per kobel.toml ([build] entry/output, [llvm] backend)
 kobel test [filter]          :: run tests/ (dir configured in [test])
-kobel snap [--update]        :: compare C output against tests/golden/
-kobel fixpoint               :: verify v2 emits byte-identical C vs v1
-kobel <source.kb> [-o exe] [-emit-c f.c] [--cc cl|clang|gcc] [-I dir]
+kobel snap [--update]        :: compare LLVM IR digests against tests/golden/
+kobel fixpoint               :: verify v2 emits byte-identical LLVM IR vs v1
+kobel <source.kb> [-o exe] [-emit-ll f.ll] [-O0|-O1|-O2|-O3] [-I dir]
 ```
 
-After every compiler source change: regenerate the seed and commit golden files if the C diff is intentional:
+After every compiler source change: rebuild, run `snap --update` only when
+the IR digest change is intentional (review the diff), and commit golden
+files. Cut a fresh preview seed when needed:
 
 ```
-build/kobel.exe src/main.kb -emit-c dist/bootstrap.c
+powershell -File scripts/package_win.ps1
 ```
 
-`build/`, `dist/*` (except `dist/bootstrap.c`), `*.exe`, `*.obj` are all gitignored.
+`build/`, `dist/*` (the preview bundle is a release artifact, not committed), `*.exe`, `*.obj` are all gitignored.
 
 ## Source layout
 
@@ -51,9 +53,10 @@ build/kobel.exe src/main.kb -emit-c dist/bootstrap.c
 src/main.kb                  :: entry
 src/compiler/compiler.kb     :: Compiler facade (options + project commands)
 src/compiler/core/           :: Span, SourceMap, diagnostics, identifier naming
-src/compiler/loader|lexer|parser|ast|semantic|codegen|driver
+src/compiler/loader|lexer|parser|ast|semantic|codegen_llvm_c|driver
 src/compiler/semantic/{types,symbols,resolution,declaration,checker,lowering}
-src/compiler/codegen/{generator,program,statement,expression,types,runtime}
+src/compiler/codegen_llvm_c/{generator,program,statement,expression,function,call,control,pattern,closure,drop,error_union,types,literal,runtime,rt_emit}
+llvm/                      :: LLVM-C 23.1.1 binding package (workspace member)
 src/{config,fmt,lsp}         :: toml/project, formatter, LSP
 lib/std/                     :: stdlib (io, sys, ascii, str, fmt, collections/*, mem/*, traits/*)
 tests/{features,golden,stdlib,unit}
@@ -61,7 +64,7 @@ docs/{architecture,sema,parameterised-ir}.md :: architecture + sema map
 docs/spec.md           :: language spec (source of truth for syntax/semantics)
 ```
 
-v1 pipeline has exactly 4 steps (`src/compiler/driver/pipeline.kb`): `load_program` → `collect_program` (DeclarationCollector) → `check_program` (BodyChecker) + `lower_program` (LoweringPass) → `gen_program` (CCodeGen emit C99).
+v1 pipeline has exactly 4 steps (`src/compiler/driver/pipeline.kb`): `load_program` → `collect_program` (DeclarationCollector) → `check_program` (BodyChecker) + `lower_program` (LoweringPass) → `gen_program` (LlvmCodeGen emits LLVM IR via the LLVM-C API).
 
 ## Hard conventions
 
@@ -207,7 +210,7 @@ pub init(symtab: SymbolTable, decl: DeclPass): Self { ... }
 
 ### 9. Tests
 
-- Every language/behavior change ships with a test: `tests/features/test_<area>.kb`, plus golden files under `tests/golden/` regenerated via `kobel snap --update` only after reviewing the C diff.
-- Feature-test goldens store the emitted C itself (`tests/golden/*.c`) so the diff is reviewable; large outputs (unit suites, compiler self) stay as a digest (`*.txt`).
+- Every language/behavior change ships with a test: `tests/features/test_<area>.kb`, plus golden digests under `tests/golden/` regenerated via `kobel snap --update` only after reviewing the IR digest diff.
+- Goldens are LLVM IR digests (`*.txt`) for every corpus entry (feature tests, unit suites, compiler self); behavior is pinned by running the tests, and self-hosting by the `fixpoint` gate.
 - Name tests `test_<area>.kb`; shared fixtures live in `tests/features/testsupport/`.
 - Full gate before commit: `powershell -File scripts/check.ps1` (build → test → snap → fixpoint).

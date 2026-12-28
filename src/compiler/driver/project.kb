@@ -98,8 +98,6 @@ pub fn load_project_config_optional(manifest_path: str): ProjectConfig ! Compile
 }
 
 pub fn apply_project_build_config(opts: &CompileOptions, config: *ProjectConfig) {
-	opts.c_compiler = config.cc;
-	opts.build_cmd = config.build_cmd;
 	opts.quiet_redirect = config.quiet_redirect;
 	opts.exe_suffix = config.exe_ext;
 	opts.cflags.clear();

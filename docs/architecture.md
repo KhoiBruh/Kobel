@@ -8,9 +8,9 @@ For the language grammar and semantics, see [`spec.md`](spec.md). For semantic a
 
 ## 1. Overview
 
-Kobel is a self-hosted systems programming language. The reference compiler is written in Kobel itself (`src/`), compiles source code into clean C99, and calls the host C compiler (`cl` by default on Windows, `clang`/`gcc` on POSIX) to produce native binaries.
+Kobel is a self-hosted systems programming language. The reference compiler is written in Kobel itself (`src/`), compiles source code to LLVM IR through the LLVM-C API (the `llvm/` binding package), optimizes with the LLVM PassBuilder (`-O0`–`-O3`), emits an object file, and links it with the configured linker (`lld-link` on Windows).
 
-The backend is invoked exactly as configured (`[build] cc` in `kobel.toml` or `-cc`). Kobel does not discover or prepare a toolchain: no `vcvars`, no per-compiler flag tables. The only environment value it sets is the child's scratch directory (`TMP`/`TEMP`/`TMPDIR` → `build/`), because sandboxed shells and IDEs commonly deny the user's `%TEMP%` to a spawned process. The compiler itself must work before Kobel is started.
+The backend is invoked exactly as configured (`[llvm.<os>]` in `kobel.toml`: `cc`, `obj_cmd`, `cflags`, `ldflags`). Kobel does not discover or prepare a toolchain: no `vcvars`, no per-compiler flag tables. The only environment value it sets is the child's scratch directory (`TMP`/`TEMP`/`TMPDIR` → `build/`), because sandboxed shells and IDEs commonly deny the user's `%TEMP%` to a spawned process. The linker (and, on Windows, the MSVC CRT/Windows SDK libraries it links against) must already work before Kobel is started. Building the compiler itself additionally needs the LLVM-C import library and headers (see `llvm/kobel.toml`).
 
 ```
 .kb source files
@@ -19,9 +19,9 @@ The backend is invoked exactly as configured (`[build] cc` in `kobel.toml` or `-
 Kobel Compiler (v1)
        │
        ▼
-      C99
+LLVM IR (LLVM-C API) ──▶ object ──▶ ([llvm.<os>] linker, e.g. lld-link)
        │
-       ▼  (Host C Compiler: cl / gcc / clang)
+       ▼
 Native Executable (.exe)
 ```
 
@@ -29,29 +29,28 @@ Native Executable (.exe)
 
 ## 2. Bootstrap Lifecycle & Fixpoint
 
-The bootstrap foundation is a single standalone C99 file: `dist/bootstrap.c`. No external LLVM or C++ toolchains are required.
+The bootstrap seed is the Windows x64 preview bundle (`kobel.exe` + `LLVM-C.dll` + `lld-link.exe` + `lib/std/`), cut by `scripts/package_win.ps1` from a built compiler and distributed as a release artifact. There is no C seed anymore; git history retains the removed C backend for reference.
 
 ```
-dist/bootstrap.c ──(cl / C compiler)──▶ build/seed/kobel_seed.exe
-kobel_seed.exe <src> ──(compile)──▶ build/kobel.exe (v1)
+preview kobel.exe <src> ──(compile)──▶ build/kobel.exe (v1)
 build/kobel.exe <src> ──(self-compile)──▶ build/kobel.exe (v2)
-  └─ byte-identical C99 output vs v1 ──▶ FIXPOINT ACHIEVED
+  └─ byte-identical LLVM IR output vs v1 ──▶ FIXPOINT ACHIEVED
 ```
 
 ### Bootstrap Commands
 
 ```bat
-:: 1. Build the seed compiler from dist/bootstrap.c
-scripts\build_seed.bat
+:: 1. Extract kobel-preview-win-x64.zip and add the folder to PATH
+::    (so the bundled lld-link.exe is found; LLVM-C.dll sits next to kobel.exe)
 
-:: 2. Use the seed to build the v1 compiler
-.\build\seed\kobel_seed.exe build
+:: 2. Use the preview seed compiler to build v1 from source
+dist\kobel-preview-win-x64\kobel.exe build
 
 :: 3. Run full verification gate (build -> test -> snap -> fixpoint)
 powershell -ExecutionPolicy Bypass -File scripts/check.ps1
 
-:: 4. Update seed after making compiler changes
-build\kobel.exe src/main.kb -emit-c dist/bootstrap.c
+:: 4. Cut a new preview seed after making compiler changes
+powershell -ExecutionPolicy Bypass -File scripts/package_win.ps1
 ```
 
 ---
@@ -64,8 +63,8 @@ The compilation pipeline is executed sequentially in `src/compiler/driver/pipeli
 |---|---|---|---|
 | **[1/4] Load** | `load_program` | `loader`, `lexer`, `parser`, `ast` | Recursively resolves modules from `use` statements. Lexes and parses each file into an AST. |
 | **[2/4] Collect** | `collect_program` | `semantic.declaration`, `semantic.resolution` | Collects top-level declarations, registers generic templates, resolves type annotations, and monomorphizes generic structs and functions. |
-| **[3/4] Check & Lower** | `check_program`, `lower_program` | `semantic.checker`, `semantic.lowering` | Typechecks function and method bodies using side-table annotations, resolves generic methods, and lowers language sugar (`for` loops, string interpolation, operator calls) into C-emittable AST nodes. |
-| **[4/4] Codegen** | `gen_program` | `codegen` | Emits C99 source code. Invokes the backend C compiler unless `-emit-c` is passed. |
+| **[3/4] Check & Lower** | `check_program`, `lower_program` | `semantic.checker`, `semantic.lowering` | Typechecks function and method bodies using side-table annotations, resolves generic methods, and lowers language sugar (`for` loops, string interpolation, operator calls) into lowered AST nodes. |
+| **[4/4] Codegen** | `gen_program` | `codegen_llvm_c` | Emits LLVM IR via the LLVM-C API, verifies it, runs `default<O0..O3>` passes when `-O` is given, then emits an object and links it — unless `-emit-ll` is passed, which writes the `.ll` text only. |
 
 ### Module Search Roots
 
@@ -88,15 +87,14 @@ Commands:
   build             Build project defined in kobel.toml
   run [args...]     Build and run project (rebuilds only when source changes)
   test [filter]     Run test suite in tests/ (with optional name filter)
-  snap [--update]   Compare emitted C against golden snapshots in tests/golden/
-  fixpoint          Verify self-hosting byte identity
-  emit-c [file]     Emit generated C99 source (default: dist/bootstrap.c)
+  snap [--update]   Compare emitted LLVM IR digests against tests/golden/
+  fixpoint          Verify self-hosting byte identity (LLVM IR)
   fmt [-w] <files>  Format Kobel source code
   lsp               Launch the Language Server Protocol daemon
   version           Display compiler version
 
 Direct compilation:
-  kobel <source.kb> [-o <out.exe>] [-emit-c <out.c>] [--cc cl|gcc|clang] [-I <dir>]
+  kobel <source.kb> [-o <out.exe>] [-emit-ll <out.ll>] [-O0|-O1|-O2|-O3] [-I <dir>]
 ```
 
 ---
@@ -121,7 +119,7 @@ Kobel/
 │   │   │   ├── declaration/          # Declaration collector & member registration
 │   │   │   ├── checker/              # Type checker, expression/statement analysis, pattern matching
 │   │   │   └── lowering/             # Syntactic desugaring (loops, interpolation, operator calls)
-│   │   ├── codegen/                  # C99 code emitter (generator, program, statement, expression, types, runtime)
+│   │   ├── codegen_llvm_c/           # LLVM-C IR emitter (generator, program, statement, expression, call, control, pattern, closure, drop, error_union, types, runtime, rt_emit, literal, function)
 │   │   └── driver/                   # Pipeline driver, options, and commands
 │   ├── config/                       # TOML configuration parser
 │   ├── fmt/                          # Code formatter
@@ -130,13 +128,14 @@ Kobel/
 │   └── std/                          # Standard library (io, sys, collections, mem, etc.)
 ├── tests/
 │   ├── features/                     # Language feature test suite
-│   ├── golden/                       # Reference C99 output digest snapshots
+│   ├── golden/                       # LLVM IR digest snapshots
 │   ├── stdlib/                       # Standard library tests
 │   └── unit/                         # Compiler unit tests
-├── dist/
-│   └── bootstrap.c                   # C99 bootstrap seed
+├── dist/                             # Release artifacts (gitignored)
+│   └── kobel-preview-win-x64/        # Preview bundle: kobel.exe + LLVM-C.dll + lld-link.exe + lib/std
+├── llvm/                             # LLVM-C 23.1.1 binding package (workspace member)
 ├── scripts/
-│   ├── build_seed.bat                # Compiles dist/bootstrap.c using MSVC
+│   ├── package_win.ps1               # Builds the Windows x64 preview bundle (bootstrap seed)
 │   └── check.ps1                     # CI quality gate runner
 ├── kobel.toml                        # Project build configuration
 └── AGENTS.md                         # Coding conventions and development rules
@@ -147,8 +146,8 @@ Kobel/
 ## 6. Core Engineering Invariants
 
 1. **AST Immutability (I1):** AST nodes parsed during Stage 1 remain structurally immutable. Per-instance type information, method resolutions, and identifier mangling are recorded in semantic side tables (`InstanceRecord.ann_map`). High-level nodes are never mutated in place; transformed nodes are substituted via `resolved_node`.
-2. **Codegen Type-Blindness (I2):** The C99 code generator performs zero type inference. It strictly reads `node.type_ptr` and `node.resolved_*` annotations produced by semantic analysis. If an expression lacks a resolved type, semantic analysis has failed.
+2. **Codegen Type-Blindness (I2):** The LLVM-C code generator (`LlvmCodeGen`) performs zero type inference. It strictly reads `node.type_ptr` and `node.resolved_*` annotations produced by semantic analysis. If an expression lacks a resolved type, semantic analysis has failed.
 3. **One-Way Module Dependencies:** The dependency graph is strictly acyclic:
-   `std.*` → `compiler.core` → `compiler.lexer` → `compiler.ast` → `compiler.parser` → `compiler.loader` → `compiler.semantic.types` → `compiler.semantic.symbols` → `compiler.semantic.resolution` → `compiler.semantic.declaration` → `compiler.semantic.lowering` → `compiler.semantic.checker` → `compiler.codegen` → `compiler.driver` → `main`.
+   `std.*` → `compiler.core` → `compiler.lexer` → `compiler.ast` → `compiler.parser` → `compiler.loader` → `compiler.semantic.types` → `compiler.semantic.symbols` → `compiler.semantic.resolution` → `compiler.semantic.declaration` → `compiler.semantic.lowering` → `compiler.semantic.checker` → `compiler.codegen_llvm_c` (on the `llvm` package) → `compiler.driver` → `main`.
    Zero dependency cycles across subsystems. Check it by walking every `mod`/`use` pair before adding an import; `checker` depends on `lowering` (it calls `desugar_for` while checking a `for` body), so lowering must never import checker.
-4. **Byte-Identical Fixpoint:** Any valid refactoring of compiler passes must preserve byte-identical C output when the compiler compiles itself.
+4. **Byte-Identical Fixpoint:** Any valid refactoring of compiler passes must preserve byte-identical LLVM IR output when the compiler compiles itself.

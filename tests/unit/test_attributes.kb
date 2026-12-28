@@ -9,7 +9,9 @@ use compiler.parser.Parser;
 use compiler.semantic.symbols.SymbolTable;
 use compiler.semantic.declaration.DeclarationCollector;
 use compiler.semantic.checker.BodyChecker;
-use compiler.codegen.CCodeGen;
+use compiler.core.SourceMap;
+use compiler.semantic.lowering.LoweringPass;
+use compiler.codegen_llvm_c.LlvmCodeGen;
 use fmt.*;
 use testsupport.assert.*;
 
@@ -19,6 +21,42 @@ fn parse_with_arena(src: str, arena: &Arena): Parser {
 	assert_eq_usz(lexer.errors.len, 0, "Lexer must succeed for attribute source");
 	var parser = Parser(tokens, arena);
 	return parser;
+}
+
+// Run the same passes as driver/pipeline.kb and return the verified IR text.
+fn gen_ir(src: str): str {
+	var arena = Arena(262144);
+	var lexer = Lexer(src);
+	var parser = Parser(lexer.tokenize(), &arena);
+	val prog = parser.parse_program();
+	assert_eq_usz(parser.errors.len, 0, "Snippet must parse cleanly");
+
+	var sources = SourceMap();
+	sources.add_file("app/main.kb", "main", src);
+	var symtab = SymbolTable(&arena);
+	symtab.sources = &sources;
+	var decl_p = DeclarationCollector(&symtab, &arena);
+	decl_p.collect_program(prog);
+	assert_eq_usz(decl_p.errors.len, 0, "Snippet must pass decl pass cleanly");
+
+	var body_p = BodyChecker(&symtab, &decl_p);
+	body_p.check_program(prog);
+	assert_eq_usz(body_p.errors.len, 0, "Snippet must typecheck cleanly");
+
+	var lp = LoweringPass(&symtab, &arena, &decl_p);
+	lp.lower_program(prog);
+
+	var cg = LlvmCodeGen(&symtab);
+	cg.gen_program(prog) !: err -> {
+		assert_true(false, "LLVM-C codegen must succeed (${err})");
+		return "";
+	};
+	assert_true(!cg.has_errors(), "LLVM-C codegen must report no errors");
+	cg.verify() !: err -> {
+		assert_true(false, "Emitted LLVM IR must verify (${err})");
+		return "";
+	};
+	return cg.print_ir();
 }
 
 fn test_lex_at_token() {
@@ -189,7 +227,7 @@ fn test_header_attr_validation() {
 	println("  [PASS] test_header_attr_validation");
 }
 
-fn test_header_attr_codegen_and_dce() {
+fn test_header_attr_extern_decl_codegen() {
 	var arena = Arena();
 	val src = """
 		@header("<ctype.h>")
@@ -217,17 +255,11 @@ fn test_header_attr_codegen_and_dce() {
 	decl_p.collect_program(prog);
 	assert_eq_usz(decl_p.errors.len, 0, "Valid @header attributes must pass sema");
 
-	var cg = CCodeGen(&symtab);
-	val c_code = cg.gen_program(prog);
-	assert_true("#include <ctype.h>\n" in c_code, "live angle-bracket header must be emitted");
-	assert_true("#include \"custom_api.h\"\n" in c_code, "live quoted header must be emitted");
-	assert_true(!("#include <never_used.h>" in c_code), "dead extern block header must be dropped by DCE");
-
-	// Verify deduplication: `<ctype.h>` must appear exactly once.
-	val first = c_code.index_of("#include <ctype.h>") !: 0;
-	val rest = c_code.slice(first + 1);
-	assert_true(!("#include <ctype.h>" in rest), "duplicate @header must be emitted once");
-	println("  [PASS] test_header_attr_codegen_and_dce");
+	val ir = gen_ir(src);
+	// @header only drives C #include emission, which has no IR counterpart;
+	// the extern declaration itself must still be emitted under its C name.
+	assert_true("declare i32 @isdigit(i32)" in ir, "live extern fn must be declared with its C name");
+	println("  [PASS] test_header_attr_extern_decl_codegen");
 }
 
 fn test_link_name_and_proto_validation() {
@@ -300,19 +332,16 @@ fn test_link_name_and_proto_codegen() {
 	body_p.check_program(prog);
 	assert_eq_usz(body_p.errors.len, 0, "Valid @link_name/@proto calls must pass body check");
 
-	var cg = CCodeGen(&symtab);
-	val c_code = cg.gen_program(prog);
-	assert_true("int32_t real_add(int32_t a, int32_t b);" in c_code, "@proto must emit C prototype with @link_name");
-	assert_true("real_add(1, 2)" in c_code, "call site must use @link_name symbol");
-	assert_true("real_add(3, 4)" in c_code, "second alias call site must use @link_name symbol");
-	assert_true("no_proto_fn(5)" in c_code, "no-proto @link_name call site must use C symbol");
-	assert_true(!("int32_t no_proto_fn(" in c_code), "without @proto no prototype may be emitted");
-	assert_true(!("dead_sym" in c_code), "dead extern fn must be omitted by DCE");
-	assert_true(!("kobel_add(" in c_code), "Kobel alias name must not appear in emitted C calls");
+	val ir = gen_ir(src);
+	assert_true("declare i32 @real_add(i32, i32)" in ir, "@link_name extern must be declared under its real name");
+	assert_true("@real_add(i32 1, i32 2)" in ir, "call site must use @link_name symbol");
+	assert_true("@real_add(i32 3, i32 4)" in ir, "second alias call site must use @link_name symbol");
+	assert_true("@no_proto_fn(i32 5)" in ir, "no-proto @link_name call site must use the linked symbol");
+	assert_true(!("kobel_add(" in ir), "Kobel alias name must not appear in emitted calls");
 
-	val first = c_code.index_of("int32_t real_add(") !: 0;
-	val rest = c_code.slice(first + 1);
-	assert_true(!("int32_t real_add(" in rest), "duplicate @link_name prototype must be emitted once");
+	val first = ir.index_of("declare i32 @real_add") !: 0;
+	val rest = ir.slice(first + 1);
+	assert_true(!("declare i32 @real_add" in rest), "duplicate @link_name declaration must be emitted once");
 	println("  [PASS] test_link_name_and_proto_codegen");
 }
 
@@ -377,19 +406,12 @@ fn test_link_name_and_header_on_types() {
 	body_p.check_program(prog);
 	assert_eq_usz(body_p.errors.len, 0, "Type body check must pass");
 
-	var cg = CCodeGen(&symtab);
-	val c_code = cg.gen_program(prog);
-	assert_true("#include \"vec2.h\"\n" in c_code, "must emit #include \"vec2.h\"");
-	assert_true(!("typedef struct k_vec2" in c_code), "must not re-emit typedef for @header struct");
-	assert_true(!("struct k_vec2 {" in c_code), "must not re-emit body for @header struct");
-	assert_true(!("typedef int32_t k_kind;" in c_code), "must not re-emit typedef for @header enum");
-	assert_true("typedef struct exported_pt exported_pt;" in c_code, "non-header @link_name struct must emit typedef with custom C name");
-	assert_true("k_vec2 a =" in c_code, "local variable must use C type name k_vec2");
-	assert_true("k_vec2_dot(a, b)" in c_code, "call must invoke k_vec2_dot");
-
-	val first = c_code.index_of("#include \"vec2.h\"") !: 0;
-	val rest = c_code.slice(first + 1);
-	assert_true(!("#include \"vec2.h\"" in rest), "#include \"vec2.h\" must be deduplicated");
+	val ir = gen_ir(src);
+	// @header has no IR effect (no includes or typedefs in LLVM IR);
+	// @link_name renames the emitted types and extern symbols.
+	assert_true("k_vec2" in ir, "@link_name struct type name must be used");
+	assert_true("exported_pt" in ir, "non-header @link_name struct must use custom type name");
+	assert_true("k_vec2_dot" in ir, "call must invoke k_vec2_dot");
 	println("  [PASS] test_link_name_and_header_on_types");
 }
 
@@ -409,7 +431,7 @@ fn main() {
 	test_parse_attr_errors();
 	test_sema_rejects_unknown_attrs();
 	test_header_attr_validation();
-	test_header_attr_codegen_and_dce();
+	test_header_attr_extern_decl_codegen();
 	test_link_name_and_proto_validation();
 	test_link_name_and_proto_codegen();
 	test_link_name_and_header_on_types();

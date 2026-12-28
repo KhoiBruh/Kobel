@@ -28,7 +28,7 @@ Semantic analysis executes in two primary pipeline steps coordinated by `src/com
         │  infer_arrow_returns (Fixpoint)     │
         │  check_program (Side-table typing)  │
         │  flush_instances (Generic methods)  │
-        │  lower_program (Desugar for C99)    │
+        │  lower_program (Desugar for codegen)│
         └──────────────────┬──────────────────┘
                            │
                            ▼
@@ -129,5 +129,5 @@ annotate_type()    set_resolved()        set_method()       set_ident_name()
 3. **Monomorphization Fixpoint:** `drain_instances()` iteratively processes queued instances until all transitively referenced generic types are instantiated.
 4. **Body Checking:** `BodyChecker` checks the instance body using the template AST while binding type parameters in `push_instance_env()`. All type annotations and method resolutions are recorded in the instance's side table (`ann_map`).
 5. **Flush:** Generic methods encountered during body checking are queued and flushed in a secondary pass (`flush_instances`).
-6. **Materialization & Lowering:** In `lower_program`, `materialize_body()` clones the template AST once for each concrete instance, applies the side-table annotations from `ann_map`, and lowers high-level constructs into C-compatible AST nodes.
-7. **Code Generation:** Codegen walks the materialized declarations and emits C99 functions and typedefs.
+6. **Materialization & Lowering:** In `lower_program`, `materialize_body()` clones the template AST once for each concrete instance, applies the side-table annotations from `ann_map`, and lowers high-level constructs into lowered AST nodes.
+7. **Code Generation:** Codegen walks the materialized declarations and emits LLVM IR functions and types through the LLVM-C API.

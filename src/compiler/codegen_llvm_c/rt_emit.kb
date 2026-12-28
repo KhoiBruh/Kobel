@@ -10,7 +10,7 @@ use llvm.*;
  *
  * Emits the referenced `kobel_rt_*`, `kobel_memeq`, and `kobel_alloc` helpers
  * directly into the generated module after `drain_worklist()`, removing the
- * need to compile and link `runtime/kobel_rt.c` on the LLVM-C backend.
+ * need for a separate C runtime file on the LLVM-C backend.
  * ============================================================================
  */
 

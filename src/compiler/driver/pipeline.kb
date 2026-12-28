@@ -6,16 +6,13 @@ use std.filesystem.*;
 use std.process.*;
 use std.system.*;
 use std.collections.*;
-
 use compiler.core.*;
-
 use compiler.ast.*;
 use compiler.semantic.types.*;
 use compiler.semantic.symbols.*;
 use compiler.semantic.declaration.*;
 use compiler.semantic.checker.*;
 use compiler.semantic.lowering.*;
-use compiler.codegen.*;
 use compiler.codegen_llvm_c.*;
 use compiler.loader.*;
 use llvm.*;
@@ -23,31 +20,25 @@ use llvm.*;
 // ============================================================================
 // Compiler Driver Pipeline
 // ============================================================================
-
 pub fault CompilerErr {
 	SourceReadFailed("Could not read compiler input source file"),
 	LexParseFailed("Lexical or syntax analysis failed"),
 	SemanticFailed("Semantic analysis failed"),
-	OutputWriteFailed("Failed to write output C file"),
-	BackendFailed("Backend C compiler failed"),
+	OutputWriteFailed("Failed to write output file"),
+	BackendFailed("LLVM code generation backend failed"),
 	ExecutableInstallFailed("Could not place compiled executable"),
 	ManifestNotFound("Project manifest kobel.toml not found"),
 	SubprocessFailed("Executed command or subprocess failed"),
 	LibraryError("Library packaging or dependency resolution failed"),
 	TestsFailed("One or more tests failed"),
-	SnapshotMismatch("One or more C snapshots changed"),
+	SnapshotMismatch("One or more LLVM IR snapshots changed"),
 	FixpointMismatch("Self-hosted compiler fixpoint output diverged")
 }
-
 
 pub struct CompileOptions {
 	pub input_path: str = "",
 	pub output_bin: str = "",
-	pub emit_c_path: str = "",
 	pub emit_ll_path: str = "",
-	pub backend: str = "llvm",
-	pub c_compiler: str = "",
-	pub build_cmd: str = "",
 	pub quiet_redirect: str = "",
 	pub exe_suffix: str = "",
 	pub cflags: List<str> = List<str>(),
@@ -60,14 +51,12 @@ pub struct CompileOptions {
 	pub llvm_cflags: List<str> = List<str>(),
 	pub llvm_ldflags: List<str> = List<str>(),
 	pub opt_level: i32 = 0,
-	pub only_emit_c: bool = false,
 	pub only_emit_ll: bool = false,
 	pub extra_roots: List<str> = List(),
 	pub quiet: bool = false
 }
 
 impl CompileOptions {
-
 	pub fn compile(*self): !CompilerErr {
 		var arena = Arena(524288);
 		self.compile_with_arena(&arena)?;
@@ -85,10 +74,8 @@ impl CompileOptions {
 			println("Error: Source file is empty: ${input}");
 			return CompilerErr.SourceReadFailed;
 		}
-
 		if (!self.quiet) println("[1/4] Loading modules (lex + parse)...");
 		var loader = ModuleLoader(input.dir_of(), self.extra_roots, arena);
-
 		/*
 		 * String interpolation lowers to the `Stringer` trait, whose built-in
 		 * implementations live in `std.traits`. Load `std.traits` and `std.string`
@@ -98,7 +85,6 @@ impl CompileOptions {
 		if (loader.has_module("std.string")) loader.ensure_module("std.string", Span());
 		if (loader.has_module("std.range")) loader.ensure_module("std.range", Span());
 		if (loader.has_module("std.collections")) loader.ensure_module("std.collections", Span());
-
 		val program = loader.load_program(input, source) !: {
 			if (!loader.errors.empty()) {
 				print_diagnostics(loader.errors, input, &loader);
@@ -107,27 +93,22 @@ impl CompileOptions {
 			}
 			return CompilerErr.LexParseFailed;
 		};
-
 		if (!loader.errors.empty()) {
 			print_diagnostics(loader.errors, input, &loader);
 			return CompilerErr.LexParseFailed;
 		}
-
 		val mod_count = loader.count();
 		if (!self.quiet) println("  ${mod_count} module(s) loaded");
 		loader.cleanup();
-
 		if (!self.quiet) println("[2/4] Semantic analysis (declarations)...");
 		var symtab = SymbolTable(arena);
 		symtab.sources = &loader.sources;
-
 		var decl_p = DeclarationCollector(&symtab, arena);
 		decl_p.collect_program(program);
 		if (!decl_p.errors.empty()) {
 			print_diagnostics(decl_p.errors, input, &loader);
 			return CompilerErr.SemanticFailed;
 		}
-
 		if (!self.quiet) println("[3/4] Semantic analysis (bodies)...");
 		var body_pass = BodyChecker(&symtab, &decl_p);
 		body_pass.check_program(program);
@@ -138,93 +119,69 @@ impl CompileOptions {
 			print_diagnostics(body_pass.errors, input, &loader);
 			return CompilerErr.SemanticFailed;
 		}
-
 		// Sugar that needs no further checking is lowered in a separate pass, so
 		// the checker never rewrites a node's kind in place.
 		var lower_pass = LoweringPass(&symtab, arena, &decl_p);
 		lower_pass.lower_program(program);
-
-		if (!self.only_emit_c && self.backend == "llvm") {
-			if (!self.quiet) println("[4/4] Generating LLVM IR via LLVM-C API...");
-			var llc = LlvmCodeGen(&symtab);
-			llc.gen_program(program) !: err -> {
-				println("Error: LLVM-C codegen initialization failed (${err})");
-				return CompilerErr.BackendFailed;
-			};
-			if (llc.has_errors()) {
-				for (e in llc.errors) println("Error: ${e}");
-				return CompilerErr.BackendFailed;
-			}
-			llc.verify() !: err -> {
-				println("Error: LLVM IR verification failed (${err}):");
-				if (!llc.module.last_error.empty()) println(llc.module.last_error);
-				if (self.only_emit_ll) {
-					val _w = Path(self.emit_ll_path).write_text(llc.print_ir());
-				}
-				return CompilerErr.BackendFailed;
-			};
-
-			val opt_enum = when (self.opt_level) {
-				1 -> OptLevel.LESS;
-				2 -> OptLevel.DEFAULT;
-				3 -> OptLevel.AGGRESSIVE;
-				else -> OptLevel.NONE;
-			};
-			var tm = LlvmTargetMachine.host_x86(opt_enum) !: err -> {
-				println("Error: Could not create LLVM X86 target machine (${err})");
-				return CompilerErr.BackendFailed;
-			};
-			llc.module.set_target_machine(&tm);
-			if (self.opt_level > 0) {
-				val passes = "default<O${self.opt_level}>";
-				tm.run_passes(&llc.module, passes) !: err -> {
-					println("Error: LLVM PassBuilder '${passes}' failed (${err}):");
-					if (!tm.last_error.empty()) println(tm.last_error);
-					return CompilerErr.BackendFailed;
-				};
-			}
-
+		if (!self.quiet) println("[4/4] Generating LLVM IR via LLVM-C API...");
+		var llc = LlvmCodeGen(&symtab);
+		llc.gen_program(program) !: err -> {
+			println("Error: LLVM-C codegen initialization failed (${err})");
+			return CompilerErr.BackendFailed;
+		};
+		if (llc.has_errors()) {
+			for (e in llc.errors) println("Error: ${e}");
+			return CompilerErr.BackendFailed;
+		}
+		llc.verify() !: err -> {
+			println("Error: LLVM IR verification failed (${err}):");
+			if (!llc.module.last_error.empty()) println(llc.module.last_error);
 			if (self.only_emit_ll) {
-				val ll_text = llc.print_ir();
-				val emit_p = Path(self.emit_ll_path);
-				emit_p.write_text(ll_text) !: err -> {
-					println("Error: Failed to write output file '${self.emit_ll_path}' (${err})");
-					return CompilerErr.OutputWriteFailed;
-				};
-				if (!self.quiet) println("[SUCCESS] LLVM IR written to ${self.emit_ll_path}");
-				return;
+				val _w = Path(self.emit_ll_path).write_text(llc.print_ir());
 			}
-
-			val build_dir = Path("build");
-			ensure_dir(build_dir, "build directory")?;
-			var out = self.output_bin;
-			if (out.empty()) out = "${self.input_path.strip_kb()}${self.llvm_exe_suffix}";
-			val base_name = Path(out).file_name();
-			val obj_tmp = build_dir.join("${base_name}.tmp.obj");
-			tm.emit_to_file(&llc.module, obj_tmp.raw, FileType.OBJ) !: err -> {
-				println("Error: LLVM object emission failed (${err}):");
+			return CompilerErr.BackendFailed;
+		};
+		val opt_enum = when (self.opt_level) {
+			1 -> OptLevel.LESS;
+			2 -> OptLevel.DEFAULT;
+			3 -> OptLevel.AGGRESSIVE;
+			else -> OptLevel.NONE;
+		};
+		var tm = LlvmTargetMachine.host_x86(opt_enum) !: err -> {
+			println("Error: Could not create LLVM X86 target machine (${err})");
+			return CompilerErr.BackendFailed;
+		};
+		llc.module.set_target_machine(&tm);
+		if (self.opt_level > 0) {
+			val passes = "default<O${self.opt_level}>";
+			tm.run_passes(&llc.module, passes) !: err -> {
+				println("Error: LLVM PassBuilder '${passes}' failed (${err}):");
 				if (!tm.last_error.empty()) println(tm.last_error);
 				return CompilerErr.BackendFailed;
 			};
-			self.link_llvm_object(obj_tmp.raw)?;
-			return;
 		}
-
-		if (!self.quiet) println("[4/4] Generating C99 code...");
-		var codegen = CCodeGen(&symtab);
-		val c_code = codegen.gen_program(program);
-
-		if (self.only_emit_c) {
-			val emit_p = Path(self.emit_c_path);
-			emit_p.write_text(c_code) !: err -> {
-				println("Error: Failed to write output file '${self.emit_c_path}' (${err})");
+		if (self.only_emit_ll) {
+			val ll_text = llc.print_ir();
+			val emit_p = Path(self.emit_ll_path);
+			emit_p.write_text(ll_text) !: err -> {
+				println("Error: Failed to write output file '${self.emit_ll_path}' (${err})");
 				return CompilerErr.OutputWriteFailed;
 			};
-			if (!self.quiet) println("[SUCCESS] C99 source written to ${self.emit_c_path}");
+			if (!self.quiet) println("[SUCCESS] LLVM IR written to ${self.emit_ll_path}");
 			return;
 		}
-
-		self.link_executable(c_code)?;
+		val build_dir = Path("build");
+		ensure_dir(build_dir, "build directory")?;
+		var out = self.output_bin;
+		if (out.empty()) out = "${self.input_path.strip_kb()}${self.llvm_exe_suffix}";
+		val base_name = Path(out).file_name();
+		val obj_tmp = build_dir.join("${base_name}.tmp.obj");
+		tm.emit_to_file(&llc.module, obj_tmp.raw, FileType.OBJ) !: err -> {
+			println("Error: LLVM object emission failed (${err}):");
+			if (!tm.last_error.empty()) println(tm.last_error);
+			return CompilerErr.BackendFailed;
+		};
+		self.link_llvm_object(obj_tmp.raw)?;
+		return;
 	}
-
 }

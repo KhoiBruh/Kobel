@@ -14,7 +14,7 @@ use compiler.driver.*;
  * `Compiler` serves as the primary facade and orchestrator for the Kobel
  * compilation subsystem. It owns compilation options and arena lifecycle,
  * and dispatches both single-file compilation and project-level commands
- * (build, run, test, snap, fixpoint, emit-c).
+ * (build, run, test, snap, fixpoint).
  * ============================================================================
  */
 
@@ -67,16 +67,5 @@ impl Compiler {
 	) => cmd_pack(manifest_path, lib_dir, out_path);
 
 	pub fn inspect(input_path: str, out_path: str = "") => cmd_inspect(input_path, out_path);
-
-	pub fn emit_c(
-		&self,
-		input_path: str,
-		out_path: str = "dist/bootstrap.c"
-	): !CompilerErr {
-		self.options.input_path = input_path;
-		self.options.emit_c_path = out_path;
-		self.options.only_emit_c = true;
-		self.compile()?;
-	}
 
 }
