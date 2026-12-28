@@ -3,6 +3,7 @@ mod compiler.driver;
 use std.io.*;
 use std.filesystem.*;
 use std.collections.*;
+use std.system.*;
 
 use compiler.core.Diagnostic;
 use compiler.loader.ModuleLoader;
@@ -74,7 +75,10 @@ fn print_diag_list(*diags: List<Diagnostic>, default_file: str, loader: ?*Module
 pub fn print_diagnostics(*diags: List<Diagnostic>, default_file: str, loader: ?*ModuleLoader = null) {
 	val printed_count = print_diag_list(diags, default_file, loader);
 
-	val summary = "\x1b[1;31merror\x1b[0m: could not compile '${default_file}'"
+	val no_color = System.has_env("NO_COLOR");
+	val c_red = if (no_color) "" else "\x1b[1;31m";
+	val c_reset = if (no_color) "" else "\x1b[0m";
+	val summary = "${c_red}error${c_reset}: could not compile '${default_file}'"
 		" due to ${printed_count} previous error(s)";
 	println(summary);
 }

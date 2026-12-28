@@ -38,7 +38,7 @@
   ```
 - **Floats:** `f64` by default (`3.14`, `1.0D`), or `F` suffix for `f32` (`3.14F`).
 - **Booleans:** `true`, `false`.
-- **Characters:** ASCII character literal `'a'`. Escape sequences: `\n`, `\r`, `\t`, `\\`, `\'`, `\"`, `\0`.
+- **Characters:** ASCII character literal `'a'`. Escape sequences: `\n`, `\r`, `\t`, `\\`, `\'`, `\"`, `\0`, and `\xHH` (two-digit hex byte, also in string literals).
 - **Strings:** Double-quoted `"hello"`. Strings are owned and heap-allocated.
 
 ---

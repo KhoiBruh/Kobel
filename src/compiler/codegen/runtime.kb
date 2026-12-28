@@ -82,22 +82,43 @@ impl LlvmCodeGen {
 		var i: usz = 0;
 		while (i < text.len) {
 			if (text[i] == '\\' && i + 1 < text.len) {
-				i++;
-				out += when (text[i]) {
-					'n' -> "\n";
-					'r' -> "\r";
-					't' -> "\t";
-					'0' -> "\0";
-					'\\' -> "\\";
-					'"' -> "\"";
-					else -> text.slice(i, i + 1);
-				};
+				val esc = text[i + 1];
+				if (
+					esc == 'x' && i + 3 < text.len
+					&& Self.is_hex_digit(text[i + 2]) && Self.is_hex_digit(text[i + 3])
+				) {
+					out += "${char(Self.hex_digit_val(text[i + 2]) * 16 + Self.hex_digit_val(text[i + 3]))}";
+					i += 2;
+				} else {
+					i++;
+					out += when (esc) {
+						'n' -> "\n";
+						'r' -> "\r";
+						't' -> "\t";
+						'0' -> "\0";
+						'\\' -> "\\";
+						'"' -> "\"";
+						else -> text.slice(i, i + 1);
+					};
+				}
 			} else {
 				out += text.slice(i, i + 1);
 			}
 			i++;
 		}
 		return out;
+	}
+
+	fn is_hex_digit(c: char): bool {
+		val code = c.code();
+		return (code >= 48 && code <= 57) || (code >= 97 && code <= 102) || (code >= 65 && code <= 70);
+	}
+
+	fn hex_digit_val(c: char): i32 {
+		val code = c.code();
+		if (code >= 48 && code <= 57) return code - 48;
+		if (code >= 97 && code <= 102) return code - 87;
+		return code - 55;
 	}
 
 	pub fn make_str_value(&self, text: str): LlvmValue {
