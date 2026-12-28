@@ -1,0 +1,604 @@
+mod compiler.codegen_llvm_c;
+
+use std.collections.*;
+
+use llvm.*;
+
+/*
+ * ============================================================================
+ * compiler.codegen_llvm_c.rt_emit — Built-in runtime helpers in pure LLVM IR
+ *
+ * Emits the referenced `kobel_rt_*`, `kobel_memeq`, and `kobel_alloc` helpers
+ * directly into the generated module after `drain_worklist()`, removing the
+ * need to compile and link `runtime/kobel_rt.c` on the LLVM-C backend.
+ * ============================================================================
+ */
+
+impl LlvmCodeGen {
+
+	pub fn ensure_alloc_hook(&self): LlvmValue {
+		if (self.alloc_hook_raw != null) return LlvmValue(self.alloc_hook_raw!);
+		val g = self.module.add_global(self.ctx.ptr_ty(), "kobel_alloc_hook");
+		g.set_initializer(self.ctx.ptr_ty().null_val());
+		g.set_linkage(Linkage.INTERNAL);
+		self.alloc_hook_raw = g.raw;
+		return g;
+	}
+
+	fn emit_rt_begin(*self, info: LlvmFnInfo): LlvmValue {
+		val fn_val = info.val_ref;
+		fn_val.set_linkage(Linkage.INTERNAL);
+		val entry = self.ctx.append_block(fn_val, "entry");
+		self.builder.position_at_end(entry);
+		return fn_val;
+	}
+
+	fn ensure_c_vararg_fn(
+		&self, name: str, ret_ty: LlvmType, fixed: *List<LlvmType>
+	): LlvmFnInfo {
+		val existing = self.rt_fns[name];
+		if (existing != null) return *existing;
+		val fn_ty = LlvmType.fn_of(ret_ty, fixed, true);
+		val found = self.module.find_fn(name);
+		val fn_val = if (found != null) LlvmValue(found!) else self.module.add_fn(name, fn_ty);
+		val info = LlvmFnInfo(fn_val, fn_ty, ret_ty);
+		self.rt_fns[name] = info;
+		return info;
+	}
+
+	fn emit_rt_call(
+		*self, info: LlvmFnInfo, args: *List<LlvmValue>, name: str = ""
+	): LlvmValue => self.builder.call(info.fn_ty, info.val_ref, args, name);
+
+	fn emit_rt_store_str(*self, out_p: LlvmValue, data_p: LlvmValue, len_v: LlvmValue) {
+		val str_ty = self.kobel_str_ty();
+		val s0 = self.builder.insert_value(self.zero_val(str_ty), data_p, 0, "rs.p");
+		val s1 = self.builder.insert_value(s0, len_v, 1, "rs.l");
+		self.builder.store(s1, out_p);
+	}
+
+	fn emit_rt_store_empty(*self, out_p: LlvmValue) {
+		val empty_c = self.ctx.const_string("");
+		val empty_s = self.add_private_global("rt.empty", empty_c.ty(), true, empty_c);
+		self.emit_rt_store_str(out_p, empty_s, self.ctx.const_i64(0));
+	}
+
+	fn emit_rt_alloc_helper(&self): LlvmFnInfo {
+		val existing = self.rt_fns["kobel_alloc"];
+		if (existing != null) return *existing;
+
+		val ptr_ty = self.ctx.ptr_ty();
+		val i64_ty = self.ctx.i64_ty();
+		val info = self.ensure_rt_fn("kobel_alloc", ptr_ty, i64_ty);
+		val malloc_fn = self.ensure_rt_fn("malloc", ptr_ty, i64_ty);
+		val hook_g = self.ensure_alloc_hook();
+
+		val fn_val = self.emit_rt_begin(info);
+		val sz = fn_val.param(0);
+		val hook = self.builder.load(ptr_ty, hook_g, "hook");
+		val has_hook = self.builder.icmp(IntPred.NE, hook, ptr_ty.null_val(), "hh");
+		val hook_bb = self.ctx.append_block(fn_val, "alloc.hook");
+		val mal_bb = self.ctx.append_block(fn_val, "alloc.malloc");
+		self.builder.cond_br(has_hook, hook_bb, mal_bb);
+
+		self.builder.position_at_end(hook_bb);
+		val h_ty = LlvmType.fn_of(ptr_ty, &List<LlvmType>(i64_ty));
+		var h_args = List<LlvmValue>();
+		h_args += sz;
+		self.builder.ret(self.builder.call(h_ty, hook, &h_args, "hr"));
+
+		self.builder.position_at_end(mal_bb);
+		val is_z = self.builder.icmp(IntPred.EQ, sz, self.ctx.const_i64(0), "sz0");
+		val eff_sz = self.builder.select(is_z, self.ctx.const_i64(1), sz, "esz");
+		var m_args = List<LlvmValue>();
+		m_args += eff_sz;
+		self.builder.ret(self.emit_rt_call(malloc_fn, &m_args, "mr"));
+		return info;
+	}
+
+	fn emit_rt_memeq_body(&self, info: LlvmFnInfo) {
+		val memcmp_fn = self.ensure_rt_fn(
+			"memcmp", self.ctx.i32_ty(), self.ctx.ptr_ty(), self.ctx.ptr_ty(), self.ctx.i64_ty()
+		);
+		val fn_val = self.emit_rt_begin(info);
+		var args = List<LlvmValue>();
+		args += fn_val.param(0);
+		args += fn_val.param(1);
+		args += fn_val.param(2);
+		val c = self.emit_rt_call(memcmp_fn, &args, "mc");
+		val eq = self.builder.icmp(IntPred.EQ, c, self.ctx.const_i32(0), "eq");
+		self.builder.ret(self.builder.zext(eq, self.ctx.i32_ty(), "eq32"));
+	}
+
+	fn emit_rt_streq_body(&self, info: LlvmFnInfo) {
+		val ptr_ty = self.ctx.ptr_ty();
+		val i64_ty = self.ctx.i64_ty();
+		val i32_ty = self.ctx.i32_ty();
+		val str_ty = self.kobel_str_ty();
+		val memcmp_fn = self.ensure_rt_fn("memcmp", i32_ty, ptr_ty, ptr_ty, i64_ty);
+
+		val fn_val = self.emit_rt_begin(info);
+		val a = fn_val.param(0);
+		val b = fn_val.param(1);
+		val a_nz = self.builder.icmp(IntPred.NE, a, ptr_ty.null_val(), "anz");
+		val b_nz = self.builder.icmp(IntPred.NE, b, ptr_ty.null_val(), "bnz");
+		val both = self.builder.bit_and(a_nz, b_nz, "both");
+		val chk_bb = self.ctx.append_block(fn_val, "streq.chk");
+		val null_bb = self.ctx.append_block(fn_val, "streq.null");
+		self.builder.cond_br(both, chk_bb, null_bb);
+
+		self.builder.position_at_end(null_bb);
+		val peq = self.builder.icmp(IntPred.EQ, a, b, "peq");
+		self.builder.ret(self.builder.zext(peq, i32_ty, "peq32"));
+
+		self.builder.position_at_end(chk_bb);
+		val al = self.builder.load_field(str_ty, a, 1, i64_ty, "al");
+		val bl = self.builder.load_field(str_ty, b, 1, i64_ty, "bl");
+		val len_eq = self.builder.icmp(IntPred.EQ, al, bl, "leq");
+		val same_bb = self.ctx.append_block(fn_val, "streq.same");
+		val ne_bb = self.ctx.append_block(fn_val, "streq.ne");
+		self.builder.cond_br(len_eq, same_bb, ne_bb);
+
+		self.builder.position_at_end(ne_bb);
+		self.builder.ret(self.ctx.const_i32(0));
+
+		self.builder.position_at_end(same_bb);
+		val is_e = self.builder.icmp(IntPred.EQ, al, self.ctx.const_i64(0), "emp");
+		val yes_bb = self.ctx.append_block(fn_val, "streq.yes");
+		val cmp_bb = self.ctx.append_block(fn_val, "streq.cmp");
+		self.builder.cond_br(is_e, yes_bb, cmp_bb);
+
+		self.builder.position_at_end(yes_bb);
+		self.builder.ret(self.ctx.const_i32(1));
+
+		self.builder.position_at_end(cmp_bb);
+		var m_args = List<LlvmValue>();
+		m_args += self.builder.load_field(str_ty, a, 0, ptr_ty, "ad");
+		m_args += self.builder.load_field(str_ty, b, 0, ptr_ty, "bd");
+		m_args += al;
+		val mc = self.emit_rt_call(memcmp_fn, &m_args, "mc");
+		val eq = self.builder.icmp(IntPred.EQ, mc, self.ctx.const_i32(0), "eq");
+		self.builder.ret(self.builder.zext(eq, i32_ty, "eq32"));
+	}
+
+	fn emit_rt_strcmp_body(&self, info: LlvmFnInfo) {
+		val ptr_ty = self.ctx.ptr_ty();
+		val i64_ty = self.ctx.i64_ty();
+		val i32_ty = self.ctx.i32_ty();
+		val str_ty = self.kobel_str_ty();
+		val zero = self.ctx.const_i64(0);
+		val memcmp_fn = self.ensure_rt_fn("memcmp", i32_ty, ptr_ty, ptr_ty, i64_ty);
+
+		val fn_val = self.emit_rt_begin(info);
+		val a = fn_val.param(0);
+		val b = fn_val.param(1);
+		val ad_slot = self.builder.entry_alloca(fn_val, ptr_ty, "ad");
+		val al_slot = self.builder.entry_alloca(fn_val, i64_ty, "al");
+		val bd_slot = self.builder.entry_alloca(fn_val, ptr_ty, "bd");
+		val bl_slot = self.builder.entry_alloca(fn_val, i64_ty, "bl");
+		self.builder.store(ptr_ty.null_val(), ad_slot);
+		self.builder.store(zero, al_slot);
+		self.builder.store(ptr_ty.null_val(), bd_slot);
+		self.builder.store(zero, bl_slot);
+
+		val la_bb = self.ctx.append_block(fn_val, "cmp.la");
+		val chk_b = self.ctx.append_block(fn_val, "cmp.chkb");
+		self.builder.cond_br(self.builder.icmp(IntPred.NE, a, ptr_ty.null_val(), "anz"), la_bb, chk_b);
+		self.builder.position_at_end(la_bb);
+		self.builder.store(self.builder.load_field(str_ty, a, 0, ptr_ty, "ad.v"), ad_slot);
+		self.builder.store(self.builder.load_field(str_ty, a, 1, i64_ty, "al.v"), al_slot);
+		self.builder.br(chk_b);
+
+		self.builder.position_at_end(chk_b);
+		val lb_bb = self.ctx.append_block(fn_val, "cmp.lb");
+		val go_bb = self.ctx.append_block(fn_val, "cmp.go");
+		self.builder.cond_br(self.builder.icmp(IntPred.NE, b, ptr_ty.null_val(), "bnz"), lb_bb, go_bb);
+		self.builder.position_at_end(lb_bb);
+		self.builder.store(self.builder.load_field(str_ty, b, 0, ptr_ty, "bd.v"), bd_slot);
+		self.builder.store(self.builder.load_field(str_ty, b, 1, i64_ty, "bl.v"), bl_slot);
+		self.builder.br(go_bb);
+
+		self.builder.position_at_end(go_bb);
+		val al = self.builder.load(i64_ty, al_slot, "al.l");
+		val bl = self.builder.load(i64_ty, bl_slot, "bl.l");
+		val n = self.builder.select(self.builder.icmp(IntPred.ULT, al, bl, "lt"), al, bl, "n");
+		val mc_bb = self.ctx.append_block(fn_val, "cmp.mc");
+		val len_bb = self.ctx.append_block(fn_val, "cmp.len");
+		self.builder.cond_br(self.builder.icmp(IntPred.UGT, n, zero, "ngz"), mc_bb, len_bb);
+
+		self.builder.position_at_end(mc_bb);
+		var m_args = List<LlvmValue>();
+		m_args += self.builder.load(ptr_ty, ad_slot, "ad.l");
+		m_args += self.builder.load(ptr_ty, bd_slot, "bd.l");
+		m_args += n;
+		val c = self.emit_rt_call(memcmp_fn, &m_args, "mc");
+		val ret_c = self.ctx.append_block(fn_val, "cmp.retc");
+		self.builder.cond_br(self.builder.icmp(IntPred.NE, c, self.ctx.const_i32(0), "cnz"), ret_c, len_bb);
+
+		self.builder.position_at_end(ret_c);
+		self.builder.ret(c);
+
+		self.builder.position_at_end(len_bb);
+		val gt = self.builder.zext(self.builder.icmp(IntPred.UGT, al, bl, "lgt"), i32_ty, "gt32");
+		val lt = self.builder.zext(self.builder.icmp(IntPred.ULT, al, bl, "llt"), i32_ty, "lt32");
+		self.builder.ret(self.builder.sub(gt, lt, "ldiff"));
+	}
+
+	fn emit_rt_cstr_body(&self, info: LlvmFnInfo, alloc_fn: LlvmFnInfo) {
+		val ptr_ty = self.ctx.ptr_ty();
+		val i64_ty = self.ctx.i64_ty();
+		val i8_ty = self.ctx.i8_ty();
+		val str_ty = self.kobel_str_ty();
+		val memcpy_fn = self.ensure_rt_fn("memcpy", ptr_ty, ptr_ty, ptr_ty, i64_ty);
+		val empty_c = self.ctx.const_string("");
+		val empty_s = self.add_private_global("rt.empty", empty_c.ty(), true, empty_c);
+
+		val fn_val = self.emit_rt_begin(info);
+		val s = fn_val.param(0);
+		val ret_empty = self.ctx.append_block(fn_val, "cs.emp");
+		val chk_data = self.ctx.append_block(fn_val, "cs.data");
+		self.builder.cond_br(self.builder.icmp(IntPred.EQ, s, ptr_ty.null_val(), "sn"), ret_empty, chk_data);
+
+		self.builder.position_at_end(ret_empty);
+		self.builder.ret(empty_s);
+
+		self.builder.position_at_end(chk_data);
+		val sd = self.builder.load_field(str_ty, s, 0, ptr_ty, "sd");
+		val sl = self.builder.load_field(str_ty, s, 1, i64_ty, "sl");
+		val chk_nul = self.ctx.append_block(fn_val, "cs.nul");
+		self.builder.cond_br(self.builder.icmp(IntPred.EQ, sd, ptr_ty.null_val(), "dn"), ret_empty, chk_nul);
+
+		self.builder.position_at_end(chk_nul);
+		val tail_c = self.builder.load(i8_ty, self.builder.gep_elem(i8_ty, sd, sl, "tp"), "tc");
+		val ret_raw = self.ctx.append_block(fn_val, "cs.raw");
+		val copy_bb = self.ctx.append_block(fn_val, "cs.copy");
+		self.builder.cond_br(self.builder.icmp(IntPred.EQ, tail_c, self.ctx.const_i8(0), "is0"), ret_raw, copy_bb);
+
+		self.builder.position_at_end(ret_raw);
+		self.builder.ret(sd);
+
+		self.builder.position_at_end(copy_bb);
+		val alloc_sz = self.builder.add(sl, self.ctx.const_i64(1), "asz");
+		var a_args = List<LlvmValue>();
+		a_args += alloc_sz;
+		val r = self.emit_rt_call(alloc_fn, &a_args, "buf");
+		val fill_bb = self.ctx.append_block(fn_val, "cs.fill");
+		self.builder.cond_br(self.builder.icmp(IntPred.EQ, r, ptr_ty.null_val(), "rn"), ret_empty, fill_bb);
+
+		self.builder.position_at_end(fill_bb);
+		var cp_args = List<LlvmValue>();
+		cp_args += r;
+		cp_args += sd;
+		cp_args += sl;
+		val _cp = self.emit_rt_call(memcpy_fn, &cp_args, "cp");
+		self.builder.store(self.ctx.const_i8(0), self.builder.gep_elem(i8_ty, r, sl, "zp"));
+		self.builder.ret(r);
+	}
+
+	fn emit_rt_slice_body(*self, info: LlvmFnInfo) {
+		val ptr_ty = self.ctx.ptr_ty();
+		val i64_ty = self.ctx.i64_ty();
+		val i8_ty = self.ctx.i8_ty();
+		val str_ty = self.kobel_str_ty();
+		val zero = self.ctx.const_i64(0);
+
+		val fn_val = self.emit_rt_begin(info);
+		val s = fn_val.param(0);
+		val start = fn_val.param(1);
+		val end = fn_val.param(2);
+		val out_p = fn_val.param(3);
+		val done_bb = self.ctx.append_block(fn_val, "sl.done");
+		val chk_s = self.ctx.append_block(fn_val, "sl.chks");
+		self.builder.cond_br(self.builder.icmp(IntPred.EQ, out_p, ptr_ty.null_val(), "on"), done_bb, chk_s);
+
+		self.builder.position_at_end(done_bb);
+		self.builder.ret_void();
+
+		self.builder.position_at_end(chk_s);
+		val zero_bb = self.ctx.append_block(fn_val, "sl.zero");
+		val body_bb = self.ctx.append_block(fn_val, "sl.body");
+		self.builder.cond_br(self.builder.icmp(IntPred.EQ, s, ptr_ty.null_val(), "sn"), zero_bb, body_bb);
+
+		self.builder.position_at_end(zero_bb);
+		self.emit_rt_store_str(out_p, ptr_ty.null_val(), zero);
+		self.builder.ret_void();
+
+		self.builder.position_at_end(body_bb);
+		val sd = self.builder.load_field(str_ty, s, 0, ptr_ty, "sd");
+		val sl = self.builder.load_field(str_ty, s, 1, i64_ty, "sl");
+		val ok_bb = self.ctx.append_block(fn_val, "sl.ok");
+		self.builder.cond_br(self.builder.icmp(IntPred.EQ, sd, ptr_ty.null_val(), "dn"), zero_bb, ok_bb);
+
+		self.builder.position_at_end(ok_bb);
+		val e = self.builder.select(self.builder.icmp(IntPred.UGT, end, sl, "egt"), sl, end, "e");
+		val st = self.builder.select(self.builder.icmp(IntPred.UGT, start, e, "sgt"), e, start, "st");
+		self.emit_rt_store_str(
+			out_p,
+			self.builder.gep_elem(i8_ty, sd, st, "sp"),
+			self.builder.sub(e, st, "nl")
+		);
+		self.builder.ret_void();
+	}
+
+	fn emit_rt_concat_body(&self, info: LlvmFnInfo, alloc_fn: LlvmFnInfo) {
+		val ptr_ty = self.ctx.ptr_ty();
+		val i64_ty = self.ctx.i64_ty();
+		val i8_ty = self.ctx.i8_ty();
+		val str_ty = self.kobel_str_ty();
+		val zero = self.ctx.const_i64(0);
+		val one = self.ctx.const_i64(1);
+		val memcpy_fn = self.ensure_rt_fn("memcpy", ptr_ty, ptr_ty, ptr_ty, i64_ty);
+
+		val fn_val = self.emit_rt_begin(info);
+		val parts = fn_val.param(0);
+		val count = fn_val.param(1);
+		val out_p = fn_val.param(2);
+		val total_s = self.builder.entry_alloca(fn_val, i64_ty, "tot");
+		val i_s = self.builder.entry_alloca(fn_val, i64_ty, "i");
+		val off_s = self.builder.entry_alloca(fn_val, i64_ty, "off");
+		self.builder.store(zero, total_s);
+		self.builder.store(zero, i_s);
+
+		val l1_cond = self.ctx.append_block(fn_val, "cc.l1c");
+		val l1_body = self.ctx.append_block(fn_val, "cc.l1b");
+		val alloc_bb = self.ctx.append_block(fn_val, "cc.alloc");
+		self.builder.br(l1_cond);
+
+		self.builder.position_at_end(l1_cond);
+		val i1 = self.builder.load(i64_ty, i_s, "i1");
+		self.builder.cond_br(self.builder.icmp(IntPred.ULT, i1, count, "lt1"), l1_body, alloc_bb);
+
+		self.builder.position_at_end(l1_body);
+		val p1 = self.builder.gep_elem(str_ty, parts, i1, "p1");
+		val pl1 = self.builder.load_field(str_ty, p1, 1, i64_ty, "pl1");
+		self.builder.store(self.builder.add(self.builder.load(i64_ty, total_s, "t"), pl1, "nt"), total_s);
+		self.builder.store(self.builder.add(i1, one, "ni1"), i_s);
+		self.builder.br(l1_cond);
+
+		self.builder.position_at_end(alloc_bb);
+		val total = self.builder.load(i64_ty, total_s, "total");
+		var a_args = List<LlvmValue>();
+		a_args += self.builder.add(total, one, "asz");
+		val r = self.emit_rt_call(alloc_fn, &a_args, "buf");
+		val fail_bb = self.ctx.append_block(fn_val, "cc.fail");
+		val l2_init = self.ctx.append_block(fn_val, "cc.l2i");
+		self.builder.cond_br(self.builder.icmp(IntPred.EQ, r, ptr_ty.null_val(), "rn"), fail_bb, l2_init);
+
+		self.builder.position_at_end(fail_bb);
+		val done_bb = self.ctx.append_block(fn_val, "cc.done");
+		val fail_st = self.ctx.append_block(fn_val, "cc.fst");
+		self.builder.cond_br(self.builder.icmp(IntPred.NE, out_p, ptr_ty.null_val(), "onz"), fail_st, done_bb);
+		self.builder.position_at_end(fail_st);
+		self.emit_rt_store_empty(out_p);
+		self.builder.br(done_bb);
+
+		self.builder.position_at_end(l2_init);
+		self.builder.store(zero, i_s);
+		self.builder.store(zero, off_s);
+		val l2_cond = self.ctx.append_block(fn_val, "cc.l2c");
+		val l2_body = self.ctx.append_block(fn_val, "cc.l2b");
+		val l2_cp = self.ctx.append_block(fn_val, "cc.cp");
+		val l2_next = self.ctx.append_block(fn_val, "cc.nx");
+		val fin_bb = self.ctx.append_block(fn_val, "cc.fin");
+		self.builder.br(l2_cond);
+
+		self.builder.position_at_end(l2_cond);
+		val i2 = self.builder.load(i64_ty, i_s, "i2");
+		self.builder.cond_br(self.builder.icmp(IntPred.ULT, i2, count, "lt2"), l2_body, fin_bb);
+
+		self.builder.position_at_end(l2_body);
+		val p2 = self.builder.gep_elem(str_ty, parts, i2, "p2");
+		val pl2 = self.builder.load_field(str_ty, p2, 1, i64_ty, "pl2");
+		self.builder.cond_br(self.builder.icmp(IntPred.UGT, pl2, zero, "gz"), l2_cp, l2_next);
+
+		self.builder.position_at_end(l2_cp);
+		val off = self.builder.load(i64_ty, off_s, "off");
+		var cp_args = List<LlvmValue>();
+		cp_args += self.builder.gep_elem(i8_ty, r, off, "dst");
+		cp_args += self.builder.load_field(str_ty, p2, 0, ptr_ty, "src");
+		cp_args += pl2;
+		val _cp = self.emit_rt_call(memcpy_fn, &cp_args, "cp");
+		self.builder.store(self.builder.add(off, pl2, "noff"), off_s);
+		self.builder.br(l2_next);
+
+		self.builder.position_at_end(l2_next);
+		self.builder.store(self.builder.add(i2, one, "ni2"), i_s);
+		self.builder.br(l2_cond);
+
+		self.builder.position_at_end(fin_bb);
+		self.builder.store(self.ctx.const_i8(0), self.builder.gep_elem(i8_ty, r, total, "zp"));
+		val ok_st = self.ctx.append_block(fn_val, "cc.ost");
+		self.builder.cond_br(self.builder.icmp(IntPred.NE, out_p, ptr_ty.null_val(), "onz2"), ok_st, done_bb);
+		self.builder.position_at_end(ok_st);
+		self.emit_rt_store_str(out_p, r, total);
+		self.builder.br(done_bb);
+
+		self.builder.position_at_end(done_bb);
+		self.builder.ret_void();
+	}
+
+	fn emit_rt_print_body(&self, info: LlvmFnInfo, add_nl: bool) {
+		val ptr_ty = self.ctx.ptr_ty();
+		val i64_ty = self.ctx.i64_ty();
+		val i32_ty = self.ctx.i32_ty();
+		val str_ty = self.kobel_str_ty();
+		val iob_fn = self.ensure_rt_fn("__acrt_iob_func", ptr_ty, i32_ty);
+		val fwrite_fn = self.ensure_rt_fn("fwrite", i64_ty, ptr_ty, i64_ty, i64_ty, ptr_ty);
+		val putchar_fn = self.ensure_rt_fn("putchar", i32_ty, i32_ty);
+
+		val fn_val = self.emit_rt_begin(info);
+		val s = fn_val.param(0);
+		val done_bb = self.ctx.append_block(fn_val, "pr.done");
+		val chk_d = self.ctx.append_block(fn_val, "pr.d");
+		self.builder.cond_br(self.builder.icmp(IntPred.EQ, s, ptr_ty.null_val(), "sn"), done_bb, chk_d);
+
+		self.builder.position_at_end(chk_d);
+		val sd = self.builder.load_field(str_ty, s, 0, ptr_ty, "sd");
+		val sl = self.builder.load_field(str_ty, s, 1, i64_ty, "sl");
+		val ok_d = self.builder.icmp(IntPred.NE, sd, ptr_ty.null_val(), "dnz");
+		val ok_l = self.builder.icmp(IntPred.UGT, sl, self.ctx.const_i64(0), "lgz");
+		val wr_bb = self.ctx.append_block(fn_val, "pr.wr");
+		self.builder.cond_br(self.builder.bit_and(ok_d, ok_l, "ok"), wr_bb, done_bb);
+
+		self.builder.position_at_end(wr_bb);
+		var io_args = List<LlvmValue>();
+		io_args += self.ctx.const_i32(1);
+		val stdout_p = self.emit_rt_call(iob_fn, &io_args, "stdout");
+		var fw_args = List<LlvmValue>();
+		fw_args += sd;
+		fw_args += self.ctx.const_i64(1);
+		fw_args += sl;
+		fw_args += stdout_p;
+		val _fw = self.emit_rt_call(fwrite_fn, &fw_args, "fw");
+		self.builder.br(done_bb);
+
+		self.builder.position_at_end(done_bb);
+		if (add_nl) {
+			var pc_args = List<LlvmValue>();
+			pc_args += self.ctx.const_i32(10);
+			val _pc = self.emit_rt_call(putchar_fn, &pc_args, "nl");
+		}
+		self.builder.ret_void();
+	}
+
+	fn emit_rt_fmt_to_str_body(
+		&self, info: LlvmFnInfo, alloc_fn: LlvmFnInfo, fmt: str, buf_sz: u64
+	) {
+		val ptr_ty = self.ctx.ptr_ty();
+		val i64_ty = self.ctx.i64_ty();
+		val i32_ty = self.ctx.i32_ty();
+		val i8_ty = self.ctx.i8_ty();
+		val zero = self.ctx.const_i64(0);
+		val memcpy_fn = self.ensure_rt_fn("memcpy", ptr_ty, ptr_ty, ptr_ty, i64_ty);
+		val snp_fn = self.ensure_c_vararg_fn(
+			"snprintf", i32_ty, &List<LlvmType>(ptr_ty, i64_ty, ptr_ty)
+		);
+		val fmt_c = self.ctx.const_string(fmt);
+		val fmt_g = self.add_private_global("rt.fmt", fmt_c.ty(), true, fmt_c);
+
+		val fn_val = self.emit_rt_begin(info);
+		val v = fn_val.param(0);
+		val out_p = fn_val.param(1);
+		val buf = self.builder.entry_alloca(fn_val, i8_ty.array_of(buf_sz), "fbuf");
+		var sp_args = List<LlvmValue>();
+		sp_args += buf;
+		sp_args += self.ctx.const_i64(buf_sz as i64);
+		sp_args += fmt_g;
+		sp_args += v;
+		val n32 = self.emit_rt_call(snp_fn, &sp_args, "n");
+		val pos = self.builder.icmp(IntPred.SGT, n32, self.ctx.const_i32(0), "npos");
+		val n = self.builder.select(pos, self.builder.sext(n32, i64_ty, "nw"), zero, "n64");
+
+		var a_args = List<LlvmValue>();
+		a_args += self.builder.add(n, self.ctx.const_i64(1), "asz");
+		val r = self.emit_rt_call(alloc_fn, &a_args, "rbuf");
+		val copy_bb = self.ctx.append_block(fn_val, "fm.cp");
+		val out_bb = self.ctx.append_block(fn_val, "fm.out");
+		val done_bb = self.ctx.append_block(fn_val, "fm.done");
+		self.builder.cond_br(self.builder.icmp(IntPred.NE, r, ptr_ty.null_val(), "rnz"), copy_bb, out_bb);
+
+		self.builder.position_at_end(copy_bb);
+		var cp_args = List<LlvmValue>();
+		cp_args += r;
+		cp_args += buf;
+		cp_args += n;
+		val _cp = self.emit_rt_call(memcpy_fn, &cp_args, "cp");
+		self.builder.store(self.ctx.const_i8(0), self.builder.gep_elem(i8_ty, r, n, "zp"));
+		self.builder.br(out_bb);
+
+		self.builder.position_at_end(out_bb);
+		val st_bb = self.ctx.append_block(fn_val, "fm.st");
+		self.builder.cond_br(self.builder.icmp(IntPred.NE, out_p, ptr_ty.null_val(), "onz"), st_bb, done_bb);
+
+		self.builder.position_at_end(st_bb);
+		val ok_st = self.ctx.append_block(fn_val, "fm.ok");
+		val fail_st = self.ctx.append_block(fn_val, "fm.fail");
+		self.builder.cond_br(self.builder.icmp(IntPred.NE, r, ptr_ty.null_val(), "rnz2"), ok_st, fail_st);
+		self.builder.position_at_end(ok_st);
+		self.emit_rt_store_str(out_p, r, n);
+		self.builder.br(done_bb);
+		self.builder.position_at_end(fail_st);
+		self.emit_rt_store_empty(out_p);
+		self.builder.br(done_bb);
+
+		self.builder.position_at_end(done_bb);
+		self.builder.ret_void();
+	}
+
+	fn emit_rt_char_to_str_body(*self, info: LlvmFnInfo, alloc_fn: LlvmFnInfo) {
+		val ptr_ty = self.ctx.ptr_ty();
+		val i8_ty = self.ctx.i8_ty();
+
+		val fn_val = self.emit_rt_begin(info);
+		val ch = fn_val.param(0);
+		val out_p = fn_val.param(1);
+		var a_args = List<LlvmValue>();
+		a_args += self.ctx.const_i64(2);
+		val r = self.emit_rt_call(alloc_fn, &a_args, "cbuf");
+		val fill_bb = self.ctx.append_block(fn_val, "ch.fill");
+		val out_bb = self.ctx.append_block(fn_val, "ch.out");
+		val done_bb = self.ctx.append_block(fn_val, "ch.done");
+		self.builder.cond_br(self.builder.icmp(IntPred.NE, r, ptr_ty.null_val(), "rnz"), fill_bb, out_bb);
+
+		self.builder.position_at_end(fill_bb);
+		self.builder.store(ch, r);
+		self.builder.store(self.ctx.const_i8(0), self.builder.gep_elem(i8_ty, r, self.ctx.const_i64(1), "zp"));
+		self.builder.br(out_bb);
+
+		self.builder.position_at_end(out_bb);
+		val st_bb = self.ctx.append_block(fn_val, "ch.st");
+		self.builder.cond_br(self.builder.icmp(IntPred.NE, out_p, ptr_ty.null_val(), "onz"), st_bb, done_bb);
+
+		self.builder.position_at_end(st_bb);
+		val ok_st = self.ctx.append_block(fn_val, "ch.ok");
+		val fail_st = self.ctx.append_block(fn_val, "ch.fail");
+		self.builder.cond_br(self.builder.icmp(IntPred.NE, r, ptr_ty.null_val(), "rnz2"), ok_st, fail_st);
+		self.builder.position_at_end(ok_st);
+		self.emit_rt_store_str(out_p, r, self.ctx.const_i64(1));
+		self.builder.br(done_bb);
+		self.builder.position_at_end(fail_st);
+		self.emit_rt_store_empty(out_p);
+		self.builder.br(done_bb);
+
+		self.builder.position_at_end(done_bb);
+		self.builder.ret_void();
+	}
+
+	pub fn emit_rt_helpers(&self) {
+		val needs_alloc = self.rt_fns["kobel_rt_cstr"] != null
+			|| self.rt_fns["kobel_rt_concat"] != null
+			|| self.rt_fns["kobel_rt_i64_to_str"] != null
+			|| self.rt_fns["kobel_rt_u64_to_str"] != null
+			|| self.rt_fns["kobel_rt_f64_to_str"] != null
+			|| self.rt_fns["kobel_rt_char_to_str"] != null;
+		val memeq = self.rt_fns["kobel_memeq"];
+		if (memeq != null) self.emit_rt_memeq_body(*memeq);
+		val streq = self.rt_fns["kobel_rt_streq"];
+		if (streq != null) self.emit_rt_streq_body(*streq);
+		val strcmp = self.rt_fns["kobel_rt_strcmp"];
+		if (strcmp != null) self.emit_rt_strcmp_body(*strcmp);
+		val slice = self.rt_fns["kobel_rt_slice"];
+		if (slice != null) self.emit_rt_slice_body(*slice);
+		val pr = self.rt_fns["kobel_rt_print"];
+		if (pr != null) self.emit_rt_print_body(*pr, false);
+		val prln = self.rt_fns["kobel_rt_println"];
+		if (prln != null) self.emit_rt_print_body(*prln, true);
+
+		if (needs_alloc) {
+			val alloc_fn = self.emit_rt_alloc_helper();
+			val cstr = self.rt_fns["kobel_rt_cstr"];
+			if (cstr != null) self.emit_rt_cstr_body(*cstr, alloc_fn);
+			val concat = self.rt_fns["kobel_rt_concat"];
+			if (concat != null) self.emit_rt_concat_body(*concat, alloc_fn);
+			val i64s = self.rt_fns["kobel_rt_i64_to_str"];
+			if (i64s != null) self.emit_rt_fmt_to_str_body(*i64s, alloc_fn, "%lld", 32);
+			val u64s = self.rt_fns["kobel_rt_u64_to_str"];
+			if (u64s != null) self.emit_rt_fmt_to_str_body(*u64s, alloc_fn, "%llu", 32);
+			val f64s = self.rt_fns["kobel_rt_f64_to_str"];
+			if (f64s != null) self.emit_rt_fmt_to_str_body(*f64s, alloc_fn, "%g", 64);
+			val chs = self.rt_fns["kobel_rt_char_to_str"];
+			if (chs != null) self.emit_rt_char_to_str_body(*chs, alloc_fn);
+		}
+	}
+
+}

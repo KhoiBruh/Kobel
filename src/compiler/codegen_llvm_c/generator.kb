@@ -99,6 +99,7 @@ pub struct LlvmCodeGen {
 	active_env_raw: ?*RawType = null,
 	active_env_ptr: ?*RawValue = null,
 	rt_fns: HashMap<str, LlvmFnInfo> = HashMap<str, LlvmFnInfo>(),
+	alloc_hook_raw: ?*RawValue = null,
 	str_cache: HashMap<str, LlvmValue> = HashMap<str, LlvmValue>(),
 	str_counter: usz = 0,
 
@@ -183,6 +184,7 @@ impl LlvmCodeGen {
 		self.active_env_raw = null;
 		self.active_env_ptr = null;
 		self.rt_fns.clear();
+		self.alloc_hook_raw = null;
 		self.str_cache.clear();
 		self.str_counter = 0;
 
@@ -194,6 +196,7 @@ impl LlvmCodeGen {
 			self.emit_decls_pass(prog);
 			self.emit_user_fns_pass(prog);
 			self.drain_worklist();
+			self.emit_rt_helpers();
 		}
 	}
 

@@ -411,7 +411,7 @@ impl LlvmCodeGen {
 		if (self.in_main && self.fn_defs.contains("std__memory__os_alloc")) {
 			val alloc_info_opt = self.get_or_declare_fn("std__memory__os_alloc");
 			if (alloc_info_opt != null) {
-				val hook = self.module.add_global(self.ctx.ptr_ty(), "kobel_alloc_hook");
+				val hook = self.ensure_alloc_hook();
 				self.builder.store(alloc_info_opt.val_ref, hook);
 			}
 		}

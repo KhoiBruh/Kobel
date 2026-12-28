@@ -64,7 +64,7 @@ unpack_cmd = 'tar -xzf {archive} -C {dir}'
 cc = "lld-link"
 exe_ext = ".exe"
 cmd = 'set "TMP=%CD%\build" && set "TEMP=%CD%\build" && {cc} -Wno-override-module -o {output} {input} runtime/kobel_rt.c {cflags} {ldflags} /link /DEFAULTLIB:libcmt'
-obj_cmd = 'set "TMP=%CD%\build" && set "TEMP=%CD%\build" && {cc} /NOLOGO /SUBSYSTEM:CONSOLE /OUT:{output} {input} build/kobel_rt.obj {ldflags} /DEFAULTLIB:libcmt /DEFAULTLIB:oldnames /DEFAULTLIB:libvcruntime /DEFAULTLIB:libucrt /DEFAULTLIB:kernel32'
+obj_cmd = 'set "TMP=%CD%\build" && set "TEMP=%CD%\build" && {cc} /NOLOGO /SUBSYSTEM:CONSOLE /OUT:{output} {input} {ldflags} /DEFAULTLIB:libcmt /DEFAULTLIB:oldnames /DEFAULTLIB:libvcruntime /DEFAULTLIB:libucrt /DEFAULTLIB:kernel32'
 quiet = ">nul 2>nul"
 
 [llvm.unix]
