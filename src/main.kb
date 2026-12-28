@@ -62,7 +62,7 @@ impl Kobel {
 		  run [args...]     Run project (rebuilds if changed)
 		  test [filter]     Run test suite
 		  snap [--update]   Check emitted C against tests/golden (or update it)
-		  fixpoint          Verify the compiler reproduces its own C output
+		  fixpoint          Verify the compiler reproduces its own LLVM IR output
 		  pack [dir] [-o]   Validate kblib.toml and pack a .kblib library archive
 		  emit-c [file]     Emit generated C99 source (default: dist/bootstrap.c)
 		  inspect <f> [-o]  Generate standalone HTML token/AST inspector (default: build/inspect.html)
