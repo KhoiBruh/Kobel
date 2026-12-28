@@ -32,6 +32,12 @@ function Invoke-Gate {
     }
 }
 
+& "$PSScriptRoot/build_rt.ps1"
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "[FAILED] build_rt (exit $LASTEXITCODE)" -ForegroundColor Red
+    exit $LASTEXITCODE
+}
+
 Invoke-Gate "build"     @("build")
 Invoke-Gate "test"      @("test")
 
