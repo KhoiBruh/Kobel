@@ -1,4 +1,4 @@
-mod compiler.codegen_llvm_c;
+mod compiler.codegen;
 
 use std.collections.*;
 
@@ -9,7 +9,7 @@ use llvm.*;
 
 /*
  * ============================================================================
- * compiler.codegen_llvm_c.error_union — Payload enums, faults, `!:`, and `is`
+ * compiler.codegen.error_union — Payload enums, faults, `!:`, and `is`
  *
  * Emits tagged enum/fault construction, `ErrorUnion` wrapping/unwrapping,
  * catch expressions (`!:`), and tag/ok-vs-err `is` checks.

@@ -1,4 +1,4 @@
-mod compiler.codegen_llvm_c;
+mod compiler.codegen;
 
 use std.collections.*;
 
@@ -10,7 +10,7 @@ use llvm.*;
 
 /*
  * ============================================================================
- * compiler.codegen_llvm_c.function — Declarations, globals, constants, and fns
+ * compiler.codegen.function — Declarations, globals, constants, and fns
  *
  * Pass 1 collects concrete function/method definitions (including `std.*` for
  * on-demand worklist emission). Pass 2a emits `extern` declarations, globals,

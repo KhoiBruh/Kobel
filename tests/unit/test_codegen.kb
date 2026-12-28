@@ -13,7 +13,7 @@ use compiler.semantic.declaration.DeclarationCollector;
 use compiler.semantic.checker.BodyChecker;
 use compiler.semantic.lowering.LoweringPass;
 
-use compiler.codegen_llvm_c.*;
+use compiler.codegen.*;
 use testsupport.assert.*;
 
 // ============================================================================

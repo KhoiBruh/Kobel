@@ -26,7 +26,7 @@ before Phase 3.
 | `src/compiler/compiler.kb` | `emit_c()` facade |
 | `src/main.kb` | `emit-c` command, `-emit-c`, `--backend c`, `--cc` flags; usage text |
 | `tests/unit/test_codegen.kb`, `tests/unit/test_attributes.kb` | Instantiate `CCodeGen`, assert on emitted C text (DCE, parens, fault tables, attributes) |
-| `runtime/kobel_rt.c/.h` | Still referenced by `[llvm.*]` `cmd`/`obj_cmd` templates in root `kobel.toml` (POSIX lines + Windows `cmd`); LLVM path emits these helpers in IR (`codegen_llvm_c/rt_emit.kb`) |
+| `runtime/kobel_rt.c/.h` | Still referenced by `[llvm.*]` `cmd`/`obj_cmd` templates in root `kobel.toml` (POSIX lines + Windows `cmd`); LLVM path emits these helpers in IR (`codegen/rt_emit.kb`) |
 | `dist/bootstrap.c` (tracked, ~5.4 MB) | Seed compiled by `scripts/build_seed.bat` with `cl` |
 | `scripts/build_seed.bat`, seed notes in `scripts/check.ps1` | Bootstrap instructions |
 | `.gitignore` (`!/dist/bootstrap.c`), `.gitattributes` | Seed exceptions |
@@ -112,7 +112,7 @@ into the LLVM link), `test_config.kb` template tests.
 - Delete `runtime/kobel_rt.c/.h`; remove `runtime/kobel_rt.c` from every
   `[llvm.*]` `cmd`/`obj_cmd` in root `kobel.toml` (Windows `obj_cmd`
   already omits it — `rt_emit.kb` emits the helpers in IR). Update the
-  stale comment in `codegen_llvm_c/runtime.kb` that references the C file.
+  stale comment in `codegen/runtime.kb` that references the C file.
 - `scripts/check.ps1`: replace seed instructions with the preview flow
   ("build first: `dist\kobel-preview-win-x64\kobel.exe build`, or pass
   `-Kobel <preview exe>`"); drop the regenerate-seed footer line.
@@ -164,7 +164,7 @@ libraries. "No C compiler" does not mean "no MSVC environment" on Windows.
   triple/data-layout lines or CI on other OSes will churn goldens.
 - `test_codegen`/`test_attributes` rewrites may surface real LLVM-backend
   gaps (e.g. DCE reachability differences) — treat failures as bugs to fix
-  in `codegen_llvm_c`, not assertions to weaken silently.
+  in `codegen`, not assertions to weaken silently.
 - Deleting `bootstrap.c` removes the "compile one C file with any C
   compiler" escape hatch; the preview zip becomes a hard dependency for
   bootstrapping. Mitigation: archive it as a release asset (Phase 0) and

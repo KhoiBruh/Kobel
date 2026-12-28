@@ -1,4 +1,4 @@
-mod compiler.codegen_llvm_c;
+mod compiler.codegen;
 
 use std.collections.*;
 
@@ -9,7 +9,7 @@ use llvm.*;
 
 /*
  * ============================================================================
- * compiler.codegen_llvm_c.call — Calls, intrinsics, builtins, and varargs
+ * compiler.codegen.call — Calls, intrinsics, builtins, and varargs
  *
  * Intercepts member intrinsics (`Type.size()`, `p.addr()`, `s.slice()`, etc.)
  * and LoweringPass runtime helpers (`kobel_*`, `raw_*`, `print`/`println`,

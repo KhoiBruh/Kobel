@@ -1,4 +1,4 @@
-mod compiler.codegen_llvm_c;
+mod compiler.codegen;
 
 use compiler.ast.*;
 use compiler.semantic.types.*;
@@ -6,7 +6,7 @@ use llvm.*;
 
 /*
  * ============================================================================
- * compiler.codegen_llvm_c.literal — Pure-Kobel numeric/char literal parsers
+ * compiler.codegen.literal — Pure-Kobel numeric/char literal parsers
  *
  * Parses hex/bin/oct/`_`/type-suffix integers, decimal/exponent floats, and
  * escaped char literals with zero external C runtime calls.

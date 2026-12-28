@@ -1,4 +1,4 @@
-mod compiler.codegen_llvm_c;
+mod compiler.codegen;
 
 use std.collections.*;
 
@@ -8,7 +8,7 @@ use llvm.*;
 
 /*
  * ============================================================================
- * compiler.codegen_llvm_c.drop — RAII drop helpers, move flags, and defers
+ * compiler.codegen.drop — RAII drop helpers, move flags, and defers
  *
  * Manages recursive `__kobel_drop_<Struct>` helpers (struct's own `drop` runs
  * first, then `needs_drop()` fields in reverse declaration order), per-local

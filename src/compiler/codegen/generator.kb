@@ -1,4 +1,4 @@
-mod compiler.codegen_llvm_c;
+mod compiler.codegen;
 
 use std.collections.*;
 
@@ -10,7 +10,7 @@ use llvm.*;
 
 /*
  * ============================================================================
- * compiler.codegen_llvm_c — LLVM-C API backend
+ * compiler.codegen — LLVM-C API backend
  *
  * Emits LLVM IR directly through the `llvm` binding package instead of
  * concatenating `.ll` text. Field order (`ctx`, `module`, `builder`) ensures

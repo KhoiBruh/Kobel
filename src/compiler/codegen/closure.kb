@@ -1,4 +1,4 @@
-mod compiler.codegen_llvm_c;
+mod compiler.codegen;
 
 use std.collections.*;
 
@@ -8,7 +8,7 @@ use llvm.*;
 
 /*
  * ============================================================================
- * compiler.codegen_llvm_c.closure — Lambdas, capture envs, & indirect calls
+ * compiler.codegen.closure — Lambdas, capture envs, & indirect calls
  *
  * Emits `%__lambda_env_<id>` capture structs, `@__lambda_fn_<id>(ptr %env, ...)`
  * trampolines via `lambda_queue`, `%kobel_closure { fn_ptr, env_ptr }` values,

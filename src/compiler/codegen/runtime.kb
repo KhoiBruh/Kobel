@@ -1,4 +1,4 @@
-mod compiler.codegen_llvm_c;
+mod compiler.codegen;
 
 use std.collections.*;
 
@@ -8,7 +8,7 @@ use llvm.*;
 
 /*
  * ============================================================================
- * compiler.codegen_llvm_c.runtime — `kobel_rt` pointer-ABI helpers & strings
+ * compiler.codegen.runtime — `kobel_rt` pointer-ABI helpers & strings
  *
  * Runtime helpers are emitted directly into the IR by rt_emit.kb, so
  * `%kobel_str` never depends on Win64 vs SysV struct-by-value differences.

@@ -1,4 +1,4 @@
-mod compiler.codegen_llvm_c;
+mod compiler.codegen;
 
 use std.collections.*;
 
@@ -10,7 +10,7 @@ use llvm.*;
 
 /*
  * ============================================================================
- * compiler.codegen_llvm_c.pattern — `is` tests, aliases, ranges, & `when` arms
+ * compiler.codegen.pattern — `is` tests, aliases, ranges, & `when` arms
  *
  * Unifies `IsPatternInfo` tag/payload checking (error unions, payload enums,
  * fault enums, plain enums, tagged structs, pointers, and safe-nav subjects),

@@ -1,4 +1,4 @@
-mod compiler.codegen_llvm_c;
+mod compiler.codegen;
 
 use std.collections.*;
 
@@ -10,7 +10,7 @@ use llvm.*;
 
 /*
  * ============================================================================
- * compiler.codegen_llvm_c.types — Type mapping and structural layout cache
+ * compiler.codegen.types — Type mapping and structural layout cache
  *
  * Registers named structs before populating bodies so recursive pointer cycles
  * (`Node -> ?*Node`) resolve without infinite recursion.

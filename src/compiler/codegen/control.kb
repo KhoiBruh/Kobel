@@ -1,4 +1,4 @@
-mod compiler.codegen_llvm_c;
+mod compiler.codegen;
 
 use std.collections.*;
 
@@ -9,7 +9,7 @@ use llvm.*;
 
 /*
  * ============================================================================
- * compiler.codegen_llvm_c.control — Structured control flow & `when`
+ * compiler.codegen.control — Structured control flow & `when`
  *
  * Handles `if`/`else` (statement and expression), `while`, range `for` loops
  * (ascending and descending, inclusive and half-open), and `when` statements

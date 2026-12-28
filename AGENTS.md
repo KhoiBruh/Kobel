@@ -53,9 +53,9 @@ powershell -File scripts/package_win.ps1
 src/main.kb                  :: entry
 src/compiler/compiler.kb     :: Compiler facade (options + project commands)
 src/compiler/core/           :: Span, SourceMap, diagnostics, identifier naming
-src/compiler/loader|lexer|parser|ast|semantic|codegen_llvm_c|driver
+src/compiler/loader|lexer|parser|ast|semantic|codegen|driver
 src/compiler/semantic/{types,symbols,resolution,declaration,checker,lowering}
-src/compiler/codegen_llvm_c/{generator,program,statement,expression,function,call,control,pattern,closure,drop,error_union,types,literal,runtime,rt_emit}
+src/compiler/codegen/{generator,program,statement,expression,function,call,control,pattern,closure,drop,error_union,types,literal,runtime,rt_emit}
 llvm/                      :: LLVM-C 23.1.1 binding package (workspace member)
 src/{config,fmt,lsp}         :: toml/project, formatter, LSP
 lib/std/                     :: stdlib (io, sys, ascii, str, fmt, collections/*, mem/*, traits/*)

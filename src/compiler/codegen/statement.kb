@@ -1,4 +1,4 @@
-mod compiler.codegen_llvm_c;
+mod compiler.codegen;
 
 use std.collections.*;
 
@@ -9,7 +9,7 @@ use llvm.*;
 
 /*
  * ============================================================================
- * compiler.codegen_llvm_c.statement — Lexical scopes, defers, and statements
+ * compiler.codegen.statement — Lexical scopes, defers, and statements
  *
  * Uses a shadow undo log so inner-scope rebindings restore the enclosing
  * local cleanly on `exit_scope`, and unwinds `defer` / RAII `drop` entries in

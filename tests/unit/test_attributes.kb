@@ -11,7 +11,7 @@ use compiler.semantic.declaration.DeclarationCollector;
 use compiler.semantic.checker.BodyChecker;
 use compiler.core.SourceMap;
 use compiler.semantic.lowering.LoweringPass;
-use compiler.codegen_llvm_c.LlvmCodeGen;
+use compiler.codegen.LlvmCodeGen;
 use fmt.*;
 use testsupport.assert.*;
 

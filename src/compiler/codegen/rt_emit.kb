@@ -1,4 +1,4 @@
-mod compiler.codegen_llvm_c;
+mod compiler.codegen;
 
 use std.collections.*;
 
@@ -6,7 +6,7 @@ use llvm.*;
 
 /*
  * ============================================================================
- * compiler.codegen_llvm_c.rt_emit — Built-in runtime helpers in pure LLVM IR
+ * compiler.codegen.rt_emit — Built-in runtime helpers in pure LLVM IR
  *
  * Emits the referenced `kobel_rt_*`, `kobel_memeq`, and `kobel_alloc` helpers
  * directly into the generated module after `drain_worklist()`, removing the
