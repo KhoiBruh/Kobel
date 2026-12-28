@@ -53,7 +53,7 @@ impl Kobel {
 	fn print_usage(*self) {
 		println("""
 		============================================================
-		  Kobel Compiler v1.0.0 (Self-Hosted compiler C99 Backend)  
+		  Kobel Compiler v1.0.0 (Self-Hosted compiler LLVM Backend)
 		============================================================
 		Usage: kobel <command> [args]
 
@@ -72,12 +72,12 @@ impl Kobel {
 
 		Compile flags:
 		  <source.kb> [-o exe] [-emit-c f.c] [-emit-ll f.ll]
-		              [--backend c|llvm|llvm-ir] [-O0|-O1|-O2|-O3] [--cc cc] [-I dir]
+		              [--backend llvm|c] [-O0|-O1|-O2|-O3] [--cc cc] [-I dir]
 	""");
 	}
 
 	fn print_version(*self) {
-		println("Kobel Compiler v1.0.0 (Self-Hosted compiler C99 Backend)");
+		println("Kobel Compiler v1.0.0 (Self-Hosted compiler LLVM Backend)");
 	}
 
 	fn print_help(*self) {
@@ -212,6 +212,7 @@ impl Kobel {
 					if (i < self.args.len) {
 						opts.emit_c_path = self.args[i];
 						opts.only_emit_c = true;
+						opts.backend = "c";
 					}
 				}
 				"-emit-ll" -> {
@@ -219,6 +220,7 @@ impl Kobel {
 					if (i < self.args.len) {
 						opts.emit_ll_path = self.args[i];
 						opts.only_emit_ll = true;
+						opts.backend = "llvm";
 					}
 				}
 				"-backend", "--backend" -> {

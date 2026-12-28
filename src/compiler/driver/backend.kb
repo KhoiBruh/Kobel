@@ -153,24 +153,6 @@ impl CompileOptions {
 			&self.cflags, &self.ldflags, self.quiet_redirect, self.exe_suffix, "build"
 		);
 
-	pub fn link_llvm_executable(*self, ll_code: str): !CompilerErr {
-		if (self.llvm_cmd.empty()) {
-			println("Error: Missing LLVM build command template.");
-			println("  Configure [llvm.<os>] cmd = '...' in kobel.toml.");
-			return CompilerErr.BackendFailed;
-		}
-		var merged_cflags = List<str>();
-		merged_cflags.extend(self.llvm_cflags);
-		merged_cflags.extend(self.cflags);
-		var merged_ldflags = List<str>();
-		merged_ldflags.extend(self.llvm_ldflags);
-		merged_ldflags.extend(self.ldflags);
-		self.link_source_file(
-			ll_code, ".tmp.ll", self.llvm_cmd, self.llvm_compiler,
-			&merged_cflags, &merged_ldflags, self.llvm_quiet_redirect, self.llvm_exe_suffix, "llvm"
-		)?;
-	}
-
 	pub fn link_llvm_object(*self, obj_path: str): !CompilerErr {
 		if (self.llvm_obj_cmd.empty()) {
 			println("Error: Missing LLVM object link command template.");

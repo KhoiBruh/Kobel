@@ -112,6 +112,13 @@ pub fn cmd_test(manifest_path: str, filter: str): !CompilerErr {
 		opts.cflags.extend(target.cflags);
 		opts.ldflags.extend(dep_opts.ldflags);
 		opts.ldflags.extend(target.ldflags);
+		opts.llvm_compiler = dep_opts.llvm_compiler;
+		opts.llvm_cmd = dep_opts.llvm_cmd;
+		opts.llvm_obj_cmd = dep_opts.llvm_obj_cmd;
+		opts.llvm_quiet_redirect = dep_opts.llvm_quiet_redirect;
+		opts.llvm_exe_suffix = dep_opts.llvm_exe_suffix;
+		opts.llvm_cflags.extend(dep_opts.llvm_cflags);
+		opts.llvm_ldflags.extend(dep_opts.llvm_ldflags);
 		opts.extra_roots.extend(dep_opts.extra_roots);
 		opts.input_path = test;
 		opts.output_bin = test_bin_path.raw;

@@ -79,6 +79,7 @@ pub fn cmd_snap(manifest_path: str, update: bool): !CompilerErr {
 
 		var opts = CompileOptions();
 		opts.input_path = source;
+		opts.backend = "c";
 		opts.emit_c_path = c_p.raw;
 		opts.only_emit_c = true;
 		opts.quiet = true;
@@ -169,6 +170,7 @@ pub fn cmd_fixpoint(manifest_path: str): !CompilerErr {
 	apply_project_build_config(&opts, &config);
 	resolve_dependencies(&config, &opts)?;
 	opts.input_path = config.entry;
+	opts.backend = "c";
 	opts.emit_c_path = s1_p.raw;
 	opts.only_emit_c = true;
 	opts.quiet = true;
