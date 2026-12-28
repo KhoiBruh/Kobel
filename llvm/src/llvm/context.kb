@@ -160,7 +160,7 @@ impl LlvmModule {
 
 	pub fn verify(&self): ! LlvmError {
 		var err_msg: ?*char = null;
-		val failed = verify_module(self.raw!, VerifyAction.RETURN_STATUS.value, &err_msg);
+		val failed = verify_module(self.raw!, VerifyAction.RETURN_STATUS.value, err_msg);
 		val text = consume_llvm_message(err_msg);
 		if (failed != 0) {
 			self.last_error = text;

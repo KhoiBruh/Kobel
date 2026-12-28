@@ -95,13 +95,13 @@ fn main() {
 	val diff = s.len - r;
 	assert_eq_usz(diff, 4, "s.len - r adopts usz on RHS");
 
-	// 6. Address-of with expected pointer type adopts pointee type
-	var pi = 5;
-	val p: *usz = &pi;
-	assert_eq_usz(p.read(), 5, "&pi with *usz expected adopts usz");
+	// 6. Expected pointer type takes address automatically (pointee-typed var)
+	var pi: usz = 5;
+	val p: *usz = pi;
+	assert_eq_usz(p.read(), 5, "auto-addressed pi with *usz expected");
 
-	var p2 = 6;
-	assert_eq_usz(take_ptr_usz(&p2), 7, "take_ptr_usz(&p2) adopts usz");
+	var p2: usz = 6;
+	assert_eq_usz(take_ptr_usz(p2), 7, "take_ptr_usz(p2) adopts usz");
 
 	// 7. Function call arguments and return adopt exact target int type
 	var n64 = 0;

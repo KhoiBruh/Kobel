@@ -26,8 +26,8 @@ pub fn flush_stdio() {}
 pub fn read_stdio_byte(): i32 {
 	val h = GetStdHandle(STD_INPUT_HANDLE);
 	if (h == null || (h.addr() as isz) == -1) return -1;
-	var b = 0;
-	var n = 0;
-	if (ReadFile(h, &b, 1, &n, null) == 0 || n == 0) return -1;
+	var b: u8 = 0;
+	var n: u32 = 0;
+	if (ReadFile(h, b, 1, n, null) == 0 || n == 0) return -1;
 	return b as i32;
 }

@@ -44,7 +44,7 @@ impl BodyChecker {
 			var has_else = false;
 			for (arm in we.arms) {
 				if (arm.is_else) has_else = true;
-				self.restore_move_state(&move_before);
+				self.restore_move_state(move_before);
 
 				val smart_cast_ty = self.resolve_arm_patterns(arm.patterns, we.condition, cond_ty);
 				val sym = self.arm_smart_cast_sym(arm.patterns, we.condition);
@@ -61,7 +61,7 @@ impl BodyChecker {
 						merged = after_arm;
 						has_fallthrough = true;
 					} else {
-						self.accumulate_move_state(&merged, &after_arm);
+						self.accumulate_move_state(merged, after_arm);
 					}
 				}
 
@@ -102,8 +102,8 @@ impl BodyChecker {
 			self.catch_yield_expected = saved_catch_exp;
 			self.catch_yield_seen = saved_catch_seen;
 
-			if (has_fallthrough) self.restore_move_state(&merged);
-			else self.restore_move_state(&move_before);
+			if (has_fallthrough) self.restore_move_state(merged);
+			else self.restore_move_state(move_before);
 
 			val is_exhaustive = self.check_when_exhaustiveness(node, we, cond_ty);
 			if (has_else && is_exhaustive) {
@@ -126,14 +126,14 @@ impl BodyChecker {
 		if (type_node == null) return;
 		if (err_ei != null && type_node is NamedType as nt && nt.name.starts_with(".")) {
 			val m = err_ei.find_member(nt.name.slice(1));
-			if (m != null && m.name !in (*covered)) {
+			if (m != null && m.name !in (covered)) {
 				covered.add(m.name);
 				return;
 			}
 		}
 		if (err_ei != null) {
 			val resolved_v = self.find_variant_in_enum_info(err_ei, type_node);
-			if (resolved_v != null && resolved_v.name !in (*covered)) {
+			if (resolved_v != null && resolved_v.name !in (covered)) {
 				covered.add(resolved_v.name);
 				return;
 			}
@@ -149,7 +149,7 @@ impl BodyChecker {
 		}
 		if (err_ei != null) {
 			val vname = self.match_enum_variant_type(type_node, err_ei);
-			if (!vname.empty() && vname !in (*covered)) covered.add(vname);
+			if (!vname.empty() && vname !in (covered)) covered.add(vname);
 		}
 	}
 
@@ -176,10 +176,10 @@ impl BodyChecker {
 					if (unwrapped_pat is IsExpr as is_e) {
 						if (is_e.target_type is ArrayLiteralExpr as al) {
 							for (el in al.elements) {
-								self.mark_eu_arm_target(el, eu.ok, eu.err, err_ei, &has_ok, &has_all_err, &covered);
+								self.mark_eu_arm_target(el, eu.ok, eu.err, err_ei, has_ok, has_all_err, covered);
 							}
 						} else {
-							self.mark_eu_arm_target(is_e.target_type, eu.ok, eu.err, err_ei, &has_ok, &has_all_err, &covered);
+							self.mark_eu_arm_target(is_e.target_type, eu.ok, eu.err, err_ei, has_ok, has_all_err, covered);
 						}
 					}
 				}
@@ -553,7 +553,7 @@ impl BodyChecker {
 			}
 			val dot_res = nt.name.index_of(".");
 			if (dot_res is usz as dot_pos_ptr) {
-				val dot_pos = *dot_pos_ptr;
+				val dot_pos = dot_pos_ptr.read();
 				val prefix = nt.name.slice(0, dot_pos);
 				val vname = nt.name.slice(dot_pos + 1);
 				if (prefix.empty()) return ei.find_member(vname);

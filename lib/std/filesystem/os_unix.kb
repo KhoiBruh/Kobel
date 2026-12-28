@@ -38,7 +38,7 @@ fn path_kind(path: str): i32 {
 	var kind = 0;
 	var mtime: i64 = 0;
 	var size: i64 = 0;
-	kobel_path_info(path.c_str(), &kind, &mtime, &size);
+	kobel_path_info(path.c_str(), kind, mtime, size);
 	return kind;
 }
 
@@ -53,7 +53,7 @@ pub fn os_path_mtime(path: str): i64 {
 	var kind = 0;
 	var mtime: i64 = -1;
 	var size: i64 = -1;
-	if (kobel_path_info(path.c_str(), &kind, &mtime, &size) == 0) return -1;
+	if (kobel_path_info(path.c_str(), kind, mtime, size) == 0) return -1;
 	return mtime;
 }
 
@@ -62,7 +62,7 @@ pub fn os_path_size(path: str): i64 {
 	var kind = 0;
 	var mtime: i64 = -1;
 	var size: i64 = -1;
-	if (kobel_path_info(path.c_str(), &kind, &mtime, &size) == 0) return -1;
+	if (kobel_path_info(path.c_str(), kind, mtime, size) == 0) return -1;
 	return size;
 }
 
@@ -121,7 +121,7 @@ pub fn os_fs_list_dir(dir_path: str): List<str> ! FsErr {
 	var size: i64 = 0;
 	kobel_errno_clear();
 	val cpath = dir_path.c_str();
-	if (kobel_path_info(cpath, &kind, &mtime, &size) == 0) {
+	if (kobel_path_info(cpath, kind, mtime, size) == 0) {
 		val k = kobel_errno_kind();
 		return FsErr.from_code(if (k != 0) k else 1);
 	}

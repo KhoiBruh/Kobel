@@ -167,7 +167,7 @@ impl BodyChecker {
 		if (obj is IdentifierExpr as id) {
 			val param_res = self.type_param_index(id.name);
 			if (param_res is usz as idx_ptr) {
-				val idx = *idx_ptr;
+				val idx = idx_ptr.read();
 				val d = self.decl;
 				val arg_ty = if (d != null && idx < d.subst_types.len)
 					d.subst_types[idx] else null;

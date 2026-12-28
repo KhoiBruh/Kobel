@@ -60,7 +60,7 @@ impl LlvmTargetMachine {
 		init_x86_target();
 		var target: ?*RawTarget = null;
 		var err_msg: ?*char = null;
-		val failed = get_target_from_triple(triple.c_str(), &target, &err_msg);
+		val failed = get_target_from_triple(triple.c_str(), target, err_msg);
 		val err_text = consume_llvm_message(err_msg);
 		if (failed != 0 || target == null) {
 			var out = LlvmTargetMachine();
@@ -108,7 +108,7 @@ impl LlvmTargetMachine {
 		var error_message: ?*char = null;
 		val failed = target_machine_emit_to_file(
 			self.raw!, mod_ref.raw!, path.c_str(),
-			file_type.value, &error_message
+			file_type.value, error_message
 		);
 		val text = consume_llvm_message(error_message);
 		if (failed != 0) {

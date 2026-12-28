@@ -23,7 +23,7 @@ impl LlvmCodeGen {
 		val s_ty = self.ctx.named_struct_ty(name);
 		var body = List<LlvmType>();
 		for (f in fields) body += f;
-		s_ty.set_struct_body(&body);
+		s_ty.set_struct_body(body);
 		return s_ty;
 	}
 
@@ -44,7 +44,7 @@ impl LlvmCodeGen {
 
 	pub fn cached_struct_ty(*self, cname: str): ?*RawType {
 		val slot = self.struct_tys[cname] ?: return null;
-		return *slot;
+		return slot.read();
 	}
 
 	pub fn node_ty(*self, node: ?*AstNode): ?*Type {
@@ -142,7 +142,7 @@ impl LlvmCodeGen {
 			fields += self.ctx.i64_ty();
 		}
 		fields += self.ctx.i64_ty().array_of((max_p / 8) as u64);
-		s_ty.set_struct_body(&fields);
+		s_ty.set_struct_body(fields);
 		return s_ty;
 	}
 
@@ -161,7 +161,7 @@ impl LlvmCodeGen {
 		var fields = List<LlvmType>();
 		fields += self.ctx.i64_ty();
 		fields += self.ctx.i64_ty().array_of((max_b / 8) as u64);
-		s_ty.set_struct_body(&fields);
+		s_ty.set_struct_body(fields);
 		return s_ty;
 	}
 
@@ -180,7 +180,7 @@ impl LlvmCodeGen {
 		var fields = List<LlvmType>();
 		for (f in info.fields) fields += self.llvm_type_from_type(f.type_ptr);
 		if (fields.empty()) fields += self.ctx.i8_ty();
-		s_ty.set_struct_body(&fields);
+		s_ty.set_struct_body(fields);
 		return s_ty;
 	}
 
@@ -244,7 +244,7 @@ impl LlvmCodeGen {
 				if (t is TypePayload.Tuple as tup) {
 					var parts = List<LlvmType>();
 					for (el in tup.elements) parts += self.llvm_type_from_type(el);
-					yield self.ctx.struct_ty(&parts);
+					yield self.ctx.struct_ty(parts);
 				}
 				yield self.ctx.ptr_ty();
 			}

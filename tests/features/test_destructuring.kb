@@ -139,7 +139,7 @@ fn test_hashmap_for_destructuring() {
 	assert_eq_i32(sum, 30, "hashmap for ((k, v) in map) sum == 30");
 
 	var sum2 = 0;
-	for (val (k, v) in &map) {
+	for (val (k, v) in map) {
 		sum2 += v;
 	}
 	assert_eq_i32(sum2, 30, "hashmap for (val (k, v) in &map) sum2 == 30");
@@ -200,7 +200,7 @@ fn test_hashmap_entries_destructuring() {
 
 fn test_nullable_destructuring() {
 	val pt = Point2D(50, 60);
-	val pt_ptr: ?*Point2D = &pt;
+	val pt_ptr: ?*Point2D = pt;
 	val (nx, ny) = pt_ptr!;
 	assert_eq_i32(nx, 50, "nx == 50");
 	assert_eq_i32(ny, 60, "ny == 60");

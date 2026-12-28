@@ -27,26 +27,26 @@ fn parse_with_arena(src: str, arena: &Arena): Parser {
 fn gen_ir(src: str): str {
 	var arena = Arena(262144);
 	var lexer = Lexer(src);
-	var parser = Parser(lexer.tokenize(), &arena);
+	var parser = Parser(lexer.tokenize(), arena);
 	val prog = parser.parse_program();
 	assert_eq_usz(parser.errors.len, 0, "Snippet must parse cleanly");
 
 	var sources = SourceMap();
 	sources.add_file("app/main.kb", "main", src);
-	var symtab = SymbolTable(&arena);
-	symtab.sources = &sources;
-	var decl_p = DeclarationCollector(&symtab, &arena);
+	var symtab = SymbolTable(arena);
+	symtab.sources = sources;
+	var decl_p = DeclarationCollector(symtab, arena);
 	decl_p.collect_program(prog);
 	assert_eq_usz(decl_p.errors.len, 0, "Snippet must pass decl pass cleanly");
 
-	var body_p = BodyChecker(&symtab, &decl_p);
+	var body_p = BodyChecker(symtab, decl_p);
 	body_p.check_program(prog);
 	assert_eq_usz(body_p.errors.len, 0, "Snippet must typecheck cleanly");
 
-	var lp = LoweringPass(&symtab, &arena, &decl_p);
+	var lp = LoweringPass(symtab, arena, decl_p);
 	lp.lower_program(prog);
 
-	var cg = LlvmCodeGen(&symtab);
+	var cg = LlvmCodeGen(symtab);
 	cg.gen_program(prog) !: err -> {
 		assert_true(false, "LLVM-C codegen must succeed (${err})");
 		return "";
@@ -106,7 +106,7 @@ fn test_parse_declaration_attrs() {
 		}
 	""";
 
-	var parser = parse_with_arena(src, &arena);
+	var parser = parse_with_arena(src, arena);
 	val prog_node = parser.parse_program();
 	assert_eq_usz(parser.errors.len, 0, "Parser must accept valid attribute syntax");
 
@@ -157,7 +157,7 @@ fn test_parse_attr_errors() {
 	);
 	for (src in cases) {
 		var arena = Arena();
-		var parser = parse_with_arena(src, &arena);
+		var parser = parse_with_arena(src, arena);
 		val _prog = parser.parse_program();
 		assert_true(parser.errors.len > 0, "Expected parse error for invalid attribute syntax");
 	}
@@ -190,12 +190,12 @@ fn test_sema_rejects_unknown_attrs() {
 			pub fn f() {}
 		}
 	""";
-	var parser = parse_with_arena(src, &arena);
+	var parser = parse_with_arena(src, arena);
 	val prog = parser.parse_program();
 	assert_eq_usz(parser.errors.len, 0, "Parser must succeed before semantic validation");
 
-	var symtab = SymbolTable(&arena);
-	var decl_p = DeclarationCollector(&symtab, &arena);
+	var symtab = SymbolTable(arena);
+	var decl_p = DeclarationCollector(symtab, arena);
 	decl_p.collect_program(prog);
 	assert_eq_usz(decl_p.errors.len, 5, "All 5 unknown attributes must be reported (valid @header accepted)");
 	println("  [PASS] test_sema_rejects_unknown_attrs");
@@ -216,11 +216,11 @@ fn test_header_attr_validation() {
 	);
 	for (src in bad_cases) {
 		var arena = Arena();
-		var parser = parse_with_arena(src, &arena);
+		var parser = parse_with_arena(src, arena);
 		val prog = parser.parse_program();
 		assert_eq_usz(parser.errors.len, 0, "Bad @header case should parse cleanly");
-		var symtab = SymbolTable(&arena);
-		var decl_p = DeclarationCollector(&symtab, &arena);
+		var symtab = SymbolTable(arena);
+		var decl_p = DeclarationCollector(symtab, arena);
 		decl_p.collect_program(prog);
 		assert_true(decl_p.errors.len > 0, "Semantic validation must reject invalid @header");
 	}
@@ -246,12 +246,12 @@ fn test_header_attr_extern_decl_codegen() {
 			val _r = isdigit(48);
 		}
 	""";
-	var parser = parse_with_arena(src, &arena);
+	var parser = parse_with_arena(src, arena);
 	val prog = parser.parse_program();
 	assert_eq_usz(parser.errors.len, 0, "Parser must succeed");
 
-	var symtab = SymbolTable(&arena);
-	var decl_p = DeclarationCollector(&symtab, &arena);
+	var symtab = SymbolTable(arena);
+	var decl_p = DeclarationCollector(symtab, arena);
 	decl_p.collect_program(prog);
 	assert_eq_usz(decl_p.errors.len, 0, "Valid @header attributes must pass sema");
 
@@ -282,10 +282,10 @@ fn test_link_name_and_proto_validation() {
 		var arena = Arena();
 		var lexer = Lexer(src);
 		val tokens = lexer.tokenize();
-		var parser = Parser(tokens, &arena);
+		var parser = Parser(tokens, arena);
 		val prog = parser.parse_program();
-		var symtab = SymbolTable(&arena);
-		var decl_p = DeclarationCollector(&symtab, &arena);
+		var symtab = SymbolTable(arena);
+		var decl_p = DeclarationCollector(symtab, arena);
 		decl_p.collect_program(prog);
 		assert_true(
 			parser.errors.len > 0 || decl_p.errors.len > 0,
@@ -320,15 +320,15 @@ fn test_link_name_and_proto_codegen() {
 			val _c = alias_no_proto(5);
 		}
 	""";
-	var parser = parse_with_arena(src, &arena);
+	var parser = parse_with_arena(src, arena);
 	val prog = parser.parse_program();
 	assert_eq_usz(parser.errors.len, 0, "Parser must accept standalone & block @link_name/@proto");
 
-	var symtab = SymbolTable(&arena);
-	var decl_p = DeclarationCollector(&symtab, &arena);
+	var symtab = SymbolTable(arena);
+	var decl_p = DeclarationCollector(symtab, arena);
 	decl_p.collect_program(prog);
 	assert_eq_usz(decl_p.errors.len, 0, "Valid @link_name/@proto must pass sema");
-	var body_p = BodyChecker(&symtab, &decl_p);
+	var body_p = BodyChecker(symtab, decl_p);
 	body_p.check_program(prog);
 	assert_eq_usz(body_p.errors.len, 0, "Valid @link_name/@proto calls must pass body check");
 
@@ -352,10 +352,10 @@ fn test_link_name_and_header_on_types() {
 	);
 	for (src in bad_cases) {
 		var arena = Arena();
-		var parser = parse_with_arena(src, &arena);
+		var parser = parse_with_arena(src, arena);
 		val prog = parser.parse_program();
-		var symtab = SymbolTable(&arena);
-		var decl_p = DeclarationCollector(&symtab, &arena);
+		var symtab = SymbolTable(arena);
+		var decl_p = DeclarationCollector(symtab, arena);
 		decl_p.collect_program(prog);
 		assert_true(decl_p.errors.len > 0, "Must reject @link_name on generic struct or payload enum");
 	}
@@ -395,14 +395,14 @@ fn test_link_name_and_header_on_types() {
 			val _p = Pt(7);
 		}
 	""";
-	var parser = parse_with_arena(src, &arena);
+	var parser = parse_with_arena(src, arena);
 	val prog = parser.parse_program();
 	assert_eq_usz(parser.errors.len, 0, "Parser must accept @header/@link_name on struct/enum");
-	var symtab = SymbolTable(&arena);
-	var decl_p = DeclarationCollector(&symtab, &arena);
+	var symtab = SymbolTable(arena);
+	var decl_p = DeclarationCollector(symtab, arena);
 	decl_p.collect_program(prog);
 	assert_eq_usz(decl_p.errors.len, 0, "Valid @header/@link_name on types must pass sema");
-	var body_p = BodyChecker(&symtab, &decl_p);
+	var body_p = BodyChecker(symtab, decl_p);
 	body_p.check_program(prog);
 	assert_eq_usz(body_p.errors.len, 0, "Type body check must pass");
 

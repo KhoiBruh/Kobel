@@ -818,7 +818,7 @@ fn var_checks(): i64 {
 	var xs: List<i64> = List();
 	xs += 1;
 	var ptr_tgt = 5;
-	val mp = &ptr_tgt;
+	val mp = ptr_tgt;
 	mp.write(6);
 	var sc_opt: ?&Holder = null;
 	if (sc_opt != null) {
@@ -875,7 +875,7 @@ pub fn run_all(): i64 {
 		!has_diag_on(analysis.diagnostics, "unnecessary-mut", "'sc_opt'") &&
 		!has_diag_on(analysis.diagnostics, "unnecessary-mut", "'cap_cnt'") &&
 		!has_diag_on(analysis.diagnostics, "unnecessary-mut", "'used_h'"),
-		"vars mutated via &self call, &borrow, smart-cast, lambda, or defer must not be flagged"
+		"vars mutated via &self call, borrow, smart-cast, lambda, or defer must not be flagged"
 	);
 
 	// Group 2 assertions
@@ -924,7 +924,7 @@ pub fn run_all(): i64 {
 	val diags_json = JsonValue.arr();
 	for (d in analysis.diagnostics) diags_json += d.to_json();
 	val all_actions = code_actions_json(
-		analysis.index, analysis.tokens, p, src, 0, 0, 200, 0, diags_json, &analysis.lint_fixes
+		analysis.index, analysis.tokens, p, src, 0, 0, 200, 0, diags_json, analysis.lint_fixes
 	);
 
 	val act_recv = find_action_by_title(all_actions, "Change '&self' to '*self'");
@@ -988,7 +988,7 @@ pub fn check(a: bool, b: bool, c: bool): i64 {
 		val cur_dj = JsonValue.arr();
 		for (d in cur_a.diagnostics) cur_dj += d.to_json();
 		val acts = code_actions_json(
-			cur_a.index, cur_a.tokens, mp_path, cur_txt, 0, 0, 100, 0, cur_dj, &cur_a.lint_fixes
+			cur_a.index, cur_a.tokens, mp_path, cur_txt, 0, 0, 100, 0, cur_dj, cur_a.lint_fixes
 		);
 		if (acts.arr_val.empty()) break;
 		val batch = find_action_by_title(acts, "Convert all");
@@ -1066,7 +1066,7 @@ fn keep_real_unwrap(p: ?*Node): i64 => take_node(p!);
 	val dj = JsonValue.arr();
 	for (d in a.diagnostics) dj += d.to_json();
 	val actions = code_actions_json(
-		a.index, a.tokens, vpath, src, 12, 0, 22, 0, dj, &a.lint_fixes
+		a.index, a.tokens, vpath, src, 12, 0, 22, 0, dj, a.lint_fixes
 	);
 	val single = find_action_by_title(actions, "Remove redundant '!'");
 	assert_true(single != null, "single QuickFix 'Remove redundant !' must exist");
@@ -1220,7 +1220,7 @@ fn test_idioms(p: ?*Box, fb: *Box, n: i64, it: Item, def_pl: Payload): i64 {
 	val dj = JsonValue.arr();
 	for (d in a.diagnostics) dj += d.to_json();
 	val all_acts = code_actions_json(
-		a.index, a.tokens, vpath, src, 0, 0, 100, 0, dj, &a.lint_fixes
+		a.index, a.tokens, vpath, src, 0, 0, 100, 0, dj, a.lint_fixes
 	);
 	assert_true(
 		find_action_by_title(all_acts, "Remove all 2 redundant import(s)") != null,
@@ -1241,7 +1241,7 @@ fn test_idioms(p: ?*Box, fb: *Box, n: i64, it: Item, def_pl: Payload): i64 {
 		val cur_dj = JsonValue.arr();
 		for (d in cur_a.diagnostics) cur_dj += d.to_json();
 		val acts = code_actions_json(
-			cur_a.index, cur_a.tokens, vpath, cur_txt, 0, 0, 100, 0, cur_dj, &cur_a.lint_fixes
+			cur_a.index, cur_a.tokens, vpath, cur_txt, 0, 0, 100, 0, cur_dj, cur_a.lint_fixes
 		);
 		if (acts.arr_val.empty()) break;
 		val batch_imp = find_action_by_title(acts, "Remove all 2 redundant import(s)");
@@ -1339,7 +1339,7 @@ rule "no-legacy-log" {
 """;
 	var custom_rs = load_kblint_ruleset("", custom_kblint);
 
-	val a_custom = AnalysisResult(vpath, src, "", false, &custom_rs);
+	val a_custom = AnalysisResult(vpath, src, "", false, custom_rs);
 	assert_eq_usz(count_diag_code(a_custom.diagnostics, "self-comparison"), 0, "disable directive suppressed self-comparison");
 	assert_eq_usz(count_diag_code(a_custom.diagnostics, "no-legacy-log"), 1, "custom .kblint rule matched legacy_log");
 	assert_eq_usz(count_diag_code(a_custom.diagnostics, "prefer-empty"), 1, "built-in prefer-empty still active");
@@ -1347,7 +1347,7 @@ rule "no-legacy-log" {
 	val dj = JsonValue.arr();
 	for (d in a_custom.diagnostics) dj += d.to_json();
 	val acts = code_actions_json(
-		a_custom.index, a_custom.tokens, vpath, src, 0, 0, 40, 0, dj, &a_custom.lint_fixes
+		a_custom.index, a_custom.tokens, vpath, src, 0, 0, 40, 0, dj, a_custom.lint_fixes
 	);
 	val custom_act = find_action_by_title(acts, "Replace legacy_log with println");
 	assert_true(custom_act != null, "custom .kblint QuickFix action must exist");
@@ -1359,7 +1359,7 @@ rule "no-legacy-log" {
 	val fixed2 = apply_action_edits(fixed1, empty_act!, vuri);
 	assert_true("val is_z = xs.empty();" in fixed2, "prefer-empty QuickFix rewrote xs.len == 0");
 
-	val after = AnalysisResult(vpath, fixed2, "", false, &custom_rs);
+	val after = AnalysisResult(vpath, fixed2, "", false, custom_rs);
 	var after_errs: usz = 0;
 	for (d in after.diagnostics) if (d.severity == 1) after_errs++;
 	assert_eq_usz(after_errs, 0, "fixed source after custom .kblint QuickFixes must have zero errors");
@@ -1562,7 +1562,7 @@ pub fn run(): i64 => helper(41);
 	val prev = snap_pool.push();
 	var live_before: usz = 0;
 	{
-		val pooled_a = AnalysisResult(vpath, src1, "", false, null, &vfs);
+		val pooled_a = AnalysisResult(vpath, src1, "", false, null, vfs);
 		assert_true(pooled_a.has_symtab, "pooled AnalysisResult must succeed");
 		live_before = snap_pool.live_bytes();
 	}
@@ -1575,7 +1575,7 @@ pub fn run(): i64 => helper(41);
 	var sym_pool = HeapPool.create();
 	val prev_sym = sym_pool.push();
 	var tmp_arena = Arena(65536);
-	val doc_syms = AnalysisResult.document_symbols_with_arena(src1, &tmp_arena);
+	val doc_syms = AnalysisResult.document_symbols_with_arena(src1, tmp_arena);
 	assert_true(doc_syms.is_arr() && doc_syms.arr_val.len >= 2, "document_symbols must return outline items");
 	JsonValue.free_tree(doc_syms);
 	tmp_arena.release();
@@ -1657,7 +1657,7 @@ fn work(): HeapPool {
 	// 2. QuickFix for unfreed-resource on line 16 (0-based)
 	val empty_diags = JsonValue.arr();
 	val acts_leak = code_actions_json(
-		&a.index, a.tokens, vpath, src, 16, 0, 16, 20, empty_diags, &a.lint_fixes
+		a.index, a.tokens, vpath, src, 16, 0, 16, 20, empty_diags, a.lint_fixes
 	);
 	var found_defer_fix = false;
 	for (act in acts_leak.arr_val) {
@@ -1668,7 +1668,7 @@ fn work(): HeapPool {
 
 	// 3. Refactor Code Action: Add explicit type on `val pb = PairBox(10, "hi");` (line 26, 0-based)
 	val acts_type = code_actions_json(
-		&a.index, a.tokens, vpath, src, 26, 0, 26, 20, empty_diags, &a.lint_fixes
+		a.index, a.tokens, vpath, src, 26, 0, 26, 20, empty_diags, a.lint_fixes
 	);
 	var found_type_fix = false;
 	for (act in acts_type.arr_val) {

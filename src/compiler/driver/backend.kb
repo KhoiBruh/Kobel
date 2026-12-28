@@ -175,7 +175,7 @@ impl CompileOptions {
 
 		val link_cmd = expand_cmd_template(
 			self.llvm_obj_cmd, obj_p.raw, stage.raw, self.llvm_compiler,
-			&merged_cflags, &merged_ldflags, self.llvm_quiet_redirect, self.quiet
+			merged_cflags, merged_ldflags, self.llvm_quiet_redirect, self.quiet
 		);
 
 		val exit_code = Process.exec(link_cmd) !: err -> {

@@ -195,10 +195,10 @@ fn test_entry_precedence(): bool {
 fn test_expand_cmd_template(): bool {
 	val tpl = "TMPDIR=\"{build_dir}\" {cc} -o {output} {input} {cflags} {ldflags}";
 	var empty = List<str>();
-	val plain = expand_cmd_template(tpl, "build/a.obj", "build/a", "lld-link", &empty, &empty, ">/dev/null 2>&1", false);
+	val plain = expand_cmd_template(tpl, "build/a.obj", "build/a", "lld-link", empty, empty, ">/dev/null 2>&1", false);
 	if (plain != "TMPDIR=\"build\" lld-link -o build/a build/a.obj") return false;
 
-	val quiet = expand_cmd_template(tpl, "build/a.obj", "build/a", "lld-link", &empty, &empty, ">/dev/null 2>&1", true);
+	val quiet = expand_cmd_template(tpl, "build/a.obj", "build/a", "lld-link", empty, empty, ">/dev/null 2>&1", true);
 	if (quiet != "TMPDIR=\"build\" lld-link -o build/a build/a.obj >/dev/null 2>&1") return false;
 
 	var cf = List<str>();
@@ -208,13 +208,13 @@ fn test_expand_cmd_template(): bool {
 	lf += "-lvulkan";
 	val full = expand_cmd_template(
 		"{cc} {cflags} -o {output} {input} {ldflags} {quiet}",
-		"build/my file.obj", "build/out.exe", "lld-link", &cf, &lf, ">nul 2>nul", true
+		"build/my file.obj", "build/out.exe", "lld-link", cf, lf, ">nul 2>nul", true
 	);
 	if (full != "lld-link -O2 \"-Imy dir\" -o build/out.exe \"build/my file.obj\" -lvulkan >nul 2>nul") return false;
 
 	val no_quiet = expand_cmd_template(
 		"{cc} {cflags} -o {output} {input} {ldflags} {quiet}",
-		"build/a.obj", "build/a.exe", "lld-link", &empty, &lf, ">nul 2>nul", false
+		"build/a.obj", "build/a.exe", "lld-link", empty, lf, ">nul 2>nul", false
 	);
 	return no_quiet == "lld-link -o build/a.exe build/a.obj -lvulkan";
 }
@@ -329,7 +329,7 @@ fn test_kblib_pack_and_resolve_e2e(): bool {
 	proj_with_dep.dependencies += Dependency("demolib", archive_path);
 
 	var opts = CompileOptions();
-	val res1 = resolve_dependencies(&proj_with_dep, &opts);
+	val res1 = resolve_dependencies(proj_with_dep, opts);
 	if (res1 !is none) return false;
 	if (opts.extra_roots.len != 1) return false;
 	if (!opts.extra_roots[0].ends_with("demolib")) return false;
@@ -339,14 +339,14 @@ fn test_kblib_pack_and_resolve_e2e(): bool {
 
 	// Second resolve should hit the stamp cache cleanly.
 	var opts2 = CompileOptions();
-	val res2 = resolve_dependencies(&proj_with_dep, &opts2);
+	val res2 = resolve_dependencies(proj_with_dep, opts2);
 	if (res2 !is none) return false;
 
 	// Dev directory mode works without archive extraction.
 	var dev_proj = ProjectConfig();
 	dev_proj.dependencies += Dependency("demolib", lib_dir.raw);
 	var dev_opts = CompileOptions();
-	val res_dev = resolve_dependencies(&dev_proj, &dev_opts);
+	val res_dev = resolve_dependencies(dev_proj, dev_opts);
 	if (res_dev !is none) return false;
 	if (dev_opts.extra_roots.len != 1) return false;
 
@@ -355,7 +355,7 @@ fn test_kblib_pack_and_resolve_e2e(): bool {
 	bad_proj.unpack_cmd = proj.unpack_cmd;
 	bad_proj.dependencies += Dependency("wrong_name", lib_dir.raw);
 	var bad_opts = CompileOptions();
-	val res_bad = resolve_dependencies(&bad_proj, &bad_opts);
+	val res_bad = resolve_dependencies(bad_proj, bad_opts);
 	return res_bad is CompilerErr.LibraryError;
 }
 
@@ -449,7 +449,7 @@ fn test_llvm_os_overrides(): bool {
 	if (lin.llvm_ldflags.len != 1 || lin.llvm_ldflags[0] != "-lm") return false;
 
 	var opts = CompileOptions();
-	apply_project_build_config(&opts, &win);
+	apply_project_build_config(opts, win);
 	if (opts.llvm_compiler != "clang-cl") return false;
 	if (opts.llvm_exe_suffix != ".exe") return false;
 

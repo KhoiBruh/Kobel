@@ -52,8 +52,8 @@ impl HashMap<K: Hash, V> {
 	}
 
 	pub fn get_or(*self, key: K, value: V): V {
-		var idx = 0;
-		return if (self.find_slot(key, &idx)) self.values[idx] else value;
+		var idx: usz = 0;
+		return if (self.find_slot(key, idx)) self.values[idx] else value;
 	}
 
 	pub fn remove(&self, key: K): bool {
@@ -209,18 +209,18 @@ impl HashMap<K: Hash, V> {
 	}
 
 	pub op get(*self, key: K): ?*V {
-		var idx = 0;
-		return if (self.find_slot(key, &idx)) self.values.at_ptr(idx) else null;
+		var idx: usz = 0;
+		return if (self.find_slot(key, idx)) self.values.at_ptr(idx) else null;
 	}
 
 	pub op get(&self, key: K): ?&V {
-		var idx = 0;
-		return if (self.find_slot(key, &idx)) self.values.at_ptr(idx) else null;
+		var idx: usz = 0;
+		return if (self.find_slot(key, idx)) self.values.at_ptr(idx) else null;
 	}
 
 	pub op contains(*self, key: K): bool {
-		var idx = 0;
-		return self.find_slot(key, &idx);
+		var idx: usz = 0;
+		return self.find_slot(key, idx);
 	}
 
 }

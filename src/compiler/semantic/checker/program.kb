@@ -396,7 +396,7 @@ impl BodyChecker {
 		var auto_attached = false;
 		if (!self.has_decl) {
 			auto_decl.collect_program(program_node);
-			self.decl = &auto_decl;
+			self.decl = auto_decl;
 			self.has_decl = true;
 			auto_attached = true;
 			for (d in auto_decl.errors) self.errors += d;
@@ -450,7 +450,7 @@ impl BodyChecker {
 			}
 		}
 
-		self.flush_instances(program_node, flush_mark, &pre_impl_mods, &pre_impl_nodes);
+		self.flush_instances(program_node, flush_mark, pre_impl_mods, pre_impl_nodes);
 	}
 
 	fn is_instance_impl(*self, node: *AstNode): bool {
@@ -578,11 +578,11 @@ impl BodyChecker {
 				val cur_mod = self.symtab.current_module;
 				val ast_node = decl;
 				if (decl is FnDecl) {
-					self.add_fn_arrow_candidate(ast_node, cur_mod, &pending, &seen);
+					self.add_fn_arrow_candidate(ast_node, cur_mod, pending, seen);
 				} else if (decl is ImplDecl as im) {
-					self.add_impl_arrow_candidates(ast_node, im, cur_mod, &pending, &seen);
+					self.add_impl_arrow_candidates(ast_node, im, cur_mod, pending, seen);
 				} else if (decl is ObjectDecl as obj) {
-					self.add_object_arrow_candidates(ast_node, obj, cur_mod, &pending, &seen);
+					self.add_object_arrow_candidates(ast_node, obj, cur_mod, pending, seen);
 				}
 			}
 
@@ -590,7 +590,7 @@ impl BodyChecker {
 			var progress = true;
 			while (!pending.empty() && progress) {
 				progress = false;
-				inst_scanned = self.collect_instance_arrow_candidates(&pending, &seen, inst_scanned);
+				inst_scanned = self.collect_instance_arrow_candidates(pending, seen, inst_scanned);
 				var next_pending = List<*ArrowCandidate>();
 				for (c in pending) {
 					if (self.try_infer_arrow(c)) {

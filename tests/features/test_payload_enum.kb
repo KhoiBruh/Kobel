@@ -97,8 +97,8 @@ fn run_tests(): i32 {
 	if (r.tag != 1) return 5;
 	if (e.tag != 2) return 6;
 
-	if (radius_of(&c) != 2.0) return 7;
-	if (radius_of(&r) != 0.0) return 8;
+	if (radius_of(c) != 2.0) return 7;
+	if (radius_of(r) != 0.0) return 8;
 
 	val h = Holder(c);
 	if (holder_area(h) != 12.0) return 12;
@@ -122,7 +122,7 @@ fn run_tests(): i32 {
 	if (single_list_radius_else(c) != 2.0) return 24;
 	if (single_list_radius_else(r) != 0.0) return 25;
 
-	val hp: ?*Holder = &h;
+	val hp: ?*Holder = h;
 	val null_hp: ?*Holder = null;
 	if (!(hp?.shape is [.Circle, .Rect])) return 26;
 	if (null_hp?.shape is [.Circle, .Rect]) return 27;

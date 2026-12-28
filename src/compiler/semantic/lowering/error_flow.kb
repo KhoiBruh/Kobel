@@ -103,7 +103,7 @@ impl LoweringPass {
 			self.lower_eu_block(ablk);
 		} else if (self.expr_needs_eu_lower(arm.body)) {
 			var ap = List<&AstNode>();
-			val low_ab = self.lower_eu_expr(arm.body, &ap, true);
+			val low_ab = self.lower_eu_expr(arm.body, ap, true);
 			var astmts = List<&AstNode>();
 			for (ps in ap) astmts += ps;
 			val aty = self.type_of(arm.body);
@@ -132,13 +132,13 @@ impl LoweringPass {
 				val unwrapped_es = es.expr.unwrap_group();
 				if (unwrapped_es is UnaryExpr as pu && pu.is_postfix && pu.op == TokenType.QUESTION) {
 					val op_wrapped = self.wrap_expr_for_eu(pu.operand);
-					val low_op = self.lower_eu_expr(op_wrapped, &pre, false);
-					self.emit_propagate_to_prelude(st, low_op, pu, &pre);
+					val low_op = self.lower_eu_expr(op_wrapped, pre, false);
+					self.emit_propagate_to_prelude(st, low_op, pu, pre);
 					for (ps in pre) out += ps;
 					continue;
 				}
 			}
-			val lowered_st = self.lower_eu_stmt_single(st, &pre);
+			val lowered_st = self.lower_eu_stmt_single(st, pre);
 			for (ps in pre) out += ps;
 			out += lowered_st;
 		}
@@ -155,12 +155,12 @@ impl LoweringPass {
 			val unwrapped_es = es.expr.unwrap_group();
 			if (unwrapped_es is UnaryExpr as pu && pu.is_postfix && pu.op == TokenType.QUESTION) {
 				val op_wrapped = self.wrap_expr_for_eu(pu.operand);
-				val low_op = self.lower_eu_expr(op_wrapped, &pre, false);
-				self.emit_propagate_to_prelude(stmt, low_op, pu, &pre);
+				val low_op = self.lower_eu_expr(op_wrapped, pre, false);
+				self.emit_propagate_to_prelude(stmt, low_op, pu, pre);
 				return self.arena.node(NodeData.BlockStmt(pre), stmt.span);
 			}
 		}
-		val low_st = self.lower_eu_stmt_single(stmt, &pre);
+		val low_st = self.lower_eu_stmt_single(stmt, pre);
 		return self.ensure_block_for_prelude(pre, low_st);
 	}
 
@@ -252,7 +252,7 @@ impl LoweringPass {
 				if (ifs.else_branch != null) {
 					if (ifs.else_branch is IfStmt) {
 						var elif_pre = List<&AstNode>();
-						val low_elif = self.lower_eu_stmt_single(ifs.else_branch, &elif_pre);
+						val low_elif = self.lower_eu_stmt_single(ifs.else_branch, elif_pre);
 						ifs.else_branch = self.ensure_block_for_prelude(elif_pre, low_elif);
 					} else {
 						ifs.else_branch = self.lower_eu_branch(ifs.else_branch);
@@ -264,7 +264,7 @@ impl LoweringPass {
 				wh.condition = self.wrap_expr_for_eu(wh.condition);
 				if (self.expr_needs_eu_lower(wh.condition)) {
 					var cond_pre = List<&AstNode>();
-					val low_c = self.lower_eu_expr(wh.condition, &cond_pre, false);
+					val low_c = self.lower_eu_expr(wh.condition, cond_pre, false);
 					val neg_c = self.arena.node(NodeData.UnaryExpr(TokenType.BANG, low_c, false), wh.condition.span);
 					val brk = self.arena.node(NodeData.BreakStmt, wh.condition.span);
 					val exit_if = self.arena.node(NodeData.IfStmt(neg_c, self.single_stmt_block(brk), null), wh.condition.span);
@@ -314,7 +314,7 @@ impl LoweringPass {
 						first_tail.span
 					);
 					var tail_pre = List<&AstNode>();
-					val low_ws = self.lower_eu_stmt_single(inner_ws, &tail_pre);
+					val low_ws = self.lower_eu_stmt_single(inner_ws, tail_pre);
 					var tail_stmts = List<&AstNode>();
 					for (ps in tail_pre) tail_stmts += ps;
 					tail_stmts += low_ws;
@@ -415,7 +415,7 @@ impl LoweringPass {
 				// Ensure non-block expression handlers containing `?` or `!:` run lazily inside `else`.
 				if (ce.handler !is BlockStmt && !self.is_stmt_node(ce.handler) && self.expr_needs_eu_lower(ce.handler)) {
 					var h_pre = List<&AstNode>();
-					val low_h = self.lower_eu_expr(ce.handler, &h_pre, true);
+					val low_h = self.lower_eu_expr(ce.handler, h_pre, true);
 					var stmts = List<&AstNode>();
 					for (ps in h_pre) stmts += ps;
 					if (res_ty?.kind != DataType.NONE) {
@@ -606,7 +606,7 @@ impl LoweringPass {
 						node.span
 					));
 					var r_pre = List<&AstNode>();
-					val low_r = self.lower_eu_expr(b.right, &r_pre, false);
+					val low_r = self.lower_eu_expr(b.right, r_pre, false);
 					val cid_t = self.arena.node(NodeData.IdentifierExpr(cname), node.span);
 					self.symtab.set_node_type(cid_t, bool_ty);
 					var r_stmts = List<&AstNode>();
@@ -636,14 +636,14 @@ impl LoweringPass {
 					if (res_ty == null || res_ty.kind == DataType.NONE) {
 						var t_stmts = List<&AstNode>();
 						var t_pre = List<&AstNode>();
-						val lt = self.lower_eu_expr(ie.then_branch, &t_pre, true);
+						val lt = self.lower_eu_expr(ie.then_branch, t_pre, true);
 						for (ps in t_pre) t_stmts += ps;
 						if (!self.is_postfix_q(ie.then_branch)) {
 							t_stmts += self.arena.node(NodeData.ExprStmt(lt), ie.then_branch.span);
 						}
 						var e_stmts = List<&AstNode>();
 						var e_pre = List<&AstNode>();
-						val le = self.lower_eu_expr(ie.else_branch, &e_pre, true);
+						val le = self.lower_eu_expr(ie.else_branch, e_pre, true);
 						for (ps in e_pre) e_stmts += ps;
 						if (!self.is_postfix_q(ie.else_branch)) {
 							e_stmts += self.arena.node(NodeData.ExprStmt(le), ie.else_branch.span);
@@ -664,7 +664,7 @@ impl LoweringPass {
 						node.span
 					));
 					var t_pre = List<&AstNode>();
-					val lt = self.lower_eu_expr(ie.then_branch, &t_pre, true);
+					val lt = self.lower_eu_expr(ie.then_branch, t_pre, true);
 					val cid_t = self.arena.node(NodeData.IdentifierExpr(cname), node.span);
 					self.symtab.set_node_type(cid_t, res_ty);
 					var t_stmts = List<&AstNode>();
@@ -674,7 +674,7 @@ impl LoweringPass {
 						ie.then_branch.span
 					);
 					var e_pre = List<&AstNode>();
-					val le = self.lower_eu_expr(ie.else_branch, &e_pre, true);
+					val le = self.lower_eu_expr(ie.else_branch, e_pre, true);
 					val cid_e = self.arena.node(NodeData.IdentifierExpr(cname), node.span);
 					self.symtab.set_node_type(cid_e, res_ty);
 					var e_stmts = List<&AstNode>();
@@ -725,7 +725,7 @@ impl LoweringPass {
 					);
 					if (res_ty != null) self.symtab.set_node_type(inner_when, res_ty);
 					var tail_pre = List<&AstNode>();
-					val inner_val = self.lower_eu_expr(inner_when, &tail_pre, false);
+					val inner_val = self.lower_eu_expr(inner_when, tail_pre, false);
 					var tail_stmts = List<&AstNode>();
 					for (ps in tail_pre) tail_stmts += ps;
 					if (has_val_res) {
@@ -756,7 +756,7 @@ impl LoweringPass {
 			}
 			is CallExpr as c -> {
 				c.callee = self.lower_eu_expr(c.callee, prelude, false);
-				self.lower_eu_expr_list(&c.args, prelude);
+				self.lower_eu_expr_list(c.args, prelude);
 				return node;
 			}
 			is MemberExpr as m -> {
@@ -788,11 +788,11 @@ impl LoweringPass {
 				return node;
 			}
 			is TupleExpr as te -> {
-				self.lower_eu_expr_list(&te.elements, prelude);
+				self.lower_eu_expr_list(te.elements, prelude);
 				return node;
 			}
 			is ArrayLiteralExpr as al -> {
-				self.lower_eu_expr_list(&al.elements, prelude);
+				self.lower_eu_expr_list(al.elements, prelude);
 				return node;
 			}
 			is IsExpr as ise -> {
@@ -808,11 +808,11 @@ impl LoweringPass {
 				return node;
 			}
 			is StructCtorExpr as sc -> {
-				self.lower_eu_expr_list(&sc.args, prelude);
+				self.lower_eu_expr_list(sc.args, prelude);
 				return node;
 			}
 			is EnumCtorExpr as ec -> {
-				self.lower_eu_expr_list(&ec.args, prelude);
+				self.lower_eu_expr_list(ec.args, prelude);
 				return node;
 			}
 			is ErrorUnionWrapExpr as w -> {

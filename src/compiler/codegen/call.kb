@@ -41,7 +41,7 @@ impl LlvmCodeGen {
 		args += s_v;
 		args += e_v;
 		args += out;
-		self.builder.call_void(info.fn_ty, info.val_ref, &args);
+		self.builder.call_void(info.fn_ty, info.val_ref, args);
 		return self.builder.load(self.kobel_str_ty(), out, "sslice.v");
 	}
 
@@ -122,14 +122,14 @@ impl LlvmCodeGen {
 			val s_val = if (call.args.len >= 1) self.emit_expr_to_str(call.args[0]) else self.make_str_value("");
 			var p_args = List<LlvmValue>();
 			p_args += self.spill_str(s_val);
-			self.builder.call_void(p_info.fn_ty, p_info.val_ref, &p_args);
+			self.builder.call_void(p_info.fn_ty, p_info.val_ref, p_args);
 			return EmitResult(true, zero);
 		}
 		if (callee == "exit" && call.args.len == 1) {
 			val e_info = self.ensure_rt_exit();
 			var e_args = List<LlvmValue>();
 			e_args += self.coerce_val(self.emit_expr(call.args[0]), self.node_ty(call.args[0]), self.ctx.i32_ty());
-			self.builder.call_void(e_info.fn_ty, e_info.val_ref, &e_args);
+			self.builder.call_void(e_info.fn_ty, e_info.val_ref, e_args);
 			self.builder.unreachable();
 			return EmitResult(true, zero);
 		}
@@ -140,10 +140,10 @@ impl LlvmCodeGen {
 			if (en != null && en.is_fault) {
 				val f_info_opt = self.emit_fault_str_fn(en);
 				if (f_info_opt != null) {
-					val f_info = *f_info_opt;
+					val f_info = f_info_opt.read();
 					var f_args = List<LlvmValue>();
 					f_args += self.emit_expr(call.args[0]);
-					return EmitResult(true, self.builder.call(f_info.fn_ty, f_info.val_ref, &f_args, "fstr"));
+					return EmitResult(true, self.builder.call(f_info.fn_ty, f_info.val_ref, f_args, "fstr"));
 				}
 			}
 		}
@@ -158,7 +158,7 @@ impl LlvmCodeGen {
 		if (callee == INTRINSIC_CONCAT && call.args.len >= 1) {
 			var parts = List<LlvmValue>();
 			for (i in 1..<call.args.len) parts += self.emit_expr_to_str(call.args[i]);
-			return EmitResult(true, self.emit_str_concat(&parts));
+			return EmitResult(true, self.emit_str_concat(parts));
 		}
 		if (callee == INTRINSIC_STREQ && call.args.len == 2) {
 			return EmitResult(true, self.emit_str_eq(self.emit_expr(call.args[0]), self.emit_expr(call.args[1]), false));
@@ -168,7 +168,7 @@ impl LlvmCodeGen {
 			var c_args = List<LlvmValue>();
 			c_args += self.spill_str(self.emit_expr(call.args[0]));
 			c_args += self.spill_str(self.emit_expr(call.args[1]));
-			return EmitResult(true, self.builder.call(info.fn_ty, info.val_ref, &c_args, "strcmp"));
+			return EmitResult(true, self.builder.call(info.fn_ty, info.val_ref, c_args, "strcmp"));
 		}
 		if (callee == INTRINSIC_MEMEQ && call.args.len == 3) {
 			val a_ptr = self.emit_expr(call.args[0]);
@@ -186,7 +186,7 @@ impl LlvmCodeGen {
 			c_args += a_ptr;
 			c_args += b_ptr;
 			c_args += self.coerce_val(self.emit_expr(call.args[2]), self.node_ty(call.args[2]), self.ctx.i64_ty());
-			val raw = self.builder.call(info.fn_ty, info.val_ref, &c_args, "memeq");
+			val raw = self.builder.call(info.fn_ty, info.val_ref, c_args, "memeq");
 			return EmitResult(true, self.builder.icmp(IntPred.NE, raw, zero, "memeq.b"));
 		}
 		if (callee == "str") {
@@ -264,7 +264,7 @@ impl LlvmCodeGen {
 		c_args += a_ptr;
 		c_args += b_ptr;
 		c_args += self.ctx.const_i64(n_bytes as i64);
-		val raw = self.builder.call(info.fn_ty, info.val_ref, &c_args, "memeq");
+		val raw = self.builder.call(info.fn_ty, info.val_ref, c_args, "memeq");
 		return self.builder.icmp(IntPred.NE, raw, self.ctx.const_i32(0), "memeq.b");
 	}
 
@@ -456,11 +456,11 @@ impl LlvmCodeGen {
 			self.errors += "llvm-c: unresolved call target '${callee_name}'";
 			return self.ctx.const_i64(0);
 		}
-		val info = *info_opt;
+		val info = info_opt.read();
 
 		val fn_param_tys = info.fn_ty.param_types();
 		if (info.vararg_idx >= 0 && info.vararg_elem_ty != null) {
-			self.pack_varargs(call, &info, &args);
+			self.pack_varargs(call, info, args);
 		} else {
 			val arg_base = args.len;
 			val def_opt = self.fn_defs[callee_name];
@@ -504,9 +504,9 @@ impl LlvmCodeGen {
 			val is_void = info.ret_ty.is_void();
 			val slot = if (!is_void) self.entry_alloca(info.ret_ty, "safec.res") else self.ctx.const_i32(0);
 			if (is_void) {
-				self.builder.call_void(info.fn_ty, info.val_ref, &args);
+				self.builder.call_void(info.fn_ty, info.val_ref, args);
 			} else {
-				self.builder.store(self.builder.call(info.fn_ty, info.val_ref, &args, "safec.v"), slot);
+				self.builder.store(self.builder.call(info.fn_ty, info.val_ref, args, "safec.v"), slot);
 			}
 			self.builder.br(end_bb);
 			self.builder.position_at_end(null_bb);
@@ -516,7 +516,7 @@ impl LlvmCodeGen {
 			return if (is_void) self.ctx.const_i32(0) else self.builder.load(info.ret_ty, slot, "safec.out");
 		}
 		val name_hint = if (info.ret_ty.is_void()) "" else "call";
-		return self.builder.call(info.fn_ty, info.val_ref, &args, name_hint);
+		return self.builder.call(info.fn_ty, info.val_ref, args, name_hint);
 	}
 
 }

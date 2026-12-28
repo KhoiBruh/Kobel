@@ -185,8 +185,8 @@ impl Kobel {
 	fn run_compile(*self): !CompilerErr {
 		val cfg = load_project_config_optional("kobel.toml")?;
 		var opts = CompileOptions();
-		apply_project_build_config(&opts, &cfg);
-		resolve_dependencies(&cfg, &opts)?;
+		apply_project_build_config(opts, cfg);
+		resolve_dependencies(cfg, opts)?;
 
 		var i = 1;
 		while (i < self.args.len) {

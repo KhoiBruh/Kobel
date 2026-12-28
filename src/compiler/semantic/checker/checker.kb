@@ -270,8 +270,8 @@ impl BodyChecker {
 	pub fn accumulate_move_state(*self, merged: &List<MoveStateEntry>, branch: *List<MoveStateEntry>) {
 		val n = min(merged.len, branch.len);
 		for (i in 0..<n) {
-			val prev = (*merged)[i];
-			(*merged)[i] = MoveStateEntry(prev.sym, prev.is_moved || branch.at(i).is_moved);
+			val prev = (merged)[i];
+			(merged)[i] = MoveStateEntry(prev.sym, prev.is_moved || branch.at(i).is_moved);
 		}
 	}
 
@@ -358,7 +358,7 @@ impl BodyChecker {
 			if (root.empty()) return;
 			val dot = root.index_of(".");
 			var base_name = root;
-			if (dot is usz as dp) base_name = root.slice(0, *dp);
+			if (dot is usz as dp) base_name = root.slice(0, dp.read());
 			val sym = self.symtab.lookup_local_mut(base_name);
 			if (sym != null && sym.type_ptr.kind != DataType.POINTER) {
 				if (sym.kind == SymbolKind.VAR || sym.borrow_mode != Receiver.NONE) {
@@ -513,8 +513,70 @@ impl BodyChecker {
 		}
 
 		val ty = self.check_expr_node(node, expected);
-		self.annotate_type(node, ty);
+		val adj_ty = self.adjust_addressing(node, ty, expected);
+		self.annotate_type(node, adj_ty);
+		return adj_ty;
+	}
+
+	// Expected-type driven addressing: a value of type `T` where `&T`/`*T` is
+	// expected takes its address automatically, and a `*T`/`&T` where `T` is
+	// expected dereferences automatically. Source-level prefix `&`/`*` are
+	// banned by the parser; synthetic unary nodes created here (registered as
+	// the resolved replacement, applied by lowering) carry the operation.
+	fn adjust_addressing(&self, node: &AstNode, ty: *Type, expected: ?*Type): *Type {
+		if (expected == null || ty.equals(expected)) return ty;
+		val cur = node.unwrap_group();
+		if (cur is UnaryExpr as un && !un.is_postfix && un.op in [TokenType.AMPERSAND, TokenType.STAR]) {
+			return ty;
+		}
+		if (expected is TypePayload.Pointer as ep) {
+			if (!ty.equals(ep.pointee)) return ty;
+			if (!self.is_addressable_lvalue(cur)) return ty;
+			val is_mut = self.is_mutable_addressable(cur);
+			if (ep.mutable && !is_mut) {
+				self.report_error(
+					node,
+					"Cannot take mutable address of immutable value; expected '${self.type_display(expected)}'"
+				);
+				return ty;
+			}
+			if (ep.mutable) self.mark_node_mutated(cur);
+			val ref_node = self.arena.node(
+				NodeData.UnaryExpr(TokenType.AMPERSAND, node, false),
+				node.span
+			);
+			self.annotate_type(ref_node, expected);
+			self.set_resolved(node, ref_node);
+			return self.arena.pointer_type(ep.pointee, is_mut);
+		}
+		if (ty is TypePayload.Pointer as tp && expected.can_assign(tp.pointee)) {
+			if (tp.nullable) {
+				self.report_error(
+					node,
+					"Cannot dereference nullable pointer '${self.type_display(ty)}'; " +
+					"unwrap with '!' first or use '.read()'"
+				);
+				return ty;
+			}
+			val deref_node = self.arena.node(
+				NodeData.UnaryExpr(TokenType.STAR, node, false),
+				node.span
+			);
+			self.annotate_type(deref_node, tp.pointee);
+			self.set_resolved(node, deref_node);
+			return tp.pointee;
+		}
 		return ty;
+	}
+
+	fn is_addressable_lvalue(*self, node: *AstNode): bool {
+		val cur = node.unwrap_group();
+		return when (cur) {
+			is IdentifierExpr -> true;
+			is MemberExpr -> true;
+			is IndexExpr -> true;
+			else -> false;
+		};
 	}
 
 	fn annotate_type(&self, node: *AstNode, ty: *Type) {
@@ -632,7 +694,7 @@ impl BodyChecker {
 		if (rec.ann_map == null) {
 			rec.ann_map = self.arena.create_val(HashMap<usz, &AnnotationEntry>());
 		}
-		(*rec.ann_map!)[node.addr()] = e;
+		(rec.ann_map!)[node.addr()] = e;
 		return e;
 	}
 

@@ -56,11 +56,11 @@ pub fn method_c_name(base: str, argc: usz, overloaded: bool, *taken: List<str>):
  * method wins over the base one it inherits.
  */
 pub fn trait_put_method(out: &List<*TraitMethod>, m: *TraitMethod) {
-	val idx = (*out).index_where { e ->
+	val idx = (out).index_where { e ->
 		e.name == m.name && e.arity == m.arity && e.receiver == m.receiver
-	} !: (*out).len;
-	if (idx < (*out).len) {
-		(*out)[idx] = m;
+	} !: (out).len;
+	if (idx < (out).len) {
+		(out)[idx] = m;
 		return;
 	}
 	out += m;
@@ -540,7 +540,7 @@ impl TypeResolver {
 
 		var effective = List<*TraitMethod>();
 		var seen = HashSet<str>();
-		self.trait_effective(t, &effective, &seen);
+		self.trait_effective(t, effective, seen);
 
 		for (tm in effective) {
 			val have = im.methods.any { m ->

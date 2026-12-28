@@ -135,7 +135,7 @@ pub fn os_path_is_file(path: str): bool {
 pub fn os_path_mtime(path: str): i64 {
 	if (path.empty()) return -1;
 	var data = Win32FileAttrData();
-	if (GetFileAttributesExA(path.c_str(), GET_FILE_EX_INFO_STANDARD, &data) == 0) return -1;
+	if (GetFileAttributesExA(path.c_str(), GET_FILE_EX_INFO_STANDARD, data) == 0) return -1;
 	val ticks = ((data.mtime_hi as u64) << 32) | (data.mtime_lo as u64);
 	if (ticks < FILETIME_UNIX_EPOCH_100NS) return 0;
 	return ((ticks - FILETIME_UNIX_EPOCH_100NS) / FILETIME_TICKS_PER_SEC) as i64;
@@ -144,7 +144,7 @@ pub fn os_path_mtime(path: str): i64 {
 pub fn os_path_size(path: str): i64 {
 	if (path.empty()) return -1;
 	var data = Win32FileAttrData();
-	if (GetFileAttributesExA(path.c_str(), GET_FILE_EX_INFO_STANDARD, &data) == 0) return -1;
+	if (GetFileAttributesExA(path.c_str(), GET_FILE_EX_INFO_STANDARD, data) == 0) return -1;
 	return (((data.size_hi as u64) << 32) | (data.size_lo as u64)) as i64;
 }
 
@@ -220,7 +220,7 @@ pub fn os_fs_list_dir(dir_path: str): List<str> ! FsErr {
 
 	var res = List<str>();
 	while (true) {
-		val name = copy_cstr_slice(&buf, FIND_DATA_NAME_OFFSET, FIND_DATA_NAME_MAX)?;
+		val name = copy_cstr_slice(buf, FIND_DATA_NAME_OFFSET, FIND_DATA_NAME_MAX)?;
 		if (!name.empty() && name != "." && name != "..") res += name;
 		if (FindNextFileA(handle, buf.data) == 0) break;
 	}
@@ -314,22 +314,22 @@ pub fn os_fs_flush(handle: ?*u8): i32 {
 
 pub fn os_fs_seek(handle: ?*u8, offset: i64, origin: i32): i32 {
 	if (handle == null) return -1;
-	var new_pos = 0;
-	if (SetFilePointerEx(handle, offset, &new_pos, origin as u32) == 0) return -1;
+	var new_pos: i64 = 0;
+	if (SetFilePointerEx(handle, offset, new_pos, origin as u32) == 0) return -1;
 	return 0;
 }
 
 pub fn os_fs_tell(handle: ?*u8): i64 {
 	if (handle == null) return -1;
-	var pos = 0;
-	if (SetFilePointerEx(handle, 0, &pos, 1) == 0) return -1;
+	var pos: i64 = 0;
+	if (SetFilePointerEx(handle, 0, pos, 1) == 0) return -1;
 	return pos;
 }
 
 pub fn os_fs_size(handle: ?*u8): i64 {
 	if (handle == null) return -1;
-	var total = 0;
-	if (GetFileSizeEx(handle, &total) == 0) return -1;
+	var total: i64 = 0;
+	if (GetFileSizeEx(handle, total) == 0) return -1;
 	return total;
 }
 
@@ -344,8 +344,8 @@ pub fn os_fs_read(handle: ?*u8, buf: &u8, count: usz, err_out: &i32): usz {
 		err_out.write(6);
 		return 0;
 	}
-	var read_n = 0;
-	if (ReadFile(handle, buf, count as u32, &read_n, null) == 0) {
+	var read_n: u32 = 0;
+	if (ReadFile(handle, buf, count as u32, read_n, null) == 0) {
 		val err = GetLastError();
 		if (err == ERROR_BROKEN_PIPE) return 0;
 		err_out.write(win32_err_kind(err));
@@ -365,8 +365,8 @@ pub fn os_fs_write(handle: ?*u8, content: str): bool {
 		} else {
 			content.slice(offset, offset + chunk)
 		};
-		var written = 0;
-		if (WriteFile(handle, part.data, chunk as u32, &written, null) == 0 || written == 0) {
+		var written: u32 = 0;
+		if (WriteFile(handle, part.data, chunk as u32, written, null) == 0 || written == 0) {
 			return false;
 		}
 		offset += written as usz;

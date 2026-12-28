@@ -90,7 +90,7 @@ impl SourceMap {
 
 	pub fn add_file(&self, path: str, module_name: str, content: str): u32 {
 		val existing = self.path_index[path];
-		if (existing != null) return *existing;
+		if (existing != null) return existing;
 
 		val id = (self.files.len + 1) as u32;
 		self.files += SourceFile(id, path, module_name, content);
@@ -112,12 +112,12 @@ impl SourceMap {
 
 	pub fn find_by_path(*self, path: str): ?*SourceFile {
 		val id_ptr = self.path_index[path] ?: return null;
-		return self.get_file(*id_ptr);
+		return self.get_file(id_ptr);
 	}
 
 	pub fn find_by_module(*self, module_name: str): ?*SourceFile {
 		val id_ptr = self.module_index[module_name] ?: return null;
-		return self.get_file(*id_ptr);
+		return self.get_file(id_ptr);
 	}
 
 	pub fn count(*self) => self.files.len;

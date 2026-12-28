@@ -392,7 +392,7 @@ impl BodyChecker {
 			self.symtab.exit_scope();
 
 			val after_then = self.snapshot_move_state();
-			self.restore_move_state(&move_before);
+			self.restore_move_state(move_before);
 
 			val else_hint = branch_hint ?: then_ty;
 			self.symtab.enter_scope(false);
@@ -403,7 +403,7 @@ impl BodyChecker {
 			self.symtab.exit_scope();
 
 			val after_else = self.snapshot_move_state();
-			self.merge_move_state(&after_then, &after_else);
+			self.merge_move_state(after_then, after_else);
 
 			val can_widen = self.is_untyped_literal(if_e.then_branch) &&
 				else_ty.is_numeric() && !then_ty.equals(else_ty);
@@ -491,7 +491,7 @@ impl BodyChecker {
 		when (h) {
 			is ReturnStmt, BreakStmt, ContinueStmt, YieldStmt -> {
 				self.check_statement(h);
-				self.restore_move_state(&move_before);
+				self.restore_move_state(move_before);
 				return ok_ty;
 			}
 			is BlockStmt as blk -> {
@@ -512,10 +512,10 @@ impl BodyChecker {
 				self.catch_yield_seen = saved_seen;
 
 				if (self.stmt_always_diverges(h)) {
-					self.restore_move_state(&move_before);
+					self.restore_move_state(move_before);
 				} else {
 					val after_h = self.snapshot_move_state();
-					self.merge_move_state(&after_h, &move_before);
+					self.merge_move_state(after_h, move_before);
 				}
 
 				if (ok_ty.kind != DataType.NONE && !saw_yield && !self.stmt_always_diverges(h)) {
@@ -533,7 +533,7 @@ impl BodyChecker {
 				self.is_stmt_level = false;
 
 				val after_h = self.snapshot_move_state();
-				self.merge_move_state(&after_h, &move_before);
+				self.merge_move_state(after_h, move_before);
 
 				if (ok_ty.kind == DataType.NONE) {
 					self.ensure(

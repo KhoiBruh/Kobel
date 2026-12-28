@@ -93,7 +93,7 @@ impl DeclarationCollector {
 				for (m_node in im.methods) {
 					if (m_node is FnDecl as f) {
 						self.collect_single_impl_method(
-							m_node, f, st_type, st_c_name, st_info, overloaded, &used_names
+							m_node, f, st_type, st_c_name, st_info, overloaded, used_names
 						);
 					}
 				}
@@ -244,7 +244,7 @@ impl DeclarationCollector {
 
 		// Two methods with the same name and arity still need distinct names.
 		val m_c_name = method_c_name(
-			"${st_c_name}_${f.name}", param_count, f.name in overloaded, *used_names
+			"${st_c_name}_${f.name}", param_count, f.name in overloaded, used_names
 		);
 		used_names += m_c_name;
 
@@ -490,7 +490,7 @@ impl DeclarationCollector {
 
 		if (f.body is BlockStmt) {
 			var rets = List<&AstNode>();
-			if (f.body != null) self.collect_return_exprs(f.body, &rets);
+			if (f.body != null) self.collect_return_exprs(f.body, rets);
 			if (rets.empty()) {
 				val none_ty = self.prims().t_none();
 				self.symtab.set_var_type(fn_node, none_ty);
@@ -536,7 +536,7 @@ impl DeclarationCollector {
 		for (m_node in im.methods) {
 			if (m_node is FnDecl as f) {
 				self.collect_single_prim_method(
-					node, m_node, f, prim, prim_name, overloaded, &used_names
+					node, m_node, f, prim, prim_name, overloaded, used_names
 				);
 			}
 		}
@@ -578,7 +578,7 @@ impl DeclarationCollector {
 
 		val m_c_name = method_c_name(
 			"${prim_name}_${f.name}", param_count,
-			f.name in overloaded, *used_names
+			f.name in overloaded, used_names
 		);
 		used_names += m_c_name;
 
@@ -736,7 +736,7 @@ impl DeclarationCollector {
 
 		var effective = List<*TraitMethod>();
 		var seen = HashSet<str>();
-		self.trait_effective(t, &effective, &seen);
+		self.trait_effective(t, effective, seen);
 
 		for (tm in effective) {
 			val have = im.methods.any { m ->

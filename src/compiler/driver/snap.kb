@@ -79,8 +79,8 @@ pub fn cmd_snap(manifest_path: str, update: bool): !CompilerErr {
 	println("============================================================");
 
 	var dep_opts = CompileOptions();
-	apply_project_build_config(&dep_opts, &config);
-	resolve_dependencies(&config, &dep_opts)?;
+	apply_project_build_config(dep_opts, config);
+	resolve_dependencies(config, dep_opts)?;
 
 	var fail_count = 0;
 	for (source in corpus) {
@@ -171,8 +171,8 @@ pub fn cmd_fixpoint(manifest_path: str): !CompilerErr {
 
 	println("[1/3] Emitting LLVM IR from the current compiler...");
 	var opts = CompileOptions();
-	apply_project_build_config(&opts, &config);
-	resolve_dependencies(&config, &opts)?;
+	apply_project_build_config(opts, config);
+	resolve_dependencies(config, opts)?;
 	opts.input_path = config.entry;
 	opts.opt_level = 0;
 	opts.emit_ll_path = s1_p.raw;
@@ -191,8 +191,8 @@ pub fn cmd_fixpoint(manifest_path: str): !CompilerErr {
 	println("[2/3] Building the second-generation compiler...");
 	if (s2_exe_p.exists()) s2_exe_p.remove() !: {};
 	var bopts = CompileOptions();
-	apply_project_build_config(&bopts, &config);
-	resolve_dependencies(&config, &bopts)?;
+	apply_project_build_config(bopts, config);
+	resolve_dependencies(config, bopts)?;
 	bopts.input_path = config.entry;
 	bopts.output_bin = s2_exe_p.raw;
 	bopts.opt_level = 0;

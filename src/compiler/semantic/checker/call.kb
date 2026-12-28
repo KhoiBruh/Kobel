@@ -311,7 +311,7 @@ impl BodyChecker {
 				val elem_ty = fn_info.param_types[min_args];
 				for (i in 0..<min_args) {
 					val bmode = self.fn_param_borrow_mode(callee_fn_node, i);
-					self.check_fn_arg(node, call, i, fn_info.param_types[i], bmode, &alias_roots, &alias_muts);
+					self.check_fn_arg(node, call, i, fn_info.param_types[i], bmode, alias_roots, alias_muts);
 				}
 				for (i in min_args..<call.args.len) {
 					val arg_n = call.args[i];
@@ -327,7 +327,7 @@ impl BodyChecker {
 		} else {
 			for (i in 0..<call.args.len) {
 				val bmode = self.fn_param_borrow_mode(callee_fn_node, i);
-				self.check_fn_arg(node, call, i, fn_info.param_types[i], bmode, &alias_roots, &alias_muts);
+				self.check_fn_arg(node, call, i, fn_info.param_types[i], bmode, alias_roots, alias_muts);
 			}
 		}
 		self.check_call_aliasing(node, alias_roots, alias_muts);

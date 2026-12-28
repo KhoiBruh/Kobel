@@ -57,7 +57,7 @@ pub struct CompileOptions {
 impl CompileOptions {
 	pub fn compile(*self): !CompilerErr {
 		var arena = Arena(524288);
-		self.compile_with_arena(&arena)?;
+		self.compile_with_arena(arena)?;
 	}
 
 	// Run all compilation passes using a single shared arena owned by the caller.
@@ -85,14 +85,14 @@ impl CompileOptions {
 		if (loader.has_module("std.collections")) loader.ensure_module("std.collections", Span());
 		val program = loader.load_program(input, source) !: {
 			if (!loader.errors.empty()) {
-				print_diagnostics(loader.errors, input, &loader);
+				print_diagnostics(loader.errors, input, loader);
 			} else {
 				println("Error: Could not parse source file: ${input}");
 			}
 			return CompilerErr.LexParseFailed;
 		};
 		if (!loader.errors.empty()) {
-			print_diagnostics(loader.errors, input, &loader);
+			print_diagnostics(loader.errors, input, loader);
 			return CompilerErr.LexParseFailed;
 		}
 		val mod_count = loader.count();
@@ -100,29 +100,29 @@ impl CompileOptions {
 		loader.cleanup();
 		if (!self.quiet) println("[2/4] Semantic analysis (declarations)...");
 		var symtab = SymbolTable(arena);
-		symtab.sources = &loader.sources;
-		var decl_p = DeclarationCollector(&symtab, arena);
+		symtab.sources = loader.sources;
+		var decl_p = DeclarationCollector(symtab, arena);
 		decl_p.collect_program(program);
 		if (!decl_p.errors.empty()) {
-			print_diagnostics(decl_p.errors, input, &loader);
+			print_diagnostics(decl_p.errors, input, loader);
 			return CompilerErr.SemanticFailed;
 		}
 		if (!self.quiet) println("[3/4] Semantic analysis (bodies)...");
-		var body_pass = BodyChecker(&symtab, &decl_p);
+		var body_pass = BodyChecker(symtab, decl_p);
 		body_pass.check_program(program);
 		if (!body_pass.warnings.empty() && !self.quiet) {
-			print_diagnostics(body_pass.warnings, input, &loader);
+			print_diagnostics(body_pass.warnings, input, loader);
 		}
 		if (!body_pass.errors.empty()) {
-			print_diagnostics(body_pass.errors, input, &loader);
+			print_diagnostics(body_pass.errors, input, loader);
 			return CompilerErr.SemanticFailed;
 		}
 		// Sugar that needs no further checking is lowered in a separate pass, so
 		// the checker never rewrites a node's kind in place.
-		var lower_pass = LoweringPass(&symtab, arena, &decl_p);
+		var lower_pass = LoweringPass(symtab, arena, decl_p);
 		lower_pass.lower_program(program);
 		if (!self.quiet) println("[4/4] Generating LLVM IR via LLVM-C API...");
-		var llc = LlvmCodeGen(&symtab);
+		var llc = LlvmCodeGen(symtab);
 		llc.gen_program(program) !: err -> {
 			println("Error: LLVM-C codegen initialization failed (${err})");
 			return CompilerErr.BackendFailed;
@@ -149,10 +149,10 @@ impl CompileOptions {
 			println("Error: Could not create LLVM X86 target machine (${err})");
 			return CompilerErr.BackendFailed;
 		};
-		llc.module.set_target_machine(&tm);
+		llc.module.set_target_machine(tm);
 		if (self.opt_level > 0) {
 			val passes = "default<O${self.opt_level}>";
-			tm.run_passes(&llc.module, passes) !: err -> {
+			tm.run_passes(llc.module, passes) !: err -> {
 				println("Error: LLVM PassBuilder '${passes}' failed (${err}):");
 				if (!tm.last_error.empty()) println(tm.last_error);
 				return CompilerErr.BackendFailed;
@@ -174,7 +174,7 @@ impl CompileOptions {
 		if (out.empty()) out = "${self.input_path.strip_kb()}${self.llvm_exe_suffix}";
 		val base_name = Path(out).file_name();
 		val obj_tmp = build_dir.join("${base_name}.tmp.obj");
-		tm.emit_to_file(&llc.module, obj_tmp.raw, FileType.OBJ) !: err -> {
+		tm.emit_to_file(llc.module, obj_tmp.raw, FileType.OBJ) !: err -> {
 			println("Error: LLVM object emission failed (${err}):");
 			if (!tm.last_error.empty()) println(tm.last_error);
 			return CompilerErr.BackendFailed;

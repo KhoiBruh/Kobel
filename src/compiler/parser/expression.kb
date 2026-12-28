@@ -321,9 +321,28 @@ impl Parser {
 				yield self.node(NodeData.ArrayLiteralExpr(elements), self.span_from(sp));
 			}
 
-			// Prefix Unary: -, !, ~, *, &
-			TokenType.MINUS, TokenType.BANG, TokenType.TILDE,
-			TokenType.STAR, TokenType.AMPERSAND -> {
+			// Prefix '&' address-of and '*' dereference are banned in source:
+			// the checker takes addresses/dereferences automatically from the
+			// expected type (`&T`/`*T` targets, or `T` targets respectively).
+			TokenType.AMPERSAND -> {
+				self.errors += Diagnostic.error(
+					Span(self.file_id, sp.line, sp.col, sp.length), "",
+					"Prefix '&' was removed: pass the value directly; the expected '&T'/'*T' type takes its address automatically"
+				);
+				val operand = self.parse_expression_bp(PREFIX_RBP);
+				yield self.node(NodeData.UnaryExpr(tok.type, operand, false), self.span_from(sp));
+			}
+			TokenType.STAR -> {
+				self.errors += Diagnostic.error(
+					Span(self.file_id, sp.line, sp.col, sp.length), "",
+					"Prefix '*' dereference was removed: use '.read()' or pass the pointer where the pointee type is expected (auto-deref)"
+				);
+				val operand = self.parse_expression_bp(PREFIX_RBP);
+				yield self.node(NodeData.UnaryExpr(tok.type, operand, false), self.span_from(sp));
+			}
+
+			// Prefix Unary: -, !, ~
+			TokenType.MINUS, TokenType.BANG, TokenType.TILDE -> {
 				val operand = self.parse_expression_bp(PREFIX_RBP);
 				if (
 					tok.type == TokenType.BANG
@@ -596,7 +615,7 @@ impl Parser {
 			if (tok.type == TokenType.LESS) {
 				if (min_bp <= CALL_LBP) {
 					var type_args = List<&AstNode>();
-					if (self.try_parse_generic_call_args(&type_args)) {
+					if (self.try_parse_generic_call_args(type_args)) {
 						val call_sp = Span(self.file_id, tok.span.line, tok.span.col, tok.span.length);
 						if (self.check(TokenType.OPEN_BRACE) && is_lambda_brace(self.tokens, self.current)) {
 							var args = List<&AstNode>();

@@ -43,7 +43,7 @@ fn run_tests(): i32 {
 	}
 
 	var symtab = SymbolTable();
-	var dp = DeclarationCollector(&symtab);
+	var dp = DeclarationCollector(symtab);
 	dp.collect_program(prog);
 	if (!dp.errors.empty()) {
 		println("ASSERTION FAILED: cyclic modules must collect without errors");

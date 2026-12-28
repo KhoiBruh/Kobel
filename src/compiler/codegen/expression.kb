@@ -106,7 +106,7 @@ impl LlvmCodeGen {
 		if (ev != null) {
 			val ty = self.llvm_type_from_type(self.node_ty(node));
 			val int_ty = if (ty.is_int()) ty else self.ctx.i32_ty();
-			return int_ty.const_int(*ev as u64, *ev < 0);
+			return int_ty.const_int(ev.read() as u64, ev.read() < 0);
 		}
 		val fn_info = self.get_or_declare_fn(cname);
 		if (fn_info != null) return fn_info.val_ref;
@@ -552,7 +552,7 @@ impl LlvmCodeGen {
 					var parts = List<LlvmValue>();
 					parts += lv0;
 					parts += rv0;
-					yield self.emit_str_concat(&parts);
+					yield self.emit_str_concat(parts);
 				}
 			};
 		}

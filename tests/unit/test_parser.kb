@@ -24,7 +24,7 @@ fn test_expression_parsing() {
 	val tokens = lexer.tokenize();
 
 	var arena = Arena();
-	var parser = Parser(tokens, &arena);
+	var parser = Parser(tokens, arena);
 	val expr = parser.parse_expression(Precedence.NONE);
 
 	assert_true(expr is BinaryExpr, "Root node must be binary expr");
@@ -57,7 +57,7 @@ fn test_call_and_member_parsing() {
 	val tokens = lexer.tokenize();
 
 	var arena = Arena();
-	var parser = Parser(tokens, &arena);
+	var parser = Parser(tokens, arena);
 	val expr = parser.parse_expression(Precedence.NONE);
 
 	assert_true(expr is CallExpr, "Top node must be CallExpr");
@@ -90,7 +90,7 @@ fn test_type_parsing() {
 	val tokens = lexer.tokenize();
 
 	var arena = Arena();
-	var parser = Parser(tokens, &arena);
+	var parser = Parser(tokens, arena);
 	val type_node = parser.parse_type();
 
 	assert_true(type_node is NamedType, "Parsed type must be NamedType");
@@ -108,7 +108,7 @@ fn test_type_parsing() {
 fn check_valid_ptr_type(src: str) {
 	var l = Lexer(src);
 	var arena = Arena();
-	var p = Parser(l.tokenize(), &arena);
+	var p = Parser(l.tokenize(), arena);
 	val ty = p.parse_type();
 	assert_true(p.errors.empty(), "Valid nullable pointer syntax must parse without errors");
 	assert_true(ty is PointerType, "Outer parsed type must be PointerType");
@@ -117,7 +117,7 @@ fn check_valid_ptr_type(src: str) {
 fn check_valid_ptr_expr(src: str) {
 	var l = Lexer(src);
 	var arena = Arena();
-	var p = Parser(l.tokenize(), &arena);
+	var p = Parser(l.tokenize(), arena);
 	val ex = p.parse_expression(Precedence.NONE);
 	assert_true(p.errors.empty(), "Nullable pointer in cast/type-test expression must parse cleanly");
 	assert_true(ex != null, "Parsed expression must not be null");
@@ -126,7 +126,7 @@ fn check_valid_ptr_expr(src: str) {
 fn check_bad_type_syntax(src: str) {
 	var l = Lexer("fn f(x: ${src}) {}");
 	var arena = Arena();
-	var p = Parser(l.tokenize(), &arena);
+	var p = Parser(l.tokenize(), arena);
 	p.parse_program();
 	assert_true(!p.errors.empty(), "Legacy or non-pointer nullable syntax must be rejected");
 }
@@ -142,7 +142,7 @@ fn test_nullable_pointer_parsing() {
 
 	var l_nested = Lexer("&?*i32");
 	var arena = Arena();
-	var p_nested = Parser(l_nested.tokenize(), &arena);
+	var p_nested = Parser(l_nested.tokenize(), arena);
 	val nested_ty = p_nested.parse_type();
 	assert_true(nested_ty is PointerType, "&?*i32 must be PointerType");
 	if (nested_ty is PointerType as outer) {
@@ -165,7 +165,7 @@ fn test_nullable_pointer_parsing() {
 	check_bad_type_syntax("?i32");
 
 	var l_as_q = Lexer("x as? Node");
-	var p_as_q = Parser(l_as_q.tokenize(), &arena);
+	var p_as_q = Parser(l_as_q.tokenize(), arena);
 	p_as_q.parse_expression(Precedence.NONE);
 	assert_true(!p_as_q.errors.empty(), "Removed as? operator must still be rejected");
 
@@ -182,7 +182,7 @@ fn test_statement_parsing() {
 	val tokens = lexer.tokenize();
 
 	var arena = Arena();
-	var parser = Parser(tokens, &arena);
+	var parser = Parser(tokens, arena);
 	val stmt = parser.parse_statement();
 
 	assert_true(stmt is VarDeclStmt, "Must be VarDeclStmt");
@@ -219,7 +219,7 @@ fn test_full_program_parsing() {
 	val tokens = lexer.tokenize();
 
 	var arena = Arena();
-	var parser = Parser(tokens, &arena);
+	var parser = Parser(tokens, arena);
 	val program_node = parser.parse_program();
 
 	assert_eq_usz(parser.errors.len, 0, "Parser must have 0 syntax errors");
@@ -277,7 +277,7 @@ fn test_adjacent_strings_parsing() {
 	val src1 = "\"hello \" \"world\"";
 	var lexer1 = Lexer(src1);
 	var arena = Arena();
-	var parser1 = Parser(lexer1.tokenize(), &arena);
+	var parser1 = Parser(lexer1.tokenize(), arena);
 	val expr1 = parser1.parse_expression(Precedence.NONE);
 
 	assert_true(expr1 is LiteralExpr, "Must be literal expr");
@@ -288,7 +288,7 @@ fn test_adjacent_strings_parsing() {
 	// Test multi-line adjacent strings
 	val src2 = "\"a\" \n \"b\" \n \"c\"";
 	var lexer2 = Lexer(src2);
-	var parser2 = Parser(lexer2.tokenize(), &arena);
+	var parser2 = Parser(lexer2.tokenize(), arena);
 	val expr2 = parser2.parse_expression(Precedence.NONE);
 
 	assert_true(expr2 is LiteralExpr, "Must be literal expr");
@@ -303,7 +303,7 @@ fn test_multiline_string_parsing() {
 	val src = "\"\"\"\n\tline 1\n\tline 2\n\"\"\"";
 	var lexer = Lexer(src);
 	var arena = Arena();
-	var parser = Parser(lexer.tokenize(), &arena);
+	var parser = Parser(lexer.tokenize(), arena);
 	val expr = parser.parse_expression(Precedence.NONE);
 
 	assert_true(expr is LiteralExpr, "Must be literal expr");
@@ -320,7 +320,7 @@ fn test_safe_member_and_elvis_parsing() {
 	val tokens = lexer.tokenize();
 
 	var arena = Arena();
-	var parser = Parser(tokens, &arena);
+	var parser = Parser(tokens, arena);
 	val expr = parser.parse_expression(Precedence.NONE);
 
 	assert_true(expr is BinaryExpr, "Root node must be binary expr (elvis)");
@@ -354,7 +354,7 @@ fn test_safe_member_and_elvis_parsing() {
 fn check_bad_program_syntax(src: str, msg: str) {
 	var l = Lexer(src);
 	var arena = Arena();
-	var p = Parser(l.tokenize(), &arena);
+	var p = Parser(l.tokenize(), arena);
 	p.parse_program();
 	assert_true(!p.errors.empty(), msg);
 }
@@ -377,7 +377,7 @@ fn test_val_var_self_rejected() {
 	val src_valid = "impl S { fn f(*self, a: i32, b: *i32, c: &i32) {} fn g(&self) {} fn h(self) {} }";
 	var l_valid = Lexer(src_valid);
 	var arena = Arena();
-	var p_valid = Parser(l_valid.tokenize(), &arena);
+	var p_valid = Parser(l_valid.tokenize(), arena);
 	p_valid.parse_program();
 	assert_eq_usz(p_valid.errors.len, 0, "Must accept '*self', '&self', 'self', and pointer/value parameters without val/var");
 
@@ -388,38 +388,38 @@ fn test_not_is_parsing() {
 	val src = "fn f(x: Shape): bool { when (x) { !is Circle -> return true; else -> {} } return x !is Rect; }";
 	var l = Lexer(src);
 	var arena = Arena();
-	var p = Parser(l.tokenize(), &arena);
+	var p = Parser(l.tokenize(), arena);
 	val prog = p.parse_program();
 	assert_eq_usz(p.errors.len, 0, "Valid '!is' expressions must parse without errors");
 	assert_true(prog is Program, "Parsed node must be Program");
 
 	val bad_infix = "fn f(x: Shape): bool { return x !is Circle as c; }";
 	var l_bad1 = Lexer(bad_infix);
-	var p_bad1 = Parser(l_bad1.tokenize(), &arena);
+	var p_bad1 = Parser(l_bad1.tokenize(), arena);
 	p_bad1.parse_program();
 	assert_true(p_bad1.errors.len >= 1, "Must reject 'x !is Type as alias'");
 
 	val bad_prefix = "fn f(x: Shape): i32 { return when (x) { !is Circle as c -> 1; else -> 0; }; }";
 	var l_bad2 = Lexer(bad_prefix);
-	var p_bad2 = Parser(l_bad2.tokenize(), &arena);
+	var p_bad2 = Parser(l_bad2.tokenize(), arena);
 	p_bad2.parse_program();
 	assert_true(p_bad2.errors.len >= 1, "Must reject '!is Type as alias' in when arm");
 
 	val src_list = "fn f(x: Shape): bool { when (x) { is [.Circle, .Rect] -> return true; !is [Empty] -> return false; else -> {} } return x is [Circle, Rect] && x !is [Empty]; }";
 	var l_list = Lexer(src_list);
-	var p_list = Parser(l_list.tokenize(), &arena);
+	var p_list = Parser(l_list.tokenize(), arena);
 	p_list.parse_program();
 	assert_eq_usz(p_list.errors.len, 0, "Valid 'is [...]' and '!is [...]' must parse without errors");
 
 	val bad_list_alias = "fn f(x: Shape): bool { return x is [Circle, Rect] as c; }";
 	var l_bad3 = Lexer(bad_list_alias);
-	var p_bad3 = Parser(l_bad3.tokenize(), &arena);
+	var p_bad3 = Parser(l_bad3.tokenize(), arena);
 	p_bad3.parse_program();
 	assert_eq_usz(p_bad3.errors.len, 1, "Must reject 'x is [A, B] as alias' with single error");
 
 	val bad_not_list_alias = "fn f(x: Shape): bool { return x !is [Circle, Rect] as c; }";
 	var l_bad4 = Lexer(bad_not_list_alias);
-	var p_bad4 = Parser(l_bad4.tokenize(), &arena);
+	var p_bad4 = Parser(l_bad4.tokenize(), arena);
 	p_bad4.parse_program();
 	assert_eq_usz(p_bad4.errors.len, 1, "Must reject 'x !is [A, B] as alias' with single error");
 
@@ -437,7 +437,7 @@ fn test_nested_lambda_in_expr_lambda() {
 	""";
 	var l1 = Lexer(src1);
 	var arena = Arena();
-	var p1 = Parser(l1.tokenize(), &arena);
+	var p1 = Parser(l1.tokenize(), arena);
 	val prog1 = p1.parse_program();
 	assert_eq_usz(p1.errors.len, 0, "Expr lambda wrapping multi-stmt nested lambda must parse cleanly");
 	if (prog1 is Program as pr && pr.declarations.len == 1 && pr.declarations[0] is FnDecl as fn_d && fn_d.body is BlockStmt as blk) {
@@ -469,7 +469,7 @@ fn test_nested_lambda_in_expr_lambda() {
 		}
 	""";
 	var l2 = Lexer(src2);
-	var p2 = Parser(l2.tokenize(), &arena);
+	var p2 = Parser(l2.tokenize(), arena);
 	p2.parse_program();
 	assert_eq_usz(p2.errors.len, 0, "Expr lambda containing when-in-parens or if-branch with nested multi-stmt lambda must parse cleanly");
 
@@ -493,7 +493,7 @@ fn test_error_union_parsing() {
 	""";
 	var lexer = Lexer(src);
 	var arena = Arena();
-	var parser = Parser(lexer.tokenize(), &arena);
+	var parser = Parser(lexer.tokenize(), arena);
 	val prog = parser.parse_program();
 	assert_eq_usz(parser.errors.len, 0, "Fault, error union types, !:, ?, and ! must parse cleanly");
 	if (prog is Program as pr) {
@@ -554,7 +554,7 @@ fn test_object_and_empty_struct_parsing() {
 	""";
 	var l_ok = Lexer(ok_src);
 	var arena = Arena();
-	var p_ok = Parser(l_ok.tokenize(), &arena);
+	var p_ok = Parser(l_ok.tokenize(), arena);
 	val prog_ok = p_ok.parse_program();
 	assert_eq_usz(p_ok.errors.len, 0, "Valid object declaration and contextual 'object' identifier must parse cleanly");
 	if (prog_ok is Program as pr) {
@@ -591,7 +591,7 @@ fn test_for_header_parsing() {
 	// Half-open range: for (i in 0..<n) {}
 	var l1 = Lexer("for (i in 0..<n) {}");
 	var arena = Arena();
-	var p1 = Parser(l1.tokenize(), &arena);
+	var p1 = Parser(l1.tokenize(), arena);
 	val s1 = p1.parse_statement();
 	assert_eq_usz(p1.errors.len, 0, "Half-open range for must parse cleanly");
 	assert_true(s1 is ForStmt, "Must be ForStmt");
@@ -604,7 +604,7 @@ fn test_for_header_parsing() {
 
 	// Closed range: for (i in 0..n) {}
 	var l2 = Lexer("for (i in 0..n) {}");
-	var p2 = Parser(l2.tokenize(), &arena);
+	var p2 = Parser(l2.tokenize(), arena);
 	val s2 = p2.parse_statement();
 	assert_eq_usz(p2.errors.len, 0, "Closed range for must parse cleanly");
 	if (s2 is ForStmt as f2) {
@@ -613,7 +613,7 @@ fn test_for_header_parsing() {
 
 	// Open range: for (i in 1>..<10) {}
 	var l3 = Lexer("for (i in 1>..<10) {}");
-	var p3 = Parser(l3.tokenize(), &arena);
+	var p3 = Parser(l3.tokenize(), arena);
 	val s3 = p3.parse_statement();
 	assert_eq_usz(p3.errors.len, 0, "Open range for must parse cleanly");
 	if (s3 is ForStmt as f3) {
@@ -622,7 +622,7 @@ fn test_for_header_parsing() {
 
 	// Parenthesized range: for (i in (0..<n)) {}
 	var l4 = Lexer("for (i in (0..<n)) {}");
-	var p4 = Parser(l4.tokenize(), &arena);
+	var p4 = Parser(l4.tokenize(), arena);
 	val s4 = p4.parse_statement();
 	assert_eq_usz(p4.errors.len, 0, "Parenthesized range for must parse cleanly");
 	if (s4 is ForStmt as f4) {
@@ -631,7 +631,7 @@ fn test_for_header_parsing() {
 
 	// Destructuring loop variables keep their encoding: val -> "(a, b)", var -> "var (a, b)", bare -> "(a, b)"
 	var l5 = Lexer("for (val (a, b) in pairs) {}");
-	var p5 = Parser(l5.tokenize(), &arena);
+	var p5 = Parser(l5.tokenize(), arena);
 	val s5 = p5.parse_statement();
 	assert_eq_usz(p5.errors.len, 0, "val destructuring for must parse cleanly");
 	if (s5 is ForStmt as f5) {
@@ -642,7 +642,7 @@ fn test_for_header_parsing() {
 	}
 
 	var l6 = Lexer("for (var (a, b) in pairs) {}");
-	var p6 = Parser(l6.tokenize(), &arena);
+	var p6 = Parser(l6.tokenize(), arena);
 	val s6 = p6.parse_statement();
 	assert_eq_usz(p6.errors.len, 0, "var destructuring for must parse cleanly");
 	if (s6 is ForStmt as f6) {
@@ -650,7 +650,7 @@ fn test_for_header_parsing() {
 	}
 
 	var l7 = Lexer("for ((a, b) in pairs) {}");
-	var p7 = Parser(l7.tokenize(), &arena);
+	var p7 = Parser(l7.tokenize(), arena);
 	val s7 = p7.parse_statement();
 	assert_eq_usz(p7.errors.len, 0, "Bare destructuring for must parse cleanly");
 	if (s7 is ForStmt as f7) {
@@ -664,7 +664,7 @@ fn test_nested_generics_gt() {
 	// Nested type arguments closing on one '>>' token: List<List<i32>>
 	var l1 = Lexer("List<List<i32>>");
 	var arena = Arena();
-	var p1 = Parser(l1.tokenize(), &arena);
+	var p1 = Parser(l1.tokenize(), arena);
 	val ty = p1.parse_type();
 	assert_eq_usz(p1.errors.len, 0, "Nested generic type must parse cleanly");
 	assert_true(ty is NamedType, "Outer type must be NamedType");
@@ -676,7 +676,7 @@ fn test_nested_generics_gt() {
 
 	// Generic call with nested type arguments: f<List<i32>>(1)
 	var l2 = Lexer("f<List<i32>>(1)");
-	var p2 = Parser(l2.tokenize(), &arena);
+	var p2 = Parser(l2.tokenize(), arena);
 	val e2 = p2.parse_expression(Precedence.NONE);
 	assert_eq_usz(p2.errors.len, 0, "Nested generic call must parse cleanly");
 	assert_true(e2 is CallExpr, "Must be CallExpr");
@@ -687,7 +687,7 @@ fn test_nested_generics_gt() {
 
 	// Generic call with trailing lambda: g<List<i32>> { x -> x }
 	var l3 = Lexer("g<List<i32>> { x -> x }");
-	var p3 = Parser(l3.tokenize(), &arena);
+	var p3 = Parser(l3.tokenize(), arena);
 	val e3 = p3.parse_expression(Precedence.NONE);
 	assert_eq_usz(p3.errors.len, 0, "Generic trailing-lambda call must parse cleanly");
 	if (e3 is CallExpr as c3) {
@@ -702,21 +702,21 @@ fn test_interp_hole_parsing() {
 	// Hole containing a lambda with braces: "${f({ x -> x })}"
 	var l1 = Lexer("\"\${f({ x -> x })}\"");
 	var arena = Arena();
-	var p1 = Parser(l1.tokenize(), &arena);
+	var p1 = Parser(l1.tokenize(), arena);
 	val e1 = p1.parse_expression(Precedence.NONE);
 	assert_eq_usz(p1.errors.len, 0, "Interp hole with nested lambda braces must parse cleanly");
 	assert_true(e1 is InterpExpr, "Must be InterpExpr");
 
 	// Hole containing a char literal holding '}': "${f('}')}"
 	var l2 = Lexer("\"\${f('}')}\"");
-	var p2 = Parser(l2.tokenize(), &arena);
+	var p2 = Parser(l2.tokenize(), arena);
 	val e2 = p2.parse_expression(Precedence.NONE);
 	assert_eq_usz(p2.errors.len, 0, "Interp hole with '}' char literal must parse cleanly");
 	assert_true(e2 is InterpExpr, "Must be InterpExpr");
 
 	// Hole containing a nested interpolated string: "${f(\"${x}\")}"
 	var l3 = Lexer("\"\${f(\"\${x}\")}\"");
-	var p3 = Parser(l3.tokenize(), &arena);
+	var p3 = Parser(l3.tokenize(), arena);
 	val e3 = p3.parse_expression(Precedence.NONE);
 	assert_eq_usz(p3.errors.len, 0, "Interp hole with nested interp string must parse cleanly");
 	assert_true(e3 is InterpExpr, "Must be InterpExpr");
@@ -731,7 +731,7 @@ fn test_interp_hole_parsing() {
 fn test_generic_vs_comparison_disambiguation() {
 	var arena = Arena();
 	var l1 = Lexer("a < b && c > (d)");
-	var p1 = Parser(l1.tokenize(), &arena);
+	var p1 = Parser(l1.tokenize(), arena);
 	val e1 = p1.parse_expression(Precedence.NONE);
 	assert_eq_usz(p1.errors.len, 0, "Comparison 'a < b && c > (d)' must parse cleanly");
 	assert_true(e1 is BinaryExpr, "Root must be BinaryExpr (&&), not CallExpr");
@@ -742,7 +742,7 @@ fn test_generic_vs_comparison_disambiguation() {
 	}
 
 	var l2 = Lexer("a < b + c > (d)");
-	var p2 = Parser(l2.tokenize(), &arena);
+	var p2 = Parser(l2.tokenize(), arena);
 	val e2 = p2.parse_expression(Precedence.NONE);
 	assert_eq_usz(p2.errors.len, 0, "Comparison 'a < b + c > (d)' must parse cleanly");
 	assert_true(e2 is BinaryExpr, "Root must be BinaryExpr (>), not CallExpr");
@@ -753,7 +753,7 @@ fn test_generic_vs_comparison_disambiguation() {
 fn test_right_assoc_catch_and_elvis() {
 	var arena = Arena();
 	var l1 = Lexer("a !: b !: c");
-	var p1 = Parser(l1.tokenize(), &arena);
+	var p1 = Parser(l1.tokenize(), arena);
 	val e1 = p1.parse_expression(Precedence.NONE);
 	assert_eq_usz(p1.errors.len, 0, "Chained !: must parse cleanly");
 	assert_true(e1 is CatchExpr, "Root must be CatchExpr");
@@ -762,7 +762,7 @@ fn test_right_assoc_catch_and_elvis() {
 	}
 
 	var l2 = Lexer("a ?: b ?: c");
-	var p2 = Parser(l2.tokenize(), &arena);
+	var p2 = Parser(l2.tokenize(), arena);
 	val e2 = p2.parse_expression(Precedence.NONE);
 	assert_eq_usz(p2.errors.len, 0, "Chained ?: must parse cleanly");
 	assert_true(e2 is BinaryExpr, "Root must be BinaryExpr (?:)");
@@ -772,7 +772,7 @@ fn test_right_assoc_catch_and_elvis() {
 	}
 
 	var l3 = Lexer("a = b !: c");
-	var p3 = Parser(l3.tokenize(), &arena);
+	var p3 = Parser(l3.tokenize(), arena);
 	val e3 = p3.parse_expression(Precedence.NONE);
 	assert_eq_usz(p3.errors.len, 0, "'a = b !: c' must parse cleanly");
 	assert_true(e3 is AssignExpr, "Root must be AssignExpr");
@@ -798,7 +798,7 @@ fn test_nested_gt_does_not_mutate_tokens() {
 	}
 	assert_true(found_gg, "Lexer must produce GREATER_GREATER token for '>>'");
 
-	var p = Parser(tokens, &arena);
+	var p = Parser(tokens, arena);
 	val e = p.parse_expression(Precedence.NONE);
 	assert_eq_usz(p.errors.len, 0, "Nested generic call must parse cleanly");
 	assert_true(e is CallExpr, "Parsed node must be CallExpr");
@@ -815,7 +815,7 @@ fn test_interp_hole_error_span_remapped() {
 	val src = "fn f() {\n\tval s = \"hi \${@}\";\n}";
 	var arena = Arena();
 	var l = Lexer(src);
-	var p = Parser(l.tokenize(), &arena);
+	var p = Parser(l.tokenize(), arena);
 	p.parse_program();
 	assert_true(!p.errors.empty(), "Bad token inside interpolation hole must report error");
 	val d = p.errors[0];
@@ -836,7 +836,7 @@ fn test_error_recovery_no_hang() {
 	""";
 	var arena = Arena();
 	var l = Lexer(src);
-	var p = Parser(l.tokenize(), &arena);
+	var p = Parser(l.tokenize(), arena);
 	val prog = p.parse_program();
 	assert_true(!p.errors.empty(), "Malformed code must report parse errors");
 	assert_true(prog is Program, "Parser must still return Program node after errors");

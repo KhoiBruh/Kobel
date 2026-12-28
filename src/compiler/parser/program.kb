@@ -121,7 +121,7 @@ impl Parser {
 		while (!self.is_end()) {
 			val start = self.current;
 			val prev_errors = self.errors.len;
-			val declaration = self.parse_declaration(&struct_consts);
+			val declaration = self.parse_declaration(struct_consts);
 			if (declaration != null) declarations += declaration;
 			if (self.current == start && !self.pending_gt) {
 				if (self.errors.len > prev_errors) self.synchronize_decl();

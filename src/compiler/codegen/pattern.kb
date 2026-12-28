@@ -50,7 +50,7 @@ impl LlvmCodeGen {
 			return parse_i64_literal(tag_const);
 		}
 		val ev = self.enum_vals[tag_const];
-		if (ev != null) return *ev;
+		if (ev != null) return ev;
 		val gv = self.globals[tag_const];
 		if (gv != null && gv.has_raw_int) return gv.raw_int;
 		val st = self.symtab ?: return fallback;
@@ -80,7 +80,7 @@ impl LlvmCodeGen {
 				return EvalInt(true, parse_i64_literal(pat.tag_const));
 			}
 			val ev = self.enum_vals[pat.tag_const];
-			if (ev != null) return EvalInt(true, *ev);
+			if (ev != null) return EvalInt(true, ev);
 			val gv = self.globals[pat.tag_const];
 			if (gv != null && gv.has_raw_int) return EvalInt(true, gv.raw_int);
 			for (en in st.enums) {

@@ -145,7 +145,7 @@ impl JsonValue {
 		if (self.kind != JsonKind.JOBJ) return;
 		val idx_res = self.obj_keys.index_of(key);
 		if (idx_res is usz as idx) {
-			self.obj_vals[*idx] = val_item;
+			self.obj_vals[idx.read()] = val_item;
 			return;
 		}
 		self.obj_keys += key;
@@ -207,7 +207,7 @@ impl JsonValue {
 
 	pub fn serialize(*self): str {
 		var sb = StringBuilder();
-		self.serialize_to(&sb);
+		self.serialize_to(sb);
 		return sb.to_str();
 	}
 

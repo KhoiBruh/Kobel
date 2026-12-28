@@ -48,7 +48,7 @@ impl LlvmCodeGen {
 
 	pub fn bind_local(&self, name: str, loc: LlvmLocal) {
 		val existing = self.locals[name];
-		if (existing != null) self.shadow_log += LlvmShadowEntry(name, true, *existing);
+		if (existing != null) self.shadow_log += LlvmShadowEntry(name, true, existing);
 		else self.shadow_log += LlvmShadowEntry(name, false, loc);
 		self.locals[name] = loc;
 	}
@@ -171,7 +171,7 @@ impl LlvmCodeGen {
 				self.errors += "llvm-c: unresolved unpack method '${mi.c_name}'";
 				return;
 			}
-			val info = *info_opt;
+			val info = info_opt.read();
 			val is_indexed = fn_t.param_types.len == 2
 				&& fn_t.param_types[1].is_integer()
 				&& fn_t.return_type.kind != DataType.NONE;
@@ -187,7 +187,7 @@ impl LlvmCodeGen {
 					var args = List<LlvmValue>();
 					args += recv_arg;
 					args += idx_ty.const_int(i as u64);
-					val fv = self.builder.call(info.fn_ty, info.val_ref, &args, nm);
+					val fv = self.builder.call(info.fn_ty, info.val_ref, args, nm);
 					val slot = self.entry_alloca(elem_ty, nm);
 					self.builder.store(fv, slot);
 					self.bind_local(nm, LlvmLocal(slot, elem_ty, fn_t.return_type, false));
@@ -199,7 +199,7 @@ impl LlvmCodeGen {
 			val ret_ll = self.llvm_type_from_type(ret_ty);
 			var args = List<LlvmValue>();
 			args += recv_arg;
-			val tup_v = self.builder.call(info.fn_ty, info.val_ref, &args, "unpack");
+			val tup_v = self.builder.call(info.fn_ty, info.val_ref, args, "unpack");
 			if (dd.names.len == 1 && !(ret_ty is TypePayload.Tuple)) {
 				val nm = dd.names[0];
 				val slot = self.entry_alloca(ret_ll, nm);

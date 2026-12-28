@@ -83,7 +83,7 @@ impl DocumentStore {
 
 	pub fn get_doc(*self, uri: str): Document ! DocumentErr {
 		val p = self.doc_map[uri] ?: return DocumentErr.NotFound;
-		return *p;
+		return p;
 	}
 
 	pub op contains(*self, uri: str) => uri in self.doc_map;

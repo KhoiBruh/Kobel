@@ -103,7 +103,7 @@ impl ModuleLoader {
 		);
 	}
 
-	pub fn arena_ptr(&self) => self.arena_ref ?: &self.owned_arena;
+	pub fn arena_ptr(&self) => self.arena_ref ?: self.owned_arena;
 
 	pub fn module_decl(&self, path: List<str>, full_path: str, span: Span)
 		=> self.arena_ptr().node(NodeData.ModuleDecl(path, full_path), span);

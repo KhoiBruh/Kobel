@@ -74,7 +74,7 @@ impl LlvmCodeGen {
 		if (!item.cap_names.empty()) {
 			val env_name = "__lambda_env_${info.id}";
 			val env_ty = self.ctx.named_struct_ty(env_name);
-			env_ty.set_struct_body(&env_fields);
+			env_ty.set_struct_body(env_fields);
 			item.env_raw = env_ty.raw;
 
 			val env_slot = self.entry_alloca(env_ty, "lenv");
@@ -117,7 +117,7 @@ impl LlvmCodeGen {
 		} else {
 			for (p in lam.params) fn_param_tys += self.llvm_type_from_ast(p.type_node);
 		}
-		val fn_ty = LlvmType.fn_of(ret_ty, &fn_param_tys);
+		val fn_ty = LlvmType.fn_of(ret_ty, fn_param_tys);
 		val fn_val = self.module.add_fn(fname, fn_ty);
 		self.fn_infos[fname] = LlvmFnInfo(fn_val, fn_ty, ret_ty);
 		self.lambda_queue += item;
@@ -136,7 +136,7 @@ impl LlvmCodeGen {
 		if (!self.emitted_fns.add(fname)) return;
 		if (lnode is LambdaExpr as lam) {
 			val info_opt = self.fn_infos[fname] ?: return;
-			val info = *info_opt;
+			val info = info_opt.read();
 			val fn_val = info.val_ref;
 			val entry_bb = self.ctx.append_block(fn_val, "entry");
 			self.builder.position_at_end(entry_bb);
@@ -252,12 +252,12 @@ impl LlvmCodeGen {
 		}
 
 		val ret_ty = self.llvm_type_from_type(self.node_ty(node));
-		val fn_ty = LlvmType.fn_of(ret_ty, &param_tys);
+		val fn_ty = LlvmType.fn_of(ret_ty, param_tys);
 		if (ret_ty.is_void()) {
-			self.builder.call_void(fn_ty, fn_ptr, &args);
+			self.builder.call_void(fn_ty, fn_ptr, args);
 			return self.ctx.const_i32(0);
 		}
-		return self.builder.call(fn_ty, fn_ptr, &args, "icall");
+		return self.builder.call(fn_ty, fn_ptr, args, "icall");
 	}
 
 }

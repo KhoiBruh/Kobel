@@ -57,8 +57,8 @@ fn test_embedded_later_struct() {
 fn test_pointer_cycle() {
 	var a = Node(null, 1);
 	var b = Node(null, 2);
-	a.next = &b;
-	b.next = &a;
+	a.next = b;
+	b.next = a;
 	assert_eq_i32(a.next!.value, 2, "pointer cycle forward");
 	assert_eq_i32(b.next!.value, 1, "pointer cycle backward");
 }

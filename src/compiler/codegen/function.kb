@@ -159,7 +159,7 @@ impl LlvmCodeGen {
 				idx++;
 				if (self.emitted_fns.contains(cname)) continue;
 				val entry = self.fn_defs[cname] ?: continue;
-				val def = *entry;
+				val def = entry.read();
 				if (def.node is FnDecl as f) {
 					self.emit_fn(def.node, f, def.self_struct, def.self_ty_fb, true);
 				}
@@ -179,7 +179,7 @@ impl LlvmCodeGen {
 	pub fn declare_extern_fn(&self, fn_node: *AstNode, f: *FnDecl): LlvmFnInfo {
 		val cname = self.decl_name(fn_node, f.name);
 		val existing = self.fn_infos[cname];
-		if (existing != null) return *existing;
+		if (existing != null) return existing;
 
 		val ret_ty = self.llvm_type_from_ast(f.return_type);
 		var param_tys = List<LlvmType>();
@@ -191,7 +191,7 @@ impl LlvmCodeGen {
 			}
 			param_tys += self.llvm_type_from_ast(p.type_node);
 		}
-		val fn_ty = LlvmType.fn_of(ret_ty, &param_tys, is_vararg);
+		val fn_ty = LlvmType.fn_of(ret_ty, param_tys, is_vararg);
 		val found = self.module.find_fn(cname);
 		val fn_val = if (found != null) LlvmValue(found!) else self.module.add_fn(cname, fn_ty);
 		val info = LlvmFnInfo(fn_val, fn_ty, ret_ty, is_vararg, -1, null);
@@ -261,7 +261,7 @@ impl LlvmCodeGen {
 		self_struct: ?*StructType, self_ty_fb: ?*RawType
 	): LlvmFnInfo {
 		val existing = self.fn_infos[cname];
-		if (existing != null) return *existing;
+		if (existing != null) return existing;
 
 		val ret_ty = self.resolve_fn_ret_ty(fn_node, f, self_struct);
 		var param_tys = List<LlvmType>();
@@ -284,7 +284,7 @@ impl LlvmCodeGen {
 				param_tys += self.compute_param_llvm_ty(f.params.at_ptr(i), f.is_drop, self_struct, self_ty_fb);
 			}
 		}
-		val fn_ty = LlvmType.fn_of(ret_ty, &param_tys);
+		val fn_ty = LlvmType.fn_of(ret_ty, param_tys);
 		val found = self.module.find_fn(cname);
 		val fn_val = if (found != null) LlvmValue(found!) else self.module.add_fn(cname, fn_ty);
 		val info = LlvmFnInfo(fn_val, fn_ty, ret_ty, is_vararg, vararg_idx, vararg_elem);
@@ -301,7 +301,7 @@ impl LlvmCodeGen {
 			return existing;
 		}
 		val entry = self.fn_defs[cname] ?: return null;
-		val def = *entry;
+		val def = entry.read();
 		if (def.node is FnDecl as f) {
 			val _info = self.build_fn_info(cname, def.node, f, def.self_struct, def.self_ty_fb);
 			if (!self.emitted_fns.contains(cname)) self.fn_worklist += cname;
@@ -355,7 +355,7 @@ impl LlvmCodeGen {
 		val malloc_fn = self.ensure_rt_fn("malloc", ptr_ty, i64_ty);
 		var m_args = List<LlvmValue>();
 		m_args += self.builder.mul(argc64, self.ctx.const_i64(16), "argv.bytes");
-		val raw_buf = self.builder.call(malloc_fn.fn_ty, malloc_fn.val_ref, &m_args, "argv.mem");
+		val raw_buf = self.builder.call(malloc_fn.fn_ty, malloc_fn.val_ref, m_args, "argv.mem");
 		self.builder.store(raw_buf, buf_slot);
 		self.builder.br(loop_cond);
 
@@ -371,7 +371,7 @@ impl LlvmCodeGen {
 		val strlen_fn = self.ensure_rt_fn("strlen", i64_ty, ptr_ty);
 		var sl_args = List<LlvmValue>();
 		sl_args += cstr_p;
-		val cstr_len = self.builder.call(strlen_fn.fn_ty, strlen_fn.val_ref, &sl_args, "argv.len");
+		val cstr_len = self.builder.call(strlen_fn.fn_ty, strlen_fn.val_ref, sl_args, "argv.len");
 		val s_agg = self.builder.insert_value(
 			self.builder.insert_value(self.zero_val(str_ty), cstr_p, 0, "argv.sp"),
 			cstr_len, 1, "argv.sl"
@@ -502,7 +502,7 @@ impl LlvmCodeGen {
 			val g = self.globals[cname] ?: self.globals[id.name];
 			if (g != null && g.has_raw_int) return EvalInt(true, g.raw_int);
 			val ev = self.enum_vals[cname] ?: self.enum_vals[id.name];
-			if (ev != null) return EvalInt(true, *ev);
+			if (ev != null) return EvalInt(true, ev);
 			return EvalInt();
 		}
 		if (uv is MemberExpr as mem) {

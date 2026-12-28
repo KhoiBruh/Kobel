@@ -201,7 +201,7 @@ impl BodyChecker {
 		var is_ambig = false;
 		if (!first_untyped_name.empty()) {
 			val matched = self.resolve_method_with_untyped_args(
-				methods, name, arg_types, untyped_syms, is_static, recv_is_mut, &is_ambig
+				methods, name, arg_types, untyped_syms, is_static, recv_is_mut, is_ambig
 			);
 			if (is_ambig) {
 				self.report_error(
@@ -211,7 +211,7 @@ impl BodyChecker {
 			}
 			return matched;
 		}
-		val matched = resolve_method_by_args(methods, name, arg_types, is_static, recv_is_mut, &is_ambig);
+		val matched = resolve_method_by_args(methods, name, arg_types, is_static, recv_is_mut, is_ambig);
 		if (is_ambig) {
 			self.report_error(node, "Ambiguous call to '${name}' with given argument types");
 		}

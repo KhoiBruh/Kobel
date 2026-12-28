@@ -420,7 +420,7 @@ fn expr_end_pos(*tokens: List<Token>, node: *AstNode): Pair<usz, usz> {
 			if (un.is_postfix) {
 				val tok_res = find_token_index_exact(tokens, sl, sc);
 				if (tok_res is usz as tok_idx_ptr) {
-					yield token_end_pos(tokens[*tok_idx_ptr]);
+					yield token_end_pos(tokens[tok_idx_ptr.read()]);
 				}
 				yield Pair(sl, sc + 1);
 			}
@@ -429,7 +429,7 @@ fn expr_end_pos(*tokens: List<Token>, node: *AstNode): Pair<usz, usz> {
 		is UpdateExpr -> {
 			val tok_res = find_token_index_exact(tokens, sl, sc);
 			if (tok_res is usz as tok_idx_ptr) {
-				yield token_end_pos(tokens[*tok_idx_ptr]);
+				yield token_end_pos(tokens[tok_idx_ptr.read()]);
 			}
 			yield Pair(sl, sc + 2);
 		}
@@ -449,7 +449,7 @@ fn expr_end_pos(*tokens: List<Token>, node: *AstNode): Pair<usz, usz> {
 				val close_res = find_matching_delim_index(
 					tokens, idx, TokenType.OPEN_BRACE, TokenType.CLOSE_BRACE
 				);
-				if (close_res is usz as close_idx_ptr) yield token_end_pos(tokens[*close_idx_ptr]);
+				if (close_res is usz as close_idx_ptr) yield token_end_pos(tokens[close_idx_ptr.read()]);
 			}
 			yield Pair(sl, sc + 4);
 		}
@@ -462,7 +462,7 @@ fn expr_end_pos(*tokens: List<Token>, node: *AstNode): Pair<usz, usz> {
 				val close_res = find_matching_delim_index(
 					tokens, pre_eb - 1, TokenType.OPEN_BRACE, TokenType.CLOSE_BRACE
 				);
-				if (close_res is usz as close_idx_ptr) yield token_end_pos(tokens[*close_idx_ptr]);
+				if (close_res is usz as close_idx_ptr) yield token_end_pos(tokens[close_idx_ptr.read()]);
 			}
 			yield Pair(eb_l, eb_c);
 		}
@@ -504,7 +504,7 @@ fn expr_end_pos(*tokens: List<Token>, node: *AstNode): Pair<usz, usz> {
 				val close_res = find_matching_delim_index(
 					tokens, idx, TokenType.OPEN_PAREN, TokenType.CLOSE_PAREN
 				);
-				if (close_res is usz as close_idx_ptr) yield token_end_pos(tokens[*close_idx_ptr]);
+				if (close_res is usz as close_idx_ptr) yield token_end_pos(tokens[close_idx_ptr.read()]);
 			}
 			yield Pair(sl, sc + 1);
 		}
@@ -601,7 +601,7 @@ fn negate_condition_text(
 	if (un is UnaryExpr as u && u.op == TokenType.BANG && !u.is_postfix) {
 		// `!(!expr)` cancels out cleanly, whereas `a !in b` / `a !is T` must not drop `!`
 		val tok_res = find_token_index_exact(tokens, u_l, u_c);
-		if (tok_res is usz as tok_idx_ptr && tokens[*tok_idx_ptr].type == TokenType.BANG) {
+		if (tok_res is usz as tok_idx_ptr && tokens[tok_idx_ptr.read()].type == TokenType.BANG) {
 			if (u.operand is GroupExpr as g) {
 				val inner = g.expr;
 				val (inner_start_line, inner_start_col) = expr_start_pos(inner);
@@ -1026,7 +1026,7 @@ impl LintCollector {
 			val cond_raw = self.mapper.slice_pos(lp.span.line, lp.span.col + 1, rp.span.line, rp.span.col).trim();
 			if (cond_raw.empty()) return false;
 
-			val simplified = if (b1 == 1) cond_raw else negate_condition_text(ifs.condition, cond_raw, self.tokens, &self.mapper);
+			val simplified = if (b1 == 1) cond_raw else negate_condition_text(ifs.condition, cond_raw, self.tokens, self.mapper);
 			var edits = List<LintEditSpec>();
 			edits += LintEditSpec(s0.span.line, s0.span.col, s1_el, s1_ec, "return ${simplified};");
 			self.emit(
@@ -1069,7 +1069,7 @@ impl LintCollector {
 					rbrace_res is usz as rbrace_idx_ptr &&
 					!self.mapper.has_comment_pos(then_el, then_ec, lbrace.span.line, lbrace.span.col + 1)
 				) {
-					val rbrace = self.tokens[*rbrace_idx_ptr];
+					val rbrace = self.tokens[rbrace_idx_ptr.read()];
 					val inner_raw = self.mapper.slice_pos(
 						lbrace.span.line, lbrace.span.col + 1, rbrace.span.line, rbrace.span.col
 					);
@@ -1773,7 +1773,7 @@ pub fn collect_lint_diagnostics_and_fixes(
 	if (active_rs == null) {
 		owned_rs = load_kblint_ruleset(workspace_root);
 		owns_rs = true;
-		active_rs = &owned_rs;
+		active_rs = owned_rs;
 	}
 	var collector = LintCollector(root, tokens.clone(), SourceMapper(source), symtab, has_symtab, file_id, active_rs);
 	collector.collect();

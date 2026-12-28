@@ -71,7 +71,7 @@ fn collect_test_targets(config: *ProjectConfig, filter: str): List<TestTarget> {
 
 pub fn cmd_test(manifest_path: str, filter: str): !CompilerErr {
 	val config = load_project_config_optional(manifest_path)?;
-	val active_tests = collect_test_targets(&config, filter);
+	val active_tests = collect_test_targets(config, filter);
 
 	println("============================================================");
 	if (filter.empty()) println("  Running Kobel Test Suite (${active_tests.len} tests)");
@@ -91,8 +91,8 @@ pub fn cmd_test(manifest_path: str, filter: str): !CompilerErr {
 	ensure_dir(build_dir, "build directory")?;
 
 	var dep_opts = CompileOptions();
-	apply_project_build_config(&dep_opts, &config);
-	resolve_dependencies(&config, &dep_opts)?;
+	apply_project_build_config(dep_opts, config);
+	resolve_dependencies(config, dep_opts)?;
 
 	for (i in 0..<active_tests.len) {
 		val target = active_tests.at_ptr(i);

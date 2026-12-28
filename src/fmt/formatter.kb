@@ -495,7 +495,7 @@ impl Formatter {
 
 	pub fn format_stmt(&self, node: *AstNode) {
 		if (node == null) return;
-		self.comments.emit_before(&self.buf, node.span.line);
+		self.comments.emit_before(self.buf, node.span.line);
 
 		when (node) {
 			is BlockStmt as b -> {
@@ -512,7 +512,7 @@ impl Formatter {
 			is ExprStmt as es -> {
 				self.format_expr(es.expr);
 				self.buf += ";";
-				self.comments.emit_trailing_on_line(&self.buf, node.span.line);
+				self.comments.emit_trailing_on_line(self.buf, node.span.line);
 			}
 			is VarDeclStmt as v -> {
 				if (v.mutable) self.buf += "var ";
@@ -527,7 +527,7 @@ impl Formatter {
 					self.format_expr(v.initializer);
 				}
 				self.buf += ";";
-				self.comments.emit_trailing_on_line(&self.buf, node.span.line);
+				self.comments.emit_trailing_on_line(self.buf, node.span.line);
 			}
 			is DestructDeclStmt as d -> {
 				if (d.mutable) self.buf += "var (";
@@ -536,7 +536,7 @@ impl Formatter {
 				self.buf += ") = ";
 				self.format_expr(d.initializer);
 				self.buf += ";";
-				self.comments.emit_trailing_on_line(&self.buf, node.span.line);
+				self.comments.emit_trailing_on_line(self.buf, node.span.line);
 			}
 			is IfStmt as s -> {
 				self.buf += "if (";
@@ -626,7 +626,7 @@ impl Formatter {
 					self.format_expr(r.value);
 				}
 				self.buf += ";";
-				self.comments.emit_trailing_on_line(&self.buf, node.span.line);
+				self.comments.emit_trailing_on_line(self.buf, node.span.line);
 			}
 			is YieldStmt as y -> {
 				self.buf += "yield";
@@ -635,15 +635,15 @@ impl Formatter {
 					self.format_expr(y.value);
 				}
 				self.buf += ";";
-				self.comments.emit_trailing_on_line(&self.buf, node.span.line);
+				self.comments.emit_trailing_on_line(self.buf, node.span.line);
 			}
 			is BreakStmt as b -> {
 				self.buf += "break;";
-				self.comments.emit_trailing_on_line(&self.buf, node.span.line);
+				self.comments.emit_trailing_on_line(self.buf, node.span.line);
 			}
 			is ContinueStmt as c -> {
 				self.buf += "continue;";
-				self.comments.emit_trailing_on_line(&self.buf, node.span.line);
+				self.comments.emit_trailing_on_line(self.buf, node.span.line);
 			}
 			is DeferStmt as d -> {
 				self.buf += "defer ";
@@ -765,7 +765,7 @@ impl Formatter {
 			self.buf.newline();
 		}
 		self.buf += "}";
-		self.comments.emit_trailing_on_line(&self.buf, line);
+		self.comments.emit_trailing_on_line(self.buf, line);
 	}
 
 	// ------------------------------------------------------------------------
@@ -804,7 +804,7 @@ impl Formatter {
 		if (node == null) return;
 		val attrs = node.attrs;
 		val first_line = if (attrs != null && !attrs.empty()) attrs[0].span.line else node.span.line;
-		self.comments.emit_before(&self.buf, first_line);
+		self.comments.emit_before(self.buf, first_line);
 		self.format_attributes(attrs);
 
 		when (node) {
@@ -812,7 +812,7 @@ impl Formatter {
 				self.buf += "mod ";
 				self.buf += m.full_path;
 				self.buf += ";";
-				self.comments.emit_trailing_on_line(&self.buf, node.span.line);
+				self.comments.emit_trailing_on_line(self.buf, node.span.line);
 				self.buf.newline();
 			}
 			is UseDecl as u -> {
@@ -823,7 +823,7 @@ impl Formatter {
 					self.buf += u.alias;
 				}
 				self.buf += ";";
-				self.comments.emit_trailing_on_line(&self.buf, node.span.line);
+				self.comments.emit_trailing_on_line(self.buf, node.span.line);
 			}
 			is StructDecl as s -> {
 				if (s.public) self.buf += "pub ";
@@ -854,7 +854,7 @@ impl Formatter {
 					}
 					self.buf += "}";
 				}
-				self.comments.emit_trailing_on_line(&self.buf, node.span.line);
+				self.comments.emit_trailing_on_line(self.buf, node.span.line);
 			}
 			is FnDecl as f -> {
 				if (f.is_drop) {
@@ -914,7 +914,7 @@ impl Formatter {
 					}
 				} else self.buf += ";";
 
-				self.comments.emit_trailing_on_line(&self.buf, node.span.line);
+				self.comments.emit_trailing_on_line(self.buf, node.span.line);
 			}
 			is ImplDecl as im -> {
 				self.buf += "impl ";
@@ -948,7 +948,7 @@ impl Formatter {
 					self.buf.newline();
 				}
 				self.buf += "}";
-				self.comments.emit_trailing_on_line(&self.buf, node.span.line);
+				self.comments.emit_trailing_on_line(self.buf, node.span.line);
 			}
 			is ObjectDecl as obj -> {
 				if (obj.public) self.buf += "pub ";
@@ -971,7 +971,7 @@ impl Formatter {
 					self.buf.newline();
 				}
 				self.buf += "}";
-				self.comments.emit_trailing_on_line(&self.buf, node.span.line);
+				self.comments.emit_trailing_on_line(self.buf, node.span.line);
 			}
 			is TraitDecl as tr -> {
 				if (tr.public) self.buf += "pub ";
@@ -1003,7 +1003,7 @@ impl Formatter {
 					self.buf.newline();
 				}
 				self.buf += "}";
-				self.comments.emit_trailing_on_line(&self.buf, node.span.line);
+				self.comments.emit_trailing_on_line(self.buf, node.span.line);
 			}
 			is EnumDecl as en -> self.format_tagged_decl(node.span.line, en.public, "enum", en.name, en.underlying_type, en.members);
 			is FaultDecl as flt -> self.format_tagged_decl(node.span.line, flt.public, "fault", flt.name, null, flt.members);
@@ -1018,7 +1018,7 @@ impl Formatter {
 				self.buf += " = ";
 				if (c.value != null) self.format_expr(c.value);
 				self.buf += ";";
-				self.comments.emit_trailing_on_line(&self.buf, node.span.line);
+				self.comments.emit_trailing_on_line(self.buf, node.span.line);
 			}
 			is ExternBlock as eb -> {
 				self.buf += "extern \"";
@@ -1035,7 +1035,7 @@ impl Formatter {
 					self.buf.newline();
 				}
 				self.buf += "}";
-				self.comments.emit_trailing_on_line(&self.buf, node.span.line);
+				self.comments.emit_trailing_on_line(self.buf, node.span.line);
 			}
 		}
 	}
@@ -1064,7 +1064,7 @@ impl Formatter {
 					prev_was_import = is_import;
 				}
 
-				self.comments.emit_remaining(&self.buf);
+				self.comments.emit_remaining(self.buf);
 			}
 		}
 	}
@@ -1107,7 +1107,7 @@ impl Formatter {
 		options: FormatOptions = FormatOptions()
 	): !FmtErr {
 		var arena = Arena(262144);
-		Self.format_file_with_arena(path, write_in_place, options, &arena)?;
+		Self.format_file_with_arena(path, write_in_place, options, arena)?;
 	}
 
 	pub fn format_files(
@@ -1124,7 +1124,7 @@ impl Formatter {
 		var first_err = FmtErr.FormatFailed;
 		var fail_count: usz = 0;
 		for (fpath in files) {
-			Self.format_file_with_arena(fpath, write_in_place, options, &arena) !: err -> {
+			Self.format_file_with_arena(fpath, write_in_place, options, arena) !: err -> {
 				if (fail_count == 0) first_err = err;
 				fail_count++;
 			};
@@ -1159,7 +1159,7 @@ pub fn is_parseable_with_arena(src: str, arena: &Arena): bool {
 
 pub fn is_parseable(src: str): bool {
 	var arena = Arena(65536);
-	return is_parseable_with_arena(src, &arena);
+	return is_parseable_with_arena(src, arena);
 }
 
 pub fn format_source_checked_with_arena(src: str, options: FormatOptions, arena: &Arena): str ! FmtErr {
@@ -1206,5 +1206,5 @@ pub fn format_source_with_arena(src: str, options: FormatOptions, arena: &Arena)
 
 pub fn format_source(src: str, options: FormatOptions): str {
 	var arena = Arena(65536);
-	return format_source_with_arena(src, options, &arena);
+	return format_source_with_arena(src, options, arena);
 }

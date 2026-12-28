@@ -44,9 +44,9 @@ impl GenericTemplate {
 	}
 
 	pub fn params(*self): ?*List<GenericParam> => when (self.node) {
-		is StructDecl as s -> &s.type_params;
-		is FnDecl as f -> &f.type_params;
-		is ImplDecl as i -> &i.type_params;
+		is StructDecl as s -> s.type_params;
+		is FnDecl as f -> f.type_params;
+		is ImplDecl as i -> i.type_params;
 		else -> null;
 	};
 

@@ -31,7 +31,7 @@ fn main() {
 	assert_eq_i32(counter, 2, "counter after bumps");
 	assert_eq_i32(get_shared_count(), 7, "private var exposed via fn after bumps");
 
-	bump_via_ptr(&counter);
+	bump_via_ptr(counter);
 	assert_eq_i32(counter, 12, "counter mutated via &i32");
 
 	assert_eq_i32(neg_val as i32, -10, "negative const init");

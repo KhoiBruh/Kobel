@@ -143,12 +143,27 @@ impl TypeResolver {
 		}
 
 		val e = self.mat_ann(node);
+		var wrap_op: TokenType = TokenType.AMPERSAND;
+		var self_wrapped = false;
 		if (e?.resolved != null) {
-			val r = self.clone_expr(e.resolved, subst);
-			if (e.ty != null) self.symtab.set_node_type(r, e.ty);
-			if (e.is_info != null) self.symtab.set_is_pattern(r, e.is_info.read());
-			if (e.is_predicate) self.symtab.set_predicate_pattern(r);
-			return r;
+			val r0 = e.resolved.read();
+			if (
+				r0 is UnaryExpr as ru && !ru.is_postfix
+				&& ru.op in [TokenType.AMPERSAND, TokenType.STAR]
+				&& ru.operand.addr() == node.addr()
+			) {
+				// Self-wrapping address/deref synth: cloning the resolved node
+				// would recurse into this same node forever. Clone the operand
+				// structurally below and re-wrap the result instead.
+				self_wrapped = true;
+				wrap_op = ru.op;
+			} else {
+				val r = self.clone_expr(e.resolved, subst);
+				if (e.ty != null) self.symtab.set_node_type(r, e.ty);
+				if (e.is_info != null) self.symtab.set_is_pattern(r, e.is_info.read());
+				if (e.is_predicate) self.symtab.set_predicate_pattern(r);
+				return r;
+			}
 		}
 
 		val target = node;
@@ -314,6 +329,9 @@ impl TypeResolver {
 			);
 		};
 
+		if (self_wrapped) {
+			out = self.arena.node(NodeData.UnaryExpr(wrap_op, out, false), node.span);
+		}
 		if (e != null) {
 			if (e.ty != null) self.symtab.set_node_type(out, e.ty);
 			if (e.method != null) self.symtab.set_resolved_method(out, e.method);

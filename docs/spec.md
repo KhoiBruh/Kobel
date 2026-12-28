@@ -86,12 +86,13 @@
 ### Nullable Types and Pointers
 
 - **Raw pointers:**
-  - `*T`: Non-null read-only pointer (dereferenced via `*p` or `p.field`).
+  - `*T`: Non-null read-only pointer (dereferenced automatically where the pointee type is expected, via `p.field`, or explicitly via `p.read()`).
   - `&T`: Non-null mutable pointer.
   - Pointers to `none` (`*none`, `&none`, `?*none`, `?&none`) are forbidden; use `*u8` / `&u8` (or `?*u8` / `?&u8`) for raw byte buffers and opaque FFI handles.
   - Typed pointers never implicitly decay to `*u8` / `&u8`; cast explicitly with `as *u8` / `as &u8` when needed.
   - Pointer indexing `p[i]` is **not** allowed on raw pointers; use `p.read()` / `p.read(i)`, `p.write(v)` / `p.write(i, v)` (`&T` only), or `p.offset(i)` (preserves mutability, accepts any integer including negative offsets).
   - Non-null pointers to indexable types (`*List<T>`, `&List<T>`, `*HashMap<K, V>`, `*Array<T>`, `*str`, or any struct implementing `op get`/`op set`) auto-dereference on `p[i]` / `p[i] = v`, enforcing pointer mutability on writes.
+  - Prefix `&`/`*` operators do not exist. Where an `&T`/`*T` is expected (call argument, assignment, return, annotated declaration), a value of type `T` has its address taken automatically; where `T` is expected, a `*T`/`&T` value dereferences automatically (nullable pointers must be null-checked or unwrapped with `!` first). Use `.read()` to copy a pointee explicitly in operand positions (arithmetic, comparisons).
 - **Nullable pointers:**
   - `?*T`: Nullable read-only pointer (e.g., `?*Node`, `?*?*Node`, `*?*Node`).
   - `?&T`: Nullable mutable pointer (e.g., `?&Node`, `&?*Node`).

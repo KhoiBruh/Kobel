@@ -123,7 +123,7 @@ impl LanguageServer {
 			self.kblint_loaded = true;
 			HeapPool.pop(prev);
 		}
-		return &self.kblint_rules;
+		return self.kblint_rules;
 	}
 
 	fn get_analysis(&self, uri: str, doc_path: str, doc_text: str, need_ws: bool = false): *AnalysisResult {
@@ -132,7 +132,7 @@ impl LanguageServer {
 			entry.uri == uri && entry.version == doc.version && (!need_ws || entry.is_ws)
 		};
 		if (hit_res is usz as idx_ptr) {
-			val idx = *idx_ptr;
+			val idx = idx_ptr.read();
 			if (idx + 1 < self.cache.len) {
 				val prev_def = HeapPool.push_default();
 				val item = self.cache[idx];
@@ -140,7 +140,7 @@ impl LanguageServer {
 				self.cache.add(item);
 				HeapPool.pop(prev_def);
 			}
-			return &self.cache.at_ptr(self.cache.len - 1).analysis;
+			return self.cache.at_ptr(self.cache.len - 1).analysis;
 		}
 
 		self.invalidate_uri(uri);
@@ -158,14 +158,14 @@ impl LanguageServer {
 		val owned_uri = Heap.dup_str(uri);
 		val owned_path = Heap.dup_str(doc_path);
 		val created = AnalysisResult(
-			owned_path, doc_text, self.workspace_root, need_ws, ruleset, &self.vfs
+			owned_path, doc_text, self.workspace_root, need_ws, ruleset, self.vfs
 		);
 		HeapPool.pop(prev_snap);
 
 		val prev_add = HeapPool.push_default();
 		self.cache.add(AnalysisCacheEntry(owned_uri, owned_path, doc.version, need_ws, snap_pool, created));
 		HeapPool.pop(prev_add);
-		return &self.cache.at_ptr(self.cache.len - 1).analysis;
+		return self.cache.at_ptr(self.cache.len - 1).analysis;
 	}
 
 	fn stash_good_entry(&self, entry: AnalysisCacheEntry) {
@@ -206,7 +206,7 @@ impl LanguageServer {
 	fn find_good_analysis(*self, uri: str): ?*AnalysisResult {
 		for (i in 0..<self.good_cache.len) {
 			val e = self.good_cache.at_ptr(i);
-			if (e.uri == uri) return &e.analysis;
+			if (e.uri == uri) return e.analysis;
 		}
 		return null;
 	}
@@ -574,7 +574,7 @@ impl LanguageServer {
 				val doc_res = self.docs.get_doc(uri);
 				if (doc_res is Document as doc && !doc.text.empty()) {
 					val analysis = self.get_analysis(doc.uri, doc.path, doc.text, true);
-					send_response(id, find_references_json(&analysis.index, doc.path, line, char_col, include_decl));
+					send_response(id, find_references_json(analysis.index, doc.path, line, char_col, include_decl));
 				} else {
 					send_response(id, JsonValue.arr());
 				}
@@ -606,7 +606,7 @@ impl LanguageServer {
 				val doc_res = self.docs.get_doc(uri);
 				if (doc_res is Document as doc && !doc.text.empty()) {
 					val analysis = self.get_analysis(doc.uri, doc.path, doc.text, true);
-					send_response(id, prepare_rename_json(&analysis.index, doc.path, line, char_col));
+					send_response(id, prepare_rename_json(analysis.index, doc.path, line, char_col));
 				} else {
 					send_response(id, JsonValue.null_val());
 				}
@@ -623,7 +623,7 @@ impl LanguageServer {
 				val doc_res = self.docs.get_doc(uri);
 				if (doc_res is Document as doc && !doc.text.empty() && !new_name.empty()) {
 					val analysis = self.get_analysis(doc.uri, doc.path, doc.text, true);
-					send_response(id, rename_symbol_json(&analysis.index, doc.path, line, char_col, new_name));
+					send_response(id, rename_symbol_json(analysis.index, doc.path, line, char_col, new_name));
 				} else {
 					send_response(id, JsonValue.null_val());
 				}
@@ -648,8 +648,8 @@ impl LanguageServer {
 					send_response(
 						id,
 						code_actions_json(
-							&analysis.index, analysis.tokens, doc.path, doc.text,
-							s_line, s_col, e_line, e_col, diags, &analysis.lint_fixes
+							analysis.index, analysis.tokens, doc.path, doc.text,
+							s_line, s_col, e_line, e_col, diags, analysis.lint_fixes
 						)
 					);
 				} else {
@@ -680,7 +680,7 @@ impl LanguageServer {
 				val doc_res = self.docs.get_doc(uri);
 				if (doc_res is Document as doc) {
 					var tmp_arena = Arena(65536);
-					send_response(id, AnalysisResult.format_document_with_arena(doc.text, &tmp_arena));
+					send_response(id, AnalysisResult.format_document_with_arena(doc.text, tmp_arena));
 				} else {
 					send_response(id, JsonValue.arr());
 				}
@@ -692,7 +692,7 @@ impl LanguageServer {
 				val doc_res = self.docs.get_doc(uri);
 				if (doc_res is Document as doc) {
 					var tmp_arena = Arena(65536);
-					send_response(id, AnalysisResult.document_symbols_with_arena(doc.text, &tmp_arena));
+					send_response(id, AnalysisResult.document_symbols_with_arena(doc.text, tmp_arena));
 				} else {
 					send_response(id, JsonValue.arr());
 				}
@@ -709,7 +709,7 @@ impl LanguageServer {
 						val src = self.vfs.read_file(entry) !: "";
 						if (!src.empty()) {
 							val ruleset = self.ensure_kblint_rules();
-							val a = AnalysisResult(entry, src, self.workspace_root, true, ruleset, &self.vfs);
+							val a = AnalysisResult(entry, src, self.workspace_root, true, ruleset, self.vfs);
 							send_response(id, a.workspace_symbols(query));
 						} else {
 							send_response(id, JsonValue.arr());

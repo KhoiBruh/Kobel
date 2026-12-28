@@ -21,11 +21,11 @@ impl LlvmCodeGen {
 		&self, name: str, ret_ty: LlvmType, params: ..LlvmType
 	): LlvmFnInfo {
 		val existing = self.rt_fns[name];
-		if (existing != null) return *existing;
+		if (existing != null) return existing;
 
 		var param_list = List<LlvmType>();
 		for (p in params) param_list += p;
-		val fn_ty = LlvmType.fn_of(ret_ty, &param_list);
+		val fn_ty = LlvmType.fn_of(ret_ty, param_list);
 		val found = self.module.find_fn(name);
 		val fn_val = if (found != null) LlvmValue(found!) else self.module.add_fn(name, fn_ty);
 		val info = LlvmFnInfo(fn_val, fn_ty, ret_ty);
@@ -64,7 +64,7 @@ impl LlvmCodeGen {
 		val info = self.ensure_rt_cstr();
 		var args = List<LlvmValue>();
 		args += self.spill_str(s_val);
-		return self.builder.call(info.fn_ty, info.val_ref, &args, "c_str");
+		return self.builder.call(info.fn_ty, info.val_ref, args, "c_str");
 	}
 
 	pub fn spill_str(*self, s_val: LlvmValue): LlvmValue {
@@ -103,7 +103,7 @@ impl LlvmCodeGen {
 	pub fn make_str_value(&self, text: str): LlvmValue {
 		val s_ty = self.kobel_str_ty();
 		val cached = self.str_cache[text];
-		if (cached != null) return *cached;
+		if (cached != null) return cached;
 
 		val g_name = ".str.${self.str_counter}";
 		self.str_counter++;
@@ -116,7 +116,7 @@ impl LlvmCodeGen {
 		var parts = List<LlvmValue>();
 		parts += g;
 		parts += self.ctx.const_i64(text.len as i64);
-		val s_const = self.ctx.const_named_struct(s_ty, &parts);
+		val s_const = self.ctx.const_named_struct(s_ty, parts);
 		self.str_cache[text] = s_const;
 		return s_const;
 	}
@@ -126,7 +126,7 @@ impl LlvmCodeGen {
 		var args = List<LlvmValue>();
 		args += self.spill_str(a);
 		args += self.spill_str(b);
-		val raw = self.builder.call(info.fn_ty, info.val_ref, &args, "streq");
+		val raw = self.builder.call(info.fn_ty, info.val_ref, args, "streq");
 		return self.builder.icmp(
 			if (is_neq) IntPred.EQ else IntPred.NE, raw, self.ctx.const_i32(0), "streq.b"
 		);
@@ -137,7 +137,7 @@ impl LlvmCodeGen {
 		var args = List<LlvmValue>();
 		args += self.spill_str(a);
 		args += self.spill_str(b);
-		val raw = self.builder.call(info.fn_ty, info.val_ref, &args, "strcmp");
+		val raw = self.builder.call(info.fn_ty, info.val_ref, args, "strcmp");
 		return self.builder.icmp(pred, raw, self.ctx.const_i32(0), "strcmp.b");
 	}
 
@@ -160,7 +160,7 @@ impl LlvmCodeGen {
 		args += buf;
 		args += self.ctx.const_i64(n as i64);
 		args += out;
-		self.builder.call_void(info.fn_ty, info.val_ref, &args);
+		self.builder.call_void(info.fn_ty, info.val_ref, args);
 		return self.builder.load(s_ty, out, "scat.v");
 	}
 
@@ -173,7 +173,7 @@ impl LlvmCodeGen {
 		var args = List<LlvmValue>();
 		args += self.coerce_val(v, from_ty, arg_ty);
 		args += out;
-		self.builder.call_void(info.fn_ty, info.val_ref, &args);
+		self.builder.call_void(info.fn_ty, info.val_ref, args);
 		return self.builder.load(s_ty, out, "tostr.v");
 	}
 
@@ -211,7 +211,7 @@ impl LlvmCodeGen {
 			val sl_info = self.ensure_rt_fn("strlen", self.ctx.i64_ty(), self.ctx.ptr_ty());
 			var s_args = List<LlvmValue>();
 			s_args += v;
-			val sl = self.builder.call(sl_info.fn_ty, sl_info.val_ref, &s_args, "cstr.len");
+			val sl = self.builder.call(sl_info.fn_ty, sl_info.val_ref, s_args, "cstr.len");
 			self.builder.store_field(s_ty, slot, 0, v, "cstr.p");
 			self.builder.store_field(s_ty, slot, 1, sl, "cstr.l");
 			self.builder.br(end_bb);
@@ -244,7 +244,7 @@ impl LlvmCodeGen {
 				is InterpPart.Hole as hole_p -> parts += self.emit_expr_to_str(hole_p.node);
 			}
 		}
-		return self.emit_str_concat(&parts);
+		return self.emit_str_concat(parts);
 	}
 
 }

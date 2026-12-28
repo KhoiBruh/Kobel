@@ -465,7 +465,7 @@ fn test_cast_standardization(t: &Tally) {
 	check_i(char(b.code()).code(), 66, "char roundtrip", t);
 
 	var x: i32 = 42;
-	val p = &x;
+	val p: &i32 = x;
 	val addr = p.addr();
 	check_i(if (addr > 0) 1 else 0, 1, "ptr.addr() > 0", t);
 
@@ -544,26 +544,26 @@ fn main() {
 
 	var t = Tally(0);
 
-	test_required_and_default(&t);
-	test_inheritance(&t);
-	test_override(&t);
-	test_bounds(&t);
-	test_two_impls(&t);
-	test_prim_methods(&t);
-	test_overloads(&t);
-	test_self(&t);
-	test_new_overloads(&t);
-	test_private_fields(&t);
-	test_generic_trait_impl(&t);
-	test_list_ctor(&t);
-	test_std_ctors(&t);
-	test_generic_target_typing(&t);
-	test_numeric_literals(&t);
-	test_raw_value_enums(&t);
-	test_cast_standardization(&t);
-	test_return_and_const_inference(&t);
-	test_force_unwrap(&t);
-	test_pointer_methods_and_container_autoderef(&t);
+	test_required_and_default(t);
+	test_inheritance(t);
+	test_override(t);
+	test_bounds(t);
+	test_two_impls(t);
+	test_prim_methods(t);
+	test_overloads(t);
+	test_self(t);
+	test_new_overloads(t);
+	test_private_fields(t);
+	test_generic_trait_impl(t);
+	test_list_ctor(t);
+	test_std_ctors(t);
+	test_generic_target_typing(t);
+	test_numeric_literals(t);
+	test_raw_value_enums(t);
+	test_cast_standardization(t);
+	test_return_and_const_inference(t);
+	test_force_unwrap(t);
+	test_pointer_methods_and_container_autoderef(t);
 
 	if (t.fails != 0) {
 		println("[FAILED] Bootstrap trait tests");
@@ -598,18 +598,18 @@ fn test_pointer_methods_and_container_autoderef(t: &Tally) {
 	raw_write(mid, -2, 99);
 	check_i(raw_read(buf, 0), 99, "raw_write with negative offset", t);
 
-	// Container pointer auto-deref: *List<T>, &List<T>, *Array<T>, *HashMap<K, V>, *str
+	// Container pointer auto-deref: *List<T>, &List<T>, *Array<T>, *HashMap<K, V>, str
 	var list = List<i32>();
 	list.add(100);
 	list.add(200);
-	val list_ro: *List<i32> = &list;
-	val list_rw: &List<i32> = &list;
+	val list_ro: *List<i32> = list;
+	val list_rw: &List<i32> = list;
 	check_i(list_ro[0], 100, "*List auto-deref get", t);
 	list_rw[1] = 250;
 	check_i(list_ro[1], 250, "&List auto-deref set", t);
 
 	var arr = Array<i32>(7, 8, 9);
-	val arr_ptr: *Array<i32> = &arr;
+	val arr_ptr: *Array<i32> = arr;
 	check_i(arr_ptr[2], 9, "*Array<T> auto-deref get", t);
 	arr[1] = 88;
 	check_i(arr[1], 88, "Array<T> op set", t);
@@ -643,13 +643,13 @@ fn test_pointer_methods_and_container_autoderef(t: &Tally) {
 	check_i(fallible_arr[0] + fallible_arr[1], 33, "try_array_uninit", t);
 
 	var map = HashMap<str, i32>();
-	val map_rw: &HashMap<str, i32> = &map;
+	val map_rw: &HashMap<str, i32> = map;
 	map_rw["a"] = 42;
-	val map_ro: *HashMap<str, i32> = &map;
-	check_i(*(map_ro["a"]!), 42, "*HashMap / &HashMap auto-deref", t);
+	val map_ro: *HashMap<str, i32> = map;
+	check_i(map_ro["a"]!.read(), 42, "*HashMap / &HashMap auto-deref", t);
 
 	val s = "Kobel";
-	val sp: *str = &s;
+	val sp: *str = s;
 	check_i(if (sp[0] == 'K' && sp[4] == 'l') 1 else 0, 1, "*str auto-deref get", t);
 }
 

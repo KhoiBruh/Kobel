@@ -64,7 +64,7 @@ fn main() {
 	val direct = b.struct + b.impl + b.trait + b.const + b.pub + b.mod + b.op;
 	val from_trait = b.total();
 	val from_params = sum_params(struct, impl, trait, const, pub, mod);
-	val from_safe = safe_field(&b) + safe_field(null);
+	val from_safe = safe_field(b) + safe_field(null);
 
 	var loop_sum = 0;
 	for (mod in 0..<3) {

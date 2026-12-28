@@ -104,7 +104,7 @@ impl Toml {
 
 	pub fn try_get(*self, key: str): str ! TomlErr {
 		val p = self.entries[key] ?: return TomlErr.KeyNotFound;
-		return *p;
+		return p;
 	}
 
 	pub fn get_list(*self, key: str): List<str> {

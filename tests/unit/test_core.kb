@@ -69,7 +69,7 @@ fn test_diagnostics(): bool {
 	}
 
 	val first_diag = bag.items[0];
-	val rendered = first_diag.render(&sm);
+	val rendered = first_diag.render(sm);
 	if (!("Type mismatch" in rendered) || !("src/sample.kb:2:14" in rendered) || !("^^^^^" in rendered)) {
 		return false;
 	}
@@ -78,7 +78,7 @@ fn test_diagnostics(): bool {
 	if (structured.key() != "src/sample.kb:3:1:Structured error") {
 		return false;
 	}
-	if (!("Structured error" in structured.render(&sm))) {
+	if (!("Structured error" in structured.render(sm))) {
 		return false;
 	}
 

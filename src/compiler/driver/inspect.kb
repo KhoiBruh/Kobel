@@ -704,13 +704,13 @@ pub fn build_inspect_html(file_path: str, src: str): str {
 	val tokens = lexer.tokenize();
 
 	var arena = Arena(262144);
-	var parser = Parser(tokens.clone(), &arena);
+	var parser = Parser(tokens.clone(), arena);
 	parser.file_id = 1;
 	val prog = parser.parse_program();
 
 	var insp = AstInspector();
 	insp.visit(prog, "");
-	enrich_token_roles(&tokens, &insp.meta);
+	enrich_token_roles(tokens, insp.meta);
 
 	// Collect diagnostics by line:col
 	var diag_map = HashMap<str, str>();
@@ -760,7 +760,7 @@ pub fn build_inspect_html(file_path: str, src: str): str {
 				val detail = if (m != null && !m.detail.empty()) m.detail else default_tok_detail(tok);
 				val ast_path = if (m != null) m.ast_path else "";
 				val err_msg = diag_map[k];
-				val err_text = if (err_msg != null) *err_msg else "";
+				val err_text = if (err_msg != null) err_msg.read() else "";
 				val final_role = if (!err_text.empty()) "error" else role;
 
 				count_total++;
@@ -908,7 +908,7 @@ pub fn build_inspect_html(file_path: str, src: str): str {
 	out += "</style></head><body>";
 
 	out += "<header><span class=\"title\">Kobel Inspect</span><span>${html_escape(file_path)}</span>";
-	out += "<span class=\"stat\">tokens:${count_total} &middot; kw:${count_kw} &middot; ctx-kw:${count_ctx_kw} &middot; ctx-ident:${count_ctx_id} &middot; err:${count_err} &middot; &gt;&gt;-splits:${parser.generic_gt_splits}</span>";
+	out += "<span class=\"stat\">tokens:${count_total} &middot; kw:${count_kw} &middot; ctx-kw:${count_ctx_kw} &middot; ctx-ident:${count_ctx_id} &middot; err:${count_err} &middot; gt;gt;-splits:${parser.generic_gt_splits}</span>";
 	out += "<div class=\"filters\">";
 	out += "<button class=\"fbtn on\" data-f=\"all\">All</button>";
 	out += "<button class=\"fbtn\" data-f=\"keyword\">Keyword</button>";

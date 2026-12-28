@@ -133,8 +133,8 @@ impl TypeResolver {
 	pub fn find_instance_symbol(*self, name: str) => self.symtab.gen.find_instance_symbol(name);
 
 	fn templates_of(*self, kind: TemplateKind): *List<*GenericTemplate> =>
-		if (kind == TemplateKind.STRUCT) &self.symtab.gen.struct_templates
-		else &self.symtab.gen.fn_templates;
+		if (kind == TemplateKind.STRUCT) self.symtab.gen.struct_templates
+		else self.symtab.gen.fn_templates;
 
 	fn template_fits(*self, kind: TemplateKind, t: *GenericTemplate, name: str, self_type: str): bool {
 		if (!template_matches(kind, t, name)) return false;

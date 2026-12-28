@@ -179,7 +179,13 @@ impl BodyChecker {
 			if (exp_eu != null && exp_eu.ok.can_assign(lt_non_null)) {
 				can_eu_elvis = true;
 			}
-			val rhs_expected = if (can_eu_elvis) expected else lt;
+			val lt_is_null_lit_pre = when (lt) {
+				is TypePayload.Pointer as lp -> lp.pointee.kind == DataType.NONE;
+				else -> false;
+			};
+			val rhs_expected = if (can_eu_elvis) expected
+				else if (lt_is_null_lit_pre && expected != null) expected
+				else lt;
 
 			self.is_stmt_level = was_stmt;
 			rt = self.check_expr(bin.right, rhs_expected);

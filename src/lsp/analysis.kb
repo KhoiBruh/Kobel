@@ -432,7 +432,7 @@ impl AnalysisResult {
 		}
 
 		// 2. Syntax analysis (Parser)
-		var parser = Parser(tokens.clone(), &arena);
+		var parser = Parser(tokens.clone(), arena);
 		val prog = parser.parse_program();
 
 		if (parser.errors.len > 0) {
@@ -469,7 +469,7 @@ impl AnalysisResult {
 			if (test_p.exists()) extra_roots += test_p.raw;
 		}
 
-		var loader = ModuleLoader(entry_dir, extra_roots, &arena);
+		var loader = ModuleLoader(entry_dir, extra_roots, arena);
 		loader.cache = vfs;
 		if (loader.has_module("std.traits")) loader.ensure_module("std.traits", Span());
 		if (loader.has_module("std.string")) loader.ensure_module("std.string", Span());
@@ -496,7 +496,7 @@ impl AnalysisResult {
 				// Module already loaded in canonical file order: substitute live editor buffer for `owned_path`
 				val ov_res = loader.parse_source(owned_path, owned_source, doc_mod);
 				if (ov_res is &AstNode as ovp) {
-					val override_prog = *ovp;
+					val override_prog = ovp.read();
 					loader.process_uses(override_prog, doc_mod);
 					var replaced = false;
 					for (i in 0..<loader.ordered.len) {
@@ -515,7 +515,7 @@ impl AnalysisResult {
 		} else {
 			var doc_prog: ?&AstNode = null;
 			val dp_res = loader.load_program(owned_path, owned_source);
-			if (dp_res is &AstNode as dp) doc_prog = *dp;
+			if (dp_res is &AstNode as dp) doc_prog = dp.read();
 
 			// Load any sibling files belonging to the same module if not already loaded
 			var pkg_dirty = false;
@@ -548,7 +548,7 @@ impl AnalysisResult {
 				val entry_src = if (vfs != null) (vfs.read_file(proj_entry) !: "") else (Path(proj_entry).read_text() !: "");
 				if (!entry_src.empty()) {
 					val ep_res = loader.parse_source(proj_entry, entry_src);
-					if (ep_res is &AstNode as ep && *ep is Program as epp) {
+					if (ep_res is &AstNode as ep && ep.read() is Program as epp) {
 						var entry_mod = epp.declared_module_name();
 						if (entry_mod.empty()) entry_mod = proj_entry.base_name().path_to_module();
 						if (!loader.is_known(entry_mod)) {
@@ -576,30 +576,30 @@ impl AnalysisResult {
 		val prog_ast = full_prog;
 		if (prog_ast != null) {
 			// Pre-index declarations and original unmangled names BEFORE DeclarationCollector mangles AST nodes in-place
-			var index = prepare_semantic_index(&loader, owned_path, owned_source, &tokens);
+			var index = prepare_semantic_index(loader, owned_path, owned_source, tokens);
 
-			var symtab = SymbolTable(&arena);
-			symtab.sources = &loader.sources;
-			var decl_p = DeclarationCollector(&symtab, &arena);
+			var symtab = SymbolTable(arena);
+			symtab.sources = loader.sources;
+			var decl_p = DeclarationCollector(symtab, arena);
 			decl_p.collect_program(prog_ast);
 			if (decl_p.errors.len > 0) {
 				for (d in decl_p.errors) {
-					if (is_diag_for_doc(d, &loader, doc_mod, owned_path)) diagnostics += LspDiagnostic(d, owned_source);
+					if (is_diag_for_doc(d, loader, doc_mod, owned_path)) diagnostics += LspDiagnostic(d, owned_source);
 				}
 			}
 
-			var body_p = BodyChecker(&symtab, &decl_p);
+			var body_p = BodyChecker(symtab, decl_p);
 			if (!include_workspace && !doc_mod.empty()) {
 				body_p.target_module = doc_mod;
 			}
 			body_p.check_program(prog_ast);
 			if (body_p.errors.len > 0) {
 				for (d in body_p.errors) {
-					if (is_diag_for_doc(d, &loader, doc_mod, owned_path)) diagnostics += LspDiagnostic(d, owned_source);
+					if (is_diag_for_doc(d, loader, doc_mod, owned_path)) diagnostics += LspDiagnostic(d, owned_source);
 				}
 			}
 
-			finish_semantic_index(&index, &loader, &symtab, true, owned_path, include_workspace);
+			finish_semantic_index(index, loader, symtab, true, owned_path, include_workspace);
 			var doc_ast: ?*AstNode = null;
 			for (lm in loader.ordered) {
 				if (paths_equal(lm.path, owned_path)) {
@@ -609,12 +609,12 @@ impl AnalysisResult {
 			}
 			val allow_mod_dead = loader.errors.empty() && decl_p.errors.empty();
 			collect_dead_code_diagnostics(
-				doc_ast, &index, tokens, owned_path, doc_mod, allow_mod_dead, &diagnostics
+				doc_ast, index, tokens, owned_path, doc_mod, allow_mod_dead, diagnostics
 			);
 			var lint_fixes = List<LintFix>();
 			if (allow_mod_dead) {
 				collect_lint_diagnostics_and_fixes(
-					doc_ast, &symtab, true, tokens, owned_source, &diagnostics, &lint_fixes,
+					doc_ast, symtab, true, tokens, owned_source, diagnostics, lint_fixes,
 					proj_root, ruleset
 				);
 			}
@@ -623,7 +623,7 @@ impl AnalysisResult {
 				if (d.code == "unnecessary-mut-receiver") mut_self_lines += d.line + 1;
 			}
 			for (w in body_p.warnings) {
-				if (!is_diag_for_doc(w, &loader, doc_mod, owned_path)) continue;
+				if (!is_diag_for_doc(w, loader, doc_mod, owned_path)) continue;
 				if ("with '&self', but is never mutated" in w.message && w.span.line in mut_self_lines) continue;
 				diagnostics += LspDiagnostic(w, owned_source);
 			}
@@ -689,7 +689,7 @@ impl AnalysisResult {
 		// 3. Fallback: SymbolTable lookup
 		if (self.has_symtab && tok.type == TokenType.IDENTIFIER) {
 			val sym = self.symtab.lookup(tok.text) ?: return JsonValue.null_val();
-			val ty_s = format_pretty_type(&self.symtab, sym.type_ptr);
+			val ty_s = format_pretty_type(self.symtab, sym.type_ptr);
 			val ty_lbl = if (!ty_s.empty()) ty_s else sym.type_ptr.to_str();
 			var md = "```kobel\n";
 			md = when (sym.kind) {
@@ -1109,8 +1109,8 @@ impl AnalysisResult {
 		val proj_root = if (!workspace_root.empty()) workspace_root
 			else (detect_project_root(self.file_path.dir_of()) !: "");
 		if (!proj_root.empty()) {
-			Self.add_fs_module_completions(items, &seen, proj_root.join_path("src"), prefix);
-			Self.add_fs_module_completions(items, &seen, proj_root.join_path("lib"), prefix);
+			Self.add_fs_module_completions(items, seen, proj_root.join_path("src"), prefix);
+			Self.add_fs_module_completions(items, seen, proj_root.join_path("lib"), prefix);
 		}
 
 		// 2. Collect next module path segments from indexed definitions
@@ -1330,7 +1330,7 @@ impl AnalysisResult {
 		var prefix_len = 0;
 		val last_res = cur_tokens.last_index_where { t -> t.span.line < line1 || (t.span.line == line1 && t.span.col < col1) };
 		if (last_res is usz as last_idx_ptr) {
-			val last_idx = *last_idx_ptr;
+			val last_idx = last_idx_ptr.read();
 			prefix_len = last_idx + 1;
 			val lt = cur_tokens[last_idx];
 			if (
@@ -1846,7 +1846,7 @@ impl AnalysisResult {
 
 	pub fn document_symbols(source: str): *JsonValue {
 		var arena = Arena(65536);
-		return Self.document_symbols_with_arena(source, &arena);
+		return Self.document_symbols_with_arena(source, arena);
 	}
 
 	pub fn format_document_with_arena(text: str, arena: &Arena): *JsonValue {
@@ -1877,10 +1877,10 @@ impl AnalysisResult {
 
 	pub fn format_document(text: str): *JsonValue {
 		var arena = Arena(65536);
-		return Self.format_document_with_arena(text, &arena);
+		return Self.format_document_with_arena(text, arena);
 	}
 
 	pub fn inlay_hints(*self, start_line0: usz, end_line0: usz): *JsonValue =>
-		collect_inlay_hints_json(self.doc_ast, &self.symtab, self.has_symtab, self.tokens, start_line0, end_line0);
+		collect_inlay_hints_json(self.doc_ast, self.symtab, self.has_symtab, self.tokens, start_line0, end_line0);
 
 }

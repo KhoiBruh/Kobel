@@ -24,26 +24,26 @@ use testsupport.assert.*;
 fn gen_ir(src: str, file: str = "app/main.kb"): str {
 	var arena = Arena(262144);
 	var lexer = Lexer(src);
-	var parser = Parser(lexer.tokenize(), &arena);
+	var parser = Parser(lexer.tokenize(), arena);
 	val prog = parser.parse_program();
 	assert_eq_usz(parser.errors.len, 0, "Snippet must parse cleanly");
 
 	var sources = SourceMap();
 	sources.add_file(file, "main", src);
-	var symtab = SymbolTable(&arena);
-	symtab.sources = &sources;
-	var dp = DeclarationCollector(&symtab, &arena);
+	var symtab = SymbolTable(arena);
+	symtab.sources = sources;
+	var dp = DeclarationCollector(symtab, arena);
 	dp.collect_program(prog);
 	assert_eq_usz(dp.errors.len, 0, "Snippet must pass decl pass cleanly");
 
-	var bp = BodyChecker(&symtab, &dp);
+	var bp = BodyChecker(symtab, dp);
 	bp.check_program(prog);
 	assert_eq_usz(bp.errors.len, 0, "Snippet must typecheck cleanly");
 
-	var lp = LoweringPass(&symtab, &arena, &dp);
+	var lp = LoweringPass(symtab, arena, dp);
 	lp.lower_program(prog);
 
-	var cg = LlvmCodeGen(&symtab);
+	var cg = LlvmCodeGen(symtab);
 	cg.gen_program(prog) !: err -> {
 		assert_true(false, "LLVM-C codegen must succeed (${err})");
 		return "";
@@ -116,7 +116,7 @@ fn test_live_symbols_emitted() {
 		    val e = UsedEnum.Pair(2, 3);
 		    if (e is UsedEnum.Pair as p) {
 		        if (b.get() > 0 && u.a == 1 && u.a != 2) {
-		            sink(used_fn(&b) + p.x);
+		            sink(used_fn(b) + p.x);
 		        }
 		    }
 		}

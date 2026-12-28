@@ -1324,7 +1324,7 @@ impl IndexWalker {
 				if (ty_s.empty()) ty_s = "any";
 				val bind_res = self.bind_local_idx(node.name, SymRole.LOCAL, nl, nc, ty_s, node.mutable);
 				if (bind_res is usz as def_idx_ptr) {
-					val def_idx = *def_idx_ptr;
+					val def_idx = def_idx_ptr.read();
 					val st = self.symtab;
 					if (node.mutable && self.index.has_symtab && st != null && self.cur_file_id > 0) {
 						val v_key = "V:${self.cur_file_id}:${nl}:${nc}";
@@ -1814,7 +1814,7 @@ pub fn prepare_semantic_index(
 		val norm = lm.path.normalize_path();
 		val toks_p = index.file_tokens[norm];
 		val toks = if (toks_p != null) toks_p.clone() else List<Token>();
-		var walker = IndexWalker(&index, lm.path, lm.name, toks);
+		var walker = IndexWalker(index, lm.path, lm.name, toks);
 		walker.walk_decl_pass(prog);
 	}
 
@@ -1874,6 +1874,6 @@ pub fn build_semantic_index(
 	has_symtab: bool
 ): SemanticIndex {
 	var index = prepare_semantic_index(loader);
-	finish_semantic_index(&index, loader, symtab, has_symtab);
+	finish_semantic_index(index, loader, symtab, has_symtab);
 	return index;
 }

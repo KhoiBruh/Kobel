@@ -38,7 +38,7 @@ impl LlvmCodeGen {
 		val helper = "__kobel_drop_${st.c_name}";
 		if (!self.emitted_fns.add(helper)) return;
 		val _ = self.ensure_drop_helper_decl(helper);
-		val info = *self.fn_infos[helper]!;
+		val info = self.fn_infos[helper]!.read();
 		val fn_val = info.val_ref;
 		val st_ty = self.ensure_struct_def(st);
 		val entry_bb = self.ctx.append_block(fn_val, "entry");
@@ -48,10 +48,10 @@ impl LlvmCodeGen {
 		if (!st.drop_c_name.empty()) {
 			val d_info_opt = self.get_or_declare_fn(st.drop_c_name);
 			if (d_info_opt != null) {
-				val d_info = *d_info_opt;
+				val d_info = d_info_opt.read();
 				var args = List<LlvmValue>();
 				args += self_p;
-				self.builder.call_void(d_info.fn_ty, d_info.val_ref, &args);
+				self.builder.call_void(d_info.fn_ty, d_info.val_ref, args);
 			}
 		}
 
@@ -64,10 +64,10 @@ impl LlvmCodeGen {
 				val fp = self.builder.struct_gep(st_ty, self_p, fi as u32, "drop.fp");
 				val f_info_opt = self.fn_infos[f_drop];
 				if (f_info_opt != null) {
-					val fi_val = *f_info_opt;
+					val fi_val = f_info_opt.read();
 					var f_args = List<LlvmValue>();
 					f_args += fp;
-					self.builder.call_void(fi_val.fn_ty, fi_val.val_ref, &f_args);
+					self.builder.call_void(fi_val.fn_ty, fi_val.val_ref, f_args);
 				}
 			}
 		}
@@ -78,7 +78,7 @@ impl LlvmCodeGen {
 		if (self.fn_infos.contains(helper)) return true;
 		var params = List<LlvmType>();
 		params += self.ctx.ptr_ty();
-		val fn_ty = LlvmType.fn_of(self.ctx.void_ty(), &params);
+		val fn_ty = LlvmType.fn_of(self.ctx.void_ty(), params);
 		val fn_val = self.module.add_fn(helper, fn_ty);
 		self.fn_infos[helper] = LlvmFnInfo(fn_val, fn_ty, self.ctx.void_ty());
 		return true;
@@ -90,7 +90,7 @@ impl LlvmCodeGen {
 		var info_opt: ?*LlvmFnInfo = self.fn_infos[drop_fn];
 		if (info_opt == null) info_opt = self.get_or_declare_fn(drop_fn);
 		if (info_opt == null) return;
-		val info = *info_opt;
+		val info = info_opt.read();
 		val fn_val = LlvmValue(self.current_fn!);
 		val live = self.builder.load(self.ctx.i1_ty(), flag, "drop.live");
 		val do_bb = self.ctx.append_block(fn_val, "drop.run");
@@ -100,7 +100,7 @@ impl LlvmCodeGen {
 		if (clear_flag) self.builder.store(self.ctx.const_i1(false), flag);
 		var d_args = List<LlvmValue>();
 		d_args += slot;
-		self.builder.call_void(info.fn_ty, info.val_ref, &d_args);
+		self.builder.call_void(info.fn_ty, info.val_ref, d_args);
 		self.builder.br(skip_bb);
 		self.builder.position_at_end(skip_bb);
 	}
@@ -112,7 +112,7 @@ impl LlvmCodeGen {
 		self.builder.store(self.ctx.const_i1(true), flag);
 		self.defer_entries += LlvmDeferEntry(true, null, slot.raw, flag.raw, helper);
 		val loc = self.locals[name] ?: return;
-		var updated = *loc;
+		var updated = loc.read();
 		updated.drop_flag = flag.raw;
 		updated.drop_fn = helper;
 		self.locals[name] = updated;

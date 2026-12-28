@@ -246,12 +246,12 @@ fn test_default_arguments(): bool {
 
 fn elvis_helper_ret(ptr: ?*i32): i32 {
 	val unwrapped = ptr ?: return 42;
-	return *unwrapped;
+	return unwrapped;
 }
 
 fn elvis_chained_ret(p1: ?*i32, p2: ?*i32): i32 {
 	val unwrapped = p1 ?: p2 ?: return 99;
-	return *unwrapped;
+	return unwrapped;
 }
 
 fn track_ptr(p: ?*i32, c: &Counter): ?*i32 {
@@ -270,27 +270,27 @@ fn test_null_safety(): bool {
 	if (p_null != null) return false;
 
 	val x: i32 = 10;
-	val p_val: ?*i32 = &x;
+	val p_val: ?*i32 = x;
 	if (p_val == null) return false;
 
-	val p_nn: *i32 = &x;
+	val p_nn: *i32 = x;
 	val p_widened: ?*i32 = p_nn;
 	if (p_widened == null) return false;
 
-	val fb1: *i32 = p_null ?: &x;
-	if (*fb1 != 10) return false;
+	val fb1: *i32 = p_null ?: x;
+	if (fb1.read() != 10) return false;
 
 	val y: i32 = 20;
-	val fb2: *i32 = p_val ?: &y;
-	if (*fb2 != 10) return false;
+	val fb2: *i32 = p_val ?: y;
+	if (fb2.read() != 10) return false;
 
 	if (elvis_helper_ret(null) != 42) return false;
 	val val_30: i32 = 30;
-	if (elvis_helper_ret(&val_30) != 30) return false;
+	if (elvis_helper_ret(val_30) != 30) return false;
 
 	var break_count: i32 = 0;
 	for (i in 0..5) {
-		val p: ?*i32 = if (i == 3) null else &x;
+		val p: ?*i32 = if (i == 3) null else x;
 		val unwrapped = p ?: break;
 		break_count = break_count + 1;
 	}
@@ -300,49 +300,49 @@ fn test_null_safety(): bool {
 	var c = Counter(0);
 
 	// 1. Variable declaration
-	val res1: *i32 = track_ptr(&x, &c) ?: &y;
-	if (c.count != 1 || *res1 != 10) return false;
+	val res1: *i32 = track_ptr(x, c) ?: y;
+	if (c.count != 1 || res1.read() != 10) return false;
 	c.count = 0;
 
-	val res2: *i32 = track_ptr(null, &c) ?: &y;
-	if (c.count != 1 || *res2 != 20) return false;
+	val res2: *i32 = track_ptr(null, c) ?: y;
+	if (c.count != 1 || res2.read() != 20) return false;
 	c.count = 0;
 
 	// 2. Assignment
-	var res3: *i32 = &x;
-	res3 = track_ptr(&y, &c) ?: &x;
-	if (c.count != 1 || *res3 != 20) return false;
+	var res3: *i32 = x;
+	res3 = track_ptr(y, c) ?: x;
+	if (c.count != 1 || res3.read() != 20) return false;
 	c.count = 0;
 
-	res3 = track_ptr(null, &c) ?: &x;
-	if (c.count != 1 || *res3 != 10) return false;
+	res3 = track_ptr(null, c) ?: x;
+	if (c.count != 1 || res3.read() != 10) return false;
 	c.count = 0;
 
 	// 3. Return statement
-	val res4 = ret_elvis(&x, &y, &c);
-	if (c.count != 1 || *res4 != 10) return false;
+	val res4 = ret_elvis(x, y, c);
+	if (c.count != 1 || res4.read() != 10) return false;
 	c.count = 0;
 
-	val res5 = ret_elvis(null, &y, &c);
-	if (c.count != 1 || *res5 != 20) return false;
+	val res5 = ret_elvis(null, y, c);
+	if (c.count != 1 || res5.read() != 20) return false;
 	c.count = 0;
 
 	// 4. Arrow function
-	val res6 = arrow_elvis(&x, &y, &c);
-	if (c.count != 1 || *res6 != 10) return false;
+	val res6 = arrow_elvis(x, y, c);
+	if (c.count != 1 || res6.read() != 10) return false;
 	c.count = 0;
 
-	val res7 = arrow_elvis(null, &y, &c);
-	if (c.count != 1 || *res7 != 20) return false;
+	val res7 = arrow_elvis(null, y, c);
+	if (c.count != 1 || res7.read() != 20) return false;
 	c.count = 0;
 
 	// 5. Chained Elvis
-	val res8: *i32 = track_ptr(&x, &c) ?: track_ptr(&y, &c) ?: &y;
-	if (c.count != 1 || *res8 != 10) return false;
+	val res8: *i32 = track_ptr(x, c) ?: track_ptr(y, c) ?: y;
+	if (c.count != 1 || res8.read() != 10) return false;
 	c.count = 0;
 
-	val res9: *i32 = track_ptr(null, &c) ?: track_ptr(&y, &c) ?: &x;
-	if (c.count != 2 || *res9 != 20) return false;
+	val res9: *i32 = track_ptr(null, c) ?: track_ptr(y, c) ?: x;
+	if (c.count != 2 || res9.read() != 20) return false;
 	c.count = 0;
 
 	// 6. String Elvis
@@ -355,13 +355,13 @@ fn test_null_safety(): bool {
 	if (s2 != "custom") return false;
 
 	// 7. Null literal fallback
-	val fb_lit: *i32 = null ?: &x;
-	if (*fb_lit != 10) return false;
+	val fb_lit: *i32 = null ?: x;
+	if (fb_lit.read() != 10) return false;
 
 	// 8. Elvis continue jump
 	var cont_count: i32 = 0;
 	for (i in 0..<5) {
-		val p: ?*i32 = if (i % 2 == 0) null else &x;
+		val p: ?*i32 = if (i % 2 == 0) null else x;
 		val unwrapped = p ?: continue;
 		cont_count = cont_count + 1;
 	}
@@ -369,15 +369,15 @@ fn test_null_safety(): bool {
 
 	// 9. Chained Elvis with return jump
 	if (elvis_chained_ret(null, null) != 99) return false;
-	if (elvis_chained_ret(null, &y) != 20) return false;
-	if (elvis_chained_ret(&x, &y) != 10) return false;
+	if (elvis_chained_ret(null, y) != 20) return false;
+	if (elvis_chained_ret(x, y) != 10) return false;
 
 	// 10. Elvis yield jump in when expression
 	val when_test1 = when (1) {
 		1 -> {
 			val p: ?*i32 = null;
 			val unwrapped = p ?: yield 404;
-			yield *unwrapped;
+			yield unwrapped.read();
 		}
 		else -> 0;
 	};
@@ -385,26 +385,26 @@ fn test_null_safety(): bool {
 
 	val when_test2 = when (1) {
 		1 -> {
-			val p: ?*i32 = &x;
+			val p: ?*i32 = x;
 			val unwrapped = p ?: yield 404;
-			yield *unwrapped;
+			yield unwrapped.read();
 		}
 		else -> 0;
 	};
 	if (when_test2 != 10) return false;
 
 	// 11. Smart cast on != null and == null
-	val opt_p: ?*i32 = &x;
+	val opt_p: ?*i32 = x;
 	var smart_cast_ok = false;
 	if (opt_p != null) {
 		val nn_p: *i32 = opt_p;
-		if (*nn_p == 10) smart_cast_ok = true;
+		if (nn_p.read() == 10) smart_cast_ok = true;
 	}
 	if (!smart_cast_ok) return false;
 
 	// Compound condition with != null
 	var compound_ok = false;
-	if (opt_p != null && *opt_p == 10) {
+	if (opt_p != null && opt_p!.read() == 10) {
 		compound_ok = true;
 	}
 	if (!compound_ok) return false;
@@ -415,16 +415,16 @@ fn test_null_safety(): bool {
 		return false;
 	} else {
 		val nn_p2: *i32 = opt_p;
-		if (*nn_p2 == 10) else_ok = true;
+		if (nn_p2.read() == 10) else_ok = true;
 	}
 	if (!else_ok) return false;
 
 	// while loop != null smart cast
-	var while_p: ?*i32 = &x;
+	var while_p: ?*i32 = x;
 	var while_count = 0;
 	while (while_p != null) {
 		val nn_p3: *i32 = while_p;
-		while_count = while_count + *nn_p3;
+		while_count = while_count + nn_p3.read();
 		while_p = null;
 	}
 	if (while_count != 10) return false;
@@ -449,39 +449,42 @@ fn test_safe_calls(): bool {
 
 	// 2. Safe access on non-null pointer
 	var leaf = SafeNode("leaf", null, null);
-	val s2: str = (&leaf)?.name ?: "fallback";
+	val leaf_p: *SafeNode = leaf;
+	val s2: str = (leaf_p)?.name ?: "fallback";
 	if (s2 != "leaf") return false;
 
 	// 3. Chained safe member access
-	var root = SafeNode("root", null, &leaf);
-	val s3: str = (&root)?.child?.name ?: "fallback";
+	var root = SafeNode("root", null, leaf);
+	val root_p: *SafeNode = root;
+	val s3: str = (root_p)?.child?.name ?: "fallback";
 	if (s3 != "leaf") return false;
 
 	val s4: str = null_node?.child?.name ?: "fallback";
 	if (s4 != "fallback") return false;
 
 	var lonely = SafeNode("lonely", null, null);
-	val s5: str = (&lonely)?.child?.name ?: "fallback";
+	val lonely_p: *SafeNode = lonely;
+	val s5: str = (lonely_p)?.child?.name ?: "fallback";
 	if (s5 != "fallback") return false;
 
 	// 4. Safe call with Elvis return jump
 	if (safe_call_jump_ret(null) != "escaped") return false;
-	if (safe_call_jump_ret(&lonely) != "escaped") return false;
-	if (safe_call_jump_ret(&root) != "leaf") return false;
+	if (safe_call_jump_ret(lonely) != "escaped") return false;
+	if (safe_call_jump_ret(root) != "leaf") return false;
 
 	// 5. Safe call in helper return
 	if (safe_call_chain_ret(null) != "none") return false;
-	if (safe_call_chain_ret(&lonely) != "none") return false;
-	if (safe_call_chain_ret(&root) != "leaf") return false;
+	if (safe_call_chain_ret(lonely) != "none") return false;
+	if (safe_call_chain_ret(root) != "leaf") return false;
 
 	// 6. Safe method call
 	val m1: str = null_node?.get_name() ?: "no-name";
 	if (m1 != "no-name") return false;
 
-	val m2: str = (&leaf)?.get_name() ?: "no-name";
+	val m2: str = (leaf_p)?.get_name() ?: "no-name";
 	if (m2 != "leaf") return false;
 
-	val m3: ?*SafeNode = (&root)?.get_child() ?: null;
+	val m3: ?*SafeNode = (root_p)?.get_child() ?: null;
 	if (m3 == null) return false;
 	val m3_name: str = m3?.name ?: "";
 	if (m3_name != "leaf") return false;
@@ -489,22 +492,22 @@ fn test_safe_calls(): bool {
 	// 7. Chained safe call with continue
 	var cont_count: i32 = 0;
 	for (i in 0..<4) {
-		val node_opt: ?*SafeNode = if (i == 2) &root else null;
+		val node_opt: ?*SafeNode = if (i == 2) root else null;
 		val child_name = node_opt?.child?.name ?: continue;
 		if (child_name == "leaf") cont_count = cont_count + 1;
 	}
 	if (cont_count != 1) return false;
 
-	val p_holder: ?*SafeNode = &root;
-	val p_nested: *?*SafeNode = &p_holder;
-	if (*p_nested == null) return false;
+	val p_holder: ?*SafeNode = root;
+	val p_nested: *?*SafeNode = p_holder;
+	if (p_nested == null) return false;
 
 	var mut_slot: ?*SafeNode = null;
-	val mut_ref: &?*SafeNode = &mut_slot;
-	mut_ref.write(&leaf);
+	val mut_ref: &?*SafeNode = mut_slot;
+	mut_ref.write(leaf);
 	if ((mut_ref.read()?.name ?: "") != "leaf") return false;
 
-	val mut_ptr: ?&SafeNode = &leaf;
+	val mut_ptr: ?&SafeNode = leaf;
 	if ((mut_ptr?.name ?: "") != "leaf") return false;
 
 	val casted_null = mut_ptr as ?*SafeNode;

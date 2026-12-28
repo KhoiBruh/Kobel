@@ -35,7 +35,7 @@ impl LlvmCodeGen {
 			val e_info = self.ensure_rt_exit();
 			var e_args = List<LlvmValue>();
 			e_args += self.ctx.const_i32(1);
-			self.builder.call_void(e_info.fn_ty, e_info.val_ref, &e_args);
+			self.builder.call_void(e_info.fn_ty, e_info.val_ref, e_args);
 			self.builder.unreachable();
 			self.builder.position_at_end(ok_bb);
 			val ok_ty = self.llvm_type_from_type(eu.ok);
@@ -236,7 +236,7 @@ impl LlvmCodeGen {
 		val f_ty = self.ensure_payload_enum_def(en);
 		var params = List<LlvmType>();
 		params += f_ty;
-		val fn_ty = LlvmType.fn_of(self.kobel_str_ty(), &params);
+		val fn_ty = LlvmType.fn_of(self.kobel_str_ty(), params);
 		val fn_val = self.module.add_fn(fname, fn_ty);
 		self.fn_infos[fname] = LlvmFnInfo(fn_val, fn_ty, self.kobel_str_ty());
 		if (self.emitted_fns.add(fname)) {

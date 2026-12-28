@@ -9,9 +9,9 @@ struct PairBox {
 }
 
 impl PairBox {
-	pub fn at(*self, idx: usz): *i32 => if (idx == 0) &self.a else &self.b;
+	pub fn at(*self, idx: usz): *i32 => if (idx == 0) self.a else self.b;
 
-	pub fn at(&self, idx: usz): &i32 => if (idx == 0) &self.a else &self.b;
+	pub fn at(&self, idx: usz): &i32 => if (idx == 0) self.a else self.b;
 
 	pub fn read_via_const(*self, idx: usz): i32 => self.at(idx).read();
 
@@ -20,14 +20,14 @@ impl PairBox {
 	}
 
 	pub op get(*self, idx: usz): ?*i32 {
-		if (idx == 0) return &self.a;
-		if (idx == 1) return &self.b;
+		if (idx == 0) return self.a;
+		if (idx == 1) return self.b;
 		return null;
 	}
 
 	pub op get(&self, idx: usz): ?&i32 {
-		if (idx == 0) return &self.a;
-		if (idx == 1) return &self.b;
+		if (idx == 0) return self.a;
+		if (idx == 1) return self.b;
 		return null;
 	}
 }
@@ -41,9 +41,9 @@ struct Cell<T> {
 }
 
 impl Cell<T> {
-	pub fn get_ptr(*self): *T => &self.value;
+	pub fn get_ptr(*self): *T => self.value;
 
-	pub fn get_ptr(&self): &T => &self.value;
+	pub fn get_ptr(&self): &T => self.value;
 }
 
 trait DataAccess {
@@ -56,9 +56,9 @@ struct Scalar {
 }
 
 impl DataAccess for Scalar {
-	pub fn ptr(*self): *i32 => &self.v;
+	pub fn ptr(*self): *i32 => self.v;
 
-	pub fn ptr(&self): &i32 => &self.v;
+	pub fn ptr(&self): &i32 => self.v;
 }
 
 fn read_const_ptr(p: *PairBox): i32 {
@@ -98,8 +98,8 @@ fn test_basic_receiver_overload() {
 	rw.write_via_mut(1, 45);
 	assert_eq_i32(rw.b, 45, "&self method selects &self overload");
 
-	assert_eq_i32(read_const_ptr(&rw), 35, "*PairBox selects *self overload");
-	mutate_mut_ptr(&rw, 99);
+	assert_eq_i32(read_const_ptr(rw), 35, "*PairBox selects *self overload");
+	mutate_mut_ptr(rw, 99);
 	assert_eq_i32(rw.b, 99, "&PairBox selects &self overload");
 }
 
@@ -114,13 +114,13 @@ fn test_nested_field_and_operator() {
 
 	val ro_idx: ?*i32 = ro_outer.inner[0];
 	assert_eq_i32(ro_idx?.read() ?: -1, 1, "val op get selects *self overload");
-	assert_eq_i32(read_const_index(&rw_outer.inner, 1), 4, "*T op get selects *self overload");
-	assert_eq_i32(read_const_index(&rw_outer.inner, 9), -1, "*T op get returns null");
+	assert_eq_i32(read_const_index(rw_outer.inner, 1), 4, "*T op get selects *self overload");
+	assert_eq_i32(read_const_index(rw_outer.inner, 9), -1, "*T op get returns null");
 
 	val rw_idx: ?&i32 = rw_outer.inner[1];
 	if (rw_idx != null) rw_idx.write(44);
 	assert_eq_i32(rw_outer.inner.b, 44, "var op get selects &self overload");
-	mutate_mut_index(&rw_outer.inner, 0, 77);
+	mutate_mut_index(rw_outer.inner, 0, 77);
 	assert_eq_i32(rw_outer.inner.a, 77, "&T op get selects &self overload");
 }
 

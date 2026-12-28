@@ -429,9 +429,9 @@ impl LoopLowerer {
 		var head = List<&AstNode>();
 		var step = List<&AstNode>();
 		val cond = when {
-			fs.is_range -> self.desugar_for_range(&pre, &head, &step, fs, span);
-			use_iter_trait -> self.desugar_for_iter_method(&pre, &head, &step, fs, span, use_at_ptr);
-			else -> self.desugar_for_iterable(&pre, &head, &step, fs, span);
+			fs.is_range -> self.desugar_for_range(pre, head, step, fs, span);
+			use_iter_trait -> self.desugar_for_iter_method(pre, head, step, fs, span, use_at_ptr);
+			else -> self.desugar_for_iterable(pre, head, step, fs, span);
 		};
 
 		var body_stmts = List<&AstNode>();
@@ -445,7 +445,7 @@ impl LoopLowerer {
 		for (s in step) body_stmts += s;
 
 		// A `continue` inside the body must still advance the counter.
-		self.for_inject_step(fs.body, &step, pending);
+		self.for_inject_step(fs.body, step, pending);
 
 		pre += self.loop_while(cond, self.loop_block(body_stmts, span), span);
 		return self.loop_block(pre, span);

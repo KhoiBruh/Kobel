@@ -48,7 +48,8 @@ fn print_diag_list(*diags: List<Diagnostic>, default_file: str, loader: ?*Module
 	var seen = HashSet<str>();
 
 	var printed_count = 0;
-	val sources = if (loader != null) &loader.sources else null;
+	var sources: ?*SourceMap = null;
+	if (loader != null) sources = loader.sources;
 
 	for (d in diags) {
 		var diag = d;

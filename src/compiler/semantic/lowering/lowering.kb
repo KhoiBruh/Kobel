@@ -116,7 +116,7 @@ impl LoweringPass {
 
 	fn lower_expr_list(&self, list: &List<&AstNode>) {
 		for (i in 0..<list.len) {
-			(*list)[i] = self.lower_expr((*list)[i]);
+			(list)[i] = self.lower_expr((list)[i]);
 		}
 	}
 
@@ -168,7 +168,7 @@ impl LoweringPass {
 				for (i in 0..<ws.arms.len) {
 					val arm = ws.arms.at_ptr(i);
 					arm.body = self.lower_stmt(arm.body);
-					self.lower_expr_list(&arm.patterns);
+					self.lower_expr_list(arm.patterns);
 				}
 			}
 			is YieldStmt as ys -> {
@@ -185,9 +185,20 @@ impl LoweringPass {
 	// Expressions
 	// ============================================================================
 
-	pub fn lower_expr(&self, node: &AstNode): &AstNode {
-		val res_expr = self.symtab.get_resolved_node(node);
-		if (res_expr != null) return self.lowered(node, self.lower_expr(res_expr));
+	pub fn lower_expr(&self, node: &AstNode, skip_resolved: bool = false): &AstNode {
+		val res_expr = if (skip_resolved) null else self.symtab.get_resolved_node(node);
+		if (res_expr != null) {
+			// Self-wrapping address/deref synth from the checker: its operand
+			// is this very node, so lower the operand once with the resolved
+			// replacement skipped, then re-wrap.
+			if (res_expr is UnaryExpr as ru && !ru.is_postfix && ru.operand.addr() == node.addr()) {
+				val lowered_operand = self.lower_expr(node, true);
+				val wrapped = self.arena.node(NodeData.UnaryExpr(ru.op, lowered_operand, false), node.span);
+				self.symtab.set_node_type(wrapped, self.symtab.get_node_type(res_expr) ?: self.symtab.prims!.t_none());
+				return self.lowered(node, wrapped);
+			}
+			return self.lowered(node, self.lower_expr(res_expr));
+		}
 
 		var out = node;
 		when (node) {
@@ -202,7 +213,7 @@ impl LoweringPass {
 			}
 			is CallExpr as c -> {
 				c.callee = self.lower_expr(c.callee);
-				self.lower_expr_list(&c.args);
+				self.lower_expr_list(c.args);
 				if (self.symtab.get_resolved_method(node) != null) {
 					out = self.lower_bound_call(node, c);
 				} else {
@@ -239,10 +250,10 @@ impl LoweringPass {
 				g.expr = self.lower_expr(g.expr);
 			}
 			is TupleExpr as te -> {
-				self.lower_expr_list(&te.elements);
+				self.lower_expr_list(te.elements);
 			}
 			is ArrayLiteralExpr as al -> {
-				self.lower_expr_list(&al.elements);
+				self.lower_expr_list(al.elements);
 			}
 			is IfExpr as ie -> {
 				ie.condition = self.lower_expr(ie.condition);
@@ -254,7 +265,7 @@ impl LoweringPass {
 				for (i in 0..<we.arms.len) {
 					val arm = we.arms.at_ptr(i);
 					arm.body = self.lower_arm_body(arm.body);
-					self.lower_expr_list(&arm.patterns);
+					self.lower_expr_list(arm.patterns);
 				}
 			}
 			is InterpExpr as ip -> {
@@ -283,10 +294,10 @@ impl LoweringPass {
 				}
 			}
 			is StructCtorExpr as sc -> {
-				self.lower_expr_list(&sc.args);
+				self.lower_expr_list(sc.args);
 			}
 			is EnumCtorExpr as ec -> {
-				self.lower_expr_list(&ec.args);
+				self.lower_expr_list(ec.args);
 			}
 			is LambdaExpr as lam -> {
 				if (lam.body is BlockStmt) lam.body = self.lower_stmt(lam.body);
@@ -391,7 +402,7 @@ impl LoweringPass {
 					);
 					self.symtab.set_node_type(eq_node, prims.t_bool());
 					if (eq_mi != null) self.symtab.set_resolved_method(eq_node, eq_mi);
-					val low_eq = self.lower_binary(eq_node, &eq_bin);
+					val low_eq = self.lower_binary(eq_node, eq_bin);
 					val acc_prev = acc;
 					if (acc_prev != null) {
 						val or_node = self.arena.node(

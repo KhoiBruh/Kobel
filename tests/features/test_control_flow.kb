@@ -88,7 +88,7 @@ fn test_range_open(t: &Tally) {
 fn test_range_bound_type(t: &Tally, n: usz) {
 	var total: usz = 0;
 	for (i in 0..n) {
-		val same: *usz = &i;
+		val same: *usz = i;
 		total = total + i;
 	}
 	check(total == 15, "0..5(usz) sum must be 15", t);
@@ -260,7 +260,7 @@ fn test_range_half_open_index(t: &Tally) {
 fn test_range_half_open_empty(t: &Tally, n: usz) {
 	var count: i32 = 0;
 	for (i in 0..<n) {
-		val same: *usz = &i;
+		val same: *usz = i;
 		count = count + 1;
 	}
 	check(count == 0, "half-open 0..<0 must be empty", t);
@@ -297,7 +297,7 @@ fn test_iterable_trait(t: &Tally) {
 	check(hits == 0, "Iterable: empty container runs zero times", t);
 
 	// Pointer to an Iterable container must also be loopable
-	val s_ptr = &s;
+	val s_ptr = s;
 	var ptr_sum: i32 = 0;
 	for (v in s_ptr) {
 		ptr_sum = ptr_sum + v;
@@ -390,7 +390,7 @@ fn test_in_candidate_list(t: &Tally) {
 
 	// 6. Payload enum (value & pointer, qualified & shorthand)
 	val shape = CfShape.Circle(2.0);
-	val p_shape = &shape;
+	val p_shape = shape;
 	check(shape in [CfShape.Circle, CfShape.Empty], "payload enum qualified in list", t);
 	check(shape in [.Circle, .Empty], "payload enum shorthand in list", t);
 	check(CfShape.Rect(1.0, 2.0) !in [.Circle, .Empty], "payload enum !in list", t);
@@ -398,7 +398,7 @@ fn test_in_candidate_list(t: &Tally) {
 
 	// 7. Safe navigation on LHS
 	val holder = CfHolder(20, CfShape.Empty);
-	val p_holder: ?*CfHolder = &holder;
+	val p_holder: ?*CfHolder = holder;
 	val null_holder: ?*CfHolder = null;
 	check(p_holder?.code in [10, 20, 30], "safe nav field in candidate list", t);
 	check(!(null_holder?.code in [10, 20, 30]), "null safe nav in candidate list is false", t);
@@ -515,12 +515,12 @@ fn helper_return_with_defer(cond: bool, trace: &str): i32 {
 
 fn test_defer_early_return(t: &Tally) {
 	var trace1 = "";
-	val r1 = helper_return_with_defer(true, &trace1);
+	val r1 = helper_return_with_defer(true, trace1);
 	check(r1 == 42, "early return value must be 42", t);
 	check(trace1 == "defer_inner;defer_outer;", "early return must unwind all active defers in LIFO", t);
 
 	var trace2 = "";
-	val r2 = helper_return_with_defer(false, &trace2);
+	val r2 = helper_return_with_defer(false, trace2);
 	check(r2 == 100, "normal return value must be 100", t);
 	check(trace2 == "after_if;defer_outer;", "normal path must run defers before return", t);
 }
@@ -599,32 +599,32 @@ fn main() {
 
 	var t = Tally(0);
 
-	test_range_closed_asc(&t);
-	test_range_closed_desc(&t);
-	test_range_open(&t);
-	test_range_half_open(&t);
-	test_range_half_open_index(&t);
-	test_range_half_open_empty(&t, 0);
-	test_range_bound_type(&t, 5);
-	test_iter_list(&t);
-	test_iter_str(&t);
-	test_iter_member(&t);
-	test_nested(&t);
-	test_break_continue(&t);
-	test_loop_var_is_fresh(&t);
-	test_generic_for(&t);
-	test_iterable_trait(&t);
-	test_indexed_for(&t);
-	test_array_literal(&t);
-	test_in_candidate_list(&t);
-	test_iter_string_builder(&t);
-	test_iter_struct_elements(&t);
-	test_iter_list_field(&t);
-	test_defer_basic(&t);
-	test_defer_block(&t);
-	test_defer_nested_scopes(&t);
-	test_defer_early_return(&t);
-	test_defer_loop(&t);
+	test_range_closed_asc(t);
+	test_range_closed_desc(t);
+	test_range_open(t);
+	test_range_half_open(t);
+	test_range_half_open_index(t);
+	test_range_half_open_empty(t, 0);
+	test_range_bound_type(t, 5);
+	test_iter_list(t);
+	test_iter_str(t);
+	test_iter_member(t);
+	test_nested(t);
+	test_break_continue(t);
+	test_loop_var_is_fresh(t);
+	test_generic_for(t);
+	test_iterable_trait(t);
+	test_indexed_for(t);
+	test_array_literal(t);
+	test_in_candidate_list(t);
+	test_iter_string_builder(t);
+	test_iter_struct_elements(t);
+	test_iter_list_field(t);
+	test_defer_basic(t);
+	test_defer_block(t);
+	test_defer_nested_scopes(t);
+	test_defer_early_return(t);
+	test_defer_loop(t);
 
 	if (t.fails != 0) {
 		println("[FAILED] Bootstrap for-loop tests");

@@ -713,7 +713,7 @@ impl Parser {
 		if (self.match_token(TokenType.OPEN_PAREN)) {
 			while (!self.check(TokenType.CLOSE_PAREN) && !self.is_end()) {
 				val iter_start = self.current;
-				self.parse_attribute_arg(&args);
+				self.parse_attribute_arg(args);
 				if (!self.match_token(TokenType.COMMA)) break;
 				self.ensure_progress(iter_start);
 			}
@@ -727,7 +727,7 @@ impl Parser {
 		var attrs = List<Attribute>();
 		while (self.check(TokenType.AT)) {
 			val iter_start = self.current;
-			self.parse_attribute(&attrs);
+			self.parse_attribute(attrs);
 			self.ensure_progress(iter_start);
 		}
 		return attrs;

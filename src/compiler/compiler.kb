@@ -30,7 +30,7 @@ impl Compiler {
 	// ------------------------------------------------------------------------
 
 	pub fn compile(&self): !CompilerErr {
-		self.options.compile_with_arena(&self.arena) !: err -> {
+		self.options.compile_with_arena(self.arena) !: err -> {
 			self.arena.reset();
 			return err;
 		};
