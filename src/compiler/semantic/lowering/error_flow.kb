@@ -349,7 +349,7 @@ impl LoweringPass {
 		val id_n = self.next_eu_id();
 		val tmp_name = "__eu_prop_${id_n}";
 		val tmp_decl = self.arena.node(
-			NodeData.VarDeclStmt(false, tmp_name, self.arena.ast_type_from_type(eu_ty), op_low),
+			NodeData.VarDeclStmt(false, tmp_name, self.typed_ast_type(eu_ty, node.span), op_low),
 			node.span
 		);
 		prelude.add(tmp_decl);
@@ -433,13 +433,13 @@ impl LoweringPass {
 					val id_n = self.next_eu_id();
 					val out_name = "__eu_catch_${id_n}";
 					val eu_decl = self.arena.node(
-						NodeData.VarDeclStmt(true, out_name, self.arena.ast_type_from_type(res_ty!), null),
+						NodeData.VarDeclStmt(true, out_name, self.typed_ast_type(res_ty!, node.span), null),
 						node.span
 					);
 					prelude.add(eu_decl);
 					val tmp_src = "__eu_src_${id_n}";
 					prelude.add(self.arena.node(
-						NodeData.VarDeclStmt(false, tmp_src, self.arena.ast_type_from_type(src_ty!), ce.expr),
+						NodeData.VarDeclStmt(false, tmp_src, self.typed_ast_type(src_ty!, node.span), ce.expr),
 						node.span
 					));
 					val src_id = self.arena.node(NodeData.IdentifierExpr(tmp_src), node.span);
@@ -472,7 +472,7 @@ impl LoweringPass {
 						);
 						self.symtab.set_node_type(err_mem, err_ty);
 						else_stmts += self.arena.node(
-							NodeData.VarDeclStmt(false, ce.err_name, self.arena.ast_type_from_type(err_ty), err_mem),
+							NodeData.VarDeclStmt(false, ce.err_name, self.typed_ast_type(err_ty, node.span), err_mem),
 							node.span
 						);
 					}
@@ -528,7 +528,7 @@ impl LoweringPass {
 				}
 				val cname = "__eu_catch_${self.next_eu_id()}";
 				val hoisted = self.arena.node(
-					NodeData.VarDeclStmt(true, cname, self.arena.ast_type_from_type(res_ty), node),
+					NodeData.VarDeclStmt(true, cname, self.typed_ast_type(res_ty, node.span), node),
 					node.span
 				);
 				prelude.add(hoisted);
@@ -543,7 +543,7 @@ impl LoweringPass {
 						val low_l = self.lower_eu_expr(b.left, prelude, false);
 						val l_ty = self.type_of(low_l);
 						val tmp_name = "__eu_elvis_${self.next_eu_id()}";
-						val ty_ast = if (l_ty != null) self.arena.ast_type_from_type(l_ty) else null;
+						val ty_ast = if (l_ty != null) self.typed_ast_type(l_ty, node.span) else null;
 						prelude.add(self.arena.node(
 							NodeData.VarDeclStmt(false, tmp_name, ty_ast, low_l),
 							node.span
@@ -602,7 +602,7 @@ impl LoweringPass {
 						node.span
 					);
 					prelude.add(self.arena.node(
-						NodeData.VarDeclStmt(true, cname, self.arena.ast_type_from_type(bool_ty), def_val),
+						NodeData.VarDeclStmt(true, cname, self.typed_ast_type(bool_ty, node.span), def_val),
 						node.span
 					));
 					var r_pre = List<&AstNode>();
@@ -660,7 +660,7 @@ impl LoweringPass {
 					}
 					val cname = "__eu_if_${self.next_eu_id()}";
 					prelude.add(self.arena.node(
-						NodeData.VarDeclStmt(true, cname, self.arena.ast_type_from_type(res_ty), null),
+						NodeData.VarDeclStmt(true, cname, self.typed_ast_type(res_ty, node.span), null),
 						node.span
 					));
 					var t_pre = List<&AstNode>();
@@ -745,7 +745,7 @@ impl LoweringPass {
 				if (!allow_top_catch && self.when_has_blocks(we) && res_ty?.kind != DataType.NONE) {
 					val cname = "__eu_when_${self.next_eu_id()}";
 					prelude.add(self.arena.node(
-						NodeData.VarDeclStmt(false, cname, self.arena.ast_type_from_type(res_ty), node),
+						NodeData.VarDeclStmt(false, cname, self.typed_ast_type(res_ty, node.span), node),
 						node.span
 					));
 					val cid = self.arena.node(NodeData.IdentifierExpr(cname), node.span);

@@ -195,7 +195,7 @@ impl LoweringPass {
 
 		val tmp_name = "__mf_tmp_${self.next_eu_id()}";
 		val f_ty = self.type_of(fault_expr);
-		val ty_ast = if (f_ty != null) self.arena.ast_type_from_type(f_ty) else null;
+		val ty_ast = if (f_ty != null) self.typed_ast_type(f_ty, loc_node.span) else null;
 		prelude.add(self.arena.node(
 			NodeData.VarDeclStmt(false, tmp_name, ty_ast, fault_expr),
 			loc_node.span

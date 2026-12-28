@@ -35,6 +35,12 @@ impl LoweringPass {
 
 	pub new(symtab: &SymbolTable, arena: &Arena, decl: ?&DeclarationCollector) => Self(symtab, arena, decl);
 
+	fn typed_ast_type(&self, ty: *Type, span: Span): &AstNode {
+		val n = self.arena.ast_type_from_type(ty, span);
+		self.symtab.set_node_type(n, ty);
+		return n;
+	}
+
 	pub fn lower_program(&self, program_node: &AstNode) {
 		if (program_node is Program as prog) {
 			for (decl in prog) {
