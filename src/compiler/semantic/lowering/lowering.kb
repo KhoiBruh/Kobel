@@ -5,7 +5,7 @@ mod compiler.semantic.lowering;
  * Lowering Pass
  *
  * Runs after `check_program`, when every checked expression already carries its
- * resolved type. It rewrites sugar into forms the C backend can emit directly
+ * resolved type. It rewrites sugar into forms codegen can emit directly
  * and returns replacement nodes instead of mutating a node's kind in place.
  * ============================================================================
  */
@@ -28,6 +28,17 @@ pub struct LoweringPass {
 	pub current_eu_id: usz = 0,
 	pub in_any_fault_main: bool = false
 }
+
+// Internal lowering<->codegen intrinsic protocol: lowering emits calls under
+// these names, codegen (`compiler.codegen.call`) dispatches on them.
+pub const INTRINSIC_CONCAT: str = "kobel_concat";
+pub const INTRINSIC_STREQ: str = "kobel_streq";
+pub const INTRINSIC_STRCMP: str = "kobel_strcmp";
+pub const INTRINSIC_MEMEQ: str = "kobel_memeq";
+pub const INTRINSIC_SLICE: str = "kobel_slice";
+pub const INTRINSIC_SLICE1: str = "kobel_slice1";
+pub const INTRINSIC_NULL_STR: str = "kobel_null_str";
+pub const INTRINSIC_FAULT_STR_PREFIX: str = "__kobel_fault_str_";
 
 impl LoweringPass {
 
@@ -552,7 +563,7 @@ impl LoweringPass {
 					span
 				) else expr;
 				return self.arena.interp_call(
-					"__kobel_fault_str_${s.info.c_name}", arg, span
+					"${INTRINSIC_FAULT_STR_PREFIX}${s.info.c_name}", arg, span
 				);
 			}
 		}
@@ -751,7 +762,7 @@ impl LoweringPass {
 				?.kind == DataType.STR -> self.arena.node(
 					NodeData.CallExpr(
 						self.arena.node(
-							NodeData.IdentifierExpr("kobel_null_str"),
+							NodeData.IdentifierExpr(INTRINSIC_NULL_STR),
 							node.span
 						),
 						List<&AstNode>(), List<&AstNode>()
@@ -801,7 +812,7 @@ impl LoweringPass {
 			if (call.args.len >= 2) {
 				args += call.args[1];
 				val callee_id = self.arena.node(
-					NodeData.IdentifierExpr("kobel_slice"),
+					NodeData.IdentifierExpr(INTRINSIC_SLICE),
 					node.span
 				);
 				val slice_call = self.arena.node(
@@ -812,7 +823,7 @@ impl LoweringPass {
 			}
 
 			val callee_id = self.arena.node(
-				NodeData.IdentifierExpr("kobel_slice1"),
+				NodeData.IdentifierExpr(INTRINSIC_SLICE1),
 				node.span
 			);
 			val slice1_call = self.arena.node(

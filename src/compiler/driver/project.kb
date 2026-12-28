@@ -99,14 +99,12 @@ pub fn load_project_config_optional(manifest_path: str): ProjectConfig ! Compile
 
 pub fn apply_project_build_config(opts: &CompileOptions, config: *ProjectConfig) {
 	opts.quiet_redirect = config.quiet_redirect;
-	opts.exe_suffix = config.exe_ext;
 	opts.cflags.clear();
 	opts.cflags.extend(config.cflags);
 	opts.ldflags.clear();
 	opts.ldflags.extend(config.ldflags);
 
 	opts.llvm_compiler = if (!config.llvm_cc.empty()) config.llvm_cc else config.cc;
-	opts.llvm_cmd = config.llvm_cmd;
 	opts.llvm_obj_cmd = config.llvm_obj_cmd;
 	opts.llvm_quiet_redirect = if (!config.llvm_quiet_redirect.empty()) config.llvm_quiet_redirect else config.quiet_redirect;
 	opts.llvm_exe_suffix = if (!config.llvm_exe_ext.empty()) config.llvm_exe_ext else config.exe_ext;

@@ -5,6 +5,7 @@ use std.collections.*;
 use compiler.ast.*;
 use compiler.semantic.types.*;
 use compiler.semantic.symbols.*;
+use compiler.semantic.lowering.*;
 use llvm.*;
 
 /*
@@ -229,7 +230,7 @@ impl LlvmCodeGen {
 	}
 
 	pub fn emit_fault_str_fn(&self, en: *EnumInfo): ?*LlvmFnInfo {
-		val fname = "__kobel_fault_str_${en.c_name}";
+		val fname = "${INTRINSIC_FAULT_STR_PREFIX}${en.c_name}";
 		val existing = self.fn_infos[fname];
 		if (existing != null) return existing;
 		val f_ty = self.ensure_payload_enum_def(en);

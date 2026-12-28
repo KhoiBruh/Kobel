@@ -32,7 +32,7 @@ impl Arena {
 		args += self.node(NodeData.LiteralExpr(Literal.INTEGER, "2"), span);
 		args += a;
 		args += b_node;
-		val callee = self.node(NodeData.IdentifierExpr("kobel_concat"), span);
+		val callee = self.node(NodeData.IdentifierExpr(INTRINSIC_CONCAT), span);
 		return self.node(NodeData.CallExpr(callee, args, List<&AstNode>()), span);
 	}
 
@@ -46,7 +46,7 @@ impl Arena {
 		for (p in pieces) {
 			args += p;
 		}
-		val callee = self.node(NodeData.IdentifierExpr("kobel_concat"), span);
+		val callee = self.node(NodeData.IdentifierExpr(INTRINSIC_CONCAT), span);
 		return self.node(NodeData.CallExpr(callee, args, List<&AstNode>()), span);
 	}
 
@@ -61,7 +61,7 @@ impl Arena {
 		var eargs = List<&AstNode>();
 		eargs += left;
 		eargs += right;
-		val callee = self.node(NodeData.IdentifierExpr("kobel_streq"), span);
+		val callee = self.node(NodeData.IdentifierExpr(INTRINSIC_STREQ), span);
 		val eq_call = self.node(NodeData.CallExpr(callee, eargs, List<&AstNode>()), span);
 		if (is_neq) {
 			return self.node(NodeData.UnaryExpr(TokenType.BANG, eq_call, false), span);
@@ -80,7 +80,7 @@ impl Arena {
 		var cargs = List<&AstNode>();
 		cargs += left;
 		cargs += right;
-		val callee = self.node(NodeData.IdentifierExpr("kobel_strcmp"), span);
+		val callee = self.node(NodeData.IdentifierExpr(INTRINSIC_STRCMP), span);
 		val cmp_call = self.node(NodeData.CallExpr(callee, cargs, List<&AstNode>()), span);
 		val zero = self.node(NodeData.LiteralExpr(Literal.INTEGER, "0"), span);
 		return self.node(NodeData.BinaryExpr(cmp_call, op, zero), span);
@@ -99,7 +99,7 @@ impl Arena {
 		eargs += self.node(NodeData.UnaryExpr(TokenType.AMPERSAND, left, false), span);
 		eargs += self.node(NodeData.UnaryExpr(TokenType.AMPERSAND, right, false), span);
 		eargs += self.node(NodeData.LiteralExpr(Literal.INTEGER, "${size}"), span);
-		val callee = self.node(NodeData.IdentifierExpr("kobel_memeq"), span);
+		val callee = self.node(NodeData.IdentifierExpr(INTRINSIC_MEMEQ), span);
 		val eq_call = self.node(NodeData.CallExpr(callee, eargs, List<&AstNode>()), span);
 		if (is_neq) {
 			return self.node(NodeData.UnaryExpr(TokenType.BANG, eq_call, false), span);

@@ -83,7 +83,6 @@ pub struct SemanticTable {
 	pub ident_names: HashMap<usz, str> = HashMap(),
 	pub obj_replaces: HashMap<usz, &AstNode> = HashMap(),
 	pub var_types: HashMap<usz, *Type> = HashMap(),
-	pub emit_typedefs: HashMap<usz, bool> = HashMap(),
 	pub next_lambda_id: usz = 1,
 	pub next_fault_code: u32 = 1,
 	pub main_uses_any_fault: bool = false,
@@ -114,7 +113,6 @@ impl SemanticTable {
 		self.ident_names.reset();
 		self.obj_replaces.reset();
 		self.var_types.reset();
-		self.emit_typedefs.reset();
 		self.checked_var_decls.reset();
 		self.checked_mut_self_fns.reset();
 		self.mutated_decl_keys.reset();

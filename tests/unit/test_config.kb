@@ -195,11 +195,11 @@ fn test_entry_precedence(): bool {
 fn test_expand_cmd_template(): bool {
 	val tpl = "TMPDIR=\"{build_dir}\" {cc} -o {output} {input} {cflags} {ldflags}";
 	var empty = List<str>();
-	val plain = expand_cmd_template(tpl, "build/a.c", "build/a", "gcc", &empty, &empty, ">/dev/null 2>&1", false);
-	if (plain != "TMPDIR=\"build\" gcc -o build/a build/a.c") return false;
+	val plain = expand_cmd_template(tpl, "build/a.obj", "build/a", "lld-link", &empty, &empty, ">/dev/null 2>&1", false);
+	if (plain != "TMPDIR=\"build\" lld-link -o build/a build/a.obj") return false;
 
-	val quiet = expand_cmd_template(tpl, "build/a.c", "build/a", "gcc", &empty, &empty, ">/dev/null 2>&1", true);
-	if (quiet != "TMPDIR=\"build\" gcc -o build/a build/a.c >/dev/null 2>&1") return false;
+	val quiet = expand_cmd_template(tpl, "build/a.obj", "build/a", "lld-link", &empty, &empty, ">/dev/null 2>&1", true);
+	if (quiet != "TMPDIR=\"build\" lld-link -o build/a build/a.obj >/dev/null 2>&1") return false;
 
 	var cf = List<str>();
 	cf += "-O2";
@@ -208,15 +208,15 @@ fn test_expand_cmd_template(): bool {
 	lf += "-lvulkan";
 	val full = expand_cmd_template(
 		"{cc} {cflags} -o {output} {input} {ldflags} {quiet}",
-		"build/my file.c", "build/out.exe", "clang-cl", &cf, &lf, ">nul 2>nul", true
+		"build/my file.obj", "build/out.exe", "lld-link", &cf, &lf, ">nul 2>nul", true
 	);
-	if (full != "clang-cl -O2 \"-Imy dir\" -o build/out.exe \"build/my file.c\" -lvulkan >nul 2>nul") return false;
+	if (full != "lld-link -O2 \"-Imy dir\" -o build/out.exe \"build/my file.obj\" -lvulkan >nul 2>nul") return false;
 
 	val no_quiet = expand_cmd_template(
 		"{cc} {cflags} -o {output} {input} {ldflags} {quiet}",
-		"build/a.c", "build/a.exe", "clang-cl", &empty, &lf, ">nul 2>nul", false
+		"build/a.obj", "build/a.exe", "lld-link", &empty, &lf, ">nul 2>nul", false
 	);
-	return no_quiet == "clang-cl -o build/a.exe build/a.c -lvulkan";
+	return no_quiet == "lld-link -o build/a.exe build/a.obj -lvulkan";
 }
 
 fn test_archive_and_deps_config(): bool {
@@ -430,12 +430,8 @@ fn test_llvm_os_overrides(): bool {
 		[llvm.windows]
 		cc = "clang-cl"
 		exe_ext = ".exe"
-		cmd = '{cc} -o {output} {input} {cflags} {ldflags} /link /DEFAULTLIB:libcmt'
 		quiet = ">nul 2>nul"
 		ldflags = ["/NOLOGO"]
-
-		[llvm.unix]
-		cmd = '{cc} -Wno-override-module -o {output} {input} {cflags} {ldflags}'
 
 		[llvm.linux]
 		ldflags = ["-lm"]
@@ -447,18 +443,15 @@ fn test_llvm_os_overrides(): bool {
 	if (win.llvm_quiet_redirect != ">nul 2>nul") return false;
 	if (win.llvm_cflags.len != 1 || win.llvm_cflags[0] != "-O1") return false;
 	if (win.llvm_ldflags.len != 1 || win.llvm_ldflags[0] != "/NOLOGO") return false;
-	if ("DEFAULTLIB:libcmt" !in win.llvm_cmd) return false;
 
 	val lin = ProjectConfig.load_for_os(tmp_path, "linux") !: return false;
 	if (lin.llvm_cc != "clang") return false;
 	if (lin.llvm_ldflags.len != 1 || lin.llvm_ldflags[0] != "-lm") return false;
-	if ("-Wno-override-module" !in lin.llvm_cmd) return false;
 
 	var opts = CompileOptions();
 	apply_project_build_config(&opts, &win);
 	if (opts.llvm_compiler != "clang-cl") return false;
 	if (opts.llvm_exe_suffix != ".exe") return false;
-	if (opts.llvm_cmd != win.llvm_cmd) return false;
 
 	p.remove() !: {};
 	return true;

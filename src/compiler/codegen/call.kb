@@ -5,6 +5,7 @@ use std.collections.*;
 use compiler.ast.*;
 use compiler.lexer.*;
 use compiler.semantic.types.*;
+use compiler.semantic.lowering.*;
 use llvm.*;
 
 /*
@@ -132,9 +133,9 @@ impl LlvmCodeGen {
 			self.builder.unreachable();
 			return EmitResult(true, zero);
 		}
-		if (callee == "kobel_null_str") return EmitResult(true, self.zero_val(self.kobel_str_ty()));
-		if (callee.starts_with("__kobel_fault_str_") && call.args.len == 1) {
-			val fname = callee.slice(18, callee.len);
+		if (callee == INTRINSIC_NULL_STR) return EmitResult(true, self.zero_val(self.kobel_str_ty()));
+		if (callee.starts_with(INTRINSIC_FAULT_STR_PREFIX) && call.args.len == 1) {
+			val fname = callee.slice(INTRINSIC_FAULT_STR_PREFIX.len, callee.len);
 			val en = self.symtab?.find_enum_info(fname);
 			if (en != null && en.is_fault) {
 				val f_info_opt = self.emit_fault_str_fn(en);
@@ -150,26 +151,26 @@ impl LlvmCodeGen {
 			val l = self.builder.extract_value(self.emit_expr(call.args[0]), 1, "str.len");
 			return EmitResult(true, self.builder.icmp(IntPred.EQ, l, self.ctx.const_i64(0), "str.empty"));
 		}
-		if ((callee == "kobel_slice" && call.args.len == 3) || (callee == "kobel_slice1" && call.args.len == 2)) {
-			val en_n: ?*AstNode = if (callee == "kobel_slice") call.args[2] else null;
+		if ((callee == INTRINSIC_SLICE && call.args.len == 3) || (callee == INTRINSIC_SLICE1 && call.args.len == 2)) {
+			val en_n: ?*AstNode = if (callee == INTRINSIC_SLICE) call.args[2] else null;
 			return EmitResult(true, self.emit_slice_helper(self.emit_expr(call.args[0]), call.args[1], en_n));
 		}
-		if (callee == "kobel_concat" && call.args.len >= 1) {
+		if (callee == INTRINSIC_CONCAT && call.args.len >= 1) {
 			var parts = List<LlvmValue>();
 			for (i in 1..<call.args.len) parts += self.emit_expr_to_str(call.args[i]);
 			return EmitResult(true, self.emit_str_concat(&parts));
 		}
-		if (callee == "kobel_streq" && call.args.len == 2) {
+		if (callee == INTRINSIC_STREQ && call.args.len == 2) {
 			return EmitResult(true, self.emit_str_eq(self.emit_expr(call.args[0]), self.emit_expr(call.args[1]), false));
 		}
-		if (callee == "kobel_strcmp" && call.args.len == 2) {
+		if (callee == INTRINSIC_STRCMP && call.args.len == 2) {
 			val info = self.ensure_rt_strcmp();
 			var c_args = List<LlvmValue>();
 			c_args += self.spill_str(self.emit_expr(call.args[0]));
 			c_args += self.spill_str(self.emit_expr(call.args[1]));
 			return EmitResult(true, self.builder.call(info.fn_ty, info.val_ref, &c_args, "strcmp"));
 		}
-		if (callee == "kobel_memeq" && call.args.len == 3) {
+		if (callee == INTRINSIC_MEMEQ && call.args.len == 3) {
 			val a_ptr = self.emit_expr(call.args[0]);
 			val b_ptr = self.emit_expr(call.args[1]);
 			val a_u = call.args[0].unwrap_group();

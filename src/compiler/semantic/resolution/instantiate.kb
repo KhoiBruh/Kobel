@@ -365,7 +365,7 @@ impl TypeResolver {
 		};
 
 		val view_node = self.arena.node(
-			NodeData.StructDecl(name, List<GenericParam>(), ast_fields, public, false, true),
+			NodeData.StructDecl(name, List<GenericParam>(), ast_fields, public, false),
 			span
 		);
 		self.symtab.set_ident_name(view_node, name);

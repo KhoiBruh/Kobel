@@ -245,17 +245,6 @@ impl SymbolTable {
 		return p.read();
 	}
 
-	pub fn set_emit_typedef(*self, node: ?*AstNode, emit: bool) {
-		if (node == null) return;
-		self.sem.emit_typedefs[node.addr()] = emit;
-	}
-
-	pub fn should_emit_typedef(*self, node: ?*AstNode, fallback: bool): bool {
-		if (node == null) return fallback;
-		val p = self.sem.emit_typedefs.get(node.addr()) ?: return fallback;
-		return p.read();
-	}
-
 	// Returns the enclosing local/parameter symbol if `name` is resolved in `boundary`
 	// or an ancestor scope of `boundary`, or null if resolved inside the lambda or globally.
 	pub fn lookup_local_at_or_above(*self, name: str, boundary: ?*Scope): ?*Symbol {

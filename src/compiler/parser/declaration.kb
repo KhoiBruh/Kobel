@@ -209,7 +209,7 @@ impl Parser {
 				"Empty or forward struct 'struct ${name_tok.text};' is not allowed; structs must declare fields inside '{ ... }', or use 'object ${name_tok.text} { ... }' for static functions and constants"
 			);
 			return self.node(
-				NodeData.StructDecl(name_tok.text, type_params, List<StructField>(), public, true, true),
+				NodeData.StructDecl(name_tok.text, type_params, List<StructField>(), public, true),
 				kw.span
 			);
 		}
@@ -265,7 +265,7 @@ impl Parser {
 			);
 		}
 		return self.node(
-			NodeData.StructDecl(name_tok.text, type_params, fields, public, false, true),
+			NodeData.StructDecl(name_tok.text, type_params, fields, public, false),
 			kw.span
 		);
 	}

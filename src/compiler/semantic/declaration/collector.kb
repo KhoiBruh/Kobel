@@ -363,8 +363,6 @@ impl DeclarationCollector {
 				};
 				val fwd_st = fwd_st_opt ?: return;
 				fwd_st.is_defined = true;
-				// A forward declaration elsewhere already emits this type's typedef.
-				if (existing.ast_node != node) self.symtab.set_emit_typedef(node, false);
 				val def_name = s.name;
 				self.symtab.set_ident_name(node, fwd_st.c_name);
 				var fwd_private = false;

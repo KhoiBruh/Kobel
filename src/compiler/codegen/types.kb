@@ -190,7 +190,7 @@ impl LlvmCodeGen {
 		return self.llvm_type_from_type(en.underlying);
 	}
 
-	pub fn llvm_type_from_name(*self, name: str): LlvmType => when (name) {
+	pub fn llvm_type_from_name(&self, name: str): LlvmType => when (name) {
 		"none" -> self.ctx.void_ty();
 		"bool" -> self.ctx.i1_ty();
 		"char", "i8", "u8" -> self.ctx.i8_ty();
@@ -200,7 +200,10 @@ impl LlvmCodeGen {
 		"f32" -> self.ctx.f32_ty();
 		"f64" -> self.ctx.f64_ty();
 		"str" -> LlvmType(self.str_ty!);
-		else -> self.ctx.ptr_ty();
+		else -> {
+			self.errors += "llvm-c: unknown type name '${name}'";
+			yield self.ctx.ptr_ty();
+		}
 	};
 
 	pub fn llvm_type_from_type(&self, ty: ?*Type): LlvmType {
@@ -268,7 +271,10 @@ impl LlvmCodeGen {
 				if (at.size > 0) yield self.llvm_type_from_ast(at.element_type).array_of(at.size as u64);
 				yield self.ctx.ptr_ty();
 			}
-			else -> self.ctx.i64_ty();
+			else -> {
+				self.errors += "llvm-c: unsupported type node kind for LLVM type mapping";
+				yield self.ctx.i64_ty();
+			}
 		};
 	}
 

@@ -8,7 +8,7 @@
 
 - **Paradigm:** Procedural with object-oriented and functional features. No `class` keyword: `struct` holds data, `impl` holds behavior, `object` holds non-instantiable static functions and constants, and `trait` provides static abstraction.
 - **Dispatch:** 100% static compile-time dispatch. No virtual method tables (vtables), no runtime type overhead.
-- **Compilation model:** Kobel source (`.kb`) → C99 source → native binary via any C compiler (`cl` by default on Windows, `gcc`/`clang` on POSIX).
+- **Compilation model:** Kobel source (`.kb`) → LLVM IR (via the LLVM-C API) → object file → native binary via the configured linker (`lld-link` on Windows).
 - **Memory model:** Explicit ownership without garbage collection. Values have single ownership and are freed at scope end. Raw pointers (`*T` read-only, `&T` mutable) are available for low-level systems programming.
 - **Error model:** Explicit error union types (`T ! E` and `!E`) backed by `fault` declarations, propagation (`?`), catch/recovery (`!:`), force-unwrap (`!`), and null-safety operators (`?.` and `?:`).
 
