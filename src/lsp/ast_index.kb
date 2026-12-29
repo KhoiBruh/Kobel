@@ -1664,7 +1664,6 @@ impl IndexWalker {
 				self.walk_stmt(node.handler);
 				self.pop_scope();
 			}
-			is ErrorUnionWrapExpr -> if (node.value != null) self.walk_expr(node.value);
 		}
 	}
 

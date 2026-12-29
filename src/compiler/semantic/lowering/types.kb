@@ -1,0 +1,399 @@
+mod compiler.semantic.lowering;
+
+use std.collections.List;
+
+use compiler.core.Span;
+use compiler.ast.*;
+use compiler.ir.*;
+use compiler.semantic.types.*;
+use compiler.semantic.symbols.*;
+
+/*
+ * ============================================================================
+ * compiler.semantic.lowering.types — Semantic Type -> ir.TypeId + drop-glue
+ *
+ * Maps `compiler.semantic.types.Type` into `ir.Module`'s flat concrete type
+ * table, synthesizes `__kobel_drop_<Struct>` as ordinary `ir.Function`s, and
+ * inserts explicit `Coerce` and `EuWrap` IR expressions.
+ * ============================================================================
+ */
+
+impl IrLowerer {
+
+	pub fn register_enum_vals(&self, info: *EnumInfo) {
+		for (m in info.members) {
+			self.enum_vals["${info.c_name}__${m.name}"] = m.value;
+			self.enum_vals["${info.c_name}__${m.name}__TAG"] = m.value;
+			self.enum_vals["${info.name}__${m.name}__TAG"] = m.value;
+			self.enum_vals["${info.name}.${m.name}"] = m.value;
+		}
+	}
+
+	pub fn find_struct_by_cname(*self, cname: str): ?*StructType {
+		for (entry in self.symtab.struct_types) {
+			if (entry.ty is TypePayload.Struct as sp) {
+				if (cname in [sp.info.c_name, sp.info.name]) return sp.info;
+			}
+		}
+		for (en in self.symtab.enums) {
+			if (!en.is_payload && !en.is_fault) continue;
+			for (m in en.members) {
+				if (m.payload_ty is TypePayload.Struct as sp) {
+					if (cname in [sp.info.c_name, sp.info.name]) return sp.info;
+				}
+			}
+		}
+		return null;
+	}
+
+	pub fn lower_enum(&self, info: *EnumInfo): EnumId {
+		val existing = self.enum_map[info.c_name];
+		if (existing != null) return existing.read();
+
+		val underlying_ty = self.lower_type(info.underlying);
+		var max_p: u64 = 8;
+		var variants = List<VariantDef>();
+		for (m in info.members) {
+			var ps = OptStruct.NONE;
+			if (m.payload_ty is TypePayload.Struct as sp) {
+				ps = OptStruct.SOME(self.lower_struct(sp.info));
+			}
+			if (m.payload_ty != null && (m.payload_ty.size as u64) > max_p) {
+				max_p = m.payload_ty.size as u64;
+			}
+			variants += VariantDef(m.name, m.value, m.err_code, ps);
+		}
+		max_p = ((max_p + 7) / 8) * 8;
+		val eid = self.ir.add_enum(
+			info.c_name, info.name, info.is_payload, info.is_fault,
+			underlying_ty, max_p, variants
+		);
+		self.enum_map[info.c_name] = eid;
+		return eid;
+	}
+
+	pub fn lower_struct(&self, info: *StructType): StructId {
+		val existing = self.struct_map[info.c_name];
+		if (existing != null) return existing.read();
+
+		val sid = self.ir.reserve_struct(info.c_name);
+		self.struct_map[info.c_name] = sid;
+
+		var fields = List<FieldDef>();
+		for (f in info.fields) {
+			fields += FieldDef(f.name, self.lower_type(f.type_ptr));
+		}
+		self.ir.set_struct_fields(sid, fields);
+		return sid;
+	}
+
+	pub fn ensure_drop_glue(&self, ty: ?*Type): OptFunction {
+		val t = ty ?: return OptFunction.NONE;
+		if (!t.needs_drop()) return OptFunction.NONE;
+		if (t is TypePayload.Struct as sp) {
+			val st = sp.info;
+			val sid = self.lower_struct(st);
+			val existing = self.drop_glues[sid.index];
+			if (existing != null) return OptFunction.SOME(existing.read());
+
+			val helper_name = "__kobel_drop_${st.c_name}";
+			val void_ty = self.ir.void_ty();
+			val fid = self.ir.reserve_function(helper_name, void_ty);
+			self.drop_glues[sid.index] = fid;
+			self.ir.set_struct_drop(sid, fid);
+
+			val self_st_ty = self.ir.struct_ty(sid);
+			val self_ptr_ty = self.ir.ptr_ty(self_st_ty, true);
+			self.ir.set_fn_flags(fid, true, false);
+			val p_self = self.ir.fn_add_param(fid, "self", self_ptr_ty, true);
+			val pl_self = self.ir.fn_add_place(fid, self_st_ty, PlaceKind.Local(p_self));
+
+			var stmts = List<StmtId>();
+			if (!st.drop_c_name.empty()) {
+				val user_drop = self.ensure_fn(st.drop_c_name);
+				if (user_drop is OptFunction.SOME as ud) {
+					val self_addr = self.ir.fn_add_expr(fid, self_ptr_ty, ExprKind.AddrOf(pl_self));
+					var d_args = List<ExprId>();
+					d_args += self_addr;
+					val d_call = self.ir.fn_add_expr(
+						fid, void_ty,
+						ExprKind.CallDirect(ud.id, self.ir.fn_push_exprs(fid, d_args), OptVarargPack.NONE)
+					);
+					stmts += self.ir.fn_add_stmt(fid, StmtKind.Expr(d_call));
+				}
+			}
+
+			var fi = st.fields.len;
+			while (fi > 0) {
+				fi--;
+				val f_info = st.fields[fi];
+				val f_drop = self.ensure_drop_glue(f_info.type_ptr);
+				if (f_drop is OptFunction.SOME as fd) {
+					val f_ty = self.lower_type(f_info.type_ptr);
+					val f_ptr_ty = self.ir.ptr_ty(f_ty, true);
+					val f_pl = self.ir.fn_add_place(fid, f_ty, PlaceKind.Field(pl_self, sid, fi as u32));
+					val f_addr = self.ir.fn_add_expr(fid, f_ptr_ty, ExprKind.AddrOf(f_pl));
+					var f_args = List<ExprId>();
+					f_args += f_addr;
+					val f_call = self.ir.fn_add_expr(
+						fid, void_ty,
+						ExprKind.CallDirect(fd.id, self.ir.fn_push_exprs(fid, f_args), OptVarargPack.NONE)
+					);
+					stmts += self.ir.fn_add_stmt(fid, StmtKind.Expr(f_call));
+				}
+			}
+			stmts += self.ir.fn_add_stmt(fid, StmtKind.Return(OptExpr.NONE));
+			self.ir.set_fn_body(fid, self.ir.fn_add_stmt(fid, StmtKind.Block(self.ir.fn_push_stmts(fid, stmts))));
+			return OptFunction.SOME(fid);
+		}
+		return OptFunction.NONE;
+	}
+
+	pub fn lower_type(&self, ty: ?*Type): TypeId {
+		val t = ty ?: return self.ir.void_ty();
+		if (t is TypePayload.Enum as ep) {
+			return self.ir.enum_ty(self.lower_enum(ep.info));
+		}
+		return when (t.kind) {
+			DataType.NONE -> self.ir.prim_ty(PrimKind.VOID);
+			DataType.BOOL -> self.ir.prim_ty(PrimKind.BOOL);
+			DataType.CHAR -> self.ir.prim_ty(PrimKind.CHAR);
+			DataType.I8 -> self.ir.prim_ty(PrimKind.I8);
+			DataType.I16 -> self.ir.prim_ty(PrimKind.I16);
+			DataType.I32 -> self.ir.prim_ty(PrimKind.I32);
+			DataType.I64 -> self.ir.prim_ty(PrimKind.I64);
+			DataType.ISZ -> self.ir.prim_ty(PrimKind.ISZ);
+			DataType.U8 -> self.ir.prim_ty(PrimKind.U8);
+			DataType.U16 -> self.ir.prim_ty(PrimKind.U16);
+			DataType.U32 -> self.ir.prim_ty(PrimKind.U32);
+			DataType.U64 -> self.ir.prim_ty(PrimKind.U64);
+			DataType.USZ -> self.ir.prim_ty(PrimKind.USZ);
+			DataType.F32 -> self.ir.prim_ty(PrimKind.F32);
+			DataType.F64 -> self.ir.prim_ty(PrimKind.F64);
+			DataType.STR -> self.ir.prim_ty(PrimKind.STR);
+			DataType.POINTER -> {
+				if (t is TypePayload.Pointer as pt) {
+					yield self.ir.ptr_ty(self.lower_type(pt.pointee), pt.mutable);
+				}
+				yield self.ir.ptr_ty(self.ir.prim_ty(PrimKind.U8), false);
+			}
+			DataType.STRUCT -> {
+				if (t is TypePayload.Struct as sp) {
+					val en = self.symtab.find_enum_info(sp.info.c_name) ?: self.symtab.find_enum_info(sp.info.name);
+					if (en != null && (en.is_payload || en.is_fault)) {
+						yield self.ir.enum_ty(self.lower_enum(en));
+					}
+					yield self.ir.struct_ty(self.lower_struct(sp.info));
+				}
+				yield self.ir.ptr_ty(self.ir.prim_ty(PrimKind.U8), false);
+			}
+			DataType.ARRAY -> {
+				if (t is TypePayload.Array as arr && arr.length > 0) {
+					yield self.ir.array_ty(self.lower_type(arr.elem), arr.length as u64);
+				}
+				yield self.ir.ptr_ty(self.ir.prim_ty(PrimKind.U8), false);
+			}
+			DataType.TUPLE -> {
+				if (t is TypePayload.Tuple as tup) {
+					var elems = List<TypeId>();
+					for (el in tup.elements) elems += self.lower_type(el);
+					yield self.ir.tuple_ty(elems);
+				}
+				yield self.ir.void_ty();
+			}
+			DataType.ERROR_UNION -> {
+				if (t is TypePayload.ErrorUnion as eu) {
+					val ok_id = self.lower_type(eu.ok);
+					val err_id = self.lower_type(eu.err);
+					var max_b: u64 = 8;
+					if ((eu.ok.size as u64) > max_b) max_b = eu.ok.size as u64;
+					if ((eu.err.size as u64) > max_b) max_b = eu.err.size as u64;
+					max_b = ((max_b + 7) / 8) * 8;
+					yield self.ir.error_union_ty(eu.c_name, ok_id, err_id, max_b);
+				}
+				yield self.ir.void_ty();
+			}
+			DataType.FN_PTR -> {
+				if (t is TypePayload.FnPtr as fp) {
+					var ps = List<TypeId>();
+					for (pt in fp.param_types) ps += self.lower_type(pt);
+					yield self.ir.fn_ptr_ty(ps, self.lower_type(fp.return_type), false);
+				}
+				yield self.ir.ptr_ty(self.ir.prim_ty(PrimKind.U8), false);
+			}
+			DataType.FN -> {
+				if (t is TypePayload.Fn as ft) {
+					var ps = List<TypeId>();
+					for (pt in ft.param_types) ps += self.lower_type(pt);
+					yield self.ir.closure_ty(ps, self.lower_type(ft.return_type));
+				}
+				yield self.ir.closure_ty(List<TypeId>(), self.ir.void_ty());
+			}
+		};
+	}
+
+	pub fn lower_ast_type(&self, node: ?*AstNode): TypeId {
+		val n = node ?: return self.ir.void_ty();
+		val sem = self.node_ty(n);
+		if (sem != null) return self.lower_type(sem);
+		return when (n) {
+			is PointerType as pt -> self.ir.ptr_ty(self.lower_ast_type(pt.pointee), pt.mutable);
+			is ArrayType as at -> self.ir.array_ty(self.lower_ast_type(at.element_type), at.size as u64);
+			is FnPtrType as fp -> {
+				var ps = List<TypeId>();
+				for (pt in fp.param_types) ps += self.lower_ast_type(pt);
+				yield self.ir.fn_ptr_ty(ps, self.lower_ast_type(fp.return_type), false);
+			}
+			is FnType as ft -> {
+				var ps = List<TypeId>();
+				for (pt in ft.param_types) ps += self.lower_ast_type(pt);
+				yield self.ir.closure_ty(ps, self.lower_ast_type(ft.return_type));
+			}
+			is NamedType as nt -> self.lower_type_name(nt.name);
+			else -> self.ir.void_ty();
+		};
+	}
+
+	pub fn lower_type_name(&self, name: str): TypeId {
+		val prim: TypeId = when (name) {
+			"none" -> self.ir.prim_ty(PrimKind.VOID);
+			"bool" -> self.ir.prim_ty(PrimKind.BOOL);
+			"char" -> self.ir.prim_ty(PrimKind.CHAR);
+			"i8" -> self.ir.prim_ty(PrimKind.I8);
+			"i16" -> self.ir.prim_ty(PrimKind.I16);
+			"i32" -> self.ir.prim_ty(PrimKind.I32);
+			"i64" -> self.ir.prim_ty(PrimKind.I64);
+			"isz" -> self.ir.prim_ty(PrimKind.ISZ);
+			"u8" -> self.ir.prim_ty(PrimKind.U8);
+			"u16" -> self.ir.prim_ty(PrimKind.U16);
+			"u32" -> self.ir.prim_ty(PrimKind.U32);
+			"u64" -> self.ir.prim_ty(PrimKind.U64);
+			"usz" -> self.ir.prim_ty(PrimKind.USZ);
+			"f32" -> self.ir.prim_ty(PrimKind.F32);
+			"f64" -> self.ir.prim_ty(PrimKind.F64);
+			"str" -> self.ir.prim_ty(PrimKind.STR);
+			else -> TypeId(999999);
+		};
+		if (prim.index != 999999) return prim;
+		val st = self.find_struct_by_cname(name);
+		if (st != null) return self.ir.struct_ty(self.lower_struct(st));
+		val en = self.symtab.find_enum_info(name);
+		if (en != null) return self.ir.enum_ty(self.lower_enum(en));
+		return self.ir.ptr_ty(self.ir.prim_ty(PrimKind.U8), false);
+	}
+
+	pub fn is_aggregate_type(*self, id: TypeId): bool {
+		val vt = self.ir[id];
+		return when (vt.kind) {
+			is .Struct, .Tuple, .Array, .ErrorUnion, .Closure -> true;
+			is .Enum as e -> self.ir[e.eid].is_payload || self.ir[e.eid].is_fault;
+			else -> false;
+		};
+	}
+
+	pub fn int_bit_width(*self, id: TypeId): u32 {
+		val vt = self.ir[id];
+		return when (vt.kind) {
+			is .Prim as p -> when (p.kind) {
+				PrimKind.BOOL -> 1;
+				PrimKind.CHAR, PrimKind.I8, PrimKind.U8 -> 8;
+				PrimKind.I16, PrimKind.U16 -> 16;
+				PrimKind.I32, PrimKind.U32 -> 32;
+				PrimKind.I64, PrimKind.U64, PrimKind.ISZ, PrimKind.USZ -> 64;
+				else -> 0;
+			};
+			is .Enum as e -> {
+				val ed = self.ir[e.eid];
+				yield if (!ed.is_payload && !ed.is_fault) self.int_bit_width(ed.underlying) else 0;
+			}
+			else -> 0;
+		};
+	}
+
+	pub fn is_type_unsigned(*self, id: TypeId): bool {
+		val vt = self.ir[id];
+		return when (vt.kind) {
+			is .Prim as p -> p.kind.is_unsigned() || p.kind == PrimKind.BOOL;
+			is .Enum as e -> {
+				val ed = self.ir[e.eid];
+				yield if (!ed.is_payload && !ed.is_fault) self.is_type_unsigned(ed.underlying) else false;
+			}
+			else -> false;
+		};
+	}
+
+	pub fn coerce_expr(&self, expr_id: ExprId, dst_ty: TypeId, span: Span): ExprId {
+		val src_ty = self.cur_expr(expr_id).ty;
+		if (src_ty == dst_ty) return expr_id;
+		val src_vt = self.ir[src_ty];
+		val dst_vt = self.ir[dst_ty];
+		if (dst_vt.is_void()) return expr_id;
+
+		// Destination is bool -> TO_BOOL
+		if (dst_ty == self.ir.bool_ty()) {
+			return self.cur_add_expr(dst_ty, ExprKind.Coerce(CoerceKind.TO_BOOL, expr_id), span);
+		}
+		// Pointer <-> Pointer / FunctionPtr (same LLVM `ptr`)
+		val src_ptr_like = src_vt.is_ptr() || src_vt.kind is ValueTypeKind.FunctionPtr;
+		val dst_ptr_like = dst_vt.is_ptr() || dst_vt.kind is ValueTypeKind.FunctionPtr;
+		if (src_ptr_like && dst_ptr_like) return expr_id;
+
+		val sw = self.int_bit_width(src_ty);
+		val dw = self.int_bit_width(dst_ty);
+		val src_u = self.is_type_unsigned(src_ty);
+		val dst_u = self.is_type_unsigned(dst_ty);
+		val sf = src_vt.is_float();
+		val df = dst_vt.is_float();
+
+		if (sw > 0 && dw > 0) {
+			if (sw == dw) return expr_id;
+			val kind = if (sw < dw) (if (src_u) CoerceKind.INT_ZEXT else CoerceKind.INT_SEXT)
+				else CoerceKind.INT_TRUNC;
+			return self.cur_add_expr(dst_ty, ExprKind.Coerce(kind, expr_id), span);
+		}
+		if (sf && df) {
+			val kind = if (src_ty == self.ir.prim_ty(PrimKind.F32)) CoerceKind.FLOAT_EXT else CoerceKind.FLOAT_TRUNC;
+			return self.cur_add_expr(dst_ty, ExprKind.Coerce(kind, expr_id), span);
+		}
+		if (sw > 0 && df) {
+			val kind = if (src_u) CoerceKind.UINT_TO_FLOAT else CoerceKind.SINT_TO_FLOAT;
+			return self.cur_add_expr(dst_ty, ExprKind.Coerce(kind, expr_id), span);
+		}
+		if (sf && dw > 0) {
+			val kind = if (dst_u) CoerceKind.FLOAT_TO_UINT else CoerceKind.FLOAT_TO_SINT;
+			return self.cur_add_expr(dst_ty, ExprKind.Coerce(kind, expr_id), span);
+		}
+		if (src_vt.is_ptr() && dw > 0) {
+			return self.cur_add_expr(dst_ty, ExprKind.Coerce(CoerceKind.PTR_TO_INT, expr_id), span);
+		}
+		if (sw > 0 && dst_vt.is_ptr()) {
+			return self.cur_add_expr(dst_ty, ExprKind.Coerce(CoerceKind.INT_TO_PTR, expr_id), span);
+		}
+		return expr_id;
+	}
+
+	// Wraps a bare ok value or fault value when an ErrorUnion type is expected.
+	pub fn wrap_for_eu_if_needed(&self, expr_id: ExprId, target_ty: TypeId, span: Span): ExprId {
+		val src_ty = self.cur_expr(expr_id).ty;
+		if (src_ty == target_ty) return expr_id;
+		val tgt_vt = self.ir[target_ty];
+		if (tgt_vt.kind is ValueTypeKind.ErrorUnion as eu) {
+			if (src_ty == eu.err_ty) {
+				return self.cur_add_expr(
+					target_ty,
+					ExprKind.EuWrap(false, OptExpr.SOME(expr_id), false, OptFaultLoc.NONE),
+					span
+				);
+			}
+			val coerced = self.coerce_expr(expr_id, eu.ok_ty, span);
+			val opt_v = if (self.ir[eu.ok_ty].is_void()) OptExpr.NONE else OptExpr.SOME(coerced);
+			return self.cur_add_expr(
+				target_ty,
+				ExprKind.EuWrap(true, opt_v, false, OptFaultLoc.NONE),
+				span
+			);
+		}
+		return self.coerce_expr(expr_id, target_ty, span);
+	}
+
+}

@@ -203,6 +203,10 @@ impl Kobel {
 						opts.only_emit_ll = true;
 					}
 				}
+				"-emit-ir" -> {
+					i++;
+					if (i < self.args.len) opts.emit_ir_path = self.args[i];
+				}
 				"-O0" -> opts.opt_level = 0;
 				"-O1" -> opts.opt_level = 1;
 				"-O2" -> opts.opt_level = 2;

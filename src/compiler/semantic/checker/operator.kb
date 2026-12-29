@@ -8,7 +8,6 @@ use compiler.lexer.*;
 use compiler.semantic.types.*;
 use compiler.semantic.symbols.*;
 use compiler.semantic.declaration.*;
-use compiler.semantic.lowering.*;
 
 impl BodyChecker {
 	pub fn check_binary_expr(&self, node: &AstNode, expected: ?*Type = null): *Type {
@@ -544,9 +543,9 @@ impl BodyChecker {
 						NodeData.IsExpr(bin.left, dummy_t, ""),
 						unwrapped_el.span
 					);
+					val pat_kind = if (ei.is_fault) IsPatternKind.FAULT else IsPatternKind.PAYLOAD_ENUM;
 					val pat_info = IsPatternInfo(
-						ei.tag_field, base_s.c_name, is_ptr,
-						"", false, "${mi!.value}"
+						pat_kind, is_ptr, mi!.value, true, 0, ei, null, false, ""
 					);
 					self.set_is_pattern(unwrapped_el, pat_info);
 					self.set_is_pattern(is_node, pat_info);

@@ -90,15 +90,6 @@ pub enum NodeData {
 		origin: ?*FaultOrigin
 	),
 	CatchExpr(expr: &AstNode, err_name: str, handler: &AstNode),
-	ErrorUnionWrapExpr(
-		c_type: str,
-		is_ok: bool,
-		value: ?&AstNode,
-		is_any_fault: bool,
-		fail_file: str,
-		fail_line: usz,
-		fail_col: usz
-	),
 	SizeOfParam(param_index: usz, size_text: str),
 
 	// Statements

@@ -1,0 +1,236 @@
+mod compiler.ir;
+
+use std.traits.Stringer;
+use compiler.core.Span;
+
+/*
+ * ============================================================================
+ * compiler.ir.expr — Flat pool-indexed expressions, places, and patterns
+ *
+ * Every expression carries its concrete `TypeId` and source `Span`. Variable-
+ * length child sequences use `IdRange` into `Function`'s side-pools so all
+ * `Expr`, `Place`, and `MatchArm` records stay pure POD with zero raw pointers.
+ * ============================================================================
+ */
+
+pub enum UnaryOp {
+	NEG_INT,
+	NEG_FLOAT,
+	LOGICAL_NOT,
+	BIT_NOT
+}
+
+impl Stringer for UnaryOp {
+	pub fn to_str(*self): str => when (self) {
+		UnaryOp.NEG_INT -> "ineg";
+		UnaryOp.NEG_FLOAT -> "fneg";
+		UnaryOp.LOGICAL_NOT -> "not";
+		UnaryOp.BIT_NOT -> "bitnot";
+	};
+}
+
+pub enum BinaryOp {
+	ADD,
+	SUB,
+	MUL,
+	DIV,
+	REM,
+	BIT_AND,
+	BIT_OR,
+	BIT_XOR,
+	SHL,
+	SHR,
+	EQ,
+	NE,
+	LT,
+	LE,
+	GT,
+	GE
+}
+
+impl Stringer for BinaryOp {
+	pub fn to_str(*self): str => when (self) {
+		BinaryOp.ADD -> "add";
+		BinaryOp.SUB -> "sub";
+		BinaryOp.MUL -> "mul";
+		BinaryOp.DIV -> "div";
+		BinaryOp.REM -> "rem";
+		BinaryOp.BIT_AND -> "and";
+		BinaryOp.BIT_OR -> "or";
+		BinaryOp.BIT_XOR -> "xor";
+		BinaryOp.SHL -> "shl";
+		BinaryOp.SHR -> "shr";
+		BinaryOp.EQ -> "eq";
+		BinaryOp.NE -> "ne";
+		BinaryOp.LT -> "lt";
+		BinaryOp.LE -> "le";
+		BinaryOp.GT -> "gt";
+		BinaryOp.GE -> "ge";
+	};
+}
+
+pub enum CoerceKind {
+	INT_SEXT,
+	INT_ZEXT,
+	INT_TRUNC,
+	FLOAT_EXT,
+	FLOAT_TRUNC,
+	SINT_TO_FLOAT,
+	UINT_TO_FLOAT,
+	FLOAT_TO_SINT,
+	FLOAT_TO_UINT,
+	TO_BOOL,
+	PTR_TO_INT,
+	INT_TO_PTR
+}
+
+impl Stringer for CoerceKind {
+	pub fn to_str(*self): str => when (self) {
+		CoerceKind.INT_SEXT -> "sext";
+		CoerceKind.INT_ZEXT -> "zext";
+		CoerceKind.INT_TRUNC -> "trunc";
+		CoerceKind.FLOAT_EXT -> "fpext";
+		CoerceKind.FLOAT_TRUNC -> "fptrunc";
+		CoerceKind.SINT_TO_FLOAT -> "sitofp";
+		CoerceKind.UINT_TO_FLOAT -> "uitofp";
+		CoerceKind.FLOAT_TO_SINT -> "fptosi";
+		CoerceKind.FLOAT_TO_UINT -> "fptoui";
+		CoerceKind.TO_BOOL -> "to_bool";
+		CoerceKind.PTR_TO_INT -> "ptrtoint";
+		CoerceKind.INT_TO_PTR -> "inttoptr";
+	};
+}
+
+pub enum PlaceKind {
+	Local(local: LocalId),
+	Global(global: GlobalId),
+	Deref(ptr: ExprId),
+	Field(base: PlaceId, sid: StructId, field_idx: u32),
+	EnumPayloadField(base: PlaceId, eid: EnumId, variant_struct: StructId, field_idx: u32),
+	TupleElem(base: PlaceId, idx: u32),
+	Index(base: PlaceId, idx: ExprId, elem_ty: TypeId, is_array: bool),
+	TempValue(expr: ExprId)
+}
+
+pub struct Place {
+	pub ty: TypeId,
+	pub kind: PlaceKind,
+	pub span: Span = Span()
+}
+
+pub enum TagCheckKind {
+	PLAIN_ENUM,
+	PAYLOAD_ENUM,
+	FAULT,
+	ERROR_UNION_OK,
+	ERROR_UNION_ERR,
+	ERROR_UNION_FAULT_VARIANT,
+	TAGGED_STRUCT,
+	TAGGED_STRUCT_DATA
+}
+
+pub struct TagCheck {
+	pub kind: TagCheckKind = TagCheckKind.PLAIN_ENUM,
+	pub check_null: bool = false,
+	pub tag_value: i64 = 0,
+	pub tag_field_idx: u32 = 0,
+	pub target_enum: OptEnum = OptEnum.NONE,
+	pub target_struct: OptStruct = OptStruct.NONE,
+	pub payload_ptr: bool = false
+}
+
+pub struct MatchArm {
+	pub patterns: IdRange,
+	pub is_else: bool = false,
+	pub body_stmt: OptStmt = OptStmt.NONE,
+	pub body_expr: OptExpr = OptExpr.NONE,
+	pub span: Span = Span()
+}
+
+pub struct CaptureInit {
+	pub init_expr: ExprId
+}
+
+pub struct VarargPack {
+	pub fixed_count: u32 = 0,
+	pub elem_ty: TypeId
+}
+
+pub enum OptVarargPack {
+	NONE,
+	SOME(pack: VarargPack)
+}
+
+pub enum SafeStepKind {
+	Field(sid: StructId, field_idx: u32, result_ty: TypeId),
+	CallDirect(fn_id: FunctionId, args: IdRange, result_ty: TypeId),
+	PtrRead(elem_ty: TypeId)
+}
+
+pub struct SafeStep {
+	pub kind: SafeStepKind
+}
+
+pub enum CatchHandler {
+	Expr(expr: ExprId),
+	Stmt(stmt: StmtId)
+}
+
+pub enum ExprKind {
+	// Literals
+	IntLit(value: i64, is_signed: bool),
+	FloatLit(value: f64),
+	BoolLit(value: bool),
+	CharLit(byte: u8),
+	StrLit(decoded: str),
+	NullLit,
+	ZeroInit,
+
+	// Places, moves & function references
+	Load(place: PlaceId),
+	Move(local: LocalId),
+	AddrOf(place: PlaceId),
+	FunctionRef(fn_id: FunctionId),
+	ExternRef(ext_id: ExternId),
+
+	// Operators & conversions
+	Unary(op: UnaryOp, operand: ExprId),
+	Binary(op: BinaryOp, lhs: ExprId, rhs: ExprId, is_unsigned: bool, is_float: bool),
+	ShortCircuit(is_and: bool, lhs: ExprId, rhs: ExprId),
+	Coerce(kind: CoerceKind, operand: ExprId),
+
+	// Aggregates & closures
+	StructInit(sid: StructId, fields: IdRange),
+	EnumInit(eid: EnumId, variant_idx: u32, args: IdRange, origin: OptFaultLoc),
+	TupleInit(elems: IdRange),
+	ArrayInit(elem_ty: TypeId, elems: IdRange),
+	ClosureInit(trampoline: FunctionId, env_struct: OptStruct, captures: IdRange),
+
+	// Calls
+	CallDirect(fn_id: FunctionId, args: IdRange, varargs: OptVarargPack),
+	CallExtern(ext_id: ExternId, args: IdRange),
+	CallFunctionPtr(callee: ExprId, args: IdRange),
+	CallClosure(callee: ExprId, args: IdRange),
+	CallIntrinsic(intr: Intrinsic, args: IdRange),
+
+	// Error unions & null-safety
+	EuWrap(is_ok: bool, value: OptExpr, is_main_result: bool, fail_loc: OptFaultLoc),
+	Try(operand: ExprId, ok_ty: TypeId, target_is_main_result: bool, fail_loc: OptFaultLoc),
+	Unwrap(operand: ExprId),
+	Catch(operand: ExprId, err_local: OptLocal, handler: CatchHandler),
+	SafeNav(base: ExprId, steps: IdRange),
+	Elvis(lhs: ExprId, rhs_expr: OptExpr, rhs_stmt: OptStmt),
+
+	// Control flow & pattern matching
+	If(cond: ExprId, then_expr: ExprId, else_expr: ExprId),
+	Match(subject: OptExpr, arms: IdRange),
+	TagTest(subject: ExprId, check: TagCheck, alias_local: OptLocal),
+	RangeTest(val_expr: ExprId, start_expr: ExprId, end_expr: ExprId, inclusive: bool, is_unsigned: bool),
+	Block(stmts: IdRange, tail: OptExpr)
+}
+
+pub struct Expr {
+	pub ty: TypeId,
+	pub kind: ExprKind,
+	pub span: Span = Span()
+}

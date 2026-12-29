@@ -63,8 +63,8 @@ The compilation pipeline is executed sequentially in `src/compiler/driver/pipeli
 |---|---|---|---|
 | **[1/4] Load** | `load_program` | `loader`, `lexer`, `parser`, `ast` | Recursively resolves modules from `use` statements. Lexes and parses each file into an AST. |
 | **[2/4] Collect** | `collect_program` | `semantic.declaration`, `semantic.resolution` | Collects top-level declarations, registers generic templates, resolves type annotations, and monomorphizes generic structs and functions. |
-| **[3/4] Check & Lower** | `check_program`, `lower_program` | `semantic.checker`, `semantic.lowering` | Typechecks function and method bodies using side-table annotations, resolves generic methods, and lowers language sugar (`for` loops, string interpolation, operator calls) into lowered AST nodes. |
-| **[4/4] Codegen** | `gen_program` | `codegen` | Emits LLVM IR via the LLVM-C API, verifies it, runs `default<O0..O3>` passes when `-O` is given, then emits an object and links it — unless `-emit-ll` is passed, which writes the `.ll` text only. |
+| **[3/4] Check & Lower** | `check_program`, `lower_program`, `verify` | `semantic.checker`, `semantic.lowering`, `ir` | Typechecks function and method bodies using side-table annotations, resolves generic methods, lowers AST + `SymbolTable` directly into a verified, self-contained `compiler.ir.Module` (zero AST mutation, zero raw pointers). |
+| **[4/4] Codegen** | `emit_module` | `codegen` | Consumes ONLY `compiler.ir.Module` (zero AST/Sema imports), emits LLVM IR via the LLVM-C API, verifies it, runs `default<O0..O3>` passes when `-O` is given, then emits an object and links it — unless `-emit-ll` or `-emit-ir` is passed. |
 
 ### Module Search Roots
 
@@ -94,7 +94,7 @@ Commands:
   version           Display compiler version
 
 Direct compilation:
-  kobel <source.kb> [-o <out.exe>] [-emit-ll <out.ll>] [-O0|-O1|-O2|-O3] [-I <dir>]
+  kobel <source.kb> [-o <out.exe>] [-emit-ll <out.ll>] [-emit-ir <out.ir>] [-O0|-O1|-O2|-O3] [-I <dir>]
 ```
 
 ---
@@ -112,14 +112,15 @@ Kobel/
 │   │   ├── lexer/                    # Token types and scanner
 │   │   ├── parser/                   # Recursive descent parser
 │   │   ├── loader/                   # Module loader (file-path modules, SourceMap)
+│   │   ├── ir/                       # Typed Structured IR (Module, Function, pools, verify, printer)
 │   │   ├── semantic/                 # Semantic analysis passes & type system
 │   │   │   ├── types/                # Core types, primitives, and composite layouts
 │   │   │   ├── symbols/              # Symbol, SymbolTable, Generics, Annotations
 │   │   │   ├── resolution/           # Resolver, monomorph registry, instantiate, clone, rewrite
 │   │   │   ├── declaration/          # Declaration collector & member registration
-│   │   │   ├── checker/              # Type checker, expression/statement analysis, pattern matching
-│   │   │   └── lowering/             # Syntactic desugaring (loops, interpolation, operator calls)
-│   │   ├── codegen/           # LLVM-C IR emitter (generator, program, statement, expression, call, control, pattern, closure, drop, error_union, types, runtime, rt_emit, literal, function)
+│   │   │   ├── checker/              # Type checker, expression/statement analysis, for desugaring, pattern matching
+│   │   │   └── lowering/             # AST + SymbolTable -> compiler.ir.Module lowering (IrLowerer)
+│   │   ├── codegen/                  # Pure IR -> LLVM-C API backend (IrCodeGen, zero AST/Sema imports)
 │   │   └── driver/                   # Pipeline driver, options, and commands
 │   ├── config/                       # TOML configuration parser
 │   ├── fmt/                          # Code formatter
@@ -145,9 +146,11 @@ Kobel/
 
 ## 6. Core Engineering Invariants
 
-1. **AST Immutability (I1):** AST nodes parsed during Stage 1 remain structurally immutable. Per-instance type information, method resolutions, and identifier mangling are recorded in semantic side tables (`InstanceRecord.ann_map`). High-level nodes are never mutated in place; transformed nodes are substituted via `resolved_node`.
-2. **Codegen Type-Blindness (I2):** The LLVM-C code generator (`LlvmCodeGen`) performs zero type inference. It strictly reads `node.type_ptr` and `node.resolved_*` annotations produced by semantic analysis. If an expression lacks a resolved type, semantic analysis has failed.
+1. **AST Immutability (I1):** AST nodes parsed during Stage 1 remain structurally immutable. Per-instance type information, method resolutions, and identifier mangling are recorded in semantic side tables (`InstanceRecord.ann_map`). Lowering (`IrLowerer`) reads the checked AST and emits fresh value-owned `compiler.ir` nodes without mutating AST nodes in place.
+2. **Typed IR Boundary & Backend Isolation (I2):** `compiler.ir` is a self-contained, value-owned, pool-indexed structured IR (`Module`, `Function`, `Stmt`, `Expr`, `Place`, `ValueType`, `Intrinsic`) verified by `Module.verify()` before codegen runs. `compiler.codegen` (`IrCodeGen`) imports ONLY `compiler.ir`, `compiler.core`, `llvm`, and `std.*` — it has zero AST/Sema imports and performs zero type inference or source-level desugaring.
 3. **One-Way Module Dependencies:** The dependency graph is strictly acyclic:
-   `std.*` → `compiler.core` → `compiler.lexer` → `compiler.ast` → `compiler.parser` → `compiler.loader` → `compiler.semantic.types` → `compiler.semantic.symbols` → `compiler.semantic.resolution` → `compiler.semantic.declaration` → `compiler.semantic.lowering` → `compiler.semantic.checker` → `compiler.codegen` (on the `llvm` package) → `compiler.driver` → `main`.
-   Zero dependency cycles across subsystems. Check it by walking every `mod`/`use` pair before adding an import; `checker` depends on `lowering` (it calls `desugar_for` while checking a `for` body), so lowering must never import checker.
+   `std.*` → `compiler.core` → `compiler.ir`
+   `std.*` → `compiler.core` → `compiler.lexer` → `compiler.ast` → `compiler.parser` → `compiler.loader` → `compiler.semantic.types` → `compiler.semantic.symbols` → `compiler.semantic.resolution` → `compiler.semantic.declaration` → `compiler.semantic.checker` → `compiler.semantic.lowering` (also → `compiler.ir`)
+   `compiler.codegen` depends ONLY on `std.*`, `compiler.core`, `compiler.ir`, and `llvm` → `compiler.driver` → `main`.
+   Zero dependency cycles across subsystems (`checker` never imports `lowering`, `codegen` never imports `ast`/`semantic`).
 4. **Byte-Identical Fixpoint:** Any valid refactoring of compiler passes must preserve byte-identical LLVM IR output when the compiler compiles itself.

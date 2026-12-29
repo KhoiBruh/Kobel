@@ -1,0 +1,384 @@
+mod compiler.codegen;
+
+use std.collections.List;
+
+use compiler.ir.*;
+use llvm.*;
+
+/*
+ * ============================================================================
+ * compiler.codegen.stmt — Functions, statements, and compact defer/drop unwind
+ *
+ * Pre-allocates every `LocalId` in the function entry block (zero lexical
+ * shadow maps) and maintains a compact `LocalId`-based defer/drop stack
+ * shared uniformly by `Return`, `Break`, `Continue`, `Yield`, and `Try`.
+ * ============================================================================
+ */
+
+impl IrCodeGen {
+
+	pub fn enter_scope(&self) {
+		self.defer_marks += self.defers.len;
+	}
+
+	pub fn pop_scope_marks(&self) {
+		val mark = self.defer_marks.pop() !: 0;
+		while (self.defers.len > mark) {
+			self.defers.pop() !: break;
+		}
+	}
+
+	pub fn exit_scope(&self, *ir: Module) {
+		val mark = if (!self.defer_marks.empty()) self.defer_marks[self.defer_marks.len - 1] else 0;
+		self.emit_defers_unwind(ir, mark);
+		self.pop_scope_marks();
+	}
+
+	pub fn emit_conditional_drop(*self, slot: LlvmValue, flag: LlvmValue, drop_fn: FunctionId, clear_flag: bool) {
+		val proto = self.fn_protos[drop_fn.index as usz];
+		val fn_val = self.cur_fn();
+		val live = self.builder.load(self.ctx.i1_ty(), flag, "drop.live");
+		val do_bb = self.ctx.append_block(fn_val, "drop.run");
+		val skip_bb = self.ctx.append_block(fn_val, "drop.skip");
+		self.builder.cond_br(live, do_bb, skip_bb);
+		self.builder.position_at_end(do_bb);
+		if (clear_flag) self.builder.store(self.ctx.const_i1(false), flag);
+		var d_args = List<LlvmValue>();
+		d_args += slot;
+		self.builder.call_void(proto.fn_ty, proto.val_ref, d_args);
+		self.builder.br(skip_bb);
+		self.builder.position_at_end(skip_bb);
+	}
+
+	pub fn emit_defers_unwind(&self, *ir: Module, target_depth: usz) {
+		var i = self.defers.len;
+		while (i > target_depth) {
+			i--;
+			if (self.builder.has_terminator()) break;
+			when (self.defers[i]) {
+				is .UserDefer as ud -> self.emit_stmt(ir, ud.body);
+				is .LocalDrop as ld -> self.emit_conditional_drop(ld.slot, ld.flag, ld.drop_fn, false);
+			}
+		}
+	}
+
+	pub fn push_yield_frame(&self, slot: OptLlvmValue, ty: LlvmType, end_bb: LlvmBlock) {
+		self.yields += YieldFrame(slot, ty, end_bb, self.defers.len);
+	}
+
+	pub fn pop_yield_frame(&self) {
+		self.yields.pop() !: YieldFrame(OptLlvmValue.NONE, self.ctx.void_ty(), self.cur_fn().entry_block(), 0);
+	}
+
+	pub fn push_loop_frame(&self, break_bb: LlvmBlock, cont_bb: LlvmBlock) {
+		self.loops += LoopFrame(break_bb, cont_bb, self.defers.len);
+	}
+
+	pub fn pop_loop_frame(&self) {
+		val fb = self.cur_fn().entry_block();
+		self.loops.pop() !: LoopFrame(fb, fb, 0);
+	}
+
+	fn emit_main_cli_args(&self, fn_val: LlvmValue, p_ty: LlvmType, slot: LlvmValue) {
+		val argc_v = fn_val.param(0);
+		val argv_v = fn_val.param(1);
+		val i64_ty = self.ctx.i64_ty();
+		val ptr_ty = self.ctx.ptr_ty();
+		val str_ty = self.kobel_str_ty();
+		val zero = self.ctx.const_i64(0);
+		val has_args = self.builder.icmp(IntPred.SGT, argc_v, self.ctx.const_i32(0), "argc.pos");
+		val argc64 = self.builder.select(
+			has_args, self.builder.sext(argc_v, i64_ty, "argc.w"), zero, "argc.n"
+		);
+		val buf_slot = self.entry_alloca(ptr_ty, "argv.buf");
+		self.builder.store(ptr_ty.null_val(), buf_slot);
+
+		val alloc_bb = self.ctx.append_block(fn_val, "argv.alloc");
+		val loop_cond = self.ctx.append_block(fn_val, "argv.cond");
+		val loop_body = self.ctx.append_block(fn_val, "argv.body");
+		val done_bb = self.ctx.append_block(fn_val, "argv.done");
+		val idx_slot = self.entry_alloca(i64_ty, "argv.i");
+		self.builder.store(zero, idx_slot);
+		self.builder.cond_br(has_args, alloc_bb, done_bb);
+
+		self.builder.position_at_end(alloc_bb);
+		val malloc_fn = self.ensure_rt_fn("malloc", ptr_ty, i64_ty);
+		var m_args = List<LlvmValue>();
+		m_args += self.builder.mul(argc64, self.ctx.const_i64(16), "argv.bytes");
+		val raw_buf = self.builder.call(malloc_fn.fn_ty, malloc_fn.val_ref, m_args, "argv.mem");
+		self.builder.store(raw_buf, buf_slot);
+		self.builder.br(loop_cond);
+
+		self.builder.position_at_end(loop_cond);
+		val cur_i = self.builder.load(i64_ty, idx_slot, "argv.ci");
+		self.builder.cond_br(self.builder.icmp(IntPred.ULT, cur_i, argc64, "argv.lt"), loop_body, done_bb);
+
+		self.builder.position_at_end(loop_body);
+		val cstr_p = self.builder.load(
+			ptr_ty, self.builder.gep_elem(ptr_ty, argv_v, cur_i, "argv.pp"), "argv.cs"
+		);
+		val strlen_fn = self.ensure_rt_fn("strlen", i64_ty, ptr_ty);
+		var sl_args = List<LlvmValue>();
+		sl_args += cstr_p;
+		val cstr_len = self.builder.call(strlen_fn.fn_ty, strlen_fn.val_ref, sl_args, "argv.len");
+		val s_agg = self.builder.insert_value(
+			self.builder.insert_value(self.zero_val(str_ty), cstr_p, 0, "argv.sp"),
+			cstr_len, 1, "argv.sl"
+		);
+		val buf_cur = self.builder.load(ptr_ty, buf_slot, "argv.b");
+		self.builder.store(s_agg, self.builder.gep_elem(str_ty, buf_cur, cur_i, "argv.dst"));
+		self.builder.store(self.builder.add(cur_i, self.ctx.const_i64(1), "argv.ni"), idx_slot);
+		self.builder.br(loop_cond);
+
+		self.builder.position_at_end(done_bb);
+		self.builder.store_zero(p_ty, slot);
+		self.builder.store_field(p_ty, slot, 0, self.builder.load(ptr_ty, buf_slot, "argv.fb"), "args.d");
+		self.builder.store_field(p_ty, slot, 1, argc64, "args.l");
+	}
+
+	pub fn emit_function(&self, *ir: Module, fn_idx: usz): !CodegenError {
+		val f = ir.functions.at_ptr(fn_idx);
+		val proto = self.fn_protos[fn_idx];
+		val fn_val = proto.val_ref;
+		val entry_bb = self.ctx.append_block(fn_val, "entry");
+		self.builder.position_at_end(entry_bb);
+
+		self.cur_fn_idx = fn_idx;
+		self.cur_fn_val = OptLlvmValue.SOME(fn_val);
+		self.cur_ret_ty = OptLlvmType.SOME(proto.ret_ty);
+		self.cur_is_entry = f.is_entry;
+		self.locals.clear();
+		self.defers.clear();
+		self.defer_marks.clear();
+		self.loops.clear();
+		self.yields.clear();
+
+		if (f.is_entry && ir.alloc_hook_fn is OptFunction.SOME as ah) {
+			val hook_g = self.ensure_alloc_hook();
+			self.builder.store(self.fn_protos[ah.id.index as usz].val_ref, hook_g);
+		}
+
+		for (loc in f.locals) {
+			val ll_t = self.llvm_type(ir, loc.ty);
+			val eff_t = if (ll_t.is_void()) self.ctx.i8_ty() else ll_t;
+			val slot = self.entry_alloca(eff_t, loc.name);
+			var drop_flag = OptLlvmValue.NONE;
+			if (loc.drop_fn is OptFunction.SOME) {
+				val fl = self.entry_alloca(self.ctx.i1_ty(), "${loc.name}.live");
+				self.builder.store(self.ctx.const_i1(false), fl);
+				drop_flag = OptLlvmValue.SOME(fl);
+			}
+			self.locals += LocalSlot(slot, eff_t, loc.is_ptr_borrow, drop_flag, loc.drop_fn);
+		}
+
+		self.enter_scope();
+
+		if (f.is_entry && f.has_cli_args && !f.params.empty()) {
+			val p0 = f.params[0];
+			val ls = self.locals[p0.index as usz];
+			self.emit_main_cli_args(fn_val, ls.ty, ls.slot);
+		} else {
+			for (pi, lid in f.params) {
+				val ls = self.locals[lid.index as usz];
+				self.builder.store(fn_val.param(pi as u32), ls.slot);
+				if (ls.drop_fn is OptFunction.SOME as df && ls.drop_flag is OptLlvmValue.SOME as fl) {
+					self.builder.store(self.ctx.const_i1(true), fl.val_ref);
+					self.defers += DeferItem.LocalDrop(ls.slot, fl.val_ref, df.id);
+				}
+			}
+		}
+
+		if (f.body is OptStmt.SOME as b) {
+			self.emit_stmt(ir, b.id);
+		}
+
+		if (!self.builder.has_terminator()) {
+			self.exit_scope(ir);
+			if (f.is_entry) {
+				self.builder.ret(self.ctx.const_i32(0));
+			} else if (proto.ret_ty.is_void()) {
+				self.builder.ret_void();
+			} else {
+				self.builder.ret(self.zero_val(proto.ret_ty));
+			}
+		}
+		self.cur_fn_val = OptLlvmValue.NONE;
+	}
+
+	pub fn emit_stmt(&self, *ir: Module, sid: StmtId) {
+		val f = ir.functions.at_ptr(self.cur_fn_idx);
+		val st = f[sid];
+		when (st.kind) {
+			is .Block as b -> {
+				self.enter_scope();
+				for (i in 0..<b.stmts.count) {
+					if (self.builder.has_terminator()) break;
+					self.emit_stmt(ir, f.stmt_item_at(b.stmts, i));
+				}
+				if (!self.builder.has_terminator()) self.exit_scope(ir);
+				else self.pop_scope_marks();
+			}
+			is .Expr as e -> {
+				self.emit_expr(ir, e.expr);
+			}
+			is .LocalInit as li -> {
+				val ls = self.locals[li.local.index as usz];
+				val loc_def = f[li.local];
+				if (ir[loc_def.ty].is_void()) {
+					if (li.init is OptExpr.SOME as ie) self.emit_expr(ir, ie.id);
+					return;
+				}
+				when (li.init) {
+					is .SOME as ie -> {
+						val v = self.emit_expr(ir, ie.id);
+						if (!self.builder.has_terminator()) {
+							if (ls.ty.is_struct()) self.builder.store_zero(ls.ty, ls.slot);
+							self.builder.store(v, ls.slot);
+							if (ls.drop_fn is OptFunction.SOME as df && ls.drop_flag is OptLlvmValue.SOME as fl) {
+								self.builder.store(self.ctx.const_i1(true), fl.val_ref);
+								self.defers += DeferItem.LocalDrop(ls.slot, fl.val_ref, df.id);
+							}
+						}
+					}
+					is .NONE -> self.builder.store_zero(ls.ty, ls.slot);
+				}
+			}
+			is .Assign as a -> {
+				val ptr = self.emit_place(ir, a.place);
+				val v = self.emit_expr(ir, a.value);
+				if (a.drop_before is OptLocal.SOME as dl) {
+					val dls = self.locals[dl.id.index as usz];
+					if (dls.drop_fn is OptFunction.SOME as df && dls.drop_flag is OptLlvmValue.SOME as fl) {
+						self.emit_conditional_drop(dls.slot, fl.val_ref, df.id, true);
+					}
+				}
+				if (!self.builder.has_terminator() && !v.ty().is_void()) {
+					if (v.ty().is_struct()) self.builder.store_zero(v.ty(), ptr);
+					self.builder.store(v, ptr);
+				}
+				if (a.reactivate is OptLocal.SOME as rl) {
+					val rls = self.locals[rl.id.index as usz];
+					if (rls.drop_flag is OptLlvmValue.SOME as fl) {
+						self.builder.store(self.ctx.const_i1(true), fl.val_ref);
+					}
+				}
+			}
+			is .If as ifs -> {
+				val fn_val = self.cur_fn();
+				self.enter_scope();
+				val cond = self.to_i1(self.emit_expr(ir, ifs.cond));
+				val then_bb = self.ctx.append_block(fn_val, "if.then");
+				val end_bb = self.ctx.append_block(fn_val, "if.end");
+				val else_bb = if (ifs.else_stmt is OptStmt.SOME) self.ctx.append_block(fn_val, "if.else") else end_bb;
+				self.builder.cond_br(cond, then_bb, else_bb);
+
+				self.builder.position_at_end(then_bb);
+				self.emit_stmt(ir, ifs.then_stmt);
+				if (!self.builder.has_terminator()) {
+					self.exit_scope(ir);
+					self.builder.br(end_bb);
+				} else {
+					self.pop_scope_marks();
+				}
+				if (ifs.else_stmt is OptStmt.SOME as el) {
+					self.builder.position_at_end(else_bb);
+					self.emit_stmt(ir, el.id);
+					if (!self.builder.has_terminator()) self.builder.br(end_bb);
+				}
+				self.builder.position_at_end(end_bb);
+			}
+			is .While as wh -> {
+				val fn_val = self.cur_fn();
+				val cond_bb = self.ctx.append_block(fn_val, "while.cond");
+				val body_bb = self.ctx.append_block(fn_val, "while.body");
+				val end_bb = self.ctx.append_block(fn_val, "while.end");
+				self.builder.br(cond_bb);
+				self.builder.position_at_end(cond_bb);
+				self.builder.cond_br(self.to_i1(self.emit_expr(ir, wh.cond)), body_bb, end_bb);
+				self.push_loop_frame(end_bb, cond_bb);
+				self.builder.position_at_end(body_bb);
+				self.emit_stmt(ir, wh.body);
+				if (!self.builder.has_terminator()) self.builder.br(cond_bb);
+				self.pop_loop_frame();
+				self.builder.position_at_end(end_bb);
+			}
+			is .Match as mt -> {
+				self.emit_match(ir, ir.void_ty(), mt.subject, mt.arms);
+			}
+			is .Return as r -> {
+				val ret_ll = when (self.cur_ret_ty) {
+					is .SOME as rt -> rt.ty;
+					is .NONE -> self.ctx.void_ty();
+				};
+				when (r.value) {
+					is .SOME as rv -> {
+						val v = self.emit_expr(ir, rv.id);
+						if (!self.builder.has_terminator()) {
+							self.emit_defers_unwind(ir, 0);
+							if (self.cur_is_entry) self.builder.ret(self.ctx.const_i32(0));
+							else if (ret_ll.is_void()) self.builder.ret_void();
+							else self.builder.ret(v);
+						}
+					}
+					is .NONE -> {
+						self.emit_defers_unwind(ir, 0);
+						if (self.cur_is_entry) self.builder.ret(self.ctx.const_i32(0));
+						else if (ret_ll.is_void()) self.builder.ret_void();
+						else self.builder.ret(self.zero_val(ret_ll));
+					}
+				}
+			}
+			is .Break -> {
+				if (!self.loops.empty()) {
+					val lf = self.loops[self.loops.len - 1];
+					self.emit_defers_unwind(ir, lf.defer_depth);
+					self.builder.br(lf.break_bb);
+				}
+			}
+			is .Continue -> {
+				if (!self.loops.empty()) {
+					val lf = self.loops[self.loops.len - 1];
+					self.emit_defers_unwind(ir, lf.defer_depth);
+					self.builder.br(lf.cont_bb);
+				}
+			}
+			is .Yield as y -> {
+				if (!self.yields.empty()) {
+					val yf = self.yields[self.yields.len - 1];
+					if (y.value is OptExpr.SOME as yv) {
+						val v = self.emit_expr(ir, yv.id);
+						if (yf.slot is OptLlvmValue.SOME as ys && !self.builder.has_terminator()) {
+							self.builder.store(v, ys.val_ref);
+						}
+					}
+					if (!self.builder.has_terminator()) {
+						self.emit_defers_unwind(ir, yf.defer_depth);
+						self.builder.br(yf.end_bb);
+					}
+				} else {
+					// Top-level `yield` inside a multi-statement lambda block returns from the lambda.
+					val ret_ll = when (self.cur_ret_ty) {
+						is .SOME as rt -> rt.ty;
+						is .NONE -> self.ctx.void_ty();
+					};
+					if (y.value is OptExpr.SOME as yv) {
+						val v = self.emit_expr(ir, yv.id);
+						if (!self.builder.has_terminator()) {
+							self.emit_defers_unwind(ir, 0);
+							if (ret_ll.is_void()) self.builder.ret_void();
+							else self.builder.ret(v);
+						}
+					} else if (!self.builder.has_terminator()) {
+						self.emit_defers_unwind(ir, 0);
+						if (ret_ll.is_void()) self.builder.ret_void();
+						else self.builder.ret(self.zero_val(ret_ll));
+					}
+				}
+			}
+			is .Defer as d -> {
+				self.defers += DeferItem.UserDefer(d.body);
+			}
+		}
+	}
+
+}

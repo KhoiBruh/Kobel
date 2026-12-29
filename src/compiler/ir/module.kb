@@ -1,0 +1,330 @@
+mod compiler.ir;
+
+use std.collections.*;
+use compiler.core.Span;
+
+/*
+ * ============================================================================
+ * compiler.ir.module — Self-contained Typed IR Module
+ *
+ * Sole data contract passed from semantic lowering to LLVM-C codegen.
+ * Pre-interns every `PrimKind` at fixed indices (`0..16`) and stores all
+ * structs, enums, globals, externs, and reachable functions in flat value
+ * pools indexed by dense `u32` IDs.
+ * ============================================================================
+ */
+
+pub struct Module {
+	pub name: str = "kobel_module",
+	pub types: List<ValueType> = List(),
+	pub type_items: List<TypeId> = List(),
+	pub structs: List<StructDef> = List(),
+	pub struct_fields: List<FieldDef> = List(),
+	pub enums: List<EnumDef> = List(),
+	pub enum_variants: List<VariantDef> = List(),
+	pub globals: List<GlobalDef> = List(),
+	pub extern_fns: List<ExternFunction> = List(),
+	pub functions: List<Function> = List(),
+	pub entry_fn: OptFunction = OptFunction.NONE,
+	pub alloc_hook_fn: OptFunction = OptFunction.NONE,
+	pub main_uses_any_fault: bool = false
+}
+
+impl Module {
+
+	pub new(name: str = "kobel_module") {
+		var m = Self(name);
+		m.init_prims();
+		return m;
+	}
+
+	fn init_prims(&self) {
+		val prims = List<PrimKind>(
+			PrimKind.VOID, PrimKind.BOOL, PrimKind.CHAR,
+			PrimKind.I8, PrimKind.I16, PrimKind.I32, PrimKind.I64, PrimKind.ISZ,
+			PrimKind.U8, PrimKind.U16, PrimKind.U32, PrimKind.U64, PrimKind.USZ,
+			PrimKind.F32, PrimKind.F64, PrimKind.STR, PrimKind.MAIN_RESULT
+		);
+		for (p in prims) {
+			val tid = TypeId(self.types.len as u32);
+			self.types += ValueType(tid, ValueTypeKind.Prim(p));
+		}
+	}
+
+	pub fn prim_ty(*self, kind: PrimKind): TypeId => TypeId(kind.value as u32);
+
+	pub fn void_ty(*self): TypeId => self.prim_ty(PrimKind.VOID);
+	pub fn bool_ty(*self): TypeId => self.prim_ty(PrimKind.BOOL);
+	pub fn i32_ty(*self): TypeId => self.prim_ty(PrimKind.I32);
+	pub fn i64_ty(*self): TypeId => self.prim_ty(PrimKind.I64);
+	pub fn usz_ty(*self): TypeId => self.prim_ty(PrimKind.USZ);
+	pub fn str_ty(*self): TypeId => self.prim_ty(PrimKind.STR);
+
+	pub fn push_type_list(&self, *items: List<TypeId>): IdRange {
+		val start = self.type_items.len as u32;
+		for (item in items) self.type_items += item;
+		return IdRange(start, items.len as u32);
+	}
+
+	pub fn add_type(&self, kind: ValueTypeKind): TypeId {
+		val tid = TypeId(self.types.len as u32);
+		self.types += ValueType(tid, kind);
+		return tid;
+	}
+
+	pub fn ptr_ty(&self, pointee: TypeId, mutable: bool = false): TypeId {
+		for (t in self.types) {
+			if (t.kind is ValueTypeKind.Ptr as p && p.pointee == pointee && p.mutable == mutable) {
+				return t.id;
+			}
+		}
+		return self.add_type(ValueTypeKind.Ptr(pointee, mutable));
+	}
+
+	pub fn array_ty(&self, elem: TypeId, length: u64): TypeId {
+		for (t in self.types) {
+			if (t.kind is ValueTypeKind.Array as a && a.elem == elem && a.length == length) {
+				return t.id;
+			}
+		}
+		return self.add_type(ValueTypeKind.Array(elem, length));
+	}
+
+	pub fn struct_ty(&self, sid: StructId): TypeId {
+		for (t in self.types) {
+			if (t.kind is ValueTypeKind.Struct as s && s.sid == sid) return t.id;
+		}
+		return self.add_type(ValueTypeKind.Struct(sid));
+	}
+
+	pub fn enum_ty(&self, eid: EnumId): TypeId {
+		for (t in self.types) {
+			if (t.kind is ValueTypeKind.Enum as e && e.eid == eid) return t.id;
+		}
+		return self.add_type(ValueTypeKind.Enum(eid));
+	}
+
+	pub fn tuple_ty(&self, *elems: List<TypeId>): TypeId {
+		val range = self.push_type_list(elems);
+		return self.add_type(ValueTypeKind.Tuple(range));
+	}
+
+	pub fn error_union_ty(
+		&self, link_name: str, ok_ty: TypeId, err_ty: TypeId, payload_bytes: u64
+	): TypeId {
+		for (t in self.types) {
+			if (t.kind is ValueTypeKind.ErrorUnion as eu && eu.link_name == link_name) {
+				return t.id;
+			}
+		}
+		return self.add_type(ValueTypeKind.ErrorUnion(link_name, ok_ty, err_ty, payload_bytes));
+	}
+
+	pub fn fn_ptr_ty(&self, *params: List<TypeId>, ret: TypeId, is_c_vararg: bool = false): TypeId {
+		val range = self.push_type_list(params);
+		return self.add_type(ValueTypeKind.FunctionPtr(range, ret, is_c_vararg));
+	}
+
+	pub fn closure_ty(&self, *params: List<TypeId>, ret: TypeId): TypeId {
+		val range = self.push_type_list(params);
+		return self.add_type(ValueTypeKind.Closure(range, ret));
+	}
+
+	// Reserves a StructId upfront so self-referential pointer fields can reference it.
+	pub fn reserve_struct(&self, link_name: str, size: u64 = 0, align: u64 = 1): StructId {
+		val sid = StructId(self.structs.len as u32);
+		self.structs += StructDef(sid, link_name, IdRange(0, 0), OptFunction.NONE, size, align);
+		return sid;
+	}
+
+	pub fn set_struct_fields(&self, sid: StructId, *fields: List<FieldDef>) {
+		val start = self.struct_fields.len as u32;
+		for (f in fields) self.struct_fields += f;
+		var cur = self.structs[sid.index as usz];
+		cur.fields = IdRange(start, fields.len as u32);
+		self.structs[sid.index as usz] = cur;
+	}
+
+	pub fn set_struct_drop(&self, sid: StructId, drop_fn: FunctionId) {
+		var cur = self.structs[sid.index as usz];
+		cur.drop_fn = OptFunction.SOME(drop_fn);
+		self.structs[sid.index as usz] = cur;
+	}
+
+	pub fn add_enum(
+		&self,
+		link_name: str,
+		display_name: str,
+		is_payload: bool,
+		is_fault: bool,
+		underlying: TypeId,
+		payload_bytes: u64,
+		*variants: List<VariantDef>
+	): EnumId {
+		val start = self.enum_variants.len as u32;
+		for (v in variants) self.enum_variants += v;
+		val eid = EnumId(self.enums.len as u32);
+		self.enums += EnumDef(
+			eid, link_name, display_name, is_payload, is_fault,
+			underlying, payload_bytes, IdRange(start, variants.len as u32)
+		);
+		return eid;
+	}
+
+	pub fn add_global(
+		&self, link_name: str, ty: TypeId, mutable: bool, init: GlobalInit
+	): GlobalId {
+		val gid = GlobalId(self.globals.len as u32);
+		self.globals += GlobalDef(gid, link_name, ty, mutable, init);
+		return gid;
+	}
+
+	pub fn add_extern(
+		&self, link_name: str, *params: List<TypeId>, ret_ty: TypeId, is_c_vararg: bool = false
+	): ExternId {
+		val range = self.push_type_list(params);
+		val eid = ExternId(self.extern_fns.len as u32);
+		self.extern_fns += ExternFunction(eid, link_name, range, ret_ty, is_c_vararg);
+		return eid;
+	}
+
+	pub fn set_fn_varargs(&self, fid: FunctionId, vp: OptVarargPack) {
+		self.functions.at_ptr(fid.index as usz).varargs = vp;
+	}
+
+	pub fn set_fn_entry(&self, fid: FunctionId, is_entry: bool, has_cli_args: bool) {
+		val f = self.functions.at_ptr(fid.index as usz);
+		f.is_entry = is_entry;
+		f.has_cli_args = has_cli_args;
+	}
+
+	pub fn set_fn_flags(&self, fid: FunctionId, is_drop_glue: bool, is_lambda: bool) {
+		val f = self.functions.at_ptr(fid.index as usz);
+		f.is_drop_glue = is_drop_glue;
+		f.is_lambda = is_lambda;
+	}
+
+	pub fn set_fn_body(&self, fid: FunctionId, root: StmtId) {
+		self.functions.at_ptr(fid.index as usz).set_body(root);
+	}
+
+	pub fn set_local_drop(&self, fid: FunctionId, lid: LocalId, drop_fn: OptFunction) {
+		val f = self.functions.at_ptr(fid.index as usz);
+		var ld = f.locals[lid.index as usz];
+		ld.drop_fn = drop_fn;
+		f.locals[lid.index as usz] = ld;
+	}
+
+	pub fn fn_add_param(&self, fid: FunctionId, name: str, ty: TypeId, is_ptr_borrow: bool = false): LocalId =>
+		self.functions.at_ptr(fid.index as usz).add_param(name, ty, is_ptr_borrow);
+
+	pub fn fn_add_local(
+		&self, fid: FunctionId, name: str, ty: TypeId,
+		drop_fn: OptFunction = OptFunction.NONE, is_ptr_borrow: bool = false
+	): LocalId => self.functions.at_ptr(fid.index as usz).add_local(name, ty, drop_fn, is_ptr_borrow);
+
+	pub fn fn_add_expr(&self, fid: FunctionId, ty: TypeId, kind: ExprKind): ExprId =>
+		self.functions.at_ptr(fid.index as usz).add_expr(ty, kind);
+
+	pub fn fn_add_expr(&self, fid: FunctionId, ty: TypeId, kind: ExprKind, span: Span): ExprId =>
+		self.functions.at_ptr(fid.index as usz).add_expr(ty, kind, span);
+
+	pub fn fn_add_stmt(&self, fid: FunctionId, kind: StmtKind): StmtId =>
+		self.functions.at_ptr(fid.index as usz).add_stmt(kind);
+
+	pub fn fn_add_stmt(&self, fid: FunctionId, kind: StmtKind, span: Span): StmtId =>
+		self.functions.at_ptr(fid.index as usz).add_stmt(kind, span);
+
+	pub fn fn_add_place(&self, fid: FunctionId, ty: TypeId, kind: PlaceKind): PlaceId =>
+		self.functions.at_ptr(fid.index as usz).add_place(ty, kind);
+
+	pub fn fn_add_place(&self, fid: FunctionId, ty: TypeId, kind: PlaceKind, span: Span): PlaceId =>
+		self.functions.at_ptr(fid.index as usz).add_place(ty, kind, span);
+
+	pub fn fn_push_exprs(&self, fid: FunctionId, *items: List<ExprId>): IdRange =>
+		self.functions.at_ptr(fid.index as usz).push_expr_list(items);
+
+	pub fn fn_push_stmts(&self, fid: FunctionId, *items: List<StmtId>): IdRange =>
+		self.functions.at_ptr(fid.index as usz).push_stmt_list(items);
+
+	pub fn fn_push_arms(&self, fid: FunctionId, *items: List<MatchArm>): IdRange =>
+		self.functions.at_ptr(fid.index as usz).push_arm_list(items);
+
+	pub fn fn_push_captures(&self, fid: FunctionId, *items: List<CaptureInit>): IdRange =>
+		self.functions.at_ptr(fid.index as usz).push_capture_list(items);
+
+	pub fn fn_push_safe_steps(&self, fid: FunctionId, *items: List<SafeStep>): IdRange =>
+		self.functions.at_ptr(fid.index as usz).push_safe_step_list(items);
+
+	pub fn fn_expr(*self, fid: FunctionId, eid: ExprId): Expr =>
+		self.functions.at_ptr(fid.index as usz)[eid];
+
+	pub fn fn_place(*self, fid: FunctionId, pid: PlaceId): Place =>
+		self.functions.at_ptr(fid.index as usz)[pid];
+
+	pub fn fn_local(*self, fid: FunctionId, lid: LocalId): LocalDef =>
+		self.functions.at_ptr(fid.index as usz)[lid];
+
+	pub fn fn_reset_body(&self, fid: FunctionId) {
+		val f = self.functions.at_ptr(fid.index as usz);
+		f.params.clear();
+		f.locals.clear();
+		f.exprs.clear();
+		f.stmts.clear();
+		f.places.clear();
+		f.expr_args.clear();
+		f.stmt_items.clear();
+		f.arms.clear();
+		f.captures.clear();
+		f.safe_steps.clear();
+		f.body = OptStmt.NONE;
+	}
+
+	pub fn reserve_function(&self, link_name: str, ret_ty: TypeId): FunctionId {
+		val fid = FunctionId(self.functions.len as u32);
+		self.functions += Function(fid, link_name, ret_ty);
+		return fid;
+	}
+
+	pub fn reserve_function(&self, link_name: str, ret_ty: TypeId, span: Span): FunctionId {
+		val fid = FunctionId(self.functions.len as u32);
+		self.functions += Function(fid, link_name, ret_ty, span);
+		return fid;
+	}
+
+	// Signature query helpers (zero pointer exposure for Function entries).
+	pub fn fn_link_name(*self, id: FunctionId): str =>
+		self.functions.at_ptr(id.index as usz).link_name;
+
+	pub fn fn_ret_ty(*self, id: FunctionId): TypeId =>
+		self.functions.at_ptr(id.index as usz).ret_ty;
+
+	pub fn fn_param_count(*self, id: FunctionId): usz =>
+		self.functions.at_ptr(id.index as usz).params.len;
+
+	pub fn fn_param_ty(*self, id: FunctionId, param_idx: usz): TypeId {
+		val f = self.functions.at_ptr(id.index as usz);
+		val lid = f.params[param_idx];
+		return f.locals[lid.index as usz].ty;
+	}
+
+	pub fn type_item_at(*self, range: IdRange, offset: u32): TypeId =>
+		self.type_items[(range.start + offset) as usz];
+
+	pub fn field_at(*self, range: IdRange, offset: u32): FieldDef =>
+		self.struct_fields[(range.start + offset) as usz];
+
+	pub fn variant_at(*self, range: IdRange, offset: u32): VariantDef =>
+		self.enum_variants[(range.start + offset) as usz];
+
+	pub op get(*self, id: TypeId): ValueType => self.types[id.index as usz];
+
+	pub op get(*self, id: StructId): StructDef => self.structs[id.index as usz];
+
+	pub op get(*self, id: EnumId): EnumDef => self.enums[id.index as usz];
+
+	pub op get(*self, id: GlobalId): GlobalDef => self.globals[id.index as usz];
+
+	pub op get(*self, id: ExternId): ExternFunction => self.extern_fns[id.index as usz];
+
+}

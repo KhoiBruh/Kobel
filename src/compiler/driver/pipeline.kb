@@ -13,6 +13,7 @@ use compiler.semantic.symbols.*;
 use compiler.semantic.declaration.*;
 use compiler.semantic.checker.*;
 use compiler.semantic.lowering.*;
+use compiler.ir.*;
 use compiler.codegen.*;
 use compiler.loader.*;
 use llvm.*;
@@ -50,6 +51,7 @@ pub struct CompileOptions {
 	pub llvm_ldflags: List<str> = List<str>(),
 	pub opt_level: i32 = 0,
 	pub only_emit_ll: bool = false,
+	pub emit_ir_path: str = "",
 	pub extra_roots: List<str> = List(),
 	pub quiet: bool = false
 }
@@ -117,27 +119,70 @@ impl CompileOptions {
 			print_diagnostics(body_pass.errors, input, loader);
 			return CompilerErr.SemanticFailed;
 		}
-		// Sugar that needs no further checking is lowered in a separate pass, so
-		// the checker never rewrites a node's kind in place.
-		var lower_pass = LoweringPass(symtab, arena, decl_p);
-		lower_pass.lower_program(program);
-		if (!self.quiet) println("[4/4] Generating LLVM IR via LLVM-C API...");
-		var llc = LlvmCodeGen(symtab);
-		llc.gen_program(program) !: err -> {
-			println("Error: LLVM-C codegen initialization failed (${err})");
+		self.compile_ir_backend(program, symtab, decl_p)?;
+		return;
+	}
+
+	fn compile_ir_backend(
+		*self,
+		program: *AstNode,
+		symtab: &SymbolTable,
+		decl_p: &DeclarationCollector
+	): !CompilerErr {
+		var lowerer = IrLowerer(symtab, decl_p);
+		lowerer.lower_program(program) !: err -> {
+			val msg = when (err) {
+				is LowerError.UnsupportedNode as e -> e.detail;
+				is LowerError.UnresolvedSymbol as e -> e.detail;
+				is LowerError.InvalidSignature as e -> e.detail;
+			};
+			println("Error: IR lowering failed (${err}: ${msg})");
+			return CompilerErr.SemanticFailed;
+		};
+		lowerer.ir.verify() !: err -> {
+			val msg = when (err) {
+				is VerifyError.OutOfBoundsId as e -> e.detail;
+				is VerifyError.InvalidCallArity as e -> e.detail;
+				is VerifyError.InvalidReturn as e -> e.detail;
+				is VerifyError.VoidValueUse as e -> e.detail;
+				is VerifyError.MissingBody as e -> e.detail;
+			};
+			println("Error: IR verification failed (${err}: ${msg})");
+			if (!self.emit_ir_path.empty()) {
+				Path(self.emit_ir_path).write_text(lowerer.ir.format()) !: _ -> {};
+			}
 			return CompilerErr.BackendFailed;
 		};
-		if (llc.has_errors()) {
-			for (e in llc.errors) println("Error: ${e}");
-			return CompilerErr.BackendFailed;
+		if (!self.emit_ir_path.empty()) {
+			Path(self.emit_ir_path).write_text(lowerer.ir.format()) !: err -> {
+				println("Error: Failed to write IR file '${self.emit_ir_path}' (${err})");
+				return CompilerErr.OutputWriteFailed;
+			};
+			if (!self.only_emit_ll && self.output_bin.empty()) {
+				if (!self.quiet) println("[SUCCESS] Kobel IR written to ${self.emit_ir_path}");
+				return;
+			}
 		}
-		llc.verify() !: err -> {
-			println("Error: LLVM IR verification failed (${err}):");
-			if (!llc.module.last_error.empty()) println(llc.module.last_error);
+		if (!self.quiet) println("[4/4] Generating LLVM IR via LLVM-C API...");
+		var cg = IrCodeGen();
+		cg.emit_module(lowerer.ir) !: err -> {
+			val msg = when (err) {
+				is CodegenError.InvalidHandle as e -> e.detail;
+				is CodegenError.UnresolvedTarget as e -> e.detail;
+				is CodegenError.VerificationFailed as e -> e.detail;
+			};
+			println("Error: IR codegen failed (${err}: ${msg})");
+			return CompilerErr.BackendFailed;
+		};
+		cg.verify() !: err -> {
+			val msg = when (err) {
+				is CodegenError.InvalidHandle as e -> e.detail;
+				is CodegenError.UnresolvedTarget as e -> e.detail;
+				is CodegenError.VerificationFailed as e -> e.detail;
+			};
+			println("Error: LLVM IR verification failed (${err}: ${msg})");
 			if (self.only_emit_ll) {
-				Path(self.emit_ll_path).write_text(llc.print_ir()) !: err -> {
-					println("Error: Could not write LLVM IR to '${self.emit_ll_path}' (${err})");
-				};
+				Path(self.emit_ll_path).write_text(cg.print_ir()) !: _ -> {};
 			}
 			return CompilerErr.BackendFailed;
 		};
@@ -151,19 +196,17 @@ impl CompileOptions {
 			println("Error: Could not create LLVM X86 target machine (${err})");
 			return CompilerErr.BackendFailed;
 		};
-		llc.module.set_target_machine(tm);
+		cg.module.set_target_machine(tm);
 		if (self.opt_level > 0) {
 			val passes = "default<O${self.opt_level}>";
-			tm.run_passes(llc.module, passes) !: err -> {
+			tm.run_passes(cg.module, passes) !: err -> {
 				println("Error: LLVM PassBuilder '${passes}' failed (${err}):");
 				if (!tm.last_error.empty()) println(tm.last_error);
 				return CompilerErr.BackendFailed;
 			};
 		}
 		if (self.only_emit_ll) {
-			val ll_text = llc.print_ir();
-			val emit_p = Path(self.emit_ll_path);
-			emit_p.write_text(ll_text) !: err -> {
+			Path(self.emit_ll_path).write_text(cg.print_ir()) !: err -> {
 				println("Error: Failed to write output file '${self.emit_ll_path}' (${err})");
 				return CompilerErr.OutputWriteFailed;
 			};
@@ -176,12 +219,11 @@ impl CompileOptions {
 		if (out.empty()) out = "${self.input_path.strip_kb()}${self.llvm_exe_suffix}";
 		val base_name = Path(out).file_name();
 		val obj_tmp = build_dir.join("${base_name}.tmp.obj");
-		tm.emit_to_file(llc.module, obj_tmp.raw, FileType.OBJ) !: err -> {
+		tm.emit_to_file(cg.module, obj_tmp.raw, FileType.OBJ) !: err -> {
 			println("Error: LLVM object emission failed (${err}):");
 			if (!tm.last_error.empty()) println(tm.last_error);
 			return CompilerErr.BackendFailed;
 		};
 		self.link_llvm_object(obj_tmp.raw)?;
-		return;
 	}
 }

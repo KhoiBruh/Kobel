@@ -294,15 +294,6 @@ impl TypeResolver {
 				node.span
 			);
 
-			is ErrorUnionWrapExpr as w -> self.arena.node(
-				NodeData.ErrorUnionWrapExpr(
-					w.c_type, w.is_ok,
-					if (w.value != null) self.clone_expr(w.value, subst) else null,
-					w.is_any_fault, w.fail_file, w.fail_line, w.fail_col
-				),
-				node.span
-			);
-
 			is SizeOfParam as sop -> self.arena.node(
 				NodeData.SizeOfParam(sop.param_index, sop.size_text),
 				node.span

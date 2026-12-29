@@ -1,12 +1,13 @@
-mod compiler.semantic.lowering;
+mod compiler.semantic.checker;
 
 /*
  * ============================================================================
- * For-Loop AST Lowering (Desugaring)
+ * For-Loop AST Desugaring
  *
  * Rewrites `for (x in seq)` (Iterable vs `.len`/`.data`) and the three range
  * forms into a block + `while`, keeping `continue` semantics (step injection)
- * and unsigned-safe counters.
+ * and unsigned-safe counters. Lives inside `compiler.semantic.checker` so
+ * `checker` never depends backwards on `compiler.semantic.lowering`.
  * ============================================================================
  */
 
@@ -17,10 +18,7 @@ use compiler.lexer.TokenType;
 use compiler.ast.*;
 
 /*
- * A `continue` rewrite discovered while building the loop body. The checker
- * owns the semantic side table, so lowering hands these back instead of
- * writing annotations itself (that write is what used to couple lowering to
- * BodyChecker).
+ * A `continue` rewrite discovered while building the loop body.
  */
 pub struct PendingResolve {
 	pub node: &AstNode,
@@ -43,10 +41,6 @@ pub fn for_is_lvalue(node: ?*AstNode) => when (node) {
 	else -> false;
 };
 
-/*
- * Loop lowering borrows an `&Arena` for node construction; it must not add methods to the
- * stdlib Arena type (module path = file path, and std stays compiler-agnostic).
- */
 pub struct LoopLowerer {
 	pub arena: &Arena
 }
@@ -236,7 +230,6 @@ impl LoopLowerer {
 		span: Span,
 		use_at_ptr: bool = false
 	): &AstNode {
-		// val __for_n: usz = <iterable>.count();
 		val count_mem = self.arena.node(NodeData.MemberExpr(fs.iterable!, "count", false), span);
 		val count_call = self.arena.node(
 			NodeData.CallExpr(count_mem, List<&AstNode>(), List<&AstNode>()),
@@ -244,13 +237,11 @@ impl LoopLowerer {
 		);
 		pre += self.loop_var(false, "__for_n", self.for_usz_type(span), count_call, span);
 
-		// var __for_i: usz = 0;
 		pre += self.loop_var(
 			true, "__for_i", self.for_usz_type(span),
 			self.for_num("0", span), span
 		);
 
-		// val <v> = <iterable>.at(__for_i);  (or .at_ptr(__for_i) when element needs_drop)
 		var at_args = List<&AstNode>();
 		at_args += self.for_id("__for_i", span);
 		val at_name = if (use_at_ptr) "at_ptr" else "at";
@@ -260,7 +251,6 @@ impl LoopLowerer {
 
 		step += self.for_bump(TokenType.PLUS, span);
 
-		// __for_i < __for_n
 		return self.arena.node(
 			NodeData.BinaryExpr(
 				self.for_id("__for_i", span),
@@ -280,17 +270,14 @@ impl LoopLowerer {
 		fs: &ForStmt,
 		span: Span
 	): &AstNode {
-		// val __for_n: usz = <iterable>.len;
 		val len_mem = self.arena.node(NodeData.MemberExpr(fs.iterable!, "len", false), span);
 		pre += self.loop_var(false, "__for_n", self.for_usz_type(span), len_mem, span);
 
-		// var __for_i: usz = 0;
 		pre += self.loop_var(
 			true, "__for_i", self.for_usz_type(span),
 			self.for_num("0", span), span
 		);
 
-		// val <v> = raw_read(<iterable>.data, __for_i);
 		val data_mem = self.arena.node(NodeData.MemberExpr(fs.iterable!, "data", false), span);
 		val raw_read_id = self.for_id("raw_read", span);
 		var read_args = List<&AstNode>();
@@ -304,7 +291,6 @@ impl LoopLowerer {
 
 		step += self.for_bump(TokenType.PLUS, span);
 
-		// __for_i < __for_n
 		return self.arena.node(
 			NodeData.BinaryExpr(
 				self.for_id("__for_i", span),
@@ -325,10 +311,8 @@ impl LoopLowerer {
 		fs: &ForStmt,
 		span: Span
 	): &AstNode {
-		// val __for_e = <end>;
 		pre += self.loop_var(false, "__for_e", null, fs.range_end, span);
 
-		// var __for_i = __for_e;  then __for_i = <start>;
 		pre += self.loop_var(true, "__for_i", null, self.for_id("__for_e", span), span);
 		val init_asgn = self.arena.node(
 			NodeData.AssignExpr(self.for_id("__for_i", span), TokenType.EQUAL, fs.range_start!),
@@ -336,7 +320,6 @@ impl LoopLowerer {
 		);
 		pre += self.loop_expr(init_asgn, span);
 
-		// val __for_up = __for_i <= __for_e;
 		val cmp_up = self.for_i_cmp(TokenType.LESS_EQUAL, span);
 		pre += self.loop_var(false, "__for_up", null, cmp_up, span);
 
@@ -362,12 +345,10 @@ impl LoopLowerer {
 			);
 		}
 
-		// val <v> = __for_i; (omitted for variable-less count loops like `for (0..<n)`)
 		if (!fs.var_names.empty()) {
 			head += self.loop_var_or_destruct(fs, self.for_id("__for_i", span), span);
 		}
 
-		// Next element check
 		if (fs.is_open || fs.is_half_open) {
 			val up_inc = self.arena.node(
 				NodeData.BinaryExpr(
@@ -413,8 +394,6 @@ impl LoopLowerer {
 		return self.for_id("__for_go", span);
 	}
 
-	// Builds the block that replaces a STMT_FOR: hidden locals plus a while-loop.
-	// `pending` receives the `continue` rewrites the caller must record.
 	pub fn desugar_for(
 		&self,
 		node: *AstNode,
@@ -444,7 +423,6 @@ impl LoopLowerer {
 		}
 		for (s in step) body_stmts += s;
 
-		// A `continue` inside the body must still advance the counter.
 		self.for_inject_step(fs.body, step, pending);
 
 		pre += self.loop_while(cond, self.loop_block(body_stmts, span), span);

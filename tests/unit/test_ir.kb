@@ -1,0 +1,161 @@
+mod test.unit.ir;
+
+use std.io.*;
+use std.collections.List;
+
+use compiler.ir.*;
+use compiler.codegen.*;
+use testsupport.assert.*;
+
+/*
+ * ============================================================================
+ * Unit tests for `compiler.ir` (Module, Function, pools, IrVerifier, Printer)
+ * ============================================================================
+ */
+
+fn test_build_verify_and_print() {
+	var m = Module("sample");
+	val i32_t = m.i32_ty();
+	val void_t = m.void_ty();
+
+	// struct Point { x: i32, y: i32 }
+	val point_sid = m.reserve_struct("Point", 8, 4);
+	var fields = List<FieldDef>();
+	fields += FieldDef("x", i32_t);
+	fields += FieldDef("y", i32_t);
+	m.set_struct_fields(point_sid, fields);
+	val point_ty = m.struct_ty(point_sid);
+	assert_eq_str(m.format_type(point_ty), "Point", "struct type formatting");
+
+	// fn add(a: i32, b: i32): i32 => a + b;
+	val add_id = m.reserve_function("add", i32_t);
+	val pa = m.fn_add_param(add_id, "a", i32_t);
+	val pb = m.fn_add_param(add_id, "b", i32_t);
+	val pl_a = m.fn_add_place(add_id, i32_t, PlaceKind.Local(pa));
+	val pl_b = m.fn_add_place(add_id, i32_t, PlaceKind.Local(pb));
+	val ea = m.fn_add_expr(add_id, i32_t, ExprKind.Load(pl_a));
+	val eb = m.fn_add_expr(add_id, i32_t, ExprKind.Load(pl_b));
+	val sum = m.fn_add_expr(add_id, i32_t, ExprKind.Binary(BinaryOp.ADD, ea, eb, false, false));
+	val ret = m.fn_add_stmt(add_id, StmtKind.Return(OptExpr.SOME(sum)));
+	var body_stmts = List<StmtId>();
+	body_stmts += ret;
+	val blk = m.fn_add_stmt(add_id, StmtKind.Block(m.fn_push_stmts(add_id, body_stmts)));
+	m.set_fn_body(add_id, blk);
+
+	// fn main(): void { add(1, 2); }
+	val main_id = m.reserve_function("main", void_t);
+	m.set_fn_entry(main_id, true, false);
+	val c1 = m.fn_add_expr(main_id, i32_t, ExprKind.IntLit(1, true));
+	val c2 = m.fn_add_expr(main_id, i32_t, ExprKind.IntLit(2, true));
+	var call_args = List<ExprId>();
+	call_args += c1;
+	call_args += c2;
+	val call_e = m.fn_add_expr(
+		main_id, i32_t,
+		ExprKind.CallDirect(add_id, m.fn_push_exprs(main_id, call_args), OptVarargPack.NONE)
+	);
+	val es = m.fn_add_stmt(main_id, StmtKind.Expr(call_e));
+	val r_void = m.fn_add_stmt(main_id, StmtKind.Return(OptExpr.NONE));
+	var m_stmts = List<StmtId>();
+	m_stmts += es;
+	m_stmts += r_void;
+	m.set_fn_body(main_id, m.fn_add_stmt(main_id, StmtKind.Block(m.fn_push_stmts(main_id, m_stmts))));
+	m.entry_fn = OptFunction.SOME(main_id);
+
+	var ok = true;
+	m.verify() !: err -> {
+		println("Unexpected verify error: ${err}");
+		ok = false;
+	};
+	assert_true(ok, "valid IR module must pass verify()");
+
+	val text = m.format();
+	assert_true("struct Point { x: i32, y: i32 }" in text, "printer outputs struct");
+	assert_true("fn @add(%a: i32, %b: i32): i32" in text, "printer outputs add signature");
+	assert_true("call @add(1:i32, 2:i32)" in text, "printer outputs direct call");
+
+	var cg = IrCodeGen();
+	var emit_ok = true;
+	cg.emit_module(m) !: err -> {
+		println("Unexpected codegen error: ${err}");
+		emit_ok = false;
+	};
+	assert_true(emit_ok, "IrCodeGen must emit valid IR module");
+	var ver_ok = true;
+	cg.verify() !: err -> {
+		println("Unexpected LLVM verify error: ${err}");
+		ver_ok = false;
+	};
+	assert_true(ver_ok, "Emitted LLVM IR must pass LLVM verifier");
+	val ll = cg.print_ir();
+	assert_true("define i32 @add(i32" in ll, "LLVM IR contains add function");
+	assert_true("define i32 @main()" in ll, "LLVM IR contains main entry");
+	println("  [PASS] test_build_verify_and_print");
+}
+
+fn test_verifier_catches_errors() {
+	// 1. Out-of-bounds FunctionId in CallDirect
+	var m1 = Module("bad_fn");
+	val fid1 = m1.reserve_function("f", m1.void_ty());
+	val bad_call = m1.fn_add_expr(
+		fid1, m1.void_ty(),
+		ExprKind.CallDirect(FunctionId(99), IdRange(0, 0), OptVarargPack.NONE)
+	);
+	m1.set_fn_body(fid1, m1.fn_add_stmt(fid1, StmtKind.Expr(bad_call)));
+	var caught_oob = false;
+	m1.verify() !: err -> {
+		if (err is VerifyError.OutOfBoundsId) caught_oob = true;
+	};
+	assert_true(caught_oob, "verifier must reject out-of-bounds FunctionId");
+
+	// 2. Call arity mismatch
+	var m2 = Module("bad_arity");
+	val target_id = m2.reserve_function("callee", m2.i32_ty());
+	m2.fn_add_param(target_id, "x", m2.i32_ty());
+	val z = m2.fn_add_expr(target_id, m2.i32_ty(), ExprKind.IntLit(0, true));
+	m2.set_fn_body(target_id, m2.fn_add_stmt(target_id, StmtKind.Return(OptExpr.SOME(z))));
+
+	val caller_id = m2.reserve_function("caller", m2.void_ty());
+	val call_bad = m2.fn_add_expr(
+		caller_id, m2.i32_ty(),
+		ExprKind.CallDirect(target_id, IdRange(0, 0), OptVarargPack.NONE)
+	);
+	m2.set_fn_body(caller_id, m2.fn_add_stmt(caller_id, StmtKind.Expr(call_bad)));
+	var caught_arity = false;
+	m2.verify() !: err -> {
+		if (err is VerifyError.InvalidCallArity) caught_arity = true;
+	};
+	assert_true(caught_arity, "verifier must reject call arity mismatch");
+
+	// 3. Bare return in non-void function
+	var m3 = Module("bad_ret");
+	val fid3 = m3.reserve_function("g", m3.i32_ty());
+	m3.set_fn_body(fid3, m3.fn_add_stmt(fid3, StmtKind.Return(OptExpr.NONE)));
+	var caught_ret = false;
+	m3.verify() !: err -> {
+		if (err is VerifyError.InvalidReturn) caught_ret = true;
+	};
+	assert_true(caught_ret, "verifier must reject bare return in non-void function");
+
+	// 4. Void expression used in binary operand
+	var m4 = Module("bad_void");
+	val fid4 = m4.reserve_function("h", m4.void_ty());
+	val v1 = m4.fn_add_expr(fid4, m4.void_ty(), ExprKind.ZeroInit);
+	val v2 = m4.fn_add_expr(fid4, m4.i32_ty(), ExprKind.IntLit(1, true));
+	val add_bad = m4.fn_add_expr(fid4, m4.i32_ty(), ExprKind.Binary(BinaryOp.ADD, v1, v2, false, false));
+	m4.set_fn_body(fid4, m4.fn_add_stmt(fid4, StmtKind.Expr(add_bad)));
+	var caught_void = false;
+	m4.verify() !: err -> {
+		if (err is VerifyError.VoidValueUse) caught_void = true;
+	};
+	assert_true(caught_void, "verifier must reject void expression in binary operand");
+
+	println("  [PASS] test_verifier_catches_errors");
+}
+
+fn main() {
+	println("Running compiler.ir unit tests...");
+	test_build_verify_and_print();
+	test_verifier_catches_errors();
+	println("All compiler.ir unit tests passed.");
+}

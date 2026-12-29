@@ -1,0 +1,66 @@
+mod compiler.ir;
+
+use std.traits.Stringer;
+
+/*
+ * ============================================================================
+ * compiler.ir.intrinsic — Strongly-typed compiler intrinsics
+ *
+ * Replaces every string-dispatched builtin and member intrinsic previously
+ * matched by name inside `codegen/call.kb`.
+ * ============================================================================
+ */
+
+pub enum Intrinsic {
+	PRINT(add_newline: bool),
+	EXIT,
+	STR_CONCAT,
+	STR_EQ(negate: bool),
+	STR_CMP,
+	STR_SLICE,
+	STR_EMPTY,
+	STR_CSTR,
+	STR_FROM_RAW,
+	STR_NULL,
+	PRIM_TO_STR(src_ty: TypeId),
+	FAULT_TO_STR(eid: EnumId),
+	MEM_EQ(size_bytes: u64),
+	STRUCT_EQ(sid: StructId),
+	PTR_ADDR,
+	PTR_READ(elem_ty: TypeId, is_safe: bool),
+	PTR_WRITE(elem_ty: TypeId),
+	RAW_OFFSET(elem_ty: TypeId),
+	RAW_READ(elem_ty: TypeId),
+	RAW_WRITE(elem_ty: TypeId),
+	SIZE_OF(target_ty: TypeId),
+	CHAR_CODE,
+	INT_TO_CHAR
+}
+
+impl Stringer for Intrinsic {
+	pub fn to_str(*self): str => when (self) {
+		is .PRINT as p -> if (p.add_newline) "println" else "print";
+		is .EXIT -> "exit";
+		is .STR_CONCAT -> "str_concat";
+		is .STR_EQ as e -> if (e.negate) "str_ne" else "str_eq";
+		is .STR_CMP -> "str_cmp";
+		is .STR_SLICE -> "str_slice";
+		is .STR_EMPTY -> "str_empty";
+		is .STR_CSTR -> "str_cstr";
+		is .STR_FROM_RAW -> "str_from_raw";
+		is .STR_NULL -> "str_null";
+		is .PRIM_TO_STR as p -> "prim_to_str(${p.src_ty})";
+		is .FAULT_TO_STR as f -> "fault_to_str(${f.eid})";
+		is .MEM_EQ as m -> "mem_eq(${m.size_bytes})";
+		is .STRUCT_EQ as s -> "struct_eq(${s.sid})";
+		is .PTR_ADDR -> "ptr_addr";
+		is .PTR_READ as r -> if (r.is_safe) "ptr_read_safe(${r.elem_ty})" else "ptr_read(${r.elem_ty})";
+		is .PTR_WRITE as w -> "ptr_write(${w.elem_ty})";
+		is .RAW_OFFSET as r -> "raw_offset(${r.elem_ty})";
+		is .RAW_READ as r -> "raw_read(${r.elem_ty})";
+		is .RAW_WRITE as w -> "raw_write(${w.elem_ty})";
+		is .SIZE_OF as s -> "size_of(${s.target_ty})";
+		is .CHAR_CODE -> "char_code";
+		is .INT_TO_CHAR -> "int_to_char";
+	};
+}

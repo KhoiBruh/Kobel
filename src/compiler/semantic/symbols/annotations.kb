@@ -19,16 +19,29 @@ use compiler.semantic.types.*;
  * ============================================================================
  */
 
+pub enum IsPatternKind {
+	NONE,
+	PLAIN_ENUM,
+	PAYLOAD_ENUM,
+	FAULT,
+	ERROR_UNION_OK,
+	ERROR_UNION_ERR,
+	ERROR_UNION_FAULT_VARIANT,
+	TAGGED_STRUCT,
+	TAGGED_STRUCT_DATA
+}
+
 // Resolved tag and payload access metadata for an `is` pattern expression.
 pub struct IsPatternInfo {
-	pub tag_field: str = "",
-	pub base_c_name: str = "",
+	pub kind: IsPatternKind = IsPatternKind.NONE,
 	pub is_ptr: bool = false,
-	pub payload_path: str = "",
+	pub tag_value: i64 = 0,
+	pub has_tag_value: bool = false,
+	pub tag_field_idx: i32 = 0,
+	pub enum_info: ?*EnumInfo = null,
+	pub payload_struct: ?*StructType = null,
 	pub payload_ptr: bool = false,
-	pub tag_const: str = "",
-	pub prefix_tag_field: str = "",
-	pub prefix_tag_const: str = ""
+	pub tag_const_fallback: str = ""
 }
 
 // Captured outer local variable or parameter in a non-escaping stack lambda.
@@ -80,6 +93,8 @@ pub struct SemanticTable {
 	pub lambdas: HashMap<usz, LambdaInfo> = HashMap(),
 	pub closure_calls: HashMap<usz, bool> = HashMap(),
 	pub fn_types: HashMap<usz, &Type> = HashMap(),
+	// Canonical resolved TypePayload.Fn signature for every concrete FnDecl node
+	pub fn_sigs: HashMap<usz, *Type> = HashMap(),
 	pub ident_names: HashMap<usz, str> = HashMap(),
 	pub obj_replaces: HashMap<usz, &AstNode> = HashMap(),
 	pub var_types: HashMap<usz, *Type> = HashMap(),
@@ -110,6 +125,7 @@ impl SemanticTable {
 		self.lambdas.reset();
 		self.closure_calls.reset();
 		self.fn_types.reset();
+		self.fn_sigs.reset();
 		self.ident_names.reset();
 		self.obj_replaces.reset();
 		self.var_types.reset();

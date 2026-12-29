@@ -1,0 +1,176 @@
+mod compiler.ir;
+
+use std.collections.List;
+use compiler.core.Span;
+
+/*
+ * ============================================================================
+ * compiler.ir.function — Function, ExternFunction, and GlobalDef containers
+ *
+ * `Function` owns its flat pools of locals, expressions, statements, places,
+ * and contiguous side-pool ranges. Every builder method returns a dense value
+ * ID (`LocalId`, `ExprId`, `StmtId`, `PlaceId`, `IdRange`) and every lookup
+ * returns a pure POD value via `op get` — zero raw pointers, zero out-params.
+ * ============================================================================
+ */
+
+pub struct ExternFunction {
+	pub id: ExternId,
+	pub link_name: str,
+	pub params: IdRange,
+	pub ret_ty: TypeId,
+	pub is_c_vararg: bool = false
+}
+
+pub enum GlobalInit {
+	Zero,
+	Int(value: i64, is_signed: bool),
+	Float(value: f64),
+	Bool(value: bool),
+	Str(decoded: str),
+	Dynamic(init_fn: FunctionId)
+}
+
+pub struct GlobalDef {
+	pub id: GlobalId,
+	pub link_name: str,
+	pub ty: TypeId,
+	pub mutable: bool = false,
+	pub init: GlobalInit = GlobalInit.Zero
+}
+
+pub struct Function {
+	pub id: FunctionId,
+	pub link_name: str,
+	pub ret_ty: TypeId,
+	pub is_entry: bool = false,
+	pub has_cli_args: bool = false,
+	pub is_drop_glue: bool = false,
+	pub is_lambda: bool = false,
+	pub varargs: OptVarargPack = OptVarargPack.NONE,
+	pub params: List<LocalId> = List(),
+	pub locals: List<LocalDef> = List(),
+	pub exprs: List<Expr> = List(),
+	pub stmts: List<Stmt> = List(),
+	pub places: List<Place> = List(),
+	pub expr_args: List<ExprId> = List(),
+	pub stmt_items: List<StmtId> = List(),
+	pub arms: List<MatchArm> = List(),
+	pub captures: List<CaptureInit> = List(),
+	pub safe_steps: List<SafeStep> = List(),
+	pub body: OptStmt = OptStmt.NONE,
+	pub span: Span = Span()
+}
+
+impl Function {
+
+	pub new(id: FunctionId, link_name: str, ret_ty: TypeId) =>
+		Self(id, link_name, ret_ty, false, false, false, false, OptVarargPack.NONE, List(), List(), List(), List(), List(), List(), List(), List(), List(), List(), OptStmt.NONE, Span());
+
+	pub new(id: FunctionId, link_name: str, ret_ty: TypeId, span: Span) =>
+		Self(id, link_name, ret_ty, false, false, false, false, OptVarargPack.NONE, List(), List(), List(), List(), List(), List(), List(), List(), List(), List(), OptStmt.NONE, span);
+
+	pub fn add_param(&self, name: str, ty: TypeId, is_ptr_borrow: bool = false): LocalId {
+		val lid = LocalId(self.locals.len as u32);
+		self.locals += LocalDef(lid, name, ty, true, is_ptr_borrow, OptFunction.NONE);
+		self.params += lid;
+		return lid;
+	}
+
+	pub fn add_local(
+		&self,
+		name: str,
+		ty: TypeId,
+		drop_fn: OptFunction = OptFunction.NONE,
+		is_ptr_borrow: bool = false
+	): LocalId {
+		val lid = LocalId(self.locals.len as u32);
+		self.locals += LocalDef(lid, name, ty, false, is_ptr_borrow, drop_fn);
+		return lid;
+	}
+
+	pub fn add_expr(&self, ty: TypeId, kind: ExprKind): ExprId =>
+		self.add_expr(ty, kind, Span());
+
+	pub fn add_expr(&self, ty: TypeId, kind: ExprKind, span: Span): ExprId {
+		val eid = ExprId(self.exprs.len as u32);
+		self.exprs += Expr(ty, kind, span);
+		return eid;
+	}
+
+	pub fn add_stmt(&self, kind: StmtKind): StmtId =>
+		self.add_stmt(kind, Span());
+
+	pub fn add_stmt(&self, kind: StmtKind, span: Span): StmtId {
+		val sid = StmtId(self.stmts.len as u32);
+		self.stmts += Stmt(kind, span);
+		return sid;
+	}
+
+	pub fn add_place(&self, ty: TypeId, kind: PlaceKind): PlaceId =>
+		self.add_place(ty, kind, Span());
+
+	pub fn add_place(&self, ty: TypeId, kind: PlaceKind, span: Span): PlaceId {
+		val pid = PlaceId(self.places.len as u32);
+		self.places += Place(ty, kind, span);
+		return pid;
+	}
+
+	pub fn push_expr_list(&self, *items: List<ExprId>): IdRange {
+		val start = self.expr_args.len as u32;
+		for (item in items) self.expr_args += item;
+		return IdRange(start, items.len as u32);
+	}
+
+	pub fn push_stmt_list(&self, *items: List<StmtId>): IdRange {
+		val start = self.stmt_items.len as u32;
+		for (item in items) self.stmt_items += item;
+		return IdRange(start, items.len as u32);
+	}
+
+	pub fn push_arm_list(&self, *items: List<MatchArm>): IdRange {
+		val start = self.arms.len as u32;
+		for (item in items) self.arms += item;
+		return IdRange(start, items.len as u32);
+	}
+
+	pub fn push_capture_list(&self, *items: List<CaptureInit>): IdRange {
+		val start = self.captures.len as u32;
+		for (item in items) self.captures += item;
+		return IdRange(start, items.len as u32);
+	}
+
+	pub fn push_safe_step_list(&self, *items: List<SafeStep>): IdRange {
+		val start = self.safe_steps.len as u32;
+		for (item in items) self.safe_steps += item;
+		return IdRange(start, items.len as u32);
+	}
+
+	pub fn set_body(&self, root: StmtId) {
+		self.body = OptStmt.SOME(root);
+	}
+
+	pub fn expr_arg_at(*self, range: IdRange, offset: u32): ExprId =>
+		self.expr_args[(range.start + offset) as usz];
+
+	pub fn stmt_item_at(*self, range: IdRange, offset: u32): StmtId =>
+		self.stmt_items[(range.start + offset) as usz];
+
+	pub fn arm_at(*self, range: IdRange, offset: u32): MatchArm =>
+		self.arms[(range.start + offset) as usz];
+
+	pub fn capture_at(*self, range: IdRange, offset: u32): CaptureInit =>
+		self.captures[(range.start + offset) as usz];
+
+	pub fn safe_step_at(*self, range: IdRange, offset: u32): SafeStep =>
+		self.safe_steps[(range.start + offset) as usz];
+
+	pub op get(*self, id: LocalId): LocalDef => self.locals[id.index as usz];
+
+	pub op get(*self, id: ExprId): Expr => self.exprs[id.index as usz];
+
+	pub op get(*self, id: StmtId): Stmt => self.stmts[id.index as usz];
+
+	pub op get(*self, id: PlaceId): Place => self.places[id.index as usz];
+
+}

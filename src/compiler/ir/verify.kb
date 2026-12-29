@@ -1,0 +1,464 @@
+mod compiler.ir;
+
+/*
+ * ============================================================================
+ * compiler.ir.verify — Structural & type-consistency IR verifier
+ *
+ * Validates that every ID in a `Module` is in bounds, every call matches its
+ * target signature arity/types, every return matches its enclosing function's
+ * `ret_ty`, and no void-typed expression flows into a value-consuming slot.
+ * Reports failures via the `VerifyError` fault error union (`!VerifyError`).
+ * ============================================================================
+ */
+
+pub fault VerifyError {
+	OutOfBoundsId(detail: str)("IR handle index out of bounds"),
+	InvalidCallArity(detail: str)("IR call argument count does not match callee signature"),
+	InvalidReturn(detail: str)("IR return value does not match enclosing function return type"),
+	VoidValueUse(detail: str)("Void-typed IR expression used where a concrete value is required"),
+	MissingBody(detail: str)("Concrete IR function is missing a body statement")
+}
+
+impl Module {
+
+	fn check_type_id(*self, id: TypeId, ctx: str): !VerifyError {
+		if ((id.index as usz) >= self.types.len) {
+			return VerifyError.OutOfBoundsId("${ctx}: bad ${id} (types=${self.types.len})");
+		}
+	}
+
+	fn check_struct_id(*self, id: StructId, ctx: str): !VerifyError {
+		if ((id.index as usz) >= self.structs.len) {
+			return VerifyError.OutOfBoundsId("${ctx}: bad ${id} (structs=${self.structs.len})");
+		}
+	}
+
+	fn check_enum_id(*self, id: EnumId, ctx: str): !VerifyError {
+		if ((id.index as usz) >= self.enums.len) {
+			return VerifyError.OutOfBoundsId("${ctx}: bad ${id} (enums=${self.enums.len})");
+		}
+	}
+
+	fn check_fn_id(*self, id: FunctionId, ctx: str): !VerifyError {
+		if ((id.index as usz) >= self.functions.len) {
+			return VerifyError.OutOfBoundsId("${ctx}: bad ${id} (functions=${self.functions.len})");
+		}
+	}
+
+	fn check_extern_id(*self, id: ExternId, ctx: str): !VerifyError {
+		if ((id.index as usz) >= self.extern_fns.len) {
+			return VerifyError.OutOfBoundsId("${ctx}: bad ${id} (externs=${self.extern_fns.len})");
+		}
+	}
+
+	fn check_global_id(*self, id: GlobalId, ctx: str): !VerifyError {
+		if ((id.index as usz) >= self.globals.len) {
+			return VerifyError.OutOfBoundsId("${ctx}: bad ${id} (globals=${self.globals.len})");
+		}
+	}
+
+	fn check_range(*self, range: IdRange, pool_len: usz, ctx: str): !VerifyError {
+		val end = (range.start as usz) + (range.count as usz);
+		if (end > pool_len) {
+			return VerifyError.OutOfBoundsId("${ctx}: range [${range.start}..+${range.count}] exceeds pool len ${pool_len}");
+		}
+	}
+
+	fn verify_types(*self): !VerifyError {
+		for (t in self.types) {
+			val ctx = "type ${t.id}";
+			when (t.kind) {
+				is .Prim -> {}
+				is .Ptr as p -> self.check_type_id(p.pointee, ctx)?;
+				is .Array as a -> self.check_type_id(a.elem, ctx)?;
+				is .Struct as s -> self.check_struct_id(s.sid, ctx)?;
+				is .Enum as e -> self.check_enum_id(e.eid, ctx)?;
+				is .Tuple as tp -> {
+					self.check_range(tp.elems, self.type_items.len, ctx)?;
+					for (i in 0..<tp.elems.count) {
+						self.check_type_id(self.type_item_at(tp.elems, i), ctx)?;
+					}
+				}
+				is .ErrorUnion as eu -> {
+					self.check_type_id(eu.ok_ty, ctx)?;
+					self.check_type_id(eu.err_ty, ctx)?;
+				}
+				is .FunctionPtr as fp -> {
+					self.check_range(fp.params, self.type_items.len, ctx)?;
+					for (i in 0..<fp.params.count) {
+						self.check_type_id(self.type_item_at(fp.params, i), ctx)?;
+					}
+					self.check_type_id(fp.ret, ctx)?;
+				}
+				is .Closure as cl -> {
+					self.check_range(cl.params, self.type_items.len, ctx)?;
+					for (i in 0..<cl.params.count) {
+						self.check_type_id(self.type_item_at(cl.params, i), ctx)?;
+					}
+					self.check_type_id(cl.ret, ctx)?;
+				}
+			}
+		}
+	}
+
+	fn verify_place(*self, fn_idx: usz, pid: PlaceId, ctx: str): !VerifyError {
+		val f = self.functions.at_ptr(fn_idx);
+		if ((pid.index as usz) >= f.places.len) {
+			return VerifyError.OutOfBoundsId("${ctx}: bad ${pid}");
+		}
+		val pl = f[pid];
+		self.check_type_id(pl.ty, ctx)?;
+		when (pl.kind) {
+			is .Local as l -> {
+				if ((l.local.index as usz) >= f.locals.len) {
+					return VerifyError.OutOfBoundsId("${ctx}: bad ${l.local}");
+				}
+			}
+			is .Global as g -> self.check_global_id(g.global, ctx)?;
+			is .Deref as d -> self.verify_expr(fn_idx, d.ptr, ctx)?;
+			is .Field as fl -> {
+				self.verify_place(fn_idx, fl.base, ctx)?;
+				self.check_struct_id(fl.sid, ctx)?;
+				val st = self[fl.sid];
+				if (fl.field_idx >= st.fields.count) {
+					return VerifyError.OutOfBoundsId("${ctx}: field #${fl.field_idx} out of bounds on ${st.link_name}");
+				}
+			}
+			is .EnumPayloadField as ep -> {
+				self.verify_place(fn_idx, ep.base, ctx)?;
+				self.check_enum_id(ep.eid, ctx)?;
+				self.check_struct_id(ep.variant_struct, ctx)?;
+				val st = self[ep.variant_struct];
+				if (ep.field_idx >= st.fields.count) {
+					return VerifyError.OutOfBoundsId("${ctx}: payload field #${ep.field_idx} out of bounds on ${st.link_name}");
+				}
+			}
+			is .TupleElem as te -> self.verify_place(fn_idx, te.base, ctx)?;
+			is .Index as ix -> {
+				self.verify_place(fn_idx, ix.base, ctx)?;
+				self.verify_expr(fn_idx, ix.idx, ctx)?;
+				self.check_type_id(ix.elem_ty, ctx)?;
+			}
+			is .TempValue as tv -> self.verify_expr(fn_idx, tv.expr, ctx)?;
+		}
+	}
+
+	fn verify_expr_range(*self, fn_idx: usz, range: IdRange, ctx: str): !VerifyError {
+		val f = self.functions.at_ptr(fn_idx);
+		self.check_range(range, f.expr_args.len, ctx)?;
+		for (i in 0..<range.count) {
+			self.verify_expr(fn_idx, f.expr_arg_at(range, i), ctx)?;
+		}
+	}
+
+	fn verify_value_expr(*self, fn_idx: usz, eid: ExprId, ctx: str): !VerifyError {
+		self.verify_expr(fn_idx, eid, ctx)?;
+		val f = self.functions.at_ptr(fn_idx);
+		val ex = f[eid];
+		if (self[ex.ty].is_void()) {
+			return VerifyError.VoidValueUse("${ctx}: ${eid} has void type");
+		}
+	}
+
+	fn verify_expr(*self, fn_idx: usz, eid: ExprId, ctx: str): !VerifyError {
+		val f = self.functions.at_ptr(fn_idx);
+		if ((eid.index as usz) >= f.exprs.len) {
+			return VerifyError.OutOfBoundsId("${ctx}: bad ${eid}");
+		}
+		val ex = f[eid];
+		self.check_type_id(ex.ty, ctx)?;
+		when (ex.kind) {
+			is .IntLit, .FloatLit, .BoolLit, .CharLit, .StrLit, .NullLit, .ZeroInit -> {}
+			is .Load as l -> self.verify_place(fn_idx, l.place, ctx)?;
+			is .Move as m -> {
+				if ((m.local.index as usz) >= f.locals.len) {
+					return VerifyError.OutOfBoundsId("${ctx}: move of bad ${m.local}");
+				}
+			}
+			is .AddrOf as a -> self.verify_place(fn_idx, a.place, ctx)?;
+			is .FunctionRef as fr -> self.check_fn_id(fr.fn_id, ctx)?;
+			is .ExternRef as er -> self.check_extern_id(er.ext_id, ctx)?;
+			is .Unary as u -> self.verify_value_expr(fn_idx, u.operand, ctx)?;
+			is .Binary as b -> {
+				self.verify_value_expr(fn_idx, b.lhs, ctx)?;
+				self.verify_value_expr(fn_idx, b.rhs, ctx)?;
+			}
+			is .ShortCircuit as sc -> {
+				self.verify_value_expr(fn_idx, sc.lhs, ctx)?;
+				self.verify_value_expr(fn_idx, sc.rhs, ctx)?;
+			}
+			is .Coerce as c -> self.verify_value_expr(fn_idx, c.operand, ctx)?;
+			is .StructInit as si -> {
+				self.check_struct_id(si.sid, ctx)?;
+				self.verify_expr_range(fn_idx, si.fields, ctx)?;
+			}
+			is .EnumInit as ei -> {
+				self.check_enum_id(ei.eid, ctx)?;
+				self.verify_expr_range(fn_idx, ei.args, ctx)?;
+			}
+			is .TupleInit as ti -> self.verify_expr_range(fn_idx, ti.elems, ctx)?;
+			is .ArrayInit as ai -> {
+				self.check_type_id(ai.elem_ty, ctx)?;
+				self.verify_expr_range(fn_idx, ai.elems, ctx)?;
+			}
+			is .ClosureInit as ci -> {
+				self.check_fn_id(ci.trampoline, ctx)?;
+				if (ci.env_struct is OptStruct.SOME as es) self.check_struct_id(es.id, ctx)?;
+				self.check_range(ci.captures, f.captures.len, ctx)?;
+				for (i in 0..<ci.captures.count) {
+					val cap = f.capture_at(ci.captures, i);
+					self.verify_expr(fn_idx, cap.init_expr, ctx)?;
+				}
+			}
+			is .CallDirect as cd -> {
+				self.check_fn_id(cd.fn_id, ctx)?;
+				self.verify_expr_range(fn_idx, cd.args, ctx)?;
+				val expected_params = self.fn_param_count(cd.fn_id);
+				when (cd.varargs) {
+					is .NONE -> {
+						if ((cd.args.count as usz) != expected_params) {
+							return VerifyError.InvalidCallArity(
+								"${ctx}: call @${self.fn_link_name(cd.fn_id)} expected ${expected_params} arg(s), got ${cd.args.count}"
+							);
+						}
+					}
+					is .SOME as vp -> {
+						self.check_type_id(vp.pack.elem_ty, ctx)?;
+						if (cd.args.count < vp.pack.fixed_count) {
+							return VerifyError.InvalidCallArity(
+								"${ctx}: variadic call @${self.fn_link_name(cd.fn_id)} needs at least ${vp.pack.fixed_count} arg(s)"
+							);
+						}
+					}
+				}
+			}
+			is .CallExtern as ce -> {
+				self.check_extern_id(ce.ext_id, ctx)?;
+				self.verify_expr_range(fn_idx, ce.args, ctx)?;
+				val ext = self[ce.ext_id];
+				if (!ext.is_c_vararg && ce.args.count != ext.params.count) {
+					return VerifyError.InvalidCallArity(
+						"${ctx}: extern call @${ext.link_name} expected ${ext.params.count} arg(s), got ${ce.args.count}"
+					);
+				}
+			}
+			is .CallFunctionPtr as cp -> {
+				self.verify_value_expr(fn_idx, cp.callee, ctx)?;
+				self.verify_expr_range(fn_idx, cp.args, ctx)?;
+			}
+			is .CallClosure as cc -> {
+				self.verify_value_expr(fn_idx, cc.callee, ctx)?;
+				self.verify_expr_range(fn_idx, cc.args, ctx)?;
+			}
+			is .CallIntrinsic as ci -> self.verify_expr_range(fn_idx, ci.args, ctx)?;
+			is .EuWrap as w -> {
+				if (w.value is OptExpr.SOME as v) self.verify_expr(fn_idx, v.id, ctx)?;
+			}
+			is .Try as tr -> {
+				self.verify_value_expr(fn_idx, tr.operand, ctx)?;
+				self.check_type_id(tr.ok_ty, ctx)?;
+			}
+			is .Unwrap as uw -> self.verify_value_expr(fn_idx, uw.operand, ctx)?;
+			is .Catch as ct -> {
+				self.verify_value_expr(fn_idx, ct.operand, ctx)?;
+				if (ct.err_local is OptLocal.SOME as el) {
+					if ((el.id.index as usz) >= f.locals.len) {
+						return VerifyError.OutOfBoundsId("${ctx}: catch bad ${el.id}");
+					}
+				}
+				when (ct.handler) {
+					is .Expr as he -> self.verify_expr(fn_idx, he.expr, ctx)?;
+					is .Stmt as hs -> self.verify_stmt(fn_idx, hs.stmt, ctx)?;
+				}
+			}
+			is .SafeNav as sn -> {
+				self.verify_value_expr(fn_idx, sn.base, ctx)?;
+				self.check_range(sn.steps, f.safe_steps.len, ctx)?;
+			}
+			is .Elvis as el -> {
+				self.verify_value_expr(fn_idx, el.lhs, ctx)?;
+				if (el.rhs_expr is OptExpr.SOME as re) self.verify_expr(fn_idx, re.id, ctx)?;
+				if (el.rhs_stmt is OptStmt.SOME as rs) self.verify_stmt(fn_idx, rs.id, ctx)?;
+			}
+			is .If as ie -> {
+				self.verify_value_expr(fn_idx, ie.cond, ctx)?;
+				self.verify_expr(fn_idx, ie.then_expr, ctx)?;
+				self.verify_expr(fn_idx, ie.else_expr, ctx)?;
+			}
+			is .Match as mt -> {
+				if (mt.subject is OptExpr.SOME as s) self.verify_value_expr(fn_idx, s.id, ctx)?;
+				self.verify_arms(fn_idx, mt.arms, ctx)?;
+			}
+			is .TagTest as tt -> {
+				self.verify_expr(fn_idx, tt.subject, ctx)?;
+				if (tt.alias_local is OptLocal.SOME as al) {
+					if ((al.id.index as usz) >= f.locals.len) {
+						return VerifyError.OutOfBoundsId("${ctx}: tag_test bad ${al.id}");
+					}
+				}
+			}
+			is .RangeTest as rt -> {
+				self.verify_value_expr(fn_idx, rt.val_expr, ctx)?;
+				self.verify_value_expr(fn_idx, rt.start_expr, ctx)?;
+				self.verify_value_expr(fn_idx, rt.end_expr, ctx)?;
+			}
+			is .Block as blk -> {
+				self.check_range(blk.stmts, f.stmt_items.len, ctx)?;
+				for (i in 0..<blk.stmts.count) {
+					self.verify_stmt(fn_idx, f.stmt_item_at(blk.stmts, i), ctx)?;
+				}
+				if (blk.tail is OptExpr.SOME as te) self.verify_expr(fn_idx, te.id, ctx)?;
+			}
+		}
+	}
+
+	fn verify_arms(*self, fn_idx: usz, range: IdRange, ctx: str): !VerifyError {
+		val f = self.functions.at_ptr(fn_idx);
+		self.check_range(range, f.arms.len, ctx)?;
+		for (i in 0..<range.count) {
+			val arm = f.arm_at(range, i);
+			self.verify_expr_range(fn_idx, arm.patterns, ctx)?;
+			if (arm.body_stmt is OptStmt.SOME as bs) self.verify_stmt(fn_idx, bs.id, ctx)?;
+			if (arm.body_expr is OptExpr.SOME as be) self.verify_expr(fn_idx, be.id, ctx)?;
+		}
+	}
+
+	fn verify_stmt(*self, fn_idx: usz, sid: StmtId, ctx: str): !VerifyError {
+		val f = self.functions.at_ptr(fn_idx);
+		if ((sid.index as usz) >= f.stmts.len) {
+			return VerifyError.OutOfBoundsId("${ctx}: bad ${sid}");
+		}
+		val st = f[sid];
+		when (st.kind) {
+			is .Block as b -> {
+				self.check_range(b.stmts, f.stmt_items.len, ctx)?;
+				for (i in 0..<b.stmts.count) {
+					self.verify_stmt(fn_idx, f.stmt_item_at(b.stmts, i), ctx)?;
+				}
+			}
+			is .Expr as e -> self.verify_expr(fn_idx, e.expr, ctx)?;
+			is .LocalInit as li -> {
+				if ((li.local.index as usz) >= f.locals.len) {
+					return VerifyError.OutOfBoundsId("${ctx}: init bad ${li.local}");
+				}
+				if (li.init is OptExpr.SOME as init_e) {
+					self.verify_expr(fn_idx, init_e.id, ctx)?;
+				}
+			}
+			is .Assign as a -> {
+				self.verify_place(fn_idx, a.place, ctx)?;
+				self.verify_expr(fn_idx, a.value, ctx)?;
+				if (a.drop_before is OptLocal.SOME as dl && (dl.id.index as usz) >= f.locals.len) {
+					return VerifyError.OutOfBoundsId("${ctx}: assign drop_before bad ${dl.id}");
+				}
+				if (a.reactivate is OptLocal.SOME as rl && (rl.id.index as usz) >= f.locals.len) {
+					return VerifyError.OutOfBoundsId("${ctx}: assign reactivate bad ${rl.id}");
+				}
+			}
+			is .If as ifs -> {
+				self.verify_value_expr(fn_idx, ifs.cond, ctx)?;
+				self.verify_stmt(fn_idx, ifs.then_stmt, ctx)?;
+				if (ifs.else_stmt is OptStmt.SOME as el) self.verify_stmt(fn_idx, el.id, ctx)?;
+			}
+			is .While as wh -> {
+				self.verify_value_expr(fn_idx, wh.cond, ctx)?;
+				self.verify_stmt(fn_idx, wh.body, ctx)?;
+			}
+			is .Match as mt -> {
+				if (mt.subject is OptExpr.SOME as s) self.verify_value_expr(fn_idx, s.id, ctx)?;
+				self.verify_arms(fn_idx, mt.arms, ctx)?;
+			}
+			is .Return as r -> {
+				val ret_is_void = self[f.ret_ty].is_void();
+				when (r.value) {
+					is .SOME as v -> {
+						self.verify_expr(fn_idx, v.id, ctx)?;
+						val val_ty = f[v.id].ty;
+						if (ret_is_void && !self[val_ty].is_void()) {
+							return VerifyError.InvalidReturn(
+								"${ctx}: non-void return ${self.format_type(val_ty)} in void function"
+							);
+						}
+					}
+					is .NONE -> {
+						if (!ret_is_void && !f.is_entry) {
+							return VerifyError.InvalidReturn(
+								"${ctx}: bare return in non-void function returning ${self.format_type(f.ret_ty)}"
+							);
+						}
+					}
+				}
+			}
+			is .Break, .Continue -> {}
+			is .Yield as y -> {
+				if (y.value is OptExpr.SOME as v) self.verify_expr(fn_idx, v.id, ctx)?;
+			}
+			is .Defer as d -> self.verify_stmt(fn_idx, d.body, ctx)?;
+		}
+	}
+
+	pub fn verify(*self): !VerifyError {
+		self.verify_types()?;
+
+		for (s in self.structs) {
+			val ctx = "struct ${s.link_name}";
+			self.check_range(s.fields, self.struct_fields.len, ctx)?;
+			for (i in 0..<s.fields.count) {
+				self.check_type_id(self.field_at(s.fields, i).ty, ctx)?;
+			}
+			if (s.drop_fn is OptFunction.SOME as df) self.check_fn_id(df.id, ctx)?;
+		}
+
+		for (e in self.enums) {
+			val ctx = "enum ${e.link_name}";
+			self.check_type_id(e.underlying, ctx)?;
+			self.check_range(e.variants, self.enum_variants.len, ctx)?;
+			for (i in 0..<e.variants.count) {
+				val v = self.variant_at(e.variants, i);
+				if (v.payload_struct is OptStruct.SOME as ps) self.check_struct_id(ps.id, ctx)?;
+			}
+		}
+
+		for (g in self.globals) {
+			val ctx = "global ${g.link_name}";
+			self.check_type_id(g.ty, ctx)?;
+			if (g.init is GlobalInit.Dynamic as dyn) self.check_fn_id(dyn.init_fn, ctx)?;
+		}
+
+		for (ex in self.extern_fns) {
+			val ctx = "extern ${ex.link_name}";
+			self.check_range(ex.params, self.type_items.len, ctx)?;
+			for (i in 0..<ex.params.count) {
+				self.check_type_id(self.type_item_at(ex.params, i), ctx)?;
+			}
+			self.check_type_id(ex.ret_ty, ctx)?;
+		}
+
+		if (self.entry_fn is OptFunction.SOME as ef) {
+			self.check_fn_id(ef.id, "entry_fn")?;
+		}
+		if (self.alloc_hook_fn is OptFunction.SOME as ah) {
+			self.check_fn_id(ah.id, "alloc_hook_fn")?;
+		}
+
+		for (fi in 0..<self.functions.len) {
+			val f = self.functions.at_ptr(fi);
+			val ctx = "fn ${f.link_name}";
+			self.check_type_id(f.ret_ty, ctx)?;
+			for (lid in f.params) {
+				if ((lid.index as usz) >= f.locals.len) {
+					return VerifyError.OutOfBoundsId("${ctx}: param ${lid} out of bounds");
+				}
+			}
+			for (loc in f.locals) {
+				self.check_type_id(loc.ty, ctx)?;
+				if (loc.drop_fn is OptFunction.SOME as df) self.check_fn_id(df.id, ctx)?;
+			}
+			when (f.body) {
+				is .SOME as b -> self.verify_stmt(fi, b.id, ctx)?;
+				is .NONE -> return VerifyError.MissingBody("${ctx}: missing body");
+			}
+		}
+	}
+
+}

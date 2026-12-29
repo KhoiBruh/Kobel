@@ -29,7 +29,6 @@ use compiler.semantic.types.*;
 use compiler.semantic.symbols.*;
 use compiler.semantic.resolution.*;
 use compiler.semantic.declaration.*;
-use compiler.semantic.lowering.*;
 
 pub struct MoveStateEntry {
 	pub sym: &Symbol,
@@ -433,12 +432,6 @@ impl BodyChecker {
 
 	pub fn report_error(&self, node: *AstNode, msg: str) {
 		self.errors += Diagnostic.error(node.span, self.symtab.current_module, msg);
-	}
-
-	pub fn lower_program(&self, program_node: &AstNode) {
-		var lp = LoweringPass(self.symtab, self.arena, self.decl);
-		lp.lower_program(program_node);
-		self.arena = lp.arena;
 	}
 
 	pub fn resolve_type(&self, node: &AstNode): *Type {

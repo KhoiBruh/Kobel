@@ -1,0 +1,311 @@
+mod compiler.codegen;
+
+use std.collections.List;
+
+use compiler.ir.*;
+use llvm.*;
+
+/*
+ * ============================================================================
+ * compiler.codegen.intrinsic — Typed Intrinsic -> LLVM-C emission
+ *
+ * Exhaustive dispatch over `compiler.ir.Intrinsic` — zero string matching.
+ * ============================================================================
+ */
+
+impl IrCodeGen {
+
+	fn emit_raw_memeq(&self, a_ptr: LlvmValue, b_ptr: LlvmValue, n_bytes: u64): LlvmValue {
+		val info = self.ensure_rt_memeq();
+		var c_args = List<LlvmValue>();
+		c_args += a_ptr;
+		c_args += b_ptr;
+		c_args += self.ctx.const_i64(n_bytes as i64);
+		val raw = self.builder.call(info.fn_ty, info.val_ref, c_args, "memeq");
+		return self.builder.icmp(IntPred.NE, raw, self.ctx.const_i32(0), "memeq.b");
+	}
+
+	fn emit_struct_eq(&self, *ir: Module, sid: StructId, a_ptr: LlvmValue, b_ptr: LlvmValue): LlvmValue {
+		val st = ir[sid];
+		if (st.fields.empty()) return self.ctx.const_i1(true);
+		val s_ty = self.struct_tys[sid.index as usz];
+		var acc = self.ctx.const_i1(true);
+		for (i in 0..<st.fields.count) {
+			val f_ty_id = ir.field_at(st.fields, i).ty;
+			val vt = ir[f_ty_id];
+			val ap = self.builder.struct_gep(s_ty, a_ptr, i, "eq.ap");
+			val bp = self.builder.struct_gep(s_ty, b_ptr, i, "eq.bp");
+			val eq_v = when (vt.kind) {
+				is .Struct as sub -> self.emit_struct_eq(ir, sub.sid, ap, bp);
+				is .Enum as en -> {
+					val ed = ir[en.eid];
+					var eq_e = self.ctx.const_i1(true);
+					if (!ed.is_payload && !ed.is_fault) {
+						val ll_t = self.enum_tys[en.eid.index as usz];
+						eq_e = self.builder.icmp(
+							IntPred.EQ,
+							self.builder.load(ll_t, ap, "eq.a"),
+							self.builder.load(ll_t, bp, "eq.b"),
+							"eq.f"
+						);
+					} else {
+						val e_sz = if (ed.is_fault) 40UL + ed.payload_bytes else 8UL + ed.payload_bytes;
+						eq_e = self.emit_raw_memeq(ap, bp, e_sz);
+					}
+					yield eq_e;
+				}
+				is .Prim as p -> when (p.kind) {
+					PrimKind.F32, PrimKind.F64 -> {
+						val ll_t = self.llvm_prim_ty(p.kind);
+						yield self.builder.fcmp(
+							RealPred.OEQ,
+							self.builder.load(ll_t, ap, "eq.fa"),
+							self.builder.load(ll_t, bp, "eq.fb"),
+							"eq.ff"
+						);
+					}
+					PrimKind.STR -> self.emit_str_eq(
+						self.builder.load(self.kobel_str_ty(), ap, "eq.sa"),
+						self.builder.load(self.kobel_str_ty(), bp, "eq.sb"),
+						false
+					);
+					else -> {
+						val ll_t = self.llvm_prim_ty(p.kind);
+						yield self.builder.icmp(
+							IntPred.EQ,
+							self.builder.load(ll_t, ap, "eq.a"),
+							self.builder.load(ll_t, bp, "eq.b"),
+							"eq.f"
+						);
+					}
+				};
+				is .Ptr, .FunctionPtr -> {
+					val pt = self.ctx.ptr_ty();
+					yield self.builder.icmp(
+						IntPred.EQ,
+						self.builder.load(pt, ap, "eq.pa"),
+						self.builder.load(pt, bp, "eq.pb"),
+						"eq.pf"
+					);
+				}
+				else -> self.emit_raw_memeq(ap, bp, 16);
+			};
+			acc = if (i == 0) eq_v else self.builder.bit_and(acc, eq_v, "eq.and");
+		}
+		return acc;
+	}
+
+	fn emit_safe_ptr_read(*self, p: LlvmValue, pt_ty: LlvmType): LlvmValue {
+		val fn_val = self.cur_fn();
+		val slot = self.entry_alloca(pt_ty, "safe.rd");
+		val nn_bb = self.ctx.append_block(fn_val, "safe.nn");
+		val nl_bb = self.ctx.append_block(fn_val, "safe.nl");
+		val end_bb = self.ctx.append_block(fn_val, "safe.end");
+		self.builder.cond_br(self.builder.icmp(IntPred.NE, p, p.ty().null_val(), "safe.nz"), nn_bb, nl_bb);
+		self.builder.position_at_end(nn_bb);
+		self.builder.store(self.builder.load(pt_ty, p, "p.val"), slot);
+		self.builder.br(end_bb);
+		self.builder.position_at_end(nl_bb);
+		self.builder.store(self.zero_val(pt_ty), slot);
+		self.builder.br(end_bb);
+		self.builder.position_at_end(end_bb);
+		return self.builder.load(pt_ty, slot, "safe.v");
+	}
+
+	pub fn emit_intrinsic(&self, *ir: Module, intr: Intrinsic, args_range: IdRange): LlvmValue {
+		val f = ir.functions.at_ptr(self.cur_fn_idx);
+		val zero = self.ctx.const_i32(0);
+		return when (intr) {
+			is .PRINT as pr -> {
+				val p_info = self.ensure_rt_print(pr.add_newline);
+				var s_val = self.make_str_value("");
+				if (args_range.count >= 1) {
+					val a0 = f.expr_arg_at(args_range, 0);
+					val v0 = self.emit_expr(ir, a0);
+					val ty0 = f[a0].ty;
+					s_val = if (ty0 == ir.str_ty()) v0 else self.emit_prim_to_str(ir, v0, ty0);
+				}
+				var p_args = List<LlvmValue>();
+				p_args += self.spill_str(s_val);
+				self.builder.call_void(p_info.fn_ty, p_info.val_ref, p_args);
+				yield zero;
+			}
+			is .EXIT -> {
+				val e_info = self.ensure_rt_exit();
+				var e_args = List<LlvmValue>();
+				e_args += self.emit_expr(ir, f.expr_arg_at(args_range, 0));
+				self.builder.call_void(e_info.fn_ty, e_info.val_ref, e_args);
+				self.builder.unreachable();
+				yield zero;
+			}
+			is .STR_CONCAT -> {
+				var parts = List<LlvmValue>();
+				for (i in 0..<args_range.count) {
+					val ai = f.expr_arg_at(args_range, i);
+					val vi = self.emit_expr(ir, ai);
+					val tyi = f[ai].ty;
+					parts += if (tyi == ir.str_ty()) vi else self.emit_prim_to_str(ir, vi, tyi);
+				}
+				yield self.emit_str_concat(parts);
+			}
+			is .STR_EQ as se -> {
+				val a0 = f.expr_arg_at(args_range, 0);
+				val a1 = f.expr_arg_at(args_range, 1);
+				if (self.is_safe_nav_expr(ir, a0)) {
+					val fn_val = self.cur_fn();
+					val slot = self.entry_alloca(self.ctx.i1_ty(), "sseq.res");
+					val null_bb = self.ctx.append_block(fn_val, "sseq.null");
+					val end_bb = self.ctx.append_block(fn_val, "sseq.end");
+					val lv = self.emit_safe_chain(ir, a0, null_bb);
+					val rv = self.emit_expr(ir, a1);
+					self.builder.store(self.emit_str_eq(lv, rv, se.negate), slot);
+					self.builder.br(end_bb);
+					self.builder.position_at_end(null_bb);
+					self.builder.store(self.ctx.const_i1(false), slot);
+					self.builder.br(end_bb);
+					self.builder.position_at_end(end_bb);
+					yield self.builder.load(self.ctx.i1_ty(), slot, "sseq.v");
+				}
+				yield self.emit_str_eq(self.emit_expr(ir, a0), self.emit_expr(ir, a1), se.negate);
+			}
+			is .STR_CMP -> {
+				val info = self.ensure_rt_strcmp();
+				var c_args = List<LlvmValue>();
+				c_args += self.spill_str(self.emit_expr(ir, f.expr_arg_at(args_range, 0)));
+				c_args += self.spill_str(self.emit_expr(ir, f.expr_arg_at(args_range, 1)));
+				yield self.builder.call(info.fn_ty, info.val_ref, c_args, "strcmp");
+			}
+			is .STR_SLICE -> {
+				val sv = self.emit_expr(ir, f.expr_arg_at(args_range, 0));
+				val sp = self.spill_str(sv);
+				val s_v = if (args_range.count >= 2) self.emit_expr(ir, f.expr_arg_at(args_range, 1))
+					else self.ctx.const_i64(0);
+				val e_v = if (args_range.count >= 3) self.emit_expr(ir, f.expr_arg_at(args_range, 2))
+					else self.builder.extract_value(sv, 1, "str.len");
+				val out = self.entry_alloca(self.kobel_str_ty(), "sslice");
+				val info = self.ensure_rt_slice();
+				var s_args = List<LlvmValue>();
+				s_args += sp;
+				s_args += s_v;
+				s_args += e_v;
+				s_args += out;
+				self.builder.call_void(info.fn_ty, info.val_ref, s_args);
+				yield self.builder.load(self.kobel_str_ty(), out, "sslice.v");
+			}
+			is .STR_EMPTY -> {
+				val l = self.builder.extract_value(self.emit_expr(ir, f.expr_arg_at(args_range, 0)), 1, "str.len");
+				yield self.builder.icmp(IntPred.EQ, l, self.ctx.const_i64(0), "str.empty");
+			}
+			is .STR_CSTR -> self.emit_str_cstr(self.emit_expr(ir, f.expr_arg_at(args_range, 0)));
+			is .STR_FROM_RAW -> {
+				val p = self.emit_expr(ir, f.expr_arg_at(args_range, 0));
+				val l = self.emit_expr(ir, f.expr_arg_at(args_range, 1));
+				val agg = self.builder.insert_value(self.zero_val(self.kobel_str_ty()), p, 0, "str.p");
+				yield self.builder.insert_value(agg, l, 1, "str.l");
+			}
+			is .STR_NULL -> self.zero_val(self.kobel_str_ty());
+			is .PRIM_TO_STR as ps -> self.emit_prim_to_str(
+				ir, self.emit_expr(ir, f.expr_arg_at(args_range, 0)), ps.src_ty
+			);
+			is .FAULT_TO_STR as fs -> {
+				val proto = self.ensure_fault_str_fn(ir, fs.eid);
+				var f_args = List<LlvmValue>();
+				f_args += self.emit_expr(ir, f.expr_arg_at(args_range, 0));
+				yield self.builder.call(proto.fn_ty, proto.val_ref, f_args, "fstr");
+			}
+			is .MEM_EQ as me -> {
+				val a0 = f.expr_arg_at(args_range, 0);
+				val a1 = f.expr_arg_at(args_range, 1);
+				var safe_src = OptExpr.NONE;
+				if (f[a0].kind is ExprKind.AddrOf as ao && f[ao.place].kind is PlaceKind.TempValue as tv && self.is_safe_nav_expr(ir, tv.expr)) {
+					safe_src = OptExpr.SOME(tv.expr);
+				}
+				if (safe_src is OptExpr.SOME as ss) {
+					val fn_val = self.cur_fn();
+					val slot = self.entry_alloca(self.ctx.i1_ty(), "smeq.res");
+					val null_bb = self.ctx.append_block(fn_val, "smeq.null");
+					val end_bb = self.ctx.append_block(fn_val, "smeq.end");
+					val lv = self.emit_safe_chain(ir, ss.id, null_bb);
+					val l_tmp = self.entry_alloca(lv.ty(), "smeq.l");
+					self.builder.store(lv, l_tmp);
+					self.builder.store(self.emit_raw_memeq(l_tmp, self.emit_expr(ir, a1), me.size_bytes), slot);
+					self.builder.br(end_bb);
+					self.builder.position_at_end(null_bb);
+					self.builder.store(self.ctx.const_i1(false), slot);
+					self.builder.br(end_bb);
+					self.builder.position_at_end(end_bb);
+					yield self.builder.load(self.ctx.i1_ty(), slot, "smeq.v");
+				}
+				yield self.emit_raw_memeq(self.emit_expr(ir, a0), self.emit_expr(ir, a1), me.size_bytes);
+			}
+			is .STRUCT_EQ as se -> {
+				val a0 = f.expr_arg_at(args_range, 0);
+				val a1 = f.expr_arg_at(args_range, 1);
+				var safe_src = OptExpr.NONE;
+				if (f[a0].kind is ExprKind.AddrOf as ao && f[ao.place].kind is PlaceKind.TempValue as tv && self.is_safe_nav_expr(ir, tv.expr)) {
+					safe_src = OptExpr.SOME(tv.expr);
+				}
+				if (safe_src is OptExpr.SOME as ss) {
+					val fn_val = self.cur_fn();
+					val slot = self.entry_alloca(self.ctx.i1_ty(), "ssteq.res");
+					val null_bb = self.ctx.append_block(fn_val, "ssteq.null");
+					val end_bb = self.ctx.append_block(fn_val, "ssteq.end");
+					val lv = self.emit_safe_chain(ir, ss.id, null_bb);
+					val l_tmp = self.entry_alloca(lv.ty(), "ssteq.l");
+					self.builder.store(lv, l_tmp);
+					self.builder.store(self.emit_struct_eq(ir, se.sid, l_tmp, self.emit_expr(ir, a1)), slot);
+					self.builder.br(end_bb);
+					self.builder.position_at_end(null_bb);
+					self.builder.store(self.ctx.const_i1(false), slot);
+					self.builder.br(end_bb);
+					self.builder.position_at_end(end_bb);
+					yield self.builder.load(self.ctx.i1_ty(), slot, "ssteq.v");
+				}
+				yield self.emit_struct_eq(ir, se.sid, self.emit_expr(ir, a0), self.emit_expr(ir, a1));
+			}
+			is .PTR_ADDR -> self.builder.ptr_to_int(
+				self.emit_expr(ir, f.expr_arg_at(args_range, 0)), self.ctx.i64_ty(), "p.addr"
+			);
+			is .PTR_READ as pr -> {
+				val p = self.emit_expr(ir, f.expr_arg_at(args_range, 0));
+				val elem_ll = self.llvm_type(ir, pr.elem_ty);
+				yield if (pr.is_safe) self.emit_safe_ptr_read(p, elem_ll)
+					else self.builder.load(elem_ll, p, "p.read");
+			}
+			is .PTR_WRITE -> {
+				val p = self.emit_expr(ir, f.expr_arg_at(args_range, 0));
+				val v = self.emit_expr(ir, f.expr_arg_at(args_range, 1));
+				self.builder.store(v, p);
+				yield zero;
+			}
+			is .RAW_OFFSET as ro -> {
+				val p = self.emit_expr(ir, f.expr_arg_at(args_range, 0));
+				val idx_v = self.emit_expr(ir, f.expr_arg_at(args_range, 1));
+				yield self.builder.gep_elem(self.llvm_type(ir, ro.elem_ty), p, idx_v, "raw.p");
+			}
+			is .RAW_READ as rr -> {
+				val p = self.emit_expr(ir, f.expr_arg_at(args_range, 0));
+				val idx_v = self.emit_expr(ir, f.expr_arg_at(args_range, 1));
+				val elem_ll = self.llvm_type(ir, rr.elem_ty);
+				val ep = self.builder.gep_elem(elem_ll, p, idx_v, "raw.p");
+				yield self.builder.load(elem_ll, ep, "rrd");
+			}
+			is .RAW_WRITE as rw -> {
+				val p = self.emit_expr(ir, f.expr_arg_at(args_range, 0));
+				val idx_v = self.emit_expr(ir, f.expr_arg_at(args_range, 1));
+				val v = self.emit_expr(ir, f.expr_arg_at(args_range, 2));
+				val ep = self.builder.gep_elem(self.llvm_type(ir, rw.elem_ty), p, idx_v, "raw.p");
+				self.builder.store(v, ep);
+				yield zero;
+			}
+			is .SIZE_OF as so -> self.llvm_type(ir, so.target_ty).size_of_val();
+			is .CHAR_CODE -> self.builder.zext(
+				self.emit_expr(ir, f.expr_arg_at(args_range, 0)), self.ctx.i32_ty(), "ch.code"
+			);
+			is .INT_TO_CHAR -> self.builder.trunc(
+				self.emit_expr(ir, f.expr_arg_at(args_range, 0)), self.ctx.i8_ty(), "ch.v"
+			);
+		};
+	}
+
+}

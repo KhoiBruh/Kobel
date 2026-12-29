@@ -1,0 +1,570 @@
+mod compiler.semantic.lowering;
+
+use std.collections.List;
+
+use compiler.ast.*;
+use compiler.lexer.*;
+use compiler.ir.*;
+use compiler.semantic.types.*;
+use compiler.semantic.symbols.*;
+
+/*
+ * ============================================================================
+ * compiler.semantic.lowering.decl — Declarations, globals, & reachability
+ *
+ * Collects concrete functions/methods, lowers externs & globals, runs the
+ * reachability worklist (only lowering `std.*` functions actually referenced),
+ * materializes monomorphized generic bodies on demand, and lowers lifted
+ * lambda trampolines.
+ * ============================================================================
+ */
+
+impl IrLowerer {
+
+	pub fn collect_fn_defs(&self, prog: *Program) {
+		for (decl in prog) {
+			if (decl.is_template()) continue;
+			when (decl) {
+				is FnDecl as f -> self.register_fn_def(decl, f, null, null);
+				is ObjectDecl as od -> {
+					for (m in od.methods) {
+						if (!m.is_template() && m is FnDecl as mf && !mf.is_drop) {
+							self.register_fn_def(m, mf, null, null);
+						}
+					}
+				}
+				is ImplDecl as impl_d -> {
+					val im_cname = self.decl_name(decl, impl_d.struct_name);
+					val st = self.find_struct_by_cname(im_cname) ?: self.find_struct_by_cname(impl_d.struct_name);
+					if (st != null) {
+						for (m in impl_d.methods) {
+							if (!m.is_template() && m is FnDecl as mf) {
+								self.register_fn_def(m, mf, st, null);
+							}
+						}
+					} else {
+						val fb = self.resolve_impl_fallback_sem(impl_d.struct_name);
+						for (m in impl_d.methods) {
+							if (!m.is_template() && m is FnDecl as mf && !mf.is_drop) {
+								self.register_fn_def(m, mf, null, fb, impl_d.struct_name);
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+
+	fn resolve_impl_fallback_sem(*self, struct_name: str): ?*Type {
+		val en = self.symtab.find_enum_info(struct_name);
+		if (en != null) {
+			return if (en.is_payload || en.is_fault) self.symtab.lookup(en.c_name)?.type_ptr
+				else en.underlying;
+		}
+		val sym = self.symtab.lookup(struct_name);
+		if (sym != null) return sym.type_ptr;
+		return null;
+	}
+
+	fn register_fn_def(
+		&self, fn_node: *AstNode, f: *FnDecl,
+		self_struct: ?*StructType, self_ty_fb: ?*Type, self_name_fb: str = ""
+	) {
+		if (f.body == null && self.symtab.get_node_instance(fn_node) == null) return;
+		val cname = self.decl_name(fn_node, f.name);
+		if (self.fn_defs.contains(cname)) return;
+		val is_std = cname.starts_with("std__")
+			|| self.is_std_node(fn_node)
+			|| self.symtab.get_fn_module(fn_node).starts_with("std.")
+			|| (self_struct != null && self_struct.module.starts_with("std."));
+		self.fn_defs[cname] = FnDefRecord(fn_node, self_struct, self_ty_fb, self_name_fb, is_std);
+	}
+
+	pub fn lower_decls_pass(&self, prog: *Program) {
+		for (decl in prog) {
+			if (decl.is_template()) continue;
+			when (decl) {
+				is ExternBlock as ext -> {
+					for (inner in ext) {
+						if (inner is FnDecl as f) self.lower_extern_fn(inner, f);
+					}
+				}
+				is ConstDecl as cd -> self.lower_global_const(decl, cd, "");
+				is VarDeclStmt as vd -> self.lower_global_var(decl, vd);
+				is ObjectDecl as od -> {
+					if (self.decl_name(decl, od.name).starts_with("std__")) continue;
+					for (c in od.consts) {
+						if (c is ConstDecl as cd) self.lower_global_const(c, cd, "");
+					}
+				}
+				is ImplDecl as impl_d -> {
+					if (self.is_std_node(decl)) continue;
+					for (m in impl_d.methods) {
+						if (m.is_template() || self.is_std_node(m)) continue;
+						if (m is ConstDecl as cd) {
+							val sc_sym = self.symtab.lookup_struct_const(impl_d.struct_name, cd.name);
+							val sc_cname = sc_sym?.c_name
+								?: self.decl_name(m, "${impl_d.struct_name}__${cd.name}");
+							self.lower_global_const(m, cd, sc_cname);
+						}
+					}
+				}
+			}
+		}
+	}
+
+	fn lower_extern_fn(&self, fn_node: *AstNode, f: *FnDecl) {
+		val cname = self.decl_name(fn_node, f.name);
+		if (self.extern_ids.contains(cname)) return;
+		val ret_ty = self.lower_ast_type(f.return_type);
+		var params = List<TypeId>();
+		var is_vararg = false;
+		for (p in f.params) {
+			if (p.type_node is VariadicType) {
+				is_vararg = true;
+				break;
+			}
+			params += self.lower_ast_type(p.type_node);
+		}
+		val eid = self.ir.add_extern(cname, params, ret_ty, is_vararg);
+		self.extern_ids[cname] = eid;
+	}
+
+	fn lower_global_const(&self, node: *AstNode, cd: *ConstDecl, override_cname: str) {
+		val cname = if (!override_cname.empty()) override_cname else self.decl_name(node, cd.name);
+		if (self.global_ids.contains(cname)) return;
+		val sem_ty = self.node_ty(node) ?: self.node_ty(cd.type_node) ?: self.node_ty(cd.value);
+		val ty = if (cd.type_node != null) self.lower_ast_type(cd.type_node) else self.lower_type(sem_ty);
+		if (self.ir[ty].is_void()) return;
+
+		var init = GlobalInit.Zero;
+		if (cd.value != null) {
+			val uv = cd.value.unwrap_group();
+			if (ty == self.ir.str_ty()) {
+				if (uv is LiteralExpr as slit && slit.literal_kind == Literal.STRING) {
+					init = GlobalInit.Str(Self.unescape_str_literal(slit.raw_text));
+				} else if (!cd.is_mut) {
+					val dyn_name = "__kobel_dyn_${cname}";
+					val dyn_fid = self.ir.reserve_function(dyn_name, ty);
+					self.dyn_global_jobs += DynGlobalJob(dyn_fid, uv, ty, sem_ty);
+					init = GlobalInit.Dynamic(dyn_fid);
+				}
+			} else if (ty == self.ir.bool_ty()) {
+				val ev = self.eval_const_int(uv);
+				if (ev.ok) init = GlobalInit.Bool(ev.value != 0);
+			} else if (self.ir[ty].is_float()) {
+				val fv = self.eval_const_float(uv);
+				if (fv.ok) init = GlobalInit.Float(fv.value);
+			} else if (self.int_bit_width(ty) > 0) {
+				val iv = self.eval_const_int(uv);
+				if (iv.ok) {
+					init = GlobalInit.Int(iv.value, !self.is_type_unsigned(ty));
+					self.global_ints[cname] = iv.value;
+					if (cd.name != cname) self.global_ints[cd.name] = iv.value;
+				}
+			}
+		}
+		val gid = self.ir.add_global(cname, ty, cd.is_mut, init);
+		self.global_ids[cname] = gid;
+		if (cd.name != cname) self.global_ids[cd.name] = gid;
+	}
+
+	fn lower_global_var(&self, node: *AstNode, vd: *VarDeclStmt) {
+		val cname = self.decl_name(node, vd.name);
+		if (self.global_ids.contains(cname)) return;
+		val sem_ty = self.node_ty(vd.type_annotation) ?: self.node_ty(vd.initializer);
+		val ty = if (sem_ty != null) self.lower_type(sem_ty) else self.lower_ast_type(vd.type_annotation);
+		if (self.ir[ty].is_void()) return;
+
+		var init = GlobalInit.Zero;
+		if (vd.initializer != null) {
+			val uv = vd.initializer.unwrap_group();
+			if (ty == self.ir.str_ty() && uv is LiteralExpr as slit && slit.literal_kind == Literal.STRING) {
+				init = GlobalInit.Str(Self.unescape_str_literal(slit.raw_text));
+			} else if (ty == self.ir.bool_ty()) {
+				val ev = self.eval_const_int(uv);
+				if (ev.ok) init = GlobalInit.Bool(ev.value != 0);
+			} else if (self.ir[ty].is_float()) {
+				val fv = self.eval_const_float(uv);
+				if (fv.ok) init = GlobalInit.Float(fv.value);
+			} else if (self.int_bit_width(ty) > 0) {
+				val iv = self.eval_const_int(uv);
+				if (iv.ok) init = GlobalInit.Int(iv.value, !self.is_type_unsigned(ty));
+			}
+		}
+		val gid = self.ir.add_global(cname, ty, true, init);
+		self.global_ids[cname] = gid;
+		if (vd.name != cname) self.global_ids[vd.name] = gid;
+	}
+
+	pub fn seed_user_fns(&self, prog: *Program) {
+		for (decl in prog) {
+			if (decl.is_template()) continue;
+			when (decl) {
+				is FnDecl as f -> self.try_seed_fn(decl, f);
+				is ObjectDecl as od -> {
+					if (self.decl_name(decl, od.name).starts_with("std__")) continue;
+					for (m in od.methods) {
+						if (!m.is_template() && m is FnDecl as mf && !mf.is_drop) self.try_seed_fn(m, mf);
+					}
+				}
+				is ImplDecl as impl_d -> {
+					if (self.is_std_node(decl)) continue;
+					for (m in impl_d.methods) {
+						if (!m.is_template() && !self.is_std_node(m) && m is FnDecl as mf && !mf.is_drop) {
+							self.try_seed_fn(m, mf);
+						}
+					}
+				}
+			}
+		}
+	}
+
+	fn try_seed_fn(&self, fn_node: *AstNode, f: *FnDecl) {
+		val cname = self.decl_name(fn_node, f.name);
+		val def = self.fn_defs[cname] ?: return;
+		if (def.is_std) return;
+		val fid_opt = self.ensure_fn(cname);
+		if (cname == "main" && fid_opt is OptFunction.SOME as mf) {
+			self.ir.entry_fn = OptFunction.SOME(mf.id);
+		}
+	}
+
+	pub fn resolve_fn_ret_sem(*self, fn_node: *AstNode, f: *FnDecl, self_struct: ?*StructType): ?*Type {
+		if (f.return_type == null && f.body is ExprStmt as es) {
+			val u = es.expr.unwrap_group();
+			if (u is AssignExpr || u is UpdateExpr) return null;
+		}
+		val sig = self.symtab.get_fn_sig(fn_node);
+		if (sig is TypePayload.Fn as ft) return ft.return_type;
+		if (f.return_type != null) {
+			val r = self.node_ty(f.return_type);
+			if (r != null) return r;
+		}
+		val cname = self.decl_name(fn_node, f.name);
+		if (self_struct != null) {
+			for (m in self_struct.methods) {
+				if (m.c_name == cname && m.fn_type is TypePayload.Fn as mfn) return mfn.return_type;
+			}
+		}
+		val fn_sem = self.symtab.get_node_type(fn_node);
+		if (fn_sem is TypePayload.Fn as fnt) return fnt.return_type;
+		if (fn_sem != null) return fn_sem;
+		val sym = self.symtab.lookup_or_instance(cname);
+		if (sym?.type_ptr is TypePayload.Fn as sfn) return sfn.return_type;
+		if (f.body is ExprStmt as es) {
+			val es_ty = self.node_ty(es.expr);
+			if (es_ty != null) return es_ty;
+			if (es.expr is CallExpr) {
+				val rmi = self.symtab.get_resolved_method(es.expr);
+				if (rmi?.fn_type is TypePayload.Fn as rfn) return rfn.return_type;
+			}
+		}
+		return null;
+	}
+
+	pub fn compute_param_type(
+		&self, p: *Param, is_drop: bool,
+		self_struct: ?*StructType, self_ty_fb: ?*Type, self_name_fb: str = ""
+	): Pair<TypeId, bool> {
+		if (p.name == "self") {
+			var base_ty = self.ir.void_ty();
+			if (self_struct != null) {
+				val self_en = self.symtab.find_enum_info(self_struct.c_name)
+					?: self.symtab.find_enum_info(self_struct.name);
+				base_ty = if (self_en != null && (self_en.is_payload || self_en.is_fault)) {
+					self.ir.enum_ty(self.lower_enum(self_en))
+				} else self.ir.struct_ty(self.lower_struct(self_struct));
+			} else if (self_ty_fb != null) {
+				base_ty = self.lower_type(self_ty_fb);
+			} else if (!self_name_fb.empty()) {
+				base_ty = self.lower_type_name(self_name_fb);
+			} else {
+				base_ty = self.lower_ast_type(p.type_node);
+			}
+			if (p.receiver == Receiver.PTR_MUT || is_drop) {
+				return Pair(self.ir.ptr_ty(base_ty, true), true);
+			}
+			if (p.receiver == Receiver.PTR_CONST) {
+				if (self_struct == null && !self.is_aggregate_type(base_ty)) {
+					return Pair(base_ty, false);
+				}
+				return Pair(self.ir.ptr_ty(base_ty, false), true);
+			}
+			return Pair(base_ty, false);
+		}
+		val p_ty = self.lower_ast_type(p.type_node);
+		if (p.receiver == Receiver.PTR_MUT) {
+			return Pair(self.ir.ptr_ty(p_ty, true), true);
+		}
+		if (p.receiver == Receiver.PTR_CONST && self.is_aggregate_type(p_ty)) {
+			return Pair(self.ir.ptr_ty(p_ty, false), true);
+		}
+		return Pair(p_ty, false);
+	}
+
+	pub fn ensure_fn(&self, cname: str): OptFunction {
+		val existing = self.fn_ids[cname];
+		if (existing != null) return OptFunction.SOME(existing.read());
+		val def_opt = self.fn_defs[cname] ?: return OptFunction.NONE;
+		val def = def_opt.read();
+		if (def.node is FnDecl as f) {
+			val ret_sem = self.resolve_fn_ret_sem(def.node, f, def.self_struct);
+			val ret_ty = if (cname == "main") self.ir.i32_ty()
+				else if (ret_sem != null) self.lower_type(ret_sem)
+				else if (f.return_type != null) self.lower_ast_type(f.return_type)
+				else self.ir.void_ty();
+			val fid = self.ir.reserve_function(cname, ret_ty, def.node.span);
+			self.fn_ids[cname] = fid;
+
+			// Populate parameter signature in-place so callers can verify & inspect param types.
+			val is_entry = cname == "main";
+			val has_cli = is_entry && f.params.len == 1;
+			self.ir.set_fn_entry(fid, is_entry, has_cli);
+			if (has_cli) {
+				val (pty, _) = self.compute_param_type(f.params.at_ptr(0), false, null, null);
+				self.ir.fn_add_param(fid, f.params[0].name, pty, false);
+			} else {
+				for (i, p in f.params) {
+					if (p.type_node is VariadicType as vt) {
+						val elem_ty = self.lower_ast_type(vt.element_type);
+						self.ir.set_fn_varargs(fid, OptVarargPack.SOME(VarargPack(i as u32, elem_ty)));
+						self.ir.fn_add_param(fid, "${p.name}_data", self.ir.ptr_ty(elem_ty, false), false);
+						self.ir.fn_add_param(fid, "${p.name}_len", self.ir.i64_ty(), false);
+						continue;
+					}
+					val (pty, is_bor) = self.compute_param_type(
+						f.params.at_ptr(i), f.is_drop, def.self_struct, def.self_ty_fb, def.self_name_fb
+					);
+					self.ir.fn_add_param(fid, p.name, pty, is_bor);
+				}
+			}
+			self.fn_worklist += cname;
+			return OptFunction.SOME(fid);
+		}
+		return OptFunction.NONE;
+	}
+
+	pub fn drain_worklists(&self): !LowerError {
+		var fn_idx: usz = 0;
+		var lam_idx: usz = 0;
+		var dyn_idx: usz = 0;
+		while (
+			fn_idx < self.fn_worklist.len
+			|| lam_idx < self.lambda_jobs.len
+			|| dyn_idx < self.dyn_global_jobs.len
+		) {
+			while (fn_idx < self.fn_worklist.len) {
+				val cname = self.fn_worklist[fn_idx];
+				fn_idx++;
+				if (!self.lowered_fns.add(cname)) continue;
+				self.lower_function_body(cname)?;
+			}
+			while (lam_idx < self.lambda_jobs.len) {
+				self.lower_lambda_job(lam_idx)?;
+				lam_idx++;
+			}
+			while (dyn_idx < self.dyn_global_jobs.len) {
+				self.lower_dyn_global_job(dyn_idx)?;
+				dyn_idx++;
+			}
+		}
+	}
+
+	fn lower_dyn_global_job(&self, idx: usz): !LowerError {
+		val job = self.dyn_global_jobs[idx];
+		val name = self.ir.fn_link_name(job.init_fn_id);
+		self.cur_fid = job.init_fn_id;
+		self.ir.fn_reset_body(self.cur_fid);
+		self.cur_fn_name = name;
+		self.cur_fn_ret_sem = job.sem_ty;
+		self.cur_self_struct = null;
+		self.cur_is_entry = false;
+		self.in_any_fault_main = false;
+		self.reset_fn_scopes();
+		val v = self.lower_expr(job.expr_node, true)?;
+		val cv = self.coerce_expr(v, job.ty, job.expr_node.span);
+		val ret_s = self.cur_add_stmt(StmtKind.Return(OptExpr.SOME(cv)), job.expr_node.span);
+		self.ir.set_fn_body(self.cur_fid, ret_s);
+	}
+
+	fn lower_function_body(&self, cname: str): !LowerError {
+		val def_opt = self.fn_defs[cname] ?: return;
+		val def = def_opt.read();
+		val fid_opt = self.fn_ids[cname] ?: return;
+		val fid = fid_opt.read();
+		if (def.node is FnDecl as f) {
+			val rec = self.symtab.get_node_instance(def.node);
+			var body_node: ?*AstNode = f.body;
+			if (rec != null && self.decl != null) {
+				if (cname !in self.symtab.gen.checked_methods && rec.kind == InstanceKind.FUNCTION && def.self_struct != null) {
+					val empty_b = self.ir.fn_add_stmt(fid, StmtKind.Block(IdRange(0, 0)), def.node.span);
+					self.ir.set_fn_body(fid, empty_b);
+					return;
+				}
+				body_node = self.decl.materialize_body(rec);
+			}
+			val f_body = body_node ?: return;
+
+			val ret_sem = self.resolve_fn_ret_sem(def.node, f, def.self_struct);
+			val ret_ty = self.ir.fn_ret_ty(fid);
+			val prev_mod = self.symtab.current_module;
+			val fn_mod = self.symtab.get_fn_module(def.node);
+			if (!fn_mod.empty()) self.symtab.set_current_module(fn_mod);
+			defer self.symtab.set_current_module(prev_mod);
+
+			self.cur_fid = fid;
+			self.ir.fn_reset_body(fid);
+			self.ir.set_fn_entry(fid, cname == "main", cname == "main" && f.params.len == 1);
+			self.cur_fn_name = cname;
+			self.cur_fn_ret_sem = ret_sem;
+			self.cur_self_struct = def.self_struct;
+			self.cur_is_entry = cname == "main";
+			self.in_any_fault_main = self.cur_is_entry && self.ir.main_uses_any_fault;
+			self.reset_fn_scopes();
+			self.enter_scope();
+
+			if (self.cur_is_entry && f.params.len == 1) {
+				val p0 = f.params.at_ptr(0);
+				val (pty, _) = self.compute_param_type(p0, false, null, null);
+				val lid = self.ir.fn_add_param(fid, p0.name, pty, false);
+				self.bind_local(p0.name, lid, pty, self.node_ty(p0.type_node), false);
+			} else {
+				for (pi, p in f.params) {
+					if (p.type_node is VariadicType as vt) {
+						val elem_ty = self.lower_ast_type(vt.element_type);
+						self.ir.set_fn_varargs(fid, OptVarargPack.SOME(VarargPack(pi as u32, elem_ty)));
+						val d_ty = self.ir.ptr_ty(elem_ty, false);
+						val l_ty = self.ir.i64_ty();
+						val d_lid = self.ir.fn_add_param(fid, "${p.name}_data", d_ty, false);
+						val l_lid = self.ir.fn_add_param(fid, "${p.name}_len", l_ty, false);
+						self.bind_local("${p.name}_data", d_lid, d_ty, null, false);
+						self.bind_local("${p.name}_len", l_lid, l_ty, null, false);
+						self.cur_vararg_name = p.name;
+						self.cur_vararg_data = OptLocal.SOME(d_lid);
+						self.cur_vararg_len = OptLocal.SOME(l_lid);
+						self.cur_vararg_elem_ty = OptType.SOME(elem_ty);
+						continue;
+					}
+					val (pty, is_bor) = self.compute_param_type(
+						f.params.at_ptr(pi), f.is_drop, def.self_struct, def.self_ty_fb, def.self_name_fb
+					);
+					val p_sem: ?*Type = if (p.name == "self" && def.self_struct != null) {
+						self.symtab.lookup(def.self_struct.c_name)?.type_ptr
+					} else self.node_ty(p.type_node);
+					val lid = self.ir.fn_add_param(fid, p.name, pty, is_bor);
+					if (!is_bor && !f.is_drop && p.name != "self" && !self.ir[pty].is_ptr()) {
+						val drop_fn = self.ensure_drop_glue(p_sem);
+						self.ir.set_local_drop(fid, lid, drop_fn);
+					}
+					self.bind_local(p.name, lid, pty, p_sem, is_bor);
+				}
+			}
+
+			var root_stmt = StmtId(0);
+			if (f_body is ExprStmt as es) {
+				val expr_id = self.lower_expr(es.expr, !self.cur_is_entry && !self.ir[ret_ty].is_void())?;
+				if (self.cur_is_entry || self.ir[ret_ty].is_void()) {
+					var stmts = List<StmtId>();
+					stmts += self.cur_add_stmt(StmtKind.Expr(expr_id), es.expr.span);
+					stmts += self.cur_add_stmt(StmtKind.Return(OptExpr.NONE), es.expr.span);
+					root_stmt = self.cur_add_stmt(StmtKind.Block(self.ir.fn_push_stmts(fid, stmts)), f_body.span);
+				} else if (self.ir[ret_ty].kind is ValueTypeKind.ErrorUnion as eu && self.ir[eu.ok_ty].is_void() && self.ir[self.cur_expr(expr_id).ty].is_void()) {
+					var stmts = List<StmtId>();
+					stmts += self.cur_add_stmt(StmtKind.Expr(expr_id), es.expr.span);
+					val ok_e = self.cur_add_expr(
+						ret_ty, ExprKind.EuWrap(true, OptExpr.NONE, false, OptFaultLoc.NONE), es.expr.span
+					);
+					stmts += self.cur_add_stmt(StmtKind.Return(OptExpr.SOME(ok_e)), f_body.span);
+					root_stmt = self.cur_add_stmt(StmtKind.Block(self.ir.fn_push_stmts(fid, stmts)), f_body.span);
+				} else {
+					val wrapped = self.wrap_for_eu_if_needed(expr_id, ret_ty, es.expr.span);
+					root_stmt = self.cur_add_stmt(StmtKind.Return(OptExpr.SOME(wrapped)), f_body.span);
+				}
+			} else {
+				val body_s = self.lower_stmt(f_body)?;
+				if (self.ir[ret_ty].kind is ValueTypeKind.ErrorUnion as eu && self.ir[eu.ok_ty].is_void()) {
+					val ok_w = self.cur_add_expr(
+						ret_ty, ExprKind.EuWrap(true, OptExpr.NONE, false, OptFaultLoc.NONE), f_body.span
+					);
+					var stmts = List<StmtId>();
+					stmts += body_s;
+					stmts += self.cur_add_stmt(StmtKind.Return(OptExpr.SOME(ok_w)), f_body.span);
+					root_stmt = self.cur_add_stmt(StmtKind.Block(self.ir.fn_push_stmts(fid, stmts)), f_body.span);
+				} else {
+					root_stmt = body_s;
+				}
+			}
+			self.ir.set_fn_body(fid, root_stmt);
+		}
+	}
+
+	fn lower_lambda_job(&self, idx: usz): !LowerError {
+		val job = self.lambda_jobs.at_ptr(idx);
+		val lnode = job.node;
+		if (lnode is LambdaExpr as lam) {
+			val fid = job.trampoline_id;
+			val name = self.ir.fn_link_name(fid);
+			val ret_ty = self.ir.fn_ret_ty(fid);
+			var ret_sem: ?*Type = null;
+			var param_sems = List<*Type>();
+			if (job.fn_sem is TypePayload.Fn as ft) {
+				ret_sem = ft.return_type;
+				for (pt in ft.param_types) param_sems += pt;
+			}
+
+			self.cur_fid = fid;
+			self.ir.fn_reset_body(fid);
+			self.ir.set_fn_flags(fid, false, true);
+			self.cur_fn_name = name;
+			self.cur_fn_ret_sem = ret_sem;
+			self.cur_self_struct = null;
+			self.cur_is_entry = false;
+			self.in_any_fault_main = false;
+			self.reset_fn_scopes();
+			self.enter_scope();
+
+			val env_ptr_ty = when (job.env_sid) {
+				is .SOME as es -> self.ir.ptr_ty(self.ir.struct_ty(es.id), true);
+				is .NONE -> self.ir.ptr_ty(self.ir.prim_ty(PrimKind.U8), true);
+			};
+			val env_lid = self.ir.fn_add_param(fid, "__env", env_ptr_ty, true);
+			self.active_env_local = OptLocal.SOME(env_lid);
+			self.active_env_sid = job.env_sid;
+			for (ci in 0..<job.cap_range.count) {
+				val pool_i = (job.cap_range.start + ci) as usz;
+				self.active_cap_names += self.lambda_cap_names[pool_i];
+				self.active_cap_tys += self.lambda_cap_tys[pool_i];
+				self.active_cap_sem_tys += self.lambda_cap_sem_tys[pool_i];
+				self.active_cap_by_ref += self.lambda_cap_by_ref[pool_i];
+			}
+
+			for (pi, p in lam.params) {
+				val p_sem: ?*Type = if (pi < param_sems.len) param_sems[pi] else self.node_ty(p.type_node);
+				val p_ty = if (p_sem != null) self.lower_type(p_sem) else self.lower_ast_type(p.type_node);
+				val is_bor = p.receiver == Receiver.PTR_MUT
+					|| (p.receiver == Receiver.PTR_CONST && self.ir[p_ty].is_ptr());
+				val lid = self.ir.fn_add_param(fid, p.name, p_ty, is_bor);
+				self.bind_local(p.name, lid, p_ty, p_sem, is_bor);
+			}
+
+			var root_stmt = StmtId(0);
+			if (lam.body is BlockStmt) {
+				root_stmt = self.lower_stmt(lam.body)?;
+			} else {
+				val v = self.lower_expr(lam.body, !self.ir[ret_ty].is_void())?;
+				if (self.ir[ret_ty].is_void()) {
+					var stmts = List<StmtId>();
+					stmts += self.cur_add_stmt(StmtKind.Expr(v), lam.body.span);
+					stmts += self.cur_add_stmt(StmtKind.Return(OptExpr.NONE), lam.body.span);
+					root_stmt = self.cur_add_stmt(StmtKind.Block(self.ir.fn_push_stmts(fid, stmts)), lam.body.span);
+				} else {
+					val wrapped = self.wrap_for_eu_if_needed(v, ret_ty, lam.body.span);
+					root_stmt = self.cur_add_stmt(StmtKind.Return(OptExpr.SOME(wrapped)), lam.body.span);
+				}
+			}
+			self.ir.set_fn_body(fid, root_stmt);
+		}
+	}
+
+}

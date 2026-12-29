@@ -1,0 +1,63 @@
+mod compiler.semantic.lowering;
+
+use std.collections.List;
+
+use compiler.ast.*;
+use compiler.ir.*;
+use compiler.semantic.types.*;
+
+/*
+ * ============================================================================
+ * compiler.semantic.lowering.base — Supporting records for AST+Sema -> IR
+ * ============================================================================
+ */
+
+pub fault LowerError {
+	UnsupportedNode(detail: str)("AST node is not supported during IR lowering"),
+	UnresolvedSymbol(detail: str)("Symbol or callee could not be resolved during IR lowering"),
+	InvalidSignature(detail: str)("Function signature could not be determined during IR lowering")
+}
+
+pub struct FnDefRecord {
+	pub node: *AstNode,
+	pub self_struct: ?*StructType = null,
+	pub self_ty_fb: ?*Type = null,
+	pub self_name_fb: str = "",
+	pub is_std: bool = false
+}
+
+pub struct LocalBinding {
+	pub name: str,
+	pub id: LocalId,
+	pub ty: TypeId,
+	pub sem_ty: ?*Type = null,
+	pub is_ptr_borrow: bool = false,
+	pub smart_data_field_idx: i32 = -1,
+	pub smart_data_enum: OptEnum = OptEnum.NONE,
+	pub smart_variant_struct: OptStruct = OptStruct.NONE
+}
+
+pub struct LambdaLiftJob {
+	pub trampoline_id: FunctionId,
+	pub env_sid: OptStruct,
+	pub node: *AstNode,
+	pub fn_sem: ?*Type = null,
+	pub cap_range: IdRange = IdRange(0, 0)
+}
+
+pub struct DynGlobalJob {
+	pub init_fn_id: FunctionId,
+	pub expr_node: *AstNode,
+	pub ty: TypeId,
+	pub sem_ty: ?*Type = null
+}
+
+pub struct ConstEvalInt {
+	pub ok: bool = false,
+	pub value: i64 = 0
+}
+
+pub struct ConstEvalFloat {
+	pub ok: bool = false,
+	pub value: f64 = 0.0
+}

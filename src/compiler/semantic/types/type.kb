@@ -167,11 +167,11 @@ impl Arena {
 			if (ok.align > u_align) u_align = ok.align;
 		}
 
-		if (u_align == 0) u_align = 1;
-		u_size = align_up(u_size, u_align);
+		if (u_align < 8) u_align = 8;
+		if (u_size < 8) u_size = 8;
+		u_size = align_up(u_size, 8);
 
-		val body_off = u_align;
-		val total = align_up(body_off + u_size, u_align);
+		val total = 8 + u_size;
 
 		return self.type_payload(
 			DataType.ERROR_UNION, total, u_align,

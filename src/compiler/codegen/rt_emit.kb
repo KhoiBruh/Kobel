@@ -1,31 +1,30 @@
 mod compiler.codegen;
 
-use std.collections.*;
+use std.collections.List;
 
 use llvm.*;
 
 /*
  * ============================================================================
- * compiler.codegen.rt_emit — Built-in runtime helpers in pure LLVM IR
+ * compiler.codegen.rt_emit — Pure LLVM IR runtime helpers
  *
- * Emits the referenced `kobel_rt_*`, `kobel_memeq`, and `kobel_alloc` helpers
- * directly into the generated module after `drain_worklist()`, removing the
- * need for a separate C runtime file on the LLVM-C backend.
+ * Emits referenced `kobel_rt_*`, `kobel_memeq`, and `kobel_alloc` helpers
+ * matching the exact existing pointer-ABI with zero raw-pointer state fields.
  * ============================================================================
  */
 
-impl LlvmCodeGen {
+impl IrCodeGen {
 
 	pub fn ensure_alloc_hook(&self): LlvmValue {
-		if (self.alloc_hook_raw != null) return LlvmValue(self.alloc_hook_raw!);
+		if (self.alloc_hook is OptLlvmValue.SOME as h) return h.val_ref;
 		val g = self.module.add_global(self.ctx.ptr_ty(), "kobel_alloc_hook");
 		g.set_initializer(self.ctx.ptr_ty().null_val());
 		g.set_linkage(Linkage.INTERNAL);
-		self.alloc_hook_raw = g.raw;
+		self.alloc_hook = OptLlvmValue.SOME(g);
 		return g;
 	}
 
-	fn emit_rt_begin(*self, info: LlvmFnInfo): LlvmValue {
+	fn emit_rt_begin(*self, info: FnProto): LlvmValue {
 		val fn_val = info.val_ref;
 		fn_val.set_linkage(Linkage.INTERNAL);
 		val entry = self.ctx.append_block(fn_val, "entry");
@@ -33,22 +32,19 @@ impl LlvmCodeGen {
 		return fn_val;
 	}
 
-	fn ensure_c_vararg_fn(
-		&self, name: str, ret_ty: LlvmType, fixed: *List<LlvmType>
-	): LlvmFnInfo {
+	fn ensure_c_vararg_fn(&self, name: str, ret_ty: LlvmType, *fixed: List<LlvmType>): FnProto {
 		val existing = self.rt_fns[name];
-		if (existing != null) return existing;
+		if (existing != null) return existing.read();
 		val fn_ty = LlvmType.fn_of(ret_ty, fixed, true);
 		val found = self.module.find_fn(name);
 		val fn_val = if (found != null) LlvmValue(found!) else self.module.add_fn(name, fn_ty);
-		val info = LlvmFnInfo(fn_val, fn_ty, ret_ty);
+		val info = FnProto(fn_val, fn_ty, ret_ty);
 		self.rt_fns[name] = info;
 		return info;
 	}
 
-	fn emit_rt_call(
-		*self, info: LlvmFnInfo, args: *List<LlvmValue>, name: str = ""
-	): LlvmValue => self.builder.call(info.fn_ty, info.val_ref, args, name);
+	fn emit_rt_call(*self, info: FnProto, *args: List<LlvmValue>, name: str = ""): LlvmValue =>
+		self.builder.call(info.fn_ty, info.val_ref, args, name);
 
 	fn emit_rt_store_str(*self, out_p: LlvmValue, data_p: LlvmValue, len_v: LlvmValue) {
 		val str_ty = self.kobel_str_ty();
@@ -63,9 +59,9 @@ impl LlvmCodeGen {
 		self.emit_rt_store_str(out_p, empty_s, self.ctx.const_i64(0));
 	}
 
-	fn emit_rt_alloc_helper(&self): LlvmFnInfo {
+	fn emit_rt_alloc_helper(&self): FnProto {
 		val existing = self.rt_fns["kobel_alloc"];
-		if (existing != null) return existing;
+		if (existing != null) return existing.read();
 
 		val ptr_ty = self.ctx.ptr_ty();
 		val i64_ty = self.ctx.i64_ty();
@@ -97,7 +93,7 @@ impl LlvmCodeGen {
 		return info;
 	}
 
-	fn emit_rt_memeq_body(&self, info: LlvmFnInfo) {
+	fn emit_rt_memeq_body(&self, info: FnProto) {
 		val memcmp_fn = self.ensure_rt_fn(
 			"memcmp", self.ctx.i32_ty(), self.ctx.ptr_ty(), self.ctx.ptr_ty(), self.ctx.i64_ty()
 		);
@@ -111,7 +107,7 @@ impl LlvmCodeGen {
 		self.builder.ret(self.builder.zext(eq, self.ctx.i32_ty(), "eq32"));
 	}
 
-	fn emit_rt_streq_body(&self, info: LlvmFnInfo) {
+	fn emit_rt_streq_body(&self, info: FnProto) {
 		val ptr_ty = self.ctx.ptr_ty();
 		val i64_ty = self.ctx.i64_ty();
 		val i32_ty = self.ctx.i32_ty();
@@ -162,7 +158,7 @@ impl LlvmCodeGen {
 		self.builder.ret(self.builder.zext(eq, i32_ty, "eq32"));
 	}
 
-	fn emit_rt_strcmp_body(&self, info: LlvmFnInfo) {
+	fn emit_rt_strcmp_body(&self, info: FnProto) {
 		val ptr_ty = self.ctx.ptr_ty();
 		val i64_ty = self.ctx.i64_ty();
 		val i32_ty = self.ctx.i32_ty();
@@ -225,7 +221,7 @@ impl LlvmCodeGen {
 		self.builder.ret(self.builder.sub(gt, lt, "ldiff"));
 	}
 
-	fn emit_rt_cstr_body(&self, info: LlvmFnInfo, alloc_fn: LlvmFnInfo) {
+	fn emit_rt_cstr_body(&self, info: FnProto, alloc_fn: FnProto) {
 		val ptr_ty = self.ctx.ptr_ty();
 		val i64_ty = self.ctx.i64_ty();
 		val i8_ty = self.ctx.i8_ty();
@@ -276,7 +272,7 @@ impl LlvmCodeGen {
 		self.builder.ret(r);
 	}
 
-	fn emit_rt_slice_body(*self, info: LlvmFnInfo) {
+	fn emit_rt_slice_body(*self, info: FnProto) {
 		val ptr_ty = self.ctx.ptr_ty();
 		val i64_ty = self.ctx.i64_ty();
 		val i8_ty = self.ctx.i8_ty();
@@ -321,7 +317,7 @@ impl LlvmCodeGen {
 		self.builder.ret_void();
 	}
 
-	fn emit_rt_concat_body(&self, info: LlvmFnInfo, alloc_fn: LlvmFnInfo) {
+	fn emit_rt_concat_body(&self, info: FnProto, alloc_fn: FnProto) {
 		val ptr_ty = self.ctx.ptr_ty();
 		val i64_ty = self.ctx.i64_ty();
 		val i8_ty = self.ctx.i8_ty();
@@ -418,7 +414,7 @@ impl LlvmCodeGen {
 		self.builder.ret_void();
 	}
 
-	fn emit_rt_print_body(&self, info: LlvmFnInfo, add_nl: bool) {
+	fn emit_rt_print_body(&self, info: FnProto, add_nl: bool) {
 		val ptr_ty = self.ctx.ptr_ty();
 		val i64_ty = self.ctx.i64_ty();
 		val i32_ty = self.ctx.i32_ty();
@@ -462,9 +458,7 @@ impl LlvmCodeGen {
 		self.builder.ret_void();
 	}
 
-	fn emit_rt_fmt_to_str_body(
-		&self, info: LlvmFnInfo, alloc_fn: LlvmFnInfo, fmt: str, buf_sz: u64
-	) {
+	fn emit_rt_fmt_to_str_body(&self, info: FnProto, alloc_fn: FnProto, fmt: str, buf_sz: u64) {
 		val ptr_ty = self.ctx.ptr_ty();
 		val i64_ty = self.ctx.i64_ty();
 		val i32_ty = self.ctx.i32_ty();
@@ -525,7 +519,7 @@ impl LlvmCodeGen {
 		self.builder.ret_void();
 	}
 
-	fn emit_rt_char_to_str_body(*self, info: LlvmFnInfo, alloc_fn: LlvmFnInfo) {
+	fn emit_rt_char_to_str_body(*self, info: FnProto, alloc_fn: FnProto) {
 		val ptr_ty = self.ctx.ptr_ty();
 		val i8_ty = self.ctx.i8_ty();
 
@@ -572,32 +566,32 @@ impl LlvmCodeGen {
 			|| self.rt_fns["kobel_rt_f64_to_str"] != null
 			|| self.rt_fns["kobel_rt_char_to_str"] != null;
 		val memeq = self.rt_fns["kobel_memeq"];
-		if (memeq != null) self.emit_rt_memeq_body(memeq);
+		if (memeq != null) self.emit_rt_memeq_body(memeq.read());
 		val streq = self.rt_fns["kobel_rt_streq"];
-		if (streq != null) self.emit_rt_streq_body(streq);
+		if (streq != null) self.emit_rt_streq_body(streq.read());
 		val strcmp = self.rt_fns["kobel_rt_strcmp"];
-		if (strcmp != null) self.emit_rt_strcmp_body(strcmp);
+		if (strcmp != null) self.emit_rt_strcmp_body(strcmp.read());
 		val slice = self.rt_fns["kobel_rt_slice"];
-		if (slice != null) self.emit_rt_slice_body(slice);
+		if (slice != null) self.emit_rt_slice_body(slice.read());
 		val pr = self.rt_fns["kobel_rt_print"];
-		if (pr != null) self.emit_rt_print_body(pr, false);
+		if (pr != null) self.emit_rt_print_body(pr.read(), false);
 		val prln = self.rt_fns["kobel_rt_println"];
-		if (prln != null) self.emit_rt_print_body(prln, true);
+		if (prln != null) self.emit_rt_print_body(prln.read(), true);
 
 		if (needs_alloc) {
 			val alloc_fn = self.emit_rt_alloc_helper();
 			val cstr = self.rt_fns["kobel_rt_cstr"];
-			if (cstr != null) self.emit_rt_cstr_body(cstr, alloc_fn);
+			if (cstr != null) self.emit_rt_cstr_body(cstr.read(), alloc_fn);
 			val concat = self.rt_fns["kobel_rt_concat"];
-			if (concat != null) self.emit_rt_concat_body(concat, alloc_fn);
+			if (concat != null) self.emit_rt_concat_body(concat.read(), alloc_fn);
 			val i64s = self.rt_fns["kobel_rt_i64_to_str"];
-			if (i64s != null) self.emit_rt_fmt_to_str_body(i64s, alloc_fn, "%lld", 32);
+			if (i64s != null) self.emit_rt_fmt_to_str_body(i64s.read(), alloc_fn, "%lld", 32);
 			val u64s = self.rt_fns["kobel_rt_u64_to_str"];
-			if (u64s != null) self.emit_rt_fmt_to_str_body(u64s, alloc_fn, "%llu", 32);
+			if (u64s != null) self.emit_rt_fmt_to_str_body(u64s.read(), alloc_fn, "%llu", 32);
 			val f64s = self.rt_fns["kobel_rt_f64_to_str"];
-			if (f64s != null) self.emit_rt_fmt_to_str_body(f64s, alloc_fn, "%g", 64);
+			if (f64s != null) self.emit_rt_fmt_to_str_body(f64s.read(), alloc_fn, "%g", 64);
 			val chs = self.rt_fns["kobel_rt_char_to_str"];
-			if (chs != null) self.emit_rt_char_to_str_body(chs, alloc_fn);
+			if (chs != null) self.emit_rt_char_to_str_body(chs.read(), alloc_fn);
 		}
 	}
 

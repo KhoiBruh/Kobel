@@ -17,7 +17,6 @@ use compiler.lexer.*;
 use compiler.semantic.types.*;
 use compiler.semantic.symbols.*;
 use compiler.semantic.declaration.*;
-use compiler.semantic.lowering.*;
 
 impl BodyChecker {
 

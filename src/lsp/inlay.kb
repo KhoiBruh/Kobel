@@ -357,7 +357,6 @@ impl InlayCollector {
 				if (ce.handler is BlockStmt) self.walk_stmt(ce.handler);
 				else self.walk_expr(ce.handler);
 			}
-			is ErrorUnionWrapExpr as eu -> self.walk_expr(eu.value);
 			else -> {}
 		}
 	}

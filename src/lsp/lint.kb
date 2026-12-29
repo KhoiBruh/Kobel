@@ -1445,7 +1445,6 @@ impl LintCollector {
 				if (ce.handler is BlockStmt) self.walk_stmt(ce.handler, false, false);
 				else self.walk_expr(ce.handler);
 			}
-			is ErrorUnionWrapExpr as eu -> self.walk_expr(eu.value);
 			else -> {}
 		}
 	}
@@ -1486,7 +1485,6 @@ impl LintCollector {
 				|| we.arms.any_ptr { a -> self.expr_mentions_ident(a.body, name) };
 			is ArrayLiteralExpr as al -> al.elements.any { e -> self.expr_mentions_ident(e, name) };
 			is CatchExpr as ce -> self.expr_mentions_ident(ce.expr, name) || self.expr_mentions_ident(ce.handler, name);
-			is ErrorUnionWrapExpr as eu -> self.expr_mentions_ident(eu.value, name);
 			is LambdaExpr as lam -> self.stmt_mentions_ident(lam.body, name);
 			else -> false;
 		};

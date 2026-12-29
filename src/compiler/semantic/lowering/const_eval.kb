@@ -1,0 +1,274 @@
+mod compiler.semantic.lowering;
+
+use compiler.ast.*;
+use compiler.lexer.*;
+use compiler.semantic.types.*;
+
+/*
+ * ============================================================================
+ * compiler.semantic.lowering.const_eval — Literal parsing & const evaluation
+ *
+ * Parses integer, float, character, and string literals (including `\xHH`
+ * escapes) once during IR lowering so `compiler.codegen` receives decoded
+ * typed values directly.
+ * ============================================================================
+ */
+
+impl IrLowerer {
+
+	fn is_hex_digit(c: char): bool {
+		val code = c.code();
+		return (code >= 48 && code <= 57) || (code >= 97 && code <= 102) || (code >= 65 && code <= 70);
+	}
+
+	fn hex_digit_val(c: char): i32 {
+		val code = c.code();
+		if (code >= 48 && code <= 57) return code - 48;
+		if (code >= 97 && code <= 102) return code - 87;
+		return code - 55;
+	}
+
+	pub fn unescape_str_literal(raw: str): str {
+		var text = raw;
+		if (text.len >= 2 && text[0] == '"' && text[text.len - 1] == '"') {
+			text = text.slice(1, text.len - 1);
+		}
+		var out = "";
+		var i: usz = 0;
+		while (i < text.len) {
+			if (text[i] == '\\' && i + 1 < text.len) {
+				val esc = text[i + 1];
+				if (
+					esc == 'x' && i + 3 < text.len
+					&& Self.is_hex_digit(text[i + 2]) && Self.is_hex_digit(text[i + 3])
+				) {
+					out += "${char(Self.hex_digit_val(text[i + 2]) * 16 + Self.hex_digit_val(text[i + 3]))}";
+					i += 2;
+				} else {
+					i++;
+					out += when (esc) {
+						'n' -> "\n";
+						'r' -> "\r";
+						't' -> "\t";
+						'0' -> "\0";
+						'\\' -> "\\";
+						'"' -> "\"";
+						else -> text.slice(i, i + 1);
+					};
+				}
+			} else {
+				out += text.slice(i, i + 1);
+			}
+			i++;
+		}
+		return out;
+	}
+
+	pub fn parse_char_literal(raw: str): u8 {
+		var text = raw;
+		if (text.len >= 2 && text[0] == '\'' && text[text.len - 1] == '\'') {
+			text = text.slice(1, text.len - 1);
+		}
+		if (text.empty()) return 0;
+		if (text[0] == '\\' && text.len >= 2) {
+			if (text[1] == 'x' && text.len >= 4) {
+				return (Self.hex_digit_val(text[2]) * 16 + Self.hex_digit_val(text[3])) as u8;
+			}
+			return when (text[1]) {
+				'n' -> 10;
+				'r' -> 13;
+				't' -> 9;
+				'0' -> 0;
+				'\\' -> 92;
+				'\'' -> 39;
+				'"' -> 34;
+				else -> text[1].code() as u8;
+			};
+		}
+		return text[0].code() as u8;
+	}
+
+	pub fn parse_i64_literal(raw: str): i64 {
+		var s = raw;
+		var neg = false;
+		if (s.starts_with("-")) {
+			neg = true;
+			s = s.slice(1, s.len);
+		}
+		var base: i64 = 10;
+		if (s.starts_with("0x") || s.starts_with("0X")) {
+			base = 16;
+			s = s.slice(2, s.len);
+		} else if (s.starts_with("0b") || s.starts_with("0B")) {
+			base = 2;
+			s = s.slice(2, s.len);
+		} else if (s.starts_with("0o") || s.starts_with("0O")) {
+			base = 8;
+			s = s.slice(2, s.len);
+		}
+		var acc: u64 = 0;
+		for (i in 0..<s.len) {
+			val ch = s[i];
+			if (ch == '_') continue;
+			val d: i32 = when {
+				ch in '0'..'9' -> ch.code() - 48;
+				base == 16 && ch in 'a'..'f' -> ch.code() - 87;
+				base == 16 && ch in 'A'..'F' -> ch.code() - 55;
+				else -> -1;
+			};
+			if (d < 0 || d >= base as i32) break;
+			acc = acc * (base as u64) + (d as u64);
+		}
+		val res = acc as i64;
+		return if (neg) -res else res;
+	}
+
+	pub fn parse_f64_literal(raw: str): f64 {
+		var s = raw;
+		var neg = false;
+		if (s.starts_with("-")) {
+			neg = true;
+			s = s.slice(1, s.len);
+		}
+		while (!s.empty() && s[s.len - 1] in ['F', 'f', 'D', 'd']) {
+			s = s.slice(0, s.len - 1);
+		}
+		var int_part: f64 = 0.0;
+		var frac_part: f64 = 0.0;
+		var frac_div: f64 = 1.0;
+		var in_frac = false;
+		var in_exp = false;
+		var exp_neg = false;
+		var exp_val: i64 = 0;
+		var i: usz = 0;
+		while (i < s.len) {
+			val ch = s[i];
+			if (ch == '_') {
+				i++;
+				continue;
+			}
+			if (ch == '.' && !in_frac && !in_exp) {
+				in_frac = true;
+				i++;
+				continue;
+			}
+			if (ch in ['e', 'E'] && !in_exp) {
+				in_exp = true;
+				i++;
+				if (i < s.len && s[i] == '-') {
+					exp_neg = true;
+					i++;
+				} else if (i < s.len && s[i] == '+') {
+					i++;
+				}
+				continue;
+			}
+			if (ch in '0'..'9') {
+				val d = (ch.code() - 48) as f64;
+				if (in_exp) {
+					exp_val = exp_val * 10 + (ch.code() - 48) as i64;
+				} else if (in_frac) {
+					frac_div = frac_div * 10.0;
+					frac_part = frac_part + d / frac_div;
+				} else {
+					int_part = int_part * 10.0 + d;
+				}
+			}
+			i++;
+		}
+		var res = int_part + frac_part;
+		if (in_exp) {
+			var p: f64 = 1.0;
+			var k: i64 = 0;
+			while (k < exp_val) {
+				p = p * 10.0;
+				k++;
+			}
+			res = if (exp_neg) res / p else res * p;
+		}
+		return if (neg) -res else res;
+	}
+
+	pub fn eval_const_int(*self, expr: ?*AstNode): ConstEvalInt {
+		val e = expr ?: return ConstEvalInt();
+		val uv = e.unwrap_group();
+		if (uv is LiteralExpr as lit) {
+			return when (lit.literal_kind) {
+				Literal.INTEGER -> ConstEvalInt(true, Self.parse_i64_literal(lit.raw_text));
+				Literal.BOOLEAN -> ConstEvalInt(true, if (lit.raw_text == "true") 1 else 0);
+				Literal.CHARACTER -> ConstEvalInt(true, Self.parse_char_literal(lit.raw_text) as i64);
+				else -> ConstEvalInt();
+			};
+		}
+		if (uv is UnaryExpr as un) {
+			val sub = self.eval_const_int(un.operand);
+			if (!sub.ok) return ConstEvalInt();
+			return when (un.op) {
+				TokenType.MINUS -> ConstEvalInt(true, -sub.value);
+				TokenType.TILDE -> ConstEvalInt(true, ~sub.value);
+				TokenType.BANG -> ConstEvalInt(true, if (sub.value == 0) 1 else 0);
+				else -> ConstEvalInt();
+			};
+		}
+		if (uv is IdentifierExpr as id) {
+			val cname = self.decl_name(uv, id.name);
+			val g = self.global_ints[cname] ?: self.global_ints[id.name];
+			if (g != null) return ConstEvalInt(true, g.read());
+			val ev = self.enum_vals[cname] ?: self.enum_vals[id.name];
+			if (ev != null) return ConstEvalInt(true, ev.read());
+			return ConstEvalInt();
+		}
+		if (uv is MemberExpr as mem) {
+			if (mem.object.unwrap_group() is IdentifierExpr as oid) {
+				val em = self.symtab.find_enum_info(oid.name)?.find_member(mem.member);
+				if (em != null) return ConstEvalInt(true, em.value);
+			}
+			val g1 = self.global_ints[self.decl_name(uv, mem.member)];
+			if (g1 != null) return ConstEvalInt(true, g1.read());
+			if (mem.object is IdentifierExpr as oid) {
+				val k_full = "${oid.name}__${mem.member}";
+				for ((gk, gv) in self.global_ints) {
+					if (gk.ends_with("__${k_full}") || gk == k_full) return ConstEvalInt(true, gv);
+				}
+			}
+			return ConstEvalInt();
+		}
+		if (uv is BinaryExpr as bin) {
+			val lhs = self.eval_const_int(bin.left);
+			val rhs = self.eval_const_int(bin.right);
+			if (!lhs.ok || !rhs.ok) return ConstEvalInt();
+			val lv = lhs.value;
+			val rv = rhs.value;
+			return when (bin.op) {
+				TokenType.PLUS -> ConstEvalInt(true, lv + rv);
+				TokenType.MINUS -> ConstEvalInt(true, lv - rv);
+				TokenType.STAR -> ConstEvalInt(true, lv * rv);
+				TokenType.SLASH -> ConstEvalInt(true, if (rv != 0) lv / rv else 0);
+				TokenType.PERCENT -> ConstEvalInt(true, if (rv != 0) lv % rv else 0);
+				TokenType.AMPERSAND -> ConstEvalInt(true, lv & rv);
+				TokenType.PIPE -> ConstEvalInt(true, lv | rv);
+				TokenType.CARET -> ConstEvalInt(true, lv ^ rv);
+				TokenType.LESS_LESS -> ConstEvalInt(true, lv << rv);
+				TokenType.GREATER_GREATER -> ConstEvalInt(true, lv >> rv);
+				else -> ConstEvalInt();
+			};
+		}
+		return ConstEvalInt();
+	}
+
+	pub fn eval_const_float(*self, expr: ?*AstNode): ConstEvalFloat {
+		val e = expr ?: return ConstEvalFloat();
+		val uv = e.unwrap_group();
+		if (uv is LiteralExpr as lit) {
+			if (lit.literal_kind == Literal.FLOAT) return ConstEvalFloat(true, Self.parse_f64_literal(lit.raw_text));
+			if (lit.literal_kind == Literal.INTEGER) return ConstEvalFloat(true, Self.parse_i64_literal(lit.raw_text) as f64);
+			return ConstEvalFloat();
+		}
+		if (uv is UnaryExpr as un && un.op == TokenType.MINUS) {
+			val sub = self.eval_const_float(un.operand);
+			return if (sub.ok) ConstEvalFloat(true, -sub.value) else ConstEvalFloat();
+		}
+		return ConstEvalFloat();
+	}
+
+}

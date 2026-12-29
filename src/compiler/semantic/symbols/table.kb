@@ -120,6 +120,17 @@ impl SymbolTable {
 		return p.read();
 	}
 
+	pub fn set_fn_sig(*self, node: ?*AstNode, fn_ty: ?*Type) {
+		if (node == null || fn_ty == null) return;
+		self.sem.fn_sigs[node.addr()] = fn_ty;
+	}
+
+	pub fn get_fn_sig(*self, node: ?*AstNode): ?*Type {
+		if (node == null) return null;
+		val p = self.sem.fn_sigs.get(node.addr()) ?: return null;
+		return p.read();
+	}
+
 	pub fn set_is_pattern(*self, node: ?*AstNode, info: IsPatternInfo) {
 		if (node == null) return;
 		self.sem.is_patterns[node.addr()] = info;
@@ -467,10 +478,32 @@ impl SymbolTable {
 				val ty = m.ty;
 				if (ty is TypePayload.Struct as s) {
 					val st = s.info;
-					if (self.find_enum_info(st.name) != null) continue;
-					if (self.find_enum_info(st.c_name) != null) continue;
+					val en = self.find_enum_info(st.c_name) ?: self.find_enum_info(st.name);
+					if (en != null) {
+						if (!en.is_payload && !en.is_fault) continue;
+						val before = ty.size;
+						var max_pay: usz = 8;
+						var max_align: usz = 8;
+						for (mem in en.members) {
+							if (mem.payload_ty != null) {
+								if (mem.payload_ty.size > max_pay) max_pay = mem.payload_ty.size;
+								if (mem.payload_ty.align > max_align) max_align = mem.payload_ty.align;
+							}
+						}
+						val prem = max_pay % 8;
+						if (prem != 0) max_pay = max_pay + (8 - prem);
+						val hdr_sz: usz = if (en.is_fault) 40 else 8;
+						ty.align = max_align;
+						ty.size = hdr_sz + max_pay;
+						if (ty.size != before) changed = true;
+						continue;
+					}
 					val before = ty.size;
 					ty.layout_struct();
+					if (ty.size == 0 && st.fields.empty()) {
+						ty.size = 1;
+						ty.align = 1;
+					}
 					if (ty.size != before) changed = true;
 				}
 			}

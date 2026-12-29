@@ -1,0 +1,151 @@
+mod compiler.semantic.lowering;
+
+use std.collections.*;
+
+use compiler.core.Span;
+use compiler.ast.*;
+use compiler.ir.*;
+use compiler.semantic.types.*;
+use compiler.semantic.symbols.*;
+use compiler.semantic.declaration.*;
+
+/*
+ * ============================================================================
+ * compiler.semantic.lowering.lowerer — AST + SymbolTable -> ir.Module driver
+ *
+ * Lowers a checked AST and its `SymbolTable` annotations into a self-contained,
+ * verifiable `compiler.ir.Module` without mutating the AST. Drives single-pass
+ * reachability lowering for `std.*`, lazy monomorphized body materialization,
+ * lambda lifting, and drop-glue synthesis.
+ * ============================================================================
+ */
+
+pub struct IrLowerer {
+	pub symtab: &SymbolTable,
+	pub decl: ?&DeclarationCollector = null,
+	pub ir: Module = Module(),
+
+	// Interning & symbol caches
+	pub struct_map: HashMap<str, StructId> = HashMap(),
+	pub enum_map: HashMap<str, EnumId> = HashMap(),
+	pub fn_defs: HashMap<str, FnDefRecord> = HashMap(),
+	pub fn_ids: HashMap<str, FunctionId> = HashMap(),
+	pub extern_ids: HashMap<str, ExternId> = HashMap(),
+	pub global_ids: HashMap<str, GlobalId> = HashMap(),
+	pub global_ints: HashMap<str, i64> = HashMap(),
+	pub enum_vals: HashMap<str, i64> = HashMap(),
+	pub drop_glues: HashMap<u32, FunctionId> = HashMap(),
+
+	// Worklists
+	pub fn_worklist: List<str> = List(),
+	pub lowered_fns: HashSet<str> = HashSet(),
+	pub lambda_jobs: List<LambdaLiftJob> = List(),
+	pub lambda_cap_names: List<str> = List(),
+	pub lambda_cap_tys: List<TypeId> = List(),
+	pub lambda_cap_sem_tys: List<*Type> = List(),
+	pub lambda_cap_by_ref: List<bool> = List(),
+	pub dyn_global_jobs: List<DynGlobalJob> = List(),
+	pub next_lambda_uid: u32 = 1,
+
+	// Active function lowering state (indexes directly into `self.ir.functions`)
+	pub cur_fid: FunctionId = FunctionId(0),
+	pub cur_fn_name: str = "",
+	pub cur_fn_ret_sem: ?*Type = null,
+	pub cur_self_struct: ?*StructType = null,
+	pub cur_is_entry: bool = false,
+	pub in_any_fault_main: bool = false,
+	pub scopes: List<LocalBinding> = List(),
+	pub scope_marks: List<usz> = List(),
+	pub yield_ty_stack: List<TypeId> = List(),
+	pub active_env_local: OptLocal = OptLocal.NONE,
+	pub active_env_sid: OptStruct = OptStruct.NONE,
+	pub active_cap_names: List<str> = List(),
+	pub active_cap_tys: List<TypeId> = List(),
+	pub active_cap_sem_tys: List<*Type> = List(),
+	pub active_cap_by_ref: List<bool> = List(),
+	pub cur_vararg_name: str = "",
+	pub cur_vararg_data: OptLocal = OptLocal.NONE,
+	pub cur_vararg_len: OptLocal = OptLocal.NONE,
+	pub cur_vararg_elem_ty: OptType = OptType.NONE
+}
+
+impl IrLowerer {
+
+	pub new(symtab: &SymbolTable, decl: ?&DeclarationCollector = null) =>
+		Self(symtab, decl);
+
+	pub fn node_ty(*self, node: ?*AstNode): ?*Type {
+		val n = node ?: return null;
+		val direct = self.symtab.get_node_type(n);
+		if (direct != null) return direct;
+		if (n is GroupExpr as g) return self.node_ty(g.expr);
+		return null;
+	}
+
+	pub fn decl_name(*self, node: ?*AstNode, fallback: str): str {
+		val n = node ?: return fallback;
+		return self.symtab.node_c_name(n, fallback);
+	}
+
+	pub fn is_std_node(*self, node: *AstNode): bool {
+		if (node.span.file_id == 0) return false;
+		val path = self.symtab.file_path_of(node.span.file_id);
+		return "/lib/std/" in path || path.starts_with("lib/std/");
+	}
+
+	pub fn member_object(*self, mem_node: *AstNode, mem: *MemberExpr): *AstNode =>
+		self.symtab.get_obj_replace(mem_node) ?: mem.object;
+
+	pub fn cur_add_expr(&self, ty: TypeId, kind: ExprKind, span: Span = Span()): ExprId =>
+		self.ir.fn_add_expr(self.cur_fid, ty, kind, span);
+
+	pub fn cur_add_stmt(&self, kind: StmtKind, span: Span = Span()): StmtId =>
+		self.ir.fn_add_stmt(self.cur_fid, kind, span);
+
+	pub fn cur_add_place(&self, ty: TypeId, kind: PlaceKind, span: Span = Span()): PlaceId =>
+		self.ir.fn_add_place(self.cur_fid, ty, kind, span);
+
+	pub fn cur_expr(*self, eid: ExprId): Expr => self.ir.fn_expr(self.cur_fid, eid);
+
+	pub fn cur_place(*self, pid: PlaceId): Place => self.ir.fn_place(self.cur_fid, pid);
+
+	pub fn cur_local(*self, lid: LocalId): LocalDef => self.ir.fn_local(self.cur_fid, lid);
+
+	pub fn lower_program(&self, program_node: *AstNode, mod_name: str = "kobel_module"): !LowerError {
+		self.ir.name = mod_name;
+		self.ir.main_uses_any_fault = self.symtab.sem.main_uses_any_fault;
+		self.struct_map.clear();
+		self.enum_map.clear();
+		self.fn_defs.clear();
+		self.fn_ids.clear();
+		self.extern_ids.clear();
+		self.global_ids.clear();
+		self.global_ints.clear();
+		self.enum_vals.clear();
+		self.drop_glues.clear();
+		self.fn_worklist.clear();
+		self.lowered_fns.clear();
+		self.lambda_jobs.clear();
+		self.lambda_cap_names.clear();
+		self.lambda_cap_tys.clear();
+		self.lambda_cap_sem_tys.clear();
+		self.lambda_cap_by_ref.clear();
+		self.dyn_global_jobs.clear();
+		self.next_lambda_uid = 1;
+
+		for (en in self.symtab.enums) {
+			self.register_enum_vals(en);
+		}
+
+		if (program_node is Program as prog) {
+			self.collect_fn_defs(prog);
+			if (self.fn_defs.contains("std__memory__os_alloc")) {
+				self.ir.alloc_hook_fn = self.ensure_fn("std__memory__os_alloc");
+			}
+			self.lower_decls_pass(prog);
+			self.seed_user_fns(prog);
+			self.drain_worklists()?;
+		}
+	}
+
+}

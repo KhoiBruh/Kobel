@@ -1,0 +1,157 @@
+mod compiler.ir;
+
+use std.traits.*;
+
+/*
+ * ============================================================================
+ * compiler.ir.ids — Dense value-type handles, ranges, and algebraic optionals
+ *
+ * Every IR entity lives in a flat value-owned pool inside `Module` or
+ * `Function` and is referenced solely by a compact `u32` ID. Optional handles
+ * use algebraic payload enums instead of nullable raw pointers or sentinels.
+ * ============================================================================
+ */
+
+pub struct TypeId     { pub index: u32 = 0 }
+pub struct StructId   { pub index: u32 = 0 }
+pub struct EnumId     { pub index: u32 = 0 }
+pub struct FunctionId { pub index: u32 = 0 }
+pub struct ExternId   { pub index: u32 = 0 }
+pub struct GlobalId   { pub index: u32 = 0 }
+pub struct LocalId    { pub index: u32 = 0 }
+pub struct ExprId     { pub index: u32 = 0 }
+pub struct StmtId     { pub index: u32 = 0 }
+pub struct PlaceId    { pub index: u32 = 0 }
+
+impl TypeId {
+	pub op equals(*self, other: TypeId) => self.index == other.index;
+}
+impl Hash for TypeId {
+	pub fn hash(*self) => self.index.hash();
+}
+impl Stringer for TypeId {
+	pub fn to_str(*self) => "t${self.index}";
+}
+
+impl StructId {
+	pub op equals(*self, other: StructId) => self.index == other.index;
+}
+impl Hash for StructId {
+	pub fn hash(*self) => self.index.hash();
+}
+impl Stringer for StructId {
+	pub fn to_str(*self) => "S${self.index}";
+}
+
+impl EnumId {
+	pub op equals(*self, other: EnumId) => self.index == other.index;
+}
+impl Hash for EnumId {
+	pub fn hash(*self) => self.index.hash();
+}
+impl Stringer for EnumId {
+	pub fn to_str(*self) => "E${self.index}";
+}
+
+impl FunctionId {
+	pub op equals(*self, other: FunctionId) => self.index == other.index;
+}
+impl Hash for FunctionId {
+	pub fn hash(*self) => self.index.hash();
+}
+impl Stringer for FunctionId {
+	pub fn to_str(*self) => "f${self.index}";
+}
+
+impl ExternId {
+	pub op equals(*self, other: ExternId) => self.index == other.index;
+}
+impl Hash for ExternId {
+	pub fn hash(*self) => self.index.hash();
+}
+impl Stringer for ExternId {
+	pub fn to_str(*self) => "ext${self.index}";
+}
+
+impl GlobalId {
+	pub op equals(*self, other: GlobalId) => self.index == other.index;
+}
+impl Hash for GlobalId {
+	pub fn hash(*self) => self.index.hash();
+}
+impl Stringer for GlobalId {
+	pub fn to_str(*self) => "g${self.index}";
+}
+
+impl LocalId {
+	pub op equals(*self, other: LocalId) => self.index == other.index;
+}
+impl Hash for LocalId {
+	pub fn hash(*self) => self.index.hash();
+}
+impl Stringer for LocalId {
+	pub fn to_str(*self) => "%l${self.index}";
+}
+
+impl ExprId {
+	pub op equals(*self, other: ExprId) => self.index == other.index;
+}
+impl Hash for ExprId {
+	pub fn hash(*self) => self.index.hash();
+}
+impl Stringer for ExprId {
+	pub fn to_str(*self) => "e${self.index}";
+}
+
+impl StmtId {
+	pub op equals(*self, other: StmtId) => self.index == other.index;
+}
+impl Hash for StmtId {
+	pub fn hash(*self) => self.index.hash();
+}
+impl Stringer for StmtId {
+	pub fn to_str(*self) => "s${self.index}";
+}
+
+impl PlaceId {
+	pub op equals(*self, other: PlaceId) => self.index == other.index;
+}
+impl Hash for PlaceId {
+	pub fn hash(*self) => self.index.hash();
+}
+impl Stringer for PlaceId {
+	pub fn to_str(*self) => "p${self.index}";
+}
+
+// Contiguous span into a flat side-pool (keeps all IR nodes 100% POD).
+pub struct IdRange {
+	pub start: u32 = 0,
+	pub count: u32 = 0
+}
+
+impl IdRange {
+	pub fn empty(*self) => self.count == 0;
+	pub op equals(*self, other: IdRange) => self.start == other.start && self.count == other.count;
+}
+
+// Algebraic optional handles (zero nullable raw pointers).
+pub enum OptType     { NONE, SOME(id: TypeId) }
+pub enum OptStruct   { NONE, SOME(id: StructId) }
+pub enum OptEnum     { NONE, SOME(id: EnumId) }
+pub enum OptFunction { NONE, SOME(id: FunctionId) }
+pub enum OptGlobal   { NONE, SOME(id: GlobalId) }
+pub enum OptLocal    { NONE, SOME(id: LocalId) }
+pub enum OptExpr     { NONE, SOME(id: ExprId) }
+pub enum OptStmt     { NONE, SOME(id: StmtId) }
+
+pub struct FaultLoc {
+	pub file: str = "",
+	pub line: u64 = 0,
+	pub col: u64 = 0,
+	pub fn_name: str = ""
+}
+
+pub enum OptFaultLoc {
+	NONE,
+	SOME(loc: FaultLoc)
+}

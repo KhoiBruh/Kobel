@@ -11,8 +11,8 @@ use compiler.parser.*;
 use compiler.semantic.symbols.SymbolTable;
 use compiler.semantic.declaration.DeclarationCollector;
 use compiler.semantic.checker.BodyChecker;
-use compiler.semantic.lowering.LoweringPass;
-
+use compiler.semantic.lowering.*;
+use compiler.ir.*;
 use compiler.codegen.*;
 use testsupport.assert.*;
 
@@ -40,15 +40,21 @@ fn gen_ir(src: str, file: str = "app/main.kb"): str {
 	bp.check_program(prog);
 	assert_eq_usz(bp.errors.len, 0, "Snippet must typecheck cleanly");
 
-	var lp = LoweringPass(symtab, arena, dp);
-	lp.lower_program(prog);
+	var lowerer = IrLowerer(symtab, dp);
+	lowerer.lower_program(prog) !: err -> {
+		assert_true(false, "IR lowering must succeed (${err})");
+		return "";
+	};
+	lowerer.ir.verify() !: err -> {
+		assert_true(false, "Typed IR must verify (${err})");
+		return "";
+	};
 
-	var cg = LlvmCodeGen(symtab);
-	cg.gen_program(prog) !: err -> {
+	var cg = IrCodeGen();
+	cg.emit_module(lowerer.ir) !: err -> {
 		assert_true(false, "LLVM-C codegen must succeed (${err})");
 		return "";
 	};
-	assert_true(!cg.has_errors(), "LLVM-C codegen must report no errors");
 	cg.verify() !: err -> {
 		assert_true(false, "Emitted LLVM IR must verify (${err})");
 		return "";
@@ -199,10 +205,9 @@ fn test_error_union_codegen() {
 		    if (!ok) return LiveErr.Bad(42);
 		    return 7;
 		}
-		extern fn __kobel_fault_str_LiveErr(f: LiveErr): str;
 		fn main(): !LiveErr {
 		    val v = helper(true)?;
-		    val _s = __kobel_fault_str_LiveErr(LiveErr.Other);
+		    val _s = "\${LiveErr.Other}";
 		    if (v != 7) return LiveErr.Other;
 		}
 	""";
@@ -228,14 +233,12 @@ fn test_error_union_codegen() {
 		}
 		fn fa(): i32 ! AErr => AErr.Missing;
 		fn fb(): !BErr => BErr.TimedOut;
-		extern fn __kobel_fault_str_AErr(f: AErr): str;
-		extern fn __kobel_fault_str_BErr(f: BErr): str;
 		fn main() {
 		    val a = fa()?;
 		    val ua = fa()!;
 		    fb()?;
-		    val _s1 = __kobel_fault_str_AErr(AErr.Missing);
-		    val _s2 = __kobel_fault_str_BErr(BErr.TimedOut);
+		    val _s1 = "\${AErr.Missing}";
+		    val _s2 = "\${BErr.TimedOut}";
 		    if (a + ua == 0) return;
 		}
 	""";

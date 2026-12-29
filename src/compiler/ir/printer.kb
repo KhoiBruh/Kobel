@@ -1,0 +1,277 @@
+mod compiler.ir;
+
+use std.string.StringBuilder;
+use std.traits.Stringer;
+
+/*
+ * ============================================================================
+ * compiler.ir.printer — Deterministic human-readable IR formatter
+ *
+ * Formats a `Module` (types, structs, enums, globals, externs, functions,
+ * statements, and expressions) via `module.format()` / `Stringer` for
+ * `-emit-ir` inspection and snapshot debugging.
+ * ============================================================================
+ */
+
+impl Module {
+
+	pub fn format_type(*self, id: TypeId): str {
+		if ((id.index as usz) >= self.types.len) return "<bad-type:${id}>";
+		val vt = self[id];
+		return when (vt.kind) {
+			is .Prim as p -> "${p.kind}";
+			is .Ptr as p -> if (p.mutable) "&${self.format_type(p.pointee)}" else "*${self.format_type(p.pointee)}";
+			is .Array as a -> "[${self.format_type(a.elem)}; ${a.length}]";
+			is .Struct as s -> self[s.sid].link_name;
+			is .Enum as e -> self[e.eid].link_name;
+			is .Tuple as t -> {
+				var sb = StringBuilder();
+				sb.append("(");
+				for (i in 0..<t.elems.count) {
+					if (i > 0) sb.append(", ");
+					sb.append(self.format_type(self.type_item_at(t.elems, i)));
+				}
+				sb.append(")");
+				yield sb.to_str();
+			}
+			is .ErrorUnion as eu -> "${self.format_type(eu.ok_ty)} ! ${self.format_type(eu.err_ty)}";
+			is .FunctionPtr as fp -> {
+				var sb = StringBuilder();
+				sb.append("fnptr(");
+				for (i in 0..<fp.params.count) {
+					if (i > 0) sb.append(", ");
+					sb.append(self.format_type(self.type_item_at(fp.params, i)));
+				}
+				if (fp.is_c_vararg) {
+					if (fp.params.count > 0) sb.append(", ");
+					sb.append("...");
+				}
+				sb.append(") -> ${self.format_type(fp.ret)}");
+				yield sb.to_str();
+			}
+			is .Closure as cl -> {
+				var sb = StringBuilder();
+				sb.append("closure(");
+				for (i in 0..<cl.params.count) {
+					if (i > 0) sb.append(", ");
+					sb.append(self.format_type(self.type_item_at(cl.params, i)));
+				}
+				sb.append(") -> ${self.format_type(cl.ret)}");
+				yield sb.to_str();
+			}
+		};
+	}
+
+	fn format_place(*self, fn_idx: usz, pid: PlaceId): str {
+		val f = self.functions.at_ptr(fn_idx);
+		val pl = f[pid];
+		return when (pl.kind) {
+			is .Local as l -> {
+				val loc = f[l.local];
+				yield "%${loc.name}(${l.local})";
+			}
+			is .Global as g -> "@${self[g.global].link_name}";
+			is .Deref as d -> "deref(${self.format_expr(fn_idx, d.ptr)})";
+			is .Field as fl -> "${self.format_place(fn_idx, fl.base)}.#${fl.field_idx}";
+			is .EnumPayloadField as ep -> "${self.format_place(fn_idx, ep.base)}.payload(${self[ep.variant_struct].link_name}).#${ep.field_idx}";
+			is .TupleElem as te -> "${self.format_place(fn_idx, te.base)}.${te.idx}";
+			is .Index as ix -> "${self.format_place(fn_idx, ix.base)}[${self.format_expr(fn_idx, ix.idx)}]";
+			is .TempValue as tv -> "temp(${self.format_expr(fn_idx, tv.expr)})";
+		};
+	}
+
+	fn format_expr_args(*self, fn_idx: usz, range: IdRange): str {
+		val f = self.functions.at_ptr(fn_idx);
+		var sb = StringBuilder();
+		for (i in 0..<range.count) {
+			if (i > 0) sb.append(", ");
+			sb.append(self.format_expr(fn_idx, f.expr_arg_at(range, i)));
+		}
+		return sb.to_str();
+	}
+
+	fn format_expr(*self, fn_idx: usz, eid: ExprId): str {
+		val f = self.functions.at_ptr(fn_idx);
+		val ex = f[eid];
+		return when (ex.kind) {
+			is .IntLit as n -> "${n.value}:${self.format_type(ex.ty)}";
+			is .FloatLit as fl -> "${fl.value}:${self.format_type(ex.ty)}";
+			is .BoolLit as b -> if (b.value) "true" else "false";
+			is .CharLit as c -> "'\\x${c.byte}'";
+			is .StrLit as s -> "\"${s.decoded}\"";
+			is .NullLit -> "null:${self.format_type(ex.ty)}";
+			is .ZeroInit -> "zero:${self.format_type(ex.ty)}";
+			is .Load as l -> "load ${self.format_place(fn_idx, l.place)}";
+			is .Move as m -> "move ${m.local}";
+			is .AddrOf as a -> "addr ${self.format_place(fn_idx, a.place)}";
+			is .FunctionRef as fr -> "@${self.fn_link_name(fr.fn_id)}";
+			is .ExternRef as er -> "@${self[er.ext_id].link_name}";
+			is .Unary as u -> "${u.op}(${self.format_expr(fn_idx, u.operand)})";
+			is .Binary as b -> "${b.op}(${self.format_expr(fn_idx, b.lhs)}, ${self.format_expr(fn_idx, b.rhs)})";
+			is .ShortCircuit as sc -> {
+				val op = if (sc.is_and) "and_sc" else "or_sc";
+				yield "${op}(${self.format_expr(fn_idx, sc.lhs)}, ${self.format_expr(fn_idx, sc.rhs)})";
+			}
+			is .Coerce as c -> "${c.kind}(${self.format_expr(fn_idx, c.operand)} -> ${self.format_type(ex.ty)})";
+			is .StructInit as si -> "${self[si.sid].link_name}{${self.format_expr_args(fn_idx, si.fields)}}";
+			is .EnumInit as ei -> "${self[ei.eid].link_name}::#${ei.variant_idx}(${self.format_expr_args(fn_idx, ei.args)})";
+			is .TupleInit as ti -> "(${self.format_expr_args(fn_idx, ti.elems)})";
+			is .ArrayInit as ai -> "[${self.format_expr_args(fn_idx, ai.elems)}]";
+			is .ClosureInit as ci -> "closure(@${self.fn_link_name(ci.trampoline)}, caps=${ci.captures.count})";
+			is .CallDirect as cd -> "call @${self.fn_link_name(cd.fn_id)}(${self.format_expr_args(fn_idx, cd.args)})";
+			is .CallExtern as ce -> "call_extern @${self[ce.ext_id].link_name}(${self.format_expr_args(fn_idx, ce.args)})";
+			is .CallFunctionPtr as cp -> "call_fp(${self.format_expr(fn_idx, cp.callee)}; ${self.format_expr_args(fn_idx, cp.args)})";
+			is .CallClosure as cc -> "call_closure(${self.format_expr(fn_idx, cc.callee)}; ${self.format_expr_args(fn_idx, cc.args)})";
+			is .CallIntrinsic as ci -> "intrinsic.${ci.intr}(${self.format_expr_args(fn_idx, ci.args)})";
+			is .EuWrap as w -> {
+				val tag = if (w.is_ok) "ok" else "err";
+				val inner = when (w.value) {
+					is .SOME as v -> self.format_expr(fn_idx, v.id);
+					is .NONE -> "";
+				};
+				yield "eu_${tag}(${inner})";
+			}
+			is .Try as tr -> "try(${self.format_expr(fn_idx, tr.operand)})";
+			is .Unwrap as uw -> "unwrap(${self.format_expr(fn_idx, uw.operand)})";
+			is .Catch as ct -> "catch(${self.format_expr(fn_idx, ct.operand)})";
+			is .SafeNav as sn -> "safe_nav(${self.format_expr(fn_idx, sn.base)}, steps=${sn.steps.count})";
+			is .Elvis as el -> "elvis(${self.format_expr(fn_idx, el.lhs)})";
+			is .If as ie -> "if(${self.format_expr(fn_idx, ie.cond)}, ${self.format_expr(fn_idx, ie.then_expr)}, ${self.format_expr(fn_idx, ie.else_expr)})";
+			is .Match as mt -> "match(arms=${mt.arms.count})";
+			is .TagTest as tt -> "tag_test(${self.format_expr(fn_idx, tt.subject)}, tag=${tt.check.tag_value})";
+			is .RangeTest as rt -> "range_test(${self.format_expr(fn_idx, rt.val_expr)}, ${self.format_expr(fn_idx, rt.start_expr)}, ${self.format_expr(fn_idx, rt.end_expr)})";
+			is .Block as blk -> "block(stmts=${blk.stmts.count})";
+		};
+	}
+
+	fn indent_str(*self, depth: u32): str {
+		var sb = StringBuilder();
+		for (_ in 0..<depth) sb.append("  ");
+		return sb.to_str();
+	}
+
+	fn format_stmt(*self, fn_idx: usz, sid: StmtId, depth: u32): str {
+		val f = self.functions.at_ptr(fn_idx);
+		val st = f[sid];
+		val pad = self.indent_str(depth);
+		return when (st.kind) {
+			is .Block as b -> {
+				var sb = StringBuilder();
+				sb.append("${pad}{\n");
+				for (i in 0..<b.stmts.count) {
+					sb.append(self.format_stmt(fn_idx, f.stmt_item_at(b.stmts, i), depth + 1));
+				}
+				sb.append("${pad}}\n");
+				yield sb.to_str();
+			}
+			is .Expr as e -> "${pad}expr ${self.format_expr(fn_idx, e.expr)}\n";
+			is .LocalInit as li -> {
+				val loc = f[li.local];
+				val rhs = when (li.init) {
+					is .SOME as v -> " = ${self.format_expr(fn_idx, v.id)}";
+					is .NONE -> " = zero";
+				};
+				yield "${pad}let %${loc.name}(${li.local}): ${self.format_type(loc.ty)}${rhs}\n";
+			}
+			is .Assign as a -> "${pad}store ${self.format_place(fn_idx, a.place)} = ${self.format_expr(fn_idx, a.value)}\n";
+			is .If as ifs -> {
+				var sb = StringBuilder();
+				sb.append("${pad}if ${self.format_expr(fn_idx, ifs.cond)}\n");
+				sb.append(self.format_stmt(fn_idx, ifs.then_stmt, depth + 1));
+				if (ifs.else_stmt is OptStmt.SOME as el) {
+					sb.append("${pad}else\n");
+					sb.append(self.format_stmt(fn_idx, el.id, depth + 1));
+				}
+				yield sb.to_str();
+			}
+			is .While as wh -> {
+				var sb = StringBuilder();
+				sb.append("${pad}while ${self.format_expr(fn_idx, wh.cond)}\n");
+				sb.append(self.format_stmt(fn_idx, wh.body, depth + 1));
+				yield sb.to_str();
+			}
+			is .Match as mt -> "${pad}match (arms=${mt.arms.count})\n";
+			is .Return as r -> when (r.value) {
+				is .SOME as v -> "${pad}return ${self.format_expr(fn_idx, v.id)}\n";
+				is .NONE -> "${pad}return\n";
+			};
+			is .Break -> "${pad}break\n";
+			is .Continue -> "${pad}continue\n";
+			is .Yield as y -> when (y.value) {
+				is .SOME as v -> "${pad}yield ${self.format_expr(fn_idx, v.id)}\n";
+				is .NONE -> "${pad}yield\n";
+			};
+			is .Defer as d -> {
+				var sb = StringBuilder();
+				sb.append("${pad}defer\n");
+				sb.append(self.format_stmt(fn_idx, d.body, depth + 1));
+				yield sb.to_str();
+			}
+		};
+	}
+
+	pub fn format(*self): str {
+		var sb = StringBuilder();
+		sb.append("; Kobel IR Module: ${self.name}\n");
+
+		for (s in self.structs) {
+			sb.append("struct ${s.link_name} { ");
+			for (i in 0..<s.fields.count) {
+				if (i > 0) sb.append(", ");
+				val fld = self.field_at(s.fields, i);
+				sb.append("${fld.name}: ${self.format_type(fld.ty)}");
+			}
+			sb.append(" }\n");
+		}
+
+		for (e in self.enums) {
+			val kw = if (e.is_fault) "fault" else "enum";
+			sb.append("${kw} ${e.link_name} { ");
+			for (i in 0..<e.variants.count) {
+				if (i > 0) sb.append(", ");
+				val v = self.variant_at(e.variants, i);
+				sb.append("${v.name}=${v.tag_value}");
+			}
+			sb.append(" }\n");
+		}
+
+		for (g in self.globals) {
+			val mut_kw = if (g.mutable) "var" else "const";
+			sb.append("global ${mut_kw} @${g.link_name}: ${self.format_type(g.ty)}\n");
+		}
+
+		for (ex in self.extern_fns) {
+			sb.append("extern fn @${ex.link_name}(");
+			for (i in 0..<ex.params.count) {
+				if (i > 0) sb.append(", ");
+				sb.append(self.format_type(self.type_item_at(ex.params, i)));
+			}
+			if (ex.is_c_vararg) {
+				if (ex.params.count > 0) sb.append(", ");
+				sb.append("...");
+			}
+			sb.append("): ${self.format_type(ex.ret_ty)}\n");
+		}
+
+		for (fi in 0..<self.functions.len) {
+			val f = self.functions.at_ptr(fi);
+			sb.append("\nfn @${f.link_name}(");
+			for (pi, lid in f.params) {
+				if (pi > 0) sb.append(", ");
+				val loc = f[lid];
+				sb.append("%${loc.name}: ${self.format_type(loc.ty)}");
+			}
+			sb.append("): ${self.format_type(f.ret_ty)}\n");
+			if (f.body is OptStmt.SOME as b) {
+				sb.append(self.format_stmt(fi, b.id, 1));
+			}
+		}
+
+		return sb.to_str();
+	}
+
+}
+
+impl Stringer for Module {
+	pub fn to_str(*self) => self.format();
+}

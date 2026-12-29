@@ -17,7 +17,6 @@ use compiler.lexer.*;
 use compiler.semantic.types.*;
 use compiler.semantic.symbols.*;
 use compiler.semantic.declaration.*;
-use compiler.semantic.lowering.*;
 
 impl BodyChecker {
 
@@ -39,11 +38,18 @@ impl BodyChecker {
 	fn ensure_to_str(&self, node: *AstNode, ty: *Type) {
 		if ((ty?.kind ?: DataType.NONE) == DataType.STR) return;
 
+		var cur_ty = ty;
+		if (cur_ty is TypePayload.Pointer as p) cur_ty = p.pointee;
+		if (cur_ty.is_fault()) {
+			if (cur_ty is TypePayload.Enum as e) {
+				val to_str_m = e.info.find_method("to_str");
+				if (to_str_m != null) self.symtab.gen.used_methods += to_str_m.c_name;
+			}
+			return;
+		}
+
 		val trait_to_str = self.symtab.find_trait("Stringer");
 		if (trait_to_str != null) {
-			var cur_ty = ty;
-			if (cur_ty is TypePayload.Pointer as p) cur_ty = p.pointee;
-
 			var tname = "";
 			if (cur_ty is TypePayload.Struct as s) {
 				tname = s.info.name;
@@ -60,7 +66,6 @@ impl BodyChecker {
 			}
 
 			if (trait_to_str.has_impl(tname)) return;
-			if (cur_ty.is_fault()) return;
 		}
 
 		self.report_error(node, "Interpolated value must implement Stringer");

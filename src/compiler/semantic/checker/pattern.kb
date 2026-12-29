@@ -17,7 +17,6 @@ use compiler.lexer.*;
 use compiler.semantic.types.*;
 use compiler.semantic.symbols.*;
 use compiler.semantic.declaration.*;
-use compiler.semantic.lowering.*;
 
 impl BodyChecker {
 
@@ -598,13 +597,21 @@ impl BodyChecker {
 		if (err_ei != null) {
 			val matched_m = self.find_variant_in_enum_info(err_ei, target_node);
 			if (matched_m?.payload_ty != null) {
-				val v_c_name = "${err_ei.c_name}__${matched_m.name}";
 				self.set_ann_ty(target_node, matched_m.payload_ty);
-				val tag_c = "${v_c_name}__TAG";
+				val pay_st: ?*StructType = when (matched_m.payload_ty) {
+					is TypePayload.Struct as ps -> ps.info;
+					else -> null;
+				};
 				val info = IsPatternInfo(
-					"u.err.tag", eu.c_name, is_ptr,
-					"u.err.u.${matched_m.name}", false, tag_c,
-					"is_ok", "false"
+					IsPatternKind.ERROR_UNION_FAULT_VARIANT,
+					is_ptr,
+					matched_m.value,
+					true,
+					0,
+					err_ei,
+					pay_st,
+					false,
+					""
 				);
 				self.set_is_pattern(info_node, info);
 				if (extra_info_node != null) self.set_is_pattern(extra_info_node, info);
@@ -616,8 +623,7 @@ impl BodyChecker {
 		self.set_ann_ty(target_node, target_ty);
 		if (target_ty.equals(eu.err)) {
 			val info = IsPatternInfo(
-				"is_ok", eu.c_name, is_ptr,
-				"u.err", false, "false"
+				IsPatternKind.ERROR_UNION_ERR, is_ptr, 0, false, 0, err_ei, null, false, ""
 			);
 			self.set_is_pattern(info_node, info);
 			if (extra_info_node != null) self.set_is_pattern(extra_info_node, info);
@@ -628,7 +634,9 @@ impl BodyChecker {
 			if (!is_e.alias.empty()) {
 				self.report_error(err_node, "Cannot bind 'as' alias to 'none'");
 			}
-			val info = IsPatternInfo("is_ok", eu.c_name, is_ptr, "", false, "true");
+			val info = IsPatternInfo(
+				IsPatternKind.ERROR_UNION_OK, is_ptr, 1, true, 0, null, null, false, ""
+			);
 			self.set_is_pattern(info_node, info);
 			if (extra_info_node != null) self.set_is_pattern(extra_info_node, info);
 			return null;
@@ -636,8 +644,7 @@ impl BodyChecker {
 
 		if (eu.ok.kind != DataType.NONE && target_ty.equals(eu.ok)) {
 			val info = IsPatternInfo(
-				"is_ok", eu.c_name, is_ptr,
-				"u.ok", false, "true"
+				IsPatternKind.ERROR_UNION_OK, is_ptr, 1, true, 0, null, null, false, ""
 			);
 			self.set_is_pattern(info_node, info);
 			if (extra_info_node != null) self.set_is_pattern(extra_info_node, info);
@@ -679,9 +686,13 @@ impl BodyChecker {
 		if (direct_matched?.payload_ty != null) {
 			val m = direct_matched;
 			self.set_ann_ty(target_node, m.payload_ty!);
+			val pay_st: ?*StructType = when (m.payload_ty) {
+				is TypePayload.Struct as ps -> ps.info;
+				else -> null;
+			};
+			val pat_kind = if (direct_enum!.is_fault) IsPatternKind.FAULT else IsPatternKind.PAYLOAD_ENUM;
 			val info = IsPatternInfo(
-				direct_enum!.tag_field, base_s.c_name, is_ptr,
-				m.payload_path, false, "${direct_enum!.c_name}__${m.name}__TAG"
+				pat_kind, is_ptr, m.value, true, 0, direct_enum, pay_st, false, ""
 			);
 			self.set_is_pattern(info_node, info);
 			if (extra_info_node != null) self.set_is_pattern(extra_info_node, info);
@@ -720,8 +731,11 @@ impl BodyChecker {
 		}
 		val target_s = target_s_opt;
 		var is_payload_data = false;
-		var tag_field_name = "";
-		var tag_const_c_name = "";
+		var tag_field_idx: i32 = 0;
+		var tag_val: i64 = 0;
+		var has_tag_val = false;
+		var tag_const_fallback = "";
+		var matched_enum: ?*EnumInfo = null;
 
 		var matched_data_member: ?*EnumMemberInfo = null;
 		if (data_enum?.is_payload) {
@@ -729,9 +743,10 @@ impl BodyChecker {
 				if (target_s.name in [m.name, "${data_enum.name}.${m.name}"]) {
 					is_payload_data = true;
 					matched_data_member = m;
-					tag_field_name = "data.tag";
-					val auto_tag = self.symtab.lookup("${data_enum.name}.${m.name}__TAG");
-					tag_const_c_name = auto_tag?.c_name ?: "${data_enum.c_name}__${m.name}__TAG";
+					tag_field_idx = self.field_index_of(base_s, "data");
+					tag_val = m.value;
+					has_tag_val = true;
+					matched_enum = data_enum;
 				}
 			}
 		}
@@ -747,7 +762,7 @@ impl BodyChecker {
 				return null;
 			}
 
-			tag_field_name = self.tag_field_name_of(base_s);
+			val tag_field_name = self.tag_field_name_of(base_s);
 			if (tag_field_name.empty()) {
 				self.report_error(
 					err_node,
@@ -755,6 +770,7 @@ impl BodyChecker {
 				);
 				return null;
 			}
+			tag_field_idx = self.field_index_of(base_s, tag_field_name);
 
 			val tag_field_ty = self.field_type_of(base_s, tag_field_name);
 			if (tag_field_ty == null || !tag_field_ty.can_assign(tag_const_sym.type_ptr)) {
@@ -764,34 +780,35 @@ impl BodyChecker {
 				);
 				return null;
 			}
-			tag_const_c_name = tag_const_sym.c_name;
+			val (ev_ok, ev_val) = self.eval_const_tag(tag_const_sym);
+			has_tag_val = ev_ok;
+			tag_val = ev_val;
+			tag_const_fallback = tag_const_sym.c_name;
 		}
 
-		var payload_path = "";
-		var payload_ptr = false;
+		var has_payload = is_payload_data;
+		var pat_kind = if (is_payload_data) IsPatternKind.TAGGED_STRUCT_DATA else IsPatternKind.TAGGED_STRUCT;
 
-		if (is_payload_data) {
-			val member_name = matched_data_member?.name ?: target_s.name;
-			payload_path = "data.u.${member_name}";
-			payload_ptr = false;
-		}
-
-		if (direct_enum?.is_payload) {
+		if (!is_payload_data && direct_enum?.is_payload) {
 			for (m in direct_enum.members) {
 				if (m.payload_ty?.equals(target_ty)) {
-					payload_path = m.payload_path;
+					has_payload = true;
+					pat_kind = if (direct_enum.is_fault) IsPatternKind.FAULT else IsPatternKind.PAYLOAD_ENUM;
+					tag_val = m.value;
+					has_tag_val = true;
+					matched_enum = direct_enum;
 				}
 			}
 		}
 
 		val info = IsPatternInfo(
-			tag_field_name, base_s.c_name, is_ptr,
-			payload_path, payload_ptr, tag_const_c_name
+			pat_kind, is_ptr, tag_val, has_tag_val, tag_field_idx,
+			matched_enum, target_s, false, tag_const_fallback
 		);
 		self.set_is_pattern(info_node, info);
 		if (extra_info_node != null) self.set_is_pattern(extra_info_node, info);
 
-		if (!payload_path.empty()) {
+		if (has_payload) {
 			return self.arena.pointer_type(target_ty, is_ptr && subj_mutable);
 		}
 
@@ -873,6 +890,73 @@ impl BodyChecker {
 	fn tag_field_name_of(*self, base_s: *StructType): str {
 		if (base_s.fields.empty()) return "";
 		return base_s.fields[0].name;
+	}
+
+	fn field_index_of(*self, base_s: *StructType, name: str): i32 {
+		for (i, f in base_s.fields) {
+			if (f.name == name) return i as i32;
+		}
+		return -1;
+	}
+
+	fn eval_const_tag(*self, sym: *Symbol): Pair<bool, i64> {
+		val decl = sym.ast_node ?: return Pair(false, 0L);
+		if (decl is ConstDecl as cd && cd.value != null) {
+			val v = cd.value.unwrap_group();
+			if (v is LiteralExpr as lit && lit.literal_kind == Literal.INTEGER) {
+				return self.parse_const_int_str(lit.raw_text);
+			}
+			if (v is UnaryExpr as un && !un.is_postfix && un.op == TokenType.MINUS) {
+				val inner = un.operand.unwrap_group();
+				if (inner is LiteralExpr as lit && lit.literal_kind == Literal.INTEGER) {
+					val (ok, n) = self.parse_const_int_str(lit.raw_text);
+					return Pair(ok, -n);
+				}
+			}
+			if (v is MemberExpr as me && me.object.unwrap_group() is IdentifierExpr as oid) {
+				val en = self.symtab.find_enum_info(oid.name);
+				val mem = en?.find_member(me.member);
+				if (mem != null) return Pair(true, mem.value);
+			}
+		}
+		return Pair(false, 0L);
+	}
+
+	fn parse_const_int_str(*self, raw: str): Pair<bool, i64> {
+		var s = raw;
+		if (s.empty()) return Pair(false, 0L);
+		// Strip trailing integer type suffixes (B, S, L, Z, U, UB, US, UL, UZ)
+		while (!s.empty()) {
+			val ch = s[s.len - 1];
+			if (ch in ['B', 'S', 'L', 'Z', 'U', 'b', 's', 'l', 'z', 'u']) {
+				if (s.starts_with("0x") || s.starts_with("0X")) break;
+				s = s.slice(0, s.len - 1);
+			} else break;
+		}
+		if (s.starts_with("0x") || s.starts_with("0X")) {
+			var acc: i64 = 0;
+			for (i in 2..<s.len) {
+				val c = s[i];
+				if (c == '_') continue;
+				val d: i64 = when {
+					c in '0'..'9' -> (c.code() - 48) as i64;
+					c in 'a'..'f' -> (c.code() - 87) as i64;
+					c in 'A'..'F' -> (c.code() - 55) as i64;
+					else -> -1;
+				};
+				if (d < 0) return Pair(false, 0L);
+				acc = acc * 16 + d;
+			}
+			return Pair(true, acc);
+		}
+		var acc: i64 = 0;
+		for (i in 0..<s.len) {
+			val c = s[i];
+			if (c == '_') continue;
+			if (c !in '0'..'9') return Pair(false, 0L);
+			acc = acc * 10 + (c.code() - 48) as i64;
+		}
+		return Pair(true, acc);
 	}
 
 	fn field_type_of(*self, base_s: *StructType, name: str): ?*Type {

@@ -10,8 +10,9 @@ use compiler.semantic.symbols.SymbolTable;
 use compiler.semantic.declaration.DeclarationCollector;
 use compiler.semantic.checker.BodyChecker;
 use compiler.core.SourceMap;
-use compiler.semantic.lowering.LoweringPass;
-use compiler.codegen.LlvmCodeGen;
+use compiler.semantic.lowering.*;
+use compiler.ir.*;
+use compiler.codegen.*;
 use fmt.*;
 use testsupport.assert.*;
 
@@ -43,15 +44,21 @@ fn gen_ir(src: str): str {
 	body_p.check_program(prog);
 	assert_eq_usz(body_p.errors.len, 0, "Snippet must typecheck cleanly");
 
-	var lp = LoweringPass(symtab, arena, decl_p);
-	lp.lower_program(prog);
+	var lowerer = IrLowerer(symtab, decl_p);
+	lowerer.lower_program(prog) !: err -> {
+		assert_true(false, "IR lowering must succeed (${err})");
+		return "";
+	};
+	lowerer.ir.verify() !: err -> {
+		assert_true(false, "Typed IR must verify (${err})");
+		return "";
+	};
 
-	var cg = LlvmCodeGen(symtab);
-	cg.gen_program(prog) !: err -> {
+	var cg = IrCodeGen();
+	cg.emit_module(lowerer.ir) !: err -> {
 		assert_true(false, "LLVM-C codegen must succeed (${err})");
 		return "";
 	};
-	assert_true(!cg.has_errors(), "LLVM-C codegen must report no errors");
 	cg.verify() !: err -> {
 		assert_true(false, "Emitted LLVM IR must verify (${err})");
 		return "";

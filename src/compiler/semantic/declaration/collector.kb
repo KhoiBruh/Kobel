@@ -625,6 +625,7 @@ impl DeclarationCollector {
 				v_ty.size = 1;
 				v_ty.align = 1;
 			}
+			self.symtab.register_struct_type(v_ty);
 
 			self.symtab.define_global(
 				Symbol(v_name, v_c, SymbolKind.STRUCT, v_ty, false, public, m.span.line, m.span.col, node)
@@ -652,23 +653,17 @@ impl DeclarationCollector {
 			idx = idx + 1;
 		}
 
-		// Layout: tag (plus implicit error code and origin for faults), padded to
-		// the union's alignment, followed by the largest variant payload.
-		var hdr_sz = tag_ty.size;
-		if (is_fault) {
-			val ptr_sz = 8;
-			// i32 tag + u32 __err_code + kobel_loc(file, line, col, fn)
-			hdr_sz = tag_ty.size + 4 + 4 * ptr_sz;
-			if (max_align < ptr_sz) max_align = ptr_sz;
-		}
-		var body_off = hdr_sz;
-		val rem = hdr_sz % max_align;
-		if (rem != 0) body_off = hdr_sz + (max_align - rem);
-		var pay = max_payload;
-		val prem = pay % max_align;
-		if (prem != 0) pay = pay + (max_align - prem);
+		// Layout matches LLVM representation:
+		//   fault:   { i32 tag, u32 __err_code, %kobel_loc (32B), [max(1, ceil(pay/8)) x i64] }
+		//   payload: { i64 tag_and_pad, [max(1, ceil(pay/8)) x i64] }
+		if (max_align < 8) max_align = 8;
+		val hdr_sz: usz = if (is_fault) 40 else 8;
+		var pay: usz = if (max_payload < 8) 8 else max_payload;
+		val prem = pay % 8;
+		if (prem != 0) pay = pay + (8 - prem);
 		enum_ty.align = max_align;
-		enum_ty.size = body_off + pay;
+		enum_ty.size = hdr_sz + pay;
+		self.symtab.register_struct_type(enum_ty);
 
 		val info = self.arena.create_val(EnumInfo(name, c_name, under_type, members, true, "tag", is_fault));
 		self.symtab.register_enum_info(info);

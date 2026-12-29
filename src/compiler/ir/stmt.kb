@@ -1,0 +1,41 @@
+mod compiler.ir;
+
+use compiler.core.Span;
+
+/*
+ * ============================================================================
+ * compiler.ir.stmt — Flat pool-indexed statements and local variable metadata
+ *
+ * Every local variable is uniquely identified by a dense `LocalId` within its
+ * enclosing `Function` (eliminating lexical name shadowing maps in codegen).
+ * ============================================================================
+ */
+
+pub struct LocalDef {
+	pub id: LocalId,
+	pub name: str,
+	pub ty: TypeId,
+	pub is_param: bool = false,
+	pub is_ptr_borrow: bool = false,
+	pub drop_fn: OptFunction = OptFunction.NONE
+}
+
+pub enum StmtKind {
+	Block(stmts: IdRange),
+	Expr(expr: ExprId),
+	LocalInit(local: LocalId, init: OptExpr),
+	Assign(place: PlaceId, value: ExprId, drop_before: OptLocal, reactivate: OptLocal),
+	If(cond: ExprId, then_stmt: StmtId, else_stmt: OptStmt),
+	While(cond: ExprId, body: StmtId),
+	Match(subject: OptExpr, arms: IdRange),
+	Return(value: OptExpr),
+	Break,
+	Continue,
+	Yield(value: OptExpr),
+	Defer(body: StmtId)
+}
+
+pub struct Stmt {
+	pub kind: StmtKind,
+	pub span: Span = Span()
+}

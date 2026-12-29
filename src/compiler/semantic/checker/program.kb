@@ -18,7 +18,6 @@ use compiler.lexer.*;
 use compiler.semantic.types.*;
 use compiler.semantic.symbols.*;
 use compiler.semantic.declaration.*;
-use compiler.semantic.lowering.*;
 
 /*
  * One arrow-bodied function whose return type is still unknown, together with
@@ -112,6 +111,7 @@ impl BodyChecker {
 		if (fn_node in self.checked_fns) return;
 		if (fn_node is FnDecl as f) {
 			self.checked_fns += fn_node;
+			self.symtab.set_fn_sig(fn_node, fn_type);
 
 			val fn_name = self.symtab.node_c_name(fn_node, f.name);
 			val has_ret_type = f.return_type != null || self.symtab.get_var_type(fn_node) != null;

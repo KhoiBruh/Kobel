@@ -232,7 +232,6 @@ fn scan_unreachable_in_expr(node: ?*AstNode, *tokens: List<Token>, out: &List<Ls
 			scan_unreachable_in_expr(ce.expr, tokens, out);
 			scan_unreachable_in_stmt(ce.handler, tokens, out);
 		}
-		is ErrorUnionWrapExpr as eu -> scan_unreachable_in_expr(eu.value, tokens, out);
 		else -> {}
 	}
 }
