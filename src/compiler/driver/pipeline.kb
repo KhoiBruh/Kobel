@@ -135,7 +135,9 @@ impl CompileOptions {
 			println("Error: LLVM IR verification failed (${err}):");
 			if (!llc.module.last_error.empty()) println(llc.module.last_error);
 			if (self.only_emit_ll) {
-				val _w = Path(self.emit_ll_path).write_text(llc.print_ir());
+				Path(self.emit_ll_path).write_text(llc.print_ir()) !: err -> {
+					println("Error: Could not write LLVM IR to '${self.emit_ll_path}' (${err})");
+				};
 			}
 			return CompilerErr.BackendFailed;
 		};

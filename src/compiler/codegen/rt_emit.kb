@@ -271,7 +271,7 @@ impl LlvmCodeGen {
 		cp_args += r;
 		cp_args += sd;
 		cp_args += sl;
-		val _cp = self.emit_rt_call(memcpy_fn, cp_args, "cp");
+		self.emit_rt_call(memcpy_fn, cp_args, "cp");
 		self.builder.store(self.ctx.const_i8(0), self.builder.gep_elem(i8_ty, r, sl, "zp"));
 		self.builder.ret(r);
 	}
@@ -398,7 +398,7 @@ impl LlvmCodeGen {
 		cp_args += self.builder.gep_elem(i8_ty, r, off, "dst");
 		cp_args += self.builder.load_field(str_ty, p2, 0, ptr_ty, "src");
 		cp_args += pl2;
-		val _cp = self.emit_rt_call(memcpy_fn, cp_args, "cp");
+		self.emit_rt_call(memcpy_fn, cp_args, "cp");
 		self.builder.store(self.builder.add(off, pl2, "noff"), off_s);
 		self.builder.br(l2_next);
 
@@ -450,14 +450,14 @@ impl LlvmCodeGen {
 		fw_args += self.ctx.const_i64(1);
 		fw_args += sl;
 		fw_args += stdout_p;
-		val _fw = self.emit_rt_call(fwrite_fn, fw_args, "fw");
+		self.emit_rt_call(fwrite_fn, fw_args, "fw");
 		self.builder.br(done_bb);
 
 		self.builder.position_at_end(done_bb);
 		if (add_nl) {
 			var pc_args = List<LlvmValue>();
 			pc_args += self.ctx.const_i32(10);
-			val _pc = self.emit_rt_call(putchar_fn, pc_args, "nl");
+			self.emit_rt_call(putchar_fn, pc_args, "nl");
 		}
 		self.builder.ret_void();
 	}
@@ -502,7 +502,7 @@ impl LlvmCodeGen {
 		cp_args += r;
 		cp_args += buf;
 		cp_args += n;
-		val _cp = self.emit_rt_call(memcpy_fn, cp_args, "cp");
+		self.emit_rt_call(memcpy_fn, cp_args, "cp");
 		self.builder.store(self.ctx.const_i8(0), self.builder.gep_elem(i8_ty, r, n, "zp"));
 		self.builder.br(out_bb);
 

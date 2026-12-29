@@ -23,12 +23,12 @@ impl LlvmCodeGen {
 		val t = ty ?: return "";
 		if (!t.needs_drop()) return "";
 		if (t is TypePayload.Struct as sp) {
-			val _ = self.ensure_struct_def(sp.info);
+			self.ensure_struct_def(sp.info);
 			val helper = "__kobel_drop_${sp.info.c_name}";
 			if (self.drop_helpers_queued.add(sp.info.c_name)) {
 				self.drop_helpers_queue += sp.info;
 			}
-			val _d = self.ensure_drop_helper_decl(helper);
+			self.ensure_drop_helper_decl(helper);
 			return helper;
 		}
 		return "";
@@ -37,7 +37,7 @@ impl LlvmCodeGen {
 	pub fn emit_drop_helper(&self, st: *StructType) {
 		val helper = "__kobel_drop_${st.c_name}";
 		if (!self.emitted_fns.add(helper)) return;
-		val _ = self.ensure_drop_helper_decl(helper);
+		self.ensure_drop_helper_decl(helper);
 		val info = self.fn_infos[helper]!.read();
 		val fn_val = info.val_ref;
 		val st_ty = self.ensure_struct_def(st);

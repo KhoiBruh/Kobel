@@ -28,7 +28,7 @@ fn test_build_verify_optimize_emit(): i32 {
 
 	var module = ctx.create_module("kobel_llvm_test") !: return fail("create_module failed");
 	var tm = LlvmTargetMachine.host_x86(OptLevel.DEFAULT) !: return fail("host_x86 failed");
-	module.set_target_machine(&tm);
+	module.set_target_machine(tm);
 
 	val i32_ty = ctx.i32_ty();
 
@@ -37,7 +37,7 @@ fn test_build_verify_optimize_emit(): i32 {
 	var fields = List<LlvmType>();
 	fields += i32_ty;
 	fields += i32_ty;
-	point_ty.set_struct_body(&fields);
+	point_ty.set_struct_body(fields);
 
 	// Private constant global `MAGIC: i32 = 42`
 	val magic = module.add_global(i32_ty, "MAGIC");
@@ -51,7 +51,7 @@ fn test_build_verify_optimize_emit(): i32 {
 	var add_params = List<LlvmType>();
 	add_params += ctx.ptr_ty();
 	add_params += i32_ty;
-	val add_fn_ty = LlvmType.fn_of(i32_ty, &add_params);
+	val add_fn_ty = LlvmType.fn_of(i32_ty, add_params);
 	val add_fn = module.add_fn("add_point_x", add_fn_ty);
 	val add_entry = ctx.append_block(add_fn, "entry");
 	b.position_at_end(add_entry);
@@ -63,7 +63,7 @@ fn test_build_verify_optimize_emit(): i32 {
 	var max_params = List<LlvmType>();
 	max_params += i32_ty;
 	max_params += i32_ty;
-	val max_fn_ty = LlvmType.fn_of(i32_ty, &max_params);
+	val max_fn_ty = LlvmType.fn_of(i32_ty, max_params);
 	val max_fn = module.add_fn("max_i32", max_fn_ty);
 	val m_entry = ctx.append_block(max_fn, "entry");
 	val m_then = ctx.append_block(max_fn, "then");
@@ -99,7 +99,7 @@ fn test_build_verify_optimize_emit(): i32 {
 	if ("%Point = type { i32, i32 }" !in ir_text) return fail("missing Point struct in IR");
 
 	// Optimize with New Pass Manager (`default<O2>`).
-	tm.run_passes(&module, "default<O2>") !: {
+	tm.run_passes(module, "default<O2>") !: {
 		return fail("run_passes failed: ${tm.last_error}");
 	};
 
@@ -107,7 +107,7 @@ fn test_build_verify_optimize_emit(): i32 {
 	val obj_path = "build/test_llvm_out.obj";
 	val obj_p = Path(obj_path);
 	if (obj_p.exists()) obj_p.remove() !: {};
-	tm.emit_to_file(&module, obj_path, FileType.OBJ) !: {
+	tm.emit_to_file(module, obj_path, FileType.OBJ) !: {
 		return fail("emit_to_file failed: ${tm.last_error}");
 	};
 
@@ -125,7 +125,7 @@ fn test_verify_catches_invalid_ir(): i32 {
 	val b = ctx.create_builder() !: return fail("create_builder failed");
 	val i32_ty = ctx.i32_ty();
 	val empty_params = List<LlvmType>();
-	val fn_ty = LlvmType.fn_of(i32_ty, &empty_params);
+	val fn_ty = LlvmType.fn_of(i32_ty, empty_params);
 	val f = module.add_fn("broken", fn_ty);
 	val entry = ctx.append_block(f, "entry");
 	b.position_at_end(entry);

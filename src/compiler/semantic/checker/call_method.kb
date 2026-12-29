@@ -76,7 +76,7 @@ impl BodyChecker {
 			types += self.check_expr(arg);
 		}
 		while (self.errors.len > saved_errs) {
-			val _popped = self.errors.pop() !: break;
+			self.errors.pop() !: break;
 		}
 		return types;
 	}

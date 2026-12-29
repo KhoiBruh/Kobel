@@ -28,14 +28,14 @@ impl LlvmCodeGen {
 	pub fn pop_scope_marks(&self) {
 		val d_mark = self.defer_marks.pop() !: 0;
 		while (self.defer_entries.len > d_mark) {
-			val _dp = self.defer_entries.pop() !: break;
+			self.defer_entries.pop() !: break;
 		}
 		val s_mark = self.shadow_marks.pop() !: 0;
 		while (self.shadow_log.len > s_mark) {
 			val entry = self.shadow_log.pop() !: continue;
 			if (entry.had_prev) self.locals[entry.name] = entry.prev;
 			else {
-				val _rm = self.locals.remove(entry.name);
+				self.locals.remove(entry.name);
 			}
 		}
 	}
@@ -72,7 +72,7 @@ impl LlvmCodeGen {
 				val ty = if (sem_ty != null) self.llvm_type_from_type(sem_ty)
 					else self.llvm_type_from_ast(vd.type_annotation);
 				if (ty.is_void()) {
-					val _v = self.emit_expr(vd.initializer);
+					self.emit_expr(vd.initializer);
 					return;
 				}
 				val slot = self.entry_alloca(ty, vd.name);
@@ -102,7 +102,7 @@ impl LlvmCodeGen {
 					self.emit_defers_unwind(0);
 					self.builder.ret(cv);
 				} else {
-					val _v = self.emit_expr(ret.value);
+					self.emit_expr(ret.value);
 					self.emit_defers_unwind(0);
 					self.emit_ret_default(ret_ty, null);
 				}
@@ -143,10 +143,10 @@ impl LlvmCodeGen {
 			is ForStmt as fs -> self.emit_for_stmt(fs);
 			is WhenStmt as ws -> self.emit_when_stmt(ws);
 			is ExprStmt as es -> {
-				val _v = self.emit_expr(es.expr);
+				self.emit_expr(es.expr);
 			}
 			else -> {
-				val _v = self.emit_expr(n);
+				self.emit_expr(n);
 			}
 		}
 	}
@@ -241,7 +241,7 @@ impl LlvmCodeGen {
 		val tgt_sem = self.node_ty(asgn.target);
 		val ty = self.llvm_type_from_type(tgt_sem);
 		if (ty.is_void()) {
-			val _v = self.emit_expr(asgn.value);
+			self.emit_expr(asgn.value);
 			return;
 		}
 		if (asgn.op == TokenType.EQUAL) {

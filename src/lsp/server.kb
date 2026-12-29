@@ -222,7 +222,7 @@ impl LanguageServer {
 					self.cache.remove_at(i)!;
 					HeapPool.pop(prev);
 					self.stash_good_entry(item);
-					val _ = HeapPool.push_default();
+					HeapPool.push_default();
 				} else {
 					e.pool.destroy();
 					self.cache.remove_at(i)!;

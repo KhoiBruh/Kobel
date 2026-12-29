@@ -303,7 +303,7 @@ impl LlvmCodeGen {
 		val entry = self.fn_defs[cname] ?: return null;
 		val def = entry.read();
 		if (def.node is FnDecl as f) {
-			val _info = self.build_fn_info(cname, def.node, f, def.self_struct, def.self_ty_fb);
+			self.build_fn_info(cname, def.node, f, def.self_struct, def.self_ty_fb);
 			if (!self.emitted_fns.contains(cname)) self.fn_worklist += cname;
 			return self.fn_infos[cname];
 		}

@@ -251,7 +251,7 @@ fn connect(ok: bool): i32 ! NetErr {
 pub fn run(ok: bool): i32 {
 	val r = connect(ok);
 	val code = when (r) {
-		is i32 as v -> *v;
+		is i32 as v -> v.read();
 		is .Timeout -> -1;
 		is .Closed as c -> c.code;
 	};
@@ -818,7 +818,7 @@ fn var_checks(): i64 {
 	var xs: List<i64> = List();
 	xs += 1;
 	var ptr_tgt = 5;
-	val mp = ptr_tgt;
+	val mp: &i32 = ptr_tgt;
 	mp.write(6);
 	var sc_opt: ?&Holder = null;
 	if (sc_opt != null) {

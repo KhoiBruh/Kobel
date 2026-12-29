@@ -181,12 +181,12 @@ impl Parser {
 		}
 		if (self.check(TokenType.OPEN_PAREN)) {
 			self.error(self.peek(), "Destructor 'drop' cannot declare parameters; '&self' is implicit");
-			val _bad_params = self.parse_param_list(true, "Expected '('");
+			self.parse_param_list(true, "Expected '('");
 		}
 		if (self.check(TokenType.COLON)) {
 			self.error(self.peek(), "Destructor 'drop' cannot declare a return type");
 			self.advance();
-			val _bad_ret = self.parse_type();
+			self.parse_type();
 		}
 		val body = self.parse_block_stmt();
 		var params = List<Param>();
@@ -229,7 +229,7 @@ impl Parser {
 
 			if (self.check_ctx("const") && self.peek(1).type != TokenType.COLON) {
 				self.error(self.peek(), "Constants belong in 'impl ${name_tok.text} { ... }', not inside 'struct'");
-				val _bad_const = self.parse_const_decl(f_pub);
+				self.parse_const_decl(f_pub);
 				continue;
 			}
 
@@ -310,7 +310,7 @@ impl Parser {
 				.check_ctx("new") -> methods += self.attach_attrs(self.parse_new_decl(m_pub), attrs);
 				.check_ctx("drop") -> {
 					self.error(self.peek(), "Destructor 'drop' cannot be declared inside a trait");
-					val _bad_drop = self.parse_drop_decl(m_pub);
+					self.parse_drop_decl(m_pub);
 				}
 				else -> {
 					val tok = self.peek();
@@ -333,7 +333,7 @@ impl Parser {
 		val name_tok = self.consume(TokenType.IDENTIFIER, "Expected object name");
 
 		if (self.check(TokenType.LESS)) {
-			val _tp = self.parse_generic_params();
+			self.parse_generic_params();
 			self.error(
 				name_tok,
 				"Object '${name_tok.text}' cannot have generic type parameters; declare generic functions inside the object instead"
@@ -361,15 +361,15 @@ impl Parser {
 				.check_ctx("const") && .peek(1).type != TokenType.COLON -> consts += self.attach_attrs(self.parse_const_decl(m_pub), attrs);
 				.check_ctx("new") && .peek(1).type != TokenType.COLON -> {
 					self.error(self.peek(), "Objects cannot declare 'new' constructors; an object cannot be instantiated");
-					val _bad_new = self.parse_new_decl(m_pub);
+					self.parse_new_decl(m_pub);
 				}
 				.check_ctx("op") && .peek(1).type != TokenType.COLON -> {
 					self.error(self.peek(), "Objects cannot declare operators; an object cannot be instantiated");
-					val _bad_op = self.parse_op_decl(m_pub);
+					self.parse_op_decl(m_pub);
 				}
 				.check_ctx("drop") && .peek(1).type != TokenType.COLON -> {
 					self.error(self.peek(), "Objects cannot declare 'drop' destructors; an object cannot be instantiated");
-					val _bad_drop = self.parse_drop_decl(m_pub);
+					self.parse_drop_decl(m_pub);
 				}
 				.check(TokenType.IDENTIFIER) && .peek(1).type == TokenType.COLON -> {
 					self.error(
@@ -378,9 +378,9 @@ impl Parser {
 					);
 					self.advance(); // field name
 					self.advance(); // ':'
-					val _ft = self.parse_type();
+					self.parse_type();
 					if (self.match_token(TokenType.EQUAL)) {
-						val _fv = self.parse_expression_bp(0);
+						self.parse_expression_bp(0);
 					}
 					self.match_token(TokenType.COMMA);
 					self.match_token(TokenType.SEMI_COLON);
@@ -453,7 +453,7 @@ impl Parser {
 					if (c_decl is ConstDecl as c) {
 						c.name = "${struct_name}__${c.name}";
 					}
-					val _attached = self.attach_attrs(c_decl, attrs);
+					self.attach_attrs(c_decl, attrs);
 					if (out_consts != null) out_consts += c_decl;
 				}
 				.check(TokenType.KW_FN) -> methods += self.attach_attrs(self.parse_fn_decl(m_pub), attrs);

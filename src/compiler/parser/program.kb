@@ -102,10 +102,10 @@ impl Parser {
 					else fn_attrs += clone_attr(a);
 				}
 				if (!fn_attrs.empty()) {
-					val _fn = self.attach_attrs(eb.declarations[0], fn_attrs);
+					self.attach_attrs(eb.declarations[0], fn_attrs);
 				}
 				if (!block_attrs.empty()) {
-					val _blk = self.attach_attrs(d, block_attrs);
+					self.attach_attrs(d, block_attrs);
 				}
 				return d;
 			}

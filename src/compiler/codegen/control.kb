@@ -27,10 +27,10 @@ impl LlvmCodeGen {
 	}
 
 	pub fn pop_yield_frame(&self) {
-		val _s = self.yield_slots.pop() !: self.ctx.const_i32(0);
-		val _t = self.yield_tys.pop() !: self.ctx.void_ty();
-		val _e = self.yield_ends.pop() !: LlvmValue(self.current_fn!).entry_block();
-		val _d = self.yield_defer_depths.pop() !: 0;
+		self.yield_slots.pop() !: self.ctx.const_i32(0);
+		self.yield_tys.pop() !: self.ctx.void_ty();
+		self.yield_ends.pop() !: LlvmValue(self.current_fn!).entry_block();
+		self.yield_defer_depths.pop() !: 0;
 	}
 
 	pub fn push_loop_frame(&self, break_bb: LlvmBlock, cont_bb: LlvmBlock) {
@@ -41,9 +41,9 @@ impl LlvmCodeGen {
 
 	pub fn pop_loop_frame(&self) {
 		val fallback = LlvmValue(self.current_fn!).entry_block();
-		val _br = self.loop_breaks.pop() !: fallback;
-		val _cn = self.loop_conts.pop() !: fallback;
-		val _dp = self.loop_defer_depths.pop() !: 0;
+		self.loop_breaks.pop() !: fallback;
+		self.loop_conts.pop() !: fallback;
+		self.loop_defer_depths.pop() !: 0;
 	}
 
 	pub fn emit_if_stmt(&self, ifs: *IfStmt) {
