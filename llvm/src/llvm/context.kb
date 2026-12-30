@@ -77,7 +77,7 @@ impl LlvmContext {
 		);
 
 		var buffer = array_uninit<*RawType>(len);
-		for (i in 0..<len) buffer[i] = fields[i].raw;
+		for (i in 0..<len) buffer[i] = fields[i].value;
 		return LlvmType(
 			struct_type_in_ctx(self.raw!, buffer.data, len as u32, if (packed) 1 else 0)
 		);
@@ -90,7 +90,7 @@ impl LlvmContext {
 		);
 
 		var buffer = array_uninit<*RawValue>(len);
-		for (i in 0..<len) buffer[i] = values[i].raw;
+		for (i in 0..<len) buffer[i] = values[i].value;
 		return LlvmValue(
 			const_struct_in_ctx(self.raw!, buffer.data, len as u32, if (packed) 1 else 0)
 		);
@@ -100,11 +100,11 @@ impl LlvmContext {
 		*self, struct_ty: LlvmType, values: *List<LlvmValue>
 	): LlvmValue {
 		val len = values.len;
-		if (len == 0) return LlvmValue(const_named_struct(struct_ty.raw, null, 0));
+		if (len == 0) return LlvmValue(const_named_struct(struct_ty.value, null, 0));
 
 		var buffer = array_uninit<*RawValue>(len);
-		for (i in 0..<len) buffer[i] = values[i].raw;
-		return LlvmValue(const_named_struct(struct_ty.raw, buffer.data, len as u32));
+		for (i in 0..<len) buffer[i] = values[i].value;
+		return LlvmValue(const_named_struct(struct_ty.value, buffer.data, len as u32));
 	}
 
 	pub fn const_string(*self, text: str, null_terminate: bool = true) => LlvmValue(
@@ -112,7 +112,7 @@ impl LlvmContext {
 	);
 
 	pub fn append_block(*self, fn_val: LlvmValue, name: str) => LlvmBlock(
-		append_basic_block_in_ctx(self.raw!, fn_val.raw, name.c_str())
+		append_basic_block_in_ctx(self.raw!, fn_val.value, name.c_str())
 	);
 
 }
@@ -148,13 +148,13 @@ impl LlvmModule {
 	}
 
 	pub fn add_fn(*self, name: str, fn_ty: LlvmType) =>
-		LlvmValue(add_function(self.raw!, name.c_str(), fn_ty.raw));
+		LlvmValue(add_function(self.raw!, name.c_str(), fn_ty.value));
 
 	pub fn find_fn(*self, name: str) =>
 		get_named_function(self.raw!, name.c_str());
 
 	pub fn add_global(*self, ty: LlvmType, name: str) =>
-		LlvmValue(add_global(self.raw!, ty.raw, name.c_str()));
+		LlvmValue(add_global(self.raw!, ty.value, name.c_str()));
 
 	pub fn find_global(*self, name: str) => get_named_global(self.raw!, name.c_str());
 

@@ -31,7 +31,7 @@ impl IrLowerer {
 
 	pub fn find_struct_by_cname(*self, cname: str): ?*StructType {
 		for (entry in self.symtab.struct_types) {
-			if (entry.ty is TypePayload.Struct as sp) {
+			if (entry.value is TypePayload.Struct as sp) {
 				if (cname in [sp.info.c_name, sp.info.name]) return sp.info;
 			}
 		}
@@ -134,13 +134,13 @@ impl IrLowerer {
 				return OptFunction.SOME(fid);
 			}
 			val sid = self.lower_struct(st);
-			val existing = self.drop_glues[sid.index];
+			val existing = self.drop_glues[sid.value];
 			if (existing != null) return OptFunction.SOME(existing.read());
 
 			val helper_name = "__kobel_drop_${st.c_name}";
 			val void_ty = self.ir.void_ty();
 			val fid = self.ir.reserve_function(helper_name, void_ty);
-			self.drop_glues[sid.index] = fid;
+			self.drop_glues[sid.value] = fid;
 			self.ir.set_struct_drop(sid, fid);
 
 			val self_st_ty = self.ir.struct_ty(sid);
@@ -318,7 +318,7 @@ impl IrLowerer {
 			"str" -> self.ir.prim_ty(PrimKind.STR);
 			else -> TypeId(999999);
 		};
-		if (prim.index != 999999) return prim;
+		if (prim.value != 999999) return prim;
 		val st = self.find_struct_by_cname(name);
 		if (st != null) return self.ir.struct_ty(self.lower_struct(st));
 		val en = self.symtab.find_enum_info(name);

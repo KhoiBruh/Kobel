@@ -241,8 +241,8 @@ impl BodyChecker {
 		var cur: ?&Scope = self.symtab.current_scope;
 		while (cur != null) {
 			for (e in cur.entries) {
-				if (e.sym.kind in [SymbolKind.VAR, SymbolKind.PARAM]) {
-					snap += MoveStateEntry(e.sym, e.sym.is_moved);
+				if (e.value.kind in [SymbolKind.VAR, SymbolKind.PARAM]) {
+					snap += MoveStateEntry(e.value, e.value.is_moved);
 				}
 			}
 			if (cur.is_fn_boundary) break;

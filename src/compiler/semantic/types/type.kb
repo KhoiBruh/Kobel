@@ -230,17 +230,17 @@ impl Type {
 	// Appends a method to a canonical built-in primitive type from `PrimTypes`.
 	pub fn add_method(*self, mi: *MethodInfo) {
 		val pm = self.methods ?: return;
-		pm.list += mi;
+		pm.value += mi;
 	}
 
 	pub fn method_list(*self): List<*MethodInfo> {
 		val pm = self.methods ?: return List();
-		return pm.list.clone();
+		return pm.value.clone();
 	}
 
 	pub fn method_named(*self, name: str): ?*MethodInfo {
 		val pm = self.methods ?: return null;
-		for (m in pm.list) if (m.name == name) return m;
+		for (m in pm.value) if (m.name == name) return m;
 		return null;
 	}
 

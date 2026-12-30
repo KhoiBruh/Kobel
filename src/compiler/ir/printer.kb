@@ -16,7 +16,7 @@ use std.traits.Stringer;
 impl Module {
 
 	pub fn format_type(*self, id: TypeId): str {
-		if ((id.index as usz) >= self.types.len) return "<bad-type:${id}>";
+		if ((id.value as usz) >= self.types.len) return "<bad-type:${id}>";
 		val vt = self[id];
 		return when (vt.kind) {
 			is .Prim as p -> "${p.kind}";

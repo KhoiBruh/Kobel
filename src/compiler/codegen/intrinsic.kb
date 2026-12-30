@@ -28,7 +28,7 @@ impl IrCodeGen {
 	fn emit_struct_eq(&self, *ir: Module, sid: StructId, a_ptr: LlvmValue, b_ptr: LlvmValue): LlvmValue {
 		val st = ir[sid];
 		if (st.fields.empty()) return self.ctx.const_i1(true);
-		val s_ty = self.struct_tys[sid.index as usz];
+		val s_ty = self.struct_tys[sid.value as usz];
 		var acc = self.ctx.const_i1(true);
 		for (i in 0..<st.fields.count) {
 			val f_ty_id = ir.field_at(st.fields, i).ty;
@@ -41,7 +41,7 @@ impl IrCodeGen {
 					val ed = ir[en.eid];
 					var eq_e = self.ctx.const_i1(true);
 					if (!ed.is_payload && !ed.is_fault) {
-						val ll_t = self.enum_tys[en.eid.index as usz];
+						val ll_t = self.enum_tys[en.eid.value as usz];
 						eq_e = self.builder.icmp(
 							IntPred.EQ,
 							self.builder.load(ll_t, ap, "eq.a"),

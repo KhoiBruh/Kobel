@@ -300,7 +300,7 @@ impl IrLowerer {
 			val fn_opt = self.ensure_fn(rmi.c_name);
 			if (fn_opt is OptFunction.SOME as fid) {
 				val p0_ty = self.ir.fn_param_ty(fid.id, 0);
-				val p0_bor = self.ir.functions.at_ptr(fid.id.index as usz).locals[0].is_ptr_borrow;
+				val p0_bor = self.ir.functions.at_ptr(fid.id.value as usz).locals[0].is_ptr_borrow;
 				val self_arg = self.lower_arg_for_param(asgn.target, p0_ty, p0_bor)?;
 				val rhs_raw = self.lower_expr(asgn.value, true)?;
 				val p1_ty = if (self.ir.fn_param_count(fid.id) > 1) self.ir.fn_param_ty(fid.id, 1)
@@ -324,7 +324,7 @@ impl IrLowerer {
 				val fn_opt = self.ensure_fn(set_mi.c_name);
 				if (fn_opt is OptFunction.SOME as fid) {
 					val p0_ty = self.ir.fn_param_ty(fid.id, 0);
-					val p0_bor = self.ir.functions.at_ptr(fid.id.index as usz).locals[0].is_ptr_borrow;
+					val p0_bor = self.ir.functions.at_ptr(fid.id.value as usz).locals[0].is_ptr_borrow;
 					val self_arg = self.lower_arg_for_param(ix.target, p0_ty, p0_bor)?;
 					val idx_e = self.coerce_expr(
 						self.lower_expr(ix.index, false)?,

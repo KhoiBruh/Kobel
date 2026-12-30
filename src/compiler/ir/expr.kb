@@ -147,9 +147,7 @@ pub struct MatchArm {
 	pub span: Span = Span()
 }
 
-pub struct CaptureInit {
-	pub init_expr: ExprId
-}
+pub type CaptureInit(ExprId);
 
 pub struct VarargPack {
 	pub fixed_count: u32 = 0,
@@ -167,9 +165,7 @@ pub enum SafeStepKind {
 	PtrRead(elem_ty: TypeId)
 }
 
-pub struct SafeStep {
-	pub kind: SafeStepKind
-}
+pub type SafeStep(SafeStepKind);
 
 pub enum CatchHandler {
 	Expr(expr: ExprId),

@@ -165,12 +165,12 @@ impl Function {
 	pub fn safe_step_at(*self, range: IdRange, offset: u32): SafeStep =>
 		self.safe_steps[(range.start + offset) as usz];
 
-	pub op get(*self, id: LocalId): LocalDef => self.locals[id.index as usz];
+	pub op get(*self, id: LocalId): LocalDef => self.locals[id.value as usz];
 
-	pub op get(*self, id: ExprId): Expr => self.exprs[id.index as usz];
+	pub op get(*self, id: ExprId): Expr => self.exprs[id.value as usz];
 
-	pub op get(*self, id: StmtId): Stmt => self.stmts[id.index as usz];
+	pub op get(*self, id: StmtId): Stmt => self.stmts[id.value as usz];
 
-	pub op get(*self, id: PlaceId): Place => self.places[id.index as usz];
+	pub op get(*self, id: PlaceId): Place => self.places[id.value as usz];
 
 }

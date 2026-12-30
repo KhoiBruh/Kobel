@@ -71,9 +71,7 @@ impl Symbol {
 // Lexical Scope
 // ============================================================================
 
-pub struct ScopeEntry {
-	pub sym: &Symbol
-}
+pub type ScopeEntry(&Symbol);
 
 pub struct Scope {
 	pub parent: ?&Scope = null,
@@ -90,7 +88,7 @@ impl Scope {
 	}
 
 	pub fn lookup(&self, name: str): ?&Symbol {
-		for (e in self.entries) if (e.sym.name == name) return e.sym;
+		for (e in self.entries) if (e.value.name == name) return e.value;
 		return null;
 	}
 

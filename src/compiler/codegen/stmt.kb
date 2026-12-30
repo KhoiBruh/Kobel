@@ -35,7 +35,7 @@ impl IrCodeGen {
 	}
 
 	pub fn emit_conditional_drop(*self, slot: LlvmValue, flag: LlvmValue, drop_fn: FunctionId, clear_flag: bool) {
-		val proto = self.fn_protos[drop_fn.index as usz];
+		val proto = self.fn_protos[drop_fn.value as usz];
 		val fn_val = self.cur_fn();
 		val live = self.builder.load(self.ctx.i1_ty(), flag, "drop.live");
 		val do_bb = self.ctx.append_block(fn_val, "drop.run");
@@ -155,7 +155,7 @@ impl IrCodeGen {
 
 		if (f.is_entry && ir.alloc_hook_fn is OptFunction.SOME as ah) {
 			val hook_g = self.ensure_alloc_hook();
-			self.builder.store(self.fn_protos[ah.id.index as usz].val_ref, hook_g);
+			self.builder.store(self.fn_protos[ah.id.value as usz].val_ref, hook_g);
 		}
 
 		for (loc in f.locals) {
@@ -175,11 +175,11 @@ impl IrCodeGen {
 
 		if (f.is_entry && f.has_cli_args && !f.params.empty()) {
 			val p0 = f.params[0];
-			val ls = self.locals[p0.index as usz];
+			val ls = self.locals[p0.value as usz];
 			self.emit_main_cli_args(fn_val, ls.ty, ls.slot);
 		} else {
 			for (pi, lid in f.params) {
-				val ls = self.locals[lid.index as usz];
+				val ls = self.locals[lid.value as usz];
 				self.builder.store(fn_val.param(pi as u32), ls.slot);
 				if (ls.drop_fn is OptFunction.SOME as df && ls.drop_flag is OptLlvmValue.SOME as fl) {
 					self.builder.store(self.ctx.const_i1(true), fl.val_ref);
@@ -222,7 +222,7 @@ impl IrCodeGen {
 				self.emit_expr(ir, e.expr);
 			}
 			is .LocalInit as li -> {
-				val ls = self.locals[li.local.index as usz];
+				val ls = self.locals[li.local.value as usz];
 				val loc_def = f[li.local];
 				if (ir[loc_def.ty].is_void()) {
 					if (li.init is OptExpr.SOME as ie) self.emit_expr(ir, ie.id);
@@ -247,7 +247,7 @@ impl IrCodeGen {
 				val ptr = self.emit_place(ir, a.place);
 				val v = self.emit_expr(ir, a.value);
 				if (a.drop_before is OptLocal.SOME as dl) {
-					val dls = self.locals[dl.id.index as usz];
+					val dls = self.locals[dl.id.value as usz];
 					if (dls.drop_fn is OptFunction.SOME as df && dls.drop_flag is OptLlvmValue.SOME as fl) {
 						self.emit_conditional_drop(dls.slot, fl.val_ref, df.id, true);
 					}
@@ -257,7 +257,7 @@ impl IrCodeGen {
 					self.builder.store(v, ptr);
 				}
 				if (a.reactivate is OptLocal.SOME as rl) {
-					val rls = self.locals[rl.id.index as usz];
+					val rls = self.locals[rl.id.value as usz];
 					if (rls.drop_flag is OptLlvmValue.SOME as fl) {
 						self.builder.store(self.ctx.const_i1(true), fl.val_ref);
 					}

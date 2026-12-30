@@ -22,37 +22,37 @@ pub fault VerifyError {
 impl Module {
 
 	fn check_type_id(*self, id: TypeId, ctx: str): !VerifyError {
-		if ((id.index as usz) >= self.types.len) {
+		if ((id.value as usz) >= self.types.len) {
 			return VerifyError.OutOfBoundsId("${ctx}: bad ${id} (types=${self.types.len})");
 		}
 	}
 
 	fn check_struct_id(*self, id: StructId, ctx: str): !VerifyError {
-		if ((id.index as usz) >= self.structs.len) {
+		if ((id.value as usz) >= self.structs.len) {
 			return VerifyError.OutOfBoundsId("${ctx}: bad ${id} (structs=${self.structs.len})");
 		}
 	}
 
 	fn check_enum_id(*self, id: EnumId, ctx: str): !VerifyError {
-		if ((id.index as usz) >= self.enums.len) {
+		if ((id.value as usz) >= self.enums.len) {
 			return VerifyError.OutOfBoundsId("${ctx}: bad ${id} (enums=${self.enums.len})");
 		}
 	}
 
 	fn check_fn_id(*self, id: FunctionId, ctx: str): !VerifyError {
-		if ((id.index as usz) >= self.functions.len) {
+		if ((id.value as usz) >= self.functions.len) {
 			return VerifyError.OutOfBoundsId("${ctx}: bad ${id} (functions=${self.functions.len})");
 		}
 	}
 
 	fn check_extern_id(*self, id: ExternId, ctx: str): !VerifyError {
-		if ((id.index as usz) >= self.extern_fns.len) {
+		if ((id.value as usz) >= self.extern_fns.len) {
 			return VerifyError.OutOfBoundsId("${ctx}: bad ${id} (externs=${self.extern_fns.len})");
 		}
 	}
 
 	fn check_global_id(*self, id: GlobalId, ctx: str): !VerifyError {
-		if ((id.index as usz) >= self.globals.len) {
+		if ((id.value as usz) >= self.globals.len) {
 			return VerifyError.OutOfBoundsId("${ctx}: bad ${id} (globals=${self.globals.len})");
 		}
 	}
@@ -103,14 +103,14 @@ impl Module {
 
 	fn verify_place(*self, fn_idx: usz, pid: PlaceId, ctx: str): !VerifyError {
 		val f = self.functions.at_ptr(fn_idx);
-		if ((pid.index as usz) >= f.places.len) {
+		if ((pid.value as usz) >= f.places.len) {
 			return VerifyError.OutOfBoundsId("${ctx}: bad ${pid}");
 		}
 		val pl = f[pid];
 		self.check_type_id(pl.ty, ctx)?;
 		when (pl.kind) {
 			is .Local as l -> {
-				if ((l.local.index as usz) >= f.locals.len) {
+				if ((l.local.value as usz) >= f.locals.len) {
 					return VerifyError.OutOfBoundsId("${ctx}: bad ${l.local}");
 				}
 			}
@@ -162,7 +162,7 @@ impl Module {
 
 	fn verify_expr(*self, fn_idx: usz, eid: ExprId, ctx: str): !VerifyError {
 		val f = self.functions.at_ptr(fn_idx);
-		if ((eid.index as usz) >= f.exprs.len) {
+		if ((eid.value as usz) >= f.exprs.len) {
 			return VerifyError.OutOfBoundsId("${ctx}: bad ${eid}");
 		}
 		val ex = f[eid];
@@ -171,7 +171,7 @@ impl Module {
 			is .IntLit, .FloatLit, .BoolLit, .CharLit, .StrLit, .NullLit, .ZeroInit -> {}
 			is .Load as l -> self.verify_place(fn_idx, l.place, ctx)?;
 			is .Move as m -> {
-				if ((m.local.index as usz) >= f.locals.len) {
+				if ((m.local.value as usz) >= f.locals.len) {
 					return VerifyError.OutOfBoundsId("${ctx}: move of bad ${m.local}");
 				}
 			}
@@ -207,7 +207,7 @@ impl Module {
 				self.check_range(ci.captures, f.captures.len, ctx)?;
 				for (i in 0..<ci.captures.count) {
 					val cap = f.capture_at(ci.captures, i);
-					self.verify_expr(fn_idx, cap.init_expr, ctx)?;
+					self.verify_expr(fn_idx, cap.value, ctx)?;
 				}
 			}
 			is .CallDirect as cd -> {
@@ -262,7 +262,7 @@ impl Module {
 			is .Catch as ct -> {
 				self.verify_value_expr(fn_idx, ct.operand, ctx)?;
 				if (ct.err_local is OptLocal.SOME as el) {
-					if ((el.id.index as usz) >= f.locals.len) {
+					if ((el.id.value as usz) >= f.locals.len) {
 						return VerifyError.OutOfBoundsId("${ctx}: catch bad ${el.id}");
 					}
 				}
@@ -292,7 +292,7 @@ impl Module {
 			is .TagTest as tt -> {
 				self.verify_expr(fn_idx, tt.subject, ctx)?;
 				if (tt.alias_local is OptLocal.SOME as al) {
-					if ((al.id.index as usz) >= f.locals.len) {
+					if ((al.id.value as usz) >= f.locals.len) {
 						return VerifyError.OutOfBoundsId("${ctx}: tag_test bad ${al.id}");
 					}
 				}
@@ -325,7 +325,7 @@ impl Module {
 
 	fn verify_stmt(*self, fn_idx: usz, sid: StmtId, ctx: str): !VerifyError {
 		val f = self.functions.at_ptr(fn_idx);
-		if ((sid.index as usz) >= f.stmts.len) {
+		if ((sid.value as usz) >= f.stmts.len) {
 			return VerifyError.OutOfBoundsId("${ctx}: bad ${sid}");
 		}
 		val st = f[sid];
@@ -338,7 +338,7 @@ impl Module {
 			}
 			is .Expr as e -> self.verify_expr(fn_idx, e.expr, ctx)?;
 			is .LocalInit as li -> {
-				if ((li.local.index as usz) >= f.locals.len) {
+				if ((li.local.value as usz) >= f.locals.len) {
 					return VerifyError.OutOfBoundsId("${ctx}: init bad ${li.local}");
 				}
 				if (li.init is OptExpr.SOME as init_e) {
@@ -348,10 +348,10 @@ impl Module {
 			is .Assign as a -> {
 				self.verify_place(fn_idx, a.place, ctx)?;
 				self.verify_expr(fn_idx, a.value, ctx)?;
-				if (a.drop_before is OptLocal.SOME as dl && (dl.id.index as usz) >= f.locals.len) {
+				if (a.drop_before is OptLocal.SOME as dl && (dl.id.value as usz) >= f.locals.len) {
 					return VerifyError.OutOfBoundsId("${ctx}: assign drop_before bad ${dl.id}");
 				}
-				if (a.reactivate is OptLocal.SOME as rl && (rl.id.index as usz) >= f.locals.len) {
+				if (a.reactivate is OptLocal.SOME as rl && (rl.id.value as usz) >= f.locals.len) {
 					return VerifyError.OutOfBoundsId("${ctx}: assign reactivate bad ${rl.id}");
 				}
 			}
@@ -446,7 +446,7 @@ impl Module {
 			val ctx = "fn ${f.link_name}";
 			self.check_type_id(f.ret_ty, ctx)?;
 			for (lid in f.params) {
-				if ((lid.index as usz) >= f.locals.len) {
+				if ((lid.value as usz) >= f.locals.len) {
 					return VerifyError.OutOfBoundsId("${ctx}: param ${lid} out of bounds");
 				}
 			}

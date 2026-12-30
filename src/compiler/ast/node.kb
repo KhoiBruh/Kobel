@@ -19,20 +19,18 @@ use compiler.lexer.*;
  * ============================================================================
  */
 
-pub struct NodeId {
-	pub id: u32 = 0
-}
+pub type NodeId(u32);
 
 impl NodeId {
 
-	pub fn is_valid(*self) => self.id != 0;
+	pub fn is_valid(*self) => self.value != 0;
 
-	pub op equals(*self, other: NodeId) => self.id == other.id;
+	pub op equals(*self, other: NodeId) => self.value == other.value;
 
 }
 
 impl Hash for NodeId {
-	pub fn hash(*self) => self.id.hash();
+	pub fn hash(*self) => self.value.hash();
 }
 
 pub struct FaultOrigin {

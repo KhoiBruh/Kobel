@@ -140,15 +140,15 @@ impl Module {
 	pub fn set_struct_fields(&self, sid: StructId, *fields: List<FieldDef>) {
 		val start = self.struct_fields.len as u32;
 		for (f in fields) self.struct_fields += f;
-		var cur = self.structs[sid.index as usz];
+		var cur = self.structs[sid.value as usz];
 		cur.fields = IdRange(start, fields.len as u32);
-		self.structs[sid.index as usz] = cur;
+		self.structs[sid.value as usz] = cur;
 	}
 
 	pub fn set_struct_drop(&self, sid: StructId, drop_fn: FunctionId) {
-		var cur = self.structs[sid.index as usz];
+		var cur = self.structs[sid.value as usz];
 		cur.drop_fn = OptFunction.SOME(drop_fn);
-		self.structs[sid.index as usz] = cur;
+		self.structs[sid.value as usz] = cur;
 	}
 
 	pub fn add_enum(
@@ -189,84 +189,84 @@ impl Module {
 	}
 
 	pub fn set_fn_varargs(&self, fid: FunctionId, vp: OptVarargPack) {
-		self.functions.at_ptr(fid.index as usz).varargs = vp;
+		self.functions.at_ptr(fid.value as usz).varargs = vp;
 	}
 
 	pub fn set_fn_entry(&self, fid: FunctionId, is_entry: bool, has_cli_args: bool) {
-		val f = self.functions.at_ptr(fid.index as usz);
+		val f = self.functions.at_ptr(fid.value as usz);
 		f.is_entry = is_entry;
 		f.has_cli_args = has_cli_args;
 	}
 
 	pub fn set_fn_flags(&self, fid: FunctionId, is_drop_glue: bool, is_lambda: bool) {
-		val f = self.functions.at_ptr(fid.index as usz);
+		val f = self.functions.at_ptr(fid.value as usz);
 		f.is_drop_glue = is_drop_glue;
 		f.is_lambda = is_lambda;
 	}
 
 	pub fn set_fn_body(&self, fid: FunctionId, root: StmtId) {
-		self.functions.at_ptr(fid.index as usz).set_body(root);
+		self.functions.at_ptr(fid.value as usz).set_body(root);
 	}
 
 	pub fn set_local_drop(&self, fid: FunctionId, lid: LocalId, drop_fn: OptFunction) {
-		val f = self.functions.at_ptr(fid.index as usz);
-		var ld = f.locals[lid.index as usz];
+		val f = self.functions.at_ptr(fid.value as usz);
+		var ld = f.locals[lid.value as usz];
 		ld.drop_fn = drop_fn;
-		f.locals[lid.index as usz] = ld;
+		f.locals[lid.value as usz] = ld;
 	}
 
 	pub fn fn_add_param(&self, fid: FunctionId, name: str, ty: TypeId, is_ptr_borrow: bool = false): LocalId =>
-		self.functions.at_ptr(fid.index as usz).add_param(name, ty, is_ptr_borrow);
+		self.functions.at_ptr(fid.value as usz).add_param(name, ty, is_ptr_borrow);
 
 	pub fn fn_add_local(
 		&self, fid: FunctionId, name: str, ty: TypeId,
 		drop_fn: OptFunction = OptFunction.NONE, is_ptr_borrow: bool = false
-	): LocalId => self.functions.at_ptr(fid.index as usz).add_local(name, ty, drop_fn, is_ptr_borrow);
+	): LocalId => self.functions.at_ptr(fid.value as usz).add_local(name, ty, drop_fn, is_ptr_borrow);
 
 	pub fn fn_add_expr(&self, fid: FunctionId, ty: TypeId, kind: ExprKind): ExprId =>
-		self.functions.at_ptr(fid.index as usz).add_expr(ty, kind);
+		self.functions.at_ptr(fid.value as usz).add_expr(ty, kind);
 
 	pub fn fn_add_expr(&self, fid: FunctionId, ty: TypeId, kind: ExprKind, span: Span): ExprId =>
-		self.functions.at_ptr(fid.index as usz).add_expr(ty, kind, span);
+		self.functions.at_ptr(fid.value as usz).add_expr(ty, kind, span);
 
 	pub fn fn_add_stmt(&self, fid: FunctionId, kind: StmtKind): StmtId =>
-		self.functions.at_ptr(fid.index as usz).add_stmt(kind);
+		self.functions.at_ptr(fid.value as usz).add_stmt(kind);
 
 	pub fn fn_add_stmt(&self, fid: FunctionId, kind: StmtKind, span: Span): StmtId =>
-		self.functions.at_ptr(fid.index as usz).add_stmt(kind, span);
+		self.functions.at_ptr(fid.value as usz).add_stmt(kind, span);
 
 	pub fn fn_add_place(&self, fid: FunctionId, ty: TypeId, kind: PlaceKind): PlaceId =>
-		self.functions.at_ptr(fid.index as usz).add_place(ty, kind);
+		self.functions.at_ptr(fid.value as usz).add_place(ty, kind);
 
 	pub fn fn_add_place(&self, fid: FunctionId, ty: TypeId, kind: PlaceKind, span: Span): PlaceId =>
-		self.functions.at_ptr(fid.index as usz).add_place(ty, kind, span);
+		self.functions.at_ptr(fid.value as usz).add_place(ty, kind, span);
 
 	pub fn fn_push_exprs(&self, fid: FunctionId, *items: List<ExprId>): IdRange =>
-		self.functions.at_ptr(fid.index as usz).push_expr_list(items);
+		self.functions.at_ptr(fid.value as usz).push_expr_list(items);
 
 	pub fn fn_push_stmts(&self, fid: FunctionId, *items: List<StmtId>): IdRange =>
-		self.functions.at_ptr(fid.index as usz).push_stmt_list(items);
+		self.functions.at_ptr(fid.value as usz).push_stmt_list(items);
 
 	pub fn fn_push_arms(&self, fid: FunctionId, *items: List<MatchArm>): IdRange =>
-		self.functions.at_ptr(fid.index as usz).push_arm_list(items);
+		self.functions.at_ptr(fid.value as usz).push_arm_list(items);
 
 	pub fn fn_push_captures(&self, fid: FunctionId, *items: List<CaptureInit>): IdRange =>
-		self.functions.at_ptr(fid.index as usz).push_capture_list(items);
+		self.functions.at_ptr(fid.value as usz).push_capture_list(items);
 
 	pub fn fn_push_safe_steps(&self, fid: FunctionId, *items: List<SafeStep>): IdRange =>
-		self.functions.at_ptr(fid.index as usz).push_safe_step_list(items);
+		self.functions.at_ptr(fid.value as usz).push_safe_step_list(items);
 
 	pub fn fn_expr(*self, fid: FunctionId, eid: ExprId): Expr =>
-		self.functions.at_ptr(fid.index as usz)[eid];
+		self.functions.at_ptr(fid.value as usz)[eid];
 
 	pub fn fn_place(*self, fid: FunctionId, pid: PlaceId): Place =>
-		self.functions.at_ptr(fid.index as usz)[pid];
+		self.functions.at_ptr(fid.value as usz)[pid];
 
 	pub fn fn_local(*self, fid: FunctionId, lid: LocalId): LocalDef =>
-		self.functions.at_ptr(fid.index as usz)[lid];
+		self.functions.at_ptr(fid.value as usz)[lid];
 
 	pub fn fn_reset_body(&self, fid: FunctionId) {
-		val f = self.functions.at_ptr(fid.index as usz);
+		val f = self.functions.at_ptr(fid.value as usz);
 		f.params.clear();
 		f.locals.clear();
 		f.exprs.clear();
@@ -294,18 +294,18 @@ impl Module {
 
 	// Signature query helpers (zero pointer exposure for Function entries).
 	pub fn fn_link_name(*self, id: FunctionId): str =>
-		self.functions.at_ptr(id.index as usz).link_name;
+		self.functions.at_ptr(id.value as usz).link_name;
 
 	pub fn fn_ret_ty(*self, id: FunctionId): TypeId =>
-		self.functions.at_ptr(id.index as usz).ret_ty;
+		self.functions.at_ptr(id.value as usz).ret_ty;
 
 	pub fn fn_param_count(*self, id: FunctionId): usz =>
-		self.functions.at_ptr(id.index as usz).params.len;
+		self.functions.at_ptr(id.value as usz).params.len;
 
 	pub fn fn_param_ty(*self, id: FunctionId, param_idx: usz): TypeId {
-		val f = self.functions.at_ptr(id.index as usz);
+		val f = self.functions.at_ptr(id.value as usz);
 		val lid = f.params[param_idx];
-		return f.locals[lid.index as usz].ty;
+		return f.locals[lid.value as usz].ty;
 	}
 
 	pub fn type_item_at(*self, range: IdRange, offset: u32): TypeId =>
@@ -317,14 +317,14 @@ impl Module {
 	pub fn variant_at(*self, range: IdRange, offset: u32): VariantDef =>
 		self.enum_variants[(range.start + offset) as usz];
 
-	pub op get(*self, id: TypeId): ValueType => self.types[id.index as usz];
+	pub op get(*self, id: TypeId): ValueType => self.types[id.value as usz];
 
-	pub op get(*self, id: StructId): StructDef => self.structs[id.index as usz];
+	pub op get(*self, id: StructId): StructDef => self.structs[id.value as usz];
 
-	pub op get(*self, id: EnumId): EnumDef => self.enums[id.index as usz];
+	pub op get(*self, id: EnumId): EnumDef => self.enums[id.value as usz];
 
-	pub op get(*self, id: GlobalId): GlobalDef => self.globals[id.index as usz];
+	pub op get(*self, id: GlobalId): GlobalDef => self.globals[id.value as usz];
 
-	pub op get(*self, id: ExternId): ExternFunction => self.extern_fns[id.index as usz];
+	pub op get(*self, id: ExternId): ExternFunction => self.extern_fns[id.value as usz];
 
 }

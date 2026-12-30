@@ -128,9 +128,7 @@ pub fn prepare_rename_json(
 	return res;
 }
 
-struct JsonArrRef {
-	pub arr: &JsonValue
-}
+type JsonArrRef(&JsonValue);
 
 pub fn rename_symbol_json(
 	index: *SemanticIndex,
@@ -156,7 +154,7 @@ pub fn rename_symbol_json(
 		val edit = make_text_edit(r.line, r.col, r.line, r.col + r.len, new_name);
 		val existing = by_uri.get(u);
 		if (existing != null) {
-			val arr = existing.read().arr;
+			val arr = existing.read().value;
 			arr += edit;
 		} else {
 			val arr = JsonValue.arr();

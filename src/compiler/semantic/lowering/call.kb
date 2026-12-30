@@ -361,7 +361,7 @@ impl IrLowerer {
 						val p_idx = ai + 1;
 						if (p_idx < self.ir.fn_param_count(fid.id)) {
 							val p_ty = self.ir.fn_param_ty(fid.id, p_idx);
-							val p_bor = self.ir.functions.at_ptr(fid.id.index as usz).locals[p_idx].is_ptr_borrow;
+							val p_bor = self.ir.functions.at_ptr(fid.id.value as usz).locals[p_idx].is_ptr_borrow;
 							c_args += self.lower_arg_for_param(a, p_ty, p_bor)?;
 						} else {
 							c_args += self.lower_expr(a, false)?;
@@ -486,7 +486,7 @@ impl IrLowerer {
 		// Check direct Kobel function
 		val fn_opt = self.ensure_fn(callee_name);
 		if (fn_opt is OptFunction.SOME as fid) {
-			val target_fn = self.ir.functions.at_ptr(fid.id.index as usz);
+			val target_fn = self.ir.functions.at_ptr(fid.id.value as usz);
 			val target_varargs = target_fn.varargs;
 			val param_count = target_fn.params.len;
 			val ret_ty = target_fn.ret_ty;
@@ -499,7 +499,7 @@ impl IrLowerer {
 						val p_idx = arg_base + i;
 						if (p_idx < fixed_n && p_idx < param_count) {
 							val p_ty = self.ir.fn_param_ty(fid.id, p_idx);
-							val p_bor = self.ir.functions.at_ptr(fid.id.index as usz).locals[p_idx].is_ptr_borrow;
+							val p_bor = self.ir.functions.at_ptr(fid.id.value as usz).locals[p_idx].is_ptr_borrow;
 							args += self.lower_arg_for_param(a, p_ty, p_bor)?;
 						} else {
 							args += self.wrap_for_eu_if_needed(self.lower_expr(a, false)?, vp.pack.elem_ty, a.span);
@@ -517,7 +517,7 @@ impl IrLowerer {
 						val p_idx = arg_base + i;
 						if (p_idx < param_count) {
 							val p_ty = self.ir.fn_param_ty(fid.id, p_idx);
-							val p_bor = self.ir.functions.at_ptr(fid.id.index as usz).locals[p_idx].is_ptr_borrow;
+							val p_bor = self.ir.functions.at_ptr(fid.id.value as usz).locals[p_idx].is_ptr_borrow;
 							args += self.lower_arg_for_param(a, p_ty, p_bor)?;
 						} else {
 							args += self.lower_expr(a, true)?;

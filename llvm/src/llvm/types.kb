@@ -57,71 +57,69 @@ pub struct RawError {
 }
 
 // Non-owning handle to an LLVM IR type owned by its `LlvmContext`.
-pub struct LlvmType {
-	pub raw: *RawType
-}
+pub type LlvmType(*RawType);
 
 impl LlvmType {
 
-	pub fn null_val(*self) => LlvmValue(const_null(self.raw));
+	pub fn null_val(*self) => LlvmValue(const_null(self.value));
 
-	pub fn kind_raw(*self): i32 => get_type_kind(self.raw);
+	pub fn kind_raw(*self): i32 => get_type_kind(self.value);
 
-	pub fn is_int(*self): bool => get_type_kind(self.raw) == TypeKind.INTEGER.value;
+	pub fn is_int(*self): bool => get_type_kind(self.value) == TypeKind.INTEGER.value;
 
 	pub fn is_float(*self): bool =>
-		get_type_kind(self.raw) in [TypeKind.FLOAT.value, TypeKind.DOUBLE.value];
+		get_type_kind(self.value) in [TypeKind.FLOAT.value, TypeKind.DOUBLE.value];
 
-	pub fn is_pointer(*self): bool => get_type_kind(self.raw) == TypeKind.POINTER.value;
+	pub fn is_pointer(*self): bool => get_type_kind(self.value) == TypeKind.POINTER.value;
 
-	pub fn is_void(*self): bool => get_type_kind(self.raw) == TypeKind.VOID.value;
+	pub fn is_void(*self): bool => get_type_kind(self.value) == TypeKind.VOID.value;
 
-	pub fn is_struct(*self): bool => get_type_kind(self.raw) == TypeKind.STRUCT.value;
+	pub fn is_struct(*self): bool => get_type_kind(self.value) == TypeKind.STRUCT.value;
 
-	pub fn int_width(*self): u32 => get_int_type_width(self.raw);
+	pub fn int_width(*self): u32 => get_int_type_width(self.value);
 
-	pub fn size_of_val(*self): LlvmValue => LlvmValue(size_of(self.raw));
+	pub fn size_of_val(*self): LlvmValue => LlvmValue(size_of(self.value));
 
-	pub fn eq(*self, other: LlvmType): bool => self.raw == other.raw;
+	pub fn eq(*self, other: LlvmType): bool => self.value == other.value;
 
 	pub fn const_int(*self, value: u64, sign_extend: bool = false) =>
-		LlvmValue(const_int(self.raw, value, if (sign_extend) 1 else 0));
+		LlvmValue(const_int(self.value, value, if (sign_extend) 1 else 0));
 
-	pub fn const_real(*self, value: f64) => LlvmValue(const_real(self.raw, value));
+	pub fn const_real(*self, value: f64) => LlvmValue(const_real(self.value, value));
 
-	pub fn array_of(*self, count: u64) => LlvmType(array_type2(self.raw, count));
+	pub fn array_of(*self, count: u64) => LlvmType(array_type2(self.value, count));
 
 	pub fn set_struct_body(*self, fields: *List<LlvmType>, packed: bool = false) {
 		val len = fields.len;
 		if (len == 0) {
-			struct_set_body(self.raw, null, 0, if (packed) 1 else 0);
+			struct_set_body(self.value, null, 0, if (packed) 1 else 0);
 			return;
 		}
 
 		var buffer = array_uninit<*RawType>(len);
-		for (i in 0..<len) buffer[i] = fields[i].raw;
-		struct_set_body(self.raw, buffer.data, len as u32, if (packed) 1 else 0);
+		for (i in 0..<len) buffer[i] = fields[i].value;
+		struct_set_body(self.value, buffer.data, len as u32, if (packed) 1 else 0);
 	}
 
 	pub fn fn_of(ret: LlvmType, params: *List<LlvmType>, is_vararg: bool = false): LlvmType {
 		val len = params.len;
 		if (len == 0) return LlvmType(
-			function_type(ret.raw, null, 0, if (is_vararg) 1 else 0)
+			function_type(ret.value, null, 0, if (is_vararg) 1 else 0)
 		);
 
 		var buffer = array_uninit<*RawType>(len);
-		for (i in 0..<len) buffer[i] = params[i].raw;
+		for (i in 0..<len) buffer[i] = params[i].value;
 		return LlvmType(
-			function_type(ret.raw, buffer.data, len as u32, if (is_vararg) 1 else 0)
+			function_type(ret.value, buffer.data, len as u32, if (is_vararg) 1 else 0)
 		);
 	}
 
 	pub fn param_types(*self): List<LlvmType> {
 		var out = List<LlvmType>();
-		val count = count_param_types(self.raw) as usz;
+		val count = count_param_types(self.value) as usz;
 		if (count == 0) return out;
 		var buffer = array_uninit<*RawType>(count);
-		get_param_types(self.raw, buffer.data);
+		get_param_types(self.value, buffer.data);
 		for (i in 0..<count) out += LlvmType(buffer[i]);
 		return out;
 	}
@@ -129,48 +127,44 @@ impl LlvmType {
 }
 
 // Non-owning handle to an LLVM IR value owned by its `LlvmModule` / `LlvmContext`.
-pub struct LlvmValue {
-	pub raw: *RawValue
-}
+pub type LlvmValue(*RawValue);
 
 impl LlvmValue {
 
-	pub fn set_linkage(*self, linkage: Linkage) => set_linkage(self.raw, linkage.value);
+	pub fn set_linkage(*self, linkage: Linkage) => set_linkage(self.value, linkage.value);
 
-	pub fn set_initializer(*self, init: LlvmValue) => set_initializer(self.raw, init.raw);
+	pub fn set_initializer(*self, init: LlvmValue) => set_initializer(self.value, init.value);
 
-	pub fn set_constant(*self, is_const: bool) => set_global_constant(self.raw, if (is_const) 1 else 0);
+	pub fn set_constant(*self, is_const: bool) => set_global_constant(self.value, if (is_const) 1 else 0);
 
-	pub fn param(*self, index: u32) => LlvmValue(get_param(self.raw, index));
+	pub fn param(*self, index: u32) => LlvmValue(get_param(self.value, index));
 
-	pub fn global_value_type(*self) => LlvmType(global_get_value_type(self.raw));
+	pub fn global_value_type(*self) => LlvmType(global_get_value_type(self.value));
 
-	pub fn ty(*self): LlvmType => LlvmType(type_of(self.raw));
+	pub fn ty(*self): LlvmType => LlvmType(type_of(self.value));
 
-	pub fn entry_block(*self): LlvmBlock => LlvmBlock(get_entry_basic_block(self.raw));
+	pub fn entry_block(*self): LlvmBlock => LlvmBlock(get_entry_basic_block(self.value));
 
 	pub fn add_case(*self, on_val: LlvmValue, dest: LlvmBlock) =>
-		add_case(self.raw, on_val.raw, dest.raw);
+		add_case(self.value, on_val.value, dest.value);
 
 	pub fn add_incoming(*self, value: LlvmValue, block: LlvmBlock) {
 		var values = array_uninit<*RawValue>(1);
 		var blocks = array_uninit<*RawBasicBlock>(1);
-		values[0] = value.raw;
-		blocks[0] = block.raw;
-		add_incoming(self.raw, values.data, blocks.data, 1);
+		values[0] = value.value;
+		blocks[0] = block.value;
+		add_incoming(self.value, values.data, blocks.data, 1);
 	}
 
 }
 
 // Non-owning handle to an LLVM IR basic block owned by its enclosing function.
-pub struct LlvmBlock {
-	pub raw: *RawBasicBlock
-}
+pub type LlvmBlock(*RawBasicBlock);
 
 impl LlvmBlock {
 
-	pub fn has_terminator(*self) => get_basic_block_terminator(self.raw) != null;
+	pub fn has_terminator(*self) => get_basic_block_terminator(self.value) != null;
 
-	pub fn first_instruction(*self): ?*RawValue => get_first_instruction(self.raw);
+	pub fn first_instruction(*self): ?*RawValue => get_first_instruction(self.value);
 
 }

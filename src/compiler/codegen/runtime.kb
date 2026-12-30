@@ -213,17 +213,17 @@ impl IrCodeGen {
 	}
 
 	pub fn ensure_fault_str_fn(&self, *ir: Module, eid: EnumId): FnProto {
-		val existing = self.fault_str_protos[eid.index];
+		val existing = self.fault_str_protos[eid.value];
 		if (existing != null) return existing.read();
 		val en = ir[eid];
 		val fname = "__kobel_fault_str_${en.link_name}";
-		val f_ty = self.enum_tys[eid.index as usz];
+		val f_ty = self.enum_tys[eid.value as usz];
 		var params = List<LlvmType>();
 		params += f_ty;
 		val fn_ty = LlvmType.fn_of(self.kobel_str_ty(), params);
 		val fn_val = self.module.add_fn(fname, fn_ty);
 		val proto = FnProto(fn_val, fn_ty, self.kobel_str_ty());
-		self.fault_str_protos[eid.index] = proto;
+		self.fault_str_protos[eid.value] = proto;
 
 		val saved_bb = self.builder.insert_block();
 		val entry_bb = self.ctx.append_block(fn_val, "entry");

@@ -204,9 +204,7 @@ pub fn resolve_method_by_args(
 	return null;
 }
 
-pub struct PrimMethods {
-	pub list: List<*MethodInfo> = List()
-}
+pub type PrimMethods(List<*MethodInfo>);
 
 // ============================================================================
 // Struct Descriptors & Method Lookup

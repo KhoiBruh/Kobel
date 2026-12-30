@@ -97,8 +97,8 @@ impl IrCodeGen {
 			is .Prim as p -> self.llvm_prim_ty(p.kind);
 			is .Ptr -> self.ctx.ptr_ty();
 			is .Array as a -> self.llvm_type(ir, a.elem).array_of(a.length);
-			is .Struct as s -> self.struct_tys[s.sid.index as usz];
-			is .Enum as e -> self.enum_tys[e.eid.index as usz];
+			is .Struct as s -> self.struct_tys[s.sid.value as usz];
+			is .Enum as e -> self.enum_tys[e.eid.value as usz];
 			is .Tuple as tp -> {
 				var parts = List<LlvmType>();
 				for (i in 0..<tp.elems.count) {

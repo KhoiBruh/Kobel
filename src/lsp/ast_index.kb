@@ -203,9 +203,7 @@ struct LocalBinding {
 	pub def_idx: usz
 }
 
-struct LocalScope {
-	pub bindings: List<LocalBinding> = List()
-}
+type LocalScope(List<LocalBinding>);
 
 pub struct SemanticIndex {
 	pub defs: List<DefInfo> = List(),
@@ -590,7 +588,7 @@ struct IndexWalker {
 
 impl IndexWalker {
 
-	fn push_scope(&self) => self.scopes += LocalScope();
+	fn push_scope(&self) => self.scopes += LocalScope(List<LocalBinding>());
 
 	fn pop_scope(&self) {
 		if (!self.scopes.empty()) self.scopes.pop()!;
@@ -629,7 +627,7 @@ impl IndexWalker {
 		if (!self.scopes.empty()) {
 			val last_i = self.scopes.len - 1;
 			val sc = self.scopes.at_ptr(last_i);
-			sc.bindings += LocalBinding(name, key, def_idx);
+			sc.value += LocalBinding(name, key, def_idx);
 		}
 		return def_idx;
 	}
@@ -645,10 +643,10 @@ impl IndexWalker {
 		while (i > 0) {
 			i--;
 			val sc = self.scopes.at_ptr(i);
-			var j = sc.bindings.len;
+			var j = sc.value.len;
 			while (j > 0) {
 				j--;
-				val b = sc.bindings[j];
+				val b = sc.value[j];
 				if (b.name == name) return b;
 			}
 		}

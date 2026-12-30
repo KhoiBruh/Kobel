@@ -546,7 +546,7 @@ impl IrLowerer {
 			val fn_opt = self.ensure_fn(rmi.c_name);
 			if (fn_opt is OptFunction.SOME as fid) {
 				val p0_ty = self.ir.fn_param_ty(fid.id, 0);
-				val p0_bor = self.ir.functions.at_ptr(fid.id.index as usz).locals[0].is_ptr_borrow;
+				val p0_bor = self.ir.functions.at_ptr(fid.id.value as usz).locals[0].is_ptr_borrow;
 				val self_arg = self.lower_arg_for_param(un.operand, p0_ty, p0_bor)?;
 				var args = List<ExprId>();
 				args += self_arg;
@@ -618,10 +618,10 @@ impl IrLowerer {
 				val fn_opt = self.ensure_fn(rmi.c_name);
 				if (fn_opt is OptFunction.SOME as fid) {
 					val p0_ty = self.ir.fn_param_ty(fid.id, 0);
-					val p0_bor = self.ir.functions.at_ptr(fid.id.index as usz).locals[0].is_ptr_borrow;
+					val p0_bor = self.ir.functions.at_ptr(fid.id.value as usz).locals[0].is_ptr_borrow;
 					val r_arg = self.lower_arg_for_param(bin.right, p0_ty, p0_bor)?;
 					val p1_ty = self.ir.fn_param_ty(fid.id, 1);
-					val p1_bor = self.ir.functions.at_ptr(fid.id.index as usz).locals[1].is_ptr_borrow;
+					val p1_bor = self.ir.functions.at_ptr(fid.id.value as usz).locals[1].is_ptr_borrow;
 					val l_arg = self.lower_arg_for_param(bin.left, p1_ty, p1_bor)?;
 					var args = List<ExprId>();
 					args += r_arg;
@@ -718,9 +718,9 @@ impl IrLowerer {
 			val fn_opt = self.ensure_fn(op_mi.c_name);
 			if (fn_opt is OptFunction.SOME as fid) {
 				val p0_ty = self.ir.fn_param_ty(fid.id, 0);
-				val p0_bor = self.ir.functions.at_ptr(fid.id.index as usz).locals[0].is_ptr_borrow;
+				val p0_bor = self.ir.functions.at_ptr(fid.id.value as usz).locals[0].is_ptr_borrow;
 				val p1_ty = self.ir.fn_param_ty(fid.id, 1);
-				val p1_bor = self.ir.functions.at_ptr(fid.id.index as usz).locals[1].is_ptr_borrow;
+				val p1_bor = self.ir.functions.at_ptr(fid.id.value as usz).locals[1].is_ptr_borrow;
 				var args = List<ExprId>();
 				args += self.lower_arg_for_param(bin.left, p0_ty, p0_bor)?;
 				args += self.lower_arg_for_param(bin.right, p1_ty, p1_bor)?;
@@ -1027,7 +1027,7 @@ impl IrLowerer {
 			val fn_opt = self.ensure_fn(get_mi.c_name);
 			if (fn_opt is OptFunction.SOME as fid) {
 				val p0_ty = self.ir.fn_param_ty(fid.id, 0);
-				val p0_bor = self.ir.functions.at_ptr(fid.id.index as usz).locals[0].is_ptr_borrow;
+				val p0_bor = self.ir.functions.at_ptr(fid.id.value as usz).locals[0].is_ptr_borrow;
 				val p1_ty = self.ir.fn_param_ty(fid.id, 1);
 				var args = List<ExprId>();
 				args += self.lower_arg_for_param(ix.target, p0_ty, p0_bor)?;

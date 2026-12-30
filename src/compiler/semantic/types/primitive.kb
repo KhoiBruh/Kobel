@@ -14,14 +14,11 @@ use std.string.*;
  * ============================================================================
  */
 
-// i think we should rename this to "Primitive" which is short and pretty
-pub struct PrimTypes {
-	pub types: List<*Type>
-}
+pub type PrimTypes(List<*Type>);
 
 fn prim_with_methods(arena: &Arena, kind: DataType): *Type {
 	var t = arena.primitive_type(Type.primitive(kind));
-	val pm = arena.create_val(PrimMethods());
+	val pm = arena.create_val(PrimMethods(List<*MethodInfo>()));
 	t.methods = pm;
 	return t;
 }
@@ -89,8 +86,8 @@ impl PrimTypes {
 	}
 
 	pub fn get(*self, kind: DataType): *Type {
-		for (t in self.types) if (t.kind == kind) return t;
-		return self.types[0];
+		for (t in self.value) if (t.kind == kind) return t;
+		return self.value[0];
 	}
 
 	pub fn t_none(*self) => self.get(DataType.NONE);

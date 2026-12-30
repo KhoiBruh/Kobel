@@ -17,9 +17,7 @@ use compiler.semantic.types.*;
  * ============================================================================
  */
 
-pub struct MutTypeEntry {
-	pub ty: &Type
-}
+pub type MutTypeEntry(&Type);
 
 pub struct SymbolTable {
 	pub current_scope: &Scope,
@@ -317,7 +315,7 @@ impl SymbolTable {
 
 	pub fn find_prim_method_c(*self, c_name: str): ?*MethodInfo {
 		val p = self.prims!;
-		for (t in p.types) {
+		for (t in p.value) {
 			val m = t.method_by_c_name(c_name);
 			if (m != null) return m;
 		}
@@ -446,14 +444,14 @@ impl SymbolTable {
 
 	pub fn find_struct_type(*self, c_name: str): ?*Type {
 		for (m in self.struct_types) {
-			if (m.ty is TypePayload.Struct as s && s.info.c_name == c_name) return m.ty;
+			if (m.value is TypePayload.Struct as s && s.info.c_name == c_name) return m.value;
 		}
 		return null;
 	}
 
 	pub fn find_struct_type(&self, c_name: str): ?&Type {
 		for (m in self.struct_types) {
-			if (m.ty is TypePayload.Struct as s && s.info.c_name == c_name) return m.ty;
+			if (m.value is TypePayload.Struct as s && s.info.c_name == c_name) return m.value;
 		}
 		return null;
 	}
@@ -475,7 +473,7 @@ impl SymbolTable {
 		while (changed && round < 32) {
 			changed = false;
 			for (m in self.struct_types) {
-				val ty = m.ty;
+				val ty = m.value;
 				if (ty is TypePayload.Struct as s) {
 					val st = s.info;
 					val en = self.find_enum_info(st.c_name) ?: self.find_enum_info(st.name);
