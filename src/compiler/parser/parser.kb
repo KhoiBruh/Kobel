@@ -296,7 +296,7 @@ impl Parser {
 
 		if (
 			nxt.type == TokenType.IDENTIFIER
-			&& nxt.text in ["struct", "trait", "impl", "const", "mod", "op", "object"]
+			&& nxt.text in ["struct", "trait", "impl", "const", "mod", "op", "object", "type"]
 		) return !self.is_expr_continuation(self.peek(2).type);
 
 		return false;
@@ -317,7 +317,7 @@ impl Parser {
 			if (
 				tok.text in [
 					"struct", "trait", "impl",
-					"const", "mod", "object"
+					"const", "mod", "object", "type"
 				]
 			) return !self.is_expr_continuation(self.peek(1).type);
 		}

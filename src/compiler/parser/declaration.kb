@@ -302,8 +302,16 @@ impl Parser {
 					}
 					self.advance(); // 'type'
 					val a_name = self.consume(TokenType.IDENTIFIER, "Expected associated type name");
-					self.consume(TokenType.SEMI_COLON, "Expected ';' after associated type");
-					assoc += a_name.text;
+					if (self.check(TokenType.OPEN_PAREN)) {
+						self.error(a_name, "Newtype declarations are only allowed at the top level");
+						self.advance();
+						self.parse_type();
+						self.consume(TokenType.CLOSE_PAREN, "Expected ')' after newtype inner type");
+						self.consume(TokenType.SEMI_COLON, "Expected ';' after newtype declaration");
+					} else {
+						self.consume(TokenType.SEMI_COLON, "Expected ';' after associated type");
+						assoc += a_name.text;
+					}
 				}
 				.check(TokenType.KW_FN) -> methods += self.attach_attrs(self.parse_fn_decl(m_pub), attrs);
 				.check_ctx("op") -> methods += self.attach_attrs(self.parse_op_decl(m_pub), attrs);
@@ -437,10 +445,18 @@ impl Parser {
 					}
 					self.advance(); // 'type'
 					val a_name = self.consume(TokenType.IDENTIFIER, "Expected associated type name");
-					self.consume(TokenType.EQUAL, "Expected '=' in associated type binding");
-					val a_ty = self.parse_type();
-					self.consume(TokenType.SEMI_COLON, "Expected ';' after associated type binding");
-					bindings += AssocBinding(a_name.text, a_ty);
+					if (self.check(TokenType.OPEN_PAREN)) {
+						self.error(a_name, "Newtype declarations are only allowed at the top level");
+						self.advance();
+						self.parse_type();
+						self.consume(TokenType.CLOSE_PAREN, "Expected ')' after newtype inner type");
+						self.consume(TokenType.SEMI_COLON, "Expected ';' after newtype declaration");
+					} else {
+						self.consume(TokenType.EQUAL, "Expected '=' in associated type binding");
+						val a_ty = self.parse_type();
+						self.consume(TokenType.SEMI_COLON, "Expected ';' after associated type binding");
+						bindings += AssocBinding(a_name.text, a_ty);
+					}
 				}
 				.check_ctx("const") -> {
 					val c_decl = self.parse_const_decl(m_pub);
@@ -561,6 +577,30 @@ impl Parser {
 
 		self.consume(TokenType.CLOSE_BRACE, "Expected '}' after ${kind_label} members");
 		return members;
+	}
+
+	pub fn parse_type_decl(&self, public: bool): &AstNode {
+		val kw = self.advance(); // 'type'
+		val name_tok = self.consume(TokenType.IDENTIFIER, "Expected type name");
+		val type_params = self.parse_generic_params();
+		var is_newtype = false;
+		var target_type: &AstNode = self.node(NodeData.NamedType("none", List<&AstNode>()), name_tok.span);
+		if (self.match_token(TokenType.EQUAL)) {
+			target_type = self.parse_type();
+			self.consume(TokenType.SEMI_COLON, "Expected ';' after type alias declaration");
+		} else if (self.match_token(TokenType.OPEN_PAREN)) {
+			is_newtype = true;
+			target_type = self.parse_type();
+			self.consume(TokenType.CLOSE_PAREN, "Expected ')' after newtype inner type");
+			self.consume(TokenType.SEMI_COLON, "Expected ';' after newtype declaration");
+		} else {
+			self.error(self.peek(), "Expected '=' for type alias or '(' for newtype after type name");
+			self.match_token(TokenType.SEMI_COLON);
+		}
+		return self.node(
+			NodeData.TypeDecl(name_tok.text, type_params, target_type, is_newtype, public),
+			kw.span
+		);
 	}
 
 	pub fn parse_enum_decl(&self, public: bool): &AstNode {

@@ -92,6 +92,47 @@ impl IrLowerer {
 		if (!t.needs_drop()) return OptFunction.NONE;
 		if (t is TypePayload.Struct as sp) {
 			val st = sp.info;
+			if (st.is_newtype && !st.fields.empty()) {
+				val inner_ty = st.fields[0].type_ptr;
+				if (st.drop_c_name.empty()) return self.ensure_drop_glue(inner_ty);
+				val existing_nt = self.newtype_drop_glues[st.c_name];
+				if (existing_nt != null) return OptFunction.SOME(existing_nt.read());
+				val helper_name = "__kobel_drop_${st.c_name}";
+				val void_ty = self.ir.void_ty();
+				val fid = self.ir.reserve_function(helper_name, void_ty);
+				self.newtype_drop_glues[st.c_name] = fid;
+				val u_ty = self.lower_type(inner_ty);
+				val u_ptr_ty = self.ir.ptr_ty(u_ty, true);
+				self.ir.set_fn_flags(fid, true, false);
+				val p_self = self.ir.fn_add_param(fid, "self", u_ptr_ty, true);
+				val pl_self = self.ir.fn_add_place(fid, u_ty, PlaceKind.Local(p_self));
+				var stmts = List<StmtId>();
+				val user_drop = self.ensure_fn(st.drop_c_name);
+				if (user_drop is OptFunction.SOME as ud) {
+					val self_addr = self.ir.fn_add_expr(fid, u_ptr_ty, ExprKind.AddrOf(pl_self));
+					var d_args = List<ExprId>();
+					d_args += self_addr;
+					val d_call = self.ir.fn_add_expr(
+						fid, void_ty,
+						ExprKind.CallDirect(ud.id, self.ir.fn_push_exprs(fid, d_args), OptVarargPack.NONE)
+					);
+					stmts += self.ir.fn_add_stmt(fid, StmtKind.Expr(d_call));
+				}
+				val inner_drop = self.ensure_drop_glue(inner_ty);
+				if (inner_drop is OptFunction.SOME as idr) {
+					val self_addr = self.ir.fn_add_expr(fid, u_ptr_ty, ExprKind.AddrOf(pl_self));
+					var i_args = List<ExprId>();
+					i_args += self_addr;
+					val i_call = self.ir.fn_add_expr(
+						fid, void_ty,
+						ExprKind.CallDirect(idr.id, self.ir.fn_push_exprs(fid, i_args), OptVarargPack.NONE)
+					);
+					stmts += self.ir.fn_add_stmt(fid, StmtKind.Expr(i_call));
+				}
+				stmts += self.ir.fn_add_stmt(fid, StmtKind.Return(OptExpr.NONE));
+				self.ir.set_fn_body(fid, self.ir.fn_add_stmt(fid, StmtKind.Block(self.ir.fn_push_stmts(fid, stmts))));
+				return OptFunction.SOME(fid);
+			}
 			val sid = self.lower_struct(st);
 			val existing = self.drop_glues[sid.index];
 			if (existing != null) return OptFunction.SOME(existing.read());
@@ -179,6 +220,9 @@ impl IrLowerer {
 			}
 			DataType.STRUCT -> {
 				if (t is TypePayload.Struct as sp) {
+					if (sp.info.is_newtype && !sp.info.fields.empty()) {
+						yield self.lower_type(sp.info.fields[0].type_ptr);
+					}
 					val en = self.symtab.find_enum_info(sp.info.c_name) ?: self.symtab.find_enum_info(sp.info.name);
 					if (en != null && (en.is_payload || en.is_fault)) {
 						yield self.ir.enum_ty(self.lower_enum(en));

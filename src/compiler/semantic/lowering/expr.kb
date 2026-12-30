@@ -205,6 +205,9 @@ impl IrLowerer {
 			}
 
 			if (base_st != null) {
+				if (base_st.is_newtype && mem.member == "value") {
+					return base_pl;
+				}
 				val base_en = self.symtab.find_enum_info(base_st.c_name)
 					?: self.symtab.find_enum_info(base_st.name);
 				if (base_en != null && (base_en.is_payload || base_en.is_fault) && mem.member == "tag") {
@@ -937,6 +940,22 @@ impl IrLowerer {
 			return self.coerce_expr(v, res_ty, node.span);
 		}
 
+		// Newtype `.value` (zero-cost unwrap, including `p.value` and `p?.value`)
+		if (mem.member == "value") {
+			if (mem.is_safe && obj_sem is TypePayload.Pointer as pt && pt.pointee is TypePayload.Struct as sp && sp.info.is_newtype) {
+				val base_e = self.lower_expr(mem.object, false)?;
+				var steps = List<SafeStep>();
+				steps += SafeStep(SafeStepKind.PtrRead(res_ty));
+				return self.cur_add_expr(
+					res_ty, ExprKind.SafeNav(base_e, self.ir.fn_push_safe_steps(self.cur_fid, steps)), node.span
+				);
+			}
+			if (obj_sem is TypePayload.Struct as sp && sp.info.is_newtype) {
+				val v = self.lower_expr(mem.object, false)?;
+				return self.coerce_expr(v, res_ty, node.span);
+			}
+		}
+
 		// Safe-navigation field access `ptr?.field`
 		if (mem.is_safe && obj_sem is TypePayload.Pointer as pt && pt.pointee is TypePayload.Struct as sp) {
 			val f_idx = self.find_field_idx(sp.info, mem.member);
@@ -1056,6 +1075,11 @@ impl IrLowerer {
 		if (sem_ty is TypePayload.Struct as sp) st = sp.info;
 		else st = self.find_struct_by_cname(sc.c_name);
 		val st_ok = st ?: return LowerError.UnresolvedSymbol("Unknown struct '${sc.c_name}'");
+		if (st_ok.is_newtype && !st_ok.fields.empty() && !sc.args.empty()) {
+			val inner_ty = self.lower_type(st_ok.fields[0].type_ptr);
+			val inner_e = self.lower_expr(sc.args[0], true)?;
+			return self.wrap_for_eu_if_needed(inner_e, inner_ty, sc.args[0].span);
+		}
 		val sid = self.lower_struct(st_ok);
 		val st_ty = self.ir.struct_ty(sid);
 		var vals = List<ExprId>();

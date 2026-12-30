@@ -221,6 +221,29 @@ impl Container for IntBox {
 }
 ```
 
+### Type Aliases & Newtypes
+
+The contextual `type` keyword defines two top-level forms (supporting optional `pub` and generic parameters `<T, ...>`):
+
+```kobel
+// Transparent type alias (A and B are interchangeable; no separate `impl`)
+pub type OptNodePtr = ?*Node;
+pub type PairSame<T> = Pair<T, T>;
+
+// Nominal newtype (distinct type, zero-cost unwrapped in IR)
+pub type UserId(u32);
+pub type Id<T>(u32);
+
+impl UserId {
+    pub fn next(*self): UserId => UserId(self.value + 1);
+    pub op equals(*self, other: UserId): bool => self.value == other.value;
+}
+```
+
+- `type A = B;` is interchangeable with `B`, cannot have its own `impl`, and must not form cycles.
+- `type A(B);` is a distinct nominal type: no implicit conversion to or from `B`, does not inherit `B`'s methods or operators, constructs via `A(b)`, accesses the inner value via `.value` (mutable when the receiver is `var` or `&A`), and forwards `drop` automatically (running any custom `drop` on `A` before `B`).
+- Both forms are top-level declarations only (cannot appear inside functions, regular blocks, structs, or objects); inside `trait`/`impl`, `type` remains reserved for associated type declarations and bindings (`type Item;` / `type Item = i32;`).
+
 ---
 
 ## 5. Enums

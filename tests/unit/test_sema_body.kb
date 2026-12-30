@@ -1966,6 +1966,38 @@ fn test_untyped_int_inference() {
 	println("  [PASS] test_untyped_int_inference");
 }
 
+fn test_type_alias_and_newtype_body() {
+	check_single_error(
+		"type A(u32); fn f(): u32 { val a = A(1); return a; }",
+		"Newtype must not implicitly convert to underlying type"
+	);
+	check_single_error(
+		"type A(u32); fn f(): A { val x: u32 = 1; return x; }",
+		"Underlying type must not implicitly convert to newtype"
+	);
+	check_single_error(
+		"type A(u32); type B(u32); fn f(): bool { return A(1) == B(1); }",
+		"Distinct newtypes with same underlying type must not compare"
+	);
+	check_single_error(
+		"type A(u32); fn f() { val a = A(1); a.value = 2; }",
+		"Mutating .value on immutable val newtype must be rejected"
+	);
+	check_single_error(
+		"type A(i32); fn f(): i32 { val a = A(1); return a + 1; }",
+		"Newtype must not inherit operators from underlying type"
+	);
+	check_valid_body(
+		"struct Tok { pub type: i32 }\nfn f(t: Tok): i32 { val type = t.type; return type; }\n",
+		"Contextual 'type' must remain valid as field and variable name"
+	);
+	check_valid_body(
+		"type A = i32;\nfn f(x: A): i32 => x + 1;\n",
+		"Transparent type alias must be interchangeable with underlying type"
+	);
+	println("  [PASS] test_type_alias_and_newtype_body");
+}
+
 fn main() {
 	println("[RUNNING] Bootstrap Semantic BodyChecker tests...");
 	test_nullable_pointer_restrictions();
@@ -1977,6 +2009,7 @@ fn main() {
 	test_plain_enum_strict_typing();
 	test_tuple_unpack_restrictions();
 	test_untyped_int_inference();
+	test_type_alias_and_newtype_body();
 	test_error_union_restrictions();
 	test_object_and_empty_struct_restrictions();
 	test_when_subject_and_implicit_dot_restrictions();

@@ -528,7 +528,7 @@ impl BodyChecker {
 				}
 			} else {
 				val sym = self.symtab.lookup(id.name);
-				if (sym != null && sym.kind in [SymbolKind.STRUCT, SymbolKind.OBJECT]) {
+				if (sym != null && sym.kind in [SymbolKind.STRUCT, SymbolKind.OBJECT, SymbolKind.TYPE_ALIAS]) {
 					val sym_ty = sym.type_ptr;
 					if (sym_ty is TypePayload.Struct as ss) {
 						struct_ty = sym_ty;

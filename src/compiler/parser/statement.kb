@@ -287,6 +287,14 @@ impl Parser {
 				yield self.node(NodeData.YieldStmt(value), start.span);
 			}
 			else -> {
+				if (
+					start.type == TokenType.IDENTIFIER && start.text == "type"
+					&& self.peek(1).type == TokenType.IDENTIFIER
+					&& self.peek(2).type in [TokenType.EQUAL, TokenType.OPEN_PAREN, TokenType.LESS]
+				) {
+					self.error(start, "'type' declarations are only allowed at the top level");
+					yield self.parse_type_decl(false);
+				}
 				val expr = self.parse_expression_bp(0);
 				self.consume(TokenType.SEMI_COLON, "Expected ';' after expression statement");
 				yield self.node(NodeData.ExprStmt(expr), start.span);

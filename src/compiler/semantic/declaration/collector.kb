@@ -153,6 +153,20 @@ impl DeclarationCollector {
 		return r.find_struct_template(name);
 	}
 
+	pub fn find_alias_template(*self, name: str): ?*GenericTemplate {
+		val r = self.to_resolver();
+		return r.find_alias_template(name);
+	}
+
+	pub fn resolve_alias_template(
+		&self, tmpl: *GenericTemplate, *arg_asts: List<&AstNode>, call_node: *AstNode
+	): *Type {
+		var r = self.to_resolver();
+		val res = r.resolve_alias_template(tmpl, arg_asts, call_node);
+		self.apply_resolver(r);
+		return res;
+	}
+
 	pub fn find_method_template(*self, name: str, self_type: str = ""): ?*GenericTemplate {
 		val r = self.to_resolver();
 		return r.find_method_template(name, self_type);
@@ -782,12 +796,91 @@ impl DeclarationCollector {
 		}
 	}
 
+	fn declare_newtype_shell(&self, node: &AstNode, td: *TypeDecl) {
+		val c_name = self.c_name_for(td.name);
+		val nt_type = self.arena.struct_type(td.name, List<StructField>());
+		if (nt_type is TypePayload.Struct as st_p) {
+			val st = st_p.info;
+			st.c_name = c_name;
+			st.module = self.current_module;
+			st.is_defined = false;
+			st.is_newtype = true;
+		}
+		self.symtab.register_struct_type(nt_type);
+		val ok = self.symtab.define_global(
+			Symbol(td.name, c_name, SymbolKind.STRUCT, nt_type, false, td.public, node.span.line, node.span.col, node)
+		);
+		if (!ok) self.report_error(node, "Duplicate type declaration '${td.name}'");
+	}
+
+	pub fn collect_type_alias(&self, node: &AstNode, td: *TypeDecl) {
+		if (td.type_params.len > 0 || td.is_newtype) return;
+		val existing = self.symtab.lookup_in_module(self.current_module, td.name);
+		if (existing != null) {
+			if (existing.ast_node != node) {
+				self.report_error(node, "Duplicate type declaration '${td.name}'");
+			}
+			return;
+		}
+		val key = "${self.current_module}::${td.name}";
+		if (key in self.symtab.gen.resolving_aliases) {
+			self.report_error(node, "Cyclic type alias '${td.name}'");
+			return;
+		}
+		self.symtab.gen.resolving_aliases += key;
+		val target_ty = self.resolve_ast_type(td.target_type);
+		self.symtab.gen.resolving_aliases.pop() !: "";
+		val c_name = self.c_name_for(td.name);
+		val ok = self.symtab.define_global(
+			Symbol(td.name, c_name, SymbolKind.TYPE_ALIAS, target_ty, false, td.public, node.span.line, node.span.col, node)
+		);
+		if (!ok) self.report_error(node, "Duplicate type declaration '${td.name}'");
+	}
+
+	pub fn collect_newtype(&self, node: &AstNode, td: *TypeDecl) {
+		if (td.type_params.len > 0 || !td.is_newtype) return;
+		val existing = self.symtab.lookup_in_module(self.current_module, td.name);
+		if (
+			existing != null &&
+			existing.kind == SymbolKind.STRUCT &&
+			existing.type_ptr is TypePayload.Struct as ex_s
+		) {
+			if (ex_s.info.is_defined) {
+				self.report_error(node, "Duplicate type declaration '${td.name}'");
+				return;
+			}
+			val nt_type = self.symtab.find_struct_type(existing.c_name) ?: return;
+			if (nt_type is TypePayload.Struct as nt_p) {
+				val nt = nt_p.info;
+				nt.is_defined = true;
+				nt.is_newtype = true;
+				self.symtab.set_ident_name(node, nt.c_name);
+				val target_ty = self.resolve_ast_type(td.target_type);
+				if (target_ty.kind == DataType.FN) {
+					self.report_error(td.target_type, "Newtype '${td.name}' cannot wrap a lambda/closure type");
+				} else if (target_ty.kind == DataType.NONE) {
+					self.report_error(td.target_type, "Newtype '${td.name}' cannot wrap 'none'");
+				} else if (target_ty.equals(nt_type)) {
+					self.report_error(td.target_type, "Cyclic newtype '${td.name}'");
+				}
+				nt.fields += StructField("value", target_ty, 0, true, null);
+				nt.has_private = false;
+				nt_type.layout_struct();
+			}
+			return;
+		}
+		if (existing != null) {
+			self.report_error(node, "Duplicate type declaration '${td.name}'");
+		}
+	}
+
 	pub fn collect_declaration(&self, node: &AstNode) {
 		val target = node;
 		when (target) {
 			is ModuleDecl -> self.collect_module(node);
 			is UseDecl -> self.collect_use(node);
 			is StructDecl -> self.collect_struct(node);
+			is TypeDecl as td -> if (td.is_newtype) self.collect_newtype(node, td);
 			is FnDecl -> self.collect_fn(node);
 			is EnumDecl -> self.collect_enum(node);
 			is FaultDecl -> self.collect_fault(node);
@@ -969,6 +1062,7 @@ impl DeclarationCollector {
 			self.pass0_trait_records(prog);
 			self.pass1_enums(prog, false);
 			self.pass1_enums(prog, true);
+			self.pass1_type_aliases(prog);
 			self.pass1_declarations(prog);
 			self.pass1_impls(prog);
 			self.symtab.relayout_structs();
@@ -1010,6 +1104,12 @@ impl DeclarationCollector {
 						if (existing == null) self.declare_struct_shell(d, s);
 					}
 				}
+				is TypeDecl as td -> {
+					if (td.is_newtype && td.type_params.empty()) {
+						val existing = self.symtab.lookup_in_module(self.current_module, td.name);
+						if (existing == null) self.declare_newtype_shell(d, td);
+					}
+				}
 				is ObjectDecl as obj -> {
 					val existing = self.symtab.lookup_in_module(self.current_module, obj.name);
 					if (existing == null) self.declare_object_shell(d, obj);
@@ -1043,6 +1143,16 @@ impl DeclarationCollector {
 					if (has_p == want_payload) self.collect_enum(d);
 				}
 				is FaultDecl -> if (want_payload) self.collect_fault(d);
+			}
+		}
+	}
+
+	fn pass1_type_aliases(&self, prog: *Program) {
+		for (d in prog) {
+			val t = d;
+			when (t) {
+				is ModuleDecl -> self.collect_module(d);
+				is TypeDecl as td -> if (!td.is_newtype && td.type_params.empty()) self.collect_type_alias(d, td);
 			}
 		}
 	}

@@ -23,7 +23,9 @@ use compiler.semantic.types.*;
 pub enum TemplateKind {
 	FN,
 	METHOD,
-	STRUCT
+	STRUCT,
+	ALIAS,
+	ALIAS_DECL
 }
 
 pub struct GenericTemplate {
@@ -45,6 +47,7 @@ impl GenericTemplate {
 
 	pub fn params(*self): ?*List<GenericParam> => when (self.node) {
 		is StructDecl as s -> s.type_params;
+		is TypeDecl as td -> td.type_params;
 		is FnDecl as f -> f.type_params;
 		is ImplDecl as i -> i.type_params;
 		else -> null;
@@ -101,6 +104,9 @@ impl InstanceRecord {
  */
 pub struct GenericRegistry {
 	pub struct_templates: List<*GenericTemplate> = List(),
+	pub alias_templates: List<*GenericTemplate> = List(),
+	pub alias_decls: List<*GenericTemplate> = List(),
+	pub resolving_aliases: List<str> = List(),
 	pub fn_templates: List<*GenericTemplate> = List(),
 	pub impl_templates: List<*GenericTemplate> = List(),
 	pub inst_map: HashMap<str, *Symbol> = HashMap(),

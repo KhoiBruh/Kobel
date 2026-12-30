@@ -32,6 +32,15 @@ impl TypeResolver {
 			is StructDecl as s -> {
 				if (s.type_params.len > 0) self.symtab.gen.struct_templates += self.generic_template(s.name, node, false);
 			}
+			is TypeDecl as td -> {
+				if (td.is_newtype) {
+					if (td.type_params.len > 0) self.symtab.gen.struct_templates += self.generic_template(td.name, node, false);
+				} else if (td.type_params.len > 0) {
+					self.symtab.gen.alias_templates += self.generic_template(td.name, node, false);
+				} else {
+					self.symtab.gen.alias_decls += self.generic_template(td.name, node, false);
+				}
+			}
 			is FnDecl as f -> {
 				if (f.type_params.len > 0) {
 					self.validate_fn_lambda_rules(node, f);
@@ -128,13 +137,17 @@ impl TypeResolver {
 
 	pub fn template_in_module(*self, module: str, name: str): bool =>
 		self.symtab.gen.struct_templates.any { t -> t.name == name && t.module == module }
+		|| self.symtab.gen.alias_templates.any { a -> a.name == name && a.module == module }
 		|| self.symtab.gen.fn_templates.any { f -> f.name == name && f.module == module };
 
 	pub fn find_instance_symbol(*self, name: str) => self.symtab.gen.find_instance_symbol(name);
 
-	fn templates_of(*self, kind: TemplateKind): *List<*GenericTemplate> =>
-		if (kind == TemplateKind.STRUCT) self.symtab.gen.struct_templates
-		else self.symtab.gen.fn_templates;
+	fn templates_of(*self, kind: TemplateKind): *List<*GenericTemplate> => when (kind) {
+		TemplateKind.STRUCT -> self.symtab.gen.struct_templates;
+		TemplateKind.ALIAS -> self.symtab.gen.alias_templates;
+		TemplateKind.ALIAS_DECL -> self.symtab.gen.alias_decls;
+		else -> self.symtab.gen.fn_templates;
+	};
 
 	fn template_fits(*self, kind: TemplateKind, t: *GenericTemplate, name: str, self_type: str): bool {
 		if (!template_matches(kind, t, name)) return false;
@@ -174,6 +187,10 @@ impl TypeResolver {
 	pub fn find_method_template(*self, name: str, self_type: str = "") => self.find_template(TemplateKind.METHOD, name, self_type);
 
 	pub fn find_struct_template(*self, name: str) => self.find_template(TemplateKind.STRUCT, name);
+
+	pub fn find_alias_template(*self, name: str) => self.find_template(TemplateKind.ALIAS, name);
+
+	pub fn find_alias_decl(*self, name: str) => self.find_template(TemplateKind.ALIAS_DECL, name);
 
 	pub fn type_token(*self, ty: *Type): str => when (ty) {
 		is TypePayload.Pointer as p -> {

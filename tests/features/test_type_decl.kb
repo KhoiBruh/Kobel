@@ -1,0 +1,213 @@
+mod test.features.type_decl;
+
+use std.io.*;
+use std.collections.*;
+use std.traits.*;
+use testsupport.assert.*;
+
+/*
+ * ============================================================================
+ * Feature tests for `type A = B;` (transparent alias) and `type A(B);`
+ * (opaque nominal newtype), including generics, `impl`, `.value`, drop
+ * forwarding, and zero-cost IR lowering.
+ * ============================================================================
+ */
+
+// Forward-referenced & chained transparent aliases
+type ChainA = ChainB;
+type ChainB = i32;
+type OptNodePtr = ?*ListNode;
+type StrAlias = str;
+
+// Generic transparent aliases
+type IdAlias<T> = T;
+type PairSame<T> = Pair<T, T>;
+type StrList = List<str>;
+
+struct ListNode {
+	pub val_num: i32,
+	pub next: OptNodePtr = null
+}
+
+// Nominal newtypes wrapping primitives, strings, and structs
+type UserId(u32);
+type Score(i32);
+type Label(str);
+type InnerId(u32);
+type OuterId(InnerId);
+type WrappedPt(Pt);
+
+struct Pt {
+	pub x: i32,
+	pub y: i32
+}
+
+// Generic newtypes (distinct nominal types even with identical underlying rep)
+type Id<T>(u32);
+type Wrap<T>(T);
+
+struct TagA {
+	pub a: i32
+}
+struct TagB {
+	pub b: i32
+}
+
+// Drop forwarding + custom drop on newtype
+var g_drop_log: i32 = 0;
+
+struct InnerRes {
+	pub code: i32
+}
+
+impl InnerRes {
+	drop {
+		g_drop_log = g_drop_log * 10 + self.code;
+	}
+}
+
+type AutoDropWrap(InnerRes);
+type CustomDropWrap(InnerRes);
+
+impl CustomDropWrap {
+	drop {
+		g_drop_log = g_drop_log * 10 + 9;
+	}
+}
+
+impl UserId {
+	pub fn next(*self): UserId => UserId(self.value + 1);
+	pub fn bump(&self, delta: u32) {
+		self.value = self.value + delta;
+	}
+	pub op equals(*self, other: UserId): bool => self.value == other.value;
+}
+
+impl Hash for UserId {
+	pub fn hash(*self): usz => self.value.hash();
+}
+
+impl Stringer for UserId {
+	pub fn to_str(*self): str => "uid:${self.value}";
+}
+
+impl Id<T> {
+	pub op equals(*self, other: Id<T>): bool => self.value == other.value;
+	pub fn raw(*self): u32 => self.value;
+}
+
+impl Wrap<T> {
+	pub fn get(*self): T => self.value;
+}
+
+fn take_chain(x: ChainA): i32 => x + 1;
+
+fn take_user_id(u: UserId): u32 => u.value;
+
+fn test_transparent_aliases() {
+	val a: ChainA = 41;
+	val b: i32 = a;
+	val c: ChainB = b;
+	assert_eq_i32(take_chain(c), 42, "chained transparent alias");
+
+	val s: StrAlias = "hello";
+	assert_eq_str(s, "hello", "str transparent alias");
+
+	val nested: IdAlias<IdAlias<i32>> = 77;
+	assert_eq_i32(nested, 77, "nested generic alias IdAlias<IdAlias<i32>>");
+
+	val p: PairSame<i32> = Pair<i32, i32>(10, 20);
+	assert_eq_i32(p.first + p.second, 30, "generic alias PairSame<i32>");
+
+	var sl = StrList();
+	sl += "ok";
+	assert_eq_str(sl[0], "ok", "alias to generic struct constructor");
+
+	var n2 = ListNode(2, null);
+	val n1 = ListNode(1, n2);
+	val nxt = n1.next;
+	assert_eq_i32(nxt?.val_num ?: 0, 2, "alias to nullable struct pointer");
+
+	println("  [PASS] test_transparent_aliases");
+}
+
+fn test_newtype_basics_and_impl() {
+	var u = UserId(10);
+	assert_eq_usz(u.value as usz, 10, "newtype .value read");
+	u.value = 12;
+	assert_eq_usz(u.value as usz, 12, "newtype .value write");
+	u.bump(3);
+	assert_eq_usz(take_user_id(u) as usz, 15, "newtype &self mutation");
+	assert_true(u.next() == UserId(16), "newtype method & op equals");
+	assert_eq_str("${u}", "uid:15", "newtype Stringer impl");
+
+	val p_u: ?*UserId = u;
+	assert_eq_usz((p_u?.value ?: 0) as usz, 15, "newtype safe-nav .value");
+
+	val s1 = Score(7);
+	val s2 = Score(7);
+	assert_true(s1 == s2, "newtype default scalar equality");
+	assert_true(s1 != Score(9), "newtype default scalar inequality");
+
+	val lbl = Label("kobel");
+	assert_eq_str(lbl.value, "kobel", "newtype wrapping str");
+	assert_true(lbl == Label("kobel"), "newtype str equality");
+
+	var outer = OuterId(InnerId(5));
+	assert_eq_usz(outer.value.value as usz, 5, "nested newtype .value.value read");
+	outer.value.value = 8;
+	assert_eq_usz(outer.value.value as usz, 8, "nested newtype .value.value write");
+
+	val wpt = WrappedPt(Pt(3, 4));
+	assert_eq_i32(wpt.value.x + wpt.value.y, 7, "newtype wrapping struct");
+	assert_true(wpt == WrappedPt(Pt(3, 4)), "newtype struct equality");
+
+	var map = HashMap<UserId, i32>();
+	map[UserId(1)] = 100;
+	map[UserId(2)] = 200;
+	assert_eq_i32(map[UserId(1)]?.read() ?: 0, 100, "newtype as HashMap key");
+
+	println("  [PASS] test_newtype_basics_and_impl");
+}
+
+fn test_generic_newtypes() {
+	val a = Id<TagA>(1);
+	val b = Id<TagB>(1);
+	assert_eq_usz(a.raw() as usz, 1, "generic newtype Id<TagA>.raw()");
+	assert_eq_usz(b.value as usz, 1, "generic newtype Id<TagB>.value");
+	assert_true(a == Id<TagA>(1), "generic newtype op equals");
+
+	val wi = Wrap(42);
+	assert_eq_i32(wi.get(), 42, "generic newtype inferred ctor Wrap(42)");
+	val ws = Wrap<str>("hi");
+	assert_eq_str(ws.value, "hi", "generic newtype explicit ctor Wrap<str>");
+
+	println("  [PASS] test_generic_newtypes");
+}
+
+fn test_newtype_drop() {
+	g_drop_log = 0;
+	{
+		val a = AutoDropWrap(InnerRes(3));
+		assert_eq_i32(a.value.code, 3, "AutoDropWrap inner value");
+	}
+	assert_eq_i32(g_drop_log, 3, "newtype forwards inner drop automatically");
+
+	g_drop_log = 0;
+	{
+		val c = CustomDropWrap(InnerRes(4));
+		assert_eq_i32(c.value.code, 4, "CustomDropWrap inner value");
+	}
+	assert_eq_i32(g_drop_log, 94, "newtype runs custom drop then inner drop");
+
+	println("  [PASS] test_newtype_drop");
+}
+
+fn main() {
+	println("[RUNNING] Type alias and newtype feature tests...");
+	test_transparent_aliases();
+	test_newtype_basics_and_impl();
+	test_generic_newtypes();
+	test_newtype_drop();
+	println("[ALL PASSED] Type alias and newtype tests passed!");
+}

@@ -16,7 +16,7 @@ use compiler.ast.*;
  */
 
 fn is_declaration_node(node: *AstNode): bool => when (node) {
-	is ModuleDecl, UseDecl, FnDecl, StructDecl, EnumDecl, FaultDecl,
+	is ModuleDecl, UseDecl, FnDecl, StructDecl, TypeDecl, EnumDecl, FaultDecl,
 	TraitDecl, ImplDecl, ObjectDecl, ConstDecl, ExternBlock -> true;
 	else -> false;
 };
@@ -68,6 +68,7 @@ impl Parser {
 						"const" -> yield self.parse_const_decl(public);
 						"mod" -> yield self.parse_module_decl();
 						"object" -> yield self.parse_object_decl(public);
+						"type" -> yield self.parse_type_decl(public);
 						"op" -> {
 							self.error(token, "Operator declarations can only be defined inside an 'impl' block");
 							self.advance();

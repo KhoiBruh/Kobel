@@ -214,6 +214,7 @@ impl AstInspector {
 		is ModuleDecl as m -> "ModuleDecl(${m.full_path})";
 		is UseDecl as u -> "UseDecl(${u.full_path})";
 		is StructDecl as s -> "StructDecl(${s.name})";
+		is TypeDecl as td -> if (td.is_newtype) "NewtypeDecl(${td.name})" else "TypeAliasDecl(${td.name})";
 		is ObjectDecl as o -> "ObjectDecl(${o.name})";
 		is TraitDecl as t -> "TraitDecl(${t.name})";
 		is ImplDecl as im -> if (im.trait_name.empty()) "ImplDecl(${im.struct_name})" else "ImplDecl(${im.trait_name} for ${im.struct_name})";
@@ -300,6 +301,11 @@ impl AstInspector {
 					if (dv != null) self.visit(dv, cur_path);
 				}
 				self.close_tree(!s.fields.empty());
+			}
+			is TypeDecl as td -> {
+				self.open_tree(node, label, true);
+				self.visit(td.target_type, cur_path);
+				self.close_tree(true);
 			}
 			is ObjectDecl as o -> {
 				self.mark(node.span, "ctx-kw", "Contextual keyword 'object' used as declaration keyword", cur_path);

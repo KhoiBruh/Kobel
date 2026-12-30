@@ -35,6 +35,7 @@ pub struct IrLowerer {
 	pub global_ints: HashMap<str, i64> = HashMap(),
 	pub enum_vals: HashMap<str, i64> = HashMap(),
 	pub drop_glues: HashMap<u32, FunctionId> = HashMap(),
+	pub newtype_drop_glues: HashMap<str, FunctionId> = HashMap(),
 
 	// Worklists
 	pub fn_worklist: List<str> = List(),

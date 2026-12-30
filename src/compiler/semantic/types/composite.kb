@@ -230,6 +230,7 @@ pub struct StructType {
 	pub is_defined: bool = true,
 	pub is_fault: bool = false,
 	pub is_object: bool = false,
+	pub is_newtype: bool = false,
 	pub drop_c_name: str = ""
 }
 

@@ -157,7 +157,7 @@ impl BodyChecker {
 			if (self.type_param_index(id.name) is usz) return true;
 			if (prim_c_size(id.name) > 0) return true;
 			val sym = self.symtab.lookup(id.name);
-			if (sym?.kind in [SymbolKind.STRUCT, SymbolKind.ENUM]) return true;
+			if (sym?.kind in [SymbolKind.STRUCT, SymbolKind.ENUM, SymbolKind.TYPE_ALIAS]) return true;
 		}
 		return false;
 	}
@@ -234,6 +234,41 @@ impl BodyChecker {
 		self.arena = decl_p.arena;
 		self.errors.extend(decl_p.errors);
 		return tmpl;
+	}
+
+	fn find_alias_template_for(&self, name: str): ?*GenericTemplate {
+		val d = self.decl;
+		if (d != null) return d.find_alias_template(name);
+		var decl_p = DeclarationCollector(
+			self.symtab, self.arena, self.symtab.current_module,
+			List<Diagnostic>(), false, self.current_self_type
+		);
+		val tmpl = decl_p.find_alias_template(name);
+		self.arena = decl_p.arena;
+		self.errors.extend(decl_p.errors);
+		return tmpl;
+	}
+
+	fn resolve_alias_template_for(
+		&self, tmpl: *GenericTemplate, *arg_asts: List<&AstNode>, call_node: *AstNode
+	): *Type {
+		val d = self.decl;
+		if (d != null) {
+			d.current_module = self.symtab.current_module;
+			d.current_self_type = self.current_self_type;
+			val err_mark = d.errors.len;
+			val ty = d.resolve_alias_template(tmpl, arg_asts, call_node);
+			for (i in err_mark..<d.errors.len) self.errors += d.errors[i];
+			return ty;
+		}
+		var decl_p = DeclarationCollector(
+			self.symtab, self.arena, self.symtab.current_module,
+			List<Diagnostic>(), false, self.current_self_type
+		);
+		val ty = decl_p.resolve_alias_template(tmpl, arg_asts, call_node);
+		self.arena = decl_p.arena;
+		self.errors.extend(decl_p.errors);
+		return ty;
 	}
 
 	fn instantiate_template_fn(&self, tmpl: *GenericTemplate, *arg_asts: List<&AstNode>): str {

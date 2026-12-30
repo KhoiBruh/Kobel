@@ -118,6 +118,10 @@ impl TypeResolver {
 				if (prim != null) yield prim;
 
 				if (named.type_args.len > 0) {
+					val atmpl = self.find_alias_template(name);
+					if (atmpl != null) {
+						yield self.resolve_alias_template(atmpl, named.type_args, node);
+					}
 					val tmpl = self.find_struct_template(name);
 					if (tmpl != null) {
 						val cty = self.instantiate_struct(tmpl, named.type_args);
@@ -135,6 +139,11 @@ impl TypeResolver {
 						yield self.prims().t_none();
 					}
 					yield sym.type_ptr;
+				}
+
+				val adecl = self.find_alias_decl(name);
+				if (adecl != null) {
+					yield self.resolve_alias_decl(adecl, node);
 				}
 
 				self.report_error(node, "Unknown type '${name}'");
@@ -237,6 +246,74 @@ impl TypeResolver {
 
 			else -> self.prims().t_none();
 		};
+	}
+
+	pub fn resolve_alias_template(
+		&self, tmpl: *GenericTemplate, *arg_asts: List<&AstNode>, call_node: *AstNode
+	): *Type {
+		if (tmpl.node is TypeDecl as td && !td.is_newtype) {
+			val pnames = tmpl.param_names();
+			if (arg_asts.len != pnames.len) {
+				self.report_error(
+					call_node,
+					"Type alias '${tmpl.name}' expects ${pnames.len} type argument(s), got ${arg_asts.len}"
+				);
+				return self.prims().t_none();
+			}
+			self.check_bounds(tmpl, arg_asts);
+
+			// Resolve arguments before pushing the alias key so nested forms like `Id<Id<i32>>` work.
+			var resolved_args = List<*Type>();
+			for (a in arg_asts) {
+				val aty = self.resolve_ast_type(a);
+				if (aty.kind == DataType.FN) {
+					self.report_error(a, "Lambda/closure type cannot be used as a generic type argument");
+					return self.prims().t_none();
+				}
+				resolved_args += aty;
+			}
+
+			val key = "${tmpl.module}::${tmpl.name}";
+			if (key in self.symtab.gen.resolving_aliases) {
+				self.report_error(call_node, "Cyclic type alias '${tmpl.name}'");
+				return self.prims().t_none();
+			}
+			self.symtab.gen.resolving_aliases += key;
+			val prev_mod = self.enter_module(tmpl.module);
+			val mark = self.subst.push(pnames, resolved_args, self.prims().t_none());
+			val res = self.resolve_ast_type(td.target_type);
+			self.subst.pop(mark);
+			self.leave_module(prev_mod);
+			self.symtab.gen.resolving_aliases.pop() !: "";
+			return res;
+		}
+		return self.prims().t_none();
+	}
+
+	pub fn resolve_alias_decl(&self, tmpl: *GenericTemplate, ref_node: *AstNode): *Type {
+		if (tmpl.node is TypeDecl as td && !td.is_newtype) {
+			val existing = self.symtab.lookup_in_module(tmpl.module, td.name);
+			if (existing != null) return existing.type_ptr;
+			val key = "${tmpl.module}::${tmpl.name}";
+			if (key in self.symtab.gen.resolving_aliases) {
+				self.report_error(ref_node, "Cyclic type alias '${td.name}'");
+				return self.prims().t_none();
+			}
+			self.symtab.gen.resolving_aliases += key;
+			val prev_mod = self.enter_module(tmpl.module);
+			val res = self.resolve_ast_type(td.target_type);
+			val c_name = self.c_name_for(td.name);
+			self.symtab.define_global(
+				Symbol(
+					td.name, c_name, SymbolKind.TYPE_ALIAS, res, false, td.public,
+					tmpl.node.span.line, tmpl.node.span.col, tmpl.node
+				)
+			);
+			self.leave_module(prev_mod);
+			self.symtab.gen.resolving_aliases.pop() !: "";
+			return res;
+		}
+		return self.prims().t_none();
 	}
 
 }

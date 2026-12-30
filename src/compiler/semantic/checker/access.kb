@@ -189,7 +189,7 @@ impl BodyChecker {
 			) target_ty = self.current_self_type;
 			else if (
 				s_sym != null &&
-				s_sym.kind in [SymbolKind.STRUCT, SymbolKind.OBJECT]
+				s_sym.kind in [SymbolKind.STRUCT, SymbolKind.OBJECT, SymbolKind.TYPE_ALIAS]
 			) target_ty = s_sym.type_ptr;
 
 			if (target_ty is TypePayload.Struct as ts) {

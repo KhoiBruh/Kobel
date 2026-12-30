@@ -270,11 +270,15 @@ impl IrLowerer {
 		if (p.name == "self") {
 			var base_ty = self.ir.void_ty();
 			if (self_struct != null) {
-				val self_en = self.symtab.find_enum_info(self_struct.c_name)
-					?: self.symtab.find_enum_info(self_struct.name);
-				base_ty = if (self_en != null && (self_en.is_payload || self_en.is_fault)) {
-					self.ir.enum_ty(self.lower_enum(self_en))
-				} else self.ir.struct_ty(self.lower_struct(self_struct));
+				if (self_struct.is_newtype && !self_struct.fields.empty()) {
+					base_ty = self.lower_type(self_struct.fields[0].type_ptr);
+				} else {
+					val self_en = self.symtab.find_enum_info(self_struct.c_name)
+						?: self.symtab.find_enum_info(self_struct.name);
+					base_ty = if (self_en != null && (self_en.is_payload || self_en.is_fault)) {
+						self.ir.enum_ty(self.lower_enum(self_en))
+					} else self.ir.struct_ty(self.lower_struct(self_struct));
+				}
 			} else if (self_ty_fb != null) {
 				base_ty = self.lower_type(self_ty_fb);
 			} else if (!self_name_fb.empty()) {

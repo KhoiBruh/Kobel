@@ -156,6 +156,25 @@ impl BodyChecker {
 		return self.finalize_inferred_type_args(inferred);
 	}
 
+	pub fn infer_type_args_for_newtype(
+		&self,
+		decl: *TypeDecl,
+		*call_args: List<&AstNode>
+	): List<&AstNode> {
+		val prev_inferring = self.inferring;
+		self.inferring = true;
+		defer self.inferring = prev_inferring;
+
+		if (decl.type_params.empty() || call_args.empty()) return List<&AstNode>();
+
+		var inferred = decl.type_params.map { _ -> self.prims().t_none() };
+		val arg_ty = self.check_expr(call_args[0]);
+		if ((arg_ty?.kind ?: DataType.NONE) != DataType.NONE) {
+			self.match_type_param(decl.target_type, arg_ty, decl.type_params, inferred);
+		}
+		return self.finalize_inferred_type_args(inferred);
+	}
+
 	pub fn match_type_param(
 		&self,
 		param_ty_node: *AstNode,

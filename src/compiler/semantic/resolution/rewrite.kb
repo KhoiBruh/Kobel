@@ -320,6 +320,10 @@ impl TypeResolver {
 				}
 				yield true;
 			}
+			is TypeDecl as td -> {
+				self.rewrite_generics(td.target_type);
+				yield true;
+			}
 			is FnDecl as f -> {
 				for (p in f.params) {
 					if (p.type_node != null && p.default_val != null) {

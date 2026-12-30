@@ -946,6 +946,31 @@ impl IndexWalker {
 						));
 					}
 				}
+				is TypeDecl -> {
+					val key = "type:${self.cur_mod}:${decl.name}";
+					self.index.orig_node_names[raw_decl.addr()] = decl.name;
+					self.index.orig_node_keys[raw_decl.addr()] = key;
+					val tok = find_ident_token_after(self.tokens, dl, dc, decl.name);
+					val r_line = if (tok.span.line > 0) tok.span.line else dl;
+					val r_col = if (tok.span.col > 0) tok.span.col else dc;
+					val target_txt = format_type_node(decl.target_type);
+					val sig = if (decl.is_newtype) "type ${decl.name}(${target_txt})" else "type ${decl.name} = ${target_txt}";
+					self.index.add_def(DefInfo(
+						key, decl.name, SymRole.STRUCT, self.cur_file, self.cur_mod, "",
+						r_line, r_col, decl.name.len, sig, target_txt, decl.public
+					));
+					self.index.add_ref(RefInfo(
+						key, self.cur_file, self.cur_mod, r_line, r_col, decl.name.len,
+						true, false, false, target_txt
+					));
+					if (decl.is_newtype) {
+						val f_key = "field:${self.cur_mod}:${decl.name}:value";
+						self.index.add_def(DefInfo(
+							f_key, "value", SymRole.FIELD, self.cur_file, self.cur_mod, decl.name,
+							r_line, r_col, decl.name.len, "value: ${target_txt}", target_txt, true, true
+						));
+					}
+				}
 				is EnumDecl -> self.add_tagged_decl_def(decl.name, "enum", decl.public, decl.members, raw_decl, dl, dc);
 				is FaultDecl -> self.add_tagged_decl_def(decl.name, "fault", decl.public, decl.members, raw_decl, dl, dc);
 				is TraitDecl -> {
@@ -1129,6 +1154,11 @@ impl IndexWalker {
 						self.walk_type_node(f.type_node);
 						if (f.default_val != null) self.walk_expr(f.default_val);
 					}
+					self.cur_owner_key = "";
+				}
+				is TypeDecl -> {
+					self.cur_owner_key = self.index.orig_node_keys.get_or(raw_decl.addr(), "");
+					self.walk_type_node(decl.target_type);
 					self.cur_owner_key = "";
 				}
 				is EnumDecl -> {
@@ -1737,6 +1767,10 @@ fn register_c_name_mapping(index: &SemanticIndex, symtab: ?*SymbolTable, prog: *
 			if (key.empty()) continue;
 			when (decl) {
 				is StructDecl -> {
+					val cname = if (index.has_symtab) (symtab?.node_c_name(raw_decl, decl.name) ?: decl.name) else decl.name;
+					if (!cname.empty()) index.c_name_to_key[cname] = key;
+				}
+				is TypeDecl -> {
 					val cname = if (index.has_symtab) (symtab?.node_c_name(raw_decl, decl.name) ?: decl.name) else decl.name;
 					if (!cname.empty()) index.c_name_to_key[cname] = key;
 				}

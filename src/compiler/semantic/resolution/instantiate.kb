@@ -101,7 +101,18 @@ impl TypeResolver {
 		val existing = self.find_instance_symbol(cname);
 		if (existing != null) return existing.type_ptr;
 
-		if (tmpl.node is StructDecl as decl) {
+		var is_decl_ok = false;
+		var is_newtype = false;
+		var decl_pub = false;
+		if (tmpl.node is StructDecl as s_decl) {
+			is_decl_ok = true;
+			decl_pub = s_decl.public;
+		} else if (tmpl.node is TypeDecl as td && td.is_newtype) {
+			is_decl_ok = true;
+			is_newtype = true;
+			decl_pub = td.public;
+		}
+		if (is_decl_ok) {
 			val prev_mod = self.enter_module(tmpl.module);
 
 			val s_type = self.arena.struct_type(cname, List<StructField>());
@@ -112,12 +123,13 @@ impl TypeResolver {
 			val st = st_opt ?: return self.prims().t_none();
 			st.c_name = cname;
 			st.module = tmpl.module;
+			st.is_newtype = is_newtype;
 			self.symtab.register_struct_type(s_type);
 			self.symtab.gen.add_inst(
 				self.arena.create_val(
 					Symbol(
 						cname, cname, SymbolKind.STRUCT,
-						s_type, false, decl.public,
+						s_type, false, decl_pub,
 						tmpl.node.span.line, tmpl.node.span.col, tmpl.node
 					)
 				)
@@ -127,10 +139,22 @@ impl TypeResolver {
 
 			var has_private = false;
 			var fields = List<StructField>();
-			for (f in decl.fields) {
-				val f_type = self.resolve_ast_type(f.type_node);
-				fields += StructField(f.name, f_type, 0, f.public, f.default_val);
-				if (!f.public) has_private = true;
+			if (tmpl.node is StructDecl as decl) {
+				for (f in decl.fields) {
+					val f_type = self.resolve_ast_type(f.type_node);
+					fields += StructField(f.name, f_type, 0, f.public, f.default_val);
+					if (!f.public) has_private = true;
+				}
+			} else if (tmpl.node is TypeDecl as td && td.is_newtype) {
+				val f_type = self.resolve_ast_type(td.target_type);
+				if (f_type.kind == DataType.FN) {
+					self.report_error(td.target_type, "Newtype '${td.name}' cannot wrap a lambda/closure type");
+				} else if (f_type.kind == DataType.NONE) {
+					self.report_error(td.target_type, "Newtype '${td.name}' cannot wrap 'none'");
+				} else if (f_type.equals(s_type)) {
+					self.report_error(td.target_type, "Cyclic newtype '${td.name}'");
+				}
+				fields += StructField("value", f_type, 0, true, null);
 			}
 
 			self.subst.pop(mark);
@@ -235,7 +259,7 @@ impl TypeResolver {
 				self.leave_module(prev_mod2);
 			}
 
-			val view = self.struct_decl_view(cname, fields, decl.public, tmpl.node.span);
+			val view = self.struct_decl_view(cname, fields, decl_pub, tmpl.node.span);
 			self.queue_decl(tmpl.module, view);
 			val rec = self.arena.create_val(InstanceRecord(InstanceKind.STRUCT, tmpl, args, cname, view));
 			self.symtab.gen.add_record(rec);

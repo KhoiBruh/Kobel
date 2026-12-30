@@ -61,6 +61,13 @@ impl DeclarationCollector {
 			}
 
 			val st_sym = self.symtab.lookup(im.struct_name);
+			if (st_sym?.kind == SymbolKind.TYPE_ALIAS) {
+				self.report_error(
+					node,
+					"Cannot write 'impl' block for type alias '${im.struct_name}'; implement methods on the target type instead"
+				);
+				return;
+			}
 			if (st_sym?.kind == SymbolKind.OBJECT) {
 				self.report_error(
 					node,

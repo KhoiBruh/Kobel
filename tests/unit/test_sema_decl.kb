@@ -265,11 +265,41 @@ fn test_fault_and_error_union_decl() {
 	println("  [PASS] test_fault_and_error_union_decl");
 }
 
+fn check_decl_error(src: str, msg: str) {
+	var arena = Arena();
+	var l = Lexer(src);
+	var p = Parser(l.tokenize(), arena);
+	val prog = p.parse_program();
+	var st = SymbolTable(arena);
+	var dp = DeclarationCollector(st, arena);
+	dp.collect_program(prog);
+	assert_true(p.errors.len > 0 || dp.errors.len > 0, msg);
+}
+
+fn test_type_alias_and_newtype_decl() {
+	check_decl_error("fn f() { type A = i32; }", "Local type alias in fn must be rejected");
+	check_decl_error("fn f() { type A(i32); }", "Local newtype in fn must be rejected");
+	check_decl_error("fn f() { if (true) { type A = i32; } }", "Local type alias in block must be rejected");
+	check_decl_error("trait T { type A(i32); }", "Newtype inside trait must be rejected");
+	check_decl_error("struct S { x: i32 } impl S { type A(i32); }", "Newtype inside impl must be rejected");
+	check_decl_error("type A = B; type B = A;", "Cyclic transparent alias must be rejected");
+	check_decl_error("type Loop<T> = *Loop<T>; fn f(x: Loop<i32>) {}", "Cyclic generic alias must be rejected");
+	check_decl_error("type SelfWrap(SelfWrap);", "Cyclic newtype must be rejected");
+	check_decl_error("type MyInt = i32; impl MyInt { pub fn f(*self) {} }", "impl on transparent alias must be rejected");
+	check_decl_error("type BadNone(none);", "Newtype wrapping none must be rejected");
+	check_decl_error("type BadFn((i32) -> i32);", "Newtype wrapping closure type must be rejected");
+	check_decl_error("type Dup = i32; type Dup = f64;", "Duplicate alias must be rejected");
+	check_decl_error("type DupNt(i32); type DupNt(f64);", "Duplicate newtype must be rejected");
+
+	println("  [PASS] test_type_alias_and_newtype_decl");
+}
+
 fn main() {
 	println("[RUNNING] Bootstrap Semantic DeclarationCollector tests...");
 	test_generic_bounds_checking();
 	test_lambda_declaration_restrictions();
 	test_fault_and_error_union_decl();
+	test_type_alias_and_newtype_decl();
 	test_collect_program();
 	test_duplicate_declarations();
 	println("[ALL PASSED] Bootstrap Semantic DeclarationCollector passed all tests successfully!");

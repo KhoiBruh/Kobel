@@ -167,6 +167,23 @@ impl BodyChecker {
 			}
 		}
 
+		val atmpl = self.find_alias_template_for(cid.name);
+		if (atmpl != null) {
+			val cty = self.resolve_alias_template_for(atmpl, call.type_args, node);
+			if (cty is TypePayload.Struct as cs) {
+				val cname = cs.info.name;
+				val callee_id = self.arena.node(NodeData.IdentifierExpr(cname), node.span);
+				val new_call = self.arena.node(
+					NodeData.CallExpr(callee_id, call.args, List<&AstNode>()),
+					node.span
+				);
+				if (new_call is CallExpr as new_cc) {
+					self.set_resolved(node, new_call);
+					return self.check_struct_ctor(new_call, cty, new_cc, false);
+				}
+			}
+		}
+
 		val st = self.find_struct_template_for(cid.name);
 		if (st != null) {
 			val cty = self.instantiate_template_struct(st, call.type_args);
@@ -229,9 +246,18 @@ impl BodyChecker {
 		}
 
 		val st = self.find_struct_template_for(cid.name);
-		if (st != null && st.node is StructDecl as s_tmpl) {
+		var is_struct_or_nt = false;
+		if (st != null) {
+			val sn = st.node;
+			if (sn is StructDecl) is_struct_or_nt = true;
+			else if (sn is TypeDecl as nt) is_struct_or_nt = nt.is_newtype;
+		}
+		if (st != null && is_struct_or_nt) {
 			var resolved_cty: ?*Type = null;
-			val inferred_targs = self.infer_type_args_for_struct(s_tmpl, call.args);
+			val sn = st.node;
+			var inferred_targs = List<&AstNode>();
+			if (sn is StructDecl as s_tmpl) inferred_targs = self.infer_type_args_for_struct(s_tmpl, call.args);
+			else if (sn is TypeDecl as nt_tmpl) inferred_targs = self.infer_type_args_for_newtype(nt_tmpl, call.args);
 			if (!inferred_targs.empty()) {
 				val cty = self.instantiate_template_struct(st, inferred_targs);
 				if (cty.kind == DataType.STRUCT) resolved_cty = cty;

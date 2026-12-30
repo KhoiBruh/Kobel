@@ -1779,6 +1779,9 @@ impl AnalysisResult {
 						}
 						arr += make_doc_symbol(decl.name, DocSymbol.STRUCT.value, dl, dc, kids);
 					}
+					is TypeDecl -> {
+						arr += make_doc_symbol(decl.name, DocSymbol.STRUCT.value, dl, dc);
+					}
 					is EnumDecl -> {
 						val kids = JsonValue.arr();
 						for (m in decl.members) {
