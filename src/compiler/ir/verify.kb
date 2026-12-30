@@ -211,7 +211,7 @@ impl Module {
 			}
 			is .ClosureInit as ci -> {
 				self.check_fn_id(ci.trampoline, ctx)?;
-				if (ci.env_struct is OptStruct.SOME as es) self.check_struct_id(es.id, ctx)?;
+				if (ci.env_struct is .SOME as es) self.check_struct_id(es.value, ctx)?;
 				self.check_range(ci.captures, f.captures.len, ctx)?;
 				for (i in 0..<ci.captures.count) {
 					val cap = f.capture_at(ci.captures, i);
@@ -231,10 +231,10 @@ impl Module {
 						}
 					}
 					is .SOME as vp -> {
-						self.check_type_id(vp.pack.elem_ty, ctx)?;
-						if (cd.args.count < vp.pack.fixed_count) {
+						self.check_type_id(vp.value.elem_ty, ctx)?;
+						if (cd.args.count < vp.value.fixed_count) {
 							return VerifyError.InvalidCallArity(
-								"${ctx}: variadic call @${self.fn_link_name(cd.fn_id)} needs at least ${vp.pack.fixed_count} arg(s)"
+								"${ctx}: variadic call @${self.fn_link_name(cd.fn_id)} needs at least ${vp.value.fixed_count} arg(s)"
 							);
 						}
 					}
@@ -260,7 +260,7 @@ impl Module {
 			}
 			is .CallIntrinsic as ci -> self.verify_expr_range(fn_idx, ci.args, ctx)?;
 			is .EuWrap as w -> {
-				if (w.value is OptExpr.SOME as v) self.verify_expr(fn_idx, v.id, ctx)?;
+				if (w.value is .SOME as v) self.verify_expr(fn_idx, v.value, ctx)?;
 			}
 			is .Try as tr -> {
 				self.verify_value_expr(fn_idx, tr.operand, ctx)?;
@@ -269,7 +269,7 @@ impl Module {
 			is .Unwrap as uw -> self.verify_value_expr(fn_idx, uw.operand, ctx)?;
 			is .Catch as ct -> {
 				self.verify_value_expr(fn_idx, ct.operand, ctx)?;
-				if (ct.err_local is OptLocal.SOME as el) self.check_local_id(f, el.id, ctx)?;
+				if (ct.err_local is .SOME as el) self.check_local_id(f, el.value, ctx)?;
 				when (ct.handler) {
 					is .Expr as he -> self.verify_expr(fn_idx, he.expr, ctx)?;
 					is .Stmt as hs -> self.verify_stmt(fn_idx, hs.stmt, ctx)?;
@@ -281,8 +281,8 @@ impl Module {
 			}
 			is .Elvis as el -> {
 				self.verify_value_expr(fn_idx, el.lhs, ctx)?;
-				if (el.rhs_expr is OptExpr.SOME as re) self.verify_expr(fn_idx, re.id, ctx)?;
-				if (el.rhs_stmt is OptStmt.SOME as rs) self.verify_stmt(fn_idx, rs.id, ctx)?;
+				if (el.rhs_expr is .SOME as re) self.verify_expr(fn_idx, re.value, ctx)?;
+				if (el.rhs_stmt is .SOME as rs) self.verify_stmt(fn_idx, rs.value, ctx)?;
 			}
 			is .If as ie -> {
 				self.verify_value_expr(fn_idx, ie.cond, ctx)?;
@@ -290,12 +290,12 @@ impl Module {
 				self.verify_expr(fn_idx, ie.else_expr, ctx)?;
 			}
 			is .Match as mt -> {
-				if (mt.subject is OptExpr.SOME as s) self.verify_value_expr(fn_idx, s.id, ctx)?;
+				if (mt.subject is .SOME as s) self.verify_value_expr(fn_idx, s.value, ctx)?;
 				self.verify_arms(fn_idx, mt.arms, ctx)?;
 			}
 			is .TagTest as tt -> {
 				self.verify_expr(fn_idx, tt.subject, ctx)?;
-				if (tt.alias_local is OptLocal.SOME as al) self.check_local_id(f, al.id, ctx)?;
+				if (tt.alias_local is .SOME as al) self.check_local_id(f, al.value, ctx)?;
 			}
 			is .RangeTest as rt -> {
 				self.verify_value_expr(fn_idx, rt.val_expr, ctx)?;
@@ -307,7 +307,7 @@ impl Module {
 				for (i in 0..<blk.stmts.count) {
 					self.verify_stmt(fn_idx, f.stmt_item_at(blk.stmts, i), ctx)?;
 				}
-				if (blk.tail is OptExpr.SOME as te) self.verify_expr(fn_idx, te.id, ctx)?;
+				if (blk.tail is .SOME as te) self.verify_expr(fn_idx, te.value, ctx)?;
 			}
 		}
 	}
@@ -318,8 +318,8 @@ impl Module {
 		for (i in 0..<range.count) {
 			val arm = f.arm_at(range, i);
 			self.verify_expr_range(fn_idx, arm.patterns, ctx)?;
-			if (arm.body_stmt is OptStmt.SOME as bs) self.verify_stmt(fn_idx, bs.id, ctx)?;
-			if (arm.body_expr is OptExpr.SOME as be) self.verify_expr(fn_idx, be.id, ctx)?;
+			if (arm.body_stmt is .SOME as bs) self.verify_stmt(fn_idx, bs.value, ctx)?;
+			if (arm.body_expr is .SOME as be) self.verify_expr(fn_idx, be.value, ctx)?;
 		}
 	}
 
@@ -339,35 +339,35 @@ impl Module {
 			is .Expr as e -> self.verify_expr(fn_idx, e.expr, ctx)?;
 			is .LocalInit as li -> {
 				self.check_local_id(f, li.local, ctx)?;
-				if (li.init is OptExpr.SOME as init_e) {
-					self.verify_expr(fn_idx, init_e.id, ctx)?;
+				if (li.init is .SOME as init_e) {
+					self.verify_expr(fn_idx, init_e.value, ctx)?;
 				}
 			}
 			is .Assign as a -> {
 				self.verify_place(fn_idx, a.place, ctx)?;
 				self.verify_expr(fn_idx, a.value, ctx)?;
-				if (a.drop_before is OptLocal.SOME as dl) self.check_local_id(f, dl.id, ctx)?;
-				if (a.reactivate is OptLocal.SOME as rl) self.check_local_id(f, rl.id, ctx)?;
+				if (a.drop_before is .SOME as dl) self.check_local_id(f, dl.value, ctx)?;
+				if (a.reactivate is .SOME as rl) self.check_local_id(f, rl.value, ctx)?;
 			}
 			is .If as ifs -> {
 				self.verify_value_expr(fn_idx, ifs.cond, ctx)?;
 				self.verify_stmt(fn_idx, ifs.then_stmt, ctx)?;
-				if (ifs.else_stmt is OptStmt.SOME as el) self.verify_stmt(fn_idx, el.id, ctx)?;
+				if (ifs.else_stmt is .SOME as el) self.verify_stmt(fn_idx, el.value, ctx)?;
 			}
 			is .While as wh -> {
 				self.verify_value_expr(fn_idx, wh.cond, ctx)?;
 				self.verify_stmt(fn_idx, wh.body, ctx)?;
 			}
 			is .Match as mt -> {
-				if (mt.subject is OptExpr.SOME as s) self.verify_value_expr(fn_idx, s.id, ctx)?;
+				if (mt.subject is .SOME as s) self.verify_value_expr(fn_idx, s.value, ctx)?;
 				self.verify_arms(fn_idx, mt.arms, ctx)?;
 			}
 			is .Return as r -> {
 				val ret_is_void = self[f.ret_ty].is_void();
 				when (r.value) {
 					is .SOME as v -> {
-						self.verify_expr(fn_idx, v.id, ctx)?;
-						val val_ty = f[v.id].ty;
+						self.verify_expr(fn_idx, v.value, ctx)?;
+						val val_ty = f[v.value].ty;
 						if (ret_is_void && !self[val_ty].is_void()) {
 							return VerifyError.InvalidReturn(
 								"${ctx}: non-void return ${self.format_type(val_ty)} in void function"
@@ -385,7 +385,7 @@ impl Module {
 			}
 			is .Break, .Continue -> {}
 			is .Yield as y -> {
-				if (y.value is OptExpr.SOME as v) self.verify_expr(fn_idx, v.id, ctx)?;
+				if (y.value is .SOME as v) self.verify_expr(fn_idx, v.value, ctx)?;
 			}
 			is .Defer as d -> self.verify_stmt(fn_idx, d.body, ctx)?;
 		}
@@ -400,7 +400,7 @@ impl Module {
 			for (i in 0..<s.fields.count) {
 				self.check_type_id(self.field_at(s.fields, i).ty, ctx)?;
 			}
-			if (s.drop_fn is OptFunction.SOME as df) self.check_fn_id(df.id, ctx)?;
+			if (s.drop_fn is .SOME as df) self.check_fn_id(df.value, ctx)?;
 		}
 
 		for (e in self.enums) {
@@ -409,7 +409,7 @@ impl Module {
 			self.check_range(e.variants, self.enum_variants.len, ctx)?;
 			for (i in 0..<e.variants.count) {
 				val v = self.variant_at(e.variants, i);
-				if (v.payload_struct is OptStruct.SOME as ps) self.check_struct_id(ps.id, ctx)?;
+				if (v.payload_struct is .SOME as ps) self.check_struct_id(ps.value, ctx)?;
 			}
 		}
 
@@ -428,11 +428,11 @@ impl Module {
 			self.check_type_id(ex.ret_ty, ctx)?;
 		}
 
-		if (self.entry_fn is OptFunction.SOME as ef) {
-			self.check_fn_id(ef.id, "entry_fn")?;
+		if (self.entry_fn is .SOME as ef) {
+			self.check_fn_id(ef.value, "entry_fn")?;
 		}
-		if (self.alloc_hook_fn is OptFunction.SOME as ah) {
-			self.check_fn_id(ah.id, "alloc_hook_fn")?;
+		if (self.alloc_hook_fn is .SOME as ah) {
+			self.check_fn_id(ah.value, "alloc_hook_fn")?;
 		}
 
 		for (fi in 0..<self.functions.len) {
@@ -442,10 +442,10 @@ impl Module {
 			for (lid in f.params) self.check_local_id(f, lid, ctx)?;
 			for (loc in f.locals) {
 				self.check_type_id(loc.ty, ctx)?;
-				if (loc.drop_fn is OptFunction.SOME as df) self.check_fn_id(df.id, ctx)?;
+				if (loc.drop_fn is .SOME as df) self.check_fn_id(df.value, ctx)?;
 			}
 			when (f.body) {
-				is .SOME as b -> self.verify_stmt(fi, b.id, ctx)?;
+				is .SOME as b -> self.verify_stmt(fi, b.value, ctx)?;
 				is .NONE -> return VerifyError.MissingBody("${ctx}: missing body");
 			}
 		}

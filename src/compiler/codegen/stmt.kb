@@ -1,6 +1,7 @@
 mod compiler.codegen;
 
 use std.collections.List;
+use std.option.Option;
 
 use compiler.ir.*;
 use llvm.*;
@@ -62,12 +63,12 @@ impl IrCodeGen {
 		}
 	}
 
-	pub fn push_yield_frame(&self, slot: OptLlvmValue, ty: LlvmType, end_bb: LlvmBlock) {
+	pub fn push_yield_frame(&self, slot: Option<LlvmValue>, ty: LlvmType, end_bb: LlvmBlock) {
 		self.yields += YieldFrame(slot, ty, end_bb, self.defers.len);
 	}
 
 	pub fn pop_yield_frame(&self) {
-		self.yields.pop() !: YieldFrame(OptLlvmValue.NONE, self.ctx.void_ty(), self.cur_fn().entry_block(), 0);
+		self.yields.pop() !: YieldFrame(Option<LlvmValue>.NONE, self.ctx.void_ty(), self.cur_fn().entry_block(), 0);
 	}
 
 	pub fn push_loop_frame(&self, break_bb: LlvmBlock, cont_bb: LlvmBlock) {
@@ -144,8 +145,8 @@ impl IrCodeGen {
 		self.builder.position_at_end(entry_bb);
 
 		self.cur_fn_idx = fn_idx;
-		self.cur_fn_val = OptLlvmValue.SOME(fn_val);
-		self.cur_ret_ty = OptLlvmType.SOME(proto.ret_ty);
+		self.cur_fn_val = Option<LlvmValue>.SOME(fn_val);
+		self.cur_ret_ty = Option<LlvmType>.SOME(proto.ret_ty);
 		self.cur_is_entry = f.is_entry;
 		self.locals.clear();
 		self.defers.clear();
@@ -153,20 +154,20 @@ impl IrCodeGen {
 		self.loops.clear();
 		self.yields.clear();
 
-		if (f.is_entry && ir.alloc_hook_fn is OptFunction.SOME as ah) {
+		if (f.is_entry && ir.alloc_hook_fn is .SOME as ah) {
 			val hook_g = self.ensure_alloc_hook();
-			self.builder.store(self.fn_protos[ah.id.value as usz].val_ref, hook_g);
+			self.builder.store(self.fn_protos[ah.value.value as usz].val_ref, hook_g);
 		}
 
 		for (loc in f.locals) {
 			val ll_t = self.llvm_type(ir, loc.ty);
 			val eff_t = if (ll_t.is_void()) self.ctx.i8_ty() else ll_t;
 			val slot = self.entry_alloca(eff_t, loc.name);
-			var drop_flag = OptLlvmValue.NONE;
-			if (loc.drop_fn is OptFunction.SOME) {
+			var drop_flag = Option<LlvmValue>.NONE;
+			if (loc.drop_fn is .SOME) {
 				val fl = self.entry_alloca(self.ctx.i1_ty(), "${loc.name}.live");
 				self.builder.store(self.ctx.const_i1(false), fl);
-				drop_flag = OptLlvmValue.SOME(fl);
+				drop_flag = Option<LlvmValue>.SOME(fl);
 			}
 			self.locals += LocalSlot(slot, eff_t, loc.is_ptr_borrow, drop_flag, loc.drop_fn);
 		}
@@ -181,15 +182,15 @@ impl IrCodeGen {
 			for (pi, lid in f.params) {
 				val ls = self.locals[lid.value as usz];
 				self.builder.store(fn_val.param(pi as u32), ls.slot);
-				if (ls.drop_fn is OptFunction.SOME as df && ls.drop_flag is OptLlvmValue.SOME as fl) {
-					self.builder.store(self.ctx.const_i1(true), fl.val_ref);
-					self.defers += DeferItem.LocalDrop(ls.slot, fl.val_ref, df.id);
+				if (ls.drop_fn is .SOME as df && ls.drop_flag is .SOME as fl) {
+					self.builder.store(self.ctx.const_i1(true), fl.value);
+					self.defers += DeferItem.LocalDrop(ls.slot, fl.value, df.value);
 				}
 			}
 		}
 
-		if (f.body is OptStmt.SOME as b) {
-			self.emit_stmt(ir, b.id);
+		if (f.body is .SOME as b) {
+			self.emit_stmt(ir, b.value);
 		}
 
 		if (!self.builder.has_terminator()) {
@@ -202,7 +203,7 @@ impl IrCodeGen {
 				self.builder.ret(self.zero_val(proto.ret_ty));
 			}
 		}
-		self.cur_fn_val = OptLlvmValue.NONE;
+		self.cur_fn_val = Option<LlvmValue>.NONE;
 	}
 
 	pub fn emit_stmt(&self, *ir: Module, sid: StmtId) {
@@ -225,18 +226,18 @@ impl IrCodeGen {
 				val ls = self.locals[li.local.value as usz];
 				val loc_def = f[li.local];
 				if (ir[loc_def.ty].is_void()) {
-					if (li.init is OptExpr.SOME as ie) self.emit_expr(ir, ie.id);
+					if (li.init is .SOME as ie) self.emit_expr(ir, ie.value);
 					return;
 				}
 				when (li.init) {
 					is .SOME as ie -> {
-						val v = self.emit_expr(ir, ie.id);
+						val v = self.emit_expr(ir, ie.value);
 						if (!self.builder.has_terminator()) {
 							if (ls.ty.is_struct()) self.builder.store_zero(ls.ty, ls.slot);
 							self.builder.store(v, ls.slot);
-							if (ls.drop_fn is OptFunction.SOME as df && ls.drop_flag is OptLlvmValue.SOME as fl) {
-								self.builder.store(self.ctx.const_i1(true), fl.val_ref);
-								self.defers += DeferItem.LocalDrop(ls.slot, fl.val_ref, df.id);
+							if (ls.drop_fn is .SOME as df && ls.drop_flag is .SOME as fl) {
+								self.builder.store(self.ctx.const_i1(true), fl.value);
+								self.defers += DeferItem.LocalDrop(ls.slot, fl.value, df.value);
 							}
 						}
 					}
@@ -246,20 +247,20 @@ impl IrCodeGen {
 			is .Assign as a -> {
 				val ptr = self.emit_place(ir, a.place);
 				val v = self.emit_expr(ir, a.value);
-				if (a.drop_before is OptLocal.SOME as dl) {
-					val dls = self.locals[dl.id.value as usz];
-					if (dls.drop_fn is OptFunction.SOME as df && dls.drop_flag is OptLlvmValue.SOME as fl) {
-						self.emit_conditional_drop(dls.slot, fl.val_ref, df.id, true);
+				if (a.drop_before is .SOME as dl) {
+					val dls = self.locals[dl.value.value as usz];
+					if (dls.drop_fn is .SOME as df && dls.drop_flag is .SOME as fl) {
+						self.emit_conditional_drop(dls.slot, fl.value, df.value, true);
 					}
 				}
 				if (!self.builder.has_terminator() && !v.ty().is_void()) {
 					if (v.ty().is_struct()) self.builder.store_zero(v.ty(), ptr);
 					self.builder.store(v, ptr);
 				}
-				if (a.reactivate is OptLocal.SOME as rl) {
-					val rls = self.locals[rl.id.value as usz];
-					if (rls.drop_flag is OptLlvmValue.SOME as fl) {
-						self.builder.store(self.ctx.const_i1(true), fl.val_ref);
+				if (a.reactivate is .SOME as rl) {
+					val rls = self.locals[rl.value.value as usz];
+					if (rls.drop_flag is .SOME as fl) {
+						self.builder.store(self.ctx.const_i1(true), fl.value);
 					}
 				}
 			}
@@ -269,7 +270,7 @@ impl IrCodeGen {
 				val cond = self.to_i1(self.emit_expr(ir, ifs.cond));
 				val then_bb = self.ctx.append_block(fn_val, "if.then");
 				val end_bb = self.ctx.append_block(fn_val, "if.end");
-				val else_bb = if (ifs.else_stmt is OptStmt.SOME) self.ctx.append_block(fn_val, "if.else") else end_bb;
+				val else_bb = if (ifs.else_stmt is .SOME) self.ctx.append_block(fn_val, "if.else") else end_bb;
 				self.builder.cond_br(cond, then_bb, else_bb);
 
 				self.builder.position_at_end(then_bb);
@@ -280,9 +281,9 @@ impl IrCodeGen {
 				} else {
 					self.pop_scope_marks();
 				}
-				if (ifs.else_stmt is OptStmt.SOME as el) {
+				if (ifs.else_stmt is .SOME as el) {
 					self.builder.position_at_end(else_bb);
-					self.emit_stmt(ir, el.id);
+					self.emit_stmt(ir, el.value);
 					if (!self.builder.has_terminator()) self.builder.br(end_bb);
 				}
 				self.builder.position_at_end(end_bb);
@@ -307,12 +308,12 @@ impl IrCodeGen {
 			}
 			is .Return as r -> {
 				val ret_ll = when (self.cur_ret_ty) {
-					is .SOME as rt -> rt.ty;
+					is .SOME as rt -> rt.value;
 					is .NONE -> self.ctx.void_ty();
 				};
 				when (r.value) {
 					is .SOME as rv -> {
-						val v = self.emit_expr(ir, rv.id);
+						val v = self.emit_expr(ir, rv.value);
 						if (!self.builder.has_terminator()) {
 							self.emit_defers_unwind(ir, 0);
 							if (self.cur_is_entry) self.builder.ret(self.ctx.const_i32(0));
@@ -345,10 +346,10 @@ impl IrCodeGen {
 			is .Yield as y -> {
 				if (!self.yields.empty()) {
 					val yf = self.yields[self.yields.len - 1];
-					if (y.value is OptExpr.SOME as yv) {
-						val v = self.emit_expr(ir, yv.id);
-						if (yf.slot is OptLlvmValue.SOME as ys && !self.builder.has_terminator()) {
-							self.builder.store(v, ys.val_ref);
+					if (y.value is .SOME as yv) {
+						val v = self.emit_expr(ir, yv.value);
+						if (yf.slot is .SOME as ys && !self.builder.has_terminator()) {
+							self.builder.store(v, ys.value);
 						}
 					}
 					if (!self.builder.has_terminator()) {
@@ -358,11 +359,11 @@ impl IrCodeGen {
 				} else {
 					// Top-level `yield` inside a multi-statement lambda block returns from the lambda.
 					val ret_ll = when (self.cur_ret_ty) {
-						is .SOME as rt -> rt.ty;
+						is .SOME as rt -> rt.value;
 						is .NONE -> self.ctx.void_ty();
 					};
-					if (y.value is OptExpr.SOME as yv) {
-						val v = self.emit_expr(ir, yv.id);
+					if (y.value is .SOME as yv) {
+						val v = self.emit_expr(ir, yv.value);
 						if (!self.builder.has_terminator()) {
 							self.emit_defers_unwind(ir, 0);
 							if (ret_ll.is_void()) self.builder.ret_void();

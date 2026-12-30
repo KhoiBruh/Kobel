@@ -1,6 +1,7 @@
 mod compiler.ir;
 
 use std.traits.Stringer;
+use std.option.Option;
 
 /*
  * ============================================================================
@@ -121,7 +122,7 @@ pub struct StructDef {
 	pub id: StructId,
 	pub link_name: str,
 	pub fields: IdRange,
-	pub drop_fn: OptFunction = OptFunction.NONE,
+	pub drop_fn: Option<FunctionId> = Option<FunctionId>.NONE,
 	pub size: u64 = 0,
 	pub align: u64 = 1
 }
@@ -130,7 +131,7 @@ pub struct VariantDef {
 	pub name: str,
 	pub tag_value: i64,
 	pub err_code: u32 = 0,
-	pub payload_struct: OptStruct = OptStruct.NONE
+	pub payload_struct: Option<StructId> = Option<StructId>.NONE
 }
 
 pub struct EnumDef {

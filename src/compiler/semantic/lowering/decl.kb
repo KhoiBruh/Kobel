@@ -1,6 +1,7 @@
 mod compiler.semantic.lowering;
 
 use std.collections.List;
+use std.option.Option;
 
 use compiler.ast.*;
 use compiler.lexer.*;
@@ -225,8 +226,8 @@ impl IrLowerer {
 		val def = self.fn_defs[cname] ?: return;
 		if (def.is_std) return;
 		val fid_opt = self.ensure_fn(cname);
-		if (cname == "main" && fid_opt is OptFunction.SOME as mf) {
-			self.ir.entry_fn = OptFunction.SOME(mf.id);
+		if (cname == "main" && fid_opt is .SOME as mf) {
+			self.ir.entry_fn = Option<FunctionId>.SOME(mf.value);
 		}
 	}
 
@@ -307,10 +308,10 @@ impl IrLowerer {
 		return Pair(p_ty, false);
 	}
 
-	pub fn ensure_fn(&self, cname: str): OptFunction {
+	pub fn ensure_fn(&self, cname: str): Option<FunctionId> {
 		val existing = self.fn_ids[cname];
-		if (existing != null) return OptFunction.SOME(existing.read());
-		val def_opt = self.fn_defs[cname] ?: return OptFunction.NONE;
+		if (existing != null) return Option<FunctionId>.SOME(existing.read());
+		val def_opt = self.fn_defs[cname] ?: return Option<FunctionId>.NONE;
 		val def = def_opt.read();
 		if (def.node is FnDecl as f) {
 			val ret_sem = self.resolve_fn_ret_sem(def.node, f, def.self_struct);
@@ -332,7 +333,7 @@ impl IrLowerer {
 				for (i, p in f.params) {
 					if (p.type_node is VariadicType as vt) {
 						val elem_ty = self.lower_ast_type(vt.element_type);
-						self.ir.set_fn_varargs(fid, OptVarargPack.SOME(VarargPack(i as u32, elem_ty)));
+						self.ir.set_fn_varargs(fid, Option<VarargPack>.SOME(VarargPack(i as u32, elem_ty)));
 						self.ir.fn_add_param(fid, "${p.name}_data", self.ir.ptr_ty(elem_ty, false), false);
 						self.ir.fn_add_param(fid, "${p.name}_len", self.ir.i64_ty(), false);
 						continue;
@@ -344,9 +345,9 @@ impl IrLowerer {
 				}
 			}
 			self.fn_worklist += cname;
-			return OptFunction.SOME(fid);
+			return Option<FunctionId>.SOME(fid);
 		}
-		return OptFunction.NONE;
+		return Option<FunctionId>.NONE;
 	}
 
 	pub fn drain_worklists(&self): !LowerError {
@@ -388,7 +389,7 @@ impl IrLowerer {
 		self.reset_fn_scopes();
 		val v = self.lower_expr(job.expr_node, true)?;
 		val cv = self.coerce_expr(v, job.ty, job.expr_node.span);
-		val ret_s = self.cur_add_stmt(StmtKind.Return(OptExpr.SOME(cv)), job.expr_node.span);
+		val ret_s = self.cur_add_stmt(StmtKind.Return(Option<ExprId>.SOME(cv)), job.expr_node.span);
 		self.ir.set_fn_body(self.cur_fid, ret_s);
 	}
 
@@ -437,7 +438,7 @@ impl IrLowerer {
 				for (pi, p in f.params) {
 					if (p.type_node is VariadicType as vt) {
 						val elem_ty = self.lower_ast_type(vt.element_type);
-						self.ir.set_fn_varargs(fid, OptVarargPack.SOME(VarargPack(pi as u32, elem_ty)));
+						self.ir.set_fn_varargs(fid, Option<VarargPack>.SOME(VarargPack(pi as u32, elem_ty)));
 						val d_ty = self.ir.ptr_ty(elem_ty, false);
 						val l_ty = self.ir.i64_ty();
 						val d_lid = self.ir.fn_add_param(fid, "${p.name}_data", d_ty, false);
@@ -445,9 +446,9 @@ impl IrLowerer {
 						self.bind_local("${p.name}_data", d_lid, d_ty, null, false);
 						self.bind_local("${p.name}_len", l_lid, l_ty, null, false);
 						self.cur_vararg_name = p.name;
-						self.cur_vararg_data = OptLocal.SOME(d_lid);
-						self.cur_vararg_len = OptLocal.SOME(l_lid);
-						self.cur_vararg_elem_ty = OptType.SOME(elem_ty);
+						self.cur_vararg_data = Option<LocalId>.SOME(d_lid);
+						self.cur_vararg_len = Option<LocalId>.SOME(l_lid);
+						self.cur_vararg_elem_ty = Option<TypeId>.SOME(elem_ty);
 						continue;
 					}
 					val (pty, is_bor) = self.compute_param_type(
@@ -471,29 +472,29 @@ impl IrLowerer {
 				if (self.cur_is_entry || self.ir[ret_ty].is_void()) {
 					var stmts = List<StmtId>();
 					stmts += self.cur_add_stmt(StmtKind.Expr(expr_id), es.expr.span);
-					stmts += self.cur_add_stmt(StmtKind.Return(OptExpr.NONE), es.expr.span);
+					stmts += self.cur_add_stmt(StmtKind.Return(Option<ExprId>.NONE), es.expr.span);
 					root_stmt = self.cur_add_stmt(StmtKind.Block(self.ir.fn_push_stmts(fid, stmts)), f_body.span);
 				} else if (self.ir[ret_ty].kind is ValueTypeKind.ErrorUnion as eu && self.ir[eu.ok_ty].is_void() && self.ir[self.cur_expr(expr_id).ty].is_void()) {
 					var stmts = List<StmtId>();
 					stmts += self.cur_add_stmt(StmtKind.Expr(expr_id), es.expr.span);
 					val ok_e = self.cur_add_expr(
-						ret_ty, ExprKind.EuWrap(true, OptExpr.NONE, false, OptFaultLoc.NONE), es.expr.span
+						ret_ty, ExprKind.EuWrap(true, Option<ExprId>.NONE, false, Option<FaultLoc>.NONE), es.expr.span
 					);
-					stmts += self.cur_add_stmt(StmtKind.Return(OptExpr.SOME(ok_e)), f_body.span);
+					stmts += self.cur_add_stmt(StmtKind.Return(Option<ExprId>.SOME(ok_e)), f_body.span);
 					root_stmt = self.cur_add_stmt(StmtKind.Block(self.ir.fn_push_stmts(fid, stmts)), f_body.span);
 				} else {
 					val wrapped = self.wrap_for_eu_if_needed(expr_id, ret_ty, es.expr.span);
-					root_stmt = self.cur_add_stmt(StmtKind.Return(OptExpr.SOME(wrapped)), f_body.span);
+					root_stmt = self.cur_add_stmt(StmtKind.Return(Option<ExprId>.SOME(wrapped)), f_body.span);
 				}
 			} else {
 				val body_s = self.lower_stmt(f_body)?;
 				if (self.ir[ret_ty].kind is ValueTypeKind.ErrorUnion as eu && self.ir[eu.ok_ty].is_void()) {
 					val ok_w = self.cur_add_expr(
-						ret_ty, ExprKind.EuWrap(true, OptExpr.NONE, false, OptFaultLoc.NONE), f_body.span
+						ret_ty, ExprKind.EuWrap(true, Option<ExprId>.NONE, false, Option<FaultLoc>.NONE), f_body.span
 					);
 					var stmts = List<StmtId>();
 					stmts += body_s;
-					stmts += self.cur_add_stmt(StmtKind.Return(OptExpr.SOME(ok_w)), f_body.span);
+					stmts += self.cur_add_stmt(StmtKind.Return(Option<ExprId>.SOME(ok_w)), f_body.span);
 					root_stmt = self.cur_add_stmt(StmtKind.Block(self.ir.fn_push_stmts(fid, stmts)), f_body.span);
 				} else {
 					root_stmt = body_s;
@@ -529,11 +530,11 @@ impl IrLowerer {
 			self.enter_scope();
 
 			val env_ptr_ty = when (job.env_sid) {
-				is .SOME as es -> self.ir.ptr_ty(self.ir.struct_ty(es.id), true);
+				is .SOME as es -> self.ir.ptr_ty(self.ir.struct_ty(es.value), true);
 				is .NONE -> self.ir.ptr_ty(self.ir.prim_ty(PrimKind.U8), true);
 			};
 			val env_lid = self.ir.fn_add_param(fid, "__env", env_ptr_ty, true);
-			self.active_env_local = OptLocal.SOME(env_lid);
+			self.active_env_local = Option<LocalId>.SOME(env_lid);
 			self.active_env_sid = job.env_sid;
 			for (ci in 0..<job.cap_range.count) {
 				val pool_i = (job.cap_range.start + ci) as usz;
@@ -560,11 +561,11 @@ impl IrLowerer {
 				if (self.ir[ret_ty].is_void()) {
 					var stmts = List<StmtId>();
 					stmts += self.cur_add_stmt(StmtKind.Expr(v), lam.body.span);
-					stmts += self.cur_add_stmt(StmtKind.Return(OptExpr.NONE), lam.body.span);
+					stmts += self.cur_add_stmt(StmtKind.Return(Option<ExprId>.NONE), lam.body.span);
 					root_stmt = self.cur_add_stmt(StmtKind.Block(self.ir.fn_push_stmts(fid, stmts)), lam.body.span);
 				} else {
 					val wrapped = self.wrap_for_eu_if_needed(v, ret_ty, lam.body.span);
-					root_stmt = self.cur_add_stmt(StmtKind.Return(OptExpr.SOME(wrapped)), lam.body.span);
+					root_stmt = self.cur_add_stmt(StmtKind.Return(Option<ExprId>.SOME(wrapped)), lam.body.span);
 				}
 			}
 			self.ir.set_fn_body(fid, root_stmt);

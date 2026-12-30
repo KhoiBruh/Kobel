@@ -1,6 +1,7 @@
 mod compiler.codegen;
 
 use std.collections.List;
+use std.option.Option;
 
 use compiler.ir.*;
 use llvm.*;
@@ -31,32 +32,32 @@ impl IrCodeGen {
 		val i64_t = self.ctx.i64_ty();
 		val ptr_t = self.ctx.ptr_ty();
 
-		self.str_ty = OptLlvmType.SOME(self.define_named_struct("kobel_str", ptr_t, i64_t));
-		self.closure_ty = OptLlvmType.SOME(self.define_named_struct("kobel_closure", ptr_t, ptr_t));
+		self.str_ty = Option<LlvmType>.SOME(self.define_named_struct("kobel_str", ptr_t, i64_t));
+		self.closure_ty = Option<LlvmType>.SOME(self.define_named_struct("kobel_closure", ptr_t, ptr_t));
 		val loc_s = self.define_named_struct("kobel_loc", ptr_t, i64_t, i64_t, ptr_t);
-		self.loc_ty = OptLlvmType.SOME(loc_s);
-		self.main_res_ty = OptLlvmType.SOME(
+		self.loc_ty = Option<LlvmType>.SOME(loc_s);
+		self.main_res_ty = Option<LlvmType>.SOME(
 			self.define_named_struct("__kobel_main_result", i1_t, i32_t, loc_s, loc_s)
 		);
 	}
 
 	pub fn kobel_str_ty(*self): LlvmType => when (self.str_ty) {
-		is .SOME as s -> s.ty;
+		is .SOME as s -> s.value;
 		is .NONE -> self.ctx.ptr_ty();
 	};
 
 	pub fn kobel_closure_ty(*self): LlvmType => when (self.closure_ty) {
-		is .SOME as s -> s.ty;
+		is .SOME as s -> s.value;
 		is .NONE -> self.ctx.ptr_ty();
 	};
 
 	pub fn kobel_loc_ty(*self): LlvmType => when (self.loc_ty) {
-		is .SOME as s -> s.ty;
+		is .SOME as s -> s.value;
 		is .NONE -> self.ctx.ptr_ty();
 	};
 
 	pub fn kobel_main_res_ty(*self): LlvmType => when (self.main_res_ty) {
-		is .SOME as s -> s.ty;
+		is .SOME as s -> s.value;
 		is .NONE -> self.ctx.ptr_ty();
 	};
 

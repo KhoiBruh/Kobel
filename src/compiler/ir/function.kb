@@ -1,6 +1,7 @@
 mod compiler.ir;
 
 use std.collections.List;
+use std.option.Option;
 use compiler.core.Span;
 
 /*
@@ -47,7 +48,7 @@ pub struct Function {
 	pub has_cli_args: bool = false,
 	pub is_drop_glue: bool = false,
 	pub is_lambda: bool = false,
-	pub varargs: OptVarargPack = OptVarargPack.NONE,
+	pub varargs: Option<VarargPack> = Option<VarargPack>.NONE,
 	pub params: List<LocalId> = List(),
 	pub locals: List<LocalDef> = List(),
 	pub exprs: List<Expr> = List(),
@@ -58,21 +59,21 @@ pub struct Function {
 	pub arms: List<MatchArm> = List(),
 	pub captures: List<CaptureInit> = List(),
 	pub safe_steps: List<SafeStep> = List(),
-	pub body: OptStmt = OptStmt.NONE,
+	pub body: Option<StmtId> = Option<StmtId>.NONE,
 	pub span: Span = Span()
 }
 
 impl Function {
 
 	pub new(id: FunctionId, link_name: str, ret_ty: TypeId) =>
-		Self(id, link_name, ret_ty, false, false, false, false, OptVarargPack.NONE, List(), List(), List(), List(), List(), List(), List(), List(), List(), List(), OptStmt.NONE, Span());
+		Self(id, link_name, ret_ty, false, false, false, false, Option<VarargPack>.NONE, List(), List(), List(), List(), List(), List(), List(), List(), List(), List(), Option<StmtId>.NONE, Span());
 
 	pub new(id: FunctionId, link_name: str, ret_ty: TypeId, span: Span) =>
-		Self(id, link_name, ret_ty, false, false, false, false, OptVarargPack.NONE, List(), List(), List(), List(), List(), List(), List(), List(), List(), List(), OptStmt.NONE, span);
+		Self(id, link_name, ret_ty, false, false, false, false, Option<VarargPack>.NONE, List(), List(), List(), List(), List(), List(), List(), List(), List(), List(), Option<StmtId>.NONE, span);
 
 	pub fn add_param(&self, name: str, ty: TypeId, is_ptr_borrow: bool = false): LocalId {
 		val lid = LocalId(self.locals.len as u32);
-		self.locals += LocalDef(lid, name, ty, true, is_ptr_borrow, OptFunction.NONE);
+		self.locals += LocalDef(lid, name, ty, true, is_ptr_borrow, Option<FunctionId>.NONE);
 		self.params += lid;
 		return lid;
 	}
@@ -81,7 +82,7 @@ impl Function {
 		&self,
 		name: str,
 		ty: TypeId,
-		drop_fn: OptFunction = OptFunction.NONE,
+		drop_fn: Option<FunctionId> = Option<FunctionId>.NONE,
 		is_ptr_borrow: bool = false
 	): LocalId {
 		val lid = LocalId(self.locals.len as u32);
@@ -147,7 +148,7 @@ impl Function {
 	}
 
 	pub fn set_body(&self, root: StmtId) {
-		self.body = OptStmt.SOME(root);
+		self.body = Option<StmtId>.SOME(root);
 	}
 
 	pub fn expr_arg_at(*self, range: IdRange, offset: u32): ExprId =>

@@ -1,6 +1,7 @@
 mod compiler.codegen;
 
 use std.collections.List;
+use std.option.Option;
 
 use compiler.ir.*;
 use llvm.*;
@@ -216,16 +217,16 @@ impl IrCodeGen {
 			is .MEM_EQ as me -> {
 				val a0 = f.expr_arg_at(args_range, 0);
 				val a1 = f.expr_arg_at(args_range, 1);
-				var safe_src = OptExpr.NONE;
+				var safe_src = Option<ExprId>.NONE;
 				if (f[a0].kind is ExprKind.AddrOf as ao && f[ao.place].kind is PlaceKind.TempValue as tv && self.is_safe_nav_expr(ir, tv.expr)) {
-					safe_src = OptExpr.SOME(tv.expr);
+					safe_src = Option<ExprId>.SOME(tv.expr);
 				}
-				if (safe_src is OptExpr.SOME as ss) {
+				if (safe_src is .SOME as ss) {
 					val fn_val = self.cur_fn();
 					val slot = self.entry_alloca(self.ctx.i1_ty(), "smeq.res");
 					val null_bb = self.ctx.append_block(fn_val, "smeq.null");
 					val end_bb = self.ctx.append_block(fn_val, "smeq.end");
-					val lv = self.emit_safe_chain(ir, ss.id, null_bb);
+					val lv = self.emit_safe_chain(ir, ss.value, null_bb);
 					val l_tmp = self.entry_alloca(lv.ty(), "smeq.l");
 					self.builder.store(lv, l_tmp);
 					self.builder.store(self.emit_raw_memeq(l_tmp, self.emit_expr(ir, a1), me.size_bytes), slot);
@@ -241,16 +242,16 @@ impl IrCodeGen {
 			is .STRUCT_EQ as se -> {
 				val a0 = f.expr_arg_at(args_range, 0);
 				val a1 = f.expr_arg_at(args_range, 1);
-				var safe_src = OptExpr.NONE;
+				var safe_src = Option<ExprId>.NONE;
 				if (f[a0].kind is ExprKind.AddrOf as ao && f[ao.place].kind is PlaceKind.TempValue as tv && self.is_safe_nav_expr(ir, tv.expr)) {
-					safe_src = OptExpr.SOME(tv.expr);
+					safe_src = Option<ExprId>.SOME(tv.expr);
 				}
-				if (safe_src is OptExpr.SOME as ss) {
+				if (safe_src is .SOME as ss) {
 					val fn_val = self.cur_fn();
 					val slot = self.entry_alloca(self.ctx.i1_ty(), "ssteq.res");
 					val null_bb = self.ctx.append_block(fn_val, "ssteq.null");
 					val end_bb = self.ctx.append_block(fn_val, "ssteq.end");
-					val lv = self.emit_safe_chain(ir, ss.id, null_bb);
+					val lv = self.emit_safe_chain(ir, ss.value, null_bb);
 					val l_tmp = self.entry_alloca(lv.ty(), "ssteq.l");
 					self.builder.store(lv, l_tmp);
 					self.builder.store(self.emit_struct_eq(ir, se.sid, l_tmp, self.emit_expr(ir, a1)), slot);

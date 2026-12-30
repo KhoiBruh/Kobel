@@ -1,6 +1,7 @@
 mod compiler.codegen;
 
 use std.collections.List;
+use std.option.Option;
 
 use llvm.*;
 
@@ -16,11 +17,11 @@ use llvm.*;
 impl IrCodeGen {
 
 	pub fn ensure_alloc_hook(&self): LlvmValue {
-		if (self.alloc_hook is OptLlvmValue.SOME as h) return h.val_ref;
+		if (self.alloc_hook is .SOME as h) return h.value;
 		val g = self.module.add_global(self.ctx.ptr_ty(), "kobel_alloc_hook");
 		g.set_initializer(self.ctx.ptr_ty().null_val());
 		g.set_linkage(Linkage.INTERNAL);
-		self.alloc_hook = OptLlvmValue.SOME(g);
+		self.alloc_hook = Option<LlvmValue>.SOME(g);
 		return g;
 	}
 

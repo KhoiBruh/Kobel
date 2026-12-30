@@ -14,7 +14,7 @@ use llvm.*;
 impl IrCodeGen {
 
 	pub fn cur_fn(*self): LlvmValue => when (self.cur_fn_val) {
-		is .SOME as f -> f.val_ref;
+		is .SOME as f -> f.value;
 		is .NONE -> self.ctx.const_i32(0);
 	};
 

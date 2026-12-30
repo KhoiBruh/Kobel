@@ -1,6 +1,7 @@
 mod compiler.semantic.lowering;
 
 use std.collections.List;
+use std.option.Option;
 
 use compiler.core.Span;
 use compiler.ast.*;
@@ -54,9 +55,9 @@ impl IrLowerer {
 		var max_p: u64 = 8;
 		var variants = List<VariantDef>();
 		for (m in info.members) {
-			var ps = OptStruct.NONE;
+			var ps = Option<StructId>.NONE;
 			if (m.payload_ty is TypePayload.Struct as sp) {
-				ps = OptStruct.SOME(self.lower_struct(sp.info));
+				ps = Option<StructId>.SOME(self.lower_struct(sp.info));
 			}
 			if (m.payload_ty != null && (m.payload_ty.size as u64) > max_p) {
 				max_p = m.payload_ty.size as u64;
@@ -87,16 +88,16 @@ impl IrLowerer {
 		return sid;
 	}
 
-	pub fn ensure_drop_glue(&self, ty: ?*Type): OptFunction {
-		val t = ty ?: return OptFunction.NONE;
-		if (!t.needs_drop()) return OptFunction.NONE;
+	pub fn ensure_drop_glue(&self, ty: ?*Type): Option<FunctionId> {
+		val t = ty ?: return Option<FunctionId>.NONE;
+		if (!t.needs_drop()) return Option<FunctionId>.NONE;
 		if (t is TypePayload.Struct as sp) {
 			val st = sp.info;
 			if (st.is_newtype && !st.fields.empty()) {
 				val inner_ty = st.fields[0].type_ptr;
 				if (st.drop_c_name.empty()) return self.ensure_drop_glue(inner_ty);
 				val existing_nt = self.newtype_drop_glues[st.c_name];
-				if (existing_nt != null) return OptFunction.SOME(existing_nt.read());
+				if (existing_nt != null) return Option<FunctionId>.SOME(existing_nt.read());
 				val helper_name = "__kobel_drop_${st.c_name}";
 				val void_ty = self.ir.void_ty();
 				val fid = self.ir.reserve_function(helper_name, void_ty);
@@ -108,34 +109,34 @@ impl IrLowerer {
 				val pl_self = self.ir.fn_add_place(fid, u_ty, PlaceKind.Local(p_self));
 				var stmts = List<StmtId>();
 				val user_drop = self.ensure_fn(st.drop_c_name);
-				if (user_drop is OptFunction.SOME as ud) {
+				if (user_drop is .SOME as ud) {
 					val self_addr = self.ir.fn_add_expr(fid, u_ptr_ty, ExprKind.AddrOf(pl_self));
 					var d_args = List<ExprId>();
 					d_args += self_addr;
 					val d_call = self.ir.fn_add_expr(
 						fid, void_ty,
-						ExprKind.CallDirect(ud.id, self.ir.fn_push_exprs(fid, d_args), OptVarargPack.NONE)
+						ExprKind.CallDirect(ud.value, self.ir.fn_push_exprs(fid, d_args), Option<VarargPack>.NONE)
 					);
 					stmts += self.ir.fn_add_stmt(fid, StmtKind.Expr(d_call));
 				}
 				val inner_drop = self.ensure_drop_glue(inner_ty);
-				if (inner_drop is OptFunction.SOME as idr) {
+				if (inner_drop is .SOME as idr) {
 					val self_addr = self.ir.fn_add_expr(fid, u_ptr_ty, ExprKind.AddrOf(pl_self));
 					var i_args = List<ExprId>();
 					i_args += self_addr;
 					val i_call = self.ir.fn_add_expr(
 						fid, void_ty,
-						ExprKind.CallDirect(idr.id, self.ir.fn_push_exprs(fid, i_args), OptVarargPack.NONE)
+						ExprKind.CallDirect(idr.value, self.ir.fn_push_exprs(fid, i_args), Option<VarargPack>.NONE)
 					);
 					stmts += self.ir.fn_add_stmt(fid, StmtKind.Expr(i_call));
 				}
-				stmts += self.ir.fn_add_stmt(fid, StmtKind.Return(OptExpr.NONE));
+				stmts += self.ir.fn_add_stmt(fid, StmtKind.Return(Option<ExprId>.NONE));
 				self.ir.set_fn_body(fid, self.ir.fn_add_stmt(fid, StmtKind.Block(self.ir.fn_push_stmts(fid, stmts))));
-				return OptFunction.SOME(fid);
+				return Option<FunctionId>.SOME(fid);
 			}
 			val sid = self.lower_struct(st);
 			val existing = self.drop_glues[sid.value];
-			if (existing != null) return OptFunction.SOME(existing.read());
+			if (existing != null) return Option<FunctionId>.SOME(existing.read());
 
 			val helper_name = "__kobel_drop_${st.c_name}";
 			val void_ty = self.ir.void_ty();
@@ -152,13 +153,13 @@ impl IrLowerer {
 			var stmts = List<StmtId>();
 			if (!st.drop_c_name.empty()) {
 				val user_drop = self.ensure_fn(st.drop_c_name);
-				if (user_drop is OptFunction.SOME as ud) {
+				if (user_drop is .SOME as ud) {
 					val self_addr = self.ir.fn_add_expr(fid, self_ptr_ty, ExprKind.AddrOf(pl_self));
 					var d_args = List<ExprId>();
 					d_args += self_addr;
 					val d_call = self.ir.fn_add_expr(
 						fid, void_ty,
-						ExprKind.CallDirect(ud.id, self.ir.fn_push_exprs(fid, d_args), OptVarargPack.NONE)
+						ExprKind.CallDirect(ud.value, self.ir.fn_push_exprs(fid, d_args), Option<VarargPack>.NONE)
 					);
 					stmts += self.ir.fn_add_stmt(fid, StmtKind.Expr(d_call));
 				}
@@ -169,7 +170,7 @@ impl IrLowerer {
 				fi--;
 				val f_info = st.fields[fi];
 				val f_drop = self.ensure_drop_glue(f_info.type_ptr);
-				if (f_drop is OptFunction.SOME as fd) {
+				if (f_drop is .SOME as fd) {
 					val f_ty = self.lower_type(f_info.type_ptr);
 					val f_ptr_ty = self.ir.ptr_ty(f_ty, true);
 					val f_pl = self.ir.fn_add_place(fid, f_ty, PlaceKind.Field(pl_self, sid, fi as u32));
@@ -178,16 +179,16 @@ impl IrLowerer {
 					f_args += f_addr;
 					val f_call = self.ir.fn_add_expr(
 						fid, void_ty,
-						ExprKind.CallDirect(fd.id, self.ir.fn_push_exprs(fid, f_args), OptVarargPack.NONE)
+						ExprKind.CallDirect(fd.value, self.ir.fn_push_exprs(fid, f_args), Option<VarargPack>.NONE)
 					);
 					stmts += self.ir.fn_add_stmt(fid, StmtKind.Expr(f_call));
 				}
 			}
-			stmts += self.ir.fn_add_stmt(fid, StmtKind.Return(OptExpr.NONE));
+			stmts += self.ir.fn_add_stmt(fid, StmtKind.Return(Option<ExprId>.NONE));
 			self.ir.set_fn_body(fid, self.ir.fn_add_stmt(fid, StmtKind.Block(self.ir.fn_push_stmts(fid, stmts))));
-			return OptFunction.SOME(fid);
+			return Option<FunctionId>.SOME(fid);
 		}
-		return OptFunction.NONE;
+		return Option<FunctionId>.NONE;
 	}
 
 	pub fn lower_type(&self, ty: ?*Type): TypeId {
@@ -425,15 +426,15 @@ impl IrLowerer {
 			if (src_ty == eu.err_ty) {
 				return self.cur_add_expr(
 					target_ty,
-					ExprKind.EuWrap(false, OptExpr.SOME(expr_id), false, OptFaultLoc.NONE),
+					ExprKind.EuWrap(false, Option<ExprId>.SOME(expr_id), false, Option<FaultLoc>.NONE),
 					span
 				);
 			}
 			val coerced = self.coerce_expr(expr_id, eu.ok_ty, span);
-			val opt_v = if (self.ir[eu.ok_ty].is_void()) OptExpr.NONE else OptExpr.SOME(coerced);
+			val opt_v = if (self.ir[eu.ok_ty].is_void()) Option<ExprId>.NONE else Option<ExprId>.SOME(coerced);
 			return self.cur_add_expr(
 				target_ty,
-				ExprKind.EuWrap(true, opt_v, false, OptFaultLoc.NONE),
+				ExprKind.EuWrap(true, opt_v, false, Option<FaultLoc>.NONE),
 				span
 			);
 		}

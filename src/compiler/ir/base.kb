@@ -4,11 +4,11 @@ use std.traits.*;
 
 /*
  * ============================================================================
- * compiler.ir.ids — Dense value-type handles, ranges, and algebraic optionals
+ * compiler.ir.ids — Dense value-type handles, ranges, and fault locations
  *
  * Every IR entity lives in a flat value-owned pool inside `Module` or
  * `Function` and is referenced solely by a compact `u32` ID. Optional handles
- * use algebraic payload enums instead of nullable raw pointers or sentinels.
+ * use `std.option.Option<T>` instead of nullable raw pointers or sentinels.
  * ============================================================================
  */
 
@@ -134,24 +134,9 @@ impl IdRange {
 	pub op equals(*self, other: IdRange) => self.start == other.start && self.count == other.count;
 }
 
-// Algebraic optional handles (zero nullable raw pointers).
-pub enum OptType     { NONE, SOME(id: TypeId) }
-pub enum OptStruct   { NONE, SOME(id: StructId) }
-pub enum OptEnum     { NONE, SOME(id: EnumId) }
-pub enum OptFunction { NONE, SOME(id: FunctionId) }
-pub enum OptGlobal   { NONE, SOME(id: GlobalId) }
-pub enum OptLocal    { NONE, SOME(id: LocalId) }
-pub enum OptExpr     { NONE, SOME(id: ExprId) }
-pub enum OptStmt     { NONE, SOME(id: StmtId) }
-
 pub struct FaultLoc {
 	pub file: str = "",
 	pub line: u64 = 0,
 	pub col: u64 = 0,
 	pub fn_name: str = ""
-}
-
-pub enum OptFaultLoc {
-	NONE,
-	SOME(loc: FaultLoc)
 }

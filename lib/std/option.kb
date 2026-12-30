@@ -1,0 +1,31 @@
+mod std.option;
+
+/*
+ * ============================================================================
+ * std.option — Generic optional payload enum
+ * ============================================================================
+ */
+
+pub enum Option<T> {
+	NONE,
+	SOME(value: T)
+}
+
+impl Option<T> {
+
+	pub fn is_some(*self): bool => when (self) {
+		is .SOME -> true;
+		is .NONE -> false;
+	};
+
+	pub fn is_none(*self): bool => when (self) {
+		is .SOME -> false;
+		is .NONE -> true;
+	};
+
+	pub fn unwrap_or(*self, fallback: T): T => when (self) {
+		is .SOME as s -> s.value;
+		is .NONE -> fallback;
+	};
+
+}

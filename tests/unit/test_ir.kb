@@ -2,6 +2,7 @@ mod test.unit.ir;
 
 use std.io.*;
 use std.collections.List;
+use std.option.Option;
 
 use compiler.ir.*;
 use compiler.codegen.*;
@@ -36,7 +37,7 @@ fn test_build_verify_and_print() {
 	val ea = m.fn_add_expr(add_id, i32_t, ExprKind.Load(pl_a));
 	val eb = m.fn_add_expr(add_id, i32_t, ExprKind.Load(pl_b));
 	val sum = m.fn_add_expr(add_id, i32_t, ExprKind.Binary(BinaryOp.ADD, ea, eb, false, false));
-	val ret = m.fn_add_stmt(add_id, StmtKind.Return(OptExpr.SOME(sum)));
+	val ret = m.fn_add_stmt(add_id, StmtKind.Return(Option<ExprId>.SOME(sum)));
 	var body_stmts = List<StmtId>();
 	body_stmts += ret;
 	val blk = m.fn_add_stmt(add_id, StmtKind.Block(m.fn_push_stmts(add_id, body_stmts)));
@@ -52,15 +53,15 @@ fn test_build_verify_and_print() {
 	call_args += c2;
 	val call_e = m.fn_add_expr(
 		main_id, i32_t,
-		ExprKind.CallDirect(add_id, m.fn_push_exprs(main_id, call_args), OptVarargPack.NONE)
+		ExprKind.CallDirect(add_id, m.fn_push_exprs(main_id, call_args), Option<VarargPack>.NONE)
 	);
 	val es = m.fn_add_stmt(main_id, StmtKind.Expr(call_e));
-	val r_void = m.fn_add_stmt(main_id, StmtKind.Return(OptExpr.NONE));
+	val r_void = m.fn_add_stmt(main_id, StmtKind.Return(Option<ExprId>.NONE));
 	var m_stmts = List<StmtId>();
 	m_stmts += es;
 	m_stmts += r_void;
 	m.set_fn_body(main_id, m.fn_add_stmt(main_id, StmtKind.Block(m.fn_push_stmts(main_id, m_stmts))));
-	m.entry_fn = OptFunction.SOME(main_id);
+	m.entry_fn = Option<FunctionId>.SOME(main_id);
 
 	var ok = true;
 	m.verify() !: err -> {
@@ -99,7 +100,7 @@ fn test_verifier_catches_errors() {
 	val fid1 = m1.reserve_function("f", m1.void_ty());
 	val bad_call = m1.fn_add_expr(
 		fid1, m1.void_ty(),
-		ExprKind.CallDirect(FunctionId(99), IdRange(0, 0), OptVarargPack.NONE)
+		ExprKind.CallDirect(FunctionId(99), IdRange(0, 0), Option<VarargPack>.NONE)
 	);
 	m1.set_fn_body(fid1, m1.fn_add_stmt(fid1, StmtKind.Expr(bad_call)));
 	var caught_oob = false;
@@ -113,12 +114,12 @@ fn test_verifier_catches_errors() {
 	val target_id = m2.reserve_function("callee", m2.i32_ty());
 	m2.fn_add_param(target_id, "x", m2.i32_ty());
 	val z = m2.fn_add_expr(target_id, m2.i32_ty(), ExprKind.IntLit(0, true));
-	m2.set_fn_body(target_id, m2.fn_add_stmt(target_id, StmtKind.Return(OptExpr.SOME(z))));
+	m2.set_fn_body(target_id, m2.fn_add_stmt(target_id, StmtKind.Return(Option<ExprId>.SOME(z))));
 
 	val caller_id = m2.reserve_function("caller", m2.void_ty());
 	val call_bad = m2.fn_add_expr(
 		caller_id, m2.i32_ty(),
-		ExprKind.CallDirect(target_id, IdRange(0, 0), OptVarargPack.NONE)
+		ExprKind.CallDirect(target_id, IdRange(0, 0), Option<VarargPack>.NONE)
 	);
 	m2.set_fn_body(caller_id, m2.fn_add_stmt(caller_id, StmtKind.Expr(call_bad)));
 	var caught_arity = false;
@@ -130,7 +131,7 @@ fn test_verifier_catches_errors() {
 	// 3. Bare return in non-void function
 	var m3 = Module("bad_ret");
 	val fid3 = m3.reserve_function("g", m3.i32_ty());
-	m3.set_fn_body(fid3, m3.fn_add_stmt(fid3, StmtKind.Return(OptExpr.NONE)));
+	m3.set_fn_body(fid3, m3.fn_add_stmt(fid3, StmtKind.Return(Option<ExprId>.NONE)));
 	var caught_ret = false;
 	m3.verify() !: err -> {
 		if (err is VerifyError.InvalidReturn) caught_ret = true;

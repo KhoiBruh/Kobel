@@ -1,5 +1,7 @@
 mod compiler.codegen;
 
+use std.option.Option;
+
 use compiler.ir.*;
 use llvm.*;
 
@@ -7,8 +9,8 @@ use llvm.*;
  * ============================================================================
  * compiler.codegen.base — Value-oriented codegen descriptors & errors
  *
- * Uses algebraic payload enums (`OptLlvmType`, `OptLlvmValue`, `OptLlvmBlock`)
- * instead of raw LLVM pointer handles (`?*RawType`, `?*RawValue`, `?*RawBasicBlock`).
+ * Uses `std.option.Option<T>` (`Option<LlvmType>`, `Option<LlvmValue>`,
+ * `Option<LlvmBlock>`) instead of raw LLVM pointer handles.
  * ============================================================================
  */
 
@@ -26,21 +28,6 @@ impl CodegenError {
 	};
 }
 
-pub enum OptLlvmType {
-	NONE,
-	SOME(ty: LlvmType)
-}
-
-pub enum OptLlvmValue {
-	NONE,
-	SOME(val_ref: LlvmValue)
-}
-
-pub enum OptLlvmBlock {
-	NONE,
-	SOME(bb: LlvmBlock)
-}
-
 pub struct FnProto {
 	pub val_ref: LlvmValue,
 	pub fn_ty: LlvmType,
@@ -51,8 +38,8 @@ pub struct LocalSlot {
 	pub slot: LlvmValue,
 	pub ty: LlvmType,
 	pub is_ptr_borrow: bool = false,
-	pub drop_flag: OptLlvmValue = OptLlvmValue.NONE,
-	pub drop_fn: OptFunction = OptFunction.NONE
+	pub drop_flag: Option<LlvmValue> = Option<LlvmValue>.NONE,
+	pub drop_fn: Option<FunctionId> = Option<FunctionId>.NONE
 }
 
 pub enum DeferItem {
@@ -67,7 +54,7 @@ pub struct LoopFrame {
 }
 
 pub struct YieldFrame {
-	pub slot: OptLlvmValue,
+	pub slot: Option<LlvmValue>,
 	pub ty: LlvmType,
 	pub end_bb: LlvmBlock,
 	pub defer_depth: usz

@@ -1,6 +1,7 @@
 mod compiler.codegen;
 
 use std.collections.*;
+use std.option.Option;
 
 use compiler.ir.*;
 use llvm.*;
@@ -23,10 +24,10 @@ pub struct IrCodeGen {
 	pub builder: LlvmBuilder = LlvmBuilder(),
 
 	// Built-in ABI struct types
-	pub str_ty: OptLlvmType = OptLlvmType.NONE,
-	pub closure_ty: OptLlvmType = OptLlvmType.NONE,
-	pub loc_ty: OptLlvmType = OptLlvmType.NONE,
-	pub main_res_ty: OptLlvmType = OptLlvmType.NONE,
+	pub str_ty: Option<LlvmType> = Option<LlvmType>.NONE,
+	pub closure_ty: Option<LlvmType> = Option<LlvmType>.NONE,
+	pub loc_ty: Option<LlvmType> = Option<LlvmType>.NONE,
+	pub main_res_ty: Option<LlvmType> = Option<LlvmType>.NONE,
 
 	// Dense ID-indexed LLVM tables (no string lookup maps)
 	pub struct_tys: List<LlvmType> = List(),
@@ -40,14 +41,14 @@ pub struct IrCodeGen {
 
 	// Runtime helper registry & string literal deduplication
 	pub rt_fns: HashMap<str, FnProto> = HashMap(),
-	pub alloc_hook: OptLlvmValue = OptLlvmValue.NONE,
+	pub alloc_hook: Option<LlvmValue> = Option<LlvmValue>.NONE,
 	pub str_cache: HashMap<str, LlvmValue> = HashMap(),
 	pub str_counter: usz = 0,
 
 	// Active function state (no raw pointers, no shadow log)
 	pub cur_fn_idx: usz = 0,
-	pub cur_fn_val: OptLlvmValue = OptLlvmValue.NONE,
-	pub cur_ret_ty: OptLlvmType = OptLlvmType.NONE,
+	pub cur_fn_val: Option<LlvmValue> = Option<LlvmValue>.NONE,
+	pub cur_ret_ty: Option<LlvmType> = Option<LlvmType>.NONE,
 	pub cur_is_entry: bool = false,
 	pub locals: List<LocalSlot> = List(),
 	pub defers: List<DeferItem> = List(),
@@ -86,7 +87,7 @@ impl IrCodeGen {
 		self.fn_protos.clear();
 		self.fault_str_protos.clear();
 		self.rt_fns.clear();
-		self.alloc_hook = OptLlvmValue.NONE;
+		self.alloc_hook = Option<LlvmValue>.NONE;
 		self.str_cache.clear();
 		self.str_counter = 0;
 

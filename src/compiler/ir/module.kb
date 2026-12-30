@@ -1,6 +1,7 @@
 mod compiler.ir;
 
 use std.collections.*;
+use std.option.Option;
 use compiler.core.Span;
 
 /*
@@ -25,8 +26,8 @@ pub struct Module {
 	pub globals: List<GlobalDef> = List(),
 	pub extern_fns: List<ExternFunction> = List(),
 	pub functions: List<Function> = List(),
-	pub entry_fn: OptFunction = OptFunction.NONE,
-	pub alloc_hook_fn: OptFunction = OptFunction.NONE,
+	pub entry_fn: Option<FunctionId> = Option<FunctionId>.NONE,
+	pub alloc_hook_fn: Option<FunctionId> = Option<FunctionId>.NONE,
 	pub main_uses_any_fault: bool = false
 }
 
@@ -133,7 +134,7 @@ impl Module {
 	// Reserves a StructId upfront so self-referential pointer fields can reference it.
 	pub fn reserve_struct(&self, link_name: str, size: u64 = 0, align: u64 = 1): StructId {
 		val sid = StructId(self.structs.len as u32);
-		self.structs += StructDef(sid, link_name, IdRange(0, 0), OptFunction.NONE, size, align);
+		self.structs += StructDef(sid, link_name, IdRange(0, 0), Option<FunctionId>.NONE, size, align);
 		return sid;
 	}
 
@@ -147,7 +148,7 @@ impl Module {
 
 	pub fn set_struct_drop(&self, sid: StructId, drop_fn: FunctionId) {
 		var cur = self.structs[sid.value as usz];
-		cur.drop_fn = OptFunction.SOME(drop_fn);
+		cur.drop_fn = Option<FunctionId>.SOME(drop_fn);
 		self.structs[sid.value as usz] = cur;
 	}
 
@@ -194,7 +195,7 @@ impl Module {
 	fn fn_mut(&self, fid: FunctionId): &Function =>
 		self.functions.at_ptr(fid.value as usz);
 
-	pub fn set_fn_varargs(&self, fid: FunctionId, vp: OptVarargPack) {
+	pub fn set_fn_varargs(&self, fid: FunctionId, vp: Option<VarargPack>) {
 		self.fn_mut(fid).varargs = vp;
 	}
 
@@ -214,7 +215,7 @@ impl Module {
 		self.fn_mut(fid).set_body(root);
 	}
 
-	pub fn set_local_drop(&self, fid: FunctionId, lid: LocalId, drop_fn: OptFunction) {
+	pub fn set_local_drop(&self, fid: FunctionId, lid: LocalId, drop_fn: Option<FunctionId>) {
 		val f = self.fn_mut(fid);
 		var ld = f.locals[lid.value as usz];
 		ld.drop_fn = drop_fn;
@@ -226,7 +227,7 @@ impl Module {
 
 	pub fn fn_add_local(
 		&self, fid: FunctionId, name: str, ty: TypeId,
-		drop_fn: OptFunction = OptFunction.NONE, is_ptr_borrow: bool = false
+		drop_fn: Option<FunctionId> = Option<FunctionId>.NONE, is_ptr_borrow: bool = false
 	): LocalId => self.fn_mut(fid).add_local(name, ty, drop_fn, is_ptr_borrow);
 
 	pub fn fn_add_expr(&self, fid: FunctionId, ty: TypeId, kind: ExprKind): ExprId =>
@@ -283,7 +284,7 @@ impl Module {
 		f.arms.clear();
 		f.captures.clear();
 		f.safe_steps.clear();
-		f.body = OptStmt.NONE;
+		f.body = Option<StmtId>.NONE;
 	}
 
 	pub fn reserve_function(&self, link_name: str, ret_ty: TypeId): FunctionId {

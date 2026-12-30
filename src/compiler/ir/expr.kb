@@ -1,6 +1,7 @@
 mod compiler.ir;
 
 use std.traits.Stringer;
+use std.option.Option;
 use compiler.core.Span;
 
 /*
@@ -134,16 +135,16 @@ pub struct TagCheck {
 	pub check_null: bool = false,
 	pub tag_value: i64 = 0,
 	pub tag_field_idx: u32 = 0,
-	pub target_enum: OptEnum = OptEnum.NONE,
-	pub target_struct: OptStruct = OptStruct.NONE,
+	pub target_enum: Option<EnumId> = Option<EnumId>.NONE,
+	pub target_struct: Option<StructId> = Option<StructId>.NONE,
 	pub payload_ptr: bool = false
 }
 
 pub struct MatchArm {
 	pub patterns: IdRange,
 	pub is_else: bool = false,
-	pub body_stmt: OptStmt = OptStmt.NONE,
-	pub body_expr: OptExpr = OptExpr.NONE,
+	pub body_stmt: Option<StmtId> = Option<StmtId>.NONE,
+	pub body_expr: Option<ExprId> = Option<ExprId>.NONE,
 	pub span: Span = Span()
 }
 
@@ -152,11 +153,6 @@ pub type CaptureInit(ExprId);
 pub struct VarargPack {
 	pub fixed_count: u32 = 0,
 	pub elem_ty: TypeId
-}
-
-pub enum OptVarargPack {
-	NONE,
-	SOME(pack: VarargPack)
 }
 
 pub enum SafeStepKind {
@@ -197,32 +193,32 @@ pub enum ExprKind {
 
 	// Aggregates & closures
 	StructInit(sid: StructId, fields: IdRange),
-	EnumInit(eid: EnumId, variant_idx: u32, args: IdRange, origin: OptFaultLoc),
+	EnumInit(eid: EnumId, variant_idx: u32, args: IdRange, origin: Option<FaultLoc>),
 	TupleInit(elems: IdRange),
 	ArrayInit(elem_ty: TypeId, elems: IdRange),
-	ClosureInit(trampoline: FunctionId, env_struct: OptStruct, captures: IdRange),
+	ClosureInit(trampoline: FunctionId, env_struct: Option<StructId>, captures: IdRange),
 
 	// Calls
-	CallDirect(fn_id: FunctionId, args: IdRange, varargs: OptVarargPack),
+	CallDirect(fn_id: FunctionId, args: IdRange, varargs: Option<VarargPack>),
 	CallExtern(ext_id: ExternId, args: IdRange),
 	CallFunctionPtr(callee: ExprId, args: IdRange),
 	CallClosure(callee: ExprId, args: IdRange),
 	CallIntrinsic(intr: Intrinsic, args: IdRange),
 
 	// Error unions & null-safety
-	EuWrap(is_ok: bool, value: OptExpr, is_main_result: bool, fail_loc: OptFaultLoc),
-	Try(operand: ExprId, ok_ty: TypeId, target_is_main_result: bool, fail_loc: OptFaultLoc),
+	EuWrap(is_ok: bool, value: Option<ExprId>, is_main_result: bool, fail_loc: Option<FaultLoc>),
+	Try(operand: ExprId, ok_ty: TypeId, target_is_main_result: bool, fail_loc: Option<FaultLoc>),
 	Unwrap(operand: ExprId),
-	Catch(operand: ExprId, err_local: OptLocal, handler: CatchHandler),
+	Catch(operand: ExprId, err_local: Option<LocalId>, handler: CatchHandler),
 	SafeNav(base: ExprId, steps: IdRange),
-	Elvis(lhs: ExprId, rhs_expr: OptExpr, rhs_stmt: OptStmt),
+	Elvis(lhs: ExprId, rhs_expr: Option<ExprId>, rhs_stmt: Option<StmtId>),
 
 	// Control flow & pattern matching
 	If(cond: ExprId, then_expr: ExprId, else_expr: ExprId),
-	Match(subject: OptExpr, arms: IdRange),
-	TagTest(subject: ExprId, check: TagCheck, alias_local: OptLocal),
+	Match(subject: Option<ExprId>, arms: IdRange),
+	TagTest(subject: ExprId, check: TagCheck, alias_local: Option<LocalId>),
 	RangeTest(val_expr: ExprId, start_expr: ExprId, end_expr: ExprId, inclusive: bool, is_unsigned: bool),
-	Block(stmts: IdRange, tail: OptExpr)
+	Block(stmts: IdRange, tail: Option<ExprId>)
 }
 
 pub struct Expr {

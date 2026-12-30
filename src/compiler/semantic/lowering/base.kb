@@ -1,6 +1,7 @@
 mod compiler.semantic.lowering;
 
 use std.collections.List;
+use std.option.Option;
 
 use compiler.ast.*;
 use compiler.ir.*;
@@ -41,13 +42,13 @@ pub struct LocalBinding {
 	pub sem_ty: ?*Type = null,
 	pub is_ptr_borrow: bool = false,
 	pub smart_data_field_idx: i32 = -1,
-	pub smart_data_enum: OptEnum = OptEnum.NONE,
-	pub smart_variant_struct: OptStruct = OptStruct.NONE
+	pub smart_data_enum: Option<EnumId> = Option<EnumId>.NONE,
+	pub smart_variant_struct: Option<StructId> = Option<StructId>.NONE
 }
 
 pub struct LambdaLiftJob {
 	pub trampoline_id: FunctionId,
-	pub env_sid: OptStruct,
+	pub env_sid: Option<StructId>,
 	pub node: *AstNode,
 	pub fn_sem: ?*Type = null,
 	pub cap_range: IdRange = IdRange(0, 0)

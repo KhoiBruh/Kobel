@@ -126,7 +126,7 @@ impl Module {
 			is .EuWrap as w -> {
 				val tag = if (w.is_ok) "ok" else "err";
 				val inner = when (w.value) {
-					is .SOME as v -> self.format_expr(fn_idx, v.id);
+					is .SOME as v -> self.format_expr(fn_idx, v.value);
 					is .NONE -> "";
 				};
 				yield "eu_${tag}(${inner})";
@@ -168,7 +168,7 @@ impl Module {
 			is .LocalInit as li -> {
 				val loc = f[li.local];
 				val rhs = when (li.init) {
-					is .SOME as v -> " = ${self.format_expr(fn_idx, v.id)}";
+					is .SOME as v -> " = ${self.format_expr(fn_idx, v.value)}";
 					is .NONE -> " = zero";
 				};
 				yield "${pad}let %${loc.name}(${li.local}): ${self.format_type(loc.ty)}${rhs}\n";
@@ -178,9 +178,9 @@ impl Module {
 				var sb = StringBuilder();
 				sb.append("${pad}if ${self.format_expr(fn_idx, ifs.cond)}\n");
 				sb.append(self.format_stmt(fn_idx, ifs.then_stmt, depth + 1));
-				if (ifs.else_stmt is OptStmt.SOME as el) {
+				if (ifs.else_stmt is .SOME as el) {
 					sb.append("${pad}else\n");
-					sb.append(self.format_stmt(fn_idx, el.id, depth + 1));
+					sb.append(self.format_stmt(fn_idx, el.value, depth + 1));
 				}
 				yield sb.to_str();
 			}
@@ -192,13 +192,13 @@ impl Module {
 			}
 			is .Match as mt -> "${pad}match (arms=${mt.arms.count})\n";
 			is .Return as r -> when (r.value) {
-				is .SOME as v -> "${pad}return ${self.format_expr(fn_idx, v.id)}\n";
+				is .SOME as v -> "${pad}return ${self.format_expr(fn_idx, v.value)}\n";
 				is .NONE -> "${pad}return\n";
 			};
 			is .Break -> "${pad}break\n";
 			is .Continue -> "${pad}continue\n";
 			is .Yield as y -> when (y.value) {
-				is .SOME as v -> "${pad}yield ${self.format_expr(fn_idx, v.id)}\n";
+				is .SOME as v -> "${pad}yield ${self.format_expr(fn_idx, v.value)}\n";
 				is .NONE -> "${pad}yield\n";
 			};
 			is .Defer as d -> {
@@ -262,8 +262,8 @@ impl Module {
 				sb.append("%${loc.name}: ${self.format_type(loc.ty)}");
 			}
 			sb.append("): ${self.format_type(f.ret_ty)}\n");
-			if (f.body is OptStmt.SOME as b) {
-				sb.append(self.format_stmt(fi, b.id, 1));
+			if (f.body is .SOME as b) {
+				sb.append(self.format_stmt(fi, b.value, 1));
 			}
 		}
 

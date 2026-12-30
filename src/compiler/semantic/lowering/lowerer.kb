@@ -1,6 +1,7 @@
 mod compiler.semantic.lowering;
 
 use std.collections.*;
+use std.option.Option;
 
 use compiler.core.Span;
 use compiler.ast.*;
@@ -58,16 +59,16 @@ pub struct IrLowerer {
 	pub scopes: List<LocalBinding> = List(),
 	pub scope_marks: List<usz> = List(),
 	pub yield_ty_stack: List<TypeId> = List(),
-	pub active_env_local: OptLocal = OptLocal.NONE,
-	pub active_env_sid: OptStruct = OptStruct.NONE,
+	pub active_env_local: Option<LocalId> = Option<LocalId>.NONE,
+	pub active_env_sid: Option<StructId> = Option<StructId>.NONE,
 	pub active_cap_names: List<str> = List(),
 	pub active_cap_tys: List<TypeId> = List(),
 	pub active_cap_sem_tys: List<*Type> = List(),
 	pub active_cap_by_ref: List<bool> = List(),
 	pub cur_vararg_name: str = "",
-	pub cur_vararg_data: OptLocal = OptLocal.NONE,
-	pub cur_vararg_len: OptLocal = OptLocal.NONE,
-	pub cur_vararg_elem_ty: OptType = OptType.NONE
+	pub cur_vararg_data: Option<LocalId> = Option<LocalId>.NONE,
+	pub cur_vararg_len: Option<LocalId> = Option<LocalId>.NONE,
+	pub cur_vararg_elem_ty: Option<TypeId> = Option<TypeId>.NONE
 }
 
 impl IrLowerer {
