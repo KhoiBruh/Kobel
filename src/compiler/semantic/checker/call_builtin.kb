@@ -213,39 +213,27 @@ impl BodyChecker {
 	fn find_fn_template_for(&self, name: str): ?*GenericTemplate {
 		val d = self.decl;
 		if (d != null) return d.find_fn_template(name);
-		var decl_p = DeclarationCollector(
-			self.symtab, self.arena, self.symtab.current_module,
-			List<Diagnostic>(), false, self.current_self_type
-		);
+		var decl_p = self.temp_decl(self.current_self_type);
 		val tmpl = decl_p.find_fn_template(name);
-		self.arena = decl_p.arena;
-		self.errors.extend(decl_p.errors);
+		self.finish_temp_decl(decl_p);
 		return tmpl;
 	}
 
 	fn find_struct_template_for(&self, name: str): ?*GenericTemplate {
 		val d = self.decl;
 		if (d != null) return d.find_struct_template(name);
-		var decl_p = DeclarationCollector(
-			self.symtab, self.arena, self.symtab.current_module,
-			List<Diagnostic>(), false, self.current_self_type
-		);
+		var decl_p = self.temp_decl(self.current_self_type);
 		val tmpl = decl_p.find_struct_template(name);
-		self.arena = decl_p.arena;
-		self.errors.extend(decl_p.errors);
+		self.finish_temp_decl(decl_p);
 		return tmpl;
 	}
 
 	fn find_alias_template_for(&self, name: str): ?*GenericTemplate {
 		val d = self.decl;
 		if (d != null) return d.find_alias_template(name);
-		var decl_p = DeclarationCollector(
-			self.symtab, self.arena, self.symtab.current_module,
-			List<Diagnostic>(), false, self.current_self_type
-		);
+		var decl_p = self.temp_decl(self.current_self_type);
 		val tmpl = decl_p.find_alias_template(name);
-		self.arena = decl_p.arena;
-		self.errors.extend(decl_p.errors);
+		self.finish_temp_decl(decl_p);
 		return tmpl;
 	}
 
@@ -254,60 +242,42 @@ impl BodyChecker {
 	): *Type {
 		val d = self.decl;
 		if (d != null) {
-			d.current_module = self.symtab.current_module;
-			d.current_self_type = self.current_self_type;
-			val err_mark = d.errors.len;
+			val err_mark = self.prepare_decl(d, self.current_self_type);
 			val ty = d.resolve_alias_template(tmpl, arg_asts, call_node);
-			for (i in err_mark..<d.errors.len) self.errors += d.errors[i];
+			self.sync_decl_errors(d, err_mark);
 			return ty;
 		}
-		var decl_p = DeclarationCollector(
-			self.symtab, self.arena, self.symtab.current_module,
-			List<Diagnostic>(), false, self.current_self_type
-		);
+		var decl_p = self.temp_decl(self.current_self_type);
 		val ty = decl_p.resolve_alias_template(tmpl, arg_asts, call_node);
-		self.arena = decl_p.arena;
-		self.errors.extend(decl_p.errors);
+		self.finish_temp_decl(decl_p);
 		return ty;
 	}
 
 	fn instantiate_template_fn(&self, tmpl: *GenericTemplate, *arg_asts: List<&AstNode>): str {
 		val d = self.decl;
 		if (d != null) {
-			d.current_module = self.symtab.current_module;
-			d.current_self_type = self.current_self_type;
-			val err_mark = d.errors.len;
+			val err_mark = self.prepare_decl(d, self.current_self_type);
 			val cname = d.instantiate_fn(tmpl, arg_asts);
-			for (i in err_mark..<d.errors.len) self.errors += d.errors[i];
+			self.sync_decl_errors(d, err_mark);
 			return cname;
 		}
-		var decl_p = DeclarationCollector(
-			self.symtab, self.arena, self.symtab.current_module,
-			List<Diagnostic>(), false, self.current_self_type
-		);
+		var decl_p = self.temp_decl(self.current_self_type);
 		val cname = decl_p.instantiate_fn(tmpl, arg_asts);
-		self.arena = decl_p.arena;
-		self.errors.extend(decl_p.errors);
+		self.finish_temp_decl(decl_p);
 		return cname;
 	}
 
 	fn instantiate_template_struct(&self, tmpl: *GenericTemplate, *arg_asts: List<&AstNode>): *Type {
 		val d = self.decl;
 		if (d != null) {
-			d.current_module = self.symtab.current_module;
-			d.current_self_type = self.current_self_type;
-			val err_mark = d.errors.len;
+			val err_mark = self.prepare_decl(d, self.current_self_type);
 			val ty = d.instantiate_struct(tmpl, arg_asts);
-			for (i in err_mark..<d.errors.len) self.errors += d.errors[i];
+			self.sync_decl_errors(d, err_mark);
 			return ty;
 		}
-		var decl_p = DeclarationCollector(
-			self.symtab, self.arena, self.symtab.current_module,
-			List<Diagnostic>(), false, self.current_self_type
-		);
+		var decl_p = self.temp_decl(self.current_self_type);
 		val ty = decl_p.instantiate_struct(tmpl, arg_asts);
-		self.arena = decl_p.arena;
-		self.errors.extend(decl_p.errors);
+		self.finish_temp_decl(decl_p);
 		return ty;
 	}
 
@@ -333,9 +303,11 @@ impl BodyChecker {
 			val e_sym = sym ?: self.symtab.lookup(ei.c_name) ?: self.symtab.lookup(ei.name) ?: return null;
 			val mi_opt = ei.find_member(mem.member);
 			if (mi_opt == null) {
-				if (e_sym.type_ptr is TypePayload.Struct as es && es.info.find_static_method(mem.member) != null) {
-					return null;
-				}
+				if (
+					e_sym.type_ptr is TypePayload.Struct as es &&
+					es.info.find_static_method(mem.member) != null
+				) return null;
+
 				val kind_lbl = if (ei.is_fault) "Fault" else "Enum";
 				self.report_error(node, "${kind_lbl} '${enum_id.name}' has no variant '${mem.member}'");
 				return self.prims().t_none();
@@ -373,8 +345,10 @@ impl BodyChecker {
 			), node.span);
 			ctor.span = node.span;
 			self.set_resolved(node, ctor);
+
 			return e_sym.type_ptr;
 		}
+
 		return null;
 	}
 

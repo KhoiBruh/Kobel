@@ -131,23 +131,11 @@ impl CompileOptions {
 	): !CompilerErr {
 		var lowerer = IrLowerer(symtab, decl_p);
 		lowerer.lower_program(program) !: err -> {
-			val msg = when (err) {
-				is LowerError.UnsupportedNode as e -> e.detail;
-				is LowerError.UnresolvedSymbol as e -> e.detail;
-				is LowerError.InvalidSignature as e -> e.detail;
-			};
-			println("Error: IR lowering failed (${err}: ${msg})");
+			println("Error: IR lowering failed (${err}: ${err.detail()})");
 			return CompilerErr.SemanticFailed;
 		};
 		lowerer.ir.verify() !: err -> {
-			val msg = when (err) {
-				is VerifyError.OutOfBoundsId as e -> e.detail;
-				is VerifyError.InvalidCallArity as e -> e.detail;
-				is VerifyError.InvalidReturn as e -> e.detail;
-				is VerifyError.VoidValueUse as e -> e.detail;
-				is VerifyError.MissingBody as e -> e.detail;
-			};
-			println("Error: IR verification failed (${err}: ${msg})");
+			println("Error: IR verification failed (${err}: ${err.detail()})");
 			if (!self.emit_ir_path.empty()) {
 				Path(self.emit_ir_path).write_text(lowerer.ir.format()) !: _ -> {};
 			}
@@ -166,21 +154,11 @@ impl CompileOptions {
 		if (!self.quiet) println("[4/4] Generating LLVM IR via LLVM-C API...");
 		var cg = IrCodeGen();
 		cg.emit_module(lowerer.ir) !: err -> {
-			val msg = when (err) {
-				is CodegenError.InvalidHandle as e -> e.detail;
-				is CodegenError.UnresolvedTarget as e -> e.detail;
-				is CodegenError.VerificationFailed as e -> e.detail;
-			};
-			println("Error: IR codegen failed (${err}: ${msg})");
+			println("Error: IR codegen failed (${err}: ${err.detail()})");
 			return CompilerErr.BackendFailed;
 		};
 		cg.verify() !: err -> {
-			val msg = when (err) {
-				is CodegenError.InvalidHandle as e -> e.detail;
-				is CodegenError.UnresolvedTarget as e -> e.detail;
-				is CodegenError.VerificationFailed as e -> e.detail;
-			};
-			println("Error: LLVM IR verification failed (${err}: ${msg})");
+			println("Error: LLVM IR verification failed (${err}: ${err.detail()})");
 			if (self.only_emit_ll) {
 				Path(self.emit_ll_path).write_text(cg.print_ir()) !: _ -> {};
 			}

@@ -19,6 +19,16 @@ pub fault VerifyError {
 	MissingBody(detail: str)("Concrete IR function is missing a body statement")
 }
 
+impl VerifyError {
+	pub fn detail(*self): str => when (self) {
+		is .OutOfBoundsId as e -> e.detail;
+		is .InvalidCallArity as e -> e.detail;
+		is .InvalidReturn as e -> e.detail;
+		is .VoidValueUse as e -> e.detail;
+		is .MissingBody as e -> e.detail;
+	};
+}
+
 impl Module {
 
 	fn check_type_id(*self, id: TypeId, ctx: str): !VerifyError {
@@ -61,6 +71,12 @@ impl Module {
 		val end = (range.start as usz) + (range.count as usz);
 		if (end > pool_len) {
 			return VerifyError.OutOfBoundsId("${ctx}: range [${range.start}..+${range.count}] exceeds pool len ${pool_len}");
+		}
+	}
+
+	fn check_local_id(*self, f: *Function, id: LocalId, ctx: str): !VerifyError {
+		if ((id.value as usz) >= f.locals.len) {
+			return VerifyError.OutOfBoundsId("${ctx}: bad ${id}");
 		}
 	}
 
@@ -109,11 +125,7 @@ impl Module {
 		val pl = f[pid];
 		self.check_type_id(pl.ty, ctx)?;
 		when (pl.kind) {
-			is .Local as l -> {
-				if ((l.local.value as usz) >= f.locals.len) {
-					return VerifyError.OutOfBoundsId("${ctx}: bad ${l.local}");
-				}
-			}
+			is .Local as l -> self.check_local_id(f, l.local, ctx)?;
 			is .Global as g -> self.check_global_id(g.global, ctx)?;
 			is .Deref as d -> self.verify_expr(fn_idx, d.ptr, ctx)?;
 			is .Field as fl -> {
@@ -170,11 +182,7 @@ impl Module {
 		when (ex.kind) {
 			is .IntLit, .FloatLit, .BoolLit, .CharLit, .StrLit, .NullLit, .ZeroInit -> {}
 			is .Load as l -> self.verify_place(fn_idx, l.place, ctx)?;
-			is .Move as m -> {
-				if ((m.local.value as usz) >= f.locals.len) {
-					return VerifyError.OutOfBoundsId("${ctx}: move of bad ${m.local}");
-				}
-			}
+			is .Move as m -> self.check_local_id(f, m.local, ctx)?;
 			is .AddrOf as a -> self.verify_place(fn_idx, a.place, ctx)?;
 			is .FunctionRef as fr -> self.check_fn_id(fr.fn_id, ctx)?;
 			is .ExternRef as er -> self.check_extern_id(er.ext_id, ctx)?;
@@ -261,11 +269,7 @@ impl Module {
 			is .Unwrap as uw -> self.verify_value_expr(fn_idx, uw.operand, ctx)?;
 			is .Catch as ct -> {
 				self.verify_value_expr(fn_idx, ct.operand, ctx)?;
-				if (ct.err_local is OptLocal.SOME as el) {
-					if ((el.id.value as usz) >= f.locals.len) {
-						return VerifyError.OutOfBoundsId("${ctx}: catch bad ${el.id}");
-					}
-				}
+				if (ct.err_local is OptLocal.SOME as el) self.check_local_id(f, el.id, ctx)?;
 				when (ct.handler) {
 					is .Expr as he -> self.verify_expr(fn_idx, he.expr, ctx)?;
 					is .Stmt as hs -> self.verify_stmt(fn_idx, hs.stmt, ctx)?;
@@ -291,11 +295,7 @@ impl Module {
 			}
 			is .TagTest as tt -> {
 				self.verify_expr(fn_idx, tt.subject, ctx)?;
-				if (tt.alias_local is OptLocal.SOME as al) {
-					if ((al.id.value as usz) >= f.locals.len) {
-						return VerifyError.OutOfBoundsId("${ctx}: tag_test bad ${al.id}");
-					}
-				}
+				if (tt.alias_local is OptLocal.SOME as al) self.check_local_id(f, al.id, ctx)?;
 			}
 			is .RangeTest as rt -> {
 				self.verify_value_expr(fn_idx, rt.val_expr, ctx)?;
@@ -338,9 +338,7 @@ impl Module {
 			}
 			is .Expr as e -> self.verify_expr(fn_idx, e.expr, ctx)?;
 			is .LocalInit as li -> {
-				if ((li.local.value as usz) >= f.locals.len) {
-					return VerifyError.OutOfBoundsId("${ctx}: init bad ${li.local}");
-				}
+				self.check_local_id(f, li.local, ctx)?;
 				if (li.init is OptExpr.SOME as init_e) {
 					self.verify_expr(fn_idx, init_e.id, ctx)?;
 				}
@@ -348,12 +346,8 @@ impl Module {
 			is .Assign as a -> {
 				self.verify_place(fn_idx, a.place, ctx)?;
 				self.verify_expr(fn_idx, a.value, ctx)?;
-				if (a.drop_before is OptLocal.SOME as dl && (dl.id.value as usz) >= f.locals.len) {
-					return VerifyError.OutOfBoundsId("${ctx}: assign drop_before bad ${dl.id}");
-				}
-				if (a.reactivate is OptLocal.SOME as rl && (rl.id.value as usz) >= f.locals.len) {
-					return VerifyError.OutOfBoundsId("${ctx}: assign reactivate bad ${rl.id}");
-				}
+				if (a.drop_before is OptLocal.SOME as dl) self.check_local_id(f, dl.id, ctx)?;
+				if (a.reactivate is OptLocal.SOME as rl) self.check_local_id(f, rl.id, ctx)?;
 			}
 			is .If as ifs -> {
 				self.verify_value_expr(fn_idx, ifs.cond, ctx)?;
@@ -445,11 +439,7 @@ impl Module {
 			val f = self.functions.at_ptr(fi);
 			val ctx = "fn ${f.link_name}";
 			self.check_type_id(f.ret_ty, ctx)?;
-			for (lid in f.params) {
-				if ((lid.value as usz) >= f.locals.len) {
-					return VerifyError.OutOfBoundsId("${ctx}: param ${lid} out of bounds");
-				}
-			}
+			for (lid in f.params) self.check_local_id(f, lid, ctx)?;
 			for (loc in f.locals) {
 				self.check_type_id(loc.ty, ctx)?;
 				if (loc.drop_fn is OptFunction.SOME as df) self.check_fn_id(df.id, ctx)?;

@@ -434,25 +434,38 @@ impl BodyChecker {
 		self.errors += Diagnostic.error(node.span, self.symtab.current_module, msg);
 	}
 
+	fn temp_decl(*self, self_ty: ?*Type) => DeclarationCollector(
+		self.symtab, self.arena, self.symtab.current_module,
+		List<Diagnostic>(), false, self_ty
+	);
+
+	fn prepare_decl(*self, d: &DeclarationCollector, self_ty: ?*Type): usz {
+		d.current_module = self.symtab.current_module;
+		d.current_self_type = self_ty;
+		return d.errors.len;
+	}
+
+	fn sync_decl_errors(&self, d: *DeclarationCollector, err_mark: usz) {
+		for (i in err_mark..<d.errors.len) self.errors += d.errors[i];
+	}
+
+	fn finish_temp_decl(&self, dp: &DeclarationCollector) {
+		self.arena = dp.arena;
+		self.errors.extend(dp.errors);
+	}
+
 	pub fn resolve_type(&self, node: &AstNode): *Type {
 		val d = self.decl;
 		if (d != null) {
-			d.current_module = self.symtab.current_module;
-			d.current_self_type = self.current_self_type;
-			val err_mark = d.errors.len;
+			val err_mark = self.prepare_decl(d, self.current_self_type);
 			val ty = d.resolve_ast_type(node);
-			for (i in err_mark..<d.errors.len) self.errors += d.errors[i];
+			self.sync_decl_errors(d, err_mark);
 			if (self.current_rec != null) self.set_ann_ty(node, ty);
 			return ty;
 		}
-
-		var decl_p = DeclarationCollector(
-			self.symtab, self.arena, self.symtab.current_module,
-			List<Diagnostic>(), false, self.current_self_type
-		);
+		var decl_p = self.temp_decl(self.current_self_type);
 		val ty = decl_p.resolve_ast_type(node);
-		self.arena = decl_p.arena;
-		self.errors.extend(decl_p.errors);
+		self.finish_temp_decl(decl_p);
 		if (self.current_rec != null) self.set_ann_ty(node, ty);
 		return ty;
 	}
@@ -460,14 +473,9 @@ impl BodyChecker {
 	pub fn find_method_template_for(&self, name: str, self_type: str): ?*GenericTemplate {
 		val d = self.decl;
 		if (d != null) return d.find_method_template(name, self_type);
-
-		var decl_p = DeclarationCollector(
-			self.symtab, self.arena, self.symtab.current_module,
-			List<Diagnostic>(), false, self.current_self_type
-		);
+		var decl_p = self.temp_decl(self.current_self_type);
 		val tmpl = decl_p.find_method_template(name, self_type);
-		self.arena = decl_p.arena;
-		self.errors.extend(decl_p.errors);
+		self.finish_temp_decl(decl_p);
 		return tmpl;
 	}
 
@@ -479,21 +487,14 @@ impl BodyChecker {
 	): str {
 		val d = self.decl;
 		if (d != null) {
-			d.current_module = self.symtab.current_module;
-			d.current_self_type = obj_ty;
-			val err_mark = d.errors.len;
+			val err_mark = self.prepare_decl(d, obj_ty);
 			val cname = d.instantiate_fn(tmpl, arg_asts);
-			for (i in err_mark..<d.errors.len) self.errors += d.errors[i];
+			self.sync_decl_errors(d, err_mark);
 			return cname;
 		}
-
-		var decl_p = DeclarationCollector(
-			self.symtab, self.arena, self.symtab.current_module,
-			List<Diagnostic>(), false, obj_ty
-		);
+		var decl_p = self.temp_decl(obj_ty);
 		val cname = decl_p.instantiate_fn(tmpl, arg_asts);
-		self.arena = decl_p.arena;
-		self.errors.extend(decl_p.errors);
+		self.finish_temp_decl(decl_p);
 		return cname;
 	}
 

@@ -18,6 +18,14 @@ pub fault LowerError {
 	InvalidSignature(detail: str)("Function signature could not be determined during IR lowering")
 }
 
+impl LowerError {
+	pub fn detail(*self): str => when (self) {
+		is .UnsupportedNode as e -> e.detail;
+		is .UnresolvedSymbol as e -> e.detail;
+		is .InvalidSignature as e -> e.detail;
+	};
+}
+
 pub struct FnDefRecord {
 	pub node: *AstNode,
 	pub self_struct: ?*StructType = null,
