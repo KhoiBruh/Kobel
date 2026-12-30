@@ -9,12 +9,12 @@
 #
 # Usage:
 #   powershell -ExecutionPolicy Bypass -File scripts/package_win.ps1
-#   powershell -ExecutionPolicy Bypass -File scripts/package_win.ps1 -LlvmBin D:\LLVM\bin -Version 2.0.1
+#   powershell -ExecutionPolicy Bypass -File scripts/package_win.ps1 -LlvmBin D:\LLVM\bin -Version 2.0.2
 
 param(
     [string]$Compiler = "build/kobel.exe",
     [string]$LlvmBin = "D:\LLVM\bin",
-    [string]$Version = "2.0.1",
+    [string]$Version = "2.0.2",
     [string]$OutRoot = "dist/kobel-win-x64"
 )
 
