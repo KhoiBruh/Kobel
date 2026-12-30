@@ -5,7 +5,7 @@
 #
 # Every gate uses the compiler in $Kobel (default: build/kobel.exe), so rebuild
 # that binary first if you changed compiler sources (`kobel build`), or point
-# -Kobel at the preview bundle compiler in dist/kobel-preview-win-x64/.
+# -Kobel at the seed bundle compiler in dist/kobel-win-x64/.
 
 param(
     [switch]$Update,
@@ -16,7 +16,7 @@ $ErrorActionPreference = "Stop"
 
 if (-not (Test-Path $Kobel)) {
     Write-Host "[ERROR] compiler not found: $Kobel" -ForegroundColor Red
-    Write-Host "        build it first (e.g. .\dist\kobel-preview-win-x64\kobel.exe build)"
+    Write-Host "        build it first (e.g. .\dist\kobel-win-x64\kobel.exe build)"
     exit 1
 }
 

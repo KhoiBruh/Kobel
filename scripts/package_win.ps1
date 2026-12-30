@@ -1,21 +1,21 @@
-# Packages a self-contained Windows x64 preview bundle of Kobel:
-#   dist/kobel-preview-win-x64/
+# Packages a self-contained Windows x64 release bundle of Kobel:
+#   dist/kobel-win-x64/
 #     kobel.exe         (built with -O2 via LLVM-C backend)
 #     LLVM-C.dll        (LLVM-C runtime library)
 #     lld-link.exe      (COFF linker)
 #     lib/std/          (Kobel standard library)
 #     README.txt        (quick-start notes)
-#   dist/kobel-preview-win-x64.zip
+#   dist/kobel-win-x64.zip
 #
 # Usage:
 #   powershell -ExecutionPolicy Bypass -File scripts/package_win.ps1
-#   powershell -ExecutionPolicy Bypass -File scripts/package_win.ps1 -LlvmBin D:\LLVM\bin -Version 1.0.0-alpha.1
+#   powershell -ExecutionPolicy Bypass -File scripts/package_win.ps1 -LlvmBin D:\LLVM\bin -Version 2.0.1
 
 param(
     [string]$Compiler = "build/kobel.exe",
     [string]$LlvmBin = "D:\LLVM\bin",
-    [string]$Version = "1.0.0-alpha.1",
-    [string]$OutRoot = "dist/kobel-preview-win-x64"
+    [string]$Version = "2.0.1",
+    [string]$OutRoot = "dist/kobel-win-x64"
 )
 
 $ErrorActionPreference = "Stop"
@@ -44,7 +44,7 @@ Write-Host "=== [1/4] Building optimized kobel.exe (-O2)..." -ForegroundColor Cy
 $outExe = Join-Path $OutRoot "kobel.exe"
 & $Compiler "src/main.kb" -O2 -o $outExe
 if ($LASTEXITCODE -ne 0) {
-    Write-Host "[ERROR] Failed to build preview kobel.exe (exit $LASTEXITCODE)" -ForegroundColor Red
+    Write-Host "[ERROR] Failed to build kobel.exe (exit $LASTEXITCODE)" -ForegroundColor Red
     exit $LASTEXITCODE
 }
 
@@ -57,8 +57,8 @@ Copy-Item -Recurse "lib/std" (Join-Path $outLib "std")
 
 Write-Host "=== [3/4] Writing README.txt..." -ForegroundColor Cyan
 $readme = @"
-Kobel Compiler v$Version (Windows x64 Preview)
-================================================
+Kobel Compiler v$Version (Windows x64)
+========================================
 
 Bundled contents:
   - kobel.exe       Self-hosted Kobel compiler (LLVM-C API backend, -O2)
@@ -89,5 +89,5 @@ Compress-Archive -Path "$OutRoot/*" -DestinationPath $zipPath -CompressionLevel 
 $dirBytes = (Get-ChildItem -Recurse -File $OutRoot | Measure-Object -Property Length -Sum).Sum
 $zipBytes = (Get-Item $zipPath).Length
 Write-Host ""
-Write-Host ("[OK] Preview directory: {0} ({1:N1} MB)" -f $OutRoot, ($dirBytes / 1MB)) -ForegroundColor Green
-Write-Host ("[OK] Preview archive:   {0} ({1:N1} MB)" -f $zipPath, ($zipBytes / 1MB)) -ForegroundColor Green
+Write-Host ("[OK] Release directory: {0} ({1:N1} MB)" -f $OutRoot, ($dirBytes / 1MB)) -ForegroundColor Green
+Write-Host ("[OK] Release archive:   {0} ({1:N1} MB)" -f $zipPath, ($zipBytes / 1MB)) -ForegroundColor Green

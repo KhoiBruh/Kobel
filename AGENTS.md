@@ -5,16 +5,16 @@ Self-hosted Kobel language. The real compiler is written in Kobel (`src/`), emit
 ## Bootstrap lifecycle (must understand)
 
 ```
-preview bundle (kobel.exe + LLVM-C.dll + lld-link.exe, via scripts/package_win.ps1) ──▶ build/kobel.exe (v1)
+seed bundle (kobel.exe + LLVM-C.dll + lld-link.exe, via scripts/package_win.ps1) ──▶ build/kobel.exe (v1)
 build/kobel.exe <src> ──▶ self-compile ──▶ byte-identical LLVM IR vs v1 → FIXPOINT
 ```
 
-The preview bundle is the seed (release artifact under `dist/`, gitignored); there is no C seed anymore. See `docs/remove-c-backend-plan.md`.
+The release bundle is the seed (release artifact under `dist/`, gitignored); there is no C seed anymore. See `docs/remove-c-backend-plan.md`.
 
 ## Build / check commands
 
 ```bat
-dist\kobel-preview-win-x64\kobel.exe build    :: seed-build v1 from src/main.kb → build/kobel.exe
+dist\kobel-win-x64\kobel.exe build            :: seed-build v1 from src/main.kb → build/kobel.exe
 powershell -File scripts/check.ps1            :: standard gate: build → test → snap → fixpoint
 powershell -File scripts/check.ps1 -Update    :: accept current IR digests (snap --update)
 ```
@@ -39,13 +39,13 @@ kobel <source.kb> [-o exe] [-emit-ll f.ll] [-O0|-O1|-O2|-O3] [-I dir]
 
 After every compiler source change: rebuild, run `snap --update` only when
 the IR digest change is intentional (review the diff), and commit golden
-files. Cut a fresh preview seed when needed:
+files. Cut a fresh seed bundle when needed:
 
 ```
 powershell -File scripts/package_win.ps1
 ```
 
-`build/`, `dist/*` (the preview bundle is a release artifact, not committed), `*.exe`, `*.obj` are all gitignored.
+`build/`, `dist/*` (the release bundle is a release artifact, not committed), `*.exe`, `*.obj` are all gitignored.
 
 ## Source layout
 

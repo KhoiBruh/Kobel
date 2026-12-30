@@ -29,10 +29,10 @@ Native Executable (.exe)
 
 ## 2. Bootstrap Lifecycle & Fixpoint
 
-The bootstrap seed is the Windows x64 preview bundle (`kobel.exe` + `LLVM-C.dll` + `lld-link.exe` + `lib/std/`), cut by `scripts/package_win.ps1` from a built compiler and distributed as a release artifact. There is no C seed anymore; git history retains the removed C backend for reference.
+The bootstrap seed is the Windows x64 release bundle (`kobel.exe` + `LLVM-C.dll` + `lld-link.exe` + `lib/std/`), cut by `scripts/package_win.ps1` from a built compiler and distributed as a release artifact. There is no C seed anymore; git history retains the removed C backend for reference.
 
 ```
-preview kobel.exe <src> ──(compile)──▶ build/kobel.exe (v1)
+seed kobel.exe <src> ──(compile)──▶ build/kobel.exe (v1)
 build/kobel.exe <src> ──(self-compile)──▶ build/kobel.exe (v2)
   └─ byte-identical LLVM IR output vs v1 ──▶ FIXPOINT ACHIEVED
 ```
@@ -40,16 +40,16 @@ build/kobel.exe <src> ──(self-compile)──▶ build/kobel.exe (v2)
 ### Bootstrap Commands
 
 ```bat
-:: 1. Extract kobel-preview-win-x64.zip and add the folder to PATH
+:: 1. Extract kobel-win-x64.zip and add the folder to PATH
 ::    (so the bundled lld-link.exe is found; LLVM-C.dll sits next to kobel.exe)
 
-:: 2. Use the preview seed compiler to build v1 from source
-dist\kobel-preview-win-x64\kobel.exe build
+:: 2. Use the seed compiler to build v1 from source
+dist\kobel-win-x64\kobel.exe build
 
 :: 3. Run full verification gate (build -> test -> snap -> fixpoint)
 powershell -ExecutionPolicy Bypass -File scripts/check.ps1
 
-:: 4. Cut a new preview seed after making compiler changes
+:: 4. Cut a new release seed after making compiler changes
 powershell -ExecutionPolicy Bypass -File scripts/package_win.ps1
 ```
 
@@ -133,10 +133,10 @@ Kobel/
 │   ├── stdlib/                       # Standard library tests
 │   └── unit/                         # Compiler unit tests
 ├── dist/                             # Release artifacts (gitignored)
-│   └── kobel-preview-win-x64/        # Preview bundle: kobel.exe + LLVM-C.dll + lld-link.exe + lib/std
+│   └── kobel-win-x64/                # Release bundle: kobel.exe + LLVM-C.dll + lld-link.exe + lib/std
 ├── llvm/                             # LLVM-C 23.1.1 binding package (workspace member)
 ├── scripts/
-│   ├── package_win.ps1               # Builds the Windows x64 preview bundle (bootstrap seed)
+│   ├── package_win.ps1               # Builds the Windows x64 release bundle (bootstrap seed)
 │   └── check.ps1                     # CI quality gate runner
 ├── kobel.toml                        # Project build configuration
 └── AGENTS.md                         # Coding conventions and development rules
