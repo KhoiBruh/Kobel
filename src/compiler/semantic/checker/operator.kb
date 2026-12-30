@@ -536,7 +536,7 @@ impl BodyChecker {
 				if (ei.is_payload && base_ty is TypePayload.Struct as bs) {
 					val base_s = bs.info;
 					val dummy_t = self.arena.node(
-						NodeData.NamedType(base_s.c_name, List<&AstNode>()),
+						NodeData.NamedType(base_s.c_name, List<&AstNode>(), ""),
 						unwrapped_el.span
 					);
 					val is_node = self.arena.node(

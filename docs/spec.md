@@ -284,6 +284,8 @@ val area = when (c) {
 ```
 
 - Variants can store named payload fields.
+- Payload enums may declare generic type parameters (`enum Option<T> { NONE, SOME(value: T) }`, `enum Result<T, E> { OK(value: T), ERR(error: E) }`). Plain enums (without any payload variant) and payload enums with an explicit underlying type cannot declare generic type parameters.
+- Construct generic enum variants explicitly with `Enum<Args>.Variant` (unit) or `Enum<Args>.Variant(args...)` (payload), and match them with `is Enum<Args>.Variant [as alias]` or shorthand `is .Variant [as alias]` / `is [.A, .B]`. Methods and static functions may be attached with `impl Option<T> { ... }` (using `*self` / `self`, not `&self`).
 - `is Enum.Variant as alias` binds a pointer to the variant payload.
 - `!is Enum.Variant` tests the negation of a type or variant pattern (desugared to `!(x is Variant)`); `else` branches of `if (x !is Variant)` smart-cast `x`, and `as` alias binding is rejected with `!is`.
 - `is [A, B, ...]` and `!is [A, B, ...]` test whether a subject matches (or does not match) any type or variant in the list (with optional `.Variant` shorthand for payload enums and single-element smart casting); `as` alias binding and empty `[]` lists are rejected.

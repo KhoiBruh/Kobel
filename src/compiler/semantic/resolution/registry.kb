@@ -41,6 +41,19 @@ impl TypeResolver {
 					self.symtab.gen.alias_decls += self.generic_template(td.name, node, false);
 				}
 			}
+			is EnumDecl as e -> {
+				if (e.type_params.len > 0) {
+					val is_payload = e.members.any_ptr { m -> !m.payload.empty() };
+					if (e.underlying_type != null) {
+						self.report_error(node, "A payload enum cannot declare an underlying type");
+					}
+					if (!is_payload) {
+						self.report_error(node, "Plain enum '${e.name}' cannot declare generic type parameters; use a payload enum");
+					} else {
+						self.symtab.gen.struct_templates += self.generic_template(e.name, node, false);
+					}
+				}
+			}
 			is FnDecl as f -> {
 				if (f.type_params.len > 0) {
 					self.validate_fn_lambda_rules(node, f);
@@ -117,7 +130,7 @@ impl TypeResolver {
 			if (p.name != "self" || p.type_node != null) continue;
 
 			val prim = resolve_primitive_name(self.symtab.prims!, struct_name);
-			val named = self.arena.node(NodeData.NamedType(struct_name, List<&AstNode>()), span);
+			val named = self.arena.node(NodeData.NamedType(struct_name, List<&AstNode>(), ""), span);
 			val self_ty_node = if (prim != null) named
 				else when (p.receiver) {
 					Receiver.PTR_MUT -> self.arena.node(NodeData.PointerType(true, false, named), span);

@@ -294,62 +294,84 @@ impl BodyChecker {
 
 	fn check_enum_ctor_call(&self, node: &AstNode, mem: &MemberExpr, call: &CallExpr): ?*Type {
 		val obj = mem.object;
+		var owner_name = "";
+		var owner_ty: ?*Type = null;
+		var sym: ?*Symbol = null;
+		var ei: ?*EnumInfo = null;
 		if (obj is IdentifierExpr as enum_id) {
-			val sym = self.symtab.lookup(enum_id.name);
-			val ei = (if (sym != null) self.symtab.find_enum_info(sym.c_name)
-				else self.symtab.find_enum_info(enum_id.name)) ?: return null;
-			if (!ei.is_payload) return null;
-
-			val e_sym = sym ?: self.symtab.lookup(ei.c_name) ?: self.symtab.lookup(ei.name) ?: return null;
-			val mi_opt = ei.find_member(mem.member);
-			if (mi_opt == null) {
-				if (
-					e_sym.type_ptr is TypePayload.Struct as es &&
-					es.info.find_static_method(mem.member) != null
-				) return null;
-
-				val kind_lbl = if (ei.is_fault) "Fault" else "Enum";
-				self.report_error(node, "${kind_lbl} '${enum_id.name}' has no variant '${mem.member}'");
-				return self.prims().t_none();
+			owner_name = enum_id.name;
+			sym = self.symtab.lookup(enum_id.name);
+			ei = if (sym != null) self.symtab.find_enum_info(sym.c_name)
+				else self.symtab.find_enum_info(enum_id.name);
+		} else if (obj is NamedType as nt) {
+			owner_name = nt.name;
+			val resolved = self.resolve_type(obj);
+			owner_ty = resolved;
+			if (resolved is TypePayload.Struct as s) {
+				ei = self.symtab.find_enum_info(s.info.c_name)
+					?: self.symtab.find_enum_info(s.info.name);
+				sym = self.symtab.lookup(s.info.c_name)
+					?: self.symtab.gen.find_instance_symbol(s.info.c_name);
 			}
-			val mi = mi_opt;
+		} else {
+			return null;
+		}
+		if (ei == null || !ei.is_payload) return null;
 
-			var field_types = List<*Type>();
-			val p_ty = mi.payload_ty;
-			if (p_ty is TypePayload.Struct as ps) {
-				field_types = ps.info.fields.map { f -> f.type_ptr };
-			}
+		var ret_ty_opt = owner_ty;
+		if (ret_ty_opt == null) {
+			val e_sym = sym ?: self.symtab.lookup(ei.c_name) ?: self.symtab.lookup(ei.name)
+				?: self.symtab.gen.find_instance_symbol(ei.c_name)
+				?: return null;
+			ret_ty_opt = e_sym.type_ptr;
+		}
+		val ret_ty = ret_ty_opt;
+		val mi_opt = ei.find_member(mem.member);
+		if (mi_opt == null) {
+			if (
+				ret_ty is TypePayload.Struct as es &&
+				es.info.find_static_method(mem.member) != null
+			) return null;
 
-			if (call.args.len != field_types.len) {
-				self.report_error(node, "Argument count mismatch in variant '${enum_id.name}.${mem.member}'");
-			} else {
-				for (i, arg_n in call.args) {
-					val f_ty = field_types[i];
-					val arg_ty = self.check_expr(arg_n, f_ty);
-					self.ensure(
-						f_ty.can_assign(arg_ty),
-						node,
-						"Field type mismatch in variant '${enum_id.name}.${mem.member}'"
-					);
-				}
-			}
+			val kind_lbl = if (ei.is_fault) "Fault" else "Enum";
+			self.report_error(node, "${kind_lbl} '${owner_name}' has no variant '${mem.member}'");
+			return self.prims().t_none();
+		}
+		val mi = mi_opt;
 
-			val payload_path = if (field_types.empty()) "" else mi.payload_path;
-			val err_code: u32 = if (ei.is_fault) mi.err_code else 0;
-			val origin: ?*FaultOrigin = if (ei.is_fault)
-				self.arena.create_val(FaultOrigin(self.node_file_path(node), node.span.line, node.span.col, self.current_fn_display_name))
-				else null;
-			var ctor = self.arena.node(NodeData.EnumCtorExpr(
-				ei.c_name, ei.tag_field, mi.value, payload_path, call.args,
-				err_code, origin
-			), node.span);
-			ctor.span = node.span;
-			self.set_resolved(node, ctor);
-
-			return e_sym.type_ptr;
+		var field_types = List<*Type>();
+		val p_ty = mi.payload_ty;
+		if (p_ty is TypePayload.Struct as ps) {
+			field_types = ps.info.fields.map { f -> f.type_ptr };
 		}
 
-		return null;
+		if (call.args.len != field_types.len) {
+			self.report_error(node, "Argument count mismatch in variant '${owner_name}.${mem.member}'");
+		} else {
+			for (i, arg_n in call.args) {
+				val f_ty = field_types[i];
+				val arg_ty = self.check_expr(arg_n, f_ty);
+				self.ensure(
+					f_ty.can_assign(arg_ty),
+					node,
+					"Field type mismatch in variant '${owner_name}.${mem.member}'"
+				);
+			}
+		}
+
+		val payload_path = if (field_types.empty()) "" else mi.payload_path;
+		val err_code: u32 = if (ei.is_fault) mi.err_code else 0;
+		val origin: ?*FaultOrigin = if (ei.is_fault)
+			self.arena.create_val(FaultOrigin(self.node_file_path(node), node.span.line, node.span.col, self.current_fn_display_name))
+			else null;
+		var ctor = self.arena.node(NodeData.EnumCtorExpr(
+			ei.c_name, ei.tag_field, mi.value, payload_path, call.args,
+			err_code, origin
+		), node.span);
+		ctor.span = node.span;
+		self.set_resolved(node, ctor);
+
+		return ret_ty;
 	}
 
 

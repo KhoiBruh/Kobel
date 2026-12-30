@@ -544,8 +544,16 @@ impl BodyChecker {
 		return self.check_expr(body, expected);
 	}
 
-	fn find_variant_in_enum_info(*self, ei: *EnumInfo, type_node: &AstNode): ?*EnumMemberInfo {
+	fn find_variant_in_enum_info(&self, ei: *EnumInfo, type_node: &AstNode): ?*EnumMemberInfo {
 		if (type_node is NamedType as nt) {
+			if (!nt.variant.empty()) {
+				val owner_node = self.arena.node(NodeData.NamedType(nt.name, nt.type_args, ""), type_node.span);
+				val owner_ty = self.resolve_type(owner_node);
+				if (owner_ty is TypePayload.Struct as os && os.info.c_name == ei.c_name) {
+					return ei.find_member(nt.variant);
+				}
+				return null;
+			}
 			val mangled_pfx = "${ei.c_name}__";
 			if (nt.name.starts_with(mangled_pfx)) {
 				return ei.find_member(nt.name.slice(mangled_pfx.len));
@@ -710,7 +718,7 @@ impl BodyChecker {
 			}
 			if (!qualified_name.empty()) {
 				val synth_node = self.arena.node(
-					NodeData.NamedType(qualified_name, nt.type_args),
+					NodeData.NamedType(qualified_name, nt.type_args, ""),
 					target_node.span
 				);
 				target_ty = self.resolve_type(synth_node);

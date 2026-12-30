@@ -294,12 +294,42 @@ fn test_type_alias_and_newtype_decl() {
 	println("  [PASS] test_type_alias_and_newtype_decl");
 }
 
+fn test_generic_enum_decl() {
+	check_decl_error(
+		"enum BadPlain<T> { A, B }",
+		"Plain enum with generic parameters must be rejected"
+	);
+	check_decl_error(
+		"enum BadTyped<T> : i32 { A, B }",
+		"Plain generic enum with underlying type must be rejected"
+	);
+	check_decl_error(
+		"enum BadPayloadTyped<T> : i32 { A(x: T) }",
+		"Generic payload enum with underlying type must be rejected"
+	);
+	check_decl_error(
+		"@header(\"foo.h\") enum BadHeader<T> { A(x: T) }",
+		"@header on generic enum must be rejected"
+	);
+	check_decl_error(
+		"@link_name(\"foo\") enum BadLink<T> { A(x: T) }",
+		"@link_name on generic enum must be rejected"
+	);
+	check_decl_error(
+		"enum Opt<T> { NONE, SOME(v: T) } impl Opt<T> { pub fn bad(&self) {} } fn f(x: Opt<i32>) {}",
+		"Generic enum method with '&self' must be rejected"
+	);
+
+	println("  [PASS] test_generic_enum_decl");
+}
+
 fn main() {
 	println("[RUNNING] Bootstrap Semantic DeclarationCollector tests...");
 	test_generic_bounds_checking();
 	test_lambda_declaration_restrictions();
 	test_fault_and_error_union_decl();
 	test_type_alias_and_newtype_decl();
+	test_generic_enum_decl();
 	test_collect_program();
 	test_duplicate_declarations();
 	println("[ALL PASSED] Bootstrap Semantic DeclarationCollector passed all tests successfully!");

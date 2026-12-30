@@ -1,0 +1,136 @@
+mod test.generic_enum;
+
+use std.process.Process;
+
+enum Option<T> {
+	NONE,
+	SOME(value: T)
+}
+
+impl Option<T> {
+	pub fn some(v: T): Option<T> => Option<T>.SOME(v);
+	pub fn none(): Option<T> => Option<T>.NONE;
+
+	pub fn is_some(*self): bool => when (self) {
+		is .SOME -> true;
+		is .NONE -> false;
+	};
+
+	pub fn unwrap_or(*self, fallback: T): T => when (self) {
+		is .SOME as s -> s.value;
+		is .NONE -> fallback;
+	};
+}
+
+enum Result<T, E> {
+	OK(value: T),
+	ERR(error: E)
+}
+
+enum ListNode<T> {
+	NIL,
+	CONS(head: T, tail: *ListNode<T>)
+}
+
+struct Point {
+	pub x: i32,
+	pub y: i32
+}
+
+type IntOpt = Option<i32>;
+type OptAlias<T> = Option<T>;
+
+fn wrap_opt<T>(x: T): Option<T> => Option<T>.SOME(x);
+
+fn read_opt_explicit(o: Option<i32>): i32 => when (o) {
+	is Option<i32>.SOME as s -> s.value;
+	is Option<i32>.NONE -> -1;
+};
+
+fn read_opt_if(o: Option<i32>): i32 {
+	if (o is Option<i32>.SOME as s) {
+		return s.value;
+	}
+	return 0;
+}
+
+fn read_opt_neg(o: Option<i32>): i32 {
+	if (o !is .SOME) {
+		return -99;
+	} else {
+		return o.value;
+	}
+}
+
+fn is_any_variant(o: Option<i32>): bool => when (o) {
+	is [.SOME, .NONE] -> true;
+};
+
+fn sum_list(n: *ListNode<i32>): i32 => when (n) {
+	is .NIL -> 0;
+	is .CONS as c -> c.head + sum_list(c.tail);
+};
+
+fn run_tests(): i32 {
+	val a = Option<i32>.SOME(42);
+	val b = Option<i32>.NONE;
+	if (!a.is_some()) return 1;
+	if (b.is_some()) return 2;
+	if (a.unwrap_or(0) != 42) return 3;
+	if (b.unwrap_or(7) != 7) return 4;
+	if (read_opt_explicit(a) != 42) return 5;
+	if (read_opt_explicit(b) != -1) return 6;
+	if (read_opt_if(a) != 42) return 7;
+	if (read_opt_if(b) != 0) return 8;
+	if (read_opt_neg(a) != 42) return 9;
+	if (read_opt_neg(b) != -99) return 10;
+	if (!is_any_variant(a) || !is_any_variant(b)) return 11;
+
+	val sa = Option<i32>.some(99);
+	val sb = Option<i32>.none();
+	if (sa.unwrap_or(0) != 99) return 12;
+	if (sb.is_some()) return 13;
+
+	val w = wrap_opt<i32>(123);
+	if (w.unwrap_or(0) != 123) return 14;
+
+	val sopt = Option<str>.SOME("hello");
+	val snone = Option<str>.NONE;
+	if (sopt.unwrap_or("x") != "hello") return 15;
+	if (snone.unwrap_or("fallback") != "fallback") return 16;
+
+	val pt_opt = Option<Point>.SOME(Point(3, 4));
+	val pt_sum = when (pt_opt) {
+		is .SOME as p -> p.value.x + p.value.y;
+		is .NONE -> 0;
+	};
+	if (pt_sum != 7) return 17;
+
+	val r_ok = Result<i32, str>.OK(55);
+	val r_err = Result<i32, str>.ERR("boom");
+	val rv1 = when (r_ok) {
+		is Result<i32, str>.OK as ok -> ok.value;
+		is Result<i32, str>.ERR -> -1;
+	};
+	val rv2 = when (r_err) {
+		is .OK -> 0;
+		is .ERR as e -> if (e.error == "boom") 1 else 2;
+	};
+	if (rv1 != 55 || rv2 != 1) return 18;
+
+	val alias_a: IntOpt = Option<i32>.SOME(8);
+	val alias_b: OptAlias<i32> = OptAlias<i32>.SOME(9);
+	if (alias_a.unwrap_or(0) + alias_b.unwrap_or(0) != 17) return 19;
+
+	val n0 = ListNode<i32>.NIL;
+	val n1 = ListNode<i32>.CONS(10, n0);
+	val n2 = ListNode<i32>.CONS(20, n1);
+	val n3 = ListNode<i32>.CONS(30, n2);
+	if (sum_list(n3) != 60) return 20;
+
+	return 0;
+}
+
+fn main() {
+	Process.exit(run_tests());
+}

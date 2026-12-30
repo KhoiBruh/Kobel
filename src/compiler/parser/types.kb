@@ -95,7 +95,7 @@ impl Parser {
 				self.error(self.peek(), "Expected '->' after empty parameter list '()'");
 				val sp = self.span_from(start);
 				return self.node(
-					NodeData.FnType(param_types, self.node(NodeData.NamedType("none", List<&AstNode>()), sp)),
+					NodeData.FnType(param_types, self.node(NodeData.NamedType("none", List<&AstNode>(), ""), sp)),
 					sp
 				);
 			}
@@ -113,8 +113,11 @@ impl Parser {
 		val type_args = if (self.match_token(TokenType.LESS))
 				self.parse_type_angle_args(true, "Expected '>' after type arguments")
 			else List<&AstNode>();
+		val variant = if (!type_args.empty() && self.match_token(TokenType.DOT))
+			self.consume(TokenType.IDENTIFIER, "Expected variant name after '.'").text
+			else "";
 
-		return self.node(NodeData.NamedType(full_name, type_args), self.span_from(start));
+		return self.node(NodeData.NamedType(full_name, type_args, variant), self.span_from(start));
 	}
 
 	pub fn parse_type(&self): &AstNode {
@@ -163,6 +166,7 @@ impl Parser {
 		val followed_by_call = parse_ok && (
 			self.check(TokenType.OPEN_PAREN)
 			|| (self.check(TokenType.OPEN_BRACE) && is_lambda_brace(self.tokens, self.current))
+			|| (self.check(TokenType.DOT) && self.peek(1).type == TokenType.IDENTIFIER)
 		);
 
 		if (!followed_by_call) {

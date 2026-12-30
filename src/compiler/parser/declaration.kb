@@ -166,7 +166,7 @@ impl Parser {
 			self.parse_type();
 		}
 
-		val return_type = self.node(NodeData.NamedType("Self", List<&AstNode>()), kw.span);
+		val return_type = self.node(NodeData.NamedType("Self", List<&AstNode>(), ""), kw.span);
 		val body = self.parse_callable_body("Expected ';' or '{' for constructor body");
 		return self.node(
 			NodeData.FnDecl("new", type_params, params, return_type, body, public, false, true, false),
@@ -584,7 +584,7 @@ impl Parser {
 		val name_tok = self.consume(TokenType.IDENTIFIER, "Expected type name");
 		val type_params = self.parse_generic_params();
 		var is_newtype = false;
-		var target_type: &AstNode = self.node(NodeData.NamedType("none", List<&AstNode>()), name_tok.span);
+		var target_type: &AstNode = self.node(NodeData.NamedType("none", List<&AstNode>(), ""), name_tok.span);
 		if (self.match_token(TokenType.EQUAL)) {
 			target_type = self.parse_type();
 			self.consume(TokenType.SEMI_COLON, "Expected ';' after type alias declaration");
@@ -606,11 +606,12 @@ impl Parser {
 	pub fn parse_enum_decl(&self, public: bool): &AstNode {
 		val kw = self.advance(); // 'enum'
 		val name_tok = self.consume(TokenType.IDENTIFIER, "Expected enum name");
+		val type_params = self.parse_generic_params();
 		val underlying_type = if (self.match_token(TokenType.COLON)) self.parse_type()
 		else null;
 		val members = self.parse_variant_members(true, "enum");
 		return self.node(
-			NodeData.EnumDecl(name_tok.text, underlying_type, members, public),
+			NodeData.EnumDecl(name_tok.text, type_params, underlying_type, members, public),
 			kw.span
 		);
 	}

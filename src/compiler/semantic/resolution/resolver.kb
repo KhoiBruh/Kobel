@@ -68,6 +68,24 @@ impl TypeResolver {
 		return resolved_ty;
 	}
 
+	fn resolve_type_variant(&self, node: *AstNode, owner_ty: *Type, variant: str): *Type {
+		if (variant.empty()) return owner_ty;
+		if (owner_ty is TypePayload.Struct as s) {
+			val ei = self.symtab.find_enum_info(s.info.c_name)
+				?: self.symtab.find_enum_info(s.info.name);
+			if (ei != null && ei.is_payload) {
+				val mi = ei.find_member(variant);
+				if (mi?.payload_ty != null) return mi.payload_ty;
+				self.report_error(node, "Enum '${ei.name}' has no variant '${variant}'");
+				return self.prims().t_none();
+			}
+			self.report_error(node, "Type '${s.info.name}' is not a payload enum");
+			return self.prims().t_none();
+		}
+		self.report_error(node, "Variant '.${variant}' requires a payload enum type");
+		return self.prims().t_none();
+	}
+
 	fn resolve_ast_type_node(&self, node: &AstNode): *Type {
 		return when (node) {
 			is NamedType as named -> {
@@ -120,12 +138,13 @@ impl TypeResolver {
 				if (named.type_args.len > 0) {
 					val atmpl = self.find_alias_template(name);
 					if (atmpl != null) {
-						yield self.resolve_alias_template(atmpl, named.type_args, node);
+						val aty = self.resolve_alias_template(atmpl, named.type_args, node);
+						yield self.resolve_type_variant(node, aty, named.variant);
 					}
 					val tmpl = self.find_struct_template(name);
 					if (tmpl != null) {
 						val cty = self.instantiate_struct(tmpl, named.type_args);
-						yield cty;
+						yield self.resolve_type_variant(node, cty, named.variant);
 					}
 				}
 
@@ -138,12 +157,13 @@ impl TypeResolver {
 						);
 						yield self.prims().t_none();
 					}
-					yield sym.type_ptr;
+					yield self.resolve_type_variant(node, sym.type_ptr, named.variant);
 				}
 
 				val adecl = self.find_alias_decl(name);
 				if (adecl != null) {
-					yield self.resolve_alias_decl(adecl, node);
+					val aty = self.resolve_alias_decl(adecl, node);
+					yield self.resolve_type_variant(node, aty, named.variant);
 				}
 
 				self.report_error(node, "Unknown type '${name}'");

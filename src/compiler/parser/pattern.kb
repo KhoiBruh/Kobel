@@ -23,7 +23,7 @@ impl Parser {
 		if (self.match_token(TokenType.DOT)) {
 			val start = self.previous_span();
 			val item = self.consume(TokenType.IDENTIFIER, "Expected variant name after '.'");
-			return self.node(NodeData.NamedType(".${item.text}", List<&AstNode>()), self.span_from(start));
+			return self.node(NodeData.NamedType(".${item.text}", List<&AstNode>(), ""), self.span_from(start));
 		}
 
 		return self.parse_type();

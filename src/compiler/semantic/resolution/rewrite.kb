@@ -123,6 +123,14 @@ impl TypeResolver {
 				val tmpl = self.find_struct_template(nt.name);
 				if (tmpl != null) {
 					val cty = self.instantiate_struct(tmpl, nt.type_args);
+					if (!nt.variant.empty() && cty is TypePayload.Struct as cs) {
+						val ei = self.symtab.find_enum_info(cs.info.c_name);
+						val mi = ei?.find_member(nt.variant);
+						if (mi?.payload_ty != null) {
+							self.symtab.set_node_type(node, mi.payload_ty);
+							return true;
+						}
+					}
 					self.symtab.set_node_type(node, cty);
 					return true;
 				}

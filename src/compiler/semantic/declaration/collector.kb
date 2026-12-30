@@ -888,7 +888,7 @@ impl DeclarationCollector {
 		val valid_target = when (node) {
 			is ExternBlock -> true;
 			is StructDecl as s -> s.type_params.empty();
-			is EnumDecl as e -> !e.members.any_ptr { m -> !m.payload.empty() };
+			is EnumDecl as e -> e.type_params.empty() && !e.members.any_ptr { m -> !m.payload.empty() };
 			else -> false;
 		};
 		if (!valid_target) {
@@ -949,7 +949,7 @@ impl DeclarationCollector {
 		val valid_target = when (node) {
 			is FnDecl -> in_extern;
 			is StructDecl as s -> s.type_params.empty();
-			is EnumDecl as e -> !e.members.any_ptr { m -> !m.payload.empty() };
+			is EnumDecl as e -> e.type_params.empty() && !e.members.any_ptr { m -> !m.payload.empty() };
 			else -> false;
 		};
 		if (!valid_target) {
@@ -1131,6 +1131,7 @@ impl DeclarationCollector {
 			when (t) {
 				is ModuleDecl -> self.collect_module(d);
 				is EnumDecl as e -> {
+					if (!e.type_params.empty()) continue;
 					val has_p = e.members.any_ptr { m -> !m.payload.empty() };
 					if (has_p == want_payload) self.collect_enum(d);
 				}

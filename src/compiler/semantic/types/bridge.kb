@@ -19,7 +19,7 @@ use compiler.core.Span;
 impl Arena {
 
 	fn ast_named_type(&self, name: str, span: Span = Span())
-		=> self.node(NodeData.NamedType(name, List<&AstNode>()), span);
+		=> self.node(NodeData.NamedType(name, List<&AstNode>(), ""), span);
 
 	pub fn ast_type_from_type(&self, ty: *Type, span: Span = Span()): &AstNode => when (ty) {
 		is TypePayload.Enum as e -> self.ast_named_type(e.info.c_name, span);

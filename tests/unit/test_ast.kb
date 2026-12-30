@@ -82,7 +82,7 @@ fn test_statement_nodes(): bool {
 	var arena = Arena(16384);
 
 	// var count: i32 = 42;
-	val ty_i32 = arena.node(NodeData.NamedType("i32", List<&AstNode>()), Span(0, 1, 12, 1));
+	val ty_i32 = arena.node(NodeData.NamedType("i32", List<&AstNode>(), ""), Span(0, 1, 12, 1));
 	val lit42 = arena.node(NodeData.LiteralExpr(Literal.INTEGER, "42"), Span(0, 1, 18, 1));
 	val var_stmt = arena.node(NodeData.VarDeclStmt(true, "count", ty_i32, lit42), Span(0, 1, 1, 1));
 
@@ -123,7 +123,7 @@ fn test_declaration_nodes(): bool {
 
 	// fn add(a: i32, b: i32): i32 { return a + b; }
 	var params = List<Param>();
-	val ty_i32 = arena.node(NodeData.NamedType("i32", List<&AstNode>()), Span(0, 1, 1, 1));
+	val ty_i32 = arena.node(NodeData.NamedType("i32", List<&AstNode>(), ""), Span(0, 1, 1, 1));
 	params += Param("a", ty_i32, Receiver.NONE, null);
 	params += Param("b", ty_i32, Receiver.NONE, null);
 

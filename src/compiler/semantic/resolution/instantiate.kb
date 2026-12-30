@@ -103,6 +103,7 @@ impl TypeResolver {
 
 		var is_decl_ok = false;
 		var is_newtype = false;
+		var is_enum = false;
 		var decl_pub = false;
 		if (tmpl.node is StructDecl as s_decl) {
 			is_decl_ok = true;
@@ -111,6 +112,10 @@ impl TypeResolver {
 			is_decl_ok = true;
 			is_newtype = true;
 			decl_pub = td.public;
+		} else if (tmpl.node is EnumDecl as e_decl) {
+			is_decl_ok = true;
+			is_enum = true;
+			decl_pub = e_decl.public;
 		}
 		if (is_decl_ok) {
 			val prev_mod = self.enter_module(tmpl.module);
@@ -124,6 +129,9 @@ impl TypeResolver {
 			st.c_name = cname;
 			st.module = tmpl.module;
 			st.is_newtype = is_newtype;
+			if (is_enum) {
+				st.fields += StructField("tag", self.prims().t_prim(Type.i32()), 0, true, null);
+			}
 			self.symtab.register_struct_type(s_type);
 			self.symtab.gen.add_inst(
 				self.arena.create_val(
@@ -155,13 +163,17 @@ impl TypeResolver {
 					self.report_error(td.target_type, "Cyclic newtype '${td.name}'");
 				}
 				fields += StructField("value", f_type, 0, true, null);
+			} else if (tmpl.node is EnumDecl as e_decl) {
+				self.instantiate_enum_members(cname, tmpl.module, tmpl.node, e_decl, s_type, decl_pub);
 			}
 
 			self.subst.pop(mark);
 
-			for (f in fields) st.fields += f;
-			st.has_private = has_private;
-			s_type.layout_struct();
+			if (!is_enum) {
+				for (f in fields) st.fields += f;
+				st.has_private = has_private;
+				s_type.layout_struct();
+			}
 
 			for (impl_tmpl in self.symtab.gen.impl_templates) {
 				if (impl_tmpl.name != tmpl.name) continue;
@@ -191,7 +203,7 @@ impl TypeResolver {
 								for (p in mf.params) {
 									var pt: ?&AstNode = null;
 									if (p.name == "self" && p.type_node == null) {
-										val named = self.arena.node(NodeData.NamedType(cname, List<&AstNode>()), m.span);
+										val named = self.arena.node(NodeData.NamedType(cname, List<&AstNode>(), ""), m.span);
 										pt = when (p.receiver) {
 											Receiver.PTR_MUT -> self.arena.node(NodeData.PointerType(true, false, named), m.span);
 											Receiver.PTR_CONST -> self.arena.node(NodeData.PointerType(false, false, named), m.span);
@@ -259,9 +271,10 @@ impl TypeResolver {
 				self.leave_module(prev_mod2);
 			}
 
-			val view = self.struct_decl_view(cname, fields, decl_pub, tmpl.node.span);
-			self.queue_decl(tmpl.module, view);
-			val rec = self.arena.create_val(InstanceRecord(InstanceKind.STRUCT, tmpl, args, cname, view));
+			val rec_decl: &AstNode = if (is_enum) tmpl.node
+				else self.struct_decl_view(cname, fields, decl_pub, tmpl.node.span);
+			if (!is_enum) self.queue_decl(tmpl.module, rec_decl);
+			val rec = self.arena.create_val(InstanceRecord(InstanceKind.STRUCT, tmpl, args, cname, rec_decl));
 			self.symtab.gen.add_record(rec);
 
 			self.leave_module(prev_mod);
@@ -270,6 +283,84 @@ impl TypeResolver {
 			return sym.type_ptr;
 		}
 		return self.prims().t_none();
+	}
+
+	fn instantiate_enum_members(
+		&self,
+		cname: str,
+		tmpl_mod: str,
+		tmpl_node: &AstNode,
+		e_decl: *EnumDecl,
+		s_type: &Type,
+		decl_pub: bool
+	) {
+		val tag_ty = self.prims().t_prim(Type.i32());
+		var members = List<*EnumMemberInfo>();
+		var seen_names = HashSet<str>();
+		var max_payload: usz = 1;
+		var max_align: usz = tag_ty.align;
+		var idx = 0;
+
+		for (m in e_decl.members) {
+			if (m.name in seen_names) {
+				self.report_error(tmpl_node, "Duplicate variant '${m.name}' in enum '${e_decl.name}'");
+				continue;
+			}
+			seen_names += m.name;
+
+			val v_name = "${cname}.${m.name}";
+			val v_c = "${cname}__${m.name}";
+			val v_ty = self.arena.struct_type(v_name, List<StructField>());
+			val v_st_opt: ?&StructType = when (v_ty) {
+				is TypePayload.Struct as v_p -> v_p.info;
+				else -> null;
+			};
+			val v_st = v_st_opt ?: continue;
+			v_st.c_name = v_c;
+			v_st.module = tmpl_mod;
+			for (f in m.payload) {
+				val f_ty = self.resolve_ast_type(f.type_node);
+				if (f_ty.kind == DataType.FN) {
+					self.report_error(f.type_node, "Enum payload field '${f.name}' cannot have a lambda/closure type");
+				}
+				v_st.fields += StructField(f.name, f_ty, 0, true, null);
+			}
+			v_ty.layout_struct();
+			if (v_ty.size == 0) {
+				v_ty.size = 1;
+				v_ty.align = 1;
+			}
+			self.symtab.register_struct_type(v_ty);
+			self.symtab.gen.add_inst(
+				self.arena.create_val(
+					Symbol(v_name, v_c, SymbolKind.STRUCT, v_ty, false, decl_pub, m.span.line, m.span.col, tmpl_node)
+				)
+			);
+			self.symtab.gen.add_inst(
+				self.arena.create_val(
+					Symbol("${v_name}__TAG", "${v_c}__TAG", SymbolKind.CONST, tag_ty, false, false, m.span.line, m.span.col, null)
+				)
+			);
+
+			val mi = self.arena.create_val(
+				EnumMemberInfo(m.name, idx, v_ty, "u.${m.name}", "", Literal.INTEGER, 0, "")
+			);
+			members += mi;
+
+			if (v_ty.size > max_payload) max_payload = v_ty.size;
+			if (v_ty.align > max_align) max_align = v_ty.align;
+			idx = idx + 1;
+		}
+
+		if (max_align < 8) max_align = 8;
+		var pay: usz = if (max_payload < 8) 8 else max_payload;
+		val prem = pay % 8;
+		if (prem != 0) pay = pay + (8 - prem);
+		s_type.align = max_align;
+		s_type.size = 8 + pay;
+
+		val info = self.arena.create_val(EnumInfo(cname, cname, tag_ty, members, true, "tag", false));
+		self.symtab.register_enum_info(info);
 	}
 
 	fn make_fn_view(
@@ -584,6 +675,22 @@ impl TypeResolver {
 		}
 	}
 
+	fn validate_enum_method_inst(&self, m_node: *AstNode, f: *FnDecl, name: str): bool {
+		if (f.is_new) {
+			self.report_error(m_node, "Enum '${name}' cannot declare a 'new' constructor; use a static 'fn' instead");
+			return false;
+		}
+		if (f.is_drop) {
+			self.report_error(m_node, "Enum '${name}' cannot declare a 'drop' destructor");
+			return false;
+		}
+		if (!f.params.empty() && f.params[0].name == "self" && f.params[0].receiver == Receiver.PTR_MUT) {
+			self.report_error(m_node, "Enum '${name}' methods cannot take mutable receiver '&self'; use '*self'");
+			return false;
+		}
+		return true;
+	}
+
 	pub fn register_instance_impl(&self, node: &AstNode) {
 		if (node is ImplDecl as im) {
 			if (im.type_params.len > 0) return;
@@ -615,10 +722,13 @@ impl TypeResolver {
 
 			val overloaded = overloaded_names(im);
 			var used_names = st_info.methods.map { m -> m.c_name };
+			val en_info = self.symtab.find_enum_info(st_c_name)
+				?: self.symtab.find_enum_info(st_info.name);
 
 			for (m_node in im.methods) {
 				if (m_node is FnDecl as f) {
 					if (f.type_params.len > 0) continue;
+					if (en_info != null && !self.validate_enum_method_inst(m_node, f, st_info.name)) continue;
 
 					var param_types = List<*Type>();
 					var is_vararg = false;

@@ -67,17 +67,23 @@ impl TypeResolver {
 						val cty = self.instantiate_struct(tmpl, args);
 						if (cty is TypePayload.Struct as cs) {
 							val inst_node = self.arena.node(
-								NodeData.NamedType(cs.info.name, List<&AstNode>()),
+								NodeData.NamedType(cs.info.name, List<&AstNode>(), nt.variant),
 								node.span
 							);
-							self.symtab.set_node_type(inst_node, cty);
+							var ann_ty = cty;
+							if (!nt.variant.empty()) {
+								val ei = self.symtab.find_enum_info(cs.info.c_name);
+								val mi = ei?.find_member(nt.variant);
+								if (mi?.payload_ty != null) ann_ty = mi.payload_ty;
+							}
+							self.symtab.set_node_type(inst_node, ann_ty);
 							yield inst_node;
 						}
 					}
 				}
 
 				val targs = self.clone_type_args(nt.type_args, subst);
-				yield self.arena.node(NodeData.NamedType(nt.name, targs), node.span);
+				yield self.arena.node(NodeData.NamedType(nt.name, targs, nt.variant), node.span);
 			}
 
 			is PointerType as pt -> self.arena.node(
@@ -130,7 +136,7 @@ impl TypeResolver {
 			);
 
 			else -> self.arena.node(
-				NodeData.NamedType("none", List<&AstNode>()),
+				NodeData.NamedType("none", List<&AstNode>(), ""),
 				node.span
 			);
 		};
@@ -195,7 +201,8 @@ impl TypeResolver {
 
 			is MemberExpr as m -> {
 				val obj_src = e?.obj_replace ?: self.symtab.get_obj_replace(node) ?: m.object;
-				val cloned_obj = self.clone_expr(obj_src, subst);
+				val cloned_obj = if (obj_src is NamedType) self.clone_type(obj_src, subst)
+					else self.clone_expr(obj_src, subst);
 				yield self.arena.node(
 					NodeData.MemberExpr(cloned_obj, m.member, m.is_safe),
 					node.span

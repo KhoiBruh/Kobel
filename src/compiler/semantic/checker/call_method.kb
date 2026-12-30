@@ -538,6 +538,12 @@ impl BodyChecker {
 					return self.check_enum_static_call(node, mem, call, es.info);
 				}
 			}
+		} else if (mem.object is NamedType) {
+			val resolved = self.resolve_type(mem.object);
+			if (resolved is TypePayload.Struct as ss) {
+				struct_ty = resolved;
+				s_info = ss.info;
+			}
 		}
 
 		if (s_info == null) return null;

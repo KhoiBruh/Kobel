@@ -112,7 +112,7 @@ impl LoopLowerer {
 		self.arena.node(NodeData.WhileStmt(cond, body), span);
 
 	pub fn for_usz_type(&self, span: Span): &AstNode =>
-		self.arena.node(NodeData.NamedType("usz", List<&AstNode>()), span);
+		self.arena.node(NodeData.NamedType("usz", List<&AstNode>(), ""), span);
 
 	pub fn for_id(&self, name: str, span: Span): &AstNode =>
 		self.arena.node(NodeData.IdentifierExpr(name), span);

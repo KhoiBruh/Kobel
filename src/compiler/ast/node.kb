@@ -48,7 +48,7 @@ pub struct TraitMeta {
 pub enum NodeData {
 	NONE,
 	// Type annotations
-	NamedType(name: str, type_args: List<&AstNode>),
+	NamedType(name: str, type_args: List<&AstNode>, variant: str),
 	PointerType(mutable: bool, nullable: bool, pointee: &AstNode),
 	ArrayType(element_type: &AstNode, size: usz),
 	VariadicType(element_type: &AstNode),
@@ -120,7 +120,13 @@ pub enum NodeData {
 		is_newtype: bool,
 		public: bool
 	),
-	EnumDecl(name: str, underlying_type: ?&AstNode, members: List<EnumMember>, public: bool),
+	EnumDecl(
+		name: str,
+		type_params: List<GenericParam>,
+		underlying_type: ?&AstNode,
+		members: List<EnumMember>,
+		public: bool
+	),
 	FaultDecl(name: str, members: List<EnumMember>, public: bool),
 	ConstDecl(name: str, type_node: ?&AstNode, value: ?&AstNode, public: bool, is_mut: bool),
 	ExternBlock(abi: str, declarations: List<&AstNode>),
@@ -165,6 +171,7 @@ impl AstNode {
 	pub fn is_template(*self) => when (self) {
 		is StructDecl -> self.type_params.len > 0;
 		is TypeDecl -> self.type_params.len > 0;
+		is EnumDecl -> self.type_params.len > 0;
 		is FnDecl -> self.type_params.len > 0;
 		is ImplDecl -> self.type_params.len > 0;
 		else -> false;

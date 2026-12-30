@@ -48,6 +48,7 @@ impl GenericTemplate {
 	pub fn params(*self): ?*List<GenericParam> => when (self.node) {
 		is StructDecl as s -> s.type_params;
 		is TypeDecl as td -> td.type_params;
+		is EnumDecl as e -> e.type_params;
 		is FnDecl as f -> f.type_params;
 		is ImplDecl as i -> i.type_params;
 		else -> null;

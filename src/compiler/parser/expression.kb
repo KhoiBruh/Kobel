@@ -604,6 +604,16 @@ impl Parser {
 	pub fn parse_expression_bp(&self, min_bp: u8) =>
 		self.continue_expression_bp(self.parse_prefix(), min_bp);
 
+	fn expr_type_path(*self, node: *AstNode): str => when (node) {
+		is IdentifierExpr as id -> id.name;
+		is MemberExpr as m -> {
+			val base = self.expr_type_path(m.object);
+			if (base.empty() || m.is_safe) yield "";
+			yield "${base}.${m.member}";
+		}
+		else -> "";
+	};
+
 	// Fold infix/postfix operators onto `left` while `lbp >= min_bp`.
 	// Handles '<' specially so speculative `try_parse_generic_call_args()` runs
 	// only once and reuses the parsed type arguments directly.
@@ -617,6 +627,15 @@ impl Parser {
 					var type_args = List<&AstNode>();
 					if (self.try_parse_generic_call_args(type_args)) {
 						val call_sp = Span(self.file_id, tok.span.line, tok.span.col, tok.span.length);
+						if (self.match_token(TokenType.DOT)) {
+							val mem_tok = self.consume(TokenType.IDENTIFIER, "Expected variant or member name after '.'");
+							val owner_name = self.expr_type_path(iter);
+							val owner = if (!owner_name.empty())
+								self.node(NodeData.NamedType(owner_name, type_args, ""), iter.span)
+								else iter;
+							iter = self.node(NodeData.MemberExpr(owner, mem_tok.text, false), call_sp);
+							continue;
+						}
 						if (self.check(TokenType.OPEN_BRACE) && is_lambda_brace(self.tokens, self.current)) {
 							var args = List<&AstNode>();
 							args += self.parse_lambda_expr(true, false);
