@@ -28,7 +28,7 @@ impl Parser {
 		self.consume_diag(TokenType.CLOSE_PAREN, ParseDiag.expected_rparen_fn_ptr());
 		self.consume_diag(TokenType.ARROW, ParseDiag.expected_arrow_fn_ptr());
 		val ret_type = self.parse_type();
-		return self.b.fn_ptr_type(self.b.push_type_refs(param_types), ret_type, self.span_from(fn_tok.span));
+		return self.builder.fn_ptr_type(self.builder.push_type_refs(param_types), ret_type, self.span_from(fn_tok.span));
 	}
 
 	pub fn parse_primary_type(&self): TypeRefId {
@@ -38,7 +38,7 @@ impl Parser {
 			// 1. Variadic type: ..T
 			.match_token(TokenType.DOT_DOT) -> {
 				val elem_type = self.parse_type();
-				return self.b.variadic_type(elem_type, self.span_from(start));
+				return self.builder.variadic_type(elem_type, self.span_from(start));
 			}
 
 			// 2. Pointer type: *T (read-only), &T (read-write), ?*T / ?&T (nullable),
@@ -47,14 +47,14 @@ impl Parser {
 				if (self.match_token(TokenType.STAR)) {
 					if (self.check(TokenType.KW_FN)) {
 						val fp = self.parse_fn_ptr_type();
-						return self.b.ptr_type(false, true, fp, self.span_from(start));
+						return self.builder.ptr_type(false, true, fp, self.span_from(start));
 					}
 					val pointee = self.parse_primary_type();
-					return self.b.ptr_type(false, true, pointee, self.span_from(start));
+					return self.builder.ptr_type(false, true, pointee, self.span_from(start));
 				}
 				if (self.match_token(TokenType.AMPERSAND)) {
 					val pointee = self.parse_primary_type();
-					return self.b.ptr_type(true, true, pointee, self.span_from(start));
+					return self.builder.ptr_type(true, true, pointee, self.span_from(start));
 				}
 				self.emit(self.peek(), ParseDiag.expected_ptr_after_question());
 				return self.parse_primary_type();
@@ -63,15 +63,15 @@ impl Parser {
 			.match_token(TokenType.STAR) -> {
 				if (self.check(TokenType.KW_FN)) {
 					val fp = self.parse_fn_ptr_type();
-					return self.b.ptr_type(false, false, fp, self.span_from(start));
+					return self.builder.ptr_type(false, false, fp, self.span_from(start));
 				}
 				val pointee = self.parse_primary_type();
-				return self.b.ptr_type(false, false, pointee, self.span_from(start));
+				return self.builder.ptr_type(false, false, pointee, self.span_from(start));
 			}
 
 			.match_token(TokenType.AMPERSAND) -> {
 				val pointee = self.parse_primary_type();
-				return self.b.ptr_type(true, false, pointee, self.span_from(start));
+				return self.builder.ptr_type(true, false, pointee, self.span_from(start));
 			}
 
 			// 3. Function type `(T1, T2) -> R` or tuple return type `(T1, T2)` (for `op unpack`)
@@ -87,17 +87,17 @@ impl Parser {
 				self.consume_diag(TokenType.CLOSE_PAREN, ParseDiag.expected_rparen_types());
 				if (self.match_token(TokenType.ARROW)) {
 					val ret_type = self.parse_type();
-					return self.b.fn_type(self.b.push_type_refs(param_types), ret_type, self.span_from(start));
+					return self.builder.fn_type(self.builder.push_type_refs(param_types), ret_type, self.span_from(start));
 				}
 
-				if (param_types.len >= 2) return self.b.tuple_type(self.b.push_type_refs(param_types), self.span_from(start));
+				if (param_types.len >= 2) return self.builder.tuple_type(self.builder.push_type_refs(param_types), self.span_from(start));
 
 				if (param_types.len == 1) return param_types[0];
 
 				self.emit(self.peek(), ParseDiag.expected_arrow_empty_params());
 				val sp = self.span_from(start);
-				val none_ty = self.b.named_type("none", AstRange(0, 0), "", sp);
-				return self.b.fn_type(self.b.push_type_refs(param_types), none_ty, sp);
+				val none_ty = self.builder.named_type("none", AstRange(0, 0), "", sp);
+				return self.builder.fn_type(self.builder.push_type_refs(param_types), none_ty, sp);
 			}
 		}
 
@@ -117,20 +117,20 @@ impl Parser {
 			self.consume_diag(TokenType.IDENTIFIER, ParseDiag.expected_variant_after_dot()).text
 			else "";
 
-		return self.b.named_type(full_name, self.b.push_type_refs(type_args), variant, self.span_from(start));
+		return self.builder.named_type(full_name, self.builder.push_type_refs(type_args), variant, self.span_from(start));
 	}
 
 	pub fn parse_type(&self): TypeRefId {
 		val start = self.peek_span();
 		if (self.match_token(TokenType.BANG)) {
 			val err_type = self.parse_primary_type();
-			return self.b.error_union_type(Option<TypeRefId>.NONE, err_type, self.span_from(start));
+			return self.builder.error_union_type(Option<TypeRefId>.NONE, err_type, self.span_from(start));
 		}
 
 		val ok_type = self.parse_primary_type();
 		if (self.match_token(TokenType.BANG)) {
 			val err_type = self.parse_primary_type();
-			return self.b.error_union_type(Option<TypeRefId>.SOME(ok_type), err_type, self.span_from(start));
+			return self.builder.error_union_type(Option<TypeRefId>.SOME(ok_type), err_type, self.span_from(start));
 		}
 
 		return ok_type;

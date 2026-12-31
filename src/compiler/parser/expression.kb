@@ -199,7 +199,7 @@ impl Parser {
 				!self.check(TokenType.CLOSE_BRACE)
 				&& !self.is_end()
 			) stmts += self.parse_statement();
-			body = ExprOrStmt.Stmt(self.b.block(self.b.push_stmts(stmts), open_tok.span));
+			body = ExprOrStmt.Stmt(self.builder.block(self.builder.push_stmts(stmts), open_tok.span));
 		} else {
 			val saved = self.begin_speculation();
 			val trial_expr = self.parse_expression_bp(0);
@@ -216,12 +216,12 @@ impl Parser {
 					!self.check(TokenType.CLOSE_BRACE)
 					&& !self.is_end()
 				) stmts += self.parse_statement();
-				body = ExprOrStmt.Stmt(self.b.block(self.b.push_stmts(stmts), open_tok.span));
+				body = ExprOrStmt.Stmt(self.builder.block(self.builder.push_stmts(stmts), open_tok.span));
 			}
 		}
 
 		self.consume_diag(TokenType.CLOSE_BRACE, ParseDiag.expected_rbrace_lambda());
-		return self.b.lambda(self.b.push_params(params), body, is_trailing, had_empty_parens, self.span_from(open_tok.span));
+		return self.builder.lambda(self.builder.push_params(params), body, is_trailing, had_empty_parens, self.span_from(open_tok.span));
 	}
 
 	// if_expr := 'if' '(' expr ')' branch 'else' branch   ('if' already consumed)
@@ -235,7 +235,7 @@ impl Parser {
 		self.consume_diag(TokenType.KW_ELSE, ParseDiag.expected_else_in_if_expr());
 		val else_branch = self.parse_if_expr_branch();
 
-		return self.b.if_expr(condition, then_branch, else_branch, span);
+		return self.builder.if_expr(condition, then_branch, else_branch, span);
 	}
 
 	// when_expr := 'when' ['(' expr ')'] '{' arms '}'   ('when' already consumed)
@@ -251,7 +251,7 @@ impl Parser {
 		val arms = self.parse_when_arms(false);
 
 		self.consume_diag(TokenType.CLOSE_BRACE, ParseDiag.expected_rbrace_when());
-		return self.b.when_expr(condition, self.b.push_when_arms(arms), span);
+		return self.builder.when_expr(condition, self.builder.push_when_arms(arms), span);
 	}
 
 	// ============================================================================
@@ -264,20 +264,20 @@ impl Parser {
 
 		return when (tok.type) {
 			TokenType.NUMBER -> {
-				if (num_literal_is_float(tok.text)) yield self.b.lit(Literal.FLOAT, tok.text, sp);
-				yield self.b.lit(Literal.INTEGER, tok.text, sp);
+				if (num_literal_is_float(tok.text)) yield self.builder.lit(Literal.FLOAT, tok.text, sp);
+				yield self.builder.lit(Literal.INTEGER, tok.text, sp);
 			}
 
 			TokenType.STRING -> self.parse_string_literal(tok, sp);
-			TokenType.CHAR -> self.b.lit(Literal.CHARACTER, tok.text, sp);
-			TokenType.KW_TRUE -> self.b.lit(Literal.BOOLEAN, "true", sp);
-			TokenType.KW_FALSE -> self.b.lit(Literal.BOOLEAN, "false", sp);
-			TokenType.KW_NULL -> self.b.lit(Literal.NULL_VAL, "null", sp);
-			TokenType.IDENTIFIER -> self.b.ident(tok.text, sp);
+			TokenType.CHAR -> self.builder.lit(Literal.CHARACTER, tok.text, sp);
+			TokenType.KW_TRUE -> self.builder.lit(Literal.BOOLEAN, "true", sp);
+			TokenType.KW_FALSE -> self.builder.lit(Literal.BOOLEAN, "false", sp);
+			TokenType.KW_NULL -> self.builder.lit(Literal.NULL_VAL, "null", sp);
+			TokenType.IDENTIFIER -> self.builder.ident(tok.text, sp);
 
 			TokenType.COLON_COLON -> {
 				val id_tok = self.consume_diag(TokenType.IDENTIFIER, ParseDiag.expected_fn_name_after_ref());
-				yield self.b.fn_ref(id_tok.text, self.span_from(sp));
+				yield self.builder.fn_ref(id_tok.text, self.span_from(sp));
 			}
 
 			TokenType.OPEN_PAREN -> {
@@ -292,11 +292,11 @@ impl Parser {
 					}
 
 					self.consume_diag(TokenType.CLOSE_PAREN, ParseDiag.expected_rparen_tuple());
-					yield self.b.tuple(self.b.push_exprs(elements), self.span_from(sp));
+					yield self.builder.tuple(self.builder.push_exprs(elements), self.span_from(sp));
 				}
 
 				self.consume_diag(TokenType.CLOSE_PAREN, ParseDiag.expected_rparen_group());
-				yield self.b.group(inner, self.span_from(sp));
+				yield self.builder.group(inner, self.span_from(sp));
 			}
 
 			TokenType.OPEN_BRACKET -> {
@@ -310,7 +310,7 @@ impl Parser {
 				}
 
 				self.consume_diag(TokenType.CLOSE_BRACKET, ParseDiag.expected_rbracket_candidates());
-				yield self.b.array_lit(self.b.push_exprs(elements), self.span_from(sp));
+				yield self.builder.array_lit(self.builder.push_exprs(elements), self.span_from(sp));
 			}
 
 			TokenType.AMPERSAND -> {
@@ -319,7 +319,7 @@ impl Parser {
 					ParseDiag.prefix_addr_removed()
 				);
 				val operand = self.parse_expression_bp(PREFIX_RBP);
-				yield self.b.unary(tok.type, operand, false, self.span_from(sp));
+				yield self.builder.unary(tok.type, operand, false, self.span_from(sp));
 			}
 			TokenType.STAR -> {
 				self.emit_span(
@@ -327,7 +327,7 @@ impl Parser {
 					ParseDiag.prefix_deref_removed()
 				);
 				val operand = self.parse_expression_bp(PREFIX_RBP);
-				yield self.b.unary(tok.type, operand, false, self.span_from(sp));
+				yield self.builder.unary(tok.type, operand, false, self.span_from(sp));
 			}
 
 			TokenType.MINUS, TokenType.BANG, TokenType.TILDE -> {
@@ -345,7 +345,7 @@ impl Parser {
 					);
 				}
 
-				yield self.b.unary(tok.type, operand, false, self.span_from(sp));
+				yield self.builder.unary(tok.type, operand, false, self.span_from(sp));
 			}
 
 			TokenType.KW_IS -> self.parse_is_pattern(Option<ExprId>.NONE, sp);
@@ -354,8 +354,8 @@ impl Parser {
 				val is_safe = (tok.type == TokenType.QUESTION_DOT);
 				val tmpl = if (is_safe) ParseDiag.expected_ident_after_safe_dot() else ParseDiag.expected_ident_after_dot();
 				val member_tok = self.consume_diag(TokenType.IDENTIFIER, tmpl);
-				val implicit_recv = self.b.ident("", sp);
-				yield self.b.member(implicit_recv, member_tok.text, is_safe, self.span_from(sp));
+				val implicit_recv = self.builder.ident("", sp);
+				yield self.builder.member(implicit_recv, member_tok.text, is_safe, self.span_from(sp));
 			}
 
 			TokenType.KW_IF -> self.parse_if_expr(sp);
@@ -368,12 +368,12 @@ impl Parser {
 
 				self.advance();
 				self.emit(tok, ParseDiag.expected_expression());
-				yield self.b.ident("<error>", sp);
+				yield self.builder.ident("<error>", sp);
 			}
 
 			else -> {
 				self.emit(tok, ParseDiag.expected_expression());
-				yield self.b.ident("<error>", sp);
+				yield self.builder.ident("<error>", sp);
 			}
 		};
 	}
@@ -387,12 +387,12 @@ impl Parser {
 				&& !self.check(TokenType.CLOSE_PAREN)
 			) Option<ExprId>.SOME(self.parse_expression_bp(0)) else Option<ExprId>.NONE;
 
-			yield Option<StmtId>.SOME(self.b.return_stmt(value, kw_sp));
+			yield Option<StmtId>.SOME(self.builder.return_stmt(value, kw_sp));
 		}
 
-		.match_token(TokenType.KW_BREAK) -> Option<StmtId>.SOME(self.b.break_stmt(self.previous_span()));
+		.match_token(TokenType.KW_BREAK) -> Option<StmtId>.SOME(self.builder.break_stmt(self.previous_span()));
 
-		.match_token(TokenType.KW_CONTINUE) -> Option<StmtId>.SOME(self.b.continue_stmt(self.previous_span()));
+		.match_token(TokenType.KW_CONTINUE) -> Option<StmtId>.SOME(self.builder.continue_stmt(self.previous_span()));
 
 		.match_token(TokenType.KW_YIELD) -> {
 			val kw_sp = self.previous_span();
@@ -402,7 +402,7 @@ impl Parser {
 				&& !self.check(TokenType.CLOSE_PAREN)
 			) Option<ExprId>.SOME(self.parse_expression_bp(0)) else Option<ExprId>.NONE;
 
-			yield Option<StmtId>.SOME(self.b.yield_stmt(value, kw_sp));
+			yield Option<StmtId>.SOME(self.builder.yield_stmt(value, kw_sp));
 		}
 
 		else -> Option<StmtId>.NONE;
@@ -427,16 +427,16 @@ impl Parser {
 		return when (tok_type) {
 			TokenType.PLUS_PLUS -> {
 				self.advance();
-				yield self.b.update(TokenType.PLUS_PLUS, left, sp);
+				yield self.builder.update(TokenType.PLUS_PLUS, left, sp);
 			}
 			TokenType.MINUS_MINUS -> {
 				self.advance();
-				yield self.b.update(TokenType.MINUS_MINUS, left, sp);
+				yield self.builder.update(TokenType.MINUS_MINUS, left, sp);
 			}
 
 			TokenType.QUESTION -> {
 				self.advance();
-				yield self.b.unary(TokenType.QUESTION, left, true, sp);
+				yield self.builder.unary(TokenType.QUESTION, left, true, sp);
 			}
 
 			TokenType.EQUAL, TokenType.PLUS_EQUAL,
@@ -447,7 +447,7 @@ impl Parser {
 			TokenType.GREATER_GREATER_EQUAL -> {
 				val op_tok = self.advance();
 				val right = self.parse_expression_bp(rbp);
-				yield self.b.assign(left, op_tok.type, right, sp);
+				yield self.builder.assign(left, op_tok.type, right, sp);
 			}
 
 			TokenType.QUESTION_COLON -> {
@@ -455,7 +455,7 @@ impl Parser {
 				val rec = self.parse_recovery_stmt();
 				val rhs = if (rec.is_some()) ExprOrStmt.Stmt(rec.unwrap_or(StmtId(0)))
 					else ExprOrStmt.Expr(self.parse_expression_bp(rbp));
-				yield self.b.elvis(left, rhs, sp);
+				yield self.builder.elvis(left, rhs, sp);
 			}
 
 			TokenType.BANG_COLON -> {
@@ -466,31 +466,31 @@ impl Parser {
 					self.advance(); // consume '->'
 				}
 				val handler = self.parse_catch_body();
-				yield self.b.catch_expr(left, err_name, handler, sp);
+				yield self.builder.catch_expr(left, err_name, handler, sp);
 			}
 
 			TokenType.DOT -> {
 				self.advance();
 				val member_tok = self.consume_diag(TokenType.IDENTIFIER, ParseDiag.expected_ident_after_dot());
-				yield self.b.member(left, member_tok.text, false, sp);
+				yield self.builder.member(left, member_tok.text, false, sp);
 			}
 			TokenType.QUESTION_DOT -> {
 				self.advance();
 				val member_tok = self.consume_diag(TokenType.IDENTIFIER, ParseDiag.expected_ident_after_safe_dot());
-				yield self.b.member(left, member_tok.text, true, sp);
+				yield self.builder.member(left, member_tok.text, true, sp);
 			}
 
 			TokenType.OPEN_BRACKET -> {
 				self.advance();
 				val index = self.parse_expression_bp(0);
 				self.consume_diag(TokenType.CLOSE_BRACKET, ParseDiag.expected_rbracket_index());
-				yield self.b.index(left, index, sp);
+				yield self.builder.index(left, index, sp);
 			}
 
 			TokenType.KW_AS -> {
 				self.advance();
 				val target_type = self.parse_type();
-				yield self.b.cast(left, target_type, sp);
+				yield self.builder.cast(left, target_type, sp);
 			}
 
 			TokenType.KW_IS -> {
@@ -501,7 +501,7 @@ impl Parser {
 			TokenType.KW_IN -> {
 				self.advance();
 				val right = self.parse_expression_bp(rbp);
-				yield self.b.binary(left, TokenType.KW_IN, right, sp);
+				yield self.builder.binary(left, TokenType.KW_IN, right, sp);
 			}
 
 			TokenType.BANG -> {
@@ -509,8 +509,8 @@ impl Parser {
 					self.advance(); // consume '!'
 					self.advance(); // consume 'in'
 					val right = self.parse_expression_bp(rbp);
-					val in_expr = self.b.binary(left, TokenType.KW_IN, right, sp);
-					yield self.b.unary(TokenType.BANG, in_expr, false, sp);
+					val in_expr = self.builder.binary(left, TokenType.KW_IN, right, sp);
+					yield self.builder.unary(TokenType.BANG, in_expr, false, sp);
 				}
 				if (self.is_adjacent_negated_op() && self.peek(1).type == TokenType.KW_IS) {
 					self.advance(); // consume '!'
@@ -523,16 +523,16 @@ impl Parser {
 							ParseDiag.alias_with_negated_is()
 						);
 					}
-					yield self.b.unary(TokenType.BANG, is_expr, false, sp);
+					yield self.builder.unary(TokenType.BANG, is_expr, false, sp);
 				}
 				self.advance();
-				yield self.b.unary(TokenType.BANG, left, true, sp);
+				yield self.builder.unary(TokenType.BANG, left, true, sp);
 			}
 
 			TokenType.OPEN_PAREN -> {
 				self.advance();
 				val args = self.parse_call_args();
-				yield self.b.call(left, self.b.push_exprs(args), AstRange(0, 0), sp);
+				yield self.builder.call(left, self.builder.push_exprs(args), AstRange(0, 0), sp);
 			}
 
 			TokenType.OPEN_BRACE -> {
@@ -541,22 +541,22 @@ impl Parser {
 					if (lk is AstExprKind.Call as c) {
 						val had_empty = c.args.empty();
 						val lam = self.parse_lambda_expr(true, had_empty);
-						self.b.append_call_arg(left, lam);
+						self.builder.append_call_arg(left, lam);
 						yield left;
 					}
 					var args = List<ExprId>();
 					args += self.parse_lambda_expr(true, false);
-					yield self.b.call(left, self.b.push_exprs(args), AstRange(0, 0), sp);
+					yield self.builder.call(left, self.builder.push_exprs(args), AstRange(0, 0), sp);
 				}
 				val op_tok = self.advance();
 				val right = self.parse_expression_bp(rbp);
-				yield self.b.binary(left, op_tok.type, right, sp);
+				yield self.builder.binary(left, op_tok.type, right, sp);
 			}
 
 			else -> {
 				val op_tok = self.advance();
 				val right = self.parse_expression_bp(rbp);
-				yield self.b.binary(left, op_tok.type, right, sp);
+				yield self.builder.binary(left, op_tok.type, right, sp);
 			}
 		};
 	}
@@ -587,26 +587,26 @@ impl Parser {
 					var type_args = List<TypeRefId>();
 					if (self.try_parse_generic_call_args(type_args)) {
 						val call_sp = Span(self.file_id, tok.span.line, tok.span.col, tok.span.length);
-						val targs_rng = self.b.push_type_refs(type_args);
+						val targs_rng = self.builder.push_type_refs(type_args);
 						if (self.match_token(TokenType.DOT)) {
 							val mem_tok = self.consume_diag(TokenType.IDENTIFIER, ParseDiag.expected_member_after_dot());
 							val owner_name = self.expr_type_path(iter);
 							var owner = iter;
 							if (!owner_name.empty()) {
-								val nt = self.b.named_type(owner_name, targs_rng, "", self.ast.expr_span(iter));
-								owner = self.b.type_expr(nt, self.ast.expr_span(iter));
+								val nt = self.builder.named_type(owner_name, targs_rng, "", self.ast.expr_span(iter));
+								owner = self.builder.type_expr(nt, self.ast.expr_span(iter));
 							}
-							iter = self.b.member(owner, mem_tok.text, false, call_sp);
+							iter = self.builder.member(owner, mem_tok.text, false, call_sp);
 							continue;
 						}
 						if (self.check(TokenType.OPEN_BRACE) && is_lambda_brace(self.tokens, self.current)) {
 							var args = List<ExprId>();
 							args += self.parse_lambda_expr(true, false);
-							iter = self.b.call(iter, self.b.push_exprs(args), targs_rng, call_sp);
+							iter = self.builder.call(iter, self.builder.push_exprs(args), targs_rng, call_sp);
 						} else {
 							self.consume_diag(TokenType.OPEN_PAREN, ParseDiag.expected_lparen_after_type_args());
 							val args = self.parse_call_args();
-							iter = self.b.call(iter, self.b.push_exprs(args), targs_rng, call_sp);
+							iter = self.builder.call(iter, self.builder.push_exprs(args), targs_rng, call_sp);
 						}
 						continue;
 					}
@@ -614,7 +614,7 @@ impl Parser {
 				if (12 < min_bp) break;
 				val op_tok = self.advance();
 				val right = self.parse_expression_bp(13);
-				iter = self.b.binary(
+				iter = self.builder.binary(
 					iter, op_tok.type, right,
 					Span(self.file_id, tok.span.line, tok.span.col, tok.span.length)
 				);

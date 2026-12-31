@@ -37,7 +37,7 @@ pub struct Parser {
 	last_span: Span = Span(),
 	// Every AST node is stored in this value-owned `AstStore`.
 	pub ast: &AstStore,
-	pub b: AstBuilder,
+	pub builder: AstBuilder,
 	pub errors: List<Diagnostic> = List(),
 	pub file_id: u32 = 0,
 	pub suppress_errors: bool = false,

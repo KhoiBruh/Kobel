@@ -40,7 +40,7 @@ impl Parser {
 
 		if (!self.check(TokenType.STRING)) {
 			if (str_has_hole(text)) return self.parse_interp_text(text, span, false);
-			return self.b.lit(Literal.STRING, text, span);
+			return self.builder.lit(Literal.STRING, text, span);
 		}
 
 		var combined_inner = "";
@@ -56,17 +56,17 @@ impl Parser {
 		val combined = "\"${combined_inner}\"";
 		if (str_has_hole(combined)) return self.parse_interp_text(combined, span, false);
 
-		return self.b.lit(Literal.STRING, combined, span);
+		return self.builder.lit(Literal.STRING, combined, span);
 	}
 
 	pub fn parse_multiline_string(&self, text: str, span: Span): ExprId {
-		if (text.len < 6) return self.b.lit(Literal.STRING, "\"\"", span);
+		if (text.len < 6) return self.builder.lit(Literal.STRING, "\"\"", span);
 		val inner = text.slice(3, text.len - 3);
 		val trimmed = inner.multiline_trim_indent();
 
 		if (str_has_hole(trimmed)) return self.parse_interp_text(trimmed, span, true);
 
-		return self.b.lit(Literal.STRING, "\"${trimmed}\"", span);
+		return self.builder.lit(Literal.STRING, "\"${trimmed}\"", span);
 	}
 
 	// One scan loop for both plain and multiline strings. Keeps raw source
@@ -95,7 +95,7 @@ impl Parser {
 			}
 			if (c == '$' && i + 1 < end && text[i + 1] == '{') {
 				if (has_lit) {
-					parts += InterpPart.Literal(self.b.lit(Literal.STRING, "\"${lit.to_str()}\"", span));
+					parts += InterpPart.Literal(self.builder.lit(Literal.STRING, "\"${lit.to_str()}\"", span));
 					lit.clear();
 					has_lit = false;
 				}
@@ -109,7 +109,7 @@ impl Parser {
 						ParseDiag.unterminated_interp()
 					};
 					self.emit_span(Span(self.file_id, span.line, span.col, span.length), tmpl);
-					return self.b.lit(
+					return self.builder.lit(
 						Literal.STRING, if (multiline) "\"\"" else text,
 						span
 					);
@@ -136,7 +136,7 @@ impl Parser {
 				val sub_tokens = sub_lexer.tokenize();
 				var sub = Parser(sub_tokens, self.ast);
 				sub.file_id = self.file_id;
-				sub.b.file_id = self.file_id;
+				sub.builder.file_id = self.file_id;
 				sub.base_line = hole_line;
 				sub.base_col = hole_col;
 				val hole = sub.parse_expression_bp(0);
@@ -154,8 +154,8 @@ impl Parser {
 			i++;
 		}
 
-		if (has_lit) parts += InterpPart.Literal(self.b.lit(Literal.STRING, "\"${lit.to_str()}\"", span));
-		return self.b.interp(self.b.push_interp_parts(parts), span);
+		if (has_lit) parts += InterpPart.Literal(self.builder.lit(Literal.STRING, "\"${lit.to_str()}\"", span));
+		return self.builder.interp(self.builder.push_interp_parts(parts), span);
 	}
 
 }

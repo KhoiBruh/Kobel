@@ -30,7 +30,7 @@ impl Parser {
 		}
 
 		self.consume_diag(TokenType.CLOSE_BRACE, ParseDiag.expected_rbrace_block());
-		return self.b.block(self.b.push_stmts(statements), open_brace.span);
+		return self.builder.block(self.builder.push_stmts(statements), open_brace.span);
 	}
 
 	// name_list := IDENT (',' IDENT)* ','?   ('(' already consumed, ')' consumed here)
@@ -60,7 +60,7 @@ impl Parser {
 			val init_expr = self.parse_expression_bp(0);
 			self.consume_diag(TokenType.SEMI_COLON, ParseDiag.expected_semi_var_decl());
 
-			return self.b.destruct_decl(mutable, self.b.push_strs(names), init_expr, keyword.span);
+			return self.builder.destruct_decl(mutable, self.builder.push_strs(names), init_expr, keyword.span);
 		}
 
 		val name = self.consume_diag(TokenType.IDENTIFIER, ParseDiag.expected_var_name());
@@ -73,7 +73,7 @@ impl Parser {
 			else Option<ExprId>.NONE;
 
 		self.consume_diag(TokenType.SEMI_COLON, ParseDiag.expected_semi_var_decl());
-		return self.b.var_decl(mutable, name.text, ty, init_expr, keyword.span);
+		return self.builder.var_decl(mutable, name.text, ty, init_expr, keyword.span);
 	}
 
 	pub fn parse_if_stmt(&self): StmtId {
@@ -87,7 +87,7 @@ impl Parser {
 			Option<StmtId>.SOME(self.parse_statement())
 			else Option<StmtId>.NONE;
 
-		return self.b.if_stmt(condition, then_branch, else_branch, keyword.span);
+		return self.builder.if_stmt(condition, then_branch, else_branch, keyword.span);
 	}
 
 	pub fn parse_while_stmt(&self): StmtId {
@@ -97,7 +97,7 @@ impl Parser {
 		self.consume_diag(TokenType.CLOSE_PAREN, ParseDiag.expected_rparen_while());
 
 		val body = self.parse_statement();
-		return self.b.while_stmt(condition, body, keyword.span);
+		return self.builder.while_stmt(condition, body, keyword.span);
 	}
 
 	// `for (x in <expr>) <stmt>` where `<expr>` is either an iterable value or one
@@ -207,8 +207,8 @@ impl Parser {
 
 		self.consume_diag(TokenType.CLOSE_PAREN, ParseDiag.expected_rparen_for());
 		val body = self.parse_statement();
-		return self.b.for_stmt(
-			self.b.push_strs(loop_names), loop_mutable, is_destruct, is_range, is_open, is_half_open,
+		return self.builder.for_stmt(
+			self.builder.push_strs(loop_names), loop_mutable, is_destruct, is_range, is_open, is_half_open,
 			iterable, range_start, range_end, body, keyword.span
 		);
 	}
@@ -220,7 +220,7 @@ impl Parser {
 			else Option<ExprId>.NONE;
 
 		self.consume_diag(TokenType.SEMI_COLON, ParseDiag.expected_semi_return());
-		return self.b.return_stmt(value, keyword.span);
+		return self.builder.return_stmt(value, keyword.span);
 	}
 
 	// when_stmt := 'when' ['(' expr ')'] '{' arms '}'
@@ -236,13 +236,13 @@ impl Parser {
 		val arms = self.parse_when_arms(true);
 
 		self.consume_diag(TokenType.CLOSE_BRACE, ParseDiag.expected_rbrace_when_stmt());
-		return self.b.when_stmt(condition, self.b.push_when_arms(arms), keyword.span);
+		return self.builder.when_stmt(condition, self.builder.push_when_arms(arms), keyword.span);
 	}
 
 	pub fn parse_defer_stmt(&self): StmtId {
 		val keyword = self.advance(); // 'defer'
 		val body = self.parse_statement();
-		return self.b.defer_stmt(body, keyword.span);
+		return self.builder.defer_stmt(body, keyword.span);
 	}
 
 	pub fn parse_statement(&self): StmtId {
@@ -260,12 +260,12 @@ impl Parser {
 			TokenType.KW_BREAK -> {
 				self.advance();
 				self.consume_diag(TokenType.SEMI_COLON, ParseDiag.expected_semi_break());
-				yield self.b.break_stmt(start.span);
+				yield self.builder.break_stmt(start.span);
 			}
 			TokenType.KW_CONTINUE -> {
 				self.advance();
 				self.consume_diag(TokenType.SEMI_COLON, ParseDiag.expected_semi_continue());
-				yield self.b.continue_stmt(start.span);
+				yield self.builder.continue_stmt(start.span);
 			}
 			TokenType.KW_YIELD -> {
 				self.advance();
@@ -274,7 +274,7 @@ impl Parser {
 					else Option<ExprId>.NONE;
 
 				self.consume_diag(TokenType.SEMI_COLON, ParseDiag.expected_semi_yield());
-				yield self.b.yield_stmt(value, start.span);
+				yield self.builder.yield_stmt(value, start.span);
 			}
 			else -> {
 				if (
@@ -284,11 +284,11 @@ impl Parser {
 				) {
 					self.emit(start, ParseDiag.type_decl_top_level_only());
 					self.parse_type_decl(false);
-					yield self.b.break_stmt(start.span);
+					yield self.builder.break_stmt(start.span);
 				}
 				val expr = self.parse_expression_bp(0);
 				self.consume_diag(TokenType.SEMI_COLON, ParseDiag.expected_semi_expr_stmt());
-				yield self.b.expr_stmt(expr, start.span);
+				yield self.builder.expr_stmt(expr, start.span);
 			}
 		};
 	}

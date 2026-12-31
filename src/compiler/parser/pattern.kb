@@ -25,7 +25,7 @@ impl Parser {
 		if (self.match_token(TokenType.DOT)) {
 			val start = self.previous_span();
 			val item = self.consume_diag(TokenType.IDENTIFIER, ParseDiag.expected_variant_after_dot());
-			return self.b.named_type(".${item.text}", AstRange(0, 0), "", self.span_from(start));
+			return self.builder.named_type(".${item.text}", AstRange(0, 0), "", self.span_from(start));
 		}
 
 		return self.parse_type();
@@ -63,7 +63,7 @@ impl Parser {
 			);
 		}
 
-		return self.b.is_expr(left, self.b.push_type_refs(targets), is_multi, alias, span);
+		return self.builder.is_expr(left, self.builder.push_type_refs(targets), is_multi, alias, span);
 	}
 
 	pub fn parse_when_patterns(&self): List<ExprId> {
@@ -110,7 +110,7 @@ impl Parser {
 					else ExprOrStmt.Expr(self.parse_expression_bp(0));
 			}
 
-			arms += WhenArm(self.b.push_exprs(patterns), is_else, body, span);
+			arms += WhenArm(self.builder.push_exprs(patterns), is_else, body, span);
 
 			if (self.check(TokenType.COMMA)) {
 				self.emit(self.peek(), ParseDiag.comma_after_when_arm());

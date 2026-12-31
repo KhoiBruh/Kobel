@@ -139,7 +139,7 @@ impl Parser {
 		}
 		declarations.extend(struct_consts);
 
-		return self.b.program(self.b.push_decls(declarations), Span(self.file_id, 1, 1));
+		return self.builder.program(self.builder.push_decls(declarations), Span(self.file_id, 1, 1));
 	}
 
 }
