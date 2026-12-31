@@ -6,21 +6,20 @@ mod test.loader_cycles;
 // field type is resolved).
 
 use std.collections.*;
-use std.io.print;
 use std.io.println;
+use std.option.Option;
 use std.filesystem.Path;
 use std.process.Process;
 
 use compiler.loader.ModuleLoader;
 use compiler.loader.file_matches_target_os;
-use compiler.semantic.symbols.SymbolTable;
+use compiler.semantic.symbols.SymbolId;
+use compiler.semantic.symbols.SymbolStore;
 use compiler.semantic.declaration.DeclarationCollector;
-
 use compiler.semantic.types.*;
 use compiler.ast.*;
 
 fn run_tests(): i32 {
-	// The modules live under build/ (ignored by git) and are rewritten per run.
 	val ca_p = Path("build/cyc_a.kb");
 	ca_p.write_text("mod cyc_a;\nuse cyc_b.*;\npub struct A { pub b: *B, pub v: i32 }\n")!;
 	val cb_p = Path("build/cyc_b.kb");
@@ -42,38 +41,43 @@ fn run_tests(): i32 {
 		return 1;
 	}
 
-	var symtab = SymbolTable();
-	var dp = DeclarationCollector(symtab);
+	var types = TypeStore();
+	var symtab = SymbolStore();
+	var dp = DeclarationCollector(loader.ast_ptr(), types, symtab);
 	dp.collect_program(prog);
-	if (!dp.errors.empty()) {
+	if (!dp.resolver.errors.empty()) {
 		println("ASSERTION FAILED: cyclic modules must collect without errors");
 		return 2;
 	}
 
-	val sa = dp.symtab.lookup_in_module("cyc_a", "A");
-	val sb = dp.symtab.lookup_in_module("cyc_b", "B");
-	if (sa == null || sb == null) {
+	val sa_opt = dp.symtab.lookup_in_module("cyc_a", "A");
+	val sb_opt = dp.symtab.lookup_in_module("cyc_b", "B");
+	if (sa_opt is .NONE || sb_opt is .NONE) {
 		println("ASSERTION FAILED: both structs must be declared");
 		return 3;
 	}
+	val sa_id = sa_opt.unwrap_or(SymbolId(0));
+	val sb_id = sb_opt.unwrap_or(SymbolId(0));
 
-	var a_info: ?&StructType = null;
-	if (sa!.type_ptr is TypePayload.Struct as sa_p) a_info = sa_p.info;
-	var b_info: ?&StructType = null;
-	if (sb!.type_ptr is TypePayload.Struct as sb_p) b_info = sb_p.info;
-	if (a_info == null || b_info == null) {
+	val a_sid_opt = types.struct_id_of(symtab[sa_id].type_id);
+	val b_sid_opt = types.struct_id_of(symtab[sb_id].type_id);
+	if (a_sid_opt is .NONE || b_sid_opt is .NONE) {
 		println("ASSERTION FAILED: both symbols must be structs");
 		return 3;
 	}
+	val a_sid = a_sid_opt.unwrap_or(StructId(0));
+	val b_sid = b_sid_opt.unwrap_or(StructId(0));
+	val a_info = types[a_sid];
+	val b_info = types[b_sid];
 	if (a_info.fields.len != 2 || b_info.fields.len != 2) {
 		println("ASSERTION FAILED: both structs must be filled in");
 		return 4;
 	}
 
-	val a_field = a_info.fields[0].type_ptr;
-	if (a_field is TypePayload.Pointer as ap) {
-		if (ap.pointee is TypePayload.Struct as ap_s) {
-			if (ap_s.info.name != "B") {
+	val a_field = a_info.fields[0].type_id;
+	if (types[a_field].data is TypePayload.Pointer as ap) {
+		if (types[ap.pointee].data is TypePayload.Struct as ap_s) {
+			if (types[ap_s.sid].name != "B") {
 				println("ASSERTION FAILED: A.b must point at B");
 				return 6;
 			}
@@ -86,10 +90,10 @@ fn run_tests(): i32 {
 		return 5;
 	}
 
-	val b_field = b_info.fields[0].type_ptr;
-	if (b_field is TypePayload.Pointer as bp) {
-		if (bp.pointee is TypePayload.Struct as bp_s) {
-			if (bp_s.info.name != "A") {
+	val b_field = b_info.fields[0].type_id;
+	if (types[b_field].data is TypePayload.Pointer as bp) {
+		if (types[bp.pointee].data is TypePayload.Struct as bp_s) {
+			if (types[bp_s.sid].name != "A") {
 				println("ASSERTION FAILED: B.a must point at A");
 				return 7;
 			}
@@ -98,7 +102,7 @@ fn run_tests(): i32 {
 			return 7;
 		}
 	} else {
-		println("ASSERTION FAILED: B.a must point at A");
+		println("ASSERTION FAILED: B.a must be a pointer");
 		return 7;
 	}
 

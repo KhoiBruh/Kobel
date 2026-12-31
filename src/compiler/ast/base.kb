@@ -1,0 +1,111 @@
+mod compiler.ast;
+
+use std.traits.*;
+
+/*
+ * ============================================================================
+ * compiler.ast.ids — Strongly-typed dense AST handle IDs and ranges
+ *
+ * Every syntax entity lives in a flat value-owned 100% POD pool inside
+ * `AstStore` and is referenced solely by a compact `u32` ID (`ExprId`,
+ * `StmtId`, `TypeRefId`, `DeclId`). Index `0` is a valid node; optional
+ * children always use `std.option.Option<T>`.
+ * ============================================================================
+ */
+
+pub type ExprId(u32);
+pub type StmtId(u32);
+pub type TypeRefId(u32);
+pub type DeclId(u32);
+
+impl ExprId {
+	pub op equals(*self, other: ExprId) => self.value == other.value;
+}
+impl Hash for ExprId {
+	pub fn hash(*self) => self.value.hash();
+}
+impl Stringer for ExprId {
+	pub fn to_str(*self) => "e${self.value}";
+}
+
+impl StmtId {
+	pub op equals(*self, other: StmtId) => self.value == other.value;
+}
+impl Hash for StmtId {
+	pub fn hash(*self) => self.value.hash();
+}
+impl Stringer for StmtId {
+	pub fn to_str(*self) => "s${self.value}";
+}
+
+impl TypeRefId {
+	pub op equals(*self, other: TypeRefId) => self.value == other.value;
+}
+impl Hash for TypeRefId {
+	pub fn hash(*self) => self.value.hash();
+}
+impl Stringer for TypeRefId {
+	pub fn to_str(*self) => "ty${self.value}";
+}
+
+impl DeclId {
+	pub op equals(*self, other: DeclId) => self.value == other.value;
+}
+impl Hash for DeclId {
+	pub fn hash(*self) => self.value.hash();
+}
+impl Stringer for DeclId {
+	pub fn to_str(*self) => "d${self.value}";
+}
+
+pub struct AstRange {
+	pub start: u32 = 0,
+	pub count: u32 = 0
+}
+
+impl AstRange {
+	pub fn empty(*self): bool => self.count == 0;
+	pub fn len(*self): usz => self.count as usz;
+}
+
+pub enum ExprOrStmt {
+	Expr(id: ExprId),
+	Stmt(id: StmtId)
+}
+
+pub enum AstRef {
+	Expr(id: ExprId),
+	Stmt(id: StmtId),
+	TypeRef(id: TypeRefId),
+	Decl(id: DeclId)
+}
+
+impl AstRef {
+	pub op equals(*self, other: AstRef): bool => when (self) {
+		is .Expr as a -> when (other) {
+			is .Expr as b -> a.id == b.id;
+			else -> false;
+		};
+		is .Stmt as a -> when (other) {
+			is .Stmt as b -> a.id == b.id;
+			else -> false;
+		};
+		is .TypeRef as a -> when (other) {
+			is .TypeRef as b -> a.id == b.id;
+			else -> false;
+		};
+		is .Decl as a -> when (other) {
+			is .Decl as b -> a.id == b.id;
+			else -> false;
+		};
+	};
+}
+
+impl Hash for AstRef {
+	pub fn hash(*self): u64 => when (self) {
+		is .Expr as e -> (e.id.value as u64) * 4 + 0;
+		is .Stmt as s -> (s.id.value as u64) * 4 + 1;
+		is .TypeRef as t -> (t.id.value as u64) * 4 + 2;
+		is .Decl as d -> (d.id.value as u64) * 4 + 3;
+	};
+}

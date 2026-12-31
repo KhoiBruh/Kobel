@@ -1,0 +1,84 @@
+mod compiler.ast;
+
+use std.option.*;
+
+use compiler.core.*;
+use compiler.lexer.*;
+
+/*
+ * ============================================================================
+ * compiler.ast.expr — Syntactic expression nodes (100% POD)
+ * ============================================================================
+ */
+
+pub enum Literal {
+	INTEGER,
+	FLOAT,
+	BOOLEAN,
+	CHARACTER,
+	STRING,
+	NULL_VAL
+}
+
+pub struct WhenArm {
+	pub patterns: AstRange,
+	pub is_else: bool,
+	pub body: ExprOrStmt,
+	pub span: Span = Span()
+}
+
+pub enum InterpPart {
+	Literal(expr: ExprId),
+	Hole(expr: ExprId)
+}
+
+pub enum AstExprKind {
+	Literal(literal_kind: Literal, raw_text: str),
+	Ident(name: str),
+	FnRef(name: str),
+	Binary(left: ExprId, op: TokenType, right: ExprId),
+	Elvis(lhs: ExprId, rhs: ExprOrStmt),
+	Unary(op: TokenType, operand: ExprId, is_postfix: bool),
+	Call(callee: ExprId, args: AstRange, type_args: AstRange),
+	Member(object: ExprId, member: str, is_safe: bool),
+	Index(target: ExprId, index: ExprId),
+	Assign(target: ExprId, op: TokenType, value: ExprId),
+	Update(op: TokenType, target: ExprId),
+	Cast(expr: ExprId, target_type: TypeRefId),
+	Group(expr: ExprId),
+	Tuple(elements: AstRange),
+	ArrayLit(elements: AstRange),
+	If(condition: ExprId, then_branch: ExprId, else_branch: ExprId),
+	When(condition: Option<ExprId>, arms: AstRange),
+	Interp(parts: AstRange),
+	Is(expr: Option<ExprId>, targets: AstRange, is_multi: bool, alias: str),
+	Lambda(params: AstRange, body: ExprOrStmt, is_trailing: bool, had_empty_parens: bool),
+	Catch(expr: ExprId, err_name: str, handler: ExprOrStmt),
+	TypeExpr(ty: TypeRefId)
+}
+
+pub struct AstExpr {
+	pub span: Span = Span(),
+	pub kind: AstExprKind
+}
+
+pub type AstLiteralExpr = AstExprKind.Literal;
+pub type AstIdentExpr = AstExprKind.Ident;
+pub type AstFnRefExpr = AstExprKind.FnRef;
+pub type AstBinaryExpr = AstExprKind.Binary;
+pub type AstElvisExpr = AstExprKind.Elvis;
+pub type AstUnaryExpr = AstExprKind.Unary;
+pub type AstCallExpr = AstExprKind.Call;
+pub type AstMemberExpr = AstExprKind.Member;
+pub type AstIndexExpr = AstExprKind.Index;
+pub type AstAssignExpr = AstExprKind.Assign;
+pub type AstUpdateExpr = AstExprKind.Update;
+pub type AstCastExpr = AstExprKind.Cast;
+pub type AstTupleExpr = AstExprKind.Tuple;
+pub type AstArrayLitExpr = AstExprKind.ArrayLit;
+pub type AstIfExpr = AstExprKind.If;
+pub type AstWhenExpr = AstExprKind.When;
+pub type AstInterpExpr = AstExprKind.Interp;
+pub type AstIsExpr = AstExprKind.Is;
+pub type AstLambdaExpr = AstExprKind.Lambda;
+pub type AstCatchExpr = AstExprKind.Catch;

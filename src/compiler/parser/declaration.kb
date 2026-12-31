@@ -1,7 +1,9 @@
 mod compiler.parser;
 
 use std.collections.*;
+use std.option.Option;
 
+use compiler.core.diag.*;
 use compiler.lexer.*;
 use compiler.ast.*;
 
@@ -27,11 +29,11 @@ impl Parser {
 	fn parse_trait_bounds(&self): List<str> {
 		var bounds = List<str>();
 		if (self.match_token(TokenType.COLON)) {
-			val b_tok = self.consume(TokenType.IDENTIFIER, "Expected trait bound name");
+			val b_tok = self.consume_diag(TokenType.IDENTIFIER, ParseDiag.expected_trait_bound());
 			bounds += b_tok.text;
 
 			while (self.match_token(TokenType.PLUS)) {
-				val b2 = self.consume(TokenType.IDENTIFIER, "Expected trait bound name");
+				val b2 = self.consume_diag(TokenType.IDENTIFIER, ParseDiag.expected_trait_bound());
 				bounds += b2.text;
 			}
 		}
@@ -44,25 +46,23 @@ impl Parser {
 		if (!self.match_token(TokenType.LESS)) return params;
 
 		if (!self.check(TokenType.GREATER)) {
-			val p_tok = self.consume(TokenType.IDENTIFIER, "Expected generic parameter name");
-			params += GenericParam(p_tok.text, self.parse_trait_bounds());
+			val p_tok = self.consume_diag(TokenType.IDENTIFIER, ParseDiag.expected_generic_param());
+			val b1 = self.parse_trait_bounds();
+			params += GenericParam(p_tok.text, self.b.push_strs(b1));
 
 			while (self.match_token(TokenType.COMMA)) {
-				val next_p = self.consume(TokenType.IDENTIFIER, "Expected generic parameter name");
-				params += GenericParam(next_p.text, self.parse_trait_bounds());
+				val next_p = self.consume_diag(TokenType.IDENTIFIER, ParseDiag.expected_generic_param());
+				val bn = self.parse_trait_bounds();
+				params += GenericParam(next_p.text, self.b.push_strs(bn));
 			}
 		}
 
-		self.consume_generic_gt("Expected '>' after generic parameters");
+		self.consume_generic_gt_diag(ParseDiag.expected_gt_generic_params());
 		return params;
 	}
 
-	// param_list := '(' [param (',' param)*] ')'
-	// param      := ['*' | '&'] IDENT [':' type] ['=' expr]
-	// A bare `self` (no receiver prefix, no ': Type') is the consuming
-	// receiver and the only parameter that may omit its type.
-	fn parse_param_list(&self, allow_self: bool, open_msg: str): List<Param> {
-		self.consume(TokenType.OPEN_PAREN, open_msg);
+	fn parse_param_list(&self, allow_self: bool, open_tmpl: DiagTemplate): List<Param> {
+		self.consume_diag(TokenType.OPEN_PAREN, open_tmpl);
 		var params = List<Param>();
 
 		if (!self.check(TokenType.CLOSE_PAREN)) {
@@ -74,47 +74,53 @@ impl Parser {
 					.match_token(TokenType.STAR) -> receiver = Receiver.PTR_CONST;
 				}
 
-				val pname = self.consume(TokenType.IDENTIFIER, "Expected parameter name");
+				val pname = self.consume_diag(TokenType.IDENTIFIER, ParseDiag.expected_param_name());
 				val is_self = pname.text == "self";
 				if (!is_first && allow_self && is_self) {
-					self.error(pname, "'self' is only allowed as the first parameter");
+					self.emit(pname, ParseDiag.self_not_first_param());
 				}
 
-				var ptype: ?&AstNode = null;
+				var ptype = Option<TypeRefId>.NONE;
 				if (is_first && allow_self && is_self && !self.check(TokenType.COLON)) {
 					if (receiver == Receiver.NONE) receiver = Receiver.MOVE;
 				} else {
-					self.consume(TokenType.COLON, "Expected ':' after parameter name");
-					ptype = self.parse_type();
+					self.consume_diag(TokenType.COLON, ParseDiag.expected_colon_after_param());
+					ptype = Option<TypeRefId>.SOME(self.parse_type());
 				}
 
-				val p_default = if (self.match_token(TokenType.EQUAL)) self.parse_expression_bp(0) else null;
+				val p_default = if (self.match_token(TokenType.EQUAL))
+					Option<ExprId>.SOME(self.parse_expression_bp(0))
+					else Option<ExprId>.NONE;
 				params += Param(pname.text, ptype, receiver, p_default);
 
 				if (!self.match_token(TokenType.COMMA)) break;
-				if (params.last()!.type_node is VariadicType) {
-					self.error(self.peek(), "Variadic parameter '..T' must be the last parameter in the function declaration");
+				val last_pt = params.last()!.type_ref;
+				if (last_pt.is_some()) {
+					val lk = self.ast[last_pt.unwrap_or(TypeRefId(0))].kind;
+					if (lk is AstTypeKind.Variadic) {
+						self.emit(self.peek(), ParseDiag.variadic_must_be_last());
+					}
 				}
 				is_first = false;
 			}
 		}
 
-		self.consume(TokenType.CLOSE_PAREN, "Expected ')' after parameters");
+		self.consume_diag(TokenType.CLOSE_PAREN, ParseDiag.expected_rparen_after_params());
 		return params;
 	}
 
-	fn parse_callable_body(&self, body_msg: str): ?&AstNode => when (self) {
+	fn parse_callable_body(&self, body_tmpl: DiagTemplate): Option<StmtId> => when (self) {
 		.match_token(TokenType.FAT_ARROW) -> {
 			val expr = self.parse_expression_bp(0);
-			self.consume(TokenType.SEMI_COLON, "Expected ';' after expression body");
-			yield self.node(NodeData.ExprStmt(expr), expr.span);
+			self.consume_diag(TokenType.SEMI_COLON, ParseDiag.expected_semi_after_expr_body());
+			yield Option<StmtId>.SOME(self.b.expr_stmt(expr, self.ast.expr_span(expr)));
 		}
 
-		.check(TokenType.OPEN_BRACE) -> self.parse_block_stmt();
+		.check(TokenType.OPEN_BRACE) -> Option<StmtId>.SOME(self.parse_block_stmt());
 
 		else -> {
-			self.consume(TokenType.SEMI_COLON, body_msg);
-			yield null;
+			self.consume_diag(TokenType.SEMI_COLON, body_tmpl);
+			yield Option<StmtId>.NONE;
 		}
 	};
 
@@ -122,100 +128,120 @@ impl Parser {
 	// Top-Level Declarations
 	// ============================================================================
 
-	pub fn parse_fn_decl(&self, public: bool): &AstNode {
+	pub fn parse_fn_decl(&self, public: bool): DeclId {
 		val kw = self.advance(); // 'fn'
-		val name_tok = self.consume(TokenType.IDENTIFIER, "Expected function name");
+		val name_tok = self.consume_diag(TokenType.IDENTIFIER, ParseDiag.expected_fn_name());
 		val type_params = self.parse_generic_params();
-		val params = self.parse_param_list(true, "Expected '(' after function name");
-		val return_type = if (self.match_token(TokenType.COLON)) self.parse_type() else null;
-		val body = self.parse_callable_body("Expected ';' or '{' for function body");
-		return self.node(
-			NodeData.FnDecl(name_tok.text, type_params, params, return_type, body, public, false, false, false),
+		val params = self.parse_param_list(true, ParseDiag.expected_lparen_fn());
+		val return_type = if (self.match_token(TokenType.COLON))
+			Option<TypeRefId>.SOME(self.parse_type())
+			else Option<TypeRefId>.NONE;
+		val body = self.parse_callable_body(ParseDiag.expected_body_fn());
+		return self.b.decl(
+			AstDeclKind.Fn(
+				name_tok.text,
+				self.b.push_generic_params(type_params),
+				self.b.push_params(params),
+				return_type, body, public, false, false, false
+			),
 			kw.span
 		);
 	}
 
-	pub fn parse_op_decl(&self, public: bool): &AstNode {
+	pub fn parse_op_decl(&self, public: bool): DeclId {
 		val kw = self.advance(); // 'op'
 		val name_tok = self.peek();
 		val op_name = name_tok.text;
 		if (!self.is_valid_op_name(op_name)) {
-			self.error(name_tok, "Invalid operator name '${op_name}'. Expected one of: plus, minus, mul, div, rem, plus_assign, minus_assign, mul_assign, div_assign, rem_assign, get, set, equals, compare, negate, not, contains, unpack");
+			self.emit(name_tok, ParseDiag.invalid_operator_name(op_name));
 		}
 		self.advance();
 
 		val type_params = self.parse_generic_params();
-		val params = self.parse_param_list(true, "Expected '(' after operator name");
-		val return_type = if (self.match_token(TokenType.COLON)) self.parse_type() else null;
-		val body = self.parse_callable_body("Expected ';' or '{' for operator body");
-		return self.node(
-			NodeData.FnDecl(op_name, type_params, params, return_type, body, public, true, false, false),
+		val params = self.parse_param_list(true, ParseDiag.expected_lparen_op());
+		val return_type = if (self.match_token(TokenType.COLON))
+			Option<TypeRefId>.SOME(self.parse_type())
+			else Option<TypeRefId>.NONE;
+		val body = self.parse_callable_body(ParseDiag.expected_body_op());
+		return self.b.decl(
+			AstDeclKind.Fn(
+				op_name,
+				self.b.push_generic_params(type_params),
+				self.b.push_params(params),
+				return_type, body, public, true, false, false
+			),
 			kw.span
 		);
 	}
 
-	pub fn parse_new_decl(&self, public: bool): &AstNode {
+	pub fn parse_new_decl(&self, public: bool): DeclId {
 		val kw = self.advance(); // 'new'
 		val type_params = self.parse_generic_params();
-		val params = self.parse_param_list(false, "Expected '(' after 'new'");
+		val params = self.parse_param_list(false, ParseDiag.expected_lparen_new());
 
 		if (self.check(TokenType.COLON)) {
 			val col_tok = self.peek();
-			self.error(col_tok, "Constructor 'new' cannot declare a return type; it always returns the enclosing type");
+			self.emit(col_tok, ParseDiag.new_cannot_declare_return_type());
 			self.advance();
 			self.parse_type();
 		}
 
-		val return_type = self.node(NodeData.NamedType("Self", List<&AstNode>(), ""), kw.span);
-		val body = self.parse_callable_body("Expected ';' or '{' for constructor body");
-		return self.node(
-			NodeData.FnDecl("new", type_params, params, return_type, body, public, false, true, false),
+		val return_type = Option<TypeRefId>.SOME(self.b.named_type("Self", AstRange(0, 0), "", kw.span));
+		val body = self.parse_callable_body(ParseDiag.expected_body_new());
+		return self.b.decl(
+			AstDeclKind.Fn(
+				"new",
+				self.b.push_generic_params(type_params),
+				self.b.push_params(params),
+				return_type, body, public, false, true, false
+			),
 			kw.span
 		);
 	}
 
-	pub fn parse_drop_decl(&self, public: bool): &AstNode {
+	pub fn parse_drop_decl(&self, public: bool): DeclId {
 		val kw = self.advance(); // 'drop'
 		if (public) {
-			self.error(kw, "Destructor 'drop' cannot be declared 'pub'");
+			self.emit(kw, ParseDiag.drop_cannot_be_pub());
 		}
 		if (self.check(TokenType.OPEN_PAREN)) {
-			self.error(self.peek(), "Destructor 'drop' cannot declare parameters; '&self' is implicit");
-			self.parse_param_list(true, "Expected '('");
+			self.emit(self.peek(), ParseDiag.drop_cannot_declare_params());
+			self.parse_param_list(true, ParseDiag.expected_lparen());
 		}
 		if (self.check(TokenType.COLON)) {
-			self.error(self.peek(), "Destructor 'drop' cannot declare a return type");
+			self.emit(self.peek(), ParseDiag.drop_cannot_declare_return_type());
 			self.advance();
 			self.parse_type();
 		}
-		val body = self.parse_block_stmt();
+		val body = Option<StmtId>.SOME(self.parse_block_stmt());
 		var params = List<Param>();
-		params += Param("self", null, Receiver.PTR_MUT, null);
-		return self.node(
-			NodeData.FnDecl("drop", List<GenericParam>(), params, null, body, false, false, false, true),
+		params += Param("self", Option<TypeRefId>.NONE, Receiver.PTR_MUT, Option<ExprId>.NONE);
+		return self.b.decl(
+			AstDeclKind.Fn(
+				"drop",
+				AstRange(0, 0),
+				self.b.push_params(params),
+				Option<TypeRefId>.NONE, body, false, false, false, true
+			),
 			kw.span
 		);
 	}
 
-	pub fn parse_struct_decl(&self, public: bool): &AstNode {
+	pub fn parse_struct_decl(&self, public: bool): DeclId {
 		val kw = self.advance(); // 'struct'
-		val name_tok = self.consume(TokenType.IDENTIFIER, "Expected struct name");
+		val name_tok = self.consume_diag(TokenType.IDENTIFIER, ParseDiag.expected_struct_name());
 		val type_params = self.parse_generic_params();
 
-		// Reject empty semicolon struct declarations (`struct Name;`); use `object` instead.
 		if (self.match_token(TokenType.SEMI_COLON)) {
-			self.error(
-				name_tok,
-				"Empty or forward struct 'struct ${name_tok.text};' is not allowed; structs must declare fields inside '{ ... }', or use 'object ${name_tok.text} { ... }' for static functions and constants"
-			);
-			return self.node(
-				NodeData.StructDecl(name_tok.text, type_params, List<StructField>(), public, true),
+			self.emit(name_tok, ParseDiag.empty_forward_struct(name_tok.text));
+			return self.b.decl(
+				AstDeclKind.Struct(name_tok.text, self.b.push_generic_params(type_params), AstRange(0, 0), public, true),
 				kw.span
 			);
 		}
 
-		self.consume(TokenType.OPEN_BRACE, "Expected '{' before struct fields");
-		var fields = List<StructField>();
+		self.consume_diag(TokenType.OPEN_BRACE, ParseDiag.expected_lbrace_struct());
+		var fields = List<AstStructField>();
 
 		while (!self.check(TokenType.CLOSE_BRACE) && !self.is_end()) {
 			var f_pub = false;
@@ -228,65 +254,68 @@ impl Parser {
 			}
 
 			if (self.check_ctx("const") && self.peek(1).type != TokenType.COLON) {
-				self.error(self.peek(), "Constants belong in 'impl ${name_tok.text} { ... }', not inside 'struct'");
+				self.emit(self.peek(), ParseDiag.const_inside_struct(name_tok.text));
 				self.parse_const_decl(f_pub);
 				continue;
 			}
 
 			if (self.check_ctx("op") && self.peek(1).type != TokenType.COLON) {
 				val tok = self.peek();
-				self.error(tok, "Operators must be defined inside an 'impl' block, not directly inside 'struct'");
+				self.emit(tok, ParseDiag.op_inside_struct());
 				self.advance();
 				continue;
 			}
 			if (!self.check(TokenType.IDENTIFIER)) {
 				val tok = self.peek();
-				self.error(tok, "Expected field name in struct declaration");
+				self.emit(tok, ParseDiag.expected_struct_field_name());
 				self.advance();
 				continue;
 			}
 
-			val fname = self.consume(TokenType.IDENTIFIER, "Expected field name");
-			self.consume(TokenType.COLON, "Expected ':' after field name");
+			val fname = self.consume_diag(TokenType.IDENTIFIER, ParseDiag.expected_field_name());
+			self.consume_diag(TokenType.COLON, ParseDiag.expected_colon_after_field());
 			val ftype = self.parse_type();
-			val f_default = if (self.match_token(TokenType.EQUAL)) self.parse_expression_bp(0)
-			else null;
-			fields += StructField(fname.text, ftype, f_pub, f_default);
+			val f_default = if (self.match_token(TokenType.EQUAL))
+				Option<ExprId>.SOME(self.parse_expression_bp(0))
+				else Option<ExprId>.NONE;
+			fields += AstStructField(fname.text, ftype, f_pub, f_default);
 
 			self.match_token(TokenType.COMMA);
 			self.match_token(TokenType.SEMI_COLON);
 		}
 
-		self.consume(TokenType.CLOSE_BRACE, "Expected '}' after struct fields");
+		self.consume_diag(TokenType.CLOSE_BRACE, ParseDiag.expected_rbrace_struct());
 		if (fields.empty()) {
-			self.error(
-				name_tok,
-				"Struct '${name_tok.text}' must declare at least one field; use 'object ${name_tok.text} { ... }' for static functions and constants"
-			);
+			self.emit(name_tok, ParseDiag.struct_requires_field(name_tok.text));
 		}
-		return self.node(
-			NodeData.StructDecl(name_tok.text, type_params, fields, public, false),
+		return self.b.decl(
+			AstDeclKind.Struct(
+				name_tok.text,
+				self.b.push_generic_params(type_params),
+				self.b.push_struct_fields(fields),
+				public, false
+			),
 			kw.span
 		);
 	}
 
-	pub fn parse_trait_decl(&self, public: bool): &AstNode {
+	pub fn parse_trait_decl(&self, public: bool): DeclId {
 		val kw = self.advance(); // 'trait'
-		val name_tok = self.consume(TokenType.IDENTIFIER, "Expected trait name");
+		val name_tok = self.consume_diag(TokenType.IDENTIFIER, ParseDiag.expected_trait_name());
 		val type_params = self.parse_generic_params();
 
 		var bases = List<str>();
 		if (self.match_token(TokenType.COLON)) {
-			val base1 = self.consume(TokenType.IDENTIFIER, "Expected base trait name");
+			val base1 = self.consume_diag(TokenType.IDENTIFIER, ParseDiag.expected_base_trait_name());
 			bases += base1.text;
 			while (self.match_token(TokenType.PLUS)) {
-				val next_base = self.consume(TokenType.IDENTIFIER, "Expected base trait name");
+				val next_base = self.consume_diag(TokenType.IDENTIFIER, ParseDiag.expected_base_trait_name());
 				bases += next_base.text;
 			}
 		}
 
-		self.consume(TokenType.OPEN_BRACE, "Expected '{' before trait body");
-		var methods = List<&AstNode>();
+		self.consume_diag(TokenType.OPEN_BRACE, ParseDiag.expected_lbrace_trait());
+		var methods = List<DeclId>();
 		var assoc = List<str>();
 
 		while (!self.check(TokenType.CLOSE_BRACE) && !self.is_end()) {
@@ -298,18 +327,18 @@ impl Parser {
 				.check_ctx("type") -> {
 					if (!attrs.empty()) {
 						val first = attrs[0];
-						self.error(Token(TokenType.AT, first.name, first.span), "Attributes are not allowed on associated type declarations");
+						self.emit(Token(TokenType.AT, first.name, first.span), ParseDiag.attrs_on_assoc_type_decl());
 					}
 					self.advance(); // 'type'
-					val a_name = self.consume(TokenType.IDENTIFIER, "Expected associated type name");
+					val a_name = self.consume_diag(TokenType.IDENTIFIER, ParseDiag.expected_assoc_type_name());
 					if (self.check(TokenType.OPEN_PAREN)) {
-						self.error(a_name, "Newtype declarations are only allowed at the top level");
+						self.emit(a_name, ParseDiag.newtype_top_level_only());
 						self.advance();
 						self.parse_type();
-						self.consume(TokenType.CLOSE_PAREN, "Expected ')' after newtype inner type");
-						self.consume(TokenType.SEMI_COLON, "Expected ';' after newtype declaration");
+						self.consume_diag(TokenType.CLOSE_PAREN, ParseDiag.expected_rparen_newtype());
+						self.consume_diag(TokenType.SEMI_COLON, ParseDiag.expected_semi_newtype());
 					} else {
-						self.consume(TokenType.SEMI_COLON, "Expected ';' after associated type");
+						self.consume_diag(TokenType.SEMI_COLON, ParseDiag.expected_semi_assoc_type());
 						assoc += a_name.text;
 					}
 				}
@@ -317,48 +346,51 @@ impl Parser {
 				.check_ctx("op") -> methods += self.attach_attrs(self.parse_op_decl(m_pub), attrs);
 				.check_ctx("new") -> methods += self.attach_attrs(self.parse_new_decl(m_pub), attrs);
 				.check_ctx("drop") -> {
-					self.error(self.peek(), "Destructor 'drop' cannot be declared inside a trait");
+					self.emit(self.peek(), ParseDiag.drop_inside_trait());
 					self.parse_drop_decl(m_pub);
 				}
 				else -> {
 					val tok = self.peek();
-					self.error(tok, "Expected method declaration inside trait");
+					self.emit(tok, ParseDiag.expected_method_in_trait());
 					self.advance();
 				}
 			}
 		}
 
-		self.consume(TokenType.CLOSE_BRACE, "Expected '}' after trait body");
-		val meta: ?*TraitMeta = if (!bases.empty() || !assoc.empty()) self.arena.create_val(TraitMeta(bases, assoc)) else null;
-		return self.node(
-			NodeData.TraitDecl(name_tok.text, type_params, methods, public, meta),
+		self.consume_diag(TokenType.CLOSE_BRACE, ParseDiag.expected_rbrace_trait());
+		return self.b.decl(
+			AstDeclKind.Trait(
+				name_tok.text,
+				self.b.push_generic_params(type_params),
+				self.b.push_decls(methods),
+				public,
+				self.b.push_strs(bases),
+				self.b.push_strs(assoc)
+			),
 			kw.span
 		);
 	}
 
-	pub fn parse_object_decl(&self, public: bool): &AstNode {
+	pub fn parse_object_decl(&self, public: bool): DeclId {
 		val kw = self.advance(); // 'object'
-		val name_tok = self.consume(TokenType.IDENTIFIER, "Expected object name");
+		val name_tok = self.consume_diag(TokenType.IDENTIFIER, ParseDiag.expected_object_name());
 
 		if (self.check(TokenType.LESS)) {
 			self.parse_generic_params();
-			self.error(
-				name_tok,
-				"Object '${name_tok.text}' cannot have generic type parameters; declare generic functions inside the object instead"
-			);
+			self.emit(name_tok, ParseDiag.object_generic_params(name_tok.text));
 		}
 
-		var consts = List<&AstNode>();
-		var methods = List<&AstNode>();
+		var consts = List<DeclId>();
+		var methods = List<DeclId>();
 		if (self.match_token(TokenType.SEMI_COLON)) {
-			self.error(name_tok, "Object declaration '${name_tok.text}' requires a body '{ ... }'");
-			return self.node(
-				NodeData.ObjectDecl(name_tok.text, consts, methods, public),
+			self.emit(name_tok, ParseDiag.object_requires_body(name_tok.text));
+			return self.b.decl(
+				AstDeclKind.Object(name_tok.text, AstRange(0, 0), AstRange(0, 0), public),
 				kw.span
 			);
 		}
 
-		self.consume(TokenType.OPEN_BRACE, "Expected '{' before object body");
+		self.consume_diag(TokenType.OPEN_BRACE, ParseDiag.expected_lbrace_object());
 		while (!self.check(TokenType.CLOSE_BRACE) && !self.is_end()) {
 			val attrs = self.parse_attributes();
 			var m_pub = false;
@@ -368,24 +400,21 @@ impl Parser {
 				.check(TokenType.KW_FN) -> methods += self.attach_attrs(self.parse_fn_decl(m_pub), attrs);
 				.check_ctx("const") && .peek(1).type != TokenType.COLON -> consts += self.attach_attrs(self.parse_const_decl(m_pub), attrs);
 				.check_ctx("new") && .peek(1).type != TokenType.COLON -> {
-					self.error(self.peek(), "Objects cannot declare 'new' constructors; an object cannot be instantiated");
+					self.emit(self.peek(), ParseDiag.object_no_new());
 					self.parse_new_decl(m_pub);
 				}
 				.check_ctx("op") && .peek(1).type != TokenType.COLON -> {
-					self.error(self.peek(), "Objects cannot declare operators; an object cannot be instantiated");
+					self.emit(self.peek(), ParseDiag.object_no_op());
 					self.parse_op_decl(m_pub);
 				}
 				.check_ctx("drop") && .peek(1).type != TokenType.COLON -> {
-					self.error(self.peek(), "Objects cannot declare 'drop' destructors; an object cannot be instantiated");
+					self.emit(self.peek(), ParseDiag.object_no_drop());
 					self.parse_drop_decl(m_pub);
 				}
 				.check(TokenType.IDENTIFIER) && .peek(1).type == TokenType.COLON -> {
-					self.error(
-						self.peek(),
-						"Objects cannot contain fields; only 'fn' and 'const' declarations are allowed inside 'object'"
-					);
-					self.advance(); // field name
-					self.advance(); // ':'
+					self.emit(self.peek(), ParseDiag.object_no_fields());
+					self.advance();
+					self.advance();
 					self.parse_type();
 					if (self.match_token(TokenType.EQUAL)) {
 						self.parse_expression_bp(0);
@@ -395,23 +424,28 @@ impl Parser {
 				}
 				else -> {
 					val tok = self.peek();
-					self.error(tok, "Expected 'fn' or 'const' declaration inside 'object'");
+					self.emit(tok, ParseDiag.expected_object_member());
 					self.advance();
 				}
 			}
 		}
 
-		self.consume(TokenType.CLOSE_BRACE, "Expected '}' after object body");
-		return self.node(
-			NodeData.ObjectDecl(name_tok.text, consts, methods, public),
+		self.consume_diag(TokenType.CLOSE_BRACE, ParseDiag.expected_rbrace_object());
+		return self.b.decl(
+			AstDeclKind.Object(
+				name_tok.text,
+				self.b.push_decls(consts),
+				self.b.push_decls(methods),
+				public
+			),
 			kw.span
 		);
 	}
 
-	pub fn parse_impl_decl(&self, out_consts: ?&List<&AstNode> = null): &AstNode {
+	pub fn parse_impl_decl(&self, out_consts: ?&List<DeclId> = null): DeclId {
 		val kw = self.advance(); // 'impl'
 		var type_params = self.parse_generic_params();
-		val first_name = self.consume(TokenType.IDENTIFIER, "Expected struct or trait name").text;
+		val first_name = self.consume_diag(TokenType.IDENTIFIER, ParseDiag.expected_impl_target()).text;
 
 		if (
 			type_params.empty()
@@ -423,13 +457,13 @@ impl Parser {
 
 		if (self.match_token(TokenType.KW_FOR)) {
 			trait_name = first_name;
-			val s_tok = self.consume(TokenType.IDENTIFIER, "Expected struct name after 'for'");
+			val s_tok = self.consume_diag(TokenType.IDENTIFIER, ParseDiag.expected_struct_after_for());
 			struct_name = s_tok.text;
 			if (self.check(TokenType.LESS)) type_params.extend(self.parse_generic_params());
 		}
 
-		self.consume(TokenType.OPEN_BRACE, "Expected '{' before impl body");
-		var methods = List<&AstNode>();
+		self.consume_diag(TokenType.OPEN_BRACE, ParseDiag.expected_lbrace_impl());
+		var methods = List<DeclId>();
 		var bindings = List<AssocBinding>();
 
 		while (!self.check(TokenType.CLOSE_BRACE) && !self.is_end()) {
@@ -441,33 +475,37 @@ impl Parser {
 				.check_ctx("type") -> {
 					if (!attrs.empty()) {
 						val first = attrs[0];
-						self.error(Token(TokenType.AT, first.name, first.span), "Attributes are not allowed on associated type bindings");
+						self.emit(Token(TokenType.AT, first.name, first.span), ParseDiag.attrs_on_assoc_type_binding());
 					}
 					self.advance(); // 'type'
-					val a_name = self.consume(TokenType.IDENTIFIER, "Expected associated type name");
+					val a_name = self.consume_diag(TokenType.IDENTIFIER, ParseDiag.expected_assoc_type_name());
 					if (self.check(TokenType.OPEN_PAREN)) {
-						self.error(a_name, "Newtype declarations are only allowed at the top level");
+						self.emit(a_name, ParseDiag.newtype_top_level_only());
 						self.advance();
 						self.parse_type();
-						self.consume(TokenType.CLOSE_PAREN, "Expected ')' after newtype inner type");
-						self.consume(TokenType.SEMI_COLON, "Expected ';' after newtype declaration");
+						self.consume_diag(TokenType.CLOSE_PAREN, ParseDiag.expected_rparen_newtype());
+						self.consume_diag(TokenType.SEMI_COLON, ParseDiag.expected_semi_newtype());
 					} else {
-						self.consume(TokenType.EQUAL, "Expected '=' in associated type binding");
+						self.consume_diag(TokenType.EQUAL, ParseDiag.expected_eq_assoc_binding());
 						val a_ty = self.parse_type();
-						self.consume(TokenType.SEMI_COLON, "Expected ';' after associated type binding");
+						self.consume_diag(TokenType.SEMI_COLON, ParseDiag.expected_semi_assoc_binding());
 						bindings += AssocBinding(a_name.text, a_ty);
 					}
 				}
 				.check_ctx("const") -> {
 					val c_decl = self.parse_const_decl(m_pub);
+					val c_sp = self.ast.decl_span(c_decl);
 					if (!trait_name.empty()) {
-						self.error(
-							Token(TokenType.IDENTIFIER, "const", c_decl.span),
-							"Constants cannot be declared inside a trait implementation"
+						self.emit(
+							Token(TokenType.IDENTIFIER, "const", c_sp),
+							ParseDiag.const_inside_trait_impl()
 						);
 					}
-					if (c_decl is ConstDecl as c) {
-						c.name = "${struct_name}__${c.name}";
+					val ck = self.ast[c_decl].kind;
+					if (ck is AstDeclKind.Const as c) {
+						self.ast.decls.at_ptr(c_decl.value as usz).kind = AstDeclKind.Const(
+							"${struct_name}__${c.name}", c.type_ref, c.value, c.public, c.is_mut
+						);
 					}
 					self.attach_attrs(c_decl, attrs);
 					if (out_consts != null) out_consts += c_decl;
@@ -477,22 +515,27 @@ impl Parser {
 				.check_ctx("new") -> methods += self.attach_attrs(self.parse_new_decl(m_pub), attrs);
 				.check_ctx("drop") -> {
 					if (!trait_name.empty()) {
-						self.error(self.peek(), "Destructor 'drop' cannot be declared inside a trait implementation");
+						self.emit(self.peek(), ParseDiag.drop_inside_trait_impl());
 					}
 					methods += self.attach_attrs(self.parse_drop_decl(m_pub), attrs);
 				}
 				else -> {
 					val tok = self.peek();
-					self.error(tok, "Expected method declaration inside impl");
+					self.emit(tok, ParseDiag.expected_method_in_impl());
 					self.advance();
 				}
 			}
 		}
 
-		self.consume(TokenType.CLOSE_BRACE, "Expected '}' after impl body");
-		val assoc_ptr: ?*List<AssocBinding> = if (!bindings.empty()) self.arena.create_val(bindings) else null;
-		return self.node(
-			NodeData.ImplDecl(struct_name, type_params, trait_name, methods, assoc_ptr),
+		self.consume_diag(TokenType.CLOSE_BRACE, ParseDiag.expected_rbrace_impl());
+		return self.b.decl(
+			AstDeclKind.Impl(
+				struct_name,
+				self.b.push_generic_params(type_params),
+				trait_name,
+				self.b.push_decls(methods),
+				self.b.push_assoc_bindings(bindings)
+			),
 			kw.span
 		);
 	}
@@ -500,11 +543,11 @@ impl Parser {
 	fn extract_fault_desc(&self, tok: Token): str {
 		val text = tok.text;
 		if (text.starts_with("\"\"\"")) {
-			self.error(tok, "Fault variant description cannot be a multiline string");
+			self.emit(tok, ParseDiag.fault_desc_multiline());
 			return "";
 		}
 		if (str_has_hole(text)) {
-			self.error(tok, "Fault variant description cannot contain string interpolation");
+			self.emit(tok, ParseDiag.fault_desc_interp());
 			return "";
 		}
 		if (text.len >= 2) return text.slice(1, text.len - 1);
@@ -512,37 +555,36 @@ impl Parser {
 	}
 
 	fn parse_variant_members(&self, allow_value: bool, kind_label: str): List<EnumMember> {
-		self.consume(TokenType.OPEN_BRACE, "Expected '{' before ${kind_label} members");
+		self.consume_diag(TokenType.OPEN_BRACE, ParseDiag.expected_lbrace_enum_members(kind_label));
 		var members = List<EnumMember>();
 
 		while (!self.check(TokenType.CLOSE_BRACE) && !self.is_end()) {
 			val start_pos = self.current;
-			val m_tok = self.consume(TokenType.IDENTIFIER, "Expected ${kind_label} variant name");
+			val m_tok = self.consume_diag(TokenType.IDENTIFIER, ParseDiag.expected_variant_name(kind_label));
 			if (self.current == start_pos) {
 				self.ensure_progress(start_pos);
 				continue;
 			}
 
-			// `Variant("desc")` or `Variant(field: Type, ...)` (plus optional trailing `("desc")`)
 			var payload = List<EnumField>();
 			var desc = "";
 			if (self.check(TokenType.OPEN_PAREN) && !allow_value && self.peek(1).type == TokenType.STRING) {
 				self.advance(); // '('
 				val d_tok = self.advance();
 				desc = self.extract_fault_desc(d_tok);
-				self.consume(TokenType.CLOSE_PAREN, "Expected ')' after fault variant description");
+				self.consume_diag(TokenType.CLOSE_PAREN, ParseDiag.expected_rparen_fault_desc());
 			} else if (self.match_token(TokenType.OPEN_PAREN)) {
 				while (!self.check(TokenType.CLOSE_PAREN) && !self.is_end()) {
 					val f_start = self.current;
-					val f_tok = self.consume(TokenType.IDENTIFIER, "Expected field name in ${kind_label} variant");
+					val f_tok = self.consume_diag(TokenType.IDENTIFIER, ParseDiag.expected_variant_field_name(kind_label));
 					if (self.current == f_start) {
 						self.advance();
 						continue;
 					}
-					self.consume(TokenType.COLON, "Expected ':' after field name");
+					self.consume_diag(TokenType.COLON, ParseDiag.expected_colon_after_field());
 					payload += EnumField(f_tok.text, self.parse_type());
 					if (self.match_token(TokenType.EQUAL)) {
-						self.error(self.previous(), "Payload ${kind_label} variant fields cannot have default values");
+						self.emit(self.previous(), ParseDiag.variant_field_default(kind_label));
 						self.parse_expression_bp(0);
 					}
 					if (!self.match_token(TokenType.COMMA)) {
@@ -550,133 +592,142 @@ impl Parser {
 						break;
 					}
 				}
-				self.consume(TokenType.CLOSE_PAREN, "Expected ')' after ${kind_label} variant fields");
+				self.consume_diag(TokenType.CLOSE_PAREN, ParseDiag.expected_rparen_variant_fields(kind_label));
 				if (self.check(TokenType.OPEN_PAREN) && !allow_value && self.peek(1).type == TokenType.STRING) {
 					self.advance(); // '('
 					val d_tok = self.advance();
 					desc = self.extract_fault_desc(d_tok);
-					self.consume(TokenType.CLOSE_PAREN, "Expected ')' after fault variant description");
+					self.consume_diag(TokenType.CLOSE_PAREN, ParseDiag.expected_rparen_fault_desc());
 				}
 			}
 
-			var m_val: ?&AstNode = null;
+			var m_val = Option<ExprId>.NONE;
 			if (self.match_token(TokenType.EQUAL)) {
 				if (!allow_value) {
-					self.error(m_tok, "Fault variants cannot specify explicit integer values");
+					self.emit(m_tok, ParseDiag.fault_variant_explicit_value());
 				} else if (!payload.empty()) {
-					self.error(m_tok, "A payload enum variant cannot have an explicit value");
+					self.emit(m_tok, ParseDiag.payload_variant_explicit_value());
 				}
 				val parsed_val = self.parse_expression_bp(0);
-				if (allow_value) m_val = parsed_val;
+				if (allow_value) m_val = Option<ExprId>.SOME(parsed_val);
 			}
-			members += EnumMember(m_tok.text, m_val, m_tok.span, payload, desc);
+			members += EnumMember(m_tok.text, m_val, m_tok.span, self.b.push_enum_fields(payload), desc);
 
 			self.match_token(TokenType.COMMA);
 			self.ensure_progress(start_pos);
 		}
 
-		self.consume(TokenType.CLOSE_BRACE, "Expected '}' after ${kind_label} members");
+		self.consume_diag(TokenType.CLOSE_BRACE, ParseDiag.expected_rbrace_enum_members(kind_label));
 		return members;
 	}
 
-	pub fn parse_type_decl(&self, public: bool): &AstNode {
+	pub fn parse_type_decl(&self, public: bool): DeclId {
 		val kw = self.advance(); // 'type'
-		val name_tok = self.consume(TokenType.IDENTIFIER, "Expected type name");
+		val name_tok = self.consume_diag(TokenType.IDENTIFIER, ParseDiag.expected_type_decl_name());
 		val type_params = self.parse_generic_params();
 		var is_newtype = false;
-		var target_type: &AstNode = self.node(NodeData.NamedType("none", List<&AstNode>(), ""), name_tok.span);
+		var target_type = self.b.named_type("none", AstRange(0, 0), "", name_tok.span);
 		if (self.match_token(TokenType.EQUAL)) {
 			target_type = self.parse_type();
-			self.consume(TokenType.SEMI_COLON, "Expected ';' after type alias declaration");
+			self.consume_diag(TokenType.SEMI_COLON, ParseDiag.expected_semi_type_alias());
 		} else if (self.match_token(TokenType.OPEN_PAREN)) {
 			is_newtype = true;
 			target_type = self.parse_type();
-			self.consume(TokenType.CLOSE_PAREN, "Expected ')' after newtype inner type");
-			self.consume(TokenType.SEMI_COLON, "Expected ';' after newtype declaration");
+			self.consume_diag(TokenType.CLOSE_PAREN, ParseDiag.expected_rparen_newtype());
+			self.consume_diag(TokenType.SEMI_COLON, ParseDiag.expected_semi_newtype());
 		} else {
-			self.error(self.peek(), "Expected '=' for type alias or '(' for newtype after type name");
+			self.emit(self.peek(), ParseDiag.expected_type_alias_or_newtype());
 			self.match_token(TokenType.SEMI_COLON);
 		}
-		return self.node(
-			NodeData.TypeDecl(name_tok.text, type_params, target_type, is_newtype, public),
+		return self.b.decl(
+			AstDeclKind.TypeAlias(name_tok.text, self.b.push_generic_params(type_params), target_type, is_newtype, public),
 			kw.span
 		);
 	}
 
-	pub fn parse_enum_decl(&self, public: bool): &AstNode {
+	pub fn parse_enum_decl(&self, public: bool): DeclId {
 		val kw = self.advance(); // 'enum'
-		val name_tok = self.consume(TokenType.IDENTIFIER, "Expected enum name");
+		val name_tok = self.consume_diag(TokenType.IDENTIFIER, ParseDiag.expected_enum_name());
 		val type_params = self.parse_generic_params();
-		val underlying_type = if (self.match_token(TokenType.COLON)) self.parse_type()
-		else null;
+		val underlying_type = if (self.match_token(TokenType.COLON))
+			Option<TypeRefId>.SOME(self.parse_type())
+			else Option<TypeRefId>.NONE;
 		val members = self.parse_variant_members(true, "enum");
-		return self.node(
-			NodeData.EnumDecl(name_tok.text, type_params, underlying_type, members, public),
+		return self.b.decl(
+			AstDeclKind.Enum(
+				name_tok.text,
+				self.b.push_generic_params(type_params),
+				underlying_type,
+				self.b.push_enum_members(members),
+				public
+			),
 			kw.span
 		);
 	}
 
-	pub fn parse_fault_decl(&self, public: bool): &AstNode {
+	pub fn parse_fault_decl(&self, public: bool): DeclId {
 		val kw = self.advance(); // 'fault'
-		val name_tok = self.consume(TokenType.IDENTIFIER, "Expected fault name");
+		val name_tok = self.consume_diag(TokenType.IDENTIFIER, ParseDiag.expected_fault_name());
 		if (self.match_token(TokenType.COLON)) {
-			self.error(self.previous(), "Fault declarations cannot specify an underlying type");
+			self.emit(self.previous(), ParseDiag.fault_underlying_type());
 			self.parse_type();
 		}
 		val members = self.parse_variant_members(false, "fault");
 		if (members.empty()) {
-			self.error(name_tok, "Fault declaration '${name_tok.text}' must define at least one variant");
+			self.emit(name_tok, ParseDiag.fault_empty(name_tok.text));
 		}
-		return self.node(
-			NodeData.FaultDecl(name_tok.text, members, public),
+		return self.b.decl(
+			AstDeclKind.Fault(name_tok.text, self.b.push_enum_members(members), public),
 			kw.span
 		);
 	}
 
-	fn parse_binding_decl(&self, public: bool, is_mut: bool): &AstNode {
+	fn parse_binding_decl(&self, public: bool, is_mut: bool): DeclId {
 		val kw = self.advance(); // 'const' or 'var'
 		val kind = if (is_mut) "global var" else "const";
 		if (is_mut && public) {
-			self.error(kw, "Module-level 'var' cannot be 'pub'; expose functions instead");
+			self.emit(kw, ParseDiag.pub_module_var());
 		}
-		val name_tok = self.consume(TokenType.IDENTIFIER, "Expected ${kind} name");
-		val type_node = if (self.match_token(TokenType.COLON)) self.parse_type() else null;
+		val name_tok = self.consume_diag(TokenType.IDENTIFIER, ParseDiag.expected_const_or_var_name(kind));
+		val type_ref = if (self.match_token(TokenType.COLON))
+			Option<TypeRefId>.SOME(self.parse_type())
+			else Option<TypeRefId>.NONE;
 
-		self.consume(TokenType.EQUAL, "Expected '=' in ${kind} declaration");
-		val val_node = self.parse_expression_bp(0);
-		self.consume(TokenType.SEMI_COLON, "Expected ';' after ${kind} declaration");
+		self.consume_diag(TokenType.EQUAL, ParseDiag.expected_eq_const_or_var(kind));
+		val val_node = Option<ExprId>.SOME(self.parse_expression_bp(0));
+		self.consume_diag(TokenType.SEMI_COLON, ParseDiag.expected_semi_const_or_var(kind));
 
-		return self.node(
-			NodeData.ConstDecl(name_tok.text, type_node, val_node, public && !is_mut, is_mut),
+		return self.b.decl(
+			AstDeclKind.Const(name_tok.text, type_ref, val_node, public && !is_mut, is_mut),
 			kw.span
 		);
 	}
 
-	pub fn parse_const_decl(&self, public: bool): &AstNode => self.parse_binding_decl(public, false);
+	pub fn parse_const_decl(&self, public: bool): DeclId => self.parse_binding_decl(public, false);
 
-	pub fn parse_global_var_decl(&self, public: bool): &AstNode => self.parse_binding_decl(public, true);
+	pub fn parse_global_var_decl(&self, public: bool): DeclId => self.parse_binding_decl(public, true);
 
-	pub fn parse_module_decl(&self): &AstNode {
+	pub fn parse_module_decl(&self): DeclId {
 		val kw = self.advance(); // 'mod'
 		var path = List<str>();
-		val first_seg = self.consume(TokenType.IDENTIFIER, "Expected module path segment").text;
+		val first_seg = self.consume_diag(TokenType.IDENTIFIER, ParseDiag.expected_module_segment()).text;
 		path += first_seg;
 		var full_path = first_seg;
 
 		while (self.match_token(TokenType.DOT)) {
-			val seg = self.consume(TokenType.IDENTIFIER, "Expected module path segment after '.'").text;
+			val seg = self.consume_diag(TokenType.IDENTIFIER, ParseDiag.expected_module_segment_after_dot()).text;
 			path += seg;
 			full_path = "${full_path}.${seg}";
 		}
 
-		self.consume(TokenType.SEMI_COLON, "Expected ';' after module declaration");
-		return self.node(NodeData.ModuleDecl(path, full_path), kw.span);
+		self.consume_diag(TokenType.SEMI_COLON, ParseDiag.expected_semi_module());
+		return self.b.module_decl(self.b.push_strs(path), full_path, kw.span);
 	}
 
-	pub fn parse_use_decl(&self): &AstNode {
+	pub fn parse_use_decl(&self): DeclId {
 		val kw = self.advance(); // 'use'
 		var path = List<str>();
-		val first_seg = self.consume(TokenType.IDENTIFIER, "Expected path in use declaration").text;
+		val first_seg = self.consume_diag(TokenType.IDENTIFIER, ParseDiag.expected_use_path()).text;
 		path += first_seg;
 		var full_path = first_seg;
 		var wildcard = false;
@@ -689,26 +740,24 @@ impl Parser {
 				full_path = "${full_path}.*";
 				break;
 			}
-			val seg = self.consume(TokenType.IDENTIFIER, "Expected path segment after '.'").text;
+			val seg = self.consume_diag(TokenType.IDENTIFIER, ParseDiag.expected_use_segment_after_dot()).text;
 			path += seg;
 			symbol_name = seg;
 			full_path = "${full_path}.${seg}";
 		}
 
 		if (self.match_token(TokenType.KW_AS))
-			alias = self.consume(TokenType.IDENTIFIER, "Expected alias after 'as'").text;
+			alias = self.consume_diag(TokenType.IDENTIFIER, ParseDiag.expected_use_alias()).text;
 
-		self.consume(TokenType.SEMI_COLON, "Expected ';' after use declaration");
-		return self.node(
-			NodeData.UseDecl(path, full_path, symbol_name, alias, wildcard),
+		self.consume_diag(TokenType.SEMI_COLON, ParseDiag.expected_semi_use());
+		return self.b.decl(
+			AstDeclKind.Use(self.b.push_strs(path), full_path, symbol_name, alias, wildcard),
 			kw.span
 		);
 	}
 
-	pub fn attach_attrs(&self, node: &AstNode, attrs: List<Attribute>): &AstNode {
-		if (!attrs.empty()) node.attrs = self.arena.create_val(attrs);
-		return node;
-	}
+	pub fn attach_attrs(&self, did: DeclId, *attrs: List<Attribute>): DeclId =>
+		self.b.attach_attrs(did, attrs);
 
 	fn parse_attribute_arg(&self, out_args: &List<AttributeArg>) {
 		var arg_name = "";
@@ -740,14 +789,14 @@ impl Parser {
 				out_args += AttributeArg(AttributeArgKind.IDENT, tok.text, arg_name, tok.span);
 			}
 			else -> {
-				self.error(tok, "Expected attribute argument (string, number, bool, or identifier)");
+				self.emit(tok, ParseDiag.expected_attr_arg());
 			}
 		}
 	}
 
 	pub fn parse_attribute(&self, out_attrs: &List<Attribute>) {
-		val at_tok = self.consume(TokenType.AT, "Expected '@'");
-		val name_tok = self.consume(TokenType.IDENTIFIER, "Expected attribute name after '@'");
+		val at_tok = self.consume_diag(TokenType.AT, ParseDiag.expected_at());
+		val name_tok = self.consume_diag(TokenType.IDENTIFIER, ParseDiag.expected_attr_name());
 		if (name_tok.type != TokenType.IDENTIFIER) return;
 
 		var args = List<AttributeArg>();
@@ -758,10 +807,10 @@ impl Parser {
 				if (!self.match_token(TokenType.COMMA)) break;
 				self.ensure_progress(iter_start);
 			}
-			self.consume(TokenType.CLOSE_PAREN, "Expected ')' after attribute arguments");
+			self.consume_diag(TokenType.CLOSE_PAREN, ParseDiag.expected_rparen_attr_args());
 		}
 
-		out_attrs += Attribute(name_tok.text, args, at_tok.span);
+		out_attrs += Attribute(name_tok.text, self.b.push_attr_args(args), at_tok.span);
 	}
 
 	pub fn parse_attributes(&self): List<Attribute> {
@@ -774,7 +823,7 @@ impl Parser {
 		return attrs;
 	}
 
-	pub fn parse_extern_block(&self, out_consts: ?&List<&AstNode> = null): &AstNode {
+	pub fn parse_extern_block(&self, out_consts: ?&List<DeclId> = null): DeclId {
 		val kw = self.advance(); // 'extern'
 		var abi = "C";
 		if (self.check(TokenType.STRING)) {
@@ -784,29 +833,29 @@ impl Parser {
 			} else raw;
 		}
 
-		// Standalone form: `extern ["C"|"win32"] fn name(...);`
 		if (self.check(TokenType.KW_FN)) {
-			val fn_node = self.parse_fn_decl(false);
-			if (fn_node is FnDecl as f && f.body != null) {
-				self.error(Token(TokenType.KW_EXTERN, "extern", kw.span), "Extern function declaration cannot have a body");
+			val fn_did = self.parse_fn_decl(false);
+			val fk = self.ast[fn_did].kind;
+			if (fk is AstDeclKind.Fn as f && f.body.is_some()) {
+				self.emit(Token(TokenType.KW_EXTERN, "extern", kw.span), ParseDiag.extern_fn_with_body());
 			}
-			var declarations = List<&AstNode>();
-			declarations += fn_node;
-			return self.node(NodeData.ExternBlock(abi, declarations), kw.span);
+			var declarations = List<DeclId>();
+			declarations += fn_did;
+			return self.b.decl(AstDeclKind.ExternBlock(abi, self.b.push_decls(declarations)), kw.span);
 		}
 
-		self.consume(TokenType.OPEN_BRACE, "Expected '{' or 'fn' before extern declarations");
-		var declarations = List<&AstNode>();
+		self.consume_diag(TokenType.OPEN_BRACE, ParseDiag.expected_lbrace_extern());
+		var declarations = List<DeclId>();
 
 		while (!self.check(TokenType.CLOSE_BRACE) && !self.is_end()) {
 			val iter_start = self.current;
 			val decl = self.parse_declaration(out_consts);
-			if (decl != null) declarations += decl;
+			if (decl is .SOME as d) declarations += d.value;
 			self.ensure_progress(iter_start);
 		}
 
-		self.consume(TokenType.CLOSE_BRACE, "Expected '}' after extern declarations");
-		return self.node(NodeData.ExternBlock(abi, declarations), kw.span);
+		self.consume_diag(TokenType.CLOSE_BRACE, ParseDiag.expected_rbrace_extern());
+		return self.b.decl(AstDeclKind.ExternBlock(abi, self.b.push_decls(declarations)), kw.span);
 	}
 
 }

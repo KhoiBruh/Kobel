@@ -4,6 +4,7 @@ use std.collections.*;
 use std.string.*;
 
 use compiler.core.*;
+use compiler.core.diag.*;
 use compiler.lexer.*;
 use compiler.ast.*;
 
@@ -33,13 +34,13 @@ pub fn str_has_hole(text: str): bool {
 
 impl Parser {
 
-	pub fn parse_string_literal(&self, token: Token, span: Span): &AstNode {
+	pub fn parse_string_literal(&self, token: Token, span: Span): ExprId {
 		val text = token.text;
 		if (text.starts_with("\"\"\"")) return self.parse_multiline_string(text, span);
 
 		if (!self.check(TokenType.STRING)) {
 			if (str_has_hole(text)) return self.parse_interp_text(text, span, false);
-			return self.node(NodeData.LiteralExpr(Literal.STRING, text), span);
+			return self.b.lit(Literal.STRING, text, span);
 		}
 
 		var combined_inner = "";
@@ -55,22 +56,22 @@ impl Parser {
 		val combined = "\"${combined_inner}\"";
 		if (str_has_hole(combined)) return self.parse_interp_text(combined, span, false);
 
-		return self.node(NodeData.LiteralExpr(Literal.STRING, combined), span);
+		return self.b.lit(Literal.STRING, combined, span);
 	}
 
-	pub fn parse_multiline_string(&self, text: str, span: Span): &AstNode {
-		if (text.len < 6) return self.node(NodeData.LiteralExpr(Literal.STRING, "\"\""), span);
+	pub fn parse_multiline_string(&self, text: str, span: Span): ExprId {
+		if (text.len < 6) return self.b.lit(Literal.STRING, "\"\"", span);
 		val inner = text.slice(3, text.len - 3);
 		val trimmed = inner.multiline_trim_indent();
 
 		if (str_has_hole(trimmed)) return self.parse_interp_text(trimmed, span, true);
 
-		return self.node(NodeData.LiteralExpr(Literal.STRING, "\"${trimmed}\""), span);
+		return self.b.lit(Literal.STRING, "\"${trimmed}\"", span);
 	}
 
 	// One scan loop for both plain and multiline strings. Keeps raw source
 	// slices in literal chunks; codegen performs target escaping when emitting.
-	pub fn parse_interp_text(&self, text: str, span: Span, multiline: bool): &AstNode {
+	pub fn parse_interp_text(&self, text: str, span: Span, multiline: bool): ExprId {
 		var parts = List<InterpPart>();
 		val end = if (multiline) text.len else text.len - 1;
 		var i: usz = if (multiline) 0 else 1;
@@ -94,7 +95,7 @@ impl Parser {
 			}
 			if (c == '$' && i + 1 < end && text[i + 1] == '{') {
 				if (has_lit) {
-					parts += InterpPart.Literal(self.node(NodeData.LiteralExpr(Literal.STRING, "\"${lit.to_str()}\""), span));
+					parts += InterpPart.Literal(self.b.lit(Literal.STRING, "\"${lit.to_str()}\"", span));
 					lit.clear();
 					has_lit = false;
 				}
@@ -102,14 +103,14 @@ impl Parser {
 				val h_start = i + 2;
 				val h_end_idx = interp_find_close(text, h_start);
 				if (h_end_idx < 0) {
-					val msg = if (multiline) {
-						"Unterminated interpolation hole in multiline string literal"
+					val tmpl = if (multiline) {
+						ParseDiag.unterminated_interp_multiline()
 					} else {
-						"Unterminated interpolation hole in string literal"
+						ParseDiag.unterminated_interp()
 					};
-					self.errors += Diagnostic.error(Span(self.file_id, span.line, span.col, span.length), "", msg);
-					return self.node(
-						NodeData.LiteralExpr(Literal.STRING, if (multiline) "\"\"" else text),
+					self.emit_span(Span(self.file_id, span.line, span.col, span.length), tmpl);
+					return self.b.lit(
+						Literal.STRING, if (multiline) "\"\"" else text,
 						span
 					);
 				}
@@ -133,13 +134,16 @@ impl Parser {
 
 				var sub_lexer = Lexer(src, self.file_id);
 				val sub_tokens = sub_lexer.tokenize();
-				var sub = Parser(sub_tokens, self.arena);
+				var sub = Parser(sub_tokens, self.ast);
 				sub.file_id = self.file_id;
+				sub.b.file_id = self.file_id;
 				sub.base_line = hole_line;
 				sub.base_col = hole_col;
 				val hole = sub.parse_expression_bp(0);
 				if (!sub.errors.empty()) {
-					for (d in sub.errors) self.errors += Diagnostic.error(d.span, d.file_path, "in interpolation hole: ${d.message}");
+					for (d in sub.errors) self.errors += Diagnostic.from_template(
+						d.span, d.file_path, ParseDiag.interp_hole_error(d.message)
+					);
 				}
 				parts += InterpPart.Hole(hole);
 				i = h_end + 1;
@@ -150,8 +154,8 @@ impl Parser {
 			i++;
 		}
 
-		if (has_lit) parts += InterpPart.Literal(self.node(NodeData.LiteralExpr(Literal.STRING, "\"${lit.to_str()}\""), span));
-		return self.node(NodeData.InterpExpr(parts), span);
+		if (has_lit) parts += InterpPart.Literal(self.b.lit(Literal.STRING, "\"${lit.to_str()}\"", span));
+		return self.b.interp(self.b.push_interp_parts(parts), span);
 	}
 
 }

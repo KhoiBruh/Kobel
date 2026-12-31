@@ -1,7 +1,9 @@
 mod compiler.parser;
 
 use std.collections.*;
+use std.option.Option;
 
+use compiler.core.diag.*;
 use compiler.lexer.*;
 use compiler.ast.*;
 
@@ -13,9 +15,9 @@ use compiler.ast.*;
 
 impl Parser {
 
-	pub fn parse_block_stmt(&self): &AstNode {
-		val open_brace = self.consume(TokenType.OPEN_BRACE, "Expected '{'");
-		var statements = List<&AstNode>();
+	pub fn parse_block_stmt(&self): StmtId {
+		val open_brace = self.consume_diag(TokenType.OPEN_BRACE, ParseDiag.expected_lbrace());
+		var statements = List<StmtId>();
 
 		while (!self.is_end() && !self.check(TokenType.CLOSE_BRACE)) {
 			val start = self.current;
@@ -27,89 +29,83 @@ impl Parser {
 			}
 		}
 
-		self.consume(TokenType.CLOSE_BRACE, "Expected '}' after block");
-		return self.node(NodeData.BlockStmt(statements), open_brace.span);
+		self.consume_diag(TokenType.CLOSE_BRACE, ParseDiag.expected_rbrace_block());
+		return self.b.block(self.b.push_stmts(statements), open_brace.span);
 	}
 
 	// name_list := IDENT (',' IDENT)* ','?   ('(' already consumed, ')' consumed here)
 	pub fn parse_name_list(&self): List<str> {
 		var names = List<str>();
 
-		val first = self.consume(TokenType.IDENTIFIER, "Expected variable name in destructuring pattern");
+		val first = self.consume_diag(TokenType.IDENTIFIER, ParseDiag.expected_destruct_var_name());
 		names += first.text;
 
 		while (self.match_token(TokenType.COMMA)) {
 			if (self.check(TokenType.CLOSE_PAREN)) break;
-			val next = self.consume(TokenType.IDENTIFIER, "Expected variable name in destructuring pattern");
+			val next = self.consume_diag(TokenType.IDENTIFIER, ParseDiag.expected_destruct_var_name());
 			names += next.text;
 		}
 
-		self.consume(TokenType.CLOSE_PAREN, "Expected ')' after destructuring pattern");
+		self.consume_diag(TokenType.CLOSE_PAREN, ParseDiag.expected_rparen_destruct());
 		return names;
 	}
 
-	pub fn parse_var_decl_stmt(&self): &AstNode {
+	pub fn parse_var_decl_stmt(&self): StmtId {
 		val keyword = self.advance(); // val or var
 		val mutable = (keyword.type == TokenType.KW_VAR);
 
 		if (self.match_token(TokenType.OPEN_PAREN)) {
 			val names = self.parse_name_list();
-			self.consume(TokenType.EQUAL, "Expected '=' in destructuring declaration");
+			self.consume_diag(TokenType.EQUAL, ParseDiag.expected_eq_destruct());
 			val init_expr = self.parse_expression_bp(0);
-			self.consume(TokenType.SEMI_COLON, "Expected ';' after variable declaration");
+			self.consume_diag(TokenType.SEMI_COLON, ParseDiag.expected_semi_var_decl());
 
-			return self.node(
-				NodeData.DestructDeclStmt(mutable, names, init_expr),
-				keyword.span
-			);
+			return self.b.destruct_decl(mutable, self.b.push_strs(names), init_expr, keyword.span);
 		}
 
-		val name = self.consume(TokenType.IDENTIFIER, "Expected variable name");
-		val type = if (self.match_token(TokenType.COLON)) self.parse_type()
-		else null;
+		val name = self.consume_diag(TokenType.IDENTIFIER, ParseDiag.expected_var_name());
+		val ty = if (self.match_token(TokenType.COLON))
+			Option<TypeRefId>.SOME(self.parse_type())
+			else Option<TypeRefId>.NONE;
 
-		val init_expr = if (self.match_token(TokenType.EQUAL)) self.parse_expression_bp(0)
-		else null;
+		val init_expr = if (self.match_token(TokenType.EQUAL))
+			Option<ExprId>.SOME(self.parse_expression_bp(0))
+			else Option<ExprId>.NONE;
 
-		self.consume(TokenType.SEMI_COLON, "Expected ';' after variable declaration");
-		return self.node(
-			NodeData.VarDeclStmt(mutable, name.text, type, init_expr),
-			keyword.span
-		);
+		self.consume_diag(TokenType.SEMI_COLON, ParseDiag.expected_semi_var_decl());
+		return self.b.var_decl(mutable, name.text, ty, init_expr, keyword.span);
 	}
 
-	pub fn parse_if_stmt(&self): &AstNode {
+	pub fn parse_if_stmt(&self): StmtId {
 		val keyword = self.advance(); // 'if'
-		self.consume(TokenType.OPEN_PAREN, "Expected '(' after 'if'");
+		self.consume_diag(TokenType.OPEN_PAREN, ParseDiag.expected_lparen_if());
 		val condition = self.parse_expression_bp(0);
-		self.consume(TokenType.CLOSE_PAREN, "Expected ')' after if condition");
+		self.consume_diag(TokenType.CLOSE_PAREN, ParseDiag.expected_rparen_if());
 
 		val then_branch = self.parse_statement();
-		val else_branch = if (self.match_token(TokenType.KW_ELSE)) self.parse_statement()
-		else null;
+		val else_branch = if (self.match_token(TokenType.KW_ELSE))
+			Option<StmtId>.SOME(self.parse_statement())
+			else Option<StmtId>.NONE;
 
-		return self.node(
-			NodeData.IfStmt(condition, then_branch, else_branch),
-			keyword.span
-		);
+		return self.b.if_stmt(condition, then_branch, else_branch, keyword.span);
 	}
 
-	pub fn parse_while_stmt(&self): &AstNode {
+	pub fn parse_while_stmt(&self): StmtId {
 		val keyword = self.advance(); // 'while'
-		self.consume(TokenType.OPEN_PAREN, "Expected '(' after 'while'");
+		self.consume_diag(TokenType.OPEN_PAREN, ParseDiag.expected_lparen_while());
 		val condition = self.parse_expression_bp(0);
-		self.consume(TokenType.CLOSE_PAREN, "Expected ')' after while condition");
+		self.consume_diag(TokenType.CLOSE_PAREN, ParseDiag.expected_rparen_while());
 
 		val body = self.parse_statement();
-		return self.node(NodeData.WhileStmt(condition, body), keyword.span);
+		return self.b.while_stmt(condition, body, keyword.span);
 	}
 
 	// `for (x in <expr>) <stmt>` where `<expr>` is either an iterable value or one
 	// of the range forms `a..b` (closed) / `a>..<b` (open). Bounds are parsed with a
 	// precedence that stops before comparison operators so `a>..<b` keeps its `>`.
-	pub fn parse_for_stmt(&self): &AstNode {
+	pub fn parse_for_stmt(&self): StmtId {
 		val keyword = self.advance(); // 'for'
-		self.consume(TokenType.OPEN_PAREN, "Expected '(' after 'for'");
+		self.consume_diag(TokenType.OPEN_PAREN, ParseDiag.expected_lparen_for());
 
 		var has_var = true;
 		var is_paren_destruct = false;
@@ -132,15 +128,12 @@ impl Parser {
 		var loop_names = List<str>();
 		var loop_mutable = false;
 		var is_destruct = false;
-		// NOTE: plain if/else chain, not `when (self)` — in a subject-when a
-		// bare-identifier arm compiles to `self == is_paren_destruct` (subject
-		// equality), so the bare-destructuring branch would never be taken.
 		if (self.match_token(TokenType.KW_VAL)) {
-			self.consume(TokenType.OPEN_PAREN, "Expected '(' after 'val' in destructuring loop");
+			self.consume_diag(TokenType.OPEN_PAREN, ParseDiag.expected_lparen_for_destruct("val"));
 			loop_names = self.parse_name_list();
 			is_destruct = true;
 		} else if (self.match_token(TokenType.KW_VAR)) {
-			self.consume(TokenType.OPEN_PAREN, "Expected '(' after 'var' in destructuring loop");
+			self.consume_diag(TokenType.OPEN_PAREN, ParseDiag.expected_lparen_for_destruct("var"));
 			loop_names = self.parse_name_list();
 			loop_mutable = true;
 			is_destruct = true;
@@ -163,100 +156,96 @@ impl Parser {
 			has_var = false;
 		}
 
-		if (has_var) self.consume(TokenType.KW_IN, "Expected 'in' after loop variable");
+		if (has_var) self.consume_diag(TokenType.KW_IN, ParseDiag.expected_in_after_loop_var());
 
 		val first = self.parse_expression_bp(RANGE_RBP);
 
 		var is_range = false;
 		var is_open = false;
 		var is_half_open = false;
-		var iterable: ?&AstNode = null;
-		var range_start: ?&AstNode = null;
-		var range_end: ?&AstNode = null;
+		var iterable = Option<ExprId>.NONE;
+		var range_start = Option<ExprId>.NONE;
+		var range_end = Option<ExprId>.NONE;
 
 		if (self.match_token(TokenType.DOT_DOT_LESS)) {
 			is_range = true;
 			is_half_open = true;
-			range_start = first;
-			range_end = self.parse_expression_bp(RANGE_RBP);
+			range_start = Option<ExprId>.SOME(first);
+			range_end = Option<ExprId>.SOME(self.parse_expression_bp(RANGE_RBP));
 		} else if (self.match_token(TokenType.DOT_DOT)) {
 			is_range = true;
-			range_start = first;
-			// `a..<b` excludes the end bound, so `for (i in 0..<seq.len)` is the
-			// index loop that never has to subtract one (which would wrap at 0).
+			range_start = Option<ExprId>.SOME(first);
 			if (self.match_token(TokenType.LESS)) is_half_open = true;
-			range_end = self.parse_expression_bp(RANGE_RBP);
+			range_end = Option<ExprId>.SOME(self.parse_expression_bp(RANGE_RBP));
 		} else if (
 			self.check(TokenType.GREATER)
 			&& self.peek(1).type in [TokenType.DOT_DOT, TokenType.DOT_DOT_LESS]
 		) {
 			is_range = true;
 			is_open = true;
-			range_start = first;
+			range_start = Option<ExprId>.SOME(first);
 			self.advance(); // '>'
 			if (!self.match_token(TokenType.DOT_DOT_LESS)) {
-				self.consume(TokenType.DOT_DOT, "Expected '..' in open range");
-				self.consume(TokenType.LESS, "Expected '<' to close an open range");
+				self.consume_diag(TokenType.DOT_DOT, ParseDiag.expected_dot_dot_open_range());
+				self.consume_diag(TokenType.LESS, ParseDiag.expected_lt_open_range());
 			}
-			range_end = self.parse_expression_bp(RANGE_RBP);
+			range_end = Option<ExprId>.SOME(self.parse_expression_bp(RANGE_RBP));
 		} else {
 			val iter = self.continue_expression_bp(first, 0);
-			val unwrapped = iter.unwrap_group();
-
-			if (
-				unwrapped is BinaryExpr as bin &&
-				bin.op in [TokenType.DOT_DOT, TokenType.DOT_DOT_LESS]
-			) {
+			val unwrapped = self.ast.unwrap_group(iter);
+			val uk = self.ast[unwrapped].kind;
+			if (uk is AstExprKind.Binary as bin && bin.op in [TokenType.DOT_DOT, TokenType.DOT_DOT_LESS]) {
 				is_range = true;
 				is_half_open = bin.op == TokenType.DOT_DOT_LESS;
-				range_start = bin.left;
-				range_end = bin.right;
+				range_start = Option<ExprId>.SOME(bin.left);
+				range_end = Option<ExprId>.SOME(bin.right);
 			} else {
-				if (!has_var) self.error(keyword, "Expected 'in' after loop variable or a range expression (e.g. 'for (0..<n)')");
-				iterable = iter;
+				if (!has_var) self.emit(keyword, ParseDiag.expected_in_or_range());
+				iterable = Option<ExprId>.SOME(iter);
 			}
 		}
 
-		self.consume(TokenType.CLOSE_PAREN, "Expected ')' after for header");
+		self.consume_diag(TokenType.CLOSE_PAREN, ParseDiag.expected_rparen_for());
 		val body = self.parse_statement();
-		return self.node(NodeData.ForStmt(
-			loop_names, loop_mutable, is_destruct, is_range, is_open, is_half_open,
-			iterable, range_start, range_end, body), keyword.span
+		return self.b.for_stmt(
+			self.b.push_strs(loop_names), loop_mutable, is_destruct, is_range, is_open, is_half_open,
+			iterable, range_start, range_end, body, keyword.span
 		);
 	}
 
-	pub fn parse_return_stmt(&self): &AstNode {
+	pub fn parse_return_stmt(&self): StmtId {
 		val keyword = self.advance(); // 'return'
-		val value = if (!self.check(TokenType.SEMI_COLON)) self.parse_expression_bp(0) else null;
+		val value = if (!self.check(TokenType.SEMI_COLON))
+			Option<ExprId>.SOME(self.parse_expression_bp(0))
+			else Option<ExprId>.NONE;
 
-		self.consume(TokenType.SEMI_COLON, "Expected ';' after return statement");
-		return self.node(NodeData.ReturnStmt(value), keyword.span);
+		self.consume_diag(TokenType.SEMI_COLON, ParseDiag.expected_semi_return());
+		return self.b.return_stmt(value, keyword.span);
 	}
 
 	// when_stmt := 'when' ['(' expr ')'] '{' arms '}'
-	pub fn parse_when_stmt(&self): &AstNode {
+	pub fn parse_when_stmt(&self): StmtId {
 		val keyword = self.advance(); // 'when'
-		// `when (cond) { ... }` or the boolean form `when { cond -> ... }`.
-		var condition: ?&AstNode = null;
+		var condition = Option<ExprId>.NONE;
 		if (self.match_token(TokenType.OPEN_PAREN)) {
-			condition = self.parse_expression_bp(0);
-			self.consume(TokenType.CLOSE_PAREN, "Expected ')' after when condition");
+			condition = Option<ExprId>.SOME(self.parse_expression_bp(0));
+			self.consume_diag(TokenType.CLOSE_PAREN, ParseDiag.expected_rparen_when());
 		}
-		self.consume(TokenType.OPEN_BRACE, "Expected '{' before when statement arms");
+		self.consume_diag(TokenType.OPEN_BRACE, ParseDiag.expected_lbrace_when_stmt());
 
 		val arms = self.parse_when_arms(true);
 
-		self.consume(TokenType.CLOSE_BRACE, "Expected '}' after when statement arms");
-		return self.node(NodeData.WhenStmt(condition, arms), keyword.span);
+		self.consume_diag(TokenType.CLOSE_BRACE, ParseDiag.expected_rbrace_when_stmt());
+		return self.b.when_stmt(condition, self.b.push_when_arms(arms), keyword.span);
 	}
 
-	pub fn parse_defer_stmt(&self): &AstNode {
+	pub fn parse_defer_stmt(&self): StmtId {
 		val keyword = self.advance(); // 'defer'
 		val body = self.parse_statement();
-		return self.node(NodeData.DeferStmt(body), keyword.span);
+		return self.b.defer_stmt(body, keyword.span);
 	}
 
-	pub fn parse_statement(&self): &AstNode {
+	pub fn parse_statement(&self): StmtId {
 		val start = self.peek();
 
 		return when (start.type) {
@@ -270,21 +259,22 @@ impl Parser {
 			TokenType.KW_DEFER -> self.parse_defer_stmt();
 			TokenType.KW_BREAK -> {
 				self.advance();
-				self.consume(TokenType.SEMI_COLON, "Expected ';' after break");
-				yield self.node(NodeData.BreakStmt, start.span);
+				self.consume_diag(TokenType.SEMI_COLON, ParseDiag.expected_semi_break());
+				yield self.b.break_stmt(start.span);
 			}
 			TokenType.KW_CONTINUE -> {
 				self.advance();
-				self.consume(TokenType.SEMI_COLON, "Expected ';' after continue");
-				yield self.node(NodeData.ContinueStmt, start.span);
+				self.consume_diag(TokenType.SEMI_COLON, ParseDiag.expected_semi_continue());
+				yield self.b.continue_stmt(start.span);
 			}
 			TokenType.KW_YIELD -> {
 				self.advance();
-				val value = if (!self.check(TokenType.SEMI_COLON)) self.parse_expression_bp(0)
-				else null;
+				val value = if (!self.check(TokenType.SEMI_COLON))
+					Option<ExprId>.SOME(self.parse_expression_bp(0))
+					else Option<ExprId>.NONE;
 
-				self.consume(TokenType.SEMI_COLON, "Expected ';' after yield");
-				yield self.node(NodeData.YieldStmt(value), start.span);
+				self.consume_diag(TokenType.SEMI_COLON, ParseDiag.expected_semi_yield());
+				yield self.b.yield_stmt(value, start.span);
 			}
 			else -> {
 				if (
@@ -292,12 +282,13 @@ impl Parser {
 					&& self.peek(1).type == TokenType.IDENTIFIER
 					&& self.peek(2).type in [TokenType.EQUAL, TokenType.OPEN_PAREN, TokenType.LESS]
 				) {
-					self.error(start, "'type' declarations are only allowed at the top level");
-					yield self.parse_type_decl(false);
+					self.emit(start, ParseDiag.type_decl_top_level_only());
+					self.parse_type_decl(false);
+					yield self.b.break_stmt(start.span);
 				}
 				val expr = self.parse_expression_bp(0);
-				self.consume(TokenType.SEMI_COLON, "Expected ';' after expression statement");
-				yield self.node(NodeData.ExprStmt(expr), start.span);
+				self.consume_diag(TokenType.SEMI_COLON, ParseDiag.expected_semi_expr_stmt());
+				yield self.b.expr_stmt(expr, start.span);
 			}
 		};
 	}

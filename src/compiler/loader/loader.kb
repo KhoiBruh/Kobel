@@ -1,10 +1,11 @@
 mod compiler.loader;
 
-use std.memory.*;
 use std.filesystem.*;
 use std.collections.*;
+use std.option.Option;
 
 use compiler.core.*;
+use compiler.core.diag.*;
 use compiler.lexer.*;
 use compiler.ast.*;
 use compiler.parser.Parser;
@@ -16,14 +17,7 @@ use compiler.parser.Parser;
  * Loads the entry point's source file, registers every source buffer in
  * `SourceMap` with a unique `file_id`, and follows every `use a.b.c.Sym;` to
  * load dependent modules recursively without duplicates. Produces a merged AST
- * `Program` where each module is preceded by `mod <module name>;`.
- *
- * File lookup order:
- *   1. Entry file directory
- *   2. Extra roots passed via `-I`
- *   3. `lib/` (standard library)
- *   4. `src/` (compiler source)
- *   5. Auto-detected project root (`kobel.toml`)
+ * `Program` `DeclId` where each module is preceded by `mod <module name>;`.
  * ============================================================================
  */
 
@@ -38,7 +32,7 @@ pub fault LoaderErr {
 pub struct LoadedModule {
 	pub name: str,
 	pub path: str,
-	pub program: ?&AstNode = null,
+	pub program: Option<DeclId> = Option<DeclId>.NONE,
 	pub file_id: u32 = 0
 }
 
@@ -55,8 +49,8 @@ pub struct ModuleLoader {
 	pub roots: List<str>,
 	pub ordered: List<LoadedModule>,
 	pub errors: List<Diagnostic>,
-	owned_arena: Arena = Arena.empty(),
-	arena_ref: ?&Arena = null,
+	owned_ast: AstStore = AstStore(),
+	ast_ref: ?&AstStore = null,
 	known: HashSet<str>,
 	pub sources: SourceMap,
 	pub cache: ?&SourceCache = null
@@ -65,25 +59,23 @@ pub struct ModuleLoader {
 impl ModuleLoader {
 
 	pub new(entry_dir: str, *extra_roots: List<str>) =>
-		Self.build_loader(entry_dir, extra_roots, Arena(524288), null);
+		Self.build_loader(entry_dir, extra_roots, AstStore(), null);
 
-	pub new(entry_dir: str, *extra_roots: List<str>, arena: &Arena) =>
-		Self.build_loader(entry_dir, extra_roots, Arena.empty(), arena);
+	pub new(entry_dir: str, *extra_roots: List<str>, ast: &AstStore) =>
+		Self.build_loader(entry_dir, extra_roots, AstStore(), ast);
 
 	fn build_loader(
 		entry_dir: str, *extra_roots: List<str>,
-		owned: Arena, arena_ref: ?&Arena
+		owned: AstStore, ast_ref: ?&AstStore
 	): Self {
 		var roots = List<str>();
 		if (!entry_dir.empty()) roots += entry_dir;
 
 		roots.extend(extra_roots);
 
-		// Default roots: the standard library (lib/) and the compiler source (src/)
 		roots += "lib";
 		roots += "src";
 
-		// Auto-detect project root if entry_dir is within a Kobel project tree
 		val project = detect_project_root(entry_dir) !: "";
 		if (!project.empty()) {
 			val proj_p = Path(project);
@@ -97,19 +89,25 @@ impl ModuleLoader {
 			List<LoadedModule>(),
 			List<Diagnostic>(),
 			owned,
-			arena_ref,
+			ast_ref,
 			HashSet<str>(),
 			SourceMap()
 		);
 	}
 
-	pub fn arena_ptr(&self) => self.arena_ref ?: self.owned_arena;
+	pub fn ast_ptr(&self): &AstStore => self.ast_ref ?: self.owned_ast;
 
-	pub fn module_decl(&self, path: List<str>, full_path: str, span: Span)
-		=> self.arena_ptr().node(NodeData.ModuleDecl(path, full_path), span);
+	pub fn module_decl(&self, *path: List<str>, full_path: str, span: Span): DeclId {
+		val store = self.ast_ptr();
+		val path_rng = store.push_strs(path);
+		return store.add_decl(AstDeclKind.Module(path_rng, full_path), span);
+	}
 
-	pub fn program(&self, declarations: List<&AstNode>, span: Span)
-		=> self.arena_ptr().node(NodeData.Program(declarations), span);
+	pub fn program(&self, *declarations: List<DeclId>, span: Span): DeclId {
+		val store = self.ast_ptr();
+		val decl_rng = store.push_decls(declarations);
+		return store.add_decl(AstDeclKind.Program(decl_rng), span);
+	}
 
 	pub fn count(*self) => self.ordered.len;
 
@@ -119,7 +117,7 @@ impl ModuleLoader {
 	// Parsing
 	// ============================================================================
 
-	pub fn parse_source(&self, path: str, source: str, module: str = ""): &AstNode ! LoaderErr {
+	pub fn parse_source(&self, path: str, source: str, module: str = ""): DeclId ! LoaderErr {
 		val file_id = self.sources.add_file(path, source, module);
 		var lexer = Lexer(source, file_id);
 		val tokens = lexer.tokenize();
@@ -134,7 +132,7 @@ impl ModuleLoader {
 			return LoaderErr.LexFailed;
 		}
 
-		var parser = Parser(tokens, self.arena_ptr());
+		var parser = Parser(tokens, self.ast_ptr());
 		val program = parser.parse_program();
 
 		if (!parser.errors.empty()) {
@@ -158,45 +156,45 @@ impl ModuleLoader {
 		self.known += module;
 
 		val files = self.find_module_files(module) !: err -> {
-			val msg = if (err is LoaderErr.IoError) "Failed to read module '${module}' from disk"
-				else "Module '${module}' not found ";
+			val tmpl = if (err is LoaderErr.IoError) LoadDiag.module_read_failed(module)
+				else LoadDiag.module_not_found(module);
 
-			self.errors += Diagnostic.error(span, parent, msg);
+			self.errors += Diagnostic.from_template(span, parent, tmpl);
 			return;
 		};
 
 		for ((path, source) in files) {
 			val program = self.parse_source(path, source, module) !: continue;
-
-			var declared = "";
-			if (program is Program) declared = program.declared_module_name();
+			val declared = self.ast_ptr().declared_module_name(program);
 
 			if (!declared.empty() && declared != module) {
 				val context = if (!parent.empty()) " (imported from '${parent}')" else "";
-				self.errors += Diagnostic.error(
-					span, path,
-					"module declared as '${declared}' but imported as '${module}'${context}"
+				self.errors += Diagnostic.from_template(
+					span, path, LoadDiag.module_name_mismatch(declared, module, context)
 				);
 
 				continue;
 			}
 
 			self.process_uses(program, module);
-			self.ordered += LoadedModule(module, path, program, program.span.file_id);
+			val fid = self.ast_ptr().decl_span(program).file_id;
+			self.ordered += LoadedModule(module, path, Option<DeclId>.SOME(program), fid);
 		}
 	}
 
-	pub fn process_uses(&self, program: *AstNode, parent: str) {
-		if (program is Program) {
-			for (decl in program) {
-				if (decl is UseDecl as u) {
-					val module = when (u) {
-						.wildcard -> str_join_dots(u.path, u.path.len);
-						.path.len >= 2 -> str_join_dots(u.path, u.path.len - 1);
-						else -> "";
-					};
-
-					if (!module.empty()) self.ensure_module(module, decl.span, parent);
+	pub fn process_uses(&self, program: DeclId, parent: str) {
+		val store = self.ast_ptr();
+		val pk = store[program].kind;
+		if (pk is AstDeclKind.Program as prog) {
+			for (i in 0..<prog.decls.count) {
+				val did = store.decl_at(prog.decls, i);
+				val dk = store[did].kind;
+				if (dk is AstDeclKind.Use as u) {
+					val parts = store.str_list(u.path);
+					val module = if (u.wildcard) str_join_dots(parts, parts.len)
+						else if (parts.len >= 2) str_join_dots(parts, parts.len - 1)
+						else "";
+					if (!module.empty()) self.ensure_module(module, store.decl_span(did), parent);
 				}
 			}
 		}
@@ -206,33 +204,41 @@ impl ModuleLoader {
 	// Entry Point
 	// ============================================================================
 
-	pub fn load_program(&self, path: str, source: str): &AstNode ! LoaderErr {
+	pub fn load_program(&self, path: str, source: str): DeclId ! LoaderErr {
 		val program = self.parse_source(path, source)?;
+		val store = self.ast_ptr();
 
-		var name = "";
-		if (program is Program) name = program.declared_module_name();
+		var name = store.declared_module_name(program);
 		if (name.empty()) name = path.base_name().path_to_module();
 
-		val source_file = self.sources.get_file(program.span.file_id);
+		val fid = store.decl_span(program).file_id;
+		val source_file = self.sources.get_file(fid);
 		if (source_file?.module_name.empty()) source_file.module_name = name;
 
 		self.known += name;
 		self.process_uses(program, name);
-		self.ordered += LoadedModule(name, path, program, program.span.file_id);
+		self.ordered += LoadedModule(name, path, Option<DeclId>.SOME(program), fid);
 
 		return self.build_merged_program();
 	}
 
 	// Merges every module (dependencies first, entry last) into a single Program.
-	pub fn build_merged_program(&self): &AstNode {
-		var declarations = List<&AstNode>();
+	pub fn build_merged_program(&self): DeclId {
+		val store = self.ast_ptr();
+		var declarations = List<DeclId>();
 
 		for (module in self.ordered) {
-			val program = module.program ?: continue;
-			// Insert `mod <module name>;` so the passes know which symbol belongs to which module
-			declarations += self.module_decl(module.name.split('.'), module.name, program.span);
-
-			if (program is Program) declarations.extend(program.declarations);
+			if (module.program is .SOME as p) {
+				val prog_did = p.value;
+				val mod_parts = module.name.split('.');
+				declarations += self.module_decl(mod_parts, module.name, store.decl_span(prog_did));
+				val pk = store[prog_did].kind;
+				if (pk is AstDeclKind.Program as prog) {
+					for (i in 0..<prog.decls.count) {
+						declarations += store.decl_at(prog.decls, i);
+					}
+				}
+			}
 		}
 
 		return self.program(declarations, Span());

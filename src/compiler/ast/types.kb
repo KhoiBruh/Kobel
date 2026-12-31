@@ -1,0 +1,27 @@
+mod compiler.ast;
+
+use std.option.*;
+
+use compiler.core.*;
+
+/*
+ * ============================================================================
+ * compiler.ast.types — Syntactic type annotation nodes (100% POD)
+ * ============================================================================
+ */
+
+pub enum AstTypeKind {
+	Named(name: str, type_args: AstRange, variant: str),
+	Pointer(mutable: bool, nullable: bool, pointee: TypeRefId),
+	Array(elem: TypeRefId, size: usz),
+	Variadic(elem: TypeRefId),
+	Fn(param_types: AstRange, return_type: TypeRefId),
+	FnPtr(param_types: AstRange, return_type: TypeRefId),
+	Tuple(elements: AstRange),
+	ErrorUnion(ok_type: Option<TypeRefId>, err_type: TypeRefId)
+}
+
+pub struct AstTypeRef {
+	pub span: Span = Span(),
+	pub kind: AstTypeKind
+}

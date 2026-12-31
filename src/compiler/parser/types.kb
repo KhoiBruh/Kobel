@@ -1,7 +1,9 @@
 mod compiler.parser;
 
 use std.collections.*;
+use std.option.Option;
 
+use compiler.core.diag.*;
 use compiler.lexer.*;
 use compiler.ast.*;
 
@@ -13,30 +15,30 @@ use compiler.ast.*;
 
 impl Parser {
 
-	fn parse_fn_ptr_type(&self): &AstNode {
+	fn parse_fn_ptr_type(&self): TypeRefId {
 		val fn_tok = self.advance(); // 'fn'
-		self.consume(TokenType.OPEN_PAREN, "Expected '(' after 'fn' in function pointer type");
-		var param_types = List<&AstNode>();
+		self.consume_diag(TokenType.OPEN_PAREN, ParseDiag.expected_lparen_fn_ptr());
+		var param_types = List<TypeRefId>();
 		if (!self.check(TokenType.CLOSE_PAREN)) {
 			param_types += self.parse_type();
 			while (self.match_token(TokenType.COMMA)) {
 				param_types += self.parse_type();
 			}
 		}
-		self.consume(TokenType.CLOSE_PAREN, "Expected ')' after function pointer parameter types");
-		self.consume(TokenType.ARROW, "Expected '->' after function pointer parameters");
+		self.consume_diag(TokenType.CLOSE_PAREN, ParseDiag.expected_rparen_fn_ptr());
+		self.consume_diag(TokenType.ARROW, ParseDiag.expected_arrow_fn_ptr());
 		val ret_type = self.parse_type();
-		return self.node(NodeData.FnPtrType(param_types, ret_type), self.span_from(fn_tok.span));
+		return self.b.fn_ptr_type(self.b.push_type_refs(param_types), ret_type, self.span_from(fn_tok.span));
 	}
 
-	pub fn parse_primary_type(&self): &AstNode {
+	pub fn parse_primary_type(&self): TypeRefId {
 		val start = self.peek_span();
 
 		when (self) {
 			// 1. Variadic type: ..T
 			.match_token(TokenType.DOT_DOT) -> {
 				val elem_type = self.parse_type();
-				return self.node(NodeData.VariadicType(elem_type), self.span_from(start));
+				return self.b.variadic_type(elem_type, self.span_from(start));
 			}
 
 			// 2. Pointer type: *T (read-only), &T (read-write), ?*T / ?&T (nullable),
@@ -45,36 +47,36 @@ impl Parser {
 				if (self.match_token(TokenType.STAR)) {
 					if (self.check(TokenType.KW_FN)) {
 						val fp = self.parse_fn_ptr_type();
-						return self.node(NodeData.PointerType(false, true, fp), self.span_from(start));
+						return self.b.ptr_type(false, true, fp, self.span_from(start));
 					}
 					val pointee = self.parse_primary_type();
-					return self.node(NodeData.PointerType(false, true, pointee), self.span_from(start));
+					return self.b.ptr_type(false, true, pointee, self.span_from(start));
 				}
 				if (self.match_token(TokenType.AMPERSAND)) {
 					val pointee = self.parse_primary_type();
-					return self.node(NodeData.PointerType(true, true, pointee), self.span_from(start));
+					return self.b.ptr_type(true, true, pointee, self.span_from(start));
 				}
-				self.error(self.peek(), "Expected '*' or '&' after '?' (only pointer types can be nullable: ?*T / ?&T)");
+				self.emit(self.peek(), ParseDiag.expected_ptr_after_question());
 				return self.parse_primary_type();
 			}
 
 			.match_token(TokenType.STAR) -> {
 				if (self.check(TokenType.KW_FN)) {
 					val fp = self.parse_fn_ptr_type();
-					return self.node(NodeData.PointerType(false, false, fp), self.span_from(start));
+					return self.b.ptr_type(false, false, fp, self.span_from(start));
 				}
 				val pointee = self.parse_primary_type();
-				return self.node(NodeData.PointerType(false, false, pointee), self.span_from(start));
+				return self.b.ptr_type(false, false, pointee, self.span_from(start));
 			}
 
 			.match_token(TokenType.AMPERSAND) -> {
 				val pointee = self.parse_primary_type();
-				return self.node(NodeData.PointerType(true, false, pointee), self.span_from(start));
+				return self.b.ptr_type(true, false, pointee, self.span_from(start));
 			}
 
 			// 3. Function type `(T1, T2) -> R` or tuple return type `(T1, T2)` (for `op unpack`)
 			.match_token(TokenType.OPEN_PAREN) -> {
-				var param_types = List<&AstNode>();
+				var param_types = List<TypeRefId>();
 				if (!self.check(TokenType.CLOSE_PAREN)) {
 					param_types += self.parse_type();
 					while (self.match_token(TokenType.COMMA)) {
@@ -82,55 +84,53 @@ impl Parser {
 					}
 				}
 
-				self.consume(TokenType.CLOSE_PAREN, "Expected ')' after parenthesized types");
+				self.consume_diag(TokenType.CLOSE_PAREN, ParseDiag.expected_rparen_types());
 				if (self.match_token(TokenType.ARROW)) {
 					val ret_type = self.parse_type();
-					return self.node(NodeData.FnType(param_types, ret_type), self.span_from(start));
+					return self.b.fn_type(self.b.push_type_refs(param_types), ret_type, self.span_from(start));
 				}
 
-				if (param_types.len >= 2) return self.node(NodeData.TupleType(param_types), self.span_from(start));
+				if (param_types.len >= 2) return self.b.tuple_type(self.b.push_type_refs(param_types), self.span_from(start));
 
 				if (param_types.len == 1) return param_types[0];
 
-				self.error(self.peek(), "Expected '->' after empty parameter list '()'");
+				self.emit(self.peek(), ParseDiag.expected_arrow_empty_params());
 				val sp = self.span_from(start);
-				return self.node(
-					NodeData.FnType(param_types, self.node(NodeData.NamedType("none", List<&AstNode>(), ""), sp)),
-					sp
-				);
+				val none_ty = self.b.named_type("none", AstRange(0, 0), "", sp);
+				return self.b.fn_type(self.b.push_type_refs(param_types), none_ty, sp);
 			}
 		}
 
 		// 4. Named type / Path: Foo, std.collections.List, List<T>
-		val id_tok = self.consume(TokenType.IDENTIFIER, "Expected type name");
+		val id_tok = self.consume_diag(TokenType.IDENTIFIER, ParseDiag.expected_type_name());
 		var full_name = id_tok.text;
 
 		while (self.match_token(TokenType.DOT)) {
-			val seg = self.consume(TokenType.IDENTIFIER, "Expected identifier after '.' in type path");
+			val seg = self.consume_diag(TokenType.IDENTIFIER, ParseDiag.expected_ident_type_path());
 			full_name = "${full_name}.${seg.text}";
 		}
 
 		val type_args = if (self.match_token(TokenType.LESS))
-				self.parse_type_angle_args(true, "Expected '>' after type arguments")
-			else List<&AstNode>();
+				self.parse_type_angle_args(true, ParseDiag.expected_gt_type_args())
+			else List<TypeRefId>();
 		val variant = if (!type_args.empty() && self.match_token(TokenType.DOT))
-			self.consume(TokenType.IDENTIFIER, "Expected variant name after '.'").text
+			self.consume_diag(TokenType.IDENTIFIER, ParseDiag.expected_variant_after_dot()).text
 			else "";
 
-		return self.node(NodeData.NamedType(full_name, type_args, variant), self.span_from(start));
+		return self.b.named_type(full_name, self.b.push_type_refs(type_args), variant, self.span_from(start));
 	}
 
-	pub fn parse_type(&self): &AstNode {
+	pub fn parse_type(&self): TypeRefId {
 		val start = self.peek_span();
 		if (self.match_token(TokenType.BANG)) {
 			val err_type = self.parse_primary_type();
-			return self.node(NodeData.ErrorUnionType(null, err_type), self.span_from(start));
+			return self.b.error_union_type(Option<TypeRefId>.NONE, err_type, self.span_from(start));
 		}
 
 		val ok_type = self.parse_primary_type();
 		if (self.match_token(TokenType.BANG)) {
 			val err_type = self.parse_primary_type();
-			return self.node(NodeData.ErrorUnionType(ok_type, err_type), self.span_from(start));
+			return self.b.error_union_type(Option<TypeRefId>.SOME(ok_type), err_type, self.span_from(start));
 		}
 
 		return ok_type;
@@ -139,16 +139,16 @@ impl Parser {
 	// type_args := '<' [type (',' type)*] '>'   ('<' already consumed).
 	// The closing '>' goes through consume_generic_gt so a '>>' token is
 	// split without mutating the token stream when nested angle lists close.
-	pub fn parse_type_angle_args(&self, allow_empty: bool, message: str): List<&AstNode> {
-		var args = List<&AstNode>();
+	pub fn parse_type_angle_args(&self, allow_empty: bool, tmpl: DiagTemplate): List<TypeRefId> {
+		var args = List<TypeRefId>();
 		if (allow_empty && self.check(TokenType.GREATER)) {
-			self.consume_generic_gt(message);
+			self.consume_generic_gt_diag(tmpl);
 			return args;
 		}
 
 		args += self.parse_type();
 		while (self.match_token(TokenType.COMMA)) args += self.parse_type();
-		self.consume_generic_gt(message);
+		self.consume_generic_gt_diag(tmpl);
 		return args;
 	}
 
@@ -156,12 +156,12 @@ impl Parser {
 	// `parse_type()` grammar. Writes the parsed arguments into `out` and returns
 	// true only when the closing '>' is followed by '(' or a lambda brace;
 	// otherwise restores cursor state so '<' is treated as a comparison operator.
-	pub fn try_parse_generic_call_args(&self, out: &List<&AstNode>): bool {
+	pub fn try_parse_generic_call_args(&self, out: &List<TypeRefId>): bool {
 		if (!self.check(TokenType.LESS)) return false;
 
 		val saved = self.begin_speculation();
 		self.advance(); // '<'
-		val type_args = self.parse_type_angle_args(false, "");
+		val type_args = self.parse_type_angle_args(false, ParseDiag.expected_gt_type_args());
 		val parse_ok = !type_args.empty() && !self.speculation_failed(saved);
 		val followed_by_call = parse_ok && (
 			self.check(TokenType.OPEN_PAREN)

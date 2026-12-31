@@ -1,0 +1,254 @@
+mod compiler.ast;
+
+use std.collections.*;
+use std.option.*;
+
+use compiler.core.*;
+use compiler.lexer.*;
+
+/*
+ * ============================================================================
+ * compiler.ast.builder — Ergonomic AST builder used strictly by Parser & tests
+ *
+ * Wraps `&AstStore`, automatically stamps `file_id` onto node spans when
+ * unset, and exposes concise constructors for every expression, statement,
+ * type annotation, and declaration variant.
+ * ============================================================================
+ */
+
+pub struct AstBuilder {
+	pub store: &AstStore,
+	pub file_id: u32 = 0
+}
+
+impl AstBuilder {
+
+	pub new(store: &AstStore, file_id: u32 = 0) => Self(store, file_id);
+
+	fn stamp(*self, sp: Span): Span {
+		if (sp.file_id != 0 || self.file_id == 0) return sp;
+		return Span(self.file_id, sp.line, sp.col, sp.length);
+	}
+
+	// ------------------------------------------------------------------------
+	// Side-pool forwarders
+	// ------------------------------------------------------------------------
+
+	pub fn push_exprs(&self, *items: List<ExprId>): AstRange => self.store.push_exprs(items);
+	pub fn push_stmts(&self, *items: List<StmtId>): AstRange => self.store.push_stmts(items);
+	pub fn push_type_refs(&self, *items: List<TypeRefId>): AstRange => self.store.push_type_refs(items);
+	pub fn push_decls(&self, *items: List<DeclId>): AstRange => self.store.push_decls(items);
+	pub fn push_strs(&self, *items: List<str>): AstRange => self.store.push_strs(items);
+	pub fn push_params(&self, *items: List<Param>): AstRange => self.store.push_params(items);
+	pub fn push_generic_params(&self, *items: List<GenericParam>): AstRange => self.store.push_generic_params(items);
+	pub fn push_struct_fields(&self, *items: List<AstStructField>): AstRange => self.store.push_struct_fields(items);
+	pub fn push_assoc_bindings(&self, *items: List<AssocBinding>): AstRange => self.store.push_assoc_bindings(items);
+	pub fn push_enum_fields(&self, *items: List<EnumField>): AstRange => self.store.push_enum_fields(items);
+	pub fn push_enum_members(&self, *items: List<EnumMember>): AstRange => self.store.push_enum_members(items);
+	pub fn push_when_arms(&self, *items: List<WhenArm>): AstRange => self.store.push_when_arms(items);
+	pub fn push_interp_parts(&self, *items: List<InterpPart>): AstRange => self.store.push_interp_parts(items);
+	pub fn push_attrs(&self, *items: List<Attribute>): AstRange => self.store.push_attrs(items);
+	pub fn push_attr_args(&self, *items: List<AttributeArg>): AstRange => self.store.push_attr_args(items);
+
+	// ------------------------------------------------------------------------
+	// Types
+	// ------------------------------------------------------------------------
+
+	pub fn named_type(&self, name: str, type_args: AstRange, variant: str, span: Span = Span()): TypeRefId =>
+		self.store.add_type_ref(AstTypeKind.Named(name, type_args, variant), self.stamp(span));
+
+	pub fn ptr_type(&self, mutable: bool, nullable: bool, pointee: TypeRefId, span: Span = Span()): TypeRefId =>
+		self.store.add_type_ref(AstTypeKind.Pointer(mutable, nullable, pointee), self.stamp(span));
+
+	pub fn array_type(&self, elem: TypeRefId, size: usz, span: Span = Span()): TypeRefId =>
+		self.store.add_type_ref(AstTypeKind.Array(elem, size), self.stamp(span));
+
+	pub fn variadic_type(&self, elem: TypeRefId, span: Span = Span()): TypeRefId =>
+		self.store.add_type_ref(AstTypeKind.Variadic(elem), self.stamp(span));
+
+	pub fn fn_type(&self, param_types: AstRange, return_type: TypeRefId, span: Span = Span()): TypeRefId =>
+		self.store.add_type_ref(AstTypeKind.Fn(param_types, return_type), self.stamp(span));
+
+	pub fn fn_ptr_type(&self, param_types: AstRange, return_type: TypeRefId, span: Span = Span()): TypeRefId =>
+		self.store.add_type_ref(AstTypeKind.FnPtr(param_types, return_type), self.stamp(span));
+
+	pub fn tuple_type(&self, elements: AstRange, span: Span = Span()): TypeRefId =>
+		self.store.add_type_ref(AstTypeKind.Tuple(elements), self.stamp(span));
+
+	pub fn error_union_type(&self, ok_type: Option<TypeRefId>, err_type: TypeRefId, span: Span = Span()): TypeRefId =>
+		self.store.add_type_ref(AstTypeKind.ErrorUnion(ok_type, err_type), self.stamp(span));
+
+	// ------------------------------------------------------------------------
+	// Expressions
+	// ------------------------------------------------------------------------
+
+	pub fn expr(&self, kind: AstExprKind, span: Span = Span()): ExprId =>
+		self.store.add_expr(kind, self.stamp(span));
+
+	pub fn lit(&self, kind: Literal, raw_text: str, span: Span = Span()): ExprId =>
+		self.store.add_expr(AstExprKind.Literal(kind, raw_text), self.stamp(span));
+
+	pub fn ident(&self, name: str, span: Span = Span()): ExprId =>
+		self.store.add_expr(AstExprKind.Ident(name), self.stamp(span));
+
+	pub fn fn_ref(&self, name: str, span: Span = Span()): ExprId =>
+		self.store.add_expr(AstExprKind.FnRef(name), self.stamp(span));
+
+	pub fn binary(&self, left: ExprId, op: TokenType, right: ExprId, span: Span = Span()): ExprId =>
+		self.store.add_expr(AstExprKind.Binary(left, op, right), self.stamp(span));
+
+	pub fn elvis(&self, lhs: ExprId, rhs: ExprOrStmt, span: Span = Span()): ExprId =>
+		self.store.add_expr(AstExprKind.Elvis(lhs, rhs), self.stamp(span));
+
+	pub fn unary(&self, op: TokenType, operand: ExprId, is_postfix: bool, span: Span = Span()): ExprId =>
+		self.store.add_expr(AstExprKind.Unary(op, operand, is_postfix), self.stamp(span));
+
+	pub fn call(&self, callee: ExprId, args: AstRange, type_args: AstRange, span: Span = Span()): ExprId =>
+		self.store.add_expr(AstExprKind.Call(callee, args, type_args), self.stamp(span));
+
+	pub fn append_call_arg(&self, call_eid: ExprId, arg_eid: ExprId) =>
+		self.store.append_call_arg(call_eid, arg_eid);
+
+	pub fn member(&self, object: ExprId, member: str, is_safe: bool, span: Span = Span()): ExprId =>
+		self.store.add_expr(AstExprKind.Member(object, member, is_safe), self.stamp(span));
+
+	pub fn index(&self, target: ExprId, idx: ExprId, span: Span = Span()): ExprId =>
+		self.store.add_expr(AstExprKind.Index(target, idx), self.stamp(span));
+
+	pub fn assign(&self, target: ExprId, op: TokenType, value: ExprId, span: Span = Span()): ExprId =>
+		self.store.add_expr(AstExprKind.Assign(target, op, value), self.stamp(span));
+
+	pub fn update(&self, op: TokenType, target: ExprId, span: Span = Span()): ExprId =>
+		self.store.add_expr(AstExprKind.Update(op, target), self.stamp(span));
+
+	pub fn cast(&self, expr: ExprId, target_type: TypeRefId, span: Span = Span()): ExprId =>
+		self.store.add_expr(AstExprKind.Cast(expr, target_type), self.stamp(span));
+
+	pub fn group(&self, expr: ExprId, span: Span = Span()): ExprId =>
+		self.store.add_expr(AstExprKind.Group(expr), self.stamp(span));
+
+	pub fn tuple(&self, elements: AstRange, span: Span = Span()): ExprId =>
+		self.store.add_expr(AstExprKind.Tuple(elements), self.stamp(span));
+
+	pub fn array_lit(&self, elements: AstRange, span: Span = Span()): ExprId =>
+		self.store.add_expr(AstExprKind.ArrayLit(elements), self.stamp(span));
+
+	pub fn if_expr(&self, condition: ExprId, then_branch: ExprId, else_branch: ExprId, span: Span = Span()): ExprId =>
+		self.store.add_expr(AstExprKind.If(condition, then_branch, else_branch), self.stamp(span));
+
+	pub fn when_expr(&self, condition: Option<ExprId>, arms: AstRange, span: Span = Span()): ExprId =>
+		self.store.add_expr(AstExprKind.When(condition, arms), self.stamp(span));
+
+	pub fn interp(&self, parts: AstRange, span: Span = Span()): ExprId =>
+		self.store.add_expr(AstExprKind.Interp(parts), self.stamp(span));
+
+	pub fn is_expr(
+		&self,
+		expr: Option<ExprId>,
+		targets: AstRange,
+		is_multi: bool,
+		alias: str,
+		span: Span = Span()
+	): ExprId => self.store.add_expr(AstExprKind.Is(expr, targets, is_multi, alias), self.stamp(span));
+
+	pub fn lambda(
+		&self,
+		params: AstRange,
+		body: ExprOrStmt,
+		is_trailing: bool,
+		had_empty_parens: bool,
+		span: Span = Span()
+	): ExprId => self.store.add_expr(AstExprKind.Lambda(params, body, is_trailing, had_empty_parens), self.stamp(span));
+
+	pub fn catch_expr(&self, expr: ExprId, err_name: str, handler: ExprOrStmt, span: Span = Span()): ExprId =>
+		self.store.add_expr(AstExprKind.Catch(expr, err_name, handler), self.stamp(span));
+
+	pub fn type_expr(&self, ty: TypeRefId, span: Span = Span()): ExprId =>
+		self.store.add_expr(AstExprKind.TypeExpr(ty), self.stamp(span));
+
+	// ------------------------------------------------------------------------
+	// Statements
+	// ------------------------------------------------------------------------
+
+	pub fn stmt(&self, kind: AstStmtKind, span: Span = Span()): StmtId =>
+		self.store.add_stmt(kind, self.stamp(span));
+
+	pub fn block(&self, statements: AstRange, span: Span = Span()): StmtId =>
+		self.store.add_stmt(AstStmtKind.Block(statements), self.stamp(span));
+
+	pub fn expr_stmt(&self, expr: ExprId, span: Span = Span()): StmtId =>
+		self.store.add_stmt(AstStmtKind.Expr(expr), self.stamp(span));
+
+	pub fn var_decl(
+		&self,
+		mutable: bool,
+		name: str,
+		type_annotation: Option<TypeRefId>,
+		initializer: Option<ExprId>,
+		span: Span = Span()
+	): StmtId => self.store.add_stmt(AstStmtKind.VarDecl(mutable, name, type_annotation, initializer), self.stamp(span));
+
+	pub fn destruct_decl(&self, mutable: bool, names: AstRange, initializer: ExprId, span: Span = Span()): StmtId =>
+		self.store.add_stmt(AstStmtKind.DestructDecl(mutable, names, initializer), self.stamp(span));
+
+	pub fn if_stmt(&self, condition: ExprId, then_branch: StmtId, else_branch: Option<StmtId>, span: Span = Span()): StmtId =>
+		self.store.add_stmt(AstStmtKind.If(condition, then_branch, else_branch), self.stamp(span));
+
+	pub fn while_stmt(&self, condition: ExprId, body: StmtId, span: Span = Span()): StmtId =>
+		self.store.add_stmt(AstStmtKind.While(condition, body), self.stamp(span));
+
+	pub fn for_stmt(
+		&self,
+		var_names: AstRange,
+		mutable: bool,
+		is_destruct: bool,
+		is_range: bool,
+		is_open: bool,
+		is_half_open: bool,
+		iterable: Option<ExprId>,
+		range_start: Option<ExprId>,
+		range_end: Option<ExprId>,
+		body: StmtId,
+		span: Span = Span()
+	): StmtId => self.store.add_stmt(
+		AstStmtKind.For(var_names, mutable, is_destruct, is_range, is_open, is_half_open, iterable, range_start, range_end, body),
+		self.stamp(span)
+	);
+
+	pub fn return_stmt(&self, value: Option<ExprId>, span: Span = Span()): StmtId =>
+		self.store.add_stmt(AstStmtKind.Return(value), self.stamp(span));
+
+	pub fn break_stmt(&self, span: Span = Span()): StmtId =>
+		self.store.add_stmt(AstStmtKind.Break, self.stamp(span));
+
+	pub fn continue_stmt(&self, span: Span = Span()): StmtId =>
+		self.store.add_stmt(AstStmtKind.Continue, self.stamp(span));
+
+	pub fn when_stmt(&self, condition: Option<ExprId>, arms: AstRange, span: Span = Span()): StmtId =>
+		self.store.add_stmt(AstStmtKind.When(condition, arms), self.stamp(span));
+
+	pub fn yield_stmt(&self, value: Option<ExprId>, span: Span = Span()): StmtId =>
+		self.store.add_stmt(AstStmtKind.Yield(value), self.stamp(span));
+
+	pub fn defer_stmt(&self, body: StmtId, span: Span = Span()): StmtId =>
+		self.store.add_stmt(AstStmtKind.Defer(body), self.stamp(span));
+
+	// ------------------------------------------------------------------------
+	// Declarations
+	// ------------------------------------------------------------------------
+
+	pub fn decl(&self, kind: AstDeclKind, span: Span = Span(), attrs: AstRange = AstRange()): DeclId =>
+		self.store.add_decl(kind, self.stamp(span), attrs);
+
+	pub fn attach_attrs(&self, did: DeclId, *attrs: List<Attribute>): DeclId {
+		if (!attrs.empty()) self.store.set_decl_attrs(did, self.store.push_attrs(attrs));
+		return did;
+	}
+
+	pub fn module_decl(&self, path: AstRange, full_path: str, span: Span = Span()): DeclId =>
+		self.store.add_decl(AstDeclKind.Module(path, full_path), self.stamp(span));
+
+	pub fn program(&self, decls: AstRange, span: Span = Span()): DeclId =>
+		self.store.add_decl(AstDeclKind.Program(decls), self.stamp(span));
+
+}

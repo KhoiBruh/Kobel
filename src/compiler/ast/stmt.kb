@@ -1,0 +1,52 @@
+mod compiler.ast;
+
+use std.option.*;
+
+use compiler.core.*;
+
+/*
+ * ============================================================================
+ * compiler.ast.stmt — Syntactic statement nodes (100% POD)
+ * ============================================================================
+ */
+
+pub enum AstStmtKind {
+	Block(statements: AstRange),
+	Expr(expr: ExprId),
+	VarDecl(mutable: bool, name: str, type_annotation: Option<TypeRefId>, initializer: Option<ExprId>),
+	DestructDecl(mutable: bool, names: AstRange, initializer: ExprId),
+	If(condition: ExprId, then_branch: StmtId, else_branch: Option<StmtId>),
+	While(condition: ExprId, body: StmtId),
+	For(
+		var_names: AstRange,
+		mutable: bool,
+		is_destruct: bool,
+		is_range: bool,
+		is_open: bool,
+		is_half_open: bool,
+		iterable: Option<ExprId>,
+		range_start: Option<ExprId>,
+		range_end: Option<ExprId>,
+		body: StmtId
+	),
+	Return(value: Option<ExprId>),
+	Break,
+	Continue,
+	When(condition: Option<ExprId>, arms: AstRange),
+	Yield(value: Option<ExprId>),
+	Defer(body: StmtId)
+}
+
+pub struct AstStmt {
+	pub span: Span = Span(),
+	pub kind: AstStmtKind
+}
+
+pub type AstBlockStmt = AstStmtKind.Block;
+pub type AstVarDeclStmt = AstStmtKind.VarDecl;
+pub type AstDestructDeclStmt = AstStmtKind.DestructDecl;
+pub type AstIfStmt = AstStmtKind.If;
+pub type AstWhileStmt = AstStmtKind.While;
+pub type AstForStmt = AstStmtKind.For;
+pub type AstReturnStmt = AstStmtKind.Return;
+pub type AstWhenStmt = AstStmtKind.When;

@@ -1,20 +1,13 @@
 mod test.bootstrap_ast;
 
-use std.io.print;
 use std.io.println;
+use std.option.Option;
 use std.process.Process;
+use std.collections.List;
 
 use compiler.ast.*;
 use compiler.core.Span;
-
-
-
-
-
-
 use compiler.lexer.TokenType;
-use std.collections.List;
-use std.memory.Arena;
 
 // Simple string-to-int helper for our test evaluator
 fn parse_i32(s: str): i32 {
@@ -29,14 +22,15 @@ fn parse_i32(s: str): i32 {
 	return res;
 }
 
-// Tree traversal using when statement
-fn eval_expr(node: *AstNode): i32 {
-	return when (node) {
-		is LiteralExpr as lit -> parse_i32(lit.raw_text);
-		is GroupExpr as grp -> eval_expr(grp.expr);
-		is BinaryExpr as bin -> {
-			val l = eval_expr(bin.left);
-			val r = eval_expr(bin.right);
+// Tree traversal using when expression over AstStore dense IDs
+fn eval_expr(ast: *AstStore, id: ExprId): i32 {
+	val ek = ast.expr(id).kind;
+	return when (ek) {
+		is AstExprKind.Literal as lit -> parse_i32(lit.raw_text);
+		is AstExprKind.Group as grp -> eval_expr(ast, grp.expr);
+		is AstExprKind.Binary as bin -> {
+			val l = eval_expr(ast, bin.left);
+			val r = eval_expr(ast, bin.right);
 			yield when (bin.op) {
 				TokenType.PLUS -> l + r;
 				TokenType.MINUS -> l - r;
@@ -50,187 +44,179 @@ fn eval_expr(node: *AstNode): i32 {
 }
 
 fn test_expression_tree(): bool {
-	var arena = Arena(16384);
+	var ast = AstStore();
+	var b = AstBuilder(ast);
 
 	// Build: (10 + 20) * 3
-	val lit10 = arena.node(NodeData.LiteralExpr(Literal.INTEGER, "10"), Span(0, 1, 2, 1));
-	val lit20 = arena.node(NodeData.LiteralExpr(Literal.INTEGER, "20"), Span(0, 1, 7, 1));
-	val add_expr = arena.node(NodeData.BinaryExpr(lit10, TokenType.PLUS, lit20), Span(0, 1, 5, 1));
-	val group_expr = arena.node(NodeData.GroupExpr(add_expr), Span(0, 1, 1, 1));
+	val lit10 = b.lit(Literal.INTEGER, "10", Span(0, 1, 2, 1));
+	val lit20 = b.lit(Literal.INTEGER, "20", Span(0, 1, 7, 1));
+	val add_expr = b.binary(lit10, TokenType.PLUS, lit20, Span(0, 1, 5, 1));
+	val group_expr = b.group(add_expr, Span(0, 1, 1, 1));
 
-	val lit3 = arena.node(NodeData.LiteralExpr(Literal.INTEGER, "3"), Span(0, 1, 12, 1));
-	val mul_expr = arena.node(NodeData.BinaryExpr(group_expr, TokenType.STAR, lit3), Span(0, 1, 10, 1));
+	val lit3 = b.lit(Literal.INTEGER, "3", Span(0, 1, 12, 1));
+	val mul_expr = b.binary(group_expr, TokenType.STAR, lit3, Span(0, 1, 10, 1));
 
-	if (mul_expr is BinaryExpr as bin) {
+	val mk = ast.expr(mul_expr).kind;
+	if (mk is AstExprKind.Binary as bin) {
 		if (bin.op != TokenType.STAR) return false;
-		if (bin.right is LiteralExpr as r_lit) {
+		val rk = ast.expr(bin.right).kind;
+		if (rk is AstExprKind.Literal as r_lit) {
 			if (r_lit.raw_text != "3") return false;
 		} else return false;
-		if (bin.left is GroupExpr as grp) {
-			if (grp.expr !is BinaryExpr) return false;
+		val lk = ast.expr(bin.left).kind;
+		if (lk is AstExprKind.Group as grp) {
+			if (ast.expr(grp.expr).kind !is AstExprKind.Binary) return false;
 		} else return false;
 	} else return false;
 
 	// Evaluate tree
-	val val_result = eval_expr(mul_expr);
+	val val_result = eval_expr(ast, mul_expr);
 	if (val_result != 90) return false;
 
 	return true;
 }
 
 fn test_statement_nodes(): bool {
-	var arena = Arena(16384);
+	var ast = AstStore();
+	var b = AstBuilder(ast);
 
 	// var count: i32 = 42;
-	val ty_i32 = arena.node(NodeData.NamedType("i32", List<&AstNode>(), ""), Span(0, 1, 12, 1));
-	val lit42 = arena.node(NodeData.LiteralExpr(Literal.INTEGER, "42"), Span(0, 1, 18, 1));
-	val var_stmt = arena.node(NodeData.VarDeclStmt(true, "count", ty_i32, lit42), Span(0, 1, 1, 1));
+	val ty_i32 = b.named_type("i32", AstRange(), "", Span(0, 1, 12, 1));
+	val lit42 = b.lit(Literal.INTEGER, "42", Span(0, 1, 18, 1));
+	val var_stmt = b.var_decl(
+		true, "count", Option<TypeRefId>.SOME(ty_i32), Option<ExprId>.SOME(lit42), Span(0, 1, 1, 1)
+	);
 
-	if (var_stmt is VarDeclStmt as vd) {
+	val vk = ast.stmt(var_stmt).kind;
+	if (vk is AstStmtKind.VarDecl as vd) {
 		if (!vd.mutable || vd.name != "count") return false;
-		if (vd.type_annotation !is NamedType) return false;
-		if (vd.initializer !is LiteralExpr) return false;
+		if (vd.type_annotation is .SOME as ta) {
+			if (ast.type_ref(ta.value).kind !is AstTypeKind.Named) return false;
+		} else return false;
+		if (vd.initializer is .SOME as iv) {
+			if (ast.expr(iv.value).kind !is AstExprKind.Literal) return false;
+		} else return false;
 	} else return false;
 
 	// return count;
-	val id_count = arena.node(NodeData.IdentifierExpr("count"), Span(0, 2, 8, 1));
-	val ret_stmt = arena.node(NodeData.ReturnStmt(id_count), Span(0, 2, 1, 1));
-	if (ret_stmt !is ReturnStmt) return false;
+	val id_count = b.ident("count", Span(0, 2, 8, 1));
+	val ret_stmt = b.return_stmt(Option<ExprId>.SOME(id_count), Span(0, 2, 1, 1));
+	if (ast.stmt(ret_stmt).kind !is AstStmtKind.Return) return false;
 
 	// { return count; }
-	var stmts = List<&AstNode>();
+	var stmts = List<StmtId>();
 	stmts += ret_stmt;
-	val block = arena.node(NodeData.BlockStmt(stmts), Span(0, 2, 1, 1));
-	if (block is BlockStmt as blk) {
-		if (blk.statements.len != 1) return false;
+	val block = b.block(b.push_stmts(stmts), Span(0, 2, 1, 1));
+	val bk = ast.stmt(block).kind;
+	if (bk is AstStmtKind.Block as blk) {
+		if (blk.statements.count != 1) return false;
 	} else return false;
 
 	// if (count > 0) { return count; }
-	val lit0 = arena.node(NodeData.LiteralExpr(Literal.INTEGER, "0"), Span(0, 3, 13, 1));
-	val cond = arena.node(NodeData.BinaryExpr(id_count, TokenType.GREATER, lit0), Span(0, 3, 11, 1));
-	val if_stmt = arena.node(NodeData.IfStmt(cond, block, null), Span(0, 3, 1, 1));
+	val lit0 = b.lit(Literal.INTEGER, "0", Span(0, 3, 13, 1));
+	val cond = b.binary(id_count, TokenType.GREATER, lit0, Span(0, 3, 11, 1));
+	val if_stmt = b.if_stmt(cond, block, Option<StmtId>.NONE, Span(0, 3, 1, 1));
 
-	if (if_stmt is IfStmt as ifs) {
-		if (ifs.condition !is BinaryExpr) return false;
-		if (ifs.then_branch !is BlockStmt) return false;
+	val ik = ast.stmt(if_stmt).kind;
+	if (ik is AstStmtKind.If as ifs) {
+		if (ast.expr(ifs.condition).kind !is AstExprKind.Binary) return false;
+		if (ast.stmt(ifs.then_branch).kind !is AstStmtKind.Block) return false;
 	} else return false;
 
 	return true;
 }
 
 fn test_declaration_nodes(): bool {
-	var arena = Arena(16384);
+	var ast = AstStore();
+	var b = AstBuilder(ast);
 
 	// fn add(a: i32, b: i32): i32 { return a + b; }
 	var params = List<Param>();
-	val ty_i32 = arena.node(NodeData.NamedType("i32", List<&AstNode>(), ""), Span(0, 1, 1, 1));
-	params += Param("a", ty_i32, Receiver.NONE, null);
-	params += Param("b", ty_i32, Receiver.NONE, null);
+	val ty_i32 = b.named_type("i32", AstRange(), "", Span(0, 1, 1, 1));
+	params += Param("a", Option<TypeRefId>.SOME(ty_i32), Receiver.NONE, Option<ExprId>.NONE);
+	params += Param("b", Option<TypeRefId>.SOME(ty_i32), Receiver.NONE, Option<ExprId>.NONE);
 
-	val id_a = arena.node(NodeData.IdentifierExpr("a"), Span(0, 1, 1, 1));
-	val id_b = arena.node(NodeData.IdentifierExpr("b"), Span(0, 1, 1, 1));
-	val add_expr = arena.node(NodeData.BinaryExpr(id_a, TokenType.PLUS, id_b), Span(0, 1, 1, 1));
-	val ret_stmt = arena.node(NodeData.ReturnStmt(add_expr), Span(0, 1, 1, 1));
+	val id_a = b.ident("a", Span(0, 1, 1, 1));
+	val id_b = b.ident("b", Span(0, 1, 1, 1));
+	val add_expr = b.binary(id_a, TokenType.PLUS, id_b, Span(0, 1, 1, 1));
+	val ret_stmt = b.return_stmt(Option<ExprId>.SOME(add_expr), Span(0, 1, 1, 1));
 
-	var body_stmts = List<&AstNode>();
+	var body_stmts = List<StmtId>();
 	body_stmts += ret_stmt;
-	val body = arena.node(NodeData.BlockStmt(body_stmts), Span(0, 1, 1, 1));
+	val body = b.block(b.push_stmts(body_stmts), Span(0, 1, 1, 1));
 
-	val fn_node = arena.node(
-		NodeData.FnDecl("add", List<GenericParam>(), params, ty_i32, body, true, false, false, false),
+	val fn_id = b.decl(
+		AstDeclKind.Fn(
+			"add", AstRange(), b.push_params(params),
+			Option<TypeRefId>.SOME(ty_i32), Option<StmtId>.SOME(body),
+			true, false, false, false
+		),
 		Span(0, 1, 1, 1)
 	);
 
-	if (fn_node is FnDecl as fn_d) {
+	val fk = ast.decl(fn_id).kind;
+	if (fk is AstDeclKind.Fn as fn_d) {
 		if (fn_d.name != "add") return false;
 		if (!fn_d.public) return false;
-		if (fn_d.params.len != 2) return false;
-		if (fn_d.params[0].name != "a") return false;
-		if (fn_d.params[1].name != "b") return false;
+		if (fn_d.params.count != 2) return false;
+		if (ast.param_at(fn_d.params, 0).name != "a") return false;
+		if (ast.param_at(fn_d.params, 1).name != "b") return false;
 	} else return false;
 
 	return true;
 }
 
-fn test_program_iterable(): bool {
-	var arena = Arena();
-	var decls = List<&AstNode>();
-	val d1 = arena.node(NodeData.FnDecl("f1", List<GenericParam>(), List<Param>(), null, null, true, false, false, false), Span(0, 1, 1, 1));
-	val d2 = arena.node(NodeData.FnDecl("f2", List<GenericParam>(), List<Param>(), null, null, true, false, false, false), Span(0, 2, 1, 1));
-	decls += d1;
-	decls += d2;
-	val prog_node = arena.node(NodeData.Program(decls), Span(0, 1, 1, 1));
-	if (prog_node is Program as prog) {
-		var count: usz = 0;
-		for (d in prog) {
-			count = count + 1;
+fn test_program_decls_range(): bool {
+	var ast = AstStore();
+	var b = AstBuilder(ast);
+	var decls = List<DeclId>();
+	decls += b.decl(AstDeclKind.Fn("f1", AstRange(), AstRange(), Option<TypeRefId>.NONE, Option<StmtId>.NONE, true, false, false, false), Span(0, 1, 1, 1));
+	decls += b.decl(AstDeclKind.Fn("f2", AstRange(), AstRange(), Option<TypeRefId>.NONE, Option<StmtId>.NONE, true, false, false, false), Span(0, 2, 1, 1));
+	val prog_id = b.program(b.push_decls(decls), Span(0, 1, 1, 1));
+	val pk = ast.decl(prog_id).kind;
+	if (pk is AstDeclKind.Program as prog) {
+		var count: u32 = 0;
+		for (i in 0..<prog.decls.count) {
+			val d = ast.decl_at(prog.decls, i);
+			if (ast.decl(d).kind is AstDeclKind.Fn) count++;
 		}
 		if (count != 2) return false;
-
-		val p_node2 = arena.node(NodeData.Program(prog.declarations.clone()), Span(0, 1, 1, 1));
-		if (p_node2 is Program as p_val) {
-			var count2: usz = 0;
-			for (d in p_val) {
-				count2 = count2 + 1;
-			}
-			if (count2 != 2) return false;
-		} else return false;
 	} else return false;
 
 	return true;
 }
 
-fn test_arena_ast_methods(): bool {
-	var arena = Arena();
+fn test_store_typed_ids(): bool {
+	var ast = AstStore();
+	var b = AstBuilder(ast);
 
-	val lit_node = arena.node(NodeData.LiteralExpr(Literal.INTEGER, "123"), Span(0, 1, 1, 1));
-	if (lit_node is LiteralExpr as lit) {
+	val lit_id = b.lit(Literal.INTEGER, "123", Span(0, 1, 1, 1));
+	if (ast.expr(lit_id).kind is AstExprKind.Literal as lit) {
 		if (lit.raw_text != "123") return false;
 	} else return false;
 
-	val id_node = arena.node(NodeData.IdentifierExpr("x"), Span(0, 1, 5, 1));
-	if (id_node is IdentifierExpr as id) {
+	val id_eid = b.ident("x", Span(0, 1, 5, 1));
+	if (ast.expr(id_eid).kind is AstExprKind.Ident as id) {
 		if (id.name != "x") return false;
 	} else return false;
 
-	val bin_node = arena.node(NodeData.BinaryExpr(lit_node, TokenType.PLUS, id_node), Span(0, 1, 3, 1));
-	if (bin_node is BinaryExpr as bin) {
+	val bin_id = b.binary(lit_id, TokenType.PLUS, id_eid, Span(0, 1, 3, 1));
+	if (bin_id.value >= (ast.exprs.len as u32)) return false;
+	val bk = ast.expr(bin_id).kind;
+	if (bk is AstExprKind.Binary as bin) {
 		if (bin.op != TokenType.PLUS) return false;
-		if (bin.left is LiteralExpr as l_lit) {
+		if (ast.expr(bin.left).kind is AstExprKind.Literal as l_lit) {
 			if (l_lit.raw_text != "123") return false;
 		} else return false;
-		if (bin.right is IdentifierExpr as r_id) {
+		if (ast.expr(bin.right).kind is AstExprKind.Ident as r_id) {
 			if (r_id.name != "x") return false;
 		} else return false;
 	} else return false;
 
-	val fn_node = arena.node(NodeData.FnDecl("test_fn", List<GenericParam>(), List<Param>(), null, null, true, false, false, false), Span(0, 2, 1, 1));
-	if (fn_node is FnDecl as fn_d) {
+	val fn_id = b.decl(AstDeclKind.Fn("test_fn", AstRange(), AstRange(), Option<TypeRefId>.NONE, Option<StmtId>.NONE, true, false, false, false), Span(0, 2, 1, 1));
+	if (ast.decl(fn_id).kind is AstDeclKind.Fn as fn_d) {
 		if (fn_d.name != "test_fn") return false;
 		if (!fn_d.public) return false;
-	} else return false;
-
-	// Test arena.alloc_node + a typed NodeData payload
-	val m_lit = arena.node(NodeData.LiteralExpr(Literal.INTEGER, "456"), Span(0, 3, 1, 1));
-	if (m_lit is LiteralExpr as m_lit_e) {
-		if (m_lit_e.raw_text != "456") return false;
-	} else return false;
-
-	val m_id = arena.node(NodeData.IdentifierExpr("y"), Span(0, 3, 5, 1));
-	if (m_id is IdentifierExpr as m_id_e) {
-		if (m_id_e.name != "y") return false;
-	} else return false;
-
-	val m_bin = arena.node(NodeData.BinaryExpr(m_lit, TokenType.STAR, m_id), Span(0, 3, 3, 1));
-	if (m_bin is BinaryExpr as bin_d) {
-		if (bin_d.op != TokenType.STAR) return false;
-		if (bin_d.left is LiteralExpr as bl_lit) {
-			if (bl_lit.raw_text != "456") return false;
-		} else return false;
-		if (bin_d.right is IdentifierExpr as br_id) {
-			if (br_id.name != "y") return false;
-			if (!m_bin.id.is_valid()) return false;
-		} else return false;
 	} else return false;
 
 	return true;
@@ -256,17 +242,17 @@ fn run_tests(): i32 {
 	}
 	println("  [PASS] test_declaration_nodes");
 
-	if (!test_program_iterable()) {
-		println("  [FAIL] test_program_iterable");
+	if (!test_program_decls_range()) {
+		println("  [FAIL] test_program_decls_range");
 		return 1;
 	}
-	println("  [PASS] test_program_iterable");
+	println("  [PASS] test_program_decls_range");
 
-	if (!test_arena_ast_methods()) {
-		println("  [FAIL] test_arena_ast_methods");
+	if (!test_store_typed_ids()) {
+		println("  [FAIL] test_store_typed_ids");
 		return 1;
 	}
-	println("  [PASS] test_arena_ast_methods");
+	println("  [PASS] test_store_typed_ids");
 
 	println("[ALL PASSED] Bootstrap AST passed all tests successfully!");
 	return 0;

@@ -1,9 +1,11 @@
 mod compiler.parser;
 
 use std.collections.*;
+use std.option.Option;
 use std.string.*;
 
 use compiler.core.*;
+use compiler.core.diag.*;
 use compiler.lexer.*;
 use compiler.ast.*;
 
@@ -19,66 +21,61 @@ use compiler.ast.*;
 
 impl Parser {
 
-	fn parse_is_type_item(&self): &AstNode {
+	fn parse_is_type_item(&self): TypeRefId {
 		if (self.match_token(TokenType.DOT)) {
 			val start = self.previous_span();
-			val item = self.consume(TokenType.IDENTIFIER, "Expected variant name after '.'");
-			return self.node(NodeData.NamedType(".${item.text}", List<&AstNode>(), ""), self.span_from(start));
+			val item = self.consume_diag(TokenType.IDENTIFIER, ParseDiag.expected_variant_after_dot());
+			return self.b.named_type(".${item.text}", AstRange(0, 0), "", self.span_from(start));
 		}
 
 		return self.parse_type();
 	}
 
-	fn parse_is_target(&self): &AstNode {
+	// is_pattern := 'is' is_target ['as' IDENT]
+	// `left` is the tested expression, or NONE for a standalone pattern.
+	fn parse_is_pattern(&self, left: Option<ExprId>, span: Span): ExprId {
+		var is_multi = false;
+		var targets = List<TypeRefId>();
 		if (self.match_token(TokenType.OPEN_BRACKET)) {
-			val start = self.previous_span();
-			var types = List<&AstNode>();
-
+			is_multi = true;
 			if (!self.check(TokenType.CLOSE_BRACKET)) {
-				types += self.parse_is_type_item();
+				targets += self.parse_is_type_item();
 				while (self.match_token(TokenType.COMMA)) {
 					if (self.check(TokenType.CLOSE_BRACKET)) break;
-					types += self.parse_is_type_item();
+					targets += self.parse_is_type_item();
 				}
 			}
-
-			self.consume(TokenType.CLOSE_BRACKET, "Expected ']' after type list");
-			return self.node(NodeData.ArrayLiteralExpr(types), self.span_from(start));
+			self.consume_diag(TokenType.CLOSE_BRACKET, ParseDiag.expected_rbracket_type_list());
+		} else {
+			targets += self.parse_is_type_item();
 		}
-
-		return self.parse_is_type_item();
-	}
-
-	// is_pattern := 'is' is_target ['as' IDENT]
-	// `left` is the tested expression, or null for a standalone pattern.
-	fn parse_is_pattern(&self, left: ?&AstNode, span: Span): &AstNode {
-		val target = self.parse_is_target();
 
 		var alias = "";
 		if (self.match_token(TokenType.KW_AS)) {
-			val token = self.consume(TokenType.IDENTIFIER, "Expected identifier after 'as'");
+			val token = self.consume_diag(TokenType.IDENTIFIER, ParseDiag.expected_ident_after_as());
 			alias = token.text;
 		}
 
-		if (target is ArrayLiteralExpr && !alias.empty()) {
-			self.errors += Diagnostic.error(
-				Span(self.file_id, span.line, span.col), "",
-				"Cannot bind an 'as' alias with a type list '[...]'"
+		if (is_multi && !alias.empty()) {
+			self.emit_span(
+				Span(self.file_id, span.line, span.col),
+				ParseDiag.alias_with_type_list()
 			);
 		}
 
-		return self.node(NodeData.IsExpr(left, target, alias), span);
+		return self.b.is_expr(left, self.b.push_type_refs(targets), is_multi, alias, span);
 	}
 
-	pub fn parse_when_patterns(&self): List<&AstNode> {
-		var patterns = List<&AstNode>();
+	pub fn parse_when_patterns(&self): List<ExprId> {
+		var patterns = List<ExprId>();
 		val first = self.parse_expression_bp(0);
 		patterns += first;
 
+		val first_is = self.ast[first].kind is AstExprKind.Is;
 		while (self.match_token(TokenType.COMMA)) {
-			if (first is IsExpr && !self.check(TokenType.KW_IS)) {
+			if (first_is && !self.check(TokenType.KW_IS)) {
 				val sp = self.peek_span();
-				patterns += self.parse_is_pattern(null, sp);
+				patterns += self.parse_is_pattern(Option<ExprId>.NONE, sp);
 			} else {
 				patterns += self.parse_expression_bp(0);
 			}
@@ -96,31 +93,34 @@ impl Parser {
 		while (!self.check(TokenType.CLOSE_BRACE) && !self.is_end()) {
 			val span = self.peek().span;
 			var is_else = false;
-			var patterns = List<&AstNode>();
+			var patterns = List<ExprId>();
 
 			if (self.match_token(TokenType.KW_ELSE)) is_else = true;
 			else patterns = self.parse_when_patterns();
 
-			self.consume(TokenType.ARROW, "Expected '->' after when arm pattern");
+			self.consume_diag(TokenType.ARROW, ParseDiag.expected_arrow_when_arm());
 
 			var is_block = false;
-			var body: &AstNode;
-			if (is_stmt) body = self.parse_statement();
-			else {
+			var body = ExprOrStmt.Expr(ExprId(0));
+			if (is_stmt) {
+				body = ExprOrStmt.Stmt(self.parse_statement());
+			} else {
 				is_block = self.check(TokenType.OPEN_BRACE);
-				body = if (is_block) self.parse_block_stmt()
-					else self.parse_expression_bp(0);
+				body = if (is_block) ExprOrStmt.Stmt(self.parse_block_stmt())
+					else ExprOrStmt.Expr(self.parse_expression_bp(0));
 			}
 
-			arms += WhenArm(patterns, is_else, body, span);
+			arms += WhenArm(self.b.push_exprs(patterns), is_else, body, span);
 
 			if (self.check(TokenType.COMMA)) {
-				self.error(self.peek(), "Expected ';' after when arm, not ',' (commas are only allowed for grouping conditions before '->')");
+				self.emit(self.peek(), ParseDiag.comma_after_when_arm());
 				self.advance();
-			} else if (!is_stmt && !is_block) {
-				self.consume(TokenType.SEMI_COLON, "Expected ';' after when arm");
-			} else {
-				self.match_token(TokenType.SEMI_COLON);
+			} else if (self.match_token(TokenType.SEMI_COLON)) {
+				// separator consumed
+			} else if (is_stmt || is_block) {
+				// optional separator after statement or block arm
+			} else if (!self.check(TokenType.CLOSE_BRACE)) {
+				self.emit(self.peek(), ParseDiag.expected_semi_when_arm());
 			}
 		}
 

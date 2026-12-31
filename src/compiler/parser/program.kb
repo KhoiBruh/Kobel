@@ -1,7 +1,10 @@
 mod compiler.parser;
 
 use std.collections.*;
+use std.option.Option;
 
+use compiler.core.*;
+use compiler.core.diag.*;
 use compiler.lexer.*;
 use compiler.ast.*;
 
@@ -15,29 +18,14 @@ use compiler.ast.*;
  * ============================================================================
  */
 
-fn is_declaration_node(node: *AstNode): bool => when (node) {
-	is ModuleDecl, UseDecl, FnDecl, StructDecl, TypeDecl, EnumDecl, FaultDecl,
-	TraitDecl, ImplDecl, ObjectDecl, ConstDecl, ExternBlock -> true;
-	else -> false;
-};
-
-fn clone_attr(a: *Attribute): Attribute {
-	var args = List<AttributeArg>();
-	for (i in 0..<a.args.len) {
-		val arg = a.args.at_ptr(i);
-		args += AttributeArg(arg.kind, arg.value, arg.name, arg.span);
-	}
-	return Attribute(a.name, args, a.span);
-}
-
 impl Parser {
 
-	pub fn parse_declaration(&self, out_consts: ?&List<&AstNode> = null): ?&AstNode {
+	pub fn parse_declaration(&self, out_consts: ?&List<DeclId> = null): Option<DeclId> {
 		val attrs = self.parse_attributes();
 		if (!attrs.empty() && (self.is_end() || self.check(TokenType.CLOSE_BRACE))) {
 			val first = attrs[0];
-			self.error(Token(TokenType.AT, first.name, first.span), "Expected declaration after attribute '@${first.name}'");
-			return null;
+			self.emit(Token(TokenType.AT, first.name, first.span), ParseDiag.expected_decl_after_attr(first.name));
+			return Option<DeclId>.NONE;
 		}
 
 		var public = false;
@@ -52,78 +40,98 @@ impl Parser {
 			self.peek(1).type == TokenType.KW_FN
 			|| (self.peek(1).type == TokenType.STRING && self.peek(2).type == TokenType.KW_FN)
 		);
-		val decl: ?&AstNode = when (token.type) {
-			TokenType.KW_FN -> self.parse_fn_decl(public);
-			TokenType.KW_ENUM -> self.parse_enum_decl(public);
-			TokenType.KW_FAULT -> self.parse_fault_decl(public);
-			TokenType.KW_USE -> self.parse_use_decl();
-			TokenType.KW_EXTERN -> self.parse_extern_block(out_consts);
-			TokenType.KW_VAR -> self.parse_global_var_decl(public);
+
+		var decl = Option<DeclId>.NONE;
+		when (token.type) {
+			TokenType.KW_FN -> decl = Option<DeclId>.SOME(self.parse_fn_decl(public));
+			TokenType.KW_ENUM -> decl = Option<DeclId>.SOME(self.parse_enum_decl(public));
+			TokenType.KW_FAULT -> decl = Option<DeclId>.SOME(self.parse_fault_decl(public));
+			TokenType.KW_USE -> decl = Option<DeclId>.SOME(self.parse_use_decl());
+			TokenType.KW_EXTERN -> decl = Option<DeclId>.SOME(self.parse_extern_block(out_consts));
+			TokenType.KW_VAR -> decl = Option<DeclId>.SOME(self.parse_global_var_decl(public));
 			else -> {
+				var matched_decl = false;
 				if (token.type == TokenType.IDENTIFIER && (public || !next_is_expr)) {
 					when (token.text) {
-						"struct" -> yield self.parse_struct_decl(public);
-						"trait" -> yield self.parse_trait_decl(public);
-						"impl" -> yield self.parse_impl_decl(out_consts);
-						"const" -> yield self.parse_const_decl(public);
-						"mod" -> yield self.parse_module_decl();
-						"object" -> yield self.parse_object_decl(public);
-						"type" -> yield self.parse_type_decl(public);
-						"op" -> {
-							self.error(token, "Operator declarations can only be defined inside an 'impl' block");
-							self.advance();
-							yield null;
+						"struct" -> {
+							decl = Option<DeclId>.SOME(self.parse_struct_decl(public));
+							matched_decl = true;
 						}
-						else -> {}
+						"trait" -> {
+							decl = Option<DeclId>.SOME(self.parse_trait_decl(public));
+							matched_decl = true;
+						}
+						"impl" -> {
+							decl = Option<DeclId>.SOME(self.parse_impl_decl(out_consts));
+							matched_decl = true;
+						}
+						"const" -> {
+							decl = Option<DeclId>.SOME(self.parse_const_decl(public));
+							matched_decl = true;
+						}
+						"mod" -> {
+							decl = Option<DeclId>.SOME(self.parse_module_decl());
+							matched_decl = true;
+						}
+						"object" -> {
+							decl = Option<DeclId>.SOME(self.parse_object_decl(public));
+							matched_decl = true;
+						}
+						"type" -> {
+							decl = Option<DeclId>.SOME(self.parse_type_decl(public));
+							matched_decl = true;
+						}
+						"op" -> {
+							self.emit(token, ParseDiag.op_outside_impl());
+							self.advance();
+							matched_decl = true;
+						}
 					}
 				}
-
-				// Top-level statement or syntax error
-				if (public) self.error(token, "'pub' modifier is not allowed on this statement");
-				val stmt = self.parse_statement();
-				yield stmt;
+				if (!matched_decl) {
+					if (public) self.emit(token, ParseDiag.pub_not_allowed_on_stmt());
+					if (!attrs.empty()) {
+						val first = attrs[0];
+						self.emit(Token(TokenType.AT, first.name, first.span), ParseDiag.attrs_on_decls_only());
+					}
+					self.parse_statement();
+					return Option<DeclId>.NONE;
+				}
 			}
-		};
+		}
 
-		if (!attrs.empty()) {
-			val d = decl ?: return null;
-			if (!is_declaration_node(d)) {
-				val first = attrs[0];
-				self.error(Token(TokenType.AT, first.name, first.span), "Attributes are only allowed on declarations");
-				return d;
-			}
-			// On standalone `extern fn`, route block attributes to the ExternBlock
-			// and function-level attributes (such as `@link_name`) to the inner FnDecl.
-			if (is_standalone_extern && d is ExternBlock as eb && eb.declarations.len == 1) {
+		if (!attrs.empty() && decl is .SOME as d) {
+			val did = d.value;
+			val dk = self.ast[did].kind;
+			if (is_standalone_extern && dk is AstDeclKind.ExternBlock as eb && eb.decls.count == 1) {
 				var block_attrs = List<Attribute>();
 				var fn_attrs = List<Attribute>();
-				for (i in 0..<attrs.len) {
-					val a = attrs.at_ptr(i);
-					if (a.name in ["header", "proto"]) block_attrs += clone_attr(a);
-					else fn_attrs += clone_attr(a);
+				for (a in attrs) {
+					if (a.name in ["header", "proto"]) block_attrs += a;
+					else fn_attrs += a;
 				}
 				if (!fn_attrs.empty()) {
-					self.attach_attrs(eb.declarations[0], fn_attrs);
+					self.attach_attrs(self.ast.decl_at(eb.decls, 0), fn_attrs);
 				}
 				if (!block_attrs.empty()) {
-					self.attach_attrs(d, block_attrs);
+					self.attach_attrs(did, block_attrs);
 				}
-				return d;
+				return decl;
 			}
-			return self.attach_attrs(d, attrs);
+			self.attach_attrs(did, attrs);
 		}
 		return decl;
 	}
 
-	pub fn parse_program(&self): &AstNode {
-		var declarations = List<&AstNode>();
-		var struct_consts = List<&AstNode>();
+	pub fn parse_program(&self): DeclId {
+		var declarations = List<DeclId>();
+		var struct_consts = List<DeclId>();
 
 		while (!self.is_end()) {
 			val start = self.current;
 			val prev_errors = self.errors.len;
 			val declaration = self.parse_declaration(struct_consts);
-			if (declaration != null) declarations += declaration;
+			if (declaration is .SOME as d) declarations += d.value;
 			if (self.current == start && !self.pending_gt) {
 				if (self.errors.len > prev_errors) self.synchronize_decl();
 				else self.ensure_progress(start);
@@ -131,10 +139,7 @@ impl Parser {
 		}
 		declarations.extend(struct_consts);
 
-		return self.node(
-			NodeData.Program(declarations),
-			Span(self.file_id, 1, 1)
-		);
+		return self.b.program(self.b.push_decls(declarations), Span(self.file_id, 1, 1));
 	}
 
 }

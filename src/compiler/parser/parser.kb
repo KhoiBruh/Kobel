@@ -1,9 +1,9 @@
 mod compiler.parser;
 
-use std.memory.*;
 use std.collections.*;
 
 use compiler.core.*;
+use compiler.core.diag.*;
 use compiler.lexer.*;
 use compiler.ast.*;
 
@@ -24,7 +24,8 @@ pub struct ParserState {
 	pub last_span: Span,
 	pub suppress_errors: bool,
 	pub suppressed_error_count: usz,
-	pub generic_gt_splits: usz
+	pub generic_gt_splits: usz,
+	pub ast_mark: AstStoreMark
 }
 
 pub struct Parser {
@@ -34,10 +35,9 @@ pub struct Parser {
 	pending_gt: bool = false,
 	pending_gt_span: Span = Span(),
 	last_span: Span = Span(),
-	// Every AST node is allocated in this arena. It must outlive the parser
-	// (the loader owns one arena for the whole compilation; interp
-	// sub-parsers share their parent's arena).
-	arena: &Arena,
+	// Every AST node is stored in this value-owned `AstStore`.
+	pub ast: &AstStore,
+	pub b: AstBuilder,
 	pub errors: List<Diagnostic> = List(),
 	pub file_id: u32 = 0,
 	pub suppress_errors: bool = false,
@@ -49,15 +49,10 @@ pub struct Parser {
 
 impl Parser {
 
-	pub new(tokens: List<Token>, arena: &Arena) {
-		var parser = Self(tokens, 0, false, Span(), Span(), arena);
-		if (!parser.tokens.empty()) {
-			val first = parser.tokens[0];
-			parser.file_id = first.span.file_id;
-			parser.last_span = first.span;
-		}
-
-		return parser;
+	pub new(tokens: List<Token>, ast: &AstStore) {
+		val fid = if (!tokens.empty()) tokens[0].span.file_id else 0;
+		val lspan = if (!tokens.empty()) tokens[0].span else Span();
+		return Self(tokens, 0, false, Span(), lspan, ast, AstBuilder(ast, fid), List<Diagnostic>(), fid);
 	}
 
 	pub fn save_state(*self) => ParserState(
@@ -67,7 +62,8 @@ impl Parser {
 		self.last_span,
 		self.suppress_errors,
 		self.suppressed_error_count,
-		self.generic_gt_splits
+		self.generic_gt_splits,
+		self.ast.mark()
 	);
 
 	pub fn restore_state(&self, st: ParserState) {
@@ -78,6 +74,7 @@ impl Parser {
 		self.suppress_errors = st.suppress_errors;
 		self.suppressed_error_count = st.suppressed_error_count;
 		self.generic_gt_splits = st.generic_gt_splits;
+		self.ast.truncate(st.ast_mark);
 	}
 
 	// Speculative parsing helpers: suppress diagnostics during a trial parse,
@@ -97,12 +94,6 @@ impl Parser {
 
 	pub fn abort_speculation(&self, saved: ParserState) {
 		self.restore_state(saved);
-	}
-
-	pub fn node(&self, data: NodeData, span: Span): &AstNode {
-		var node = self.arena.node(data, span);
-		node.span.file_id = self.file_id;
-		return node;
 	}
 
 	pub fn peek_span(*self) => self.peek().span;
@@ -209,21 +200,30 @@ impl Parser {
 	}
 
 	// Record a parse error at the token's span; the loader fills in the file path.
-	pub fn error(&self, tok: Token, msg: str) {
+	pub fn emit(&self, tok: Token, tmpl: DiagTemplate) {
 		if (self.suppress_errors) {
 			self.suppressed_error_count++;
 			return;
 		}
 
 		val span = self.remap_span(tok.span);
-		self.errors += Diagnostic(Severity.ERROR, span, "", msg, "");
+		self.errors += Diagnostic.from_template(span, "", tmpl);
 	}
 
-	pub fn consume(&self, type: TokenType, msg: str): Token {
+	pub fn emit_span(&self, span: Span, tmpl: DiagTemplate) {
+		if (self.suppress_errors) {
+			self.suppressed_error_count++;
+			return;
+		}
+
+		self.errors += Diagnostic.from_template(self.remap_span(span), "", tmpl);
+	}
+
+	pub fn consume_diag(&self, type: TokenType, tmpl: DiagTemplate): Token {
 		if (self.check(type)) return self.advance();
 
 		val token = self.peek();
-		self.error(token, msg);
+		self.emit(token, tmpl);
 		return token;
 	}
 
@@ -245,7 +245,7 @@ impl Parser {
 
 	// Consume a closing '>' in a generic parameter or argument list without
 	// mutating the token stream when splitting a lexed '>>' token.
-	pub fn consume_generic_gt(&self, msg: str): Token {
+	pub fn consume_generic_gt_diag(&self, tmpl: DiagTemplate): Token {
 		if (self.pending_gt) return self.advance();
 		if (self.check(TokenType.GREATER)) return self.advance();
 
@@ -260,7 +260,7 @@ impl Parser {
 		}
 
 		val token = self.peek();
-		self.error(token, msg);
+		self.emit(token, tmpl);
 		return token;
 	}
 

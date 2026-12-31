@@ -1,0 +1,151 @@
+mod compiler.ast;
+
+use std.option.*;
+
+use compiler.core.*;
+
+/*
+ * ============================================================================
+ * compiler.ast.decl — Syntactic declaration nodes and metadata (100% POD)
+ * ============================================================================
+ */
+
+pub enum Receiver {
+	NONE,
+	PTR_CONST,
+	PTR_MUT,
+	MOVE
+}
+
+pub enum AttributeArgKind {
+	STRING,
+	IDENT,
+	NUMBER,
+	BOOL
+}
+
+pub struct AttributeArg {
+	pub kind: AttributeArgKind,
+	pub value: str,
+	pub name: str = "",
+	pub span: Span = Span()
+}
+
+pub struct Attribute {
+	pub name: str,
+	pub args: AstRange = AstRange(),
+	pub span: Span = Span()
+}
+
+impl Attribute {
+	pub fn has_args(*self) => !self.args.empty();
+}
+
+pub struct Param {
+	pub name: str,
+	pub type_ref: Option<TypeRefId> = Option<TypeRefId>.NONE,
+	pub receiver: Receiver = Receiver.NONE,
+	pub default_val: Option<ExprId> = Option<ExprId>.NONE
+}
+
+pub struct GenericParam {
+	pub name: str,
+	pub bounds: AstRange = AstRange()
+}
+
+pub struct AstStructField {
+	pub name: str,
+	pub type_ref: TypeRefId,
+	pub public: bool,
+	pub default_val: Option<ExprId> = Option<ExprId>.NONE
+}
+
+pub struct AssocBinding {
+	pub name: str,
+	pub type_ref: TypeRefId
+}
+
+pub struct EnumField {
+	pub name: str,
+	pub type_ref: TypeRefId
+}
+
+pub struct EnumMember {
+	pub name: str,
+	pub value: Option<ExprId> = Option<ExprId>.NONE,
+	pub span: Span = Span(),
+	pub payload: AstRange = AstRange(),
+	pub description: str = "",
+	pub err_code: u32 = 0
+}
+
+pub enum AstDeclKind {
+	Module(path: AstRange, full_path: str),
+	Use(path: AstRange, full_path: str, symbol_name: str, alias: str, wildcard: bool),
+	Fn(
+		name: str,
+		type_params: AstRange,
+		params: AstRange,
+		return_type: Option<TypeRefId>,
+		body: Option<StmtId>,
+		public: bool,
+		operator: bool,
+		is_new: bool,
+		is_drop: bool
+	),
+	Struct(name: str, type_params: AstRange, fields: AstRange, public: bool, forward: bool),
+	Trait(
+		name: str,
+		type_params: AstRange,
+		methods: AstRange,
+		public: bool,
+		bases: AstRange,
+		assoc_types: AstRange
+	),
+	Impl(
+		struct_name: str,
+		type_params: AstRange,
+		trait_name: str,
+		methods: AstRange,
+		assoc_bindings: AstRange
+	),
+	Object(name: str, consts: AstRange, methods: AstRange, public: bool),
+	TypeAlias(
+		name: str,
+		type_params: AstRange,
+		target_type: TypeRefId,
+		is_newtype: bool,
+		public: bool
+	),
+	Enum(
+		name: str,
+		type_params: AstRange,
+		underlying_type: Option<TypeRefId>,
+		members: AstRange,
+		public: bool
+	),
+	Fault(name: str, members: AstRange, public: bool),
+	Const(
+		name: str,
+		type_ref: Option<TypeRefId>,
+		value: Option<ExprId>,
+		public: bool,
+		is_mut: bool
+	),
+	ExternBlock(abi: str, decls: AstRange),
+	Program(decls: AstRange)
+}
+
+pub struct AstDecl {
+	pub span: Span = Span(),
+	pub kind: AstDeclKind,
+	pub attrs: AstRange = AstRange()
+}
+
+pub type AstFnDecl = AstDeclKind.Fn;
+pub type AstStructDecl = AstDeclKind.Struct;
+pub type AstImplDecl = AstDeclKind.Impl;
+pub type AstObjectDecl = AstDeclKind.Object;
+pub type AstTypeAliasDecl = AstDeclKind.TypeAlias;
+pub type AstEnumDecl = AstDeclKind.Enum;
+pub type AstConstDecl = AstDeclKind.Const;

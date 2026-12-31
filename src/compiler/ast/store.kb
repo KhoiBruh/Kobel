@@ -1,0 +1,486 @@
+mod compiler.ast;
+
+use std.collections.*;
+use std.option.*;
+
+use compiler.core.*;
+
+/*
+ * ============================================================================
+ * compiler.ast.store — Value-owned AST storage with 100% POD pools
+ *
+ * Uses 4 primary value-owned node pools (`exprs`, `stmts`, `type_refs`,
+ * `decls`) and 15 flat side-pools indexed by `AstRange`. Every pooled
+ * descriptor is strictly POD (zero `List`/`HashMap` fields inside pooled
+ * structs), making `ast[id]` safe by value.
+ * ============================================================================
+ */
+
+pub struct AstStoreMark {
+	pub exprs: usz = 0,
+	pub stmts: usz = 0,
+	pub type_refs: usz = 0,
+	pub decls: usz = 0,
+	pub expr_items: usz = 0,
+	pub stmt_items: usz = 0,
+	pub type_ref_items: usz = 0,
+	pub decl_items: usz = 0,
+	pub str_items: usz = 0,
+	pub params: usz = 0,
+	pub generic_params: usz = 0,
+	pub struct_fields: usz = 0,
+	pub assoc_bindings: usz = 0,
+	pub enum_fields: usz = 0,
+	pub enum_members: usz = 0,
+	pub when_arms: usz = 0,
+	pub interp_parts: usz = 0,
+	pub attrs: usz = 0,
+	pub attr_args: usz = 0
+}
+
+pub struct AstStore {
+	pub exprs: List<AstExpr> = List(),
+	pub stmts: List<AstStmt> = List(),
+	pub type_refs: List<AstTypeRef> = List(),
+	pub decls: List<AstDecl> = List(),
+	pub expr_items: List<ExprId> = List(),
+	pub stmt_items: List<StmtId> = List(),
+	pub type_ref_items: List<TypeRefId> = List(),
+	pub decl_items: List<DeclId> = List(),
+	pub str_items: List<str> = List(),
+	pub params: List<Param> = List(),
+	pub generic_params: List<GenericParam> = List(),
+	pub struct_fields: List<AstStructField> = List(),
+	pub assoc_bindings: List<AssocBinding> = List(),
+	pub enum_fields: List<EnumField> = List(),
+	pub enum_members: List<EnumMember> = List(),
+	pub when_arms: List<WhenArm> = List(),
+	pub interp_parts: List<InterpPart> = List(),
+	pub attrs: List<Attribute> = List(),
+	pub attr_args: List<AttributeArg> = List()
+}
+
+impl AstStore {
+
+	pub new() => Self();
+
+	pub fn free(&self) {
+		self.exprs.reset();
+		self.stmts.reset();
+		self.type_refs.reset();
+		self.decls.reset();
+		self.expr_items.reset();
+		self.stmt_items.reset();
+		self.type_ref_items.reset();
+		self.decl_items.reset();
+		self.str_items.reset();
+		self.params.reset();
+		self.generic_params.reset();
+		self.struct_fields.reset();
+		self.assoc_bindings.reset();
+		self.enum_fields.reset();
+		self.enum_members.reset();
+		self.when_arms.reset();
+		self.interp_parts.reset();
+		self.attrs.reset();
+		self.attr_args.reset();
+	}
+
+	// ------------------------------------------------------------------------
+	// Speculation Rollback
+	// ------------------------------------------------------------------------
+
+	pub fn mark(*self): AstStoreMark => AstStoreMark(
+		self.exprs.len,
+		self.stmts.len,
+		self.type_refs.len,
+		self.decls.len,
+		self.expr_items.len,
+		self.stmt_items.len,
+		self.type_ref_items.len,
+		self.decl_items.len,
+		self.str_items.len,
+		self.params.len,
+		self.generic_params.len,
+		self.struct_fields.len,
+		self.assoc_bindings.len,
+		self.enum_fields.len,
+		self.enum_members.len,
+		self.when_arms.len,
+		self.interp_parts.len,
+		self.attrs.len,
+		self.attr_args.len
+	);
+
+	pub fn truncate(&self, m: AstStoreMark) {
+		self.exprs.len = m.exprs;
+		self.stmts.len = m.stmts;
+		self.type_refs.len = m.type_refs;
+		self.decls.len = m.decls;
+		self.expr_items.len = m.expr_items;
+		self.stmt_items.len = m.stmt_items;
+		self.type_ref_items.len = m.type_ref_items;
+		self.decl_items.len = m.decl_items;
+		self.str_items.len = m.str_items;
+		self.params.len = m.params;
+		self.generic_params.len = m.generic_params;
+		self.struct_fields.len = m.struct_fields;
+		self.assoc_bindings.len = m.assoc_bindings;
+		self.enum_fields.len = m.enum_fields;
+		self.enum_members.len = m.enum_members;
+		self.when_arms.len = m.when_arms;
+		self.interp_parts.len = m.interp_parts;
+		self.attrs.len = m.attrs;
+		self.attr_args.len = m.attr_args;
+	}
+
+	// ------------------------------------------------------------------------
+	// Primary Node Pool Accessors
+	// ------------------------------------------------------------------------
+
+	pub op get(*self, id: ExprId): AstExpr => self.exprs[id.value as usz];
+	pub op get(*self, id: StmtId): AstStmt => self.stmts[id.value as usz];
+	pub op get(*self, id: TypeRefId): AstTypeRef => self.type_refs[id.value as usz];
+	pub op get(*self, id: DeclId): AstDecl => self.decls[id.value as usz];
+
+	pub fn expr(*self, id: ExprId): AstExpr => self.exprs[id.value as usz];
+	pub fn stmt(*self, id: StmtId): AstStmt => self.stmts[id.value as usz];
+	pub fn type_ref(*self, id: TypeRefId): AstTypeRef => self.type_refs[id.value as usz];
+	pub fn decl(*self, id: DeclId): AstDecl => self.decls[id.value as usz];
+
+	pub fn expr_span(*self, id: ExprId): Span => self.exprs[id.value as usz].span;
+	pub fn stmt_span(*self, id: StmtId): Span => self.stmts[id.value as usz].span;
+	pub fn type_span(*self, id: TypeRefId): Span => self.type_refs[id.value as usz].span;
+	pub fn type_ref_span(*self, id: TypeRefId): Span => self.type_refs[id.value as usz].span;
+	pub fn decl_span(*self, id: DeclId): Span => self.decls[id.value as usz].span;
+
+	pub fn expr_or_stmt_span(*self, es: ExprOrStmt): Span => when (es) {
+		is .Expr as e -> self.expr_span(e.id);
+		is .Stmt as s -> self.stmt_span(s.id);
+	};
+
+	pub fn ref_span(*self, r: AstRef): Span => when (r) {
+		is .Expr as e -> self.expr_span(e.id);
+		is .Stmt as s -> self.stmt_span(s.id);
+		is .TypeRef as t -> self.type_span(t.id);
+		is .Decl as d -> self.decl_span(d.id);
+	};
+
+	// ------------------------------------------------------------------------
+	// Side-Pool Range Accessors
+	// ------------------------------------------------------------------------
+
+	pub fn expr_at(*self, range: AstRange, i: u32): ExprId =>
+		self.expr_items[(range.start + i) as usz];
+
+	pub fn stmt_at(*self, range: AstRange, i: u32): StmtId =>
+		self.stmt_items[(range.start + i) as usz];
+
+	pub fn type_ref_at(*self, range: AstRange, i: u32): TypeRefId =>
+		self.type_ref_items[(range.start + i) as usz];
+
+	pub fn decl_at(*self, range: AstRange, i: u32): DeclId =>
+		self.decl_items[(range.start + i) as usz];
+
+	pub fn str_at(*self, range: AstRange, i: u32): str =>
+		self.str_items[(range.start + i) as usz];
+
+	pub fn param_at(*self, range: AstRange, i: u32): Param =>
+		self.params[(range.start + i) as usz];
+
+	pub fn generic_param_at(*self, range: AstRange, i: u32): GenericParam =>
+		self.generic_params[(range.start + i) as usz];
+
+	pub fn struct_field_at(*self, range: AstRange, i: u32): AstStructField =>
+		self.struct_fields[(range.start + i) as usz];
+
+	pub fn assoc_binding_at(*self, range: AstRange, i: u32): AssocBinding =>
+		self.assoc_bindings[(range.start + i) as usz];
+
+	pub fn enum_field_at(*self, range: AstRange, i: u32): EnumField =>
+		self.enum_fields[(range.start + i) as usz];
+
+	pub fn enum_member_at(*self, range: AstRange, i: u32): EnumMember =>
+		self.enum_members[(range.start + i) as usz];
+
+	pub fn when_arm_at(*self, range: AstRange, i: u32): WhenArm =>
+		self.when_arms[(range.start + i) as usz];
+
+	pub fn interp_part_at(*self, range: AstRange, i: u32): InterpPart =>
+		self.interp_parts[(range.start + i) as usz];
+
+	pub fn attr_at(*self, range: AstRange, i: u32): Attribute =>
+		self.attrs[(range.start + i) as usz];
+
+	pub fn attr_arg_at(*self, range: AstRange, i: u32): AttributeArg =>
+		self.attr_args[(range.start + i) as usz];
+
+	// ------------------------------------------------------------------------
+	// Primary Node Push Helpers
+	// ------------------------------------------------------------------------
+
+	pub fn add_expr(&self, kind: AstExprKind, span: Span = Span()): ExprId {
+		val id = ExprId(self.exprs.len as u32);
+		self.exprs += AstExpr(span, kind);
+		return id;
+	}
+
+	pub fn add_stmt(&self, kind: AstStmtKind, span: Span = Span()): StmtId {
+		val id = StmtId(self.stmts.len as u32);
+		self.stmts += AstStmt(span, kind);
+		return id;
+	}
+
+	pub fn add_type_ref(&self, kind: AstTypeKind, span: Span = Span()): TypeRefId {
+		val id = TypeRefId(self.type_refs.len as u32);
+		self.type_refs += AstTypeRef(span, kind);
+		return id;
+	}
+
+	pub fn add_decl(&self, kind: AstDeclKind, span: Span = Span(), attrs: AstRange = AstRange()): DeclId {
+		val id = DeclId(self.decls.len as u32);
+		self.decls += AstDecl(span, kind, attrs);
+		return id;
+	}
+
+	pub fn set_decl_attrs(&self, did: DeclId, attrs: AstRange) {
+		self.decls.at_ptr(did.value as usz).attrs = attrs;
+	}
+
+	pub fn append_call_arg(&self, call_eid: ExprId, arg_eid: ExprId) {
+		val idx = call_eid.value as usz;
+		val k = self.exprs[idx].kind;
+		if (k is AstExprKind.Call as c) {
+			val start = self.expr_items.len as u32;
+			for (i in 0..<c.args.count) {
+				self.expr_items += self.expr_items[(c.args.start + i) as usz];
+			}
+			self.expr_items += arg_eid;
+			val new_args = AstRange(start, c.args.count + 1);
+			self.exprs.at_ptr(idx).kind = AstExprKind.Call(c.callee, new_args, c.type_args);
+		}
+	}
+
+	// ------------------------------------------------------------------------
+	// Side-Pool Push Helpers
+	// ------------------------------------------------------------------------
+
+	pub fn push_exprs(&self, *items: List<ExprId>): AstRange {
+		if (items.empty()) return AstRange(0, 0);
+		val start = self.expr_items.len as u32;
+		for (it in items) self.expr_items += it;
+		return AstRange(start, items.len as u32);
+	}
+
+	pub fn push_stmts(&self, *items: List<StmtId>): AstRange {
+		if (items.empty()) return AstRange(0, 0);
+		val start = self.stmt_items.len as u32;
+		for (it in items) self.stmt_items += it;
+		return AstRange(start, items.len as u32);
+	}
+
+	pub fn push_type_refs(&self, *items: List<TypeRefId>): AstRange {
+		if (items.empty()) return AstRange(0, 0);
+		val start = self.type_ref_items.len as u32;
+		for (it in items) self.type_ref_items += it;
+		return AstRange(start, items.len as u32);
+	}
+
+	pub fn push_decls(&self, *items: List<DeclId>): AstRange {
+		if (items.empty()) return AstRange(0, 0);
+		val start = self.decl_items.len as u32;
+		for (it in items) self.decl_items += it;
+		return AstRange(start, items.len as u32);
+	}
+
+	pub fn push_strs(&self, *items: List<str>): AstRange {
+		if (items.empty()) return AstRange(0, 0);
+		val start = self.str_items.len as u32;
+		for (it in items) self.str_items += it;
+		return AstRange(start, items.len as u32);
+	}
+
+	pub fn push_params(&self, *items: List<Param>): AstRange {
+		if (items.empty()) return AstRange(0, 0);
+		val start = self.params.len as u32;
+		for (it in items) self.params += it;
+		return AstRange(start, items.len as u32);
+	}
+
+	pub fn push_generic_params(&self, *items: List<GenericParam>): AstRange {
+		if (items.empty()) return AstRange(0, 0);
+		val start = self.generic_params.len as u32;
+		for (it in items) self.generic_params += it;
+		return AstRange(start, items.len as u32);
+	}
+
+	pub fn push_struct_fields(&self, *items: List<AstStructField>): AstRange {
+		if (items.empty()) return AstRange(0, 0);
+		val start = self.struct_fields.len as u32;
+		for (it in items) self.struct_fields += it;
+		return AstRange(start, items.len as u32);
+	}
+
+	pub fn push_assoc_bindings(&self, *items: List<AssocBinding>): AstRange {
+		if (items.empty()) return AstRange(0, 0);
+		val start = self.assoc_bindings.len as u32;
+		for (it in items) self.assoc_bindings += it;
+		return AstRange(start, items.len as u32);
+	}
+
+	pub fn push_enum_fields(&self, *items: List<EnumField>): AstRange {
+		if (items.empty()) return AstRange(0, 0);
+		val start = self.enum_fields.len as u32;
+		for (it in items) self.enum_fields += it;
+		return AstRange(start, items.len as u32);
+	}
+
+	pub fn push_enum_members(&self, *items: List<EnumMember>): AstRange {
+		if (items.empty()) return AstRange(0, 0);
+		val start = self.enum_members.len as u32;
+		for (it in items) self.enum_members += it;
+		return AstRange(start, items.len as u32);
+	}
+
+	pub fn push_when_arms(&self, *items: List<WhenArm>): AstRange {
+		if (items.empty()) return AstRange(0, 0);
+		val start = self.when_arms.len as u32;
+		for (it in items) self.when_arms += it;
+		return AstRange(start, items.len as u32);
+	}
+
+	pub fn push_interp_parts(&self, *items: List<InterpPart>): AstRange {
+		if (items.empty()) return AstRange(0, 0);
+		val start = self.interp_parts.len as u32;
+		for (it in items) self.interp_parts += it;
+		return AstRange(start, items.len as u32);
+	}
+
+	pub fn push_attrs(&self, *items: List<Attribute>): AstRange {
+		if (items.empty()) return AstRange(0, 0);
+		val start = self.attrs.len as u32;
+		for (it in items) self.attrs += it;
+		return AstRange(start, items.len as u32);
+	}
+
+	pub fn push_attr_args(&self, *items: List<AttributeArg>): AstRange {
+		if (items.empty()) return AstRange(0, 0);
+		val start = self.attr_args.len as u32;
+		for (it in items) self.attr_args += it;
+		return AstRange(start, items.len as u32);
+	}
+
+	// ------------------------------------------------------------------------
+	// Convenience Query Helpers
+	// ------------------------------------------------------------------------
+
+	pub fn unwrap_group(*self, eid: ExprId): ExprId {
+		var cur = eid;
+		while (true) {
+			val k = self.exprs[cur.value as usz].kind;
+			if (k is AstExprKind.Group as g) cur = g.expr;
+			else break;
+		}
+		return cur;
+	}
+
+	pub fn is_template(*self, did: DeclId): bool {
+		val k = self.decls[did.value as usz].kind;
+		return when (k) {
+			is AstDeclKind.Struct as s -> !s.type_params.empty();
+			is AstDeclKind.TypeAlias as td -> !td.type_params.empty();
+			is AstDeclKind.Enum as e -> !e.type_params.empty();
+			is AstDeclKind.Fn as f -> !f.type_params.empty();
+			is AstDeclKind.Impl as im -> !im.type_params.empty();
+			else -> false;
+		};
+	}
+
+	pub fn decl_type_params(*self, did: DeclId): AstRange {
+		val k = self.decls[did.value as usz].kind;
+		return when (k) {
+			is AstDeclKind.Struct as s -> s.type_params;
+			is AstDeclKind.TypeAlias as td -> td.type_params;
+			is AstDeclKind.Enum as e -> e.type_params;
+			is AstDeclKind.Fn as f -> f.type_params;
+			is AstDeclKind.Impl as im -> im.type_params;
+			is AstDeclKind.Trait as tr -> tr.type_params;
+			else -> AstRange(0, 0);
+		};
+	}
+
+	pub fn decl_type_param_names(*self, did: DeclId): List<str> {
+		val rng = self.decl_type_params(did);
+		var res = List<str>();
+		for (i in 0..<rng.count) {
+			res += self.generic_param_at(rng, i).name;
+		}
+		return res;
+	}
+
+	pub fn find_attr(*self, did: DeclId, name: str): Option<Attribute> {
+		val rng = self.decls[did.value as usz].attrs;
+		for (i in 0..<rng.count) {
+			val attr = self.attr_at(rng, i);
+			if (attr.name == name) return Option<Attribute>.SOME(attr);
+		}
+		return Option<Attribute>.NONE;
+	}
+
+	pub fn has_attr(*self, did: DeclId, name: str): bool =>
+		self.find_attr(did, name).is_some();
+
+	pub fn attr_first_str(*self, attr: Attribute): str {
+		if (attr.args.empty()) return "";
+		val a = self.attr_arg_at(attr.args, 0);
+		return if (a.kind == AttributeArgKind.STRING) a.value else "";
+	}
+
+	pub fn declared_module_name(*self, prog_did: DeclId): str {
+		val k = self.decls[prog_did.value as usz].kind;
+		if (k is AstDeclKind.Program as p) {
+			for (i in 0..<p.decls.count) {
+				val d = self.decl_at(p.decls, i);
+				val dk = self.decls[d.value as usz].kind;
+				if (dk is AstDeclKind.Module as m) return m.full_path;
+			}
+		}
+		return "";
+	}
+
+	pub fn fn_decl_receiver(*self, did: DeclId): Receiver {
+		val k = self.decls[did.value as usz].kind;
+		if (k is AstDeclKind.Fn as f) {
+			if (f.params.empty()) return Receiver.NONE;
+			val p0 = self.param_at(f.params, 0);
+			if (p0.name != "self") return Receiver.NONE;
+			return p0.receiver;
+		}
+		return Receiver.NONE;
+	}
+
+	pub fn str_list(*self, range: AstRange): List<str> {
+		var out = List<str>();
+		for (i in 0..<range.count) out += self.str_at(range, i);
+		return out;
+	}
+
+	pub fn expr_list(*self, range: AstRange): List<ExprId> {
+		var out = List<ExprId>();
+		for (i in 0..<range.count) out += self.expr_at(range, i);
+		return out;
+	}
+
+	pub fn type_ref_list(*self, range: AstRange): List<TypeRefId> {
+		var out = List<TypeRefId>();
+		for (i in 0..<range.count) out += self.type_ref_at(range, i);
+		return out;
+	}
+
+	pub fn decl_list(*self, range: AstRange): List<DeclId> {
+		var out = List<DeclId>();
+		for (i in 0..<range.count) out += self.decl_at(range, i);
+		return out;
+	}
+
+}
