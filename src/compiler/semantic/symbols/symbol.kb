@@ -1,7 +1,7 @@
 mod compiler.semantic.symbols;
 
 use std.collections.*;
-use std.traits.Iterable;
+use std.option.Option;
 
 use compiler.ast.*;
 use compiler.semantic.types.*;
@@ -10,14 +10,11 @@ use compiler.semantic.types.*;
  * ============================================================================
  * compiler.semantic.symbols.symbol — Symbol, Scope, and Module Scope model
  *
- * Defines the core lexical symbols, scoped hierarchy (`Scope`), module-level
- * symbol tables (`ModuleScope`), and inter-module import bindings (`ImportBinding`).
+ * Value-owned lexical symbols, scoped hierarchy (`Scope`), module-level
+ * symbol tables (`ModuleScope`), and inter-module import bindings.
+ * All references use dense `u32` IDs into `SymbolStore` / `TypeStore`.
  * ============================================================================
  */
-
-// ============================================================================
-// SymbolKind Enumeration
-// ============================================================================
 
 pub enum SymbolKind {
 	VAR,
@@ -31,88 +28,43 @@ pub enum SymbolKind {
 	TYPE_ALIAS
 }
 
-// ============================================================================
-// Symbol Representation
-// ============================================================================
-
 pub struct Symbol {
 	pub name: str,
 	pub c_name: str,
 	pub kind: SymbolKind,
-	pub type_ptr: *Type,
+	pub type_id: TypeId,
 	pub mutable: bool,
 	pub public: bool,
 	pub line: usz,
 	pub col: usz,
-	pub ast_node: ?&AstNode = null,
-	pub orig_type: ?*Type = null,
+	pub decl: Option<DeclId> = Option<DeclId>.NONE,
+	pub orig_type: Option<TypeId> = Option<TypeId>.NONE,
 	pub mutated: bool = false,
 	pub is_moved: bool = false,
 	pub is_vararg: bool = false,
 	pub borrow_mode: Receiver = Receiver.NONE,
 	pub needs_drop_flag: bool = false,
-	// Canonical declaration coordinate key ("V:<fid>:<line>:<col>" / "F:...") for mutability tracking across scopes
+	// Canonical declaration coordinate key ("V:<fid>:<line>:<col>" / "F:...") for mutability tracking
 	pub decl_key: str = "",
-	// Deferred untyped integer variable inference (cleared once concrete integer type is adopted or finalized)
-	pub untyped_int_decl: ?&AstNode = null,
-	pub untyped_int_init: ?*AstNode = null,
+	// Deferred untyped integer variable inference (cleared once concrete integer type is adopted)
+	pub untyped_int_decl: Option<StmtId> = Option<StmtId>.NONE,
+	pub untyped_int_init: Option<ExprId> = Option<ExprId>.NONE,
 	pub untyped_int_signed: bool = false
 }
 
-impl Symbol {
-
-	pub op unpack(*self) => (self.name, self.type_ptr);
-
-	pub op unpack(*self) => (self.name, self.kind, self.type_ptr);
-
-}
-
-// ============================================================================
-// Lexical Scope
-// ============================================================================
-
-pub type ScopeEntry(&Symbol);
-
 pub struct Scope {
-	pub parent: ?&Scope = null,
-	pub symbols: List<*Symbol> = List(),
-	pub is_fn_boundary: bool = false,
-	pub entries: List<ScopeEntry> = List()
+	pub parent: Option<ScopeId> = Option<ScopeId>.NONE,
+	pub symbols: List<SymbolId> = List(),
+	pub is_fn_boundary: bool = false
 }
 
 impl Scope {
 
-	pub fn lookup(*self, name: str): ?*Symbol {
-		for (sym in self.symbols) if (sym.name == name) return sym;
-		return null;
-	}
-
-	pub fn lookup(&self, name: str): ?&Symbol {
-		for (e in self.entries) if (e.value.name == name) return e.value;
-		return null;
-	}
-
-	pub op get(*self, name: str) => self.lookup(name);
-
-	pub op contains(*self, name: str) => self.lookup(name) != null;
-
-	pub op plus_assign(&self, sym: &Symbol) {
-		self.symbols += sym;
-		self.entries += ScopeEntry(sym);
-	}
+	pub fn clone(*self): Self => Self(
+		self.parent, self.symbols.clone(), self.is_fn_boundary
+	);
 
 }
-
-impl Iterable for Scope {
-
-	pub fn count(*self) => self.symbols.len;
-	pub fn at(*self, i: usz) => self.symbols[i];
-
-}
-
-// ============================================================================
-// Module Scope & Imports
-// ============================================================================
 
 /*
  * An import binding produced from a `use` statement.
@@ -129,31 +81,21 @@ pub struct ImportBinding {
 
 pub struct ModuleScope {
 	pub name: str,
-	pub symbols: List<*Symbol> = List(),
-	pub sym_map: HashMap<str, *Symbol> = HashMap()
+	pub symbols: List<SymbolId> = List(),
+	pub sym_map: HashMap<str, SymbolId> = HashMap()
 }
 
 impl ModuleScope {
 
-	pub fn lookup(*self, name: str): ?*Symbol {
-		val p = self.sym_map.get(name) ?: return null;
-		return p.read();
+	pub fn lookup(*self, name: str): Option<SymbolId> {
+		val p = self.sym_map.get(name) ?: return Option<SymbolId>.NONE;
+		return Option<SymbolId>.SOME(p.read());
 	}
-
-	pub op get(*self, name: str) => self.lookup(name);
 
 	pub op contains(*self, name: str) => name in self.sym_map;
 
-	pub op plus_assign(&self, sym: *Symbol) {
+	pub op plus_assign(&self, sym: SymbolId) {
 		self.symbols += sym;
-		self.sym_map[sym.name] = sym;
 	}
-
-}
-
-impl Iterable for ModuleScope {
-
-	pub fn count(*self) => self.symbols.len;
-	pub fn at(*self, i: usz) => self.symbols[i];
 
 }

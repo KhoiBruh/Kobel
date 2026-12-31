@@ -1,6 +1,7 @@
 mod compiler.semantic.symbols;
 
 use std.collections.*;
+use std.option.Option;
 
 use compiler.ast.*;
 use compiler.semantic.types.*;
@@ -9,14 +10,8 @@ use compiler.semantic.types.*;
  * ============================================================================
  * compiler.semantic.symbols.generics — Generic templates, instances, and registry
  *
- * Defines the generic descriptor hierarchy:
- *   - `TemplateKind`: Category of a generic template (function, method, struct).
- *   - `GenericTemplate`: Uninstantiated generic AST template declaration.
- *   - `GenericSubst`: Type-parameter to type-node substitution map.
- *   - `InstanceKind` and `InstanceRecord`: Monomorphized instance identity and
- *     per-instance side-table annotations.
- *   - `GenericRegistry`: Global registry storing templates, instance caches, and
- *     the monomorphization worklist.
+ * Value-owned template and instance pools referenced solely by `TemplateId`
+ * and `InstanceId`. Zero raw pointers to semantic descriptors.
  * ============================================================================
  */
 
@@ -31,134 +26,207 @@ pub enum TemplateKind {
 pub struct GenericTemplate {
 	pub name: str,
 	pub module: str,
-	pub node: &AstNode,
+	pub decl: DeclId,
 	pub is_method: bool,
-	pub self_type: str = ""
+	pub self_type: str = "",
+	pub env_names: List<str> = List(),
+	pub env_types: List<TypeId> = List(),
+	pub self_type_id: Option<TypeId> = Option<TypeId>.NONE
 }
 
 impl GenericTemplate {
 
-	pub fn param_names(*self): List<str> {
-		val ps = self.params() ?: return List<str>();
-		var res = List<str>();
-		for (p in ps) res += p.name;
-		return res;
-	}
-
-	pub fn params(*self): ?*List<GenericParam> => when (self.node) {
-		is StructDecl as s -> s.type_params;
-		is TypeDecl as td -> td.type_params;
-		is EnumDecl as e -> e.type_params;
-		is FnDecl as f -> f.type_params;
-		is ImplDecl as i -> i.type_params;
-		else -> null;
-	};
-
-}
-
-pub struct GenericSubst {
-	pub names: List<str>,
-	pub args: List<&AstNode>
-}
-
-impl GenericSubst {
-
-	pub fn lookup(*self, name: str): ?&AstNode {
-		val idx = self.names.index_of(name) !: return null;
-		return self.args[idx];
-	}
+	pub fn clone(*self): Self => Self(
+		self.name, self.module, self.decl, self.is_method, self.self_type,
+		self.env_names.clone(), self.env_types.clone(), self.self_type_id
+	);
 
 }
 
 pub enum InstanceKind {
 	STRUCT,
-	FUNCTION
+	FUNCTION,
+	METHOD,
+	TRAIT_DEFAULT
 }
 
-/*
- * One monomorphized instance: the template it was produced from, the resolved
- * concrete type arguments, and its specialized declaration.
- */
 pub struct InstanceRecord {
 	pub kind: InstanceKind,
-	pub template: *GenericTemplate,
-	pub args: List<*Type>,
+	pub has_template: bool,
+	pub template: TemplateId,
+	pub args: List<TypeId>,
+	pub env_names: List<str>,
+	pub env_types: List<TypeId>,
 	pub c_name: str,
-	pub decl: &AstNode,
-	pub ann_map: ?&HashMap<usz, &AnnotationEntry> = null,
-	pub sig: ?*Type = null
+	pub module: str,
+	pub owner_module: str,
+	pub decl: DeclId,
+	pub self_type: Option<TypeId> = Option<TypeId>.NONE,
+	pub self_struct: Option<StructId> = Option<StructId>.NONE,
+	pub self_name_fb: str = "",
+	pub trait_name: str = "",
+	pub sig: Option<TypeId> = Option<TypeId>.NONE,
+	pub method_id: Option<MethodId> = Option<MethodId>.NONE,
+	pub ret_inferred: bool = false,
+	pub eager: bool = true,
+	pub decisions: BodyDecisions = BodyDecisions()
 }
 
-impl InstanceRecord {
-
-	pub fn find_ann(*self, node: *AstNode): ?&AnnotationEntry {
-		if (self.ann_map == null) return null;
-		val p = self.ann_map.get(node.addr()) ?: return null;
-		return p.read();
-	}
-
-}
-
-/*
- * Global monomorphization registry storing templates, mangled-name symbol indices,
- * specialized instance records, and the instantiation worklist.
- */
 pub struct GenericRegistry {
-	pub struct_templates: List<*GenericTemplate> = List(),
-	pub alias_templates: List<*GenericTemplate> = List(),
-	pub alias_decls: List<*GenericTemplate> = List(),
+	pub templates: List<GenericTemplate> = List(),
+	pub struct_templates: List<TemplateId> = List(),
+	pub alias_templates: List<TemplateId> = List(),
+	pub alias_decls: List<TemplateId> = List(),
 	pub resolving_aliases: List<str> = List(),
-	pub fn_templates: List<*GenericTemplate> = List(),
-	pub impl_templates: List<*GenericTemplate> = List(),
-	pub inst_map: HashMap<str, *Symbol> = HashMap(),
-	pub records: List<&InstanceRecord> = List(),
-	pub record_map: HashMap<str, &InstanceRecord> = HashMap(),
-	pub instances: List<&AstNode> = List(),
+	pub fn_templates: List<TemplateId> = List(),
+	pub impl_templates: List<TemplateId> = List(),
+	pub inst_map: HashMap<str, SymbolId> = HashMap(),
+	pub records: List<InstanceRecord> = List(),
+	pub record_map: HashMap<str, InstanceId> = HashMap(),
 	pub used_methods: HashSet<str> = HashSet(),
 	pub checked_methods: HashSet<str> = HashSet()
 }
 
 impl GenericRegistry {
 
-	pub fn add_inst(&self, sym: *Symbol) {
-		self.inst_map[sym.name] = sym;
+	pub fn free(&self) {
+		for (i in 0..<self.records.len) {
+			self.records.at_ptr(i).decisions.free();
+		}
+		self.records.reset();
+		self.record_map.reset();
+		self.templates.reset();
+		self.struct_templates.reset();
+		self.alias_templates.reset();
+		self.alias_decls.reset();
+		self.resolving_aliases.reset();
+		self.fn_templates.reset();
+		self.impl_templates.reset();
+		self.inst_map.reset();
+		self.used_methods.clear();
+		self.checked_methods.clear();
 	}
 
-	pub fn find_instance_symbol(*self, name: str): ?*Symbol {
-		val p = self.inst_map.get(name) ?: return null;
-		return p.read();
+	pub fn add_template(&self, tmpl: GenericTemplate): TemplateId {
+		val tid = TemplateId(self.templates.len as u32);
+		self.templates += tmpl;
+		return tid;
 	}
 
-	pub fn add_record(&self, rec: &InstanceRecord) {
+	pub fn template_at(*self, tid: TemplateId): GenericTemplate =>
+		self.templates.at_ptr(tid.value as usz).clone();
+
+	pub fn add_inst(&self, name: str, sid: SymbolId) {
+		self.inst_map[name] = sid;
+	}
+
+	pub fn find_instance_symbol(*self, name: str): Option<SymbolId> {
+		val p = self.inst_map.get(name) ?: return Option<SymbolId>.NONE;
+		return Option<SymbolId>.SOME(p.read());
+	}
+
+	pub fn add_record(&self, rec: InstanceRecord): InstanceId {
+		val iid = InstanceId(self.records.len as u32);
+		val cname = rec.c_name;
 		self.records += rec;
-		if (!rec.c_name.empty()) self.record_map[rec.c_name] = rec;
+		if (!cname.empty()) self.record_map[cname] = iid;
+		return iid;
 	}
+
+	pub fn record_has_template(*self, iid: InstanceId): bool =>
+		self.records.at_ptr(iid.value as usz).has_template;
+
+	pub fn record_kind(*self, iid: InstanceId): InstanceKind =>
+		self.records.at_ptr(iid.value as usz).kind;
+
+	pub fn record_template(*self, iid: InstanceId): TemplateId =>
+		self.records.at_ptr(iid.value as usz).template;
+
+	pub fn record_args(*self, iid: InstanceId): List<TypeId> =>
+		self.records.at_ptr(iid.value as usz).args.clone();
+
+	pub fn record_env_names(*self, iid: InstanceId): List<str> =>
+		self.records.at_ptr(iid.value as usz).env_names.clone();
+
+	pub fn record_env_types(*self, iid: InstanceId): List<TypeId> =>
+		self.records.at_ptr(iid.value as usz).env_types.clone();
+
+	pub fn record_cname(*self, iid: InstanceId): str =>
+		self.records.at_ptr(iid.value as usz).c_name;
+
+	pub fn record_module(*self, iid: InstanceId): str =>
+		self.records.at_ptr(iid.value as usz).module;
+
+	pub fn record_owner_module(*self, iid: InstanceId): str =>
+		self.records.at_ptr(iid.value as usz).owner_module;
+
+	pub fn record_decl(*self, iid: InstanceId): DeclId =>
+		self.records.at_ptr(iid.value as usz).decl;
+
+	pub fn record_self_type(*self, iid: InstanceId): Option<TypeId> =>
+		self.records.at_ptr(iid.value as usz).self_type;
+
+	pub fn record_self_struct(*self, iid: InstanceId): Option<StructId> =>
+		self.records.at_ptr(iid.value as usz).self_struct;
+
+	pub fn record_self_name_fb(*self, iid: InstanceId): str =>
+		self.records.at_ptr(iid.value as usz).self_name_fb;
+
+	pub fn record_trait_name(*self, iid: InstanceId): str =>
+		self.records.at_ptr(iid.value as usz).trait_name;
+
+	pub fn record_sig(*self, iid: InstanceId): Option<TypeId> =>
+		self.records.at_ptr(iid.value as usz).sig;
+
+	pub fn record_method_id(*self, iid: InstanceId): Option<MethodId> =>
+		self.records.at_ptr(iid.value as usz).method_id;
+
+	pub fn record_ret_inferred(*self, iid: InstanceId): bool =>
+		self.records.at_ptr(iid.value as usz).ret_inferred;
+
+	pub fn record_eager(*self, iid: InstanceId): bool =>
+		self.records.at_ptr(iid.value as usz).eager;
+
+	pub fn record_decisions(&self, iid: InstanceId): &BodyDecisions =>
+		self.records.at_ptr(iid.value as usz).decisions;
+
+	pub fn record_decisions_ro(*self, iid: InstanceId): *BodyDecisions =>
+		self.records.at_ptr(iid.value as usz).decisions;
 
 	pub fn find_instance_record(
-		*self, template: *GenericTemplate,
-		*args: List<*Type>, kind: InstanceKind
-	): ?&InstanceRecord {
-		for (record in self.records) {
-			if (record.template != template || record.kind != kind) continue;
+		*self,
+		types: *TypeStore,
+		template: TemplateId,
+		*args: List<TypeId>,
+		kind: InstanceKind
+	): Option<InstanceId> {
+		for (i in 0..<self.records.len) {
+			val record = self.records.at_ptr(i);
+			if (!record.has_template || record.template != template || record.kind != kind) continue;
 			if (record.args.len != args.len) continue;
-
 			var same = true;
-			for (i, arg in args) {
-				if (!record.args[i].equals(arg)) {
+			for (j, arg in args) {
+				if (!types.equals(record.args[j], arg)) {
 					same = false;
 					break;
 				}
 			}
-
-			if (same) return record;
+			if (same) return Option<InstanceId>.SOME(InstanceId(i as u32));
 		}
-
-		return null;
+		return Option<InstanceId>.NONE;
 	}
 
-	pub fn find_record_by_cname(*self, cname: str): ?&InstanceRecord {
-		val p = self.record_map.get(cname) ?: return null;
-		return p.read();
+	pub fn find_record_by_cname(*self, cname: str): Option<InstanceId> {
+		val p = self.record_map.get(cname) ?: return Option<InstanceId>.NONE;
+		return Option<InstanceId>.SOME(p.read());
+	}
+
+	pub fn set_record_sig(&self, iid: InstanceId, sig: TypeId) {
+		self.records.at_ptr(iid.value as usz).sig = Option<TypeId>.SOME(sig);
+	}
+
+	pub fn set_record_ret_inferred(&self, iid: InstanceId, inferred: bool) {
+		self.records.at_ptr(iid.value as usz).ret_inferred = inferred;
 	}
 
 }

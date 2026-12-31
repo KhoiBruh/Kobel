@@ -1,7 +1,7 @@
 mod compiler.semantic.types;
 
 use std.collections.*;
-use std.memory.*;
+use std.option.Option;
 
 use compiler.ast.*;
 
@@ -9,23 +9,16 @@ use compiler.ast.*;
  * ============================================================================
  * compiler.semantic.types.composite — Struct, Enum, Method, and Trait metadata
  *
- * Defines the composite descriptors referenced by `TypePayload`:
- *   - `StructField` and `StructType` (fields, methods, visibility, layout)
- *   - `EnumMemberInfo` and `EnumInfo` (plain integer and tagged-union enums)
- *   - `MethodInfo` and `PrimMethods` (method signatures and overload lookup)
- *   - `TraitMethod` and `TraitInfo` (static trait contracts and associated types)
+ * Value-owned composite descriptors stored inside `TypeStore` pools and
+ * referenced solely by dense `StructId`, `EnumId`, `TraitId`, and `MethodId`.
  * ============================================================================
  */
-
-// ============================================================================
-// Method Descriptors
-// ============================================================================
 
 pub struct MethodInfo {
 	pub name: str,
 	pub c_name: str,
-	pub fn_type: *Type,
-	pub ast_node: &AstNode,
+	pub fn_type: TypeId,
+	pub decl: DeclId,
 	pub module: str,
 	pub operator: bool = false,
 	pub is_static: bool = false,
@@ -35,531 +28,43 @@ pub struct MethodInfo {
 	pub is_drop: bool = false
 }
 
-impl MethodInfo {
-
-	pub fn is_mut_receiver(*self): bool {
-		if (self.is_static) return false;
-		if (self.fn_type is TypePayload.Fn as fn_t && fn_t.param_types.len > 0) {
-			if (fn_t.param_types[0] is TypePayload.Pointer as rp) return rp.mutable;
-		}
-		return false;
-	}
-
-	pub fn is_const_receiver(*self): bool {
-		if (self.is_static) return false;
-		if (self.fn_type is TypePayload.Fn as fn_t && fn_t.param_types.len > 0) {
-			if (fn_t.param_types[0] is TypePayload.Pointer as rp) return !rp.mutable;
-		}
-		return false;
-	}
-
-	pub fn receiver_matches_mut(*self, recv_is_mut: bool): bool =>
-		if (recv_is_mut) self.is_mut_receiver() else self.is_const_receiver();
-
-}
-
-pub fn fn_decl_receiver(f: *FnDecl): Receiver {
-	if (f.params.empty() || f.params[0].name != "self") return Receiver.NONE;
-	return f.params[0].receiver;
-}
-
-pub fn has_same_method_sig(
-	*methods: List<*MethodInfo>,
-	name: str,
-	*param_types: List<*Type>,
-	is_static: bool = false,
-	is_operator: bool = false
-): bool {
-	for (m in methods) {
-		if (m.is_drop || m.name != name || m.is_static != is_static || m.operator != is_operator) continue;
-		if (m.fn_type is TypePayload.Fn as fn_t) {
-			if (fn_t.param_types.len != param_types.len) continue;
-			var same = true;
-			for (i, pt in param_types) {
-				if (!fn_t.param_types[i].equals(pt)) {
-					same = false;
-					break;
-				}
-			}
-			if (same) return true;
-		}
-	}
-	return false;
-}
-
-pub fn count_method_cands(
-	*methods: List<*MethodInfo>,
-	name: str,
-	argc: usz,
-	is_static: bool
-): usz {
-	var count: usz = 0;
-	for (m in methods) {
-		if (m.operator || m.is_drop || m.is_static != is_static || m.name != name) continue;
-		if (m.fn_type is TypePayload.Fn as fn_t) {
-			val arity_ok = fn_t.param_types.len == argc || (
-				fn_t.is_variadic
-				&& fn_t.param_types.len > 0
-				&& argc >= fn_t.param_types.len - 1
-			);
-			if (arity_ok) count++;
-		}
-	}
-	return count;
-}
-
-/*
- * Resolves overloaded methods by exact parameter types first, then assignable
- * types, preferring receiver mutability on instance calls. Sets `out_ambig`
- * when two or more distinct candidates tie in the winning tier.
- */
-pub fn resolve_method_by_args(
-	*methods: List<*MethodInfo>,
-	name: str,
-	*arg_types: List<*Type>,
-	is_static: bool,
-	recv_is_mut: bool,
-	out_ambig: &bool
-): ?*MethodInfo {
-	out_ambig.write(false);
-	val arg_start: usz = if (is_static) 0 else 1;
-	val total_argc = arg_start + arg_types.len;
-
-	for (pass in 0..<2) {
-		val want_op = pass == 1;
-		var exact_first: ?*MethodInfo = null;
-		var exact_count: usz = 0;
-		var exact_recv_first: ?*MethodInfo = null;
-		var exact_recv_count: usz = 0;
-
-		var assign_first: ?*MethodInfo = null;
-		var assign_count: usz = 0;
-		var assign_recv_first: ?*MethodInfo = null;
-		var assign_recv_count: usz = 0;
-
-		for (m in methods) {
-			if (!want_op && m.operator) continue;
-			if (m.is_drop || m.is_static != is_static || m.name != name) continue;
-			if (m.fn_type is TypePayload.Fn as fn_t) {
-				if (fn_t.is_variadic) continue;
-				if (fn_t.param_types.len != total_argc) continue;
-
-				var all_exact = true;
-				var all_assign = true;
-				for (i, arg_t in arg_types) {
-					val param_t = fn_t.param_types[arg_start + i];
-					if (param_t == null || arg_t == null) {
-						all_exact = false;
-						all_assign = false;
-						break;
-					}
-					if (!param_t.can_assign(arg_t)) {
-						all_exact = false;
-						all_assign = false;
-						break;
-					}
-					if (!param_t.equals(arg_t)) all_exact = false;
-				}
-
-				if (all_exact) {
-					if (exact_first == null) exact_first = m;
-					exact_count++;
-					if (!is_static && m.receiver_matches_mut(recv_is_mut)) {
-						if (exact_recv_first == null) exact_recv_first = m;
-						exact_recv_count++;
-					}
-				} else if (all_assign) {
-					if (assign_first == null) assign_first = m;
-					assign_count++;
-					if (!is_static && m.receiver_matches_mut(recv_is_mut)) {
-						if (assign_recv_first == null) assign_recv_first = m;
-						assign_recv_count++;
-					}
-				}
-			}
-		}
-
-		if (exact_count > 0) {
-			if (exact_recv_count == 1) return exact_recv_first;
-			if (exact_recv_count > 1) {
-				out_ambig.write(true);
-				return exact_recv_first;
-			}
-			if (exact_count == 1) return exact_first;
-			out_ambig.write(true);
-			return exact_first;
-		}
-		if (assign_count > 0) {
-			if (assign_recv_count == 1) return assign_recv_first;
-			if (assign_recv_count > 1) {
-				out_ambig.write(true);
-				return assign_recv_first;
-			}
-			if (assign_count == 1) return assign_first;
-			out_ambig.write(true);
-			return assign_first;
-		}
-	}
-
-	return null;
-}
-
-pub type PrimMethods(List<*MethodInfo>);
-
-// ============================================================================
-// Struct Descriptors & Method Lookup
-// ============================================================================
-
 pub struct StructField {
 	pub name: str,
-	pub type_ptr: *Type,
+	pub type_id: TypeId,
 	pub offset: usz,
 	pub public: bool,
-	pub default_val: ?&AstNode = null
+	pub default_val: Option<ExprId> = Option<ExprId>.NONE
 }
 
 pub struct StructType {
 	pub name: str,
 	pub c_name: str,
 	pub fields: List<StructField>,
-	pub methods: List<*MethodInfo>,
+	pub methods: List<MethodId>,
 	pub module: str,
 	pub has_private: bool,
 	pub is_defined: bool = true,
 	pub is_fault: bool = false,
 	pub is_object: bool = false,
 	pub is_newtype: bool = false,
-	pub drop_c_name: str = ""
+	pub drop_c_name: str = "",
+	pub type_id: TypeId = TypeId(0)
 }
 
 impl StructType {
 
-	pub fn needs_drop(*self): bool {
-		if (!self.drop_c_name.empty()) return true;
-		for (f in self.fields) {
-			if (f.type_ptr.needs_drop()) return true;
-		}
-		return false;
-	}
-
-	pub fn find_method(*self, name: str): ?*MethodInfo {
-		for (m in self.methods) if (!m.operator && !m.is_drop && m.name == name) return m;
-		for (m in self.methods) if (!m.is_drop && m.name == name) return m;
-		return null;
-	}
-
-	pub fn find_static_method(*self, name: str): ?*MethodInfo {
-		for (m in self.methods) if (!m.operator && m.is_static && m.name == name) return m;
-		for (m in self.methods) if (m.is_static && m.name == name) return m;
-		return null;
-	}
-
-	pub fn find_ctor_arity(*self, argc: usz): ?*MethodInfo {
-		for (m in self.methods) {
-			if (
-				m.is_static
-				&& m.is_new
-				&& m.fn_type is TypePayload.Fn as fn_t
-				&& fn_t.param_types.len == argc
-			) return m;
-		}
-
-		for (m in self.methods) {
-			if (
-				m.is_static
-				&& m.is_new
-				&& m.fn_type is TypePayload.Fn as fn_t
-			) {
-				if (
-					fn_t.is_variadic
-					&& fn_t.param_types.len > 0
-					&& argc >= fn_t.param_types.len - 1
-				) return m;
-			}
-		}
-
-		return null;
-	}
-
-	pub fn find_static_method_arity(*self, name: str, argc: usz): ?*MethodInfo {
-		for (m in self.methods) {
-			if (
-				!m.operator
-				&& m.is_static
-				&& m.name == name
-				&& m.fn_type is TypePayload.Fn as fn_t
-				&& fn_t.param_types.len == argc
-			) return m;
-		}
-
-		for (m in self.methods) {
-			if (
-				m.is_static
-				&& m.name == name
-				&& m.fn_type is TypePayload.Fn as fn_t
-				&& fn_t.param_types.len == argc
-			) return m;
-		}
-
-		for (m in self.methods) {
-			if (
-				!m.operator
-				&& m.is_static
-				&& m.name == name
-				&& m.fn_type is TypePayload.Fn as fn_t
-			) {
-				if (
-					fn_t.is_variadic
-					&& fn_t.param_types.len > 0
-					&& argc >= fn_t.param_types.len - 1
-				) return m;
-			}
-		}
-
-		for (m in self.methods) {
-			if (
-				m.is_static
-				&& m.name == name
-				&& m.fn_type is TypePayload.Fn as fn_t
-			) {
-				if (
-					fn_t.is_variadic
-					&& fn_t.param_types.len > 0
-					&& argc >= fn_t.param_types.len - 1
-				) return m;
-			}
-		}
-
-		return null;
-	}
-
-	pub fn count_static_method_arity(*self, name: str, argc: usz): usz =>
-		self.methods.count_where { m ->
-			if (m.fn_type is TypePayload.Fn as fn_t) {
-				val arity_ok = fn_t.param_types.len == argc || (
-					fn_t.is_variadic
-					&& fn_t.param_types.len > 0
-					&& argc >= fn_t.param_types.len - 1
-				);
-				yield !m.operator && m.is_static && m.name == name && arity_ok;
-			}
-			yield false;
-		};
-
-	pub fn find_method_arity(*self, name: str, argc: usz): ?*MethodInfo {
-		for (m in self.methods) {
-			if (
-				!m.operator
-				&& !m.is_drop
-				&& !m.is_static
-				&& m.name == name
-				&& m.fn_type is TypePayload.Fn as fn_t
-				&& fn_t.param_types.len == argc
-			) return m;
-		}
-
-		for (m in self.methods) {
-			if (
-				!m.is_drop
-				&& !m.is_static
-				&& m.name == name
-				&& m.fn_type is TypePayload.Fn as fn_t
-				&& fn_t.param_types.len == argc
-			) return m;
-		}
-
-		for (m in self.methods) {
-			if (
-				!m.operator
-				&& !m.is_drop
-				&& !m.is_static
-				&& m.name == name
-				&& m.fn_type is TypePayload.Fn as fn_t
-			) {
-				if (
-					fn_t.is_variadic
-					&& fn_t.param_types.len > 0
-					&& argc >= fn_t.param_types.len - 1
-				) return m;
-			}
-		}
-
-		for (m in self.methods) {
-			if (
-				!m.is_drop
-				&& !m.is_static
-				&& m.name == name
-				&& m.fn_type is TypePayload.Fn as fn_t
-			) {
-				if (
-					fn_t.is_variadic
-					&& fn_t.param_types.len > 0
-					&& argc >= fn_t.param_types.len - 1
-				) return m;
-			}
-		}
-
-		return null;
-	}
-
-	pub fn count_method_arity(*self, name: str, argc: usz): usz =>
-		self.methods.count_where { m ->
-			if (m.fn_type is TypePayload.Fn as fn_t) {
-				val arity_ok = fn_t.param_types.len == argc || (
-					fn_t.is_variadic
-					&& fn_t.param_types.len > 0
-					&& argc >= fn_t.param_types.len - 1
-				);
-				yield !m.operator && !m.is_static && m.name == name && arity_ok;
-			}
-			yield false;
-		};
-
-	pub fn has_ambiguous_method_arity(*self, name: str, argc: usz): bool {
-		var count: usz = 0;
-		var seen_const = false;
-		var seen_mut = false;
-		for (m in self.methods) {
-			if (m.operator || m.is_drop || m.is_static || m.name != name) continue;
-			if (m.fn_type is TypePayload.Fn as fn_t) {
-				val arity_ok = fn_t.param_types.len == argc || (
-					fn_t.is_variadic
-					&& fn_t.param_types.len > 0
-					&& argc >= fn_t.param_types.len - 1
-				);
-				if (!arity_ok) continue;
-				count++;
-				if (m.is_const_receiver()) seen_const = true;
-				else if (m.is_mut_receiver()) seen_mut = true;
-			}
-		}
-		if (count <= 1) return false;
-		if (count == 2 && seen_const && seen_mut) return false;
-		return true;
-	}
-
-	pub fn find_method_overload(*self, name: str, argc: usz, recv_is_mut: bool): ?*MethodInfo {
-		for (pass in 0..<4) {
-			val want_op = pass in [1, 3];
-			val want_var = pass in [2, 3];
-			var first_match: ?*MethodInfo = null;
-			var matched_count: usz = 0;
-			var const_match: ?*MethodInfo = null;
-			var mut_match: ?*MethodInfo = null;
-			for (m in self.methods) {
-				if (!want_op && m.operator) continue;
-				if (m.is_drop || m.is_static || m.name != name) continue;
-				if (m.fn_type is TypePayload.Fn as fn_t) {
-					val ok = if (want_var) (
-						fn_t.is_variadic && fn_t.param_types.len > 0 && argc >= fn_t.param_types.len - 1
-					) else (fn_t.param_types.len == argc);
-					if (!ok) continue;
-					matched_count++;
-					if (first_match == null) first_match = m;
-					if (m.is_const_receiver() && const_match == null) const_match = m;
-					if (m.is_mut_receiver() && mut_match == null) mut_match = m;
-				}
-			}
-			if (matched_count == 1) return first_match;
-			if (matched_count == 2 && const_match != null && mut_match != null) {
-				return if (recv_is_mut) mut_match else const_match;
-			}
-			if (first_match != null) return first_match;
-		}
-		return null;
-	}
-
-	pub fn find_method_c(*self, c_name: str): ?*MethodInfo {
-		for (m in self.methods) if (m.c_name == c_name) return m;
-		return null;
-	}
-
-	pub fn find_operator(*self, op_name: str, arg_types: List<*Type>, recv_is_mut: bool = false): ?*MethodInfo {
-		var exact_match: ?*MethodInfo = null;
-		var assignable_match: ?*MethodInfo = null;
-
-		for (m in self.methods) {
-			if (!m.operator || m.name != op_name) continue;
-			if (m.fn_type is TypePayload.Fn as fn_t) {
-				if (fn_t.param_types.len != arg_types.len) continue;
-
-				var all_exact = true;
-				var all_assignable = true;
-				for (i in 1..<arg_types.len) {
-					val param_t = fn_t.param_types[i];
-					val arg_t = arg_types[i];
-					if (param_t == null || arg_t == null) {
-						all_exact = false;
-						all_assignable = false;
-						break;
-					}
-
-					if (!param_t.can_assign(arg_t)) {
-						all_assignable = false;
-						all_exact = false;
-						break;
-					}
-
-					if (param_t.kind != arg_t.kind) all_exact = false;
-				}
-
-				if (all_exact) {
-					if (m.receiver_matches_mut(recv_is_mut)) return m;
-					if (exact_match == null) exact_match = m;
-				}
-				if (all_assignable) {
-					if (
-						m.receiver_matches_mut(recv_is_mut)
-						&& (assignable_match == null || !assignable_match.receiver_matches_mut(recv_is_mut))
-					) {
-						assignable_match = m;
-					} else if (assignable_match == null) {
-						assignable_match = m;
-					}
-				}
-			}
-		}
-
-		return exact_match ?: assignable_match;
-	}
+	pub fn clone(*self): Self => Self(
+		self.name, self.c_name, self.fields.clone(), self.methods.clone(),
+		self.module, self.has_private, self.is_defined, self.is_fault,
+		self.is_object, self.is_newtype, self.drop_c_name, self.type_id
+	);
 
 }
-
-impl Arena {
-
-	pub fn struct_type(&self, name: str, fields: List<StructField>): &Type {
-		var layout_fields = fields;
-		var max_align = 1;
-		var current_offset: usz = 0;
-
-		for (i in 0..<layout_fields.len) {
-			var f = layout_fields[i];
-			val f_align = f.type_ptr.align;
-			if (f_align > max_align) max_align = f_align;
-
-			current_offset = align_up(current_offset, f_align);
-
-			f.offset = current_offset;
-			layout_fields[i] = f;
-			current_offset += f.type_ptr.size;
-		}
-
-		current_offset = align_up(current_offset, max_align);
-
-		val struct_info = self.create_val(StructType(name, name, layout_fields, List<*MethodInfo>(), "", false));
-		return self.type_payload(DataType.STRUCT, current_offset, max_align, TypePayload.Struct(struct_info));
-	}
-
-}
-
-// ============================================================================
-// Enum Descriptors
-// ============================================================================
 
 pub struct EnumMemberInfo {
 	pub name: str,
 	pub value: i64,
-	pub payload_ty: ?*Type = null,
+	pub payload_ty: Option<TypeId> = Option<TypeId>.NONE,
 	pub payload_path: str = "",
 	pub raw_text: str = "",
 	pub lit_kind: Literal = Literal.INTEGER,
@@ -570,117 +75,61 @@ pub struct EnumMemberInfo {
 pub struct EnumInfo {
 	pub name: str,
 	pub c_name: str,
-	pub underlying: *Type,
-	pub members: List<*EnumMemberInfo>,
+	pub underlying: TypeId,
+	pub members: List<EnumMemberInfo>,
 	pub is_payload: bool = false,
 	pub tag_field: str = "tag",
 	pub is_fault: bool = false,
-	pub methods: List<*MethodInfo> = List()
+	pub methods: List<MethodId> = List(),
+	pub type_id: TypeId = TypeId(0)
 }
 
 impl EnumInfo {
 
-	pub fn find_member(*self, name: str): ?*EnumMemberInfo {
-		for (m in self.members) if (m.name == name) return m;
-		return null;
-	}
+	pub fn clone(*self): Self => Self(
+		self.name, self.c_name, self.underlying, self.members.clone(),
+		self.is_payload, self.tag_field, self.is_fault, self.methods.clone(),
+		self.type_id
+	);
 
-	pub fn find_method(*self, name: str): ?*MethodInfo {
-		for (m in self.methods) if (!m.operator && !m.is_drop && m.name == name) return m;
-		for (m in self.methods) if (!m.is_drop && m.name == name) return m;
-		return null;
-	}
-
-	pub fn find_static_method(*self, name: str): ?*MethodInfo {
-		for (m in self.methods) if (!m.operator && m.is_static && m.name == name) return m;
-		for (m in self.methods) if (m.is_static && m.name == name) return m;
-		return null;
-	}
-
-	pub fn find_method_arity(*self, name: str, argc: usz): ?*MethodInfo {
-		for (m in self.methods) {
-			if (
-				!m.is_drop
-				&& !m.is_static
-				&& m.name == name
-				&& m.fn_type is TypePayload.Fn as fn_t
-				&& fn_t.param_types.len == argc
-			) return m;
+	pub fn find_member_idx(*self, name: str): Option<usz> {
+		for (i, m in self.members) {
+			if (m.name == name) return Option<usz>.SOME(i);
 		}
-		return null;
-	}
-
-	pub fn find_ctor_arity(*self, argc: usz): ?*MethodInfo {
-		for (m in self.methods) {
-			if (
-				m.is_static
-				&& m.is_new
-				&& m.fn_type is TypePayload.Fn as fn_t
-				&& fn_t.param_types.len == argc
-			) return m;
-		}
-
-		for (m in self.methods) {
-			if (
-				m.is_static
-				&& m.is_new
-				&& m.fn_type is TypePayload.Fn as fn_t
-			) {
-				if (
-					fn_t.is_variadic
-					&& fn_t.param_types.len > 0
-					&& argc >= fn_t.param_types.len - 1
-				) return m;
-			}
-		}
-
-		return null;
-	}
-
-	pub fn find_static_method_arity(*self, name: str, argc: usz): ?*MethodInfo {
-		for (m in self.methods) {
-			if (
-				m.is_static
-				&& m.name == name
-				&& m.fn_type is TypePayload.Fn as fn_t
-				&& fn_t.param_types.len == argc
-			) return m;
-		}
-		return null;
-	}
-
-	pub fn find_method_c(*self, c_name: str): ?*MethodInfo {
-		for (m in self.methods) if (m.c_name == c_name) return m;
-		return null;
+		return Option<usz>.NONE;
 	}
 
 }
-
-// ============================================================================
-// Trait Descriptors
-// ============================================================================
 
 pub struct TraitMethod {
 	pub name: str,
 	pub arity: usz,
 	pub has_default: bool,
-	pub node: *AstNode,
-	pub receiver: Receiver = Receiver.NONE
+	pub decl: DeclId,
+	pub receiver: Receiver = Receiver.NONE,
+	pub module: str = ""
 }
 
 pub struct TraitInfo {
 	pub name: str,
 	pub bases: List<str>,
-	pub methods: List<*TraitMethod>,
+	pub methods: List<TraitMethod>,
 	pub impls: List<str>,
 	pub assoc_types: List<str> = List()
 }
 
 impl TraitInfo {
 
-	pub fn find_method(*self, name: str): ?*TraitMethod {
-		for (m in self.methods) if (m.name == name) return m;
-		return null;
+	pub fn clone(*self): Self => Self(
+		self.name, self.bases.clone(), self.methods.clone(),
+		self.impls.clone(), self.assoc_types.clone()
+	);
+
+	pub fn find_method_idx(*self, name: str): Option<usz> {
+		for (i, m in self.methods) {
+			if (m.name == name) return Option<usz>.SOME(i);
+		}
+		return Option<usz>.NONE;
 	}
 
 	pub fn has_impl(*self, struct_name: str) => struct_name in self.impls;

@@ -1,0 +1,69 @@
+mod compiler.semantic.symbols;
+
+use std.traits.*;
+
+/*
+ * ============================================================================
+ * compiler.semantic.symbols.ids — Dense value-type handles for symbols
+ *
+ * Every symbol, scope, module scope, generic template, and monomorphized
+ * instance lives in a flat value-owned pool inside `SymbolStore` and is
+ * referenced solely by a compact `u32` ID.
+ * ============================================================================
+ */
+
+pub type SymbolId(u32);
+pub type ScopeId(u32);
+pub type ModuleId(u32);
+pub type TemplateId(u32);
+pub type InstanceId(u32);
+
+impl SymbolId {
+	pub op equals(*self, other: SymbolId) => self.value == other.value;
+}
+impl Hash for SymbolId {
+	pub fn hash(*self) => self.value.hash();
+}
+impl Stringer for SymbolId {
+	pub fn to_str(*self) => "sym${self.value}";
+}
+
+impl ScopeId {
+	pub op equals(*self, other: ScopeId) => self.value == other.value;
+}
+impl Hash for ScopeId {
+	pub fn hash(*self) => self.value.hash();
+}
+impl Stringer for ScopeId {
+	pub fn to_str(*self) => "sc${self.value}";
+}
+
+impl ModuleId {
+	pub op equals(*self, other: ModuleId) => self.value == other.value;
+}
+impl Hash for ModuleId {
+	pub fn hash(*self) => self.value.hash();
+}
+impl Stringer for ModuleId {
+	pub fn to_str(*self) => "mod${self.value}";
+}
+
+impl TemplateId {
+	pub op equals(*self, other: TemplateId) => self.value == other.value;
+}
+impl Hash for TemplateId {
+	pub fn hash(*self) => self.value.hash();
+}
+impl Stringer for TemplateId {
+	pub fn to_str(*self) => "tmpl${self.value}";
+}
+
+impl InstanceId {
+	pub op equals(*self, other: InstanceId) => self.value == other.value;
+}
+impl Hash for InstanceId {
+	pub fn hash(*self) => self.value.hash();
+}
+impl Stringer for InstanceId {
+	pub fn to_str(*self) => "inst${self.value}";
+}

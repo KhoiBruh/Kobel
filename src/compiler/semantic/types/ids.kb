@@ -1,0 +1,70 @@
+mod compiler.semantic.types;
+
+use std.traits.*;
+
+/*
+ * ============================================================================
+ * compiler.semantic.types.ids — Dense value-type handles for semantic types
+ *
+ * Every semantic type, struct, enum, trait, and method lives in a flat
+ * value-owned pool inside `TypeStore` and is referenced solely by a compact
+ * `u32` ID. Optional handles use `std.option.Option<T>` instead of nullable
+ * raw pointers.
+ * ============================================================================
+ */
+
+pub type TypeId(u32);
+pub type StructId(u32);
+pub type EnumId(u32);
+pub type TraitId(u32);
+pub type MethodId(u32);
+
+impl TypeId {
+	pub op equals(*self, other: TypeId) => self.value == other.value;
+}
+impl Hash for TypeId {
+	pub fn hash(*self) => self.value.hash();
+}
+impl Stringer for TypeId {
+	pub fn to_str(*self) => "st${self.value}";
+}
+
+impl StructId {
+	pub op equals(*self, other: StructId) => self.value == other.value;
+}
+impl Hash for StructId {
+	pub fn hash(*self) => self.value.hash();
+}
+impl Stringer for StructId {
+	pub fn to_str(*self) => "sS${self.value}";
+}
+
+impl EnumId {
+	pub op equals(*self, other: EnumId) => self.value == other.value;
+}
+impl Hash for EnumId {
+	pub fn hash(*self) => self.value.hash();
+}
+impl Stringer for EnumId {
+	pub fn to_str(*self) => "sE${self.value}";
+}
+
+impl TraitId {
+	pub op equals(*self, other: TraitId) => self.value == other.value;
+}
+impl Hash for TraitId {
+	pub fn hash(*self) => self.value.hash();
+}
+impl Stringer for TraitId {
+	pub fn to_str(*self) => "sT${self.value}";
+}
+
+impl MethodId {
+	pub op equals(*self, other: MethodId) => self.value == other.value;
+}
+impl Hash for MethodId {
+	pub fn hash(*self) => self.value.hash();
+}
+impl Stringer for MethodId {
+	pub fn to_str(*self) => "sM${self.value}";
+}

@@ -1,0 +1,1299 @@
+mod compiler.semantic.types;
+
+use std.collections.*;
+use std.option.Option;
+
+use compiler.ast.*;
+
+/*
+ * ============================================================================
+ * compiler.semantic.types.store — Value-owned semantic type arena & interner
+ *
+ * Pre-interns the 16 primitive types at fixed IDs `0..15`, structurally
+ * interns composite types (`Pointer`, `Array`, `ErrorUnion`, `Tuple`, `FnPtr`),
+ * and owns all nominal `StructType`, `EnumInfo`, `TraitInfo`, and `MethodInfo`
+ * pools. Contains zero raw pointers and value-owned pools only.
+ * ============================================================================
+ */
+
+pub struct FnSigInfo {
+	pub param_types: List<TypeId>,
+	pub return_type: TypeId,
+	pub is_variadic: bool
+}
+
+pub struct EuSigInfo {
+	pub ok: TypeId,
+	pub err: TypeId,
+	pub c_name: str
+}
+
+pub struct TypeStore {
+	pub types: List<Type> = List(),
+	pub structs: List<StructType> = List(),
+	pub enums: List<EnumInfo> = List(),
+	pub traits: List<TraitInfo> = List(),
+	pub methods: List<MethodInfo> = List(),
+	pub prim_methods: List<List<MethodId>> = List(),
+	pub struct_map: HashMap<str, StructId> = HashMap(),
+	pub enum_map: HashMap<str, EnumId> = HashMap(),
+	pub trait_map: HashMap<str, TraitId> = HashMap(),
+	intern_map: HashMap<str, TypeId> = HashMap()
+}
+
+fn prim_index(kind: DataType): u32 => when (kind) {
+	DataType.NONE -> 0;
+	DataType.BOOL -> 1;
+	DataType.CHAR -> 2;
+	DataType.I8 -> 3;
+	DataType.I16 -> 4;
+	DataType.I32 -> 5;
+	DataType.I64 -> 6;
+	DataType.ISZ -> 7;
+	DataType.U8 -> 8;
+	DataType.U16 -> 9;
+	DataType.U32 -> 10;
+	DataType.U64 -> 11;
+	DataType.USZ -> 12;
+	DataType.F32 -> 13;
+	DataType.F64 -> 14;
+	DataType.STR -> 15;
+	else -> 0;
+};
+
+impl TypeStore {
+
+	pub new() {
+		var ts = Self();
+		ts.types += Type.primitive(DataType.NONE);
+		ts.types += Type.primitive(DataType.BOOL);
+		ts.types += Type.primitive(DataType.CHAR);
+		ts.types += Type.primitive(DataType.I8);
+		ts.types += Type.primitive(DataType.I16);
+		ts.types += Type.primitive(DataType.I32);
+		ts.types += Type.primitive(DataType.I64);
+		ts.types += Type.primitive(DataType.ISZ);
+		ts.types += Type.primitive(DataType.U8);
+		ts.types += Type.primitive(DataType.U16);
+		ts.types += Type.primitive(DataType.U32);
+		ts.types += Type.primitive(DataType.U64);
+		ts.types += Type.primitive(DataType.USZ);
+		ts.types += Type.primitive(DataType.F32);
+		ts.types += Type.primitive(DataType.F64);
+		ts.types += Type.primitive(DataType.STR);
+		for (_ in 0..<16) ts.prim_methods += List<MethodId>();
+		return ts;
+	}
+
+	pub fn free(&self) {
+		self.types.reset();
+		self.structs.reset();
+		self.enums.reset();
+		self.traits.reset();
+		self.methods.reset();
+		for (i in 0..<self.prim_methods.len) self.prim_methods.at_ptr(i).reset();
+		self.prim_methods.reset();
+		self.struct_map.reset();
+		self.enum_map.reset();
+		self.trait_map.reset();
+		self.intern_map.reset();
+	}
+
+	// ------------------------------------------------------------------------
+	// Primitive Singletons (0..15)
+	// ------------------------------------------------------------------------
+
+	pub fn t_none(*self) => TypeId(0);
+	pub fn t_bool(*self) => TypeId(1);
+	pub fn t_char(*self) => TypeId(2);
+	pub fn t_i8(*self) => TypeId(3);
+	pub fn t_i16(*self) => TypeId(4);
+	pub fn t_i32(*self) => TypeId(5);
+	pub fn t_i64(*self) => TypeId(6);
+	pub fn t_isz(*self) => TypeId(7);
+	pub fn t_u8(*self) => TypeId(8);
+	pub fn t_u16(*self) => TypeId(9);
+	pub fn t_u32(*self) => TypeId(10);
+	pub fn t_u64(*self) => TypeId(11);
+	pub fn t_usz(*self) => TypeId(12);
+	pub fn t_f32(*self) => TypeId(13);
+	pub fn t_f64(*self) => TypeId(14);
+	pub fn t_str(*self) => TypeId(15);
+
+	pub fn prim(*self, kind: DataType): TypeId => TypeId(prim_index(kind));
+
+	pub fn resolve_prim_name(*self, name: str): Option<TypeId> => when (name) {
+		"none" -> Option<TypeId>.SOME(TypeId(0));
+		"bool" -> Option<TypeId>.SOME(TypeId(1));
+		"char" -> Option<TypeId>.SOME(TypeId(2));
+		"i8" -> Option<TypeId>.SOME(TypeId(3));
+		"i16" -> Option<TypeId>.SOME(TypeId(4));
+		"i32" -> Option<TypeId>.SOME(TypeId(5));
+		"i64" -> Option<TypeId>.SOME(TypeId(6));
+		"isz" -> Option<TypeId>.SOME(TypeId(7));
+		"u8" -> Option<TypeId>.SOME(TypeId(8));
+		"u16" -> Option<TypeId>.SOME(TypeId(9));
+		"u32" -> Option<TypeId>.SOME(TypeId(10));
+		"u64" -> Option<TypeId>.SOME(TypeId(11));
+		"usz" -> Option<TypeId>.SOME(TypeId(12));
+		"f32" -> Option<TypeId>.SOME(TypeId(13));
+		"f64" -> Option<TypeId>.SOME(TypeId(14));
+		"str" -> Option<TypeId>.SOME(TypeId(15));
+		else -> Option<TypeId>.NONE;
+	};
+
+	pub fn integer_literal_type(*self, raw: str): TypeId =>
+		TypeId(prim_index(integer_suffix_kind(raw)));
+
+	// ------------------------------------------------------------------------
+	// Pool Accessors
+	// ------------------------------------------------------------------------
+
+	pub op get(*self, id: TypeId): Type => self.types[id.value as usz];
+	pub op get(*self, id: StructId): StructType => self.structs.at_ptr(id.value as usz).clone();
+	pub op get(*self, id: EnumId): EnumInfo => self.enums.at_ptr(id.value as usz).clone();
+	pub op get(*self, id: TraitId): TraitInfo => self.traits.at_ptr(id.value as usz).clone();
+	pub op get(*self, id: MethodId): MethodInfo => self.methods[id.value as usz];
+
+	pub fn type_at(*self, id: TypeId): Type => self.types[id.value as usz];
+	pub fn struct_at(*self, id: StructId): StructType => self.structs.at_ptr(id.value as usz).clone();
+	pub fn enum_at(*self, id: EnumId): EnumInfo => self.enums.at_ptr(id.value as usz).clone();
+	pub fn trait_at(*self, id: TraitId): TraitInfo => self.traits.at_ptr(id.value as usz).clone();
+	pub fn method_at(*self, id: MethodId): MethodInfo => self.methods[id.value as usz];
+
+	pub fn type_kind(*self, id: TypeId): DataType => self.types[id.value as usz].kind;
+	pub fn type_size(*self, id: TypeId): usz => self.types[id.value as usz].size;
+	pub fn type_align(*self, id: TypeId): usz => self.types[id.value as usz].align;
+
+	pub fn set_type_size_align(&self, id: TypeId, size: usz, align: usz) {
+		val idx = id.value as usz;
+		self.types.at_ptr(idx).size = size;
+		self.types.at_ptr(idx).align = align;
+	}
+
+	// ------------------------------------------------------------------------
+	// Interned Composite Type Constructors
+	// ------------------------------------------------------------------------
+
+	fn intern(&self, key: str, ty: Type): TypeId {
+		val existing = self.intern_map.get(key);
+		if (existing != null) return existing.read();
+		val id = TypeId(self.types.len as u32);
+		self.types += ty;
+		self.intern_map[key] = id;
+		return id;
+	}
+
+	pub fn ptr_type(&self, pointee: TypeId, mutable: bool, nullable: bool = false): TypeId {
+		val m = if (mutable) "1" else "0";
+		val n = if (nullable) "1" else "0";
+		val key = "P:${m}:${n}:${pointee.value}";
+		return self.intern(
+			key,
+			Type(DataType.POINTER, 8, 8, TypePayload.Pointer(pointee, mutable, nullable))
+		);
+	}
+
+	pub fn nullable_ptr_type(&self, pointee: TypeId, mutable: bool): TypeId =>
+		self.ptr_type(pointee, mutable, true);
+
+	pub fn array_type(&self, elem: TypeId, length: usz): TypeId {
+		val key = "A:${elem.value}:${length}";
+		val ev = self.types[elem.value as usz];
+		return self.intern(
+			key,
+			Type(DataType.ARRAY, ev.size * length, ev.align, TypePayload.Array(elem, length))
+		);
+	}
+
+	pub fn tuple_type(&self, *elements: List<TypeId>): TypeId {
+		var key = "T";
+		for (el in elements) key = "${key}:${el.value}";
+		return self.intern(
+			key,
+			Type(DataType.TUPLE, 0, 1, TypePayload.Tuple(elements.clone()))
+		);
+	}
+
+	pub fn error_union_type(&self, ok: TypeId, err: TypeId): TypeId {
+		val key = "E:${ok.value}:${err.value}";
+		val existing = self.intern_map.get(key);
+		if (existing != null) return existing.read();
+
+		val ok_t = self.types[ok.value as usz];
+		val err_t = self.types[err.value as usz];
+		val c_name = eu_mangle_c_name(self.eu_type_token(ok), self.eu_type_token(err));
+		var u_size = err_t.size;
+		var u_align = err_t.align;
+		if (ok_t.kind != DataType.NONE) {
+			if (ok_t.size > u_size) u_size = ok_t.size;
+			if (ok_t.align > u_align) u_align = ok_t.align;
+		}
+		if (u_align < 8) u_align = 8;
+		if (u_size < 8) u_size = 8;
+		u_size = align_up(u_size, 8);
+		val total = 8 + u_size;
+		return self.intern(
+			key,
+			Type(DataType.ERROR_UNION, total, u_align, TypePayload.ErrorUnion(ok, err, c_name))
+		);
+	}
+
+	pub fn fn_ptr_type(&self, *param_types: List<TypeId>, return_type: TypeId): TypeId {
+		var key = "FP:${return_type.value}";
+		for (pt in param_types) key = "${key}:${pt.value}";
+		val existing = self.intern_map.get(key);
+		if (existing != null) return existing.read();
+
+		val c_name = self.fn_ptr_mangle_c_name(param_types, return_type);
+		return self.intern(
+			key,
+			Type(DataType.FN_PTR, 8, 8, TypePayload.FnPtr(param_types.clone(), return_type, c_name))
+		);
+	}
+
+	// Non-interned because lambda/inferred return types can be refined after creation.
+	pub fn fn_type(&self, *param_types: List<TypeId>, return_type: TypeId, is_variadic: bool = false): TypeId {
+		val id = TypeId(self.types.len as u32);
+		self.types += Type(DataType.FN, 16, 8, TypePayload.Fn(param_types.clone(), return_type, is_variadic));
+		return id;
+	}
+
+	pub fn set_fn_return_type(&self, fn_id: TypeId, ret: TypeId) {
+		val idx = fn_id.value as usz;
+		val data = self.types[idx].data;
+		if (data is TypePayload.Fn as f) {
+			self.types.at_ptr(idx).data = TypePayload.Fn(f.param_types.clone(), ret, f.is_variadic);
+		}
+	}
+
+	// ------------------------------------------------------------------------
+	// Nominal Entity Registration & Mutators
+	// ------------------------------------------------------------------------
+
+	pub fn add_struct(&self, st: StructType): TypeId {
+		val sid = StructId(self.structs.len as u32);
+		val tid = TypeId(self.types.len as u32);
+		var copy = st;
+		copy.type_id = tid;
+		self.structs += copy;
+		self.types += Type(DataType.STRUCT, 0, 1, TypePayload.Struct(sid));
+		val key = if (copy.c_name.empty()) copy.name else copy.c_name;
+		if (!key.empty()) self.struct_map[key] = sid;
+		if (!copy.name.empty() && copy.name != key && self.struct_map.get(copy.name) == null) {
+			self.struct_map[copy.name] = sid;
+		}
+		self.layout_struct(tid);
+		return tid;
+	}
+
+	pub fn add_struct_named(&self, name: str, fields: List<StructField>): TypeId {
+		val st = StructType(name, name, fields, List<MethodId>(), "", false);
+		return self.add_struct(st);
+	}
+
+	pub fn add_struct_raw(&self, st: StructType, size: usz, align: usz): TypeId {
+		val sid = StructId(self.structs.len as u32);
+		val tid = TypeId(self.types.len as u32);
+		var copy = st;
+		copy.type_id = tid;
+		self.structs += copy;
+		self.types += Type(DataType.STRUCT, size, align, TypePayload.Struct(sid));
+		val key = if (copy.c_name.empty()) copy.name else copy.c_name;
+		if (!key.empty()) self.struct_map[key] = sid;
+		if (!copy.name.empty() && copy.name != key && self.struct_map.get(copy.name) == null) {
+			self.struct_map[copy.name] = sid;
+		}
+		return tid;
+	}
+
+	pub fn find_struct_id(*self, name_or_cname: str): Option<StructId> {
+		val p = self.struct_map.get(name_or_cname) ?: return Option<StructId>.NONE;
+		return Option<StructId>.SOME(p.read());
+	}
+
+	pub fn find_struct_type(*self, c_name: str): Option<TypeId> {
+		val p = self.struct_map.get(c_name) ?: return Option<TypeId>.NONE;
+		val sid = p.read();
+		return Option<TypeId>.SOME(self.structs.at_ptr(sid.value as usz).type_id);
+	}
+
+	pub fn struct_id_of(*self, tid: TypeId): Option<StructId> {
+		val d = self.types[tid.value as usz].data;
+		return when (d) {
+			is TypePayload.Struct as s -> Option<StructId>.SOME(s.sid);
+			else -> Option<StructId>.NONE;
+		};
+	}
+
+	pub fn fn_sig_of(*self, tid: TypeId): Option<FnSigInfo> {
+		val d = self.types[tid.value as usz].data;
+		return when (d) {
+			is TypePayload.Fn as f -> Option<FnSigInfo>.SOME(FnSigInfo(f.param_types.clone(), f.return_type, f.is_variadic));
+			else -> Option<FnSigInfo>.NONE;
+		};
+	}
+
+	pub fn eu_sig_of(*self, tid: TypeId): Option<EuSigInfo> {
+		val d = self.types[tid.value as usz].data;
+		return when (d) {
+			is TypePayload.ErrorUnion as e -> Option<EuSigInfo>.SOME(EuSigInfo(e.ok, e.err, e.c_name));
+			else -> Option<EuSigInfo>.NONE;
+		};
+	}
+
+	pub fn set_struct_fields(&self, sid: StructId, fields: List<StructField>) {
+		self.structs.at_ptr(sid.value as usz).fields = fields;
+	}
+
+	pub fn set_struct_has_private(&self, sid: StructId, has_priv: bool) {
+		self.structs.at_ptr(sid.value as usz).has_private = has_priv;
+	}
+
+	pub fn set_struct_defined(&self, sid: StructId, defined: bool) {
+		self.structs.at_ptr(sid.value as usz).is_defined = defined;
+	}
+
+	pub fn set_struct_drop(&self, sid: StructId, drop_c_name: str) {
+		self.structs.at_ptr(sid.value as usz).drop_c_name = drop_c_name;
+	}
+
+	pub fn set_struct_module(&self, sid: StructId, module: str) {
+		self.structs.at_ptr(sid.value as usz).module = module;
+	}
+
+	pub fn add_struct_method(&self, sid: StructId, mid: MethodId) {
+		self.structs.at_ptr(sid.value as usz).methods += mid;
+	}
+
+	pub fn add_enum(&self, en: EnumInfo): EnumId {
+		val eid = EnumId(self.enums.len as u32);
+		val tid = TypeId(self.types.len as u32);
+		val und = self.types[en.underlying.value as usz];
+		var copy = en;
+		copy.type_id = tid;
+		self.enums += copy;
+		self.types += Type(und.kind, und.size, und.align, TypePayload.Enum(eid));
+		self.enum_map[copy.name] = eid;
+		if (!copy.c_name.empty() && copy.c_name != copy.name) {
+			self.enum_map[copy.c_name] = eid;
+		}
+		return eid;
+	}
+
+	pub fn find_enum(*self, name: str): Option<EnumId> {
+		val p = self.enum_map.get(name) ?: return Option<EnumId>.NONE;
+		return Option<EnumId>.SOME(p.read());
+	}
+
+	pub fn enum_id_of(*self, tid: TypeId): Option<EnumId> {
+		val d = self.types[tid.value as usz].data;
+		return when (d) {
+			is TypePayload.Enum as e -> Option<EnumId>.SOME(e.eid);
+			else -> Option<EnumId>.NONE;
+		};
+	}
+
+	pub fn add_enum_member(&self, eid: EnumId, mem: EnumMemberInfo) {
+		self.enums.at_ptr(eid.value as usz).members += mem;
+	}
+
+	pub fn add_enum_method(&self, eid: EnumId, mid: MethodId) {
+		self.enums.at_ptr(eid.value as usz).methods += mid;
+	}
+
+	pub fn set_enum_member_payload(&self, eid: EnumId, idx: usz, payload_ty: TypeId, payload_path: str) {
+		self.enums.at_ptr(eid.value as usz).members.at_ptr(idx).payload_ty = Option<TypeId>.SOME(payload_ty);
+		self.enums.at_ptr(eid.value as usz).members.at_ptr(idx).payload_path = payload_path;
+	}
+
+	pub fn add_trait(&self, tr: TraitInfo): TraitId {
+		val tid = TraitId(self.traits.len as u32);
+		self.traits += tr;
+		self.trait_map[self.traits.at_ptr(tid.value as usz).name] = tid;
+		return tid;
+	}
+
+	pub fn find_trait(*self, name: str): Option<TraitId> {
+		val p = self.trait_map.get(name) ?: return Option<TraitId>.NONE;
+		return Option<TraitId>.SOME(p.read());
+	}
+
+	pub fn add_trait_impl(&self, tid: TraitId, struct_name: str) {
+		val idx = tid.value as usz;
+		if (struct_name !in self.traits.at_ptr(idx).impls) {
+			self.traits.at_ptr(idx).impls += struct_name;
+		}
+	}
+
+	pub fn add_method(&self, mi: MethodInfo): MethodId {
+		val mid = MethodId(self.methods.len as u32);
+		self.methods += mi;
+		return mid;
+	}
+
+	pub fn set_method_fn_type(&self, mid: MethodId, fn_type: TypeId) {
+		self.methods.at_ptr(mid.value as usz).fn_type = fn_type;
+	}
+
+	pub fn set_method_decl(&self, mid: MethodId, decl: DeclId) {
+		self.methods.at_ptr(mid.value as usz).decl = decl;
+	}
+
+	pub fn set_method_c_name(&self, mid: MethodId, c_name: str) {
+		self.methods.at_ptr(mid.value as usz).c_name = c_name;
+	}
+
+	pub fn add_prim_method(&self, kind: DataType, mid: MethodId) {
+		val idx = prim_index(kind) as usz;
+		self.prim_methods.at_ptr(idx).add(mid);
+	}
+
+	pub fn prim_methods_of(*self, kind: DataType): List<MethodId> =>
+		self.prim_methods.at_ptr(prim_index(kind) as usz).clone();
+
+	pub fn find_prim_method(*self, kind: DataType, name: str): Option<MethodId> {
+		val list = self.prim_methods.at_ptr(prim_index(kind) as usz);
+		for (mid in list) {
+			if (self.methods[mid.value as usz].name == name) return Option<MethodId>.SOME(mid);
+		}
+		return Option<MethodId>.NONE;
+	}
+
+	pub fn find_prim_method_arity(*self, kind: DataType, name: str, argc: usz): Option<MethodId> {
+		val list = self.prim_methods.at_ptr(prim_index(kind) as usz);
+		for (mid in list) {
+			val m = self.methods[mid.value as usz];
+			if (m.name != name) continue;
+			val fd = self.types[m.fn_type.value as usz].data;
+			if (fd is TypePayload.Fn as f && f.param_types.len == argc) {
+				return Option<MethodId>.SOME(mid);
+			}
+		}
+		return Option<MethodId>.NONE;
+	}
+
+	pub fn find_prim_method_c(*self, c_name: str): Option<MethodId> {
+		for (i in 0..<16) {
+			val list = self.prim_methods.at_ptr(i as usz);
+			for (mid in list) {
+				if (self.methods[mid.value as usz].c_name == c_name) return Option<MethodId>.SOME(mid);
+			}
+		}
+		return Option<MethodId>.NONE;
+	}
+
+	// ------------------------------------------------------------------------
+	// Predicates & Layout
+	// ------------------------------------------------------------------------
+
+	pub fn is_enum(*self, id: TypeId) => self.types[id.value as usz].is_enum();
+	pub fn is_signed_integer(*self, id: TypeId) => self.types[id.value as usz].is_signed_integer();
+	pub fn is_unsigned_integer(*self, id: TypeId) => self.types[id.value as usz].is_unsigned_integer();
+	pub fn is_integer(*self, id: TypeId) => self.types[id.value as usz].is_integer();
+	pub fn is_float(*self, id: TypeId) => self.types[id.value as usz].is_float();
+	pub fn is_numeric(*self, id: TypeId) => self.types[id.value as usz].is_numeric();
+	pub fn is_ptr(*self, id: TypeId) => self.types[id.value as usz].is_ptr();
+	pub fn is_void(*self, id: TypeId) => self.types[id.value as usz].is_void();
+
+	pub fn is_fault(*self, id: TypeId): bool {
+		val d = self.types[id.value as usz].data;
+		return when (d) {
+			is TypePayload.Struct as s -> self.structs.at_ptr(s.sid.value as usz).is_fault;
+			else -> false;
+		};
+	}
+
+	pub fn is_list(*self, id: TypeId): bool {
+		val d = self.types[id.value as usz].data;
+		if (d is TypePayload.Struct as st) {
+			val s = self.structs.at_ptr(st.sid.value as usz);
+			if (s.module !in ["std.collections.list", "std.collections"]) return false;
+			return s.name.starts_with("std__collections__list__List")
+				|| s.c_name.starts_with("std__collections__list__List")
+				|| s.name.starts_with("std__collections__List")
+				|| s.c_name.starts_with("std__collections__List");
+		}
+		return false;
+	}
+
+	pub fn struct_needs_drop(*self, sid: StructId): bool {
+		val st = self.structs.at_ptr(sid.value as usz);
+		if (!st.drop_c_name.empty()) return true;
+		for (f in st.fields) {
+			if (self.needs_drop(f.type_id)) return true;
+		}
+		return false;
+	}
+
+	pub fn needs_drop(*self, id: TypeId): bool {
+		val d = self.types[id.value as usz].data;
+		return when (d) {
+			is TypePayload.Struct as s -> self.struct_needs_drop(s.sid);
+			else -> false;
+		};
+	}
+
+	pub fn drop_c_name(*self, id: TypeId): str {
+		val d = self.types[id.value as usz].data;
+		return when (d) {
+			is TypePayload.Struct as s -> {
+				val st = self.structs.at_ptr(s.sid.value as usz);
+				yield if (self.struct_needs_drop(s.sid)) "__kobel_drop_${st.c_name}" else "";
+			}
+			else -> "";
+		};
+	}
+
+	pub fn layout_struct(&self, tid: TypeId) {
+		val d = self.types[tid.value as usz].data;
+		if (d is TypePayload.Struct as s) {
+			val sidx = s.sid.value as usz;
+			var max_align: usz = 1;
+			var offset: usz = 0;
+			val count = self.structs.at_ptr(sidx).fields.len;
+			for (i in 0..<count) {
+				val f = self.structs.at_ptr(sidx).fields[i];
+				val f_ty = self.types[f.type_id.value as usz];
+				val f_align: usz = if (f_ty.align == 0) (1 as usz) else f_ty.align;
+				if (f_align > max_align) max_align = f_align;
+				offset = align_up(offset, f_align);
+				self.structs.at_ptr(sidx).fields.at_ptr(i).offset = offset;
+				offset += f_ty.size;
+			}
+			offset = align_up(offset, max_align);
+			self.types.at_ptr(tid.value as usz).size = offset;
+			self.types.at_ptr(tid.value as usz).align = max_align;
+		}
+	}
+
+	/*
+	 * Struct layouts are computed when collected, but a by-value field may
+	 * reference a struct declared later. Re-layout every struct until sizes
+	 * converge; skip payload enums and faults whose size is header + union.
+	 */
+	pub fn relayout_structs(&self) {
+		var changed = true;
+		var round = 0;
+		while (changed && round < 32) {
+			changed = false;
+			for (si in 0..<self.structs.len) {
+				val st = self.structs.at_ptr(si);
+				val tid = st.type_id;
+				val tidx = tid.value as usz;
+				var en_opt = self.find_enum(st.c_name);
+				if (en_opt.is_none()) en_opt = self.find_enum(st.name);
+				if (en_opt is .SOME as eid) {
+					val en = self.enums.at_ptr(eid.value.value as usz);
+					if (!en.is_payload && !en.is_fault) continue;
+					val before = self.types[tidx].size;
+					var max_pay: usz = 8;
+					var max_align: usz = 8;
+					for (mem in en.members) {
+						if (mem.payload_ty is .SOME as pt) {
+							val p_ty = self.types[pt.value.value as usz];
+							if (p_ty.size > max_pay) max_pay = p_ty.size;
+							if (p_ty.align > max_align) max_align = p_ty.align;
+						}
+					}
+					val prem = max_pay % 8;
+					if (prem != 0) max_pay = max_pay + (8 - prem);
+					val hdr_sz: usz = if (en.is_fault) 40 else 8;
+					self.types.at_ptr(tidx).align = max_align;
+					self.types.at_ptr(tidx).size = hdr_sz + max_pay;
+					if (self.types[tidx].size != before) changed = true;
+					continue;
+				}
+				val before = self.types[tidx].size;
+				self.layout_struct(tid);
+				if (self.types[tidx].size == 0 && st.fields.empty()) {
+					self.types.at_ptr(tidx).size = 1;
+					self.types.at_ptr(tidx).align = 1;
+				}
+				if (self.types[tidx].size != before) changed = true;
+			}
+			round++;
+		}
+	}
+
+	// ------------------------------------------------------------------------
+	// Equality, Widening, Assignability & Formatting
+	// ------------------------------------------------------------------------
+
+	pub fn equals(*self, a: TypeId, b: TypeId): bool {
+		if (a.value == b.value) return true;
+		val ta = self.types[a.value as usz];
+		val tb = self.types[b.value as usz];
+		if (ta.kind != tb.kind) return false;
+		return when (ta.data) {
+			is TypePayload.Enum as ea -> {
+				if (tb.data is TypePayload.Enum as eb) {
+					val ia = self.enums.at_ptr(ea.eid.value as usz);
+					val ib = self.enums.at_ptr(eb.eid.value as usz);
+					val na = if (ia.c_name.empty()) ia.name else ia.c_name;
+					val nb = if (ib.c_name.empty()) ib.name else ib.c_name;
+					yield na == nb;
+				}
+				yield false;
+			}
+			is TypePayload.Pointer as pa -> {
+				if (tb.data is TypePayload.Pointer as pb) {
+					yield pa.mutable == pb.mutable
+						&& pa.nullable == pb.nullable
+						&& self.equals(pa.pointee, pb.pointee);
+				}
+				yield false;
+			}
+			is TypePayload.Array as aa -> {
+				if (tb.data is TypePayload.Array as ab) {
+					yield aa.length == ab.length && self.equals(aa.elem, ab.elem);
+				}
+				yield false;
+			}
+			is TypePayload.Struct as sa -> {
+				if (tb.data is TypePayload.Struct as sb) {
+					val ia = self.structs.at_ptr(sa.sid.value as usz);
+					val ib = self.structs.at_ptr(sb.sid.value as usz);
+					val na = if (ia.c_name.empty()) ia.name else ia.c_name;
+					val nb = if (ib.c_name.empty()) ib.name else ib.c_name;
+					yield na == nb;
+				}
+				yield false;
+			}
+			is TypePayload.Fn as fa -> {
+				if (tb.data is TypePayload.Fn as fb) {
+					if (fa.is_variadic != fb.is_variadic) yield false;
+					if (fa.param_types.len != fb.param_types.len) yield false;
+					if (!self.equals(fa.return_type, fb.return_type)) yield false;
+					for (i, pt in fa.param_types) {
+						if (!self.equals(pt, fb.param_types[i])) yield false;
+					}
+					yield true;
+				}
+				yield false;
+			}
+			is TypePayload.FnPtr as fpa -> {
+				if (tb.data is TypePayload.FnPtr as fpb) {
+					if (fpa.param_types.len != fpb.param_types.len) yield false;
+					if (!self.equals(fpa.return_type, fpb.return_type)) yield false;
+					for (i, pt in fpa.param_types) {
+						if (!self.equals(pt, fpb.param_types[i])) yield false;
+					}
+					yield true;
+				}
+				yield false;
+			}
+			is TypePayload.ErrorUnion as eua -> {
+				if (tb.data is TypePayload.ErrorUnion as eub) {
+					yield self.equals(eua.ok, eub.ok) && self.equals(eua.err, eub.err);
+				}
+				yield false;
+			}
+			is TypePayload.Tuple as tpa -> {
+				if (tb.data is TypePayload.Tuple as tpb) {
+					if (tpa.elements.len != tpb.elements.len) yield false;
+					for (i, el in tpa.elements) {
+						if (!self.equals(el, tpb.elements[i])) yield false;
+					}
+					yield true;
+				}
+				yield false;
+			}
+			else -> tb.data is TypePayload.NONE;
+		};
+	}
+
+	pub fn can_widen_numeric(*self, target: TypeId, source: TypeId): bool {
+		if (self.equals(target, source)) return true;
+		val t = self.types[target.value as usz];
+		val s = self.types[source.value as usz];
+
+		if (t.is_signed_integer() && s.is_signed_integer()) {
+			if (t.kind == DataType.ISZ) return s.kind in [DataType.I8, DataType.I16, DataType.I32, DataType.ISZ];
+			if (s.kind == DataType.ISZ) return false;
+			return s.size <= t.size;
+		}
+		if (t.is_unsigned_integer() && s.is_unsigned_integer()) {
+			if (t.kind == DataType.USZ) return s.kind in [DataType.U8, DataType.U16, DataType.U32, DataType.USZ];
+			if (s.kind == DataType.USZ) return false;
+			return s.size <= t.size;
+		}
+		if (t.is_signed_integer() && s.is_unsigned_integer()) {
+			if (t.kind == DataType.ISZ) return s.kind in [DataType.U8, DataType.U16];
+			if (s.kind == DataType.USZ) return false;
+			return s.size < t.size;
+		}
+		if (t.is_float() && s.is_float()) return s.size <= t.size;
+		if (t.is_float() && s.is_integer()) {
+			if (s.kind in [DataType.ISZ, DataType.USZ]) return false;
+			if (t.kind == DataType.F32) return s.size <= 2;
+			return s.size <= 4;
+		}
+		return false;
+	}
+
+	pub fn common_numeric_type(*self, a: TypeId, b: TypeId): Option<TypeId> {
+		if (!self.is_numeric(a) || !self.is_numeric(b)) return Option<TypeId>.NONE;
+		if (self.can_widen_numeric(a, b)) return Option<TypeId>.SOME(a);
+		if (self.can_widen_numeric(b, a)) return Option<TypeId>.SOME(b);
+		return Option<TypeId>.NONE;
+	}
+
+	pub fn can_assign(*self, target: TypeId, source: TypeId): bool {
+		if (self.equals(target, source)) return true;
+		val t = self.types[target.value as usz];
+		val s = self.types[source.value as usz];
+
+		if (t.data is TypePayload.ErrorUnion as eu) {
+			if (s.kind == DataType.ERROR_UNION) return self.equals(target, source);
+			if (self.equals(eu.err, source)) return true;
+			return self.type_kind(eu.ok) != DataType.NONE && self.can_assign(eu.ok, source);
+		}
+		if (t.is_numeric() && s.is_numeric()) return self.can_widen_numeric(target, source);
+		if (t.data is TypePayload.Pointer as tp && s.data is TypePayload.Pointer as sp) {
+			if (sp.nullable && !tp.nullable) return false;
+			if ((!tp.mutable || sp.mutable) && self.equals(tp.pointee, sp.pointee)) return true;
+			if (self.type_kind(sp.pointee) == DataType.NONE) return tp.nullable;
+		}
+		return false;
+	}
+
+	pub fn type_name(*self, id: TypeId): str {
+		val t = self.types[id.value as usz];
+		return when (t.data) {
+			is TypePayload.Pointer as ptr -> {
+				val q = if (ptr.nullable) "?" else "";
+				val pd = self.types[ptr.pointee.value as usz].data;
+				if (pd is TypePayload.FnPtr as fp) {
+					var parts = List<str>();
+					for (pt in fp.param_types) parts += self.type_name(pt);
+					yield "${q}*fn(${parts.join(", ")}) -> ${self.type_name(fp.return_type)}";
+				}
+				if (ptr.mutable) yield "${q}&${self.type_name(ptr.pointee)}";
+				yield "${q}*${self.type_name(ptr.pointee)}";
+			}
+			is TypePayload.Array as arr -> "[${self.type_name(arr.elem)}]";
+			is TypePayload.Struct as s -> self.structs.at_ptr(s.sid.value as usz).name;
+			is TypePayload.Enum as e -> self.enums.at_ptr(e.eid.value as usz).name;
+			is TypePayload.Fn as fn_info -> {
+				var parts = List<str>();
+				for (i, pt in fn_info.param_types) {
+					val prefix = if (fn_info.is_variadic && i == fn_info.param_types.len - 1) ".." else "";
+					parts += "${prefix}${self.type_name(pt)}";
+				}
+				yield "(${parts.join(", ")}) -> ${self.type_name(fn_info.return_type)}";
+			}
+			is TypePayload.FnPtr as fp -> {
+				var parts = List<str>();
+				for (pt in fp.param_types) parts += self.type_name(pt);
+				yield "fn(${parts.join(", ")}) -> ${self.type_name(fp.return_type)}";
+			}
+			is TypePayload.ErrorUnion as eu -> {
+				if (self.type_kind(eu.ok) == DataType.NONE) yield "!${self.type_name(eu.err)}";
+				yield "${self.type_name(eu.ok)} ! ${self.type_name(eu.err)}";
+			}
+			is TypePayload.Tuple as tup -> {
+				var parts = List<str>();
+				for (el in tup.elements) parts += self.type_name(el);
+				yield "(${parts.join(", ")})";
+			}
+			else -> prim_kind_name(t.kind);
+		};
+	}
+
+	pub fn eu_type_token(*self, id: TypeId): str {
+		val t = self.types[id.value as usz];
+		return when (t.data) {
+			is TypePayload.Enum as e -> self.enums.at_ptr(e.eid.value as usz).c_name;
+			is TypePayload.Pointer as p -> eu_ptr_token(p.nullable, p.mutable, self.eu_type_token(p.pointee));
+			is TypePayload.Array as a -> eu_arr_token(a.length, self.eu_type_token(a.elem));
+			is TypePayload.Struct as s -> {
+				val info = self.structs.at_ptr(s.sid.value as usz);
+				yield if (!info.c_name.empty()) info.c_name else info.name;
+			}
+			is TypePayload.ErrorUnion as eu ->
+				eu_nested_token(self.eu_type_token(eu.ok), self.eu_type_token(eu.err));
+			is TypePayload.Fn -> "fn";
+			else -> prim_kind_name(t.kind);
+		};
+	}
+
+	pub fn fn_ptr_type_token(*self, id: TypeId): str {
+		val t = self.types[id.value as usz];
+		return when (t.data) {
+			is TypePayload.Enum as e -> self.enums.at_ptr(e.eid.value as usz).c_name;
+			is TypePayload.Struct as s -> self.structs.at_ptr(s.sid.value as usz).c_name;
+			is TypePayload.Pointer as p -> {
+				val pd = self.types[p.pointee.value as usz].data;
+				if (pd is TypePayload.FnPtr as fp) yield "fp_${fp.c_name}";
+				val m = if (p.mutable) "m" else "c";
+				yield "p${m}_${self.fn_ptr_type_token(p.pointee)}";
+			}
+			is TypePayload.Array as a -> "a${a.length}_${self.fn_ptr_type_token(a.elem)}";
+			is TypePayload.ErrorUnion as eu -> eu.c_name;
+			is TypePayload.FnPtr as fp -> fp.c_name;
+			else -> prim_kind_name(t.kind);
+		};
+	}
+
+	pub fn fn_ptr_mangle_c_name(*self, *param_types: List<TypeId>, return_type: TypeId): str {
+		var parts = List<str>();
+		for (pt in param_types) parts += self.fn_ptr_type_token(pt);
+		val p_str = if (parts.empty()) "void" else parts.join("_");
+		val r_str = self.fn_ptr_type_token(return_type);
+		return "__kobel_fnptr_${p_str}__${r_str}";
+	}
+
+	// ------------------------------------------------------------------------
+	// Method Lookup Helpers
+	// ------------------------------------------------------------------------
+
+	pub fn method_is_mut_receiver(*self, mid: MethodId): bool {
+		val m = self.methods[mid.value as usz];
+		if (m.is_static) return false;
+		val fd = self.types[m.fn_type.value as usz].data;
+		if (fd is TypePayload.Fn as fn_t && fn_t.param_types.len > 0) {
+			val p0 = self.types[fn_t.param_types[0].value as usz].data;
+			if (p0 is TypePayload.Pointer as rp) return rp.mutable;
+		}
+		return false;
+	}
+
+	pub fn method_is_const_receiver(*self, mid: MethodId): bool {
+		val m = self.methods[mid.value as usz];
+		if (m.is_static) return false;
+		val fd = self.types[m.fn_type.value as usz].data;
+		if (fd is TypePayload.Fn as fn_t && fn_t.param_types.len > 0) {
+			val p0 = self.types[fn_t.param_types[0].value as usz].data;
+			if (p0 is TypePayload.Pointer as rp) return !rp.mutable;
+		}
+		return false;
+	}
+
+	pub fn method_receiver_matches_mut(*self, mid: MethodId, recv_is_mut: bool): bool =>
+		if (recv_is_mut) self.method_is_mut_receiver(mid) else self.method_is_const_receiver(mid);
+
+	pub fn has_same_method_sig(
+		*self,
+		*method_ids: List<MethodId>,
+		name: str,
+		*param_types: List<TypeId>,
+		is_static: bool = false,
+		is_operator: bool = false
+	): bool {
+		for (mid in method_ids) {
+			val m = self.methods[mid.value as usz];
+			if (m.is_drop || m.name != name || m.is_static != is_static || m.operator != is_operator) continue;
+			val fd = self.types[m.fn_type.value as usz].data;
+			if (fd is TypePayload.Fn as fn_t) {
+				if (fn_t.param_types.len != param_types.len) continue;
+				var same = true;
+				for (i, pt in param_types) {
+					if (!self.equals(fn_t.param_types[i], pt)) {
+						same = false;
+						break;
+					}
+				}
+				if (same) return true;
+			}
+		}
+		return false;
+	}
+
+	pub fn count_method_cands(
+		*self,
+		*method_ids: List<MethodId>,
+		name: str,
+		argc: usz,
+		is_static: bool
+	): usz {
+		var count: usz = 0;
+		for (mid in method_ids) {
+			val m = self.methods[mid.value as usz];
+			if (m.operator || m.is_drop || m.is_static != is_static || m.name != name) continue;
+			val fd = self.types[m.fn_type.value as usz].data;
+			if (fd is TypePayload.Fn as fn_t) {
+				val arity_ok = fn_t.param_types.len == argc || (
+					fn_t.is_variadic
+					&& fn_t.param_types.len > 0
+					&& argc >= fn_t.param_types.len - 1
+				);
+				if (arity_ok) count++;
+			}
+		}
+		return count;
+	}
+
+	pub fn resolve_method_by_args(
+		*self,
+		*method_ids: List<MethodId>,
+		name: str,
+		*arg_types: List<TypeId>,
+		is_static: bool,
+		recv_is_mut: bool,
+		out_ambig: &bool
+	): Option<MethodId> {
+		out_ambig.write(false);
+		val arg_start: usz = if (is_static) 0 else 1;
+		val total_argc = arg_start + arg_types.len;
+
+		for (pass in 0..<2) {
+			val want_op = pass == 1;
+			var exact_first = Option<MethodId>.NONE;
+			var exact_count: usz = 0;
+			var exact_recv_first = Option<MethodId>.NONE;
+			var exact_recv_count: usz = 0;
+
+			var assign_first = Option<MethodId>.NONE;
+			var assign_count: usz = 0;
+			var assign_recv_first = Option<MethodId>.NONE;
+			var assign_recv_count: usz = 0;
+
+			for (mid in method_ids) {
+				val m = self.methods[mid.value as usz];
+				if (!want_op && m.operator) continue;
+				if (m.is_drop || m.is_static != is_static || m.name != name) continue;
+				val fd = self.types[m.fn_type.value as usz].data;
+				if (fd is TypePayload.Fn as fn_t) {
+					if (fn_t.is_variadic) continue;
+					if (fn_t.param_types.len != total_argc) continue;
+
+					var all_exact = true;
+					var all_assign = true;
+					for (i, arg_t in arg_types) {
+						val param_t = fn_t.param_types[arg_start + i];
+						if (!self.can_assign(param_t, arg_t)) {
+							all_exact = false;
+							all_assign = false;
+							break;
+						}
+						if (!self.equals(param_t, arg_t)) all_exact = false;
+					}
+
+					if (all_exact) {
+						if (exact_first.is_none()) exact_first = Option<MethodId>.SOME(mid);
+						exact_count++;
+						if (!is_static && self.method_receiver_matches_mut(mid, recv_is_mut)) {
+							if (exact_recv_first.is_none()) exact_recv_first = Option<MethodId>.SOME(mid);
+							exact_recv_count++;
+						}
+					} else if (all_assign) {
+						if (assign_first.is_none()) assign_first = Option<MethodId>.SOME(mid);
+						assign_count++;
+						if (!is_static && self.method_receiver_matches_mut(mid, recv_is_mut)) {
+							if (assign_recv_first.is_none()) assign_recv_first = Option<MethodId>.SOME(mid);
+							assign_recv_count++;
+						}
+					}
+				}
+			}
+
+			if (exact_count > 0) {
+				if (exact_recv_count == 1) return exact_recv_first;
+				if (exact_recv_count > 1) {
+					out_ambig.write(true);
+					return exact_recv_first;
+				}
+				if (exact_count == 1) return exact_first;
+				out_ambig.write(true);
+				return exact_first;
+			}
+			if (assign_count > 0) {
+				if (assign_recv_count == 1) return assign_recv_first;
+				if (assign_recv_count > 1) {
+					out_ambig.write(true);
+					return assign_recv_first;
+				}
+				if (assign_count == 1) return assign_first;
+				out_ambig.write(true);
+				return assign_first;
+			}
+		}
+		return Option<MethodId>.NONE;
+	}
+
+	pub fn find_struct_method(*self, sid: StructId, name: str): Option<MethodId> {
+		val ms = self.structs.at_ptr(sid.value as usz).methods.clone();
+		for (mid in ms) {
+			val m = self.methods[mid.value as usz];
+			if (!m.operator && !m.is_drop && m.name == name) return Option<MethodId>.SOME(mid);
+		}
+		for (mid in ms) {
+			val m = self.methods[mid.value as usz];
+			if (!m.is_drop && m.name == name) return Option<MethodId>.SOME(mid);
+		}
+		return Option<MethodId>.NONE;
+	}
+
+	pub fn find_struct_static_method(*self, sid: StructId, name: str): Option<MethodId> {
+		val ms = self.structs.at_ptr(sid.value as usz).methods.clone();
+		for (mid in ms) {
+			val m = self.methods[mid.value as usz];
+			if (!m.operator && m.is_static && m.name == name) return Option<MethodId>.SOME(mid);
+		}
+		for (mid in ms) {
+			val m = self.methods[mid.value as usz];
+			if (m.is_static && m.name == name) return Option<MethodId>.SOME(mid);
+		}
+		return Option<MethodId>.NONE;
+	}
+
+	pub fn find_struct_ctor_arity(*self, sid: StructId, argc: usz): Option<MethodId> {
+		val ms = self.structs.at_ptr(sid.value as usz).methods.clone();
+		for (mid in ms) {
+			val m = self.methods[mid.value as usz];
+			val fd = self.types[m.fn_type.value as usz].data;
+			if (m.is_static && m.is_new && fd is TypePayload.Fn as fn_t && fn_t.param_types.len == argc) {
+				return Option<MethodId>.SOME(mid);
+			}
+		}
+		for (mid in ms) {
+			val m = self.methods[mid.value as usz];
+			val fd = self.types[m.fn_type.value as usz].data;
+			if (m.is_static && m.is_new && fd is TypePayload.Fn as fn_t) {
+				if (fn_t.is_variadic && fn_t.param_types.len > 0 && argc >= fn_t.param_types.len - 1) {
+					return Option<MethodId>.SOME(mid);
+				}
+			}
+		}
+		return Option<MethodId>.NONE;
+	}
+
+	pub fn find_struct_static_method_arity(*self, sid: StructId, name: str, argc: usz): Option<MethodId> {
+		val ms = self.structs.at_ptr(sid.value as usz).methods.clone();
+		for (pass in 0..<4) {
+			val want_op = pass in [1, 3];
+			val want_var = pass in [2, 3];
+			for (mid in ms) {
+				val m = self.methods[mid.value as usz];
+				if (!want_op && m.operator) continue;
+				if (!m.is_static || m.name != name) continue;
+				val fd = self.types[m.fn_type.value as usz].data;
+				if (fd is TypePayload.Fn as fn_t) {
+					val ok = if (want_var) (
+						fn_t.is_variadic && fn_t.param_types.len > 0 && argc >= fn_t.param_types.len - 1
+					) else (fn_t.param_types.len == argc);
+					if (ok) return Option<MethodId>.SOME(mid);
+				}
+			}
+		}
+		return Option<MethodId>.NONE;
+	}
+
+	pub fn find_struct_method_arity(*self, sid: StructId, name: str, argc: usz): Option<MethodId> {
+		val ms = self.structs.at_ptr(sid.value as usz).methods.clone();
+		for (pass in 0..<4) {
+			val want_op = pass in [1, 3];
+			val want_var = pass in [2, 3];
+			for (mid in ms) {
+				val m = self.methods[mid.value as usz];
+				if (!want_op && m.operator) continue;
+				if (m.is_drop || m.is_static || m.name != name) continue;
+				val fd = self.types[m.fn_type.value as usz].data;
+				if (fd is TypePayload.Fn as fn_t) {
+					val ok = if (want_var) (
+						fn_t.is_variadic && fn_t.param_types.len > 0 && argc >= fn_t.param_types.len - 1
+					) else (fn_t.param_types.len == argc);
+					if (ok) return Option<MethodId>.SOME(mid);
+				}
+			}
+		}
+		return Option<MethodId>.NONE;
+	}
+
+	pub fn count_struct_static_method_arity(*self, sid: StructId, name: str, argc: usz): usz =>
+		self.count_method_cands(self.structs.at_ptr(sid.value as usz).methods, name, argc, true);
+
+	pub fn count_struct_method_arity(*self, sid: StructId, name: str, argc: usz): usz =>
+		self.count_method_cands(self.structs.at_ptr(sid.value as usz).methods, name, argc, false);
+
+	pub fn has_ambiguous_struct_method_arity(*self, sid: StructId, name: str, argc: usz): bool {
+		val ms = self.structs.at_ptr(sid.value as usz).methods.clone();
+		var count: usz = 0;
+		var seen_const = false;
+		var seen_mut = false;
+		for (mid in ms) {
+			val m = self.methods[mid.value as usz];
+			if (m.operator || m.is_drop || m.is_static || m.name != name) continue;
+			val fd = self.types[m.fn_type.value as usz].data;
+			if (fd is TypePayload.Fn as fn_t) {
+				val arity_ok = fn_t.param_types.len == argc || (
+					fn_t.is_variadic
+					&& fn_t.param_types.len > 0
+					&& argc >= fn_t.param_types.len - 1
+				);
+				if (!arity_ok) continue;
+				count++;
+				if (self.method_is_const_receiver(mid)) seen_const = true;
+				else if (self.method_is_mut_receiver(mid)) seen_mut = true;
+			}
+		}
+		if (count <= 1) return false;
+		if (count == 2 && seen_const && seen_mut) return false;
+		return true;
+	}
+
+	pub fn find_struct_method_overload(*self, sid: StructId, name: str, argc: usz, recv_is_mut: bool): Option<MethodId> {
+		val ms = self.structs.at_ptr(sid.value as usz).methods.clone();
+		for (pass in 0..<4) {
+			val want_op = pass in [1, 3];
+			val want_var = pass in [2, 3];
+			var first_match = Option<MethodId>.NONE;
+			var matched_count: usz = 0;
+			var const_match = Option<MethodId>.NONE;
+			var mut_match = Option<MethodId>.NONE;
+			for (mid in ms) {
+				val m = self.methods[mid.value as usz];
+				if (!want_op && m.operator) continue;
+				if (m.is_drop || m.is_static || m.name != name) continue;
+				val fd = self.types[m.fn_type.value as usz].data;
+				if (fd is TypePayload.Fn as fn_t) {
+					val ok = if (want_var) (
+						fn_t.is_variadic && fn_t.param_types.len > 0 && argc >= fn_t.param_types.len - 1
+					) else (fn_t.param_types.len == argc);
+					if (!ok) continue;
+					matched_count++;
+					if (first_match.is_none()) first_match = Option<MethodId>.SOME(mid);
+					if (self.method_is_const_receiver(mid) && const_match.is_none()) const_match = Option<MethodId>.SOME(mid);
+					if (self.method_is_mut_receiver(mid) && mut_match.is_none()) mut_match = Option<MethodId>.SOME(mid);
+				}
+			}
+			if (matched_count == 1) return first_match;
+			if (matched_count == 2 && const_match.is_some() && mut_match.is_some()) {
+				return if (recv_is_mut) mut_match else const_match;
+			}
+			if (first_match.is_some()) return first_match;
+		}
+		return Option<MethodId>.NONE;
+	}
+
+	pub fn find_struct_method_c(*self, sid: StructId, c_name: str): Option<MethodId> {
+		val ms = self.structs.at_ptr(sid.value as usz).methods.clone();
+		for (mid in ms) {
+			if (self.methods[mid.value as usz].c_name == c_name) return Option<MethodId>.SOME(mid);
+		}
+		return Option<MethodId>.NONE;
+	}
+
+	pub fn find_struct_operator(*self, sid: StructId, op_name: str, *arg_types: List<TypeId>, recv_is_mut: bool = false): Option<MethodId> {
+		var exact_match = Option<MethodId>.NONE;
+		var assign_match = Option<MethodId>.NONE;
+		val ms = self.structs.at_ptr(sid.value as usz).methods.clone();
+		for (mid in ms) {
+			val m = self.methods[mid.value as usz];
+			if (!m.operator || m.name != op_name) continue;
+			val fd = self.types[m.fn_type.value as usz].data;
+			if (fd is TypePayload.Fn as fn_t) {
+				if (fn_t.param_types.len != arg_types.len) continue;
+				var all_exact = true;
+				var all_assign = true;
+				for (i in 1..<arg_types.len) {
+					val param_t = fn_t.param_types[i];
+					val arg_t = arg_types[i];
+					if (!self.can_assign(param_t, arg_t)) {
+						all_assign = false;
+						all_exact = false;
+						break;
+					}
+					if (self.type_kind(param_t) != self.type_kind(arg_t)) all_exact = false;
+				}
+				if (all_exact) {
+					if (self.method_receiver_matches_mut(mid, recv_is_mut)) return Option<MethodId>.SOME(mid);
+					if (exact_match.is_none()) exact_match = Option<MethodId>.SOME(mid);
+				}
+				if (all_assign) {
+					if (
+						self.method_receiver_matches_mut(mid, recv_is_mut)
+						&& assign_match.is_none()
+					) {
+						assign_match = Option<MethodId>.SOME(mid);
+					} else if (assign_match.is_none()) {
+						assign_match = Option<MethodId>.SOME(mid);
+					}
+				}
+			}
+		}
+		if (exact_match.is_some()) return exact_match;
+		return assign_match;
+	}
+
+	pub fn find_enum_method(*self, eid: EnumId, name: str): Option<MethodId> {
+		val ms = self.enums.at_ptr(eid.value as usz).methods.clone();
+		for (mid in ms) {
+			val m = self.methods[mid.value as usz];
+			if (!m.operator && !m.is_drop && m.name == name) return Option<MethodId>.SOME(mid);
+		}
+		for (mid in ms) {
+			val m = self.methods[mid.value as usz];
+			if (!m.is_drop && m.name == name) return Option<MethodId>.SOME(mid);
+		}
+		return Option<MethodId>.NONE;
+	}
+
+	pub fn find_enum_static_method(*self, eid: EnumId, name: str): Option<MethodId> {
+		val ms = self.enums.at_ptr(eid.value as usz).methods.clone();
+		for (mid in ms) {
+			val m = self.methods[mid.value as usz];
+			if (!m.operator && m.is_static && m.name == name) return Option<MethodId>.SOME(mid);
+		}
+		for (mid in ms) {
+			val m = self.methods[mid.value as usz];
+			if (m.is_static && m.name == name) return Option<MethodId>.SOME(mid);
+		}
+		return Option<MethodId>.NONE;
+	}
+
+	pub fn find_enum_method_arity(*self, eid: EnumId, name: str, argc: usz): Option<MethodId> {
+		val ms = self.enums.at_ptr(eid.value as usz).methods.clone();
+		for (mid in ms) {
+			val m = self.methods[mid.value as usz];
+			val fd = self.types[m.fn_type.value as usz].data;
+			if (!m.is_drop && !m.is_static && m.name == name && fd is TypePayload.Fn as fn_t && fn_t.param_types.len == argc) {
+				return Option<MethodId>.SOME(mid);
+			}
+		}
+		return Option<MethodId>.NONE;
+	}
+
+	pub fn find_enum_static_method_arity(*self, eid: EnumId, name: str, argc: usz): Option<MethodId> {
+		val ms = self.enums.at_ptr(eid.value as usz).methods.clone();
+		for (mid in ms) {
+			val m = self.methods[mid.value as usz];
+			val fd = self.types[m.fn_type.value as usz].data;
+			if (m.is_static && m.name == name && fd is TypePayload.Fn as fn_t && fn_t.param_types.len == argc) {
+				return Option<MethodId>.SOME(mid);
+			}
+		}
+		return Option<MethodId>.NONE;
+	}
+
+	pub fn find_enum_ctor_arity(*self, eid: EnumId, argc: usz): Option<MethodId> {
+		val ms = self.enums.at_ptr(eid.value as usz).methods.clone();
+		for (mid in ms) {
+			val m = self.methods[mid.value as usz];
+			val fd = self.types[m.fn_type.value as usz].data;
+			if (m.is_static && m.is_new && fd is TypePayload.Fn as fn_t && fn_t.param_types.len == argc) {
+				return Option<MethodId>.SOME(mid);
+			}
+		}
+		for (mid in ms) {
+			val m = self.methods[mid.value as usz];
+			val fd = self.types[m.fn_type.value as usz].data;
+			if (m.is_static && m.is_new && fd is TypePayload.Fn as fn_t) {
+				if (fn_t.is_variadic && fn_t.param_types.len > 0 && argc >= fn_t.param_types.len - 1) {
+					return Option<MethodId>.SOME(mid);
+				}
+			}
+		}
+		return Option<MethodId>.NONE;
+	}
+
+	pub fn find_enum_method_c(*self, eid: EnumId, c_name: str): Option<MethodId> {
+		val ms = self.enums.at_ptr(eid.value as usz).methods.clone();
+		for (mid in ms) {
+			if (self.methods[mid.value as usz].c_name == c_name) return Option<MethodId>.SOME(mid);
+		}
+		return Option<MethodId>.NONE;
+	}
+
+}

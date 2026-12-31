@@ -1,21 +1,19 @@
 mod compiler.semantic.symbols;
 
 use std.collections.*;
+use std.option.Option;
 
 use compiler.ast.*;
+use compiler.lexer.TokenType;
 use compiler.semantic.types.*;
 
 /*
  * ============================================================================
  * compiler.semantic.symbols.annotations — Semantic side-tables and annotations
  *
- * Provides external side-table annotations decoupling semantic metadata from
- * purely syntactic AST nodes:
- *   - `IsPatternInfo`: Tag and payload access metadata for `is` pattern lowering.
- *   - `AnnotationEntry`: Per-node annotation for monomorphized instances sharing
- *     a template AST.
- *   - `SemanticTable`: Global side-table mapping node addresses to resolved types,
- *     resolved methods, lowered replacements, and pattern metadata.
+ * External side-table annotations mapping typed AST IDs (`ExprId`, `StmtId`,
+ * `TypeRefId`, `DeclId`) to dense semantic IDs (`TypeId`, `MethodId`, `EnumId`,
+ * `StructId`, `InstanceId`).
  * ============================================================================
  */
 
@@ -31,30 +29,27 @@ pub enum IsPatternKind {
 	TAGGED_STRUCT_DATA
 }
 
-// Resolved tag and payload access metadata for an `is` pattern expression.
 pub struct IsPatternInfo {
 	pub kind: IsPatternKind = IsPatternKind.NONE,
 	pub is_ptr: bool = false,
 	pub tag_value: i64 = 0,
 	pub has_tag_value: bool = false,
 	pub tag_field_idx: i32 = 0,
-	pub enum_info: ?*EnumInfo = null,
-	pub payload_struct: ?*StructType = null,
+	pub enum_id: Option<EnumId> = Option<EnumId>.NONE,
+	pub payload_struct: Option<StructId> = Option<StructId>.NONE,
 	pub payload_ptr: bool = false,
 	pub tag_const_fallback: str = ""
 }
 
-// Captured outer local variable or parameter in a non-escaping stack lambda.
 pub struct LambdaCapture {
 	pub name: str = "",
-	pub ty: ?*Type = null,
+	pub ty: Option<TypeId> = Option<TypeId>.NONE,
 	pub is_mutable: bool = false
 }
 
-// Synthesized metadata for a checked lambda closure expression.
 pub struct LambdaInfo {
 	pub id: usz = 0,
-	pub fn_type: ?*Type = null,
+	pub fn_type: Option<TypeId> = Option<TypeId>.NONE,
 	pub captures: List<LambdaCapture> = List()
 }
 
@@ -64,77 +59,255 @@ impl LambdaInfo {
 
 }
 
-/*
- * One per-node annotation entry for a function or method instance whose body
- * shares the generic template's AST.
- */
-pub struct AnnotationEntry {
-	pub ty: ?*Type = null,
-	pub method: ?*MethodInfo = null,
-	pub resolved: ?&AstNode = null,
-	pub obj_replace: ?&AstNode = null,
-	pub var_ty: ?*Type = null,
-	pub init_override: ?&AstNode = null,
-	pub is_info: ?*IsPatternInfo = null,
-	pub lambda_info: ?*LambdaInfo = null,
-	pub ident_name: str = "",
-	pub has_ident_name: bool = false,
-	pub is_predicate: bool = false,
-	pub is_closure_call: bool = false
+pub enum AutoAddr {
+	NONE,
+	ADDR_OF,
+	DEREF
+}
+
+pub enum ExprDecision {
+	NONE,
+	StructCtor(sid: StructId),
+	EnumCtor(eid: EnumId, variant_idx: u32, is_fault: bool, fn_display: str),
+	ConstInt(value: i64, is_signed: bool),
+	ConstLit(lit_kind: Literal, raw_text: str),
+	ConstRef(c_name: str),
+	DirectCall(c_name: str, sym_id: SymbolId),
+	DirectMethodCall(c_name: str, sym_id: SymbolId, addr_of_recv: bool, is_safe: bool),
+	EnumValueCtor,
+	InMethod(method: MethodId, swap_args: bool),
+	InPayloadTag,
+	WhenSubject
+}
+
+pub struct IndexWriteDecision {
+	pub set_method: MethodId,
+	pub get_method: Option<MethodId> = Option<MethodId>.NONE,
+	pub compound_op: TokenType = TokenType.EQUAL,
+	pub is_update: bool = false,
+	pub is_float_one: bool = false,
+	pub target_is_ptr: bool = false,
+	pub val_ty: TypeId = TypeId(0),
+	pub idx_ty: TypeId = TypeId(0)
+}
+
+pub enum ForKind {
+	RANGE,
+	ITER_TRAIT,
+	DATA_SLICE
+}
+
+pub struct ForDecision {
+	pub kind: ForKind = ForKind.DATA_SLICE,
+	pub elem_ty: TypeId = TypeId(0),
+	pub iter_ty: TypeId = TypeId(0),
+	pub count_method: Option<MethodId> = Option<MethodId>.NONE,
+	pub at_method: Option<MethodId> = Option<MethodId>.NONE,
+	pub at_is_ptr: bool = false,
+	pub unpack_method: Option<MethodId> = Option<MethodId>.NONE,
+	pub is_open: bool = false,
+	pub is_half_open: bool = false
+}
+
+pub struct BodyDecisions {
+	pub expr_types: HashMap<ExprId, TypeId> = HashMap(),
+	pub type_ref_types: HashMap<TypeRefId, TypeId> = HashMap(),
+	pub expr_methods: HashMap<ExprId, MethodId> = HashMap(),
+	pub stmt_methods: HashMap<StmtId, MethodId> = HashMap(),
+	pub is_patterns: HashMap<ExprId, IsPatternInfo> = HashMap(),
+	pub target_is_patterns: HashMap<TypeRefId, IsPatternInfo> = HashMap(),
+	pub predicate_patterns: HashMap<ExprId, bool> = HashMap(),
+	pub lambdas: HashMap<ExprId, LambdaInfo> = HashMap(),
+	pub closure_calls: HashMap<ExprId, bool> = HashMap(),
+	pub expr_ident_names: HashMap<ExprId, str> = HashMap(),
+	pub stmt_var_types: HashMap<StmtId, TypeId> = HashMap(),
+	pub auto_addrs: HashMap<ExprId, AutoAddr> = HashMap(),
+	pub expr_decisions: HashMap<ExprId, ExprDecision> = HashMap(),
+	pub index_writes: HashMap<ExprId, IndexWriteDecision> = HashMap(),
+	pub for_decisions: HashMap<StmtId, ForDecision> = HashMap()
+}
+
+impl BodyDecisions {
+
+	pub fn free(&self) {
+		self.expr_types.reset();
+		self.type_ref_types.reset();
+		self.expr_methods.reset();
+		self.stmt_methods.reset();
+		self.is_patterns.reset();
+		self.target_is_patterns.reset();
+		self.predicate_patterns.reset();
+		self.lambdas.reset();
+		self.closure_calls.reset();
+		self.expr_ident_names.reset();
+		self.stmt_var_types.reset();
+		self.auto_addrs.reset();
+		self.expr_decisions.reset();
+		self.index_writes.reset();
+		self.for_decisions.reset();
+	}
+
+	pub fn set_expr_type(&self, id: ExprId, ty: TypeId) {
+		self.expr_types[id] = ty;
+	}
+
+	pub fn get_expr_type(*self, id: ExprId): Option<TypeId> {
+		val p = self.expr_types.get(id) ?: return Option<TypeId>.NONE;
+		return Option<TypeId>.SOME(p.read());
+	}
+
+	pub fn set_type_ref_type(&self, id: TypeRefId, ty: TypeId) {
+		self.type_ref_types[id] = ty;
+	}
+
+	pub fn get_type_ref_type(*self, id: TypeRefId): Option<TypeId> {
+		val p = self.type_ref_types.get(id) ?: return Option<TypeId>.NONE;
+		return Option<TypeId>.SOME(p.read());
+	}
+
+	pub fn set_expr_method(&self, id: ExprId, mid: MethodId) {
+		self.expr_methods[id] = mid;
+	}
+
+	pub fn get_expr_method(*self, id: ExprId): Option<MethodId> {
+		val p = self.expr_methods.get(id) ?: return Option<MethodId>.NONE;
+		return Option<MethodId>.SOME(p.read());
+	}
+
+	pub fn set_stmt_method(&self, id: StmtId, mid: MethodId) {
+		self.stmt_methods[id] = mid;
+	}
+
+	pub fn get_stmt_method(*self, id: StmtId): Option<MethodId> {
+		val p = self.stmt_methods.get(id) ?: return Option<MethodId>.NONE;
+		return Option<MethodId>.SOME(p.read());
+	}
+
+	pub fn set_is_pattern(&self, id: ExprId, info: IsPatternInfo) {
+		self.is_patterns[id] = info;
+	}
+
+	pub fn has_is_pattern(*self, id: ExprId): bool => self.is_patterns.get(id) != null;
+
+	pub fn get_is_pattern(*self, id: ExprId): IsPatternInfo {
+		val p = self.is_patterns.get(id) ?: return IsPatternInfo();
+		return p.read();
+	}
+
+	pub fn set_target_is_pattern(&self, id: TypeRefId, info: IsPatternInfo) {
+		self.target_is_patterns[id] = info;
+	}
+
+	pub fn get_target_is_pattern(*self, id: TypeRefId): IsPatternInfo {
+		val p = self.target_is_patterns.get(id) ?: return IsPatternInfo();
+		return p.read();
+	}
+
+	pub fn set_predicate_pattern(&self, id: ExprId) {
+		self.predicate_patterns[id] = true;
+	}
+
+	pub fn is_predicate_pattern(*self, id: ExprId): bool =>
+		self.predicate_patterns.get(id) != null;
+
+	pub fn set_lambda_info(&self, id: ExprId, info: LambdaInfo) {
+		self.lambdas[id] = info;
+	}
+
+	pub fn has_lambda_info(*self, id: ExprId): bool => self.lambdas.get(id) != null;
+
+	pub fn get_lambda_info(*self, id: ExprId): LambdaInfo {
+		val p = self.lambdas.get(id) ?: return LambdaInfo();
+		return p.clone();
+	}
+
+	pub fn set_closure_call(&self, id: ExprId) {
+		self.closure_calls[id] = true;
+	}
+
+	pub fn is_closure_call(*self, id: ExprId): bool => self.closure_calls.get(id) != null;
+
+	pub fn set_expr_ident_name(&self, id: ExprId, name: str) {
+		self.expr_ident_names[id] = name;
+	}
+
+	pub fn has_expr_ident_name(*self, id: ExprId): bool => self.expr_ident_names.get(id) != null;
+
+	pub fn get_expr_ident_name(*self, id: ExprId): str {
+		val p = self.expr_ident_names.get(id) ?: return "";
+		return p.read();
+	}
+
+	pub fn expr_c_name(*self, id: ExprId, fallback: str): str {
+		val p = self.expr_ident_names.get(id) ?: return fallback;
+		return p.read();
+	}
+
+	pub fn set_stmt_var_type(&self, id: StmtId, ty: TypeId) {
+		self.stmt_var_types[id] = ty;
+	}
+
+	pub fn get_stmt_var_type(*self, id: StmtId): Option<TypeId> {
+		val p = self.stmt_var_types.get(id) ?: return Option<TypeId>.NONE;
+		return Option<TypeId>.SOME(p.read());
+	}
+
+	pub fn set_auto_addr(&self, id: ExprId, aa: AutoAddr) {
+		self.auto_addrs[id] = aa;
+	}
+
+	pub fn get_auto_addr(*self, id: ExprId): AutoAddr {
+		val p = self.auto_addrs.get(id) ?: return AutoAddr.NONE;
+		return p.read();
+	}
+
+	pub fn set_expr_decision(&self, id: ExprId, d: ExprDecision) {
+		self.expr_decisions[id] = d;
+	}
+
+	pub fn get_expr_decision(*self, id: ExprId): ExprDecision {
+		val p = self.expr_decisions.get(id) ?: return ExprDecision.NONE;
+		return p.read();
+	}
+
+	pub fn set_index_write(&self, id: ExprId, iw: IndexWriteDecision) {
+		self.index_writes[id] = iw;
+	}
+
+	pub fn get_index_write(*self, id: ExprId): Option<IndexWriteDecision> {
+		val p = self.index_writes.get(id) ?: return Option<IndexWriteDecision>.NONE;
+		return Option<IndexWriteDecision>.SOME(p.read());
+	}
+
+	pub fn set_for_decision(&self, id: StmtId, fd: ForDecision) {
+		self.for_decisions[id] = fd;
+	}
+
+	pub fn get_for_decision(*self, id: StmtId): Option<ForDecision> {
+		val p = self.for_decisions.get(id) ?: return Option<ForDecision>.NONE;
+		return Option<ForDecision>.SOME(p.read());
+	}
+
 }
 
 pub struct SemanticTable {
-	pub node_types: HashMap<usz, *Type> = HashMap(),
-	pub resolved_methods: HashMap<usz, *MethodInfo> = HashMap(),
-	pub resolved_nodes: HashMap<usz, &AstNode> = HashMap(),
-	pub node_instances: HashMap<usz, &InstanceRecord> = HashMap(),
-	pub is_patterns: HashMap<usz, IsPatternInfo> = HashMap(),
-	pub predicate_patterns: HashMap<usz, bool> = HashMap(),
-	pub lambdas: HashMap<usz, LambdaInfo> = HashMap(),
-	pub closure_calls: HashMap<usz, bool> = HashMap(),
-	pub fn_types: HashMap<usz, &Type> = HashMap(),
-	// Canonical resolved TypePayload.Fn signature for every concrete FnDecl node
-	pub fn_sigs: HashMap<usz, *Type> = HashMap(),
-	pub ident_names: HashMap<usz, str> = HashMap(),
-	pub obj_replaces: HashMap<usz, &AstNode> = HashMap(),
-	pub var_types: HashMap<usz, *Type> = HashMap(),
+	pub body: BodyDecisions = BodyDecisions(),
+	// Canonical resolved TypePayload.Fn signature for every concrete FnDecl ID
+	pub fn_sigs: HashMap<DeclId, TypeId> = HashMap(),
+	pub decl_c_names: HashMap<DeclId, str> = HashMap(),
+	pub decl_var_types: HashMap<DeclId, TypeId> = HashMap(),
 	pub next_lambda_id: usz = 1,
 	pub next_fault_code: u32 = 1,
-	pub main_uses_any_fault: bool = false,
-	// Cross-pass mutability tracking keyed by decl_key for LSP unmutated `var` / `&self` lints
-	pub checked_var_decls: HashMap<str, bool> = HashMap(),
-	pub checked_mut_self_fns: HashMap<str, bool> = HashMap(),
-	pub mutated_decl_keys: HashMap<str, bool> = HashMap(),
-	// Postfix `!` locations ("U:<fid>:<line>:<col>") on pointers already proven non-null
-	pub unnecessary_unwraps: HashMap<str, bool> = HashMap(),
-	// VarDeclStmt node addresses whose `needs_drop` local requires a runtime drop-flag
-	pub drop_flag_vars: HashMap<usz, bool> = HashMap(),
-	// Originating module for cloned/instantiated FnDecl nodes
-	pub fn_modules: HashMap<usz, str> = HashMap()
+	pub main_uses_any_fault: bool = false
 }
 
 impl SemanticTable {
 
 	pub fn free(&self) {
-		self.node_types.reset();
-		self.resolved_methods.reset();
-		self.resolved_nodes.reset();
-		self.node_instances.reset();
-		self.is_patterns.reset();
-		self.predicate_patterns.reset();
-		self.lambdas.reset();
-		self.closure_calls.reset();
-		self.fn_types.reset();
+		self.body.free();
 		self.fn_sigs.reset();
-		self.ident_names.reset();
-		self.obj_replaces.reset();
-		self.var_types.reset();
-		self.checked_var_decls.reset();
-		self.checked_mut_self_fns.reset();
-		self.mutated_decl_keys.reset();
-		self.unnecessary_unwraps.reset();
-		self.drop_flag_vars.reset();
-		self.fn_modules.reset();
+		self.decl_c_names.reset();
+		self.decl_var_types.reset();
 	}
 
 }

@@ -1,8 +1,8 @@
 mod compiler.semantic.symbols;
 
-use std.memory.*;
 use std.string.*;
 use std.collections.*;
+use std.option.Option;
 
 use compiler.core.*;
 use compiler.ast.*;
@@ -10,158 +10,216 @@ use compiler.semantic.types.*;
 
 /*
  * ============================================================================
- * compiler.semantic.symbols.table — Global Symbol Table
+ * compiler.semantic.symbols.table — Value-owned SymbolStore
  *
- * Coordinates scoped symbol lookups, module registrations, imports, enum and
- * trait catalogues, canonical primitive methods, and semantic side-tables.
+ * Owns all symbols, lexical scopes, module scopes, imports, generic registries,
+ * and semantic side-tables using dense `u32` IDs. Does NOT own `TypeStore`
+ * and uses value-owned dense-ID pools exclusively.
  * ============================================================================
  */
 
-pub type MutTypeEntry(&Type);
-
-pub struct SymbolTable {
-	pub current_scope: &Scope,
-	owned_arena: Arena = Arena.empty(),
-	pub arena_ref: ?&Arena = null,
-	pub sem: &SemanticTable,
+pub struct SymbolStore {
+	pub symbols: List<Symbol> = List(),
+	pub scopes: List<Scope> = List(),
+	pub modules: List<ModuleScope> = List(),
+	pub module_map: HashMap<str, ModuleId> = HashMap(),
+	pub current_scope: ScopeId = ScopeId(0),
+	pub sem: SemanticTable = SemanticTable(),
 	pub current_module: str = "",
-	pub modules: List<&ModuleScope> = List(),
-	pub module_map: HashMap<str, &ModuleScope> = HashMap(),
 	pub imports: List<ImportBinding> = List(),
-	pub enums: List<&EnumInfo> = List(),
-	pub enum_map: HashMap<str, &EnumInfo> = HashMap(),
-	pub traits: List<&TraitInfo> = List(),
-	pub trait_map: HashMap<str, &TraitInfo> = HashMap(),
-	pub c_name_map: HashMap<str, *Symbol> = HashMap(),
-	pub struct_const_map: HashMap<str, *Symbol> = HashMap(),
+	pub c_name_map: HashMap<str, SymbolId> = HashMap(),
+	pub struct_const_map: HashMap<str, SymbolId> = HashMap(),
 	pub explicit_imports: HashMap<str, ImportBinding> = HashMap(),
 	pub wildcard_imports: List<ImportBinding> = List(),
-	pub assoc_types: HashMap<str, *Type> = HashMap(),
+	pub assoc_types: HashMap<str, TypeId> = HashMap(),
 	pub gen: GenericRegistry = GenericRegistry(),
-	pub prims: ?*PrimTypes = null,
-	pub struct_types: List<MutTypeEntry> = List(),
 	pub sources: ?*SourceMap = null
 }
 
-impl SymbolTable {
+impl SymbolStore {
 
 	pub new() {
-		var owned = Arena();
-		val root_scope = owned.create_val(Scope());
-		val prims = owned.create_val(PrimTypes(owned));
-		val sem = owned.create_val(SemanticTable());
-		var st = Self(root_scope, owned, null, sem);
-		st.prims = prims;
-		return st;
+		var ss = Self();
+		ss.scopes += Scope();
+		return ss;
 	}
 
-	pub new(arena: &Arena) {
-		val root_scope = arena.create_val(Scope());
-		val prims = arena.create_val(PrimTypes(arena));
-		val sem = arena.create_val(SemanticTable());
-		var st = Self(root_scope, Arena.empty(), arena, sem);
-		st.prims = prims;
-		return st;
-	}
-
-	pub fn arena_ptr(&self): &Arena => self.arena_ref ?: self.owned_arena;
-
-	pub fn free(*self) {
+	pub fn free(&self) {
 		self.sem.free();
-		for (m in self.modules) {
-			m.symbols.reset();
-			m.sym_map.reset();
+		self.gen.free();
+		for (i in 0..<self.modules.len) {
+			self.modules.at_ptr(i).symbols.reset();
+			self.modules.at_ptr(i).sym_map.reset();
+		}
+		self.modules.reset();
+		self.module_map.reset();
+		self.symbols.reset();
+		self.scopes.reset();
+		self.imports.reset();
+		self.c_name_map.reset();
+		self.struct_const_map.reset();
+		self.explicit_imports.reset();
+		self.wildcard_imports.reset();
+		self.assoc_types.reset();
+	}
+
+	// ------------------------------------------------------------------------
+	// Pool Accessors & Mutators
+	// ------------------------------------------------------------------------
+
+	pub op get(*self, id: SymbolId): Symbol => self.symbols[id.value as usz];
+	pub op get(*self, id: ScopeId): Scope => self.scopes.at_ptr(id.value as usz).clone();
+
+	pub fn symbol_at(*self, id: SymbolId): Symbol => self.symbols[id.value as usz];
+	pub fn scope_at(*self, id: ScopeId): Scope => self.scopes.at_ptr(id.value as usz).clone();
+
+	pub fn set_symbol_type(&self, sid: SymbolId, ty: TypeId) {
+		self.symbols.at_ptr(sid.value as usz).type_id = ty;
+	}
+
+	pub fn set_symbol_mutated(&self, sid: SymbolId, mutated: bool) {
+		self.symbols.at_ptr(sid.value as usz).mutated = mutated;
+	}
+
+	pub fn set_symbol_moved(&self, sid: SymbolId, moved: bool) {
+		self.symbols.at_ptr(sid.value as usz).is_moved = moved;
+	}
+
+	pub fn set_symbol_needs_drop_flag(&self, sid: SymbolId, needed: bool) {
+		self.symbols.at_ptr(sid.value as usz).needs_drop_flag = needed;
+	}
+
+	pub fn set_symbol_untyped_int_cleared(&self, sid: SymbolId) {
+		val idx = sid.value as usz;
+		self.symbols.at_ptr(idx).untyped_int_decl = Option<StmtId>.NONE;
+		self.symbols.at_ptr(idx).untyped_int_init = Option<ExprId>.NONE;
+	}
+
+	pub fn set_symbol_untyped_int_signed(&self, sid: SymbolId, signed: bool) {
+		self.symbols.at_ptr(sid.value as usz).untyped_int_signed = signed;
+	}
+
+	pub fn set_symbol_c_name(&self, sid: SymbolId, c_name: str) {
+		val idx = sid.value as usz;
+		self.symbols.at_ptr(idx).c_name = c_name;
+		if (!c_name.empty() && c_name != self.symbols[idx].name) {
+			self.c_name_map[c_name] = sid;
 		}
 	}
 
-	pub fn set_node_type(*self, node: ?*AstNode, ty: ?*Type) {
-		if (node == null || ty == null) return;
-		self.sem.node_types[node.addr()] = ty;
+	pub fn set_symbol_decl(&self, sid: SymbolId, decl: Option<DeclId>) {
+		self.symbols.at_ptr(sid.value as usz).decl = decl;
 	}
 
-	pub fn get_node_type(*self, node: ?*AstNode): ?*Type {
-		if (node == null) return null;
-		val p = self.sem.node_types.get(node.addr()) ?: return null;
+	pub fn set_symbol_orig_type(&self, sid: SymbolId, ty: TypeId) {
+		self.symbols.at_ptr(sid.value as usz).orig_type = Option<TypeId>.SOME(ty);
+	}
+
+	pub fn set_symbol_mutable(&self, sid: SymbolId, is_mut: bool) {
+		self.symbols.at_ptr(sid.value as usz).mutable = is_mut;
+	}
+
+	pub fn set_symbol_public(&self, sid: SymbolId, is_pub: bool) {
+		self.symbols.at_ptr(sid.value as usz).public = is_pub;
+	}
+
+	pub fn set_symbol_decl_key(&self, sid: SymbolId, key: str) {
+		self.symbols.at_ptr(sid.value as usz).decl_key = key;
+	}
+
+	// ------------------------------------------------------------------------
+	// Semantic Side-Table Accessors
+	// ------------------------------------------------------------------------
+
+	pub fn decisions_for(&self, rec: Option<InstanceId>): &BodyDecisions {
+		if (rec is .SOME as rid) return self.gen.record_decisions(rid.value);
+		return self.sem.body;
+	}
+
+	pub fn decisions_for_ro(*self, rec: Option<InstanceId>): *BodyDecisions {
+		if (rec is .SOME as rid) return self.gen.record_decisions_ro(rid.value);
+		return self.sem.body;
+	}
+
+	pub fn set_expr_type(&self, id: ExprId, ty: TypeId) =>
+		self.sem.body.set_expr_type(id, ty);
+
+	pub fn get_expr_type(*self, id: ExprId): Option<TypeId> =>
+		self.sem.body.get_expr_type(id);
+
+	pub fn set_type_ref_type(&self, id: TypeRefId, ty: TypeId) =>
+		self.sem.body.set_type_ref_type(id, ty);
+
+	pub fn get_type_ref_type(*self, id: TypeRefId): Option<TypeId> =>
+		self.sem.body.get_type_ref_type(id);
+
+	pub fn set_expr_method(&self, id: ExprId, mid: MethodId) =>
+		self.sem.body.set_expr_method(id, mid);
+
+	pub fn get_expr_method(*self, id: ExprId): Option<MethodId> =>
+		self.sem.body.get_expr_method(id);
+
+	pub fn set_stmt_method(&self, id: StmtId, mid: MethodId) =>
+		self.sem.body.set_stmt_method(id, mid);
+
+	pub fn get_stmt_method(*self, id: StmtId): Option<MethodId> =>
+		self.sem.body.get_stmt_method(id);
+
+	pub fn set_fn_sig(&self, did: DeclId, fn_ty: TypeId) {
+		self.sem.fn_sigs[did] = fn_ty;
+	}
+
+	pub fn get_fn_sig(*self, did: DeclId): Option<TypeId> {
+		val p = self.sem.fn_sigs.get(did) ?: return Option<TypeId>.NONE;
+		return Option<TypeId>.SOME(p.read());
+	}
+
+	pub fn set_decl_c_name(&self, did: DeclId, name: str) {
+		self.sem.decl_c_names[did] = name;
+	}
+
+	pub fn decl_c_name(*self, did: DeclId, fallback: str): str {
+		val p = self.sem.decl_c_names.get(did) ?: return fallback;
 		return p.read();
 	}
 
-	pub fn set_resolved_method(*self, node: ?*AstNode, mi: ?*MethodInfo) {
-		if (node == null || mi == null) return;
-		self.sem.resolved_methods[node.addr()] = mi;
+	pub fn set_decl_var_type(&self, did: DeclId, ty: TypeId) {
+		self.sem.decl_var_types[did] = ty;
 	}
 
-	pub fn get_resolved_method(*self, node: ?*AstNode): ?*MethodInfo {
-		if (node == null) return null;
-		val p = self.sem.resolved_methods.get(node.addr()) ?: return null;
-		return p.read();
+	pub fn get_decl_var_type(*self, did: DeclId): Option<TypeId> {
+		val p = self.sem.decl_var_types.get(did) ?: return Option<TypeId>.NONE;
+		return Option<TypeId>.SOME(p.read());
 	}
 
-	pub fn set_resolved_node(*self, node: ?*AstNode, r: ?&AstNode) {
-		if (node == null || r == null) return;
-		self.sem.resolved_nodes[node.addr()] = r;
-	}
+	pub fn set_is_pattern(&self, id: ExprId, info: IsPatternInfo) =>
+		self.sem.body.set_is_pattern(id, info);
 
-	pub fn get_resolved_node(*self, node: ?*AstNode): ?&AstNode {
-		if (node == null) return null;
-		val p = self.sem.resolved_nodes.get(node.addr()) ?: return null;
-		return p.read();
-	}
+	pub fn has_is_pattern(*self, id: ExprId): bool =>
+		self.sem.body.has_is_pattern(id);
 
-	pub fn set_node_instance(*self, node: ?*AstNode, rec: ?&InstanceRecord) {
-		if (node == null || rec == null) return;
-		self.sem.node_instances[node.addr()] = rec;
-	}
+	pub fn get_is_pattern(*self, id: ExprId): IsPatternInfo =>
+		self.sem.body.get_is_pattern(id);
 
-	pub fn get_node_instance(*self, node: ?*AstNode): ?&InstanceRecord {
-		if (node == null) return null;
-		val p = self.sem.node_instances.get(node.addr()) ?: return null;
-		return p.read();
-	}
+	pub fn set_target_is_pattern(&self, id: TypeRefId, info: IsPatternInfo) =>
+		self.sem.body.set_target_is_pattern(id, info);
 
-	pub fn set_fn_sig(*self, node: ?*AstNode, fn_ty: ?*Type) {
-		if (node == null || fn_ty == null) return;
-		self.sem.fn_sigs[node.addr()] = fn_ty;
-	}
+	pub fn get_target_is_pattern(*self, id: TypeRefId): IsPatternInfo =>
+		self.sem.body.get_target_is_pattern(id);
 
-	pub fn get_fn_sig(*self, node: ?*AstNode): ?*Type {
-		if (node == null) return null;
-		val p = self.sem.fn_sigs.get(node.addr()) ?: return null;
-		return p.read();
-	}
+	pub fn set_predicate_pattern(&self, id: ExprId) =>
+		self.sem.body.set_predicate_pattern(id);
 
-	pub fn set_is_pattern(*self, node: ?*AstNode, info: IsPatternInfo) {
-		if (node == null) return;
-		self.sem.is_patterns[node.addr()] = info;
-	}
+	pub fn is_predicate_pattern(*self, id: ExprId): bool =>
+		self.sem.body.is_predicate_pattern(id);
 
-	pub fn has_is_pattern(*self, node: ?*AstNode): bool {
-		if (node == null) return false;
-		return self.sem.is_patterns.get(node.addr()) != null;
-	}
-
-	pub fn get_is_pattern(*self, node: ?*AstNode): IsPatternInfo {
-		if (node == null) return IsPatternInfo();
-		val p = self.sem.is_patterns.get(node.addr()) ?: return IsPatternInfo();
-		return p.read();
-	}
-
-	pub fn set_predicate_pattern(*self, node: ?*AstNode) {
-		if (node == null) return;
-		self.sem.predicate_patterns[node.addr()] = true;
-	}
-
-	pub fn is_predicate_pattern(*self, node: ?*AstNode): bool {
-		if (node == null) return false;
-		return self.sem.predicate_patterns.get(node.addr()) != null;
-	}
-
-	pub fn alloc_lambda_id(*self): usz {
+	pub fn alloc_lambda_id(&self): usz {
 		val id = self.sem.next_lambda_id;
 		self.sem.next_lambda_id = id + 1;
 		return id;
 	}
 
-	pub fn alloc_fault_code(*self): u32 {
+	pub fn alloc_fault_code(&self): u32 {
 		val code = self.sem.next_fault_code;
 		self.sem.next_fault_code = code + 1;
 		return code;
@@ -173,350 +231,214 @@ impl SymbolTable {
 		return sf.path.replace_char('\\', '/');
 	}
 
-	pub fn set_lambda_info(*self, node: ?*AstNode, info: LambdaInfo) {
-		if (node == null) return;
-		self.sem.lambdas[node.addr()] = info;
-	}
+	pub fn set_lambda_info(&self, id: ExprId, info: LambdaInfo) =>
+		self.sem.body.set_lambda_info(id, info);
 
-	pub fn has_lambda_info(*self, node: ?*AstNode): bool {
-		if (node == null) return false;
-		return self.sem.lambdas.get(node.addr()) != null;
-	}
+	pub fn has_lambda_info(*self, id: ExprId): bool =>
+		self.sem.body.has_lambda_info(id);
 
-	pub fn get_lambda_info(*self, node: ?*AstNode): LambdaInfo {
-		if (node == null) return LambdaInfo();
-		val p = self.sem.lambdas.get(node.addr()) ?: return LambdaInfo();
-		return p.clone();
-	}
+	pub fn get_lambda_info(*self, id: ExprId): LambdaInfo =>
+		self.sem.body.get_lambda_info(id);
 
-	pub fn set_closure_call(*self, node: ?*AstNode) {
-		if (node == null) return;
-		self.sem.closure_calls[node.addr()] = true;
-	}
+	pub fn set_closure_call(&self, id: ExprId) =>
+		self.sem.body.set_closure_call(id);
 
-	pub fn is_closure_call(*self, node: ?*AstNode): bool {
-		if (node == null) return false;
-		return self.sem.closure_calls.get(node.addr()) != null;
-	}
+	pub fn is_closure_call(*self, id: ExprId): bool =>
+		self.sem.body.is_closure_call(id);
 
-	pub fn set_fn_module(*self, node: ?*AstNode, module: str) {
-		if (node == null || module.empty()) return;
-		self.sem.fn_modules[node.addr()] = module;
-	}
+	pub fn set_expr_ident_name(&self, id: ExprId, name: str) =>
+		self.sem.body.set_expr_ident_name(id, name);
 
-	pub fn get_fn_module(*self, node: ?*AstNode): str {
-		if (node == null) return "";
-		val p = self.sem.fn_modules.get(node.addr()) ?: return "";
-		return p.read();
-	}
+	pub fn has_expr_ident_name(*self, id: ExprId): bool =>
+		self.sem.body.has_expr_ident_name(id);
 
-	pub fn set_ident_name(*self, node: ?*AstNode, name: str) {
-		if (node == null) return;
-		self.sem.ident_names[node.addr()] = name;
-	}
+	pub fn get_expr_ident_name(*self, id: ExprId): str =>
+		self.sem.body.get_expr_ident_name(id);
 
-	pub fn has_ident_name(*self, node: ?*AstNode): bool {
-		if (node == null) return false;
-		return self.sem.ident_names.get(node.addr()) != null;
-	}
+	pub fn expr_c_name(*self, id: ExprId, fallback: str): str =>
+		self.sem.body.expr_c_name(id, fallback);
 
-	pub fn get_ident_name(*self, node: ?*AstNode): str {
-		if (node == null) return "";
-		val p = self.sem.ident_names.get(node.addr()) ?: return "";
-		return p.read();
-	}
+	pub fn set_stmt_var_type(&self, id: StmtId, ty: TypeId) =>
+		self.sem.body.set_stmt_var_type(id, ty);
 
-	pub fn node_c_name(*self, node: ?*AstNode, fallback: str): str {
-		if (node == null) return fallback;
-		val p = self.sem.ident_names.get(node.addr()) ?: return fallback;
-		return p.read();
-	}
+	pub fn get_stmt_var_type(*self, id: StmtId): Option<TypeId> =>
+		self.sem.body.get_stmt_var_type(id);
 
-	pub fn set_obj_replace(*self, node: ?*AstNode, obj: ?&AstNode) {
-		if (node == null || obj == null) return;
-		self.sem.obj_replaces[node.addr()] = obj;
-	}
+	pub fn set_auto_addr(&self, id: ExprId, aa: AutoAddr) =>
+		self.sem.body.set_auto_addr(id, aa);
 
-	pub fn get_obj_replace(*self, node: ?*AstNode): ?&AstNode {
-		if (node == null) return null;
-		val p = self.sem.obj_replaces.get(node.addr()) ?: return null;
-		return p.read();
-	}
+	pub fn get_auto_addr(*self, id: ExprId): AutoAddr =>
+		self.sem.body.get_auto_addr(id);
 
-	pub fn set_var_type(*self, node: ?*AstNode, ty: ?*Type) {
-		if (node == null || ty == null) return;
-		self.sem.var_types[node.addr()] = ty;
-	}
+	pub fn set_expr_decision(&self, id: ExprId, d: ExprDecision) =>
+		self.sem.body.set_expr_decision(id, d);
 
-	pub fn get_var_type(*self, node: ?*AstNode): ?*Type {
-		if (node == null) return null;
-		val p = self.sem.var_types.get(node.addr()) ?: return null;
-		return p.read();
-	}
+	pub fn get_expr_decision(*self, id: ExprId): ExprDecision =>
+		self.sem.body.get_expr_decision(id);
 
-	// Returns the enclosing local/parameter symbol if `name` is resolved in `boundary`
-	// or an ancestor scope of `boundary`, or null if resolved inside the lambda or globally.
-	pub fn lookup_local_at_or_above(*self, name: str, boundary: ?*Scope): ?*Symbol {
-		if (boundary == null) return null;
-		var curr: ?*Scope = self.current_scope;
-		var reached_boundary = false;
-		while (curr != null) {
-			if (curr == boundary) reached_boundary = true;
-			for (sym in curr) {
-				if (sym.name == name) {
-					if (
-						reached_boundary
-						&& sym.kind in [SymbolKind.VAR, SymbolKind.PARAM]
-					) return sym;
-					return null;
-				}
-			}
-			curr = curr.parent;
-		}
-		return null;
-	}
+	pub fn set_index_write(&self, id: ExprId, iw: IndexWriteDecision) =>
+		self.sem.body.set_index_write(id, iw);
 
-	// Returns the local/parameter symbol if `name` is defined in any enclosing local scope.
-	pub fn lookup_any_local(*self, name: str): ?*Symbol {
-		var curr: ?*Scope = self.current_scope;
-		while (curr != null) {
-			for (sym in curr) {
-				if (
-					sym.name == name
-					&& sym.kind in [SymbolKind.VAR, SymbolKind.PARAM]
-				) return sym;
-			}
-			curr = curr.parent;
-		}
-		return null;
-	}
+	pub fn get_index_write(*self, id: ExprId): Option<IndexWriteDecision> =>
+		self.sem.body.get_index_write(id);
 
-	pub fn lookup_or_instance(*self, name: str): ?*Symbol =>
-		self.lookup(name) ?: self.gen.find_instance_symbol(name);
+	pub fn set_for_decision(&self, id: StmtId, fd: ForDecision) =>
+		self.sem.body.set_for_decision(id, fd);
 
-	pub fn register_prim_method(*self, prim: *Type, mi: *MethodInfo) {
-		prim.add_method(mi);
-	}
+	pub fn get_for_decision(*self, id: StmtId): Option<ForDecision> =>
+		self.sem.body.get_for_decision(id);
 
-	pub fn find_prim_method(*self, kind: DataType, name: str): ?*MethodInfo {
-		val t = self.prims!.get(kind) ?: return null;
-		return t.method_named(name);
-	}
+	// ------------------------------------------------------------------------
+	// Scopes & Lookups
+	// ------------------------------------------------------------------------
 
-	pub fn find_prim_method_arity(*self, kind: DataType, name: str, argc: usz): ?*MethodInfo {
-		val t = self.prims!.get(kind) ?: return null;
-		return t.method_arity(name, argc);
-	}
-
-	pub fn prim_methods_of(*self, kind: DataType): List<*MethodInfo> {
-		val t = self.prims!.get(kind) ?: return List();
-		return t.method_list();
-	}
-
-	pub fn find_prim_method_c(*self, c_name: str): ?*MethodInfo {
-		val p = self.prims!;
-		for (t in p.value) {
-			val m = t.method_by_c_name(c_name);
-			if (m != null) return m;
-		}
-		return null;
-	}
-
-	pub fn register_trait(&self, info: &TraitInfo) {
-		self.traits += info;
-		self.trait_map[info.name] = info;
-	}
-
-	pub fn find_trait(*self, name: str): ?&TraitInfo {
-		val p = self.trait_map.get(name) ?: return null;
-		return p.read();
-	}
-
-	pub fn register_enum_info(&self, info: &EnumInfo) {
-		self.enums += info;
-		self.enum_map[info.name] = info;
-		if (
-			!info.c_name.empty()
-			&& info.c_name != info.name
-		) self.enum_map[info.c_name] = info;
-	}
-
-	pub fn find_enum_info(*self, name: str): ?*EnumInfo {
-		val p = self.enum_map.get(name) ?: return null;
-		return p.read();
-	}
-
-	pub fn find_enum_info(&self, name: str): ?&EnumInfo {
-		val p = self.enum_map.get(name) ?: return null;
-		return p.read();
-	}
-
-	pub fn enter_scope(&self, is_fn_boundary: bool): &Scope {
-		val new_sc = self.arena_ptr().create_val(Scope(self.current_scope, List<*Symbol>(), is_fn_boundary));
-		self.current_scope = new_sc;
-		return new_sc;
+	pub fn enter_scope(&self, is_fn_boundary: bool): ScopeId {
+		val sid = ScopeId(self.scopes.len as u32);
+		self.scopes += Scope(Option<ScopeId>.SOME(self.current_scope), List<SymbolId>(), is_fn_boundary);
+		self.current_scope = sid;
+		return sid;
 	}
 
 	pub fn exit_scope(&self) {
-		self.current_scope = self.current_scope.parent ?: return;
+		val p = self.scopes.at_ptr(self.current_scope.value as usz).parent;
+		if (p is .SOME as parent_id) self.current_scope = parent_id.value;
 	}
 
 	pub fn is_in_function(*self): bool {
-		var curr: ?*Scope = self.current_scope;
-		while (curr != null) {
-			if (curr.is_fn_boundary) return true;
-			curr = curr.parent;
+		var curr = Option<ScopeId>.SOME(self.current_scope);
+		while (curr.is_some()) {
+			val sc_id = curr.unwrap_or(ScopeId(0));
+			val sc = self.scopes.at_ptr(sc_id.value as usz);
+			if (sc.is_fn_boundary) return true;
+			curr = sc.parent;
 		}
-
 		return false;
 	}
 
-	pub fn lookup_current(*self, name: str): ?*Symbol {
-		val scope = self.current_scope;
-		for (sym in scope) if (sym.name == name) return sym;
-		return null;
-	}
-
-	pub fn lookup_local_mut(&self, name: str): ?&Symbol {
-		var curr: ?&Scope = self.current_scope;
-		while (curr != null) {
-			val found = curr.lookup(name);
-			if (found != null) return found;
-			curr = curr.parent;
+	pub fn lookup_current(*self, name: str): Option<SymbolId> {
+		val sc = self.scopes.at_ptr(self.current_scope.value as usz);
+		for (sid in sc.symbols) {
+			if (self.symbols[sid.value as usz].name == name) return Option<SymbolId>.SOME(sid);
 		}
-		return null;
+		return Option<SymbolId>.NONE;
 	}
 
-	pub fn lookup_global(*self, name: str): ?*Symbol {
+	pub fn lookup_local_at_or_above(*self, name: str, boundary: Option<ScopeId>): Option<SymbolId> {
+		if (boundary is .NONE) return Option<SymbolId>.NONE;
+		val b_id = when (boundary) {
+			is .SOME as b -> b.value;
+			is .NONE -> ScopeId(0);
+		};
+		var curr = Option<ScopeId>.SOME(self.current_scope);
+		var reached_boundary = false;
+		while (curr.is_some()) {
+			val sc_id = curr.unwrap_or(ScopeId(0));
+			if (sc_id == b_id) reached_boundary = true;
+			val sc = self.scopes.at_ptr(sc_id.value as usz);
+			for (sid in sc.symbols) {
+				val sym = self.symbols[sid.value as usz];
+				if (sym.name == name) {
+					if (reached_boundary && sym.kind in [SymbolKind.VAR, SymbolKind.PARAM]) {
+						return Option<SymbolId>.SOME(sid);
+					}
+					return Option<SymbolId>.NONE;
+				}
+			}
+			curr = sc.parent;
+		}
+		return Option<SymbolId>.NONE;
+	}
+
+	pub fn lookup_any_local(*self, name: str): Option<SymbolId> {
+		var curr = Option<ScopeId>.SOME(self.current_scope);
+		while (curr.is_some()) {
+			val sc_id = curr.unwrap_or(ScopeId(0));
+			val sc = self.scopes.at_ptr(sc_id.value as usz);
+			for (sid in sc.symbols) {
+				val sym = self.symbols[sid.value as usz];
+				if (sym.name == name && sym.kind in [SymbolKind.VAR, SymbolKind.PARAM]) {
+					return Option<SymbolId>.SOME(sid);
+				}
+			}
+			curr = sc.parent;
+		}
+		return Option<SymbolId>.NONE;
+	}
+
+	pub fn lookup_local(*self, name: str): Option<SymbolId> {
+		var curr = Option<ScopeId>.SOME(self.current_scope);
+		while (curr.is_some()) {
+			val sc_id = curr.unwrap_or(ScopeId(0));
+			val sc = self.scopes.at_ptr(sc_id.value as usz);
+			for (sid in sc.symbols) {
+				if (self.symbols[sid.value as usz].name == name) return Option<SymbolId>.SOME(sid);
+			}
+			curr = sc.parent;
+		}
+		return Option<SymbolId>.NONE;
+	}
+
+	pub fn lookup_global(*self, name: str): Option<SymbolId> {
 		val own = self.lookup_in_module(self.current_module, name);
-		if (own != null) return own;
+		if (own.is_some()) return own;
 
 		val b = self.explicit_imports["${self.current_module}::${name}"];
 		if (b != null) {
 			val found = self.lookup_in_module(b.module_name, b.symbol_name);
-			if (found != null) return found;
+			if (found.is_some()) return found;
 		}
 
 		for (w in self.wildcard_imports) {
 			if (w.owner_module == self.current_module) {
 				val found = self.lookup_in_module(w.module_name, name);
-				if (found != null) return found;
+				if (found.is_some()) return found;
 			}
 		}
 
-		return self.gen.find_instance_symbol(name) ?: self.lookup_c_name(name);
+		val inst = self.gen.find_instance_symbol(name);
+		if (inst.is_some()) return inst;
+		return self.lookup_c_name(name);
 	}
 
-	pub fn lookup(*self, name: str): ?*Symbol {
-		var curr: ?*Scope = self.current_scope;
-		while (curr != null) {
-			for (sym in curr) if (sym.name == name) return sym;
-			curr = curr.parent;
-		}
-
+	pub fn lookup(*self, name: str): Option<SymbolId> {
+		val loc = self.lookup_local(name);
+		if (loc.is_some()) return loc;
 		return self.lookup_global(name);
 	}
 
-	pub fn define(&self, sym: Symbol): bool {
-		val existing = self.lookup_current(sym.name);
-		if (existing != null) return false;
+	pub fn lookup_or_instance(*self, name: str): Option<SymbolId> {
+		val loc = self.lookup(name);
+		if (loc.is_some()) return loc;
+		return self.gen.find_instance_symbol(name);
+	}
 
-		val sym_ptr = self.arena_ptr().create_val(sym);
-		self.current_scope += sym_ptr;
+	pub fn define(&self, sym: Symbol): bool {
+		if (self.lookup_current(sym.name) is .SOME) return false;
+		val sid = SymbolId(self.symbols.len as u32);
+		self.symbols += sym;
+		self.scopes.at_ptr(self.current_scope.value as usz).symbols += sid;
 		return true;
+	}
+
+	pub fn define_id(&self, sym: Symbol): Option<SymbolId> {
+		if (self.lookup_current(sym.name) is .SOME) return Option<SymbolId>.NONE;
+		val sid = SymbolId(self.symbols.len as u32);
+		self.symbols += sym;
+		self.scopes.at_ptr(self.current_scope.value as usz).symbols += sid;
+		return Option<SymbolId>.SOME(sid);
+	}
+
+	pub fn alloc_symbol(&self, sym: Symbol): SymbolId {
+		val sid = SymbolId(self.symbols.len as u32);
+		self.symbols += sym;
+		return sid;
 	}
 
 	pub fn set_current_module(&self, name: str) => self.current_module = name;
 
-	pub fn register_struct_type(&self, ty: &Type) {
-		self.struct_types += MutTypeEntry(ty);
-	}
-
-	pub fn register_fn_type(*self, ty: &Type) {
-		self.sem.fn_types[ty.addr()] = ty;
-	}
-
-	pub fn set_fn_return_type(*self, fn_type: *Type, ret: *Type) {
-		val p = self.sem.fn_types.get(fn_type.addr()) ?: return;
-		val mut_ty = p.read();
-		mut_ty.set_fn_return_type(ret);
-	}
-
-	pub fn find_struct_type(*self, c_name: str): ?*Type {
-		for (m in self.struct_types) {
-			if (m.value is TypePayload.Struct as s && s.info.c_name == c_name) return m.value;
-		}
-		return null;
-	}
-
-	pub fn find_struct_type(&self, c_name: str): ?&Type {
-		for (m in self.struct_types) {
-			if (m.value is TypePayload.Struct as s && s.info.c_name == c_name) return m.value;
-		}
-		return null;
-	}
-
-	/*
-	 * Struct layouts are computed when a declaration is collected, but a by-value
-	 * field may reference a struct whose own layout is still pending (a forward
-	 * shell, or a type declared later in the same module). Once collection is
-	 * complete, re-layout every struct until the sizes stop changing; this makes
-	 * the layout independent of declaration and file order.
-	 *
-	 * Payload enums are also registered as STRUCT symbols, but their size is a
-	 * tag + payload union computed by `collect_payload_enum`, not a plain field
-	 * layout, so they must be skipped here.
-	 */
-	pub fn relayout_structs(*self) {
-		var changed = true;
-		var round = 0;
-		while (changed && round < 32) {
-			changed = false;
-			for (m in self.struct_types) {
-				val ty = m.value;
-				if (ty is TypePayload.Struct as s) {
-					val st = s.info;
-					val en = self.find_enum_info(st.c_name) ?: self.find_enum_info(st.name);
-					if (en != null) {
-						if (!en.is_payload && !en.is_fault) continue;
-						val before = ty.size;
-						var max_pay: usz = 8;
-						var max_align: usz = 8;
-						for (mem in en.members) {
-							if (mem.payload_ty != null) {
-								if (mem.payload_ty.size > max_pay) max_pay = mem.payload_ty.size;
-								if (mem.payload_ty.align > max_align) max_align = mem.payload_ty.align;
-							}
-						}
-						val prem = max_pay % 8;
-						if (prem != 0) max_pay = max_pay + (8 - prem);
-						val hdr_sz: usz = if (en.is_fault) 40 else 8;
-						ty.align = max_align;
-						ty.size = hdr_sz + max_pay;
-						if (ty.size != before) changed = true;
-						continue;
-					}
-					val before = ty.size;
-					ty.layout_struct();
-					if (ty.size == 0 && st.fields.empty()) {
-						ty.size = 1;
-						ty.align = 1;
-					}
-					if (ty.size != before) changed = true;
-				}
-			}
-			round++;
-		}
-	}
-
-	pub fn find_module(*self, name: str): ?*ModuleScope {
-		val p = self.module_map.get(name) ?: return null;
-		return p.read();
-	}
-
-	pub fn find_module(&self, name: str): ?&ModuleScope {
-		val p = self.module_map.get(name) ?: return null;
-		return p.read();
+	pub fn find_module(*self, name: str): Option<ModuleId> {
+		val p = self.module_map.get(name) ?: return Option<ModuleId>.NONE;
+		return Option<ModuleId>.SOME(p.read());
 	}
 
 	pub fn module_exists(*self, name: str) => name in self.module_map;
@@ -524,46 +446,44 @@ impl SymbolTable {
 	pub fn has_wildcard(*self, owner: str, module_name: str): bool =>
 		self.wildcard_imports.any { w -> w.owner_module == owner && w.module_name == module_name };
 
-	pub fn set_assoc_type(
-		&self, struct_name: str,
-		assoc: str, ty: *Type
-	) {
+	pub fn set_assoc_type(&self, struct_name: str, assoc: str, ty: TypeId) {
 		self.assoc_types["${struct_name}.${assoc}"] = ty;
 	}
 
-	pub fn find_assoc_type(*self, struct_name: str, assoc: str): ?*Type {
-		val p = self.assoc_types.get("${struct_name}.${assoc}") ?: return null;
-		return p.read();
+	pub fn find_assoc_type(*self, struct_name: str, assoc: str): Option<TypeId> {
+		val p = self.assoc_types.get("${struct_name}.${assoc}") ?: return Option<TypeId>.NONE;
+		return Option<TypeId>.SOME(p.read());
 	}
 
 	pub fn define_in_module(&self, module_name: str, sym: Symbol): bool {
-		val sc = self.find_module(module_name);
-		if (sc != null) {
-			if (sym.name in sc) return false;
-			val sym_ptr = self.arena_ptr().create_val(sym);
-			sc += sym_ptr;
-
-			if (
-				!sym.c_name.empty()
-				&& sym.c_name != sym.name
-			) self.c_name_map[sym.c_name] = sym_ptr;
-
-			if (sym.kind == SymbolKind.CONST) self.struct_const_map[sym.name] = sym_ptr;
-
+		val mid_opt = self.find_module(module_name);
+		if (mid_opt is .SOME as mid_v) {
+			val idx = mid_v.value.value as usz;
+			if (sym.name in self.modules.at_ptr(idx).sym_map) return false;
+			val sid = SymbolId(self.symbols.len as u32);
+			val s_name = sym.name;
+			val s_cname = sym.c_name;
+			val s_kind = sym.kind;
+			self.symbols += sym;
+			self.modules.at_ptr(idx).symbols += sid;
+			self.modules.at_ptr(idx).sym_map[s_name] = sid;
+			if (!s_cname.empty() && s_cname != s_name) self.c_name_map[s_cname] = sid;
+			if (s_kind == SymbolKind.CONST) self.struct_const_map[s_name] = sid;
 			return true;
 		}
-
-		val fresh = self.arena_ptr().create_val(ModuleScope(module_name));
-		val sym_ptr2 = self.arena_ptr().create_val(sym);
-		fresh += sym_ptr2;
+		val mid = ModuleId(self.modules.len as u32);
+		var fresh = ModuleScope(module_name);
+		val sid = SymbolId(self.symbols.len as u32);
+		val s_name = sym.name;
+		val s_cname = sym.c_name;
+		val s_kind = sym.kind;
+		self.symbols += sym;
+		fresh.symbols += sid;
+		fresh.sym_map[s_name] = sid;
 		self.modules += fresh;
-		self.module_map[module_name] = fresh;
-		if (
-			!sym.c_name.empty()
-			&& sym.c_name != sym.name
-		) self.c_name_map[sym.c_name] = sym_ptr2;
-
-		if (sym.kind == SymbolKind.CONST) self.struct_const_map[sym.name] = sym_ptr2;
+		self.module_map[module_name] = mid;
+		if (!s_cname.empty() && s_cname != s_name) self.c_name_map[s_cname] = sid;
+		if (s_kind == SymbolKind.CONST) self.struct_const_map[s_name] = sid;
 		return true;
 	}
 
@@ -572,7 +492,6 @@ impl SymbolTable {
 	pub fn add_import(&self, module_name: str, symbol_name: str, local_name: str, wildcard: bool) {
 		val binding = ImportBinding(module_name, symbol_name, local_name, wildcard, self.current_module);
 		self.imports += binding;
-
 		if (wildcard) {
 			self.wildcard_imports += binding;
 		} else {
@@ -580,31 +499,32 @@ impl SymbolTable {
 		}
 	}
 
-	pub fn lookup_in_module(*self, module_name: str, name: str): ?*Symbol {
-		val sc = self.find_module(module_name) ?: return null;
-		return sc.lookup(name);
+	pub fn lookup_in_module(*self, module_name: str, name: str): Option<SymbolId> {
+		val mid_opt = self.find_module(module_name);
+		if (mid_opt is .SOME as mid_v) {
+			return self.modules.at_ptr(mid_v.value.value as usz).lookup(name);
+		}
+		return Option<SymbolId>.NONE;
 	}
 
-	pub fn lookup_c_name(*self, c_name: str): ?*Symbol {
-		if (c_name.empty()) return null;
-		val p = self.c_name_map.get(c_name) ?: return null;
-		return p.read();
+	pub fn lookup_c_name(*self, c_name: str): Option<SymbolId> {
+		if (c_name.empty()) return Option<SymbolId>.NONE;
+		val p = self.c_name_map.get(c_name) ?: return Option<SymbolId>.NONE;
+		return Option<SymbolId>.SOME(p.read());
 	}
 
-	pub fn lookup_struct_const(*self, struct_name: str, member_name: str): ?*Symbol {
+	pub fn lookup_struct_const(*self, struct_name: str, member_name: str): Option<SymbolId> {
 		val direct = "${struct_name}__${member_name}";
 		val p = self.struct_const_map.get(direct);
-		if (p != null) {
-			val s = p.read();
-			if (s != null) return s;
+		if (p != null) return Option<SymbolId>.SOME(p.read());
+		for (i in 0..<self.modules.len) {
+			val sc = self.modules.at_ptr(i);
+			val opt = sc.lookup(direct);
+			if (opt is .SOME as sid) {
+				if (self.symbols[sid.value.value as usz].kind == SymbolKind.CONST) return opt;
+			}
 		}
-
-		for (sc in self.modules) {
-			val sc_s = sc.lookup(direct);
-			if (sc_s?.kind == SymbolKind.CONST) return sc_s;
-		}
-
-		return null;
+		return Option<SymbolId>.NONE;
 	}
 
 }

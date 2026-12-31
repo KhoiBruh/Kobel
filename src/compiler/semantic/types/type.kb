@@ -1,17 +1,13 @@
 mod compiler.semantic.types;
 
 use std.collections.*;
-use std.memory.Arena;
-use std.traits.*;
-use std.string.*;
 
 /*
  * ============================================================================
- * compiler.semantic.types.type — Core semantic type model
+ * compiler.semantic.types.type — Core semantic type model (handle-based)
  *
- * Defines `DataType`, `TypePayload`, and `Type`, along with structural type
- * equality, assignment compatibility (`can_assign`), struct field layout
- * calculation, and string formatting.
+ * Defines `DataType`, `TypePayload`, and `Type` using dense `u32` IDs owned
+ * by `TypeStore`. Contains zero raw pointers and value-owned pools only.
  * ============================================================================
  */
 
@@ -34,33 +30,26 @@ pub enum DataType {
 
 /*
  * Variant payload carried by a `Type` in addition to `kind`, `size`, and `align`.
- * `NONE` covers primitive types; composite variants carry inline or referenced descriptors.
+ * `NONE` covers primitive types; composite variants carry dense IDs into `TypeStore`.
  */
 pub enum TypePayload {
 	NONE,
-	Pointer(pointee: *Type, mutable: bool, nullable: bool),
-	Array(elem: *Type, length: usz),
-	Struct(info: &StructType),
-	Fn(param_types: List<*Type>, return_type: *Type, is_variadic: bool),
-	FnPtr(param_types: List<*Type>, return_type: *Type, c_name: str),
-	Enum(info: *EnumInfo),
-	ErrorUnion(ok: *Type, err: *Type, c_name: str),
-	Tuple(elements: List<*Type>)
+	Pointer(pointee: TypeId, mutable: bool, nullable: bool),
+	Array(elem: TypeId, length: usz),
+	Struct(sid: StructId),
+	Fn(param_types: List<TypeId>, return_type: TypeId, is_variadic: bool),
+	FnPtr(param_types: List<TypeId>, return_type: TypeId, c_name: str),
+	Enum(eid: EnumId),
+	ErrorUnion(ok: TypeId, err: TypeId, c_name: str),
+	Tuple(elements: List<TypeId>)
 }
 
 pub struct Type {
 	pub kind: DataType,
 	pub size: usz,
 	pub align: usz,
-	pub data: TypePayload,
-	// Methods registered on a built-in primitive type (`impl i32 { ... }`).
-	// Null for non-primitive types and non-canonical primitive values.
-	pub methods: ?&PrimMethods = null
+	pub data: TypePayload
 }
-
-// ============================================================================
-// Primitive Type Value Constructors
-// ============================================================================
 
 impl Type {
 
@@ -84,183 +73,7 @@ impl Type {
 		return Type(kind, size, align, TypePayload.NONE);
 	}
 
-	pub fn none() => Type.primitive(DataType.NONE);
-	pub fn bool() => Type.primitive(DataType.BOOL);
-	pub fn char() => Type.primitive(DataType.CHAR);
-
-	pub fn i8() => Type.primitive(DataType.I8);
-	pub fn i16() => Type.primitive(DataType.I16);
-	pub fn i32() => Type.primitive(DataType.I32);
-	pub fn i64() => Type.primitive(DataType.I64);
-	pub fn isz() => Type.primitive(DataType.ISZ);
-
-	pub fn u8() => Type.primitive(DataType.U8);
-	pub fn u16() => Type.primitive(DataType.U16);
-	pub fn u32() => Type.primitive(DataType.U32);
-	pub fn u64() => Type.primitive(DataType.U64);
-	pub fn usz() => Type.primitive(DataType.USZ);
-
-	pub fn f32() => Type.primitive(DataType.F32);
-	pub fn f64() => Type.primitive(DataType.F64);
-
-	pub fn str() => Type.primitive(DataType.STR);
-
-}
-
-// ============================================================================
-// Arena Type Allocators
-// ============================================================================
-
-pub fn align_up(offset: usz, align: usz): usz => (offset + align - 1) & ~(align - 1);
-
-impl Arena {
-
-	pub fn type_payload(
-		&self, kind: DataType, size: usz,
-		align: usz, data: TypePayload
-	) => self.create_val(Type(kind, size, align, data));
-
-	pub fn primitive_type(&self, base: Type) => self.create_val(base);
-
-	pub fn pointer_type(&self, pointee: *Type, mutable: bool): *Type => self.type_payload(
-		DataType.POINTER, 8, 8,
-		TypePayload.Pointer(pointee, mutable, false)
-	);
-
-	pub fn nullable_pointer_type(&self, pointee: *Type, mutable: bool): *Type => self.type_payload(
-		DataType.POINTER, 8, 8,
-		TypePayload.Pointer(pointee, mutable, true)
-	);
-
-	pub fn array_type(&self, elem: *Type, length: usz): *Type => self.type_payload(
-		DataType.ARRAY,
-		elem.size * length, elem.align,
-		TypePayload.Array(elem, length)
-	);
-
-	pub fn fn_type(
-		&self,
-		param_types: List<*Type>, return_type: *Type,
-		is_variadic: bool = false
-	): &Type => self.type_payload(
-		DataType.FN, 16, 8,
-		TypePayload.Fn(param_types, return_type, is_variadic)
-	);
-
-	pub fn fn_ptr_type(
-		&self,
-		param_types: List<*Type>, return_type: *Type
-	): &Type {
-		val c_name = fn_ptr_mangle_c_name(param_types, return_type);
-		return self.type_payload(
-			DataType.FN_PTR, 8, 8,
-			TypePayload.FnPtr(param_types, return_type, c_name)
-		);
-	}
-
-	pub fn error_union_type(&self, ok: *Type, err: *Type): *Type {
-		val c_name = eu_mangle_c_name(eu_type_token(ok), eu_type_token(err));
-		var u_size = err.size;
-		var u_align = err.align;
-		if (ok.kind != DataType.NONE) {
-			if (ok.size > u_size) u_size = ok.size;
-			if (ok.align > u_align) u_align = ok.align;
-		}
-
-		if (u_align < 8) u_align = 8;
-		if (u_size < 8) u_size = 8;
-		u_size = align_up(u_size, 8);
-
-		val total = 8 + u_size;
-
-		return self.type_payload(
-			DataType.ERROR_UNION, total, u_align,
-			TypePayload.ErrorUnion(ok, err, c_name)
-		);
-	}
-
-	pub fn tuple_type(&self, elements: List<*Type>): &Type
-		=> self.type_payload(DataType.TUPLE, 0, 1, TypePayload.Tuple(elements));
-
-}
-
-pub fn eu_mangle_c_name(ok_tok: str, err_tok: str): str
-	=> "__kobel_eu_${ok_tok}__${err_tok}";
-
-pub fn eu_ptr_token(nullable: bool, mutable: bool, pointee_tok: str): str {
-	val q = if (nullable) "q" else "";
-	val m = if (mutable) "mut_" else "";
-	return "${q}${m}ptr_${pointee_tok}";
-}
-
-pub fn eu_arr_token(length: usz, elem_tok: str): str
-	=> "arr${length}_${elem_tok}";
-
-pub fn eu_nested_token(ok_tok: str, err_tok: str): str
-	=> "eu_${ok_tok}__${err_tok}";
-
-pub fn eu_type_token(ty: *Type): str => when (ty) {
-	is TypePayload.Enum as e -> e.info.c_name;
-	is TypePayload.Pointer as p -> eu_ptr_token(p.nullable, p.mutable, eu_type_token(p.pointee));
-	is TypePayload.Array as a -> eu_arr_token(a.length, eu_type_token(a.elem));
-	is TypePayload.Struct as s -> {
-		if (!s.info.c_name.empty()) yield s.info.c_name;
-		yield s.info.name;
-	}
-	is TypePayload.ErrorUnion as eu ->
-		eu_nested_token(eu_type_token(eu.ok), eu_type_token(eu.err));
-	is TypePayload.Fn -> "fn";
-	else -> primitive_type_name(ty);
-};
-
-// ============================================================================
-// Payload Accessors, Predicates, Layout & Compatibility
-// ============================================================================
-
-impl Type {
-
-	pub fn set_fn_return_type(&self, ret: *Type) {
-		if (self is TypePayload.Fn as f) {
-			val params = f.param_types.clone();
-			val variadic = f.is_variadic;
-			self.data = TypePayload.Fn(params, ret, variadic);
-		}
-	}
-
-	// Appends a method to a canonical built-in primitive type from `PrimTypes`.
-	pub fn add_method(*self, mi: *MethodInfo) {
-		val pm = self.methods ?: return;
-		pm.value += mi;
-	}
-
-	pub fn method_list(*self): List<*MethodInfo> {
-		val pm = self.methods ?: return List();
-		return pm.value.clone();
-	}
-
-	pub fn method_named(*self, name: str): ?*MethodInfo {
-		val pm = self.methods ?: return null;
-		for (m in pm.value) if (m.name == name) return m;
-		return null;
-	}
-
-	pub fn method_arity(*self, name: str, argc: usz): ?*MethodInfo {
-		val list = self.method_list();
-		for (m in list) {
-			if (
-				m.name == name
-				&& m.fn_type is TypePayload.Fn as f
-				&& f.param_types.len == argc
-			) return m;
-		}
-		return null;
-	}
-
-	pub fn method_by_c_name(*self, c_name: str): ?*MethodInfo {
-		val list = self.method_list();
-		for (m in list) if (m.c_name == c_name) return m;
-		return null;
-	}
+	pub fn is_enum(*self) => self.data is TypePayload.Enum;
 
 	pub fn is_signed_integer(*self) => !self.is_enum() && self.kind in [
 		DataType.I8, DataType.I16, DataType.I32,
@@ -276,245 +89,29 @@ impl Type {
 
 	pub fn is_float(*self) => !self.is_enum() && self.kind in [DataType.F32, DataType.F64];
 
-	pub fn needs_drop(*self): bool => when (self) {
-		is TypePayload.Struct as s -> s.info.needs_drop();
-		else -> false;
-	};
-
-	pub fn drop_c_name(*self): str => when (self) {
-		is TypePayload.Struct as s -> if (s.info.needs_drop()) "__kobel_drop_${s.info.c_name}" else "";
-		else -> "";
-	};
-
-	pub fn is_enum(*self) => self is TypePayload.Enum;
-
-	pub fn is_fault(*self): bool => when (self) {
-		is TypePayload.Struct as s -> s.info.is_fault;
-		else -> false;
-	};
-
 	pub fn is_numeric(*self) => self.is_integer() || self.is_float();
 
-	pub fn is_list(*self): bool {
-		if (self is TypePayload.Struct as st) {
-			val s = st.info;
-			if (s.module !in ["std.collections.list", "std.collections"]) return false;
+	pub fn is_ptr(*self) => self.data is TypePayload.Pointer;
 
-			return s.name.starts_with("std__collections__list__List")
-				|| s.c_name.starts_with("std__collections__list__List")
-				|| s.name.starts_with("std__collections__List")
-				|| s.c_name.starts_with("std__collections__List");
-		}
-		return false;
-	}
+	pub fn is_error_union(*self) => self.data is TypePayload.ErrorUnion;
 
-	pub fn layout_struct(&self) {
-		if (self is TypePayload.Struct as s) {
-			val st = s.info;
-			var max_align = 1;
-			var offset: usz = 0;
-
-			for (i in 0..<st.fields.len) {
-				var f = st.fields[i];
-				val field_align = f.type_ptr.align;
-				if (field_align > max_align) max_align = field_align;
-
-				offset = align_up(offset, field_align);
-
-				f.offset = offset;
-				st.fields[i] = f;
-				offset += f.type_ptr.size;
-			}
-
-			offset = align_up(offset, max_align);
-
-			self.size = offset;
-			self.align = max_align;
-		}
-	}
-
-	pub op equals(*self, b: *Type): bool {
-		if (self == b) return true;
-		if (self.kind != b.kind) return false;
-
-		return when (self) {
-			is TypePayload.Enum as ea -> {
-				if (b is TypePayload.Enum as eb) {
-					val n_a = if (ea.info.c_name.empty()) ea.info.name else ea.info.c_name;
-					val n_b = if (eb.info.c_name.empty()) eb.info.name else eb.info.c_name;
-					yield n_a == n_b;
-				}
-				yield false;
-			}
-			is TypePayload.Pointer as p_a -> {
-				if (b is TypePayload.Pointer as p_b) {
-					yield p_a.mutable == p_b.mutable
-						&& p_a.nullable == p_b.nullable
-						&& p_a.pointee.equals(p_b.pointee);
-				}
-				yield false;
-			}
-			is TypePayload.Array as arr_a -> {
-				if (b is TypePayload.Array as arr_b) {
-					yield arr_a.length == arr_b.length
-						&& arr_a.elem.equals(arr_b.elem);
-				}
-				yield false;
-			}
-			is TypePayload.Struct as s_a -> {
-				if (b is TypePayload.Struct as s_b) {
-					val n_a = if (s_a.info.c_name.empty()) s_a.info.name else s_a.info.c_name;
-					val n_b = if (s_b.info.c_name.empty()) s_b.info.name else s_b.info.c_name;
-					yield n_a == n_b;
-				}
-				yield false;
-			}
-			is TypePayload.Fn as f_a -> {
-				if (b is TypePayload.Fn as f_b) {
-					if (f_a.is_variadic != f_b.is_variadic) yield false;
-					if (f_a.param_types.len != f_b.param_types.len) yield false;
-					if (!f_a.return_type.equals(f_b.return_type)) yield false;
-
-					for (i, pt in f_a.param_types) {
-						if (!pt.equals(f_b.param_types[i])) yield false;
-					}
-					yield true;
-				}
-				yield false;
-			}
-			is TypePayload.FnPtr as fp_a -> {
-				if (b is TypePayload.FnPtr as fp_b) {
-					if (fp_a.param_types.len != fp_b.param_types.len) yield false;
-					if (!fp_a.return_type.equals(fp_b.return_type)) yield false;
-					for (i, pt in fp_a.param_types) {
-						if (!pt.equals(fp_b.param_types[i])) yield false;
-					}
-					yield true;
-				}
-				yield false;
-			}
-			is TypePayload.ErrorUnion as eu_a -> {
-				if (b is TypePayload.ErrorUnion as eu_b) {
-					yield eu_a.ok.equals(eu_b.ok) && eu_a.err.equals(eu_b.err);
-				}
-				yield false;
-			}
-			is TypePayload.Tuple as t_a -> {
-				if (b is TypePayload.Tuple as t_b) {
-					if (t_a.elements.len != t_b.elements.len) yield false;
-					for (i, el in t_a.elements) {
-						if (!el.equals(t_b.elements[i])) yield false;
-					}
-					yield true;
-				}
-				yield false;
-			}
-			else -> b is TypePayload.NONE;
-		};
-	}
-
-	// Lossless numeric widening (portable isz/usz; never narrows or mixes signs unsafely).
-	pub fn can_widen_numeric(*self, source: *Type): bool {
-		if (self.equals(source)) return true;
-
-		if (self.is_signed_integer() && source.is_signed_integer()) {
-			if (self.kind == DataType.ISZ) return source.kind in [DataType.I8, DataType.I16, DataType.I32, DataType.ISZ];
-			if (source.kind == DataType.ISZ) return false;
-			return source.size <= self.size;
-		}
-
-		if (self.is_unsigned_integer() && source.is_unsigned_integer()) {
-			if (self.kind == DataType.USZ) return source.kind in [DataType.U8, DataType.U16, DataType.U32, DataType.USZ];
-			if (source.kind == DataType.USZ) return false;
-			return source.size <= self.size;
-		}
-
-		if (self.is_signed_integer() && source.is_unsigned_integer()) {
-			if (self.kind == DataType.ISZ) return source.kind in [DataType.U8, DataType.U16];
-			if (source.kind == DataType.USZ) return false;
-			return source.size < self.size;
-		}
-
-		if (self.is_float() && source.is_float()) return source.size <= self.size;
-
-		if (self.is_float() && source.is_integer()) {
-			if (source.kind in [DataType.ISZ, DataType.USZ]) return false;
-			if (self.kind == DataType.F32) return source.size <= 2;
-			return source.size <= 4;
-		}
-
-		return false;
-	}
-
-	pub fn common_numeric_type(*self, other: *Type): ?*Type {
-		if (!self.is_numeric() || !other.is_numeric()) return null;
-		if (self.can_widen_numeric(other)) return self;
-		if (other.can_widen_numeric(self)) return other;
-		return null;
-	}
-
-	pub fn can_assign(*self, source: *Type): bool {
-		if (self.equals(source)) return true;
-
-		if (self is TypePayload.ErrorUnion as eu) {
-			if (source.kind == DataType.ERROR_UNION) return self.equals(source);
-			if (eu.err.equals(source)) return true;
-
-			return eu.ok.kind != DataType.NONE && eu.ok.can_assign(source);
-		}
-
-		// 1. Lossless numeric widening
-		if (self.is_numeric() && source.is_numeric()) return self.can_widen_numeric(source);
-
-		// 2. Pointer mutability (&T -> *T) and nullability (*T -> ?*T)
-		if (
-			self is TypePayload.Pointer as t_ptr
-			&& source is TypePayload.Pointer as s_ptr
-		) {
-			if (s_ptr.nullable && !t_ptr.nullable) return false;
-
-			if (
-				(!t_ptr.mutable || s_ptr.mutable)
-				&& t_ptr.pointee.equals(s_ptr.pointee)
-			) return true;
-
-			if (s_ptr.pointee.kind == DataType.NONE) return t_ptr.nullable;
-		}
-
-		return false;
-	}
+	pub fn is_void(*self) => self.kind == DataType.NONE;
 
 }
 
-impl Stringer for Type {
+pub fn align_up(offset: usz, align: usz): usz => (offset + align - 1) & ~(align - 1);
 
-	pub fn to_str(*self): str => when (self) {
-		is TypePayload.Pointer as ptr -> {
-			val q = if (ptr.nullable) "?" else "";
-			if (ptr.pointee is TypePayload.FnPtr as fp) {
-				var parts = List<str>();
-				for (pt in fp.param_types) parts += pt.to_str();
-				yield "${q}*fn(${parts.join(", ")}) -> ${fp.return_type.to_str()}";
-			}
-			if (ptr.mutable) yield "${q}&${ptr.pointee.to_str()}";
-			yield "${q}*${ptr.pointee.to_str()}";
-		}
-		is TypePayload.Array as arr -> "[${arr.elem.to_str()}]";
-		is TypePayload.Struct as s -> s.info.name;
-		is TypePayload.Fn as fn_info -> {
-			var parts = List<str>();
-			for (i, pt in fn_info.param_types) {
-				val prefix = if (fn_info.is_variadic && i == fn_info.param_types.len - 1) ".." else "";
-				parts += "${prefix}${pt.to_str()}";
-			}
-			yield "(${parts.join(", ")}) -> ${fn_info.return_type.to_str()}";
-		}
-		is TypePayload.ErrorUnion as eu -> {
-			if (eu.ok.kind == DataType.NONE) yield "!${eu.err.to_str()}";
-			yield "${eu.ok.to_str()} ! ${eu.err.to_str()}";
-		}
-		is TypePayload.Tuple as tup -> "(${tup.elements.map { e -> e.to_str() }.join(", ")})";
-		else -> primitive_type_name(self);
-	};
+pub fn eu_mangle_c_name(ok_tok: str, err_tok: str): str
+	=> "__kobel_eu_${ok_tok}__${err_tok}";
 
+pub fn eu_ptr_token(nullable: bool, mutable: bool, pointee_tok: str): str {
+	val q = if (nullable) "q" else "";
+	val m = if (mutable) "mut_" else "";
+	return "${q}${m}ptr_${pointee_tok}";
 }
+
+pub fn eu_arr_token(length: usz, elem_tok: str): str
+	=> "arr${length}_${elem_tok}";
+
+pub fn eu_nested_token(ok_tok: str, err_tok: str): str
+	=> "eu_${ok_tok}__${err_tok}";

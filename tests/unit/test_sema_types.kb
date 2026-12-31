@@ -2,101 +2,99 @@ mod test.bootstrap_sema_types;
 
 use std.io.print;
 use std.io.println;
-use std.memory.Arena;
 use std.collections.List;
+use std.option.Option;
 
-use compiler.semantic.types.DataType;
-use compiler.semantic.types.Type;
-use compiler.semantic.types.StructField;
-use compiler.semantic.types.StructType;
+use compiler.ast.ExprId;
 use compiler.semantic.types.*;
 use testsupport.assert.*;
 
 // ============================================================================
-// Test 1: Primitive Types Properties
+// Test 1: Primitive Types Properties & Structural Singletons
 // ============================================================================
 
 fn test_primitive_types() {
-	var t_i32 = Type.i32();
-	assert_eq_usz(t_i32.size, 4, "i32 size must be 4");
-	assert_eq_usz(t_i32.align, 4, "i32 align must be 4");
-	assert_true(t_i32.is_integer(), "i32 must be integer");
-	assert_true(t_i32.is_signed_integer(), "i32 must be signed integer");
-	assert_true(!t_i32.is_unsigned_integer(), "i32 must not be unsigned");
-	assert_true(t_i32.is_numeric(), "i32 must be numeric");
+	var ts = TypeStore();
 
-	var t_u64 = Type.u64();
-	assert_eq_usz(t_u64.size, 8, "u64 size must be 8");
-	assert_eq_usz(t_u64.align, 8, "u64 align must be 8");
-	assert_true(t_u64.is_unsigned_integer(), "u64 must be unsigned integer");
-	assert_true(!t_u64.is_signed_integer(), "u64 must not be signed");
+	val t_i32 = ts.t_i32();
+	assert_eq_usz(ts.type_size(t_i32), 4, "i32 size must be 4");
+	assert_eq_usz(ts.type_align(t_i32), 4, "i32 align must be 4");
+	assert_true(ts.is_integer(t_i32), "i32 must be integer");
+	assert_true(ts.is_signed_integer(t_i32), "i32 must be signed integer");
+	assert_true(!ts.is_unsigned_integer(t_i32), "i32 must not be unsigned");
+	assert_true(ts.is_numeric(t_i32), "i32 must be numeric");
 
-	var t_f64 = Type.f64();
-	assert_eq_usz(t_f64.size, 8, "f64 size must be 8");
-	assert_true(t_f64.is_float(), "f64 must be float");
-	assert_true(!t_f64.is_integer(), "f64 must not be integer");
+	val t_u64 = ts.t_u64();
+	assert_eq_usz(ts.type_size(t_u64), 8, "u64 size must be 8");
+	assert_eq_usz(ts.type_align(t_u64), 8, "u64 align must be 8");
+	assert_true(ts.is_unsigned_integer(t_u64), "u64 must be unsigned integer");
+	assert_true(!ts.is_signed_integer(t_u64), "u64 must not be signed");
 
-	var t_bool = Type.bool();
-	assert_eq_usz(t_bool.size, 1, "bool size must be 1");
-	assert_true(!t_bool.is_numeric(), "bool must not be numeric");
+	val t_f64 = ts.t_f64();
+	assert_eq_usz(ts.type_size(t_f64), 8, "f64 size must be 8");
+	assert_true(ts.is_float(t_f64), "f64 must be float");
+	assert_true(!ts.is_integer(t_f64), "f64 must not be integer");
 
-	// Test Type.primitive helper directly
-	var t_prim_i16 = Type.primitive(DataType.I16);
-	assert_eq_usz(t_prim_i16.size, 2, "Type.primitive(DataType.I16) size must be 2");
-	assert_eq_usz(t_prim_i16.align, 2, "Type.primitive(DataType.I16) align must be 2");
-	var t_prim_str = Type.primitive(DataType.STR);
-	assert_eq_usz(t_prim_str.size, 16, "Type.primitive(DataType.STR) size must be 16");
-	assert_eq_usz(t_prim_str.align, 8, "Type.primitive(DataType.STR) align must be 8");
+	val t_bool = ts.t_bool();
+	assert_eq_usz(ts.type_size(t_bool), 1, "bool size must be 1");
+	assert_true(!ts.is_numeric(t_bool), "bool must not be numeric");
+
+	val t_prim_i16 = ts.prim(DataType.I16);
+	assert_eq_usz(ts.type_size(t_prim_i16), 2, "prim(I16) size must be 2");
+	assert_eq_usz(ts.type_align(t_prim_i16), 2, "prim(I16) align must be 2");
+	val t_prim_str = ts.prim(DataType.STR);
+	assert_eq_usz(ts.type_size(t_prim_str), 16, "prim(STR) size must be 16");
+	assert_eq_usz(ts.type_align(t_prim_str), 8, "prim(STR) align must be 8");
 
 	println("  [PASS] test_primitive_types");
 }
 
 // ============================================================================
-// Test 2: Pointer & Array Types
+// Test 2: Pointer & Array Types + Structural Interning
 // ============================================================================
 
 fn test_pointer_and_array_types() {
-	var arena = Arena(16384);
+	var ts = TypeStore();
 
-	var t_i32 = Type.i32();
-	val ptr_mut = arena.pointer_type(t_i32, true);
-	val ptr_const = arena.pointer_type(t_i32, false);
+	val t_i32 = ts.t_i32();
+	val ptr_mut = ts.ptr_type(t_i32, true);
+	val ptr_const = ts.ptr_type(t_i32, false);
+	val ptr_const_dup = ts.ptr_type(t_i32, false);
 
-	assert_eq_usz(ptr_mut.size, 8, "Pointer size must be 8 on x64");
-	assert_eq_usz(ptr_mut.align, 8, "Pointer align must be 8 on x64");
-	assert_true(ptr_mut is TypePayload.Pointer, "ptr_mut must be pointer");
-	if (ptr_mut is TypePayload.Pointer as pm) assert_true(pm.mutable, "ptr_mut must be mutable");
-	assert_true(ptr_const is TypePayload.Pointer, "ptr_const must be pointer");
-	if (ptr_const is TypePayload.Pointer as pc) assert_true(!pc.mutable, "ptr_const must not be mutable");
+	assert_true(ptr_const == ptr_const_dup, "Structural interning: ptr_type(i32, false) must return identical TypeId");
+	assert_true(ptr_mut != ptr_const, "Mutable and const pointer must have distinct TypeIds");
 
-	// Test nullable pointer
-	val ptr_null = arena.nullable_pointer_type(t_i32, false);
-	assert_true(ptr_null is TypePayload.Pointer, "ptr_null must be pointer");
-	if (ptr_null is TypePayload.Pointer as pn) assert_true(pn.nullable, "ptr_null must be nullable");
+	assert_eq_usz(ts.type_size(ptr_mut), 8, "Pointer size must be 8 on x64");
+	assert_eq_usz(ts.type_align(ptr_mut), 8, "Pointer align must be 8 on x64");
+	assert_true(ts[ptr_mut].data is TypePayload.Pointer, "ptr_mut must be pointer");
+	if (ts[ptr_mut].data is TypePayload.Pointer as pm) assert_true(pm.mutable, "ptr_mut must be mutable");
+	assert_true(ts[ptr_const].data is TypePayload.Pointer, "ptr_const must be pointer");
+	if (ts[ptr_const].data is TypePayload.Pointer as pc) assert_true(!pc.mutable, "ptr_const must not be mutable");
 
-	// Array [i32; 10]
-	val arr = arena.array_type(t_i32, 10);
-	assert_eq_usz(arr.size, 40, "Array [i32; 10] size must be 40");
-	assert_eq_usz(arr.align, 4, "Array [i32; 10] align must be 4");
-	assert_true(arr is TypePayload.Array, "arr must be array");
-	if (arr is TypePayload.Array as a) assert_eq_usz(a.length, 10, "Array length must be 10");
+	val ptr_null = ts.nullable_ptr_type(t_i32, false);
+	assert_true(ts[ptr_null].data is TypePayload.Pointer, "ptr_null must be pointer");
+	if (ts[ptr_null].data is TypePayload.Pointer as pn) assert_true(pn.nullable, "ptr_null must be nullable");
 
-	// Test fn_type
-	var params = List<*Type>();
-	val t_ref: *Type = t_i32;
-	params += t_ref;
-	val fn_ty = arena.fn_type(params, t_i32);
-	assert_true(fn_ty is TypePayload.Fn, "fn_ty must be fn");
-	if (fn_ty is TypePayload.Fn as ft) assert_eq_usz(ft.param_types.len, 1, "fn_ty param count must be 1");
+	val arr = ts.array_type(t_i32, 10);
+	val arr_dup = ts.array_type(t_i32, 10);
+	assert_true(arr == arr_dup, "Structural interning: array_type(i32, 10) must return identical TypeId");
+	assert_eq_usz(ts.type_size(arr), 40, "Array [i32; 10] size must be 40");
+	assert_eq_usz(ts.type_align(arr), 4, "Array [i32; 10] align must be 4");
+	assert_true(ts[arr].data is TypePayload.Array, "arr must be array");
+	if (ts[arr].data is TypePayload.Array as a) assert_eq_usz(a.length, 10, "Array length must be 10");
 
-	// Payloads are read back through TypePayload pattern matching; a wrong variant
-	// does not match another payload.
-	val payload_ptr = arena.pointer_type(t_i32, false);
-	assert_true(payload_ptr is TypePayload.Pointer, "pointer payload must be present");
-	assert_true(payload_ptr !is TypePayload.Struct, "a pointer type has no struct payload");
-	val payload_arr = arena.array_type(t_i32, 7);
-	assert_true(payload_arr is TypePayload.Array, "array payload must be present");
-	if (payload_arr is TypePayload.Array as pa) assert_eq_usz(pa.length, 7, "array payload length must be 7");
+	var params = List<TypeId>();
+	params += t_i32;
+	val fn_ty = ts.fn_type(params, t_i32);
+	assert_true(ts[fn_ty].data is TypePayload.Fn, "fn_ty must be fn");
+	if (ts[fn_ty].data is TypePayload.Fn as ft) assert_eq_usz(ft.param_types.len, 1, "fn_ty param count must be 1");
+
+	val payload_ptr = ts.ptr_type(t_i32, false);
+	assert_true(ts[payload_ptr].data is TypePayload.Pointer, "pointer payload must be present");
+	assert_true(ts[payload_ptr].data !is TypePayload.Struct, "a pointer type has no struct payload");
+	val payload_arr = ts.array_type(t_i32, 7);
+	assert_true(ts[payload_arr].data is TypePayload.Array, "array payload must be present");
+	if (ts[payload_arr].data is TypePayload.Array as pa) assert_eq_usz(pa.length, 7, "array payload length must be 7");
 
 	println("  [PASS] test_pointer_and_array_types");
 }
@@ -106,30 +104,26 @@ fn test_pointer_and_array_types() {
 // ============================================================================
 
 fn test_struct_layout() {
-	var arena = Arena(16384);
+	var ts = TypeStore();
 
 	// struct Sample { a: u8, b: i32, c: i64 }
-	// - a: u8  -> offset 0, size 1 (rem 3 bytes padding)
-	// - b: i32 -> offset 4, size 4
-	// - c: i64 -> offset 8, size 8
-	// - total size: 16, align: 8
-	var t_u8 = Type.u8();
-	var t_i32 = Type.i32();
-	var t_i64 = Type.i64();
+	val t_u8 = ts.t_u8();
+	val t_i32 = ts.t_i32();
+	val t_i64 = ts.t_i64();
 
 	var fields = List<StructField>();
-	fields += StructField("a", t_u8, 0, true, null);
-	fields += StructField("b", t_i32, 0, true, null);
-	fields += StructField("c", t_i64, 0, true, null);
+	fields += StructField("a", t_u8, 0, true, Option<ExprId>.NONE);
+	fields += StructField("b", t_i32, 0, true, Option<ExprId>.NONE);
+	fields += StructField("c", t_i64, 0, true, Option<ExprId>.NONE);
 
-	val s_ty = arena.struct_type("Sample", fields);
+	val s_ty = ts.add_struct_named("Sample", fields);
 
-	assert_eq_usz(s_ty.align, 8, "Struct max align must be 8");
-	assert_eq_usz(s_ty.size, 16, "Struct size with padding must be 16");
+	assert_eq_usz(ts.type_align(s_ty), 8, "Struct max align must be 8");
+	assert_eq_usz(ts.type_size(s_ty), 16, "Struct size with padding must be 16");
 
-	assert_true(s_ty is TypePayload.Struct, "Struct payload must be present");
-	if (s_ty is TypePayload.Struct as sp) {
-		val s_info = sp.info;
+	assert_true(ts[s_ty].data is TypePayload.Struct, "Struct payload must be present");
+	if (ts[s_ty].data is TypePayload.Struct as sp) {
+		val s_info = ts[sp.sid];
 		assert_eq_str(s_info.name, "Sample", "Struct name must match");
 		assert_eq_usz(s_info.fields.len, 3, "Field count must be 3");
 
@@ -146,61 +140,64 @@ fn test_struct_layout() {
 // ============================================================================
 
 fn test_type_equality_and_assignability() {
-	var arena = Arena(16384);
+	var ts = TypeStore();
 
-	var t_i32_1 = Type.i32();
-	var t_i32_2 = Type.i32();
-	var t_i64 = Type.i64();
-	var t_bool = Type.bool();
+	val t_i32_1 = ts.t_i32();
+	val t_i32_2 = ts.t_i32();
+	val t_i64 = ts.t_i64();
+	val t_bool = ts.t_bool();
 
 	assert_true(t_i32_1 == t_i32_2, "i32 must equal i32");
 	assert_true(t_i32_1 != t_i64, "i32 must not equal i64");
 
-	assert_true(t_i32_1.can_assign(t_i32_2), "i32 can assign to i32");
-	assert_true(!t_bool.can_assign(t_i32_1), "i32 cannot assign to bool");
+	assert_true(ts.can_assign(t_i32_1, t_i32_2), "i32 can assign to i32");
+	assert_true(!ts.can_assign(t_bool, t_i32_1), "i32 cannot assign to bool");
 
-	// Pointers: *mut i32 -> *i32 is valid (const promotion)
-	val p_mut = arena.pointer_type(t_i32_1, true);
-	val p_const = arena.pointer_type(t_i32_1, false);
+	val p_mut = ts.ptr_type(t_i32_1, true);
+	val p_const = ts.ptr_type(t_i32_1, false);
 
-	assert_true(p_const.can_assign(p_mut), "*mut i32 can assign to *i32");
-	assert_true(!p_mut.can_assign(p_const), "*i32 cannot assign to *mut i32 without cast");
+	assert_true(ts.can_assign(p_const, p_mut), "*mut i32 can assign to *i32");
+	assert_true(!ts.can_assign(p_mut, p_const), "*i32 cannot assign to *mut i32 without cast");
 
 	println("  [PASS] test_type_equality_and_assignability");
 }
 
 fn test_error_union_type() {
-	var arena = Arena(16384);
+	var ts = TypeStore();
 
-	var t_i32 = Type.i32();
-	var t_none = Type.none();
-	var t_bool = Type.bool();
+	val t_i32 = ts.t_i32();
+	val t_none = ts.t_none();
+	val t_bool = ts.t_bool();
 
-	val f1 = arena.struct_type("Err1", List<StructField>());
-	if (f1 is TypePayload.Struct as s1) s1.info.is_fault = true;
-	val f2 = arena.struct_type("Err2", List<StructField>());
-	if (f2 is TypePayload.Struct as s2) s2.info.is_fault = true;
+	var st1 = StructType("Err1", "Err1", List<StructField>(), List<MethodId>(), "", false);
+	st1.is_fault = true;
+	val f1 = ts.add_struct(st1);
 
-	assert_true(f1.is_fault(), "Err1 struct with is_fault=true must report is_fault");
-	assert_true(!t_i32.is_fault(), "i32 must not report is_fault");
+	var st2 = StructType("Err2", "Err2", List<StructField>(), List<MethodId>(), "", false);
+	st2.is_fault = true;
+	val f2 = ts.add_struct(st2);
 
-	val eu1 = arena.error_union_type(t_i32, f1);
-	val eu1_dup = arena.error_union_type(t_i32, f1);
-	val eu2 = arena.error_union_type(t_i32, f2);
-	val eu_void = arena.error_union_type(t_none, f1);
+	assert_true(ts.is_fault(f1), "Err1 struct with is_fault=true must report is_fault");
+	assert_true(!ts.is_fault(t_i32), "i32 must not report is_fault");
 
-	assert_true(eu1.kind == DataType.ERROR_UNION, "ErrorUnion kind must be ERROR_UNION");
-	assert_true(eu1.equals(eu1_dup), "Same ok/err error unions must be equal");
-	assert_true(!eu1.equals(eu2), "Different fault error unions must not be equal");
-	assert_true(eu1.can_assign(t_i32), "T must assign to T ! E");
-	assert_true(eu1.can_assign(f1), "E must assign to T ! E");
-	assert_true(!t_i32.can_assign(eu1), "T ! E must NOT assign to T");
-	assert_true(!eu1.can_assign(eu2), "T ! E2 must NOT assign to T ! E1");
-	assert_true(!eu1.can_assign(t_bool), "bool must NOT assign to i32 ! E1");
-	assert_true(eu_void.can_assign(f1), "E must assign to !E");
-	assert_true(!eu_void.can_assign(t_none), "none must NOT implicitly assign to !E via generic can_assign");
-	assert_eq_str(eu_void.to_str(), "!Err1", "Void error union to_str");
-	assert_eq_str(eu1.to_str(), "i32 ! Err1", "Value error union to_str");
+	val eu1 = ts.error_union_type(t_i32, f1);
+	val eu1_dup = ts.error_union_type(t_i32, f1);
+	val eu2 = ts.error_union_type(t_i32, f2);
+	val eu_void = ts.error_union_type(t_none, f1);
+
+	assert_true(eu1 == eu1_dup, "Structural interning: same ok/err error unions must share TypeId");
+	assert_true(ts.type_kind(eu1) == DataType.ERROR_UNION, "ErrorUnion kind must be ERROR_UNION");
+	assert_true(ts.equals(eu1, eu1_dup), "Same ok/err error unions must be equal");
+	assert_true(!ts.equals(eu1, eu2), "Different fault error unions must not be equal");
+	assert_true(ts.can_assign(eu1, t_i32), "T must assign to T ! E");
+	assert_true(ts.can_assign(eu1, f1), "E must assign to T ! E");
+	assert_true(!ts.can_assign(t_i32, eu1), "T ! E must NOT assign to T");
+	assert_true(!ts.can_assign(eu1, eu2), "T ! E2 must NOT assign to T ! E1");
+	assert_true(!ts.can_assign(eu1, t_bool), "bool must NOT assign to i32 ! E1");
+	assert_true(ts.can_assign(eu_void, f1), "E must assign to !E");
+	assert_true(!ts.can_assign(eu_void, t_none), "none must NOT implicitly assign to !E via generic can_assign");
+	assert_eq_str(ts.type_name(eu_void), "!Err1", "Void error union to_str");
+	assert_eq_str(ts.type_name(eu1), "i32 ! Err1", "Value error union to_str");
 
 	println("  [PASS] test_error_union_type");
 }
