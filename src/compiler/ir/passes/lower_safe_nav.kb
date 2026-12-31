@@ -30,522 +30,522 @@ fn is_safe_nav_expr(*m: Module, fid: FunctionId, eid: ExprId): bool {
  * `on_ok` receives the final non-null value in `ok_val_local` and executes
  * `on_ok_stmt`. If any pointer step along the chain is null, `on_null` runs.
  */
-fn emit_safe_chain(
-	fb: &FnBuilder,
-	m: &Module,
-	eid: ExprId,
-	ok_val: LocalId,
-	on_ok_stmt: StmtId,
-	on_null_stmt: StmtId
-): StmtId {
-	val fid = fb.fid;
-	val ex = m.fn_expr(fid, eid);
+impl FnBuilder {
 
-	if (ex.kind is ExprKind.Coerce as c) {
-		val inner_ty = m.fn_expr(fid, c.operand).ty;
-		val inner_tmp = fb.add_temp(m, "sn.c", inner_ty);
-		val coerced = fb.coerce(m, c.kind, fb.load_local(m, inner_tmp, ex.span), ex.ty, ex.span);
-		var ok_stmts = List<StmtId>();
-		ok_stmts += fb.assign_local(m, ok_val, coerced, ex.span);
-		ok_stmts += on_ok_stmt;
-		val ok_blk = fb.stmt_block(m, ok_stmts, ex.span);
-		return emit_safe_chain(fb, m, c.operand, inner_tmp, ok_blk, on_null_stmt);
-	}
+	fn emit_safe_chain(&self, m: &Module,
+		eid: ExprId,
+		ok_val: LocalId,
+		on_ok_stmt: StmtId,
+		on_null_stmt: StmtId
+	): StmtId {
+		val fid = self.fid;
+		val ex = m.fn_expr(fid, eid);
 
-	if (ex.kind is ExprKind.SafeNav as sn) {
-		val base_ty = m.fn_expr(fid, sn.base).ty;
-		val base_tmp = fb.add_temp(m, "sn.b", base_ty);
-		val tail_stmt = emit_safe_steps(fb, m, sn.steps, 0, base_tmp, base_ty, ok_val, on_ok_stmt, on_null_stmt, ex.span);
-		if (is_safe_nav_expr(m, fid, sn.base)) {
-			return emit_safe_chain(fb, m, sn.base, base_tmp, tail_stmt, on_null_stmt);
+		if (ex.kind is ExprKind.Coerce as c) {
+			val inner_ty = m.fn_expr(fid, c.operand).ty;
+			val inner_tmp = self.add_temp(m, "sn.c", inner_ty);
+			val coerced = self.coerce(m, c.kind, self.load_local(m, inner_tmp, ex.span), ex.ty, ex.span);
+			var ok_stmts = List<StmtId>();
+			ok_stmts += self.assign_local(m, ok_val, coerced, ex.span);
+			ok_stmts += on_ok_stmt;
+			val ok_blk = self.stmt_block(m, ok_stmts, ex.span);
+			return self.emit_safe_chain(m, c.operand, inner_tmp, ok_blk, on_null_stmt);
 		}
-		val lowered_base = sn_lower_expr(fb, m, sn.base);
-		var stmts = List<StmtId>();
-		stmts += fb.local_init(m, base_tmp, Option<ExprId>.SOME(lowered_base), ex.span);
-		stmts += tail_stmt;
-		return fb.stmt_block(m, stmts, ex.span);
-	}
 
-	val lowered = sn_lower_expr(fb, m, eid);
-	var stmts = List<StmtId>();
-	stmts += fb.assign_local(m, ok_val, lowered, ex.span);
-	stmts += on_ok_stmt;
-	return fb.stmt_block(m, stmts, ex.span);
-}
+		if (ex.kind is ExprKind.SafeNav as sn) {
+			val base_ty = m.fn_expr(fid, sn.base).ty;
+			val base_tmp = self.add_temp(m, "sn.b", base_ty);
+			val tail_stmt = self.emit_safe_steps(m, sn.steps, 0, base_tmp, base_ty, ok_val, on_ok_stmt, on_null_stmt, ex.span);
+			if (is_safe_nav_expr(m, fid, sn.base)) {
+				return self.emit_safe_chain(m, sn.base, base_tmp, tail_stmt, on_null_stmt);
+			}
+			val lowered_base = self.sn_lower_expr(m, sn.base);
+			var stmts = List<StmtId>();
+			stmts += self.local_init(m, base_tmp, Option<ExprId>.SOME(lowered_base), ex.span);
+			stmts += tail_stmt;
+			return self.stmt_block(m, stmts, ex.span);
+		}
 
-fn emit_safe_steps(
-	fb: &FnBuilder,
-	m: &Module,
-	steps: IdRange,
-	idx: u32,
-	cur_local: LocalId,
-	cur_ty: TypeId,
-	ok_val: LocalId,
-	on_ok_stmt: StmtId,
-	on_null_stmt: StmtId,
-	span: Span
-): StmtId {
-	val fid = fb.fid;
-	if (idx >= steps.count) {
+		val lowered = self.sn_lower_expr(m, eid);
 		var stmts = List<StmtId>();
-		stmts += fb.assign_local(m, ok_val, fb.load_local(m, cur_local, span), span);
+		stmts += self.assign_local(m, ok_val, lowered, ex.span);
 		stmts += on_ok_stmt;
-		return fb.stmt_block(m, stmts, span);
+		return self.stmt_block(m, stmts, ex.span);
 	}
 
-	val step = m.fn_safe_step_at(fid, steps, idx);
-	val cur_vt = m[cur_ty];
-	val cur_is_ptr = cur_vt.is_ptr();
-
-	var step_ty = cur_ty;
-	var step_stmts = List<StmtId>();
-	var step_val_local = cur_local;
-
-	when (step.value) {
-		is .Field as fl -> {
-			step_ty = fl.result_ty;
-			var base_pl = fb.local_place(m, cur_local, span);
-			if (cur_is_ptr) {
-				val st_ty = m.struct_ty(fl.sid);
-				base_pl = fb.deref_place(m, fb.load_local(m, cur_local, span), st_ty, span);
-			}
-			val fld_pl = fb.field_place(m, base_pl, fl.sid, fl.field_idx, fl.result_ty, span);
-			val fld_val = fb.load(m, fld_pl, span);
-			step_val_local = fb.add_temp(m, "sn.f", step_ty);
-			step_stmts += fb.local_init(m, step_val_local, Option<ExprId>.SOME(fld_val), span);
+	fn emit_safe_steps(&self, m: &Module,
+		steps: IdRange,
+		idx: u32,
+		cur_local: LocalId,
+		cur_ty: TypeId,
+		ok_val: LocalId,
+		on_ok_stmt: StmtId,
+		on_null_stmt: StmtId,
+		span: Span
+	): StmtId {
+		val fid = self.fid;
+		if (idx >= steps.count) {
+			var stmts = List<StmtId>();
+			stmts += self.assign_local(m, ok_val, self.load_local(m, cur_local, span), span);
+			stmts += on_ok_stmt;
+			return self.stmt_block(m, stmts, span);
 		}
-		is .CallDirect as cd -> {
-			step_ty = cd.result_ty;
-			var c_args = List<ExprId>();
-			if (m.fn_param_count(cd.fn_id) > 0) {
-				val p0_ty = m.fn_param_ty(cd.fn_id, 0);
-				val p0_is_ptr = m[p0_ty].is_ptr();
-				if (p0_is_ptr && !cur_is_ptr) {
-					c_args += fb.addr_of_local(m, cur_local, span);
-				} else if (!p0_is_ptr && cur_is_ptr) {
-					val deref_pl = fb.deref_place(m, fb.load_local(m, cur_local, span), p0_ty, span);
-					c_args += fb.load(m, deref_pl, span);
-				} else {
-					c_args += fb.load_local(m, cur_local, span);
+
+		val step = m.fn_safe_step_at(fid, steps, idx);
+		val cur_vt = m[cur_ty];
+		val cur_is_ptr = cur_vt.is_ptr();
+
+		var step_ty = cur_ty;
+		var step_stmts = List<StmtId>();
+		var step_val_local = cur_local;
+
+		when (step.value) {
+			is .Field as fl -> {
+				step_ty = fl.result_ty;
+				var base_pl = self.local_place(m, cur_local, span);
+				if (cur_is_ptr) {
+					val st_ty = m.struct_ty(fl.sid);
+					base_pl = self.deref_place(m, self.load_local(m, cur_local, span), st_ty, span);
 				}
-			} else {
-				c_args += fb.load_local(m, cur_local, span);
+				val fld_pl = self.field_place(m, base_pl, fl.sid, fl.field_idx, fl.result_ty, span);
+				val fld_val = self.load(m, fld_pl, span);
+				step_val_local = self.add_temp(m, "sn.f", step_ty);
+				step_stmts += self.local_init(m, step_val_local, Option<ExprId>.SOME(fld_val), span);
 			}
-			for (ai in 0..<cd.args.count) {
-				c_args += sn_lower_expr(fb, m, m.fn_expr_arg_at(fid, cd.args, ai));
+			is .CallDirect as cd -> {
+				step_ty = cd.result_ty;
+				var c_args = List<ExprId>();
+				if (m.fn_param_count(cd.fn_id) > 0) {
+					val p0_ty = m.fn_param_ty(cd.fn_id, 0);
+					val p0_is_ptr = m[p0_ty].is_ptr();
+					if (p0_is_ptr && !cur_is_ptr) {
+						c_args += self.addr_of_local(m, cur_local, span);
+					} else if (!p0_is_ptr && cur_is_ptr) {
+						val deref_pl = self.deref_place(m, self.load_local(m, cur_local, span), p0_ty, span);
+						c_args += self.load(m, deref_pl, span);
+					} else {
+						c_args += self.load_local(m, cur_local, span);
+					}
+				} else {
+					c_args += self.load_local(m, cur_local, span);
+				}
+				for (ai in 0..<cd.args.count) {
+					c_args += self.sn_lower_expr(m, m.fn_expr_arg_at(fid, cd.args, ai));
+				}
+				val call_e = self.call_direct(m, cd.fn_id, c_args, step_ty, span);
+				if (m[step_ty].is_void()) {
+					step_stmts += self.stmt_expr(m, call_e, span);
+					step_val_local = self.add_temp(m, "sn.v", m.i32_ty());
+					step_stmts += self.local_init(m, step_val_local, Option<ExprId>.SOME(self.i32_lit(m, 0, span)), span);
+				} else {
+					step_val_local = self.add_temp(m, "sn.c", step_ty);
+					step_stmts += self.local_init(m, step_val_local, Option<ExprId>.SOME(call_e), span);
+				}
 			}
-			val call_e = fb.call_direct(m, cd.fn_id, c_args, step_ty, span);
-			if (m[step_ty].is_void()) {
-				step_stmts += fb.stmt_expr(m, call_e, span);
-				step_val_local = fb.add_temp(m, "sn.v", m.i32_ty());
-				step_stmts += fb.local_init(m, step_val_local, Option<ExprId>.SOME(fb.i32_lit(m, 0, span)), span);
-			} else {
-				step_val_local = fb.add_temp(m, "sn.c", step_ty);
-				step_stmts += fb.local_init(m, step_val_local, Option<ExprId>.SOME(call_e), span);
+			is .PtrRead as pr -> {
+				step_ty = pr.elem_ty;
+				val deref_pl = self.deref_place(m, self.load_local(m, cur_local, span), pr.elem_ty, span);
+				val rd = self.load(m, deref_pl, span);
+				step_val_local = self.add_temp(m, "sn.r", step_ty);
+				step_stmts += self.local_init(m, step_val_local, Option<ExprId>.SOME(rd), span);
 			}
 		}
-		is .PtrRead as pr -> {
-			step_ty = pr.elem_ty;
-			val deref_pl = fb.deref_place(m, fb.load_local(m, cur_local, span), pr.elem_ty, span);
-			val rd = fb.load(m, deref_pl, span);
-			step_val_local = fb.add_temp(m, "sn.r", step_ty);
-			step_stmts += fb.local_init(m, step_val_local, Option<ExprId>.SOME(rd), span);
+
+		val rest = self.emit_safe_steps(m, steps, idx + 1, step_val_local, step_ty, ok_val, on_ok_stmt, on_null_stmt, span);
+		step_stmts += rest;
+		val body_blk = self.stmt_block(m, step_stmts, span);
+
+		if (cur_is_ptr) {
+			val nz = self.is_non_null(m, self.load_local(m, cur_local, span), span);
+			return self.if_stmt(m, nz, body_blk, Option<StmtId>.SOME(on_null_stmt), span);
 		}
+		return body_blk;
 	}
 
-	val rest = emit_safe_steps(fb, m, steps, idx + 1, step_val_local, step_ty, ok_val, on_ok_stmt, on_null_stmt, span);
-	step_stmts += rest;
-	val body_blk = fb.stmt_block(m, step_stmts, span);
-
-	if (cur_is_ptr) {
-		val nz = fb.is_non_null(m, fb.load_local(m, cur_local, span), span);
-		return fb.if_stmt(m, nz, body_blk, Option<StmtId>.SOME(on_null_stmt), span);
-	}
-	return body_blk;
-}
-
-fn sn_lower_place(fb: &FnBuilder, m: &Module, pid: PlaceId): PlaceId {
-	val fid = fb.fid;
-	val pl = m.fn_place(fid, pid);
-	if (pl.kind is PlaceKind.Local || pl.kind is PlaceKind.Global) return pid;
-	val kind = when (pl.kind) {
-		is .Deref as d -> PlaceKind.Deref(sn_lower_expr(fb, m, d.ptr));
-		is .Field as fl -> PlaceKind.Field(sn_lower_place(fb, m, fl.base), fl.sid, fl.field_idx);
-		is .EnumPayloadField as ep -> PlaceKind.EnumPayloadField(
-			sn_lower_place(fb, m, ep.base), ep.eid, ep.variant_struct, ep.field_idx
-		);
-		is .TupleElem as te -> PlaceKind.TupleElem(sn_lower_place(fb, m, te.base), te.idx);
-		is .Index as ix -> PlaceKind.Index(
-			sn_lower_place(fb, m, ix.base), sn_lower_expr(fb, m, ix.idx), ix.elem_ty, ix.is_array
-		);
-		is .TempValue as tv -> PlaceKind.TempValue(sn_lower_expr(fb, m, tv.expr));
-		else -> pl.kind;
-	};
-	return m.fn_add_place(fid, pl.ty, kind, pl.span);
-}
-
-fn sn_lower_expr_range(fb: &FnBuilder, m: &Module, range: IdRange): IdRange {
-	val fid = fb.fid;
-	var out = List<ExprId>();
-	for (i in 0..<range.count) {
-		out += sn_lower_expr(fb, m, m.fn_expr_arg_at(fid, range, i));
-	}
-	return m.fn_push_exprs(fid, out);
-}
-
-fn sn_lower_stmt_range(fb: &FnBuilder, m: &Module, range: IdRange): IdRange {
-	val fid = fb.fid;
-	var out = List<StmtId>();
-	for (i in 0..<range.count) {
-		out += sn_lower_stmt(fb, m, m.fn_stmt_item_at(fid, range, i));
-	}
-	return m.fn_push_stmts(fid, out);
-}
-
-fn sn_lower_arms(fb: &FnBuilder, m: &Module, range: IdRange): IdRange {
-	val fid = fb.fid;
-	var out = List<MatchArm>();
-	for (i in 0..<range.count) {
-		val arm = m.fn_arm_at(fid, range, i);
-		val pats = sn_lower_expr_range(fb, m, arm.patterns);
-		val bs = when (arm.body_stmt) {
-			is .SOME as s -> Option<StmtId>.SOME(sn_lower_stmt(fb, m, s.value));
-			is .NONE -> Option<StmtId>.NONE;
+	fn sn_lower_place(&self, m: &Module, pid: PlaceId): PlaceId {
+		val fid = self.fid;
+		val pl = m.fn_place(fid, pid);
+		if (pl.kind is PlaceKind.Local || pl.kind is PlaceKind.Global) return pid;
+		val kind = when (pl.kind) {
+			is .Deref as d -> PlaceKind.Deref(self.sn_lower_expr(m, d.ptr));
+			is .Field as fl -> PlaceKind.Field(self.sn_lower_place(m, fl.base), fl.sid, fl.field_idx);
+			is .EnumPayloadField as ep -> PlaceKind.EnumPayloadField(
+				self.sn_lower_place(m, ep.base), ep.eid, ep.variant_struct, ep.field_idx
+			);
+			is .TupleElem as te -> PlaceKind.TupleElem(self.sn_lower_place(m, te.base), te.idx);
+			is .Index as ix -> PlaceKind.Index(
+				self.sn_lower_place(m, ix.base), self.sn_lower_expr(m, ix.idx), ix.elem_ty, ix.is_array
+			);
+			is .TempValue as tv -> PlaceKind.TempValue(self.sn_lower_expr(m, tv.expr));
+			else -> pl.kind;
 		};
-		val be = when (arm.body_expr) {
-			is .SOME as e -> Option<ExprId>.SOME(sn_lower_expr(fb, m, e.value));
-			is .NONE -> Option<ExprId>.NONE;
-		};
-		out += MatchArm(pats, arm.is_else, bs, be, arm.span);
+		return m.fn_add_place(fid, pl.ty, kind, pl.span);
 	}
-	return m.fn_push_arms(fid, out);
-}
 
-fn sn_lower_expr(fb: &FnBuilder, m: &Module, eid: ExprId): ExprId {
-	val fid = fb.fid;
-	val ex = m.fn_expr(fid, eid);
+	fn sn_lower_expr_range(&self, m: &Module, range: IdRange): IdRange {
+		val fid = self.fid;
+		var out = List<ExprId>();
+		for (i in 0..<range.count) {
+			out += self.sn_lower_expr(m, m.fn_expr_arg_at(fid, range, i));
+		}
+		return m.fn_push_exprs(fid, out);
+	}
 
-	return when (ex.kind) {
-		is .IntLit, .FloatLit, .BoolLit, .CharLit, .StrLit, .NullLit, .ZeroInit, .Move, .FunctionRef, .ExternRef -> eid;
-		is .Load as l -> m.fn_add_expr(fid, ex.ty, ExprKind.Load(sn_lower_place(fb, m, l.place)), ex.span);
-		is .AddrOf as a -> m.fn_add_expr(fid, ex.ty, ExprKind.AddrOf(sn_lower_place(fb, m, a.place)), ex.span);
-		is .Unary as u -> fb.unary(m, u.op, sn_lower_expr(fb, m, u.operand), ex.ty, ex.span);
-		is .Binary as b -> {
-			val is_cmp = b.op in [BinaryOp.EQ, BinaryOp.NE, BinaryOp.LT, BinaryOp.LE, BinaryOp.GT, BinaryOp.GE];
-			if (is_cmp && is_safe_nav_expr(m, fid, b.lhs)) {
-				val lhs_ty = m.fn_expr(fid, b.lhs).ty;
-				val val_l = fb.add_temp(m, "scmp.l", lhs_ty);
-				val res_l = fb.add_temp(m, "scmp.r", m.bool_ty());
-				val rhs = sn_lower_expr(fb, m, b.rhs);
-				val cmp_e = fb.binary(m, b.op, fb.load_local(m, val_l, ex.span), rhs, m.bool_ty(), b.is_unsigned, b.is_float, ex.span);
-				val ok_s = fb.assign_local(m, res_l, cmp_e, ex.span);
-				val null_s = fb.assign_local(m, res_l, fb.bool_lit(m, false, ex.span), ex.span);
-				var stmts = List<StmtId>();
-				stmts += fb.local_init(m, val_l, Option<ExprId>.NONE, ex.span);
-				stmts += fb.local_init(m, res_l, Option<ExprId>.SOME(fb.bool_lit(m, false, ex.span)), ex.span);
-				stmts += emit_safe_chain(fb, m, b.lhs, val_l, ok_s, null_s);
-				yield fb.block_expr(m, stmts, Option<ExprId>.SOME(fb.load_local(m, res_l, ex.span)), m.bool_ty(), false, ex.span);
-			}
-			yield fb.binary(m, b.op, sn_lower_expr(fb, m, b.lhs), sn_lower_expr(fb, m, b.rhs), ex.ty, b.is_unsigned, b.is_float, ex.span);
+	fn sn_lower_stmt_range(&self, m: &Module, range: IdRange): IdRange {
+		val fid = self.fid;
+		var out = List<StmtId>();
+		for (i in 0..<range.count) {
+			out += self.sn_lower_stmt(m, m.fn_stmt_item_at(fid, range, i));
 		}
-		is .ShortCircuit as sc -> m.fn_add_expr(
-			fid, ex.ty,
-			ExprKind.ShortCircuit(sc.is_and, sn_lower_expr(fb, m, sc.lhs), sn_lower_expr(fb, m, sc.rhs)),
-			ex.span
-		);
-		is .Coerce as c -> fb.coerce(m, c.kind, sn_lower_expr(fb, m, c.operand), ex.ty, ex.span);
-		is .StructInit as si -> m.fn_add_expr(fid, ex.ty, ExprKind.StructInit(si.sid, sn_lower_expr_range(fb, m, si.fields)), ex.span);
-		is .EnumInit as ei -> m.fn_add_expr(fid, ex.ty, ExprKind.EnumInit(ei.eid, ei.variant_idx, sn_lower_expr_range(fb, m, ei.args), ei.origin), ex.span);
-		is .TupleInit as ti -> m.fn_add_expr(fid, ex.ty, ExprKind.TupleInit(sn_lower_expr_range(fb, m, ti.elems)), ex.span);
-		is .ArrayInit as ai -> m.fn_add_expr(fid, ex.ty, ExprKind.ArrayInit(ai.elem_ty, sn_lower_expr_range(fb, m, ai.elems)), ex.span);
-		is .ClosureInit as ci -> {
-			var caps = List<CaptureInit>();
-			for (i in 0..<ci.captures.count) {
-				val cap = m.fn_capture_at(fid, ci.captures, i);
-				caps += CaptureInit(sn_lower_expr(fb, m, cap.value));
-			}
-			yield m.fn_add_expr(fid, ex.ty, ExprKind.ClosureInit(ci.trampoline, ci.env_struct, m.fn_push_captures(fid, caps)), ex.span);
+		return m.fn_push_stmts(fid, out);
+	}
+
+	fn sn_lower_arms(&self, m: &Module, range: IdRange): IdRange {
+		val fid = self.fid;
+		var out = List<MatchArm>();
+		for (i in 0..<range.count) {
+			val arm = m.fn_arm_at(fid, range, i);
+			val pats = self.sn_lower_expr_range(m, arm.patterns);
+			val bs = when (arm.body_stmt) {
+				is .SOME as s -> Option<StmtId>.SOME(self.sn_lower_stmt(m, s.value));
+				is .NONE -> Option<StmtId>.NONE;
+			};
+			val be = when (arm.body_expr) {
+				is .SOME as e -> Option<ExprId>.SOME(self.sn_lower_expr(m, e.value));
+				is .NONE -> Option<ExprId>.NONE;
+			};
+			out += MatchArm(pats, arm.is_else, bs, be, arm.span);
 		}
-		is .CallDirect as cd -> m.fn_add_expr(fid, ex.ty, ExprKind.CallDirect(cd.fn_id, sn_lower_expr_range(fb, m, cd.args), cd.varargs), ex.span);
-		is .CallExtern as ce -> m.fn_add_expr(fid, ex.ty, ExprKind.CallExtern(ce.ext_id, sn_lower_expr_range(fb, m, ce.args)), ex.span);
-		is .CallFunctionPtr as cp -> m.fn_add_expr(fid, ex.ty, ExprKind.CallFunctionPtr(sn_lower_expr(fb, m, cp.callee), sn_lower_expr_range(fb, m, cp.args)), ex.span);
-		is .CallClosure as cc -> m.fn_add_expr(fid, ex.ty, ExprKind.CallClosure(sn_lower_expr(fb, m, cc.callee), sn_lower_expr_range(fb, m, cc.args)), ex.span);
-		is .CallIntrinsic as ci -> {
-			if (ci.intr is Intrinsic.STR_EQ && ci.args.count >= 2) {
-				val a0 = m.fn_expr_arg_at(fid, ci.args, 0);
-				val a1 = m.fn_expr_arg_at(fid, ci.args, 1);
-				if (is_safe_nav_expr(m, fid, a0)) {
-					val a0_ty = m.fn_expr(fid, a0).ty;
-					val val_l = fb.add_temp(m, "sseq.l", a0_ty);
-					val res_l = fb.add_temp(m, "sseq.r", m.bool_ty());
-					var args = List<ExprId>();
-					args += fb.load_local(m, val_l, ex.span);
-					args += sn_lower_expr(fb, m, a1);
-					val eq_e = fb.call_intrinsic(m, ci.intr, args, m.bool_ty(), ex.span);
-					val ok_s = fb.assign_local(m, res_l, eq_e, ex.span);
-					val null_s = fb.assign_local(m, res_l, fb.bool_lit(m, false, ex.span), ex.span);
+		return m.fn_push_arms(fid, out);
+	}
+
+	fn sn_lower_expr(&self, m: &Module, eid: ExprId): ExprId {
+		val fid = self.fid;
+		val ex = m.fn_expr(fid, eid);
+
+		return when (ex.kind) {
+			is .IntLit, .FloatLit, .BoolLit, .CharLit, .StrLit, .NullLit, .ZeroInit, .Move, .FunctionRef, .ExternRef -> eid;
+			is .Load as l -> m.fn_add_expr(fid, ex.ty, ExprKind.Load(self.sn_lower_place(m, l.place)), ex.span);
+			is .AddrOf as a -> m.fn_add_expr(fid, ex.ty, ExprKind.AddrOf(self.sn_lower_place(m, a.place)), ex.span);
+			is .Unary as u -> self.unary(m, u.op, self.sn_lower_expr(m, u.operand), ex.ty, ex.span);
+			is .Binary as b -> {
+				val is_cmp = b.op in [BinaryOp.EQ, BinaryOp.NE, BinaryOp.LT, BinaryOp.LE, BinaryOp.GT, BinaryOp.GE];
+				if (is_cmp && is_safe_nav_expr(m, fid, b.lhs)) {
+					val lhs_ty = m.fn_expr(fid, b.lhs).ty;
+					val val_l = self.add_temp(m, "scmp.l", lhs_ty);
+					val res_l = self.add_temp(m, "scmp.r", m.bool_ty());
+					val rhs = self.sn_lower_expr(m, b.rhs);
+					val cmp_e = self.binary(m, b.op, self.load_local(m, val_l, ex.span), rhs, m.bool_ty(), b.is_unsigned, b.is_float, ex.span);
+					val ok_s = self.assign_local(m, res_l, cmp_e, ex.span);
+					val null_s = self.assign_local(m, res_l, self.bool_lit(m, false, ex.span), ex.span);
 					var stmts = List<StmtId>();
-					stmts += fb.local_init(m, val_l, Option<ExprId>.NONE, ex.span);
-					stmts += fb.local_init(m, res_l, Option<ExprId>.SOME(fb.bool_lit(m, false, ex.span)), ex.span);
-					stmts += emit_safe_chain(fb, m, a0, val_l, ok_s, null_s);
-					yield fb.block_expr(m, stmts, Option<ExprId>.SOME(fb.load_local(m, res_l, ex.span)), m.bool_ty(), false, ex.span);
+					stmts += self.local_init(m, val_l, Option<ExprId>.NONE, ex.span);
+					stmts += self.local_init(m, res_l, Option<ExprId>.SOME(self.bool_lit(m, false, ex.span)), ex.span);
+					stmts += self.emit_safe_chain(m, b.lhs, val_l, ok_s, null_s);
+					yield self.block_expr(m, stmts, Option<ExprId>.SOME(self.load_local(m, res_l, ex.span)), m.bool_ty(), false, ex.span);
 				}
+				yield self.binary(m, b.op, self.sn_lower_expr(m, b.lhs), self.sn_lower_expr(m, b.rhs), ex.ty, b.is_unsigned, b.is_float, ex.span);
 			}
-			if ((ci.intr is Intrinsic.MEM_EQ || ci.intr is Intrinsic.STRUCT_EQ) && ci.args.count >= 2) {
-				val a0 = m.fn_expr_arg_at(fid, ci.args, 0);
-				val a1 = m.fn_expr_arg_at(fid, ci.args, 1);
-				val a0_ex = m.fn_expr(fid, a0);
-				if (a0_ex.kind is ExprKind.AddrOf as ao) {
-					val pl = m.fn_place(fid, ao.place);
-					if (pl.kind is PlaceKind.TempValue as tv && is_safe_nav_expr(m, fid, tv.expr)) {
-						val src_ty = m.fn_expr(fid, tv.expr).ty;
-						val val_l = fb.add_temp(m, "smeq.l", src_ty);
-						val res_l = fb.add_temp(m, "smeq.r", m.bool_ty());
+			is .ShortCircuit as sc -> m.fn_add_expr(
+				fid, ex.ty,
+				ExprKind.ShortCircuit(sc.is_and, self.sn_lower_expr(m, sc.lhs), self.sn_lower_expr(m, sc.rhs)),
+				ex.span
+			);
+			is .Coerce as c -> self.coerce(m, c.kind, self.sn_lower_expr(m, c.operand), ex.ty, ex.span);
+			is .StructInit as si -> m.fn_add_expr(fid, ex.ty, ExprKind.StructInit(si.sid, self.sn_lower_expr_range(m, si.fields)), ex.span);
+			is .EnumInit as ei -> m.fn_add_expr(fid, ex.ty, ExprKind.EnumInit(ei.eid, ei.variant_idx, self.sn_lower_expr_range(m, ei.args), ei.origin), ex.span);
+			is .TupleInit as ti -> m.fn_add_expr(fid, ex.ty, ExprKind.TupleInit(self.sn_lower_expr_range(m, ti.elems)), ex.span);
+			is .ArrayInit as ai -> m.fn_add_expr(fid, ex.ty, ExprKind.ArrayInit(ai.elem_ty, self.sn_lower_expr_range(m, ai.elems)), ex.span);
+			is .ClosureInit as ci -> {
+				var caps = List<CaptureInit>();
+				for (i in 0..<ci.captures.count) {
+					val cap = m.fn_capture_at(fid, ci.captures, i);
+					caps += CaptureInit(self.sn_lower_expr(m, cap.value));
+				}
+				yield m.fn_add_expr(fid, ex.ty, ExprKind.ClosureInit(ci.trampoline, ci.env_struct, m.fn_push_captures(fid, caps)), ex.span);
+			}
+			is .CallDirect as cd -> m.fn_add_expr(fid, ex.ty, ExprKind.CallDirect(cd.fn_id, self.sn_lower_expr_range(m, cd.args), cd.varargs), ex.span);
+			is .CallExtern as ce -> m.fn_add_expr(fid, ex.ty, ExprKind.CallExtern(ce.ext_id, self.sn_lower_expr_range(m, ce.args)), ex.span);
+			is .CallFunctionPtr as cp -> m.fn_add_expr(fid, ex.ty, ExprKind.CallFunctionPtr(self.sn_lower_expr(m, cp.callee), self.sn_lower_expr_range(m, cp.args)), ex.span);
+			is .CallClosure as cc -> m.fn_add_expr(fid, ex.ty, ExprKind.CallClosure(self.sn_lower_expr(m, cc.callee), self.sn_lower_expr_range(m, cc.args)), ex.span);
+			is .CallIntrinsic as ci -> {
+				if (ci.intr is Intrinsic.STR_EQ && ci.args.count >= 2) {
+					val a0 = m.fn_expr_arg_at(fid, ci.args, 0);
+					val a1 = m.fn_expr_arg_at(fid, ci.args, 1);
+					if (is_safe_nav_expr(m, fid, a0)) {
+						val a0_ty = m.fn_expr(fid, a0).ty;
+						val val_l = self.add_temp(m, "sseq.l", a0_ty);
+						val res_l = self.add_temp(m, "sseq.r", m.bool_ty());
 						var args = List<ExprId>();
-						args += fb.addr_of_local(m, val_l, ex.span);
-						args += sn_lower_expr(fb, m, a1);
-						val eq_e = fb.call_intrinsic(m, ci.intr, args, m.bool_ty(), ex.span);
-						val ok_s = fb.assign_local(m, res_l, eq_e, ex.span);
-						val null_s = fb.assign_local(m, res_l, fb.bool_lit(m, false, ex.span), ex.span);
+						args += self.load_local(m, val_l, ex.span);
+						args += self.sn_lower_expr(m, a1);
+						val eq_e = self.call_intrinsic(m, ci.intr, args, m.bool_ty(), ex.span);
+						val ok_s = self.assign_local(m, res_l, eq_e, ex.span);
+						val null_s = self.assign_local(m, res_l, self.bool_lit(m, false, ex.span), ex.span);
 						var stmts = List<StmtId>();
-						stmts += fb.local_init(m, val_l, Option<ExprId>.NONE, ex.span);
-						stmts += fb.local_init(m, res_l, Option<ExprId>.SOME(fb.bool_lit(m, false, ex.span)), ex.span);
-						stmts += emit_safe_chain(fb, m, tv.expr, val_l, ok_s, null_s);
-						yield fb.block_expr(m, stmts, Option<ExprId>.SOME(fb.load_local(m, res_l, ex.span)), m.bool_ty(), false, ex.span);
+						stmts += self.local_init(m, val_l, Option<ExprId>.NONE, ex.span);
+						stmts += self.local_init(m, res_l, Option<ExprId>.SOME(self.bool_lit(m, false, ex.span)), ex.span);
+						stmts += self.emit_safe_chain(m, a0, val_l, ok_s, null_s);
+						yield self.block_expr(m, stmts, Option<ExprId>.SOME(self.load_local(m, res_l, ex.span)), m.bool_ty(), false, ex.span);
 					}
 				}
-			}
-			yield m.fn_add_expr(fid, ex.ty, ExprKind.CallIntrinsic(ci.intr, sn_lower_expr_range(fb, m, ci.args)), ex.span);
-		}
-		is .EuWrap as w -> {
-			val v = when (w.value) {
-				is .SOME as vv -> Option<ExprId>.SOME(sn_lower_expr(fb, m, vv.value));
-				is .NONE -> Option<ExprId>.NONE;
-			};
-			yield fb.eu_wrap(m, ex.ty, w.is_ok, v, w.is_main_result, w.fail_loc, ex.span);
-		}
-		is .Try as tr -> m.fn_add_expr(fid, ex.ty, ExprKind.Try(sn_lower_expr(fb, m, tr.operand), tr.ok_ty, tr.target_is_main_result, tr.fail_loc), ex.span);
-		is .Unwrap as uw -> m.fn_add_expr(fid, ex.ty, ExprKind.Unwrap(sn_lower_expr(fb, m, uw.operand)), ex.span);
-		is .Catch as ct -> {
-			val h = when (ct.handler) {
-				is .Expr as he -> CatchHandler.Expr(sn_lower_expr(fb, m, he.expr));
-				is .Stmt as hs -> CatchHandler.Stmt(sn_lower_stmt(fb, m, hs.stmt));
-			};
-			yield m.fn_add_expr(fid, ex.ty, ExprKind.Catch(sn_lower_expr(fb, m, ct.operand), ct.err_local, h), ex.span);
-		}
-		is .SafeNav -> {
-			val is_void = m[ex.ty].is_void();
-			val eff_ty = if (is_void) m.i32_ty() else ex.ty;
-			val res_l = fb.add_temp(m, "sn.res", eff_ty);
-			val null_s = if (is_void) fb.empty_block(m, ex.span)
-				else fb.assign_local(m, res_l, fb.zero_init(m, ex.ty, ex.span), ex.span);
-			var stmts = List<StmtId>();
-			stmts += fb.local_init(m, res_l, Option<ExprId>.SOME(fb.zero_init(m, eff_ty, ex.span)), ex.span);
-			stmts += emit_safe_chain(fb, m, eid, res_l, fb.empty_block(m, ex.span), null_s);
-			val tail = if (is_void) Option<ExprId>.NONE else Option<ExprId>.SOME(fb.load_local(m, res_l, ex.span));
-			yield fb.block_expr(m, stmts, tail, ex.ty, false, ex.span);
-		}
-		is .Elvis as el -> {
-			val is_void = m[ex.ty].is_void();
-			val lhs_ty = m.fn_expr(fid, el.lhs).ty;
-			val res_is_eu = m[ex.ty].kind is ValueTypeKind.ErrorUnion;
-			val lhs_is_eu = m[lhs_ty].kind is ValueTypeKind.ErrorUnion;
-
-			var stmts = List<StmtId>();
-			var res_opt = Option<LocalId>.NONE;
-			if (!is_void) {
-				val rl = fb.add_temp(m, "elv.res", ex.ty);
-				res_opt = Option<LocalId>.SOME(rl);
-				stmts += fb.local_init(m, rl, Option<ExprId>.NONE, ex.span);
-			}
-
-			var fb_stmt = fb.empty_block(m, ex.span);
-			if (el.rhs_stmt is .SOME as rs) {
-				fb_stmt = sn_lower_stmt(fb, m, rs.value);
-			} else if (el.rhs_expr is .SOME as re) {
-				val rv = sn_lower_expr(fb, m, re.value);
-				if (res_opt is .SOME as rl) {
-					fb_stmt = fb.assign_local(m, rl.value, rv, ex.span);
-				} else {
-					fb_stmt = fb.stmt_expr(m, rv, ex.span);
-				}
-			}
-
-			if (m.fn_expr(fid, el.lhs).kind is ExprKind.SafeNav) {
-				val val_l = fb.add_temp(m, "elv.lv", lhs_ty);
-				stmts += fb.local_init(m, val_l, Option<ExprId>.NONE, ex.span);
-				var ok_s = fb.empty_block(m, ex.span);
-				if (res_opt is .SOME as rl) {
-					val lv_expr = fb.load_local(m, val_l, ex.span);
-					val store_val = if (res_is_eu && !lhs_is_eu) fb.eu_wrap(m, ex.ty, true, Option<ExprId>.SOME(lv_expr), false, Option<FaultLoc>.NONE, ex.span)
-						else lv_expr;
-					ok_s = fb.assign_local(m, rl.value, store_val, ex.span);
-				}
-				if (m[lhs_ty].is_ptr()) {
-					val nz = fb.is_non_null(m, fb.load_local(m, val_l, ex.span), ex.span);
-					val guard = fb.if_stmt(m, nz, ok_s, Option<StmtId>.SOME(fb_stmt), ex.span);
-					stmts += emit_safe_chain(fb, m, el.lhs, val_l, guard, fb_stmt);
-				} else if (lhs_ty == m.str_ty()) {
-					var sargs = List<ExprId>();
-					sargs += fb.load_local(m, val_l, ex.span);
-					val nz = fb.call_intrinsic(m, Intrinsic.STR_IS_NONNULL, sargs, m.bool_ty(), ex.span);
-					val guard = fb.if_stmt(m, nz, ok_s, Option<StmtId>.SOME(fb_stmt), ex.span);
-					stmts += emit_safe_chain(fb, m, el.lhs, val_l, guard, fb_stmt);
-				} else {
-					stmts += emit_safe_chain(fb, m, el.lhs, val_l, ok_s, fb_stmt);
-				}
-			} else {
-				val lv = sn_lower_expr(fb, m, el.lhs);
-				val lv_tmp = fb.add_temp(m, "elv.l", lhs_ty);
-				stmts += fb.local_init(m, lv_tmp, Option<ExprId>.SOME(lv), ex.span);
-				val lv_read = fb.load_local(m, lv_tmp, ex.span);
-				val cond = when {
-					m[lhs_ty].is_ptr() -> fb.is_non_null(m, lv_read, ex.span);
-					lhs_ty == m.str_ty() -> {
-						var sargs = List<ExprId>();
-						sargs += lv_read;
-						yield fb.call_intrinsic(m, Intrinsic.STR_IS_NONNULL, sargs, m.bool_ty(), ex.span);
+				if ((ci.intr is Intrinsic.MEM_EQ || ci.intr is Intrinsic.STRUCT_EQ) && ci.args.count >= 2) {
+					val a0 = m.fn_expr_arg_at(fid, ci.args, 0);
+					val a1 = m.fn_expr_arg_at(fid, ci.args, 1);
+					val a0_ex = m.fn_expr(fid, a0);
+					if (a0_ex.kind is ExprKind.AddrOf as ao) {
+						val pl = m.fn_place(fid, ao.place);
+						if (pl.kind is PlaceKind.TempValue as tv && is_safe_nav_expr(m, fid, tv.expr)) {
+							val src_ty = m.fn_expr(fid, tv.expr).ty;
+							val val_l = self.add_temp(m, "smeq.l", src_ty);
+							val res_l = self.add_temp(m, "smeq.r", m.bool_ty());
+							var args = List<ExprId>();
+							args += self.addr_of_local(m, val_l, ex.span);
+							args += self.sn_lower_expr(m, a1);
+							val eq_e = self.call_intrinsic(m, ci.intr, args, m.bool_ty(), ex.span);
+							val ok_s = self.assign_local(m, res_l, eq_e, ex.span);
+							val null_s = self.assign_local(m, res_l, self.bool_lit(m, false, ex.span), ex.span);
+							var stmts = List<StmtId>();
+							stmts += self.local_init(m, val_l, Option<ExprId>.NONE, ex.span);
+							stmts += self.local_init(m, res_l, Option<ExprId>.SOME(self.bool_lit(m, false, ex.span)), ex.span);
+							stmts += self.emit_safe_chain(m, tv.expr, val_l, ok_s, null_s);
+							yield self.block_expr(m, stmts, Option<ExprId>.SOME(self.load_local(m, res_l, ex.span)), m.bool_ty(), false, ex.span);
+						}
 					}
-					else -> fb.to_bool(m, lv_read, ex.span);
+				}
+				yield m.fn_add_expr(fid, ex.ty, ExprKind.CallIntrinsic(ci.intr, self.sn_lower_expr_range(m, ci.args)), ex.span);
+			}
+			is .EuWrap as w -> {
+				val v = when (w.value) {
+					is .SOME as vv -> Option<ExprId>.SOME(self.sn_lower_expr(m, vv.value));
+					is .NONE -> Option<ExprId>.NONE;
 				};
-				var ok_s = fb.empty_block(m, ex.span);
-				if (res_opt is .SOME as rl) {
-					val ok_v = if (res_is_eu && !lhs_is_eu) fb.eu_wrap(m, ex.ty, true, Option<ExprId>.SOME(fb.load_local(m, lv_tmp, ex.span)), false, Option<FaultLoc>.NONE, ex.span)
-						else fb.load_local(m, lv_tmp, ex.span);
-					ok_s = fb.assign_local(m, rl.value, ok_v, ex.span);
-				}
-				stmts += fb.if_stmt(m, cond, ok_s, Option<StmtId>.SOME(fb_stmt), ex.span);
+				yield self.eu_wrap(m, ex.ty, w.is_ok, v, w.is_main_result, w.fail_loc, ex.span);
 			}
-
-			val tail = when (res_opt) {
-				is .SOME as rl -> Option<ExprId>.SOME(fb.load_local(m, rl.value, ex.span));
-				is .NONE -> Option<ExprId>.NONE;
-			};
-			yield fb.block_expr(m, stmts, tail, ex.ty, false, ex.span);
-		}
-		is .If as ie -> fb.if_expr(m, sn_lower_expr(fb, m, ie.cond), sn_lower_expr(fb, m, ie.then_expr), sn_lower_expr(fb, m, ie.else_expr), ex.ty, ex.span);
-		is .Match as mt -> {
-			val subj = when (mt.subject) {
-				is .SOME as s -> Option<ExprId>.SOME(sn_lower_expr(fb, m, s.value));
-				is .NONE -> Option<ExprId>.NONE;
-			};
-			yield m.fn_add_expr(fid, ex.ty, ExprKind.Match(subj, sn_lower_arms(fb, m, mt.arms)), ex.span);
-		}
-		is .TagTest as tt -> {
-			if (is_safe_nav_expr(m, fid, tt.subject)) {
-				val subj_ty = m.fn_expr(fid, tt.subject).ty;
-				val val_l = fb.add_temp(m, "is.s", subj_ty);
-				val res_l = fb.add_temp(m, "is.r", m.bool_ty());
-				val test_e = m.fn_add_expr(fid, m.bool_ty(), ExprKind.TagTest(fb.load_local(m, val_l, ex.span), tt.check, tt.alias_local), ex.span);
-				val ok_s = fb.assign_local(m, res_l, test_e, ex.span);
-				val null_s = fb.assign_local(m, res_l, fb.bool_lit(m, false, ex.span), ex.span);
+			is .Try as tr -> m.fn_add_expr(fid, ex.ty, ExprKind.Try(self.sn_lower_expr(m, tr.operand), tr.ok_ty, tr.target_is_main_result, tr.fail_loc), ex.span);
+			is .Unwrap as uw -> m.fn_add_expr(fid, ex.ty, ExprKind.Unwrap(self.sn_lower_expr(m, uw.operand)), ex.span);
+			is .Catch as ct -> {
+				val h = when (ct.handler) {
+					is .Expr as he -> CatchHandler.Expr(self.sn_lower_expr(m, he.expr));
+					is .Stmt as hs -> CatchHandler.Stmt(self.sn_lower_stmt(m, hs.stmt));
+				};
+				yield m.fn_add_expr(fid, ex.ty, ExprKind.Catch(self.sn_lower_expr(m, ct.operand), ct.err_local, h), ex.span);
+			}
+			is .SafeNav -> {
+				val is_void = m[ex.ty].is_void();
+				val eff_ty = if (is_void) m.i32_ty() else ex.ty;
+				val res_l = self.add_temp(m, "sn.res", eff_ty);
+				val null_s = if (is_void) self.empty_block(m, ex.span)
+					else self.assign_local(m, res_l, self.zero_init(m, ex.ty, ex.span), ex.span);
 				var stmts = List<StmtId>();
-				stmts += fb.local_init(m, val_l, Option<ExprId>.NONE, ex.span);
-				stmts += fb.local_init(m, res_l, Option<ExprId>.SOME(fb.bool_lit(m, false, ex.span)), ex.span);
-				stmts += emit_safe_chain(fb, m, tt.subject, val_l, ok_s, null_s);
-				yield fb.block_expr(m, stmts, Option<ExprId>.SOME(fb.load_local(m, res_l, ex.span)), m.bool_ty(), false, ex.span);
+				stmts += self.local_init(m, res_l, Option<ExprId>.SOME(self.zero_init(m, eff_ty, ex.span)), ex.span);
+				stmts += self.emit_safe_chain(m, eid, res_l, self.empty_block(m, ex.span), null_s);
+				val tail = if (is_void) Option<ExprId>.NONE else Option<ExprId>.SOME(self.load_local(m, res_l, ex.span));
+				yield self.block_expr(m, stmts, tail, ex.ty, false, ex.span);
 			}
-			yield m.fn_add_expr(fid, ex.ty, ExprKind.TagTest(sn_lower_expr(fb, m, tt.subject), tt.check, tt.alias_local), ex.span);
-		}
-		is .RangeTest as rt -> {
-			if (is_safe_nav_expr(m, fid, rt.val_expr)) {
-				val v_ty = m.fn_expr(fid, rt.val_expr).ty;
-				val val_l = fb.add_temp(m, "srng.v", v_ty);
-				val res_l = fb.add_temp(m, "srng.r", m.bool_ty());
-				val test_e = m.fn_add_expr(
-					fid, m.bool_ty(),
+			is .Elvis as el -> {
+				val is_void = m[ex.ty].is_void();
+				val lhs_ty = m.fn_expr(fid, el.lhs).ty;
+				val res_is_eu = m[ex.ty].kind is ValueTypeKind.ErrorUnion;
+				val lhs_is_eu = m[lhs_ty].kind is ValueTypeKind.ErrorUnion;
+
+				var stmts = List<StmtId>();
+				var res_opt = Option<LocalId>.NONE;
+				if (!is_void) {
+					val rl = self.add_temp(m, "elv.res", ex.ty);
+					res_opt = Option<LocalId>.SOME(rl);
+					stmts += self.local_init(m, rl, Option<ExprId>.NONE, ex.span);
+				}
+
+				var fb_stmt = self.empty_block(m, ex.span);
+				if (el.rhs_stmt is .SOME as rs) {
+					fb_stmt = self.sn_lower_stmt(m, rs.value);
+				} else if (el.rhs_expr is .SOME as re) {
+					val rv = self.sn_lower_expr(m, re.value);
+					if (res_opt is .SOME as rl) {
+						fb_stmt = self.assign_local(m, rl.value, rv, ex.span);
+					} else {
+						fb_stmt = self.stmt_expr(m, rv, ex.span);
+					}
+				}
+
+				if (m.fn_expr(fid, el.lhs).kind is ExprKind.SafeNav) {
+					val val_l = self.add_temp(m, "elv.lv", lhs_ty);
+					stmts += self.local_init(m, val_l, Option<ExprId>.NONE, ex.span);
+					var ok_s = self.empty_block(m, ex.span);
+					if (res_opt is .SOME as rl) {
+						val lv_expr = self.load_local(m, val_l, ex.span);
+						val store_val = if (res_is_eu && !lhs_is_eu) self.eu_wrap(m, ex.ty, true, Option<ExprId>.SOME(lv_expr), false, Option<FaultLoc>.NONE, ex.span)
+							else lv_expr;
+						ok_s = self.assign_local(m, rl.value, store_val, ex.span);
+					}
+					if (m[lhs_ty].is_ptr()) {
+						val nz = self.is_non_null(m, self.load_local(m, val_l, ex.span), ex.span);
+						val guard = self.if_stmt(m, nz, ok_s, Option<StmtId>.SOME(fb_stmt), ex.span);
+						stmts += self.emit_safe_chain(m, el.lhs, val_l, guard, fb_stmt);
+					} else if (lhs_ty == m.str_ty()) {
+						var sargs = List<ExprId>();
+						sargs += self.load_local(m, val_l, ex.span);
+						val nz = self.call_intrinsic(m, Intrinsic.STR_IS_NONNULL, sargs, m.bool_ty(), ex.span);
+						val guard = self.if_stmt(m, nz, ok_s, Option<StmtId>.SOME(fb_stmt), ex.span);
+						stmts += self.emit_safe_chain(m, el.lhs, val_l, guard, fb_stmt);
+					} else {
+						stmts += self.emit_safe_chain(m, el.lhs, val_l, ok_s, fb_stmt);
+					}
+				} else {
+					val lv = self.sn_lower_expr(m, el.lhs);
+					val lv_tmp = self.add_temp(m, "elv.l", lhs_ty);
+					stmts += self.local_init(m, lv_tmp, Option<ExprId>.SOME(lv), ex.span);
+					val lv_read = self.load_local(m, lv_tmp, ex.span);
+					val cond = when {
+						m[lhs_ty].is_ptr() -> self.is_non_null(m, lv_read, ex.span);
+						lhs_ty == m.str_ty() -> {
+							var sargs = List<ExprId>();
+							sargs += lv_read;
+							yield self.call_intrinsic(m, Intrinsic.STR_IS_NONNULL, sargs, m.bool_ty(), ex.span);
+						}
+						else -> self.to_bool(m, lv_read, ex.span);
+					};
+					var ok_s = self.empty_block(m, ex.span);
+					if (res_opt is .SOME as rl) {
+						val ok_v = if (res_is_eu && !lhs_is_eu) self.eu_wrap(m, ex.ty, true, Option<ExprId>.SOME(self.load_local(m, lv_tmp, ex.span)), false, Option<FaultLoc>.NONE, ex.span)
+							else self.load_local(m, lv_tmp, ex.span);
+						ok_s = self.assign_local(m, rl.value, ok_v, ex.span);
+					}
+					stmts += self.if_stmt(m, cond, ok_s, Option<StmtId>.SOME(fb_stmt), ex.span);
+				}
+
+				val tail = when (res_opt) {
+					is .SOME as rl -> Option<ExprId>.SOME(self.load_local(m, rl.value, ex.span));
+					is .NONE -> Option<ExprId>.NONE;
+				};
+				yield self.block_expr(m, stmts, tail, ex.ty, false, ex.span);
+			}
+			is .If as ie -> self.if_expr(m, self.sn_lower_expr(m, ie.cond), self.sn_lower_expr(m, ie.then_expr), self.sn_lower_expr(m, ie.else_expr), ex.ty, ex.span);
+			is .Match as mt -> {
+				val subj = when (mt.subject) {
+					is .SOME as s -> Option<ExprId>.SOME(self.sn_lower_expr(m, s.value));
+					is .NONE -> Option<ExprId>.NONE;
+				};
+				yield m.fn_add_expr(fid, ex.ty, ExprKind.Match(subj, self.sn_lower_arms(m, mt.arms)), ex.span);
+			}
+			is .TagTest as tt -> {
+				if (is_safe_nav_expr(m, fid, tt.subject)) {
+					val subj_ty = m.fn_expr(fid, tt.subject).ty;
+					val val_l = self.add_temp(m, "is.s", subj_ty);
+					val res_l = self.add_temp(m, "is.r", m.bool_ty());
+					val test_e = m.fn_add_expr(fid, m.bool_ty(), ExprKind.TagTest(self.load_local(m, val_l, ex.span), tt.check, tt.alias_local), ex.span);
+					val ok_s = self.assign_local(m, res_l, test_e, ex.span);
+					val null_s = self.assign_local(m, res_l, self.bool_lit(m, false, ex.span), ex.span);
+					var stmts = List<StmtId>();
+					stmts += self.local_init(m, val_l, Option<ExprId>.NONE, ex.span);
+					stmts += self.local_init(m, res_l, Option<ExprId>.SOME(self.bool_lit(m, false, ex.span)), ex.span);
+					stmts += self.emit_safe_chain(m, tt.subject, val_l, ok_s, null_s);
+					yield self.block_expr(m, stmts, Option<ExprId>.SOME(self.load_local(m, res_l, ex.span)), m.bool_ty(), false, ex.span);
+				}
+				yield m.fn_add_expr(fid, ex.ty, ExprKind.TagTest(self.sn_lower_expr(m, tt.subject), tt.check, tt.alias_local), ex.span);
+			}
+			is .RangeTest as rt -> {
+				if (is_safe_nav_expr(m, fid, rt.val_expr)) {
+					val v_ty = m.fn_expr(fid, rt.val_expr).ty;
+					val val_l = self.add_temp(m, "srng.v", v_ty);
+					val res_l = self.add_temp(m, "srng.r", m.bool_ty());
+					val test_e = m.fn_add_expr(
+						fid, m.bool_ty(),
+						ExprKind.RangeTest(
+							self.load_local(m, val_l, ex.span),
+							self.sn_lower_expr(m, rt.start_expr),
+							self.sn_lower_expr(m, rt.end_expr),
+							rt.inclusive,
+							rt.is_unsigned
+						),
+						ex.span
+					);
+					val ok_s = self.assign_local(m, res_l, test_e, ex.span);
+					val null_s = self.assign_local(m, res_l, self.bool_lit(m, false, ex.span), ex.span);
+					var stmts = List<StmtId>();
+					stmts += self.local_init(m, val_l, Option<ExprId>.NONE, ex.span);
+					stmts += self.local_init(m, res_l, Option<ExprId>.SOME(self.bool_lit(m, false, ex.span)), ex.span);
+					stmts += self.emit_safe_chain(m, rt.val_expr, val_l, ok_s, null_s);
+					yield self.block_expr(m, stmts, Option<ExprId>.SOME(self.load_local(m, res_l, ex.span)), m.bool_ty(), false, ex.span);
+				}
+				yield m.fn_add_expr(
+					fid, ex.ty,
 					ExprKind.RangeTest(
-						fb.load_local(m, val_l, ex.span),
-						sn_lower_expr(fb, m, rt.start_expr),
-						sn_lower_expr(fb, m, rt.end_expr),
+						self.sn_lower_expr(m, rt.val_expr),
+						self.sn_lower_expr(m, rt.start_expr),
+						self.sn_lower_expr(m, rt.end_expr),
 						rt.inclusive,
 						rt.is_unsigned
 					),
 					ex.span
 				);
-				val ok_s = fb.assign_local(m, res_l, test_e, ex.span);
-				val null_s = fb.assign_local(m, res_l, fb.bool_lit(m, false, ex.span), ex.span);
-				var stmts = List<StmtId>();
-				stmts += fb.local_init(m, val_l, Option<ExprId>.NONE, ex.span);
-				stmts += fb.local_init(m, res_l, Option<ExprId>.SOME(fb.bool_lit(m, false, ex.span)), ex.span);
-				stmts += emit_safe_chain(fb, m, rt.val_expr, val_l, ok_s, null_s);
-				yield fb.block_expr(m, stmts, Option<ExprId>.SOME(fb.load_local(m, res_l, ex.span)), m.bool_ty(), false, ex.span);
 			}
-			yield m.fn_add_expr(
-				fid, ex.ty,
-				ExprKind.RangeTest(
-					sn_lower_expr(fb, m, rt.val_expr),
-					sn_lower_expr(fb, m, rt.start_expr),
-					sn_lower_expr(fb, m, rt.end_expr),
-					rt.inclusive,
-					rt.is_unsigned
-				),
-				ex.span
-			);
-		}
-		is .Interp -> eid;
-		is .Block as blk -> {
-			val nstmts = sn_lower_stmt_range(fb, m, blk.stmts);
-			val tail = when (blk.tail) {
-				is .SOME as t -> Option<ExprId>.SOME(sn_lower_expr(fb, m, t.value));
-				is .NONE -> Option<ExprId>.NONE;
-			};
-			yield m.fn_add_expr(fid, ex.ty, ExprKind.Block(nstmts, tail, blk.catches_yield), ex.span);
-		}
-	};
-}
+			is .Interp -> eid;
+			is .Block as blk -> {
+				val nstmts = self.sn_lower_stmt_range(m, blk.stmts);
+				val tail = when (blk.tail) {
+					is .SOME as t -> Option<ExprId>.SOME(self.sn_lower_expr(m, t.value));
+					is .NONE -> Option<ExprId>.NONE;
+				};
+				yield m.fn_add_expr(fid, ex.ty, ExprKind.Block(nstmts, tail, blk.catches_yield), ex.span);
+			}
+		};
+	}
 
-fn sn_lower_stmt(fb: &FnBuilder, m: &Module, sid: StmtId): StmtId {
-	val fid = fb.fid;
-	val st = m.fn_stmt(fid, sid);
-	return when (st.kind) {
-		is .Block as b -> m.fn_add_stmt(fid, StmtKind.Block(sn_lower_stmt_range(fb, m, b.stmts)), st.span);
-		is .Expr as e -> fb.stmt_expr(m, sn_lower_expr(fb, m, e.expr), st.span);
-		is .LocalInit as li -> {
-			val init = when (li.init) {
-				is .SOME as iv -> Option<ExprId>.SOME(sn_lower_expr(fb, m, iv.value));
-				is .NONE -> Option<ExprId>.NONE;
-			};
-			yield fb.local_init(m, li.local, init, st.span);
-		}
-		is .Assign as a -> m.fn_add_stmt(
-			fid,
-			StmtKind.Assign(sn_lower_place(fb, m, a.place), sn_lower_expr(fb, m, a.value), a.drop_before, a.reactivate),
-			st.span
-		);
-		is .If as ifs -> {
-			val el = when (ifs.else_stmt) {
-				is .SOME as e -> Option<StmtId>.SOME(sn_lower_stmt(fb, m, e.value));
-				is .NONE -> Option<StmtId>.NONE;
-			};
-			yield fb.if_stmt(m, sn_lower_expr(fb, m, ifs.cond), sn_lower_stmt(fb, m, ifs.then_stmt), el, st.span);
-		}
-		is .While as wh -> fb.while_stmt(m, sn_lower_expr(fb, m, wh.cond), sn_lower_stmt(fb, m, wh.body), st.span);
-		is .For -> sid;
-		is .Match as mt -> {
-			val subj = when (mt.subject) {
-				is .SOME as s -> Option<ExprId>.SOME(sn_lower_expr(fb, m, s.value));
-				is .NONE -> Option<ExprId>.NONE;
-			};
-			yield m.fn_add_stmt(fid, StmtKind.Match(subj, sn_lower_arms(fb, m, mt.arms)), st.span);
-		}
-		is .Return as r -> {
-			val v = when (r.value) {
-				is .SOME as rv -> Option<ExprId>.SOME(sn_lower_expr(fb, m, rv.value));
-				is .NONE -> Option<ExprId>.NONE;
-			};
-			yield fb.ret(m, v, st.span);
-		}
-		is .Break, .Continue -> sid;
-		is .Yield as y -> {
-			val v = when (y.value) {
-				is .SOME as yv -> Option<ExprId>.SOME(sn_lower_expr(fb, m, yv.value));
-				is .NONE -> Option<ExprId>.NONE;
-			};
-			yield fb.yield_stmt(m, v, st.span);
-		}
-		is .Defer as d -> m.fn_add_stmt(fid, StmtKind.Defer(sn_lower_stmt(fb, m, d.body)), st.span);
-	};
+	fn sn_lower_stmt(&self, m: &Module, sid: StmtId): StmtId {
+		val fid = self.fid;
+		val st = m.fn_stmt(fid, sid);
+		return when (st.kind) {
+			is .Block as b -> m.fn_add_stmt(fid, StmtKind.Block(self.sn_lower_stmt_range(m, b.stmts)), st.span);
+			is .Expr as e -> self.stmt_expr(m, self.sn_lower_expr(m, e.expr), st.span);
+			is .LocalInit as li -> {
+				val init = when (li.init) {
+					is .SOME as iv -> Option<ExprId>.SOME(self.sn_lower_expr(m, iv.value));
+					is .NONE -> Option<ExprId>.NONE;
+				};
+				yield self.local_init(m, li.local, init, st.span);
+			}
+			is .Assign as a -> m.fn_add_stmt(
+				fid,
+				StmtKind.Assign(self.sn_lower_place(m, a.place), self.sn_lower_expr(m, a.value), a.drop_before, a.reactivate),
+				st.span
+			);
+			is .If as ifs -> {
+				val el = when (ifs.else_stmt) {
+					is .SOME as e -> Option<StmtId>.SOME(self.sn_lower_stmt(m, e.value));
+					is .NONE -> Option<StmtId>.NONE;
+				};
+				yield self.if_stmt(m, self.sn_lower_expr(m, ifs.cond), self.sn_lower_stmt(m, ifs.then_stmt), el, st.span);
+			}
+			is .While as wh -> self.while_stmt(m, self.sn_lower_expr(m, wh.cond), self.sn_lower_stmt(m, wh.body), st.span);
+			is .For -> sid;
+			is .Match as mt -> {
+				val subj = when (mt.subject) {
+					is .SOME as s -> Option<ExprId>.SOME(self.sn_lower_expr(m, s.value));
+					is .NONE -> Option<ExprId>.NONE;
+				};
+				yield m.fn_add_stmt(fid, StmtKind.Match(subj, self.sn_lower_arms(m, mt.arms)), st.span);
+			}
+			is .Return as r -> {
+				val v = when (r.value) {
+					is .SOME as rv -> Option<ExprId>.SOME(self.sn_lower_expr(m, rv.value));
+					is .NONE -> Option<ExprId>.NONE;
+				};
+				yield self.ret(m, v, st.span);
+			}
+			is .Break, .Continue -> sid;
+			is .Yield as y -> {
+				val v = when (y.value) {
+					is .SOME as yv -> Option<ExprId>.SOME(self.sn_lower_expr(m, yv.value));
+					is .NONE -> Option<ExprId>.NONE;
+				};
+				yield self.yield_stmt(m, v, st.span);
+			}
+			is .Defer as d -> m.fn_add_stmt(fid, StmtKind.Defer(self.sn_lower_stmt(m, d.body)), st.span);
+		};
+	}
+
 }
 
 pub fn run_lower_safe_nav(m: &Module): !IrPassError {
@@ -559,7 +559,7 @@ pub fn run_lower_safe_nav(m: &Module): !IrPassError {
 		};
 		var fb = FnBuilder(fid);
 		fb.next_tmp = m.fn_local_count(fid) as u32;
-		val new_body = sn_lower_stmt(fb, m, body);
+		val new_body = fb.sn_lower_stmt(m, body);
 		m.set_fn_body(fid, new_body);
 	}
 }

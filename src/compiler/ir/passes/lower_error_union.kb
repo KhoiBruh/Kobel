@@ -16,263 +16,267 @@ use compiler.ir.*;
  * ============================================================================
  */
 
-fn eu_lower_place(fb: &FnBuilder, m: &Module, pid: PlaceId): PlaceId {
-	val fid = fb.fid;
-	val pl = m.fn_place(fid, pid);
-	if (pl.kind is PlaceKind.Local || pl.kind is PlaceKind.Global) return pid;
-	val kind = when (pl.kind) {
-		is .Deref as d -> PlaceKind.Deref(eu_lower_expr(fb, m, d.ptr));
-		is .Field as fl -> PlaceKind.Field(eu_lower_place(fb, m, fl.base), fl.sid, fl.field_idx);
-		is .EnumPayloadField as ep -> PlaceKind.EnumPayloadField(
-			eu_lower_place(fb, m, ep.base), ep.eid, ep.variant_struct, ep.field_idx
-		);
-		is .TupleElem as te -> PlaceKind.TupleElem(eu_lower_place(fb, m, te.base), te.idx);
-		is .Index as ix -> PlaceKind.Index(
-			eu_lower_place(fb, m, ix.base), eu_lower_expr(fb, m, ix.idx), ix.elem_ty, ix.is_array
-		);
-		is .TempValue as tv -> PlaceKind.TempValue(eu_lower_expr(fb, m, tv.expr));
-		else -> pl.kind;
-	};
-	return m.fn_add_place(fid, pl.ty, kind, pl.span);
-}
+impl FnBuilder {
 
-fn eu_lower_expr_range(fb: &FnBuilder, m: &Module, range: IdRange): IdRange {
-	val fid = fb.fid;
-	var out = List<ExprId>();
-	for (i in 0..<range.count) {
-		out += eu_lower_expr(fb, m, m.fn_expr_arg_at(fid, range, i));
+	fn eu_lower_place(&self, m: &Module, pid: PlaceId): PlaceId {
+		val fid = self.fid;
+		val pl = m.fn_place(fid, pid);
+		if (pl.kind is PlaceKind.Local || pl.kind is PlaceKind.Global) return pid;
+		val kind = when (pl.kind) {
+			is .Deref as d -> PlaceKind.Deref(self.eu_lower_expr(m, d.ptr));
+			is .Field as fl -> PlaceKind.Field(self.eu_lower_place(m, fl.base), fl.sid, fl.field_idx);
+			is .EnumPayloadField as ep -> PlaceKind.EnumPayloadField(
+				self.eu_lower_place(m, ep.base), ep.eid, ep.variant_struct, ep.field_idx
+			);
+			is .TupleElem as te -> PlaceKind.TupleElem(self.eu_lower_place(m, te.base), te.idx);
+			is .Index as ix -> PlaceKind.Index(
+				self.eu_lower_place(m, ix.base), self.eu_lower_expr(m, ix.idx), ix.elem_ty, ix.is_array
+			);
+			is .TempValue as tv -> PlaceKind.TempValue(self.eu_lower_expr(m, tv.expr));
+			else -> pl.kind;
+		};
+		return m.fn_add_place(fid, pl.ty, kind, pl.span);
 	}
-	return m.fn_push_exprs(fid, out);
-}
 
-fn eu_lower_stmt_range(fb: &FnBuilder, m: &Module, range: IdRange): IdRange {
-	val fid = fb.fid;
-	var out = List<StmtId>();
-	for (i in 0..<range.count) {
-		out += eu_lower_stmt(fb, m, m.fn_stmt_item_at(fid, range, i));
+	fn eu_lower_expr_range(&self, m: &Module, range: IdRange): IdRange {
+		val fid = self.fid;
+		var out = List<ExprId>();
+		for (i in 0..<range.count) {
+			out += self.eu_lower_expr(m, m.fn_expr_arg_at(fid, range, i));
+		}
+		return m.fn_push_exprs(fid, out);
 	}
-	return m.fn_push_stmts(fid, out);
-}
 
-fn eu_exit_stmt(fb: &FnBuilder, m: &Module, span: Span): StmtId {
-	var args = List<ExprId>();
-	args += fb.i32_lit(m, 1, span);
-	return fb.stmt_expr(m, fb.call_intrinsic(m, Intrinsic.EXIT, args, m.void_ty(), span), span);
-}
+	fn eu_lower_stmt_range(&self, m: &Module, range: IdRange): IdRange {
+		val fid = self.fid;
+		var out = List<StmtId>();
+		for (i in 0..<range.count) {
+			out += self.eu_lower_stmt(m, m.fn_stmt_item_at(fid, range, i));
+		}
+		return m.fn_push_stmts(fid, out);
+	}
 
-fn eu_is_ok_expr(fb: &FnBuilder, m: &Module, eu_val: ExprId, span: Span): ExprId {
-	var args = List<ExprId>();
-	args += eu_val;
-	return fb.call_intrinsic(m, Intrinsic.EU_IS_OK, args, m.bool_ty(), span);
-}
+	fn eu_exit_stmt(*self, m: &Module, span: Span): StmtId {
+		var args = List<ExprId>();
+		args += self.i32_lit(m, 1, span);
+		return self.stmt_expr(m, self.call_intrinsic(m, Intrinsic.EXIT, args, m.void_ty(), span), span);
+	}
 
-fn eu_ok_expr(fb: &FnBuilder, m: &Module, eu_val: ExprId, ok_ty: TypeId, span: Span): ExprId {
-	var args = List<ExprId>();
-	args += eu_val;
-	return fb.call_intrinsic(m, Intrinsic.EU_OK(ok_ty), args, ok_ty, span);
-}
+	fn eu_is_ok_expr(*self, m: &Module, eu_val: ExprId, span: Span): ExprId {
+		var args = List<ExprId>();
+		args += eu_val;
+		return self.call_intrinsic(m, Intrinsic.EU_IS_OK, args, m.bool_ty(), span);
+	}
 
-fn eu_err_expr(fb: &FnBuilder, m: &Module, eu_val: ExprId, err_ty: TypeId, span: Span): ExprId {
-	var args = List<ExprId>();
-	args += eu_val;
-	return fb.call_intrinsic(m, Intrinsic.EU_ERR(err_ty), args, err_ty, span);
-}
+	fn eu_ok_expr(*self, m: &Module, eu_val: ExprId, ok_ty: TypeId, span: Span): ExprId {
+		var args = List<ExprId>();
+		args += eu_val;
+		return self.call_intrinsic(m, Intrinsic.EU_OK(ok_ty), args, ok_ty, span);
+	}
 
-fn eu_lower_expr(fb: &FnBuilder, m: &Module, eid: ExprId): ExprId {
-	val fid = fb.fid;
-	val ex = m.fn_expr(fid, eid);
-	return when (ex.kind) {
-		is .IntLit, .FloatLit, .BoolLit, .CharLit, .StrLit, .NullLit, .ZeroInit, .Move, .FunctionRef, .ExternRef -> eid;
-		is .Load as l -> m.fn_add_expr(fid, ex.ty, ExprKind.Load(eu_lower_place(fb, m, l.place)), ex.span);
-		is .AddrOf as a -> m.fn_add_expr(fid, ex.ty, ExprKind.AddrOf(eu_lower_place(fb, m, a.place)), ex.span);
-		is .Unary as u -> fb.unary(m, u.op, eu_lower_expr(fb, m, u.operand), ex.ty, ex.span);
-		is .Binary as b -> fb.binary(m, b.op, eu_lower_expr(fb, m, b.lhs), eu_lower_expr(fb, m, b.rhs), ex.ty, b.is_unsigned, b.is_float, ex.span);
-		is .ShortCircuit as sc -> m.fn_add_expr(fid, ex.ty, ExprKind.ShortCircuit(sc.is_and, eu_lower_expr(fb, m, sc.lhs), eu_lower_expr(fb, m, sc.rhs)), ex.span);
-		is .Coerce as c -> fb.coerce(m, c.kind, eu_lower_expr(fb, m, c.operand), ex.ty, ex.span);
-		is .StructInit as si -> m.fn_add_expr(fid, ex.ty, ExprKind.StructInit(si.sid, eu_lower_expr_range(fb, m, si.fields)), ex.span);
-		is .EnumInit as ei -> m.fn_add_expr(fid, ex.ty, ExprKind.EnumInit(ei.eid, ei.variant_idx, eu_lower_expr_range(fb, m, ei.args), ei.origin), ex.span);
-		is .TupleInit as ti -> m.fn_add_expr(fid, ex.ty, ExprKind.TupleInit(eu_lower_expr_range(fb, m, ti.elems)), ex.span);
-		is .ArrayInit as ai -> m.fn_add_expr(fid, ex.ty, ExprKind.ArrayInit(ai.elem_ty, eu_lower_expr_range(fb, m, ai.elems)), ex.span);
-		is .ClosureInit as ci -> {
-			var caps = List<CaptureInit>();
-			for (i in 0..<ci.captures.count) {
-				val cap = m.fn_capture_at(fid, ci.captures, i);
-				caps += CaptureInit(eu_lower_expr(fb, m, cap.value));
+	fn eu_err_expr(*self, m: &Module, eu_val: ExprId, err_ty: TypeId, span: Span): ExprId {
+		var args = List<ExprId>();
+		args += eu_val;
+		return self.call_intrinsic(m, Intrinsic.EU_ERR(err_ty), args, err_ty, span);
+	}
+
+	fn eu_lower_expr(&self, m: &Module, eid: ExprId): ExprId {
+		val fid = self.fid;
+		val ex = m.fn_expr(fid, eid);
+		return when (ex.kind) {
+			is .IntLit, .FloatLit, .BoolLit, .CharLit, .StrLit, .NullLit, .ZeroInit, .Move, .FunctionRef, .ExternRef -> eid;
+			is .Load as l -> m.fn_add_expr(fid, ex.ty, ExprKind.Load(self.eu_lower_place(m, l.place)), ex.span);
+			is .AddrOf as a -> m.fn_add_expr(fid, ex.ty, ExprKind.AddrOf(self.eu_lower_place(m, a.place)), ex.span);
+			is .Unary as u -> self.unary(m, u.op, self.eu_lower_expr(m, u.operand), ex.ty, ex.span);
+			is .Binary as b -> self.binary(m, b.op, self.eu_lower_expr(m, b.lhs), self.eu_lower_expr(m, b.rhs), ex.ty, b.is_unsigned, b.is_float, ex.span);
+			is .ShortCircuit as sc -> m.fn_add_expr(fid, ex.ty, ExprKind.ShortCircuit(sc.is_and, self.eu_lower_expr(m, sc.lhs), self.eu_lower_expr(m, sc.rhs)), ex.span);
+			is .Coerce as c -> self.coerce(m, c.kind, self.eu_lower_expr(m, c.operand), ex.ty, ex.span);
+			is .StructInit as si -> m.fn_add_expr(fid, ex.ty, ExprKind.StructInit(si.sid, self.eu_lower_expr_range(m, si.fields)), ex.span);
+			is .EnumInit as ei -> m.fn_add_expr(fid, ex.ty, ExprKind.EnumInit(ei.eid, ei.variant_idx, self.eu_lower_expr_range(m, ei.args), ei.origin), ex.span);
+			is .TupleInit as ti -> m.fn_add_expr(fid, ex.ty, ExprKind.TupleInit(self.eu_lower_expr_range(m, ti.elems)), ex.span);
+			is .ArrayInit as ai -> m.fn_add_expr(fid, ex.ty, ExprKind.ArrayInit(ai.elem_ty, self.eu_lower_expr_range(m, ai.elems)), ex.span);
+			is .ClosureInit as ci -> {
+				var caps = List<CaptureInit>();
+				for (i in 0..<ci.captures.count) {
+					val cap = m.fn_capture_at(fid, ci.captures, i);
+					caps += CaptureInit(self.eu_lower_expr(m, cap.value));
+				}
+				yield m.fn_add_expr(fid, ex.ty, ExprKind.ClosureInit(ci.trampoline, ci.env_struct, m.fn_push_captures(fid, caps)), ex.span);
 			}
-			yield m.fn_add_expr(fid, ex.ty, ExprKind.ClosureInit(ci.trampoline, ci.env_struct, m.fn_push_captures(fid, caps)), ex.span);
-		}
-		is .CallDirect as cd -> m.fn_add_expr(fid, ex.ty, ExprKind.CallDirect(cd.fn_id, eu_lower_expr_range(fb, m, cd.args), cd.varargs), ex.span);
-		is .CallExtern as ce -> m.fn_add_expr(fid, ex.ty, ExprKind.CallExtern(ce.ext_id, eu_lower_expr_range(fb, m, ce.args)), ex.span);
-		is .CallFunctionPtr as cp -> m.fn_add_expr(fid, ex.ty, ExprKind.CallFunctionPtr(eu_lower_expr(fb, m, cp.callee), eu_lower_expr_range(fb, m, cp.args)), ex.span);
-		is .CallClosure as cc -> m.fn_add_expr(fid, ex.ty, ExprKind.CallClosure(eu_lower_expr(fb, m, cc.callee), eu_lower_expr_range(fb, m, cc.args)), ex.span);
-		is .CallIntrinsic as ci -> m.fn_add_expr(fid, ex.ty, ExprKind.CallIntrinsic(ci.intr, eu_lower_expr_range(fb, m, ci.args)), ex.span);
-		is .EuWrap as w -> {
-			val v = when (w.value) {
-				is .SOME as vv -> Option<ExprId>.SOME(eu_lower_expr(fb, m, vv.value));
-				is .NONE -> Option<ExprId>.NONE;
-			};
-			yield fb.eu_wrap(m, ex.ty, w.is_ok, v, w.is_main_result, w.fail_loc, ex.span);
-		}
-		is .Try as tr -> {
-			val op = eu_lower_expr(fb, m, tr.operand);
-			val op_ty = m.fn_expr(fid, op).ty;
-			val err_ty = when (m[op_ty].kind) {
-				is .ErrorUnion as eu -> eu.err_ty;
-				else -> m.i32_ty();
-			};
-			val tmp = fb.add_temp(m, "try.eu", op_ty);
-			val is_err = fb.unary(m, UnaryOp.LOGICAL_NOT, eu_is_ok_expr(fb, m, fb.load_local(m, tmp, ex.span), ex.span), m.bool_ty(), ex.span);
-			var err_stmt = eu_exit_stmt(fb, m, ex.span);
-			if (!(tr.target_is_main_result || m.fn_is_entry(fid))) {
-				val ev = eu_err_expr(fb, m, fb.load_local(m, tmp, ex.span), err_ty, ex.span);
-				val wrapped = fb.eu_wrap(m, m.fn_ret_ty(fid), false, Option<ExprId>.SOME(ev), false, tr.fail_loc, ex.span);
-				err_stmt = fb.ret(m, Option<ExprId>.SOME(wrapped), ex.span);
+			is .CallDirect as cd -> m.fn_add_expr(fid, ex.ty, ExprKind.CallDirect(cd.fn_id, self.eu_lower_expr_range(m, cd.args), cd.varargs), ex.span);
+			is .CallExtern as ce -> m.fn_add_expr(fid, ex.ty, ExprKind.CallExtern(ce.ext_id, self.eu_lower_expr_range(m, ce.args)), ex.span);
+			is .CallFunctionPtr as cp -> m.fn_add_expr(fid, ex.ty, ExprKind.CallFunctionPtr(self.eu_lower_expr(m, cp.callee), self.eu_lower_expr_range(m, cp.args)), ex.span);
+			is .CallClosure as cc -> m.fn_add_expr(fid, ex.ty, ExprKind.CallClosure(self.eu_lower_expr(m, cc.callee), self.eu_lower_expr_range(m, cc.args)), ex.span);
+			is .CallIntrinsic as ci -> m.fn_add_expr(fid, ex.ty, ExprKind.CallIntrinsic(ci.intr, self.eu_lower_expr_range(m, ci.args)), ex.span);
+			is .EuWrap as w -> {
+				val v = when (w.value) {
+					is .SOME as vv -> Option<ExprId>.SOME(self.eu_lower_expr(m, vv.value));
+					is .NONE -> Option<ExprId>.NONE;
+				};
+				yield self.eu_wrap(m, ex.ty, w.is_ok, v, w.is_main_result, w.fail_loc, ex.span);
 			}
-			var stmts = List<StmtId>();
-			stmts += fb.local_init(m, tmp, Option<ExprId>.SOME(op), ex.span);
-			stmts += fb.if_stmt(m, is_err, err_stmt, Option<StmtId>.NONE, ex.span);
-			val tail = if (m[tr.ok_ty].is_void()) Option<ExprId>.NONE
-				else Option<ExprId>.SOME(eu_ok_expr(fb, m, fb.load_local(m, tmp, ex.span), tr.ok_ty, ex.span));
-			yield fb.block_expr(m, stmts, tail, ex.ty, false, ex.span);
-		}
-		is .Unwrap as uw -> {
-			val op = eu_lower_expr(fb, m, uw.operand);
-			val op_ty = m.fn_expr(fid, op).ty;
-			if (m[op_ty].kind is ValueTypeKind.ErrorUnion) {
-				val tmp = fb.add_temp(m, "uw.eu", op_ty);
-				val is_err = fb.unary(m, UnaryOp.LOGICAL_NOT, eu_is_ok_expr(fb, m, fb.load_local(m, tmp, ex.span), ex.span), m.bool_ty(), ex.span);
+			is .Try as tr -> {
+				val op = self.eu_lower_expr(m, tr.operand);
+				val op_ty = m.fn_expr(fid, op).ty;
+				val err_ty = when (m[op_ty].kind) {
+					is .ErrorUnion as eu -> eu.err_ty;
+					else -> m.i32_ty();
+				};
+				val tmp = self.add_temp(m, "try.eu", op_ty);
+				val is_err = self.unary(m, UnaryOp.LOGICAL_NOT, self.eu_is_ok_expr(m, self.load_local(m, tmp, ex.span), ex.span), m.bool_ty(), ex.span);
+				var err_stmt = self.eu_exit_stmt(m, ex.span);
+				if (!(tr.target_is_main_result || m.fn_is_entry(fid))) {
+					val ev = self.eu_err_expr(m, self.load_local(m, tmp, ex.span), err_ty, ex.span);
+					val wrapped = self.eu_wrap(m, m.fn_ret_ty(fid), false, Option<ExprId>.SOME(ev), false, tr.fail_loc, ex.span);
+					err_stmt = self.ret(m, Option<ExprId>.SOME(wrapped), ex.span);
+				}
 				var stmts = List<StmtId>();
-				stmts += fb.local_init(m, tmp, Option<ExprId>.SOME(op), ex.span);
-				stmts += fb.if_stmt(m, is_err, eu_exit_stmt(fb, m, ex.span), Option<StmtId>.NONE, ex.span);
-				val tail = if (m[ex.ty].is_void()) Option<ExprId>.NONE
-					else Option<ExprId>.SOME(eu_ok_expr(fb, m, fb.load_local(m, tmp, ex.span), ex.ty, ex.span));
-				yield fb.block_expr(m, stmts, tail, ex.ty, false, ex.span);
+				stmts += self.local_init(m, tmp, Option<ExprId>.SOME(op), ex.span);
+				stmts += self.if_stmt(m, is_err, err_stmt, Option<StmtId>.NONE, ex.span);
+				val tail = if (m[tr.ok_ty].is_void()) Option<ExprId>.NONE
+					else Option<ExprId>.SOME(self.eu_ok_expr(m, self.load_local(m, tmp, ex.span), tr.ok_ty, ex.span));
+				yield self.block_expr(m, stmts, tail, ex.ty, false, ex.span);
 			}
-			yield op;
-		}
-		is .Catch as ct -> {
-			val op = eu_lower_expr(fb, m, ct.operand);
-			val op_ty = m.fn_expr(fid, op).ty;
-			var ok_ty = m.void_ty();
-			var err_ty = m.i32_ty();
-			if (m[op_ty].kind is ValueTypeKind.ErrorUnion as eu) {
-				ok_ty = eu.ok_ty;
-				err_ty = eu.err_ty;
+			is .Unwrap as uw -> {
+				val op = self.eu_lower_expr(m, uw.operand);
+				val op_ty = m.fn_expr(fid, op).ty;
+				if (m[op_ty].kind is ValueTypeKind.ErrorUnion) {
+					val tmp = self.add_temp(m, "uw.eu", op_ty);
+					val is_err = self.unary(m, UnaryOp.LOGICAL_NOT, self.eu_is_ok_expr(m, self.load_local(m, tmp, ex.span), ex.span), m.bool_ty(), ex.span);
+					var stmts = List<StmtId>();
+					stmts += self.local_init(m, tmp, Option<ExprId>.SOME(op), ex.span);
+					stmts += self.if_stmt(m, is_err, self.eu_exit_stmt(m, ex.span), Option<StmtId>.NONE, ex.span);
+					val tail = if (m[ex.ty].is_void()) Option<ExprId>.NONE
+						else Option<ExprId>.SOME(self.eu_ok_expr(m, self.load_local(m, tmp, ex.span), ex.ty, ex.span));
+					yield self.block_expr(m, stmts, tail, ex.ty, false, ex.span);
+				}
+				yield op;
 			}
-			val is_void = m[ex.ty].is_void();
-			val tmp = fb.add_temp(m, "cat.eu", op_ty);
-			var stmts = List<StmtId>();
-			stmts += fb.local_init(m, tmp, Option<ExprId>.SOME(op), ex.span);
-			var res_opt = Option<LocalId>.NONE;
-			if (!is_void) {
-				val rl = fb.add_temp(m, "cat.r", ex.ty);
-				res_opt = Option<LocalId>.SOME(rl);
-				stmts += fb.local_init(m, rl, Option<ExprId>.NONE, ex.span);
-			}
+			is .Catch as ct -> {
+				val op = self.eu_lower_expr(m, ct.operand);
+				val op_ty = m.fn_expr(fid, op).ty;
+				var ok_ty = m.void_ty();
+				var err_ty = m.i32_ty();
+				if (m[op_ty].kind is ValueTypeKind.ErrorUnion as eu) {
+					ok_ty = eu.ok_ty;
+					err_ty = eu.err_ty;
+				}
+				val is_void = m[ex.ty].is_void();
+				val tmp = self.add_temp(m, "cat.eu", op_ty);
+				var stmts = List<StmtId>();
+				stmts += self.local_init(m, tmp, Option<ExprId>.SOME(op), ex.span);
+				var res_opt = Option<LocalId>.NONE;
+				if (!is_void) {
+					val rl = self.add_temp(m, "cat.r", ex.ty);
+					res_opt = Option<LocalId>.SOME(rl);
+					stmts += self.local_init(m, rl, Option<ExprId>.NONE, ex.span);
+				}
 
-			var ok_stmt = fb.empty_block(m, ex.span);
-			if (res_opt is .SOME as rl) {
-				var ok_val = eu_ok_expr(fb, m, fb.load_local(m, tmp, ex.span), ok_ty, ex.span);
-				if (m[ex.ty].kind is ValueTypeKind.ErrorUnion) {
-					if (ex.ty == op_ty) {
-						ok_val = fb.load_local(m, tmp, ex.span);
-					} else {
-						val inner_ok = if (m[ok_ty].is_void()) Option<ExprId>.NONE
-							else Option<ExprId>.SOME(eu_ok_expr(fb, m, fb.load_local(m, tmp, ex.span), ok_ty, ex.span));
-						ok_val = fb.eu_wrap(m, ex.ty, true, inner_ok, false, Option<FaultLoc>.NONE, ex.span);
+				var ok_stmt = self.empty_block(m, ex.span);
+				if (res_opt is .SOME as rl) {
+					var ok_val = self.eu_ok_expr(m, self.load_local(m, tmp, ex.span), ok_ty, ex.span);
+					if (m[ex.ty].kind is ValueTypeKind.ErrorUnion) {
+						if (ex.ty == op_ty) {
+							ok_val = self.load_local(m, tmp, ex.span);
+						} else {
+							val inner_ok = if (m[ok_ty].is_void()) Option<ExprId>.NONE
+								else Option<ExprId>.SOME(self.eu_ok_expr(m, self.load_local(m, tmp, ex.span), ok_ty, ex.span));
+							ok_val = self.eu_wrap(m, ex.ty, true, inner_ok, false, Option<FaultLoc>.NONE, ex.span);
+						}
+					}
+					ok_stmt = self.assign_local(m, rl.value, ok_val, ex.span);
+				}
+
+				var err_stmts = List<StmtId>();
+				if (ct.err_local is .SOME as el) {
+					val ev = self.eu_err_expr(m, self.load_local(m, tmp, ex.span), err_ty, ex.span);
+					err_stmts += self.local_init(m, el.value, Option<ExprId>.SOME(ev), ex.span);
+				}
+				when (ct.handler) {
+					is .Stmt as hs -> {
+						val lstmt = self.eu_lower_stmt(m, hs.stmt);
+						if (res_opt is .SOME as rl) {
+							val yblk = self.yield_block(m, lstmt, ex.ty, ex.span);
+							err_stmts += self.assign_local(m, rl.value, yblk, ex.span);
+						} else {
+							err_stmts += lstmt;
+						}
+					}
+					is .Expr as he -> {
+						val hv = self.eu_lower_expr(m, he.expr);
+						if (res_opt is .SOME as rl) err_stmts += self.assign_local(m, rl.value, hv, ex.span);
+						else err_stmts += self.stmt_expr(m, hv, ex.span);
 					}
 				}
-				ok_stmt = fb.assign_local(m, rl.value, ok_val, ex.span);
-			}
+				val err_blk = self.stmt_block(m, err_stmts, ex.span);
+				val cond = self.eu_is_ok_expr(m, self.load_local(m, tmp, ex.span), ex.span);
+				stmts += self.if_stmt(m, cond, ok_stmt, Option<StmtId>.SOME(err_blk), ex.span);
 
-			var err_stmts = List<StmtId>();
-			if (ct.err_local is .SOME as el) {
-				val ev = eu_err_expr(fb, m, fb.load_local(m, tmp, ex.span), err_ty, ex.span);
-				err_stmts += fb.local_init(m, el.value, Option<ExprId>.SOME(ev), ex.span);
+				val tail = when (res_opt) {
+					is .SOME as rl -> Option<ExprId>.SOME(self.load_local(m, rl.value, ex.span));
+					is .NONE -> Option<ExprId>.NONE;
+				};
+				yield self.block_expr(m, stmts, tail, ex.ty, false, ex.span);
 			}
-			when (ct.handler) {
-				is .Stmt as hs -> {
-					val lstmt = eu_lower_stmt(fb, m, hs.stmt);
-					if (res_opt is .SOME as rl) {
-						val yblk = fb.yield_block(m, lstmt, ex.ty, ex.span);
-						err_stmts += fb.assign_local(m, rl.value, yblk, ex.span);
-					} else {
-						err_stmts += lstmt;
-					}
-				}
-				is .Expr as he -> {
-					val hv = eu_lower_expr(fb, m, he.expr);
-					if (res_opt is .SOME as rl) err_stmts += fb.assign_local(m, rl.value, hv, ex.span);
-					else err_stmts += fb.stmt_expr(m, hv, ex.span);
-				}
+			is .If as ie -> self.if_expr(m, self.eu_lower_expr(m, ie.cond), self.eu_lower_expr(m, ie.then_expr), self.eu_lower_expr(m, ie.else_expr), ex.ty, ex.span);
+			is .Block as blk -> {
+				val nstmts = self.eu_lower_stmt_range(m, blk.stmts);
+				val tail = when (blk.tail) {
+					is .SOME as t -> Option<ExprId>.SOME(self.eu_lower_expr(m, t.value));
+					is .NONE -> Option<ExprId>.NONE;
+				};
+				yield m.fn_add_expr(fid, ex.ty, ExprKind.Block(nstmts, tail, blk.catches_yield), ex.span);
 			}
-			val err_blk = fb.stmt_block(m, err_stmts, ex.span);
-			val cond = eu_is_ok_expr(fb, m, fb.load_local(m, tmp, ex.span), ex.span);
-			stmts += fb.if_stmt(m, cond, ok_stmt, Option<StmtId>.SOME(err_blk), ex.span);
+			else -> eid;
+		};
+	}
 
-			val tail = when (res_opt) {
-				is .SOME as rl -> Option<ExprId>.SOME(fb.load_local(m, rl.value, ex.span));
-				is .NONE -> Option<ExprId>.NONE;
-			};
-			yield fb.block_expr(m, stmts, tail, ex.ty, false, ex.span);
-		}
-		is .If as ie -> fb.if_expr(m, eu_lower_expr(fb, m, ie.cond), eu_lower_expr(fb, m, ie.then_expr), eu_lower_expr(fb, m, ie.else_expr), ex.ty, ex.span);
-		is .Block as blk -> {
-			val nstmts = eu_lower_stmt_range(fb, m, blk.stmts);
-			val tail = when (blk.tail) {
-				is .SOME as t -> Option<ExprId>.SOME(eu_lower_expr(fb, m, t.value));
-				is .NONE -> Option<ExprId>.NONE;
-			};
-			yield m.fn_add_expr(fid, ex.ty, ExprKind.Block(nstmts, tail, blk.catches_yield), ex.span);
-		}
-		else -> eid;
-	};
-}
+	fn eu_lower_stmt(&self, m: &Module, sid: StmtId): StmtId {
+		val fid = self.fid;
+		val st = m.fn_stmt(fid, sid);
+		return when (st.kind) {
+			is .Block as b -> m.fn_add_stmt(fid, StmtKind.Block(self.eu_lower_stmt_range(m, b.stmts)), st.span);
+			is .Expr as e -> self.stmt_expr(m, self.eu_lower_expr(m, e.expr), st.span);
+			is .LocalInit as li -> {
+				val init = when (li.init) {
+					is .SOME as iv -> Option<ExprId>.SOME(self.eu_lower_expr(m, iv.value));
+					is .NONE -> Option<ExprId>.NONE;
+				};
+				yield self.local_init(m, li.local, init, st.span);
+			}
+			is .Assign as a -> m.fn_add_stmt(
+				fid,
+				StmtKind.Assign(self.eu_lower_place(m, a.place), self.eu_lower_expr(m, a.value), a.drop_before, a.reactivate),
+				st.span
+			);
+			is .If as ifs -> {
+				val el = when (ifs.else_stmt) {
+					is .SOME as e -> Option<StmtId>.SOME(self.eu_lower_stmt(m, e.value));
+					is .NONE -> Option<StmtId>.NONE;
+				};
+				yield self.if_stmt(m, self.eu_lower_expr(m, ifs.cond), self.eu_lower_stmt(m, ifs.then_stmt), el, st.span);
+			}
+			is .While as wh -> self.while_stmt(m, self.eu_lower_expr(m, wh.cond), self.eu_lower_stmt(m, wh.body), st.span);
+			is .Return as r -> {
+				val v = when (r.value) {
+					is .SOME as rv -> Option<ExprId>.SOME(self.eu_lower_expr(m, rv.value));
+					is .NONE -> Option<ExprId>.NONE;
+				};
+				yield self.ret(m, v, st.span);
+			}
+			is .Break, .Continue -> sid;
+			is .Yield as y -> {
+				val v = when (y.value) {
+					is .SOME as yv -> Option<ExprId>.SOME(self.eu_lower_expr(m, yv.value));
+					is .NONE -> Option<ExprId>.NONE;
+				};
+				yield self.yield_stmt(m, v, st.span);
+			}
+			is .Defer as d -> m.fn_add_stmt(fid, StmtKind.Defer(self.eu_lower_stmt(m, d.body)), st.span);
+			else -> sid;
+		};
+	}
 
-fn eu_lower_stmt(fb: &FnBuilder, m: &Module, sid: StmtId): StmtId {
-	val fid = fb.fid;
-	val st = m.fn_stmt(fid, sid);
-	return when (st.kind) {
-		is .Block as b -> m.fn_add_stmt(fid, StmtKind.Block(eu_lower_stmt_range(fb, m, b.stmts)), st.span);
-		is .Expr as e -> fb.stmt_expr(m, eu_lower_expr(fb, m, e.expr), st.span);
-		is .LocalInit as li -> {
-			val init = when (li.init) {
-				is .SOME as iv -> Option<ExprId>.SOME(eu_lower_expr(fb, m, iv.value));
-				is .NONE -> Option<ExprId>.NONE;
-			};
-			yield fb.local_init(m, li.local, init, st.span);
-		}
-		is .Assign as a -> m.fn_add_stmt(
-			fid,
-			StmtKind.Assign(eu_lower_place(fb, m, a.place), eu_lower_expr(fb, m, a.value), a.drop_before, a.reactivate),
-			st.span
-		);
-		is .If as ifs -> {
-			val el = when (ifs.else_stmt) {
-				is .SOME as e -> Option<StmtId>.SOME(eu_lower_stmt(fb, m, e.value));
-				is .NONE -> Option<StmtId>.NONE;
-			};
-			yield fb.if_stmt(m, eu_lower_expr(fb, m, ifs.cond), eu_lower_stmt(fb, m, ifs.then_stmt), el, st.span);
-		}
-		is .While as wh -> fb.while_stmt(m, eu_lower_expr(fb, m, wh.cond), eu_lower_stmt(fb, m, wh.body), st.span);
-		is .Return as r -> {
-			val v = when (r.value) {
-				is .SOME as rv -> Option<ExprId>.SOME(eu_lower_expr(fb, m, rv.value));
-				is .NONE -> Option<ExprId>.NONE;
-			};
-			yield fb.ret(m, v, st.span);
-		}
-		is .Break, .Continue -> sid;
-		is .Yield as y -> {
-			val v = when (y.value) {
-				is .SOME as yv -> Option<ExprId>.SOME(eu_lower_expr(fb, m, yv.value));
-				is .NONE -> Option<ExprId>.NONE;
-			};
-			yield fb.yield_stmt(m, v, st.span);
-		}
-		is .Defer as d -> m.fn_add_stmt(fid, StmtKind.Defer(eu_lower_stmt(fb, m, d.body)), st.span);
-		else -> sid;
-	};
 }
 
 pub fn run_lower_error_union(m: &Module): !IrPassError {
@@ -286,7 +290,7 @@ pub fn run_lower_error_union(m: &Module): !IrPassError {
 		};
 		var fb = FnBuilder(fid);
 		fb.next_tmp = m.fn_local_count(fid) as u32;
-		val new_body = eu_lower_stmt(fb, m, body);
+		val new_body = fb.eu_lower_stmt(m, body);
 		m.set_fn_body(fid, new_body);
 	}
 }
