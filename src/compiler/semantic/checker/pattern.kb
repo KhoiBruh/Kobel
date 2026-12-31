@@ -373,7 +373,7 @@ impl BodyChecker {
 		if (pk is AstExprKind.Is is_e) {
 			return self.check_is_pattern(cond_ty, cur, is_e.read());
 		}
-		return Option<TypeId>.NONE;
+		return .NONE;
 	}
 
 	pub fn resolve_arm_patterns(
@@ -393,7 +393,7 @@ impl BodyChecker {
 				self.emit_expr(pat, CheckDiag.when_bool_arm_not_bool());
 			}
 		}
-		return Option<TypeId>.NONE;
+		return .NONE;
 	}
 
 	pub fn expr_has_call(*self, eid: ExprId): bool {
@@ -671,7 +671,7 @@ impl BodyChecker {
 				if (od is TypePayload.Struct os && self.types[os.sid].c_name == ei.c_name) {
 					return ei.find_member_idx(nt.variant);
 				}
-				return Option<usz>.NONE;
+				return .NONE;
 			}
 			val mangled_pfx = "${ei.c_name}__";
 			if (nt.name.starts_with(mangled_pfx)) {
@@ -688,7 +688,7 @@ impl BodyChecker {
 				if (sym_opt is .SOME sid) sym_cname = self.symtab[sid.value].c_name;
 				val matches_ei = prefix in [ei.name, ei.c_name] || sym_cname == ei.c_name;
 				if (matches_ei) return ei.find_member_idx(vname);
-				return Option<usz>.NONE;
+				return .NONE;
 			}
 			if (ei.find_member_idx(nt.name) is .SOME) {
 				var v_opt = self.symtab.lookup("${ei.name}.${nt.name}");
@@ -698,7 +698,7 @@ impl BodyChecker {
 				}
 			}
 		}
-		return Option<usz>.NONE;
+		return .NONE;
 	}
 
 	fn check_single_eu_is_target(
@@ -712,7 +712,7 @@ impl BodyChecker {
 		subj_mutable: bool
 	): Option<TypeId> {
 		val eu_opt = self.types.eu_sig_of(eu_ty);
-		if (eu_opt is .NONE) return Option<TypeId>.NONE;
+		if (eu_opt is .NONE) return .NONE;
 		val eu = eu_opt.unwrap_or(EuSigInfo(self.types.t_none(), self.types.t_none(), ""));
 		val err_d = self.types[eu.err].data;
 		var err_ei_opt = Option<EnumId>.NONE;
@@ -742,7 +742,7 @@ impl BodyChecker {
 					);
 					self.set_target_is_pattern(target_tid, info);
 					if (!is_e.is_multi || is_e.targets.count == 1) self.set_is_pattern(info_eid, info);
-					return Option<TypeId>.SOME(self.types.ptr_type(pay_ty.value, is_ptr && subj_mutable));
+					return .SOME(self.types.ptr_type(pay_ty.value, is_ptr && subj_mutable));
 				}
 			}
 		}
@@ -755,7 +755,7 @@ impl BodyChecker {
 			);
 			self.set_target_is_pattern(target_tid, info);
 			if (!is_e.is_multi || is_e.targets.count == 1) self.set_is_pattern(info_eid, info);
-			return Option<TypeId>.SOME(self.types.ptr_type(eu.err, is_ptr && subj_mutable));
+			return .SOME(self.types.ptr_type(eu.err, is_ptr && subj_mutable));
 		}
 
 		val ok_k = self.types.type_kind(eu.ok);
@@ -769,7 +769,7 @@ impl BodyChecker {
 			);
 			self.set_target_is_pattern(target_tid, info);
 			if (!is_e.is_multi || is_e.targets.count == 1) self.set_is_pattern(info_eid, info);
-			return Option<TypeId>.NONE;
+			return .NONE;
 		}
 
 		if (ok_k != DataType.NONE && self.types.equals(target_ty, eu.ok)) {
@@ -778,11 +778,11 @@ impl BodyChecker {
 			);
 			self.set_target_is_pattern(target_tid, info);
 			if (!is_e.is_multi || is_e.targets.count == 1) self.set_is_pattern(info_eid, info);
-			return Option<TypeId>.SOME(self.types.ptr_type(eu.ok, is_ptr && subj_mutable));
+			return .SOME(self.types.ptr_type(eu.ok, is_ptr && subj_mutable));
 		}
 
 		self.emit_span(err_span, CheckDiag.is_pattern_eu_mismatch(self.type_display(target_ty), self.type_display(eu_ty)));
-		return Option<TypeId>.NONE;
+		return .NONE;
 	}
 
 	fn check_single_is_target(
@@ -824,7 +824,7 @@ impl BodyChecker {
 						);
 						self.set_target_is_pattern(target_tid, info);
 						if (!is_e.is_multi || is_e.targets.count == 1) self.set_is_pattern(info_eid, info);
-						return Option<TypeId>.SOME(self.types.ptr_type(pay_ty.value, is_ptr && subj_mutable));
+						return .SOME(self.types.ptr_type(pay_ty.value, is_ptr && subj_mutable));
 					}
 				}
 			}
@@ -860,7 +860,7 @@ impl BodyChecker {
 		val target_sid_opt = self.types.struct_id_of(target_ty);
 		if (target_sid_opt.is_none()) {
 			self.emit_span(err_span, CheckDiag.is_target_must_be_struct());
-			return Option<TypeId>.NONE;
+			return .NONE;
 		}
 		val target_sid = target_sid_opt.unwrap_or(StructId(0));
 		val target_s = self.types[target_sid];
@@ -890,19 +890,19 @@ impl BodyChecker {
 			val tag_sym_opt = self.find_tag_const(target_s.name);
 			if (tag_sym_opt.is_none()) {
 				self.emit_span(err_span, CheckDiag.is_smart_cast_missing_tag(target_s.name));
-				return Option<TypeId>.NONE;
+				return .NONE;
 			}
 			val tag_sid = tag_sym_opt.unwrap_or(SymbolId(0));
 			val tag_const_sym = self.symtab[tag_sid];
 			if (tag_const_sym.kind != SymbolKind.CONST) {
 				self.emit_span(err_span, CheckDiag.is_smart_cast_missing_tag(target_s.name));
-				return Option<TypeId>.NONE;
+				return .NONE;
 			}
 
 			val tag_field_name = self.tag_field_name_of(base_sid);
 			if (tag_field_name.empty()) {
 				self.emit_span(err_span, CheckDiag.is_subject_missing_tag_field(base_s.name));
-				return Option<TypeId>.NONE;
+				return .NONE;
 			}
 			tag_field_idx = self.field_index_of(base_sid, tag_field_name);
 
@@ -913,7 +913,7 @@ impl BodyChecker {
 			}
 			if (!tag_compat) {
 				self.emit_span(err_span, CheckDiag.is_tag_type_mismatch(base_s.name, tag_field_name, target_s.name));
-				return Option<TypeId>.NONE;
+				return .NONE;
 			}
 			val (ev_ok, ev_val) = self.eval_const_tag(tag_sid);
 			has_tag_val = ev_ok;
@@ -947,24 +947,24 @@ impl BodyChecker {
 		if (!is_e.is_multi || is_e.targets.count == 1) self.set_is_pattern(info_eid, info);
 
 		if (has_payload) {
-			return Option<TypeId>.SOME(self.types.ptr_type(target_ty, is_ptr && subj_mutable));
+			return .SOME(self.types.ptr_type(target_ty, is_ptr && subj_mutable));
 		}
 
 		if (is_ptr) {
-			return Option<TypeId>.SOME(self.types.ptr_type(target_ty, subj_mutable));
+			return .SOME(self.types.ptr_type(target_ty, subj_mutable));
 		}
-		return Option<TypeId>.SOME(target_ty);
+		return .SOME(target_ty);
 	}
 
 	pub fn check_is_pattern(&self, subj_ty_opt: Option<TypeId>, is_eid: ExprId, is_e: AstIsExpr): Option<TypeId> {
 		val sp = self.ast.expr_span(is_eid);
 		if (subj_ty_opt.is_none()) {
 			self.emit_span(sp, CheckDiag.is_subject_must_be_struct());
-			return Option<TypeId>.NONE;
+			return .NONE;
 		}
 		if (is_e.targets.empty()) {
 			self.emit_span(sp, CheckDiag.is_empty_type_list());
-			return Option<TypeId>.NONE;
+			return .NONE;
 		}
 		var base_ty = subj_ty_opt.unwrap_or(TypeId(0));
 		var is_ptr = false;
@@ -984,13 +984,13 @@ impl BodyChecker {
 				);
 			}
 			if (is_e.targets.count == 1) return single_cast;
-			return Option<TypeId>.NONE;
+			return .NONE;
 		}
 
 		val base_sid_opt = self.types.struct_id_of(base_ty);
 		if (base_sid_opt.is_none()) {
 			self.emit_span(sp, CheckDiag.is_subject_must_be_struct());
-			return Option<TypeId>.NONE;
+			return .NONE;
 		}
 		val base_sid = base_sid_opt.unwrap_or(StructId(0));
 
@@ -1002,7 +1002,7 @@ impl BodyChecker {
 			);
 		}
 		if (is_e.targets.count == 1) return single_cast;
-		return Option<TypeId>.NONE;
+		return .NONE;
 	}
 
 	fn find_tag_const(*self, struct_name: str): Option<SymbolId> {
@@ -1104,9 +1104,9 @@ impl BodyChecker {
 	fn field_type_of(*self, base_sid: StructId, name: str): Option<TypeId> {
 		val fields = self.types[base_sid].fields.clone();
 		for (f in fields) {
-			if (f.name == name) return Option<TypeId>.SOME(f.type_id);
+			if (f.name == name) return .SOME(f.type_id);
 		}
-		return Option<TypeId>.NONE;
+		return .NONE;
 	}
 
 	pub fn check_is_expr(&self, eid: ExprId, is_e: AstIsExpr): TypeId {

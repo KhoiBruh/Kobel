@@ -88,8 +88,8 @@ pub struct ModuleScope {
 impl ModuleScope {
 
 	pub fn lookup(*self, name: str): Option<SymbolId> {
-		val p = self.sym_map.get(name) ?: return Option<SymbolId>.NONE;
-		return Option<SymbolId>.SOME(p.read());
+		val p = self.sym_map.get(name) ?: return .NONE;
+		return .SOME(p.read());
 	}
 
 	pub op contains(*self, name: str) => name in self.sym_map;

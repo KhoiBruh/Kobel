@@ -121,8 +121,8 @@ impl GenericRegistry {
 	}
 
 	pub fn find_instance_symbol(*self, name: str): Option<SymbolId> {
-		val p = self.inst_map.get(name) ?: return Option<SymbolId>.NONE;
-		return Option<SymbolId>.SOME(p.read());
+		val p = self.inst_map.get(name) ?: return .NONE;
+		return .SOME(p.read());
 	}
 
 	pub fn add_record(&self, rec: InstanceRecord): InstanceId {
@@ -211,14 +211,14 @@ impl GenericRegistry {
 					break;
 				}
 			}
-			if (same) return Option<InstanceId>.SOME(InstanceId(i as u32));
+			if (same) return .SOME(InstanceId(i as u32));
 		}
-		return Option<InstanceId>.NONE;
+		return .NONE;
 	}
 
 	pub fn find_record_by_cname(*self, cname: str): Option<InstanceId> {
-		val p = self.record_map.get(cname) ?: return Option<InstanceId>.NONE;
-		return Option<InstanceId>.SOME(p.read());
+		val p = self.record_map.get(cname) ?: return .NONE;
+		return .SOME(p.read());
 	}
 
 	pub fn set_record_sig(&self, iid: InstanceId, sig: TypeId) {

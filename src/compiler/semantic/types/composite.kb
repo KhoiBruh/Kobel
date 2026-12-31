@@ -94,9 +94,9 @@ impl EnumInfo {
 
 	pub fn find_member_idx(*self, name: str): Option<usz> {
 		for (i, m in self.members) {
-			if (m.name == name) return Option<usz>.SOME(i);
+			if (m.name == name) return .SOME(i);
 		}
-		return Option<usz>.NONE;
+		return .NONE;
 	}
 
 }
@@ -127,9 +127,9 @@ impl TraitInfo {
 
 	pub fn find_method_idx(*self, name: str): Option<usz> {
 		for (i, m in self.methods) {
-			if (m.name == name) return Option<usz>.SOME(i);
+			if (m.name == name) return .SOME(i);
 		}
-		return Option<usz>.NONE;
+		return .NONE;
 	}
 
 	pub fn has_impl(*self, struct_name: str) => struct_name in self.impls;

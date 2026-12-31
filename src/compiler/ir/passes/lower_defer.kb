@@ -38,13 +38,13 @@ impl DeferCtx {
 		Self(FnBuilder(fid, local_count as u32));
 
 	fn flag_of(*self, lid: LocalId): Option<LocalId> {
-		val p = self.flags.get(lid.value) ?: return Option<LocalId>.NONE;
-		return Option<LocalId>.SOME(p.read());
+		val p = self.flags.get(lid.value) ?: return .NONE;
+		return .SOME(p.read());
 	}
 
 	fn drop_of(*self, lid: LocalId): Option<FunctionId> {
-		val p = self.drops.get(lid.value) ?: return Option<FunctionId>.NONE;
-		return Option<FunctionId>.SOME(p.read());
+		val p = self.drops.get(lid.value) ?: return .NONE;
+		return .SOME(p.read());
 	}
 
 	fn emit_cond_drop(*self, m: &Module, lid: LocalId, flag: LocalId, drop_fn: FunctionId, clear_flag: bool, span: Span): StmtId {

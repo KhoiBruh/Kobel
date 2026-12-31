@@ -170,8 +170,8 @@ impl SymbolStore {
 	}
 
 	pub fn get_fn_sig(*self, did: DeclId): Option<TypeId> {
-		val p = self.sem.fn_sigs.get(did) ?: return Option<TypeId>.NONE;
-		return Option<TypeId>.SOME(p.read());
+		val p = self.sem.fn_sigs.get(did) ?: return .NONE;
+		return .SOME(p.read());
 	}
 
 	pub fn set_decl_c_name(&self, did: DeclId, name: str) {
@@ -188,8 +188,8 @@ impl SymbolStore {
 	}
 
 	pub fn get_decl_var_type(*self, did: DeclId): Option<TypeId> {
-		val p = self.sem.decl_var_types.get(did) ?: return Option<TypeId>.NONE;
-		return Option<TypeId>.SOME(p.read());
+		val p = self.sem.decl_var_types.get(did) ?: return .NONE;
+		return .SOME(p.read());
 	}
 
 	pub fn set_is_pattern(&self, id: ExprId, info: IsPatternInfo) =>
@@ -318,13 +318,13 @@ impl SymbolStore {
 	pub fn lookup_current(*self, name: str): Option<SymbolId> {
 		val sc = self.scopes.at_ptr(self.current_scope.value as usz);
 		for (sid in sc.symbols) {
-			if (self.symbols[sid.value as usz].name == name) return Option<SymbolId>.SOME(sid);
+			if (self.symbols[sid.value as usz].name == name) return .SOME(sid);
 		}
-		return Option<SymbolId>.NONE;
+		return .NONE;
 	}
 
 	pub fn lookup_local_at_or_above(*self, name: str, boundary: Option<ScopeId>): Option<SymbolId> {
-		if (boundary is .NONE) return Option<SymbolId>.NONE;
+		if (boundary is .NONE) return .NONE;
 		val b_id = when (boundary) {
 			is .SOME b -> b.value;
 			is .NONE -> ScopeId(0);
@@ -339,14 +339,14 @@ impl SymbolStore {
 				val sym = self.symbols[sid.value as usz];
 				if (sym.name == name) {
 					if (reached_boundary && sym.kind in [SymbolKind.VAR, SymbolKind.PARAM]) {
-						return Option<SymbolId>.SOME(sid);
+						return .SOME(sid);
 					}
-					return Option<SymbolId>.NONE;
+					return .NONE;
 				}
 			}
 			curr = sc.parent;
 		}
-		return Option<SymbolId>.NONE;
+		return .NONE;
 	}
 
 	pub fn lookup_any_local(*self, name: str): Option<SymbolId> {
@@ -357,12 +357,12 @@ impl SymbolStore {
 			for (sid in sc.symbols) {
 				val sym = self.symbols[sid.value as usz];
 				if (sym.name == name && sym.kind in [SymbolKind.VAR, SymbolKind.PARAM]) {
-					return Option<SymbolId>.SOME(sid);
+					return .SOME(sid);
 				}
 			}
 			curr = sc.parent;
 		}
-		return Option<SymbolId>.NONE;
+		return .NONE;
 	}
 
 	pub fn lookup_local(*self, name: str): Option<SymbolId> {
@@ -371,11 +371,11 @@ impl SymbolStore {
 			val sc_id = curr.unwrap_or(ScopeId(0));
 			val sc = self.scopes.at_ptr(sc_id.value as usz);
 			for (sid in sc.symbols) {
-				if (self.symbols[sid.value as usz].name == name) return Option<SymbolId>.SOME(sid);
+				if (self.symbols[sid.value as usz].name == name) return .SOME(sid);
 			}
 			curr = sc.parent;
 		}
-		return Option<SymbolId>.NONE;
+		return .NONE;
 	}
 
 	pub fn lookup_global(*self, name: str): Option<SymbolId> {
@@ -421,11 +421,11 @@ impl SymbolStore {
 	}
 
 	pub fn define_id(&self, sym: Symbol): Option<SymbolId> {
-		if (self.lookup_current(sym.name) is .SOME) return Option<SymbolId>.NONE;
+		if (self.lookup_current(sym.name) is .SOME) return .NONE;
 		val sid = SymbolId(self.symbols.len as u32);
 		self.symbols += sym;
 		self.scopes.at_ptr(self.current_scope.value as usz).symbols += sid;
-		return Option<SymbolId>.SOME(sid);
+		return .SOME(sid);
 	}
 
 	pub fn alloc_symbol(&self, sym: Symbol): SymbolId {
@@ -437,8 +437,8 @@ impl SymbolStore {
 	pub fn set_current_module(&self, name: str) => self.current_module = name;
 
 	pub fn find_module(*self, name: str): Option<ModuleId> {
-		val p = self.module_map.get(name) ?: return Option<ModuleId>.NONE;
-		return Option<ModuleId>.SOME(p.read());
+		val p = self.module_map.get(name) ?: return .NONE;
+		return .SOME(p.read());
 	}
 
 	pub fn module_exists(*self, name: str) => name in self.module_map;
@@ -451,8 +451,8 @@ impl SymbolStore {
 	}
 
 	pub fn find_assoc_type(*self, struct_name: str, assoc: str): Option<TypeId> {
-		val p = self.assoc_types.get("${struct_name}.${assoc}") ?: return Option<TypeId>.NONE;
-		return Option<TypeId>.SOME(p.read());
+		val p = self.assoc_types.get("${struct_name}.${assoc}") ?: return .NONE;
+		return .SOME(p.read());
 	}
 
 	pub fn define_in_module(&self, module_name: str, sym: Symbol): bool {
@@ -504,19 +504,19 @@ impl SymbolStore {
 		if (mid_opt is .SOME mid_v) {
 			return self.modules.at_ptr(mid_v.value.value as usz).lookup(name);
 		}
-		return Option<SymbolId>.NONE;
+		return .NONE;
 	}
 
 	pub fn lookup_c_name(*self, c_name: str): Option<SymbolId> {
-		if (c_name.empty()) return Option<SymbolId>.NONE;
-		val p = self.c_name_map.get(c_name) ?: return Option<SymbolId>.NONE;
-		return Option<SymbolId>.SOME(p.read());
+		if (c_name.empty()) return .NONE;
+		val p = self.c_name_map.get(c_name) ?: return .NONE;
+		return .SOME(p.read());
 	}
 
 	pub fn lookup_struct_const(*self, struct_name: str, member_name: str): Option<SymbolId> {
 		val direct = "${struct_name}__${member_name}";
 		val p = self.struct_const_map.get(direct);
-		if (p != null) return Option<SymbolId>.SOME(p.read());
+		if (p != null) return .SOME(p.read());
 		for (i in 0..<self.modules.len) {
 			val sc = self.modules.at_ptr(i);
 			val opt = sc.lookup(direct);
@@ -524,7 +524,7 @@ impl SymbolStore {
 				if (self.symbols[sid.value.value as usz].kind == SymbolKind.CONST) return opt;
 			}
 		}
-		return Option<SymbolId>.NONE;
+		return .NONE;
 	}
 
 }

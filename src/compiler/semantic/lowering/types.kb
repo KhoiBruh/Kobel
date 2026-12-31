@@ -46,7 +46,7 @@ impl IrLowerer {
 		if (direct.is_some()) return direct;
 		for (i in 0..<self.types.structs.len) {
 			val st = self.types.structs.at_ptr(i);
-			if (cname in [st.c_name, st.name]) return Option<SemStructId>.SOME(SemStructId(i as u32));
+			if (cname in [st.c_name, st.name]) return .SOME(SemStructId(i as u32));
 		}
 		for (ei in 0..<self.types.enums.len) {
 			val en = self.types.enums.at_ptr(ei);
@@ -57,12 +57,12 @@ impl IrLowerer {
 					val pd = self.types[pt.value].data;
 					if (pd is TypePayload.Struct sp) {
 						val info = self.types[sp.sid];
-						if (cname in [info.c_name, info.name]) return Option<SemStructId>.SOME(sp.sid);
+						if (cname in [info.c_name, info.name]) return .SOME(sp.sid);
 					}
 				}
 			}
 		}
-		return Option<SemStructId>.NONE;
+		return .NONE;
 	}
 
 	pub fn lower_enum(&self, eid_sem: SemEnumId): IrEnumId {
@@ -111,9 +111,9 @@ impl IrLowerer {
 	}
 
 	pub fn ensure_drop_glue(&self, ty_opt: Option<SemTypeId>): Option<FunctionId> {
-		if (ty_opt is .NONE) return Option<FunctionId>.NONE;
+		if (ty_opt is .NONE) return .NONE;
 		val t = ty_opt.unwrap_or(SemTypeId(0));
-		if (!self.types.needs_drop(t)) return Option<FunctionId>.NONE;
+		if (!self.types.needs_drop(t)) return .NONE;
 		val td = self.types[t].data;
 		if (td is TypePayload.Struct sp) {
 			val st = self.types[sp.sid];
@@ -121,7 +121,7 @@ impl IrLowerer {
 				val inner_ty = st.fields[0].type_id;
 				if (st.drop_c_name.empty()) return self.ensure_drop_glue(Option<SemTypeId>.SOME(inner_ty));
 				val existing_nt = self.newtype_drop_glues[st.c_name];
-				if (existing_nt != null) return Option<FunctionId>.SOME(existing_nt.read());
+				if (existing_nt != null) return .SOME(existing_nt.read());
 				val helper_name = "__kobel_drop_${st.c_name}";
 				val void_ty = self.ir.void_ty();
 				val fid = self.ir.reserve_function(helper_name, void_ty);
@@ -156,11 +156,11 @@ impl IrLowerer {
 				}
 				stmts += self.ir.fn_add_stmt(fid, StmtKind.Return(Option<IrExprId>.NONE));
 				self.ir.set_fn_body(fid, self.ir.fn_add_stmt(fid, StmtKind.Block(self.ir.fn_push_stmts(fid, stmts))));
-				return Option<FunctionId>.SOME(fid);
+				return .SOME(fid);
 			}
 			val sid = self.lower_struct(sp.sid);
 			val existing = self.drop_glues[sid.value];
-			if (existing != null) return Option<FunctionId>.SOME(existing.read());
+			if (existing != null) return .SOME(existing.read());
 
 			val helper_name = "__kobel_drop_${st.c_name}";
 			val void_ty = self.ir.void_ty();
@@ -210,9 +210,9 @@ impl IrLowerer {
 			}
 			stmts += self.ir.fn_add_stmt(fid, StmtKind.Return(Option<IrExprId>.NONE));
 			self.ir.set_fn_body(fid, self.ir.fn_add_stmt(fid, StmtKind.Block(self.ir.fn_push_stmts(fid, stmts))));
-			return Option<FunctionId>.SOME(fid);
+			return .SOME(fid);
 		}
-		return Option<FunctionId>.NONE;
+		return .NONE;
 	}
 
 	pub fn lower_type(&self, ty_opt: Option<SemTypeId>): IrTypeId {

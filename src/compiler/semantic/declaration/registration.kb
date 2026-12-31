@@ -433,14 +433,14 @@ impl DeclarationCollector {
 			};
 		}
 
-		if (ek is AstExprKind.Interp) return Option<TypeId>.SOME(self.types.t_str());
+		if (ek is AstExprKind.Interp) return .SOME(self.types.t_str());
 
 		if (ek is AstExprKind.Call call) {
 			val ck = self.ast.expr(call.callee).kind;
 			if (ck is AstExprKind.Ident cid) {
 				when (cid.name) {
-					"str" -> return Option<TypeId>.SOME(self.types.t_str());
-					"char" -> return Option<TypeId>.SOME(self.types.t_char());
+					"str" -> return .SOME(self.types.t_str());
+					"char" -> return .SOME(self.types.t_char());
 					else -> {}
 				}
 			}
@@ -455,7 +455,7 @@ impl DeclarationCollector {
 					val eid_opt = self.types.enum_id_of(sym_ty);
 					if (eid_opt is .SOME enum_id) {
 						if (self.types[enum_id.value].find_member_idx(mem.member) is .SOME) {
-							return Option<TypeId>.SOME(sym_ty);
+							return .SOME(sym_ty);
 						}
 					}
 				}
@@ -465,14 +465,14 @@ impl DeclarationCollector {
 		if (ek is AstExprKind.Unary un) {
 			when (un.op) {
 				TokenType.MINUS, TokenType.PLUS -> return self.infer_const_type(un.operand);
-				TokenType.BANG -> return Option<TypeId>.SOME(self.types.t_bool());
+				TokenType.BANG -> return .SOME(self.types.t_bool());
 				else -> {}
 			}
 		}
 
 		if (ek is AstExprKind.Group g) return self.infer_const_type(g.expr);
 
-		return Option<TypeId>.NONE;
+		return .NONE;
 	}
 
 	fn infer_expr_type_quick(&self, f: AstFnDecl, eid: ExprId): Option<TypeId> {
@@ -487,7 +487,7 @@ impl DeclarationCollector {
 				for (i in 0..<f.params.count) {
 					val p = self.ast.param_at(f.params, i);
 					if (p.name == id.name && p.type_ref is .SOME pty) {
-						return Option<TypeId>.SOME(self.resolve_ast_type(pty.value));
+						return .SOME(self.resolve_ast_type(pty.value));
 					}
 				}
 			}
@@ -499,13 +499,13 @@ impl DeclarationCollector {
 					if (sid_opt is .SOME sid) {
 						val st_fields = self.types[sid.value].fields.clone();
 						for (fld in st_fields) {
-							if (fld.name == mem.member) return Option<TypeId>.SOME(fld.type_id);
+							if (fld.name == mem.member) return .SOME(fld.type_id);
 						}
 					}
 				}
 			}
 
-			return Option<TypeId>.NONE;
+			return .NONE;
 		}
 
 		if (ek is AstExprKind.Ident id) {
@@ -513,25 +513,25 @@ impl DeclarationCollector {
 			for (i in 0..<f.params.count) {
 				val p = self.ast.param_at(f.params, i);
 				if (p.name == id.name && p.type_ref is .SOME pty) {
-					return Option<TypeId>.SOME(self.resolve_ast_type(pty.value));
+					return .SOME(self.resolve_ast_type(pty.value));
 				}
 			}
-			return Option<TypeId>.NONE;
+			return .NONE;
 		}
 
 		if (ek is AstExprKind.Member mem) {
 			val obj_opt = self.infer_expr_type_quick(f, mem.object);
-			if (obj_opt is .NONE) return Option<TypeId>.NONE;
+			if (obj_opt is .NONE) return .NONE;
 			var obj_ty = obj_opt.unwrap_or(TypeId(0));
 			if (self.types[obj_ty].data is TypePayload.Pointer p) obj_ty = p.pointee;
 			val sid_opt = self.types.struct_id_of(obj_ty);
 			if (sid_opt is .SOME sid) {
 				val flds = self.types[sid.value].fields.clone();
 				for (fld in flds) {
-					if (fld.name == mem.member) return Option<TypeId>.SOME(fld.type_id);
+					if (fld.name == mem.member) return .SOME(fld.type_id);
 				}
 			}
-			return Option<TypeId>.NONE;
+			return .NONE;
 		}
 
 		if (ek is AstExprKind.Group g) return self.infer_expr_type_quick(f, g.expr);
@@ -540,13 +540,13 @@ impl DeclarationCollector {
 			var elems = List<TypeId>();
 			for (i in 0..<te.elements.count) {
 				val el_opt = self.infer_expr_type_quick(f, self.ast.expr_at(te.elements, i));
-				if (el_opt is .NONE) return Option<TypeId>.NONE;
+				if (el_opt is .NONE) return .NONE;
 				elems += el_opt.unwrap_or(TypeId(0));
 			}
-			return Option<TypeId>.SOME(self.types.tuple_type(elems));
+			return .SOME(self.types.tuple_type(elems));
 		}
 
-		return Option<TypeId>.NONE;
+		return .NONE;
 	}
 
 	fn collect_return_exprs(*self, sid: StmtId, out_returns: &List<ExprId>) {
@@ -573,7 +573,7 @@ impl DeclarationCollector {
 	}
 
 	pub fn infer_decl_return_type(&self, f: AstFnDecl): Option<TypeId> {
-		if (f.body is .NONE) return Option<TypeId>.NONE;
+		if (f.body is .NONE) return .NONE;
 		val body_id = f.body.unwrap_or(StmtId(0));
 		val bk = self.ast.stmt(body_id).kind;
 
@@ -585,13 +585,13 @@ impl DeclarationCollector {
 			var rets = List<ExprId>();
 			self.collect_return_exprs(body_id, rets);
 			if (rets.empty()) {
-				return Option<TypeId>.SOME(self.types.t_none());
+				return .SOME(self.types.t_none());
 			}
 
 			var first_ty = Option<TypeId>.NONE;
 			for (ret_expr in rets) {
 				val ty_opt = self.infer_expr_type_quick(f, ret_expr);
-				if (ty_opt is .NONE) return Option<TypeId>.NONE;
+				if (ty_opt is .NONE) return .NONE;
 				val ty = ty_opt.unwrap_or(TypeId(0));
 				if (first_ty.is_none()) {
 					first_ty = Option<TypeId>.SOME(ty);
@@ -604,7 +604,7 @@ impl DeclarationCollector {
 						) {
 							first_ty = Option<TypeId>.SOME(ty);
 						} else if (!self.types.can_assign(ft.value, ty)) {
-							return Option<TypeId>.NONE;
+							return .NONE;
 						}
 					}
 				}
@@ -612,7 +612,7 @@ impl DeclarationCollector {
 			return first_ty;
 		}
 
-		return Option<TypeId>.NONE;
+		return .NONE;
 	}
 
 	pub fn collect_prim_impl(&self, did: DeclId, im: AstImplDecl, prim: TypeId) {

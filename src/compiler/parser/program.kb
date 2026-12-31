@@ -25,7 +25,7 @@ impl Parser {
 		if (!attrs.empty() && (self.is_end() || self.check(TokenType.CLOSE_BRACE))) {
 			val first = attrs[0];
 			self.emit(Token(TokenType.AT, first.name, first.span), ParseDiag.expected_decl_after_attr(first.name));
-			return Option<DeclId>.NONE;
+			return .NONE;
 		}
 
 		var public = false;
@@ -95,7 +95,7 @@ impl Parser {
 						self.emit(Token(TokenType.AT, first.name, first.span), ParseDiag.attrs_on_decls_only());
 					}
 					self.parse_statement();
-					return Option<DeclId>.NONE;
+					return .NONE;
 				}
 			}
 		}

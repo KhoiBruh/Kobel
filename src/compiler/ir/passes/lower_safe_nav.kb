@@ -43,12 +43,12 @@ impl FnBuilder {
 				if (v0.payload_struct is .SOME s0 && m[s0.value].fields.count == 0) v0_empty = true;
 				if (v0.name == "NONE" && v0_empty && v1.name == "SOME" && v1.payload_struct is .SOME ps) {
 					if (m[ps.value].fields.count == 1) {
-						return Option<Pair<EnumId, StructId>>.SOME(Pair(en.eid, ps.value));
+						return .SOME(Pair(en.eid, ps.value));
 					}
 				}
 			}
 		}
-		return Option<Pair<EnumId, StructId>>.NONE;
+		return .NONE;
 	}
 
 	fn emit_safe_chain(&self, m: &Module,

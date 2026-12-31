@@ -102,14 +102,14 @@ impl IrLowerer {
 		}
 		val ek = self.ast.expr(eid).kind;
 		if (ek is AstExprKind.Group g) return self.expr_ty(g.expr);
-		return Option<SemTypeId>.NONE;
+		return .NONE;
 	}
 
 	pub fn type_ref_ty(*self, tid: TypeRefId): Option<SemTypeId> {
 		val direct = self.symtab.decisions_for_ro(self.active_rec).get_type_ref_type(tid);
 		if (direct.is_some()) return direct;
 		if (self.active_rec is .SOME) return self.symtab.get_type_ref_type(tid);
-		return Option<SemTypeId>.NONE;
+		return .NONE;
 	}
 
 	pub fn expr_method(*self, eid: AstExprId): Option<MethodId> =>
@@ -197,10 +197,10 @@ impl IrLowerer {
 		while (i > 0) {
 			i--;
 			if (self.active_type_env_names[i] == name && i < self.active_type_env_types.len) {
-				return Option<SemTypeId>.SOME(self.active_type_env_types[i]);
+				return .SOME(self.active_type_env_types[i]);
 			}
 		}
-		return Option<SemTypeId>.NONE;
+		return .NONE;
 	}
 
 	pub fn cur_add_expr(&self, ty: IrTypeId, kind: ExprKind, span: Span = Span()): IrExprId =>

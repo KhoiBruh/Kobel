@@ -110,12 +110,12 @@ fn inlay_for_elem_type(ast: *AstStore, types: *TypeStore, symtab: *SymbolStore, 
 		if (fs.is_range) {
 			if (fs.range_start is .SOME rs) return symtab.get_expr_type(rs.value);
 			if (fs.range_end is .SOME re) return symtab.get_expr_type(re.value);
-			return Option<TypeId>.NONE;
+			return .NONE;
 		}
-		if (fs.iterable is .NONE) return Option<TypeId>.NONE;
+		if (fs.iterable is .NONE) return .NONE;
 		val it_eid = fs.iterable.unwrap_or(ExprId(0));
 		val raw_opt = symtab.get_expr_type(it_eid);
-		if (raw_opt is .NONE) return Option<TypeId>.NONE;
+		if (raw_opt is .NONE) return .NONE;
 		val raw_ty = raw_opt.unwrap_or(TypeId(0));
 		val rd = types[raw_ty].data;
 		val base_ty = when (rd) {
@@ -123,22 +123,22 @@ fn inlay_for_elem_type(ast: *AstStore, types: *TypeStore, symtab: *SymbolStore, 
 			else -> raw_ty;
 		};
 		val bd = types[base_ty].data;
-		if (bd is TypePayload.Array a) return Option<TypeId>.SOME(a.elem);
-		if (types.type_kind(base_ty) == DataType.STR) return Option<TypeId>.SOME(types.t_char());
+		if (bd is TypePayload.Array a) return .SOME(a.elem);
+		if (types.type_kind(base_ty) == DataType.STR) return .SOME(types.t_char());
 		if (bd is TypePayload.Struct sp) {
 			val get_opt = types.find_struct_method(sp.sid, "get");
 			if (get_opt is .SOME mid) {
 				val fd = types[types[mid.value].fn_type].data;
-				if (fd is TypePayload.Fn ft) return Option<TypeId>.SOME(ft.return_type);
+				if (fd is TypePayload.Fn ft) return .SOME(ft.return_type);
 			}
 		}
 	}
-	return Option<TypeId>.NONE;
+	return .NONE;
 }
 
 fn inlay_destruct_field_type(types: *TypeStore, symtab: *SymbolStore, init_eid: ExprId, idx: usz): Option<TypeId> {
 	val raw_opt = symtab.get_expr_type(init_eid);
-	if (raw_opt is .NONE) return Option<TypeId>.NONE;
+	if (raw_opt is .NONE) return .NONE;
 	val raw_ty = raw_opt.unwrap_or(TypeId(0));
 	val rd = types[raw_ty].data;
 	val base_ty = when (rd) {
@@ -153,17 +153,17 @@ fn inlay_destruct_field_type(types: *TypeStore, symtab: *SymbolStore, init_eid: 
 			if (fd is TypePayload.Fn fn_info) {
 				val ret_d = types[fn_info.return_type].data;
 				if (ret_d is TypePayload.Tuple tup && idx < tup.elements.len) {
-					return Option<TypeId>.SOME(tup.elements[idx]);
+					return .SOME(tup.elements[idx]);
 				}
 				if (types.type_kind(fn_info.return_type) != DataType.NONE) {
-					return Option<TypeId>.SOME(fn_info.return_type);
+					return .SOME(fn_info.return_type);
 				}
 			}
 		}
 		val fields = types[sp.sid].fields.clone();
-		if (idx < fields.len) return Option<TypeId>.SOME(fields[idx].type_id);
+		if (idx < fields.len) return .SOME(fields[idx].type_id);
 	}
-	return Option<TypeId>.NONE;
+	return .NONE;
 }
 
 struct InlayCollector {

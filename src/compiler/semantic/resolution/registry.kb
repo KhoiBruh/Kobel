@@ -187,7 +187,7 @@ impl TypeResolver {
 		for (tid in list) {
 			val t = self.symtab.gen.template_at(tid);
 			if (self.template_fits(kind, t, name, self_type) && t.module == self.current_module) {
-				return Option<TemplateId>.SOME(tid);
+				return .SOME(tid);
 			}
 		}
 
@@ -196,7 +196,7 @@ impl TypeResolver {
 			for (tid in list) {
 				val t = self.symtab.gen.template_at(tid);
 				if (self.template_fits(kind, t, b.symbol_name, self_type) && t.module == b.module_name) {
-					return Option<TemplateId>.SOME(tid);
+					return .SOME(tid);
 				}
 			}
 		}
@@ -206,7 +206,7 @@ impl TypeResolver {
 				for (tid in list) {
 					val t = self.symtab.gen.template_at(tid);
 					if (self.template_fits(kind, t, name, self_type) && t.module == w.module_name) {
-						return Option<TemplateId>.SOME(tid);
+						return .SOME(tid);
 					}
 				}
 			}
@@ -214,10 +214,10 @@ impl TypeResolver {
 
 		for (tid in list) {
 			val t = self.symtab.gen.template_at(tid);
-			if (self.template_fits(kind, t, name, self_type)) return Option<TemplateId>.SOME(tid);
+			if (self.template_fits(kind, t, name, self_type)) return .SOME(tid);
 		}
 
-		return Option<TemplateId>.NONE;
+		return .NONE;
 	}
 
 	pub fn find_fn_template(*self, name: str) => self.find_template(TemplateKind.FN, name);

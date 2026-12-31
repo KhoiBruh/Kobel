@@ -157,13 +157,13 @@ impl BodyChecker {
 					if (m0.name == "NONE" && m0_empty && m1.name == "SOME" && m1.payload_ty is .SOME pty) {
 						val pd = self.types[pty.value].data;
 						if (pd is TypePayload.Struct ps && self.types[ps.sid].fields.len == 1) {
-							return Option<TypeId>.SOME(self.types[ps.sid].fields[0].type_id);
+							return .SOME(self.types[ps.sid].fields[0].type_id);
 						}
 					}
 				}
 			}
 		}
-		return Option<TypeId>.NONE;
+		return .NONE;
 	}
 
 	pub fn check_elvis_expr(

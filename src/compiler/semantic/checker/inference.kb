@@ -99,10 +99,10 @@ impl BodyChecker {
 	fn tparam_index(*self, type_params: AstRange, name: str): Option<usz> {
 		for (i in 0..<type_params.count) {
 			if (self.ast.generic_param_at(type_params, i).name == name) {
-				return Option<usz>.SOME(i as usz);
+				return .SOME(i as usz);
 			}
 		}
-		return Option<usz>.NONE;
+		return .NONE;
 	}
 
 	fn resolve_type_with_partial_tparams(

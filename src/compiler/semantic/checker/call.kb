@@ -156,7 +156,7 @@ impl BodyChecker {
 				if (self.types.type_kind(sym_ty) == DataType.FN) {
 					self.ensure_callee_ready(sid.value);
 					self.set_expr_decision(eid, ExprDecision.DirectCall(cname, sid.value));
-					return Option<TypeId>.SOME(self.check_fn_call_direct(sp, sym_ty, call, self.symtab[sid.value].decl, cname));
+					return .SOME(self.check_fn_call_direct(sp, sym_ty, call, self.symtab[sid.value].decl, cname));
 				}
 			}
 		}
@@ -165,7 +165,7 @@ impl BodyChecker {
 		if (atmpl_opt is .SOME atmpl) {
 			val cty = self.resolve_alias_template_for(atmpl.value, targs, sp);
 			if (self.types.type_kind(cty) == DataType.STRUCT) {
-				return Option<TypeId>.SOME(self.check_struct_ctor(eid, sp, cty, call, false));
+				return .SOME(self.check_struct_ctor(eid, sp, cty, call, false));
 			}
 		}
 
@@ -173,10 +173,10 @@ impl BodyChecker {
 		if (st_opt is .SOME st) {
 			val cty = self.instantiate_template_struct(st.value, targs);
 			if (self.types.type_kind(cty) == DataType.STRUCT) {
-				return Option<TypeId>.SOME(self.check_struct_ctor(eid, sp, cty, call, false));
+				return .SOME(self.check_struct_ctor(eid, sp, cty, call, false));
 			}
 		}
-		return Option<TypeId>.NONE;
+		return .NONE;
 	}
 
 	fn check_inferred_generic_call(
@@ -192,7 +192,7 @@ impl BodyChecker {
 			if (self.symtab[lsid.value].kind in [
 				SymbolKind.VAR, SymbolKind.PARAM,
 				SymbolKind.FN, SymbolKind.STRUCT, SymbolKind.OBJECT
-			]) return Option<TypeId>.NONE;
+			]) return .NONE;
 		}
 
 		val ft_opt = self.find_fn_template_for(cid.name);
@@ -209,12 +209,12 @@ impl BodyChecker {
 						if (self.types.type_kind(sym_ty) == DataType.FN) {
 							self.ensure_callee_ready(sid.value);
 							self.set_expr_decision(eid, ExprDecision.DirectCall(cname, sid.value));
-							return Option<TypeId>.SOME(self.check_fn_call_direct(sp, sym_ty, call, self.symtab[sid.value].decl, cname));
+							return .SOME(self.check_fn_call_direct(sp, sym_ty, call, self.symtab[sid.value].decl, cname));
 						}
 					}
 				} else {
 					self.emit_span(sp, CheckCallDiag.cannot_infer_generic_args(cid.name));
-					return Option<TypeId>.SOME(self.types.t_none());
+					return .SOME(self.types.t_none());
 				}
 			}
 		}
@@ -259,12 +259,12 @@ impl BodyChecker {
 				}
 				if (resolved_cty is .SOME r_cty) {
 					if (self.types.type_kind(r_cty.value) == DataType.STRUCT) {
-						return Option<TypeId>.SOME(self.check_struct_ctor(eid, sp, r_cty.value, call, false));
+						return .SOME(self.check_struct_ctor(eid, sp, r_cty.value, call, false));
 					}
 				}
 			}
 		}
-		return Option<TypeId>.NONE;
+		return .NONE;
 	}
 
 	pub fn check_fn_ptr_call(

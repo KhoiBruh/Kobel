@@ -480,13 +480,13 @@ impl TypeResolver {
 	}
 
 	fn instance_receiver_type(*self, tmpl: *GenericTemplate): Option<TypeId> {
-		if (!tmpl.is_method || tmpl.self_type.empty()) return Option<TypeId>.NONE;
+		if (!tmpl.is_method || tmpl.self_type.empty()) return .NONE;
 		if (tmpl.self_type_id is .SOME) return tmpl.self_type_id;
 		val prim = self.types.resolve_prim_name(tmpl.self_type);
 		if (prim.is_some()) return prim;
 		val sym_opt = self.symtab.lookup(tmpl.self_type);
-		if (sym_opt is .SOME sid) return Option<TypeId>.SOME(self.symtab[sid.value].type_id);
-		return Option<TypeId>.NONE;
+		if (sym_opt is .SOME sid) return .SOME(self.symtab[sid.value].type_id);
+		return .NONE;
 	}
 
 	fn canonical_type_token(*self, tid: TypeId): str {

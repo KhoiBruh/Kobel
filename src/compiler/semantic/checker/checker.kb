@@ -392,7 +392,7 @@ impl BodyChecker {
 				return sym_opt;
 			}
 		}
-		return Option<SymbolId>.NONE;
+		return .NONE;
 	}
 
 	pub fn emit_span(&self, span: Span, tmpl: DiagTemplate) {
@@ -583,7 +583,7 @@ impl BodyChecker {
 		val direct = self.symtab.decisions_for_ro(self.current_rec).get_expr_type(eid);
 		if (direct.is_some()) return direct;
 		if (self.current_rec is .SOME) return self.symtab.get_expr_type(eid);
-		return Option<TypeId>.NONE;
+		return .NONE;
 	}
 
 	pub fn set_type_ref_type(&self, tid: TypeRefId, ty: TypeId) {
@@ -626,7 +626,7 @@ impl BodyChecker {
 		val cd = self.types[cand_ty].data;
 		if (cd is TypePayload.Enum e) {
 			if (self.types[e.eid].find_member_idx(member).is_some()) {
-				return Option<Pair<EnumId, TypeId>>.SOME(Pair(e.eid, cand_ty));
+				return .SOME(Pair(e.eid, cand_ty));
 			}
 		} else if (cd is TypePayload.Struct s) {
 			val info = self.types[s.sid];
@@ -635,22 +635,22 @@ impl BodyChecker {
 			if (ei_opt is .SOME eid) {
 				val ei = self.types[eid.value];
 				if (ei.is_payload && ei.find_member_idx(member).is_some()) {
-					return Option<Pair<EnumId, TypeId>>.SOME(Pair(eid.value, cand_ty));
+					return .SOME(Pair(eid.value, cand_ty));
 				}
 			}
 		}
-		return Option<Pair<EnumId, TypeId>>.NONE;
+		return .NONE;
 	}
 
 	pub fn resolve_expected_enum_variant(
 		*self, expected: Option<TypeId>, member: str
 	): Option<Pair<EnumId, TypeId>> {
-		if (expected is .NONE) return Option<Pair<EnumId, TypeId>>.NONE;
+		if (expected is .NONE) return .NONE;
 		val exp_ty = expected.unwrap_or(TypeId(0));
 		val ed = self.types[exp_ty].data;
 		if (ed is TypePayload.ErrorUnion eu) {
 			val err_hit = self.match_enum_variant_for_type(eu.err, member);
-			if (err_hit is .SOME eh) return Option<Pair<EnumId, TypeId>>.SOME(eh.value);
+			if (err_hit is .SOME eh) return .SOME(eh.value);
 			return self.match_enum_variant_for_type(eu.ok, member);
 		}
 		return self.match_enum_variant_for_type(exp_ty, member);

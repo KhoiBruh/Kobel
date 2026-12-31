@@ -384,15 +384,15 @@ fn kblint_strip_quotes(s: str): str {
 
 fn kblint_parse_pattern_ast(raw: str, is_stmt: bool, ast: &AstStore): Option<AstRef> {
 	val desugared = desugar_kblint_pattern(raw);
-	if (desugared.empty()) return Option<AstRef>.NONE;
+	if (desugared.empty()) return .NONE;
 	var lex = Lexer(desugared);
 	val toks = lex.tokenize();
-	if (toks.empty()) return Option<AstRef>.NONE;
+	if (toks.empty()) return .NONE;
 	var parser = Parser(toks, ast);
 	val ref = if (is_stmt) AstRef.Stmt(parser.parse_statement())
 		else AstRef.Expr(parser.parse_expression(Precedence.ASSIGN));
-	if (!parser.errors.empty()) return Option<AstRef>.NONE;
-	return Option<AstRef>.SOME(ref);
+	if (!parser.errors.empty()) return .NONE;
+	return .SOME(ref);
 }
 
 fn kblint_parse_disable_list(val_str: str, out: &HashSet<str>) {

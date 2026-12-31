@@ -152,8 +152,8 @@ impl BodyDecisions {
 	}
 
 	pub fn get_expr_type(*self, id: ExprId): Option<TypeId> {
-		val p = self.expr_types.get(id) ?: return Option<TypeId>.NONE;
-		return Option<TypeId>.SOME(p.read());
+		val p = self.expr_types.get(id) ?: return .NONE;
+		return .SOME(p.read());
 	}
 
 	pub fn set_type_ref_type(&self, id: TypeRefId, ty: TypeId) {
@@ -161,8 +161,8 @@ impl BodyDecisions {
 	}
 
 	pub fn get_type_ref_type(*self, id: TypeRefId): Option<TypeId> {
-		val p = self.type_ref_types.get(id) ?: return Option<TypeId>.NONE;
-		return Option<TypeId>.SOME(p.read());
+		val p = self.type_ref_types.get(id) ?: return .NONE;
+		return .SOME(p.read());
 	}
 
 	pub fn set_expr_method(&self, id: ExprId, mid: MethodId) {
@@ -170,8 +170,8 @@ impl BodyDecisions {
 	}
 
 	pub fn get_expr_method(*self, id: ExprId): Option<MethodId> {
-		val p = self.expr_methods.get(id) ?: return Option<MethodId>.NONE;
-		return Option<MethodId>.SOME(p.read());
+		val p = self.expr_methods.get(id) ?: return .NONE;
+		return .SOME(p.read());
 	}
 
 	pub fn set_stmt_method(&self, id: StmtId, mid: MethodId) {
@@ -179,8 +179,8 @@ impl BodyDecisions {
 	}
 
 	pub fn get_stmt_method(*self, id: StmtId): Option<MethodId> {
-		val p = self.stmt_methods.get(id) ?: return Option<MethodId>.NONE;
-		return Option<MethodId>.SOME(p.read());
+		val p = self.stmt_methods.get(id) ?: return .NONE;
+		return .SOME(p.read());
 	}
 
 	pub fn set_is_pattern(&self, id: ExprId, info: IsPatternInfo) {
@@ -248,8 +248,8 @@ impl BodyDecisions {
 	}
 
 	pub fn get_stmt_var_type(*self, id: StmtId): Option<TypeId> {
-		val p = self.stmt_var_types.get(id) ?: return Option<TypeId>.NONE;
-		return Option<TypeId>.SOME(p.read());
+		val p = self.stmt_var_types.get(id) ?: return .NONE;
+		return .SOME(p.read());
 	}
 
 	pub fn set_auto_addr(&self, id: ExprId, aa: AutoAddr) {
@@ -275,8 +275,8 @@ impl BodyDecisions {
 	}
 
 	pub fn get_index_write(*self, id: ExprId): Option<IndexWriteDecision> {
-		val p = self.index_writes.get(id) ?: return Option<IndexWriteDecision>.NONE;
-		return Option<IndexWriteDecision>.SOME(p.read());
+		val p = self.index_writes.get(id) ?: return .NONE;
+		return .SOME(p.read());
 	}
 
 	pub fn set_for_decision(&self, id: StmtId, fd: ForDecision) {
@@ -284,8 +284,8 @@ impl BodyDecisions {
 	}
 
 	pub fn get_for_decision(*self, id: StmtId): Option<ForDecision> {
-		val p = self.for_decisions.get(id) ?: return Option<ForDecision>.NONE;
-		return Option<ForDecision>.SOME(p.read());
+		val p = self.for_decisions.get(id) ?: return .NONE;
+		return .SOME(p.read());
 	}
 
 }

@@ -172,12 +172,12 @@ impl BodyChecker {
 
 	fn check_slice_call(&self, sp: Span, mem: AstMemberExpr, call: AstCallExpr): Option<TypeId> {
 		val slice_recv = self.check_expr(mem.object);
-		if (self.types.type_kind(slice_recv) != DataType.STR) return Option<TypeId>.NONE;
+		if (self.types.type_kind(slice_recv) != DataType.STR) return .NONE;
 		for (i in 0..<call.args.count) {
 			val at = self.check_expr(self.ast.expr_at(call.args, i));
 			self.ensure_diag(self.types.is_integer(at), sp, CheckCallDiag.slice_bounds_int());
 		}
-		return Option<TypeId>.SOME(self.types.t_str());
+		return .SOME(self.types.t_str());
 	}
 
 	fn find_fn_template_for(&self, name: str): Option<TemplateId> {
@@ -345,14 +345,14 @@ impl BodyChecker {
 		var ei_opt = Option<EnumId>.NONE;
 		if (ok is AstExprKind.Ident enum_id) {
 			if (enum_id.name.empty()) {
-				if (mem.is_safe) return Option<TypeId>.NONE;
+				if (mem.is_safe) return .NONE;
 				val exp_hit = self.resolve_expected_enum_variant(expected, mem.member);
 				if (exp_hit is .SOME pair) {
 					ei_opt = Option<EnumId>.SOME(pair.value.first);
 					owner_ty = Option<TypeId>.SOME(pair.value.second);
 					owner_name = self.types[pair.value.first].name;
 				} else {
-					return Option<TypeId>.NONE;
+					return .NONE;
 				}
 			} else {
 				owner_name = enum_id.name;
@@ -378,15 +378,15 @@ impl BodyChecker {
 					if (sym_opt.is_none()) sym_opt = self.symtab.gen.find_instance_symbol(info.c_name);
 				}
 			} else {
-				return Option<TypeId>.NONE;
+				return .NONE;
 			}
 		} else {
-			return Option<TypeId>.NONE;
+			return .NONE;
 		}
-		if (ei_opt is .NONE) return Option<TypeId>.NONE;
+		if (ei_opt is .NONE) return .NONE;
 		val enum_id = ei_opt.unwrap_or(EnumId(0));
 		val ei = self.types[enum_id];
-		if (!ei.is_payload) return Option<TypeId>.NONE;
+		if (!ei.is_payload) return .NONE;
 
 		var ret_ty_opt = owner_ty;
 		if (ret_ty_opt.is_none()) {
@@ -397,20 +397,20 @@ impl BodyChecker {
 			if (e_sym is .SOME es) {
 				ret_ty_opt = Option<TypeId>.SOME(self.symtab[es.value].type_id);
 			} else {
-				return Option<TypeId>.NONE;
+				return .NONE;
 			}
 		}
-		if (ret_ty_opt.is_none()) return Option<TypeId>.NONE;
+		if (ret_ty_opt.is_none()) return .NONE;
 		val ret_ty = ret_ty_opt.unwrap_or(TypeId(0));
 		val mi_idx_opt = ei.find_member_idx(mem.member);
 		if (mi_idx_opt.is_none()) {
 			val rtd = self.types[ret_ty].data;
 			if (rtd is TypePayload.Struct es && self.types.find_struct_static_method(es.sid, mem.member).is_some()) {
-				return Option<TypeId>.NONE;
+				return .NONE;
 			}
 			val kind_lbl = if (ei.is_fault) "Fault" else "Enum";
 			self.emit_span(sp, CheckCallDiag.no_variant(kind_lbl, owner_name, mem.member));
-			return Option<TypeId>.SOME(self.types.t_none());
+			return .SOME(self.types.t_none());
 		}
 		val mi_idx = mi_idx_opt.unwrap_or(0);
 		val mi = ei.members[mi_idx];
@@ -443,7 +443,7 @@ impl BodyChecker {
 			eid, ExprDecision.EnumCtor(enum_id, mi_idx as u32, ei.is_fault, self.ctx.flow.fn_display_name)
 		);
 
-		return Option<TypeId>.SOME(ret_ty);
+		return .SOME(ret_ty);
 	}
 
 }

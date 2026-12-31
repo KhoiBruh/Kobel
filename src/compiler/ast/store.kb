@@ -422,9 +422,9 @@ impl AstStore {
 		val rng = self.decls[did.value as usz].attrs;
 		for (i in 0..<rng.count) {
 			val attr = self.attr_at(rng, i);
-			if (attr.name == name) return Option<Attribute>.SOME(attr);
+			if (attr.name == name) return .SOME(attr);
 		}
-		return Option<Attribute>.NONE;
+		return .NONE;
 	}
 
 	pub fn has_attr(*self, did: DeclId, name: str): bool =>

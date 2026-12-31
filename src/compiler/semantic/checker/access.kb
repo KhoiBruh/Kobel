@@ -128,14 +128,14 @@ impl BodyChecker {
 		var ei_opt = Option<EnumId>.NONE;
 		if (ok is AstExprKind.Ident enum_id) {
 			if (enum_id.name.empty()) {
-				if (mem.is_safe) return Option<TypeId>.NONE;
+				if (mem.is_safe) return .NONE;
 				val exp_hit = self.resolve_expected_enum_variant(expected, mem.member);
 				if (exp_hit is .SOME pair) {
 					ei_opt = Option<EnumId>.SOME(pair.value.first);
 					owner_ty = Option<TypeId>.SOME(pair.value.second);
 					owner_name = self.types[pair.value.first].name;
 				} else {
-					return Option<TypeId>.NONE;
+					return .NONE;
 				}
 			} else {
 				owner_name = enum_id.name;
@@ -160,12 +160,12 @@ impl BodyChecker {
 					sym_opt = self.symtab.lookup(info.c_name);
 					if (sym_opt.is_none()) sym_opt = self.symtab.gen.find_instance_symbol(info.c_name);
 				}
-				if (ei_opt is .NONE) return Option<TypeId>.NONE;
+				if (ei_opt is .NONE) return .NONE;
 			} else {
-				return Option<TypeId>.NONE;
+				return .NONE;
 			}
 		} else {
-			return Option<TypeId>.NONE;
+			return .NONE;
 		}
 
 		if (ei_opt is .SOME eid_v) {
@@ -174,7 +174,7 @@ impl BodyChecker {
 			if (mi_idx_opt.is_none()) {
 				val kind_lbl = if (ei.is_fault) "Fault" else "Enum";
 				self.emit_span(sp, CheckCallDiag.no_member(kind_lbl, owner_name, mem.member));
-				return Option<TypeId>.SOME(self.types.t_none());
+				return .SOME(self.types.t_none());
 			}
 			val mi_idx = mi_idx_opt.unwrap_or(0);
 			val mi = ei.members[mi_idx];
@@ -189,26 +189,26 @@ impl BodyChecker {
 					if (e_sym is .SOME es) {
 						ret_ty_opt = Option<TypeId>.SOME(self.symtab[es.value].type_id);
 					} else {
-						return Option<TypeId>.SOME(self.types.t_none());
+						return .SOME(self.types.t_none());
 					}
 				}
-				if (ret_ty_opt is .NONE) return Option<TypeId>.SOME(self.types.t_none());
+				if (ret_ty_opt is .NONE) return .SOME(self.types.t_none());
 				val ret_ty = ret_ty_opt.unwrap_or(TypeId(0));
 				if (mi.payload_ty is .SOME p_ty) {
 					val pd = self.types[p_ty.value].data;
 					if (pd is TypePayload.Struct ps && !self.types[ps.sid].fields.empty()) {
 						self.emit_span(sp, CheckCallDiag.payload_variant_needs_args(owner_name, mem.member));
-						return Option<TypeId>.SOME(self.types.t_none());
+						return .SOME(self.types.t_none());
 					}
 				}
 				self.set_expr_decision(
 					eid, ExprDecision.EnumCtor(eid_v.value, mi_idx as u32, ei.is_fault, self.ctx.flow.fn_display_name)
 				);
-				return Option<TypeId>.SOME(ret_ty);
+				return .SOME(ret_ty);
 			}
 
 			self.set_expr_decision(eid, ExprDecision.ConstLit(mi.lit_kind, mi.raw_text));
-			return Option<TypeId>.SOME(ei.type_id);
+			return .SOME(ei.type_id);
 		}
 
 		if (ok is AstExprKind.Ident enum_id) {
@@ -241,7 +241,7 @@ impl BodyChecker {
 						if (c_sym.kind == SymbolKind.CONST) {
 							if (mem.is_safe) {
 								self.emit_span(sp, CheckCallDiag.safe_nav_on_const(owner_orig_name, mem.member));
-								return Option<TypeId>.SOME(self.types.t_none());
+								return .SOME(self.types.t_none());
 							}
 							if (
 								owner_st.is_object
@@ -252,17 +252,17 @@ impl BodyChecker {
 								self.emit_span(sp, CheckCallDiag.private_object_const(mem.member, owner_orig_name, owner_mod));
 							}
 							self.set_expr_decision(eid, ExprDecision.ConstRef(c_sym.c_name));
-							return Option<TypeId>.SOME(c_sym.type_id);
+							return .SOME(c_sym.type_id);
 						}
 					}
 					if (owner_st.is_object) {
 						self.emit_span(sp, CheckCallDiag.const_or_member_not_found(mem.member, owner_orig_name));
-						return Option<TypeId>.SOME(self.types.t_none());
+						return .SOME(self.types.t_none());
 					}
 				}
 			}
 		}
-		return Option<TypeId>.NONE;
+		return .NONE;
 	}
 
 	fn member_on_str(&self, sp: Span, mem: AstMemberExpr): TypeId => when (mem.member) {
@@ -347,7 +347,7 @@ impl BodyChecker {
 			self.emit_span(sp, CheckCallDiag.ambiguous_index_op(op_name, idx_sym.name));
 			return matched_first;
 		}
-		return Option<MethodId>.NONE;
+		return .NONE;
 	}
 
 	pub fn check_index_expr(&self, eid: ExprId, idx: AstIndexExpr): TypeId {
@@ -861,7 +861,7 @@ impl BodyChecker {
 			else -> target_raw_ty;
 		};
 		val sid_opt = self.types.struct_id_of(t_struct_ty);
-		if (sid_opt is .NONE) return Option<TypeId>.NONE;
+		if (sid_opt is .NONE) return .NONE;
 		val sid = sid_opt.unwrap_or(StructId(0));
 
 		val idx_untyped_opt = self.lookup_untyped_int_sym(idx.index);
@@ -892,7 +892,7 @@ impl BodyChecker {
 		if (mi_opt.is_none()) {
 			if (idx_untyped_opt is .SOME uid) self.finalize_untyped_int(uid.value);
 			if (rhs_untyped_opt is .SOME rid) self.finalize_untyped_int(rid.value);
-			return Option<TypeId>.NONE;
+			return .NONE;
 		}
 		val mid = mi_opt.unwrap_or(MethodId(0));
 		self.ensure_method_ready(mid);
@@ -903,7 +903,7 @@ impl BodyChecker {
 
 		val m = self.types[mid];
 		val fn_opt = self.types.fn_sig_of(m.fn_type);
-		if (fn_opt is .NONE) return Option<TypeId>.NONE;
+		if (fn_opt is .NONE) return .NONE;
 		val fn_info = fn_opt.unwrap_or(FnSigInfo(List<TypeId>(), self.types.t_none(), false));
 		val idx_param_ty = fn_info.param_types[1];
 		val val_param_ty = fn_info.param_types[2];
@@ -979,7 +979,7 @@ impl BodyChecker {
 				t_is_ptr, val_param_ty, idx_param_ty
 			)
 		);
-		return Option<TypeId>.SOME(val_param_ty);
+		return .SOME(val_param_ty);
 	}
 
 	pub fn check_update_expr(&self, eid: ExprId, u: AstUpdateExpr): TypeId {

@@ -68,9 +68,9 @@ impl IrLowerer {
 		var i = self.scopes.len;
 		while (i > 0) {
 			i--;
-			if (self.scopes[i].name == name) return Option<LocalId>.SOME(self.scopes[i].id);
+			if (self.scopes[i].name == name) return .SOME(self.scopes[i].id);
 		}
-		return Option<LocalId>.NONE;
+		return .NONE;
 	}
 
 	pub fn lookup_local_binding(*self, name: str): ?*LocalBinding {
@@ -322,7 +322,7 @@ impl IrLowerer {
 		idx_local: LocalId, no_drop: bool
 	): Option<IrStmtId> ! LowerError {
 		val elem_ir_ty = self.cur_expr(elem_e).ty;
-		if (var_names.empty()) return Option<IrStmtId>.NONE;
+		if (var_names.empty()) return .NONE;
 		if (!fs.is_destruct && var_names.len == 2) {
 			var stmts = List<IrStmtId>();
 			val idx_name = var_names[0];
@@ -343,21 +343,21 @@ impl IrLowerer {
 			} else {
 				stmts += self.cur_add_stmt(StmtKind.Expr(elem_e), span);
 			}
-			return Option<IrStmtId>.SOME(self.cur_add_stmt(StmtKind.Block(self.ir.fn_push_stmts(self.cur_fid, stmts)), span));
+			return .SOME(self.cur_add_stmt(StmtKind.Block(self.ir.fn_push_stmts(self.cur_fid, stmts)), span));
 		}
 		if (fs.is_destruct) {
 			val rmi_opt = self.stmt_method(fs.body);
 			val ds = self.lower_destruct_value(span, elem_e, Option<SemTypeId>.SOME(elem_sem), var_names, rmi_opt)?;
-			return Option<IrStmtId>.SOME(ds);
+			return .SOME(ds);
 		}
 		val name = var_names[0];
 		if (name == "_") {
-			return Option<IrStmtId>.SOME(self.cur_add_stmt(StmtKind.Expr(elem_e), span));
+			return .SOME(self.cur_add_stmt(StmtKind.Expr(elem_e), span));
 		}
 		val drop_fn = if (no_drop) Option<FunctionId>.NONE else self.ensure_drop_glue(Option<SemTypeId>.SOME(elem_sem));
 		val el = self.ir.fn_add_local(self.cur_fid, name, elem_ir_ty, drop_fn, false);
 		self.bind_local(name, el, elem_ir_ty, Option<SemTypeId>.SOME(elem_sem), false);
-		return Option<IrStmtId>.SOME(self.cur_add_stmt(StmtKind.LocalInit(el, Option<IrExprId>.SOME(elem_e)), span));
+		return .SOME(self.cur_add_stmt(StmtKind.LocalInit(el, Option<IrExprId>.SOME(elem_e)), span));
 	}
 
 	fn lower_for_stmt(&self, sid: AstStmtId, span: Span, fs: AstForStmt): IrStmtId ! LowerError {

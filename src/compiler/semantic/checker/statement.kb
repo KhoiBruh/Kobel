@@ -141,7 +141,7 @@ impl BodyChecker {
 		if (init_d is TypePayload.Pointer ptr_ty) {
 			if (ptr_ty.nullable) {
 				self.emit_span(sp, CheckDiag.destruct_nullable_ptr(self.type_display(init_ty)));
-				return Option<MethodId>.NONE;
+				return .NONE;
 			}
 			struct_ty = ptr_ty.pointee;
 		}
@@ -149,7 +149,7 @@ impl BodyChecker {
 		val sid_opt = self.types.struct_id_of(struct_ty);
 		if (sid_opt.is_none()) {
 			self.emit_span(sp, CheckDiag.destruct_non_struct());
-			return Option<MethodId>.NONE;
+			return .NONE;
 		}
 		val sid = sid_opt.unwrap_or(StructId(0));
 		self.ensure_unpack_methods_ready(sid, struct_ty);
@@ -202,7 +202,7 @@ impl BodyChecker {
 
 		if (found_mi.is_none()) {
 			self.emit_span(sp, CheckDiag.missing_unpack_op(self.types[sid].name, names.len));
-			return Option<MethodId>.NONE;
+			return .NONE;
 		}
 		val mi_id = found_mi.unwrap_or(MethodId(0));
 		self.set_stmt_method(stmt_id, mi_id);

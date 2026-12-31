@@ -103,14 +103,14 @@ impl IrLowerer {
 			val en = self.types[eid.value];
 			if (en.is_payload || en.is_fault) {
 				val sym_opt = self.symtab.lookup(en.c_name);
-				if (sym_opt is .SOME sid) return Option<SemTypeId>.SOME(self.symtab[sid.value].type_id);
-				return Option<SemTypeId>.SOME(en.type_id);
+				if (sym_opt is .SOME sid) return .SOME(self.symtab[sid.value].type_id);
+				return .SOME(en.type_id);
 			}
-			return Option<SemTypeId>.SOME(en.underlying);
+			return .SOME(en.underlying);
 		}
 		val sym_opt = self.symtab.lookup(struct_name);
-		if (sym_opt is .SOME sid) return Option<SemTypeId>.SOME(self.symtab[sid.value].type_id);
-		return Option<SemTypeId>.NONE;
+		if (sym_opt is .SOME sid) return .SOME(self.symtab[sid.value].type_id);
+		return .NONE;
 	}
 
 	fn register_fn_def(
@@ -293,18 +293,18 @@ impl IrLowerer {
 			if (bk is AstStmtKind.Expr es) {
 				val u = self.ast.unwrap_group(es.expr);
 				if (self.ast.expr(u).kind is [AstExprKind.Assign, AstExprKind.Update]) {
-					return Option<SemTypeId>.NONE;
+					return .NONE;
 				}
 			}
 		}
 		if (fn_sig_sem is .SOME fss) {
 			val fsd = self.types[fss.value].data;
-			if (fsd is TypePayload.Fn ft) return Option<SemTypeId>.SOME(ft.return_type);
+			if (fsd is TypePayload.Fn ft) return .SOME(ft.return_type);
 		}
 		val sig_opt = self.symtab.get_fn_sig(fn_did);
 		if (sig_opt is .SOME sig) {
 			val sd = self.types[sig.value].data;
-			if (sd is TypePayload.Fn ft) return Option<SemTypeId>.SOME(ft.return_type);
+			if (sd is TypePayload.Fn ft) return .SOME(ft.return_type);
 		}
 		if (f.return_type is .SOME rty) {
 			val r = self.type_ref_ty(rty.value);
@@ -317,20 +317,20 @@ impl IrLowerer {
 				val m = self.types[mid];
 				if (m.c_name == cname) {
 					val mfd = self.types[m.fn_type].data;
-					if (mfd is TypePayload.Fn mfn) return Option<SemTypeId>.SOME(mfn.return_type);
+					if (mfd is TypePayload.Fn mfn) return .SOME(mfn.return_type);
 				}
 			}
 		}
 		val dvar = self.symtab.get_decl_var_type(fn_did);
 		if (dvar is .SOME dv) {
 			val fd = self.types[dv.value].data;
-			if (fd is TypePayload.Fn fnt) return Option<SemTypeId>.SOME(fnt.return_type);
+			if (fd is TypePayload.Fn fnt) return .SOME(fnt.return_type);
 			return dvar;
 		}
 		val sym_opt = self.symtab.lookup_or_instance(cname);
 		if (sym_opt is .SOME sym_id) {
 			val sd = self.types[self.symtab[sym_id.value].type_id].data;
-			if (sd is TypePayload.Fn sfn) return Option<SemTypeId>.SOME(sfn.return_type);
+			if (sd is TypePayload.Fn sfn) return .SOME(sfn.return_type);
 		}
 		if (f.body is .SOME bid) {
 			val bk = self.ast.stmt(bid.value).kind;
@@ -341,12 +341,12 @@ impl IrLowerer {
 					val rmi_opt = self.expr_method(es.expr);
 					if (rmi_opt is .SOME rmid) {
 						val rfd = self.types[self.types[rmid.value].fn_type].data;
-						if (rfd is TypePayload.Fn rfn) return Option<SemTypeId>.SOME(rfn.return_type);
+						if (rfd is TypePayload.Fn rfn) return .SOME(rfn.return_type);
 					}
 				}
 			}
 		}
-		return Option<SemTypeId>.NONE;
+		return .NONE;
 	}
 
 	pub fn compute_param_type(
@@ -419,8 +419,8 @@ impl IrLowerer {
 
 	pub fn ensure_fn(&self, cname: str): Option<FunctionId> {
 		val existing = self.fn_ids[cname];
-		if (existing != null) return Option<FunctionId>.SOME(existing.read());
-		val def_opt = self.fn_defs[cname] ?: return Option<FunctionId>.NONE;
+		if (existing != null) return .SOME(existing.read());
+		val def_opt = self.fn_defs[cname] ?: return .NONE;
 		val def = def_opt.read();
 		val d = self.ast.decl(def.decl);
 		if (d.kind is AstDeclKind.Fn f) {
@@ -463,9 +463,9 @@ impl IrLowerer {
 				}
 			}
 			self.fn_worklist += cname;
-			return Option<FunctionId>.SOME(fid);
+			return .SOME(fid);
 		}
-		return Option<FunctionId>.NONE;
+		return .NONE;
 	}
 
 	pub fn drain_worklists(&self): !LowerError {
