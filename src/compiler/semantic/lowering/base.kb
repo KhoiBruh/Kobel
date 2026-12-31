@@ -31,9 +31,9 @@ pub fault LowerError {
 
 impl LowerError {
 	pub fn detail(*self): str => when (self) {
-		is .UnsupportedNode as e -> e.detail;
-		is .UnresolvedSymbol as e -> e.detail;
-		is .InvalidSignature as e -> e.detail;
+		is .UnsupportedNode e -> e.detail;
+		is .UnresolvedSymbol e -> e.detail;
+		is .InvalidSignature e -> e.detail;
 	};
 }
 

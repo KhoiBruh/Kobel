@@ -107,7 +107,7 @@ impl IrCodeGen {
 		self.loops.clear();
 		self.yields.clear();
 
-		if (f.is_entry && ir.alloc_hook_fn is .SOME as ah) {
+		if (f.is_entry && ir.alloc_hook_fn is .SOME ah) {
 			val hook_g = self.ensure_alloc_hook();
 			self.builder.store(self.fn_protos[ah.value.value as usz].val_ref, hook_g);
 		}
@@ -130,7 +130,7 @@ impl IrCodeGen {
 			}
 		}
 
-		if (f.body is .SOME as b) {
+		if (f.body is .SOME b) {
 			self.emit_stmt(ir, b.value);
 		}
 
@@ -150,24 +150,24 @@ impl IrCodeGen {
 		val f = ir.functions.at_ptr(self.cur_fn_idx);
 		val st = f[sid];
 		when (st.kind) {
-			is .Block as b -> {
+			is .Block b -> {
 				for (i in 0..<b.stmts.count) {
 					if (self.builder.has_terminator()) break;
 					self.emit_stmt(ir, f.stmt_item_at(b.stmts, i));
 				}
 			}
-			is .Expr as e -> {
+			is .Expr e -> {
 				self.emit_expr(ir, e.expr);
 			}
-			is .LocalInit as li -> {
+			is .LocalInit li -> {
 				val ls = self.locals[li.local.value as usz];
 				val loc_def = f[li.local];
 				if (ir[loc_def.ty].is_void()) {
-					if (li.init is .SOME as ie) self.emit_expr(ir, ie.value);
+					if (li.init is .SOME ie) self.emit_expr(ir, ie.value);
 					return;
 				}
 				when (li.init) {
-					is .SOME as ie -> {
+					is .SOME ie -> {
 						val v = self.emit_expr(ir, ie.value);
 						if (!self.builder.has_terminator()) {
 							if (ls.ty.is_struct()) self.builder.store_zero(ls.ty, ls.slot);
@@ -177,7 +177,7 @@ impl IrCodeGen {
 					is .NONE -> self.builder.store_zero(ls.ty, ls.slot);
 				}
 			}
-			is .Assign as a -> {
+			is .Assign a -> {
 				val ptr = self.emit_place(ir, a.place);
 				val v = self.emit_expr(ir, a.value);
 				if (!self.builder.has_terminator() && !v.ty().is_void()) {
@@ -185,7 +185,7 @@ impl IrCodeGen {
 					self.builder.store(v, ptr);
 				}
 			}
-			is .If as ifs -> {
+			is .If ifs -> {
 				val fn_val = self.cur_fn();
 				val cond = self.to_i1(self.emit_expr(ir, ifs.cond));
 				val then_bb = self.ctx.append_block(fn_val, "if.then");
@@ -197,14 +197,14 @@ impl IrCodeGen {
 				self.emit_stmt(ir, ifs.then_stmt);
 				if (!self.builder.has_terminator()) self.builder.br(end_bb);
 
-				if (ifs.else_stmt is .SOME as el) {
+				if (ifs.else_stmt is .SOME el) {
 					self.builder.position_at_end(else_bb);
 					self.emit_stmt(ir, el.value);
 					if (!self.builder.has_terminator()) self.builder.br(end_bb);
 				}
 				self.builder.position_at_end(end_bb);
 			}
-			is .While as wh -> {
+			is .While wh -> {
 				val fn_val = self.cur_fn();
 				val cond_bb = self.ctx.append_block(fn_val, "while.cond");
 				val body_bb = self.ctx.append_block(fn_val, "while.body");
@@ -219,13 +219,13 @@ impl IrCodeGen {
 				self.pop_loop_frame();
 				self.builder.position_at_end(end_bb);
 			}
-			is .Return as r -> {
+			is .Return r -> {
 				val ret_ll = when (self.cur_ret_ty) {
-					is .SOME as rt -> rt.value;
+					is .SOME rt -> rt.value;
 					is .NONE -> self.ctx.void_ty();
 				};
 				when (r.value) {
-					is .SOME as rv -> {
+					is .SOME rv -> {
 						val v = self.emit_expr(ir, rv.value);
 						if (!self.builder.has_terminator()) {
 							if (self.cur_is_entry) self.builder.ret(self.ctx.const_i32(0));
@@ -252,22 +252,22 @@ impl IrCodeGen {
 					self.builder.br(lf.cont_bb);
 				}
 			}
-			is .Yield as y -> {
+			is .Yield y -> {
 				if (!self.yields.empty()) {
 					val yf = self.yields[self.yields.len - 1];
-					if (y.value is .SOME as yv) {
+					if (y.value is .SOME yv) {
 						val v = self.emit_expr(ir, yv.value);
-						if (yf.slot is .SOME as ys && !self.builder.has_terminator()) {
+						if (yf.slot is .SOME ys && !self.builder.has_terminator()) {
 							self.builder.store(v, ys.value);
 						}
 					}
 					if (!self.builder.has_terminator()) self.builder.br(yf.end_bb);
 				} else {
 					val ret_ll = when (self.cur_ret_ty) {
-						is .SOME as rt -> rt.value;
+						is .SOME rt -> rt.value;
 						is .NONE -> self.ctx.void_ty();
 					};
-					if (y.value is .SOME as yv) {
+					if (y.value is .SOME yv) {
 						val v = self.emit_expr(ir, yv.value);
 						if (!self.builder.has_terminator()) {
 							if (ret_ll.is_void()) self.builder.ret_void();

@@ -55,7 +55,7 @@ impl Msg {
 impl Stringer for Msg {
 	pub fn to_str(*self): str => when (self) {
 		is Msg.Empty -> "empty";
-		is Msg.Code as c -> "code:${c.n}";
+		is Msg.Code c -> "code:${c.n}";
 	};
 }
 
@@ -76,7 +76,7 @@ impl NetFault {
 impl Stringer for NetFault {
 	pub fn to_str(*self): str => when (self) {
 		is NetFault.Timeout -> "timeout";
-		is NetFault.Status as s -> "status:${s.code}";
+		is NetFault.Status s -> "status:${s.code}";
 	};
 }
 

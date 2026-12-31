@@ -215,18 +215,18 @@ impl AstInspector {
 		val k = self.ast[did].kind;
 		return when (k) {
 			is AstDeclKind.Program -> "Program";
-			is AstDeclKind.Module as m -> "ModuleDecl(${m.full_path})";
-			is AstDeclKind.Use as u -> "UseDecl(${u.full_path})";
-			is AstDeclKind.Struct as s -> "StructDecl(${s.name})";
-			is AstDeclKind.TypeAlias as td -> if (td.is_newtype) "NewtypeDecl(${td.name})" else "TypeAliasDecl(${td.name})";
-			is AstDeclKind.Object as o -> "ObjectDecl(${o.name})";
-			is AstDeclKind.Trait as t -> "TraitDecl(${t.name})";
-			is AstDeclKind.Impl as im -> if (im.trait_name.empty()) "ImplDecl(${im.struct_name})" else "ImplDecl(${im.trait_name} for ${im.struct_name})";
-			is AstDeclKind.Enum as e -> "EnumDecl(${e.name})";
-			is AstDeclKind.Fault as f -> "FaultDecl(${f.name})";
-			is AstDeclKind.Const as c -> "ConstDecl(${c.name})";
-			is AstDeclKind.Fn as fn_d -> if (fn_d.is_drop) "DropDecl" else if (fn_d.is_new) "NewDecl" else if (fn_d.operator) "OpDecl(${fn_d.name})" else "FnDecl(${fn_d.name})";
-			is AstDeclKind.ExternBlock as eb -> "ExternBlock(${eb.abi})";
+			is AstDeclKind.Module m -> "ModuleDecl(${m.full_path})";
+			is AstDeclKind.Use u -> "UseDecl(${u.full_path})";
+			is AstDeclKind.Struct s -> "StructDecl(${s.name})";
+			is AstDeclKind.TypeAlias td -> if (td.is_newtype) "NewtypeDecl(${td.name})" else "TypeAliasDecl(${td.name})";
+			is AstDeclKind.Object o -> "ObjectDecl(${o.name})";
+			is AstDeclKind.Trait t -> "TraitDecl(${t.name})";
+			is AstDeclKind.Impl im -> if (im.trait_name.empty()) "ImplDecl(${im.struct_name})" else "ImplDecl(${im.trait_name} for ${im.struct_name})";
+			is AstDeclKind.Enum e -> "EnumDecl(${e.name})";
+			is AstDeclKind.Fault f -> "FaultDecl(${f.name})";
+			is AstDeclKind.Const c -> "ConstDecl(${c.name})";
+			is AstDeclKind.Fn fn_d -> if (fn_d.is_drop) "DropDecl" else if (fn_d.is_new) "NewDecl" else if (fn_d.operator) "OpDecl(${fn_d.name})" else "FnDecl(${fn_d.name})";
+			is AstDeclKind.ExternBlock eb -> "ExternBlock(${eb.abi})";
 		};
 	}
 
@@ -234,8 +234,8 @@ impl AstInspector {
 		val k = self.ast[sid].kind;
 		return when (k) {
 			is AstStmtKind.Block -> "BlockStmt";
-			is AstStmtKind.VarDecl as vd -> if (vd.mutable) "VarDecl(${vd.name})" else "ValDecl(${vd.name})";
-			is AstStmtKind.DestructDecl as dd -> if (dd.mutable) "VarDestruct" else "ValDestruct";
+			is AstStmtKind.VarDecl vd -> if (vd.mutable) "VarDecl(${vd.name})" else "ValDecl(${vd.name})";
+			is AstStmtKind.DestructDecl dd -> if (dd.mutable) "VarDestruct" else "ValDestruct";
 			is AstStmtKind.If -> "IfStmt";
 			is AstStmtKind.While -> "WhileStmt";
 			is AstStmtKind.For -> "ForStmt";
@@ -252,9 +252,9 @@ impl AstInspector {
 	fn type_label(*self, tid: TypeRefId): str {
 		val k = self.ast[tid].kind;
 		return when (k) {
-			is AstTypeKind.Named as nt -> "NamedType(${nt.name})";
-			is AstTypeKind.Pointer as pt -> if (pt.nullable) "NullablePtr" else if (pt.mutable) "MutPtr(&)" else "ConstPtr(*)";
-			is AstTypeKind.Array as at -> "ArrayType([; ${at.size}])";
+			is AstTypeKind.Named nt -> "NamedType(${nt.name})";
+			is AstTypeKind.Pointer pt -> if (pt.nullable) "NullablePtr" else if (pt.mutable) "MutPtr(&)" else "ConstPtr(*)";
+			is AstTypeKind.Array at -> "ArrayType([; ${at.size}])";
 			is AstTypeKind.Variadic -> "VariadicType";
 			is AstTypeKind.Fn -> "FnType";
 			is AstTypeKind.FnPtr -> "FnPtrType";
@@ -266,13 +266,13 @@ impl AstInspector {
 	fn expr_label(*self, eid: ExprId): str {
 		val k = self.ast[eid].kind;
 		return when (k) {
-			is AstExprKind.Binary as b -> "BinaryExpr(${b.op.debug_name()})";
+			is AstExprKind.Binary b -> "BinaryExpr(${b.op.debug_name()})";
 			is AstExprKind.Elvis -> "ElvisExpr(?:)";
-			is AstExprKind.Unary as u -> if (u.is_postfix) "Postfix(${u.op.debug_name()})" else "Prefix(${u.op.debug_name()})";
-			is AstExprKind.Assign as a -> "AssignExpr(${a.op.debug_name()})";
-			is AstExprKind.Update as up -> "UpdateExpr(${up.op.debug_name()})";
+			is AstExprKind.Unary u -> if (u.is_postfix) "Postfix(${u.op.debug_name()})" else "Prefix(${u.op.debug_name()})";
+			is AstExprKind.Assign a -> "AssignExpr(${a.op.debug_name()})";
+			is AstExprKind.Update up -> "UpdateExpr(${up.op.debug_name()})";
 			is AstExprKind.Call -> "CallExpr";
-			is AstExprKind.Member as m -> if (m.is_safe) "SafeMember(.${m.member})" else "Member(.${m.member})";
+			is AstExprKind.Member m -> if (m.is_safe) "SafeMember(.${m.member})" else "Member(.${m.member})";
 			is AstExprKind.Index -> "IndexExpr";
 			is AstExprKind.Cast -> "CastExpr(as)";
 			is AstExprKind.Group -> "GroupExpr";
@@ -281,12 +281,12 @@ impl AstInspector {
 			is AstExprKind.If -> "IfExpr";
 			is AstExprKind.When -> "WhenExpr";
 			is AstExprKind.Interp -> "InterpExpr";
-			is AstExprKind.Is as ise -> if (ise.alias.empty()) "IsExpr" else "IsExpr(as ${ise.alias})";
+			is AstExprKind.Is ise -> if (ise.alias.empty()) "IsExpr" else "IsExpr(${ise.alias})";
 			is AstExprKind.Lambda -> "LambdaExpr";
-			is AstExprKind.Catch as ce -> if (ce.err_name.empty()) "CatchExpr(!:)" else "CatchExpr(!: ${ce.err_name})";
-			is AstExprKind.Literal as l -> "Literal(${l.raw_text})";
-			is AstExprKind.Ident as id -> "Ident(${id.name})";
-			is AstExprKind.FnRef as fr -> "FnRef(::${fr.name})";
+			is AstExprKind.Catch ce -> if (ce.err_name.empty()) "CatchExpr(!:)" else "CatchExpr(!: ${ce.err_name})";
+			is AstExprKind.Literal l -> "Literal(${l.raw_text})";
+			is AstExprKind.Ident id -> "Ident(${id.name})";
+			is AstExprKind.FnRef fr -> "FnRef(::${fr.name})";
 			is AstExprKind.TypeExpr -> "TypeExpr";
 		};
 	}
@@ -307,8 +307,8 @@ impl AstInspector {
 
 	fn visit_expr_or_stmt(&self, es: ExprOrStmt, path: str) {
 		when (es) {
-			is .Expr as e -> self.visit_expr(e.id, path);
-			is .Stmt as s -> self.visit_stmt(s.id, path);
+			is .Expr e -> self.visit_expr(e.id, path);
+			is .Stmt s -> self.visit_stmt(s.id, path);
 		}
 	}
 
@@ -318,19 +318,19 @@ impl AstInspector {
 		val cur_path = if (path.empty()) label else "${path} > ${label}";
 
 		when (node.kind) {
-			is AstDeclKind.Program as p -> {
+			is AstDeclKind.Program p -> {
 				val has = !p.decls.empty();
 				self.open_tree(node.span, label, has);
 				for (i in 0..<p.decls.count) self.visit_decl(self.ast.decl_at(p.decls, i), cur_path);
 				self.close_tree(has);
 			}
-			is AstDeclKind.ExternBlock as eb -> {
+			is AstDeclKind.ExternBlock eb -> {
 				val has = !eb.decls.empty();
 				self.open_tree(node.span, label, has);
 				for (i in 0..<eb.decls.count) self.visit_decl(self.ast.decl_at(eb.decls, i), cur_path);
 				self.close_tree(has);
 			}
-			is AstDeclKind.Struct as s -> {
+			is AstDeclKind.Struct s -> {
 				val has = !s.fields.empty();
 				self.open_tree(node.span, label, has);
 				for (i in 0..<s.fields.count) {
@@ -339,16 +339,16 @@ impl AstInspector {
 				}
 				for (i in 0..<s.fields.count) {
 					val f = self.ast.struct_field_at(s.fields, i);
-					if (f.default_val is .SOME as dv) self.visit_expr(dv.value, cur_path);
+					if (f.default_val is .SOME dv) self.visit_expr(dv.value, cur_path);
 				}
 				self.close_tree(has);
 			}
-			is AstDeclKind.TypeAlias as td -> {
+			is AstDeclKind.TypeAlias td -> {
 				self.open_tree(node.span, label, true);
 				self.visit_type(td.target_type, cur_path);
 				self.close_tree(true);
 			}
-			is AstDeclKind.Object as o -> {
+			is AstDeclKind.Object o -> {
 				self.mark(node.span, "ctx-kw", "Contextual keyword 'object' used as declaration keyword", cur_path);
 				val has = !o.consts.empty() || !o.methods.empty();
 				self.open_tree(node.span, label, has);
@@ -356,36 +356,36 @@ impl AstInspector {
 				for (i in 0..<o.methods.count) self.visit_decl(self.ast.decl_at(o.methods, i), cur_path);
 				self.close_tree(has);
 			}
-			is AstDeclKind.Trait as t -> {
+			is AstDeclKind.Trait t -> {
 				val has = !t.methods.empty();
 				self.open_tree(node.span, label, has);
 				for (i in 0..<t.methods.count) self.visit_decl(self.ast.decl_at(t.methods, i), cur_path);
 				self.close_tree(has);
 			}
-			is AstDeclKind.Impl as im -> {
+			is AstDeclKind.Impl im -> {
 				val has = !im.methods.empty();
 				self.open_tree(node.span, label, has);
 				for (i in 0..<im.methods.count) self.visit_decl(self.ast.decl_at(im.methods, i), cur_path);
 				self.close_tree(has);
 			}
-			is AstDeclKind.Fn as f -> {
+			is AstDeclKind.Fn f -> {
 				if (f.operator) self.mark(node.span, "ctx-kw", "Keyword 'op' used as operator declaration inside impl/trait", cur_path);
 				val has = f.return_type.is_some() || f.body.is_some() || !f.params.empty();
 				self.open_tree(node.span, label, has);
 				for (i in 0..<f.params.count) {
 					val p = self.ast.param_at(f.params, i);
-					if (p.type_ref is .SOME as pt) self.visit_type(pt.value, cur_path);
-					if (p.default_val is .SOME as pd) self.visit_expr(pd.value, cur_path);
+					if (p.type_ref is .SOME pt) self.visit_type(pt.value, cur_path);
+					if (p.default_val is .SOME pd) self.visit_expr(pd.value, cur_path);
 				}
-				if (f.return_type is .SOME as rt) self.visit_type(rt.value, cur_path);
-				if (f.body is .SOME as b) self.visit_stmt(b.value, cur_path);
+				if (f.return_type is .SOME rt) self.visit_type(rt.value, cur_path);
+				if (f.body is .SOME b) self.visit_stmt(b.value, cur_path);
 				self.close_tree(has);
 			}
-			is AstDeclKind.Const as c -> {
+			is AstDeclKind.Const c -> {
 				val has = c.type_ref.is_some() || c.value.is_some();
 				self.open_tree(node.span, label, has);
-				if (c.type_ref is .SOME as ct) self.visit_type(ct.value, cur_path);
-				if (c.value is .SOME as cv) self.visit_expr(cv.value, cur_path);
+				if (c.type_ref is .SOME ct) self.visit_type(ct.value, cur_path);
+				if (c.value is .SOME cv) self.visit_expr(cv.value, cur_path);
 				self.close_tree(has);
 			}
 			else -> self.open_tree(node.span, label, false);
@@ -398,49 +398,49 @@ impl AstInspector {
 		val cur_path = if (path.empty()) label else "${path} > ${label}";
 
 		when (node.kind) {
-			is AstTypeKind.Named as nt -> {
+			is AstTypeKind.Named nt -> {
 				self.mark(node.span, "type", "Type annotation '${nt.name}'", cur_path);
 				val has = !nt.type_args.empty();
 				self.open_tree(node.span, label, has);
 				for (i in 0..<nt.type_args.count) self.visit_type(self.ast.type_ref_at(nt.type_args, i), cur_path);
 				self.close_tree(has);
 			}
-			is AstTypeKind.Pointer as pt -> {
+			is AstTypeKind.Pointer pt -> {
 				self.open_tree(node.span, label, true);
 				self.visit_type(pt.pointee, cur_path);
 				self.close_tree(true);
 			}
-			is AstTypeKind.Array as at -> {
+			is AstTypeKind.Array at -> {
 				self.open_tree(node.span, label, true);
 				self.visit_type(at.elem, cur_path);
 				self.close_tree(true);
 			}
-			is AstTypeKind.Variadic as vt -> {
+			is AstTypeKind.Variadic vt -> {
 				self.open_tree(node.span, label, true);
 				self.visit_type(vt.elem, cur_path);
 				self.close_tree(true);
 			}
-			is AstTypeKind.Fn as ft -> {
+			is AstTypeKind.Fn ft -> {
 				self.open_tree(node.span, label, true);
 				for (i in 0..<ft.param_types.count) self.visit_type(self.ast.type_ref_at(ft.param_types, i), cur_path);
 				self.visit_type(ft.return_type, cur_path);
 				self.close_tree(true);
 			}
-			is AstTypeKind.FnPtr as fp -> {
+			is AstTypeKind.FnPtr fp -> {
 				self.open_tree(node.span, label, true);
 				for (i in 0..<fp.param_types.count) self.visit_type(self.ast.type_ref_at(fp.param_types, i), cur_path);
 				self.visit_type(fp.return_type, cur_path);
 				self.close_tree(true);
 			}
-			is AstTypeKind.Tuple as tt -> {
+			is AstTypeKind.Tuple tt -> {
 				val has = !tt.elements.empty();
 				self.open_tree(node.span, label, has);
 				for (i in 0..<tt.elements.count) self.visit_type(self.ast.type_ref_at(tt.elements, i), cur_path);
 				self.close_tree(has);
 			}
-			is AstTypeKind.ErrorUnion as eu -> {
+			is AstTypeKind.ErrorUnion eu -> {
 				self.open_tree(node.span, label, true);
-				if (eu.ok_type is .SOME as ok) self.visit_type(ok.value, cur_path);
+				if (eu.ok_type is .SOME ok) self.visit_type(ok.value, cur_path);
 				self.visit_type(eu.err_type, cur_path);
 				self.close_tree(true);
 			}
@@ -453,70 +453,70 @@ impl AstInspector {
 		val cur_path = if (path.empty()) label else "${path} > ${label}";
 
 		when (node.kind) {
-			is AstStmtKind.Block as bs -> {
+			is AstStmtKind.Block bs -> {
 				val has = !bs.statements.empty();
 				self.open_tree(node.span, label, has);
 				for (i in 0..<bs.statements.count) self.visit_stmt(self.ast.stmt_at(bs.statements, i), cur_path);
 				self.close_tree(has);
 			}
-			is AstStmtKind.Expr as es -> {
+			is AstStmtKind.Expr es -> {
 				self.open_tree(node.span, label, true);
 				self.visit_expr(es.expr, cur_path);
 				self.close_tree(true);
 			}
-			is AstStmtKind.VarDecl as vd -> {
+			is AstStmtKind.VarDecl vd -> {
 				val has = vd.type_annotation.is_some() || vd.initializer.is_some();
 				self.open_tree(node.span, label, has);
-				if (vd.type_annotation is .SOME as vt) self.visit_type(vt.value, cur_path);
-				if (vd.initializer is .SOME as vi) self.visit_expr(vi.value, cur_path);
+				if (vd.type_annotation is .SOME vt) self.visit_type(vt.value, cur_path);
+				if (vd.initializer is .SOME vi) self.visit_expr(vi.value, cur_path);
 				self.close_tree(has);
 			}
-			is AstStmtKind.DestructDecl as dd -> {
+			is AstStmtKind.DestructDecl dd -> {
 				self.open_tree(node.span, label, true);
 				self.visit_expr(dd.initializer, cur_path);
 				self.close_tree(true);
 			}
-			is AstStmtKind.If as ifs -> {
+			is AstStmtKind.If ifs -> {
 				self.open_tree(node.span, label, true);
 				self.visit_expr(ifs.condition, cur_path);
 				self.visit_stmt(ifs.then_branch, cur_path);
-				if (ifs.else_branch is .SOME as eb) self.visit_stmt(eb.value, cur_path);
+				if (ifs.else_branch is .SOME eb) self.visit_stmt(eb.value, cur_path);
 				self.close_tree(true);
 			}
-			is AstStmtKind.While as ws -> {
+			is AstStmtKind.While ws -> {
 				self.open_tree(node.span, label, true);
 				self.visit_expr(ws.condition, cur_path);
 				self.visit_stmt(ws.body, cur_path);
 				self.close_tree(true);
 			}
-			is AstStmtKind.For as fs -> {
+			is AstStmtKind.For fs -> {
 				self.open_tree(node.span, label, true);
-				if (fs.iterable is .SOME as it) self.visit_expr(it.value, cur_path);
-				if (fs.range_start is .SOME as rs) self.visit_expr(rs.value, cur_path);
-				if (fs.range_end is .SOME as re) self.visit_expr(re.value, cur_path);
+				if (fs.iterable is .SOME it) self.visit_expr(it.value, cur_path);
+				if (fs.range_start is .SOME rs) self.visit_expr(rs.value, cur_path);
+				if (fs.range_end is .SOME re) self.visit_expr(re.value, cur_path);
 				self.visit_stmt(fs.body, cur_path);
 				self.close_tree(true);
 			}
-			is AstStmtKind.Return as ret -> {
+			is AstStmtKind.Return ret -> {
 				val has = ret.value.is_some();
 				self.open_tree(node.span, label, has);
-				if (ret.value is .SOME as rv) self.visit_expr(rv.value, cur_path);
+				if (ret.value is .SOME rv) self.visit_expr(rv.value, cur_path);
 				self.close_tree(has);
 			}
-			is AstStmtKind.Yield as ys -> {
+			is AstStmtKind.Yield ys -> {
 				val has = ys.value.is_some();
 				self.open_tree(node.span, label, has);
-				if (ys.value is .SOME as yv) self.visit_expr(yv.value, cur_path);
+				if (ys.value is .SOME yv) self.visit_expr(yv.value, cur_path);
 				self.close_tree(has);
 			}
-			is AstStmtKind.Defer as ds -> {
+			is AstStmtKind.Defer ds -> {
 				self.open_tree(node.span, label, true);
 				self.visit_stmt(ds.body, cur_path);
 				self.close_tree(true);
 			}
-			is AstStmtKind.When as ws -> {
+			is AstStmtKind.When ws -> {
 				self.open_tree(node.span, label, true);
-				if (ws.condition is .SOME as wc) self.visit_expr(wc.value, cur_path);
+				if (ws.condition is .SOME wc) self.visit_expr(wc.value, cur_path);
 				for (i in 0..<ws.arms.count) {
 					val arm = self.ast.when_arm_at(ws.arms, i);
 					for (j in 0..<arm.patterns.count) self.visit_expr(self.ast.expr_at(arm.patterns, j), cur_path);
@@ -534,37 +534,37 @@ impl AstInspector {
 		val cur_path = if (path.empty()) label else "${path} > ${label}";
 
 		when (node.kind) {
-			is AstExprKind.Binary as b -> {
+			is AstExprKind.Binary b -> {
 				self.open_tree(node.span, label, true);
 				self.visit_expr(b.left, cur_path);
 				self.visit_expr(b.right, cur_path);
 				self.close_tree(true);
 			}
-			is AstExprKind.Elvis as el -> {
+			is AstExprKind.Elvis el -> {
 				self.open_tree(node.span, label, true);
 				self.visit_expr(el.lhs, cur_path);
 				self.visit_expr_or_stmt(el.rhs, cur_path);
 				self.close_tree(true);
 			}
-			is AstExprKind.Unary as u -> {
+			is AstExprKind.Unary u -> {
 				self.open_tree(node.span, label, true);
 				self.visit_expr(u.operand, cur_path);
 				self.close_tree(true);
 			}
-			is AstExprKind.Assign as a -> {
+			is AstExprKind.Assign a -> {
 				self.open_tree(node.span, label, true);
 				self.visit_expr(a.target, cur_path);
 				self.visit_expr(a.value, cur_path);
 				self.close_tree(true);
 			}
-			is AstExprKind.Update as up -> {
+			is AstExprKind.Update up -> {
 				self.open_tree(node.span, label, true);
 				self.visit_expr(up.target, cur_path);
 				self.close_tree(true);
 			}
-			is AstExprKind.Call as ce -> {
+			is AstExprKind.Call ce -> {
 				val callee_k = self.ast[ce.callee].kind;
-				if (callee_k is AstExprKind.Ident as cid) {
+				if (callee_k is AstExprKind.Ident cid) {
 					self.mark(self.ast.expr_span(ce.callee), "fn", "Function/constructor call '${cid.name}'", cur_path);
 				}
 				self.open_tree(node.span, label, true);
@@ -573,50 +573,50 @@ impl AstInspector {
 				for (i in 0..<ce.args.count) self.visit_expr(self.ast.expr_at(ce.args, i), cur_path);
 				self.close_tree(true);
 			}
-			is AstExprKind.Member as me -> {
+			is AstExprKind.Member me -> {
 				self.open_tree(node.span, label, true);
 				self.visit_expr(me.object, cur_path);
 				self.close_tree(true);
 			}
-			is AstExprKind.Index as ie -> {
+			is AstExprKind.Index ie -> {
 				self.open_tree(node.span, label, true);
 				self.visit_expr(ie.target, cur_path);
 				self.visit_expr(ie.index, cur_path);
 				self.close_tree(true);
 			}
-			is AstExprKind.Cast as ce -> {
+			is AstExprKind.Cast ce -> {
 				self.open_tree(node.span, label, true);
 				self.visit_expr(ce.expr, cur_path);
 				self.visit_type(ce.target_type, cur_path);
 				self.close_tree(true);
 			}
-			is AstExprKind.Group as ge -> {
+			is AstExprKind.Group ge -> {
 				self.open_tree(node.span, label, true);
 				self.visit_expr(ge.expr, cur_path);
 				self.close_tree(true);
 			}
-			is AstExprKind.Tuple as te -> {
+			is AstExprKind.Tuple te -> {
 				val has = !te.elements.empty();
 				self.open_tree(node.span, label, has);
 				for (i in 0..<te.elements.count) self.visit_expr(self.ast.expr_at(te.elements, i), cur_path);
 				self.close_tree(has);
 			}
-			is AstExprKind.ArrayLit as al -> {
+			is AstExprKind.ArrayLit al -> {
 				val has = !al.elements.empty();
 				self.open_tree(node.span, label, has);
 				for (i in 0..<al.elements.count) self.visit_expr(self.ast.expr_at(al.elements, i), cur_path);
 				self.close_tree(has);
 			}
-			is AstExprKind.If as ie -> {
+			is AstExprKind.If ie -> {
 				self.open_tree(node.span, label, true);
 				self.visit_expr(ie.condition, cur_path);
 				self.visit_expr(ie.then_branch, cur_path);
 				self.visit_expr(ie.else_branch, cur_path);
 				self.close_tree(true);
 			}
-			is AstExprKind.When as we -> {
+			is AstExprKind.When we -> {
 				self.open_tree(node.span, label, true);
-				if (we.condition is .SOME as wc) self.visit_expr(wc.value, cur_path);
+				if (we.condition is .SOME wc) self.visit_expr(wc.value, cur_path);
 				for (i in 0..<we.arms.count) {
 					val arm = self.ast.when_arm_at(we.arms, i);
 					for (j in 0..<arm.patterns.count) self.visit_expr(self.ast.expr_at(arm.patterns, j), cur_path);
@@ -624,42 +624,42 @@ impl AstInspector {
 				}
 				self.close_tree(true);
 			}
-			is AstExprKind.Interp as ip -> {
+			is AstExprKind.Interp ip -> {
 				val has = !ip.parts.empty();
 				self.open_tree(node.span, label, has);
 				for (i in 0..<ip.parts.count) {
 					val pt = self.ast.interp_part_at(ip.parts, i);
-					if (pt is InterpPart.Hole as h) self.visit_expr(h.expr, cur_path);
+					if (pt is InterpPart.Hole h) self.visit_expr(h.expr, cur_path);
 				}
 				self.close_tree(has);
 			}
-			is AstExprKind.Is as ise -> {
+			is AstExprKind.Is ise -> {
 				self.open_tree(node.span, label, true);
-				if (ise.expr is .SOME as ex) self.visit_expr(ex.value, cur_path);
+				if (ise.expr is .SOME ex) self.visit_expr(ex.value, cur_path);
 				for (i in 0..<ise.targets.count) self.visit_type(self.ast.type_ref_at(ise.targets, i), cur_path);
 				self.close_tree(true);
 			}
-			is AstExprKind.Lambda as le -> {
+			is AstExprKind.Lambda le -> {
 				self.open_tree(node.span, label, true);
 				for (i in 0..<le.params.count) {
 					val p = self.ast.param_at(le.params, i);
-					if (p.type_ref is .SOME as pt) self.visit_type(pt.value, cur_path);
+					if (p.type_ref is .SOME pt) self.visit_type(pt.value, cur_path);
 				}
 				self.visit_expr_or_stmt(le.body, cur_path);
 				self.close_tree(true);
 			}
-			is AstExprKind.Catch as ce -> {
+			is AstExprKind.Catch ce -> {
 				self.open_tree(node.span, label, true);
 				self.visit_expr(ce.expr, cur_path);
 				self.visit_expr_or_stmt(ce.handler, cur_path);
 				self.close_tree(true);
 			}
-			is AstExprKind.TypeExpr as te -> {
+			is AstExprKind.TypeExpr te -> {
 				self.open_tree(node.span, label, true);
 				self.visit_type(te.ty, cur_path);
 				self.close_tree(true);
 			}
-			is AstExprKind.Ident as id -> {
+			is AstExprKind.Ident id -> {
 				if (id.name in ["object", "type", "op", "struct", "impl", "trait", "const", "pub", "mod"]) {
 					self.mark(node.span, "ctx-ident", "Contextual keyword '${id.name}' used as identifier/expression", cur_path);
 				} else if (id.name == "self") {

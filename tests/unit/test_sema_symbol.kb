@@ -22,7 +22,7 @@ fn test_global_scope() {
 
 	val sym_opt = symtab.lookup("global_var");
 	assert_true(sym_opt is .SOME, "global_var must be found in symbol table");
-	if (sym_opt is .SOME as sid) {
+	if (sym_opt is .SOME sid) {
 		val sym = symtab[sid.value];
 		assert_eq_str(sym.name, "global_var", "Symbol name must be 'global_var'");
 		assert_true(sym.kind == SymbolKind.VAR, "Symbol kind must be VAR");
@@ -81,7 +81,7 @@ fn test_scoping_and_shadowing() {
 
 	val outer_x = symtab.lookup("x");
 	assert_true(outer_x is .SOME, "Parent 'x' must be visible in child scope");
-	if (outer_x is .SOME as ox) {
+	if (outer_x is .SOME ox) {
 		assert_true(ts.type_kind(symtab[ox.value].type_id) == DataType.I32, "Parent 'x' must be i32");
 	}
 
@@ -93,7 +93,7 @@ fn test_scoping_and_shadowing() {
 
 	val shadowed_x = symtab.lookup("x");
 	assert_true(shadowed_x is .SOME, "Shadowed 'x' must be found");
-	if (shadowed_x is .SOME as sx) {
+	if (shadowed_x is .SOME sx) {
 		assert_true(ts.type_kind(symtab[sx.value].type_id) == DataType.STR, "Shadowed 'x' must be str");
 	}
 
@@ -101,7 +101,7 @@ fn test_scoping_and_shadowing() {
 
 	val restored_x = symtab.lookup("x");
 	assert_true(restored_x is .SOME, "Global 'x' must be restored");
-	if (restored_x is .SOME as rx) {
+	if (restored_x is .SOME rx) {
 		assert_true(ts.type_kind(symtab[rx.value].type_id) == DataType.I32, "Global 'x' must be i32 again");
 	}
 
@@ -146,7 +146,7 @@ fn test_symbol_table_oop() {
 
 	val s_opt = symtab.lookup("oop_var");
 	assert_true(s_opt is .SOME, "symtab.lookup must find oop_var");
-	if (s_opt is .SOME as sid) {
+	if (s_opt is .SOME sid) {
 		assert_eq_str(symtab[sid.value].name, "oop_var", "Symbol name must match");
 	}
 

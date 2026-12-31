@@ -93,17 +93,17 @@ pub struct ValueType {
 
 impl ValueType {
 	pub fn is_void(*self): bool => when (self.kind) {
-		is .Prim as p -> p.kind == PrimKind.VOID;
+		is .Prim p -> p.kind == PrimKind.VOID;
 		else -> false;
 	};
 
 	pub fn is_unsigned(*self): bool => when (self.kind) {
-		is .Prim as p -> p.kind.is_unsigned();
+		is .Prim p -> p.kind.is_unsigned();
 		else -> false;
 	};
 
 	pub fn is_float(*self): bool => when (self.kind) {
-		is .Prim as p -> p.kind.is_float();
+		is .Prim p -> p.kind.is_float();
 		else -> false;
 	};
 

@@ -194,7 +194,7 @@ impl IrLowerer {
 	pub fn eval_const_int(*self, eid: AstExprId): ConstEvalInt {
 		val uv = self.ast.unwrap_group(eid);
 		val ek = self.ast.expr(uv).kind;
-		if (ek is AstExprKind.Literal as lit) {
+		if (ek is AstExprKind.Literal lit) {
 			return when (lit.literal_kind) {
 				Literal.INTEGER -> ConstEvalInt(true, Self.parse_i64_literal(lit.raw_text));
 				Literal.BOOLEAN -> ConstEvalInt(true, if (lit.raw_text == "true") 1 else 0);
@@ -202,7 +202,7 @@ impl IrLowerer {
 				else -> ConstEvalInt();
 			};
 		}
-		if (ek is AstExprKind.Unary as un) {
+		if (ek is AstExprKind.Unary un) {
 			val sub = self.eval_const_int(un.operand);
 			if (!sub.ok) return ConstEvalInt();
 			return when (un.op) {
@@ -212,7 +212,7 @@ impl IrLowerer {
 				else -> ConstEvalInt();
 			};
 		}
-		if (ek is AstExprKind.Ident as id) {
+		if (ek is AstExprKind.Ident id) {
 			val cname = self.expr_name(uv, id.name);
 			val g = self.global_ints[cname] ?: self.global_ints[id.name];
 			if (g != null) return ConstEvalInt(true, g.read());
@@ -220,19 +220,19 @@ impl IrLowerer {
 			if (ev != null) return ConstEvalInt(true, ev.read());
 			return ConstEvalInt();
 		}
-		if (ek is AstExprKind.Member as mem) {
+		if (ek is AstExprKind.Member mem) {
 			val ok = self.ast.expr(self.ast.unwrap_group(mem.object)).kind;
-			if (ok is AstExprKind.Ident as oid) {
+			if (ok is AstExprKind.Ident oid) {
 				val en_opt = self.types.find_enum(oid.name);
-				if (en_opt is .SOME as enum_id) {
+				if (en_opt is .SOME enum_id) {
 					val en = self.types[enum_id.value];
 					val mi_opt = en.find_member_idx(mem.member);
-					if (mi_opt is .SOME as mi) return ConstEvalInt(true, en.members[mi.value].value);
+					if (mi_opt is .SOME mi) return ConstEvalInt(true, en.members[mi.value].value);
 				}
 			}
 			val g1 = self.global_ints[self.expr_name(uv, mem.member)];
 			if (g1 != null) return ConstEvalInt(true, g1.read());
-			if (ok is AstExprKind.Ident as oid) {
+			if (ok is AstExprKind.Ident oid) {
 				val k_full = "${oid.name}__${mem.member}";
 				for ((gk, gv) in self.global_ints) {
 					if (gk.ends_with("__${k_full}") || gk == k_full) return ConstEvalInt(true, gv);
@@ -240,7 +240,7 @@ impl IrLowerer {
 			}
 			return ConstEvalInt();
 		}
-		if (ek is AstExprKind.Binary as bin) {
+		if (ek is AstExprKind.Binary bin) {
 			val lhs = self.eval_const_int(bin.left);
 			val rhs = self.eval_const_int(bin.right);
 			if (!lhs.ok || !rhs.ok) return ConstEvalInt();
@@ -266,12 +266,12 @@ impl IrLowerer {
 	pub fn eval_const_float(*self, eid: AstExprId): ConstEvalFloat {
 		val uv = self.ast.unwrap_group(eid);
 		val ek = self.ast.expr(uv).kind;
-		if (ek is AstExprKind.Literal as lit) {
+		if (ek is AstExprKind.Literal lit) {
 			if (lit.literal_kind == Literal.FLOAT) return ConstEvalFloat(true, Self.parse_f64_literal(lit.raw_text));
 			if (lit.literal_kind == Literal.INTEGER) return ConstEvalFloat(true, Self.parse_i64_literal(lit.raw_text) as f64);
 			return ConstEvalFloat();
 		}
-		if (ek is AstExprKind.Unary as un && un.op == TokenType.MINUS) {
+		if (ek is AstExprKind.Unary un && un.op == TokenType.MINUS) {
 			val sub = self.eval_const_float(un.operand);
 			return if (sub.ok) ConstEvalFloat(true, -sub.value) else ConstEvalFloat();
 		}

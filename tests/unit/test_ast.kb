@@ -26,9 +26,9 @@ fn parse_i32(s: str): i32 {
 fn eval_expr(ast: *AstStore, id: ExprId): i32 {
 	val ek = ast.expr(id).kind;
 	return when (ek) {
-		is AstExprKind.Literal as lit -> parse_i32(lit.raw_text);
-		is AstExprKind.Group as grp -> eval_expr(ast, grp.expr);
-		is AstExprKind.Binary as bin -> {
+		is AstExprKind.Literal lit -> parse_i32(lit.raw_text);
+		is AstExprKind.Group grp -> eval_expr(ast, grp.expr);
+		is AstExprKind.Binary bin -> {
 			val l = eval_expr(ast, bin.left);
 			val r = eval_expr(ast, bin.right);
 			yield when (bin.op) {
@@ -57,14 +57,14 @@ fn test_expression_tree(): bool {
 	val mul_expr = builder.binary(group_expr, TokenType.STAR, lit3, Span(0, 1, 10, 1));
 
 	val mk = ast.expr(mul_expr).kind;
-	if (mk is AstExprKind.Binary as bin) {
+	if (mk is AstExprKind.Binary bin) {
 		if (bin.op != TokenType.STAR) return false;
 		val rk = ast.expr(bin.right).kind;
-		if (rk is AstExprKind.Literal as r_lit) {
+		if (rk is AstExprKind.Literal r_lit) {
 			if (r_lit.raw_text != "3") return false;
 		} else return false;
 		val lk = ast.expr(bin.left).kind;
-		if (lk is AstExprKind.Group as grp) {
+		if (lk is AstExprKind.Group grp) {
 			if (ast.expr(grp.expr).kind !is AstExprKind.Binary) return false;
 		} else return false;
 	} else return false;
@@ -88,12 +88,12 @@ fn test_statement_nodes(): bool {
 	);
 
 	val vk = ast.stmt(var_stmt).kind;
-	if (vk is AstStmtKind.VarDecl as vd) {
+	if (vk is AstStmtKind.VarDecl vd) {
 		if (!vd.mutable || vd.name != "count") return false;
-		if (vd.type_annotation is .SOME as ta) {
+		if (vd.type_annotation is .SOME ta) {
 			if (ast.type_ref(ta.value).kind !is AstTypeKind.Named) return false;
 		} else return false;
-		if (vd.initializer is .SOME as iv) {
+		if (vd.initializer is .SOME iv) {
 			if (ast.expr(iv.value).kind !is AstExprKind.Literal) return false;
 		} else return false;
 	} else return false;
@@ -108,7 +108,7 @@ fn test_statement_nodes(): bool {
 	stmts += ret_stmt;
 	val block = builder.block(builder.push_stmts(stmts), Span(0, 2, 1, 1));
 	val bk = ast.stmt(block).kind;
-	if (bk is AstStmtKind.Block as blk) {
+	if (bk is AstStmtKind.Block blk) {
 		if (blk.statements.count != 1) return false;
 	} else return false;
 
@@ -118,7 +118,7 @@ fn test_statement_nodes(): bool {
 	val if_stmt = builder.if_stmt(cond, block, Option<StmtId>.NONE, Span(0, 3, 1, 1));
 
 	val ik = ast.stmt(if_stmt).kind;
-	if (ik is AstStmtKind.If as ifs) {
+	if (ik is AstStmtKind.If ifs) {
 		if (ast.expr(ifs.condition).kind !is AstExprKind.Binary) return false;
 		if (ast.stmt(ifs.then_branch).kind !is AstStmtKind.Block) return false;
 	} else return false;
@@ -155,7 +155,7 @@ fn test_declaration_nodes(): bool {
 	);
 
 	val fk = ast.decl(fn_id).kind;
-	if (fk is AstDeclKind.Fn as fn_d) {
+	if (fk is AstDeclKind.Fn fn_d) {
 		if (fn_d.name != "add") return false;
 		if (!fn_d.public) return false;
 		if (fn_d.params.count != 2) return false;
@@ -174,7 +174,7 @@ fn test_program_decls_range(): bool {
 	decls += builder.decl(AstDeclKind.Fn("f2", AstRange(), AstRange(), Option<TypeRefId>.NONE, Option<StmtId>.NONE, true, false, false, false), Span(0, 2, 1, 1));
 	val prog_id = builder.program(builder.push_decls(decls), Span(0, 1, 1, 1));
 	val pk = ast.decl(prog_id).kind;
-	if (pk is AstDeclKind.Program as prog) {
+	if (pk is AstDeclKind.Program prog) {
 		var count: u32 = 0;
 		for (i in 0..<prog.decls.count) {
 			val d = ast.decl_at(prog.decls, i);
@@ -191,30 +191,30 @@ fn test_store_typed_ids(): bool {
 	var builder = AstBuilder(ast);
 
 	val lit_id = builder.lit(Literal.INTEGER, "123", Span(0, 1, 1, 1));
-	if (ast.expr(lit_id).kind is AstExprKind.Literal as lit) {
+	if (ast.expr(lit_id).kind is AstExprKind.Literal lit) {
 		if (lit.raw_text != "123") return false;
 	} else return false;
 
 	val id_eid = builder.ident("x", Span(0, 1, 5, 1));
-	if (ast.expr(id_eid).kind is AstExprKind.Ident as id) {
+	if (ast.expr(id_eid).kind is AstExprKind.Ident id) {
 		if (id.name != "x") return false;
 	} else return false;
 
 	val bin_id = builder.binary(lit_id, TokenType.PLUS, id_eid, Span(0, 1, 3, 1));
 	if (bin_id.value >= (ast.exprs.len as u32)) return false;
 	val bk = ast.expr(bin_id).kind;
-	if (bk is AstExprKind.Binary as bin) {
+	if (bk is AstExprKind.Binary bin) {
 		if (bin.op != TokenType.PLUS) return false;
-		if (ast.expr(bin.left).kind is AstExprKind.Literal as l_lit) {
+		if (ast.expr(bin.left).kind is AstExprKind.Literal l_lit) {
 			if (l_lit.raw_text != "123") return false;
 		} else return false;
-		if (ast.expr(bin.right).kind is AstExprKind.Ident as r_id) {
+		if (ast.expr(bin.right).kind is AstExprKind.Ident r_id) {
 			if (r_id.name != "x") return false;
 		} else return false;
 	} else return false;
 
 	val fn_id = builder.decl(AstDeclKind.Fn("test_fn", AstRange(), AstRange(), Option<TypeRefId>.NONE, Option<StmtId>.NONE, true, false, false, false), Span(0, 2, 1, 1));
-	if (ast.decl(fn_id).kind is AstDeclKind.Fn as fn_d) {
+	if (ast.decl(fn_id).kind is AstDeclKind.Fn fn_d) {
 		if (fn_d.name != "test_fn") return false;
 		if (!fn_d.public) return false;
 	} else return false;

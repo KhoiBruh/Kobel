@@ -26,7 +26,7 @@ impl BodyChecker {
 			val part = self.ast.interp_part_at(ie.parts, i);
 			when (part) {
 				is InterpPart.Literal -> continue;
-				is InterpPart.Hole as hole -> {
+				is InterpPart.Hole hole -> {
 					val pty = self.check_expr(hole.expr);
 					self.ensure_to_str(hole.expr, pty);
 				}
@@ -40,28 +40,28 @@ impl BodyChecker {
 
 		var cur_ty = ty;
 		val d0 = self.types[cur_ty].data;
-		if (d0 is TypePayload.Pointer as p) cur_ty = p.pointee;
+		if (d0 is TypePayload.Pointer p) cur_ty = p.pointee;
 		if (self.types.is_fault(cur_ty)) {
 			val eid_opt = self.types.enum_id_of(cur_ty);
-			if (eid_opt is .SOME as enum_id) {
+			if (eid_opt is .SOME enum_id) {
 				val m_opt = self.types.find_enum_method(enum_id.value, "to_str");
-				if (m_opt is .SOME as mid) self.symtab.gen.used_methods += self.types[mid.value].c_name;
+				if (m_opt is .SOME mid) self.symtab.gen.used_methods += self.types[mid.value].c_name;
 			}
 			return;
 		}
 
 		val trait_opt = self.types.find_trait("Stringer");
-		if (trait_opt is .SOME as tid) {
+		if (trait_opt is .SOME tid) {
 			var tname = "";
 			val cd = self.types[cur_ty].data;
-			if (cd is TypePayload.Struct as s) {
+			if (cd is TypePayload.Struct s) {
 				tname = self.types[s.sid].name;
 				val m_opt = self.types.find_struct_method(s.sid, "to_str");
-				if (m_opt is .SOME as mid) self.symtab.gen.used_methods += self.types[mid.value].c_name;
-			} else if (cd is TypePayload.Enum as e) {
+				if (m_opt is .SOME mid) self.symtab.gen.used_methods += self.types[mid.value].c_name;
+			} else if (cd is TypePayload.Enum e) {
 				tname = self.types[e.eid].name;
 				val m_opt = self.types.find_enum_method(e.eid, "to_str");
-				if (m_opt is .SOME as mid) self.symtab.gen.used_methods += self.types[mid.value].c_name;
+				if (m_opt is .SOME mid) self.symtab.gen.used_methods += self.types[mid.value].c_name;
 			} else {
 				val prim = prim_kind_name(self.types.type_kind(cur_ty));
 				if (prim != "none") tname = prim;

@@ -450,48 +450,48 @@ fn test_val_immutability() {
 	bp14.check_program(prog14);
 	assert_eq_usz(bp14.errors.len, 0, "Deferred untyped int variable inference must typecheck cleanly");
 	val pk14 = ast.decl(prog14).kind;
-	if (pk14 is AstDeclKind.Program as pr14) {
+	if (pk14 is AstDeclKind.Program pr14) {
 		// count_len: var total = 0 -> usz
 		val f0k = ast.decl(ast.decl_at(pr14.decls, 0)).kind;
-		if (f0k is AstDeclKind.Fn as f0 && f0.body is .SOME as b0id) {
+		if (f0k is AstDeclKind.Fn f0 && f0.body is .SOME b0id) {
 			val b0k = ast.stmt(b0id.value).kind;
-			if (b0k is AstStmtKind.Block as b0) {
+			if (b0k is AstStmtKind.Block b0) {
 				val s0 = ast.stmt_at(b0.statements, 0);
 				if (ast.stmt(s0).kind is AstStmtKind.VarDecl) {
 					val ty0 = bp14.symtab.get_stmt_var_type(s0);
 					assert_true(ty0 is .SOME, "total must have inferred var type");
-					if (ty0 is .SOME as t0) assert_true(bp14.types.type_kind(t0.value) == DataType.USZ, "total += s.len must infer usz");
+					if (ty0 is .SOME t0) assert_true(bp14.types.type_kind(t0.value) == DataType.USZ, "total += s.len must infer usz");
 				}
 			}
 		}
 		// count_inc: var n = 0 -> usz (via return), var i = 0 -> usz (via i < s.len)
 		val f1k = ast.decl(ast.decl_at(pr14.decls, 1)).kind;
-		if (f1k is AstDeclKind.Fn as f1 && f1.body is .SOME as b1id) {
+		if (f1k is AstDeclKind.Fn f1 && f1.body is .SOME b1id) {
 			val b1k = ast.stmt(b1id.value).kind;
-			if (b1k is AstStmtKind.Block as b1) {
+			if (b1k is AstStmtKind.Block b1) {
 				val s0 = ast.stmt_at(b1.statements, 0);
 				if (ast.stmt(s0).kind is AstStmtKind.VarDecl) {
 					val ty1 = bp14.symtab.get_stmt_var_type(s0);
-					if (ty1 is .SOME as t1) assert_true(bp14.types.type_kind(t1.value) == DataType.USZ, "n++ + return n must infer usz");
+					if (ty1 is .SOME t1) assert_true(bp14.types.type_kind(t1.value) == DataType.USZ, "n++ + return n must infer usz");
 					else assert_true(false, "n++ + return n must infer usz");
 				}
 				val s1 = ast.stmt_at(b1.statements, 1);
 				if (ast.stmt(s1).kind is AstStmtKind.VarDecl) {
 					val ty2 = bp14.symtab.get_stmt_var_type(s1);
-					if (ty2 is .SOME as t2) assert_true(bp14.types.type_kind(t2.value) == DataType.USZ, "i < s.len must infer usz");
+					if (ty2 is .SOME t2) assert_true(bp14.types.type_kind(t2.value) == DataType.USZ, "i < s.len must infer usz");
 					else assert_true(false, "i < s.len must infer usz");
 				}
 			}
 		}
 		// signed_neg: var neg = -1 -> i64 (via return)
 		val f2k = ast.decl(ast.decl_at(pr14.decls, 2)).kind;
-		if (f2k is AstDeclKind.Fn as f2 && f2.body is .SOME as b2id) {
+		if (f2k is AstDeclKind.Fn f2 && f2.body is .SOME b2id) {
 			val b2k = ast.stmt(b2id.value).kind;
-			if (b2k is AstStmtKind.Block as b2) {
+			if (b2k is AstStmtKind.Block b2) {
 				val s0 = ast.stmt_at(b2.statements, 0);
 				if (ast.stmt(s0).kind is AstStmtKind.VarDecl) {
 					val ty3 = bp14.symtab.get_stmt_var_type(s0);
-					if (ty3 is .SOME as t3) assert_true(bp14.types.type_kind(t3.value) == DataType.I64, "neg = -1 + return i64 must infer i64");
+					if (ty3 is .SOME t3) assert_true(bp14.types.type_kind(t3.value) == DataType.I64, "neg = -1 + return i64 must infer i64");
 					else assert_true(false, "neg = -1 + return i64 must infer i64");
 				}
 			}
@@ -1069,26 +1069,26 @@ fn test_not_is_semantics() {
 }
 
 fn test_is_pointer_mutability_propagation_and_no_new_ctor() {
-	// `is T as x` on read-only `*Base` stays `*T` and cannot pass to `&T`.
+	// `is T x` on read-only `*Base` stays `*T` and cannot pass to `&T`.
 	check_single_error(
 		"""
 		enum Node { Literal(v: i32), Empty }
 		fn take_mut(lit: &Node.Literal) {}
 		fn f(n: *Node) {
-		    if (n is Node.Literal as lit) {
+		    if (n is Node.Literal lit) {
 		        take_mut(lit);
 		    }
 		}
 		""",
-		"is Node.Literal as lit on *Node must remain read-only (*Node.Literal)"
+		"is Node.Literal lit on *Node must remain read-only (*Node.Literal)"
 	);
 
-	// `is T as x` on mutable `&Base` propagates `&T` and can pass to `&T`.
+	// `is T x` on mutable `&Base` propagates `&T` and can pass to `&T`.
 	val ok_src = """
 		enum Node { Literal(v: i32), Empty }
 		fn take_mut(lit: &Node.Literal) {}
 		fn f(n: &Node) {
-		    if (n is Node.Literal as lit) {
+		    if (n is Node.Literal lit) {
 		        take_mut(lit);
 		    }
 		}
@@ -1102,7 +1102,7 @@ fn test_is_pointer_mutability_propagation_and_no_new_ctor() {
 	var ok_bp_symtab = SymbolStore();
 	var ok_bp = BodyChecker(ast, ok_bp_types, ok_bp_symtab);
 	ok_bp.check_program(ok_prog);
-	assert_eq_usz(ok_bp.errors.len, 0, "is Node.Literal as lit on &Node must propagate &Node.Literal");
+	assert_eq_usz(ok_bp.errors.len, 0, "is Node.Literal lit on &Node must propagate &Node.Literal");
 
 	// `fn new(...)` is an ordinary static method, not a fallback for `Struct(...)`.
 	check_single_error(
@@ -1557,11 +1557,11 @@ fn test_error_union_restrictions() {
 		"Checking is none on T ! E (non-none ok) must fail"
 	);
 	check_single_error(
-		"fault E { A }\nfn f(): !E {}\nfn g(): bool { val r = f(); return r is none as n; }",
+		"fault E { A }\nfn f(): !E {}\nfn g(): bool { val r = f(); return r is none n; }",
 		"Binding alias to none in is must fail"
 	);
 	check_single_error(
-		"fault E { A, B }\nfn f(): i32 ! E => 1;\nfn g(): i32 { val r = f(); return when (r) { is i32 as n -> *n; is .A -> -1; }; }",
+		"fault E { A, B }\nfn f(): i32 ! E => 1;\nfn g(): i32 { val r = f(); return when (r) { is i32 n -> *n; is .A -> -1; }; }",
 		"Non-exhaustive when on T ! E must fail"
 	);
 	check_single_error(

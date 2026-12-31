@@ -22,8 +22,8 @@ pub fault IrPassError {
 
 impl IrPassError {
 	pub fn detail(*self): str => when (self) {
-		is .VerifyFailed as e -> e.detail;
-		is .PassFailed as e -> e.detail;
+		is .VerifyFailed e -> e.detail;
+		is .PassFailed e -> e.detail;
 	};
 }
 

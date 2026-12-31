@@ -67,13 +67,13 @@ fn test_pointer_and_array_types() {
 	assert_eq_usz(ts.type_size(ptr_mut), 8, "Pointer size must be 8 on x64");
 	assert_eq_usz(ts.type_align(ptr_mut), 8, "Pointer align must be 8 on x64");
 	assert_true(ts[ptr_mut].data is TypePayload.Pointer, "ptr_mut must be pointer");
-	if (ts[ptr_mut].data is TypePayload.Pointer as pm) assert_true(pm.mutable, "ptr_mut must be mutable");
+	if (ts[ptr_mut].data is TypePayload.Pointer pm) assert_true(pm.mutable, "ptr_mut must be mutable");
 	assert_true(ts[ptr_const].data is TypePayload.Pointer, "ptr_const must be pointer");
-	if (ts[ptr_const].data is TypePayload.Pointer as pc) assert_true(!pc.mutable, "ptr_const must not be mutable");
+	if (ts[ptr_const].data is TypePayload.Pointer pc) assert_true(!pc.mutable, "ptr_const must not be mutable");
 
 	val ptr_null = ts.nullable_ptr_type(t_i32, false);
 	assert_true(ts[ptr_null].data is TypePayload.Pointer, "ptr_null must be pointer");
-	if (ts[ptr_null].data is TypePayload.Pointer as pn) assert_true(pn.nullable, "ptr_null must be nullable");
+	if (ts[ptr_null].data is TypePayload.Pointer pn) assert_true(pn.nullable, "ptr_null must be nullable");
 
 	val arr = ts.array_type(t_i32, 10);
 	val arr_dup = ts.array_type(t_i32, 10);
@@ -81,20 +81,20 @@ fn test_pointer_and_array_types() {
 	assert_eq_usz(ts.type_size(arr), 40, "Array [i32; 10] size must be 40");
 	assert_eq_usz(ts.type_align(arr), 4, "Array [i32; 10] align must be 4");
 	assert_true(ts[arr].data is TypePayload.Array, "arr must be array");
-	if (ts[arr].data is TypePayload.Array as a) assert_eq_usz(a.length, 10, "Array length must be 10");
+	if (ts[arr].data is TypePayload.Array a) assert_eq_usz(a.length, 10, "Array length must be 10");
 
 	var params = List<TypeId>();
 	params += t_i32;
 	val fn_ty = ts.fn_type(params, t_i32);
 	assert_true(ts[fn_ty].data is TypePayload.Fn, "fn_ty must be fn");
-	if (ts[fn_ty].data is TypePayload.Fn as ft) assert_eq_usz(ft.param_types.len, 1, "fn_ty param count must be 1");
+	if (ts[fn_ty].data is TypePayload.Fn ft) assert_eq_usz(ft.param_types.len, 1, "fn_ty param count must be 1");
 
 	val payload_ptr = ts.ptr_type(t_i32, false);
 	assert_true(ts[payload_ptr].data is TypePayload.Pointer, "pointer payload must be present");
 	assert_true(ts[payload_ptr].data !is TypePayload.Struct, "a pointer type has no struct payload");
 	val payload_arr = ts.array_type(t_i32, 7);
 	assert_true(ts[payload_arr].data is TypePayload.Array, "array payload must be present");
-	if (ts[payload_arr].data is TypePayload.Array as pa) assert_eq_usz(pa.length, 7, "array payload length must be 7");
+	if (ts[payload_arr].data is TypePayload.Array pa) assert_eq_usz(pa.length, 7, "array payload length must be 7");
 
 	println("  [PASS] test_pointer_and_array_types");
 }
@@ -122,7 +122,7 @@ fn test_struct_layout() {
 	assert_eq_usz(ts.type_size(s_ty), 16, "Struct size with padding must be 16");
 
 	assert_true(ts[s_ty].data is TypePayload.Struct, "Struct payload must be present");
-	if (ts[s_ty].data is TypePayload.Struct as sp) {
+	if (ts[s_ty].data is TypePayload.Struct sp) {
 		val s_info = ts[sp.sid];
 		assert_eq_str(s_info.name, "Sample", "Struct name must match");
 		assert_eq_usz(s_info.fields.len, 3, "Field count must be 3");

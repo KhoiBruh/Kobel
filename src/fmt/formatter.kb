@@ -87,11 +87,11 @@ impl Formatter {
 			Receiver.PTR_CONST -> self.buf += "*${p.name}";
 			else -> self.buf += p.name;
 		}
-		if (p.type_ref is .SOME as tr) {
+		if (p.type_ref is .SOME tr) {
 			self.buf += ": ";
 			self.format_type(tr.value);
 		}
-		if (p.default_val is .SOME as dv) {
+		if (p.default_val is .SOME dv) {
 			self.buf += " = ";
 			self.format_expr(dv.value);
 		}
@@ -136,7 +136,7 @@ impl Formatter {
 	pub fn format_type(&self, tid: TypeRefId) {
 		val k = self.ast[tid].kind;
 		when (k) {
-			is AstTypeKind.Named as nt -> {
+			is AstTypeKind.Named nt -> {
 				self.buf += nt.name;
 				if (!nt.type_args.empty()) {
 					self.buf += "<";
@@ -148,42 +148,42 @@ impl Formatter {
 					self.buf += nt.variant;
 				}
 			}
-			is AstTypeKind.Pointer as pt -> {
+			is AstTypeKind.Pointer pt -> {
 				if (pt.nullable) self.buf += "?";
 				if (pt.mutable) self.buf += "&";
 				else self.buf += "*";
 				self.format_type(pt.pointee);
 			}
-			is AstTypeKind.Array as at -> {
+			is AstTypeKind.Array at -> {
 				self.buf += "[";
 				self.format_type(at.elem);
 				self.buf += "; ";
 				self.buf += "${at.size}";
 				self.buf += "]";
 			}
-			is AstTypeKind.Variadic as vt -> {
+			is AstTypeKind.Variadic vt -> {
 				self.buf += "..";
 				self.format_type(vt.elem);
 			}
-			is AstTypeKind.Fn as ft -> {
+			is AstTypeKind.Fn ft -> {
 				self.buf += "(";
 				self.format_type_range(ft.param_types);
 				self.buf += ") -> ";
 				self.format_type(ft.return_type);
 			}
-			is AstTypeKind.FnPtr as fp -> {
+			is AstTypeKind.FnPtr fp -> {
 				self.buf += "fn(";
 				self.format_type_range(fp.param_types);
 				self.buf += ") -> ";
 				self.format_type(fp.return_type);
 			}
-			is AstTypeKind.Tuple as tt -> {
+			is AstTypeKind.Tuple tt -> {
 				self.buf += "(";
 				self.format_type_range(tt.elements);
 				self.buf += ")";
 			}
-			is AstTypeKind.ErrorUnion as eu -> {
-				if (eu.ok_type is .SOME as ok) {
+			is AstTypeKind.ErrorUnion eu -> {
+				if (eu.ok_type is .SOME ok) {
 					self.format_type(ok.value);
 					self.buf += " ! ";
 				} else {
@@ -200,20 +200,20 @@ impl Formatter {
 
 	fn format_expr_or_stmt_handler(&self, es: ExprOrStmt) {
 		when (es) {
-			is .Stmt as s -> {
+			is .Stmt s -> {
 				val sk = self.ast[s.id].kind;
 				when (sk) {
 					is AstStmtKind.Block -> self.format_stmt(s.id);
-					is AstStmtKind.Return as r -> {
+					is AstStmtKind.Return r -> {
 						self.buf += "return";
-						if (r.value is .SOME as rv) {
+						if (r.value is .SOME rv) {
 							self.buf.space();
 							self.format_expr(rv.value);
 						}
 					}
-					is AstStmtKind.Yield as y -> {
+					is AstStmtKind.Yield y -> {
 						self.buf += "yield";
-						if (y.value is .SOME as yv) {
+						if (y.value is .SOME yv) {
 							self.buf.space();
 							self.format_expr(yv.value);
 						}
@@ -223,25 +223,25 @@ impl Formatter {
 					else -> self.format_stmt(s.id);
 				}
 			}
-			is .Expr as e -> self.format_expr(e.id);
+			is .Expr e -> self.format_expr(e.id);
 		}
 	}
 
 	pub fn format_expr(&self, eid: ExprId) {
 		val node = self.ast[eid];
 		when (node.kind) {
-			is AstExprKind.Literal as lit -> {
+			is AstExprKind.Literal lit -> {
 				val preserved = if (lit.literal_kind == Literal.STRING) self.original_string(node.span) else "";
 				if (!preserved.empty()) self.buf += preserved;
 				else self.buf += lit.raw_text;
 			}
-			is AstExprKind.Ident as id -> self.buf += id.name;
-			is AstExprKind.FnRef as fr -> {
+			is AstExprKind.Ident id -> self.buf += id.name;
+			is AstExprKind.FnRef fr -> {
 				self.buf += "::";
 				self.buf += fr.name;
 			}
-			is AstExprKind.TypeExpr as te -> self.format_type(te.ty);
-			is AstExprKind.Binary as b -> {
+			is AstExprKind.TypeExpr te -> self.format_type(te.ty);
+			is AstExprKind.Binary b -> {
 				val is_range = b.op in [TokenType.DOT_DOT, TokenType.DOT_DOT_LESS];
 				self.format_expr(b.left);
 				if (!is_range) self.buf.space();
@@ -249,12 +249,12 @@ impl Formatter {
 				if (!is_range) self.buf.space();
 				self.format_expr(b.right);
 			}
-			is AstExprKind.Elvis as el -> {
+			is AstExprKind.Elvis el -> {
 				self.format_expr(el.lhs);
 				self.buf += " ?: ";
 				self.format_expr_or_stmt_handler(el.rhs);
 			}
-			is AstExprKind.Unary as u -> {
+			is AstExprKind.Unary u -> {
 				if (u.is_postfix) {
 					self.format_expr(u.operand);
 					self.buf += u.op.lexeme();
@@ -264,7 +264,7 @@ impl Formatter {
 					var needs_parens = false;
 					when (opk) {
 						is AstExprKind.Binary, AstExprKind.Elvis, AstExprKind.Assign -> needs_parens = true;
-						is AstExprKind.Is as is_e -> {
+						is AstExprKind.Is is_e -> {
 							if (is_e.expr.is_some()) needs_parens = true;
 						}
 						else -> {}
@@ -274,7 +274,7 @@ impl Formatter {
 					if (needs_parens) self.buf += ")";
 				}
 			}
-			is AstExprKind.Call as c -> {
+			is AstExprKind.Call c -> {
 				self.format_expr(c.callee);
 				if (!c.type_args.empty()) {
 					self.buf += "<";
@@ -286,7 +286,7 @@ impl Formatter {
 				if (!c.args.empty()) {
 					val last_eid = self.ast.expr_at(c.args, c.args.count - 1);
 					val last_k = self.ast[last_eid].kind;
-					if (last_k is AstExprKind.Lambda as lam && lam.is_trailing) {
+					if (last_k is AstExprKind.Lambda lam && lam.is_trailing) {
 						has_trailing_lambda = true;
 					}
 				}
@@ -339,7 +339,7 @@ impl Formatter {
 					self.buf += ")";
 				}
 			}
-			is AstExprKind.Lambda as lam -> {
+			is AstExprKind.Lambda lam -> {
 				self.buf += "{ ";
 				if (!lam.params.empty()) {
 					for (i in 0..<lam.params.count) {
@@ -351,9 +351,9 @@ impl Formatter {
 					self.buf += "->";
 				}
 				when (lam.body) {
-					is .Stmt as bs -> {
+					is .Stmt bs -> {
 						val bsk = self.ast[bs.id].kind;
-						if (bsk is AstStmtKind.Block as blk) {
+						if (bsk is AstStmtKind.Block blk) {
 							self.buf.indent();
 							for (i in 0..<blk.statements.count) {
 								self.buf.newline();
@@ -368,7 +368,7 @@ impl Formatter {
 							self.buf += " }";
 						}
 					}
-					is .Expr as be -> {
+					is .Expr be -> {
 						val rendered = self.render_expr(be.id);
 						val wraps = "\n" in rendered ||
 							self.buf.current_col + 1 + rendered.len + 2 > self.options.max_width;
@@ -387,40 +387,40 @@ impl Formatter {
 					}
 				}
 			}
-			is AstExprKind.Member as m -> {
+			is AstExprKind.Member m -> {
 				self.format_expr(m.object);
 				if (m.is_safe) self.buf += "?.";
 				else self.buf += ".";
 				self.buf += m.member;
 			}
-			is AstExprKind.Index as idx -> {
+			is AstExprKind.Index idx -> {
 				self.format_expr(idx.target);
 				self.buf += "[";
 				self.format_expr(idx.index);
 				self.buf += "]";
 			}
-			is AstExprKind.Assign as a -> {
+			is AstExprKind.Assign a -> {
 				self.format_expr(a.target);
 				self.buf.space();
 				self.buf += a.op.lexeme();
 				self.buf.space();
 				self.format_expr(a.value);
 			}
-			is AstExprKind.Update as u -> {
+			is AstExprKind.Update u -> {
 				self.format_expr(u.target);
 				self.buf += u.op.lexeme();
 			}
-			is AstExprKind.Cast as cst -> {
+			is AstExprKind.Cast cst -> {
 				self.format_expr(cst.expr);
 				self.buf += " as ";
 				self.format_type(cst.target_type);
 			}
-			is AstExprKind.Group as g -> {
+			is AstExprKind.Group g -> {
 				self.buf += "(";
 				self.format_expr(g.expr);
 				self.buf += ")";
 			}
-			is AstExprKind.Tuple as te -> {
+			is AstExprKind.Tuple te -> {
 				self.buf += "(";
 				for (i in 0..<te.elements.count) {
 					if (i > 0) self.buf += ", ";
@@ -428,7 +428,7 @@ impl Formatter {
 				}
 				self.buf += ")";
 			}
-			is AstExprKind.ArrayLit as al -> {
+			is AstExprKind.ArrayLit al -> {
 				self.buf += "[";
 				for (i in 0..<al.elements.count) {
 					if (i > 0) self.buf += ", ";
@@ -436,7 +436,7 @@ impl Formatter {
 				}
 				self.buf += "]";
 			}
-			is AstExprKind.If as ie -> {
+			is AstExprKind.If ie -> {
 				self.buf += "if (";
 				self.format_expr(ie.condition);
 				self.buf += ") ";
@@ -444,8 +444,8 @@ impl Formatter {
 				self.buf += " else ";
 				self.format_expr(ie.else_branch);
 			}
-			is AstExprKind.When as we -> {
-				if (we.condition is .SOME as wc) {
+			is AstExprKind.When we -> {
+				if (we.condition is .SOME wc) {
 					self.buf += "when (";
 					self.format_expr(wc.value);
 					self.buf += ") {";
@@ -463,8 +463,8 @@ impl Formatter {
 						self.buf += " -> ";
 					}
 					when (arm.body) {
-						is .Stmt as bs -> self.format_stmt(bs.id);
-						is .Expr as be -> {
+						is .Stmt bs -> self.format_stmt(bs.id);
+						is .Expr be -> {
 							self.format_expr(be.id);
 							self.buf += ";";
 						}
@@ -474,8 +474,8 @@ impl Formatter {
 				self.buf.newline();
 				self.buf += "}";
 			}
-			is AstExprKind.Is as is_e -> {
-				if (is_e.expr is .SOME as ex) {
+			is AstExprKind.Is is_e -> {
+				if (is_e.expr is .SOME ex) {
 					self.format_expr(ex.value);
 					self.buf += " ";
 				}
@@ -492,21 +492,21 @@ impl Formatter {
 					self.buf += is_e.alias;
 				}
 			}
-			is AstExprKind.Interp as interp -> {
+			is AstExprKind.Interp interp -> {
 				self.buf += "\"";
 				for (i in 0..<interp.parts.count) {
 					val part = self.ast.interp_part_at(interp.parts, i);
 					when (part) {
-						is InterpPart.Literal as lit -> {
+						is InterpPart.Literal lit -> {
 							val lk = self.ast[lit.expr].kind;
-							if (lk is AstExprKind.Literal as l) {
+							if (lk is AstExprKind.Literal l) {
 								val text = l.raw_text;
 								if (text.len >= 2) {
 									self.buf += text.slice(1, text.len - 1);
 								}
 							}
 						}
-						is InterpPart.Hole as hole -> {
+						is InterpPart.Hole hole -> {
 							self.buf += '$';
 							self.buf += '{';
 							self.format_expr(hole.expr);
@@ -516,7 +516,7 @@ impl Formatter {
 				}
 				self.buf += "\"";
 			}
-			is AstExprKind.Catch as ce -> {
+			is AstExprKind.Catch ce -> {
 				self.format_expr(ce.expr);
 				self.buf += " !: ";
 				if (!ce.err_name.empty()) {
@@ -537,7 +537,7 @@ impl Formatter {
 		self.comments.emit_before(self.buf, node.span.line);
 
 		when (node.kind) {
-			is AstStmtKind.Block as b -> {
+			is AstStmtKind.Block b -> {
 				self.buf += "{";
 				self.buf.indent();
 				for (i in 0..<b.statements.count) {
@@ -548,27 +548,27 @@ impl Formatter {
 				self.buf.newline();
 				self.buf += "}";
 			}
-			is AstStmtKind.Expr as es -> {
+			is AstStmtKind.Expr es -> {
 				self.format_expr(es.expr);
 				self.buf += ";";
 				self.comments.emit_trailing_on_line(self.buf, node.span.line);
 			}
-			is AstStmtKind.VarDecl as v -> {
+			is AstStmtKind.VarDecl v -> {
 				if (v.mutable) self.buf += "var ";
 				else self.buf += "val ";
 				self.buf += v.name;
-				if (v.type_annotation is .SOME as ta) {
+				if (v.type_annotation is .SOME ta) {
 					self.buf += ": ";
 					self.format_type(ta.value);
 				}
-				if (v.initializer is .SOME as init) {
+				if (v.initializer is .SOME init) {
 					self.buf += " = ";
 					self.format_expr(init.value);
 				}
 				self.buf += ";";
 				self.comments.emit_trailing_on_line(self.buf, node.span.line);
 			}
-			is AstStmtKind.DestructDecl as d -> {
+			is AstStmtKind.DestructDecl d -> {
 				if (d.mutable) self.buf += "var (";
 				else self.buf += "val (";
 				val names = self.ast.str_list(d.names);
@@ -578,7 +578,7 @@ impl Formatter {
 				self.buf += ";";
 				self.comments.emit_trailing_on_line(self.buf, node.span.line);
 			}
-			is AstStmtKind.If as s -> {
+			is AstStmtKind.If s -> {
 				self.buf += "if (";
 				self.format_expr(s.condition);
 				self.buf += ") ";
@@ -594,7 +594,7 @@ impl Formatter {
 					self.buf.dedent();
 				}
 
-				if (s.else_branch is .SOME as eb) {
+				if (s.else_branch is .SOME eb) {
 					val else_id = eb.value;
 					if (inline_then) self.buf += " else ";
 					else {
@@ -614,7 +614,7 @@ impl Formatter {
 					}
 				}
 			}
-			is AstStmtKind.While as w -> {
+			is AstStmtKind.While w -> {
 				self.buf += "while (";
 				self.format_expr(w.condition);
 				self.buf += ") ";
@@ -628,7 +628,7 @@ impl Formatter {
 					self.buf.dedent();
 				}
 			}
-			is AstStmtKind.For as f -> {
+			is AstStmtKind.For f -> {
 				self.buf += "for (";
 				if (!f.var_names.empty()) {
 					val vnames = self.ast.str_list(f.var_names);
@@ -644,12 +644,12 @@ impl Formatter {
 					self.buf += " in ";
 				}
 				if (f.is_range) {
-					if (f.range_start is .SOME as rs) self.format_expr(rs.value);
+					if (f.range_start is .SOME rs) self.format_expr(rs.value);
 					if (f.is_open) self.buf += ">..<";
 					else if (f.is_half_open) self.buf += "..<";
 					else self.buf += "..";
-					if (f.range_end is .SOME as re) self.format_expr(re.value);
-				} else if (f.iterable is .SOME as it) {
+					if (f.range_end is .SOME re) self.format_expr(re.value);
+				} else if (f.iterable is .SOME it) {
 					self.format_expr(it.value);
 				}
 
@@ -664,18 +664,18 @@ impl Formatter {
 					self.buf.dedent();
 				}
 			}
-			is AstStmtKind.Return as r -> {
+			is AstStmtKind.Return r -> {
 				self.buf += "return";
-				if (r.value is .SOME as rv) {
+				if (r.value is .SOME rv) {
 					self.buf.space();
 					self.format_expr(rv.value);
 				}
 				self.buf += ";";
 				self.comments.emit_trailing_on_line(self.buf, node.span.line);
 			}
-			is AstStmtKind.Yield as y -> {
+			is AstStmtKind.Yield y -> {
 				self.buf += "yield";
-				if (y.value is .SOME as yv) {
+				if (y.value is .SOME yv) {
 					self.buf.space();
 					self.format_expr(yv.value);
 				}
@@ -690,12 +690,12 @@ impl Formatter {
 				self.buf += "continue;";
 				self.comments.emit_trailing_on_line(self.buf, node.span.line);
 			}
-			is AstStmtKind.Defer as d -> {
+			is AstStmtKind.Defer d -> {
 				self.buf += "defer ";
 				self.format_stmt(d.body);
 			}
-			is AstStmtKind.When as ws -> {
-				if (ws.condition is .SOME as wc) {
+			is AstStmtKind.When ws -> {
+				if (ws.condition is .SOME wc) {
 					self.buf += "when (";
 					self.format_expr(wc.value);
 					self.buf += ") {";
@@ -712,8 +712,8 @@ impl Formatter {
 						self.buf += " -> ";
 					}
 					when (arm.body) {
-						is .Stmt as bs -> self.format_stmt(bs.id);
-						is .Expr as be -> {
+						is .Stmt bs -> self.format_stmt(bs.id);
+						is .Expr be -> {
 							self.format_expr(be.id);
 							self.buf += ";";
 						}
@@ -732,7 +732,7 @@ impl Formatter {
 			if (p > 0) self.buf += ", ";
 			val pat = self.ast.expr_at(patterns, p);
 			val pk = self.ast[pat].kind;
-			if (pk is AstExprKind.Is as is_e && !is_e.expr.is_some()) {
+			if (pk is AstExprKind.Is is_e && !is_e.expr.is_some()) {
 				if (prev_was_prefix_is) {
 					if (is_e.is_multi) {
 						self.buf += "[";
@@ -791,7 +791,7 @@ impl Formatter {
 		self.buf += " ";
 		self.buf += name;
 		if (!type_params.empty()) self.format_type_params(type_params);
-		if (underlying_type is .SOME as ut) {
+		if (underlying_type is .SOME ut) {
 			self.buf += ": ";
 			self.format_type(ut.value);
 		}
@@ -819,7 +819,7 @@ impl Formatter {
 					self.buf += mem.description;
 					self.buf += "\")";
 				}
-				if (mem.value is .SOME as mv) {
+				if (mem.value is .SOME mv) {
 					self.buf += " = ";
 					self.format_expr(mv.value);
 				}
@@ -872,14 +872,14 @@ impl Formatter {
 		self.format_attributes(node.attrs);
 
 		when (node.kind) {
-			is AstDeclKind.Module as m -> {
+			is AstDeclKind.Module m -> {
 				self.buf += "mod ";
 				self.buf += m.full_path;
 				self.buf += ";";
 				self.comments.emit_trailing_on_line(self.buf, node.span.line);
 				self.buf.newline();
 			}
-			is AstDeclKind.Use as u -> {
+			is AstDeclKind.Use u -> {
 				self.buf += "use ";
 				self.buf += u.full_path;
 				if (u.alias.len > 0) {
@@ -889,7 +889,7 @@ impl Formatter {
 				self.buf += ";";
 				self.comments.emit_trailing_on_line(self.buf, node.span.line);
 			}
-			is AstDeclKind.TypeAlias as td -> {
+			is AstDeclKind.TypeAlias td -> {
 				if (td.public) self.buf += "pub ";
 				self.buf += "type ";
 				self.buf += td.name;
@@ -905,7 +905,7 @@ impl Formatter {
 				}
 				self.comments.emit_trailing_on_line(self.buf, node.span.line);
 			}
-			is AstDeclKind.Struct as s -> {
+			is AstDeclKind.Struct s -> {
 				if (s.public) self.buf += "pub ";
 				self.buf += "struct ";
 				self.buf += s.name;
@@ -924,7 +924,7 @@ impl Formatter {
 							self.buf += f.name;
 							self.buf += ": ";
 							self.format_type(f.type_ref);
-							if (f.default_val is .SOME as dv) {
+							if (f.default_val is .SOME dv) {
 								self.buf += " = ";
 								self.format_expr(dv.value);
 							}
@@ -937,7 +937,7 @@ impl Formatter {
 				}
 				self.comments.emit_trailing_on_line(self.buf, node.span.line);
 			}
-			is AstDeclKind.Fn as f -> {
+			is AstDeclKind.Fn f -> {
 				if (f.is_drop) {
 					self.buf += "drop";
 				} else {
@@ -971,20 +971,20 @@ impl Formatter {
 					if (params_broke) self.buf.dedent();
 					self.buf += ")";
 
-					if (!f.is_new && f.return_type is .SOME as rt) {
+					if (!f.is_new && f.return_type is .SOME rt) {
 						self.buf += ": ";
 						self.format_type(rt.value);
 					}
 				}
 
-				if (f.body is .SOME as b) {
+				if (f.body is .SOME b) {
 					val bk = self.ast[b.value].kind;
 					when (bk) {
 						is AstStmtKind.Block -> {
 							self.buf += " ";
 							self.format_stmt(b.value);
 						}
-						is AstStmtKind.Expr as es -> {
+						is AstStmtKind.Expr es -> {
 							self.buf += " => ";
 							self.format_expr(es.expr);
 							self.buf += ";";
@@ -998,7 +998,7 @@ impl Formatter {
 
 				self.comments.emit_trailing_on_line(self.buf, node.span.line);
 			}
-			is AstDeclKind.Impl as im -> {
+			is AstDeclKind.Impl im -> {
 				self.buf += "impl ";
 				if (im.trait_name.len > 0) {
 					self.buf += im.trait_name;
@@ -1031,7 +1031,7 @@ impl Formatter {
 				self.buf += "}";
 				self.comments.emit_trailing_on_line(self.buf, node.span.line);
 			}
-			is AstDeclKind.Object as obj -> {
+			is AstDeclKind.Object obj -> {
 				if (obj.public) self.buf += "pub ";
 				self.buf += "object ";
 				self.buf += obj.name;
@@ -1054,7 +1054,7 @@ impl Formatter {
 				self.buf += "}";
 				self.comments.emit_trailing_on_line(self.buf, node.span.line);
 			}
-			is AstDeclKind.Trait as tr -> {
+			is AstDeclKind.Trait tr -> {
 				if (tr.public) self.buf += "pub ";
 				self.buf += "trait ";
 				self.buf += tr.name;
@@ -1085,22 +1085,22 @@ impl Formatter {
 				self.buf += "}";
 				self.comments.emit_trailing_on_line(self.buf, node.span.line);
 			}
-			is AstDeclKind.Enum as en -> self.format_tagged_decl(node.span.line, en.public, "enum", en.name, en.type_params, en.underlying_type, en.members);
-			is AstDeclKind.Fault as flt -> self.format_tagged_decl(node.span.line, flt.public, "fault", flt.name, AstRange(), Option<TypeRefId>.NONE, flt.members);
-			is AstDeclKind.Const as c -> {
+			is AstDeclKind.Enum en -> self.format_tagged_decl(node.span.line, en.public, "enum", en.name, en.type_params, en.underlying_type, en.members);
+			is AstDeclKind.Fault flt -> self.format_tagged_decl(node.span.line, flt.public, "fault", flt.name, AstRange(), Option<TypeRefId>.NONE, flt.members);
+			is AstDeclKind.Const c -> {
 				if (c.public) self.buf += "pub ";
 				self.buf += if (c.is_mut) "var " else "const ";
 				self.buf += c.name;
-				if (c.type_ref is .SOME as ct) {
+				if (c.type_ref is .SOME ct) {
 					self.buf += ": ";
 					self.format_type(ct.value);
 				}
 				self.buf += " = ";
-				if (c.value is .SOME as cv) self.format_expr(cv.value);
+				if (c.value is .SOME cv) self.format_expr(cv.value);
 				self.buf += ";";
 				self.comments.emit_trailing_on_line(self.buf, node.span.line);
 			}
-			is AstDeclKind.ExternBlock as eb -> {
+			is AstDeclKind.ExternBlock eb -> {
 				self.buf += "extern \"";
 				self.buf += eb.abi;
 				self.buf += "\" {";
@@ -1127,7 +1127,7 @@ impl Formatter {
 
 	pub fn format_program(&self, program: DeclId) {
 		val k = self.ast[program].kind;
-		if (k is AstDeclKind.Program as p) {
+		if (k is AstDeclKind.Program p) {
 			var prev_was_import = false;
 			for (i in 0..<p.decls.count) {
 				val decl = self.ast.decl_at(p.decls, i);

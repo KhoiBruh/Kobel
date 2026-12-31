@@ -53,9 +53,9 @@ impl IrLowerer {
 			if (!en.is_payload && !en.is_fault) continue;
 			for (mi in 0..<en.members.len) {
 				val m = en.members.at_ptr(mi);
-				if (m.payload_ty is .SOME as pt) {
+				if (m.payload_ty is .SOME pt) {
 					val pd = self.types[pt.value].data;
-					if (pd is TypePayload.Struct as sp) {
+					if (pd is TypePayload.Struct sp) {
 						val info = self.types[sp.sid];
 						if (cname in [info.c_name, info.name]) return Option<SemStructId>.SOME(sp.sid);
 					}
@@ -75,9 +75,9 @@ impl IrLowerer {
 		var variants = List<VariantDef>();
 		for (m in info.members) {
 			var ps = Option<IrStructId>.NONE;
-			if (m.payload_ty is .SOME as pt) {
+			if (m.payload_ty is .SOME pt) {
 				val pd = self.types[pt.value].data;
-				if (pd is TypePayload.Struct as sp) {
+				if (pd is TypePayload.Struct sp) {
 					ps = Option<IrStructId>.SOME(self.lower_struct(sp.sid));
 				}
 				val psz = self.types.type_size(pt.value) as u64;
@@ -115,7 +115,7 @@ impl IrLowerer {
 		val t = ty_opt.unwrap_or(SemTypeId(0));
 		if (!self.types.needs_drop(t)) return Option<FunctionId>.NONE;
 		val td = self.types[t].data;
-		if (td is TypePayload.Struct as sp) {
+		if (td is TypePayload.Struct sp) {
 			val st = self.types[sp.sid];
 			if (st.is_newtype && !st.fields.empty()) {
 				val inner_ty = st.fields[0].type_id;
@@ -133,7 +133,7 @@ impl IrLowerer {
 				val pl_self = self.ir.fn_add_place(fid, u_ty, PlaceKind.Local(p_self));
 				var stmts = List<IrStmtId>();
 				val user_drop = self.ensure_fn(st.drop_c_name);
-				if (user_drop is .SOME as ud) {
+				if (user_drop is .SOME ud) {
 					val self_addr = self.ir.fn_add_expr(fid, u_ptr_ty, ExprKind.AddrOf(pl_self));
 					var d_args = List<IrExprId>();
 					d_args += self_addr;
@@ -144,7 +144,7 @@ impl IrLowerer {
 					stmts += self.ir.fn_add_stmt(fid, StmtKind.Expr(d_call));
 				}
 				val inner_drop = self.ensure_drop_glue(Option<SemTypeId>.SOME(inner_ty));
-				if (inner_drop is .SOME as idr) {
+				if (inner_drop is .SOME idr) {
 					val self_addr = self.ir.fn_add_expr(fid, u_ptr_ty, ExprKind.AddrOf(pl_self));
 					var i_args = List<IrExprId>();
 					i_args += self_addr;
@@ -177,7 +177,7 @@ impl IrLowerer {
 			var stmts = List<IrStmtId>();
 			if (!st.drop_c_name.empty()) {
 				val user_drop = self.ensure_fn(st.drop_c_name);
-				if (user_drop is .SOME as ud) {
+				if (user_drop is .SOME ud) {
 					val self_addr = self.ir.fn_add_expr(fid, self_ptr_ty, ExprKind.AddrOf(pl_self));
 					var d_args = List<IrExprId>();
 					d_args += self_addr;
@@ -194,7 +194,7 @@ impl IrLowerer {
 				fi--;
 				val f_info = st.fields[fi];
 				val f_drop = self.ensure_drop_glue(Option<SemTypeId>.SOME(f_info.type_id));
-				if (f_drop is .SOME as fd) {
+				if (f_drop is .SOME fd) {
 					val f_ty = self.lower_type_id(f_info.type_id);
 					val f_ptr_ty = self.ir.ptr_ty(f_ty, true);
 					val f_pl = self.ir.fn_add_place(fid, f_ty, PlaceKind.Field(pl_self, sid, fi as u32));
@@ -224,7 +224,7 @@ impl IrLowerer {
 	pub fn lower_type_id(&self, t: SemTypeId): IrTypeId {
 		val ty = self.types[t];
 		val td = ty.data;
-		if (td is TypePayload.Enum as ep) {
+		if (td is TypePayload.Enum ep) {
 			return self.ir.enum_ty(self.lower_enum(ep.eid));
 		}
 		return when (ty.kind) {
@@ -245,20 +245,20 @@ impl IrLowerer {
 			DataType.F64 -> self.ir.prim_ty(PrimKind.F64);
 			DataType.STR -> self.ir.prim_ty(PrimKind.STR);
 			DataType.POINTER -> {
-				if (td is TypePayload.Pointer as pt) {
+				if (td is TypePayload.Pointer pt) {
 					yield self.ir.ptr_ty(self.lower_type_id(pt.pointee), pt.mutable);
 				}
 				yield self.ir.ptr_ty(self.ir.prim_ty(PrimKind.U8), false);
 			}
 			DataType.STRUCT -> {
-				if (td is TypePayload.Struct as sp) {
+				if (td is TypePayload.Struct sp) {
 					val info = self.types[sp.sid];
 					if (info.is_newtype && !info.fields.empty()) {
 						yield self.lower_type_id(info.fields[0].type_id);
 					}
 					var en_opt = self.types.find_enum(info.c_name);
 					if (en_opt.is_none()) en_opt = self.types.find_enum(info.name);
-					if (en_opt is .SOME as eid) {
+					if (en_opt is .SOME eid) {
 						val en = self.types[eid.value];
 						if (en.is_payload || en.is_fault) {
 							yield self.ir.enum_ty(self.lower_enum(eid.value));
@@ -269,13 +269,13 @@ impl IrLowerer {
 				yield self.ir.ptr_ty(self.ir.prim_ty(PrimKind.U8), false);
 			}
 			DataType.ARRAY -> {
-				if (td is TypePayload.Array as arr && arr.length > 0) {
+				if (td is TypePayload.Array arr && arr.length > 0) {
 					yield self.ir.array_ty(self.lower_type_id(arr.elem), arr.length as u64);
 				}
 				yield self.ir.ptr_ty(self.ir.prim_ty(PrimKind.U8), false);
 			}
 			DataType.TUPLE -> {
-				if (td is TypePayload.Tuple as tup) {
+				if (td is TypePayload.Tuple tup) {
 					var elems = List<IrTypeId>();
 					for (el in tup.elements) elems += self.lower_type_id(el);
 					yield self.ir.tuple_ty(elems);
@@ -283,7 +283,7 @@ impl IrLowerer {
 				yield self.ir.void_ty();
 			}
 			DataType.ERROR_UNION -> {
-				if (td is TypePayload.ErrorUnion as eu) {
+				if (td is TypePayload.ErrorUnion eu) {
 					val ok_id = self.lower_type_id(eu.ok);
 					val err_id = self.lower_type_id(eu.err);
 					var max_b: u64 = 8;
@@ -297,7 +297,7 @@ impl IrLowerer {
 				yield self.ir.void_ty();
 			}
 			DataType.FN_PTR -> {
-				if (td is TypePayload.FnPtr as fp) {
+				if (td is TypePayload.FnPtr fp) {
 					var ps = List<IrTypeId>();
 					for (pt in fp.param_types) ps += self.lower_type_id(pt);
 					yield self.ir.fn_ptr_ty(ps, self.lower_type_id(fp.return_type), false);
@@ -305,7 +305,7 @@ impl IrLowerer {
 				yield self.ir.ptr_ty(self.ir.prim_ty(PrimKind.U8), false);
 			}
 			DataType.FN -> {
-				if (td is TypePayload.Fn as ft) {
+				if (td is TypePayload.Fn ft) {
 					var ps = List<IrTypeId>();
 					for (pt in ft.param_types) ps += self.lower_type_id(pt);
 					yield self.ir.closure_ty(ps, self.lower_type_id(ft.return_type));
@@ -319,28 +319,28 @@ impl IrLowerer {
 		if (tid_opt is .NONE) return self.ir.void_ty();
 		val tid = tid_opt.unwrap_or(TypeRefId(0));
 		val sem = self.type_ref_ty(tid);
-		if (sem is .SOME as sv) return self.lower_type_id(sv.value);
+		if (sem is .SOME sv) return self.lower_type_id(sv.value);
 		val tk = self.ast.type_ref(tid).kind;
 		return when (tk) {
-			is AstTypeKind.Pointer as pt -> self.ir.ptr_ty(self.lower_ast_type(Option<TypeRefId>.SOME(pt.pointee)), pt.mutable);
-			is AstTypeKind.Array as at -> self.ir.array_ty(self.lower_ast_type(Option<TypeRefId>.SOME(at.elem)), at.size as u64);
-			is AstTypeKind.FnPtr as fp -> {
+			is AstTypeKind.Pointer pt -> self.ir.ptr_ty(self.lower_ast_type(Option<TypeRefId>.SOME(pt.pointee)), pt.mutable);
+			is AstTypeKind.Array at -> self.ir.array_ty(self.lower_ast_type(Option<TypeRefId>.SOME(at.elem)), at.size as u64);
+			is AstTypeKind.FnPtr fp -> {
 				var ps = List<IrTypeId>();
 				for (i in 0..<fp.param_types.count) {
 					ps += self.lower_ast_type(Option<TypeRefId>.SOME(self.ast.type_ref_at(fp.param_types, i)));
 				}
 				yield self.ir.fn_ptr_ty(ps, self.lower_ast_type(Option<TypeRefId>.SOME(fp.return_type)), false);
 			}
-			is AstTypeKind.Fn as ft -> {
+			is AstTypeKind.Fn ft -> {
 				var ps = List<IrTypeId>();
 				for (i in 0..<ft.param_types.count) {
 					ps += self.lower_ast_type(Option<TypeRefId>.SOME(self.ast.type_ref_at(ft.param_types, i)));
 				}
 				yield self.ir.closure_ty(ps, self.lower_ast_type(Option<TypeRefId>.SOME(ft.return_type)));
 			}
-			is AstTypeKind.Named as nt -> {
+			is AstTypeKind.Named nt -> {
 				val tp_opt = self.lookup_active_type_param(nt.name);
-				if (tp_opt is .SOME as tp) yield self.lower_type_id(tp.value);
+				if (tp_opt is .SOME tp) yield self.lower_type_id(tp.value);
 				yield self.lower_type_name(nt.name);
 			}
 			else -> self.ir.void_ty();
@@ -369,9 +369,9 @@ impl IrLowerer {
 		};
 		if (prim.value != 999999) return prim;
 		val st_opt = self.find_struct_by_cname(name);
-		if (st_opt is .SOME as sid) return self.ir.struct_ty(self.lower_struct(sid.value));
+		if (st_opt is .SOME sid) return self.ir.struct_ty(self.lower_struct(sid.value));
 		val en_opt = self.types.find_enum(name);
-		if (en_opt is .SOME as eid) return self.ir.enum_ty(self.lower_enum(eid.value));
+		if (en_opt is .SOME eid) return self.ir.enum_ty(self.lower_enum(eid.value));
 		return self.ir.ptr_ty(self.ir.prim_ty(PrimKind.U8), false);
 	}
 
@@ -379,7 +379,7 @@ impl IrLowerer {
 		val vt = self.ir[id];
 		return when (vt.kind) {
 			is .Struct, .Tuple, .Array, .ErrorUnion, .Closure -> true;
-			is .Enum as e -> self.ir[e.eid].is_payload || self.ir[e.eid].is_fault;
+			is .Enum e -> self.ir[e.eid].is_payload || self.ir[e.eid].is_fault;
 			else -> false;
 		};
 	}
@@ -387,7 +387,7 @@ impl IrLowerer {
 	pub fn int_bit_width(*self, id: IrTypeId): u32 {
 		val vt = self.ir[id];
 		return when (vt.kind) {
-			is .Prim as p -> when (p.kind) {
+			is .Prim p -> when (p.kind) {
 				PrimKind.BOOL -> 1;
 				PrimKind.CHAR, PrimKind.I8, PrimKind.U8 -> 8;
 				PrimKind.I16, PrimKind.U16 -> 16;
@@ -395,7 +395,7 @@ impl IrLowerer {
 				PrimKind.I64, PrimKind.U64, PrimKind.ISZ, PrimKind.USZ -> 64;
 				else -> 0;
 			};
-			is .Enum as e -> {
+			is .Enum e -> {
 				val ed = self.ir[e.eid];
 				yield if (!ed.is_payload && !ed.is_fault) self.int_bit_width(ed.underlying) else 0;
 			}
@@ -406,8 +406,8 @@ impl IrLowerer {
 	pub fn is_type_unsigned(*self, id: IrTypeId): bool {
 		val vt = self.ir[id];
 		return when (vt.kind) {
-			is .Prim as p -> p.kind.is_unsigned() || p.kind == PrimKind.BOOL;
-			is .Enum as e -> {
+			is .Prim p -> p.kind.is_unsigned() || p.kind == PrimKind.BOOL;
+			is .Enum e -> {
 				val ed = self.ir[e.eid];
 				yield if (!ed.is_payload && !ed.is_fault) self.is_type_unsigned(ed.underlying) else false;
 			}
@@ -467,7 +467,7 @@ impl IrLowerer {
 		val src_ty = self.cur_expr(expr_id).ty;
 		if (src_ty == target_ty) return expr_id;
 		val tgt_vt = self.ir[target_ty];
-		if (tgt_vt.kind is ValueTypeKind.ErrorUnion as eu) {
+		if (tgt_vt.kind is ValueTypeKind.ErrorUnion eu) {
 			if (src_ty == eu.err_ty) {
 				return self.cur_add_expr(
 					target_ty,

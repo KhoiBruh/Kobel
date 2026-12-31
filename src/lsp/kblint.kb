@@ -505,59 +505,59 @@ pub fn load_kblint_ruleset(workspace_root: str = "", extra_kblint_src: str = "")
 // ============================================================================
 
 fn kblint_unwrap_stmt(ast: *AstStore, r: AstRef): AstRef {
-	if (r is AstRef.Stmt as sr) {
+	if (r is AstRef.Stmt sr) {
 		val sk = ast[sr.id].kind;
-		if (sk is AstStmtKind.Block as blk && blk.statements.count == 1) {
+		if (sk is AstStmtKind.Block blk && blk.statements.count == 1) {
 			return kblint_unwrap_stmt(ast, AstRef.Stmt(ast.stmt_at(blk.statements, 0)));
 		}
-		if (sk is AstStmtKind.Expr as es) return AstRef.Expr(es.expr);
+		if (sk is AstStmtKind.Expr es) return AstRef.Expr(es.expr);
 	}
 	return r;
 }
 
 fn kblint_unwrap_es(ast: *AstStore, es: ExprOrStmt): AstRef => when (es) {
-	is .Expr as e -> AstRef.Expr(ast.unwrap_group(e.id));
-	is .Stmt as s -> kblint_unwrap_stmt(ast, AstRef.Stmt(s.id));
+	is .Expr e -> AstRef.Expr(ast.unwrap_group(e.id));
+	is .Stmt s -> kblint_unwrap_stmt(ast, AstRef.Stmt(s.id));
 };
 
 fn kblint_ast_equal(a_ast: *AstStore, a: AstRef, b_ast: *AstStore, b: AstRef): bool {
-	if (a is AstRef.Expr as ae && b is AstRef.Expr as be) {
+	if (a is AstRef.Expr ae && b is AstRef.Expr be) {
 		val na = a_ast[a_ast.unwrap_group(ae.id)].kind;
 		val nb = b_ast[b_ast.unwrap_group(be.id)].kind;
 		return when (na) {
-			is AstExprKind.Ident as ia -> {
-				if (nb is AstExprKind.Ident as ib) yield ia.name == ib.name;
+			is AstExprKind.Ident ia -> {
+				if (nb is AstExprKind.Ident ib) yield ia.name == ib.name;
 				yield false;
 			}
-			is AstExprKind.Literal as la -> {
-				if (nb is AstExprKind.Literal as lb) yield la.literal_kind == lb.literal_kind && la.raw_text == lb.raw_text;
+			is AstExprKind.Literal la -> {
+				if (nb is AstExprKind.Literal lb) yield la.literal_kind == lb.literal_kind && la.raw_text == lb.raw_text;
 				yield false;
 			}
-			is AstExprKind.Member as ma -> {
-				if (nb is AstExprKind.Member as mb) yield ma.is_safe == mb.is_safe
+			is AstExprKind.Member ma -> {
+				if (nb is AstExprKind.Member mb) yield ma.is_safe == mb.is_safe
 					&& ma.member == mb.member
 					&& kblint_ast_equal(a_ast, AstRef.Expr(ma.object), b_ast, AstRef.Expr(mb.object));
 				yield false;
 			}
-			is AstExprKind.Binary as ba -> {
-				if (nb is AstExprKind.Binary as bb) yield ba.op == bb.op
+			is AstExprKind.Binary ba -> {
+				if (nb is AstExprKind.Binary bb) yield ba.op == bb.op
 					&& kblint_ast_equal(a_ast, AstRef.Expr(ba.left), b_ast, AstRef.Expr(bb.left))
 					&& kblint_ast_equal(a_ast, AstRef.Expr(ba.right), b_ast, AstRef.Expr(bb.right));
 				yield false;
 			}
-			is AstExprKind.Unary as ua -> {
-				if (nb is AstExprKind.Unary as ub) yield ua.op == ub.op
+			is AstExprKind.Unary ua -> {
+				if (nb is AstExprKind.Unary ub) yield ua.op == ub.op
 					&& ua.is_postfix == ub.is_postfix
 					&& kblint_ast_equal(a_ast, AstRef.Expr(ua.operand), b_ast, AstRef.Expr(ub.operand));
 				yield false;
 			}
-			is AstExprKind.Index as ixa -> {
-				if (nb is AstExprKind.Index as ixb) yield kblint_ast_equal(a_ast, AstRef.Expr(ixa.target), b_ast, AstRef.Expr(ixb.target))
+			is AstExprKind.Index ixa -> {
+				if (nb is AstExprKind.Index ixb) yield kblint_ast_equal(a_ast, AstRef.Expr(ixa.target), b_ast, AstRef.Expr(ixb.target))
 					&& kblint_ast_equal(a_ast, AstRef.Expr(ixa.index), b_ast, AstRef.Expr(ixb.index));
 				yield false;
 			}
-			is AstExprKind.Call as ca -> {
-				if (nb is AstExprKind.Call as cb && ca.args.count == cb.args.count) {
+			is AstExprKind.Call ca -> {
+				if (nb is AstExprKind.Call cb && ca.args.count == cb.args.count) {
 					if (!kblint_ast_equal(a_ast, AstRef.Expr(ca.callee), b_ast, AstRef.Expr(cb.callee))) yield false;
 					for (i in 0..<ca.args.count) {
 						if (!kblint_ast_equal(a_ast, AstRef.Expr(a_ast.expr_at(ca.args, i)), b_ast, AstRef.Expr(b_ast.expr_at(cb.args, i)))) yield false;
@@ -569,10 +569,10 @@ fn kblint_ast_equal(a_ast: *AstStore, a: AstRef, b_ast: *AstStore, b: AstRef): b
 			else -> false;
 		};
 	}
-	if (a is AstRef.TypeRef as at && b is AstRef.TypeRef as bt) {
+	if (a is AstRef.TypeRef at && b is AstRef.TypeRef bt) {
 		val ta = a_ast[at.id].kind;
 		val tb = b_ast[bt.id].kind;
-		if (ta is AstTypeKind.Named as na && tb is AstTypeKind.Named as nb) {
+		if (ta is AstTypeKind.Named na && tb is AstTypeKind.Named nb) {
 			return na.name == nb.name && na.type_args.count == nb.type_args.count;
 		}
 	}
@@ -617,16 +617,16 @@ fn kblint_match_node(
 	bindings: &KblintBindings
 ): bool {
 	// Pattern metavariable: expression wildcard
-	if (pat is AstRef.Expr as pe) {
+	if (pat is AstRef.Expr pe) {
 		val pk = pat_ast[pe.id].kind;
-		if (pk is AstExprKind.Ident as pid) {
+		if (pk is AstExprKind.Ident pid) {
 			val mname = kblint_meta_var_name(pid.name);
 			if (!mname.empty()) {
 				return kblint_bind_node(tgt_ast, bindings, mname, target);
 			}
-			if (target is AstRef.Expr as te) {
+			if (target is AstRef.Expr te) {
 				val tk = tgt_ast[te.id].kind;
-				if (tk is AstExprKind.Ident as tid) {
+				if (tk is AstExprKind.Ident tid) {
 					if (pid.name == tid.name || tid.name.ends_with("__${pid.name}")) return true;
 					val sp = tgt_ast.expr_span(te.id);
 					val (tel, tec) = expr_end_pos(tgt_ast, tokens, te.id);
@@ -637,12 +637,12 @@ fn kblint_match_node(
 		}
 	}
 	// Pattern metavariable: type wildcard
-	if (pat is AstRef.TypeRef as pt) {
+	if (pat is AstRef.TypeRef pt) {
 		val pk = pat_ast[pt.id].kind;
-		if (pk is AstTypeKind.Named as pnt) {
+		if (pk is AstTypeKind.Named pnt) {
 			val mname = kblint_meta_var_name(pnt.name);
 			if (!mname.empty()) {
-				if (target is AstRef.TypeRef as tt) {
+				if (target is AstRef.TypeRef tt) {
 					val sp = tgt_ast.type_span(tt.id);
 					val (tel, tec) = type_end_pos(tgt_ast, tokens, tt.id);
 					val ty_txt = mapper.slice_pos(sp.line, sp.col, tel, tec).trim();
@@ -652,32 +652,32 @@ fn kblint_match_node(
 				}
 				return false;
 			}
-			if (target is AstRef.TypeRef as tt) {
+			if (target is AstRef.TypeRef tt) {
 				val tk = tgt_ast[tt.id].kind;
-				if (tk is AstTypeKind.Named as tnt) return pnt.name == tnt.name;
+				if (tk is AstTypeKind.Named tnt) return pnt.name == tnt.name;
 			}
 			return false;
 		}
 	}
 
 	// Unwrap single-statement BlockStmt / ExprStmt when matching statements
-	if (pat is AstRef.Stmt as ps) {
+	if (pat is AstRef.Stmt ps) {
 		val psk = pat_ast[ps.id].kind;
-		if (psk is AstStmtKind.Expr as pes) {
+		if (psk is AstStmtKind.Expr pes) {
 			val t_un = kblint_unwrap_stmt(tgt_ast, target);
 			return kblint_match_node(pat_ast, AstRef.Expr(pes.expr), tgt_ast, t_un, tokens, mapper, bindings);
 		}
-		if (psk is AstStmtKind.If as pif) {
-			if (target is AstRef.Stmt as ts) {
+		if (psk is AstStmtKind.If pif) {
+			if (target is AstRef.Stmt ts) {
 				val tsk = tgt_ast[ts.id].kind;
-				if (tsk is AstStmtKind.If as tif) {
+				if (tsk is AstStmtKind.If tif) {
 					if (pif.else_branch.is_none() != tif.else_branch.is_none()) return false;
 					if (!kblint_match_expr(pat_ast, pif.condition, tgt_ast, tif.condition, tokens, mapper, bindings)) return false;
 					val p_then = kblint_unwrap_stmt(pat_ast, AstRef.Stmt(pif.then_branch));
 					val t_then = kblint_unwrap_stmt(tgt_ast, AstRef.Stmt(tif.then_branch));
 					if (!kblint_match_node(pat_ast, p_then, tgt_ast, t_then, tokens, mapper, bindings)) return false;
 					bindings.nodes["then_stmt"] = t_then;
-					if (pif.else_branch is .SOME as peb && tif.else_branch is .SOME as teb) {
+					if (pif.else_branch is .SOME peb && tif.else_branch is .SOME teb) {
 						val p_else = kblint_unwrap_stmt(pat_ast, AstRef.Stmt(peb.value));
 						val t_else = kblint_unwrap_stmt(tgt_ast, AstRef.Stmt(teb.value));
 						if (!kblint_match_node(pat_ast, p_else, tgt_ast, t_else, tokens, mapper, bindings)) return false;
@@ -688,13 +688,13 @@ fn kblint_match_node(
 			}
 			return false;
 		}
-		if (psk is AstStmtKind.Return as prs) {
+		if (psk is AstStmtKind.Return prs) {
 			val t_un = kblint_unwrap_stmt(tgt_ast, target);
-			if (t_un is AstRef.Stmt as ts) {
+			if (t_un is AstRef.Stmt ts) {
 				val tsk = tgt_ast[ts.id].kind;
-				if (tsk is AstStmtKind.Return as trs) {
+				if (tsk is AstStmtKind.Return trs) {
 					if (prs.value.is_none() && trs.value.is_none()) return true;
-					if (prs.value is .SOME as pv && trs.value is .SOME as tv) {
+					if (prs.value is .SOME pv && trs.value is .SOME tv) {
 						return kblint_match_expr(pat_ast, pv.value, tgt_ast, tv.value, tokens, mapper, bindings);
 					}
 				}
@@ -706,36 +706,36 @@ fn kblint_match_node(
 
 	if (pat !is AstRef.Expr || target !is AstRef.Expr) return false;
 	val pe = when (pat) {
-		is AstRef.Expr as e -> e.id;
+		is AstRef.Expr e -> e.id;
 		else -> ExprId(0);
 	};
 	val te = when (target) {
-		is AstRef.Expr as e -> e.id;
+		is AstRef.Expr e -> e.id;
 		else -> ExprId(0);
 	};
 	val pk = pat_ast[pe].kind;
 	val tk = tgt_ast[te].kind;
 
 	return when (pk) {
-		is AstExprKind.Literal as pl -> {
-			if (tk is AstExprKind.Literal as tl) {
+		is AstExprKind.Literal pl -> {
+			if (tk is AstExprKind.Literal tl) {
 				yield pl.literal_kind == tl.literal_kind && pl.raw_text == tl.raw_text;
 			}
 			yield false;
 		}
-		is AstExprKind.Group as pg -> {
-			if (tk is AstExprKind.Group as tg) yield kblint_match_expr(pat_ast, pg.expr, tgt_ast, tg.expr, tokens, mapper, bindings);
+		is AstExprKind.Group pg -> {
+			if (tk is AstExprKind.Group tg) yield kblint_match_expr(pat_ast, pg.expr, tgt_ast, tg.expr, tokens, mapper, bindings);
 			yield false;
 		}
-		is AstExprKind.Binary as pb -> {
-			if (tk is AstExprKind.Binary as tb && pb.op == tb.op) {
+		is AstExprKind.Binary pb -> {
+			if (tk is AstExprKind.Binary tb && pb.op == tb.op) {
 				yield kblint_match_expr(pat_ast, pb.left, tgt_ast, tb.left, tokens, mapper, bindings)
 					&& kblint_match_expr(pat_ast, pb.right, tgt_ast, tb.right, tokens, mapper, bindings);
 			}
 			yield false;
 		}
-		is AstExprKind.Unary as pu -> {
-			if (tk is AstExprKind.Unary as tu && pu.op == tu.op && pu.is_postfix == tu.is_postfix) {
+		is AstExprKind.Unary pu -> {
+			if (tk is AstExprKind.Unary tu && pu.op == tu.op && pu.is_postfix == tu.is_postfix) {
 				// For prefix `!`, verify the source token is literally `!` (not synthetic `!in`/`!is`)
 				if (!pu.is_postfix && pu.op == TokenType.BANG) {
 					val sp = tgt_ast.expr_span(te);
@@ -746,8 +746,8 @@ fn kblint_match_node(
 			}
 			yield false;
 		}
-		is AstExprKind.Member as pm -> {
-			if (tk is AstExprKind.Member as tm && pm.is_safe == tm.is_safe) {
+		is AstExprKind.Member pm -> {
+			if (tk is AstExprKind.Member tm && pm.is_safe == tm.is_safe) {
 				if (!kblint_match_expr(pat_ast, pm.object, tgt_ast, tm.object, tokens, mapper, bindings)) yield false;
 				val mname = kblint_meta_var_name(pm.member);
 				if (!mname.empty()) {
@@ -757,12 +757,12 @@ fn kblint_match_node(
 			}
 			yield false;
 		}
-		is AstExprKind.Call as pc -> {
-			if (tk is AstExprKind.Call as tc) {
+		is AstExprKind.Call pc -> {
+			if (tk is AstExprKind.Call tc) {
 				if (!kblint_match_expr(pat_ast, pc.callee, tgt_ast, tc.callee, tokens, mapper, bindings)) yield false;
 				if (pc.args.count == 1) {
 					val pa0k = pat_ast[pat_ast.expr_at(pc.args, 0)].kind;
-					if (pa0k is AstExprKind.Ident as paid) {
+					if (pa0k is AstExprKind.Ident paid) {
 						val rname = kblint_meta_rest_name(paid.name);
 						if (!rname.empty()) {
 							var args_txt = "";
@@ -785,15 +785,15 @@ fn kblint_match_node(
 			}
 			yield false;
 		}
-		is AstExprKind.Index as pix -> {
-			if (tk is AstExprKind.Index as tix) {
+		is AstExprKind.Index pix -> {
+			if (tk is AstExprKind.Index tix) {
 				yield kblint_match_expr(pat_ast, pix.target, tgt_ast, tix.target, tokens, mapper, bindings)
 					&& kblint_match_expr(pat_ast, pix.index, tgt_ast, tix.index, tokens, mapper, bindings);
 			}
 			yield false;
 		}
-		is AstExprKind.Is as pis -> {
-			if (tk is AstExprKind.Is as tis && pis.expr is .SOME as pe_ex && tis.expr is .SOME as te_ex) {
+		is AstExprKind.Is pis -> {
+			if (tk is AstExprKind.Is tis && pis.expr is .SOME pe_ex && tis.expr is .SOME te_ex) {
 				if (!kblint_match_expr(pat_ast, pe_ex.value, tgt_ast, te_ex.value, tokens, mapper, bindings)) yield false;
 				if (pis.targets.empty() || tis.targets.empty()) yield false;
 				yield kblint_match_node(
@@ -804,8 +804,8 @@ fn kblint_match_node(
 			}
 			yield false;
 		}
-		is AstExprKind.Cast as pcs -> {
-			if (tk is AstExprKind.Cast as tcs) {
+		is AstExprKind.Cast pcs -> {
+			if (tk is AstExprKind.Cast tcs) {
 				if (!kblint_match_expr(pat_ast, pcs.expr, tgt_ast, tcs.expr, tokens, mapper, bindings)) yield false;
 				yield kblint_match_node(
 					pat_ast, AstRef.TypeRef(pcs.target_type),
@@ -815,8 +815,8 @@ fn kblint_match_node(
 			}
 			yield false;
 		}
-		is AstExprKind.If as pie -> {
-			if (tk is AstExprKind.If as tie) {
+		is AstExprKind.If pie -> {
+			if (tk is AstExprKind.If tie) {
 				if (!kblint_match_expr(pat_ast, pie.condition, tgt_ast, tie.condition, tokens, mapper, bindings)) yield false;
 				if (!kblint_match_expr(pat_ast, pie.then_branch, tgt_ast, tie.then_branch, tokens, mapper, bindings)) yield false;
 				if (!kblint_match_expr(pat_ast, pie.else_branch, tgt_ast, tie.else_branch, tokens, mapper, bindings)) yield false;
@@ -847,17 +847,17 @@ fn kblint_binding_text(
 	if (node_ptr == null) return "";
 	val r = node_ptr.read();
 	return when (r) {
-		is AstRef.Expr as e -> {
+		is AstRef.Expr e -> {
 			val (sl, sc) = expr_start_pos(ast, e.id);
 			val (el, ec) = expr_end_pos(ast, tokens, e.id);
 			yield mapper.slice_pos(sl, sc, el, ec).trim();
 		}
-		is AstRef.TypeRef as t -> {
+		is AstRef.TypeRef t -> {
 			val sp = ast.type_span(t.id);
 			val (el, ec) = type_end_pos(ast, tokens, t.id);
 			yield mapper.slice_pos(sp.line, sp.col, el, ec).trim();
 		}
-		is AstRef.Stmt as s -> {
+		is AstRef.Stmt s -> {
 			val sp = ast.stmt_span(s.id);
 			val (el, ec) = stmt_end_pos(ast, tokens, s.id);
 			yield mapper.slice_pos(sp.line, sp.col, el, ec).trim();
@@ -901,26 +901,26 @@ fn kblint_eval_atom(
 			if (arg0_ref is .NONE) yield false;
 			val r = arg0_ref.unwrap_or(AstRef.Expr(ExprId(0)));
 			if (r !is AstRef.Expr) yield false;
-			val eid = when (r) { is AstRef.Expr as e -> e.id; else -> ExprId(0); };
+			val eid = when (r) { is AstRef.Expr e -> e.id; else -> ExprId(0); };
 			if (!has_symtab || types == null || symtab == null) yield true;
 			val ts = types ?: yield true;
 			val st = symtab ?: yield true;
 			val ty_opt = st.get_expr_type(eid);
-			if (ty_opt is .SOME as ty) yield ts.type_kind(ty.value) == DataType.BOOL;
+			if (ty_opt is .SOME ty) yield ts.type_kind(ty.value) == DataType.BOOL;
 			yield false;
 		}
 		"is_nullable_ptr" -> {
 			if (arg0_ref is .NONE) yield false;
 			val r = arg0_ref.unwrap_or(AstRef.Expr(ExprId(0)));
 			if (r !is AstRef.Expr) yield false;
-			val eid = when (r) { is AstRef.Expr as e -> e.id; else -> ExprId(0); };
+			val eid = when (r) { is AstRef.Expr e -> e.id; else -> ExprId(0); };
 			if (!has_symtab) yield true;
 			val ts = types ?: yield true;
 			val st = symtab ?: yield true;
 			val ty_opt = st.get_expr_type(eid);
-			if (ty_opt is .SOME as ty) {
+			if (ty_opt is .SOME ty) {
 				val td = ts[ty.value].data;
-				if (td is TypePayload.Pointer as p) yield p.nullable;
+				if (td is TypePayload.Pointer p) yield p.nullable;
 			}
 			yield false;
 		}
@@ -928,83 +928,83 @@ fn kblint_eval_atom(
 			if (arg0_ref is .NONE) yield false;
 			val r = arg0_ref.unwrap_or(AstRef.Expr(ExprId(0)));
 			if (r !is AstRef.Expr) yield false;
-			val eid = when (r) { is AstRef.Expr as e -> e.id; else -> ExprId(0); };
+			val eid = when (r) { is AstRef.Expr e -> e.id; else -> ExprId(0); };
 			if (!has_symtab) yield true;
 			val ts = types ?: yield true;
 			val st = symtab ?: yield true;
 			val ty_opt = st.get_expr_type(eid);
-			if (ty_opt is .SOME as ty) yield ts.type_kind(ty.value) == DataType.POINTER;
+			if (ty_opt is .SOME ty) yield ts.type_kind(ty.value) == DataType.POINTER;
 			yield false;
 		}
 		"is_void" -> {
 			if (arg0_ref is .NONE) yield false;
 			val r = arg0_ref.unwrap_or(AstRef.Expr(ExprId(0)));
 			if (r !is AstRef.Expr) yield false;
-			val eid = when (r) { is AstRef.Expr as e -> e.id; else -> ExprId(0); };
+			val eid = when (r) { is AstRef.Expr e -> e.id; else -> ExprId(0); };
 			if (!has_symtab) yield true;
 			val ts = types ?: yield true;
 			val st = symtab ?: yield true;
 			val ty_opt = st.get_expr_type(eid);
-			if (ty_opt is .SOME as ty) yield ts.type_kind(ty.value) == DataType.NONE;
+			if (ty_opt is .SOME ty) yield ts.type_kind(ty.value) == DataType.NONE;
 			yield false;
 		}
 		"is_safe_nav_type" -> {
 			if (arg0_ref is .NONE) yield false;
 			val r = arg0_ref.unwrap_or(AstRef.Expr(ExprId(0)));
 			if (r !is AstRef.Expr) yield false;
-			val eid = when (r) { is AstRef.Expr as e -> e.id; else -> ExprId(0); };
+			val eid = when (r) { is AstRef.Expr e -> e.id; else -> ExprId(0); };
 			if (!has_symtab) yield true;
 			val ts = types ?: yield true;
 			val st = symtab ?: yield true;
 			val ty_opt = st.get_expr_type(eid);
-			if (ty_opt is .SOME as ty) yield is_safe_nav_compatible_type(ts, ty.value);
+			if (ty_opt is .SOME ty) yield is_safe_nav_compatible_type(ts, ty.value);
 			yield false;
 		}
 		"is_path" -> {
 			if (arg0_ref is .NONE) yield false;
 			val r = arg0_ref.unwrap_or(AstRef.Expr(ExprId(0)));
 			if (r !is AstRef.Expr) yield false;
-			val eid = when (r) { is AstRef.Expr as e -> e.id; else -> ExprId(0); };
+			val eid = when (r) { is AstRef.Expr e -> e.id; else -> ExprId(0); };
 			yield !simple_path_key(ast, eid).empty();
 		}
 		"is_pure" -> {
 			if (arg0_ref is .NONE) yield false;
 			val r = arg0_ref.unwrap_or(AstRef.Expr(ExprId(0)));
 			if (r !is AstRef.Expr) yield false;
-			val eid = when (r) { is AstRef.Expr as e -> e.id; else -> ExprId(0); };
+			val eid = when (r) { is AstRef.Expr e -> e.id; else -> ExprId(0); };
 			yield !expr_has_side_effect(ast, eid);
 		}
 		"is_null" -> {
 			if (arg0_ref is .NONE) yield false;
 			val r = arg0_ref.unwrap_or(AstRef.Expr(ExprId(0)));
-			if (r is AstRef.Expr as e) yield is_null_lit(ast, e.id);
+			if (r is AstRef.Expr e) yield is_null_lit(ast, e.id);
 			yield false;
 		}
 		"is_block" -> {
 			if (arg0_ref is .NONE) yield false;
 			val r = arg0_ref.unwrap_or(AstRef.Expr(ExprId(0)));
-			if (r is AstRef.Stmt as st) yield ast[st.id].kind is AstStmtKind.Block;
+			if (r is AstRef.Stmt st) yield ast[st.id].kind is AstStmtKind.Block;
 			yield false;
 		}
 		"is_elvis_complex" -> {
 			if (arg0_ref is .NONE) yield false;
 			val r = arg0_ref.unwrap_or(AstRef.Expr(ExprId(0)));
-			if (r is AstRef.Expr as e) yield expr_needs_parens_for_elvis_rhs(ast, e.id);
+			if (r is AstRef.Expr e) yield expr_needs_parens_for_elvis_rhs(ast, e.id);
 			yield false;
 		}
 		"is_self" -> {
 			if (arg0_ref is .NONE) yield false;
 			val r = arg0_ref.unwrap_or(AstRef.Expr(ExprId(0)));
-			if (r is AstRef.Expr as e) {
+			if (r is AstRef.Expr e) {
 				val ck = ast[ast.unwrap_group(e.id)].kind;
-				if (ck is AstExprKind.Ident as id) yield id.name == "self";
+				if (ck is AstExprKind.Ident id) yield id.name == "self";
 			}
 			yield false;
 		}
 		"is_negated_op" -> {
 			if (arg0_ref is .NONE) yield false;
 			val r = arg0_ref.unwrap_or(AstRef.Expr(ExprId(0)));
-			if (r is AstRef.Expr as e) {
+			if (r is AstRef.Expr e) {
 				val cur = ast.unwrap_group(e.id);
 				yield (ast[cur].kind is AstExprKind.Is) || is_kw_in_binary(ast, cur);
 			}
@@ -1013,20 +1013,20 @@ fn kblint_eval_atom(
 		"no_alias" -> {
 			if (arg0_ref is .NONE) yield false;
 			val r = arg0_ref.unwrap_or(AstRef.Expr(ExprId(0)));
-			if (r is AstRef.Expr as e) {
+			if (r is AstRef.Expr e) {
 				var cur = e.id;
 				val ck = ast[cur].kind;
-				if (ck is AstExprKind.Unary as un) cur = un.operand;
+				if (ck is AstExprKind.Unary un) cur = un.operand;
 				cur = ast.unwrap_group(cur);
 				val uk = ast[cur].kind;
-				if (uk is AstExprKind.Is as ise) yield ise.alias.empty();
+				if (uk is AstExprKind.Is ise) yield ise.alias.empty();
 			}
 			yield false;
 		}
 		"followed_by_dot" -> {
 			if (arg0_ref is .NONE) yield false;
 			val r = arg0_ref.unwrap_or(AstRef.Expr(ExprId(0)));
-			if (r is AstRef.Expr as e) {
+			if (r is AstRef.Expr e) {
 				val (el, ec) = expr_end_pos(ast, tokens, e.id);
 				val tok_idx = find_token_index_at_or_after(tokens, el, ec);
 				yield tok_idx < tokens.len && tokens[tok_idx].type in [TokenType.DOT, TokenType.QUESTION_DOT];
@@ -1041,7 +1041,7 @@ fn kblint_eval_atom(
 			if (arg0_ref is .NONE) yield false;
 			val r = arg0_ref.unwrap_or(AstRef.Expr(ExprId(0)));
 			if (r !is AstRef.Expr) yield false;
-			val eid = when (r) { is AstRef.Expr as e -> e.id; else -> ExprId(0); };
+			val eid = when (r) { is AstRef.Expr e -> e.id; else -> ExprId(0); };
 			if (!has_symtab || parts.len < 2) yield false;
 			val ts = types ?: yield false;
 			val st = symtab ?: yield false;
@@ -1051,14 +1051,14 @@ fn kblint_eval_atom(
 			val raw_ty = raw_opt.unwrap_or(TypeId(0));
 			val rd = ts[raw_ty].data;
 			val base_ty = when (rd) {
-				is TypePayload.Pointer as p -> p.pointee;
+				is TypePayload.Pointer p -> p.pointee;
 				else -> raw_ty;
 			};
 			if (ts.type_kind(base_ty) == DataType.STR) {
 				yield ts.find_prim_method(DataType.STR, mname).is_some();
 			}
 			val bd = ts[base_ty].data;
-			if (bd is TypePayload.Struct as sp) {
+			if (bd is TypePayload.Struct sp) {
 				yield ts.find_struct_method(sp.sid, mname).is_some();
 			}
 			yield false;
@@ -1133,7 +1133,7 @@ fn kblint_render_template(
 					val raw_txt = kblint_binding_text(ast, inner_name, bindings, tokens, mapper);
 					if (node_ptr != null && !raw_txt.empty()) {
 						val nr = node_ptr.read();
-						if (nr is AstRef.Expr as ne) {
+						if (nr is AstRef.Expr ne) {
 							sb += negate_condition_text(ast, ne.id, raw_txt, tokens, mapper);
 						} else {
 							sb += "!${raw_txt}";
@@ -1158,44 +1158,44 @@ fn kblint_render_template(
 
 // Zero-allocation root node pre-filter so non-matching rules skip KblintBindings allocation.
 fn kblint_same_root_kind(pat_ast: *AstStore, pat: AstRef, tgt_ast: *AstStore, target: AstRef): bool {
-	if (pat is AstRef.Stmt as ps) {
+	if (pat is AstRef.Stmt ps) {
 		val psk = pat_ast[ps.id].kind;
 		val t_un = kblint_unwrap_stmt(tgt_ast, target);
 		return when (psk) {
 			is AstStmtKind.If -> {
-				if (t_un is AstRef.Stmt as ts) yield tgt_ast[ts.id].kind is AstStmtKind.If;
+				if (t_un is AstRef.Stmt ts) yield tgt_ast[ts.id].kind is AstStmtKind.If;
 				yield false;
 			}
 			is AstStmtKind.Return -> {
-				if (t_un is AstRef.Stmt as ts) yield tgt_ast[ts.id].kind is AstStmtKind.Return;
+				if (t_un is AstRef.Stmt ts) yield tgt_ast[ts.id].kind is AstStmtKind.Return;
 				yield false;
 			}
-			is AstStmtKind.Expr as pes -> kblint_same_root_kind(pat_ast, AstRef.Expr(pes.expr), tgt_ast, t_un);
+			is AstStmtKind.Expr pes -> kblint_same_root_kind(pat_ast, AstRef.Expr(pes.expr), tgt_ast, t_un);
 			else -> true;
 		};
 	}
-	if (pat is AstRef.Expr as pe) {
+	if (pat is AstRef.Expr pe) {
 		val pk = pat_ast[pe.id].kind;
-		if (pk is AstExprKind.Ident as pid && !kblint_meta_var_name(pid.name).empty()) return true;
+		if (pk is AstExprKind.Ident pid && !kblint_meta_var_name(pid.name).empty()) return true;
 		if (target !is AstRef.Expr) return false;
 		val te = when (target) {
-			is AstRef.Expr as e -> e.id;
+			is AstRef.Expr e -> e.id;
 			else -> ExprId(0);
 		};
 		val tk = tgt_ast[te].kind;
 		return when (pk) {
 			is AstExprKind.Ident -> tk is AstExprKind.Ident;
-			is AstExprKind.Binary as pb -> {
-				if (tk is AstExprKind.Binary as tb) yield pb.op == tb.op;
+			is AstExprKind.Binary pb -> {
+				if (tk is AstExprKind.Binary tb) yield pb.op == tb.op;
 				yield false;
 			}
-			is AstExprKind.Unary as pu -> {
-				if (tk is AstExprKind.Unary as tu) yield pu.op == tu.op && pu.is_postfix == tu.is_postfix;
+			is AstExprKind.Unary pu -> {
+				if (tk is AstExprKind.Unary tu) yield pu.op == tu.op && pu.is_postfix == tu.is_postfix;
 				yield false;
 			}
 			is AstExprKind.Call -> tk is AstExprKind.Call;
-			is AstExprKind.Member as pm -> {
-				if (tk is AstExprKind.Member as tm) yield pm.is_safe == tm.is_safe;
+			is AstExprKind.Member pm -> {
+				if (tk is AstExprKind.Member tm) yield pm.is_safe == tm.is_safe;
 				yield false;
 			}
 			is AstExprKind.If -> tk is AstExprKind.If;

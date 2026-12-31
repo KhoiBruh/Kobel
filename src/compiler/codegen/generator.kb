@@ -174,10 +174,10 @@ impl IrCodeGen {
 			val ty = self.llvm_type(ir, g.ty);
 			val init_val = when (g.init) {
 				is .Zero -> self.zero_val(ty);
-				is .Int as iv -> if (ty.is_int()) ty.const_int(iv.value as u64, iv.value < 0) else self.zero_val(ty);
-				is .Float as fv -> if (ty.is_float()) ty.const_real(fv.value) else self.zero_val(ty);
-				is .Bool as bv -> self.ctx.const_i1(bv.value);
-				is .Str as sv -> self.make_str_value(sv.decoded);
+				is .Int iv -> if (ty.is_int()) ty.const_int(iv.value as u64, iv.value < 0) else self.zero_val(ty);
+				is .Float fv -> if (ty.is_float()) ty.const_real(fv.value) else self.zero_val(ty);
+				is .Bool bv -> self.ctx.const_i1(bv.value);
+				is .Str sv -> self.make_str_value(sv.decoded);
 				is .Dynamic -> self.zero_val(ty);
 			};
 			val gv = self.add_private_global(g.link_name, ty, !g.mutable, init_val);

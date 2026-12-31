@@ -335,7 +335,7 @@ impl Parser {
 				val opk = self.ast[operand].kind;
 				if (
 					tok.type == TokenType.BANG
-					&& opk is AstExprKind.Is as is_e
+					&& opk is AstExprKind.Is is_e
 					&& !is_e.alias.empty()
 					&& !is_e.is_multi
 				) {
@@ -410,7 +410,7 @@ impl Parser {
 
 	fn parse_catch_body(&self): ExprOrStmt {
 		val stmt = self.parse_recovery_stmt();
-		if (stmt is .SOME as s) return ExprOrStmt.Stmt(s.value);
+		if (stmt is .SOME s) return ExprOrStmt.Stmt(s.value);
 
 		if (
 			self.check(TokenType.OPEN_BRACE)
@@ -517,7 +517,7 @@ impl Parser {
 					self.advance(); // consume 'is'
 					val is_expr = self.parse_is_pattern(Option<ExprId>.SOME(left), sp);
 					val isk = self.ast[is_expr].kind;
-					if (isk is AstExprKind.Is as is_e && !is_e.alias.empty() && !is_e.is_multi) {
+					if (isk is AstExprKind.Is is_e && !is_e.alias.empty() && !is_e.is_multi) {
 						self.emit_span(
 							Span(self.file_id, line, col),
 							ParseDiag.alias_with_negated_is()
@@ -538,7 +538,7 @@ impl Parser {
 			TokenType.OPEN_BRACE -> {
 				if (is_lambda_brace(self.tokens, self.current)) {
 					val lk = self.ast[left].kind;
-					if (lk is AstExprKind.Call as c) {
+					if (lk is AstExprKind.Call c) {
 						val had_empty = c.args.empty();
 						val lam = self.parse_lambda_expr(true, had_empty);
 						self.builder.append_call_arg(left, lam);
@@ -567,8 +567,8 @@ impl Parser {
 	fn expr_type_path(*self, eid: ExprId): str {
 		val k = self.ast[eid].kind;
 		return when (k) {
-			is AstExprKind.Ident as id -> id.name;
-			is AstExprKind.Member as m -> {
+			is AstExprKind.Ident id -> id.name;
+			is AstExprKind.Member m -> {
 				val base = self.expr_type_path(m.object);
 				if (base.empty() || m.is_safe) yield "";
 				yield "${base}.${m.member}";

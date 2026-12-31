@@ -47,35 +47,35 @@ pub enum Intrinsic {
 
 impl Stringer for Intrinsic {
 	pub fn to_str(*self): str => when (self) {
-		is .PRINT as p -> if (p.add_newline) "println" else "print";
+		is .PRINT p -> if (p.add_newline) "println" else "print";
 		is .EXIT -> "exit";
 		is .STR_CONCAT -> "str_concat";
-		is .STR_EQ as e -> if (e.negate) "str_ne" else "str_eq";
+		is .STR_EQ e -> if (e.negate) "str_ne" else "str_eq";
 		is .STR_CMP -> "str_cmp";
 		is .STR_SLICE -> "str_slice";
 		is .STR_EMPTY -> "str_empty";
 		is .STR_CSTR -> "str_cstr";
 		is .STR_FROM_RAW -> "str_from_raw";
 		is .STR_NULL -> "str_null";
-		is .PRIM_TO_STR as p -> "prim_to_str(${p.src_ty})";
-		is .FAULT_TO_STR as f -> "fault_to_str(${f.eid})";
-		is .MEM_EQ as m -> "mem_eq(${m.size_bytes})";
-		is .STRUCT_EQ as s -> "struct_eq(${s.sid})";
+		is .PRIM_TO_STR p -> "prim_to_str(${p.src_ty})";
+		is .FAULT_TO_STR f -> "fault_to_str(${f.eid})";
+		is .MEM_EQ m -> "mem_eq(${m.size_bytes})";
+		is .STRUCT_EQ s -> "struct_eq(${s.sid})";
 		is .PTR_ADDR -> "ptr_addr";
-		is .PTR_READ as r -> if (r.is_safe) "ptr_read_safe(${r.elem_ty})" else "ptr_read(${r.elem_ty})";
-		is .PTR_WRITE as w -> "ptr_write(${w.elem_ty})";
-		is .RAW_OFFSET as r -> "raw_offset(${r.elem_ty})";
-		is .RAW_READ as r -> "raw_read(${r.elem_ty})";
-		is .RAW_WRITE as w -> "raw_write(${w.elem_ty})";
-		is .SIZE_OF as s -> "size_of(${s.target_ty})";
+		is .PTR_READ r -> if (r.is_safe) "ptr_read_safe(${r.elem_ty})" else "ptr_read(${r.elem_ty})";
+		is .PTR_WRITE w -> "ptr_write(${w.elem_ty})";
+		is .RAW_OFFSET r -> "raw_offset(${r.elem_ty})";
+		is .RAW_READ r -> "raw_read(${r.elem_ty})";
+		is .RAW_WRITE w -> "raw_write(${w.elem_ty})";
+		is .SIZE_OF s -> "size_of(${s.target_ty})";
 		is .CHAR_CODE -> "char_code";
 		is .INT_TO_CHAR -> "int_to_char";
 		is .EU_IS_OK -> "eu_is_ok";
-		is .EU_OK as o -> "eu_ok(${o.ok_ty})";
-		is .EU_ERR as e -> "eu_err(${e.err_ty})";
+		is .EU_OK o -> "eu_ok(${o.ok_ty})";
+		is .EU_ERR e -> "eu_err(${e.err_ty})";
 		is .EU_PAYLOAD_ADDR -> "eu_payload_addr";
-		is .ENUM_TAG as t -> "enum_tag(${t.eid})";
-		is .ENUM_PAYLOAD_ADDR as p -> if (p.deref_ptr) "enum_payload_deref(${p.eid})" else "enum_payload_addr(${p.eid})";
+		is .ENUM_TAG t -> "enum_tag(${t.eid})";
+		is .ENUM_PAYLOAD_ADDR p -> if (p.deref_ptr) "enum_payload_deref(${p.eid})" else "enum_payload_addr(${p.eid})";
 		is .STR_IS_NONNULL -> "str_is_nonnull";
 	};
 }

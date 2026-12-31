@@ -155,15 +155,15 @@ impl AstStore {
 	pub fn decl_span(*self, id: DeclId): Span => self.decls[id.value as usz].span;
 
 	pub fn expr_or_stmt_span(*self, es: ExprOrStmt): Span => when (es) {
-		is .Expr as e -> self.expr_span(e.id);
-		is .Stmt as s -> self.stmt_span(s.id);
+		is .Expr e -> self.expr_span(e.id);
+		is .Stmt s -> self.stmt_span(s.id);
 	};
 
 	pub fn ref_span(*self, r: AstRef): Span => when (r) {
-		is .Expr as e -> self.expr_span(e.id);
-		is .Stmt as s -> self.stmt_span(s.id);
-		is .TypeRef as t -> self.type_span(t.id);
-		is .Decl as d -> self.decl_span(d.id);
+		is .Expr e -> self.expr_span(e.id);
+		is .Stmt s -> self.stmt_span(s.id);
+		is .TypeRef t -> self.type_span(t.id);
+		is .Decl d -> self.decl_span(d.id);
 	};
 
 	// ------------------------------------------------------------------------
@@ -250,7 +250,7 @@ impl AstStore {
 	pub fn append_call_arg(&self, call_eid: ExprId, arg_eid: ExprId) {
 		val idx = call_eid.value as usz;
 		val k = self.exprs[idx].kind;
-		if (k is AstExprKind.Call as c) {
+		if (k is AstExprKind.Call c) {
 			val start = self.expr_items.len as u32;
 			for (i in 0..<c.args.count) {
 				self.expr_items += self.expr_items[(c.args.start + i) as usz];
@@ -378,7 +378,7 @@ impl AstStore {
 		var cur = eid;
 		while (true) {
 			val k = self.exprs[cur.value as usz].kind;
-			if (k is AstExprKind.Group as g) cur = g.expr;
+			if (k is AstExprKind.Group g) cur = g.expr;
 			else break;
 		}
 		return cur;
@@ -387,11 +387,11 @@ impl AstStore {
 	pub fn is_template(*self, did: DeclId): bool {
 		val k = self.decls[did.value as usz].kind;
 		return when (k) {
-			is AstDeclKind.Struct as s -> !s.type_params.empty();
-			is AstDeclKind.TypeAlias as td -> !td.type_params.empty();
-			is AstDeclKind.Enum as e -> !e.type_params.empty();
-			is AstDeclKind.Fn as f -> !f.type_params.empty();
-			is AstDeclKind.Impl as im -> !im.type_params.empty();
+			is AstDeclKind.Struct s -> !s.type_params.empty();
+			is AstDeclKind.TypeAlias td -> !td.type_params.empty();
+			is AstDeclKind.Enum e -> !e.type_params.empty();
+			is AstDeclKind.Fn f -> !f.type_params.empty();
+			is AstDeclKind.Impl im -> !im.type_params.empty();
 			else -> false;
 		};
 	}
@@ -399,12 +399,12 @@ impl AstStore {
 	pub fn decl_type_params(*self, did: DeclId): AstRange {
 		val k = self.decls[did.value as usz].kind;
 		return when (k) {
-			is AstDeclKind.Struct as s -> s.type_params;
-			is AstDeclKind.TypeAlias as td -> td.type_params;
-			is AstDeclKind.Enum as e -> e.type_params;
-			is AstDeclKind.Fn as f -> f.type_params;
-			is AstDeclKind.Impl as im -> im.type_params;
-			is AstDeclKind.Trait as tr -> tr.type_params;
+			is AstDeclKind.Struct s -> s.type_params;
+			is AstDeclKind.TypeAlias td -> td.type_params;
+			is AstDeclKind.Enum e -> e.type_params;
+			is AstDeclKind.Fn f -> f.type_params;
+			is AstDeclKind.Impl im -> im.type_params;
+			is AstDeclKind.Trait tr -> tr.type_params;
 			else -> AstRange(0, 0);
 		};
 	}
@@ -438,11 +438,11 @@ impl AstStore {
 
 	pub fn declared_module_name(*self, prog_did: DeclId): str {
 		val k = self.decls[prog_did.value as usz].kind;
-		if (k is AstDeclKind.Program as p) {
+		if (k is AstDeclKind.Program p) {
 			for (i in 0..<p.decls.count) {
 				val d = self.decl_at(p.decls, i);
 				val dk = self.decls[d.value as usz].kind;
-				if (dk is AstDeclKind.Module as m) return m.full_path;
+				if (dk is AstDeclKind.Module m) return m.full_path;
 			}
 		}
 		return "";
@@ -450,7 +450,7 @@ impl AstStore {
 
 	pub fn fn_decl_receiver(*self, did: DeclId): Receiver {
 		val k = self.decls[did.value as usz].kind;
-		if (k is AstDeclKind.Fn as f) {
+		if (k is AstDeclKind.Fn f) {
 			if (f.params.empty()) return Receiver.NONE;
 			val p0 = self.param_at(f.params, 0);
 			if (p0.name != "self") return Receiver.NONE;

@@ -101,7 +101,7 @@ impl IrLowerer {
 			if (global_t.is_some()) return global_t;
 		}
 		val ek = self.ast.expr(eid).kind;
-		if (ek is AstExprKind.Group as g) return self.expr_ty(g.expr);
+		if (ek is AstExprKind.Group g) return self.expr_ty(g.expr);
 		return Option<SemTypeId>.NONE;
 	}
 
@@ -173,7 +173,7 @@ impl IrLowerer {
 	pub fn member_object(*self, mem: AstMemberExpr): AstExprId {
 		val obj = mem.object;
 		val ok = self.ast.expr(obj).kind;
-		if (ok is AstExprKind.Ident as oid && oid.name.empty() && !self.when_subj_stack.empty()) {
+		if (ok is AstExprKind.Ident oid && oid.name.empty() && !self.when_subj_stack.empty()) {
 			return self.when_subj_stack[self.when_subj_stack.len - 1];
 		}
 		if (self.expr_decision(obj) is ExprDecision.WhenSubject && !self.when_subj_stack.empty()) {
@@ -186,7 +186,7 @@ impl IrLowerer {
 		self.active_rec = rec_opt;
 		self.active_type_env_names.clear();
 		self.active_type_env_types.clear();
-		if (rec_opt is .SOME as rid) {
+		if (rec_opt is .SOME rid) {
 			self.active_type_env_names = self.symtab.gen.record_env_names(rid.value);
 			self.active_type_env_types = self.symtab.gen.record_env_types(rid.value);
 		}
@@ -245,7 +245,7 @@ impl IrLowerer {
 		}
 
 		val dk = self.ast.decl(program_did).kind;
-		if (dk is AstDeclKind.Program as prog) {
+		if (dk is AstDeclKind.Program prog) {
 			self.collect_fn_defs(prog.decls);
 			if (self.fn_defs.contains("std__memory__os_alloc")) {
 				self.ir.alloc_hook_fn = self.ensure_fn("std__memory__os_alloc");

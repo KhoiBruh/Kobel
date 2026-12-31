@@ -19,12 +19,12 @@ impl Module {
 		if ((id.value as usz) >= self.types.len) return "<bad-type:${id}>";
 		val vt = self[id];
 		return when (vt.kind) {
-			is .Prim as p -> "${p.kind}";
-			is .Ptr as p -> if (p.mutable) "&${self.format_type(p.pointee)}" else "*${self.format_type(p.pointee)}";
-			is .Array as a -> "[${self.format_type(a.elem)}; ${a.length}]";
-			is .Struct as s -> self[s.sid].link_name;
-			is .Enum as e -> self[e.eid].link_name;
-			is .Tuple as t -> {
+			is .Prim p -> "${p.kind}";
+			is .Ptr p -> if (p.mutable) "&${self.format_type(p.pointee)}" else "*${self.format_type(p.pointee)}";
+			is .Array a -> "[${self.format_type(a.elem)}; ${a.length}]";
+			is .Struct s -> self[s.sid].link_name;
+			is .Enum e -> self[e.eid].link_name;
+			is .Tuple t -> {
 				var sb = StringBuilder();
 				sb.append("(");
 				for (i in 0..<t.elems.count) {
@@ -34,8 +34,8 @@ impl Module {
 				sb.append(")");
 				yield sb.to_str();
 			}
-			is .ErrorUnion as eu -> "${self.format_type(eu.ok_ty)} ! ${self.format_type(eu.err_ty)}";
-			is .FunctionPtr as fp -> {
+			is .ErrorUnion eu -> "${self.format_type(eu.ok_ty)} ! ${self.format_type(eu.err_ty)}";
+			is .FunctionPtr fp -> {
 				var sb = StringBuilder();
 				sb.append("fnptr(");
 				for (i in 0..<fp.params.count) {
@@ -49,7 +49,7 @@ impl Module {
 				sb.append(") -> ${self.format_type(fp.ret)}");
 				yield sb.to_str();
 			}
-			is .Closure as cl -> {
+			is .Closure cl -> {
 				var sb = StringBuilder();
 				sb.append("closure(");
 				for (i in 0..<cl.params.count) {
@@ -66,17 +66,17 @@ impl Module {
 		val f = self.functions.at_ptr(fn_idx);
 		val pl = f[pid];
 		return when (pl.kind) {
-			is .Local as l -> {
+			is .Local l -> {
 				val loc = f[l.local];
 				yield "%${loc.name}(${l.local})";
 			}
-			is .Global as g -> "@${self[g.global].link_name}";
-			is .Deref as d -> "deref(${self.format_expr(fn_idx, d.ptr)})";
-			is .Field as fl -> "${self.format_place(fn_idx, fl.base)}.#${fl.field_idx}";
-			is .EnumPayloadField as ep -> "${self.format_place(fn_idx, ep.base)}.payload(${self[ep.variant_struct].link_name}).#${ep.field_idx}";
-			is .TupleElem as te -> "${self.format_place(fn_idx, te.base)}.${te.idx}";
-			is .Index as ix -> "${self.format_place(fn_idx, ix.base)}[${self.format_expr(fn_idx, ix.idx)}]";
-			is .TempValue as tv -> "temp(${self.format_expr(fn_idx, tv.expr)})";
+			is .Global g -> "@${self[g.global].link_name}";
+			is .Deref d -> "deref(${self.format_expr(fn_idx, d.ptr)})";
+			is .Field fl -> "${self.format_place(fn_idx, fl.base)}.#${fl.field_idx}";
+			is .EnumPayloadField ep -> "${self.format_place(fn_idx, ep.base)}.payload(${self[ep.variant_struct].link_name}).#${ep.field_idx}";
+			is .TupleElem te -> "${self.format_place(fn_idx, te.base)}.${te.idx}";
+			is .Index ix -> "${self.format_place(fn_idx, ix.base)}[${self.format_expr(fn_idx, ix.idx)}]";
+			is .TempValue tv -> "temp(${self.format_expr(fn_idx, tv.expr)})";
 		};
 	}
 
@@ -94,54 +94,54 @@ impl Module {
 		val f = self.functions.at_ptr(fn_idx);
 		val ex = f[eid];
 		return when (ex.kind) {
-			is .IntLit as n -> "${n.value}:${self.format_type(ex.ty)}";
-			is .FloatLit as fl -> "${fl.value}:${self.format_type(ex.ty)}";
-			is .BoolLit as b -> if (b.value) "true" else "false";
-			is .CharLit as c -> "'\\x${c.byte}'";
-			is .StrLit as s -> "\"${s.decoded}\"";
+			is .IntLit n -> "${n.value}:${self.format_type(ex.ty)}";
+			is .FloatLit fl -> "${fl.value}:${self.format_type(ex.ty)}";
+			is .BoolLit b -> if (b.value) "true" else "false";
+			is .CharLit c -> "'\\x${c.byte}'";
+			is .StrLit s -> "\"${s.decoded}\"";
 			is .NullLit -> "null:${self.format_type(ex.ty)}";
 			is .ZeroInit -> "zero:${self.format_type(ex.ty)}";
-			is .Load as l -> "load ${self.format_place(fn_idx, l.place)}";
-			is .Move as m -> "move ${m.local}";
-			is .AddrOf as a -> "addr ${self.format_place(fn_idx, a.place)}";
-			is .FunctionRef as fr -> "@${self.fn_link_name(fr.fn_id)}";
-			is .ExternRef as er -> "@${self[er.ext_id].link_name}";
-			is .Unary as u -> "${u.op}(${self.format_expr(fn_idx, u.operand)})";
-			is .Binary as b -> "${b.op}(${self.format_expr(fn_idx, b.lhs)}, ${self.format_expr(fn_idx, b.rhs)})";
-			is .ShortCircuit as sc -> {
+			is .Load l -> "load ${self.format_place(fn_idx, l.place)}";
+			is .Move m -> "move ${m.local}";
+			is .AddrOf a -> "addr ${self.format_place(fn_idx, a.place)}";
+			is .FunctionRef fr -> "@${self.fn_link_name(fr.fn_id)}";
+			is .ExternRef er -> "@${self[er.ext_id].link_name}";
+			is .Unary u -> "${u.op}(${self.format_expr(fn_idx, u.operand)})";
+			is .Binary b -> "${b.op}(${self.format_expr(fn_idx, b.lhs)}, ${self.format_expr(fn_idx, b.rhs)})";
+			is .ShortCircuit sc -> {
 				val op = if (sc.is_and) "and_sc" else "or_sc";
 				yield "${op}(${self.format_expr(fn_idx, sc.lhs)}, ${self.format_expr(fn_idx, sc.rhs)})";
 			}
-			is .Coerce as c -> "${c.kind}(${self.format_expr(fn_idx, c.operand)} -> ${self.format_type(ex.ty)})";
-			is .StructInit as si -> "${self[si.sid].link_name}{${self.format_expr_args(fn_idx, si.fields)}}";
-			is .EnumInit as ei -> "${self[ei.eid].link_name}::#${ei.variant_idx}(${self.format_expr_args(fn_idx, ei.args)})";
-			is .TupleInit as ti -> "(${self.format_expr_args(fn_idx, ti.elems)})";
-			is .ArrayInit as ai -> "[${self.format_expr_args(fn_idx, ai.elems)}]";
-			is .ClosureInit as ci -> "closure(@${self.fn_link_name(ci.trampoline)}, caps=${ci.captures.count})";
-			is .CallDirect as cd -> "call @${self.fn_link_name(cd.fn_id)}(${self.format_expr_args(fn_idx, cd.args)})";
-			is .CallExtern as ce -> "call_extern @${self[ce.ext_id].link_name}(${self.format_expr_args(fn_idx, ce.args)})";
-			is .CallFunctionPtr as cp -> "call_fp(${self.format_expr(fn_idx, cp.callee)}; ${self.format_expr_args(fn_idx, cp.args)})";
-			is .CallClosure as cc -> "call_closure(${self.format_expr(fn_idx, cc.callee)}; ${self.format_expr_args(fn_idx, cc.args)})";
-			is .CallIntrinsic as ci -> "intrinsic.${ci.intr}(${self.format_expr_args(fn_idx, ci.args)})";
-			is .EuWrap as w -> {
+			is .Coerce c -> "${c.kind}(${self.format_expr(fn_idx, c.operand)} -> ${self.format_type(ex.ty)})";
+			is .StructInit si -> "${self[si.sid].link_name}{${self.format_expr_args(fn_idx, si.fields)}}";
+			is .EnumInit ei -> "${self[ei.eid].link_name}::#${ei.variant_idx}(${self.format_expr_args(fn_idx, ei.args)})";
+			is .TupleInit ti -> "(${self.format_expr_args(fn_idx, ti.elems)})";
+			is .ArrayInit ai -> "[${self.format_expr_args(fn_idx, ai.elems)}]";
+			is .ClosureInit ci -> "closure(@${self.fn_link_name(ci.trampoline)}, caps=${ci.captures.count})";
+			is .CallDirect cd -> "call @${self.fn_link_name(cd.fn_id)}(${self.format_expr_args(fn_idx, cd.args)})";
+			is .CallExtern ce -> "call_extern @${self[ce.ext_id].link_name}(${self.format_expr_args(fn_idx, ce.args)})";
+			is .CallFunctionPtr cp -> "call_fp(${self.format_expr(fn_idx, cp.callee)}; ${self.format_expr_args(fn_idx, cp.args)})";
+			is .CallClosure cc -> "call_closure(${self.format_expr(fn_idx, cc.callee)}; ${self.format_expr_args(fn_idx, cc.args)})";
+			is .CallIntrinsic ci -> "intrinsic.${ci.intr}(${self.format_expr_args(fn_idx, ci.args)})";
+			is .EuWrap w -> {
 				val tag = if (w.is_ok) "ok" else "err";
 				val inner = when (w.value) {
-					is .SOME as v -> self.format_expr(fn_idx, v.value);
+					is .SOME v -> self.format_expr(fn_idx, v.value);
 					is .NONE -> "";
 				};
 				yield "eu_${tag}(${inner})";
 			}
-			is .Try as tr -> "try(${self.format_expr(fn_idx, tr.operand)})";
-			is .Unwrap as uw -> "unwrap(${self.format_expr(fn_idx, uw.operand)})";
-			is .Catch as ct -> "catch(${self.format_expr(fn_idx, ct.operand)})";
-			is .SafeNav as sn -> "safe_nav(${self.format_expr(fn_idx, sn.base)}, steps=${sn.steps.count})";
-			is .Elvis as el -> "elvis(${self.format_expr(fn_idx, el.lhs)})";
-			is .If as ie -> "if(${self.format_expr(fn_idx, ie.cond)}, ${self.format_expr(fn_idx, ie.then_expr)}, ${self.format_expr(fn_idx, ie.else_expr)})";
-			is .Match as mt -> "match(arms=${mt.arms.count})";
-			is .TagTest as tt -> "tag_test(${self.format_expr(fn_idx, tt.subject)}, tag=${tt.check.tag_value})";
-			is .RangeTest as rt -> "range_test(${self.format_expr(fn_idx, rt.val_expr)}, ${self.format_expr(fn_idx, rt.start_expr)}, ${self.format_expr(fn_idx, rt.end_expr)})";
-			is .Interp as ip -> "interp(${self.format_expr_args(fn_idx, ip.parts)})";
-			is .Block as blk -> if (blk.catches_yield) "yield_block(stmts=${blk.stmts.count})" else "block(stmts=${blk.stmts.count})";
+			is .Try tr -> "try(${self.format_expr(fn_idx, tr.operand)})";
+			is .Unwrap uw -> "unwrap(${self.format_expr(fn_idx, uw.operand)})";
+			is .Catch ct -> "catch(${self.format_expr(fn_idx, ct.operand)})";
+			is .SafeNav sn -> "safe_nav(${self.format_expr(fn_idx, sn.base)}, steps=${sn.steps.count})";
+			is .Elvis el -> "elvis(${self.format_expr(fn_idx, el.lhs)})";
+			is .If ie -> "if(${self.format_expr(fn_idx, ie.cond)}, ${self.format_expr(fn_idx, ie.then_expr)}, ${self.format_expr(fn_idx, ie.else_expr)})";
+			is .Match mt -> "match(arms=${mt.arms.count})";
+			is .TagTest tt -> "tag_test(${self.format_expr(fn_idx, tt.subject)}, tag=${tt.check.tag_value})";
+			is .RangeTest rt -> "range_test(${self.format_expr(fn_idx, rt.val_expr)}, ${self.format_expr(fn_idx, rt.start_expr)}, ${self.format_expr(fn_idx, rt.end_expr)})";
+			is .Interp ip -> "interp(${self.format_expr_args(fn_idx, ip.parts)})";
+			is .Block blk -> if (blk.catches_yield) "yield_block(stmts=${blk.stmts.count})" else "block(stmts=${blk.stmts.count})";
 		};
 	}
 
@@ -156,7 +156,7 @@ impl Module {
 		val st = f[sid];
 		val pad = self.indent_str(depth);
 		return when (st.kind) {
-			is .Block as b -> {
+			is .Block b -> {
 				var sb = StringBuilder();
 				sb.append("${pad}{\n");
 				for (i in 0..<b.stmts.count) {
@@ -165,52 +165,52 @@ impl Module {
 				sb.append("${pad}}\n");
 				yield sb.to_str();
 			}
-			is .Expr as e -> "${pad}expr ${self.format_expr(fn_idx, e.expr)}\n";
-			is .LocalInit as li -> {
+			is .Expr e -> "${pad}expr ${self.format_expr(fn_idx, e.expr)}\n";
+			is .LocalInit li -> {
 				val loc = f[li.local];
 				val rhs = when (li.init) {
-					is .SOME as v -> " = ${self.format_expr(fn_idx, v.value)}";
+					is .SOME v -> " = ${self.format_expr(fn_idx, v.value)}";
 					is .NONE -> " = zero";
 				};
 				yield "${pad}let %${loc.name}(${li.local}): ${self.format_type(loc.ty)}${rhs}\n";
 			}
-			is .Assign as a -> "${pad}store ${self.format_place(fn_idx, a.place)} = ${self.format_expr(fn_idx, a.value)}\n";
-			is .If as ifs -> {
+			is .Assign a -> "${pad}store ${self.format_place(fn_idx, a.place)} = ${self.format_expr(fn_idx, a.value)}\n";
+			is .If ifs -> {
 				var sb = StringBuilder();
 				sb.append("${pad}if ${self.format_expr(fn_idx, ifs.cond)}\n");
 				sb.append(self.format_stmt(fn_idx, ifs.then_stmt, depth + 1));
-				if (ifs.else_stmt is .SOME as el) {
+				if (ifs.else_stmt is .SOME el) {
 					sb.append("${pad}else\n");
 					sb.append(self.format_stmt(fn_idx, el.value, depth + 1));
 				}
 				yield sb.to_str();
 			}
-			is .While as wh -> {
+			is .While wh -> {
 				var sb = StringBuilder();
 				sb.append("${pad}while ${self.format_expr(fn_idx, wh.cond)}\n");
 				sb.append(self.format_stmt(fn_idx, wh.body, depth + 1));
 				yield sb.to_str();
 			}
-			is .For as fl -> {
+			is .For fl -> {
 				val info = f.for_loop_at(fl.for_id);
 				var sb = StringBuilder();
 				sb.append("${pad}for ${fl.for_id} idx=${info.idx_local} end=${self.format_expr(fn_idx, info.end_expr)}\n");
-				if (info.elem_setup is .SOME as es) sb.append(self.format_stmt(fn_idx, es.value, depth + 1));
+				if (info.elem_setup is .SOME es) sb.append(self.format_stmt(fn_idx, es.value, depth + 1));
 				sb.append(self.format_stmt(fn_idx, info.body, depth + 1));
 				yield sb.to_str();
 			}
-			is .Match as mt -> "${pad}match (arms=${mt.arms.count})\n";
-			is .Return as r -> when (r.value) {
-				is .SOME as v -> "${pad}return ${self.format_expr(fn_idx, v.value)}\n";
+			is .Match mt -> "${pad}match (arms=${mt.arms.count})\n";
+			is .Return r -> when (r.value) {
+				is .SOME v -> "${pad}return ${self.format_expr(fn_idx, v.value)}\n";
 				is .NONE -> "${pad}return\n";
 			};
 			is .Break -> "${pad}break\n";
 			is .Continue -> "${pad}continue\n";
-			is .Yield as y -> when (y.value) {
-				is .SOME as v -> "${pad}yield ${self.format_expr(fn_idx, v.value)}\n";
+			is .Yield y -> when (y.value) {
+				is .SOME v -> "${pad}yield ${self.format_expr(fn_idx, v.value)}\n";
 				is .NONE -> "${pad}yield\n";
 			};
-			is .Defer as d -> {
+			is .Defer d -> {
 				var sb = StringBuilder();
 				sb.append("${pad}defer\n");
 				sb.append(self.format_stmt(fn_idx, d.body, depth + 1));
@@ -271,7 +271,7 @@ impl Module {
 				sb.append("%${loc.name}: ${self.format_type(loc.ty)}");
 			}
 			sb.append("): ${self.format_type(f.ret_ty)}\n");
-			if (f.body is .SOME as b) {
+			if (f.body is .SOME b) {
 				sb.append(self.format_stmt(fi, b.value, 1));
 			}
 		}

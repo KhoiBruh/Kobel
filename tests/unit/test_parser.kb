@@ -27,18 +27,18 @@ fn test_expression_parsing() {
 	val ek = ast.expr(expr).kind;
 
 	assert_true(ek is AstExprKind.Binary, "Root node must be binary expr");
-	if (ek is AstExprKind.Binary as bin_root) {
+	if (ek is AstExprKind.Binary bin_root) {
 		assert_true(bin_root.op == TokenType.PLUS, "Root operator must be '+'");
 
 		val lk = ast.expr(bin_root.left).kind;
 		assert_true(lk is AstExprKind.Literal, "Left child must be literal 1");
-		if (lk is AstExprKind.Literal as left_lit) {
+		if (lk is AstExprKind.Literal left_lit) {
 			assert_eq_str(left_lit.raw_text, "1", "Left literal text must be 1");
 		}
 
 		val rk = ast.expr(bin_root.right).kind;
 		assert_true(rk is AstExprKind.Binary, "Right child must be binary expr (2 * 3)");
-		if (rk is AstExprKind.Binary as bin_mul) {
+		if (rk is AstExprKind.Binary bin_mul) {
 			assert_true(bin_mul.op == TokenType.STAR, "Inner operator must be '*'");
 		}
 	}
@@ -61,17 +61,17 @@ fn test_call_and_member_parsing() {
 	val ek = ast.expr(expr).kind;
 
 	assert_true(ek is AstExprKind.Call, "Top node must be CallExpr");
-	if (ek is AstExprKind.Call as call_expr) {
+	if (ek is AstExprKind.Call call_expr) {
 		assert_eq_usz(call_expr.args.len(), 2, "Call must have 2 arguments");
 
 		val ck = ast.expr(call_expr.callee).kind;
 		assert_true(ck is AstExprKind.Member, "Callee must be MemberExpr");
-		if (ck is AstExprKind.Member as mem_expr) {
+		if (ck is AstExprKind.Member mem_expr) {
 			assert_eq_str(mem_expr.member, "move_to", "Member name must be 'move_to'");
 
 			val ok = ast.expr(mem_expr.object).kind;
 			assert_true(ok is AstExprKind.Ident, "Object must be Identifier");
-			if (ok is AstExprKind.Ident as id_expr) {
+			if (ok is AstExprKind.Ident id_expr) {
 				assert_eq_str(id_expr.name, "player", "Identifier name must be 'player'");
 			}
 		}
@@ -95,7 +95,7 @@ fn test_type_parsing() {
 	val tk = ast.type_ref(type_id).kind;
 
 	assert_true(tk is AstTypeKind.Named, "Parsed type must be NamedType");
-	if (tk is AstTypeKind.Named as named) {
+	if (tk is AstTypeKind.Named named) {
 		assert_eq_str(named.name, "std.collections.List", "Type path must match");
 		assert_eq_usz(named.type_args.len(), 1, "Type must have 1 generic argument");
 
@@ -147,11 +147,11 @@ fn test_nullable_pointer_parsing() {
 	val nested_ty = p_nested.parse_type();
 	val ntk = ast.type_ref(nested_ty).kind;
 	assert_true(ntk is AstTypeKind.Pointer, "&?*i32 must be PointerType");
-	if (ntk is AstTypeKind.Pointer as outer) {
+	if (ntk is AstTypeKind.Pointer outer) {
 		assert_true(outer.mutable && !outer.nullable, "Outer & in &?*i32 must be mutable non-null");
 		val inner_tk = ast.type_ref(outer.pointee).kind;
 		assert_true(inner_tk is AstTypeKind.Pointer, "Pointee of &?*i32 must be PointerType");
-		if (inner_tk is AstTypeKind.Pointer as inner) {
+		if (inner_tk is AstTypeKind.Pointer inner) {
 			assert_true(!inner.mutable && inner.nullable, "Inner ?* in &?*i32 must be read-only nullable");
 		}
 	}
@@ -190,7 +190,7 @@ fn test_statement_parsing() {
 	val sk = ast.stmt(stmt).kind;
 
 	assert_true(sk is AstStmtKind.VarDecl, "Must be VarDeclStmt");
-	if (sk is AstStmtKind.VarDecl as var_decl) {
+	if (sk is AstStmtKind.VarDecl var_decl) {
 		assert_true(!var_decl.mutable, "VarDecl must be immutable (val)");
 		assert_eq_str(var_decl.name, "total", "VarDecl name must be 'total'");
 		assert_true(var_decl.type_annotation.is_some(), "VarDecl must have type annotation");
@@ -229,27 +229,27 @@ fn test_full_program_parsing() {
 
 	assert_eq_usz(parser.errors.len, 0, "Parser must have 0 syntax errors");
 	assert_true(pk is AstDeclKind.Program, "Root node must be Program");
-	if (pk is AstDeclKind.Program as prog) {
+	if (pk is AstDeclKind.Program prog) {
 		assert_eq_usz(prog.decls.len(), 5, "Program must contain 5 declarations");
 
 		// Decl 0: ModuleDecl
 		val d0 = ast.decl(ast.decl_at(prog.decls, 0)).kind;
 		assert_true(d0 is AstDeclKind.Module, "Decl 0 must be DECL_MODULE");
-		if (d0 is AstDeclKind.Module as m_decl) {
+		if (d0 is AstDeclKind.Module m_decl) {
 			assert_eq_str(m_decl.full_path, "sample.math", "Module path must match");
 		}
 
 		// Decl 1: UseDecl
 		val d1 = ast.decl(ast.decl_at(prog.decls, 1)).kind;
 		assert_true(d1 is AstDeclKind.Use, "Decl 1 must be DECL_USE");
-		if (d1 is AstDeclKind.Use as u_decl) {
+		if (d1 is AstDeclKind.Use u_decl) {
 			assert_eq_str(u_decl.full_path, "std.io.println", "Use path must match");
 		}
 
 		// Decl 2: StructDecl
 		val d2 = ast.decl(ast.decl_at(prog.decls, 2)).kind;
 		assert_true(d2 is AstDeclKind.Struct, "Decl 2 must be DECL_STRUCT");
-		if (d2 is AstDeclKind.Struct as s_decl) {
+		if (d2 is AstDeclKind.Struct s_decl) {
 			assert_eq_str(s_decl.name, "Vector2D", "Struct name must match");
 			assert_true(s_decl.public, "Struct must be pub");
 			assert_eq_usz(s_decl.fields.len(), 2, "Struct must have 2 fields");
@@ -258,7 +258,7 @@ fn test_full_program_parsing() {
 		// Decl 3: FnDecl (add)
 		val d3 = ast.decl(ast.decl_at(prog.decls, 3)).kind;
 		assert_true(d3 is AstDeclKind.Fn, "Decl 3 must be DECL_FN");
-		if (d3 is AstDeclKind.Fn as fn_add) {
+		if (d3 is AstDeclKind.Fn fn_add) {
 			assert_eq_str(fn_add.name, "add", "Function name must be 'add'");
 			assert_true(fn_add.public, "Function must be pub");
 			assert_eq_usz(fn_add.params.len(), 2, "Function must have 2 params");
@@ -267,7 +267,7 @@ fn test_full_program_parsing() {
 		// Decl 4: FnDecl (main)
 		val d4 = ast.decl(ast.decl_at(prog.decls, 4)).kind;
 		assert_true(d4 is AstDeclKind.Fn, "Decl 4 must be DECL_FN");
-		if (d4 is AstDeclKind.Fn as fn_main) {
+		if (d4 is AstDeclKind.Fn fn_main) {
 			assert_eq_str(fn_main.name, "main", "Function name must be 'main'");
 			assert_true(!fn_main.public, "Function must not be pub");
 			assert_eq_usz(fn_main.params.len(), 0, "Main must have 0 params");
@@ -287,7 +287,7 @@ fn test_adjacent_strings_parsing() {
 	val e1k = ast.expr(expr1).kind;
 
 	assert_true(e1k is AstExprKind.Literal, "Must be literal expr");
-	if (e1k is AstExprKind.Literal as lit1) {
+	if (e1k is AstExprKind.Literal lit1) {
 		assert_eq_str(lit1.raw_text, "\"hello world\"", "Concatenated literal must be '\"hello world\"'");
 	}
 
@@ -299,7 +299,7 @@ fn test_adjacent_strings_parsing() {
 	val e2k = ast.expr(expr2).kind;
 
 	assert_true(e2k is AstExprKind.Literal, "Must be literal expr");
-	if (e2k is AstExprKind.Literal as lit2) {
+	if (e2k is AstExprKind.Literal lit2) {
 		assert_eq_str(lit2.raw_text, "\"abc\"", "Concatenated literal must be '\"abc\"'");
 	}
 
@@ -315,7 +315,7 @@ fn test_multiline_string_parsing() {
 	val ek = ast.expr(expr).kind;
 
 	assert_true(ek is AstExprKind.Literal, "Must be literal expr");
-	if (ek is AstExprKind.Literal as lit) {
+	if (ek is AstExprKind.Literal lit) {
 		assert_eq_str(lit.raw_text, "\"line 1\nline 2\"", "Trimmed multiline literal must keep raw trimmed text");
 	}
 
@@ -333,22 +333,22 @@ fn test_safe_member_and_elvis_parsing() {
 	val ek = ast.expr(expr).kind;
 
 	assert_true(ek is AstExprKind.Elvis, "Root node must be ElvisExpr");
-	if (ek is AstExprKind.Elvis as elvis) {
+	if (ek is AstExprKind.Elvis elvis) {
 		val lk = ast.expr(elvis.lhs).kind;
 		assert_true(lk is AstExprKind.Member, "LHS must be MemberExpr");
-		if (lk is AstExprKind.Member as name_mem) {
+		if (lk is AstExprKind.Member name_mem) {
 			assert_true(name_mem.is_safe, "name_mem must be safe");
 			assert_eq_str(name_mem.member, "name", "Member must be 'name'");
 
 			val ok = ast.expr(name_mem.object).kind;
 			assert_true(ok is AstExprKind.Member, "inner_obj must be MemberExpr");
-			if (ok is AstExprKind.Member as prof_mem) {
+			if (ok is AstExprKind.Member prof_mem) {
 				assert_true(prof_mem.is_safe, "prof_mem must be safe");
 				assert_eq_str(prof_mem.member, "profile", "Member must be 'profile'");
 
 				val uk = ast.expr(prof_mem.object).kind;
 				assert_true(uk is AstExprKind.Ident, "user_obj must be IdentifierExpr");
-				if (uk is AstExprKind.Ident as user_id) {
+				if (uk is AstExprKind.Ident user_id) {
 					assert_eq_str(user_id.name, "user", "Identifier must be 'user'");
 				}
 			}
@@ -377,9 +377,9 @@ fn test_val_var_self_rejected() {
 	check_bad_program_syntax("impl S { op plus(*self, val rhs: S): S {} }", "Must reject 'val' in op parameter");
 	check_bad_program_syntax("fn f() { val g = { var x -> x }; }", "Must reject 'var' in lambda parameter");
 	check_bad_program_syntax("fn f() { val g = { val x -> x }; }", "Must reject 'val' in lambda parameter");
-	check_bad_program_syntax("fn f(x: *Node): bool { return x is Literal as var lit; }", "Must reject 'is Type as var alias'");
-	check_bad_program_syntax("fn f(x: *Node): bool { return x is Literal as &lit; }", "Must reject 'is Type as &alias'");
-	check_bad_program_syntax("fn f(x: *Node): bool { return x is Literal as val lit; }", "Must reject 'is Type as val alias'");
+	check_bad_program_syntax("fn f(x: *Node): bool { return x is Literal var lit; }", "Must reject 'is Type var alias'");
+	check_bad_program_syntax("fn f(x: *Node): bool { return x is Literal val lit; }", "Must reject 'is Type val alias'");
+	check_bad_program_syntax("fn f(x: *Node): bool { return x is Literal as lit; }", "Must reject removed 'is Type as alias'");
 
 	val src_valid = "impl S { fn f(*self, a: i32, b: *i32, c: &i32) {} fn g(&self) {} fn h(self) {} }";
 	var l_valid = Lexer(src_valid);
@@ -400,17 +400,17 @@ fn test_not_is_parsing() {
 	assert_eq_usz(p.errors.len, 0, "Valid '!is' expressions must parse without errors");
 	assert_true(ast.decl(prog).kind is AstDeclKind.Program, "Parsed node must be Program");
 
-	val bad_infix = "fn f(x: Shape): bool { return x !is Circle as c; }";
+	val bad_infix = "fn f(x: Shape): bool { return x !is Circle c; }";
 	var l_bad1 = Lexer(bad_infix);
 	var p_bad1 = Parser(l_bad1.tokenize(), ast);
 	p_bad1.parse_program();
-	assert_true(p_bad1.errors.len >= 1, "Must reject 'x !is Type as alias'");
+	assert_true(p_bad1.errors.len >= 1, "Must reject 'x !is Type alias'");
 
-	val bad_prefix = "fn f(x: Shape): i32 { return when (x) { !is Circle as c -> 1; else -> 0; }; }";
+	val bad_prefix = "fn f(x: Shape): i32 { return when (x) { !is Circle c -> 1; else -> 0; }; }";
 	var l_bad2 = Lexer(bad_prefix);
 	var p_bad2 = Parser(l_bad2.tokenize(), ast);
 	p_bad2.parse_program();
-	assert_true(p_bad2.errors.len >= 1, "Must reject '!is Type as alias' in when arm");
+	assert_true(p_bad2.errors.len >= 1, "Must reject '!is Type alias' in when arm");
 
 	val src_list = "fn f(x: Shape): bool { when (x) { is [.Circle, .Rect] -> return true; !is [Empty] -> return false; else -> {} } return x is [Circle, Rect] && x !is [Empty]; }";
 	var l_list = Lexer(src_list);
@@ -418,13 +418,13 @@ fn test_not_is_parsing() {
 	p_list.parse_program();
 	assert_eq_usz(p_list.errors.len, 0, "Valid 'is [...]' and '!is [...]' must parse without errors");
 
-	val bad_list_alias = "fn f(x: Shape): bool { return x is [Circle, Rect] as c; }";
+	val bad_list_alias = "fn f(x: Shape): bool { return x is [Circle, Rect] c; }";
 	var l_bad3 = Lexer(bad_list_alias);
 	var p_bad3 = Parser(l_bad3.tokenize(), ast);
 	p_bad3.parse_program();
-	assert_eq_usz(p_bad3.errors.len, 1, "Must reject 'x is [A, B] as alias' with single error");
+	assert_eq_usz(p_bad3.errors.len, 1, "Must reject 'x is [A, B] alias' with single error");
 
-	val bad_not_list_alias = "fn f(x: Shape): bool { return x !is [Circle, Rect] as c; }";
+	val bad_not_list_alias = "fn f(x: Shape): bool { return x !is [Circle, Rect] c; }";
 	var l_bad4 = Lexer(bad_not_list_alias);
 	var p_bad4 = Parser(l_bad4.tokenize(), ast);
 	p_bad4.parse_program();
@@ -448,27 +448,27 @@ fn test_nested_lambda_in_expr_lambda() {
 	val prog1 = p1.parse_program();
 	assert_eq_usz(p1.errors.len, 0, "Expr lambda wrapping multi-stmt nested lambda must parse cleanly");
 	val pk1 = ast.decl(prog1).kind;
-	if (pk1 is AstDeclKind.Program as pr && pr.decls.count == 1) {
+	if (pk1 is AstDeclKind.Program pr && pr.decls.count == 1) {
 		val fk = ast.decl(ast.decl_at(pr.decls, 0)).kind;
-		if (fk is AstDeclKind.Fn as fn_d && fn_d.body is .SOME as bid) {
+		if (fk is AstDeclKind.Fn fn_d && fn_d.body is .SOME bid) {
 			val bk = ast.stmt(bid.value).kind;
-			if (bk is AstStmtKind.Block as blk) {
+			if (bk is AstStmtKind.Block blk) {
 				assert_eq_usz(blk.statements.len(), 1, "Outer fn body must have 1 statement");
 				val s0k = ast.stmt(ast.stmt_at(blk.statements, 0)).kind;
 				assert_true(s0k is AstStmtKind.VarDecl, "Statement must be VarDeclStmt");
-				if (s0k is AstStmtKind.VarDecl as vd && vd.initializer is .SOME as ini) {
+				if (s0k is AstStmtKind.VarDecl vd && vd.initializer is .SOME ini) {
 					val ik = ast.expr(ini.value).kind;
-					if (ik is AstExprKind.Call as call1) {
+					if (ik is AstExprKind.Call call1) {
 						val outer_lam = ast.expr(ast.expr_at(call1.args, 0)).kind;
 						assert_true(outer_lam is AstExprKind.Lambda, "Arg must be LambdaExpr");
-						if (outer_lam is AstExprKind.Lambda as lam1) {
+						if (outer_lam is AstExprKind.Lambda lam1) {
 							assert_true(lam1.body is ExprOrStmt.Expr, "Outer lambda body must remain Expr, not Stmt");
-							if (lam1.body is ExprOrStmt.Expr as be1) {
+							if (lam1.body is ExprOrStmt.Expr be1) {
 								val b1k = ast.expr(be1.id).kind;
-								if (b1k is AstExprKind.Call as call2 && call2.args.count == 1) {
+								if (b1k is AstExprKind.Call call2 && call2.args.count == 1) {
 									val inner_lam = ast.expr(ast.expr_at(call2.args, 0)).kind;
 									assert_true(inner_lam is AstExprKind.Lambda, "Inner arg must be LambdaExpr");
-									if (inner_lam is AstExprKind.Lambda as lam2) {
+									if (inner_lam is AstExprKind.Lambda lam2) {
 										assert_true(lam2.body is ExprOrStmt.Stmt, "Inner multi-statement lambda body must be Stmt");
 									}
 								}
@@ -518,56 +518,56 @@ fn test_error_union_parsing() {
 	val prog = parser.parse_program();
 	assert_eq_usz(parser.errors.len, 0, "Fault, error union types, !:, ?, and ! must parse cleanly");
 	val pk = ast.decl(prog).kind;
-	if (pk is AstDeclKind.Program as pr) {
+	if (pk is AstDeclKind.Program pr) {
 		assert_eq_usz(pr.decls.len(), 2, "Program must have FaultDecl and FnDecl");
 		val d0k = ast.decl(ast.decl_at(pr.decls, 0)).kind;
 		assert_true(d0k is AstDeclKind.Fault, "First decl must be FaultDecl");
-		if (d0k is AstDeclKind.Fault as flt) {
+		if (d0k is AstDeclKind.Fault flt) {
 			assert_eq_usz(flt.members.len(), 2, "IoError must parse 2 variants");
 			assert_eq_str(ast.enum_member_at(flt.members, 0).description, "Target path missing", "Unit fault description must parse cleanly");
 			assert_eq_str(ast.enum_member_at(flt.members, 1).description, "Failure with status code", "Payload fault description must parse cleanly");
 		}
 		val d1k = ast.decl(ast.decl_at(pr.decls, 1)).kind;
-		if (d1k is AstDeclKind.Fn as f) {
+		if (d1k is AstDeclKind.Fn f) {
 			val p0_ty = ast.param_at(f.params, 0).type_ref;
-			if (p0_ty is .SOME as pt) {
+			if (p0_ty is .SOME pt) {
 				val ptk = ast.type_ref(pt.value).kind;
 				assert_true(ptk is AstTypeKind.ErrorUnion, "Param must parse as ErrorUnionType");
-				if (ptk is AstTypeKind.ErrorUnion as peu) {
+				if (ptk is AstTypeKind.ErrorUnion peu) {
 					assert_true(peu.ok_type.is_some(), "T ! E must have non-null ok_type");
 				}
 			}
 			assert_true(f.return_type.is_some(), "Return !E must exist");
-			if (f.return_type is .SOME as rt) {
+			if (f.return_type is .SOME rt) {
 				val rtk = ast.type_ref(rt.value).kind;
 				assert_true(rtk is AstTypeKind.ErrorUnion, "Return !E must parse as ErrorUnionType");
-				if (rtk is AstTypeKind.ErrorUnion as reu) {
+				if (rtk is AstTypeKind.ErrorUnion reu) {
 					assert_true(reu.ok_type.is_none(), "Void !E must have null ok_type");
 				}
 			}
-			if (f.body is .SOME as bid) {
+			if (f.body is .SOME bid) {
 				val bk = ast.stmt(bid.value).kind;
-				if (bk is AstStmtKind.Block as blk) {
+				if (bk is AstStmtKind.Block blk) {
 					val s0k = ast.stmt(ast.stmt_at(blk.statements, 0)).kind;
-					if (s0k is AstStmtKind.VarDecl as v0 && v0.initializer is .SOME as ini0) {
+					if (s0k is AstStmtKind.VarDecl v0 && v0.initializer is .SOME ini0) {
 						val i0k = ast.expr(ini0.value).kind;
 						assert_true(i0k is AstExprKind.Catch, "!: must parse as CatchExpr");
-						if (i0k is AstExprKind.Catch as ce) {
+						if (i0k is AstExprKind.Catch ce) {
 							assert_eq_str(ce.err_name, "err", "err -> must bind err_name");
 							assert_true(ce.handler is ExprOrStmt.Stmt, "Block catch handler must parse as Stmt");
 						}
 					}
 					val s1k = ast.stmt(ast.stmt_at(blk.statements, 1)).kind;
-					if (s1k is AstStmtKind.VarDecl as v1 && v1.initializer is .SOME as ini1) {
+					if (s1k is AstStmtKind.VarDecl v1 && v1.initializer is .SOME ini1) {
 						val i1k = ast.expr(ini1.value).kind;
-						if (i1k is AstExprKind.Catch as ce1) {
+						if (i1k is AstExprKind.Catch ce1) {
 							assert_true(ce1.handler is ExprOrStmt.Stmt, "return inside !: must parse as Stmt");
 						}
 					}
 					val s2k = ast.stmt(ast.stmt_at(blk.statements, 2)).kind;
-					if (s2k is AstStmtKind.VarDecl as v2 && v2.initializer is .SOME as ini2) {
+					if (s2k is AstStmtKind.VarDecl v2 && v2.initializer is .SOME ini2) {
 						val i2k = ast.expr(ini2.value).kind;
-						if (i2k is AstExprKind.Unary as q_un) {
+						if (i2k is AstExprKind.Unary q_un) {
 							assert_true(q_un.is_postfix && q_un.op == TokenType.QUESTION, "? must parse as postfix UnaryExpr");
 						}
 					}
@@ -603,10 +603,10 @@ fn test_object_and_empty_struct_parsing() {
 	val prog_ok = p_ok.parse_program();
 	assert_eq_usz(p_ok.errors.len, 0, "Valid object declaration and contextual 'object' identifier must parse cleanly");
 	val pk = ast.decl(prog_ok).kind;
-	if (pk is AstDeclKind.Program as pr) {
+	if (pk is AstDeclKind.Program pr) {
 		val d0k = ast.decl(ast.decl_at(pr.decls, 0)).kind;
 		assert_true(d0k is AstDeclKind.Object, "First declaration must parse as ObjectDecl");
-		if (d0k is AstDeclKind.Object as obj) {
+		if (d0k is AstDeclKind.Object obj) {
 			assert_eq_str(obj.name, "Calc", "ObjectDecl name must be preserved");
 			assert_eq_usz(obj.consts.len(), 1, "ObjectDecl must capture consts");
 			assert_eq_usz(obj.methods.len(), 1, "ObjectDecl must capture methods");
@@ -643,7 +643,7 @@ fn test_for_header_parsing() {
 	assert_eq_usz(p1.errors.len, 0, "Half-open range for must parse cleanly");
 	val s1k = ast.stmt(s1).kind;
 	assert_true(s1k is AstStmtKind.For, "Must be ForStmt");
-	if (s1k is AstStmtKind.For as f1) {
+	if (s1k is AstStmtKind.For f1) {
 		assert_eq_str(ast.str_at(f1.var_names, 0), "i", "Loop variable must be 'i'");
 		assert_true(!f1.is_destruct && !f1.mutable, "Plain loop variable must not be destructuring");
 		assert_true(f1.is_range && f1.is_half_open && !f1.is_open, "0..<n must be half-open range");
@@ -655,7 +655,7 @@ fn test_for_header_parsing() {
 	var p2 = Parser(l2.tokenize(), ast);
 	val s2 = p2.parse_statement();
 	assert_eq_usz(p2.errors.len, 0, "Closed range for must parse cleanly");
-	if (ast.stmt(s2).kind is AstStmtKind.For as f2) {
+	if (ast.stmt(s2).kind is AstStmtKind.For f2) {
 		assert_true(f2.is_range && !f2.is_half_open && !f2.is_open, "0..n must be closed range");
 	}
 
@@ -664,7 +664,7 @@ fn test_for_header_parsing() {
 	var p3 = Parser(l3.tokenize(), ast);
 	val s3 = p3.parse_statement();
 	assert_eq_usz(p3.errors.len, 0, "Open range for must parse cleanly");
-	if (ast.stmt(s3).kind is AstStmtKind.For as f3) {
+	if (ast.stmt(s3).kind is AstStmtKind.For f3) {
 		assert_true(f3.is_range && f3.is_open, "1>..<10 must be open range");
 	}
 
@@ -673,7 +673,7 @@ fn test_for_header_parsing() {
 	var p4 = Parser(l4.tokenize(), ast);
 	val s4 = p4.parse_statement();
 	assert_eq_usz(p4.errors.len, 0, "Parenthesized range for must parse cleanly");
-	if (ast.stmt(s4).kind is AstStmtKind.For as f4) {
+	if (ast.stmt(s4).kind is AstStmtKind.For f4) {
 		assert_true(f4.is_range && f4.is_half_open, "(0..<n) must be detected as half-open range");
 	}
 
@@ -682,7 +682,7 @@ fn test_for_header_parsing() {
 	var p5 = Parser(l5.tokenize(), ast);
 	val s5 = p5.parse_statement();
 	assert_eq_usz(p5.errors.len, 0, "val destructuring for must parse cleanly");
-	if (ast.stmt(s5).kind is AstStmtKind.For as f5) {
+	if (ast.stmt(s5).kind is AstStmtKind.For f5) {
 		assert_eq_usz(f5.var_names.len(), 2, "val destructuring must have 2 names");
 		assert_eq_str(ast.str_at(f5.var_names, 1), "b", "Second destructured name must be 'b'");
 		assert_true(f5.is_destruct && !f5.mutable, "val destructuring must be immutable destructuring");
@@ -693,7 +693,7 @@ fn test_for_header_parsing() {
 	var p6 = Parser(l6.tokenize(), ast);
 	val s6 = p6.parse_statement();
 	assert_eq_usz(p6.errors.len, 0, "var destructuring for must parse cleanly");
-	if (ast.stmt(s6).kind is AstStmtKind.For as f6) {
+	if (ast.stmt(s6).kind is AstStmtKind.For f6) {
 		assert_true(f6.is_destruct && f6.mutable, "var destructuring must be mutable destructuring");
 	}
 
@@ -701,7 +701,7 @@ fn test_for_header_parsing() {
 	var p7 = Parser(l7.tokenize(), ast);
 	val s7 = p7.parse_statement();
 	assert_eq_usz(p7.errors.len, 0, "Bare destructuring for must parse cleanly");
-	if (ast.stmt(s7).kind is AstStmtKind.For as f7) {
+	if (ast.stmt(s7).kind is AstStmtKind.For f7) {
 		assert_true(f7.is_destruct && !f7.mutable, "Bare destructuring must be immutable destructuring");
 	}
 
@@ -717,7 +717,7 @@ fn test_nested_generics_gt() {
 	assert_eq_usz(p1.errors.len, 0, "Nested generic type must parse cleanly");
 	val tk = ast.type_ref(ty).kind;
 	assert_true(tk is AstTypeKind.Named, "Outer type must be NamedType");
-	if (tk is AstTypeKind.Named as outer) {
+	if (tk is AstTypeKind.Named outer) {
 		assert_eq_str(outer.name, "List", "Outer name must be List");
 		assert_eq_usz(outer.type_args.len(), 1, "Outer must have 1 type arg");
 		assert_true(ast.type_ref(ast.type_ref_at(outer.type_args, 0)).kind is AstTypeKind.Named, "Inner type arg must be NamedType");
@@ -730,7 +730,7 @@ fn test_nested_generics_gt() {
 	assert_eq_usz(p2.errors.len, 0, "Nested generic call must parse cleanly");
 	val e2k = ast.expr(e2).kind;
 	assert_true(e2k is AstExprKind.Call, "Must be CallExpr");
-	if (e2k is AstExprKind.Call as c2) {
+	if (e2k is AstExprKind.Call c2) {
 		assert_eq_usz(c2.type_args.len(), 1, "Call must have 1 type arg");
 		assert_eq_usz(c2.args.len(), 1, "Call must have 1 arg");
 	}
@@ -741,7 +741,7 @@ fn test_nested_generics_gt() {
 	val e3 = p3.parse_expression(Precedence.NONE);
 	assert_eq_usz(p3.errors.len, 0, "Generic trailing-lambda call must parse cleanly");
 	val e3k = ast.expr(e3).kind;
-	if (e3k is AstExprKind.Call as c3) {
+	if (e3k is AstExprKind.Call c3) {
 		assert_eq_usz(c3.type_args.len(), 1, "Call must have 1 type arg");
 		assert_true(ast.expr(ast.expr_at(c3.args, 0)).kind is AstExprKind.Lambda, "Trailing arg must be LambdaExpr");
 	}
@@ -772,7 +772,7 @@ fn test_interp_hole_parsing() {
 	assert_eq_usz(p3.errors.len, 0, "Interp hole with nested interp string must parse cleanly");
 	val e3k = ast.expr(e3).kind;
 	assert_true(e3k is AstExprKind.Interp, "Must be InterpExpr");
-	if (e3k is AstExprKind.Interp as ip3) {
+	if (e3k is AstExprKind.Interp ip3) {
 		assert_eq_usz(ip3.parts.len(), 1, "Single hole must produce 1 part");
 		assert_true(ast.interp_part_at(ip3.parts, 0) is InterpPart.Hole, "Part must be a Hole");
 	}
@@ -788,7 +788,7 @@ fn test_generic_vs_comparison_disambiguation() {
 	assert_eq_usz(p1.errors.len, 0, "Comparison 'a < b && c > (d)' must parse cleanly");
 	val e1k = ast.expr(e1).kind;
 	assert_true(e1k is AstExprKind.Binary, "Root must be BinaryExpr (&&), not CallExpr");
-	if (e1k is AstExprKind.Binary as root) {
+	if (e1k is AstExprKind.Binary root) {
 		assert_true(root.op == TokenType.AND_AND, "Root op must be '&&'");
 		assert_true(ast.expr(root.left).kind is AstExprKind.Binary, "LHS of && must be BinaryExpr (<)");
 		assert_true(ast.expr(root.right).kind is AstExprKind.Binary, "RHS of && must be BinaryExpr (>)");
@@ -811,8 +811,8 @@ fn test_right_assoc_catch_and_elvis() {
 	assert_eq_usz(p1.errors.len, 0, "Chained !: must parse cleanly");
 	val e1k = ast.expr(e1).kind;
 	assert_true(e1k is AstExprKind.Catch, "Root must be CatchExpr");
-	if (e1k is AstExprKind.Catch as c1) {
-		if (c1.handler is ExprOrStmt.Expr as he) {
+	if (e1k is AstExprKind.Catch c1) {
+		if (c1.handler is ExprOrStmt.Expr he) {
 			assert_true(ast.expr(he.id).kind is AstExprKind.Catch, "'a !: b !: c' must be right-associative");
 		} else {
 			assert_true(false, "Expected Expr catch handler");
@@ -825,8 +825,8 @@ fn test_right_assoc_catch_and_elvis() {
 	assert_eq_usz(p2.errors.len, 0, "Chained ?: must parse cleanly");
 	val e2k = ast.expr(e2).kind;
 	assert_true(e2k is AstExprKind.Elvis, "Root must be ElvisExpr (?:)");
-	if (e2k is AstExprKind.Elvis as b1) {
-		if (b1.rhs is ExprOrStmt.Expr as re) {
+	if (e2k is AstExprKind.Elvis b1) {
+		if (b1.rhs is ExprOrStmt.Expr re) {
 			assert_true(ast.expr(re.id).kind is AstExprKind.Elvis, "'a ?: b ?: c' must be right-associative");
 		} else {
 			assert_true(false, "Expected Expr elvis rhs");
@@ -839,7 +839,7 @@ fn test_right_assoc_catch_and_elvis() {
 	assert_eq_usz(p3.errors.len, 0, "'a = b !: c' must parse cleanly");
 	val e3k = ast.expr(e3).kind;
 	assert_true(e3k is AstExprKind.Assign, "Root must be AssignExpr");
-	if (e3k is AstExprKind.Assign as a3) {
+	if (e3k is AstExprKind.Assign a3) {
 		assert_true(ast.expr(a3.value).kind is AstExprKind.Catch, "RHS of '=' must be CatchExpr");
 	}
 

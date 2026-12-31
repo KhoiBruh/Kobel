@@ -194,7 +194,7 @@ impl Parser {
 			val iter = self.continue_expression_bp(first, 0);
 			val unwrapped = self.ast.unwrap_group(iter);
 			val uk = self.ast[unwrapped].kind;
-			if (uk is AstExprKind.Binary as bin && bin.op in [TokenType.DOT_DOT, TokenType.DOT_DOT_LESS]) {
+			if (uk is AstExprKind.Binary bin && bin.op in [TokenType.DOT_DOT, TokenType.DOT_DOT_LESS]) {
 				is_range = true;
 				is_half_open = bin.op == TokenType.DOT_DOT_LESS;
 				range_start = Option<ExprId>.SOME(bin.left);

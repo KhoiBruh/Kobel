@@ -75,8 +75,8 @@ fn run_tests(): i32 {
 	}
 
 	val a_field = a_info.fields[0].type_id;
-	if (types[a_field].data is TypePayload.Pointer as ap) {
-		if (types[ap.pointee].data is TypePayload.Struct as ap_s) {
+	if (types[a_field].data is TypePayload.Pointer ap) {
+		if (types[ap.pointee].data is TypePayload.Struct ap_s) {
 			if (types[ap_s.sid].name != "B") {
 				println("ASSERTION FAILED: A.b must point at B");
 				return 6;
@@ -91,8 +91,8 @@ fn run_tests(): i32 {
 	}
 
 	val b_field = b_info.fields[0].type_id;
-	if (types[b_field].data is TypePayload.Pointer as bp) {
-		if (types[bp.pointee].data is TypePayload.Struct as bp_s) {
+	if (types[b_field].data is TypePayload.Pointer bp) {
+		if (types[bp.pointee].data is TypePayload.Struct bp_s) {
 			if (types[bp_s.sid].name != "A") {
 				println("ASSERTION FAILED: B.a must point at A");
 				return 7;

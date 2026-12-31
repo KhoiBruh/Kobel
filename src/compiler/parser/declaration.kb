@@ -502,7 +502,7 @@ impl Parser {
 						);
 					}
 					val ck = self.ast[c_decl].kind;
-					if (ck is AstDeclKind.Const as c) {
+					if (ck is AstDeclKind.Const c) {
 						self.ast.decls.at_ptr(c_decl.value as usz).kind = AstDeclKind.Const(
 							"${struct_name}__${c.name}", c.type_ref, c.value, c.public, c.is_mut
 						);
@@ -836,7 +836,7 @@ impl Parser {
 		if (self.check(TokenType.KW_FN)) {
 			val fn_did = self.parse_fn_decl(false);
 			val fk = self.ast[fn_did].kind;
-			if (fk is AstDeclKind.Fn as f && f.body.is_some()) {
+			if (fk is AstDeclKind.Fn f && f.body.is_some()) {
 				self.emit(Token(TokenType.KW_EXTERN, "extern", kw.span), ParseDiag.extern_fn_with_body());
 			}
 			var declarations = List<DeclId>();
@@ -850,7 +850,7 @@ impl Parser {
 		while (!self.check(TokenType.CLOSE_BRACE) && !self.is_end()) {
 			val iter_start = self.current;
 			val decl = self.parse_declaration(out_consts);
-			if (decl is .SOME as d) declarations += d.value;
+			if (decl is .SOME d) declarations += d.value;
 			self.ensure_progress(iter_start);
 		}
 

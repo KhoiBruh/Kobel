@@ -29,12 +29,12 @@ impl TypeResolver {
 	pub fn register_template(&self, did: DeclId) {
 		val dk = self.ast.decl(did).kind;
 		when (dk) {
-			is AstDeclKind.Struct as s -> {
+			is AstDeclKind.Struct s -> {
 				if (!s.type_params.empty()) {
 					self.symtab.gen.struct_templates += self.generic_template(s.name, did, false);
 				}
 			}
-			is AstDeclKind.TypeAlias as td -> {
+			is AstDeclKind.TypeAlias td -> {
 				if (td.is_newtype) {
 					if (!td.type_params.empty()) {
 						self.symtab.gen.struct_templates += self.generic_template(td.name, did, false);
@@ -45,7 +45,7 @@ impl TypeResolver {
 					self.symtab.gen.alias_decls += self.generic_template(td.name, did, false);
 				}
 			}
-			is AstDeclKind.Enum as e -> {
+			is AstDeclKind.Enum e -> {
 				if (!e.type_params.empty()) {
 					var is_payload = false;
 					for (i in 0..<e.members.count) {
@@ -64,13 +64,13 @@ impl TypeResolver {
 					}
 				}
 			}
-			is AstDeclKind.Fn as f -> {
+			is AstDeclKind.Fn f -> {
 				if (!f.type_params.empty()) {
 					self.validate_fn_lambda_rules(did);
 					self.symtab.gen.fn_templates += self.generic_template(f.name, did, false);
 				}
 			}
-			is AstDeclKind.Impl as im -> {
+			is AstDeclKind.Impl im -> {
 				if (!im.type_params.empty()) {
 					for (i in 0..<im.methods.count) {
 						val md = self.ast.decl_at(im.methods, i);
@@ -81,7 +81,7 @@ impl TypeResolver {
 					self.collect_generic_container_methods(im.methods, im.struct_name, false);
 				}
 			}
-			is AstDeclKind.Object as obj -> {
+			is AstDeclKind.Object obj -> {
 				self.collect_generic_container_methods(obj.methods, obj.name, true);
 			}
 			else -> {}
@@ -90,8 +90,8 @@ impl TypeResolver {
 
 	pub fn validate_fn_lambda_rules(&self, did: DeclId) {
 		val d = self.ast.decl(did);
-		if (d.kind is AstDeclKind.Fn as f) {
-			if (f.return_type is .SOME as rt) {
+		if (d.kind is AstDeclKind.Fn f) {
+			if (f.return_type is .SOME rt) {
 				val rk = self.ast.type_ref(rt.value).kind;
 				if (rk is AstTypeKind.Fn) {
 					self.emit_type(rt.value, ResolveDiag.fn_return_lambda());
@@ -103,7 +103,7 @@ impl TypeResolver {
 			var fn_param_count = 0;
 			for (i in 0..<f.params.count) {
 				val p = self.ast.param_at(f.params, i);
-				if (p.type_ref is .SOME as pt) {
+				if (p.type_ref is .SOME pt) {
 					val pk = self.ast.type_ref(pt.value).kind;
 					if (pk is AstTypeKind.Tuple) {
 						self.emit_type(pt.value, ResolveDiag.tuple_param_unpack_only());
@@ -128,7 +128,7 @@ impl TypeResolver {
 		for (i in 0..<methods.count) {
 			val md = self.ast.decl_at(methods, i);
 			val dk = self.ast.decl(md).kind;
-			if (dk is AstDeclKind.Fn as f) {
+			if (dk is AstDeclKind.Fn f) {
 				if (f.type_params.empty()) continue;
 				self.validate_fn_lambda_rules(md);
 				if (is_object) {
@@ -234,14 +234,14 @@ impl TypeResolver {
 	pub fn type_token(*self, tid: TypeId): str {
 		val ty = self.types[tid];
 		return when (ty.data) {
-			is TypePayload.Pointer as p -> {
+			is TypePayload.Pointer p -> {
 				val q = if (p.nullable) "q" else "";
 				val m = if (p.mutable) "mut_" else "";
 				yield "${q}${m}ptr_${self.type_token(p.pointee)}";
 			}
-			is TypePayload.Array as at -> "arr${at.length}_${self.type_token(at.elem)}";
-			is TypePayload.Struct as s -> self.types[s.sid].name;
-			is TypePayload.Enum as e -> self.types[e.eid].name;
+			is TypePayload.Array at -> "arr${at.length}_${self.type_token(at.elem)}";
+			is TypePayload.Struct s -> self.types[s.sid].name;
+			is TypePayload.Enum e -> self.types[e.eid].name;
 			else -> when (ty.kind) {
 				DataType.NONE -> "none";
 				DataType.BOOL -> "bool";
@@ -268,10 +268,10 @@ impl TypeResolver {
 		val tk = self.ast.type_ref(tid).kind;
 		return when (tk) {
 			is AstTypeKind.Pointer -> 8;
-			is AstTypeKind.Array as a -> a.size * self.ast_type_size(a.elem);
-			is AstTypeKind.Named as n -> {
+			is AstTypeKind.Array a -> a.size * self.ast_type_size(a.elem);
+			is AstTypeKind.Named n -> {
 				val sym_opt = self.symtab.lookup(n.name);
-				if (sym_opt is .SOME as sid) yield self.types.type_size(self.symtab[sid.value].type_id);
+				if (sym_opt is .SOME sid) yield self.types.type_size(self.symtab[sid.value].type_id);
 				yield prim_c_size(n.name) as usz;
 			}
 			else -> 8;
@@ -297,16 +297,16 @@ impl TypeResolver {
 		val tk = self.types.type_kind(ty);
 		if (tk == DataType.NONE) return;
 		if (tk == DataType.FN) {
-			if (err_span is .SOME as sp) self.emit_span(sp.value, ResolveDiag.generic_arg_lambda());
+			if (err_span is .SOME sp) self.emit_span(sp.value, ResolveDiag.generic_arg_lambda());
 			return;
 		}
 
 		var cur_ty = ty;
-		if (self.types[cur_ty].data is TypePayload.Pointer as p) cur_ty = p.pointee;
+		if (self.types[cur_ty].data is TypePayload.Pointer p) cur_ty = p.pointee;
 
 		var aname = "";
 		val cd = self.types[cur_ty].data;
-		if (cd is TypePayload.Struct as s) {
+		if (cd is TypePayload.Struct s) {
 			aname = self.types[s.sid].name;
 		} else {
 			val prim = prim_kind_name(self.types.type_kind(cur_ty));
@@ -317,15 +317,15 @@ impl TypeResolver {
 		for (b in bounds) {
 			val bt_opt = self.types.find_trait(b);
 			if (bt_opt is .NONE) {
-				if (err_span is .SOME as sp) self.emit_span(sp.value, ResolveDiag.unknown_trait_bound(b));
+				if (err_span is .SOME sp) self.emit_span(sp.value, ResolveDiag.unknown_trait_bound(b));
 				continue;
 			}
 			val bt_id = when (bt_opt) {
-				is .SOME as bi -> bi.value;
+				is .SOME bi -> bi.value;
 				is .NONE -> TraitId(0);
 			};
 			if (!self.types[bt_id].has_impl(aname)) {
-				if (err_span is .SOME as sp) self.emit_span(sp.value, ResolveDiag.missing_trait_bound(aname, b));
+				if (err_span is .SOME sp) self.emit_span(sp.value, ResolveDiag.missing_trait_bound(aname, b));
 			}
 		}
 	}

@@ -79,17 +79,17 @@ impl TypeResolver {
 	fn resolve_type_variant(&self, err_span: Span, owner_ty: TypeId, variant: str): TypeId {
 		if (variant.empty()) return owner_ty;
 		val od = self.types[owner_ty].data;
-		if (od is TypePayload.Struct as s) {
+		if (od is TypePayload.Struct s) {
 			val s_info = self.types[s.sid];
 			var ei_opt = self.types.find_enum(s_info.c_name);
 			if (ei_opt.is_none()) ei_opt = self.types.find_enum(s_info.name);
-			if (ei_opt is .SOME as eid) {
+			if (ei_opt is .SOME eid) {
 				val ei = self.types[eid.value];
 				if (ei.is_payload) {
 					val mi_opt = ei.find_member_idx(variant);
-					if (mi_opt is .SOME as mi) {
+					if (mi_opt is .SOME mi) {
 						val mem = ei.members[mi.value];
-						if (mem.payload_ty is .SOME as pt) return pt.value;
+						if (mem.payload_ty is .SOME pt) return pt.value;
 					}
 					self.emit_span(err_span, ResolveDiag.enum_no_variant(ei.name, variant));
 					return self.types.t_none();
@@ -106,12 +106,12 @@ impl TypeResolver {
 		&self, err_span: Span, name: str, *type_args: List<TypeRefId>, variant: str
 	): TypeId {
 		val subst_res = self.subst.lookup(name);
-		if (subst_res is .SOME as sr) return sr.value;
+		if (subst_res is .SOME sr) return sr.value;
 
-		if (name == "Self" && self.current_self_type is .SOME as st_opt) {
+		if (name == "Self" && self.current_self_type is .SOME st_opt) {
 			val self_ty = st_opt.value;
 			val sd = self.types[self_ty].data;
-			if (sd is TypePayload.Struct as s) {
+			if (sd is TypePayload.Struct s) {
 				val s_info = self.types[s.sid];
 				if (s_info.is_object) {
 					self.emit_span(err_span, ResolveDiag.object_as_type(s_info.name));
@@ -123,9 +123,9 @@ impl TypeResolver {
 
 		if (name.starts_with("Self.")) {
 			val assoc = name.slice(5);
-			if (self.current_self_type is .SOME as st_opt) {
+			if (self.current_self_type is .SOME st_opt) {
 				val sd = self.types[st_opt.value].data;
-				if (sd is TypePayload.Struct as s) {
+				if (sd is TypePayload.Struct s) {
 					val self_name = self.types[s.sid].name;
 					val bound_opt = self.symtab.find_assoc_type(self_name, assoc);
 					if (bound_opt is .NONE) {
@@ -133,7 +133,7 @@ impl TypeResolver {
 						return self.types.t_none();
 					}
 					val bound = when (bound_opt) {
-						is .SOME as b -> b.value;
+						is .SOME b -> b.value;
 						is .NONE -> self.types.t_none();
 					};
 					val bk = self.types.type_kind(bound);
@@ -149,23 +149,23 @@ impl TypeResolver {
 		}
 
 		val prim = self.types.resolve_prim_name(name);
-		if (prim is .SOME as p) return p.value;
+		if (prim is .SOME p) return p.value;
 
 		if (type_args.len > 0) {
 			val atmpl = self.find_alias_template(name);
-			if (atmpl is .SOME as at) {
+			if (atmpl is .SOME at) {
 				val aty = self.resolve_alias_template(at.value, type_args, err_span);
 				return self.resolve_type_variant(err_span, aty, variant);
 			}
 			val tmpl = self.find_struct_template(name);
-			if (tmpl is .SOME as st) {
+			if (tmpl is .SOME st) {
 				val cty = self.instantiate_struct(st.value, type_args);
 				return self.resolve_type_variant(err_span, cty, variant);
 			}
 		}
 
 		val sym_opt = self.symtab.lookup(name);
-		if (sym_opt is .SOME as sym_id) {
+		if (sym_opt is .SOME sym_id) {
 			val sym = self.symtab[sym_id.value];
 			if (sym.kind == SymbolKind.OBJECT) {
 				self.emit_span(err_span, ResolveDiag.object_as_type(sym.name));
@@ -175,7 +175,7 @@ impl TypeResolver {
 		}
 
 		val adecl = self.find_alias_decl(name);
-		if (adecl is .SOME as ad) {
+		if (adecl is .SOME ad) {
 			val aty = self.resolve_alias_decl(ad.value, err_span);
 			return self.resolve_type_variant(err_span, aty, variant);
 		}
@@ -188,12 +188,12 @@ impl TypeResolver {
 		val node = self.ast.type_ref(tid);
 		val err_span = node.span;
 		return when (node.kind) {
-			is AstTypeKind.Named as named -> {
+			is AstTypeKind.Named named -> {
 				val args = self.ast.type_ref_list(named.type_args);
 				yield self.resolve_named_type_parts(err_span, named.name, args, named.variant);
 			}
 
-			is AstTypeKind.Pointer as ptr_ast -> {
+			is AstTypeKind.Pointer ptr_ast -> {
 				val errs_before = self.errors.len;
 				val pointee = self.resolve_ast_type(ptr_ast.pointee);
 				val pk = self.types.type_kind(pointee);
@@ -211,7 +211,7 @@ impl TypeResolver {
 				yield res;
 			}
 
-			is AstTypeKind.Array as arr_ast -> {
+			is AstTypeKind.Array arr_ast -> {
 				val elem = self.resolve_ast_type(arr_ast.elem);
 				if (self.types.type_kind(elem) == DataType.FN) {
 					self.emit_span(err_span, ResolveDiag.array_of_lambda());
@@ -219,7 +219,7 @@ impl TypeResolver {
 				yield self.types.array_type(elem, arr_ast.size);
 			}
 
-			is AstTypeKind.FnPtr as fp_ast -> {
+			is AstTypeKind.FnPtr fp_ast -> {
 				var p_types = List<TypeId>();
 				val pts = self.ast.type_ref_list(fp_ast.param_types);
 				for (pt in pts) {
@@ -236,7 +236,7 @@ impl TypeResolver {
 				yield self.types.fn_ptr_type(p_types, ret_ty);
 			}
 
-			is AstTypeKind.Fn as fn_ast -> {
+			is AstTypeKind.Fn fn_ast -> {
 				var p_types = List<TypeId>();
 				val pts = self.ast.type_ref_list(fn_ast.param_types);
 				for (pt in pts) {
@@ -253,7 +253,7 @@ impl TypeResolver {
 				yield self.types.fn_type(p_types, ret_ty);
 			}
 
-			is AstTypeKind.Tuple as tup_ast -> {
+			is AstTypeKind.Tuple tup_ast -> {
 				var elems = List<TypeId>();
 				val els = self.ast.type_ref_list(tup_ast.elements);
 				for (el in els) {
@@ -266,9 +266,9 @@ impl TypeResolver {
 				yield self.types.tuple_type(elems);
 			}
 
-			is AstTypeKind.Variadic as var_ast -> self.resolve_ast_type(var_ast.elem);
+			is AstTypeKind.Variadic var_ast -> self.resolve_ast_type(var_ast.elem);
 
-			is AstTypeKind.ErrorUnion as eu -> {
+			is AstTypeKind.ErrorUnion eu -> {
 				val ok_ty = if (eu.ok_type.is_some()) self.resolve_ast_type(eu.ok_type.unwrap_or(TypeRefId(0))) else self.types.t_none();
 				val ok_k = self.types.type_kind(ok_ty);
 				if (ok_k == DataType.FN) {
@@ -295,7 +295,7 @@ impl TypeResolver {
 	): TypeId {
 		val tmpl = self.symtab.gen.template_at(tmpl_id);
 		val dk = self.ast.decl(tmpl.decl).kind;
-		if (dk is AstDeclKind.TypeAlias as td && !td.is_newtype) {
+		if (dk is AstDeclKind.TypeAlias td && !td.is_newtype) {
 			val pnames = self.ast.decl_type_param_names(tmpl.decl);
 			if (arg_asts.len != pnames.len) {
 				self.emit_span(err_span, ResolveDiag.alias_arity(tmpl.name, pnames.len, arg_asts.len));
@@ -333,9 +333,9 @@ impl TypeResolver {
 	pub fn resolve_alias_decl(&self, tmpl_id: TemplateId, err_span: Span): TypeId {
 		val tmpl = self.symtab.gen.template_at(tmpl_id);
 		val d = self.ast.decl(tmpl.decl);
-		if (d.kind is AstDeclKind.TypeAlias as td && !td.is_newtype) {
+		if (d.kind is AstDeclKind.TypeAlias td && !td.is_newtype) {
 			val existing = self.symtab.lookup_in_module(tmpl.module, td.name);
-			if (existing is .SOME as es) return self.symtab[es.value].type_id;
+			if (existing is .SOME es) return self.symtab[es.value].type_id;
 			val key = "${tmpl.module}::${tmpl.name}";
 			if (key in self.symtab.gen.resolving_aliases) {
 				self.emit_span(err_span, ResolveDiag.cyclic_type_alias(td.name));

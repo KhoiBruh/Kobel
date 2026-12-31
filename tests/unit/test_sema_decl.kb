@@ -48,12 +48,12 @@ fn test_collect_program() {
 	// 1. Check the Symbol 'Point'
 	val sym_pt_opt = decl_pass.symtab.lookup("Point");
 	assert_true(sym_pt_opt is .SOME, "Point struct must be defined in symbol table");
-	if (sym_pt_opt is .SOME as sid) {
+	if (sym_pt_opt is .SOME sid) {
 		val sym_pt = symtab[sid.value];
 		assert_true(sym_pt.kind == SymbolKind.STRUCT, "Symbol kind must be STRUCT");
 		assert_true(types.type_kind(sym_pt.type_id) == DataType.STRUCT, "TypeKind must be STRUCT");
 		assert_true(types[sym_pt.type_id].data is TypePayload.Struct, "Point must have Struct payload");
-		if (types[sym_pt.type_id].data is TypePayload.Struct as sp) {
+		if (types[sym_pt.type_id].data is TypePayload.Struct sp) {
 			val s_info = types[sp.sid];
 			assert_eq_str(s_info.name, "Point", "Struct name must match");
 			assert_eq_usz(s_info.fields.len, 2, "Point struct must have 2 fields");
@@ -67,12 +67,12 @@ fn test_collect_program() {
 	// 2. Check the Symbol 'add'
 	val sym_add_opt = decl_pass.symtab.lookup("add");
 	assert_true(sym_add_opt is .SOME, "add function must be defined");
-	if (sym_add_opt is .SOME as sid) {
+	if (sym_add_opt is .SOME sid) {
 		val sym_add = symtab[sid.value];
 		assert_true(sym_add.kind == SymbolKind.FN, "Symbol kind must be FN");
 		assert_true(types.type_kind(sym_add.type_id) == DataType.FN, "TypeKind must be FN");
 		assert_true(types[sym_add.type_id].data is TypePayload.Fn, "add must have Fn payload");
-		if (types[sym_add.type_id].data is TypePayload.Fn as fn_add) {
+		if (types[sym_add.type_id].data is TypePayload.Fn fn_add) {
 			assert_eq_usz(fn_add.param_types.len, 2, "add must take 2 params");
 			assert_true(types.type_kind(fn_add.param_types[0]) == DataType.I32, "Param 0 must be i32");
 			assert_true(types.type_kind(fn_add.param_types[1]) == DataType.I32, "Param 1 must be i32");
@@ -83,14 +83,14 @@ fn test_collect_program() {
 	// 3. Check the Symbol 'scale'
 	val sym_scale_opt = decl_pass.symtab.lookup("scale");
 	assert_true(sym_scale_opt is .SOME, "scale function must be defined");
-	if (sym_scale_opt is .SOME as sid) {
+	if (sym_scale_opt is .SOME sid) {
 		val sym_scale = symtab[sid.value];
 		assert_true(types[sym_scale.type_id].data is TypePayload.Fn, "scale must have Fn payload");
-		if (types[sym_scale.type_id].data is TypePayload.Fn as fn_scale) {
+		if (types[sym_scale.type_id].data is TypePayload.Fn fn_scale) {
 			assert_eq_usz(fn_scale.param_types.len, 2, "scale must take 2 params");
 			val p0 = fn_scale.param_types[0];
 			assert_true(types.type_kind(p0) == DataType.POINTER, "Param 0 of scale must be pointer");
-			if (types[p0].data is TypePayload.Pointer as p0_ptr) {
+			if (types[p0].data is TypePayload.Pointer p0_ptr) {
 				assert_true(p0_ptr.mutable, "Param 0 must be mutable pointer (&Point)");
 				assert_true(types.type_kind(p0_ptr.pointee) == DataType.STRUCT, "Pointee of scale param 0 must be Point struct");
 			}
@@ -225,17 +225,17 @@ fn test_fault_and_error_union_decl() {
 	assert_eq_usz(d_ok.resolver.errors.len, 0, "Valid fault & error union decls must collect cleanly");
 	val sym_flt_opt = d_ok.symtab.lookup("IoError");
 	assert_true(sym_flt_opt is .SOME, "IoError symbol must exist");
-	if (sym_flt_opt is .SOME as sid) {
+	if (sym_flt_opt is .SOME sid) {
 		assert_true(types.is_fault(symtab[sid.value].type_id), "IoError symbol must be marked as fault");
 	}
 	val ei_io_opt = types.find_enum("IoError");
 	assert_true(ei_io_opt is .SOME, "IoError EnumInfo must exist");
-	if (ei_io_opt is .SOME as eid) {
+	if (ei_io_opt is .SOME eid) {
 		val ei_io = types[eid.value];
 		val m0 = ei_io.find_member_idx("NotFound");
 		val m1 = ei_io.find_member_idx("Fail");
 		assert_true(m0 is .SOME && m1 is .SOME, "IoError members must exist");
-		if (m0 is .SOME as i0 && m1 is .SOME as i1) {
+		if (m0 is .SOME i0 && m1 is .SOME i1) {
 			val mem0 = ei_io.members[i0.value];
 			val mem1 = ei_io.members[i1.value];
 			assert_true(mem0.err_code == 1 && mem1.err_code == 2, "Fault variants must receive sequential global err_codes");
@@ -245,20 +245,20 @@ fn test_fault_and_error_union_decl() {
 	}
 	val ei_net_opt = types.find_enum("NetError");
 	assert_true(ei_net_opt is .SOME, "NetError EnumInfo must exist");
-	if (ei_net_opt is .SOME as eid) {
+	if (ei_net_opt is .SOME eid) {
 		val ei_net = types[eid.value];
 		val mn = ei_net.find_member_idx("Closed");
 		assert_true(mn is .SOME, "NetError.Closed must exist");
-		if (mn is .SOME as iv) {
+		if (mn is .SOME iv) {
 			assert_true(ei_net.members[iv.value].err_code == 3, "Subsequent fault must continue global err_code sequence");
 		}
 	}
 	val sym_read_opt = d_ok.symtab.lookup("read");
 	assert_true(sym_read_opt is .SOME, "read symbol must exist");
-	if (sym_read_opt is .SOME as sid) {
+	if (sym_read_opt is .SOME sid) {
 		val r_ty = symtab[sid.value].type_id;
 		assert_true(types[r_ty].data is TypePayload.Fn, "read must have FnType");
-		if (types[r_ty].data is TypePayload.Fn as rfn) {
+		if (types[r_ty].data is TypePayload.Fn rfn) {
 			assert_true(types.type_kind(rfn.return_type) == DataType.ERROR_UNION, "read return type must be ERROR_UNION");
 		}
 	}

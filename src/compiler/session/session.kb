@@ -52,7 +52,7 @@ impl CompilerSession {
 		self.sources.copy_from(loader.sources);
 		self.module_count = loader.count();
 		self.errors.extend(loader.errors);
-		if (prog_res is DeclId as pid) {
+		if (prog_res is DeclId pid) {
 			self.program = Option<DeclId>.SOME(pid.read());
 		}
 		loader.cleanup();
@@ -111,7 +111,7 @@ impl CompilerSession {
 
 	pub fn def_of(*self, sid: SymbolId): Option<Span> {
 		val decl_opt = self.symbols[sid].decl;
-		if (decl_opt is .SOME as did) {
+		if (decl_opt is .SOME did) {
 			return Option<Span>.SOME(self.ast.decl_span(did.value));
 		}
 		return Option<Span>.NONE;
@@ -121,7 +121,7 @@ impl CompilerSession {
 		for (i in 0..<self.symbols.symbols.len) {
 			val sid = SymbolId(i as u32);
 			val decl_opt = self.symbols[sid].decl;
-			if (decl_opt is .SOME as did) {
+			if (decl_opt is .SOME did) {
 				val sp = self.ast.decl_span(did.value);
 				if (sp.file_id == file_id && sp.line == line) {
 					val end_col = sp.col + (if (sp.length > 0) sp.length else 1);

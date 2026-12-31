@@ -82,20 +82,20 @@ pub enum AstRef {
 
 impl AstRef {
 	pub op equals(*self, other: AstRef): bool => when (self) {
-		is .Expr as a -> when (other) {
-			is .Expr as b -> a.id == b.id;
+		is .Expr a -> when (other) {
+			is .Expr b -> a.id == b.id;
 			else -> false;
 		};
-		is .Stmt as a -> when (other) {
-			is .Stmt as b -> a.id == b.id;
+		is .Stmt a -> when (other) {
+			is .Stmt b -> a.id == b.id;
 			else -> false;
 		};
-		is .TypeRef as a -> when (other) {
-			is .TypeRef as b -> a.id == b.id;
+		is .TypeRef a -> when (other) {
+			is .TypeRef b -> a.id == b.id;
 			else -> false;
 		};
-		is .Decl as a -> when (other) {
-			is .Decl as b -> a.id == b.id;
+		is .Decl a -> when (other) {
+			is .Decl b -> a.id == b.id;
 			else -> false;
 		};
 	};
@@ -103,9 +103,9 @@ impl AstRef {
 
 impl Hash for AstRef {
 	pub fn hash(*self): u64 => when (self) {
-		is .Expr as e -> (e.id.value as u64) * 4 + 0;
-		is .Stmt as s -> (s.id.value as u64) * 4 + 1;
-		is .TypeRef as t -> (t.id.value as u64) * 4 + 2;
-		is .Decl as d -> (d.id.value as u64) * 4 + 3;
+		is .Expr e -> (e.id.value as u64) * 4 + 0;
+		is .Stmt s -> (s.id.value as u64) * 4 + 1;
+		is .TypeRef t -> (t.id.value as u64) * 4 + 2;
+		is .Decl d -> (d.id.value as u64) * 4 + 3;
 	};
 }

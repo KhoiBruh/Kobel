@@ -37,8 +37,8 @@ impl IrCodeGen {
 			val ap = self.builder.struct_gep(s_ty, a_ptr, i, "eq.ap");
 			val bp = self.builder.struct_gep(s_ty, b_ptr, i, "eq.bp");
 			val eq_v = when (vt.kind) {
-				is .Struct as sub -> self.emit_struct_eq(ir, sub.sid, ap, bp);
-				is .Enum as en -> {
+				is .Struct sub -> self.emit_struct_eq(ir, sub.sid, ap, bp);
+				is .Enum en -> {
 					val ed = ir[en.eid];
 					var eq_e = self.ctx.const_i1(true);
 					if (!ed.is_payload && !ed.is_fault) {
@@ -55,7 +55,7 @@ impl IrCodeGen {
 					}
 					yield eq_e;
 				}
-				is .Prim as p -> when (p.kind) {
+				is .Prim p -> when (p.kind) {
 					PrimKind.F32, PrimKind.F64 -> {
 						val ll_t = self.llvm_prim_ty(p.kind);
 						yield self.builder.fcmp(
@@ -117,7 +117,7 @@ impl IrCodeGen {
 		val f = ir.functions.at_ptr(self.cur_fn_idx);
 		val zero = self.ctx.const_i32(0);
 		return when (intr) {
-			is .PRINT as pr -> {
+			is .PRINT pr -> {
 				val p_info = self.ensure_rt_print(pr.add_newline);
 				var s_val = self.make_str_value("");
 				if (args_range.count >= 1) {
@@ -149,7 +149,7 @@ impl IrCodeGen {
 				}
 				yield self.emit_str_concat(parts);
 			}
-			is .STR_EQ as se -> self.emit_str_eq(
+			is .STR_EQ se -> self.emit_str_eq(
 				self.emit_expr(ir, f.expr_arg_at(args_range, 0)),
 				self.emit_expr(ir, f.expr_arg_at(args_range, 1)),
 				se.negate
@@ -190,21 +190,21 @@ impl IrCodeGen {
 				yield self.builder.insert_value(agg, l, 1, "str.l");
 			}
 			is .STR_NULL -> self.zero_val(self.kobel_str_ty());
-			is .PRIM_TO_STR as ps -> self.emit_prim_to_str(
+			is .PRIM_TO_STR ps -> self.emit_prim_to_str(
 				ir, self.emit_expr(ir, f.expr_arg_at(args_range, 0)), ps.src_ty
 			);
-			is .FAULT_TO_STR as fs -> {
+			is .FAULT_TO_STR fs -> {
 				val proto = self.ensure_fault_str_fn(ir, fs.eid);
 				var f_args = List<LlvmValue>();
 				f_args += self.emit_expr(ir, f.expr_arg_at(args_range, 0));
 				yield self.builder.call(proto.fn_ty, proto.val_ref, f_args, "fstr");
 			}
-			is .MEM_EQ as me -> self.emit_raw_memeq(
+			is .MEM_EQ me -> self.emit_raw_memeq(
 				self.emit_expr(ir, f.expr_arg_at(args_range, 0)),
 				self.emit_expr(ir, f.expr_arg_at(args_range, 1)),
 				me.size_bytes
 			);
-			is .STRUCT_EQ as se -> self.emit_struct_eq(
+			is .STRUCT_EQ se -> self.emit_struct_eq(
 				ir,
 				se.sid,
 				self.emit_expr(ir, f.expr_arg_at(args_range, 0)),
@@ -213,7 +213,7 @@ impl IrCodeGen {
 			is .PTR_ADDR -> self.builder.ptr_to_int(
 				self.emit_expr(ir, f.expr_arg_at(args_range, 0)), self.ctx.i64_ty(), "p.addr"
 			);
-			is .PTR_READ as pr -> {
+			is .PTR_READ pr -> {
 				val p = self.emit_expr(ir, f.expr_arg_at(args_range, 0));
 				val elem_ll = self.llvm_type(ir, pr.elem_ty);
 				yield if (pr.is_safe) self.emit_safe_ptr_read(p, elem_ll)
@@ -225,19 +225,19 @@ impl IrCodeGen {
 				self.builder.store(v, p);
 				yield zero;
 			}
-			is .RAW_OFFSET as ro -> {
+			is .RAW_OFFSET ro -> {
 				val p = self.emit_expr(ir, f.expr_arg_at(args_range, 0));
 				val idx_v = self.emit_expr(ir, f.expr_arg_at(args_range, 1));
 				yield self.builder.gep_elem(self.llvm_type(ir, ro.elem_ty), p, idx_v, "raw.p");
 			}
-			is .RAW_READ as rr -> {
+			is .RAW_READ rr -> {
 				val p = self.emit_expr(ir, f.expr_arg_at(args_range, 0));
 				val idx_v = self.emit_expr(ir, f.expr_arg_at(args_range, 1));
 				val elem_ll = self.llvm_type(ir, rr.elem_ty);
 				val ep = self.builder.gep_elem(elem_ll, p, idx_v, "raw.p");
 				yield self.builder.load(elem_ll, ep, "rrd");
 			}
-			is .RAW_WRITE as rw -> {
+			is .RAW_WRITE rw -> {
 				val p = self.emit_expr(ir, f.expr_arg_at(args_range, 0));
 				val idx_v = self.emit_expr(ir, f.expr_arg_at(args_range, 1));
 				val v = self.emit_expr(ir, f.expr_arg_at(args_range, 2));
@@ -245,7 +245,7 @@ impl IrCodeGen {
 				self.builder.store(v, ep);
 				yield zero;
 			}
-			is .SIZE_OF as so -> self.llvm_type(ir, so.target_ty).size_of_val();
+			is .SIZE_OF so -> self.llvm_type(ir, so.target_ty).size_of_val();
 			is .CHAR_CODE -> self.builder.zext(
 				self.emit_expr(ir, f.expr_arg_at(args_range, 0)), self.ctx.i32_ty(), "ch.code"
 			);
@@ -254,7 +254,7 @@ impl IrCodeGen {
 			);
 			is .EU_IS_OK -> {
 				val a0 = f.expr_arg_at(args_range, 0);
-				if (f[a0].kind is ExprKind.Load as l) {
+				if (f[a0].kind is ExprKind.Load l) {
 					val eu_ll = self.llvm_type(ir, f[a0].ty);
 					val slot = self.emit_place(ir, l.place);
 					yield self.builder.load_field(eu_ll, slot, 0, self.ctx.i1_ty(), "eu.ok");
@@ -263,7 +263,7 @@ impl IrCodeGen {
 				val ok_w = self.builder.extract_value(eu_v, 0, "eu.okw");
 				yield self.builder.trunc(ok_w, self.ctx.i1_ty(), "eu.ok");
 			}
-			is .EU_OK as eo -> {
+			is .EU_OK eo -> {
 				val a0 = f.expr_arg_at(args_range, 0);
 				val ok_ll = self.llvm_type(ir, eo.ok_ty);
 				if (ok_ll.is_void()) {
@@ -271,7 +271,7 @@ impl IrCodeGen {
 					yield zero;
 				}
 				val eu_ll = self.llvm_type(ir, f[a0].ty);
-				if (f[a0].kind is ExprKind.Load as l) {
+				if (f[a0].kind is ExprKind.Load l) {
 					val slot = self.emit_place(ir, l.place);
 					yield self.builder.load_field(eu_ll, slot, 1, ok_ll, "eu.okv");
 				}
@@ -280,11 +280,11 @@ impl IrCodeGen {
 				self.builder.store(eu_v, slot);
 				yield self.builder.load_field(eu_v.ty(), slot, 1, ok_ll, "eu.okv");
 			}
-			is .EU_ERR as ee -> {
+			is .EU_ERR ee -> {
 				val a0 = f.expr_arg_at(args_range, 0);
 				val err_ll = self.llvm_type(ir, ee.err_ty);
 				val eu_ll = self.llvm_type(ir, f[a0].ty);
-				if (f[a0].kind is ExprKind.Load as l) {
+				if (f[a0].kind is ExprKind.Load l) {
 					val slot = self.emit_place(ir, l.place);
 					yield self.builder.load_field(eu_ll, slot, 1, err_ll, "eu.erv");
 				}
@@ -297,17 +297,17 @@ impl IrCodeGen {
 				val a0 = f.expr_arg_at(args_range, 0);
 				val eu_p = self.emit_expr(ir, a0);
 				val eu_ty_id = when (ir[f[a0].ty].kind) {
-					is .Ptr as p -> p.pointee;
+					is .Ptr p -> p.pointee;
 					else -> f[a0].ty;
 				};
 				yield self.builder.struct_gep(self.llvm_type(ir, eu_ty_id), eu_p, 1, "eu.pay");
 			}
-			is .ENUM_TAG as et -> {
+			is .ENUM_TAG et -> {
 				val ep = self.emit_expr(ir, f.expr_arg_at(args_range, 0));
 				val e_ll = self.enum_tys[et.eid.value as usz];
 				yield self.builder.load_field(e_ll, ep, 0, self.ctx.i32_ty(), "en.tag");
 			}
-			is .ENUM_PAYLOAD_ADDR as ep -> {
+			is .ENUM_PAYLOAD_ADDR ep -> {
 				val ptr_v = self.emit_expr(ir, f.expr_arg_at(args_range, 0));
 				val ed = ir[ep.eid];
 				val e_ll = self.enum_tys[ep.eid.value as usz];

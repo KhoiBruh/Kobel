@@ -32,19 +32,19 @@ impl IrCodeGen {
 		val f = ir.functions.at_ptr(self.cur_fn_idx);
 		val pl = f[pid];
 		return when (pl.kind) {
-			is .Local as l -> {
+			is .Local l -> {
 				val loc = self.locals[l.local.value as usz];
 				yield if (loc.is_ptr_borrow) self.builder.load(self.ctx.ptr_ty(), loc.slot, "bor.p")
 					else loc.slot;
 			}
-			is .Global as g -> self.global_vals[g.global.value as usz];
-			is .Deref as d -> self.emit_expr(ir, d.ptr);
-			is .Field as fl -> {
+			is .Global g -> self.global_vals[g.global.value as usz];
+			is .Deref d -> self.emit_expr(ir, d.ptr);
+			is .Field fl -> {
 				val base_p = self.emit_place(ir, fl.base);
 				val st_ty = self.struct_tys[fl.sid.value as usz];
 				yield self.builder.struct_gep(st_ty, base_p, fl.field_idx, "fld.p");
 			}
-			is .EnumPayloadField as ep -> {
+			is .EnumPayloadField ep -> {
 				val base_p = self.emit_place(ir, ep.base);
 				val ed = ir[ep.eid];
 				val e_ty = self.enum_tys[ep.eid.value as usz];
@@ -53,12 +53,12 @@ impl IrCodeGen {
 				val vs_ty = self.struct_tys[ep.variant_struct.value as usz];
 				yield self.builder.struct_gep(vs_ty, pay_p, ep.field_idx, "efld.p");
 			}
-			is .TupleElem as te -> {
+			is .TupleElem te -> {
 				val base_p = self.emit_place(ir, te.base);
 				val base_ty = self.llvm_type(ir, f[te.base].ty);
 				yield self.builder.struct_gep(base_ty, base_p, te.idx, "tup.p");
 			}
-			is .Index as ix -> {
+			is .Index ix -> {
 				val base_p = self.emit_place(ir, ix.base);
 				val idx_v = self.emit_expr(ir, ix.idx);
 				val elem_ll = self.llvm_type(ir, ix.elem_ty);
@@ -68,7 +68,7 @@ impl IrCodeGen {
 				}
 				yield self.builder.gep_elem(elem_ll, base_p, idx_v, "idx.p");
 			}
-			is .TempValue as tv -> {
+			is .TempValue tv -> {
 				val v = self.emit_expr(ir, tv.expr);
 				val slot = self.entry_alloca(v.ty(), "rval.tmp");
 				if (v.ty().is_struct()) self.builder.store_zero(v.ty(), slot);
@@ -202,7 +202,7 @@ impl IrCodeGen {
 		if (ed.is_fault) {
 			self.builder.store_field(e_ty, slot, 1, self.ctx.const_i32(vd.err_code as i64), "code.p");
 			val loc = when (origin) {
-				is .SOME as l -> l.value;
+				is .SOME l -> l.value;
 				is .NONE -> FaultLoc();
 			};
 			self.emit_loc_store(self.builder.struct_gep(e_ty, slot, 2, "orig.p"), loc);
@@ -210,7 +210,7 @@ impl IrCodeGen {
 		if (args.count > 0) {
 			val pay_p = self.builder.struct_gep(e_ty, slot, if (ed.is_fault) 3 else 1, "pay.p");
 			when (vd.payload_struct) {
-				is .SOME as ps -> {
+				is .SOME ps -> {
 					val p_ty = self.struct_tys[ps.value.value as usz];
 					for (i in 0..<args.count) {
 						val av = self.emit_expr(ir, f.expr_arg_at(args, i));
@@ -229,7 +229,7 @@ impl IrCodeGen {
 	fn emit_closure_init(&self, *ir: Module, trampoline: FunctionId, env_struct: Option<StructId>, captures: IdRange): LlvmValue {
 		val f = ir.functions.at_ptr(self.cur_fn_idx);
 		var env_ptr = self.ctx.ptr_ty().null_val();
-		if (env_struct is .SOME as es && captures.count > 0) {
+		if (env_struct is .SOME es && captures.count > 0) {
 			val env_ty = self.struct_tys[es.value.value as usz];
 			val env_slot = self.entry_alloca(env_ty, "lenv");
 			for (i in 0..<captures.count) {
@@ -255,7 +255,7 @@ impl IrCodeGen {
 					args += self.emit_expr(ir, f.expr_arg_at(args_range, i));
 				}
 			}
-			is .SOME as vp -> {
+			is .SOME vp -> {
 				val fixed_n = vp.value.fixed_count;
 				for (i in 0..<fixed_n) {
 					args += self.emit_expr(ir, f.expr_arg_at(args_range, i));
@@ -293,7 +293,7 @@ impl IrCodeGen {
 			val slot = self.entry_alloca(mres_ty, "mres");
 			self.builder.store_zero(mres_ty, slot);
 			self.builder.store_field(mres_ty, slot, 0, self.ctx.const_i1(is_ok), "ok.p");
-			if (!is_ok && value is .SOME as ve) {
+			if (!is_ok && value is .SOME ve) {
 				val fv = self.emit_expr(ir, ve.value);
 				if (fv.ty().is_struct()) {
 					val fslot = self.entry_alloca(fv.ty(), "flt");
@@ -304,7 +304,7 @@ impl IrCodeGen {
 					self.builder.store_field(mres_ty, slot, 2, orig_v, "orig.d");
 				}
 				val loc = when (fail_loc) {
-					is .SOME as l -> l.value;
+					is .SOME l -> l.value;
 					is .NONE -> FaultLoc();
 				};
 				self.emit_loc_store(self.builder.struct_gep(mres_ty, slot, 3, "fail.d"), loc);
@@ -316,7 +316,7 @@ impl IrCodeGen {
 		val slot = self.entry_alloca(eu_ty, "eu");
 		self.builder.store_zero(eu_ty, slot);
 		self.builder.store_field(eu_ty, slot, 0, self.ctx.const_i1(is_ok), "ok.p");
-		if (value is .SOME as ve) {
+		if (value is .SOME ve) {
 			val v = self.emit_expr(ir, ve.value);
 			if (!v.ty().is_void()) self.builder.store_field(eu_ty, slot, 1, v, "pay.p");
 		}
@@ -327,18 +327,18 @@ impl IrCodeGen {
 		val f = ir.functions.at_ptr(self.cur_fn_idx);
 		val ex = f[eid];
 		return when (ex.kind) {
-			is .IntLit as n -> self.llvm_type(ir, ex.ty).const_int(n.value as u64, n.is_signed && n.value < 0);
-			is .FloatLit as fl -> self.llvm_type(ir, ex.ty).const_real(fl.value);
-			is .BoolLit as b -> self.ctx.const_i1(b.value);
-			is .CharLit as c -> self.ctx.const_i8(c.byte as u64);
-			is .StrLit as s -> self.make_str_value(s.decoded);
+			is .IntLit n -> self.llvm_type(ir, ex.ty).const_int(n.value as u64, n.is_signed && n.value < 0);
+			is .FloatLit fl -> self.llvm_type(ir, ex.ty).const_real(fl.value);
+			is .BoolLit b -> self.ctx.const_i1(b.value);
+			is .CharLit c -> self.ctx.const_i8(c.byte as u64);
+			is .StrLit s -> self.make_str_value(s.decoded);
 			is .NullLit -> self.ctx.ptr_ty().null_val();
 			is .ZeroInit -> self.zero_val(self.llvm_type(ir, ex.ty));
-			is .Load as l -> {
+			is .Load l -> {
 				val pl = f[l.place];
-				if (pl.kind is PlaceKind.Global as g) {
+				if (pl.kind is PlaceKind.Global g) {
 					val gd = ir[g.global];
-					if (gd.init is GlobalInit.Dynamic as dyn) {
+					if (gd.init is GlobalInit.Dynamic dyn) {
 						yield self.emit_call_direct(ir, dyn.init_fn, IdRange(0, 0), Option<VarargPack>.NONE);
 					}
 				}
@@ -346,15 +346,15 @@ impl IrCodeGen {
 				val ll_t = self.llvm_type(ir, ex.ty);
 				yield if (ll_t.is_void()) self.ctx.const_i32(0) else self.builder.load(ll_t, ptr, "ld");
 			}
-			is .AddrOf as a -> self.emit_place(ir, a.place);
-			is .FunctionRef as fr -> self.fn_protos[fr.fn_id.value as usz].val_ref;
-			is .ExternRef as er -> self.extern_protos[er.ext_id.value as usz].val_ref;
-			is .Unary as u -> self.emit_unary(ir, u.op, u.operand);
-			is .Binary as b -> self.emit_binary(ir, b.op, b.lhs, b.rhs, b.is_unsigned, b.is_float);
-			is .Coerce as c -> self.emit_coerce(ir, c.kind, c.operand, ex.ty);
-			is .StructInit as si -> self.emit_struct_init(ir, si.sid, si.fields);
-			is .EnumInit as ei -> self.emit_enum_init(ir, ei.eid, ei.variant_idx, ei.args, ei.origin);
-			is .TupleInit as ti -> {
+			is .AddrOf a -> self.emit_place(ir, a.place);
+			is .FunctionRef fr -> self.fn_protos[fr.fn_id.value as usz].val_ref;
+			is .ExternRef er -> self.extern_protos[er.ext_id.value as usz].val_ref;
+			is .Unary u -> self.emit_unary(ir, u.op, u.operand);
+			is .Binary b -> self.emit_binary(ir, b.op, b.lhs, b.rhs, b.is_unsigned, b.is_float);
+			is .Coerce c -> self.emit_coerce(ir, c.kind, c.operand, ex.ty);
+			is .StructInit si -> self.emit_struct_init(ir, si.sid, si.fields);
+			is .EnumInit ei -> self.emit_enum_init(ir, ei.eid, ei.variant_idx, ei.args, ei.origin);
+			is .TupleInit ti -> {
 				val tup_ty = self.llvm_type(ir, ex.ty);
 				val slot = self.entry_alloca(tup_ty, "tup");
 				self.builder.store_zero(tup_ty, slot);
@@ -363,7 +363,7 @@ impl IrCodeGen {
 				}
 				yield self.builder.load(tup_ty, slot, "tup.v");
 			}
-			is .ArrayInit as ai -> {
+			is .ArrayInit ai -> {
 				val arr_ty = self.llvm_type(ir, ex.ty);
 				val slot = self.entry_alloca(arr_ty, "arr");
 				val zero = self.ctx.const_i64(0);
@@ -373,9 +373,9 @@ impl IrCodeGen {
 				}
 				yield self.builder.load(arr_ty, slot, "arr.v");
 			}
-			is .ClosureInit as ci -> self.emit_closure_init(ir, ci.trampoline, ci.env_struct, ci.captures);
-			is .CallDirect as cd -> self.emit_call_direct(ir, cd.fn_id, cd.args, cd.varargs);
-			is .CallExtern as ce -> {
+			is .ClosureInit ci -> self.emit_closure_init(ir, ci.trampoline, ci.env_struct, ci.captures);
+			is .CallDirect cd -> self.emit_call_direct(ir, cd.fn_id, cd.args, cd.varargs);
+			is .CallExtern ce -> {
 				val proto = self.extern_protos[ce.ext_id.value as usz];
 				var args = List<LlvmValue>();
 				for (i in 0..<ce.args.count) args += self.emit_expr(ir, f.expr_arg_at(ce.args, i));
@@ -385,7 +385,7 @@ impl IrCodeGen {
 				}
 				yield self.builder.call(proto.fn_ty, proto.val_ref, args, "ecall");
 			}
-			is .CallFunctionPtr as cp -> {
+			is .CallFunctionPtr cp -> {
 				val fp_val = self.emit_expr(ir, cp.callee);
 				val sig_ty = self.fn_ptr_llvm_sig(ir, f[cp.callee].ty);
 				var args = List<LlvmValue>();
@@ -397,7 +397,7 @@ impl IrCodeGen {
 				}
 				yield self.builder.call(sig_ty, fp_val, args, "fpcall");
 			}
-			is .CallClosure as cc -> {
+			is .CallClosure cc -> {
 				val clos_v = self.emit_expr(ir, cc.callee);
 				val fn_p = self.builder.extract_value(clos_v, 0, "clos.fn");
 				val env_p = self.builder.extract_value(clos_v, 1, "clos.env");
@@ -412,9 +412,9 @@ impl IrCodeGen {
 				}
 				yield self.builder.call(sig_ty, fn_p, args, "ccall");
 			}
-			is .CallIntrinsic as ci -> self.emit_intrinsic(ir, ci.intr, ci.args);
-			is .EuWrap as w -> self.emit_eu_wrap(ir, ex.ty, w.is_ok, w.value, w.is_main_result, w.fail_loc);
-			is .If as ie -> {
+			is .CallIntrinsic ci -> self.emit_intrinsic(ir, ci.intr, ci.args);
+			is .EuWrap w -> self.emit_eu_wrap(ir, ex.ty, w.is_ok, w.value, w.is_main_result, w.fail_loc);
+			is .If ie -> {
 				val fn_val = self.cur_fn();
 				val ty = self.llvm_type(ir, ex.ty);
 				val is_void = ty.is_void();
@@ -439,7 +439,7 @@ impl IrCodeGen {
 				self.builder.position_at_end(end_bb);
 				yield if (is_void) self.ctx.const_i32(0) else self.builder.load(ty, slot, "if.v");
 			}
-			is .Block as blk -> {
+			is .Block blk -> {
 				val fn_val = self.cur_fn();
 				val ty = self.llvm_type(ir, ex.ty);
 				val is_void = ty.is_void();
@@ -452,9 +452,9 @@ impl IrCodeGen {
 						if (self.builder.has_terminator()) break;
 						self.emit_stmt(ir, f.stmt_item_at(blk.stmts, i));
 					}
-					if (blk.tail is .SOME as te && !self.builder.has_terminator()) {
+					if (blk.tail is .SOME te && !self.builder.has_terminator()) {
 						val tv = self.emit_expr(ir, te.value);
-						if (res_slot is .SOME as rs && !self.builder.has_terminator()) {
+						if (res_slot is .SOME rs && !self.builder.has_terminator()) {
 							self.builder.store(tv, rs.value);
 						}
 					}
@@ -462,7 +462,7 @@ impl IrCodeGen {
 					if (!self.builder.has_terminator()) self.builder.br(end_bb);
 					self.builder.position_at_end(end_bb);
 					yield when (res_slot) {
-						is .SOME as rs -> self.builder.load(ty, rs.value, "yblk.v");
+						is .SOME rs -> self.builder.load(ty, rs.value, "yblk.v");
 						is .NONE -> self.ctx.const_i32(0);
 					};
 				}
@@ -471,7 +471,7 @@ impl IrCodeGen {
 					self.emit_stmt(ir, f.stmt_item_at(blk.stmts, i));
 				}
 				var tail_v = self.ctx.const_i32(0);
-				if (blk.tail is .SOME as te && !self.builder.has_terminator()) {
+				if (blk.tail is .SOME te && !self.builder.has_terminator()) {
 					tail_v = self.emit_expr(ir, te.value);
 				}
 				yield tail_v;

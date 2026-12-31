@@ -3,7 +3,7 @@ mod test.payload_enum;
 use std.process.Process;
 
 // Payload enums: variants carry named data, construction sets a tag plus the
-// variant's payload, and `is Enum.Variant as x` binds the payload for the arm
+// variant's payload, and `is Enum.Variant x` binds the payload for the arm
 // (by pointer, whether the subject is a value or a pointer).
 
 enum Shape {
@@ -14,8 +14,8 @@ enum Shape {
 
 fn area(s: Shape): f64 {
 	return when (s) {
-		is Shape.Circle as c -> 3.0 * c.radius * c.radius;
-		is Shape.Rect as r -> r.width * r.height;
+		is Shape.Circle c -> 3.0 * c.radius * c.radius;
+		is Shape.Rect r -> r.width * r.height;
 		is Shape.Empty -> 0.0;
 	};
 }
@@ -25,14 +25,14 @@ struct Holder { pub shape: Shape }
 
 fn holder_area(h: Holder): f64 {
 	return when (h.shape) {
-		is Shape.Circle as c -> 3.0 * c.radius * c.radius;
+		is Shape.Circle c -> 3.0 * c.radius * c.radius;
 		else -> 0.0;
 	};
 }
 
 fn radius_of(p: *Shape): f64 {
 	return when (p) {
-		is Shape.Circle as c -> c.radius;
+		is Shape.Circle c -> c.radius;
 		else -> 0.0;
 	};
 }

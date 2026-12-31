@@ -14,7 +14,7 @@ use llvm.*;
 impl IrCodeGen {
 
 	pub fn cur_fn(*self): LlvmValue => when (self.cur_fn_val) {
-		is .SOME as f -> f.value;
+		is .SOME f -> f.value;
 		is .NONE -> self.ctx.const_i32(0);
 	};
 
@@ -147,7 +147,7 @@ impl IrCodeGen {
 	pub fn emit_prim_to_str(&self, *ir: Module, v: LlvmValue, src_ty: TypeId): LlvmValue {
 		val vt = ir[src_ty];
 		when (vt.kind) {
-			is .Prim as p -> when (p.kind) {
+			is .Prim p -> when (p.kind) {
 				PrimKind.STR -> return v;
 				PrimKind.BOOL -> {
 					val t_v = self.make_str_value("true");
@@ -203,7 +203,7 @@ impl IrCodeGen {
 				val agg = self.builder.insert_value(self.zero_val(self.kobel_str_ty()), v, 0, "str.p");
 				return self.builder.insert_value(agg, sl, 1, "str.l");
 			}
-			is .Enum as e -> {
+			is .Enum e -> {
 				val ed = ir[e.eid];
 				if (!ed.is_payload && !ed.is_fault) return self.emit_prim_to_str(ir, v, ed.underlying);
 				return self.make_str_value("");

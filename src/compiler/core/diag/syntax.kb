@@ -710,7 +710,11 @@ pub object ParseDiag {
 	);
 
 	pub fn alias_with_type_list() => DiagTemplate(
-		"E2212", Severity.ERROR, "Cannot bind an 'as' alias with a type list '[...]'"
+		"E2212", Severity.ERROR, "Cannot bind an alias with a type list '[...]'"
+	);
+
+	pub fn removed_as_in_is_pattern() => DiagTemplate(
+		"E2215", Severity.ERROR, "Pattern binding no longer uses 'as'; write 'is Type name' instead"
 	);
 
 	pub fn expected_arrow_when_arm() => DiagTemplate(

@@ -42,9 +42,9 @@ impl BodyChecker {
 		var inferred = List<TypeId>();
 		for (_ in 0..<fn_decl.type_params.count) inferred += self.types.t_none();
 
-		if (is_method && self_ty is .SOME as st && !fn_decl.params.empty()) {
+		if (is_method && self_ty is .SOME st && !fn_decl.params.empty()) {
 			val p0 = self.ast.param_at(fn_decl.params, 0);
-			if (p0.type_ref is .SOME as p0ty) {
+			if (p0.type_ref is .SOME p0ty) {
 				self.match_type_param(p0ty.value, st.value, fn_decl.type_params, inferred);
 			}
 		}
@@ -74,7 +74,7 @@ impl BodyChecker {
 			if (p.type_ref is .NONE) continue;
 			val pty = p.type_ref.unwrap_or(TypeRefId(0));
 			val ptk = self.ast.type_ref(pty).kind;
-			if (ptk is AstTypeKind.Fn as ft) {
+			if (ptk is AstTypeKind.Fn ft) {
 				var partial_params = List<TypeId>();
 				for (j in 0..<ft.param_types.count) {
 					val pt = self.ast.type_ref_at(ft.param_types, j);
@@ -113,18 +113,18 @@ impl BodyChecker {
 		self_ty: Option<TypeId>
 	): TypeId {
 		val tk = self.ast.type_ref(tid).kind;
-		if (tk is AstTypeKind.Named as nt && nt.type_args.empty()) {
+		if (tk is AstTypeKind.Named nt && nt.type_args.empty()) {
 			val tp_opt = self.tparam_index(type_params, nt.name);
-			if (tp_opt is .SOME as tp_idx && tp_idx.value < inferred.len) return inferred[tp_idx.value];
+			if (tp_opt is .SOME tp_idx && tp_idx.value < inferred.len) return inferred[tp_idx.value];
 			val d = self.decl;
 			if (d != null) {
 				val s_idx = d.resolver.subst.names.index_of(nt.name) !: d.resolver.subst.types.len;
 				if (s_idx < d.resolver.subst.types.len) return d.resolver.subst.types[s_idx];
 			}
-			if (self_ty is .SOME as st_v && self.types[st_v.value].data is TypePayload.Struct as s) {
+			if (self_ty is .SOME st_v && self.types[st_v.value].data is TypePayload.Struct s) {
 				val c_name = self.types[s.sid].c_name;
 				val rec_opt = self.symtab.gen.find_record_by_cname(c_name);
-				if (rec_opt is .SOME as rid) {
+				if (rec_opt is .SOME rid) {
 					val rec_args = self.symtab.gen.record_args(rid.value);
 					val tmpl_did = self.symtab.gen.template_at(self.symtab.gen.record_template(rid.value)).decl;
 					val tnames = self.ast.decl_type_param_names(tmpl_did);
@@ -133,7 +133,7 @@ impl BodyChecker {
 				}
 			}
 		}
-		if (tk is AstTypeKind.ErrorUnion as eu) {
+		if (tk is AstTypeKind.ErrorUnion eu) {
 			val ok_t = if (eu.ok_type.is_some())
 				self.resolve_type_with_partial_tparams(eu.ok_type.unwrap_or(TypeRefId(0)), type_params, inferred, self_ty)
 				else self.types.t_none();
@@ -211,7 +211,7 @@ impl BodyChecker {
 		val pk = self.ast.type_ref(param_ty_id).kind;
 
 		when (pk) {
-			is AstTypeKind.Named as nt -> {
+			is AstTypeKind.Named nt -> {
 				if (nt.type_args.empty()) {
 					val k_opt = self.tparam_index(type_params, nt.name);
 					if (k_opt is .NONE) return;
@@ -227,9 +227,9 @@ impl BodyChecker {
 						if (can_widen) inferred[k] = arg_ty;
 					}
 					return;
-				} else if (ad is TypePayload.Struct as s) {
+				} else if (ad is TypePayload.Struct s) {
 					val rec_opt = self.symtab.gen.find_record_by_cname(self.types[s.sid].c_name);
-					if (rec_opt is .SOME as rid) {
+					if (rec_opt is .SOME rid) {
 						val rec_args = self.symtab.gen.record_args(rid.value);
 						if (rec_args.len == nt.type_args.len()) {
 							for (j in 0..<nt.type_args.count) {
@@ -239,20 +239,20 @@ impl BodyChecker {
 					}
 				}
 			}
-			is AstTypeKind.Pointer as pt -> {
-				if (ad is TypePayload.Pointer as p) {
+			is AstTypeKind.Pointer pt -> {
+				if (ad is TypePayload.Pointer p) {
 					self.match_type_param(pt.pointee, p.pointee, type_params, inferred);
 				} else if (!pt.nullable) {
 					self.match_type_param(pt.pointee, arg_ty, type_params, inferred);
 				}
 			}
-			is AstTypeKind.Array as at -> {
-				if (ad is TypePayload.Array as a) {
+			is AstTypeKind.Array at -> {
+				if (ad is TypePayload.Array a) {
 					self.match_type_param(at.elem, a.elem, type_params, inferred);
 				}
 			}
-			is AstTypeKind.Fn as ft -> {
-				if (ad is TypePayload.Fn as fn_info) {
+			is AstTypeKind.Fn ft -> {
+				if (ad is TypePayload.Fn fn_info) {
 					if (fn_info.param_types.len == ft.param_types.len()) {
 						for (j in 0..<ft.param_types.count) {
 							self.match_type_param(self.ast.type_ref_at(ft.param_types, j), fn_info.param_types[j as usz], type_params, inferred);
@@ -261,9 +261,9 @@ impl BodyChecker {
 					self.match_type_param(ft.return_type, fn_info.return_type, type_params, inferred);
 				}
 			}
-			is AstTypeKind.ErrorUnion as eu -> {
-				if (ad is TypePayload.ErrorUnion as a_eu) {
-					if (eu.ok_type is .SOME as ok_id) {
+			is AstTypeKind.ErrorUnion eu -> {
+				if (ad is TypePayload.ErrorUnion a_eu) {
+					if (eu.ok_type is .SOME ok_id) {
 						self.match_type_param(ok_id.value, a_eu.ok, type_params, inferred);
 					}
 					self.match_type_param(eu.err_type, a_eu.err, type_params, inferred);

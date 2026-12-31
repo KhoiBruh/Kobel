@@ -77,7 +77,7 @@ impl Module {
 
 	pub fn ptr_ty(&self, pointee: TypeId, mutable: bool = false): TypeId {
 		for (t in self.types) {
-			if (t.kind is ValueTypeKind.Ptr as p && p.pointee == pointee && p.mutable == mutable) {
+			if (t.kind is ValueTypeKind.Ptr p && p.pointee == pointee && p.mutable == mutable) {
 				return t.id;
 			}
 		}
@@ -86,7 +86,7 @@ impl Module {
 
 	pub fn array_ty(&self, elem: TypeId, length: u64): TypeId {
 		for (t in self.types) {
-			if (t.kind is ValueTypeKind.Array as a && a.elem == elem && a.length == length) {
+			if (t.kind is ValueTypeKind.Array a && a.elem == elem && a.length == length) {
 				return t.id;
 			}
 		}
@@ -95,14 +95,14 @@ impl Module {
 
 	pub fn struct_ty(&self, sid: StructId): TypeId {
 		for (t in self.types) {
-			if (t.kind is ValueTypeKind.Struct as s && s.sid == sid) return t.id;
+			if (t.kind is ValueTypeKind.Struct s && s.sid == sid) return t.id;
 		}
 		return self.add_type(ValueTypeKind.Struct(sid));
 	}
 
 	pub fn enum_ty(&self, eid: EnumId): TypeId {
 		for (t in self.types) {
-			if (t.kind is ValueTypeKind.Enum as e && e.eid == eid) return t.id;
+			if (t.kind is ValueTypeKind.Enum e && e.eid == eid) return t.id;
 		}
 		return self.add_type(ValueTypeKind.Enum(eid));
 	}
@@ -116,7 +116,7 @@ impl Module {
 		&self, link_name: str, ok_ty: TypeId, err_ty: TypeId, payload_bytes: u64
 	): TypeId {
 		for (t in self.types) {
-			if (t.kind is ValueTypeKind.ErrorUnion as eu && eu.link_name == link_name) {
+			if (t.kind is ValueTypeKind.ErrorUnion eu && eu.link_name == link_name) {
 				return t.id;
 			}
 		}

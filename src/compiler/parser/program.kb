@@ -100,10 +100,10 @@ impl Parser {
 			}
 		}
 
-		if (!attrs.empty() && decl is .SOME as d) {
+		if (!attrs.empty() && decl is .SOME d) {
 			val did = d.value;
 			val dk = self.ast[did].kind;
-			if (is_standalone_extern && dk is AstDeclKind.ExternBlock as eb && eb.decls.count == 1) {
+			if (is_standalone_extern && dk is AstDeclKind.ExternBlock eb && eb.decls.count == 1) {
 				var block_attrs = List<Attribute>();
 				var fn_attrs = List<Attribute>();
 				for (a in attrs) {
@@ -131,7 +131,7 @@ impl Parser {
 			val start = self.current;
 			val prev_errors = self.errors.len;
 			val declaration = self.parse_declaration(struct_consts);
-			if (declaration is .SOME as d) declarations += d.value;
+			if (declaration is .SOME d) declarations += d.value;
 			if (self.current == start && !self.pending_gt) {
 				if (self.errors.len > prev_errors) self.synchronize_decl();
 				else self.ensure_progress(start);

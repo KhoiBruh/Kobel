@@ -526,7 +526,7 @@ pub fn code_actions_json(
 		if (def.role == SymRole.PARAM && !def.container.empty()) {
 			val owner_res = index.get_def(def.container);
 			if (
-				owner_res is DefInfo as owner && (
+				owner_res is DefInfo owner && (
 					!owner.has_body ||
 					owner.is_trait_impl ||
 					owner.name == "main"

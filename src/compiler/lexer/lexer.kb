@@ -22,7 +22,7 @@ fn strip_utf8_bom(src: str): str {
 	if (src.len >= 3) {
 		/*
 		 * `EF BB BF`, the UTF-8 BOM (spelled in decimal because a hex literal
-		 * ending in B/D/F is parsed as a float/byte suffix).
+		 * ending in B/D/F is parsed a float/byte suffix).
 		 */
 		if (
 			src[0].code() == 239

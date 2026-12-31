@@ -17,7 +17,7 @@ use llvm.*;
 impl IrCodeGen {
 
 	pub fn ensure_alloc_hook(&self): LlvmValue {
-		if (self.alloc_hook is .SOME as h) return h.value;
+		if (self.alloc_hook is .SOME h) return h.value;
 		val g = self.module.add_global(self.ctx.ptr_ty(), "kobel_alloc_hook");
 		g.set_initializer(self.ctx.ptr_ty().null_val());
 		g.set_linkage(Linkage.INTERNAL);

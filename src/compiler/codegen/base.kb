@@ -22,9 +22,9 @@ pub fault CodegenError {
 
 impl CodegenError {
 	pub fn detail(*self): str => when (self) {
-		is .InvalidHandle as e -> e.detail;
-		is .UnresolvedTarget as e -> e.detail;
-		is .VerificationFailed as e -> e.detail;
+		is .InvalidHandle e -> e.detail;
+		is .UnresolvedTarget e -> e.detail;
+		is .VerificationFailed e -> e.detail;
 	};
 }
 

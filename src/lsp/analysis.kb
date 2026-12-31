@@ -263,7 +263,7 @@ pub fn keyword_hover(kw: str): str => when (kw) {
 		```kobel
 		when (<expr>) {
 			.VARIANT, 1..10 -> <expr>;
-			is Type as alias -> <expr>;
+			is Type alias -> <expr>;
 			else -> <expr>;
 		}
 		```
@@ -271,7 +271,7 @@ pub fn keyword_hover(kw: str): str => when (kw) {
 	""";
 	"is" -> """
 		```kobel
-		expr is Type [as alias]
+		expr is Type [alias]
 		```
 		Runtime/compile-time type narrowing and enum variant matching with smart casting.
 	""";
@@ -379,7 +379,7 @@ fn resolve_project_entry(workspace_root: str): str {
 	val toml_p = root_p.join("kobel.toml");
 	if (toml_p.exists()) {
 		val cfg_res = ProjectConfig.load(toml_p.raw);
-		if (cfg_res is ProjectConfig as cfg) {
+		if (cfg_res is ProjectConfig cfg) {
 			val entry_p = root_p.join(cfg.entry);
 			if (entry_p.exists()) return entry_p.raw;
 		}
@@ -462,7 +462,7 @@ impl AnalysisResult {
 			var test_dir = "tests";
 			if (toml_p.exists()) {
 				val cfg_res = ProjectConfig.load(toml_p.raw);
-				if (cfg_res is ProjectConfig as cfg) {
+				if (cfg_res is ProjectConfig cfg) {
 					test_dir = cfg.test_dir;
 				}
 			}
@@ -496,7 +496,7 @@ impl AnalysisResult {
 			if (!already_loaded_live) {
 				// Module already loaded in canonical file order: substitute live editor buffer for `owned_path`
 				val ov_res = loader.parse_source(owned_path, owned_source, doc_mod);
-				if (ov_res is DeclId as ov_ptr) {
+				if (ov_res is DeclId ov_ptr) {
 					val override_prog = ov_ptr.read();
 					loader.process_uses(override_prog, doc_mod);
 					val ov_opt = Option<DeclId>.SOME(override_prog);
@@ -517,7 +517,7 @@ impl AnalysisResult {
 		} else {
 			var doc_prog = Option<DeclId>.NONE;
 			val dp_res = loader.load_program(owned_path, owned_source);
-			if (dp_res is DeclId as dp) doc_prog = Option<DeclId>.SOME(dp.read());
+			if (dp_res is DeclId dp) doc_prog = Option<DeclId>.SOME(dp.read());
 
 			// Load any sibling files belonging to the same module if not already loaded
 			var pkg_dirty = false;
@@ -549,7 +549,7 @@ impl AnalysisResult {
 				val entry_src = if (vfs != null) (vfs.read_file(proj_entry) !: "") else (Path(proj_entry).read_text() !: "");
 				if (!entry_src.empty()) {
 					val ep_res = loader.parse_source(proj_entry, entry_src);
-					if (ep_res is DeclId as ep) {
+					if (ep_res is DeclId ep) {
 						var entry_mod = ast.declared_module_name(ep.read());
 						if (entry_mod.empty()) entry_mod = proj_entry.base_name().path_to_module();
 						if (!loader.is_known(entry_mod)) {
@@ -574,7 +574,7 @@ impl AnalysisResult {
 			if (seen_deps.add(lm.path)) dep_paths += lm.path;
 		}
 
-		if (full_prog is .SOME as fp) {
+		if (full_prog is .SOME fp) {
 			val prog_ast = fp.value;
 			// Pre-index declarations and original unmangled names BEFORE semantic checking
 			var index = prepare_semantic_index(ast, loader, owned_path, owned_source, tokens);
@@ -668,9 +668,9 @@ impl AnalysisResult {
 
 		// 2. Semantic index lookup (locals, params, fields, methods, enum variants, functions)
 		val ref_res = self.index.find_ref_at(self.file_path, target_line, target_col);
-		if (ref_res is RefInfo as ref_hit) {
+		if (ref_res is RefInfo ref_hit) {
 			val def_res = self.index.get_def(ref_hit.target_key);
-			if (def_res is DefInfo as def) {
+			if (def_res is DefInfo def) {
 				var md = "```kobel\n${def.signature}\n```";
 				if (!def.module_name.empty()) md = "${md}\n\n*module* `${def.module_name}`";
 				if (!ref_hit.type_str.empty() && ref_hit.type_str != def.type_str) {
@@ -722,9 +722,9 @@ impl AnalysisResult {
 
 		// 1. Semantic index cross-file definition lookup
 		val ref_res = self.index.find_ref_at(self.file_path, target_line, target_col);
-		if (ref_res is RefInfo as ref_hit) {
+		if (ref_res is RefInfo ref_hit) {
 			val def_res = self.index.get_def(ref_hit.target_key);
-			if (def_res is DefInfo as def && def.line > 0) {
+			if (def_res is DefInfo def && def.line > 0) {
 				val target_uri = if (!def.file_path.empty()) path_to_uri(def.file_path) else doc_uri;
 				val res = JsonValue.obj();
 				res["uri"] = JsonValue.str(target_uri);
@@ -897,13 +897,13 @@ impl AnalysisResult {
 	): str {
 		if (tok.text == "self") {
 			val ref_res = self.index.find_ref_at(self.file_path, tok.span.line, tok.span.col);
-			if (ref_res is RefInfo as r && !r.type_str.empty()) return r.type_str;
+			if (ref_res is RefInfo r && !r.type_str.empty()) return r.type_str;
 			return Self.find_enclosing_impl_type(tokens, prefix_len);
 		}
 		val ref_res = self.index.find_ref_at(self.file_path, tok.span.line, tok.span.col);
-		if (ref_res is RefInfo as r && !r.target_key.empty()) {
+		if (ref_res is RefInfo r && !r.target_key.empty()) {
 			val def_res = self.index.get_def(r.target_key);
-			if (def_res is DefInfo as d) {
+			if (def_res is DefInfo d) {
 				if (is_call && d.role in [SymRole.FN, SymRole.METHOD]) {
 					if (!d.return_type.empty()) return d.return_type;
 				}
@@ -1334,7 +1334,7 @@ impl AnalysisResult {
 		// Locate last token strictly before cursor (and handle partial identifier currently being typed)
 		var prefix_len = 0;
 		val last_res = cur_tokens.last_index_where { t -> t.span.line < line1 || (t.span.line == line1 && t.span.col < col1) };
-		if (last_res is usz as last_idx_ptr) {
+		if (last_res is usz last_idx_ptr) {
 			val last_idx = last_idx_ptr.read();
 			prefix_len = last_idx + 1;
 			val lt = cur_tokens[last_idx];
@@ -1588,9 +1588,9 @@ impl AnalysisResult {
 
 		var def_opt: ?*DefInfo = null;
 		val ref_res = self.index.find_ref_at(self.file_path, callee_tok.span.line, callee_tok.span.col);
-		if (ref_res is RefInfo as ref_hit) {
+		if (ref_res is RefInfo ref_hit) {
 			val def_res = self.index.get_def(ref_hit.target_key);
-			if (def_res is DefInfo as found_def) def_opt = found_def;
+			if (def_res is DefInfo found_def) def_opt = found_def;
 		}
 		if (def_opt == null) {
 			for (d in self.index.defs) {
@@ -1764,20 +1764,20 @@ impl AnalysisResult {
 		val arr = JsonValue.arr();
 		val prog_id = parser.parse_program();
 		val pk = ast[prog_id].kind;
-		if (pk is AstDeclKind.Program as prog) {
+		if (pk is AstDeclKind.Program prog) {
 			for (i in 0..<prog.decls.count) {
 				val did = ast.decl_at(prog.decls, i);
 				val dnode = ast[did];
 				val dl = dnode.span.line;
 				val dc = dnode.span.col;
 				when (dnode.kind) {
-					is AstDeclKind.Module as m -> {
+					is AstDeclKind.Module m -> {
 						arr += make_doc_symbol(m.full_path, DocSymbol.MODULE.value, dl, dc);
 					}
-					is AstDeclKind.Fn as f -> {
+					is AstDeclKind.Fn f -> {
 						arr += make_doc_symbol(f.name, DocSymbol.FUNCTION.value, dl, dc);
 					}
-					is AstDeclKind.Struct as s -> {
+					is AstDeclKind.Struct s -> {
 						val kids = JsonValue.arr();
 						for (j in 0..<s.fields.count) {
 							val fld = ast.struct_field_at(s.fields, j);
@@ -1785,10 +1785,10 @@ impl AnalysisResult {
 						}
 						arr += make_doc_symbol(s.name, DocSymbol.STRUCT.value, dl, dc, kids);
 					}
-					is AstDeclKind.TypeAlias as td -> {
+					is AstDeclKind.TypeAlias td -> {
 						arr += make_doc_symbol(td.name, DocSymbol.STRUCT.value, dl, dc);
 					}
-					is AstDeclKind.Enum as en -> {
+					is AstDeclKind.Enum en -> {
 						val kids = JsonValue.arr();
 						for (j in 0..<en.members.count) {
 							val m = ast.enum_member_at(en.members, j);
@@ -1796,7 +1796,7 @@ impl AnalysisResult {
 						}
 						arr += make_doc_symbol(en.name, DocSymbol.ENUM.value, dl, dc, kids);
 					}
-					is AstDeclKind.Fault as fl -> {
+					is AstDeclKind.Fault fl -> {
 						val kids = JsonValue.arr();
 						for (j in 0..<fl.members.count) {
 							val m = ast.enum_member_at(fl.members, j);
@@ -1804,23 +1804,23 @@ impl AnalysisResult {
 						}
 						arr += make_doc_symbol(fl.name, DocSymbol.ENUM.value, dl, dc, kids);
 					}
-					is AstDeclKind.Trait as tr -> {
+					is AstDeclKind.Trait tr -> {
 						val kids = JsonValue.arr();
 						for (j in 0..<tr.methods.count) {
 							val mid = ast.decl_at(tr.methods, j);
 							val mn = ast[mid];
-							if (mn.kind is AstDeclKind.Fn as mf) {
+							if (mn.kind is AstDeclKind.Fn mf) {
 								kids += make_doc_symbol(mf.name, DocSymbol.METHOD.value, mn.span.line, mn.span.col);
 							}
 						}
 						arr += make_doc_symbol(tr.name, DocSymbol.INTERFACE.value, dl, dc, kids);
 					}
-					is AstDeclKind.Impl as im -> {
+					is AstDeclKind.Impl im -> {
 						val kids = JsonValue.arr();
 						for (j in 0..<im.methods.count) {
 							val mid = ast.decl_at(im.methods, j);
 							val mn = ast[mid];
-							if (mn.kind is AstDeclKind.Fn as mf) {
+							if (mn.kind is AstDeclKind.Fn mf) {
 								val mname = if (mf.is_drop) "drop" else if (mf.is_new) "new" else if (mf.operator) "op ${mf.name}" else mf.name;
 								kids += make_doc_symbol(mname, DocSymbol.METHOD.value, mn.span.line, mn.span.col);
 							}
@@ -1829,25 +1829,25 @@ impl AnalysisResult {
 							else "impl ${im.trait_name} for ${im.struct_name}";
 						arr += make_doc_symbol(label, DocSymbol.CLASS.value, dl, dc, kids);
 					}
-					is AstDeclKind.Object as obj -> {
+					is AstDeclKind.Object obj -> {
 						val kids = JsonValue.arr();
 						for (j in 0..<obj.consts.count) {
 							val cid = ast.decl_at(obj.consts, j);
 							val cn = ast[cid];
-							if (cn.kind is AstDeclKind.Const as oc) {
+							if (cn.kind is AstDeclKind.Const oc) {
 								kids += make_doc_symbol(oc.name, DocSymbol.CONSTANT.value, cn.span.line, cn.span.col);
 							}
 						}
 						for (j in 0..<obj.methods.count) {
 							val mid = ast.decl_at(obj.methods, j);
 							val mn = ast[mid];
-							if (mn.kind is AstDeclKind.Fn as mf) {
+							if (mn.kind is AstDeclKind.Fn mf) {
 								kids += make_doc_symbol(mf.name, DocSymbol.METHOD.value, mn.span.line, mn.span.col);
 							}
 						}
 						arr += make_doc_symbol(obj.name, DocSymbol.OBJECT.value, dl, dc, kids);
 					}
-					is AstDeclKind.Const as c -> {
+					is AstDeclKind.Const c -> {
 						arr += make_doc_symbol(c.name, DocSymbol.CONSTANT.value, dl, dc);
 					}
 					else -> {}

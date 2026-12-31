@@ -131,7 +131,7 @@ impl LanguageServer {
 		val hit_res = self.cache.index_where { entry ->
 			entry.uri == uri && entry.version == doc.version && (!need_ws || entry.is_ws)
 		};
-		if (hit_res is usz as idx_ptr) {
+		if (hit_res is usz idx_ptr) {
 			val idx = idx_ptr.read();
 			if (idx + 1 < self.cache.len) {
 				val prev_def = HeapPool.push_default();
@@ -452,7 +452,7 @@ impl LanguageServer {
 				self.invalidate_dependents(uri, path_tmp);
 				self.docs.set(uri, text, version);
 				val doc_res = self.docs.get_doc(uri);
-				if (doc_res is Document as doc) {
+				if (doc_res is Document doc) {
 					self.vfs.set_override(doc.path, doc.text);
 					val analysis = self.get_analysis(doc.uri, doc.path, doc.text);
 					publish_diagnostics_for(doc.uri, analysis);
@@ -470,7 +470,7 @@ impl LanguageServer {
 					self.invalidate_dependents(uri, path_tmp);
 					self.docs.set(uri, new_text, version);
 					val doc_res = self.docs.get_doc(uri);
-					if (doc_res is Document as doc) {
+					if (doc_res is Document doc) {
 						self.vfs.set_override(doc.path, doc.text);
 						val analysis = self.get_analysis(doc.uri, doc.path, doc.text);
 						publish_diagnostics_for(doc.uri, analysis);
@@ -485,7 +485,7 @@ impl LanguageServer {
 				self.invalidate_dependents(uri, path_tmp);
 				self.vfs.invalidate_disk(path_tmp);
 				val doc_res = self.docs.get_doc(uri);
-				if (doc_res is Document as doc) {
+				if (doc_res is Document doc) {
 					val analysis = self.get_analysis(doc.uri, doc.path, doc.text);
 					publish_diagnostics_for(doc.uri, analysis);
 				}
@@ -538,7 +538,7 @@ impl LanguageServer {
 				val char_col = pos.get_or("character", 0) as usz;
 
 				val doc_res = self.docs.get_doc(uri);
-				if (doc_res is Document as doc && !doc.text.empty()) {
+				if (doc_res is Document doc && !doc.text.empty()) {
 					val analysis = self.get_analysis(doc.uri, doc.path, doc.text);
 					send_response(id, analysis.hover_at(line, char_col));
 				} else {
@@ -554,7 +554,7 @@ impl LanguageServer {
 				val char_col = pos.get_or("character", 0) as usz;
 
 				val doc_res = self.docs.get_doc(uri);
-				if (doc_res is Document as doc && !doc.text.empty()) {
+				if (doc_res is Document doc && !doc.text.empty()) {
 					val analysis = self.get_analysis(doc.uri, doc.path, doc.text);
 					send_response(id, analysis.definition_at(doc.uri, line, char_col));
 				} else {
@@ -572,7 +572,7 @@ impl LanguageServer {
 				val include_decl = ctx["includeDeclaration"]?.bool_val ?: true;
 
 				val doc_res = self.docs.get_doc(uri);
-				if (doc_res is Document as doc && !doc.text.empty()) {
+				if (doc_res is Document doc && !doc.text.empty()) {
 					val analysis = self.get_analysis(doc.uri, doc.path, doc.text, true);
 					send_response(id, find_references_json(analysis.index, doc.path, line, char_col, include_decl));
 				} else {
@@ -588,7 +588,7 @@ impl LanguageServer {
 				val char_col = pos.get_or("character", 0) as usz;
 
 				val doc_res = self.docs.get_doc(uri);
-				if (doc_res is Document as doc && !doc.text.empty()) {
+				if (doc_res is Document doc && !doc.text.empty()) {
 					val analysis = self.get_analysis(doc.uri, doc.path, doc.text);
 					send_response(id, analysis.document_highlights(line, char_col));
 				} else {
@@ -604,7 +604,7 @@ impl LanguageServer {
 				val char_col = pos.get_or("character", 0) as usz;
 
 				val doc_res = self.docs.get_doc(uri);
-				if (doc_res is Document as doc && !doc.text.empty()) {
+				if (doc_res is Document doc && !doc.text.empty()) {
 					val analysis = self.get_analysis(doc.uri, doc.path, doc.text, true);
 					send_response(id, prepare_rename_json(analysis.index, doc.path, line, char_col));
 				} else {
@@ -621,7 +621,7 @@ impl LanguageServer {
 				val new_name = params.get_or("newName", "");
 
 				val doc_res = self.docs.get_doc(uri);
-				if (doc_res is Document as doc && !doc.text.empty() && !new_name.empty()) {
+				if (doc_res is Document doc && !doc.text.empty() && !new_name.empty()) {
 					val analysis = self.get_analysis(doc.uri, doc.path, doc.text, true);
 					send_response(id, rename_symbol_json(analysis.index, doc.path, line, char_col, new_name));
 				} else {
@@ -643,7 +643,7 @@ impl LanguageServer {
 				val diags = ctx.get_arr("diagnostics");
 
 				val doc_res = self.docs.get_doc(uri);
-				if (doc_res is Document as doc && !doc.text.empty()) {
+				if (doc_res is Document doc && !doc.text.empty()) {
 					val analysis = self.get_analysis(doc.uri, doc.path, doc.text);
 					send_response(
 						id,
@@ -665,7 +665,7 @@ impl LanguageServer {
 				val char_col = pos.get_or("character", 0) as usz;
 
 				val doc_res = self.docs.get_doc(uri);
-				if (doc_res is Document as doc && !doc.text.empty()) {
+				if (doc_res is Document doc && !doc.text.empty()) {
 					val analysis = self.get_analysis(doc.uri, doc.path, doc.text);
 					val target = if (!analysis.has_symtab) (self.find_good_analysis(doc.uri) ?: analysis) else analysis;
 					send_response(id, target.signature_help_at_with_tokens(line, char_col, analysis.tokens));
@@ -678,7 +678,7 @@ impl LanguageServer {
 				val text_doc = params.get_obj("textDocument");
 				val uri = text_doc.get_or("uri", "");
 				val doc_res = self.docs.get_doc(uri);
-				if (doc_res is Document as doc) {
+				if (doc_res is Document doc) {
 					send_response(id, AnalysisResult.format_document(doc.text));
 				} else {
 					send_response(id, JsonValue.arr());
@@ -689,7 +689,7 @@ impl LanguageServer {
 				val text_doc = params.get_obj("textDocument");
 				val uri = text_doc.get_or("uri", "");
 				val doc_res = self.docs.get_doc(uri);
-				if (doc_res is Document as doc) {
+				if (doc_res is Document doc) {
 					send_response(id, AnalysisResult.document_symbols(doc.text));
 				} else {
 					send_response(id, JsonValue.arr());
@@ -725,7 +725,7 @@ impl LanguageServer {
 				val line = pos.get_or("line", 0) as usz;
 				val char_col = pos.get_or("character", 0) as usz;
 				val doc_res = self.docs.get_doc(uri);
-				if (doc_res is Document as doc) {
+				if (doc_res is Document doc) {
 					val analysis = self.get_analysis(doc.uri, doc.path, doc.text);
 					val target = if (!analysis.has_symtab) (self.find_good_analysis(doc.uri) ?: analysis) else analysis;
 					send_response(
@@ -743,7 +743,7 @@ impl LanguageServer {
 				val range_obj = params.get_obj("range");
 				val s_line = range_obj.get_obj("start").get_or("line", 0) as usz;
 				val doc_res = self.docs.get_doc(uri);
-				if (doc_res is Document as doc) {
+				if (doc_res is Document doc) {
 					val max_line = doc.text.count_where { c -> c == '\n' } + 1;
 					val e_line = range_obj.get_obj("end").get_or("line", max_line as i64) as usz;
 					val analysis = self.get_analysis(doc.uri, doc.path, doc.text);

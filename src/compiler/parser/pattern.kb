@@ -31,7 +31,7 @@ impl Parser {
 		return self.parse_type();
 	}
 
-	// is_pattern := 'is' is_target ['as' IDENT]
+	// is_pattern := 'is' is_target [IDENT]
 	// `left` is the tested expression, or NONE for a standalone pattern.
 	fn parse_is_pattern(&self, left: Option<ExprId>, span: Span): ExprId {
 		var is_multi = false;
@@ -52,8 +52,10 @@ impl Parser {
 
 		var alias = "";
 		if (self.match_token(TokenType.KW_AS)) {
-			val token = self.consume_diag(TokenType.IDENTIFIER, ParseDiag.expected_ident_after_as());
-			alias = token.text;
+			self.emit_span(self.previous_span(), ParseDiag.removed_as_in_is_pattern());
+			if (self.check(TokenType.IDENTIFIER)) alias = self.advance().text;
+		} else if (self.check(TokenType.IDENTIFIER)) {
+			alias = self.advance().text;
 		}
 
 		if (is_multi && !alias.empty()) {

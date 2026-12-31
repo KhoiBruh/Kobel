@@ -119,26 +119,26 @@ fn test_parse_declaration_attrs() {
 	assert_eq_usz(parser.errors.len, 0, "Parser must accept valid attribute syntax");
 
 	val pk = ast.decl(prog_id).kind;
-	if (pk is AstDeclKind.Program as prog) {
+	if (pk is AstDeclKind.Program prog) {
 		val ext = ast.decl_at(prog.decls, 0);
 		assert_true(ast.has_attr(ext, "header"), "extern block must carry @header");
 		val hdr = ast.find_attr(ext, "header");
 		assert_true(hdr is .SOME, "header attr must exist");
-		if (hdr is .SOME as h) assert_true(ast.attr_first_str(h.value) == "<vulkan/vulkan.h>", "header arg value mismatch");
+		if (hdr is .SOME h) assert_true(ast.attr_first_str(h.value) == "<vulkan/vulkan.h>", "header arg value mismatch");
 		val ek = ast.decl(ext).kind;
-		if (ek is AstDeclKind.ExternBlock as eb) {
+		if (ek is AstDeclKind.ExternBlock eb) {
 			val inner_fn = ast.decl_at(eb.decls, 0);
 			assert_true(ast.has_attr(inner_fn, "link_name"), "extern fn must carry @link_name");
 			val ln = ast.find_attr(inner_fn, "link_name");
 			assert_true(ln is .SOME, "link_name attr must exist");
-			if (ln is .SOME as l) assert_true(ast.attr_first_str(l.value) == "vkCreateInstance", "link_name arg mismatch");
+			if (ln is .SOME l) assert_true(ast.attr_first_str(l.value) == "vkCreateInstance", "link_name arg mismatch");
 		}
 
 		val hello = ast.decl_at(prog.decls, 1);
 		assert_true(ast.has_attr(hello, "inline"), "fn must carry @inline");
 		val meta = ast.find_attr(hello, "meta");
 		assert_true(meta is .SOME, "@meta must exist");
-		if (meta is .SOME as m) {
+		if (meta is .SOME m) {
 			assert_eq_usz(m.value.args.len(), 4, "@meta must have 4 args");
 			val a0 = ast.attr_arg_at(m.value.args, 0);
 			val a1 = ast.attr_arg_at(m.value.args, 1);
@@ -152,15 +152,15 @@ fn test_parse_declaration_attrs() {
 
 		val tr = ast.decl_at(prog.decls, 2);
 		val trk = ast.decl(tr).kind;
-		if (trk is AstDeclKind.Trait as td) assert_true(ast.has_attr(ast.decl_at(td.methods, 0), "doc"), "trait method must carry @doc");
+		if (trk is AstDeclKind.Trait td) assert_true(ast.has_attr(ast.decl_at(td.methods, 0), "doc"), "trait method must carry @doc");
 
 		val obj = ast.decl_at(prog.decls, 3);
 		val ok = ast.decl(obj).kind;
-		if (ok is AstDeclKind.Object as od) assert_true(ast.has_attr(ast.decl_at(od.methods, 0), "inline"), "object method must carry @inline");
+		if (ok is AstDeclKind.Object od) assert_true(ast.has_attr(ast.decl_at(od.methods, 0), "inline"), "object method must carry @inline");
 
 		val im = ast.decl_at(prog.decls, 5);
 		val imk = ast.decl(im).kind;
-		if (imk is AstDeclKind.Impl as id) assert_true(ast.has_attr(ast.decl_at(id.methods, 0), "inline"), "impl method must carry @inline");
+		if (imk is AstDeclKind.Impl id) assert_true(ast.has_attr(ast.decl_at(id.methods, 0), "inline"), "impl method must carry @inline");
 	}
 	println("  [PASS] test_parse_declaration_attrs");
 }

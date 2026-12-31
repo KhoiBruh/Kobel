@@ -17,7 +17,7 @@ impl Option<T> {
 	};
 
 	pub fn unwrap_or(*self, fallback: T): T => when (self) {
-		is .SOME as s -> s.value;
+		is .SOME s -> s.value;
 		is .NONE -> fallback;
 	};
 }
@@ -43,12 +43,12 @@ type OptAlias<T> = Option<T>;
 fn wrap_opt<T>(x: T): Option<T> => Option<T>.SOME(x);
 
 fn read_opt_explicit(o: Option<i32>): i32 => when (o) {
-	is Option<i32>.SOME as s -> s.value;
+	is Option<i32>.SOME s -> s.value;
 	is Option<i32>.NONE -> -1;
 };
 
 fn read_opt_if(o: Option<i32>): i32 {
-	if (o is Option<i32>.SOME as s) {
+	if (o is Option<i32>.SOME s) {
 		return s.value;
 	}
 	return 0;
@@ -68,7 +68,7 @@ fn is_any_variant(o: Option<i32>): bool => when (o) {
 
 fn sum_list(n: *ListNode<i32>): i32 => when (n) {
 	is .NIL -> 0;
-	is .CONS as c -> c.head + sum_list(c.tail);
+	is .CONS c -> c.head + sum_list(c.tail);
 };
 
 fn run_tests(): i32 {
@@ -101,7 +101,7 @@ fn run_tests(): i32 {
 
 	val pt_opt = Option<Point>.SOME(Point(3, 4));
 	val pt_sum = when (pt_opt) {
-		is .SOME as p -> p.value.x + p.value.y;
+		is .SOME p -> p.value.x + p.value.y;
 		is .NONE -> 0;
 	};
 	if (pt_sum != 7) return 17;
@@ -109,12 +109,12 @@ fn run_tests(): i32 {
 	val r_ok = Result<i32, str>.OK(55);
 	val r_err = Result<i32, str>.ERR("boom");
 	val rv1 = when (r_ok) {
-		is Result<i32, str>.OK as ok -> ok.value;
+		is Result<i32, str>.OK ok -> ok.value;
 		is Result<i32, str>.ERR -> -1;
 	};
 	val rv2 = when (r_err) {
 		is .OK -> 0;
-		is .ERR as e -> if (e.error == "boom") 1 else 2;
+		is .ERR e -> if (e.error == "boom") 1 else 2;
 	};
 	if (rv1 != 55 || rv2 != 1) return 18;
 

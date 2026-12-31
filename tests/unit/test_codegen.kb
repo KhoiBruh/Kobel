@@ -131,7 +131,7 @@ fn test_live_symbols_emitted() {
 		    val u = UsedStruct(1);
 		    val b = Box<i32>(u.a);
 		    val e = UsedEnum.Pair(2, 3);
-		    if (e is UsedEnum.Pair as p) {
+		    if (e is UsedEnum.Pair p) {
 		        if (b.get() > 0 && u.a == 1 && u.a != 2) {
 		            sink(used_fn(b) + p.x);
 		        }

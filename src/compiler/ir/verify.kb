@@ -27,12 +27,12 @@ pub fault VerifyError {
 
 impl VerifyError {
 	pub fn detail(*self): str => when (self) {
-		is .OutOfBoundsId as e -> e.detail;
-		is .InvalidCallArity as e -> e.detail;
-		is .InvalidReturn as e -> e.detail;
-		is .VoidValueUse as e -> e.detail;
-		is .MissingBody as e -> e.detail;
-		is .DisallowedCoreOp as e -> e.detail;
+		is .OutOfBoundsId e -> e.detail;
+		is .InvalidCallArity e -> e.detail;
+		is .InvalidReturn e -> e.detail;
+		is .VoidValueUse e -> e.detail;
+		is .MissingBody e -> e.detail;
+		is .DisallowedCoreOp e -> e.detail;
 	};
 }
 
@@ -92,28 +92,28 @@ impl Module {
 			val ctx = "type ${t.id}";
 			when (t.kind) {
 				is .Prim -> {}
-				is .Ptr as p -> self.check_type_id(p.pointee, ctx)?;
-				is .Array as a -> self.check_type_id(a.elem, ctx)?;
-				is .Struct as s -> self.check_struct_id(s.sid, ctx)?;
-				is .Enum as e -> self.check_enum_id(e.eid, ctx)?;
-				is .Tuple as tp -> {
+				is .Ptr p -> self.check_type_id(p.pointee, ctx)?;
+				is .Array a -> self.check_type_id(a.elem, ctx)?;
+				is .Struct s -> self.check_struct_id(s.sid, ctx)?;
+				is .Enum e -> self.check_enum_id(e.eid, ctx)?;
+				is .Tuple tp -> {
 					self.check_range(tp.elems, self.type_items.len, ctx)?;
 					for (i in 0..<tp.elems.count) {
 						self.check_type_id(self.type_item_at(tp.elems, i), ctx)?;
 					}
 				}
-				is .ErrorUnion as eu -> {
+				is .ErrorUnion eu -> {
 					self.check_type_id(eu.ok_ty, ctx)?;
 					self.check_type_id(eu.err_ty, ctx)?;
 				}
-				is .FunctionPtr as fp -> {
+				is .FunctionPtr fp -> {
 					self.check_range(fp.params, self.type_items.len, ctx)?;
 					for (i in 0..<fp.params.count) {
 						self.check_type_id(self.type_item_at(fp.params, i), ctx)?;
 					}
 					self.check_type_id(fp.ret, ctx)?;
 				}
-				is .Closure as cl -> {
+				is .Closure cl -> {
 					self.check_range(cl.params, self.type_items.len, ctx)?;
 					for (i in 0..<cl.params.count) {
 						self.check_type_id(self.type_item_at(cl.params, i), ctx)?;
@@ -132,10 +132,10 @@ impl Module {
 		val pl = f[pid];
 		self.check_type_id(pl.ty, ctx)?;
 		when (pl.kind) {
-			is .Local as l -> self.check_local_id(f, l.local, ctx)?;
-			is .Global as g -> self.check_global_id(g.global, ctx)?;
-			is .Deref as d -> self.verify_expr(fn_idx, d.ptr, level, ctx)?;
-			is .Field as fl -> {
+			is .Local l -> self.check_local_id(f, l.local, ctx)?;
+			is .Global g -> self.check_global_id(g.global, ctx)?;
+			is .Deref d -> self.verify_expr(fn_idx, d.ptr, level, ctx)?;
+			is .Field fl -> {
 				self.verify_place(fn_idx, fl.base, level, ctx)?;
 				self.check_struct_id(fl.sid, ctx)?;
 				val st = self[fl.sid];
@@ -143,7 +143,7 @@ impl Module {
 					return VerifyError.OutOfBoundsId("${ctx}: field #${fl.field_idx} out of bounds on ${st.link_name}");
 				}
 			}
-			is .EnumPayloadField as ep -> {
+			is .EnumPayloadField ep -> {
 				self.verify_place(fn_idx, ep.base, level, ctx)?;
 				self.check_enum_id(ep.eid, ctx)?;
 				self.check_struct_id(ep.variant_struct, ctx)?;
@@ -152,13 +152,13 @@ impl Module {
 					return VerifyError.OutOfBoundsId("${ctx}: payload field #${ep.field_idx} out of bounds on ${st.link_name}");
 				}
 			}
-			is .TupleElem as te -> self.verify_place(fn_idx, te.base, level, ctx)?;
-			is .Index as ix -> {
+			is .TupleElem te -> self.verify_place(fn_idx, te.base, level, ctx)?;
+			is .Index ix -> {
 				self.verify_place(fn_idx, ix.base, level, ctx)?;
 				self.verify_expr(fn_idx, ix.idx, level, ctx)?;
 				self.check_type_id(ix.elem_ty, ctx)?;
 			}
-			is .TempValue as tv -> self.verify_expr(fn_idx, tv.expr, level, ctx)?;
+			is .TempValue tv -> self.verify_expr(fn_idx, tv.expr, level, ctx)?;
 		}
 	}
 
@@ -188,48 +188,48 @@ impl Module {
 		self.check_type_id(ex.ty, ctx)?;
 		when (ex.kind) {
 			is .IntLit, .FloatLit, .BoolLit, .CharLit, .StrLit, .NullLit, .ZeroInit -> {}
-			is .Load as l -> self.verify_place(fn_idx, l.place, level, ctx)?;
-			is .Move as m -> {
+			is .Load l -> self.verify_place(fn_idx, l.place, level, ctx)?;
+			is .Move m -> {
 				if (level == IrLevel.CORE) return VerifyError.DisallowedCoreOp("${ctx}: Move not allowed in Core IR");
 				self.check_local_id(f, m.local, ctx)?;
 			}
-			is .AddrOf as a -> self.verify_place(fn_idx, a.place, level, ctx)?;
-			is .FunctionRef as fr -> self.check_fn_id(fr.fn_id, ctx)?;
-			is .ExternRef as er -> self.check_extern_id(er.ext_id, ctx)?;
-			is .Unary as u -> self.verify_value_expr(fn_idx, u.operand, level, ctx)?;
-			is .Binary as b -> {
+			is .AddrOf a -> self.verify_place(fn_idx, a.place, level, ctx)?;
+			is .FunctionRef fr -> self.check_fn_id(fr.fn_id, ctx)?;
+			is .ExternRef er -> self.check_extern_id(er.ext_id, ctx)?;
+			is .Unary u -> self.verify_value_expr(fn_idx, u.operand, level, ctx)?;
+			is .Binary b -> {
 				self.verify_value_expr(fn_idx, b.lhs, level, ctx)?;
 				self.verify_value_expr(fn_idx, b.rhs, level, ctx)?;
 			}
-			is .ShortCircuit as sc -> {
+			is .ShortCircuit sc -> {
 				if (level == IrLevel.CORE) return VerifyError.DisallowedCoreOp("${ctx}: ShortCircuit not allowed in Core IR");
 				self.verify_value_expr(fn_idx, sc.lhs, level, ctx)?;
 				self.verify_value_expr(fn_idx, sc.rhs, level, ctx)?;
 			}
-			is .Coerce as c -> self.verify_value_expr(fn_idx, c.operand, level, ctx)?;
-			is .StructInit as si -> {
+			is .Coerce c -> self.verify_value_expr(fn_idx, c.operand, level, ctx)?;
+			is .StructInit si -> {
 				self.check_struct_id(si.sid, ctx)?;
 				self.verify_expr_range(fn_idx, si.fields, level, ctx)?;
 			}
-			is .EnumInit as ei -> {
+			is .EnumInit ei -> {
 				self.check_enum_id(ei.eid, ctx)?;
 				self.verify_expr_range(fn_idx, ei.args, level, ctx)?;
 			}
-			is .TupleInit as ti -> self.verify_expr_range(fn_idx, ti.elems, level, ctx)?;
-			is .ArrayInit as ai -> {
+			is .TupleInit ti -> self.verify_expr_range(fn_idx, ti.elems, level, ctx)?;
+			is .ArrayInit ai -> {
 				self.check_type_id(ai.elem_ty, ctx)?;
 				self.verify_expr_range(fn_idx, ai.elems, level, ctx)?;
 			}
-			is .ClosureInit as ci -> {
+			is .ClosureInit ci -> {
 				self.check_fn_id(ci.trampoline, ctx)?;
-				if (ci.env_struct is .SOME as es) self.check_struct_id(es.value, ctx)?;
+				if (ci.env_struct is .SOME es) self.check_struct_id(es.value, ctx)?;
 				self.check_range(ci.captures, f.captures.len, ctx)?;
 				for (i in 0..<ci.captures.count) {
 					val cap = f.capture_at(ci.captures, i);
 					self.verify_expr(fn_idx, cap.value, level, ctx)?;
 				}
 			}
-			is .CallDirect as cd -> {
+			is .CallDirect cd -> {
 				self.check_fn_id(cd.fn_id, ctx)?;
 				self.verify_expr_range(fn_idx, cd.args, level, ctx)?;
 				val expected_params = self.fn_param_count(cd.fn_id);
@@ -241,7 +241,7 @@ impl Module {
 							);
 						}
 					}
-					is .SOME as vp -> {
+					is .SOME vp -> {
 						self.check_type_id(vp.value.elem_ty, ctx)?;
 						if (cd.args.count < vp.value.fixed_count) {
 							return VerifyError.InvalidCallArity(
@@ -251,7 +251,7 @@ impl Module {
 					}
 				}
 			}
-			is .CallExtern as ce -> {
+			is .CallExtern ce -> {
 				self.check_extern_id(ce.ext_id, ctx)?;
 				self.verify_expr_range(fn_idx, ce.args, level, ctx)?;
 				val ext = self[ce.ext_id];
@@ -261,78 +261,78 @@ impl Module {
 					);
 				}
 			}
-			is .CallFunctionPtr as cp -> {
+			is .CallFunctionPtr cp -> {
 				self.verify_value_expr(fn_idx, cp.callee, level, ctx)?;
 				self.verify_expr_range(fn_idx, cp.args, level, ctx)?;
 			}
-			is .CallClosure as cc -> {
+			is .CallClosure cc -> {
 				self.verify_value_expr(fn_idx, cc.callee, level, ctx)?;
 				self.verify_expr_range(fn_idx, cc.args, level, ctx)?;
 			}
-			is .CallIntrinsic as ci -> self.verify_expr_range(fn_idx, ci.args, level, ctx)?;
-			is .EuWrap as w -> {
-				if (w.value is .SOME as v) self.verify_expr(fn_idx, v.value, level, ctx)?;
+			is .CallIntrinsic ci -> self.verify_expr_range(fn_idx, ci.args, level, ctx)?;
+			is .EuWrap w -> {
+				if (w.value is .SOME v) self.verify_expr(fn_idx, v.value, level, ctx)?;
 			}
-			is .Try as tr -> {
+			is .Try tr -> {
 				if (level == IrLevel.CORE) return VerifyError.DisallowedCoreOp("${ctx}: Try not allowed in Core IR");
 				self.verify_value_expr(fn_idx, tr.operand, level, ctx)?;
 				self.check_type_id(tr.ok_ty, ctx)?;
 			}
-			is .Unwrap as uw -> {
+			is .Unwrap uw -> {
 				if (level == IrLevel.CORE) return VerifyError.DisallowedCoreOp("${ctx}: Unwrap not allowed in Core IR");
 				self.verify_value_expr(fn_idx, uw.operand, level, ctx)?;
 			}
-			is .Catch as ct -> {
+			is .Catch ct -> {
 				if (level == IrLevel.CORE) return VerifyError.DisallowedCoreOp("${ctx}: Catch not allowed in Core IR");
 				self.verify_value_expr(fn_idx, ct.operand, level, ctx)?;
-				if (ct.err_local is .SOME as el) self.check_local_id(f, el.value, ctx)?;
+				if (ct.err_local is .SOME el) self.check_local_id(f, el.value, ctx)?;
 				when (ct.handler) {
-					is .Expr as he -> self.verify_expr(fn_idx, he.expr, level, ctx)?;
-					is .Stmt as hs -> self.verify_stmt(fn_idx, hs.stmt, level, ctx)?;
+					is .Expr he -> self.verify_expr(fn_idx, he.expr, level, ctx)?;
+					is .Stmt hs -> self.verify_stmt(fn_idx, hs.stmt, level, ctx)?;
 				}
 			}
-			is .SafeNav as sn -> {
+			is .SafeNav sn -> {
 				if (level == IrLevel.CORE) return VerifyError.DisallowedCoreOp("${ctx}: SafeNav not allowed in Core IR");
 				self.verify_value_expr(fn_idx, sn.base, level, ctx)?;
 				self.check_range(sn.steps, f.safe_steps.len, ctx)?;
 			}
-			is .Elvis as el -> {
+			is .Elvis el -> {
 				if (level == IrLevel.CORE) return VerifyError.DisallowedCoreOp("${ctx}: Elvis not allowed in Core IR");
 				self.verify_value_expr(fn_idx, el.lhs, level, ctx)?;
-				if (el.rhs_expr is .SOME as re) self.verify_expr(fn_idx, re.value, level, ctx)?;
-				if (el.rhs_stmt is .SOME as rs) self.verify_stmt(fn_idx, rs.value, level, ctx)?;
+				if (el.rhs_expr is .SOME re) self.verify_expr(fn_idx, re.value, level, ctx)?;
+				if (el.rhs_stmt is .SOME rs) self.verify_stmt(fn_idx, rs.value, level, ctx)?;
 			}
-			is .If as ie -> {
+			is .If ie -> {
 				self.verify_value_expr(fn_idx, ie.cond, level, ctx)?;
 				self.verify_expr(fn_idx, ie.then_expr, level, ctx)?;
 				self.verify_expr(fn_idx, ie.else_expr, level, ctx)?;
 			}
-			is .Match as mt -> {
+			is .Match mt -> {
 				if (level == IrLevel.CORE) return VerifyError.DisallowedCoreOp("${ctx}: Match expr not allowed in Core IR");
-				if (mt.subject is .SOME as s) self.verify_value_expr(fn_idx, s.value, level, ctx)?;
+				if (mt.subject is .SOME s) self.verify_value_expr(fn_idx, s.value, level, ctx)?;
 				self.verify_arms(fn_idx, mt.arms, level, ctx)?;
 			}
-			is .TagTest as tt -> {
+			is .TagTest tt -> {
 				if (level == IrLevel.CORE) return VerifyError.DisallowedCoreOp("${ctx}: TagTest not allowed in Core IR");
 				self.verify_expr(fn_idx, tt.subject, level, ctx)?;
-				if (tt.alias_local is .SOME as al) self.check_local_id(f, al.value, ctx)?;
+				if (tt.alias_local is .SOME al) self.check_local_id(f, al.value, ctx)?;
 			}
-			is .RangeTest as rt -> {
+			is .RangeTest rt -> {
 				if (level == IrLevel.CORE) return VerifyError.DisallowedCoreOp("${ctx}: RangeTest not allowed in Core IR");
 				self.verify_value_expr(fn_idx, rt.val_expr, level, ctx)?;
 				self.verify_value_expr(fn_idx, rt.start_expr, level, ctx)?;
 				self.verify_value_expr(fn_idx, rt.end_expr, level, ctx)?;
 			}
-			is .Interp as ip -> {
+			is .Interp ip -> {
 				if (level == IrLevel.CORE) return VerifyError.DisallowedCoreOp("${ctx}: Interp not allowed in Core IR");
 				self.verify_expr_range(fn_idx, ip.parts, level, ctx)?;
 			}
-			is .Block as blk -> {
+			is .Block blk -> {
 				self.check_range(blk.stmts, f.stmt_items.len, ctx)?;
 				for (i in 0..<blk.stmts.count) {
 					self.verify_stmt(fn_idx, f.stmt_item_at(blk.stmts, i), level, ctx)?;
 				}
-				if (blk.tail is .SOME as te) self.verify_expr(fn_idx, te.value, level, ctx)?;
+				if (blk.tail is .SOME te) self.verify_expr(fn_idx, te.value, level, ctx)?;
 			}
 		}
 	}
@@ -343,8 +343,8 @@ impl Module {
 		for (i in 0..<range.count) {
 			val arm = f.arm_at(range, i);
 			self.verify_expr_range(fn_idx, arm.patterns, level, ctx)?;
-			if (arm.body_stmt is .SOME as bs) self.verify_stmt(fn_idx, bs.value, level, ctx)?;
-			if (arm.body_expr is .SOME as be) self.verify_expr(fn_idx, be.value, level, ctx)?;
+			if (arm.body_stmt is .SOME bs) self.verify_stmt(fn_idx, bs.value, level, ctx)?;
+			if (arm.body_expr is .SOME be) self.verify_expr(fn_idx, be.value, level, ctx)?;
 		}
 	}
 
@@ -355,58 +355,58 @@ impl Module {
 		}
 		val st = f[sid];
 		when (st.kind) {
-			is .Block as b -> {
+			is .Block b -> {
 				self.check_range(b.stmts, f.stmt_items.len, ctx)?;
 				for (i in 0..<b.stmts.count) {
 					self.verify_stmt(fn_idx, f.stmt_item_at(b.stmts, i), level, ctx)?;
 				}
 			}
-			is .Expr as e -> self.verify_expr(fn_idx, e.expr, level, ctx)?;
-			is .LocalInit as li -> {
+			is .Expr e -> self.verify_expr(fn_idx, e.expr, level, ctx)?;
+			is .LocalInit li -> {
 				self.check_local_id(f, li.local, ctx)?;
-				if (li.init is .SOME as init_e) {
+				if (li.init is .SOME init_e) {
 					self.verify_expr(fn_idx, init_e.value, level, ctx)?;
 				}
 			}
-			is .Assign as a -> {
+			is .Assign a -> {
 				self.verify_place(fn_idx, a.place, level, ctx)?;
 				self.verify_expr(fn_idx, a.value, level, ctx)?;
 				if (level == IrLevel.CORE && (a.drop_before is .SOME || a.reactivate is .SOME)) {
 					return VerifyError.DisallowedCoreOp("${ctx}: Assign drop_before/reactivate not allowed in Core IR");
 				}
-				if (a.drop_before is .SOME as dl) self.check_local_id(f, dl.value, ctx)?;
-				if (a.reactivate is .SOME as rl) self.check_local_id(f, rl.value, ctx)?;
+				if (a.drop_before is .SOME dl) self.check_local_id(f, dl.value, ctx)?;
+				if (a.reactivate is .SOME rl) self.check_local_id(f, rl.value, ctx)?;
 			}
-			is .If as ifs -> {
+			is .If ifs -> {
 				self.verify_value_expr(fn_idx, ifs.cond, level, ctx)?;
 				self.verify_stmt(fn_idx, ifs.then_stmt, level, ctx)?;
-				if (ifs.else_stmt is .SOME as el) self.verify_stmt(fn_idx, el.value, level, ctx)?;
+				if (ifs.else_stmt is .SOME el) self.verify_stmt(fn_idx, el.value, level, ctx)?;
 			}
-			is .While as wh -> {
+			is .While wh -> {
 				self.verify_value_expr(fn_idx, wh.cond, level, ctx)?;
 				self.verify_stmt(fn_idx, wh.body, level, ctx)?;
 			}
-			is .For as fl -> {
+			is .For fl -> {
 				if (level == IrLevel.CORE) return VerifyError.DisallowedCoreOp("${ctx}: For stmt not allowed in Core IR");
 				if ((fl.for_id.value as usz) >= f.for_loops.len) {
 					return VerifyError.OutOfBoundsId("${ctx}: bad ${fl.for_id}");
 				}
 				val info = f.for_loop_at(fl.for_id);
 				self.check_local_id(f, info.idx_local, ctx)?;
-				if (info.start_expr is .SOME as s) self.verify_value_expr(fn_idx, s.value, level, ctx)?;
+				if (info.start_expr is .SOME s) self.verify_value_expr(fn_idx, s.value, level, ctx)?;
 				self.verify_value_expr(fn_idx, info.end_expr, level, ctx)?;
-				if (info.elem_setup is .SOME as es) self.verify_stmt(fn_idx, es.value, level, ctx)?;
+				if (info.elem_setup is .SOME es) self.verify_stmt(fn_idx, es.value, level, ctx)?;
 				self.verify_stmt(fn_idx, info.body, level, ctx)?;
 			}
-			is .Match as mt -> {
+			is .Match mt -> {
 				if (level == IrLevel.CORE) return VerifyError.DisallowedCoreOp("${ctx}: Match stmt not allowed in Core IR");
-				if (mt.subject is .SOME as s) self.verify_value_expr(fn_idx, s.value, level, ctx)?;
+				if (mt.subject is .SOME s) self.verify_value_expr(fn_idx, s.value, level, ctx)?;
 				self.verify_arms(fn_idx, mt.arms, level, ctx)?;
 			}
-			is .Return as r -> {
+			is .Return r -> {
 				val ret_is_void = self[f.ret_ty].is_void();
 				when (r.value) {
-					is .SOME as v -> {
+					is .SOME v -> {
 						self.verify_expr(fn_idx, v.value, level, ctx)?;
 						val val_ty = f[v.value].ty;
 						if (ret_is_void && !self[val_ty].is_void()) {
@@ -425,10 +425,10 @@ impl Module {
 				}
 			}
 			is .Break, .Continue -> {}
-			is .Yield as y -> {
-				if (y.value is .SOME as v) self.verify_expr(fn_idx, v.value, level, ctx)?;
+			is .Yield y -> {
+				if (y.value is .SOME v) self.verify_expr(fn_idx, v.value, level, ctx)?;
 			}
-			is .Defer as d -> {
+			is .Defer d -> {
 				if (level == IrLevel.CORE) return VerifyError.DisallowedCoreOp("${ctx}: Defer not allowed in Core IR");
 				self.verify_stmt(fn_idx, d.body, level, ctx)?;
 			}
@@ -446,7 +446,7 @@ impl Module {
 			for (i in 0..<s.fields.count) {
 				self.check_type_id(self.field_at(s.fields, i).ty, ctx)?;
 			}
-			if (s.drop_fn is .SOME as df) self.check_fn_id(df.value, ctx)?;
+			if (s.drop_fn is .SOME df) self.check_fn_id(df.value, ctx)?;
 		}
 
 		for (e in self.enums) {
@@ -455,14 +455,14 @@ impl Module {
 			self.check_range(e.variants, self.enum_variants.len, ctx)?;
 			for (i in 0..<e.variants.count) {
 				val v = self.variant_at(e.variants, i);
-				if (v.payload_struct is .SOME as ps) self.check_struct_id(ps.value, ctx)?;
+				if (v.payload_struct is .SOME ps) self.check_struct_id(ps.value, ctx)?;
 			}
 		}
 
 		for (g in self.globals) {
 			val ctx = "global ${g.link_name}";
 			self.check_type_id(g.ty, ctx)?;
-			if (g.init is GlobalInit.Dynamic as dyn) self.check_fn_id(dyn.init_fn, ctx)?;
+			if (g.init is GlobalInit.Dynamic dyn) self.check_fn_id(dyn.init_fn, ctx)?;
 		}
 
 		for (ex in self.extern_fns) {
@@ -474,10 +474,10 @@ impl Module {
 			self.check_type_id(ex.ret_ty, ctx)?;
 		}
 
-		if (self.entry_fn is .SOME as ef) {
+		if (self.entry_fn is .SOME ef) {
 			self.check_fn_id(ef.value, "entry_fn")?;
 		}
-		if (self.alloc_hook_fn is .SOME as ah) {
+		if (self.alloc_hook_fn is .SOME ah) {
 			self.check_fn_id(ah.value, "alloc_hook_fn")?;
 		}
 
@@ -491,10 +491,10 @@ impl Module {
 				if (level == IrLevel.CORE && loc.drop_fn is .SOME) {
 					return VerifyError.DisallowedCoreOp("${ctx}: local ${loc.name} still has drop_fn in Core IR");
 				}
-				if (loc.drop_fn is .SOME as df) self.check_fn_id(df.value, ctx)?;
+				if (loc.drop_fn is .SOME df) self.check_fn_id(df.value, ctx)?;
 			}
 			when (f.body) {
-				is .SOME as b -> self.verify_stmt(fi, b.value, level, ctx)?;
+				is .SOME b -> self.verify_stmt(fi, b.value, level, ctx)?;
 				is .NONE -> return VerifyError.MissingBody("${ctx}: missing body");
 			}
 		}

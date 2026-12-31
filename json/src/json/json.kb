@@ -144,7 +144,7 @@ impl JsonValue {
 	pub op set(&self, key: str, val_item: *JsonValue) {
 		if (self.kind != JsonKind.JOBJ) return;
 		val idx_res = self.obj_keys.index_of(key);
-		if (idx_res is usz as idx) {
+		if (idx_res is usz idx) {
 			self.obj_vals[idx.read()] = val_item;
 			return;
 		}

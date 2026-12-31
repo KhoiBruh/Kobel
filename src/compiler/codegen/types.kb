@@ -42,22 +42,22 @@ impl IrCodeGen {
 	}
 
 	pub fn kobel_str_ty(*self): LlvmType => when (self.str_ty) {
-		is .SOME as s -> s.value;
+		is .SOME s -> s.value;
 		is .NONE -> self.ctx.ptr_ty();
 	};
 
 	pub fn kobel_closure_ty(*self): LlvmType => when (self.closure_ty) {
-		is .SOME as s -> s.value;
+		is .SOME s -> s.value;
 		is .NONE -> self.ctx.ptr_ty();
 	};
 
 	pub fn kobel_loc_ty(*self): LlvmType => when (self.loc_ty) {
-		is .SOME as s -> s.value;
+		is .SOME s -> s.value;
 		is .NONE -> self.ctx.ptr_ty();
 	};
 
 	pub fn kobel_main_res_ty(*self): LlvmType => when (self.main_res_ty) {
-		is .SOME as s -> s.value;
+		is .SOME s -> s.value;
 		is .NONE -> self.ctx.ptr_ty();
 	};
 
@@ -95,19 +95,19 @@ impl IrCodeGen {
 	pub fn llvm_type(&self, *ir: Module, id: TypeId): LlvmType {
 		val vt = ir[id];
 		return when (vt.kind) {
-			is .Prim as p -> self.llvm_prim_ty(p.kind);
+			is .Prim p -> self.llvm_prim_ty(p.kind);
 			is .Ptr -> self.ctx.ptr_ty();
-			is .Array as a -> self.llvm_type(ir, a.elem).array_of(a.length);
-			is .Struct as s -> self.struct_tys[s.sid.value as usz];
-			is .Enum as e -> self.enum_tys[e.eid.value as usz];
-			is .Tuple as tp -> {
+			is .Array a -> self.llvm_type(ir, a.elem).array_of(a.length);
+			is .Struct s -> self.struct_tys[s.sid.value as usz];
+			is .Enum e -> self.enum_tys[e.eid.value as usz];
+			is .Tuple tp -> {
 				var parts = List<LlvmType>();
 				for (i in 0..<tp.elems.count) {
 					parts += self.llvm_type(ir, ir.type_item_at(tp.elems, i));
 				}
 				yield self.ctx.struct_ty(parts);
 			}
-			is .ErrorUnion as eu -> self.ensure_error_union_ty(eu.link_name, eu.payload_bytes);
+			is .ErrorUnion eu -> self.ensure_error_union_ty(eu.link_name, eu.payload_bytes);
 			is .FunctionPtr -> self.ctx.ptr_ty();
 			is .Closure -> self.kobel_closure_ty();
 		};
@@ -116,15 +116,15 @@ impl IrCodeGen {
 	pub fn fn_ptr_llvm_sig(&self, *ir: Module, id: TypeId): LlvmType {
 		val vt = ir[id];
 		when (vt.kind) {
-			is .Ptr as p -> return self.fn_ptr_llvm_sig(ir, p.pointee);
-			is .FunctionPtr as fp -> {
+			is .Ptr p -> return self.fn_ptr_llvm_sig(ir, p.pointee);
+			is .FunctionPtr fp -> {
 				var params = List<LlvmType>();
 				for (i in 0..<fp.params.count) {
 					params += self.llvm_type(ir, ir.type_item_at(fp.params, i));
 				}
 				return LlvmType.fn_of(self.llvm_type(ir, fp.ret), params, fp.is_c_vararg);
 			}
-			is .Closure as cl -> {
+			is .Closure cl -> {
 				var params = List<LlvmType>();
 				params += self.ctx.ptr_ty();
 				for (i in 0..<cl.params.count) {

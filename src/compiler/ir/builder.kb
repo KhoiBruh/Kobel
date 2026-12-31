@@ -252,11 +252,11 @@ impl FnBuilder {
 			val arm = m.fn_arm_at(self.fid, range, i);
 			val pats = self.clone_expr_range(m, arm.patterns);
 			val bs = when (arm.body_stmt) {
-				is .SOME as s -> Option<StmtId>.SOME(self.clone_stmt(m, s.value));
+				is .SOME s -> Option<StmtId>.SOME(self.clone_stmt(m, s.value));
 				is .NONE -> Option<StmtId>.NONE;
 			};
 			val be = when (arm.body_expr) {
-				is .SOME as e -> Option<ExprId>.SOME(self.clone_expr(m, e.value));
+				is .SOME e -> Option<ExprId>.SOME(self.clone_expr(m, e.value));
 				is .NONE -> Option<ExprId>.NONE;
 			};
 			out += MatchArm(pats, arm.is_else, bs, be, arm.span);
@@ -267,18 +267,18 @@ impl FnBuilder {
 	pub fn clone_place(*self, m: &Module, pid: PlaceId): PlaceId {
 		val pl = m.fn_place(self.fid, pid);
 		val kind = when (pl.kind) {
-			is .Local as l -> PlaceKind.Local(l.local);
-			is .Global as g -> PlaceKind.Global(g.global);
-			is .Deref as d -> PlaceKind.Deref(self.clone_expr(m, d.ptr));
-			is .Field as fl -> PlaceKind.Field(self.clone_place(m, fl.base), fl.sid, fl.field_idx);
-			is .EnumPayloadField as ep -> PlaceKind.EnumPayloadField(
+			is .Local l -> PlaceKind.Local(l.local);
+			is .Global g -> PlaceKind.Global(g.global);
+			is .Deref d -> PlaceKind.Deref(self.clone_expr(m, d.ptr));
+			is .Field fl -> PlaceKind.Field(self.clone_place(m, fl.base), fl.sid, fl.field_idx);
+			is .EnumPayloadField ep -> PlaceKind.EnumPayloadField(
 				self.clone_place(m, ep.base), ep.eid, ep.variant_struct, ep.field_idx
 			);
-			is .TupleElem as te -> PlaceKind.TupleElem(self.clone_place(m, te.base), te.idx);
-			is .Index as ix -> PlaceKind.Index(
+			is .TupleElem te -> PlaceKind.TupleElem(self.clone_place(m, te.base), te.idx);
+			is .Index ix -> PlaceKind.Index(
 				self.clone_place(m, ix.base), self.clone_expr(m, ix.idx), ix.elem_ty, ix.is_array
 			);
-			is .TempValue as tv -> PlaceKind.TempValue(self.clone_expr(m, tv.expr));
+			is .TempValue tv -> PlaceKind.TempValue(self.clone_expr(m, tv.expr));
 		};
 		return m.fn_add_place(self.fid, pl.ty, kind, pl.span);
 	}
@@ -286,31 +286,31 @@ impl FnBuilder {
 	pub fn clone_expr(*self, m: &Module, eid: ExprId): ExprId {
 		val ex = m.fn_expr(self.fid, eid);
 		val kind = when (ex.kind) {
-			is .IntLit as n -> ExprKind.IntLit(n.value, n.is_signed);
-			is .FloatLit as fl -> ExprKind.FloatLit(fl.value);
-			is .BoolLit as b -> ExprKind.BoolLit(b.value);
-			is .CharLit as c -> ExprKind.CharLit(c.byte);
-			is .StrLit as s -> ExprKind.StrLit(s.decoded);
+			is .IntLit n -> ExprKind.IntLit(n.value, n.is_signed);
+			is .FloatLit fl -> ExprKind.FloatLit(fl.value);
+			is .BoolLit b -> ExprKind.BoolLit(b.value);
+			is .CharLit c -> ExprKind.CharLit(c.byte);
+			is .StrLit s -> ExprKind.StrLit(s.decoded);
 			is .NullLit -> ExprKind.NullLit;
 			is .ZeroInit -> ExprKind.ZeroInit;
-			is .Load as l -> ExprKind.Load(self.clone_place(m, l.place));
-			is .Move as mv -> ExprKind.Move(mv.local);
-			is .AddrOf as a -> ExprKind.AddrOf(self.clone_place(m, a.place));
-			is .FunctionRef as fr -> ExprKind.FunctionRef(fr.fn_id);
-			is .ExternRef as er -> ExprKind.ExternRef(er.ext_id);
-			is .Unary as u -> ExprKind.Unary(u.op, self.clone_expr(m, u.operand));
-			is .Binary as b -> ExprKind.Binary(
+			is .Load l -> ExprKind.Load(self.clone_place(m, l.place));
+			is .Move mv -> ExprKind.Move(mv.local);
+			is .AddrOf a -> ExprKind.AddrOf(self.clone_place(m, a.place));
+			is .FunctionRef fr -> ExprKind.FunctionRef(fr.fn_id);
+			is .ExternRef er -> ExprKind.ExternRef(er.ext_id);
+			is .Unary u -> ExprKind.Unary(u.op, self.clone_expr(m, u.operand));
+			is .Binary b -> ExprKind.Binary(
 				b.op, self.clone_expr(m, b.lhs), self.clone_expr(m, b.rhs), b.is_unsigned, b.is_float
 			);
-			is .ShortCircuit as sc -> ExprKind.ShortCircuit(
+			is .ShortCircuit sc -> ExprKind.ShortCircuit(
 				sc.is_and, self.clone_expr(m, sc.lhs), self.clone_expr(m, sc.rhs)
 			);
-			is .Coerce as c -> ExprKind.Coerce(c.kind, self.clone_expr(m, c.operand));
-			is .StructInit as si -> ExprKind.StructInit(si.sid, self.clone_expr_range(m, si.fields));
-			is .EnumInit as ei -> ExprKind.EnumInit(ei.eid, ei.variant_idx, self.clone_expr_range(m, ei.args), ei.origin);
-			is .TupleInit as ti -> ExprKind.TupleInit(self.clone_expr_range(m, ti.elems));
-			is .ArrayInit as ai -> ExprKind.ArrayInit(ai.elem_ty, self.clone_expr_range(m, ai.elems));
-			is .ClosureInit as ci -> {
+			is .Coerce c -> ExprKind.Coerce(c.kind, self.clone_expr(m, c.operand));
+			is .StructInit si -> ExprKind.StructInit(si.sid, self.clone_expr_range(m, si.fields));
+			is .EnumInit ei -> ExprKind.EnumInit(ei.eid, ei.variant_idx, self.clone_expr_range(m, ei.args), ei.origin);
+			is .TupleInit ti -> ExprKind.TupleInit(self.clone_expr_range(m, ti.elems));
+			is .ArrayInit ai -> ExprKind.ArrayInit(ai.elem_ty, self.clone_expr_range(m, ai.elems));
+			is .ClosureInit ci -> {
 				var caps = List<CaptureInit>();
 				for (i in 0..<ci.captures.count) {
 					val cap = m.fn_capture_at(self.fid, ci.captures, i);
@@ -318,79 +318,79 @@ impl FnBuilder {
 				}
 				yield ExprKind.ClosureInit(ci.trampoline, ci.env_struct, m.fn_push_captures(self.fid, caps));
 			}
-			is .CallDirect as cd -> ExprKind.CallDirect(cd.fn_id, self.clone_expr_range(m, cd.args), cd.varargs);
-			is .CallExtern as ce -> ExprKind.CallExtern(ce.ext_id, self.clone_expr_range(m, ce.args));
-			is .CallFunctionPtr as cp -> ExprKind.CallFunctionPtr(
+			is .CallDirect cd -> ExprKind.CallDirect(cd.fn_id, self.clone_expr_range(m, cd.args), cd.varargs);
+			is .CallExtern ce -> ExprKind.CallExtern(ce.ext_id, self.clone_expr_range(m, ce.args));
+			is .CallFunctionPtr cp -> ExprKind.CallFunctionPtr(
 				self.clone_expr(m, cp.callee), self.clone_expr_range(m, cp.args)
 			);
-			is .CallClosure as cc -> ExprKind.CallClosure(
+			is .CallClosure cc -> ExprKind.CallClosure(
 				self.clone_expr(m, cc.callee), self.clone_expr_range(m, cc.args)
 			);
-			is .CallIntrinsic as ci -> ExprKind.CallIntrinsic(ci.intr, self.clone_expr_range(m, ci.args));
-			is .EuWrap as w -> {
+			is .CallIntrinsic ci -> ExprKind.CallIntrinsic(ci.intr, self.clone_expr_range(m, ci.args));
+			is .EuWrap w -> {
 				val v = when (w.value) {
-					is .SOME as vv -> Option<ExprId>.SOME(self.clone_expr(m, vv.value));
+					is .SOME vv -> Option<ExprId>.SOME(self.clone_expr(m, vv.value));
 					is .NONE -> Option<ExprId>.NONE;
 				};
 				yield ExprKind.EuWrap(w.is_ok, v, w.is_main_result, w.fail_loc);
 			}
-			is .Try as tr -> ExprKind.Try(self.clone_expr(m, tr.operand), tr.ok_ty, tr.target_is_main_result, tr.fail_loc);
-			is .Unwrap as uw -> ExprKind.Unwrap(self.clone_expr(m, uw.operand));
-			is .Catch as ct -> {
+			is .Try tr -> ExprKind.Try(self.clone_expr(m, tr.operand), tr.ok_ty, tr.target_is_main_result, tr.fail_loc);
+			is .Unwrap uw -> ExprKind.Unwrap(self.clone_expr(m, uw.operand));
+			is .Catch ct -> {
 				val h = when (ct.handler) {
-					is .Expr as he -> CatchHandler.Expr(self.clone_expr(m, he.expr));
-					is .Stmt as hs -> CatchHandler.Stmt(self.clone_stmt(m, hs.stmt));
+					is .Expr he -> CatchHandler.Expr(self.clone_expr(m, he.expr));
+					is .Stmt hs -> CatchHandler.Stmt(self.clone_stmt(m, hs.stmt));
 				};
 				yield ExprKind.Catch(self.clone_expr(m, ct.operand), ct.err_local, h);
 			}
-			is .SafeNav as sn -> {
+			is .SafeNav sn -> {
 				var steps = List<SafeStep>();
 				for (i in 0..<sn.steps.count) {
 					val st = m.fn_safe_step_at(self.fid, sn.steps, i);
 					val nk = when (st.value) {
-						is .Field as fl -> SafeStepKind.Field(fl.sid, fl.field_idx, fl.result_ty);
-						is .CallDirect as cd -> SafeStepKind.CallDirect(
+						is .Field fl -> SafeStepKind.Field(fl.sid, fl.field_idx, fl.result_ty);
+						is .CallDirect cd -> SafeStepKind.CallDirect(
 							cd.fn_id, self.clone_expr_range(m, cd.args), cd.result_ty
 						);
-						is .PtrRead as pr -> SafeStepKind.PtrRead(pr.elem_ty);
+						is .PtrRead pr -> SafeStepKind.PtrRead(pr.elem_ty);
 					};
 					steps += SafeStep(nk);
 				}
 				yield ExprKind.SafeNav(self.clone_expr(m, sn.base), m.fn_push_safe_steps(self.fid, steps));
 			}
-			is .Elvis as el -> {
+			is .Elvis el -> {
 				val re = when (el.rhs_expr) {
-					is .SOME as e -> Option<ExprId>.SOME(self.clone_expr(m, e.value));
+					is .SOME e -> Option<ExprId>.SOME(self.clone_expr(m, e.value));
 					is .NONE -> Option<ExprId>.NONE;
 				};
 				val rs = when (el.rhs_stmt) {
-					is .SOME as s -> Option<StmtId>.SOME(self.clone_stmt(m, s.value));
+					is .SOME s -> Option<StmtId>.SOME(self.clone_stmt(m, s.value));
 					is .NONE -> Option<StmtId>.NONE;
 				};
 				yield ExprKind.Elvis(self.clone_expr(m, el.lhs), re, rs);
 			}
-			is .If as ie -> ExprKind.If(
+			is .If ie -> ExprKind.If(
 				self.clone_expr(m, ie.cond), self.clone_expr(m, ie.then_expr), self.clone_expr(m, ie.else_expr)
 			);
-			is .Match as mt -> {
+			is .Match mt -> {
 				val subj = when (mt.subject) {
-					is .SOME as s -> Option<ExprId>.SOME(self.clone_expr(m, s.value));
+					is .SOME s -> Option<ExprId>.SOME(self.clone_expr(m, s.value));
 					is .NONE -> Option<ExprId>.NONE;
 				};
 				yield ExprKind.Match(subj, self.clone_arm_range(m, mt.arms));
 			}
-			is .TagTest as tt -> ExprKind.TagTest(self.clone_expr(m, tt.subject), tt.check, tt.alias_local);
-			is .RangeTest as rt -> ExprKind.RangeTest(
+			is .TagTest tt -> ExprKind.TagTest(self.clone_expr(m, tt.subject), tt.check, tt.alias_local);
+			is .RangeTest rt -> ExprKind.RangeTest(
 				self.clone_expr(m, rt.val_expr),
 				self.clone_expr(m, rt.start_expr),
 				self.clone_expr(m, rt.end_expr),
 				rt.inclusive,
 				rt.is_unsigned
 			);
-			is .Interp as ip -> ExprKind.Interp(self.clone_expr_range(m, ip.parts));
-			is .Block as blk -> {
+			is .Interp ip -> ExprKind.Interp(self.clone_expr_range(m, ip.parts));
+			is .Block blk -> {
 				val tail = when (blk.tail) {
-					is .SOME as t -> Option<ExprId>.SOME(self.clone_expr(m, t.value));
+					is .SOME t -> Option<ExprId>.SOME(self.clone_expr(m, t.value));
 					is .NONE -> Option<ExprId>.NONE;
 				};
 				yield ExprKind.Block(self.clone_stmt_range(m, blk.stmts), tail, blk.catches_yield);
@@ -402,35 +402,35 @@ impl FnBuilder {
 	pub fn clone_stmt(*self, m: &Module, sid: StmtId): StmtId {
 		val st = m.fn_stmt(self.fid, sid);
 		val kind = when (st.kind) {
-			is .Block as b -> StmtKind.Block(self.clone_stmt_range(m, b.stmts));
-			is .Expr as e -> StmtKind.Expr(self.clone_expr(m, e.expr));
-			is .LocalInit as li -> {
+			is .Block b -> StmtKind.Block(self.clone_stmt_range(m, b.stmts));
+			is .Expr e -> StmtKind.Expr(self.clone_expr(m, e.expr));
+			is .LocalInit li -> {
 				val init = when (li.init) {
-					is .SOME as iv -> Option<ExprId>.SOME(self.clone_expr(m, iv.value));
+					is .SOME iv -> Option<ExprId>.SOME(self.clone_expr(m, iv.value));
 					is .NONE -> Option<ExprId>.NONE;
 				};
 				yield StmtKind.LocalInit(li.local, init);
 			}
-			is .Assign as a -> StmtKind.Assign(
+			is .Assign a -> StmtKind.Assign(
 				self.clone_place(m, a.place), self.clone_expr(m, a.value), a.drop_before, a.reactivate
 			);
-			is .If as ifs -> {
+			is .If ifs -> {
 				val el = when (ifs.else_stmt) {
-					is .SOME as e -> Option<StmtId>.SOME(self.clone_stmt(m, e.value));
+					is .SOME e -> Option<StmtId>.SOME(self.clone_stmt(m, e.value));
 					is .NONE -> Option<StmtId>.NONE;
 				};
 				yield StmtKind.If(self.clone_expr(m, ifs.cond), self.clone_stmt(m, ifs.then_stmt), el);
 			}
-			is .While as wh -> StmtKind.While(self.clone_expr(m, wh.cond), self.clone_stmt(m, wh.body));
-			is .For as fl -> {
+			is .While wh -> StmtKind.While(self.clone_expr(m, wh.cond), self.clone_stmt(m, wh.body));
+			is .For fl -> {
 				val info = m.fn_for_loop(self.fid, fl.for_id);
 				val new_start = when (info.start_expr) {
-					is .SOME as s -> Option<ExprId>.SOME(self.clone_expr(m, s.value));
+					is .SOME s -> Option<ExprId>.SOME(self.clone_expr(m, s.value));
 					is .NONE -> Option<ExprId>.NONE;
 				};
 				val new_end = self.clone_expr(m, info.end_expr);
 				val new_setup = when (info.elem_setup) {
-					is .SOME as es -> Option<StmtId>.SOME(self.clone_stmt(m, es.value));
+					is .SOME es -> Option<StmtId>.SOME(self.clone_stmt(m, es.value));
 					is .NONE -> Option<StmtId>.NONE;
 				};
 				val new_body = self.clone_stmt(m, info.body);
@@ -439,30 +439,30 @@ impl FnBuilder {
 				);
 				yield StmtKind.For(new_flid);
 			}
-			is .Match as mt -> {
+			is .Match mt -> {
 				val subj = when (mt.subject) {
-					is .SOME as s -> Option<ExprId>.SOME(self.clone_expr(m, s.value));
+					is .SOME s -> Option<ExprId>.SOME(self.clone_expr(m, s.value));
 					is .NONE -> Option<ExprId>.NONE;
 				};
 				yield StmtKind.Match(subj, self.clone_arm_range(m, mt.arms));
 			}
-			is .Return as r -> {
+			is .Return r -> {
 				val v = when (r.value) {
-					is .SOME as rv -> Option<ExprId>.SOME(self.clone_expr(m, rv.value));
+					is .SOME rv -> Option<ExprId>.SOME(self.clone_expr(m, rv.value));
 					is .NONE -> Option<ExprId>.NONE;
 				};
 				yield StmtKind.Return(v);
 			}
 			is .Break -> StmtKind.Break;
 			is .Continue -> StmtKind.Continue;
-			is .Yield as y -> {
+			is .Yield y -> {
 				val v = when (y.value) {
-					is .SOME as yv -> Option<ExprId>.SOME(self.clone_expr(m, yv.value));
+					is .SOME yv -> Option<ExprId>.SOME(self.clone_expr(m, yv.value));
 					is .NONE -> Option<ExprId>.NONE;
 				};
 				yield StmtKind.Yield(v);
 			}
-			is .Defer as d -> StmtKind.Defer(self.clone_stmt(m, d.body));
+			is .Defer d -> StmtKind.Defer(self.clone_stmt(m, d.body));
 		};
 		return m.fn_add_stmt(self.fid, kind, st.span);
 	}

@@ -24,7 +24,7 @@ impl Option<T> {
 	};
 
 	pub fn unwrap_or(*self, fallback: T): T => when (self) {
-		is .SOME as s -> s.value;
+		is .SOME s -> s.value;
 		is .NONE -> fallback;
 	};
 

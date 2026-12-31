@@ -132,12 +132,12 @@ impl SymbolStore {
 	// ------------------------------------------------------------------------
 
 	pub fn decisions_for(&self, rec: Option<InstanceId>): &BodyDecisions {
-		if (rec is .SOME as rid) return self.gen.record_decisions(rid.value);
+		if (rec is .SOME rid) return self.gen.record_decisions(rid.value);
 		return self.sem.body;
 	}
 
 	pub fn decisions_for_ro(*self, rec: Option<InstanceId>): *BodyDecisions {
-		if (rec is .SOME as rid) return self.gen.record_decisions_ro(rid.value);
+		if (rec is .SOME rid) return self.gen.record_decisions_ro(rid.value);
 		return self.sem.body;
 	}
 
@@ -301,7 +301,7 @@ impl SymbolStore {
 
 	pub fn exit_scope(&self) {
 		val p = self.scopes.at_ptr(self.current_scope.value as usz).parent;
-		if (p is .SOME as parent_id) self.current_scope = parent_id.value;
+		if (p is .SOME parent_id) self.current_scope = parent_id.value;
 	}
 
 	pub fn is_in_function(*self): bool {
@@ -326,7 +326,7 @@ impl SymbolStore {
 	pub fn lookup_local_at_or_above(*self, name: str, boundary: Option<ScopeId>): Option<SymbolId> {
 		if (boundary is .NONE) return Option<SymbolId>.NONE;
 		val b_id = when (boundary) {
-			is .SOME as b -> b.value;
+			is .SOME b -> b.value;
 			is .NONE -> ScopeId(0);
 		};
 		var curr = Option<ScopeId>.SOME(self.current_scope);
@@ -457,7 +457,7 @@ impl SymbolStore {
 
 	pub fn define_in_module(&self, module_name: str, sym: Symbol): bool {
 		val mid_opt = self.find_module(module_name);
-		if (mid_opt is .SOME as mid_v) {
+		if (mid_opt is .SOME mid_v) {
 			val idx = mid_v.value.value as usz;
 			if (sym.name in self.modules.at_ptr(idx).sym_map) return false;
 			val sid = SymbolId(self.symbols.len as u32);
@@ -501,7 +501,7 @@ impl SymbolStore {
 
 	pub fn lookup_in_module(*self, module_name: str, name: str): Option<SymbolId> {
 		val mid_opt = self.find_module(module_name);
-		if (mid_opt is .SOME as mid_v) {
+		if (mid_opt is .SOME mid_v) {
 			return self.modules.at_ptr(mid_v.value.value as usz).lookup(name);
 		}
 		return Option<SymbolId>.NONE;
@@ -520,7 +520,7 @@ impl SymbolStore {
 		for (i in 0..<self.modules.len) {
 			val sc = self.modules.at_ptr(i);
 			val opt = sc.lookup(direct);
-			if (opt is .SOME as sid) {
+			if (opt is .SOME sid) {
 				if (self.symbols[sid.value.value as usz].kind == SymbolKind.CONST) return opt;
 			}
 		}

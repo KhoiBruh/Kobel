@@ -155,7 +155,7 @@ impl Parser {
 	// Speculatively parse generic call type arguments `<T1, T2>` using the real
 	// `parse_type()` grammar. Writes the parsed arguments into `out` and returns
 	// true only when the closing '>' is followed by '(' or a lambda brace;
-	// otherwise restores cursor state so '<' is treated as a comparison operator.
+	// otherwise restores cursor state so '<' is treated a comparison operator.
 	pub fn try_parse_generic_call_args(&self, out: &List<TypeRefId>): bool {
 		if (!self.check(TokenType.LESS)) return false;
 

@@ -23,7 +23,7 @@ fault CustomFmt {
 
 impl Stringer for CustomFmt {
 	pub fn to_str(*self): str {
-		if (self is CustomFmt.Code as p) return "CustomCode(${p.n})";
+		if (self is CustomFmt.Code p) return "CustomCode(${p.n})";
 		return "CustomFmt";
 	}
 }
@@ -236,7 +236,7 @@ fn main() {
 	assert_eq_i32(r_evolve !: -1, 6, "recovery returning different error union works");
 
 	val r_yield_block = parse_pos("big") !: err -> {
-		if (err is ParseError.TooLarge as p) {
+		if (err is ParseError.TooLarge p) {
 			assert_eq_str(p.msg, "overflow", "payload accessed inside catch");
 			yield 700;
 		}
@@ -280,7 +280,7 @@ fn main() {
 	assert_true(bad_c is ParseError, "fault type match with is");
 	assert_true(bad_c !is i32, "!is checks fault non-ok");
 	assert_true(bad_c is ParseError.BadChar, "payload fault variant check");
-	if (bad_c is ParseError.BadChar as p) {
+	if (bad_c is ParseError.BadChar p) {
 		assert_eq_usz(p.pos, 1, "payload pos field");
 		assert_eq_i32(p.ch.code(), 'a'.code(), "payload ch field");
 	}
@@ -292,7 +292,7 @@ fn main() {
 
 	val pp = parse_pos("42");
 	val matched_val = when (pp) {
-		is i32 as n -> n.read() * 2;
+		is i32 n -> n.read() * 2;
 		is .Empty -> -1;
 		is .BadChar -> -2;
 		is .TooLarge -> -3;
@@ -300,7 +300,7 @@ fn main() {
 	assert_eq_i32(matched_val, 84, "exhaustive when covering ok and all fault variants");
 
 	val matched_err_group = when (ok_r) {
-		is i32 as n -> n.read();
+		is i32 n -> n.read();
 		is [IoError.NotFound, IoError.PermissionDenied] -> -10;
 	};
 	assert_eq_i32(matched_err_group, 42, "exhaustive when using fault variant list");
@@ -325,9 +325,9 @@ fn main() {
 	assert_eq_i32(ext_ok !: -1, 50, "cross-module fault fn ok");
 	assert_true(ext_err is ExtNetError.Closed, "aliased cross-module fault match in is");
 	val ext_when = when (ext_err) {
-		is i32 as v -> v.read();
+		is i32 v -> v.read();
 		is ExtNetError.Timeout -> -1;
-		is ExtNetError.Closed as c -> c.code;
+		is ExtNetError.Closed c -> c.code;
 	};
 	assert_eq_i32(ext_when, -3, "cross-module aliased fault payload in exhaustive when");
 	ping_void(false) !: err -> {
