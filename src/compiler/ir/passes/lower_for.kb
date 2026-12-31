@@ -460,8 +460,7 @@ impl FnBuilder {
 			val step_dn_bump = self.lf_bump_stmt(m, info.idx_local, BinaryOp.SUB, range_ty, is_u, span);
 			step_items += self.if_stmt(
 				m, self.load_local(m, go_tmp, span),
-				self.lf_by_dir(m, up_tmp, step_up_bump, step_dn_bump, span),
-				Option<StmtId>.NONE, span
+				self.lf_by_dir(m, up_tmp, step_up_bump, step_dn_bump, span), .NONE, span
 			);
 			step_stmt = self.stmt_block(m, step_items, span);
 			cond = self.load_local(m, go_tmp, span);

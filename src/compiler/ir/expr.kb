@@ -135,16 +135,16 @@ pub struct TagCheck {
 	pub check_null: bool = false,
 	pub tag_value: i64 = 0,
 	pub tag_field_idx: u32 = 0,
-	pub target_enum: Option<EnumId> = Option<EnumId>.NONE,
-	pub target_struct: Option<StructId> = Option<StructId>.NONE,
+	pub target_enum: Option<EnumId> = .NONE,
+	pub target_struct: Option<StructId> = .NONE,
 	pub payload_ptr: bool = false
 }
 
 pub struct MatchArm {
 	pub patterns: IdRange,
 	pub is_else: bool = false,
-	pub body_stmt: Option<StmtId> = Option<StmtId>.NONE,
-	pub body_expr: Option<ExprId> = Option<ExprId>.NONE,
+	pub body_stmt: Option<StmtId> = .NONE,
+	pub body_expr: Option<ExprId> = .NONE,
 	pub span: Span = Span()
 }
 

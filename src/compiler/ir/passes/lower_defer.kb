@@ -56,7 +56,7 @@ impl DeferCtx {
 		d_args += self.fb.addr_of_local(m, lid, span);
 		body_stmts += self.fb.stmt_expr(m, self.fb.call_direct(m, drop_fn, d_args, m.void_ty(), span), span);
 		val do_blk = self.fb.stmt_block(m, body_stmts, span);
-		return self.fb.if_stmt(m, self.fb.load_local(m, flag, span), do_blk, Option<StmtId>.NONE, span);
+		return self.fb.if_stmt(m, self.fb.load_local(m, flag, span), do_blk, .NONE, span);
 	}
 
 	fn emit_unwind(&self, m: &Module, target_depth: usz, span: Span): List<StmtId> {

@@ -26,8 +26,8 @@ pub struct Module {
 	pub globals: List<GlobalDef> = List(),
 	pub extern_fns: List<ExternFunction> = List(),
 	pub functions: List<Function> = List(),
-	pub entry_fn: Option<FunctionId> = Option<FunctionId>.NONE,
-	pub alloc_hook_fn: Option<FunctionId> = Option<FunctionId>.NONE,
+	pub entry_fn: Option<FunctionId> = .NONE,
+	pub alloc_hook_fn: Option<FunctionId> = .NONE,
 	pub main_uses_any_fault: bool = false
 }
 
@@ -229,7 +229,7 @@ impl Module {
 
 	pub fn fn_add_local(
 		&self, fid: FunctionId, name: str, ty: TypeId,
-		drop_fn: Option<FunctionId> = Option<FunctionId>.NONE, is_ptr_borrow: bool = false
+		drop_fn: Option<FunctionId> = .NONE, is_ptr_borrow: bool = false
 	): LocalId => self.fn_mut(fid).add_local(name, ty, drop_fn, is_ptr_borrow);
 
 	pub fn fn_add_expr(&self, fid: FunctionId, ty: TypeId, kind: ExprKind): ExprId =>
@@ -336,7 +336,7 @@ impl Module {
 		f.captures.clear();
 		f.safe_steps.clear();
 		f.for_loops.clear();
-		f.body = Option<StmtId>.NONE;
+		f.body = .NONE;
 	}
 
 	pub fn reserve_function(&self, link_name: str, ret_ty: TypeId): FunctionId {
