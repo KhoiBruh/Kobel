@@ -1,0 +1,28 @@
+mod compiler.core.diag;
+
+use compiler.core.Severity;
+use compiler.core.DiagTemplate;
+
+/*
+ * ============================================================================
+ * compiler.core.diag.warnings — Compiler warnings (W0xxx)
+ * ============================================================================
+ */
+
+pub object WarnDiag {
+
+	pub fn unused_variable(name: str) => DiagTemplate(
+		"W0001", Severity.WARNING, "Unused variable '${name}'"
+	);
+
+	pub fn unused_mut_self(fn_name: str) => DiagTemplate(
+		"W0002",
+		Severity.WARNING,
+		"In function '${fn_name}': Receiver 'self' is declared mutable with '&self', but is never mutated; consider using '*self'"
+	);
+
+	pub fn custom(message: str) => DiagTemplate(
+		"W0099", Severity.WARNING, message
+	);
+
+}

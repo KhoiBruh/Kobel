@@ -1,0 +1,425 @@
+mod compiler.core.diag;
+
+use compiler.core.Severity;
+use compiler.core.DiagTemplate;
+
+/*
+ * ============================================================================
+ * compiler.core.diag.checker — Body & type checker diagnostics (E40xx–E42xx)
+ * ============================================================================
+ */
+
+pub object CheckDiag {
+
+	// General / ownership / flow (E4001+)
+	pub fn move_borrowed_param(name: str) => DiagTemplate(
+		"E4001", Severity.ERROR, "Cannot move out of borrowed parameter '${name}'"
+	);
+
+	pub fn use_of_moved_value(name: str) => DiagTemplate(
+		"E4002", Severity.ERROR, "Use of moved value '${name}'"
+	);
+
+	pub fn move_field_out_of_aggregate(ty: str) => DiagTemplate(
+		"E4003", Severity.ERROR, "Cannot move field of type '${ty}' out of an aggregate value"
+	);
+
+	pub fn aliasing_conflict(name: str) => DiagTemplate(
+		"E4004",
+		Severity.ERROR,
+		"Aliasing conflict: '${name}' cannot be borrowed mutably while also borrowed in the same call"
+	);
+
+	pub fn return_ptr_to_local(name: str) => DiagTemplate(
+		"E4005", Severity.ERROR, "Cannot return pointer to local variable '${name}'"
+	);
+
+	pub fn mut_addr_of_immutable(expected: str) => DiagTemplate(
+		"E4006", Severity.ERROR, "Cannot take mutable address of immutable value; expected '${expected}'"
+	);
+
+	pub fn deref_nullable_ptr(ty: str) => DiagTemplate(
+		"E4007",
+		Severity.ERROR,
+		"Cannot dereference nullable pointer '${ty}'; check for null or unwrap with '!' first"
+	);
+
+	pub fn deref_non_ptr() => DiagTemplate(
+		"E4008", Severity.ERROR, "Cannot dereference non-pointer type"
+	);
+
+	pub fn unhandled_error_union(ty: str) => DiagTemplate(
+		"E4009",
+		Severity.ERROR,
+		"Unhandled error union result of type '${ty}'; handle with '!:', propagate with '?', or unwrap with '!'"
+	);
+
+	pub fn nested_defer() => DiagTemplate(
+		"E4010", Severity.ERROR, "Nested defer statement is not allowed inside defer"
+	);
+
+	pub fn yield_in_defer() => DiagTemplate(
+		"E4011", Severity.ERROR, "Yield statement is not allowed inside defer"
+	);
+
+	pub fn yield_lambda_from_catch() => DiagTemplate(
+		"E4012", Severity.ERROR, "Cannot yield a lambda/closure from a catch block"
+	);
+
+	pub fn catch_none_yield_value() => DiagTemplate(
+		"E4013", Severity.ERROR, "Catch block returning 'none' cannot yield a value"
+	);
+
+	pub fn catch_yield_type_mismatch() => DiagTemplate(
+		"E4014", Severity.ERROR, "Catch block 'yield' value type does not match expected type"
+	);
+
+	pub fn catch_must_yield(expected: str) => DiagTemplate(
+		"E4015", Severity.ERROR, "Catch block must yield a value of type '${expected}'"
+	);
+
+	pub fn yield_outside_when_or_lambda() => DiagTemplate(
+		"E4016", Severity.ERROR, "Yield statement outside of when expression or lambda"
+	);
+
+	pub fn lambda_yield_lambda() => DiagTemplate(
+		"E4017", Severity.ERROR, "Lambda cannot return or yield another lambda/closure"
+	);
+
+	pub fn lambda_none_yield_value() => DiagTemplate(
+		"E4018", Severity.ERROR, "Lambda returning 'none' cannot yield a value"
+	);
+
+	pub fn lambda_yield_type_mismatch() => DiagTemplate(
+		"E4019", Severity.ERROR, "Lambda 'yield' value type does not match expected return type"
+	);
+
+	pub fn lambda_must_yield() => DiagTemplate(
+		"E4020", Severity.ERROR, "Lambda returning a value must yield an expression"
+	);
+
+	pub fn yield_lambda_from_when() => DiagTemplate(
+		"E4021", Severity.ERROR, "Cannot yield a lambda/closure from a when expression"
+	);
+
+	pub fn break_continue_in_defer() => DiagTemplate(
+		"E4022", Severity.ERROR, "Break or continue statement is not allowed inside defer"
+	);
+
+	pub fn break_continue_outside_loop() => DiagTemplate(
+		"E4023", Severity.ERROR, "Break or continue statement outside of loop"
+	);
+
+	pub fn deref_nullable_unwrap_first(ty: str) => DiagTemplate(
+		"E4024",
+		Severity.ERROR,
+		"Cannot dereference nullable pointer '${ty}'; unwrap with '!' first or use '.read()'"
+	);
+
+	// Program & entry point (E4050+)
+	pub fn main_bad_params() => DiagTemplate(
+		"E4050", Severity.ERROR, "Entry point 'main' must take no parameters or '(args: Slice<str>)'"
+	);
+
+	pub fn main_cannot_return_ok_value(ty: str) => DiagTemplate(
+		"E4051",
+		Severity.ERROR,
+		"Entry point 'main' cannot return a value '${ty}'; use 'fn main()' or 'fn main(): !Fault'"
+	);
+
+	pub fn main_cannot_return(ty: str) => DiagTemplate(
+		"E4052",
+		Severity.ERROR,
+		"Entry point 'main' cannot return '${ty}'; 'fn main(): i32' is removed, use 'fn main()' or 'fn main(): !Fault'"
+	);
+
+	pub fn fn_cannot_return_lambda() => DiagTemplate(
+		"E4053", Severity.ERROR, "Function cannot return a lambda/closure"
+	);
+
+	pub fn main_unhandled_eu(ty: str) => DiagTemplate(
+		"E4054", Severity.ERROR, "Unhandled error union '${ty}' in 'main'; use '?' or handle it"
+	);
+
+	pub fn main_cannot_return_value(ty: str) => DiagTemplate(
+		"E4055", Severity.ERROR, "Entry point 'main' cannot return a value of type '${ty}'"
+	);
+
+	pub fn expr_body_return_mismatch() => DiagTemplate(
+		"E4056", Severity.ERROR, "Expression body type does not match function return type"
+	);
+
+	pub fn global_var_not_const() => DiagTemplate(
+		"E4057", Severity.ERROR, "Global 'var' initializer must be a compile-time constant expression"
+	);
+
+	pub fn arrow_return_cycle() => DiagTemplate(
+		"E4058", Severity.ERROR, "Could not infer return type for arrow function (cyclic dependency)"
+	);
+
+	// Statements (E4100+)
+	pub fn var_type_mismatch(name: str) => DiagTemplate(
+		"E4101", Severity.ERROR, "Type mismatch in variable declaration for '${name}'"
+	);
+
+	pub fn var_missing_init(name: str) => DiagTemplate(
+		"E4102", Severity.ERROR, "Variable '${name}' without type must have initializer"
+	);
+
+	pub fn lambda_stored_in_var() => DiagTemplate(
+		"E4103",
+		Severity.ERROR,
+		"Lambda closure cannot be stored in a variable; pass it directly to a function call"
+	);
+
+	pub fn var_already_defined(name: str) => DiagTemplate(
+		"E4104", Severity.ERROR, "Variable '${name}' is already defined in this scope"
+	);
+
+	pub fn destruct_void() => DiagTemplate(
+		"E4105", Severity.ERROR, "Cannot destructure void expression"
+	);
+
+	pub fn destruct_nullable_ptr(ty: str) => DiagTemplate(
+		"E4106",
+		Severity.ERROR,
+		"Cannot destructure nullable pointer '${ty}'. Use '!' or null-check first"
+	);
+
+	pub fn destruct_non_struct() => DiagTemplate(
+		"E4107", Severity.ERROR, "Cannot destructure non-struct type"
+	);
+
+	pub fn missing_unpack_op(name: str, count: usz) => DiagTemplate(
+		"E4108", Severity.ERROR, "Type '${name}' does not implement operator 'unpack' for ${count} elements"
+	);
+
+	pub fn if_cond_not_bool() => DiagTemplate(
+		"E4109", Severity.ERROR, "If statement condition must be bool"
+	);
+
+	pub fn while_cond_not_bool() => DiagTemplate(
+		"E4110", Severity.ERROR, "While statement condition must be bool"
+	);
+
+	pub fn indexed_for_on_range() => DiagTemplate(
+		"E4111",
+		Severity.ERROR,
+		"Indexed 'for (i, item in ...)' cannot be used with a range; use 'for (i in a..<b)'"
+	);
+
+	pub fn for_iterable_not_lvalue() => DiagTemplate(
+		"E4112", Severity.ERROR, "The iterated expression of a 'for' must be a variable or a field"
+	);
+
+	pub fn return_in_lambda() => DiagTemplate(
+		"E4113",
+		Severity.ERROR,
+		"Cannot use 'return' inside a lambda; use 'yield' to return a value from the lambda"
+	);
+
+	pub fn return_in_defer() => DiagTemplate(
+		"E4114", Severity.ERROR, "Return statement is not allowed inside defer"
+	);
+
+	pub fn main_return_value_disallowed(ty: str) => DiagTemplate(
+		"E4115",
+		Severity.ERROR,
+		"Entry point 'main' cannot return a value of type '${ty}'; only faults or empty 'return;' are allowed"
+	);
+
+	pub fn return_type_mismatch() => DiagTemplate(
+		"E4116", Severity.ERROR, "Return value type does not match function return type"
+	);
+
+	pub fn non_none_fn_must_return() => DiagTemplate(
+		"E4117", Severity.ERROR, "Non-none function must return a value"
+	);
+
+	pub fn call_in_when_subject() => DiagTemplate(
+		"E4118",
+		Severity.ERROR,
+		"Function or method call is not allowed in 'when' subject; bind the result to a variable first"
+	);
+
+	// Patterns & `when` / `is` (E4150+)
+	pub fn when_arm_type_mismatch() => DiagTemplate(
+		"E4150", Severity.ERROR, "When arm type does not match previous arms"
+	);
+
+	pub fn when_redundant_else() => DiagTemplate(
+		"E4151", Severity.ERROR, "Redundant 'else' arm: all cases are already covered"
+	);
+
+	pub fn when_not_exhaustive() => DiagTemplate(
+		"E4152", Severity.ERROR, "'when' expression is not exhaustive and requires an 'else' arm"
+	);
+
+	pub fn when_bool_arm_not_bool() => DiagTemplate(
+		"E4153", Severity.ERROR, "Boolean when arm condition must be bool"
+	);
+
+	pub fn when_range_type_mismatch() => DiagTemplate(
+		"E4154", Severity.ERROR, "Range pattern element type does not match 'when' condition type"
+	);
+
+	pub fn when_implicit_subject_not_bool() => DiagTemplate(
+		"E4155", Severity.ERROR, "Implicit subject pattern in 'when' must evaluate to bool"
+	);
+
+	pub fn when_arm_block_must_yield() => DiagTemplate(
+		"E4156", Severity.ERROR, "When arm block must yield a value"
+	);
+
+	pub fn is_alias_on_none() => DiagTemplate(
+		"E4157", Severity.ERROR, "Cannot bind 'as' alias to 'none'"
+	);
+
+	pub fn is_pattern_eu_mismatch(target_ty: str, eu_ty: str) => DiagTemplate(
+		"E4158", Severity.ERROR, "Pattern type '${target_ty}' does not match error union '${eu_ty}'"
+	);
+
+	pub fn is_target_must_be_struct() => DiagTemplate(
+		"E4159", Severity.ERROR, "Target type of 'is' must be a struct"
+	);
+
+	pub fn is_smart_cast_missing_tag(name: str) => DiagTemplate(
+		"E4160",
+		Severity.ERROR,
+		"Cannot smart cast to '${name}': struct '${name}' must declare a 'const TAG'"
+	);
+
+	pub fn is_subject_missing_tag_field(name: str) => DiagTemplate(
+		"E4161", Severity.ERROR, "Subject struct '${name}' must have a tag field as its first field"
+	);
+
+	pub fn is_tag_type_mismatch(base_name: str, field_name: str, target_name: str) => DiagTemplate(
+		"E4162",
+		Severity.ERROR,
+		"Tag type mismatch: '${base_name}.${field_name}' does not match '${target_name}.TAG'"
+	);
+
+	pub fn is_empty_type_list() => DiagTemplate(
+		"E4163", Severity.ERROR, "Type list in 'is' operator cannot be empty"
+	);
+
+	pub fn is_subject_must_be_struct() => DiagTemplate(
+		"E4164", Severity.ERROR, "Subject of 'is' must be a struct or pointer to struct"
+	);
+
+	pub fn is_requires_subject() => DiagTemplate(
+		"E4165", Severity.ERROR, "'is' expression requires a subject"
+	);
+
+	// Expressions & interpolation (E4200+)
+	pub fn interp_requires_stringer() => DiagTemplate(
+		"E4201", Severity.ERROR, "Interpolated value must implement Stringer"
+	);
+
+	pub fn tuple_expr_unpack_only() => DiagTemplate(
+		"E4202", Severity.ERROR, "Tuple expression '(...)' is only supported as the return value of 'op unpack'"
+	);
+
+	pub fn nested_tuple_expr() => DiagTemplate(
+		"E4203", Severity.ERROR, "Nested tuple expressions are not allowed"
+	);
+
+	pub fn fn_ref_must_be_declared(name: str) => DiagTemplate(
+		"E4204", Severity.ERROR, "Function reference '::${name}' must refer to a declared function"
+	);
+
+	pub fn fn_ptr_to_variadic(name: str) => DiagTemplate(
+		"E4205", Severity.ERROR, "Cannot take a C function pointer to variadic function '${name}'"
+	);
+
+	pub fn leading_dot_outside_when() => DiagTemplate(
+		"E4206",
+		Severity.ERROR,
+		"Leading '.' member access is only allowed inside a 'when (subject)' pattern"
+	);
+
+	pub fn object_as_value(name: str) => DiagTemplate(
+		"E4207", Severity.ERROR, "Object '${name}' cannot be used as a value"
+	);
+
+	pub fn undeclared_ident(name: str) => DiagTemplate(
+		"E4208", Severity.ERROR, "Undeclared identifier '${name}'"
+	);
+
+	pub fn lambda_param_escape(name: str) => DiagTemplate(
+		"E4209",
+		Severity.ERROR,
+		"Lambda parameter '${name}' cannot escape; it can only be called or forwarded as the final argument of a call"
+	);
+
+	pub fn try_in_lambda() => DiagTemplate(
+		"E4210",
+		Severity.ERROR,
+		"Error propagation operator '?' cannot be used inside a lambda; use '!:', '!', or match with 'is'"
+	);
+
+	pub fn try_incompatible_err(err_ty: str, ret_ty: str) => DiagTemplate(
+		"E4211",
+		Severity.ERROR,
+		"Cannot propagate error '${err_ty}' inside function returning '${ret_ty}'"
+	);
+
+	pub fn try_without_eu_return(err_ty: str, ret_desc: str) => DiagTemplate(
+		"E4212",
+		Severity.ERROR,
+		"Cannot propagate error '${err_ty}' with '?' inside function returning '${ret_desc}'"
+	);
+
+	pub fn try_requires_eu() => DiagTemplate(
+		"E4213", Severity.ERROR, "Error propagation operator '?' requires an error union operand"
+	);
+
+	pub fn force_unwrap_target() => DiagTemplate(
+		"E4214", Severity.ERROR, "Force unwrap operator '!' requires a nullable pointer or error union"
+	);
+
+	pub fn unary_minus_numeric() => DiagTemplate(
+		"E4215", Severity.ERROR, "Unary minus requires numeric operand"
+	);
+
+	pub fn logical_not_bool() => DiagTemplate(
+		"E4216", Severity.ERROR, "Logical NOT requires bool operand"
+	);
+
+	pub fn bit_not_integer() => DiagTemplate(
+		"E4217", Severity.ERROR, "Bitwise NOT '~' requires integer operand"
+	);
+
+	pub fn if_expr_cond_not_bool() => DiagTemplate(
+		"E4218", Severity.ERROR, "If expression condition must be bool"
+	);
+
+	pub fn if_expr_branch_mismatch() => DiagTemplate(
+		"E4219", Severity.ERROR, "If expression branches have incompatible types"
+	);
+
+	pub fn catch_block_must_yield_or_diverge(ok_ty: str) => DiagTemplate(
+		"E4220", Severity.ERROR, "Recovery block in '!:' must yield a value of type '${ok_ty}' or diverge"
+	);
+
+	pub fn catch_handler_must_be_none(err_ty: str) => DiagTemplate(
+		"E4221", Severity.ERROR, "Recovery handler for '!${err_ty}' must evaluate to 'none'"
+	);
+
+	pub fn catch_handler_type_mismatch(got_ty: str, expected_ty: str) => DiagTemplate(
+		"E4222",
+		Severity.ERROR,
+		"Recovery handler type '${got_ty}' does not match expected type '${expected_ty}'"
+	);
+
+	pub fn catch_requires_eu() => DiagTemplate(
+		"E4223", Severity.ERROR, "Catch operator '!:' requires an error union on the left-hand side"
+	);
+
+	pub fn candidate_list_outside_in() => DiagTemplate(
+		"E4224",
+		Severity.ERROR,
+		"Candidate list '[...]' is only allowed on the right-hand side of 'in' or '!in'"
+	);
+
+}

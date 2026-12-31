@@ -1,0 +1,758 @@
+mod compiler.core.diag;
+
+use compiler.core.Severity;
+use compiler.core.DiagTemplate;
+
+/*
+ * ============================================================================
+ * compiler.core.diag.syntax — Lexer (E1xxx) and Parser (E2xxx) diagnostics
+ *
+ * Zero-parameter factories return static string literals so `consume_diag`
+ * incurs zero heap allocation on the happy path.
+ * ============================================================================
+ */
+
+pub object LexDiag {
+
+	pub fn empty_or_unterminated_char() => DiagTemplate(
+		"E1001", Severity.ERROR, "Empty or unterminated character literal"
+	);
+
+	pub fn unterminated_char() => DiagTemplate(
+		"E1002", Severity.ERROR, "Unterminated character literal"
+	);
+
+	pub fn unterminated_string() => DiagTemplate(
+		"E1003", Severity.ERROR, "Unterminated string literal"
+	);
+
+	pub fn unterminated_multiline_string() => DiagTemplate(
+		"E1004", Severity.ERROR, "Unterminated multiline string literal"
+	);
+
+	pub fn unterminated_block_comment() => DiagTemplate(
+		"E1005", Severity.ERROR, "Unterminated block comment"
+	);
+
+	pub fn unexpected_char(c: char) => DiagTemplate(
+		"E1006", Severity.ERROR, "Unexpected character '${c}'"
+	);
+
+}
+
+pub object ParseDiag {
+
+	pub fn expected_lparen() => DiagTemplate(
+		"E2001", Severity.ERROR, "Expected '('"
+	);
+
+	pub fn expected_lparen_fn() => DiagTemplate(
+		"E2223", Severity.ERROR, "Expected '(' after function name"
+	);
+
+	pub fn expected_lparen_op() => DiagTemplate(
+		"E2224", Severity.ERROR, "Expected '(' after operator name"
+	);
+
+	pub fn expected_lparen_new() => DiagTemplate(
+		"E2225", Severity.ERROR, "Expected '(' after 'new'"
+	);
+
+	pub fn expected_body_fn() => DiagTemplate(
+		"E2226", Severity.ERROR, "Expected ';' or '{' for function body"
+	);
+
+	pub fn expected_body_op() => DiagTemplate(
+		"E2227", Severity.ERROR, "Expected ';' or '{' for operator body"
+	);
+
+	pub fn expected_body_new() => DiagTemplate(
+		"E2228", Severity.ERROR, "Expected ';' or '{' for constructor body"
+	);
+
+	pub fn expected_gt_type_args() => DiagTemplate(
+		"E2230", Severity.ERROR, "Expected '>' after type arguments"
+	);
+
+	pub fn expected_trait_bound() => DiagTemplate(
+		"E2002", Severity.ERROR, "Expected trait bound name"
+	);
+
+	pub fn expected_generic_param() => DiagTemplate(
+		"E2003", Severity.ERROR, "Expected generic parameter name"
+	);
+
+	pub fn expected_gt_generic_params() => DiagTemplate(
+		"E2004", Severity.ERROR, "Expected '>' after generic parameters"
+	);
+
+	pub fn expected_param_name() => DiagTemplate(
+		"E2005", Severity.ERROR, "Expected parameter name"
+	);
+
+	pub fn self_not_first_param() => DiagTemplate(
+		"E2006", Severity.ERROR, "'self' is only allowed as the first parameter"
+	);
+
+	pub fn expected_colon_after_param() => DiagTemplate(
+		"E2007", Severity.ERROR, "Expected ':' after parameter name"
+	);
+
+	pub fn variadic_must_be_last() => DiagTemplate(
+		"E2008", Severity.ERROR, "Variadic parameter '..T' must be the last parameter in the function declaration"
+	);
+
+	pub fn expected_rparen_after_params() => DiagTemplate(
+		"E2009", Severity.ERROR, "Expected ')' after parameters"
+	);
+
+	pub fn expected_semi_after_expr_body() => DiagTemplate(
+		"E2010", Severity.ERROR, "Expected ';' after expression body"
+	);
+
+	pub fn expected_fn_name() => DiagTemplate(
+		"E2011", Severity.ERROR, "Expected function name"
+	);
+
+	pub fn invalid_operator_name(op_name: str) => DiagTemplate(
+		"E2012",
+		Severity.ERROR,
+		"Invalid operator name '${op_name}'. Expected one of: plus, minus, mul, div, rem, plus_assign, minus_assign, mul_assign, div_assign, rem_assign, get, set, equals, compare, negate, not, contains, unpack"
+	);
+
+	pub fn new_cannot_declare_return_type() => DiagTemplate(
+		"E2013",
+		Severity.ERROR,
+		"Constructor 'new' cannot declare a return type; it always returns the enclosing type"
+	);
+
+	pub fn drop_cannot_be_pub() => DiagTemplate(
+		"E2014", Severity.ERROR, "Destructor 'drop' cannot be declared 'pub'"
+	);
+
+	pub fn drop_cannot_declare_params() => DiagTemplate(
+		"E2015", Severity.ERROR, "Destructor 'drop' cannot declare parameters; '&self' is implicit"
+	);
+
+	pub fn drop_cannot_declare_return_type() => DiagTemplate(
+		"E2016", Severity.ERROR, "Destructor 'drop' cannot declare a return type"
+	);
+
+	pub fn expected_struct_name() => DiagTemplate(
+		"E2017", Severity.ERROR, "Expected struct name"
+	);
+
+	pub fn empty_forward_struct(name: str) => DiagTemplate(
+		"E2018",
+		Severity.ERROR,
+		"Empty or forward struct 'struct ${name};' is not allowed; structs must declare fields inside '{ ... }', or use 'object ${name} { ... }' for static functions and constants"
+	);
+
+	pub fn expected_lbrace_struct() => DiagTemplate(
+		"E2019", Severity.ERROR, "Expected '{' before struct fields"
+	);
+
+	pub fn const_inside_struct(name: str) => DiagTemplate(
+		"E2020", Severity.ERROR, "Constants belong in 'impl ${name} { ... }', not inside 'struct'"
+	);
+
+	pub fn op_inside_struct() => DiagTemplate(
+		"E2021", Severity.ERROR, "Operators must be defined inside an 'impl' block, not directly inside 'struct'"
+	);
+
+	pub fn expected_struct_field_name() => DiagTemplate(
+		"E2022", Severity.ERROR, "Expected field name in struct declaration"
+	);
+
+	pub fn expected_field_name() => DiagTemplate(
+		"E2023", Severity.ERROR, "Expected field name"
+	);
+
+	pub fn expected_colon_after_field() => DiagTemplate(
+		"E2024", Severity.ERROR, "Expected ':' after field name"
+	);
+
+	pub fn expected_rbrace_struct() => DiagTemplate(
+		"E2025", Severity.ERROR, "Expected '}' after struct fields"
+	);
+
+	pub fn struct_requires_field(name: str) => DiagTemplate(
+		"E2026",
+		Severity.ERROR,
+		"Struct '${name}' must declare at least one field; use 'object ${name} { ... }' for static functions and constants"
+	);
+
+	pub fn expected_trait_name() => DiagTemplate(
+		"E2027", Severity.ERROR, "Expected trait name"
+	);
+
+	pub fn expected_base_trait_name() => DiagTemplate(
+		"E2028", Severity.ERROR, "Expected base trait name"
+	);
+
+	pub fn expected_lbrace_trait() => DiagTemplate(
+		"E2029", Severity.ERROR, "Expected '{' before trait body"
+	);
+
+	pub fn attrs_on_assoc_type_decl() => DiagTemplate(
+		"E2030", Severity.ERROR, "Attributes are not allowed on associated type declarations"
+	);
+
+	pub fn expected_assoc_type_name() => DiagTemplate(
+		"E2031", Severity.ERROR, "Expected associated type name"
+	);
+
+	pub fn newtype_top_level_only() => DiagTemplate(
+		"E2032", Severity.ERROR, "Newtype declarations are only allowed at the top level"
+	);
+
+	pub fn expected_rparen_newtype() => DiagTemplate(
+		"E2033", Severity.ERROR, "Expected ')' after newtype inner type"
+	);
+
+	pub fn expected_semi_newtype() => DiagTemplate(
+		"E2034", Severity.ERROR, "Expected ';' after newtype declaration"
+	);
+
+	pub fn expected_semi_assoc_type() => DiagTemplate(
+		"E2035", Severity.ERROR, "Expected ';' after associated type"
+	);
+
+	pub fn drop_inside_trait() => DiagTemplate(
+		"E2036", Severity.ERROR, "Destructor 'drop' cannot be declared inside a trait"
+	);
+
+	pub fn expected_method_in_trait() => DiagTemplate(
+		"E2037", Severity.ERROR, "Expected method declaration inside trait"
+	);
+
+	pub fn expected_rbrace_trait() => DiagTemplate(
+		"E2038", Severity.ERROR, "Expected '}' after trait body"
+	);
+
+	pub fn expected_object_name() => DiagTemplate(
+		"E2039", Severity.ERROR, "Expected object name"
+	);
+
+	pub fn object_generic_params(name: str) => DiagTemplate(
+		"E2040",
+		Severity.ERROR,
+		"Object '${name}' cannot have generic type parameters; declare generic functions inside the object instead"
+	);
+
+	pub fn object_requires_body(name: str) => DiagTemplate(
+		"E2041", Severity.ERROR, "Object declaration '${name}' requires a body '{ ... }'"
+	);
+
+	pub fn expected_lbrace_object() => DiagTemplate(
+		"E2042", Severity.ERROR, "Expected '{' before object body"
+	);
+
+	pub fn object_no_new() => DiagTemplate(
+		"E2043", Severity.ERROR, "Objects cannot declare 'new' constructors; an object cannot be instantiated"
+	);
+
+	pub fn object_no_op() => DiagTemplate(
+		"E2044", Severity.ERROR, "Objects cannot declare operators; an object cannot be instantiated"
+	);
+
+	pub fn object_no_drop() => DiagTemplate(
+		"E2045", Severity.ERROR, "Objects cannot declare 'drop' destructors; an object cannot be instantiated"
+	);
+
+	pub fn object_no_fields() => DiagTemplate(
+		"E2046",
+		Severity.ERROR,
+		"Objects cannot contain fields; only 'fn' and 'const' declarations are allowed inside 'object'"
+	);
+
+	pub fn expected_object_member() => DiagTemplate(
+		"E2047", Severity.ERROR, "Expected 'fn' or 'const' declaration inside 'object'"
+	);
+
+	pub fn expected_rbrace_object() => DiagTemplate(
+		"E2048", Severity.ERROR, "Expected '}' after object body"
+	);
+
+	pub fn expected_impl_target() => DiagTemplate(
+		"E2049", Severity.ERROR, "Expected struct or trait name"
+	);
+
+	pub fn expected_struct_after_for() => DiagTemplate(
+		"E2050", Severity.ERROR, "Expected struct name after 'for'"
+	);
+
+	pub fn expected_lbrace_impl() => DiagTemplate(
+		"E2051", Severity.ERROR, "Expected '{' before impl body"
+	);
+
+	pub fn attrs_on_assoc_type_binding() => DiagTemplate(
+		"E2052", Severity.ERROR, "Attributes are not allowed on associated type bindings"
+	);
+
+	pub fn expected_eq_assoc_binding() => DiagTemplate(
+		"E2053", Severity.ERROR, "Expected '=' in associated type binding"
+	);
+
+	pub fn expected_semi_assoc_binding() => DiagTemplate(
+		"E2054", Severity.ERROR, "Expected ';' after associated type binding"
+	);
+
+	pub fn const_inside_trait_impl() => DiagTemplate(
+		"E2055", Severity.ERROR, "Constants cannot be declared inside a trait implementation"
+	);
+
+	pub fn drop_inside_trait_impl() => DiagTemplate(
+		"E2056", Severity.ERROR, "Destructor 'drop' cannot be declared inside a trait implementation"
+	);
+
+	pub fn expected_method_in_impl() => DiagTemplate(
+		"E2057", Severity.ERROR, "Expected method declaration inside impl"
+	);
+
+	pub fn expected_rbrace_impl() => DiagTemplate(
+		"E2058", Severity.ERROR, "Expected '}' after impl body"
+	);
+
+	pub fn fault_desc_multiline() => DiagTemplate(
+		"E2059", Severity.ERROR, "Fault variant description cannot be a multiline string"
+	);
+
+	pub fn fault_desc_interp() => DiagTemplate(
+		"E2060", Severity.ERROR, "Fault variant description cannot contain string interpolation"
+	);
+
+	pub fn expected_lbrace_enum_members(kind_label: str) => DiagTemplate(
+		"E2061", Severity.ERROR, "Expected '{' before ${kind_label} members"
+	);
+
+	pub fn expected_variant_name(kind_label: str) => DiagTemplate(
+		"E2062", Severity.ERROR, "Expected ${kind_label} variant name"
+	);
+
+	pub fn expected_rparen_fault_desc() => DiagTemplate(
+		"E2063", Severity.ERROR, "Expected ')' after fault variant description"
+	);
+
+	pub fn expected_variant_field_name(kind_label: str) => DiagTemplate(
+		"E2064", Severity.ERROR, "Expected field name in ${kind_label} variant"
+	);
+
+	pub fn variant_field_default(kind_label: str) => DiagTemplate(
+		"E2065", Severity.ERROR, "Payload ${kind_label} variant fields cannot have default values"
+	);
+
+	pub fn expected_rparen_variant_fields(kind_label: str) => DiagTemplate(
+		"E2066", Severity.ERROR, "Expected ')' after ${kind_label} variant fields"
+	);
+
+	pub fn fault_variant_explicit_value() => DiagTemplate(
+		"E2067", Severity.ERROR, "Fault variants cannot specify explicit integer values"
+	);
+
+	pub fn payload_variant_explicit_value() => DiagTemplate(
+		"E2068", Severity.ERROR, "A payload enum variant cannot have an explicit value"
+	);
+
+	pub fn expected_rbrace_enum_members(kind_label: str) => DiagTemplate(
+		"E2069", Severity.ERROR, "Expected '}' after ${kind_label} members"
+	);
+
+	pub fn expected_type_decl_name() => DiagTemplate(
+		"E2070", Severity.ERROR, "Expected type name"
+	);
+
+	pub fn expected_semi_type_alias() => DiagTemplate(
+		"E2071", Severity.ERROR, "Expected ';' after type alias declaration"
+	);
+
+	pub fn expected_type_alias_or_newtype() => DiagTemplate(
+		"E2072", Severity.ERROR, "Expected '=' for type alias or '(' for newtype after type name"
+	);
+
+	pub fn expected_enum_name() => DiagTemplate(
+		"E2073", Severity.ERROR, "Expected enum name"
+	);
+
+	pub fn expected_fault_name() => DiagTemplate(
+		"E2074", Severity.ERROR, "Expected fault name"
+	);
+
+	pub fn fault_underlying_type() => DiagTemplate(
+		"E2075", Severity.ERROR, "Fault declarations cannot specify an underlying type"
+	);
+
+	pub fn fault_empty(name: str) => DiagTemplate(
+		"E2076", Severity.ERROR, "Fault declaration '${name}' must define at least one variant"
+	);
+
+	pub fn pub_module_var() => DiagTemplate(
+		"E2077", Severity.ERROR, "Module-level 'var' cannot be 'pub'; expose functions instead"
+	);
+
+	pub fn expected_const_or_var_name(kind: str) => DiagTemplate(
+		"E2078", Severity.ERROR, "Expected ${kind} name"
+	);
+
+	pub fn expected_eq_const_or_var(kind: str) => DiagTemplate(
+		"E2079", Severity.ERROR, "Expected '=' in ${kind} declaration"
+	);
+
+	pub fn expected_semi_const_or_var(kind: str) => DiagTemplate(
+		"E2080", Severity.ERROR, "Expected ';' after ${kind} declaration"
+	);
+
+	pub fn expected_module_segment() => DiagTemplate(
+		"E2081", Severity.ERROR, "Expected module path segment"
+	);
+
+	pub fn expected_module_segment_after_dot() => DiagTemplate(
+		"E2082", Severity.ERROR, "Expected module path segment after '.'"
+	);
+
+	pub fn expected_semi_module() => DiagTemplate(
+		"E2083", Severity.ERROR, "Expected ';' after module declaration"
+	);
+
+	pub fn expected_use_path() => DiagTemplate(
+		"E2084", Severity.ERROR, "Expected path in use declaration"
+	);
+
+	pub fn expected_use_segment_after_dot() => DiagTemplate(
+		"E2085", Severity.ERROR, "Expected path segment after '.'"
+	);
+
+	pub fn expected_use_alias() => DiagTemplate(
+		"E2086", Severity.ERROR, "Expected alias after 'as'"
+	);
+
+	pub fn expected_semi_use() => DiagTemplate(
+		"E2087", Severity.ERROR, "Expected ';' after use declaration"
+	);
+
+	pub fn expected_attr_arg() => DiagTemplate(
+		"E2088", Severity.ERROR, "Expected attribute argument (string, number, bool, or identifier)"
+	);
+
+	pub fn expected_at() => DiagTemplate(
+		"E2089", Severity.ERROR, "Expected '@'"
+	);
+
+	pub fn expected_attr_name() => DiagTemplate(
+		"E2090", Severity.ERROR, "Expected attribute name after '@'"
+	);
+
+	pub fn expected_rparen_attr_args() => DiagTemplate(
+		"E2091", Severity.ERROR, "Expected ')' after attribute arguments"
+	);
+
+	pub fn extern_fn_with_body() => DiagTemplate(
+		"E2092", Severity.ERROR, "Extern function declaration cannot have a body"
+	);
+
+	pub fn expected_lbrace_extern() => DiagTemplate(
+		"E2093", Severity.ERROR, "Expected '{' or 'fn' before extern declarations"
+	);
+
+	pub fn expected_rbrace_extern() => DiagTemplate(
+		"E2094", Severity.ERROR, "Expected '}' after extern declarations"
+	);
+
+	// Expressions
+	pub fn expected_rparen_call_args() => DiagTemplate(
+		"E2101", Severity.ERROR, "Expected ')' after function arguments"
+	);
+
+	pub fn expected_lbrace_lambda() => DiagTemplate(
+		"E2102", Severity.ERROR, "Expected '{' to start lambda"
+	);
+
+	pub fn expected_lambda_param() => DiagTemplate(
+		"E2103", Severity.ERROR, "Expected lambda parameter name before '->'"
+	);
+
+	pub fn lambda_param_default() => DiagTemplate(
+		"E2104", Severity.ERROR, "Lambda parameters cannot have default values"
+	);
+
+	pub fn expected_arrow_lambda() => DiagTemplate(
+		"E2105", Severity.ERROR, "Expected '->' after lambda parameters"
+	);
+
+	pub fn expected_rbrace_lambda() => DiagTemplate(
+		"E2106", Severity.ERROR, "Expected '}' after lambda body"
+	);
+
+	pub fn expected_lparen_if() => DiagTemplate(
+		"E2107", Severity.ERROR, "Expected '(' after 'if'"
+	);
+
+	pub fn expected_rparen_if() => DiagTemplate(
+		"E2108", Severity.ERROR, "Expected ')' after if condition"
+	);
+
+	pub fn expected_else_in_if_expr() => DiagTemplate(
+		"E2109", Severity.ERROR, "Expected 'else' in if expression"
+	);
+
+	pub fn expected_rparen_when() => DiagTemplate(
+		"E2110", Severity.ERROR, "Expected ')' after when condition"
+	);
+
+	pub fn expected_lbrace_when() => DiagTemplate(
+		"E2111", Severity.ERROR, "Expected '{' before when arms"
+	);
+
+	pub fn expected_rbrace_when() => DiagTemplate(
+		"E2112", Severity.ERROR, "Expected '}' after when arms"
+	);
+
+	pub fn expected_fn_name_after_ref() => DiagTemplate(
+		"E2113", Severity.ERROR, "Expected function name after '::'"
+	);
+
+	pub fn expected_rparen_tuple() => DiagTemplate(
+		"E2114", Severity.ERROR, "Expected ')' after tuple expression"
+	);
+
+	pub fn expected_rparen_group() => DiagTemplate(
+		"E2115", Severity.ERROR, "Expected ')' after grouping expression"
+	);
+
+	pub fn expected_rbracket_candidates() => DiagTemplate(
+		"E2116", Severity.ERROR, "Expected ']' after candidate list"
+	);
+
+	pub fn prefix_addr_removed() => DiagTemplate(
+		"E2117",
+		Severity.ERROR,
+		"Prefix '&' was removed: pass the value directly; the expected '&T'/'*T' type takes its address automatically"
+	);
+
+	pub fn prefix_deref_removed() => DiagTemplate(
+		"E2118",
+		Severity.ERROR,
+		"Prefix '*' dereference was removed: use '.read()' or pass the pointer where the pointee type is expected (auto-deref)"
+	);
+
+	pub fn alias_with_negated_is() => DiagTemplate(
+		"E2119", Severity.ERROR, "Cannot bind an 'as' alias with '!is'"
+	);
+
+	pub fn expected_ident_after_dot() => DiagTemplate(
+		"E2120", Severity.ERROR, "Expected identifier after '.'"
+	);
+
+	pub fn expected_ident_after_safe_dot() => DiagTemplate(
+		"E2121", Severity.ERROR, "Expected identifier after '?.'"
+	);
+
+	pub fn expected_expression() => DiagTemplate(
+		"E2122", Severity.ERROR, "Expected expression"
+	);
+
+	pub fn expected_rbracket_index() => DiagTemplate(
+		"E2123", Severity.ERROR, "Expected ']' after array index"
+	);
+
+	pub fn expected_member_after_dot() => DiagTemplate(
+		"E2124", Severity.ERROR, "Expected variant or member name after '.'"
+	);
+
+	pub fn expected_lparen_after_type_args() => DiagTemplate(
+		"E2125", Severity.ERROR, "Expected '(' after generic type arguments"
+	);
+
+	pub fn expected_rbrace_if_expr() => DiagTemplate(
+		"E2126", Severity.ERROR, "Expected '}' after if expression branch"
+	);
+
+	// Statements
+	pub fn expected_lbrace() => DiagTemplate(
+		"E2150", Severity.ERROR, "Expected '{'"
+	);
+
+	pub fn expected_rbrace_block() => DiagTemplate(
+		"E2151", Severity.ERROR, "Expected '}' after block"
+	);
+
+	pub fn expected_destruct_var_name() => DiagTemplate(
+		"E2152", Severity.ERROR, "Expected variable name in destructuring pattern"
+	);
+
+	pub fn expected_rparen_destruct() => DiagTemplate(
+		"E2153", Severity.ERROR, "Expected ')' after destructuring pattern"
+	);
+
+	pub fn expected_eq_destruct() => DiagTemplate(
+		"E2154", Severity.ERROR, "Expected '=' in destructuring declaration"
+	);
+
+	pub fn expected_semi_var_decl() => DiagTemplate(
+		"E2155", Severity.ERROR, "Expected ';' after variable declaration"
+	);
+
+	pub fn expected_var_name() => DiagTemplate(
+		"E2156", Severity.ERROR, "Expected variable name"
+	);
+
+	pub fn expected_lparen_while() => DiagTemplate(
+		"E2157", Severity.ERROR, "Expected '(' after 'while'"
+	);
+
+	pub fn expected_rparen_while() => DiagTemplate(
+		"E2158", Severity.ERROR, "Expected ')' after while condition"
+	);
+
+	pub fn expected_lparen_for() => DiagTemplate(
+		"E2159", Severity.ERROR, "Expected '(' after 'for'"
+	);
+
+	pub fn expected_lparen_for_destruct(kw: str) => DiagTemplate(
+		"E2160", Severity.ERROR, "Expected '(' after '${kw}' in destructuring loop"
+	);
+
+	pub fn expected_in_after_loop_var() => DiagTemplate(
+		"E2161", Severity.ERROR, "Expected 'in' after loop variable"
+	);
+
+	pub fn expected_dot_dot_open_range() => DiagTemplate(
+		"E2162", Severity.ERROR, "Expected '..' in open range"
+	);
+
+	pub fn expected_lt_open_range() => DiagTemplate(
+		"E2163", Severity.ERROR, "Expected '<' to close an open range"
+	);
+
+	pub fn expected_in_or_range() => DiagTemplate(
+		"E2164", Severity.ERROR, "Expected 'in' after loop variable or a range expression (e.g. 'for (0..<n)')"
+	);
+
+	pub fn expected_rparen_for() => DiagTemplate(
+		"E2165", Severity.ERROR, "Expected ')' after for header"
+	);
+
+	pub fn expected_semi_return() => DiagTemplate(
+		"E2166", Severity.ERROR, "Expected ';' after return statement"
+	);
+
+	pub fn expected_lbrace_when_stmt() => DiagTemplate(
+		"E2167", Severity.ERROR, "Expected '{' before when statement arms"
+	);
+
+	pub fn expected_rbrace_when_stmt() => DiagTemplate(
+		"E2168", Severity.ERROR, "Expected '}' after when statement arms"
+	);
+
+	pub fn expected_semi_break() => DiagTemplate(
+		"E2169", Severity.ERROR, "Expected ';' after break"
+	);
+
+	pub fn expected_semi_continue() => DiagTemplate(
+		"E2170", Severity.ERROR, "Expected ';' after continue"
+	);
+
+	pub fn expected_semi_yield() => DiagTemplate(
+		"E2171", Severity.ERROR, "Expected ';' after yield"
+	);
+
+	pub fn type_decl_top_level_only() => DiagTemplate(
+		"E2172", Severity.ERROR, "'type' declarations are only allowed at the top level"
+	);
+
+	pub fn expected_semi_expr_stmt() => DiagTemplate(
+		"E2173", Severity.ERROR, "Expected ';' after expression statement"
+	);
+
+	// Types, patterns, program, interpolation
+	pub fn expected_lparen_fn_ptr() => DiagTemplate(
+		"E2201", Severity.ERROR, "Expected '(' after 'fn' in function pointer type"
+	);
+
+	pub fn expected_rparen_fn_ptr() => DiagTemplate(
+		"E2202", Severity.ERROR, "Expected ')' after function pointer parameter types"
+	);
+
+	pub fn expected_arrow_fn_ptr() => DiagTemplate(
+		"E2203", Severity.ERROR, "Expected '->' after function pointer parameters"
+	);
+
+	pub fn expected_ptr_after_question() => DiagTemplate(
+		"E2204", Severity.ERROR, "Expected '*' or '&' after '?' (only pointer types can be nullable: ?*T / ?&T)"
+	);
+
+	pub fn expected_rparen_types() => DiagTemplate(
+		"E2205", Severity.ERROR, "Expected ')' after parenthesized types"
+	);
+
+	pub fn expected_arrow_empty_params() => DiagTemplate(
+		"E2206", Severity.ERROR, "Expected '->' after empty parameter list '()'"
+	);
+
+	pub fn expected_type_name() => DiagTemplate(
+		"E2207", Severity.ERROR, "Expected type name"
+	);
+
+	pub fn expected_ident_type_path() => DiagTemplate(
+		"E2208", Severity.ERROR, "Expected identifier after '.' in type path"
+	);
+
+	pub fn expected_variant_after_dot() => DiagTemplate(
+		"E2209", Severity.ERROR, "Expected variant name after '.'"
+	);
+
+	pub fn expected_rbracket_type_list() => DiagTemplate(
+		"E2210", Severity.ERROR, "Expected ']' after type list"
+	);
+
+	pub fn expected_ident_after_as() => DiagTemplate(
+		"E2211", Severity.ERROR, "Expected identifier after 'as'"
+	);
+
+	pub fn alias_with_type_list() => DiagTemplate(
+		"E2212", Severity.ERROR, "Cannot bind an 'as' alias with a type list '[...]'"
+	);
+
+	pub fn expected_arrow_when_arm() => DiagTemplate(
+		"E2213", Severity.ERROR, "Expected '->' after when arm pattern"
+	);
+
+	pub fn comma_after_when_arm() => DiagTemplate(
+		"E2214",
+		Severity.ERROR,
+		"Expected ';' after when arm, not ',' (commas are only allowed for grouping conditions before '->')"
+	);
+
+	pub fn expected_semi_when_arm() => DiagTemplate(
+		"E2215", Severity.ERROR, "Expected ';' after when arm"
+	);
+
+	pub fn expected_decl_after_attr(name: str) => DiagTemplate(
+		"E2216", Severity.ERROR, "Expected declaration after attribute '@${name}'"
+	);
+
+	pub fn op_outside_impl() => DiagTemplate(
+		"E2217", Severity.ERROR, "Operator declarations can only be defined inside an 'impl' block"
+	);
+
+	pub fn pub_not_allowed_on_stmt() => DiagTemplate(
+		"E2218", Severity.ERROR, "'pub' modifier is not allowed on this statement"
+	);
+
+	pub fn attrs_on_decls_only() => DiagTemplate(
+		"E2219", Severity.ERROR, "Attributes are only allowed on declarations"
+	);
+
+	pub fn unterminated_interp_multiline() => DiagTemplate(
+		"E2220", Severity.ERROR, "Unterminated interpolation hole in multiline string literal"
+	);
+
+	pub fn unterminated_interp() => DiagTemplate(
+		"E2221", Severity.ERROR, "Unterminated interpolation hole in string literal"
+	);
+
+	pub fn interp_hole_error(inner_msg: str) => DiagTemplate(
+		"E2222", Severity.ERROR, "in interpolation hole: ${inner_msg}"
+	);
+
+}

@@ -1,0 +1,706 @@
+mod compiler.core.diag;
+
+use compiler.core.Severity;
+use compiler.core.DiagTemplate;
+
+/*
+ * ============================================================================
+ * compiler.core.diag.checker_calls — Calls, methods, builtins, operators,
+ *                                    member/index/assign/cast (E43xx–E45xx)
+ * ============================================================================
+ */
+
+pub object CheckCallDiag {
+
+	// Builtins & intrinsics (E4300+)
+	pub fn enum_ctor_arity(name: str) => DiagTemplate(
+		"E4301", Severity.ERROR, "Enum constructor '${name}' requires exactly 1 argument"
+	);
+
+	pub fn enum_ctor_type(name: str, got: str, expected: str) => DiagTemplate(
+		"E4302",
+		Severity.ERROR,
+		"Cannot initialize enum '${name}' with value of type '${got}' (expected '${expected}')"
+	);
+
+	pub fn intrinsic_arity(name: str, expected: usz) => DiagTemplate(
+		"E4303", Severity.ERROR, "Intrinsic '${name}' takes exactly ${expected} arguments"
+	);
+
+	pub fn intrinsic_nullable_ptr(name: str, ptr_ty: str) => DiagTemplate(
+		"E4304", Severity.ERROR, "Cannot call '${name}' on nullable pointer '${ptr_ty}'"
+	);
+
+	pub fn intrinsic_index_int(name: str) => DiagTemplate(
+		"E4305", Severity.ERROR, "Index in '${name}' must be an integer"
+	);
+
+	pub fn raw_write_ro_ptr(ptr_ty: str) => DiagTemplate(
+		"E4306", Severity.ERROR, "Cannot call 'raw_write' on read-only pointer '${ptr_ty}'"
+	);
+
+	pub fn raw_write_type_mismatch(val_ty: str, pointee: str) => DiagTemplate(
+		"E4307",
+		Severity.ERROR,
+		"Type mismatch in 'raw_write': cannot write value of type '${val_ty}' into pointer to '${pointee}'"
+	);
+
+	pub fn intrinsic_first_arg_ptr(name: str, got: str) => DiagTemplate(
+		"E4308", Severity.ERROR, "First argument to '${name}' must be a pointer, got '${got}'"
+	);
+
+	pub fn char_ctor_arity() => DiagTemplate(
+		"E4309", Severity.ERROR, "Constructor 'char' requires exactly 1 argument"
+	);
+
+	pub fn char_ctor_type(got: str) => DiagTemplate(
+		"E4310",
+		Severity.ERROR,
+		"Cannot initialize 'char' with value of type '${got}' (expected integer)"
+	);
+
+	pub fn str_ctor_arity() => DiagTemplate(
+		"E4311", Severity.ERROR, "Constructor 'str' requires 1 argument (ptr) or 2 arguments (ptr, len)"
+	);
+
+	pub fn str_ctor_nullable_ptr(ptr_ty: str) => DiagTemplate(
+		"E4312",
+		Severity.ERROR,
+		"Cannot initialize 'str' from nullable pointer '${ptr_ty}'; check for null or unwrap with '!' first"
+	);
+
+	pub fn str_ctor_bad_ptr(ptr_ty: str) => DiagTemplate(
+		"E4313",
+		Severity.ERROR,
+		"Cannot initialize 'str' with value of type '${ptr_ty}' (expected '*char', '*u8', or '*i8')"
+	);
+
+	pub fn str_ctor_len_usz(len_ty: str) => DiagTemplate(
+		"E4314", Severity.ERROR, "Length argument to 'str(ptr, len)' must be 'usz', got '${len_ty}'"
+	);
+
+	pub fn slice_bounds_int() => DiagTemplate(
+		"E4315", Severity.ERROR, "slice() bounds must be integers"
+	);
+
+	pub fn no_variant(kind_lbl: str, owner: str, member: str) => DiagTemplate(
+		"E4316", Severity.ERROR, "${kind_lbl} '${owner}' has no variant '${member}'"
+	);
+
+	pub fn variant_arity(owner: str, member: str) => DiagTemplate(
+		"E4317", Severity.ERROR, "Argument count mismatch in variant '${owner}.${member}'"
+	);
+
+	pub fn variant_field_mismatch(owner: str, member: str) => DiagTemplate(
+		"E4318", Severity.ERROR, "Field type mismatch in variant '${owner}.${member}'"
+	);
+
+	// Function, lambda & constructor calls (E4350+)
+	pub fn cannot_instantiate_object(name: str) => DiagTemplate(
+		"E4350", Severity.ERROR, "Cannot instantiate object '${name}'; objects cannot have instances"
+	);
+
+	pub fn call_nullable_fn_ptr(ty: str) => DiagTemplate(
+		"E4351",
+		Severity.ERROR,
+		"Cannot call nullable function pointer '${ty}' without checking for null"
+	);
+
+	pub fn callee_not_callable() => DiagTemplate(
+		"E4352", Severity.ERROR, "Callee is not a function, struct, or enum"
+	);
+
+	pub fn cannot_infer_generic_args(name: str) => DiagTemplate(
+		"E4353",
+		Severity.ERROR,
+		"Cannot infer type arguments for generic function '${name}'; provide them explicitly"
+	);
+
+	pub fn fn_ptr_call_arity() => DiagTemplate(
+		"E4354", Severity.ERROR, "Argument count mismatch in function pointer call"
+	);
+
+	pub fn fn_ptr_call_arg_type() => DiagTemplate(
+		"E4355", Severity.ERROR, "Argument type mismatch in function pointer call"
+	);
+
+	pub fn fn_call_arity() => DiagTemplate(
+		"E4356", Severity.ERROR, "Argument count mismatch in function call"
+	);
+
+	pub fn vararg_type_mismatch() => DiagTemplate(
+		"E4357", Severity.ERROR, "Argument type mismatch in variadic arguments"
+	);
+
+	pub fn mut_ptr_arg_from_immutable(param_ty: str) => DiagTemplate(
+		"E4358", Severity.ERROR, "Cannot pass immutable value as mutable pointer argument '${param_ty}'"
+	);
+
+	pub fn fn_call_arg_type() => DiagTemplate(
+		"E4359", Severity.ERROR, "Argument type mismatch in function call"
+	);
+
+	pub fn lambda_must_be_trailing() => DiagTemplate(
+		"E4360",
+		Severity.ERROR,
+		"Lambda must be passed outside parentheses as a trailing lambda (e.g. 'fn { x -> ... }' or 'fn(arg) { x -> ... }')"
+	);
+
+	pub fn redundant_parens_before_lambda() => DiagTemplate(
+		"E4361",
+		Severity.ERROR,
+		"Redundant empty parentheses '()' before trailing lambda; write 'fn { ... }' instead"
+	);
+
+	pub fn unexpected_lambda() => DiagTemplate(
+		"E4362",
+		Severity.ERROR,
+		"Unexpected lambda expression; target parameter does not expect a function type"
+	);
+
+	pub fn lambda_param_count(expected: usz, got: usz) => DiagTemplate(
+		"E4363", Severity.ERROR, "Lambda parameter count mismatch: expected ${expected}, got ${got}"
+	);
+
+	pub fn lambda_param_type_mismatch(name: str, got: str, expected: str) => DiagTemplate(
+		"E4364",
+		Severity.ERROR,
+		"Lambda parameter '${name}' type '${got}' does not match expected '${expected}'"
+	);
+
+	pub fn cannot_infer_lambda_param(name: str) => DiagTemplate(
+		"E4365", Severity.ERROR, "Cannot infer type for lambda parameter '${name}'"
+	);
+
+	pub fn lambda_param_shadow(name: str) => DiagTemplate(
+		"E4366",
+		Severity.ERROR,
+		"Lambda parameter '${name}' cannot shadow outer local variable or parameter '${name}'"
+	);
+
+	pub fn duplicate_lambda_param(name: str) => DiagTemplate(
+		"E4367", Severity.ERROR, "Duplicate lambda parameter '${name}'"
+	);
+
+	pub fn multi_stmt_lambda_needs_yield(expected: str) => DiagTemplate(
+		"E4368",
+		Severity.ERROR,
+		"Multi-statement lambda expecting return type '${expected}' must return a value using 'yield'"
+	);
+
+	pub fn lambda_return_lambda() => DiagTemplate(
+		"E4369", Severity.ERROR, "Lambda cannot return another lambda/closure"
+	);
+
+	pub fn lambda_body_type_mismatch(got: str, expected: str) => DiagTemplate(
+		"E4370",
+		Severity.ERROR,
+		"Lambda body type '${got}' does not match expected return type '${expected}'"
+	);
+
+	pub fn lambda_unhandled_eu(ty: str) => DiagTemplate(
+		"E4371",
+		Severity.ERROR,
+		"Unhandled error union result of type '${ty}'; handle with '!:' or unwrap with '!'"
+	);
+
+	pub fn ctor_arg_type_mismatch() => DiagTemplate(
+		"E4372", Severity.ERROR, "Argument type mismatch in call to constructor"
+	);
+
+	pub fn private_struct_fields(name: str, module: str) => DiagTemplate(
+		"E4373",
+		Severity.ERROR,
+		"Cannot construct '${name}' from its fields: they are private to module '${module}'; add a 'new' constructor"
+	);
+
+	pub fn struct_ctor_arity() => DiagTemplate(
+		"E4374", Severity.ERROR, "Argument count mismatch in struct constructor"
+	);
+
+	pub fn struct_ctor_field_type(owner: str, field: str, expected: str, got: str) => DiagTemplate(
+		"E4375",
+		Severity.ERROR,
+		"Field type mismatch in struct constructor: '${owner}.${field}' expects ${expected} got ${got}"
+	);
+
+	// Operators (E4400+)
+	pub fn elvis_lhs_type() => DiagTemplate(
+		"E4401",
+		Severity.ERROR,
+		"Left-hand side of Elvis operator '?:' must be a pointer, string, or safe navigation '?'"
+	);
+
+	pub fn elvis_jump_context() => DiagTemplate(
+		"E4402",
+		Severity.ERROR,
+		"Elvis operator with jump statement ('return', 'yield', 'break', 'continue') is only allowed in variable declarations, assignments, or statement expressions"
+	);
+
+	pub fn elvis_rhs_incompatible() => DiagTemplate(
+		"E4403", Severity.ERROR, "Right-hand side of Elvis operator '?:' has incompatible type"
+	);
+
+	pub fn arith_incompatible_numeric(lt: str, rt: str) => DiagTemplate(
+		"E4404",
+		Severity.ERROR,
+		"Incompatible numeric types '${lt}' and '${rt}'; cast explicitly with 'as'"
+	);
+
+	pub fn arith_unsupported() => DiagTemplate(
+		"E4405", Severity.ERROR, "Arithmetic operator not supported for these types"
+	);
+
+	pub fn bitwise_incompatible_int(lt: str, rt: str) => DiagTemplate(
+		"E4406",
+		Severity.ERROR,
+		"Incompatible integer types '${lt}' and '${rt}' in bitwise operation; cast explicitly with 'as'"
+	);
+
+	pub fn bitwise_requires_int() => DiagTemplate(
+		"E4407", Severity.ERROR, "Bitwise operator requires integer operands"
+	);
+
+	pub fn eq_on_error_union() => DiagTemplate(
+		"E4408",
+		Severity.ERROR,
+		"Cannot compare error union with '==' or '!=' directly; handle with '!:', '!', or match with 'is' / 'when'"
+	);
+
+	pub fn eq_on_fault(ty: str) => DiagTemplate(
+		"E4409",
+		Severity.ERROR,
+		"Cannot compare fault '${ty}' with '==' or '!=' directly; use 'is' or 'when' pattern matching"
+	);
+
+	pub fn eq_different_types() => DiagTemplate(
+		"E4410", Severity.ERROR, "Cannot compare different types"
+	);
+
+	pub fn cmp_incompatible_numeric(lt: str, rt: str) => DiagTemplate(
+		"E4411",
+		Severity.ERROR,
+		"Cannot compare incompatible numeric types '${lt}' and '${rt}'; cast explicitly with 'as'"
+	);
+
+	pub fn cmp_unsupported_types() => DiagTemplate(
+		"E4412", Severity.ERROR, "Comparison requires numeric, char, or str operands"
+	);
+
+	pub fn logic_requires_bool() => DiagTemplate(
+		"E4413", Severity.ERROR, "Logical operators require bool operands"
+	);
+
+	pub fn in_empty_candidates() => DiagTemplate(
+		"E4414", Severity.ERROR, "Candidate list in 'in' operator cannot be empty"
+	);
+
+	pub fn in_range_type() => DiagTemplate(
+		"E4415", Severity.ERROR, "Range in 'in' list requires a numeric or char operand"
+	);
+
+	pub fn enum_no_member(enum_name: str, member: str) => DiagTemplate(
+		"E4416", Severity.ERROR, "Enum '${enum_name}' has no member '${member}'"
+	);
+
+	pub fn in_elem_mismatch() => DiagTemplate(
+		"E4417", Severity.ERROR, "Element type in 'in' list does not match left-hand operand type"
+	);
+
+	pub fn range_operand_types() => DiagTemplate(
+		"E4418", Severity.ERROR, "Range operands must both be integers or both be chars"
+	);
+
+	pub fn range_incompatible_numeric(lt: str, rt: str) => DiagTemplate(
+		"E4419",
+		Severity.ERROR,
+		"Range bounds have incompatible numeric types '${lt}' and '${rt}'; cast explicitly with 'as'"
+	);
+
+	pub fn range_type_not_found() => DiagTemplate(
+		"E4420", Severity.ERROR, "Type 'Range' not found"
+	);
+
+	// Method calls (E4450+)
+	pub fn ambiguous_untyped_call(name: str, var_name: str) => DiagTemplate(
+		"E4451",
+		Severity.ERROR,
+		"Ambiguous call to '${name}' for untyped integer variable '${var_name}'; add an explicit type annotation or cast"
+	);
+
+	pub fn ambiguous_call(name: str) => DiagTemplate(
+		"E4452", Severity.ERROR, "Ambiguous call to '${name}' with given argument types"
+	);
+
+	pub fn mut_method_on_const_self(member: str) => DiagTemplate(
+		"E4453", Severity.ERROR, "Cannot call mutating method '${member}' on immutable receiver '*self'"
+	);
+
+	pub fn mut_method_on_ro_ptr(member: str, ty: str) => DiagTemplate(
+		"E4454", Severity.ERROR, "Cannot call mutating method '${member}' through read-only pointer '${ty}'"
+	);
+
+	pub fn mut_method_on_val(member: str, name: str) => DiagTemplate(
+		"E4455",
+		Severity.ERROR,
+		"Cannot call mutating method '${member}' on immutable variable '${name}' declared with 'val'. Use 'var' instead."
+	);
+
+	pub fn safe_method_requires_elvis(member: str) => DiagTemplate(
+		"E4456",
+		Severity.ERROR,
+		"Safe method call '?.' on non-pointer returning method '${member}' requires handling null with '?:' or being used in a condition"
+	);
+
+	pub fn safe_method_non_ptr_unsupported(ret_ty: str) => DiagTemplate(
+		"E4457",
+		Severity.ERROR,
+		"Safe method call '?.' returning non-pointer '${ret_ty}' is not supported; unwrap the receiver first"
+	);
+
+	pub fn move_method_on_ptr(member: str) => DiagTemplate(
+		"E4458",
+		Severity.ERROR,
+		"Cannot call move method '${member}' on a pointer receiver; moving requires value ownership"
+	);
+
+	pub fn move_method_on_drop_field(member: str) => DiagTemplate(
+		"E4459",
+		Severity.ERROR,
+		"Cannot call move method '${member}' on a field with 'drop'; its owner drops it automatically"
+	);
+
+	pub fn method_arity(member: str) => DiagTemplate(
+		"E4460", Severity.ERROR, "Argument count mismatch in method call '${member}'"
+	);
+
+	pub fn method_arg_type(member: str) => DiagTemplate(
+		"E4461", Severity.ERROR, "Argument type mismatch in method call '${member}'"
+	);
+
+	pub fn method_vararg_type(member: str) => DiagTemplate(
+		"E4462", Severity.ERROR, "Argument type mismatch in variadic arguments of '${member}'"
+	);
+
+	pub fn instance_method_static_call(member: str, owner: str) => DiagTemplate(
+		"E4463",
+		Severity.ERROR,
+		"Cannot call instance method '${member}' statically without an instance of '${owner}'"
+	);
+
+	pub fn fn_not_found_on_enum(member: str, owner: str) => DiagTemplate(
+		"E4464", Severity.ERROR, "Function '${member}' not found on enum '${owner}'"
+	);
+
+	pub fn static_call_arity(owner: str, member: str) => DiagTemplate(
+		"E4465", Severity.ERROR, "Argument count mismatch in call to '${owner}.${member}'"
+	);
+
+	pub fn static_call_arg_type(owner: str, member: str) => DiagTemplate(
+		"E4466", Severity.ERROR, "Argument type mismatch in call to '${owner}.${member}'"
+	);
+
+	pub fn static_call_vararg_type(owner: str, member: str) => DiagTemplate(
+		"E4467", Severity.ERROR, "Argument type mismatch in variadic arguments of '${owner}.${member}'"
+	);
+
+	pub fn safe_call_on_static() => DiagTemplate(
+		"E4468", Severity.ERROR, "Safe call operator '?.' cannot be used on a static method call"
+	);
+
+	pub fn private_object_fn(member: str, owner: str, module: str) => DiagTemplate(
+		"E4469", Severity.ERROR, "Function '${member}' of object '${owner}' is private to module '${module}'"
+	);
+
+	pub fn fn_not_found_on_object(member: str, owner: str) => DiagTemplate(
+		"E4470", Severity.ERROR, "Function '${member}' not found on object '${owner}'"
+	);
+
+	pub fn method_takes_no_args(name: str) => DiagTemplate(
+		"E4471", Severity.ERROR, "Method '${name}' takes no arguments"
+	);
+
+	pub fn safe_call_requires_ptr() => DiagTemplate(
+		"E4472", Severity.ERROR, "Safe call operator '?.' requires a pointer receiver"
+	);
+
+	pub fn method_on_nullable_ptr(member: str, ty: str) => DiagTemplate(
+		"E4473",
+		Severity.ERROR,
+		"Cannot call method '${member}' on nullable pointer '${ty}'; use '?.' or unwrap with '!' first"
+	);
+
+	pub fn method_on_unhandled_eu(member: str, ty: str) => DiagTemplate(
+		"E4474",
+		Severity.ERROR,
+		"Cannot call method '${member}' on unhandled error union '${ty}'; handle with '!:', '?', or '!'"
+	);
+
+	pub fn write_on_ro_ptr(ty: str) => DiagTemplate(
+		"E4475",
+		Severity.ERROR,
+		"Cannot call mutating method 'write' on read-only pointer of type '${ty}'"
+	);
+
+	pub fn write_arity() => DiagTemplate(
+		"E4476",
+		Severity.ERROR,
+		"Method 'write' takes exactly 1 argument (value); use 'Array<T>' or 'raw_write(ptr, i, value)' for indexed writes"
+	);
+
+	pub fn write_type_mismatch(arg_ty: str, pointee: str) => DiagTemplate(
+		"E4477",
+		Severity.ERROR,
+		"Type mismatch in 'write': cannot write value of type '${arg_ty}' into pointer to '${pointee}'"
+	);
+
+	pub fn read_arity() => DiagTemplate(
+		"E4478",
+		Severity.ERROR,
+		"Method 'read' takes 0 arguments; use 'Array<T>' or 'raw_read(ptr, i)' for indexed reads"
+	);
+
+	pub fn method_not_found_on_enum(member: str, owner: str) => DiagTemplate(
+		"E4479", Severity.ERROR, "Method '${member}' not found on enum '${owner}'"
+	);
+
+	pub fn method_not_found_on_type(member: str, owner: str) => DiagTemplate(
+		"E4480", Severity.ERROR, "Method '${member}' not found on type '${owner}'"
+	);
+
+	// Member access, indexing, assignment & casts (E4500+)
+	pub fn member_on_nullable_ptr(member: str, ty: str) => DiagTemplate(
+		"E4501",
+		Severity.ERROR,
+		"Cannot access member '${member}' on nullable pointer '${ty}'; use '?.' or unwrap with '!' first"
+	);
+
+	pub fn member_on_unhandled_eu(member: str, ty: str) => DiagTemplate(
+		"E4502",
+		Severity.ERROR,
+		"Cannot access member '${member}' on unhandled error union '${ty}'; handle with '!:', '?', or '!'"
+	);
+
+	pub fn member_on_non_struct_named(member: str, ty: str) => DiagTemplate(
+		"E4503", Severity.ERROR, "Member access on non-struct type '${member}' of ${ty}"
+	);
+
+	pub fn safe_field_requires_elvis_cond(member: str) => DiagTemplate(
+		"E4504",
+		Severity.ERROR,
+		"Safe navigation '?.' on non-pointer field '${member}' requires handling null with '?:' or being used in a condition"
+	);
+
+	pub fn safe_field_requires_elvis(member: str, ty: str) => DiagTemplate(
+		"E4505",
+		Severity.ERROR,
+		"Safe navigation '?.' on non-pointer field '${member}' of type '${ty}' requires handling null with '?:'"
+	);
+
+	pub fn no_member(kind_lbl: str, owner: str, member: str) => DiagTemplate(
+		"E4506", Severity.ERROR, "${kind_lbl} '${owner}' has no member '${member}'"
+	);
+
+	pub fn payload_variant_needs_args(owner: str, member: str) => DiagTemplate(
+		"E4507",
+		Severity.ERROR,
+		"Variant '${owner}.${member}' carries data; construct it with '${owner}.${member}(...)'"
+	);
+
+	pub fn safe_nav_on_const(owner: str, member: str) => DiagTemplate(
+		"E4508", Severity.ERROR, "Safe navigation '?.' cannot be used on constant '${owner}.${member}'"
+	);
+
+	pub fn private_object_const(member: str, owner: str, module: str) => DiagTemplate(
+		"E4509", Severity.ERROR, "Constant '${member}' of object '${owner}' is private to module '${module}'"
+	);
+
+	pub fn const_or_member_not_found(member: str, owner: str) => DiagTemplate(
+		"E4510", Severity.ERROR, "Constant or member '${member}' not found on object '${owner}'"
+	);
+
+	pub fn member_on_non_struct() => DiagTemplate(
+		"E4511", Severity.ERROR, "Member access on non-struct type"
+	);
+
+	pub fn private_struct_field(member: str, owner: str, module: str) => DiagTemplate(
+		"E4512", Severity.ERROR, "Field '${member}' of '${owner}' is private to module '${module}'"
+	);
+
+	pub fn struct_no_member(owner: str, member: str) => DiagTemplate(
+		"E4513", Severity.ERROR, "Struct '${owner}' has no member named '${member}'"
+	);
+
+	pub fn ambiguous_index_op(op_name: str, var_name: str) => DiagTemplate(
+		"E4514",
+		Severity.ERROR,
+		"Ambiguous index operator '${op_name}' for untyped integer variable '${var_name}'; add an explicit type annotation or cast"
+	);
+
+	pub fn index_on_unhandled_eu(ty: str) => DiagTemplate(
+		"E4515",
+		Severity.ERROR,
+		"Cannot index unhandled error union '${ty}'; handle with '!:', '?', or '!'"
+	);
+
+	pub fn index_on_nullable_ptr(ty: str) => DiagTemplate(
+		"E4516",
+		Severity.ERROR,
+		"Cannot index nullable pointer '${ty}'; check for null or unwrap with '!' first"
+	);
+
+	pub fn negative_index_var(name: str) => DiagTemplate(
+		"E4517",
+		Severity.ERROR,
+		"Signed negative integer variable '${name}' cannot be used as index of type 'usz'"
+	);
+
+	pub fn index_must_be_int() => DiagTemplate(
+		"E4518", Severity.ERROR, "Index must be integer"
+	);
+
+	pub fn index_arg_mismatch() => DiagTemplate(
+		"E4519", Severity.ERROR, "Argument type mismatch in index access"
+	);
+
+	pub fn index_raw_ptr(ty: str) => DiagTemplate(
+		"E4520",
+		Severity.ERROR,
+		"Cannot index raw pointer '${ty}'; use 'Array<T>', 'Slice<T>', or 'raw_read(p, i)' / 'raw_write(p, i, value)' instead"
+	);
+
+	pub fn index_non_indexable() => DiagTemplate(
+		"E4521", Severity.ERROR, "Index access on non-indexable type"
+	);
+
+	pub fn assign_to_safe_nav() => DiagTemplate(
+		"E4522", Severity.ERROR, "Cannot assign to safe navigation expression"
+	);
+
+	pub fn invalid_target(word: str) => DiagTemplate(
+		"E4523", Severity.ERROR, "Invalid target for ${word}"
+	);
+
+	pub fn write_on_const_self(act: str, target_desc: str) => DiagTemplate(
+		"E4524",
+		Severity.ERROR,
+		"Cannot ${act} ${target_desc} on immutable receiver 'self' in '*self' method"
+	);
+
+	pub fn write_on_ro_ptr_target(act: str, target_desc: str, ty: str) => DiagTemplate(
+		"E4525", Severity.ERROR, "Cannot ${act} ${target_desc} through read-only pointer '${ty}'"
+	);
+
+	pub fn write_on_str_index(act: str) => DiagTemplate(
+		"E4526", Severity.ERROR, "Cannot ${act} through index on immutable string type 'str'"
+	);
+
+	pub fn write_on_val_target(act: str, target_desc: str, name: str) => DiagTemplate(
+		"E4527",
+		Severity.ERROR,
+		"Cannot ${act} ${target_desc} on immutable variable '${name}' declared with 'val'. Use 'var' instead."
+	);
+
+	pub fn write_const(act: str, name: str) => DiagTemplate(
+		"E4528", Severity.ERROR, "Cannot ${act} constant '${name}'"
+	);
+
+	pub fn write_val(act: str, name: str) => DiagTemplate(
+		"E4529", Severity.ERROR, "Cannot ${act} immutable variable '${name}' declared with 'val'"
+	);
+
+	pub fn write_immutable_param(act: str, name: str) => DiagTemplate(
+		"E4530", Severity.ERROR, "Cannot ${act} immutable parameter '${name}'"
+	);
+
+	pub fn write_immutable(act: str, name: str) => DiagTemplate(
+		"E4531", Severity.ERROR, "Cannot ${act} '${name}'"
+	);
+
+	pub fn op_on_nullable_ptr(op_name: str, ty: str) => DiagTemplate(
+		"E4532",
+		Severity.ERROR,
+		"Cannot call operator '${op_name}' on nullable pointer '${ty}'; check for null or unwrap with '!' first"
+	);
+
+	pub fn bitwise_compound_requires_int() => DiagTemplate(
+		"E4533", Severity.ERROR, "Bitwise compound assignment operator requires integer operands"
+	);
+
+	pub fn compound_requires_numeric() => DiagTemplate(
+		"E4534", Severity.ERROR, "Compound assignment operator requires numeric operands"
+	);
+
+	pub fn assign_type_mismatch() => DiagTemplate(
+		"E4535", Severity.ERROR, "Type mismatch in assignment"
+	);
+
+	pub fn index_type_mismatch(what: str) => DiagTemplate(
+		"E4536", Severity.ERROR, "Index type mismatch in index ${what}"
+	);
+
+	pub fn index_value_mismatch(what: str) => DiagTemplate(
+		"E4537", Severity.ERROR, "Value type mismatch in index ${what}"
+	);
+
+	pub fn update_requires_numeric() => DiagTemplate(
+		"E4538", Severity.ERROR, "Increment/decrement operator requires numeric operand"
+	);
+
+	pub fn cast_null() => DiagTemplate(
+		"E4539", Severity.ERROR, "Cannot cast 'null' with 'as'. Use an explicit type annotation instead"
+	);
+
+	pub fn cast_nullable_to_non_nullable(src: str, dst: str) => DiagTemplate(
+		"E4540",
+		Severity.ERROR,
+		"Cannot cast nullable pointer '${src}' to non-nullable pointer '${dst}'. Use nullable pointer type '?${dst}' or force unwrap '!' instead"
+	);
+
+	pub fn cast_ro_to_mut_ptr(src: str, dst: str) => DiagTemplate(
+		"E4541", Severity.ERROR, "Cannot cast read-only pointer '${src}' to mutable pointer '${dst}'"
+	);
+
+	pub fn cast_enum_to_value(name: str) => DiagTemplate(
+		"E4542", Severity.ERROR, "Cannot cast enum '${name}' with 'as'. Use '.value' to access its underlying value"
+	);
+
+	pub fn cast_to_enum(name: str) => DiagTemplate(
+		"E4543", Severity.ERROR, "Cannot cast to enum type '${name}' with 'as'. Use constructor '${name}(value)' instead"
+	);
+
+	pub fn cast_fault_or_eu() => DiagTemplate(
+		"E4544", Severity.ERROR, "Cannot cast fault or error union with 'as'"
+	);
+
+	pub fn cast_ptr_to_int() => DiagTemplate(
+		"E4545", Severity.ERROR, "Cannot cast pointer to integer with 'as'. Use '.addr()' instead"
+	);
+
+	pub fn cast_int_to_ptr() => DiagTemplate(
+		"E4546", Severity.ERROR, "Cannot cast integer to pointer with 'as'"
+	);
+
+	pub fn cast_char_to_int() => DiagTemplate(
+		"E4547", Severity.ERROR, "Cannot cast 'char' with 'as'. Use '.code()' instead"
+	);
+
+	pub fn cast_int_to_char() => DiagTemplate(
+		"E4548", Severity.ERROR, "Cannot cast integer to 'char' with 'as'. Use 'char(code)' instead"
+	);
+
+	pub fn cast_str_to_ptr() => DiagTemplate(
+		"E4549", Severity.ERROR, "Cannot cast 'str' to pointer with 'as'. Use '.c_str()' or '.data' instead"
+	);
+
+	pub fn cast_ptr_to_str() => DiagTemplate(
+		"E4550", Severity.ERROR, "Cannot cast pointer to 'str' with 'as'. Use 'str(ptr)' or 'str(ptr, len)' instead"
+	);
+
+	pub fn cast_unsupported(src: str, dst: str) => DiagTemplate(
+		"E4551",
+		Severity.ERROR,
+		"Cannot cast '${src}' to '${dst}' with 'as'; 'as' only supports numeric conversions and pointer-to-pointer casts"
+	);
+
+}

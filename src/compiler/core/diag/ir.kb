@@ -1,0 +1,30 @@
+mod compiler.core.diag;
+
+use compiler.core.Severity;
+use compiler.core.DiagTemplate;
+
+/*
+ * ============================================================================
+ * compiler.core.diag.ir — Lowering, IR verification, and codegen (E5xxx)
+ * ============================================================================
+ */
+
+pub object IrDiag {
+
+	pub fn lowering_failed(detail: str) => DiagTemplate(
+		"E5001", Severity.ERROR, "IR lowering failed: ${detail}"
+	);
+
+	pub fn verify_failed(detail: str) => DiagTemplate(
+		"E5002", Severity.ERROR, "IR verification failed: ${detail}"
+	);
+
+	pub fn codegen_failed(detail: str) => DiagTemplate(
+		"E5003", Severity.ERROR, "IR codegen failed: ${detail}"
+	);
+
+	pub fn llvm_verify_failed(detail: str) => DiagTemplate(
+		"E5004", Severity.ERROR, "LLVM IR verification failed: ${detail}"
+	);
+
+}

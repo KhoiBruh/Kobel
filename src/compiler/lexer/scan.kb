@@ -94,7 +94,7 @@ impl Lexer {
 		val start_line = self.line;
 		if (self.is_end() || self.peek() == '\'') {
 			if (!self.is_end() && self.peek() == '\'') self.next();
-			self.record_error(Span(self.file_id, start_line, start_col), "Empty or unterminated character literal");
+			self.emit(Span(self.file_id, start_line, start_col), LexDiag.empty_or_unterminated_char());
 			return self.token(TokenType.UNKNOWN, start_cursor, start_col, start_line);
 		}
 
@@ -106,7 +106,7 @@ impl Lexer {
 			return self.token(TokenType.CHAR, start_cursor, start_col, start_line);
 		}
 
-		self.record_error(Span(self.file_id, start_line, start_col), "Unterminated character literal");
+		self.emit(Span(self.file_id, start_line, start_col), LexDiag.unterminated_char());
 		return self.token(TokenType.UNKNOWN, start_cursor, start_col, start_line);
 	}
 
@@ -153,7 +153,7 @@ impl Lexer {
 		}
 
 		if (!closed) {
-			self.record_error(Span(self.file_id, start_line, start_col), "Unterminated string literal");
+			self.emit(Span(self.file_id, start_line, start_col), LexDiag.unterminated_string());
 			return self.token(TokenType.UNKNOWN, start_cursor, start_col, start_line);
 		}
 
@@ -200,7 +200,7 @@ impl Lexer {
 		}
 
 		if (!closed) {
-			self.record_error(Span(self.file_id, start_line, start_col), "Unterminated multiline string literal");
+			self.emit(Span(self.file_id, start_line, start_col), LexDiag.unterminated_multiline_string());
 			return self.token(TokenType.UNKNOWN, start_cursor, start_col, start_line);
 		}
 

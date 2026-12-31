@@ -1,0 +1,523 @@
+mod compiler.core.diag;
+
+use compiler.core.Severity;
+use compiler.core.DiagTemplate;
+
+/*
+ * ============================================================================
+ * compiler.core.diag.sema — Loader (E30xx), Decl (E31xx–E32xx), and
+ *                           Resolution (E33xx–E34xx) diagnostics
+ * ============================================================================
+ */
+
+pub object LoadDiag {
+
+	pub fn module_read_failed(module: str) => DiagTemplate(
+		"E3001", Severity.ERROR, "Failed to read module '${module}' from disk"
+	);
+
+	pub fn module_not_found(module: str) => DiagTemplate(
+		"E3002", Severity.ERROR, "Module '${module}' not found "
+	);
+
+	pub fn module_name_mismatch(declared: str, imported: str, context: str) => DiagTemplate(
+		"E3003",
+		Severity.ERROR,
+		"module declared as '${declared}' but imported as '${imported}'${context}"
+	);
+
+}
+
+pub object DeclDiag {
+
+	pub fn symbol_not_in_module(sym: str, mod_name: str) => DiagTemplate(
+		"E3101", Severity.ERROR, "Symbol '${sym}' not found in module '${mod_name}'"
+	);
+
+	pub fn duplicate_decl(kind: str, name: str) => DiagTemplate(
+		"E3102", Severity.ERROR, "Duplicate ${kind} declaration '${name}'"
+	);
+
+	pub fn struct_requires_field(name: str) => DiagTemplate(
+		"E3103",
+		Severity.ERROR,
+		"Struct '${name}' must declare at least one field; use 'object ${name} { ... }' for static functions and constants"
+	);
+
+	pub fn struct_field_lambda(name: str) => DiagTemplate(
+		"E3104", Severity.ERROR, "Struct field '${name}' cannot have a lambda/closure type"
+	);
+
+	pub fn top_level_fn_self(name: str) => DiagTemplate(
+		"E3105", Severity.ERROR, "Top-level function '${name}' cannot have a 'self' parameter"
+	);
+
+	pub fn enum_underlying_type_primitive() => DiagTemplate(
+		"E3106",
+		Severity.ERROR,
+		"Enum underlying type must be a primitive type (integer, float, char, str, or bool)"
+	);
+
+	pub fn enum_value_not_int() => DiagTemplate(
+		"E3107", Severity.ERROR, "Enum member value must be an integer constant"
+	);
+
+	pub fn enum_value_not_str() => DiagTemplate(
+		"E3108", Severity.ERROR, "Enum member value for 'str' enum must be a string literal"
+	);
+
+	pub fn enum_value_not_char() => DiagTemplate(
+		"E3109", Severity.ERROR, "Enum member value for 'char' enum must be a character literal"
+	);
+
+	pub fn enum_char_requires_explicit(name: str) => DiagTemplate(
+		"E3110", Severity.ERROR, "Enum member '${name}' of 'char' enum requires an explicit character literal"
+	);
+
+	pub fn enum_value_not_float() => DiagTemplate(
+		"E3111", Severity.ERROR, "Enum member value for float enum must be a number literal"
+	);
+
+	pub fn enum_float_requires_explicit(name: str) => DiagTemplate(
+		"E3112", Severity.ERROR, "Enum member '${name}' of float enum requires an explicit float literal"
+	);
+
+	pub fn enum_value_not_bool() => DiagTemplate(
+		"E3113", Severity.ERROR, "Enum member value for 'bool' enum must be a bool literal"
+	);
+
+	pub fn enum_bool_requires_explicit(name: str) => DiagTemplate(
+		"E3114", Severity.ERROR, "Enum member '${name}' of 'bool' enum requires an explicit bool literal"
+	);
+
+	pub fn duplicate_variant(variant: str, kind_lbl: str, name: str) => DiagTemplate(
+		"E3115", Severity.ERROR, "Duplicate variant '${variant}' in ${kind_lbl} '${name}'"
+	);
+
+	pub fn variant_field_lambda(kind_lbl: str, field: str) => DiagTemplate(
+		"E3116", Severity.ERROR, "${kind_lbl} payload field '${field}' cannot have a lambda/closure type"
+	);
+
+	pub fn payload_enum_underlying_type() => DiagTemplate(
+		"E3117", Severity.ERROR, "A payload enum cannot declare an underlying type"
+	);
+
+	pub fn pub_module_var() => DiagTemplate(
+		"E3118", Severity.ERROR, "Module-level 'var' cannot be 'pub'; expose functions instead"
+	);
+
+	pub fn global_lambda_type(kind_label: str, name: str) => DiagTemplate(
+		"E3119", Severity.ERROR, "${kind_label} '${name}' cannot have a lambda/closure type"
+	);
+
+	pub fn unknown_extern_abi(abi: str) => DiagTemplate(
+		"E3120", Severity.ERROR, "Unknown extern ABI '${abi}'; expected 'C' or 'win32'"
+	);
+
+	pub fn duplicate_trait_method(name: str, arity: usz, trait_name: str) => DiagTemplate(
+		"E3121",
+		Severity.ERROR,
+		"Duplicate method '${name}' with ${arity} parameter(s) in trait '${trait_name}'"
+	);
+
+	pub fn duplicate_assoc_type(assoc: str, trait_name: str) => DiagTemplate(
+		"E3122", Severity.ERROR, "Duplicate associated type '${assoc}' in trait '${trait_name}'"
+	);
+
+	pub fn cyclic_type_alias(name: str) => DiagTemplate(
+		"E3123", Severity.ERROR, "Cyclic type alias '${name}'"
+	);
+
+	pub fn newtype_wrap_lambda(name: str) => DiagTemplate(
+		"E3124", Severity.ERROR, "Newtype '${name}' cannot wrap a lambda/closure type"
+	);
+
+	pub fn newtype_wrap_none(name: str) => DiagTemplate(
+		"E3125", Severity.ERROR, "Newtype '${name}' cannot wrap 'none'"
+	);
+
+	pub fn cyclic_newtype(name: str) => DiagTemplate(
+		"E3126", Severity.ERROR, "Cyclic newtype '${name}'"
+	);
+
+	// Impl & registration diagnostics (E3150+)
+	pub fn impl_for_type_alias(name: str) => DiagTemplate(
+		"E3150",
+		Severity.ERROR,
+		"Cannot write 'impl' block for type alias '${name}'; implement methods on the target type instead"
+	);
+
+	pub fn impl_for_object(name: str) => DiagTemplate(
+		"E3151",
+		Severity.ERROR,
+		"Cannot write 'impl' block for object '${name}'; declare functions directly inside 'object ${name}'"
+	);
+
+	pub fn impl_for_unknown_type(name: str) => DiagTemplate(
+		"E3152", Severity.ERROR, "Cannot impl methods for unknown type '${name}'"
+	);
+
+	pub fn no_new_on_kind(kind_lbl: str, name: str) => DiagTemplate(
+		"E3153",
+		Severity.ERROR,
+		"${kind_lbl} '${name}' cannot declare a 'new' constructor; use a static 'fn' instead"
+	);
+
+	pub fn no_drop_on_kind(kind_lbl: str, name: str) => DiagTemplate(
+		"E3154", Severity.ERROR, "${kind_lbl} '${name}' cannot declare a 'drop' destructor"
+	);
+
+	pub fn no_mut_self_on_kind(kind_lbl: str, name: str) => DiagTemplate(
+		"E3155",
+		Severity.ERROR,
+		"${kind_lbl} '${name}' methods cannot take mutable receiver '&self'; use '*self'"
+	);
+
+	pub fn duplicate_drop(name: str) => DiagTemplate(
+		"E3156", Severity.ERROR, "Struct '${name}' already defines a 'drop' destructor"
+	);
+
+	pub fn new_with_self(struct_name: str) => DiagTemplate(
+		"E3157",
+		Severity.ERROR,
+		"Constructor 'new' cannot have a 'self' parameter in struct '${struct_name}'"
+	);
+
+	pub fn op_requires_self(op_name: str, struct_name: str) => DiagTemplate(
+		"E3158",
+		Severity.ERROR,
+		"Operator '${op_name}' must have 'self' as its first parameter in struct '${struct_name}'"
+	);
+
+	pub fn binary_op_arity(op_name: str) => DiagTemplate(
+		"E3159", Severity.ERROR, "Binary operator '${op_name}' must take exactly 1 parameter besides 'self'"
+	);
+
+	pub fn compound_op_mut_self(op_name: str) => DiagTemplate(
+		"E3160", Severity.ERROR, "Compound assignment operator '${op_name}' requires a mutable receiver '&self'"
+	);
+
+	pub fn compound_op_arity(op_name: str) => DiagTemplate(
+		"E3161",
+		Severity.ERROR,
+		"Compound assignment operator '${op_name}' must take exactly 1 parameter besides 'self'"
+	);
+
+	pub fn index_get_arity() => DiagTemplate(
+		"E3162", Severity.ERROR, "Index operator 'get' must take at least 1 parameter besides 'self'"
+	);
+
+	pub fn index_set_mut_self() => DiagTemplate(
+		"E3163", Severity.ERROR, "Index assignment operator 'set' requires a mutable receiver '&self'"
+	);
+
+	pub fn index_set_arity() => DiagTemplate(
+		"E3164",
+		Severity.ERROR,
+		"Index assignment operator 'set' must take at least 2 parameters besides 'self' (index and value)"
+	);
+
+	pub fn unary_op_arity(op_name: str) => DiagTemplate(
+		"E3165", Severity.ERROR, "Unary operator '${op_name}' cannot take parameters besides 'self'"
+	);
+
+	pub fn out_ptr_unpack_removed() => DiagTemplate(
+		"E3166",
+		Severity.ERROR,
+		"Out-pointer 'op unpack' is removed; return values directly via 'op unpack(*self): (A, B) => (a, b)' or use indexed 'op unpack(*self, idx: usz): T'"
+	);
+
+	pub fn duplicate_prim_method(name: str, prim_name: str) => DiagTemplate(
+		"E3167",
+		Severity.ERROR,
+		"Duplicate method '${name}' with identical parameter types for built-in type '${prim_name}'"
+	);
+
+	pub fn object_no_ctor_or_op(orig_name: str) => DiagTemplate(
+		"E3168", Severity.ERROR, "Object '${orig_name}' cannot declare constructors or operators"
+	);
+
+	pub fn object_fn_needs_body(fn_name: str, orig_name: str) => DiagTemplate(
+		"E3169", Severity.ERROR, "Function '${fn_name}' inside object '${orig_name}' must have a body"
+	);
+
+	pub fn object_fn_no_self(fn_name: str, orig_name: str) => DiagTemplate(
+		"E3170",
+		Severity.ERROR,
+		"Function '${fn_name}' inside object '${orig_name}' cannot have a 'self' parameter; all object functions are static"
+	);
+
+	pub fn assoc_type_requires_trait() => DiagTemplate(
+		"E3171", Severity.ERROR, "Associated types can only be bound in an impl of a known trait"
+	);
+
+	pub fn trait_no_assoc_type(trait_name: str, assoc_name: str) => DiagTemplate(
+		"E3172", Severity.ERROR, "Trait '${trait_name}' has no associated type '${assoc_name}'"
+	);
+
+	pub fn duplicate_assoc_binding(assoc_name: str, struct_name: str) => DiagTemplate(
+		"E3173",
+		Severity.ERROR,
+		"Duplicate binding of associated type '${assoc_name}' for '${struct_name}'"
+	);
+
+	pub fn assoc_type_must_be_named(assoc_name: str) => DiagTemplate(
+		"E3174",
+		Severity.ERROR,
+		"Associated type '${assoc_name}' must be a named type (struct, enum or primitive)"
+	);
+
+	pub fn missing_assoc_binding(trait_name: str, required: str) => DiagTemplate(
+		"E3175", Severity.ERROR, "Impl of trait '${trait_name}' must bind associated type '${required}'"
+	);
+
+	pub fn unknown_trait(trait_name: str) => DiagTemplate(
+		"E3176", Severity.ERROR, "Unknown trait '${trait_name}'"
+	);
+
+	pub fn missing_trait_method(struct_name: str, method_name: str, trait_name: str) => DiagTemplate(
+		"E3177",
+		Severity.ERROR,
+		"Struct '${struct_name}' does not implement required trait method '${method_name}' of trait '${trait_name}'"
+	);
+
+	// Attribute validation diagnostics (E3200+)
+	pub fn attr_header_target() => DiagTemplate(
+		"E3201",
+		Severity.ERROR,
+		"Attribute '@header' is only allowed on 'extern' blocks, non-generic structs, and plain enums"
+	);
+
+	pub fn attr_header_arity() => DiagTemplate(
+		"E3202", Severity.ERROR, "Attribute '@header' requires exactly 1 string argument"
+	);
+
+	pub fn attr_header_arg_string() => DiagTemplate(
+		"E3203", Severity.ERROR, "Attribute '@header' argument must be a string literal"
+	);
+
+	pub fn attr_header_empty_path() => DiagTemplate(
+		"E3204", Severity.ERROR, "Attribute '@header' path cannot be empty"
+	);
+
+	pub fn attr_header_angle_brackets() => DiagTemplate(
+		"E3205", Severity.ERROR, "Attribute '@header' angle-bracket path must match both '<' and '>'"
+	);
+
+	pub fn attr_proto_target() => DiagTemplate(
+		"E3206",
+		Severity.ERROR,
+		"Attribute '@proto' is only allowed on 'extern' blocks or 'extern fn' declarations"
+	);
+
+	pub fn attr_proto_no_args() => DiagTemplate(
+		"E3207", Severity.ERROR, "Attribute '@proto' does not take any arguments"
+	);
+
+	pub fn attr_link_name_target() => DiagTemplate(
+		"E3208",
+		Severity.ERROR,
+		"Attribute '@link_name' is only allowed on extern functions, non-generic structs, and plain enums"
+	);
+
+	pub fn attr_link_name_with_body() => DiagTemplate(
+		"E3209", Severity.ERROR, "Attribute '@link_name' cannot be applied to a function with a body"
+	);
+
+	pub fn attr_link_name_arity() => DiagTemplate(
+		"E3210", Severity.ERROR, "Attribute '@link_name' requires exactly 1 string argument"
+	);
+
+	pub fn attr_link_name_arg_string() => DiagTemplate(
+		"E3211", Severity.ERROR, "Attribute '@link_name' argument must be a string literal"
+	);
+
+	pub fn attr_link_name_empty_symbol() => DiagTemplate(
+		"E3212", Severity.ERROR, "Attribute '@link_name' symbol name cannot be empty"
+	);
+
+	pub fn attr_link_name_whitespace() => DiagTemplate(
+		"E3213", Severity.ERROR, "Attribute '@link_name' symbol name cannot contain whitespace"
+	);
+
+	pub fn unknown_attribute(name: str) => DiagTemplate(
+		"E3214", Severity.ERROR, "Unknown attribute '@${name}'"
+	);
+
+}
+
+pub object ResolveDiag {
+
+	pub fn enum_no_variant(enum_name: str, variant: str) => DiagTemplate(
+		"E3301", Severity.ERROR, "Enum '${enum_name}' has no variant '${variant}'"
+	);
+
+	pub fn type_not_payload_enum(name: str) => DiagTemplate(
+		"E3302", Severity.ERROR, "Type '${name}' is not a payload enum"
+	);
+
+	pub fn variant_requires_payload_enum(variant: str) => DiagTemplate(
+		"E3303", Severity.ERROR, "Variant '.${variant}' requires a payload enum type"
+	);
+
+	pub fn object_as_type(name: str) => DiagTemplate(
+		"E3304", Severity.ERROR, "Object '${name}' cannot be used as a type; objects cannot be instantiated"
+	);
+
+	pub fn assoc_type_unbound(assoc: str, self_name: str) => DiagTemplate(
+		"E3305", Severity.ERROR, "Trait associated type '${assoc}' is not bound for '${self_name}'"
+	);
+
+	pub fn assoc_type_must_be_named(assoc: str) => DiagTemplate(
+		"E3306",
+		Severity.ERROR,
+		"Associated type '${assoc}' must be a named type (struct, enum or primitive)"
+	);
+
+	pub fn assoc_type_outside_impl(name: str) => DiagTemplate(
+		"E3307", Severity.ERROR, "Associated type '${name}' used outside of an impl"
+	);
+
+	pub fn unknown_type(name: str) => DiagTemplate(
+		"E3308", Severity.ERROR, "Unknown type '${name}'"
+	);
+
+	pub fn ptr_to_lambda() => DiagTemplate(
+		"E3309", Severity.ERROR, "Pointer to a lambda/closure type is not allowed"
+	);
+
+	pub fn mut_ptr_to_fn_ptr() => DiagTemplate(
+		"E3310", Severity.ERROR, "Mutable pointer '&fn(...)' is not allowed; use '*fn(...)' instead"
+	);
+
+	pub fn ptr_to_none() => DiagTemplate(
+		"E3311",
+		Severity.ERROR,
+		"Pointer to 'none' is not allowed; use '*u8' or '&u8' for raw/opaque pointers instead"
+	);
+
+	pub fn array_of_lambda() => DiagTemplate(
+		"E3312", Severity.ERROR, "Array of lambda/closure types is not allowed"
+	);
+
+	pub fn fn_ptr_lambda_param() => DiagTemplate(
+		"E3313", Severity.ERROR, "C function pointer cannot take a lambda/closure parameter"
+	);
+
+	pub fn fn_ptr_lambda_return() => DiagTemplate(
+		"E3314", Severity.ERROR, "C function pointer cannot return a lambda/closure type"
+	);
+
+	pub fn nested_lambda_param() => DiagTemplate(
+		"E3315", Severity.ERROR, "Nested lambda/closure parameter types are not allowed"
+	);
+
+	pub fn lambda_return_lambda() => DiagTemplate(
+		"E3316", Severity.ERROR, "Lambda/closure type cannot return another lambda/closure type"
+	);
+
+	pub fn nested_tuple_type() => DiagTemplate(
+		"E3317", Severity.ERROR, "Nested tuple types are not allowed"
+	);
+
+	pub fn eu_value_lambda() => DiagTemplate(
+		"E3318", Severity.ERROR, "Error union value type cannot be a lambda/closure"
+	);
+
+	pub fn nested_eu_type() => DiagTemplate(
+		"E3319", Severity.ERROR, "Nested error union types are not allowed"
+	);
+
+	pub fn eu_err_must_be_fault(err_ty: str) => DiagTemplate(
+		"E3320", Severity.ERROR, "Error type '${err_ty}' in error union must be a fault"
+	);
+
+	pub fn eu_identical_types() => DiagTemplate(
+		"E3321", Severity.ERROR, "Success and error types in error union cannot be identical"
+	);
+
+	pub fn alias_arity(name: str, expected: usz, got: usz) => DiagTemplate(
+		"E3322", Severity.ERROR, "Type alias '${name}' expects ${expected} type argument(s), got ${got}"
+	);
+
+	pub fn generic_arg_lambda() => DiagTemplate(
+		"E3323", Severity.ERROR, "Lambda/closure type cannot be used as a generic type argument"
+	);
+
+	pub fn cyclic_type_alias(name: str) => DiagTemplate(
+		"E3324", Severity.ERROR, "Cyclic type alias '${name}'"
+	);
+
+	pub fn payload_enum_underlying_type() => DiagTemplate(
+		"E3325", Severity.ERROR, "A payload enum cannot declare an underlying type"
+	);
+
+	pub fn plain_enum_generic_params(name: str) => DiagTemplate(
+		"E3326",
+		Severity.ERROR,
+		"Plain enum '${name}' cannot declare generic type parameters; use a payload enum"
+	);
+
+	pub fn fn_return_lambda() => DiagTemplate(
+		"E3327", Severity.ERROR, "Function cannot return a lambda/closure type"
+	);
+
+	pub fn tuple_return_unpack_only() => DiagTemplate(
+		"E3328", Severity.ERROR, "Tuple return type '(...)' is only supported on 'op unpack'"
+	);
+
+	pub fn tuple_param_unpack_only() => DiagTemplate(
+		"E3329", Severity.ERROR, "Tuple type '(...)' is only supported as the return type of 'op unpack'"
+	);
+
+	pub fn lambda_param_default(name: str) => DiagTemplate(
+		"E3330", Severity.ERROR, "Lambda parameter '${name}' cannot have a default value"
+	);
+
+	pub fn multiple_lambda_params() => DiagTemplate(
+		"E3331", Severity.ERROR, "Function can have at most one lambda parameter"
+	);
+
+	pub fn lambda_param_must_be_last(fn_name: str) => DiagTemplate(
+		"E3332", Severity.ERROR, "Lambda parameter must be the last parameter of '${fn_name}'"
+	);
+
+	pub fn object_fn_no_self(fn_name: str, owner: str) => DiagTemplate(
+		"E3333",
+		Severity.ERROR,
+		"Function '${fn_name}' inside object '${owner}' cannot have a 'self' parameter; all object functions are static"
+	);
+
+	pub fn unknown_trait_bound(bound: str) => DiagTemplate(
+		"E3334", Severity.ERROR, "Unknown trait bound '${bound}'"
+	);
+
+	pub fn missing_trait_bound(ty_name: str, bound: str) => DiagTemplate(
+		"E3335", Severity.ERROR, "Type '${ty_name}' does not implement trait '${bound}'"
+	);
+
+	pub fn newtype_wrap_lambda(name: str) => DiagTemplate(
+		"E3336", Severity.ERROR, "Newtype '${name}' cannot wrap a lambda/closure type"
+	);
+
+	pub fn newtype_wrap_none(name: str) => DiagTemplate(
+		"E3337", Severity.ERROR, "Newtype '${name}' cannot wrap 'none'"
+	);
+
+	pub fn cyclic_newtype(name: str) => DiagTemplate(
+		"E3338", Severity.ERROR, "Cyclic newtype '${name}'"
+	);
+
+	pub fn duplicate_enum_variant(variant: str, enum_name: str) => DiagTemplate(
+		"E3339", Severity.ERROR, "Duplicate variant '${variant}' in enum '${enum_name}'"
+	);
+
+	pub fn enum_payload_field_lambda(field: str) => DiagTemplate(
+		"E3340", Severity.ERROR, "Enum payload field '${field}' cannot have a lambda/closure type"
+	);
+
+	pub fn impl_requires_target() => DiagTemplate(
+		"E3341", Severity.ERROR, "Impl block requires a target struct or trait name"
+	);
+
+}

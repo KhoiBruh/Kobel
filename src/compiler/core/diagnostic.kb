@@ -22,6 +22,13 @@ pub enum Severity {
 	NOTE
 }
 
+pub struct DiagTemplate {
+	pub code: str,
+	pub severity: Severity,
+	pub message: str,
+	pub hint: str = ""
+}
+
 pub struct Diagnostic {
 	pub severity: Severity,
 	// Location stored as a nested `Span`; layout is recomputed by
@@ -30,16 +37,20 @@ pub struct Diagnostic {
 	pub span: Span,
 	pub file_path: str,
 	pub message: str,
-	pub hint: str = ""
+	pub hint: str = "",
+	pub code: str = ""
 }
 
 impl Diagnostic {
 
-	pub fn error(span: Span, file_path: str, message: str, hint: str = "")
-		=> Diagnostic(Severity.ERROR, span, file_path, message, hint);
+	pub fn error(span: Span, file_path: str, message: str, hint: str = "", code: str = "")
+		=> Diagnostic(Severity.ERROR, span, file_path, message, hint, code);
 
-	pub fn warning(span: Span, file_path: str, message: str, hint: str = "")
-		=> Diagnostic(Severity.WARNING, span, file_path, message, hint);
+	pub fn warning(span: Span, file_path: str, message: str, hint: str = "", code: str = "")
+		=> Diagnostic(Severity.WARNING, span, file_path, message, hint, code);
+
+	pub fn from_template(span: Span, file_path: str, tmpl: DiagTemplate)
+		=> Diagnostic(tmpl.severity, span, file_path, tmpl.message, tmpl.hint, tmpl.code);
 
 	pub fn key(*self) => "${self.file_path}:${self.span.line}:${self.span.col}:${self.message}";
 
@@ -60,6 +71,13 @@ impl Diagnostic {
 		var sb = StringBuilder(256);
 
 		sb += prefix;
+		if (!self.code.empty()) {
+			sb += c_bold;
+			sb += '[';
+			sb += self.code;
+			sb += ']';
+			sb += c_reset;
+		}
 		sb += c_bold;
 		sb += ": ";
 		sb += self.message;
@@ -202,6 +220,9 @@ impl DiagnosticBag {
 			Severity.WARNING -> self.warning_count++;
 		}
 	}
+
+	pub fn emit(&self, span: Span, file_path: str, tmpl: DiagTemplate)
+		=> self.add(Diagnostic.from_template(span, file_path, tmpl));
 
 	pub fn report_error(
 		&self, span: Span,

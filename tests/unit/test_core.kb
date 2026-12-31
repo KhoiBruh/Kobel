@@ -5,6 +5,7 @@ use std.collections.*;
 use std.process.Process;
 
 use compiler.core.*;
+use compiler.core.diag.*;
 
 fn test_source_map(): bool {
 	var sm = SourceMap();
@@ -122,6 +123,40 @@ fn test_naming(): bool {
 	return true;
 }
 
+fn test_diag_catalog(): bool {
+	var sm = SourceMap();
+	val fid = sm.add_file("src/cat.kb", "cat", "mod cat;\nval x: i32 = 1;\n");
+
+	val tmpl = CheckDiag.undeclared_ident("foo");
+	val d = Diagnostic.from_template(Span(fid, 2, 5, 3), "src/cat.kb", tmpl);
+	if (d.code != "E4208" || d.severity != Severity.ERROR || !("foo" in d.message)) {
+		return false;
+	}
+	val rendered = d.render(sm);
+	if (!("error" in rendered) || !("[E4208]" in rendered) || !("foo" in rendered)) {
+		return false;
+	}
+
+	var bag = DiagnosticBag();
+	bag.emit(Span(fid, 2, 5, 3), "src/cat.kb", tmpl);
+	bag.emit(Span(fid, 2, 5, 3), "src/cat.kb", tmpl);
+	bag.emit(Span(fid, 2, 5, 1), "src/cat.kb", WarnDiag.unused_variable("x"));
+	if (bag.error_count != 1 || bag.warning_count != 1 || bag.items.len != 2) {
+		return false;
+	}
+
+	if (!LexDiag.unexpected_char('@').code.starts_with("E1")) return false;
+	if (!ParseDiag.expected_expression().code.starts_with("E2")) return false;
+	if (!LoadDiag.module_not_found("missing").code.starts_with("E3")) return false;
+	if (!DeclDiag.duplicate_decl("struct", "S").code.starts_with("E3")) return false;
+	if (!ResolveDiag.unknown_type("T").code.starts_with("E3")) return false;
+	if (!CheckCallDiag.cast_null().code.starts_with("E4")) return false;
+	if (!IrDiag.verify_failed("bad").code.starts_with("E5")) return false;
+	if (!WarnDiag.unused_mut_self("f").code.starts_with("W0")) return false;
+
+	return true;
+}
+
 fn run_tests(): i32 {
 	println("=== Unit Test: compiler.core ===");
 
@@ -136,6 +171,12 @@ fn run_tests(): i32 {
 		return 1;
 	}
 	println("  [PASS] test_diagnostics");
+
+	if (!test_diag_catalog()) {
+		println("  [FAIL] test_diag_catalog");
+		return 1;
+	}
+	println("  [PASS] test_diag_catalog");
 
 	if (!test_naming()) {
 		println("  [FAIL] test_naming");

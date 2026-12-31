@@ -4,6 +4,8 @@ use std.ascii.*;
 use std.collections.*;
 
 use compiler.core.Diagnostic;
+use compiler.core.DiagTemplate;
+use compiler.core.diag.*;
 use compiler.core.Span;
 
 /*
@@ -84,8 +86,8 @@ impl Lexer {
 		return true;
 	}
 
-	pub fn record_error(&self, span: Span, msg: str) {
-		self.errors += Diagnostic.error(span, "", msg);
+	pub fn emit(&self, span: Span, tmpl: DiagTemplate) {
+		self.errors += Diagnostic.from_template(span, "", tmpl);
 	}
 
 	pub fn token(
@@ -209,9 +211,9 @@ impl Lexer {
 							self.next();
 						}
 
-						if (!closed_comment) self.record_error(
+						if (!closed_comment) self.emit(
 							Span(self.file_id, start_line, start_col),
-							"Unterminated block comment"
+							LexDiag.unterminated_block_comment()
 						);
 
 						continue;
@@ -274,7 +276,7 @@ impl Lexer {
 				'0'..'9' -> self.scan_number(start_cursor, start_col);
 
 				else -> {
-					self.record_error(Span(self.file_id, start_line, start_col), "Unexpected character '${c}'");
+					self.emit(Span(self.file_id, start_line, start_col), LexDiag.unexpected_char(c));
 					yield self.token(TokenType.UNKNOWN, start_cursor, start_col, start_line);
 				}
 			};
