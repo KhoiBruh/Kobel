@@ -43,7 +43,9 @@ impl BodyChecker {
 		if (cal_k is AstExprKind.Member mem) {
 			val obj_k = self.ast.expr(mem.object).kind;
 			if (obj_k is AstExprKind.Ident id && id.name.empty() && self.ctx.flow.when_subject.is_some()) {
-				self.set_expr_decision(mem.object, ExprDecision.WhenSubject);
+				if (mem.is_safe || self.resolve_expected_enum_variant(expected, mem.member).is_none()) {
+					self.set_expr_decision(mem.object, ExprDecision.WhenSubject);
+				}
 			}
 			if (mem.member == "size" && self.is_type_size_query(mem.read(), call)) {
 				return self.lower_size_query(eid, mem.read());
@@ -53,8 +55,8 @@ impl BodyChecker {
 				if (slice_ty is .SOME sv) return sv.value;
 			}
 
-			// `Shape.Circle(1.5)`: a payload-enum variant.
-			val enum_ty = self.check_enum_ctor_call(eid, sp, mem.read(), call);
+			// `Shape.Circle(1.5)` or target-typed `.Circle(1.5)`: a payload-enum variant.
+			val enum_ty = self.check_enum_ctor_call(eid, sp, mem.read(), call, expected);
 			if (enum_ty is .SOME ev) return ev.value;
 
 			// Static method call: Type.method(args) or Self.method(args)

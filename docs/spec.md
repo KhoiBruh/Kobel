@@ -98,11 +98,13 @@
   - `?&T`: Nullable mutable pointer (e.g., `?&Node`, `&?*Node`).
   - Only pointer types may be nullable; non-pointer value types cannot hold `null`.
 - **Safe navigation (`?.`):** Accesses a field or calls a method only if the pointer is not null; evaluates to `null` or a default if null.
-- **Elvis operator (`?:`):** Provides a fallback value or early return on null:
+- **Elvis operator (`?:`):** Provides a fallback value or early return on `null` (nullable pointers, `str`, safe-navigation chains) or `.NONE` (`Option<T>` value enums):
   ```kobel
   val name = node?.name ?: "anonymous";
   val next = node?.next ?: return false;
+  val id = maybe_id ?: return .NONE;
   ```
+- **Target-typed leading-dot enum constructors:** When the expected type is known (return, `val`/`var`, assignment, call argument, default value, or `ErrorUnion` ok/err), enum and fault variants may omit the type name (e.g., `.NONE`, `.SOME(42)`, `.RED`, `.Circle(2.0)`, `.Missing`).
 - **Casts (`as`):**
   - `x as T` is strictly whitelisted to two categories:
     1. **Numeric ↔ Numeric:** any integer or floating-point type to any integer or floating-point type (e.g., `i64 as i32`, `f64 as u64`, `usz as i64`).

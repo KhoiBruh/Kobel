@@ -32,6 +32,25 @@ fn is_safe_nav_expr(*m: Module, fid: FunctionId, eid: ExprId): bool {
  */
 impl FnBuilder {
 
+	fn option_enum_info(*self, m: *Module, ty: TypeId): Option<Pair<EnumId, StructId>> {
+		val tk = m[ty].kind;
+		if (tk is ValueTypeKind.Enum en) {
+			val ed = m[en.eid];
+			if (!ed.is_fault && ed.variants.count == 2) {
+				val v0 = m.variant_at(ed.variants, 0);
+				val v1 = m.variant_at(ed.variants, 1);
+				var v0_empty = v0.payload_struct.is_none();
+				if (v0.payload_struct is .SOME s0 && m[s0.value].fields.count == 0) v0_empty = true;
+				if (v0.name == "NONE" && v0_empty && v1.name == "SOME" && v1.payload_struct is .SOME ps) {
+					if (m[ps.value].fields.count == 1) {
+						return Option<Pair<EnumId, StructId>>.SOME(Pair(en.eid, ps.value));
+					}
+				}
+			}
+		}
+		return Option<Pair<EnumId, StructId>>.NONE;
+	}
+
 	fn emit_safe_chain(&self, m: &Module,
 		eid: ExprId,
 		ok_val: LocalId,
@@ -369,6 +388,7 @@ impl FnBuilder {
 					}
 				}
 
+				val opt_info = self.option_enum_info(m, lhs_ty);
 				if (m.fn_expr(fid, el.lhs).kind is ExprKind.SafeNav) {
 					val val_l = self.add_temp(m, "elv.lv", lhs_ty);
 					stmts += self.local_init(m, val_l, Option<ExprId>.NONE, ex.span);
@@ -389,9 +409,61 @@ impl FnBuilder {
 						val nz = self.call_intrinsic(m, Intrinsic.STR_IS_NONNULL, sargs, m.bool_ty(), ex.span);
 						val guard = self.if_stmt(m, nz, ok_s, Option<StmtId>.SOME(fb_stmt), ex.span);
 						stmts += self.emit_safe_chain(m, el.lhs, val_l, guard, fb_stmt);
+					} else if (opt_info is .SOME oi) {
+						val opt_eid = oi.value.first;
+						val some_sid = oi.value.second;
+						val inner_ty = m.field_at(m[some_sid].fields, 0).ty;
+						var targs = List<ExprId>();
+						targs += self.addr_of_local(m, val_l, ex.span);
+						val tag_v = self.call_intrinsic(m, Intrinsic.ENUM_TAG(opt_eid), targs, m.i32_ty(), ex.span);
+						val is_some = self.binary(
+							m, BinaryOp.EQ, tag_v, self.int_lit(m, 1, m.i32_ty(), true, ex.span), m.bool_ty(), false, false, ex.span
+						);
+						var opt_ok_s = self.empty_block(m, ex.span);
+						if (res_opt is .SOME rl) {
+							val pay_pl = m.fn_add_place(
+								fid, inner_ty,
+								PlaceKind.EnumPayloadField(self.local_place(m, val_l, ex.span), opt_eid, some_sid, 0),
+								ex.span
+							);
+							val pay_v = self.load(m, pay_pl, ex.span);
+							val store_val = if (res_is_eu && !lhs_is_eu)
+								self.eu_wrap(m, ex.ty, true, Option<ExprId>.SOME(pay_v), false, Option<FaultLoc>.NONE, ex.span)
+								else pay_v;
+							opt_ok_s = self.assign_local(m, rl.value, store_val, ex.span);
+						}
+						val guard = self.if_stmt(m, is_some, opt_ok_s, Option<StmtId>.SOME(fb_stmt), ex.span);
+						stmts += self.emit_safe_chain(m, el.lhs, val_l, guard, fb_stmt);
 					} else {
 						stmts += self.emit_safe_chain(m, el.lhs, val_l, ok_s, fb_stmt);
 					}
+				} else if (opt_info is .SOME oi) {
+					val opt_eid = oi.value.first;
+					val some_sid = oi.value.second;
+					val inner_ty = m.field_at(m[some_sid].fields, 0).ty;
+					val lv = self.sn_lower_expr(m, el.lhs);
+					val lv_tmp = self.add_temp(m, "elv.l", lhs_ty);
+					stmts += self.local_init(m, lv_tmp, Option<ExprId>.SOME(lv), ex.span);
+					var targs = List<ExprId>();
+					targs += self.addr_of_local(m, lv_tmp, ex.span);
+					val tag_v = self.call_intrinsic(m, Intrinsic.ENUM_TAG(opt_eid), targs, m.i32_ty(), ex.span);
+					val is_some = self.binary(
+						m, BinaryOp.EQ, tag_v, self.int_lit(m, 1, m.i32_ty(), true, ex.span), m.bool_ty(), false, false, ex.span
+					);
+					var ok_s = self.empty_block(m, ex.span);
+					if (res_opt is .SOME rl) {
+						val pay_pl = m.fn_add_place(
+							fid, inner_ty,
+							PlaceKind.EnumPayloadField(self.local_place(m, lv_tmp, ex.span), opt_eid, some_sid, 0),
+							ex.span
+						);
+						val pay_v = self.load(m, pay_pl, ex.span);
+						val ok_v = if (res_is_eu && !lhs_is_eu)
+							self.eu_wrap(m, ex.ty, true, Option<ExprId>.SOME(pay_v), false, Option<FaultLoc>.NONE, ex.span)
+							else pay_v;
+						ok_s = self.assign_local(m, rl.value, ok_v, ex.span);
+					}
+					stmts += self.if_stmt(m, is_some, ok_s, Option<StmtId>.SOME(fb_stmt), ex.span);
 				} else {
 					val lv = self.sn_lower_expr(m, el.lhs);
 					val lv_tmp = self.add_temp(m, "elv.l", lhs_ty);
@@ -408,8 +480,10 @@ impl FnBuilder {
 					};
 					var ok_s = self.empty_block(m, ex.span);
 					if (res_opt is .SOME rl) {
-						val ok_v = if (res_is_eu && !lhs_is_eu) self.eu_wrap(m, ex.ty, true, Option<ExprId>.SOME(self.load_local(m, lv_tmp, ex.span)), false, Option<FaultLoc>.NONE, ex.span)
-							else self.load_local(m, lv_tmp, ex.span);
+						val lv_loaded = self.load_local(m, lv_tmp, ex.span);
+						val ok_v = if (res_is_eu && !lhs_is_eu) self.eu_wrap(m, ex.ty, true, Option<ExprId>.SOME(lv_loaded), false, Option<FaultLoc>.NONE, ex.span)
+							else if (m[lhs_ty].is_ptr() && !m[ex.ty].is_ptr()) self.load(m, self.deref_place(m, lv_loaded, ex.ty, ex.span), ex.span)
+							else lv_loaded;
 						ok_s = self.assign_local(m, rl.value, ok_v, ex.span);
 					}
 					stmts += self.if_stmt(m, cond, ok_s, Option<StmtId>.SOME(fb_stmt), ex.span);

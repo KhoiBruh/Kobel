@@ -263,7 +263,17 @@ impl BodyChecker {
 						}
 						var hint = Option<TypeId>.NONE;
 						if (is_eu_ret && eu_ok is .SOME eo) {
-							hint = if (self.types.type_kind(eo.value) != DataType.NONE) Option<TypeId>.SOME(eo.value) else ret_opt;
+							val urk = self.ast.expr(self.ast.unwrap_group(es.expr)).kind;
+							var is_leading_dot = false;
+							if (urk is AstExprKind.Member m && self.ast.expr(m.object).kind is AstExprKind.Ident id && id.name.empty()) {
+								is_leading_dot = true;
+							} else if (urk is AstExprKind.Call c && self.ast.expr(c.callee).kind is AstExprKind.Member cm) {
+								if (self.ast.expr(cm.object).kind is AstExprKind.Ident id && id.name.empty()) {
+									is_leading_dot = true;
+								}
+							}
+							val keep_eu_hint = urk is [AstExprKind.If, AstExprKind.When, AstExprKind.Elvis] || is_leading_dot;
+							hint = if (!keep_eu_hint && self.types.type_kind(eo.value) != DataType.NONE) Option<TypeId>.SOME(eo.value) else ret_opt;
 						} else if (has_ret_type) {
 							hint = ret_opt;
 						}

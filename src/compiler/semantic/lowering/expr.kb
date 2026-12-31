@@ -703,7 +703,10 @@ impl IrLowerer {
 				yield self.cur_add_expr(res_ty, ExprKind.Elvis(lhs_e, Option<IrExprId>.NONE, Option<IrStmtId>.SOME(s)), sp);
 			}
 			is ExprOrStmt.Expr re -> {
-				val re_v = self.wrap_for_eu_if_needed(self.lower_expr(re.id, true)?, res_ty, self.ast.expr_span(re.id));
+				var re_v = self.wrap_for_eu_if_needed(self.lower_expr(re.id, true)?, res_ty, self.ast.expr_span(re.id));
+				if (!self.ir[res_ty].is_void() && !(self.ir[res_ty].kind is ValueTypeKind.ErrorUnion)) {
+					re_v = self.coerce_expr(re_v, res_ty, self.ast.expr_span(re.id));
+				}
 				yield self.cur_add_expr(res_ty, ExprKind.Elvis(lhs_e, Option<IrExprId>.SOME(re_v), Option<IrStmtId>.NONE), sp);
 			}
 		};

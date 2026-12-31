@@ -138,6 +138,34 @@ impl BodyChecker {
 		return false;
 	}
 
+	fn option_inner_type(*self, ty: TypeId): Option<TypeId> {
+		val td = self.types[ty].data;
+		if (td is TypePayload.Struct s) {
+			val info = self.types[s.sid];
+			var ei_opt = self.types.find_enum(info.c_name);
+			if (ei_opt.is_none()) ei_opt = self.types.find_enum(info.name);
+			if (ei_opt is .SOME eid) {
+				val ei = self.types[eid.value];
+				if (ei.is_payload && !ei.is_fault && ei.members.len == 2) {
+					val m0 = ei.members[0];
+					val m1 = ei.members[1];
+					var m0_empty = m0.payload_ty.is_none();
+					if (m0.payload_ty is .SOME p0) {
+						val p0d = self.types[p0.value].data;
+						if (p0d is TypePayload.Struct s0 && self.types[s0.sid].fields.empty()) m0_empty = true;
+					}
+					if (m0.name == "NONE" && m0_empty && m1.name == "SOME" && m1.payload_ty is .SOME pty) {
+						val pd = self.types[pty.value].data;
+						if (pd is TypePayload.Struct ps && self.types[ps.sid].fields.len == 1) {
+							return Option<TypeId>.SOME(self.types[ps.sid].fields[0].type_id);
+						}
+					}
+				}
+			}
+		}
+		return Option<TypeId>.NONE;
+	}
+
 	pub fn check_elvis_expr(
 		&self,
 		eid: ExprId,
@@ -154,12 +182,52 @@ impl BodyChecker {
 		self.ctx.expected.in_safe_nav = prev_safe_nav;
 		self.ctx.expected.in_elvis_lhs = prev_elvis;
 		val is_safe_nav = self.is_safe_nav_expr(elv.lhs);
+		val opt_inner = self.option_inner_type(lt);
 		val lt_k = self.types.type_kind(lt);
 		self.ensure_diag(
-			lt_k in [DataType.POINTER, DataType.STR] || is_safe_nav,
+			lt_k in [DataType.POINTER, DataType.STR] || is_safe_nav || opt_inner.is_some(),
 			self.ast.expr_span(elv.lhs),
 			CheckCallDiag.elvis_lhs_type()
 		);
+
+		if (opt_inner is .SOME inner_v) {
+			val inner_ty = inner_v.value;
+			when (elv.rhs) {
+				is ExprOrStmt.Stmt rs -> {
+					self.ensure_diag(
+						was_stmt,
+						self.ast.stmt_span(rs.id),
+						CheckCallDiag.elvis_jump_context()
+					);
+					self.check_statement(rs.id);
+					return inner_ty;
+				}
+				is ExprOrStmt.Expr re -> {
+					var can_eu_elvis = false;
+					var exp_err = self.types.t_none();
+					if (expected is .SOME ev) {
+						val ed = self.types[ev.value].data;
+						if (ed is TypePayload.ErrorUnion eu) {
+							exp_err = eu.err;
+							if (self.types.can_assign(eu.ok, inner_ty)) can_eu_elvis = true;
+						}
+					}
+					val rhs_expected = if (can_eu_elvis) expected else Option<TypeId>.SOME(inner_ty);
+					self.ctx.expected.is_stmt_level = was_stmt;
+					val rt = self.check_expr(re.id, rhs_expected);
+					self.ctx.expected.is_stmt_level = false;
+					if (can_eu_elvis && expected is .SOME ev && self.types.can_assign(exp_err, rt)) {
+						return ev.value;
+					}
+					self.ensure_diag(
+						self.types.can_assign(inner_ty, rt) || self.types.can_assign(rt, inner_ty),
+						self.ast.expr_span(re.id),
+						CheckCallDiag.elvis_rhs_incompatible()
+					);
+					return inner_ty;
+				}
+			}
+		}
 
 		var is_jump = false;
 		var rt_opt = Option<TypeId>.NONE;

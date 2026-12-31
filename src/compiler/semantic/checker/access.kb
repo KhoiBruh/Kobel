@@ -22,9 +22,11 @@ use compiler.semantic.declaration.*;
 
 impl BodyChecker {
 
-	pub fn check_member_expr(&self, eid: ExprId, mem: AstMemberExpr): TypeId {
+	pub fn check_member_expr(
+		&self, eid: ExprId, mem: AstMemberExpr, expected: Option<TypeId> = Option<TypeId>.NONE
+	): TypeId {
 		val sp = self.ast.expr_span(eid);
-		val const_ty = self.check_const_member(eid, sp, mem);
+		val const_ty = self.check_const_member(eid, sp, mem, expected);
 		if (const_ty is .SOME cv) return cv.value;
 
 		val obj_expr = mem.object;
@@ -115,7 +117,9 @@ impl BodyChecker {
 		return ret_ty;
 	}
 
-	fn check_const_member(&self, eid: ExprId, sp: Span, mem: AstMemberExpr): Option<TypeId> {
+	fn check_const_member(
+		&self, eid: ExprId, sp: Span, mem: AstMemberExpr, expected: Option<TypeId>
+	): Option<TypeId> {
 		val obj = mem.object;
 		val ok = self.ast.expr(obj).kind;
 		var owner_name = "";
@@ -123,12 +127,24 @@ impl BodyChecker {
 		var sym_opt = Option<SymbolId>.NONE;
 		var ei_opt = Option<EnumId>.NONE;
 		if (ok is AstExprKind.Ident enum_id) {
-			owner_name = enum_id.name;
-			sym_opt = self.symtab.lookup(enum_id.name);
-			if (sym_opt is .SOME sid) {
-				ei_opt = self.types.find_enum(self.symtab[sid.value].c_name);
+			if (enum_id.name.empty()) {
+				if (mem.is_safe) return Option<TypeId>.NONE;
+				val exp_hit = self.resolve_expected_enum_variant(expected, mem.member);
+				if (exp_hit is .SOME pair) {
+					ei_opt = Option<EnumId>.SOME(pair.value.first);
+					owner_ty = Option<TypeId>.SOME(pair.value.second);
+					owner_name = self.types[pair.value.first].name;
+				} else {
+					return Option<TypeId>.NONE;
+				}
 			} else {
-				ei_opt = self.types.find_enum(enum_id.name);
+				owner_name = enum_id.name;
+				sym_opt = self.symtab.lookup(enum_id.name);
+				if (sym_opt is .SOME sid) {
+					ei_opt = self.types.find_enum(self.symtab[sid.value].c_name);
+				} else {
+					ei_opt = self.types.find_enum(enum_id.name);
+				}
 			}
 		} else if (ok is AstExprKind.TypeExpr tx) {
 			val tk = self.ast.type_ref(tx.ty).kind;

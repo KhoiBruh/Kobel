@@ -808,7 +808,15 @@ impl BodyChecker {
 				var hint = cur_ret_opt;
 				val unwrapped_ret = self.ast.unwrap_group(rv.value);
 				val urk = self.ast.expr(unwrapped_ret).kind;
-				val keep_eu_hint = urk is [AstExprKind.If, AstExprKind.When, AstExprKind.Elvis];
+				var is_leading_dot = false;
+				if (urk is AstExprKind.Member m && self.ast.expr(m.object).kind is AstExprKind.Ident id && id.name.empty()) {
+					is_leading_dot = true;
+				} else if (urk is AstExprKind.Call c && self.ast.expr(c.callee).kind is AstExprKind.Member cm) {
+					if (self.ast.expr(cm.object).kind is AstExprKind.Ident id && id.name.empty()) {
+						is_leading_dot = true;
+					}
+				}
+				val keep_eu_hint = urk is [AstExprKind.If, AstExprKind.When, AstExprKind.Elvis] || is_leading_dot;
 				if (!keep_eu_hint && hint is .SOME h_v) {
 					val hd = self.types[h_v.value].data;
 					if (hd is TypePayload.ErrorUnion eu) {

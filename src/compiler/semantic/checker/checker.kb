@@ -622,6 +622,40 @@ impl BodyChecker {
 		self.symtab.decisions_for(self.current_rec).set_is_pattern(eid, info);
 	}
 
+	fn match_enum_variant_for_type(*self, cand_ty: TypeId, member: str): Option<Pair<EnumId, TypeId>> {
+		val cd = self.types[cand_ty].data;
+		if (cd is TypePayload.Enum e) {
+			if (self.types[e.eid].find_member_idx(member).is_some()) {
+				return Option<Pair<EnumId, TypeId>>.SOME(Pair(e.eid, cand_ty));
+			}
+		} else if (cd is TypePayload.Struct s) {
+			val info = self.types[s.sid];
+			var ei_opt = self.types.find_enum(info.c_name);
+			if (ei_opt.is_none()) ei_opt = self.types.find_enum(info.name);
+			if (ei_opt is .SOME eid) {
+				val ei = self.types[eid.value];
+				if (ei.is_payload && ei.find_member_idx(member).is_some()) {
+					return Option<Pair<EnumId, TypeId>>.SOME(Pair(eid.value, cand_ty));
+				}
+			}
+		}
+		return Option<Pair<EnumId, TypeId>>.NONE;
+	}
+
+	pub fn resolve_expected_enum_variant(
+		*self, expected: Option<TypeId>, member: str
+	): Option<Pair<EnumId, TypeId>> {
+		if (expected is .NONE) return Option<Pair<EnumId, TypeId>>.NONE;
+		val exp_ty = expected.unwrap_or(TypeId(0));
+		val ed = self.types[exp_ty].data;
+		if (ed is TypePayload.ErrorUnion eu) {
+			val err_hit = self.match_enum_variant_for_type(eu.err, member);
+			if (err_hit is .SOME eh) return Option<Pair<EnumId, TypeId>>.SOME(eh.value);
+			return self.match_enum_variant_for_type(eu.ok, member);
+		}
+		return self.match_enum_variant_for_type(exp_ty, member);
+	}
+
 	pub fn set_target_is_pattern(&self, tid: TypeRefId, info: IsPatternInfo) {
 		self.symtab.decisions_for(self.current_rec).set_target_is_pattern(tid, info);
 	}
@@ -738,7 +772,7 @@ impl BodyChecker {
 			is AstExprKind.Elvis elv -> self.check_elvis_expr(eid, elv.read(), self.ctx.expected.is_stmt_level, expected);
 			is AstExprKind.Unary un -> self.check_unary_expr(eid, un.read(), expected);
 			is AstExprKind.Call call -> self.check_call_expr(eid, call.read(), expected);
-			is AstExprKind.Member mem -> self.check_member_expr(eid, mem.read());
+			is AstExprKind.Member mem -> self.check_member_expr(eid, mem.read(), expected);
 			is AstExprKind.Index idx -> self.check_index_expr(eid, idx.read());
 			is AstExprKind.Assign asgn -> self.check_assign_expr(eid, asgn.read());
 			is AstExprKind.Update upd -> self.check_update_expr(eid, upd.read());

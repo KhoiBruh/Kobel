@@ -1,0 +1,169 @@
+mod test.option;
+
+use std.option.Option;
+use std.process.Process;
+use testsupport.assert.*;
+
+enum Color {
+	RED,
+	GREEN,
+	BLUE
+}
+
+enum Shape {
+	Circle(radius: f64),
+	Empty
+}
+
+fault FindError {
+	Missing("Item not found")
+}
+
+struct Holder {
+	pub opt: Option<i32> = .NONE,
+	pub label: str = ""
+}
+
+fn find_even(x: i32): Option<i32> {
+	if (x % 2 == 0) return .SOME(x);
+	return .NONE;
+}
+
+fn find_color(code: i32): Color {
+	if (code == 1) return .RED;
+	if (code == 2) return .GREEN;
+	return .BLUE;
+}
+
+fn make_shape(r: f64): Shape {
+	if (r > 0.0) return .Circle(r);
+	return .Empty;
+}
+
+fn maybe_fail(ok: bool): Option<i32> ! FindError {
+	if (!ok) return .Missing;
+	return .SOME(77);
+}
+
+fn unwrap_or_fail(o: Option<i32>): i32 ! FindError => o ?: FindError.Missing;
+
+fn default_param_opt(o: Option<i32> = .NONE): i32 => o ?: -1;
+
+fn take_opt_arg(o: Option<i32>): i32 => o ?: 0;
+
+fn early_return_opt(o: Option<i32>): i32 {
+	val v = o ?: return -10;
+	return v + 5;
+}
+
+fn loop_break_continue(): i32 {
+	var sum = 0;
+	var i = 0;
+	while (i < 5) {
+		i++;
+		val opt = find_even(i);
+		val v = opt ?: continue;
+		sum += v;
+	}
+	var stopped = 0;
+	var j = 0;
+	while (j < 5) {
+		j++;
+		val opt: Option<i32> = if (j == 3) .NONE else .SOME(j);
+		val v = opt ?: break;
+		stopped += v;
+	}
+	return sum * 10 + stopped;
+}
+
+fn bump_counter(counter: &i32): i32 {
+	counter.write(counter.read() + 1);
+	return 123;
+}
+
+fn main() {
+	// 1. Target-typed .NONE and .SOME(x)
+	val a: Option<i32> = .SOME(42);
+	val b: Option<i32> = .NONE;
+	assert_eq_i32(a ?: 0, 42, "elvis on .SOME returns payload");
+	assert_eq_i32(b ?: 99, 99, "elvis on .NONE returns fallback");
+
+	var c: Option<i32> = .NONE;
+	assert_true(c.is_none(), "initial var .NONE is none");
+	c = .SOME(17);
+	assert_eq_i32(c ?: 0, 17, "reassigned var .SOME unwraps");
+
+	// 2. Return values, args, defaults, struct field defaults
+	assert_eq_i32(find_even(4) ?: -1, 4, "return .SOME");
+	assert_eq_i32(find_even(3) ?: -1, -1, "return .NONE");
+	assert_eq_i32(take_opt_arg(.SOME(12)), 12, "arg .SOME");
+	assert_eq_i32(take_opt_arg(.NONE), 0, "arg .NONE");
+	assert_eq_i32(default_param_opt(), -1, "default param .NONE");
+	assert_eq_i32(default_param_opt(.SOME(8)), 8, "explicit param .SOME");
+
+	val h_default = Holder();
+	assert_true(h_default.opt.is_none(), "struct field default .NONE");
+	val h_some = Holder(.SOME(55), "ok");
+	assert_eq_i32(h_some.opt ?: 0, 55, "struct ctor .SOME");
+
+	// 3. Plain enum, payload enum, and fault in ErrorUnion
+	val col = find_color(2);
+	assert_true(col == Color.GREEN, "target-typed plain enum .GREEN");
+	val sh = make_shape(3.0);
+	var sh_ok = false;
+	if (sh is Shape.Circle sc && sc.radius == 3.0) sh_ok = true;
+	assert_true(sh_ok, "target-typed payload enum .Circle(3.0)");
+	val sh_empty = make_shape(0.0);
+	assert_true(sh_empty is Shape.Empty, "target-typed payload enum .Empty");
+
+	val ok_eu = maybe_fail(true) !: .NONE;
+	assert_eq_i32(ok_eu ?: -1, 77, "Option<i32> ! FindError ok .SOME(77)");
+	val err_eu = maybe_fail(false);
+	assert_true(err_eu is FindError.Missing, "Option<i32> ! FindError err .Missing");
+
+	assert_eq_i32(unwrap_or_fail(.SOME(9)) !: -1, 9, "opt ?: Fault ok");
+	assert_true(unwrap_or_fail(.NONE) is FindError.Missing, "opt ?: Fault err");
+
+	// 4. Nested Option<Option<i32>>
+	val nested: Option<Option<i32>> = .SOME(.SOME(21));
+	val inner_opt: Option<i32> = nested ?: .NONE;
+	assert_eq_i32(inner_opt ?: 0, 21, "nested Option<Option<i32>> elvis");
+
+	// 5. Lazy RHS evaluation
+	var side_effects: i32 = 0;
+	val keep = a ?: bump_counter(side_effects);
+	assert_eq_i32(keep, 42, "lazy elvis returns lhs value");
+	assert_eq_i32(side_effects, 0, "lazy elvis must not run rhs on .SOME");
+	val used = b ?: bump_counter(side_effects);
+	assert_eq_i32(used, 123, "lazy elvis evaluates rhs on .NONE");
+	assert_eq_i32(side_effects, 1, "lazy elvis ran rhs once on .NONE");
+
+	// 6. Control-flow RHS: return, break, continue
+	assert_eq_i32(early_return_opt(.SOME(10)), 15, "opt ?: return on .SOME");
+	assert_eq_i32(early_return_opt(.NONE), -10, "opt ?: return on .NONE");
+	assert_eq_i32(loop_break_continue(), 63, "opt ?: continue and break");
+
+	// 7. Chained ?: and safe-nav ?.opt_field ?: fallback
+	val chain_hit = b ?: a ?: 99;
+	assert_eq_i32(chain_hit, 42, "chained option elvis hits middle");
+	val chain_fb = b ?: find_even(3) ?: 99;
+	assert_eq_i32(chain_fb, 99, "chained option elvis hits fallback");
+
+	val hp: ?*Holder = h_some;
+	val h_null: ?*Holder = null;
+	assert_eq_i32(hp?.opt ?: -5, 55, "safe-nav option field on non-null with .SOME");
+	assert_eq_i32(h_null?.opt ?: -5, -5, "safe-nav option field on null");
+	val hp_none: ?*Holder = h_default;
+	assert_eq_i32(hp_none?.opt ?: -5, -5, "safe-nav option field on non-null with .NONE");
+
+	// 8. ?*Option<i32> still checks pointer nullability, NOT Option tag
+	val opt_ptr: ?*Option<i32> = null;
+	val fallback_opt: Option<i32> = .SOME(33);
+	val ptr_res_p: *Option<i32> = opt_ptr ?: fallback_opt;
+	assert_eq_i32(ptr_res_p.read() ?: 0, 33, "nullable pointer to Option keeps pointer null semantics");
+	val ptr_some: ?*Option<i32> = b;
+	val ptr_kept_p: *Option<i32> = ptr_some ?: fallback_opt;
+	assert_true(ptr_kept_p.is_none(), "non-null pointer to .NONE keeps .NONE");
+
+	Process.exit(0);
+}

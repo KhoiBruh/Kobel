@@ -2095,5 +2095,26 @@ fn main() {
 	test_val_immutability();
 	test_elvis_jump_restriction();
 	test_defer_restrictions();
+	test_option_ergonomics_restrictions();
 	println("[ALL PASSED] Bootstrap Semantic BodyChecker passed all tests successfully!");
+}
+
+fn test_option_ergonomics_restrictions() {
+	check_single_error(
+		"enum Option<T> { NONE, SOME(value: T) }\nfn f() { val x = .NONE; }",
+		"Target-typed .NONE without expected type must fail"
+	);
+	check_single_error(
+		"enum Option<T> { NONE, SOME(value: T) }\nfn f(o: Option<i32>): i32 => o ?: \"wrong\";",
+		"Option<i32> ?: str must fail"
+	);
+	check_single_error(
+		"enum Option<T> { NONE, SOME(value: T) }\nfn f(o: Option<i32>): i32 => 1 + (o ?: return 0);",
+		"Option ?: return inside expression context must fail"
+	);
+	check_single_error(
+		"fn f(x: ?i32) {}",
+		"Nullable value type ?i32 must remain forbidden"
+	);
+	println("  [PASS] test_option_ergonomics_restrictions");
 }
