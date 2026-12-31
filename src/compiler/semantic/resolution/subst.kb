@@ -1,13 +1,15 @@
 mod compiler.semantic.resolution;
 
 use std.collections.*;
-use compiler.semantic.types.Type;
+use std.option.Option;
+
+use compiler.semantic.types.*;
 
 /*
  * ============================================================================
  * TypeSubst — Type Parameter Substitution Environment
  *
- * Manages the lexical stack of type parameter bindings (T -> concrete Type)
+ * Manages the lexical stack of type parameter bindings (T -> concrete TypeId)
  * during AST type resolution and generic template monomorphization.
  * Inner scopes shadow outer scopes with identical parameter names.
  * ============================================================================
@@ -15,7 +17,7 @@ use compiler.semantic.types.Type;
 
 pub struct TypeSubst {
 	pub names: List<str> = List(),
-	pub types: List<*Type> = List()
+	pub types: List<TypeId> = List()
 }
 
 impl TypeSubst {
@@ -25,16 +27,16 @@ impl TypeSubst {
 	pub fn len(*self) => self.names.len;
 
 	// Looks up a type parameter name; innermost (latest) binding wins.
-	pub fn lookup(*self, name: str): ?*Type {
-		var res: ?*Type = null;
+	pub fn lookup(*self, name: str): Option<TypeId> {
+		var res = Option<TypeId>.NONE;
 		for (i in 0..<self.names.len) {
-			if (self.names[i] == name) res = self.types[i];
+			if (self.names[i] == name) res = Option<TypeId>.SOME(self.types[i]);
 		}
 		return res;
 	}
 
 	// Pushes new parameter bindings onto the stack, returning the previous mark.
-	pub fn push(&self, *names: List<str>, *types: List<*Type>, fallback: *Type): usz {
+	pub fn push(&self, *names: List<str>, *types: List<TypeId>, fallback: TypeId): usz {
 		val mark = self.names.len;
 		for (i, nm in names) {
 			self.names += nm;

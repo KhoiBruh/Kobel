@@ -9,9 +9,10 @@ mod compiler.semantic.checker;
  * ============================================================================
  */
 
-use std.memory.*;
 use std.collections.*;
+use std.option.Option;
 
+use compiler.core.diag.*;
 use compiler.ast.*;
 use compiler.lexer.*;
 use compiler.semantic.types.*;
@@ -20,55 +21,57 @@ use compiler.semantic.declaration.*;
 
 impl BodyChecker {
 
-	pub fn check_interp_expr(&self, node: &AstNode): *Type {
-		if (node is InterpExpr as ie) {
-			for (part in ie.parts) {
-				when (part) {
-					is InterpPart.Literal -> continue;
-					is InterpPart.Hole as hole -> {
-						val pty = self.check_expr(hole.node);
-						self.ensure_to_str(hole.node, pty);
-					}
+	pub fn check_interp_expr(&self, eid: ExprId, ie: AstInterpExpr): TypeId {
+		for (i in 0..<ie.parts.count) {
+			val part = self.ast.interp_part_at(ie.parts, i);
+			when (part) {
+				is InterpPart.Literal -> continue;
+				is InterpPart.Hole as hole -> {
+					val pty = self.check_expr(hole.expr);
+					self.ensure_to_str(hole.expr, pty);
 				}
 			}
 		}
-		return self.prims().t_str();
+		return self.types.t_str();
 	}
 
-	fn ensure_to_str(&self, node: *AstNode, ty: *Type) {
-		if ((ty?.kind ?: DataType.NONE) == DataType.STR) return;
+	fn ensure_to_str(&self, eid: ExprId, ty: TypeId) {
+		if (self.types.type_kind(ty) == DataType.STR) return;
 
 		var cur_ty = ty;
-		if (cur_ty is TypePayload.Pointer as p) cur_ty = p.pointee;
-		if (cur_ty.is_fault()) {
-			if (cur_ty is TypePayload.Enum as e) {
-				val to_str_m = e.info.find_method("to_str");
-				if (to_str_m != null) self.symtab.gen.used_methods += to_str_m.c_name;
+		val d0 = self.types[cur_ty].data;
+		if (d0 is TypePayload.Pointer as p) cur_ty = p.pointee;
+		if (self.types.is_fault(cur_ty)) {
+			val eid_opt = self.types.enum_id_of(cur_ty);
+			if (eid_opt is .SOME as enum_id) {
+				val m_opt = self.types.find_enum_method(enum_id.value, "to_str");
+				if (m_opt is .SOME as mid) self.symtab.gen.used_methods += self.types[mid.value].c_name;
 			}
 			return;
 		}
 
-		val trait_to_str = self.symtab.find_trait("Stringer");
-		if (trait_to_str != null) {
+		val trait_opt = self.types.find_trait("Stringer");
+		if (trait_opt is .SOME as tid) {
 			var tname = "";
-			if (cur_ty is TypePayload.Struct as s) {
-				tname = s.info.name;
-				val to_str_m = s.info.find_method("to_str");
-				if (to_str_m != null) self.symtab.gen.used_methods += to_str_m.c_name;
-			} else if (cur_ty is TypePayload.Enum as e) {
-				tname = e.info.name;
-				val to_str_m = e.info.find_method("to_str");
-				if (to_str_m != null) self.symtab.gen.used_methods += to_str_m.c_name;
+			val cd = self.types[cur_ty].data;
+			if (cd is TypePayload.Struct as s) {
+				tname = self.types[s.sid].name;
+				val m_opt = self.types.find_struct_method(s.sid, "to_str");
+				if (m_opt is .SOME as mid) self.symtab.gen.used_methods += self.types[mid.value].c_name;
+			} else if (cd is TypePayload.Enum as e) {
+				tname = self.types[e.eid].name;
+				val m_opt = self.types.find_enum_method(e.eid, "to_str");
+				if (m_opt is .SOME as mid) self.symtab.gen.used_methods += self.types[mid.value].c_name;
 			} else {
-				val prim = primitive_type_name(cur_ty);
+				val prim = prim_kind_name(self.types.type_kind(cur_ty));
 				if (prim != "none") tname = prim;
-				else tname = cur_ty.to_str();
+				else tname = self.types.type_name(cur_ty);
 			}
 
-			if (trait_to_str.has_impl(tname)) return;
+			if (self.types[tid.value].has_impl(tname)) return;
 		}
 
-		self.report_error(node, "Interpolated value must implement Stringer");
+		self.emit_expr(eid, CheckDiag.interp_requires_stringer());
 	}
 
 }

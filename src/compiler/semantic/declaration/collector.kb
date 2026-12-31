@@ -4,26 +4,17 @@ mod compiler.semantic.declaration;
  * ============================================================================
  * compiler.semantic.declaration.collector — Top-level Declaration Collector
  *
- * Drives the ordered multi-pass collection of declarations across all modules:
- * - Pass 0:   Generic templates and trait declarations
- * - Pass 0.4: Wildcard imports
- * - Pass 0.5: Struct forward-declaration shells (supports import cycles)
- * - Pass 0.6: Trait implementation records
- * - Pass 1a:  Ordinary enums
- * - Pass 1a2: Payload enums
- * - Pass 1b:  Ordinary declarations (structs, functions, consts, externs)
- * - Pass 1c:  Impl blocks
- * - Pass 2:   Generic AST rewrite over non-template declarations
- * - Pass 3:   Drain monomorphization worklist to fixpoint
- * - Pass 4:   Append monomorphized instances to program AST
+ * Drives the ordered multi-pass collection of declarations across all modules
+ * using value-owned `AstStore`, `TypeStore`, and `SymbolStore` pools.
  * ============================================================================
  */
 
 use std.string.*;
-use std.memory.*;
 use std.collections.*;
+use std.option.Option;
 
 use compiler.core.*;
+use compiler.core.diag.*;
 use compiler.ast.*;
 use compiler.semantic.types.*;
 use compiler.semantic.symbols.*;
@@ -31,792 +22,677 @@ use compiler.semantic.resolution.*;
 
 use compiler.semantic.types.StructField;
 
-// A trait may declare overloads by arity or receiver mutability (`*self` vs `&self`).
-fn trait_method_in(*list: List<*TraitMethod>, name: str, arity: usz, receiver: Receiver): ?*TraitMethod {
-	val idx = list.index_where { m ->
-		m.name == name && m.arity == arity && m.receiver == receiver
-	} !: return null;
-	return list[idx];
+fn trait_method_in(*list: List<TraitMethod>, name: str, arity: usz, receiver: Receiver): bool {
+	for (m in list) {
+		if (m.name == name && m.arity == arity && m.receiver == receiver) return true;
+	}
+	return false;
 }
 
 pub struct DeclarationCollector {
-	pub symtab: &SymbolTable,
-	pub arena: &Arena,
-	pub current_module: str = "",
-	pub errors: List<Diagnostic> = List(),
-	pub is_extern: bool = false,
-	pub current_self_type: ?*Type = null,
-	pub subst_names: List<str> = List(),
-	pub subst_types: List<*Type> = List(),
-	pub current_fn_return_type: ?&AstNode = null,
-	pub mat_rec: ?*InstanceRecord = null
+	pub ast: *AstStore,
+	pub types: &TypeStore,
+	pub symtab: &SymbolStore,
+	pub resolver: TypeResolver
 }
 
 impl DeclarationCollector {
 
-	pub new(symtab: &SymbolTable) => Self(symtab, symtab.arena_ptr(), "", List<Diagnostic>());
+	pub new(ast: *AstStore, types: &TypeStore, symtab: &SymbolStore) =>
+		Self(ast, types, symtab, TypeResolver(ast, types, symtab));
 
-	pub new(symtab: &SymbolTable, arena: &Arena) => Self(symtab, arena, "", List<Diagnostic>());
-
-	pub fn prims(*self): *PrimTypes => self.symtab.prims!;
-
-	pub fn enter_module(&self, module: str): str {
-		val prev = self.current_module;
-		if (module.len > 0) {
-			self.current_module = module;
-			self.symtab.set_current_module(module);
-		}
-		return prev;
-	}
+	pub fn enter_module(&self, module: str): str =>
+		self.resolver.enter_module(module);
 
 	pub fn leave_module(&self, prev: str) {
-		self.current_module = prev;
-		self.symtab.set_current_module(prev);
+		self.resolver.leave_module(prev);
 	}
 
-	pub fn c_name_for(*self, name: str): str {
-		if (self.is_extern || name == "main") return name;
-		return self.current_module.mangle_symbol(name);
-	}
+	pub fn c_name_for(*self, name: str): str =>
+		self.resolver.c_name_for(name);
 
-	fn effective_c_name(*self, node: *AstNode, name: str, allow_link_name: bool): str {
+	fn effective_c_name(*self, did: DeclId, name: str, allow_link_name: bool): str {
 		if (allow_link_name) {
-			val link_attr = node.find_attr("link_name");
-			if (link_attr != null) {
-				val sym = link_attr.first_str().trim();
+			val link_attr = self.ast.find_attr(did, "link_name");
+			if (link_attr is .SOME as la) {
+				val sym = self.ast.attr_first_str(la.value).trim();
 				if (!sym.empty()) return sym;
 			}
 		}
 		return self.c_name_for(name);
 	}
 
-	pub fn report_error(&self, node: *AstNode, msg: str) {
-		self.errors += Diagnostic.error(node.span, self.current_module, msg);
+	pub fn emit_span(&self, span: Span, tmpl: DiagTemplate) {
+		self.resolver.emit_span(span, tmpl);
+	}
+
+	pub fn emit_decl(&self, did: DeclId, tmpl: DiagTemplate) {
+		self.resolver.emit_decl(did, tmpl);
+	}
+
+	pub fn emit_type(&self, tid: TypeRefId, tmpl: DiagTemplate) {
+		self.resolver.emit_type(tid, tmpl);
+	}
+
+	pub fn emit_expr(&self, eid: ExprId, tmpl: DiagTemplate) {
+		self.resolver.emit_expr(eid, tmpl);
 	}
 
 	// ============================================================================
-	// Resolution Bridge — delegates to TypeResolver
+	// Resolution Delegation — forwards directly to embedded TypeResolver
 	// ============================================================================
 
-	pub fn to_resolver(*self): TypeResolver => self.make_resolver(true);
+	pub fn resolve_ast_type(&self, tid: TypeRefId): TypeId =>
+		self.resolver.resolve_ast_type(tid);
 
-	fn make_resolver(*self, with_subst: bool): TypeResolver {
-		var r = TypeResolver(
-			self.symtab, self.arena, self.current_module,
-			List<Diagnostic>(), self.is_extern, self.current_self_type
-		);
-		r.current_fn_return_type = self.current_fn_return_type;
-		r.mat_rec = self.mat_rec;
-		if (with_subst) {
-			r.subst.names = self.subst_names.clone();
-			r.subst.types = self.subst_types.clone();
-		}
-		return r;
-	}
+	pub fn resolve_named_type_parts(
+		&self, err_span: Span, name: str, *type_args: List<TypeRefId>, variant: str
+	): TypeId => self.resolver.resolve_named_type_parts(err_span, name, type_args, variant);
 
-	pub fn apply_resolver(&self, r: TypeResolver) {
-		self.arena = r.arena;
-		self.current_module = r.current_module;
-		self.errors.extend(r.errors);
-		self.is_extern = r.is_extern;
-		self.current_self_type = r.current_self_type;
-		self.current_fn_return_type = r.current_fn_return_type;
-		self.mat_rec = r.mat_rec;
-		self.subst_names = r.subst.names.clone();
-		self.subst_types = r.subst.types.clone();
-	}
+	pub fn instantiate_struct(&self, tmpl_id: TemplateId, *arg_asts: List<TypeRefId>): TypeId =>
+		self.resolver.instantiate_struct(tmpl_id, arg_asts);
 
-	pub fn resolve_ast_type(&self, node: &AstNode): *Type {
-		var r = self.to_resolver();
-		val res = r.resolve_ast_type(node);
-		self.apply_resolver(r);
-		return res;
-	}
+	pub fn instantiate_struct_types(&self, tmpl_id: TemplateId, *args: List<TypeId>, err_span: Option<Span>): TypeId =>
+		self.resolver.instantiate_struct_types(tmpl_id, args, err_span);
 
-	pub fn instantiate_struct(&self, tmpl: *GenericTemplate, *arg_asts: List<&AstNode>): *Type {
-		var r = self.to_resolver();
-		val res = r.instantiate_struct(tmpl, arg_asts);
-		self.apply_resolver(r);
-		return res;
-	}
+	pub fn instantiate_fn(&self, tmpl_id: TemplateId, *arg_asts: List<TypeRefId>): str =>
+		self.resolver.instantiate_fn(tmpl_id, arg_asts);
 
-	pub fn instantiate_fn(&self, tmpl: *GenericTemplate, *arg_asts: List<&AstNode>): str {
-		var r = self.to_resolver();
-		val res = r.instantiate_fn(tmpl, arg_asts);
-		self.apply_resolver(r);
-		return res;
-	}
+	pub fn instantiate_fn_types(&self, tmpl_id: TemplateId, *args: List<TypeId>, err_span: Option<Span>): str =>
+		self.resolver.instantiate_fn_types(tmpl_id, args, err_span);
 
-	pub fn find_fn_template(*self, name: str): ?*GenericTemplate =>
-		self.make_resolver(false).find_fn_template(name);
+	pub fn find_fn_template(*self, name: str): Option<TemplateId> =>
+		self.resolver.find_fn_template(name);
 
-	pub fn find_struct_template(*self, name: str): ?*GenericTemplate =>
-		self.make_resolver(false).find_struct_template(name);
+	pub fn find_struct_template(*self, name: str): Option<TemplateId> =>
+		self.resolver.find_struct_template(name);
 
-	pub fn find_alias_template(*self, name: str): ?*GenericTemplate =>
-		self.make_resolver(false).find_alias_template(name);
+	pub fn find_alias_template(*self, name: str): Option<TemplateId> =>
+		self.resolver.find_alias_template(name);
 
 	pub fn resolve_alias_template(
-		&self, tmpl: *GenericTemplate, *arg_asts: List<&AstNode>, call_node: *AstNode
-	): *Type {
-		var r = self.to_resolver();
-		val res = r.resolve_alias_template(tmpl, arg_asts, call_node);
-		self.apply_resolver(r);
-		return res;
+		&self, tmpl_id: TemplateId, *arg_asts: List<TypeRefId>, err_span: Span
+	): TypeId => self.resolver.resolve_alias_template(tmpl_id, arg_asts, err_span);
+
+	pub fn find_method_template(*self, name: str, self_type: str = ""): Option<TemplateId> =>
+		self.resolver.find_method_template(name, self_type);
+
+	pub fn validate_fn_lambda_rules(&self, did: DeclId) {
+		self.resolver.validate_fn_lambda_rules(did);
 	}
 
-	pub fn find_method_template(*self, name: str, self_type: str = ""): ?*GenericTemplate =>
-		self.make_resolver(false).find_method_template(name, self_type);
-
-	pub fn validate_fn_lambda_rules(&self, node: *AstNode, f: *FnDecl) {
-		var r = self.to_resolver();
-		r.validate_fn_lambda_rules(node, f);
-		self.apply_resolver(r);
-	}
-
-	pub fn register_template(&self, node: &AstNode) {
-		var r = self.to_resolver();
-		r.register_template(node);
-		self.apply_resolver(r);
+	pub fn register_template(&self, did: DeclId) {
+		self.resolver.register_template(did);
 	}
 
 	pub fn template_in_module(*self, module: str, name: str): bool =>
-		self.make_resolver(false).template_in_module(module, name);
+		self.resolver.template_in_module(module, name);
 
-	pub fn find_instance_symbol(*self, name: str): ?*Symbol =>
-		self.make_resolver(false).find_instance_symbol(name);
-
-	pub fn drain_instances(&self) {
-		var r = self.to_resolver();
-		r.drain_instances();
-		self.apply_resolver(r);
-	}
-
-	pub fn rewrite_generics(&self, node: ?&AstNode) {
-		var r = self.to_resolver();
-		r.rewrite_generics(node);
-		self.apply_resolver(r);
-	}
-
-	pub fn propagate_target_type(&self, target_type_node: ?*AstNode, init_node: ?&AstNode) {
-		var r = self.to_resolver();
-		r.propagate_target_type(target_type_node, init_node);
-		self.apply_resolver(r);
-	}
-
-	pub fn materialize_body(&self, rec: *InstanceRecord): &AstNode {
-		var r = self.to_resolver();
-		val res = r.materialize_body(rec);
-		self.apply_resolver(r);
-		return res;
-	}
-
-	pub fn clone_expr(&self, node: *AstNode, subst: ?*GenericSubst = null): &AstNode {
-		var r = self.to_resolver();
-		val res = r.clone_expr(node, subst);
-		self.apply_resolver(r);
-		return res;
-	}
-
-	pub fn clone_fn(&self, node: *AstNode, subst: ?*GenericSubst = null, new_name: str = ""): &AstNode {
-		var r = self.to_resolver();
-		val res = r.clone_fn(node, subst, new_name);
-		self.apply_resolver(r);
-		return res;
-	}
-
-	pub fn clone_stmt(&self, node: *AstNode, subst: ?*GenericSubst = null): &AstNode {
-		var r = self.to_resolver();
-		val res = r.clone_stmt(node, subst);
-		self.apply_resolver(r);
-		return res;
-	}
-
-	pub fn clone_type(&self, node: *AstNode, subst: ?*GenericSubst = null): &AstNode {
-		var r = self.to_resolver();
-		val res = r.clone_type(node, subst);
-		self.apply_resolver(r);
-		return res;
-	}
+	pub fn find_instance_symbol(*self, name: str): Option<SymbolId> =>
+		self.resolver.find_instance_symbol(name);
 
 	// ============================================================================
 	// Top-level Item Collection Passes
 	// ============================================================================
 
-	pub fn collect_module(&self, node: *AstNode) {
-		if (node is ModuleDecl as m) {
-			self.current_module = m.full_path;
+	pub fn collect_module(&self, did: DeclId) {
+		val dk = self.ast.decl(did).kind;
+		if (dk is AstDeclKind.Module as m) {
+			self.resolver.current_module = m.full_path;
 			self.symtab.set_current_module(m.full_path);
 		}
 	}
 
-	// `use a.b.c.Sym as Alias;` -> writes an ImportBinding:
-	// the name `Alias` (or `Sym` when there is no alias) resolves to `Sym` of the module.
-	// `use a.b.c.*;` -> wildcard import of the whole module a.b.c
-	pub fn collect_use(&self, node: *AstNode) {
-		if (node is UseDecl as u) {
+	pub fn collect_use(&self, did: DeclId) {
+		val dk = self.ast.decl(did).kind;
+		if (dk is AstDeclKind.Use as u) {
+			val path = self.ast.str_list(u.path);
 			if (u.wildcard) {
-				val w_mod = str_join_dots(u.path, u.path.len);
-				if (!self.symtab.has_wildcard(self.current_module, w_mod)) {
+				val w_mod = str_join_dots(path, path.len);
+				if (!self.symtab.has_wildcard(self.resolver.current_module, w_mod)) {
 					self.symtab.add_import(w_mod, "", "", true);
 				}
 				return;
 			}
 
-			// The last segment of the path is the symbol name, the rest is the module path
-			if (u.path.len < 2) return;
-			val mod_name = str_join_dots(u.path, u.path.len - 1);
-
-			// Missing/failed module was already reported by ModuleLoader
+			if (path.len < 2) return;
+			val mod_name = str_join_dots(path, path.len - 1);
 			if (!self.symtab.module_exists(mod_name)) return;
 
 			val target = self.symtab.lookup_in_module(mod_name, u.symbol_name);
-			if (target == null) {
-				// Generic struct/function templates are not registered as symbols.
+			if (target is .NONE) {
 				if (self.template_in_module(mod_name, u.symbol_name)) return;
-				if (self.symtab.find_trait(u.symbol_name) != null) return;
-				self.report_error(node, "Symbol '${u.symbol_name}' not found in module '${mod_name}'");
+				if (self.types.find_trait(u.symbol_name) is .SOME) return;
+				self.emit_decl(did, DeclDiag.symbol_not_in_module(u.symbol_name, mod_name));
 				return;
 			}
 
 			var local_name = u.symbol_name;
 			if (!u.alias.empty()) local_name = u.alias;
-			if (self.symtab.explicit_imports["${self.current_module}::${local_name}"] != null) return;
+			if (self.symtab.explicit_imports["${self.resolver.current_module}::${local_name}"] != null) return;
 			self.symtab.add_import(mod_name, u.symbol_name, local_name, false);
 		}
 	}
 
-	// Registers a struct's name with an opaque type, without resolving its fields.
-	// Every struct gets one before the definition pass, so a field may mention a
-	// type from a module that imports us back (import cycles). Idempotent.
-	fn declare_struct_shell(&self, node: &AstNode, s: *StructDecl) {
-		val c_name = self.effective_c_name(node, s.name, s.type_params.empty());
-		val s_type = self.arena.struct_type(s.name, List<StructField>());
-		if (s_type is TypePayload.Struct as st_p) {
-			val st = st_p.info;
-			st.c_name = c_name;
-			st.module = self.current_module;
-			st.is_defined = false;
-		}
-		self.symtab.register_struct_type(s_type);
+	fn declare_struct_shell(&self, did: DeclId, s: AstStructDecl) {
+		val sp = self.ast.decl_span(did);
+		val c_name = self.effective_c_name(did, s.name, s.type_params.empty());
+		val st = StructType(s.name, c_name, List<StructField>(), List<MethodId>(), self.resolver.current_module, false, false);
+		val s_type = self.types.add_struct_raw(st, 0, 1);
 		val ok = self.symtab.define_global(
-			Symbol(s.name, c_name, SymbolKind.STRUCT, s_type, false, s.public, node.span.line, node.span.col, node)
+			Symbol(s.name, c_name, SymbolKind.STRUCT, s_type, false, s.public, sp.line, sp.col, Option<DeclId>.SOME(did))
 		);
-		if (!ok) self.report_error(node, "Duplicate struct declaration '${s.name}'");
+		if (!ok) self.emit_span(sp, DeclDiag.duplicate_decl("struct", s.name));
 	}
 
-	fn declare_object_shell(&self, node: &AstNode, obj: *ObjectDecl) {
+	fn declare_object_shell(&self, did: DeclId, obj: AstObjectDecl) {
+		val sp = self.ast.decl_span(did);
 		val c_name = self.c_name_for(obj.name);
-		val o_type = self.arena.struct_type(obj.name, List<StructField>());
-		if (o_type is TypePayload.Struct as st_p) {
-			val st = st_p.info;
-			st.c_name = c_name;
-			st.module = self.current_module;
-			st.is_defined = true;
-			st.is_object = true;
-		}
+		val st = StructType(obj.name, c_name, List<StructField>(), List<MethodId>(), self.resolver.current_module, false, true, false, true, false);
+		val o_type = self.types.add_struct_raw(st, 0, 1);
 		val ok = self.symtab.define_global(
-			Symbol(obj.name, c_name, SymbolKind.OBJECT, o_type, false, obj.public, node.span.line, node.span.col, node)
+			Symbol(obj.name, c_name, SymbolKind.OBJECT, o_type, false, obj.public, sp.line, sp.col, Option<DeclId>.SOME(did))
 		);
-		if (!ok) self.report_error(node, "Duplicate object declaration '${obj.name}'");
+		if (!ok) self.emit_span(sp, DeclDiag.duplicate_decl("object", obj.name));
 	}
 
-	pub fn collect_object(&self, node: &AstNode) {
-		if (node is ObjectDecl as obj) {
-			val obj_sym = self.symtab.lookup_in_module(self.current_module, obj.name);
-			if (obj_sym == null || obj_sym.kind != SymbolKind.OBJECT) return;
-			if (obj_sym.type_ptr is TypePayload.Struct as s) {
-				val obj_ty = obj_sym.type_ptr;
+	pub fn collect_object(&self, did: DeclId) {
+		val dk = self.ast.decl(did).kind;
+		if (dk is AstDeclKind.Object as obj) {
+			val obj_sym_opt = self.symtab.lookup_in_module(self.resolver.current_module, obj.name);
+			if (obj_sym_opt is .NONE) return;
+			val obj_sym_id = obj_sym_opt.unwrap_or(SymbolId(0));
+			val obj_sym = self.symtab[obj_sym_id];
+			if (obj_sym.kind != SymbolKind.OBJECT) return;
+			val sid_opt = self.types.struct_id_of(obj_sym.type_id);
+			if (sid_opt is .SOME as sid) {
+				val obj_ty = obj_sym.type_id;
 				val obj_c_name = obj_sym.c_name;
 				val orig_name = obj.name;
 
-				self.current_self_type = obj_ty;
-				for (cnode in obj.consts) {
-					self.collect_const_named(cnode, orig_name);
+				self.resolver.current_self_type = Option<TypeId>.SOME(obj_ty);
+				for (i in 0..<obj.consts.count) {
+					self.collect_const_named(self.ast.decl_at(obj.consts, i), orig_name);
 				}
-				self.collect_object_methods(orig_name, obj, obj_c_name, s.info);
-				self.symtab.set_ident_name(node, obj_c_name);
-				self.current_self_type = null;
+				self.collect_object_methods(orig_name, obj.read(), obj_c_name, sid.value);
+				self.symtab.set_decl_c_name(did, obj_c_name);
+				self.resolver.current_self_type = Option<TypeId>.NONE;
 			}
 		}
 	}
 
-	pub fn collect_struct(&self, node: &AstNode) {
-		if (node is StructDecl as s) {
-			// Generic structs are registered as templates and instantiated on use.
-			if (s.type_params.len > 0) return;
+	pub fn collect_struct(&self, did: DeclId) {
+		val d = self.ast.decl(did);
+		if (d.kind is AstDeclKind.Struct as s) {
+			if (!s.type_params.empty()) return;
 
 			if (s.forward || s.fields.empty()) {
-				self.report_error(
-					node,
-					"Struct '${s.name}' must declare at least one field; use 'object ${s.name} { ... }' for static functions and constants"
-				);
+				self.emit_span(d.span, DeclDiag.struct_requires_field(s.name));
 				return;
 			}
 
-			val existing = self.symtab.lookup_in_module(self.current_module, s.name);
-			if (
-				existing != null &&
-				existing.kind == SymbolKind.STRUCT &&
-				existing.type_ptr is TypePayload.Struct as ex_s &&
-				!ex_s.info.is_defined
-			) {
-				// Definition of a forward-declared struct: complete the same type.
-				val fwd_type = self.symtab.find_struct_type(existing.c_name) ?: return;
-				val fwd_st_opt: ?&StructType = when (fwd_type) {
-					is TypePayload.Struct as s -> s.info;
-					else -> null;
-				};
-				val fwd_st = fwd_st_opt ?: return;
-				fwd_st.is_defined = true;
-				val def_name = s.name;
-				self.symtab.set_ident_name(node, fwd_st.c_name);
-				var fwd_private = false;
-				for (f in s.fields) {
-					val f_type = self.resolve_ast_type(f.type_node);
-					if (f_type.kind == DataType.FN) {
-						self.report_error(f.type_node, "Struct field '${f.name}' cannot have a lambda/closure type");
+			val existing_opt = self.symtab.lookup_in_module(self.resolver.current_module, s.name);
+			if (existing_opt is .SOME as ex_id) {
+				val existing = self.symtab[ex_id.value];
+				if (existing.kind == SymbolKind.STRUCT) {
+					val fwd_sid_opt = self.types.struct_id_of(existing.type_id);
+					if (fwd_sid_opt is .SOME as fsid && !self.types[fsid.value].is_defined) {
+						val fwd_sid = fsid.value;
+						val fwd_type = self.types[fwd_sid].type_id;
+						val fwd_c_name = self.types[fwd_sid].c_name;
+						self.types.set_struct_defined(fwd_sid, true);
+						val def_name = s.name;
+						self.symtab.set_decl_c_name(did, fwd_c_name);
+						var fwd_private = false;
+						var fwd_fields = List<StructField>();
+						for (i in 0..<s.fields.count) {
+							val f = self.ast.struct_field_at(s.fields, i);
+							val f_type = self.resolve_ast_type(f.type_ref);
+							if (self.types.type_kind(f_type) == DataType.FN) {
+								self.emit_type(f.type_ref, DeclDiag.struct_field_lambda(f.name));
+							}
+							fwd_fields += StructField(f.name, f_type, 0, f.public, f.default_val);
+							if (!f.public) fwd_private = true;
+						}
+						self.types.set_struct_fields(fwd_sid, fwd_fields);
+						self.types.set_struct_has_private(fwd_sid, fwd_private);
+						self.types.layout_struct(fwd_type);
+
+						self.symtab.define_global(Symbol(
+							def_name, fwd_c_name, SymbolKind.STRUCT, fwd_type,
+							false, s.public, d.span.line, d.span.col, Option<DeclId>.SOME(did)
+						));
+						return;
 					}
-					fwd_st.fields += StructField(f.name, f_type, 0, f.public, f.default_val);
-					if (!f.public) fwd_private = true;
 				}
-				fwd_st.has_private = fwd_private;
-				fwd_type.layout_struct();
-
-				// The definition lives in a different module than the forward
-				// declaration, so that module needs its own handle on the type.
-				self.symtab.define_global(Symbol(
-					def_name, fwd_st.c_name, SymbolKind.STRUCT, fwd_type,
-					false, s.public, node.span.line, node.span.col, node
-				));
-				return;
 			}
 
-			val c_name = self.effective_c_name(node, s.name, s.type_params.empty());
-			val s_type = self.arena.struct_type(s.name, List<StructField>());
-			val s_info_opt: ?&StructType = when (s_type) {
-				is TypePayload.Struct as sp -> sp.info;
-				else -> null;
-			};
-			val s_info = s_info_opt ?: return;
-			s_info.c_name = c_name;
-			self.symtab.register_struct_type(s_type);
+			val c_name = self.effective_c_name(did, s.name, s.type_params.empty());
+			val st = StructType(s.name, c_name, List<StructField>(), List<MethodId>(), self.resolver.current_module, false);
+			val s_type = self.types.add_struct_raw(st, 0, 1);
+			val sid_opt = self.types.struct_id_of(s_type);
+			if (sid_opt is .NONE) return;
+			val sid = sid_opt.unwrap_or(StructId(0));
 			val ok = self.symtab.define_global(
-				Symbol(s.name, c_name, SymbolKind.STRUCT, s_type, false, s.public, node.span.line, node.span.col, node)
+				Symbol(s.name, c_name, SymbolKind.STRUCT, s_type, false, s.public, d.span.line, d.span.col, Option<DeclId>.SOME(did))
 			);
-			if (!ok) self.report_error(node, "Duplicate struct declaration '${s.name}'");
+			if (!ok) self.emit_span(d.span, DeclDiag.duplicate_decl("struct", s.name));
 
-			self.symtab.set_ident_name(node, c_name);
+			self.symtab.set_decl_c_name(did, c_name);
 
 			var has_private = false;
-			for (f in s.fields) {
-				val f_type = self.resolve_ast_type(f.type_node);
-				if (f_type.kind == DataType.FN) {
-					self.report_error(f.type_node, "Struct field '${f.name}' cannot have a lambda/closure type");
+			var fields = List<StructField>();
+			for (i in 0..<s.fields.count) {
+				val f = self.ast.struct_field_at(s.fields, i);
+				val f_type = self.resolve_ast_type(f.type_ref);
+				if (self.types.type_kind(f_type) == DataType.FN) {
+					self.emit_type(f.type_ref, DeclDiag.struct_field_lambda(f.name));
 				}
-				s_info.fields += StructField(f.name, f_type, 0, f.public, f.default_val);
+				fields += StructField(f.name, f_type, 0, f.public, f.default_val);
 				if (!f.public) has_private = true;
 			}
-			s_info.module = self.current_module;
-			s_type.layout_struct();
+			self.types.set_struct_fields(sid, fields);
+			self.types.set_struct_has_private(sid, has_private);
+			self.types.layout_struct(s_type);
 		}
 	}
 
-	pub fn collect_fn(&self, node: &AstNode) {
-		if (node is FnDecl as f) {
-			// Generic functions are registered as templates and instantiated on use.
-			if (f.type_params.len > 0) return;
-			self.validate_fn_lambda_rules(node, f);
-			var param_types = List<*Type>();
+	pub fn collect_fn(&self, did: DeclId) {
+		val d = self.ast.decl(did);
+		if (d.kind is AstDeclKind.Fn as f) {
+			if (!f.type_params.empty()) return;
+			self.validate_fn_lambda_rules(did);
+			var param_types = List<TypeId>();
 
 			var is_vararg = false;
-			for (p in f.params) {
+			for (i in 0..<f.params.count) {
+				val p = self.ast.param_at(f.params, i);
 				if (p.name == "self") {
-					self.report_error(node, "Top-level function '${f.name}' cannot have a 'self' parameter");
+					self.emit_span(d.span, DeclDiag.top_level_fn_self(f.name));
 				}
-				if (p.type_node is VariadicType) is_vararg = true;
-				val p_type = if (p.type_node != null) self.resolve_ast_type(p.type_node) else self.prims().t_none();
-				param_types += p_type;
+				if (p.type_ref is .SOME as pty) {
+					if (self.ast.type_ref(pty.value).kind is AstTypeKind.Variadic) is_vararg = true;
+					param_types += self.resolve_ast_type(pty.value);
+				} else {
+					param_types += self.types.t_none();
+				}
 			}
 
-			val ret_type = if (f.return_type != null) self.resolve_ast_type(f.return_type)
-			else if (f.name == "main") self.prims().t_none()
-			else self.infer_decl_return_type(node, f) ?: self.prims().t_none();
+			var ret_type = self.types.t_none();
+			if (f.return_type is .SOME as rty) {
+				ret_type = self.resolve_ast_type(rty.value);
+			} else if (f.name != "main") {
+				val inf = self.infer_decl_return_type(f.read());
+				if (inf is .SOME as iv) {
+					ret_type = iv.value;
+					self.symtab.set_decl_var_type(did, iv.value);
+				}
+			}
 
-			val fn_type = self.arena.fn_type(param_types, ret_type, is_vararg);
-			self.symtab.register_fn_type(fn_type);
-			val c_name = self.effective_c_name(node, f.name, self.is_extern);
+			val fn_type = self.types.fn_type(param_types, ret_type, is_vararg);
+			val c_name = self.effective_c_name(did, f.name, self.resolver.is_extern);
 			val ok = self.symtab.define_global(
-				Symbol(f.name, c_name, SymbolKind.FN, fn_type, false, f.public, node.span.line, node.span.col, node)
+				Symbol(f.name, c_name, SymbolKind.FN, fn_type, false, f.public, d.span.line, d.span.col, Option<DeclId>.SOME(did))
 			);
-			if (!ok) self.report_error(node, "Duplicate function declaration '${f.name}'");
+			if (!ok) self.emit_span(d.span, DeclDiag.duplicate_decl("function", f.name));
 
-			self.symtab.set_ident_name(node, c_name);
+			self.symtab.set_decl_c_name(did, c_name);
 		}
 	}
 
-	pub fn collect_enum(&self, node: &AstNode) {
-		if (node is EnumDecl as e) {
-			val under_type = if (e.underlying_type != null) self.resolve_ast_type(e.underlying_type)
-			else self.prims().t_prim(Type.i32());
+	fn enum_has_payload(*self, members: AstRange): bool {
+		for (i in 0..<members.count) {
+			if (!self.ast.enum_member_at(members, i).payload.empty()) return true;
+		}
+		return false;
+	}
 
-			val is_payload = e.members.any_ptr { m -> !m.payload.empty() };
+	pub fn collect_enum(&self, did: DeclId) {
+		val d = self.ast.decl(did);
+		if (d.kind is AstDeclKind.Enum as e) {
+			val under_type = if (e.underlying_type.is_some()) self.resolve_ast_type(e.underlying_type.unwrap_or(TypeRefId(0)))
+				else self.types.t_i32();
+
+			val is_payload = self.enum_has_payload(e.members);
 			if (is_payload) {
-				self.collect_payload_enum(node, e, under_type);
+				self.collect_payload_enum(did, e.read(), under_type);
 				return;
 			}
 
-			val is_int = under_type.is_integer();
-			val is_str = under_type.kind == DataType.STR;
-			val is_char = under_type.kind == DataType.CHAR;
-			val is_float = under_type.is_float();
-			val is_bool = under_type.kind == DataType.BOOL;
+			val uk = self.types.type_kind(under_type);
+			val is_int = self.types.is_integer(under_type);
+			val is_str = uk == DataType.STR;
+			val is_char = uk == DataType.CHAR;
+			val is_float = self.types.is_float(under_type);
+			val is_bool = uk == DataType.BOOL;
 
 			if (!is_int && !is_str && !is_char && !is_float && !is_bool) {
-				self.report_error(node, "Enum underlying type must be a primitive type (integer, float, char, str, or bool)");
+				self.emit_span(d.span, DeclDiag.enum_underlying_type_primitive());
 			}
 
-			var members = List<*EnumMemberInfo>();
-			var next_int_val = 0;
-			for (m in e.members) {
-				val mi = self.collect_enum_member(node, m, under_type, next_int_val);
-				if (under_type.is_integer()) next_int_val = mi.value + 1;
+			var members = List<EnumMemberInfo>();
+			var next_int_val: i64 = 0;
+			for (i in 0..<e.members.count) {
+				val m = self.ast.enum_member_at(e.members, i);
+				val mi = self.collect_enum_member(d.span, m, under_type, next_int_val);
+				if (is_int) next_int_val = mi.value + 1;
 				members += mi;
 			}
 
-			val c_name = self.effective_c_name(node, e.name, !is_payload);
-			val info = self.arena.create_val(EnumInfo(e.name, c_name, under_type, members));
-
-			// The symbol's type is an integer type that carries the EnumInfo, so enum
-			// values stay usable in arithmetic/comparisons while `.value` is recognized.
-			val carrier = self.arena.create_val(Type(under_type.kind, under_type.size, under_type.align, TypePayload.Enum(info)));
+			val c_name = self.effective_c_name(did, e.name, !is_payload);
+			val eid = self.types.add_enum(EnumInfo(e.name, c_name, under_type, members));
+			val carrier = self.types[eid].type_id;
 
 			val ok = self.symtab.define_global(
-				Symbol(e.name, c_name, SymbolKind.ENUM, carrier, false, e.public, node.span.line, node.span.col, node)
+				Symbol(e.name, c_name, SymbolKind.ENUM, carrier, false, e.public, d.span.line, d.span.col, Option<DeclId>.SOME(did))
 			);
-			if (!ok) self.report_error(node, "Duplicate enum declaration '${e.name}'");
+			if (!ok) self.emit_span(d.span, DeclDiag.duplicate_decl("enum", e.name));
 
-			self.symtab.register_enum_info(info);
-			self.symtab.set_ident_name(node, c_name);
+			self.symtab.set_decl_c_name(did, c_name);
 		}
 	}
 
 	fn collect_enum_member(
-		&self, node: *AstNode, m: *EnumMember, under_type: *Type, current_int_val: i64
-	): *EnumMemberInfo {
-		var v = 0;
+		&self, decl_span: Span, m: EnumMember, under_type: TypeId, current_int_val: i64
+	): EnumMemberInfo {
+		var v: i64 = 0;
 		var raw_text = "";
 		var lit_kind = Literal.INTEGER;
+		val uk = self.types.type_kind(under_type);
 
-		when (under_type) {
-			.is_integer() -> {
-				v = current_int_val;
-				if (m.value != null) v = self.enum_const_i64(m.value);
-				raw_text = "${v}";
-				lit_kind = Literal.INTEGER;
-			}
-			.kind == DataType.STR -> {
-				lit_kind = Literal.STRING;
-				raw_text = self.eval_str_enum_member(m);
-			}
-			.kind == DataType.CHAR -> {
-				lit_kind = Literal.CHARACTER;
-				raw_text = self.eval_char_enum_member(node, m);
-			}
-			.is_float() -> {
-				lit_kind = Literal.FLOAT;
-				raw_text = self.eval_float_enum_member(node, m);
-			}
-			.kind == DataType.BOOL -> {
-				lit_kind = Literal.BOOLEAN;
-				raw_text = self.eval_bool_enum_member(node, m);
-			}
+		if (self.types.is_integer(under_type)) {
+			v = current_int_val;
+			if (m.value is .SOME as mv) v = self.enum_const_i64(mv.value);
+			raw_text = "${v}";
+			lit_kind = Literal.INTEGER;
+		} else if (uk == DataType.STR) {
+			lit_kind = Literal.STRING;
+			raw_text = self.eval_str_enum_member(m);
+		} else if (uk == DataType.CHAR) {
+			lit_kind = Literal.CHARACTER;
+			raw_text = self.eval_char_enum_member(decl_span, m);
+		} else if (self.types.is_float(under_type)) {
+			lit_kind = Literal.FLOAT;
+			raw_text = self.eval_float_enum_member(decl_span, m);
+		} else if (uk == DataType.BOOL) {
+			lit_kind = Literal.BOOLEAN;
+			raw_text = self.eval_bool_enum_member(decl_span, m);
 		}
 
-		return self.arena.create_val(EnumMemberInfo(m.name, v, null, "", raw_text, lit_kind));
+		return EnumMemberInfo(m.name, v, Option<TypeId>.NONE, "", raw_text, lit_kind);
 	}
 
-	fn eval_str_enum_member(&self, m: *EnumMember): str {
-		if (m.value == null) return "\"${m.name}\"";
-		if (m.value is LiteralExpr as lit && lit.literal_kind == Literal.STRING) return lit.raw_text;
-		self.report_error(m.value, "Enum member value for 'str' enum must be a string literal");
+	fn eval_str_enum_member(&self, m: EnumMember): str {
+		if (m.value is .SOME as mv) {
+			val ek = self.ast.expr(mv.value).kind;
+			if (ek is AstExprKind.Literal as lit && lit.literal_kind == Literal.STRING) return lit.raw_text;
+			self.emit_expr(mv.value, DeclDiag.enum_value_not_str());
+		}
 		return "\"${m.name}\"";
 	}
 
-	fn eval_char_enum_member(&self, node: *AstNode, m: *EnumMember): str {
-		if (m.value != null) {
-			if (m.value is LiteralExpr as lit && lit.literal_kind == Literal.CHARACTER) return lit.raw_text;
-			self.report_error(m.value, "Enum member value for 'char' enum must be a character literal");
+	fn eval_char_enum_member(&self, decl_span: Span, m: EnumMember): str {
+		if (m.value is .SOME as mv) {
+			val ek = self.ast.expr(mv.value).kind;
+			if (ek is AstExprKind.Literal as lit && lit.literal_kind == Literal.CHARACTER) return lit.raw_text;
+			self.emit_expr(mv.value, DeclDiag.enum_value_not_char());
 			return "'?'";
 		}
-		self.report_error(node, "Enum member '${m.name}' of 'char' enum requires an explicit character literal");
+		self.emit_span(decl_span, DeclDiag.enum_char_requires_explicit(m.name));
 		return "'?'";
 	}
 
-	fn eval_float_enum_member(&self, node: *AstNode, m: *EnumMember): str {
-		if (m.value != null) {
-			if (m.value is LiteralExpr as lit && lit.literal_kind in [Literal.FLOAT, Literal.INTEGER]) {
+	fn eval_float_enum_member(&self, decl_span: Span, m: EnumMember): str {
+		if (m.value is .SOME as mv) {
+			val ek = self.ast.expr(mv.value).kind;
+			if (ek is AstExprKind.Literal as lit && lit.literal_kind in [Literal.FLOAT, Literal.INTEGER]) {
 				return lit.raw_text;
 			}
-			self.report_error(m.value, "Enum member value for float enum must be a number literal");
+			self.emit_expr(mv.value, DeclDiag.enum_value_not_float());
 			return "0.0";
 		}
-		self.report_error(node, "Enum member '${m.name}' of float enum requires an explicit float literal");
+		self.emit_span(decl_span, DeclDiag.enum_float_requires_explicit(m.name));
 		return "0.0";
 	}
 
-	fn eval_bool_enum_member(&self, node: *AstNode, m: *EnumMember): str {
-		if (m.value != null) {
-			if (m.value is LiteralExpr as lit && lit.literal_kind == Literal.BOOLEAN) return lit.raw_text;
-			self.report_error(m.value, "Enum member value for 'bool' enum must be a bool literal");
+	fn eval_bool_enum_member(&self, decl_span: Span, m: EnumMember): str {
+		if (m.value is .SOME as mv) {
+			val ek = self.ast.expr(mv.value).kind;
+			if (ek is AstExprKind.Literal as lit && lit.literal_kind == Literal.BOOLEAN) return lit.raw_text;
+			self.emit_expr(mv.value, DeclDiag.enum_value_not_bool());
 			return "false";
 		}
-		self.report_error(node, "Enum member '${m.name}' of 'bool' enum requires an explicit bool literal");
+		self.emit_span(decl_span, DeclDiag.enum_bool_requires_explicit(m.name));
 		return "false";
 	}
 
-	// A payload enum becomes a struct: a `tag` field plus a union of per-variant
-	// payload structs. Each variant gets its own struct type named `Enum.Variant`
-	// (so an `is` pattern can name it) and an `Enum.Variant__TAG` constant symbol.
 	fn collect_tagged_union(
-		&self, node: &AstNode, name: str,
-		*decl_members: List<EnumMember>, public: bool,
-		under_type: *Type, is_fault: bool
+		&self, did: DeclId, name: str,
+		decl_members: AstRange, public: bool,
+		under_type: TypeId, is_fault: bool
 	): str {
+		val decl_span = self.ast.decl_span(did);
 		val c_name = self.c_name_for(name);
-		val tag_ty = self.prims().t_prim(Type.i32());
-		val enum_ty = self.arena.struct_type(name, List<StructField>());
-		if (enum_ty is TypePayload.Struct as enum_p) {
-			val enum_st = enum_p.info;
-			enum_st.c_name = c_name;
-			enum_st.module = self.current_module;
-			enum_st.is_fault = is_fault;
-			enum_st.fields += StructField("tag", tag_ty, 0, true, null);
-		}
+		val tag_ty = self.types.t_i32();
+		var enum_fields = List<StructField>();
+		enum_fields += StructField("tag", tag_ty, 0, true, Option<ExprId>.NONE);
+		val enum_st = StructType(name, c_name, enum_fields, List<MethodId>(), self.resolver.current_module, false, true, is_fault);
+		val enum_ty = self.types.add_struct_raw(enum_st, 0, 8);
 
-		var members = List<*EnumMemberInfo>();
+		var members = List<EnumMemberInfo>();
 		var seen_names = HashSet<str>();
-		var max_payload = 1;
-		var max_align: usz = tag_ty.align;
-		var idx = 0;
+		var max_payload: usz = 1;
+		var max_align: usz = self.types.type_align(tag_ty);
+		var idx: i64 = 0;
 
-		for (m in decl_members) {
+		for (i in 0..<decl_members.count) {
+			val m = self.ast.enum_member_at(decl_members, i);
 			if (m.name in seen_names) {
 				val kind_lbl = if (is_fault) "fault" else "enum";
-				self.report_error(node, "Duplicate variant '${m.name}' in ${kind_lbl} '${name}'");
+				self.emit_span(decl_span, DeclDiag.duplicate_variant(m.name, kind_lbl, name));
 				continue;
 			}
 			seen_names += m.name;
 
 			val v_name = "${name}.${m.name}";
 			val v_c = "${c_name}__${m.name}";
-			val v_ty = self.arena.struct_type(v_name, List<StructField>());
-			val v_st_opt: ?&StructType = when (v_ty) {
-				is TypePayload.Struct as v_p -> v_p.info;
-				else -> null;
-			};
-			val v_st = v_st_opt ?: continue;
-			v_st.c_name = v_c;
-			v_st.module = self.current_module;
-			for (f in m.payload) {
-				val f_ty = self.resolve_ast_type(f.type_node);
-				if (f_ty.kind == DataType.FN) {
+			val v_st = StructType(v_name, v_c, List<StructField>(), List<MethodId>(), self.resolver.current_module, false);
+			val v_ty = self.types.add_struct_raw(v_st, 0, 1);
+			val v_sid_opt = self.types.struct_id_of(v_ty);
+			if (v_sid_opt is .NONE) continue;
+			val v_sid = v_sid_opt.unwrap_or(StructId(0));
+			var v_fields = List<StructField>();
+			for (j in 0..<m.payload.count) {
+				val f = self.ast.enum_field_at(m.payload, j);
+				val f_ty = self.resolve_ast_type(f.type_ref);
+				if (self.types.type_kind(f_ty) == DataType.FN) {
 					val lbl = if (is_fault) "Fault" else "Enum";
-					self.report_error(f.type_node, "${lbl} payload field '${f.name}' cannot have a lambda/closure type");
+					self.emit_type(f.type_ref, DeclDiag.variant_field_lambda(lbl, f.name));
 				}
-				v_st.fields += StructField(f.name, f_ty, 0, true, null);
+				v_fields += StructField(f.name, f_ty, 0, true, Option<ExprId>.NONE);
 			}
-			v_ty.layout_struct();
-			if (v_ty.size == 0) {
-				v_ty.size = 1;
-				v_ty.align = 1;
+			self.types.set_struct_fields(v_sid, v_fields);
+			self.types.layout_struct(v_ty);
+			if (self.types.type_size(v_ty) == 0) {
+				self.types.set_type_size_align(v_ty, 1, 1);
 			}
-			self.symtab.register_struct_type(v_ty);
 
 			self.symtab.define_global(
-				Symbol(v_name, v_c, SymbolKind.STRUCT, v_ty, false, public, m.span.line, m.span.col, node)
+				Symbol(v_name, v_c, SymbolKind.STRUCT, v_ty, false, public, m.span.line, m.span.col, Option<DeclId>.SOME(did))
 			);
-			if (self.symtab.lookup(m.name) == null) {
+			if (self.symtab.lookup(m.name) is .NONE) {
 				self.symtab.define_global(
-					Symbol(m.name, v_c, SymbolKind.STRUCT, v_ty, false, public, m.span.line, m.span.col, node)
+					Symbol(m.name, v_c, SymbolKind.STRUCT, v_ty, false, public, m.span.line, m.span.col, Option<DeclId>.SOME(did))
 				);
 			}
 			self.symtab.define_global(
-				Symbol("${v_name}__TAG", "${v_c}__TAG", SymbolKind.CONST, tag_ty, false, false, m.span.line, m.span.col, null)
+				Symbol("${v_name}__TAG", "${v_c}__TAG", SymbolKind.CONST, tag_ty, false, false, m.span.line, m.span.col, Option<DeclId>.NONE)
 			);
 
 			val err_code: u32 = if (is_fault) self.symtab.alloc_fault_code() else 0;
 			val desc = if (is_fault) (
 				if (!m.description.empty()) m.description else "${name}.${m.name}"
 			) else "";
-			val mi = self.arena.create_val(
-				EnumMemberInfo(m.name, idx, v_ty, "u.${m.name}", "", Literal.INTEGER, err_code, desc)
-			);
-			members += mi;
+			members += EnumMemberInfo(m.name, idx, Option<TypeId>.SOME(v_ty), "u.${m.name}", "", Literal.INTEGER, err_code, desc);
 
-			if (v_ty.size > max_payload) max_payload = v_ty.size;
-			if (v_ty.align > max_align) max_align = v_ty.align;
+			val vsz = self.types.type_size(v_ty);
+			val valn = self.types.type_align(v_ty);
+			if (vsz > max_payload) max_payload = vsz;
+			if (valn > max_align) max_align = valn;
 			idx = idx + 1;
 		}
 
-		// Layout matches LLVM representation:
-		//   fault:   { i32 tag, u32 __err_code, %kobel_loc (32B), [max(1, ceil(pay/8)) x i64] }
-		//   payload: { i64 tag_and_pad, [max(1, ceil(pay/8)) x i64] }
 		if (max_align < 8) max_align = 8;
 		val hdr_sz: usz = if (is_fault) 40 else 8;
 		var pay: usz = if (max_payload < 8) 8 else max_payload;
 		val prem = pay % 8;
 		if (prem != 0) pay = pay + (8 - prem);
-		enum_ty.align = max_align;
-		enum_ty.size = hdr_sz + pay;
-		self.symtab.register_struct_type(enum_ty);
+		self.types.set_type_size_align(enum_ty, hdr_sz + pay, max_align);
 
-		val info = self.arena.create_val(EnumInfo(name, c_name, under_type, members, true, "tag", is_fault));
-		self.symtab.register_enum_info(info);
+		self.types.add_enum(EnumInfo(name, c_name, under_type, members, true, "tag", is_fault));
 
 		val ok = self.symtab.define_global(
-			Symbol(name, c_name, SymbolKind.STRUCT, enum_ty, false, public, node.span.line, node.span.col, node)
+			Symbol(name, c_name, SymbolKind.STRUCT, enum_ty, false, public, decl_span.line, decl_span.col, Option<DeclId>.SOME(did))
 		);
 		if (!ok) {
 			val kind_lbl = if (is_fault) "fault" else "enum";
-			self.report_error(node, "Duplicate ${kind_lbl} declaration '${name}'");
+			self.emit_span(decl_span, DeclDiag.duplicate_decl(kind_lbl, name));
 		}
 		return c_name;
 	}
 
-	fn collect_payload_enum(&self, node: &AstNode, e: *EnumDecl, under_type: *Type) {
-		if (e.underlying_type != null) {
-			self.report_error(node, "A payload enum cannot declare an underlying type");
+	fn collect_payload_enum(&self, did: DeclId, e: AstEnumDecl, under_type: TypeId) {
+		if (e.underlying_type.is_some()) {
+			self.emit_decl(did, DeclDiag.payload_enum_underlying_type());
 		}
-		val c_name = self.collect_tagged_union(node, e.name, e.members, e.public, under_type, false);
-		self.symtab.set_ident_name(node, c_name);
+		val c_name = self.collect_tagged_union(did, e.name, e.members, e.public, under_type, false);
+		self.symtab.set_decl_c_name(did, c_name);
 	}
 
-	pub fn collect_fault(&self, node: &AstNode) {
-		if (node is FaultDecl as flt) {
-			val under_type = self.prims().t_prim(Type.i32());
-			val c_name = self.collect_tagged_union(node, flt.name, flt.members, flt.public, under_type, true);
-			self.symtab.set_ident_name(node, c_name);
+	pub fn collect_fault(&self, did: DeclId) {
+		val dk = self.ast.decl(did).kind;
+		if (dk is AstDeclKind.Fault as flt) {
+			val under_type = self.types.t_i32();
+			val c_name = self.collect_tagged_union(did, flt.name, flt.members, flt.public, under_type, true);
+			self.symtab.set_decl_c_name(did, c_name);
 		}
 	}
 
-	fn collect_const_named(&self, node: &AstNode, owner_prefix: str = "") {
-		if (node is ConstDecl as c) {
+	fn collect_const_named(&self, did: DeclId, owner_prefix: str = "") {
+		val d = self.ast.decl(did);
+		if (d.kind is AstDeclKind.Const as c) {
 			if (c.is_mut && c.public) {
-				self.report_error(node, "Module-level 'var' cannot be 'pub'; expose functions instead");
+				self.emit_span(d.span, DeclDiag.pub_module_var());
 			}
 			val kind_label = if (c.is_mut) "Global variable" else "Constant";
-			val c_type = if (c.type_node != null) self.resolve_ast_type(c.type_node)
-			else self.infer_const_type(c.value) ?: self.prims().t_prim(Type.i32());
-			if (c_type.kind == DataType.FN) {
-				self.report_error(node, "${kind_label} '${c.name}' cannot have a lambda/closure type");
+			var c_type = self.types.t_i32();
+			if (c.type_ref is .SOME as cty) {
+				c_type = self.resolve_ast_type(cty.value);
+			} else if (c.value is .SOME as cv) {
+				val inf = self.infer_const_type(cv.value);
+				if (inf is .SOME as iv) c_type = iv.value;
 			}
-			self.symtab.set_var_type(node, c_type);
+			if (self.types.type_kind(c_type) == DataType.FN) {
+				self.emit_span(d.span, DeclDiag.global_lambda_type(kind_label, c.name));
+			}
+			self.symtab.set_decl_var_type(did, c_type);
 
 			val full_name = if (owner_prefix.empty()) c.name else "${owner_prefix}__${c.name}";
 			val c_name = self.c_name_for(full_name);
 			val sym_kind = if (c.is_mut) SymbolKind.VAR else SymbolKind.CONST;
 			val ok = self.symtab.define_global(
-				Symbol(full_name, c_name, sym_kind, c_type, c.is_mut, c.public, node.span.line, node.span.col, node)
+				Symbol(full_name, c_name, sym_kind, c_type, c.is_mut, c.public, d.span.line, d.span.col, Option<DeclId>.SOME(did))
 			);
 			if (!ok) {
 				val dup_kind = if (c.is_mut) "global var" else "const";
-				self.report_error(node, "Duplicate ${dup_kind} declaration '${c.name}'");
+				self.emit_span(d.span, DeclDiag.duplicate_decl(dup_kind, c.name));
 			}
 
-			self.symtab.set_ident_name(node, c_name);
+			self.symtab.set_decl_c_name(did, c_name);
 		}
 	}
 
-	pub fn collect_const(&self, node: &AstNode) => self.collect_const_named(node);
+	pub fn collect_const(&self, did: DeclId) => self.collect_const_named(did);
 
-	pub fn collect_extern_block(&self, node: *AstNode) {
-		if (node is ExternBlock as ext) {
+	pub fn collect_extern_block(&self, did: DeclId) {
+		val d = self.ast.decl(did);
+		if (d.kind is AstDeclKind.ExternBlock as ext) {
 			if (ext.abi !in ["C", "win32"]) {
-				self.report_error(node, "Unknown extern ABI '${ext.abi}'; expected 'C' or 'win32'");
+				self.emit_span(d.span, DeclDiag.unknown_extern_abi(ext.abi));
 			}
-			val prev_is_extern = self.is_extern;
-			self.is_extern = true;
-			for (d in ext) self.collect_declaration(d);
-			self.is_extern = prev_is_extern;
+			val prev_is_extern = self.resolver.is_extern;
+			self.resolver.is_extern = true;
+			for (i in 0..<ext.decls.count) {
+				self.collect_declaration(self.ast.decl_at(ext.decls, i));
+			}
+			self.resolver.is_extern = prev_is_extern;
 		}
 	}
 
-	// Records a `trait` declaration so `impl Trait for Struct` blocks can be
-	// checked against it and pick up its default methods. Method signatures are
-	// resolved lazily; only the method names and whether each one has a body are
-	// kept here.
-	pub fn collect_trait(&self, node: *AstNode) {
-		if (node is TraitDecl as t) {
-			if (self.symtab.find_trait(t.name) != null) {
-				self.report_error(node, "Duplicate trait declaration '${t.name}'");
+	pub fn collect_trait(&self, did: DeclId) {
+		val d = self.ast.decl(did);
+		if (d.kind is AstDeclKind.Trait as t) {
+			if (self.types.find_trait(t.name) is .SOME) {
+				self.emit_span(d.span, DeclDiag.duplicate_decl("trait", t.name));
 				return;
 			}
 
-			var methods = List<*TraitMethod>();
-			for (m in t.methods) {
-				if (m is FnDecl as f) {
-					self.validate_fn_lambda_rules(m, f);
-					val recv = fn_decl_receiver(f);
-					if (trait_method_in(methods, f.name, f.params.len, recv) != null) {
-						self.report_error(m,
-							"Duplicate method '${f.name}' with ${f.params.len} "
-							"parameter(s) in trait '${t.name}'"
-						);
+			var methods = List<TraitMethod>();
+			for (i in 0..<t.methods.count) {
+				val md = self.ast.decl_at(t.methods, i);
+				val mdk = self.ast.decl(md).kind;
+				if (mdk is AstDeclKind.Fn as f) {
+					self.validate_fn_lambda_rules(md);
+					val recv = self.ast.fn_decl_receiver(md);
+					if (trait_method_in(methods, f.name, f.params.len(), recv)) {
+						self.emit_decl(md, DeclDiag.duplicate_trait_method(f.name, f.params.len(), t.name));
 						continue;
 					}
-					val tm = self.arena.create_val(TraitMethod(f.name, f.params.len, f.body != null, m, recv));
-					methods += tm;
+					methods += TraitMethod(f.name, f.params.len(), f.body.is_some(), md, recv, self.resolver.current_module);
 				}
 			}
 
-			if (t.meta != null) {
-				for (i, a in t.meta.assoc_types) {
-					for (j in 0..<i) {
-						if (t.meta.assoc_types[j] == a) {
-							self.report_error(node, "Duplicate associated type '${a}' in trait '${t.name}'");
-							break;
-						}
+			val assoc_c = self.ast.str_list(t.assoc_types);
+			for (i, a in assoc_c) {
+				for (j in 0..<i) {
+					if (assoc_c[j] == a) {
+						self.emit_span(d.span, DeclDiag.duplicate_assoc_type(a, t.name));
+						break;
 					}
 				}
 			}
 
-			val bases_c = if (t.meta != null) t.meta.bases.clone() else List<str>();
-			val assoc_c = if (t.meta != null) t.meta.assoc_types.clone() else List<str>();
-			val trait_info = self.arena.create_val(TraitInfo(t.name, bases_c, methods, List<str>(), assoc_c));
-			self.symtab.register_trait(trait_info);
+			val bases_c = self.ast.str_list(t.bases);
+			self.types.add_trait(TraitInfo(t.name, bases_c, methods, List<str>(), assoc_c));
 		}
 	}
 
-	fn declare_newtype_shell(&self, node: &AstNode, td: *TypeDecl) {
+	fn declare_newtype_shell(&self, did: DeclId, td: AstTypeAliasDecl) {
+		val sp = self.ast.decl_span(did);
 		val c_name = self.c_name_for(td.name);
-		val nt_type = self.arena.struct_type(td.name, List<StructField>());
-		if (nt_type is TypePayload.Struct as st_p) {
-			val st = st_p.info;
-			st.c_name = c_name;
-			st.module = self.current_module;
-			st.is_defined = false;
-			st.is_newtype = true;
-		}
-		self.symtab.register_struct_type(nt_type);
+		val st = StructType(td.name, c_name, List<StructField>(), List<MethodId>(), self.resolver.current_module, false, false, false, false, true);
+		val nt_type = self.types.add_struct_raw(st, 0, 1);
 		val ok = self.symtab.define_global(
-			Symbol(td.name, c_name, SymbolKind.STRUCT, nt_type, false, td.public, node.span.line, node.span.col, node)
+			Symbol(td.name, c_name, SymbolKind.STRUCT, nt_type, false, td.public, sp.line, sp.col, Option<DeclId>.SOME(did))
 		);
-		if (!ok) self.report_error(node, "Duplicate type declaration '${td.name}'");
+		if (!ok) self.emit_span(sp, DeclDiag.duplicate_decl("type", td.name));
 	}
 
-	pub fn collect_type_alias(&self, node: &AstNode, td: *TypeDecl) {
-		if (td.type_params.len > 0 || td.is_newtype) return;
-		val existing = self.symtab.lookup_in_module(self.current_module, td.name);
-		if (existing != null) {
-			if (existing.ast_node != node) {
-				self.report_error(node, "Duplicate type declaration '${td.name}'");
+	pub fn collect_type_alias(&self, did: DeclId, td: AstTypeAliasDecl) {
+		if (!td.type_params.empty() || td.is_newtype) return;
+		val sp = self.ast.decl_span(did);
+		val existing = self.symtab.lookup_in_module(self.resolver.current_module, td.name);
+		if (existing is .SOME as ex) {
+			val ex_decl = self.symtab[ex.value].decl;
+			val same = if (ex_decl.is_some()) ex_decl.unwrap_or(DeclId(0)) == did else false;
+			if (!same) {
+				self.emit_span(sp, DeclDiag.duplicate_decl("type", td.name));
 			}
 			return;
 		}
-		val key = "${self.current_module}::${td.name}";
+		val key = "${self.resolver.current_module}::${td.name}";
 		if (key in self.symtab.gen.resolving_aliases) {
-			self.report_error(node, "Cyclic type alias '${td.name}'");
+			self.emit_span(sp, DeclDiag.cyclic_type_alias(td.name));
 			return;
 		}
 		self.symtab.gen.resolving_aliases += key;
@@ -824,364 +700,327 @@ impl DeclarationCollector {
 		self.symtab.gen.resolving_aliases.pop() !: "";
 		val c_name = self.c_name_for(td.name);
 		val ok = self.symtab.define_global(
-			Symbol(td.name, c_name, SymbolKind.TYPE_ALIAS, target_ty, false, td.public, node.span.line, node.span.col, node)
+			Symbol(td.name, c_name, SymbolKind.TYPE_ALIAS, target_ty, false, td.public, sp.line, sp.col, Option<DeclId>.SOME(did))
 		);
-		if (!ok) self.report_error(node, "Duplicate type declaration '${td.name}'");
+		if (!ok) self.emit_span(sp, DeclDiag.duplicate_decl("type", td.name));
 	}
 
-	pub fn collect_newtype(&self, node: &AstNode, td: *TypeDecl) {
-		if (td.type_params.len > 0 || !td.is_newtype) return;
-		val existing = self.symtab.lookup_in_module(self.current_module, td.name);
-		if (
-			existing != null &&
-			existing.kind == SymbolKind.STRUCT &&
-			existing.type_ptr is TypePayload.Struct as ex_s
-		) {
-			if (ex_s.info.is_defined) {
-				self.report_error(node, "Duplicate type declaration '${td.name}'");
+	pub fn collect_newtype(&self, did: DeclId, td: AstTypeAliasDecl) {
+		if (!td.type_params.empty() || !td.is_newtype) return;
+		val sp = self.ast.decl_span(did);
+		val existing_opt = self.symtab.lookup_in_module(self.resolver.current_module, td.name);
+		if (existing_opt is .SOME as ex_id) {
+			val existing = self.symtab[ex_id.value];
+			val sid_opt = self.types.struct_id_of(existing.type_id);
+			if (existing.kind == SymbolKind.STRUCT && sid_opt is .SOME as nsid) {
+				val sid = nsid.value;
+				if (self.types[sid].is_defined) {
+					self.emit_span(sp, DeclDiag.duplicate_decl("type", td.name));
+					return;
+				}
+				val nt_type = self.types[sid].type_id;
+				self.types.set_struct_defined(sid, true);
+				self.symtab.set_decl_c_name(did, self.types[sid].c_name);
+				val target_ty = self.resolve_ast_type(td.target_type);
+				val tk = self.types.type_kind(target_ty);
+				if (tk == DataType.FN) {
+					self.emit_type(td.target_type, DeclDiag.newtype_wrap_lambda(td.name));
+				} else if (tk == DataType.NONE) {
+					self.emit_type(td.target_type, DeclDiag.newtype_wrap_none(td.name));
+				} else if (self.types.equals(target_ty, nt_type)) {
+					self.emit_type(td.target_type, DeclDiag.cyclic_newtype(td.name));
+				}
+				var fields = List<StructField>();
+				fields += StructField("value", target_ty, 0, true, Option<ExprId>.NONE);
+				self.types.set_struct_fields(sid, fields);
+				self.types.set_struct_has_private(sid, false);
+				self.types.layout_struct(nt_type);
 				return;
 			}
-			val nt_type = self.symtab.find_struct_type(existing.c_name) ?: return;
-			if (nt_type is TypePayload.Struct as nt_p) {
-				val nt = nt_p.info;
-				nt.is_defined = true;
-				nt.is_newtype = true;
-				self.symtab.set_ident_name(node, nt.c_name);
-				val target_ty = self.resolve_ast_type(td.target_type);
-				if (target_ty.kind == DataType.FN) {
-					self.report_error(td.target_type, "Newtype '${td.name}' cannot wrap a lambda/closure type");
-				} else if (target_ty.kind == DataType.NONE) {
-					self.report_error(td.target_type, "Newtype '${td.name}' cannot wrap 'none'");
-				} else if (target_ty.equals(nt_type)) {
-					self.report_error(td.target_type, "Cyclic newtype '${td.name}'");
-				}
-				nt.fields += StructField("value", target_ty, 0, true, null);
-				nt.has_private = false;
-				nt_type.layout_struct();
-			}
-			return;
-		}
-		if (existing != null) {
-			self.report_error(node, "Duplicate type declaration '${td.name}'");
+			self.emit_span(sp, DeclDiag.duplicate_decl("type", td.name));
 		}
 	}
 
-	pub fn collect_declaration(&self, node: &AstNode) {
-		val target = node;
-		when (target) {
-			is ModuleDecl -> self.collect_module(node);
-			is UseDecl -> self.collect_use(node);
-			is StructDecl -> self.collect_struct(node);
-			is TypeDecl as td -> if (td.is_newtype) self.collect_newtype(node, td);
-			is FnDecl -> self.collect_fn(node);
-			is EnumDecl -> self.collect_enum(node);
-			is FaultDecl -> self.collect_fault(node);
-			is ConstDecl -> self.collect_const(node);
-			is ObjectDecl -> self.collect_object(node);
-			is ImplDecl -> self.collect_impl(node);
-			is TraitDecl -> {} // already recorded in Pass 0
-			is ExternBlock -> self.collect_extern_block(node);
+	pub fn collect_declaration(&self, did: DeclId) {
+		val dk = self.ast.decl(did).kind;
+		when (dk) {
+			is AstDeclKind.Module -> self.collect_module(did);
+			is AstDeclKind.Use -> self.collect_use(did);
+			is AstDeclKind.Struct -> self.collect_struct(did);
+			is AstDeclKind.TypeAlias as td -> if (td.is_newtype) self.collect_newtype(did, td.read());
+			is AstDeclKind.Fn -> self.collect_fn(did);
+			is AstDeclKind.Enum -> self.collect_enum(did);
+			is AstDeclKind.Fault -> self.collect_fault(did);
+			is AstDeclKind.Const -> self.collect_const(did);
+			is AstDeclKind.Object -> self.collect_object(did);
+			is AstDeclKind.Impl -> self.collect_impl(did);
+			is AstDeclKind.Trait -> {}
+			is AstDeclKind.ExternBlock -> self.collect_extern_block(did);
+			else -> {}
 		}
 	}
 
-	fn validate_header_attr(&self, node: *AstNode, attr: *Attribute) {
-		val valid_target = when (node) {
-			is ExternBlock -> true;
-			is StructDecl as s -> s.type_params.empty();
-			is EnumDecl as e -> e.type_params.empty() && !e.members.any_ptr { m -> !m.payload.empty() };
+	fn validate_header_attr(&self, did: DeclId, attr: Attribute) {
+		val dk = self.ast.decl(did).kind;
+		val valid_target = when (dk) {
+			is AstDeclKind.ExternBlock -> true;
+			is AstDeclKind.Struct as s -> s.type_params.empty();
+			is AstDeclKind.Enum as e -> e.type_params.empty() && !self.enum_has_payload(e.members);
 			else -> false;
 		};
 		if (!valid_target) {
-			self.errors += Diagnostic.error(
-				attr.span, self.current_module,
-				"Attribute '@header' is only allowed on 'extern' blocks, non-generic structs, and plain enums"
-			);
+			self.emit_span(attr.span, DeclDiag.attr_header_target());
 			return;
 		}
-		if (attr.args.len != 1) {
-			self.errors += Diagnostic.error(
-				attr.span, self.current_module,
-				"Attribute '@header' requires exactly 1 string argument"
-			);
+		if (attr.args.len() != 1) {
+			self.emit_span(attr.span, DeclDiag.attr_header_arity());
 			return;
 		}
-		val arg = attr.args.at_ptr(0);
+		val arg = self.ast.attr_arg_at(attr.args, 0);
 		if (!arg.name.empty() || arg.kind != AttributeArgKind.STRING) {
-			self.errors += Diagnostic.error(
-				arg.span, self.current_module,
-				"Attribute '@header' argument must be a string literal"
-			);
+			self.emit_span(arg.span, DeclDiag.attr_header_arg_string());
 			return;
 		}
 		val path = arg.value.trim();
 		if (path.empty() || (path.starts_with("<") && path.ends_with(">") && path.len < 3)) {
-			self.errors += Diagnostic.error(
-				arg.span, self.current_module,
-				"Attribute '@header' path cannot be empty"
-			);
+			self.emit_span(arg.span, DeclDiag.attr_header_empty_path());
 			return;
 		}
 		if (path.starts_with("<") != path.ends_with(">")) {
-			self.errors += Diagnostic.error(
-				arg.span, self.current_module,
-				"Attribute '@header' angle-bracket path must match both '<' and '>'"
-			);
+			self.emit_span(arg.span, DeclDiag.attr_header_angle_brackets());
 		}
 	}
 
-	fn validate_proto_attr(&self, node: *AstNode, attr: *Attribute) {
-		if (node !is ExternBlock) {
-			self.errors += Diagnostic.error(
-				attr.span, self.current_module,
-				"Attribute '@proto' is only allowed on 'extern' blocks or 'extern fn' declarations"
-			);
+	fn validate_proto_attr(&self, did: DeclId, attr: Attribute) {
+		if (self.ast.decl(did).kind !is AstDeclKind.ExternBlock) {
+			self.emit_span(attr.span, DeclDiag.attr_proto_target());
 			return;
 		}
 		if (!attr.args.empty()) {
-			self.errors += Diagnostic.error(
-				attr.span, self.current_module,
-				"Attribute '@proto' does not take any arguments"
-			);
+			self.emit_span(attr.span, DeclDiag.attr_proto_no_args());
 		}
 	}
 
-	fn validate_link_name_attr(&self, node: *AstNode, attr: *Attribute, in_extern: bool) {
-		val valid_target = when (node) {
-			is FnDecl -> in_extern;
-			is StructDecl as s -> s.type_params.empty();
-			is EnumDecl as e -> e.type_params.empty() && !e.members.any_ptr { m -> !m.payload.empty() };
+	fn validate_link_name_attr(&self, did: DeclId, attr: Attribute, in_extern: bool) {
+		val dk = self.ast.decl(did).kind;
+		val valid_target = when (dk) {
+			is AstDeclKind.Fn -> in_extern;
+			is AstDeclKind.Struct as s -> s.type_params.empty();
+			is AstDeclKind.Enum as e -> e.type_params.empty() && !self.enum_has_payload(e.members);
 			else -> false;
 		};
 		if (!valid_target) {
-			self.errors += Diagnostic.error(
-				attr.span, self.current_module,
-				"Attribute '@link_name' is only allowed on extern functions, non-generic structs, and plain enums"
-			);
+			self.emit_span(attr.span, DeclDiag.attr_link_name_target());
 			return;
 		}
-		if (node is FnDecl as f && f.body != null) {
-			self.errors += Diagnostic.error(
-				attr.span, self.current_module,
-				"Attribute '@link_name' cannot be applied to a function with a body"
-			);
+		if (dk is AstDeclKind.Fn as f && f.body.is_some()) {
+			self.emit_span(attr.span, DeclDiag.attr_link_name_with_body());
 			return;
 		}
-		if (attr.args.len != 1) {
-			self.errors += Diagnostic.error(
-				attr.span, self.current_module,
-				"Attribute '@link_name' requires exactly 1 string argument"
-			);
+		if (attr.args.len() != 1) {
+			self.emit_span(attr.span, DeclDiag.attr_link_name_arity());
 			return;
 		}
-		val arg = attr.args.at_ptr(0);
+		val arg = self.ast.attr_arg_at(attr.args, 0);
 		if (!arg.name.empty() || arg.kind != AttributeArgKind.STRING) {
-			self.errors += Diagnostic.error(
-				arg.span, self.current_module,
-				"Attribute '@link_name' argument must be a string literal"
-			);
+			self.emit_span(arg.span, DeclDiag.attr_link_name_arg_string());
 			return;
 		}
 		val sym = arg.value.trim();
 		if (sym.empty()) {
-			self.errors += Diagnostic.error(
-				arg.span, self.current_module,
-				"Attribute '@link_name' symbol name cannot be empty"
-			);
+			self.emit_span(arg.span, DeclDiag.attr_link_name_empty_symbol());
 			return;
 		}
 		for (c in sym) {
 			if (c.is_whitespace()) {
-				self.errors += Diagnostic.error(
-					arg.span, self.current_module,
-					"Attribute '@link_name' symbol name cannot contain whitespace"
-				);
+				self.emit_span(arg.span, DeclDiag.attr_link_name_whitespace());
 				return;
 			}
 		}
 	}
 
-	/*
-	 * Central validation entry point for declaration attributes.
-	 * Built-in attributes (e.g. `@header`, `@proto`, `@link_name`, `@inline`, `@infix`)
-	 * are registered in this `when (attr.name)` table.
-	 */
-	fn validate_attr(&self, node: *AstNode, attr: *Attribute, in_extern: bool) {
+	fn validate_attr(&self, did: DeclId, attr: Attribute, in_extern: bool) {
 		when (attr.name) {
-			"header" -> self.validate_header_attr(node, attr);
-			"proto" -> self.validate_proto_attr(node, attr);
-			"link_name" -> self.validate_link_name_attr(node, attr, in_extern);
-			else -> self.errors += Diagnostic.error(
-				attr.span, self.current_module,
-				"Unknown attribute '@${attr.name}'"
-			);
+			"header" -> self.validate_header_attr(did, attr);
+			"proto" -> self.validate_proto_attr(did, attr);
+			"link_name" -> self.validate_link_name_attr(did, attr, in_extern);
+			else -> self.emit_span(attr.span, DeclDiag.unknown_attribute(attr.name));
 		}
 	}
 
-	fn validate_decl_attrs(&self, node: *AstNode, in_extern: bool = false) {
-		val attrs = node.attrs;
-		if (attrs != null) {
-			for (i in 0..<attrs.len) {
-				self.validate_attr(node, attrs.at_ptr(i), in_extern);
+	fn validate_decl_attrs(&self, did: DeclId, in_extern: bool = false) {
+		val d = self.ast.decl(did);
+		for (i in 0..<d.attrs.count) {
+			self.validate_attr(did, self.ast.attr_at(d.attrs, i), in_extern);
+		}
+		when (d.kind) {
+			is AstDeclKind.Trait as t -> {
+				for (i in 0..<t.methods.count) self.validate_decl_attrs(self.ast.decl_at(t.methods, i), false);
 			}
-		}
-
-		when (node) {
-			is TraitDecl as t -> for (m in t.methods) self.validate_decl_attrs(m, false);
-			is ImplDecl as im -> for (m in im.methods) self.validate_decl_attrs(m, false);
-			is ObjectDecl as obj -> {
-				for (c in obj.consts) self.validate_decl_attrs(c, false);
-				for (m in obj.methods) self.validate_decl_attrs(m, false);
+			is AstDeclKind.Impl as im -> {
+				for (i in 0..<im.methods.count) self.validate_decl_attrs(self.ast.decl_at(im.methods, i), false);
 			}
-			is ExternBlock as ext -> for (d in ext) self.validate_decl_attrs(d, true);
-		}
-	}
-
-	fn validate_program_attrs(&self, prog: *Program) {
-		for (d in prog) {
-			if (d is ModuleDecl as m) {
-				self.current_module = m.full_path;
+			is AstDeclKind.Object as obj -> {
+				for (i in 0..<obj.consts.count) self.validate_decl_attrs(self.ast.decl_at(obj.consts, i), false);
+				for (i in 0..<obj.methods.count) self.validate_decl_attrs(self.ast.decl_at(obj.methods, i), false);
 			}
-			self.validate_decl_attrs(d);
-		}
-	}
-
-	pub fn collect_program(&self, program_node: &AstNode) {
-		if (program_node is Program as prog) {
-			self.validate_program_attrs(prog);
-			self.pass0_register_templates(prog);
-			self.pass0_wildcard_imports(prog);
-			self.pass0_struct_shells(prog);
-			self.pass0_trait_records(prog);
-			self.pass1_enums(prog, false);
-			self.pass1_enums(prog, true);
-			self.pass1_type_aliases(prog);
-			self.pass1_declarations(prog);
-			self.pass1_impls(prog);
-			self.symtab.relayout_structs();
-			self.pass2_rewrite_generics(prog);
-			self.drain_instances();
-			self.append_monomorphized_instances(prog);
-		}
-	}
-
-	fn pass0_register_templates(&self, prog: *Program) {
-		for (d in prog) {
-			val t = d;
-			when (t) {
-				is ModuleDecl -> self.collect_module(d);
-				is TraitDecl -> self.collect_trait(d);
-				else -> self.register_template(d);
+			is AstDeclKind.ExternBlock as ext -> {
+				for (i in 0..<ext.decls.count) self.validate_decl_attrs(self.ast.decl_at(ext.decls, i), true);
 			}
+			else -> {}
 		}
 	}
 
-	fn pass0_wildcard_imports(&self, prog: *Program) {
-		for (d in prog) {
-			val t = d;
-			when (t) {
-				is ModuleDecl -> self.collect_module(d);
-				is UseDecl as u -> if (u.wildcard) self.collect_use(d);
+	fn validate_program_attrs(&self, decls: AstRange) {
+		for (i in 0..<decls.count) {
+			val did = self.ast.decl_at(decls, i);
+			val dk = self.ast.decl(did).kind;
+			if (dk is AstDeclKind.Module as m) {
+				self.resolver.current_module = m.full_path;
+			}
+			self.validate_decl_attrs(did);
+		}
+	}
+
+	pub fn collect_program(&self, program_did: DeclId) {
+		val dk = self.ast.decl(program_did).kind;
+		if (dk is AstDeclKind.Program as prog) {
+			self.validate_program_attrs(prog.decls);
+			self.pass0_register_templates(prog.decls);
+			self.pass0_wildcard_imports(prog.decls);
+			self.pass0_struct_shells(prog.decls);
+			self.pass0_trait_records(prog.decls);
+			self.pass1_enums(prog.decls, false);
+			self.pass1_enums(prog.decls, true);
+			self.pass1_type_aliases(prog.decls);
+			self.pass1_declarations(prog.decls);
+			self.pass1_impls(prog.decls);
+			self.types.relayout_structs();
+		}
+	}
+
+	fn pass0_register_templates(&self, decls: AstRange) {
+		for (i in 0..<decls.count) {
+			val did = self.ast.decl_at(decls, i);
+			val dk = self.ast.decl(did).kind;
+			when (dk) {
+				is AstDeclKind.Module -> self.collect_module(did);
+				is AstDeclKind.Trait -> self.collect_trait(did);
+				else -> self.register_template(did);
 			}
 		}
 	}
 
-	fn pass0_struct_shells(&self, prog: *Program) {
-		for (d in prog) {
-			val t = d;
-			when (t) {
-				is ModuleDecl -> self.collect_module(d);
-				is StructDecl as s -> {
+	fn pass0_wildcard_imports(&self, decls: AstRange) {
+		for (i in 0..<decls.count) {
+			val did = self.ast.decl_at(decls, i);
+			val dk = self.ast.decl(did).kind;
+			when (dk) {
+				is AstDeclKind.Module -> self.collect_module(did);
+				is AstDeclKind.Use as u -> {
+					if (u.wildcard) self.collect_use(did);
+				}
+				else -> {}
+			}
+		}
+	}
+
+	fn pass0_struct_shells(&self, decls: AstRange) {
+		for (i in 0..<decls.count) {
+			val did = self.ast.decl_at(decls, i);
+			val dk = self.ast.decl(did).kind;
+			when (dk) {
+				is AstDeclKind.Module -> self.collect_module(did);
+				is AstDeclKind.Struct as s -> {
 					if (s.type_params.empty()) {
-						val existing = self.symtab.lookup_in_module(self.current_module, s.name);
-						if (existing == null) self.declare_struct_shell(d, s);
+						val existing = self.symtab.lookup_in_module(self.resolver.current_module, s.name);
+						if (existing is .NONE) self.declare_struct_shell(did, s.read());
 					}
 				}
-				is TypeDecl as td -> {
+				is AstDeclKind.TypeAlias as td -> {
 					if (td.is_newtype && td.type_params.empty()) {
-						val existing = self.symtab.lookup_in_module(self.current_module, td.name);
-						if (existing == null) self.declare_newtype_shell(d, td);
+						val existing = self.symtab.lookup_in_module(self.resolver.current_module, td.name);
+						if (existing is .NONE) self.declare_newtype_shell(did, td.read());
 					}
 				}
-				is ObjectDecl as obj -> {
-					val existing = self.symtab.lookup_in_module(self.current_module, obj.name);
-					if (existing == null) self.declare_object_shell(d, obj);
+				is AstDeclKind.Object as obj -> {
+					val existing = self.symtab.lookup_in_module(self.resolver.current_module, obj.name);
+					if (existing is .NONE) self.declare_object_shell(did, obj.read());
 				}
+				else -> {}
 			}
 		}
 	}
 
-	fn pass0_trait_records(&self, prog: *Program) {
-		for (d in prog) {
-			val t = d;
-			when (t) {
-				is ModuleDecl -> self.collect_module(d);
-				is ImplDecl as im -> {
+	fn pass0_trait_records(&self, decls: AstRange) {
+		for (i in 0..<decls.count) {
+			val did = self.ast.decl_at(decls, i);
+			val dk = self.ast.decl(did).kind;
+			when (dk) {
+				is AstDeclKind.Module -> self.collect_module(did);
+				is AstDeclKind.Impl as im -> {
 					if (im.type_params.empty() && !im.trait_name.empty()) {
-						val tr = self.symtab.find_trait(im.trait_name);
-						if (tr != null) self.trait_record_impl(tr, im.struct_name);
+						val tr = self.types.find_trait(im.trait_name);
+						if (tr.is_some()) self.trait_record_impl(tr, im.struct_name);
 					}
 				}
+				else -> {}
 			}
 		}
 	}
 
-	fn pass1_enums(&self, prog: *Program, want_payload: bool) {
-		for (d in prog) {
-			val t = d;
-			when (t) {
-				is ModuleDecl -> self.collect_module(d);
-				is EnumDecl as e -> {
+	fn pass1_enums(&self, decls: AstRange, want_payload: bool) {
+		for (i in 0..<decls.count) {
+			val did = self.ast.decl_at(decls, i);
+			val dk = self.ast.decl(did).kind;
+			when (dk) {
+				is AstDeclKind.Module -> self.collect_module(did);
+				is AstDeclKind.Enum as e -> {
 					if (!e.type_params.empty()) continue;
-					val has_p = e.members.any_ptr { m -> !m.payload.empty() };
-					if (has_p == want_payload) self.collect_enum(d);
+					val has_p = self.enum_has_payload(e.members);
+					if (has_p == want_payload) self.collect_enum(did);
 				}
-				is FaultDecl -> if (want_payload) self.collect_fault(d);
+				is AstDeclKind.Fault -> {
+					if (want_payload) self.collect_fault(did);
+				}
+				else -> {}
 			}
 		}
 	}
 
-	fn pass1_type_aliases(&self, prog: *Program) {
-		for (d in prog) {
-			val t = d;
-			when (t) {
-				is ModuleDecl -> self.collect_module(d);
-				is TypeDecl as td -> if (!td.is_newtype && td.type_params.empty()) self.collect_type_alias(d, td);
+	fn pass1_type_aliases(&self, decls: AstRange) {
+		for (i in 0..<decls.count) {
+			val did = self.ast.decl_at(decls, i);
+			val dk = self.ast.decl(did).kind;
+			when (dk) {
+				is AstDeclKind.Module -> self.collect_module(did);
+				is AstDeclKind.TypeAlias as td -> {
+					if (!td.is_newtype && td.type_params.empty()) self.collect_type_alias(did, td.read());
+				}
+				else -> {}
 			}
 		}
 	}
 
-	fn pass1_declarations(&self, prog: *Program) {
-		for (d in prog) {
-			if (d !is [ImplDecl, EnumDecl, FaultDecl]) self.collect_declaration(d);
-		}
-	}
-
-	fn pass1_impls(&self, prog: *Program) {
-		for (d in prog) {
-			val t = d;
-			when (t) {
-				is ModuleDecl -> self.collect_module(d);
-				is ImplDecl -> self.collect_impl(d);
+	fn pass1_declarations(&self, decls: AstRange) {
+		for (i in 0..<decls.count) {
+			val did = self.ast.decl_at(decls, i);
+			val dk = self.ast.decl(did).kind;
+			if (dk !is [AstDeclKind.Impl, AstDeclKind.Enum, AstDeclKind.Fault]) {
+				self.collect_declaration(did);
 			}
 		}
 	}
 
-	fn pass2_rewrite_generics(&self, prog: *Program) {
-		for (d in prog) {
-			if (d is ModuleDecl as m) {
-				self.current_module = m.full_path;
-				self.symtab.set_current_module(m.full_path);
-			} else if (!d.is_template()) {
-				self.rewrite_generics(d);
+	fn pass1_impls(&self, decls: AstRange) {
+		for (i in 0..<decls.count) {
+			val did = self.ast.decl_at(decls, i);
+			val dk = self.ast.decl(did).kind;
+			when (dk) {
+				is AstDeclKind.Module -> self.collect_module(did);
+				is AstDeclKind.Impl -> self.collect_impl(did);
+				else -> {}
 			}
 		}
-	}
-
-	fn append_monomorphized_instances(*self, prog: &Program) {
-		if (self.symtab.gen.instances.empty()) return;
-		var combined = List<&AstNode>();
-		for (d in prog.declarations) combined += d;
-		for (pn in self.symtab.gen.instances) combined += pn;
-		prog.declarations = combined;
 	}
 }

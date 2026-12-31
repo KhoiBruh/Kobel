@@ -9,245 +9,255 @@ mod compiler.semantic.checker;
  * ============================================================================
  */
 
-use std.memory.*;
 use std.collections.*;
+use std.option.Option;
 
 use compiler.core.*;
+use compiler.core.diag.*;
 use compiler.ast.*;
 use compiler.lexer.*;
 use compiler.semantic.types.*;
 use compiler.semantic.symbols.*;
 use compiler.semantic.declaration.*;
 
+// The iterated expression is re-evaluated on every iteration, so only lvalues
+// are accepted: a temporary would dangle and a call would run once per element.
+pub fn for_is_lvalue(ast: *AstStore, eid: ExprId): bool {
+	val ek = ast.expr(eid).kind;
+	return when (ek) {
+		is AstExprKind.Member as m -> if (m.is_safe) false else for_is_lvalue(ast, m.object);
+		is AstExprKind.Group as g -> for_is_lvalue(ast, g.expr);
+		is AstExprKind.Ident -> true;
+		is AstExprKind.Unary as u -> if (u.op == TokenType.AMPERSAND) for_is_lvalue(ast, u.operand) else false;
+		else -> false;
+	};
+}
+
 impl BodyChecker {
 
-	pub fn check_block_stmt(&self, node: &AstNode) {
-		if (node is BlockStmt as blk) {
-			self.symtab.enter_scope(false);
-			self.push_non_null_scope();
-			defer {
-				self.pop_non_null_scope();
-				self.symtab.exit_scope();
-			}
-			for (stmt in blk.statements) {
-				self.check_statement(stmt);
-				self.apply_post_stmt_null_guards(stmt);
-			}
+	pub fn check_block_stmt(&self, blk: AstBlockStmt) {
+		self.symtab.enter_scope(false);
+		self.push_non_null_scope();
+		defer {
+			self.pop_non_null_scope();
+			self.symtab.exit_scope();
+		}
+		for (i in 0..<blk.statements.count) {
+			val st = self.ast.stmt_at(blk.statements, i);
+			self.check_statement(st);
+			self.apply_post_stmt_null_guards(st);
 		}
 	}
 
-	pub fn check_var_decl_stmt(&self, node: &AstNode) {
-		if (node is VarDeclStmt as vd) {
-			var var_ty = self.prims().t_none();
-			var has_init = false;
+	pub fn check_var_decl_stmt(&self, sid: StmtId, sp: Span, vd: AstVarDeclStmt) {
+		var var_ty = self.types.t_none();
+		var has_init = false;
 
-			if (vd.type_annotation != null) {
-				var_ty = self.resolve_type(vd.type_annotation);
-				self.set_ann_ty(vd.type_annotation, var_ty);
-				if (vd.initializer != null) {
-					has_init = true;
-					var init_expr = vd.initializer;
-					if (self.current_rec != null) {
-						val init_ov = self.propagate_instance_init(vd.initializer, var_ty);
-						if (init_ov != null) {
-							self.set_ann_init_override(node, init_ov);
-							init_expr = init_ov;
-						}
-					}
-					val init_ty = self.check_expr_stmt(init_expr, var_ty);
-					self.ensure(
-						var_ty.can_assign(init_ty),
-						node,
-						"Type mismatch in variable declaration for '${vd.name}'"
-					);
-				}
+		if (vd.type_annotation is .SOME as ta) {
+			var_ty = self.resolve_type(ta.value);
+			self.set_type_ref_type(ta.value, var_ty);
+			if (vd.initializer is .SOME as iv) {
+				has_init = true;
+				val init_ty = self.check_expr_stmt(iv.value, Option<TypeId>.SOME(var_ty));
+				self.ensure_diag(
+					self.types.can_assign(var_ty, init_ty),
+					sp,
+					CheckDiag.var_type_mismatch(vd.name)
+				);
+			}
+		} else {
+			if (vd.initializer is .SOME as iv) {
+				has_init = true;
+				var_ty = self.check_expr_stmt(iv.value);
 			} else {
-				if (vd.initializer != null) {
-					has_init = true;
-					var_ty = self.check_expr_stmt(vd.initializer);
-				} else {
-					self.report_error(node, "Variable '${vd.name}' without type must have initializer");
-				}
+				self.emit_span(sp, CheckDiag.var_missing_init(vd.name));
 			}
-
-			val is_untyped_int_var = vd.type_annotation == null && has_init && self.is_untyped_int_literal(vd.initializer);
-
-			if (vd.type_annotation == null && has_init) {
-				self.set_ann_var_ty(node, var_ty);
-			}
-
-			if (var_ty.kind == DataType.FN) {
-				self.report_error(node, "Lambda closure cannot be stored in a variable; pass it directly to a function call");
-			}
-			if (has_init) self.consume_if_needs_drop(vd.initializer, var_ty, node);
-
-			var sym = Symbol(vd.name, vd.name, SymbolKind.VAR, var_ty, vd.mutable, false, node.span.line, node.span.col, null);
-			if (is_untyped_int_var) {
-				sym.untyped_int_decl = node;
-				sym.untyped_int_init = vd.initializer;
-				sym.untyped_int_signed = self.is_neg_untyped_int_literal(vd.initializer);
-			}
-			if (vd.mutable && vd.initializer != null) {
-				val v_key = self.decl_loc_key("V", node);
-				if (!v_key.empty()) {
-					sym.decl_key = v_key;
-					self.symtab.sem.checked_var_decls[v_key] = true;
-				}
-			}
-			val ok = self.symtab.define(sym);
-			self.ensure(ok, node, "Variable '${vd.name}' is already defined in this scope");
 		}
+
+		val is_untyped_int_var = vd.type_annotation.is_none() && has_init
+			&& self.is_untyped_int_literal(vd.initializer.unwrap_or(ExprId(0)));
+
+		if (vd.type_annotation.is_none() && has_init) {
+			self.set_stmt_var_type(sid, var_ty);
+		}
+
+		if (self.types.type_kind(var_ty) == DataType.FN) {
+			self.emit_span(sp, CheckDiag.lambda_stored_in_var());
+		}
+		if (has_init) self.consume_if_needs_drop(vd.initializer.unwrap_or(ExprId(0)), var_ty, sp);
+
+		var sym = Symbol(vd.name, vd.name, SymbolKind.VAR, var_ty, vd.mutable, false, sp.line, sp.col, Option<DeclId>.NONE);
+		if (is_untyped_int_var) {
+			val iv = vd.initializer.unwrap_or(ExprId(0));
+			sym.untyped_int_decl = Option<StmtId>.SOME(sid);
+			sym.untyped_int_init = Option<ExprId>.SOME(iv);
+			sym.untyped_int_signed = self.is_neg_untyped_int_literal(iv);
+		}
+		if (vd.mutable && vd.initializer.is_some()) {
+			val v_key = self.loc_key("V", sp);
+			if (!v_key.empty()) sym.decl_key = v_key;
+		}
+		val ok = self.symtab.define(sym);
+		self.ensure_diag(ok, sp, CheckDiag.var_already_defined(vd.name));
 	}
 
-	fn ensure_unpack_methods_ready(&self, s_info: *StructType, s_ty: *Type) {
-		for (m in s_info.methods) {
+	fn ensure_unpack_methods_ready(&self, sid: StructId, s_ty: TypeId) {
+		val methods = self.types[sid].methods.clone();
+		for (mid in methods) {
+			val m = self.types[mid];
 			if (!m.operator || m.name != "unpack") continue;
-			if (m.fn_type is TypePayload.Fn as fn_t && fn_t.return_type.kind != DataType.NONE) continue;
-			if (m.ast_node is FnDecl as uf && uf.return_type == null && uf.body != null) {
-				val prev_self = self.current_self_type;
-				val prev_trait = self.current_trait_name;
+			val fd = self.types[m.fn_type].data;
+			if (fd is TypePayload.Fn as fn_t && self.types.type_kind(fn_t.return_type) != DataType.NONE) continue;
+			val mdk = self.ast.decl(m.decl).kind;
+			if (mdk is AstDeclKind.Fn as uf && uf.return_type.is_none() && uf.body.is_some()) {
+				val prev_self = self.ctx.flow.self_type;
+				val prev_trait = self.ctx.flow.trait_name;
 				val prev_mod = self.symtab.current_module;
-				self.current_self_type = s_ty;
-				self.current_trait_name = "";
+				self.ctx.flow.self_type = Option<TypeId>.SOME(s_ty);
+				self.ctx.flow.trait_name = "";
 				if (!m.module.empty()) self.symtab.set_current_module(m.module);
-				val rec = self.symtab.get_node_instance(m.ast_node);
-				val saved_rec = self.push_instance(rec);
-				self.check_fn_body(m.ast_node, m.fn_type);
-				self.pop_instance(saved_rec, rec);
-				self.current_self_type = prev_self;
-				self.current_trait_name = prev_trait;
+				val rec = self.symtab.gen.find_record_by_cname(m.c_name);
+				if (rec is .SOME as rid) {
+					self.check_instance_record(rid.value);
+				} else {
+					val saved_rec = self.push_instance(Option<InstanceId>.NONE);
+					self.check_fn_body_as(m.decl, m.fn_type, m.c_name, Option<InstanceId>.NONE, m.module);
+					self.pop_instance(saved_rec);
+				}
+				self.ctx.flow.self_type = prev_self;
+				self.ctx.flow.trait_name = prev_trait;
 				self.symtab.set_current_module(prev_mod);
 			}
 		}
 	}
 
-	pub fn check_destruct_decl_stmt(&self, node: &AstNode) {
-		if (node is DestructDeclStmt as ds) {
-			val init_ty = self.check_expr_stmt(ds.initializer);
-			self.ensure(init_ty.kind != DataType.NONE, node, "Cannot destructure void expression");
+	fn check_destruct_bindings(
+		&self, stmt_id: StmtId, sp: Span, init_ty: TypeId, *names: List<str>, mutable: bool
+	): Option<MethodId> {
+		self.ensure_diag(self.types.type_kind(init_ty) != DataType.NONE, sp, CheckDiag.destruct_void());
 
-			var struct_ty = init_ty;
-			if (struct_ty is TypePayload.Pointer as ptr_ty) {
-				if (ptr_ty.nullable) {
-					self.report_error(node, "Cannot destructure nullable pointer '${self.type_display(init_ty)}'. Use '!' or null-check first");
-					return;
-				}
-				struct_ty = ptr_ty.pointee;
+		var struct_ty = init_ty;
+		val init_d = self.types[struct_ty].data;
+		if (init_d is TypePayload.Pointer as ptr_ty) {
+			if (ptr_ty.nullable) {
+				self.emit_span(sp, CheckDiag.destruct_nullable_ptr(self.type_display(init_ty)));
+				return Option<MethodId>.NONE;
 			}
+			struct_ty = ptr_ty.pointee;
+		}
 
-			val s_opt: ?&StructType = when (struct_ty) {
-				is TypePayload.Struct as s -> s.info;
-				else -> null;
-			};
-			if (s_opt == null) {
-				self.report_error(node, "Cannot destructure non-struct type");
-				return;
-			}
-			val s_info = s_opt;
-			self.ensure_unpack_methods_ready(s_info, struct_ty);
-			var found_mi: ?*MethodInfo = null;
-			var is_indexed = false;
+		val sid_opt = self.types.struct_id_of(struct_ty);
+		if (sid_opt.is_none()) {
+			self.emit_span(sp, CheckDiag.destruct_non_struct());
+			return Option<MethodId>.NONE;
+		}
+		val sid = sid_opt.unwrap_or(StructId(0));
+		self.ensure_unpack_methods_ready(sid, struct_ty);
+		val methods = self.types[sid].methods.clone();
+		var found_mi = Option<MethodId>.NONE;
+		var is_indexed = false;
 
-			// Check Form A: pure value/tuple-return `op unpack(*self): T` or `op unpack(*self): (T1, ..., Tn)`
-			for (m in s_info.methods) {
-				if (m.operator && m.name == "unpack" && m.fn_type is TypePayload.Fn as fn_t) {
-					if (fn_t.param_types.len == 1) {
-						if (fn_t.return_type is TypePayload.Tuple as tup && tup.elements.len == ds.names.len) {
-							found_mi = m;
-							is_indexed = false;
-							break;
-						}
-						if (
-							ds.names.len == 1
-							&& fn_t.return_type.kind !in [DataType.NONE, DataType.TUPLE]
-						) {
-							found_mi = m;
-							is_indexed = false;
-							break;
-						}
+		// Check Form A: pure value/tuple-return `op unpack(*self): T` or `op unpack(*self): (T1, ..., Tn)`
+		for (mid in methods) {
+			val m = self.types[mid];
+			if (!m.operator || m.name != "unpack") continue;
+			val fd = self.types[m.fn_type].data;
+			if (fd is TypePayload.Fn as fn_t) {
+				if (fn_t.param_types.len == 1) {
+					val rd = self.types[fn_t.return_type].data;
+					if (rd is TypePayload.Tuple as tup && tup.elements.len == names.len) {
+						found_mi = Option<MethodId>.SOME(mid);
+						is_indexed = false;
+						break;
+					}
+					val rk = self.types.type_kind(fn_t.return_type);
+					if (names.len == 1 && rk !in [DataType.NONE, DataType.TUPLE]) {
+						found_mi = Option<MethodId>.SOME(mid);
+						is_indexed = false;
+						break;
 					}
 				}
-			}
-
-			// If Form A not found, check Form B: indexed `op unpack(*self, idx: integer): T`
-			if (found_mi == null) {
-				for (m in s_info.methods) {
-					if (
-						m.operator &&
-						m.name == "unpack" &&
-						m.fn_type is TypePayload.Fn as fn_t
-					) {
-						if (
-							fn_t.param_types.len == 2 &&
-							fn_t.param_types[1].is_integer() &&
-							fn_t.return_type.kind != DataType.NONE
-						) {
-							found_mi = m;
-							is_indexed = true;
-							break;
-						}
-					}
-				}
-			}
-
-			if (found_mi == null) {
-				self.report_error(
-					node,
-					"Type '${s_info.name}' does not implement operator 'unpack' for ${ds.names.len} elements"
-				);
-				return;
-			}
-
-			val mi = found_mi;
-			self.set_method(node, mi);
-
-			val fn_opt: ?*TypePayload.Fn = when (mi.fn_type) {
-				is TypePayload.Fn as f -> f;
-				else -> null;
-			};
-			val fn_t = fn_opt ?: return;
-
-			if (is_indexed) {
-				val elem_t = fn_t.return_type;
-				for (name in ds.names) {
-					if (name != "_") {
-						val sym = Symbol(
-							name, name, SymbolKind.VAR,
-							elem_t, ds.mutable, false, node.span.line, node.span.col, null
-						);
-						val ok = self.symtab.define(sym);
-						self.ensure(ok, node, "Variable '${name}' is already defined in this scope");
-					}
-				}
-			} else if (fn_t.return_type is TypePayload.Tuple as tup) {
-				for (i, dname in ds.names) {
-					if (dname != "_") {
-						val var_t = tup.elements[i];
-						val sym = Symbol(
-							dname, dname, SymbolKind.VAR,
-							var_t, ds.mutable, false, node.span.line, node.span.col, null
-						);
-						val ok = self.symtab.define(sym);
-						self.ensure(ok, node, "Variable '${dname}' is already defined in this scope");
-					}
-				}
-			} else if (ds.names.len == 1 && ds.names[0] != "_") {
-				val sym = Symbol(
-					ds.names[0], ds.names[0], SymbolKind.VAR,
-					fn_t.return_type, ds.mutable, false, node.span.line, node.span.col, null
-				);
-				val ok = self.symtab.define(sym);
-				self.ensure(ok, node, "Variable '${ds.names[0]}' is already defined in this scope");
 			}
 		}
+
+		// If Form A not found, check Form B: indexed `op unpack(*self, idx: integer): T`
+		if (found_mi.is_none()) {
+			for (mid in methods) {
+				val m = self.types[mid];
+				if (!m.operator || m.name != "unpack") continue;
+				val fd = self.types[m.fn_type].data;
+				if (fd is TypePayload.Fn as fn_t) {
+					if (
+						fn_t.param_types.len == 2 &&
+						self.types.is_integer(fn_t.param_types[1]) &&
+						self.types.type_kind(fn_t.return_type) != DataType.NONE
+					) {
+						found_mi = Option<MethodId>.SOME(mid);
+						is_indexed = true;
+						break;
+					}
+				}
+			}
+		}
+
+		if (found_mi.is_none()) {
+			self.emit_span(sp, CheckDiag.missing_unpack_op(self.types[sid].name, names.len));
+			return Option<MethodId>.NONE;
+		}
+		val mi_id = found_mi.unwrap_or(MethodId(0));
+		self.set_stmt_method(stmt_id, mi_id);
+
+		val fn_sig_opt = self.types.fn_sig_of(self.types[mi_id].fn_type);
+		if (fn_sig_opt is .NONE) return found_mi;
+		val fn_t = fn_sig_opt.unwrap_or(FnSigInfo(List<TypeId>(), self.types.t_none(), false));
+
+		if (is_indexed) {
+			val elem_t = fn_t.return_type;
+			for (name in names) {
+				if (name != "_") {
+					val sym = Symbol(
+						name, name, SymbolKind.VAR,
+						elem_t, mutable, false, sp.line, sp.col, Option<DeclId>.NONE
+					);
+					val ok = self.symtab.define(sym);
+					self.ensure_diag(ok, sp, CheckDiag.var_already_defined(name));
+				}
+			}
+		} else if (self.types[fn_t.return_type].data is TypePayload.Tuple as tup) {
+			for (i, dname in names) {
+				if (dname != "_") {
+					val var_t = tup.elements[i];
+					val sym = Symbol(
+						dname, dname, SymbolKind.VAR,
+						var_t, mutable, false, sp.line, sp.col, Option<DeclId>.NONE
+					);
+					val ok = self.symtab.define(sym);
+					self.ensure_diag(ok, sp, CheckDiag.var_already_defined(dname));
+				}
+			}
+		} else if (names.len == 1 && names[0] != "_") {
+			val sym = Symbol(
+				names[0], names[0], SymbolKind.VAR,
+				fn_t.return_type, mutable, false, sp.line, sp.col, Option<DeclId>.NONE
+			);
+			val ok = self.symtab.define(sym);
+			self.ensure_diag(ok, sp, CheckDiag.var_already_defined(names[0]));
+		}
+		return found_mi;
 	}
 
-	fn collect_and_conditions(*self, expr: ?&AstNode): List<&AstNode> {
-		val target = expr ?: return List<&AstNode>();
-		if (target is GroupExpr as g) return self.collect_and_conditions(g.expr);
+	pub fn check_destruct_decl_stmt(&self, sid: StmtId, sp: Span, ds: AstDestructDeclStmt) {
+		val init_ty = self.check_expr_stmt(ds.initializer);
+		val names = self.ast.str_list(ds.names);
+		self.check_destruct_bindings(sid, sp, init_ty, names, ds.mutable);
+	}
 
-		var res = List<&AstNode>();
-		if (target is BinaryExpr as bin && bin.op == TokenType.AND_AND) {
+	fn collect_and_conditions(*self, eid: ExprId): List<ExprId> {
+		val ek = self.ast.expr(eid).kind;
+		if (ek is AstExprKind.Group as g) return self.collect_and_conditions(g.expr);
+
+		var res = List<ExprId>();
+		if (ek is AstExprKind.Binary as bin && bin.op == TokenType.AND_AND) {
 			val left = self.collect_and_conditions(bin.left);
 			val right = self.collect_and_conditions(bin.right);
 			for (l in left) res += l;
@@ -255,32 +265,36 @@ impl BodyChecker {
 			return res;
 		}
 
-		res += target;
+		res += eid;
 		return res;
 	}
 
-	fn is_null_literal(*self, node: *AstNode): bool {
-		if (node == null) return false;
-		val cur = node.unwrap_group();
-		if (cur is LiteralExpr) return cur.literal_kind == Literal.NULL_VAL;
+	pub fn is_null_literal(*self, eid: ExprId): bool {
+		val cur = self.ast.unwrap_group(eid);
+		val ck = self.ast.expr(cur).kind;
+		if (ck is AstExprKind.Literal as lit) return lit.literal_kind == Literal.NULL_VAL;
 		return false;
 	}
 
 	fn promote_to_non_null(&self, var_name: str) {
 		if (var_name.empty()) return;
 
-		val sym = self.symtab.lookup(var_name) ?: return;
-		if (sym.type_ptr is TypePayload.Pointer as ptr_ty && ptr_ty.nullable) {
-			val non_null_ty = self.arena.pointer_type(ptr_ty.pointee, ptr_ty.mutable);
-			val orig_ty = sym.orig_type ?: sym.type_ptr;
-			var promoted = Symbol(var_name, sym.c_name, sym.kind, non_null_ty, sym.mutable, sym.public, 0, 0, null, orig_ty);
+		val sym_opt = self.symtab.lookup(var_name);
+		if (sym_opt is .NONE) return;
+		val sid = sym_opt.unwrap_or(SymbolId(0));
+		val sym = self.symtab[sid];
+		val td = self.types[sym.type_id].data;
+		if (td is TypePayload.Pointer as ptr_ty && ptr_ty.nullable) {
+			val non_null_ty = self.types.ptr_type(ptr_ty.pointee, ptr_ty.mutable);
+			val orig_ty = if (sym.orig_type.is_some()) sym.orig_type else Option<TypeId>.SOME(sym.type_id);
+			var promoted = Symbol(var_name, sym.c_name, sym.kind, non_null_ty, sym.mutable, sym.public, 0, 0, Option<DeclId>.NONE, orig_ty);
 			promoted.decl_key = sym.decl_key;
 			self.symtab.define(promoted);
 		}
 	}
 
-	fn promote_expr_non_null(&self, expr: ?*AstNode) {
-		val path = self.non_null_path_key(expr);
+	fn promote_expr_non_null(&self, eid: ExprId) {
+		val path = self.non_null_path_key(eid);
 		if (path.empty()) return;
 		if ("." !in path) {
 			self.promote_to_non_null(path);
@@ -288,9 +302,9 @@ impl BodyChecker {
 		self.add_non_null_path(path);
 	}
 
-	fn check_null_guard(&self, left: *AstNode, right: *AstNode) {
-		val l = left.unwrap_group();
-		val r = right.unwrap_group();
+	fn check_null_guard(&self, left: ExprId, right: ExprId) {
+		val l = self.ast.unwrap_group(left);
+		val r = self.ast.unwrap_group(right);
 		if (self.is_null_literal(r)) {
 			self.promote_expr_non_null(l);
 		} else if (self.is_null_literal(l)) {
@@ -298,16 +312,11 @@ impl BodyChecker {
 		}
 	}
 
-	fn promote_expr_receiver(&self, obj: ?*AstNode) {
-		if (obj == null) return;
-		self.promote_expr_non_null(obj);
-	}
-
-	pub fn apply_truthy_null_guards(&self, expr: ?*AstNode) {
-		val raw = expr ?: return;
-		val cur = raw.unwrap_group();
-		when (cur) {
-			is BinaryExpr as bin -> {
+	pub fn apply_truthy_null_guards(&self, eid: ExprId) {
+		val cur = self.ast.unwrap_group(eid);
+		val ck = self.ast.expr(cur).kind;
+		when (ck) {
+			is AstExprKind.Binary as bin -> {
 				if (bin.op == TokenType.AND_AND) {
 					self.apply_truthy_null_guards(bin.left);
 					self.apply_truthy_null_guards(bin.right);
@@ -326,7 +335,7 @@ impl BodyChecker {
 					self.extract_safe_receivers(bin.right);
 				}
 			}
-			is UnaryExpr as un -> {
+			is AstExprKind.Unary as un -> {
 				if (!un.is_postfix && un.op == TokenType.BANG) {
 					self.apply_falsy_null_guards(un.operand);
 				}
@@ -335,11 +344,11 @@ impl BodyChecker {
 		}
 	}
 
-	pub fn apply_falsy_null_guards(&self, expr: ?*AstNode) {
-		val raw = expr ?: return;
-		val cur = raw.unwrap_group();
-		when (cur) {
-			is BinaryExpr as bin -> {
+	pub fn apply_falsy_null_guards(&self, eid: ExprId) {
+		val cur = self.ast.unwrap_group(eid);
+		val ck = self.ast.expr(cur).kind;
+		when (ck) {
+			is AstExprKind.Binary as bin -> {
 				if (bin.op == TokenType.OR_OR) {
 					self.apply_falsy_null_guards(bin.left);
 					self.apply_falsy_null_guards(bin.right);
@@ -347,33 +356,35 @@ impl BodyChecker {
 					self.check_null_guard(bin.left, bin.right);
 				}
 			}
-			is UnaryExpr as un -> {
+			is AstExprKind.Unary as un -> {
 				if (!un.is_postfix && un.op == TokenType.BANG) {
 					self.apply_truthy_null_guards(un.operand);
 				}
 			}
+			else -> {}
 		}
 	}
 
-	pub fn apply_post_stmt_null_guards(&self, stmt: *AstNode) {
-		if (stmt is IfStmt as ifs) {
-			if (ifs.else_branch == null && self.stmt_always_diverges(ifs.then_branch)) {
+	pub fn apply_post_stmt_null_guards(&self, sid: StmtId) {
+		val sk = self.ast.stmt(sid).kind;
+		if (sk is AstStmtKind.If as ifs) {
+			if (ifs.else_branch is .NONE && self.stmt_always_diverges(ifs.then_branch)) {
 				self.apply_falsy_null_guards(ifs.condition);
 			} else if (
-				ifs.else_branch != null &&
+				ifs.else_branch is .SOME as eb &&
 				!self.stmt_always_diverges(ifs.then_branch) &&
-				self.stmt_always_diverges(ifs.else_branch)
+				self.stmt_always_diverges(eb.value)
 			) {
 				self.apply_truthy_null_guards(ifs.condition);
 			}
 		}
 	}
 
-	fn extract_safe_receivers(&self, expr: ?*AstNode) {
-		if (expr == null) return;
-		val cur = expr.unwrap_group();
+	fn extract_safe_receivers(&self, eid: ExprId) {
+		val cur = self.ast.unwrap_group(eid);
+		val ck = self.ast.expr(cur).kind;
 
-		if (cur is BinaryExpr as bin) {
+		if (ck is AstExprKind.Binary as bin) {
 			val has_null = self.is_null_literal(bin.left) || self.is_null_literal(bin.right);
 			if (bin.op == TokenType.BANG_EQUAL) {
 				self.extract_safe_receivers(bin.left);
@@ -390,408 +401,535 @@ impl BodyChecker {
 			return;
 		}
 
-		if (cur is CallExpr as call) {
-			if (call.callee is MemberExpr as mem) {
-				if (mem.is_safe) {
-					self.promote_expr_receiver(mem.object);
-				}
+		if (ck is AstExprKind.Call as call) {
+			val calk = self.ast.expr(call.callee).kind;
+			if (calk is AstExprKind.Member as mem) {
+				if (mem.is_safe) self.promote_expr_non_null(mem.object);
 				self.extract_safe_receivers(mem.object);
 			} else {
 				self.extract_safe_receivers(call.callee);
 			}
-			for (arg in call.args) {
-				self.extract_safe_receivers(arg);
+			for (i in 0..<call.args.count) {
+				self.extract_safe_receivers(self.ast.expr_at(call.args, i));
 			}
 			return;
 		}
 
-		if (cur is MemberExpr as mem) {
-			if (mem.is_safe) {
-				self.promote_expr_receiver(mem.object);
-			}
+		if (ck is AstExprKind.Member as mem) {
+			if (mem.is_safe) self.promote_expr_non_null(mem.object);
 			self.extract_safe_receivers(mem.object);
 			return;
 		}
 	}
 
-	pub fn check_if_stmt(&self, node: &AstNode) {
-		if (node is IfStmt as if_s) {
-			val conds = self.collect_and_conditions(if_s.condition);
-			val move_before = self.snapshot_move_state();
+	pub fn check_if_stmt(&self, if_s: AstIfStmt) {
+		val conds = self.collect_and_conditions(if_s.condition);
+		val move_before = self.snapshot_move_state();
 
-			self.symtab.enter_scope(false);
-			self.push_non_null_scope();
+		self.symtab.enter_scope(false);
+		self.push_non_null_scope();
 
-			var no_alias_shadows = List<Symbol>();
+		var no_alias_shadows = List<Symbol>();
 
-			for (c in conds) {
-				val prev_safe_nav = self.in_safe_nav_context;
-				self.in_safe_nav_context = true;
-				val c_ty = self.check_expr(c);
-				self.in_safe_nav_context = prev_safe_nav;
-				self.ensure(c_ty.kind == DataType.BOOL, c, "If statement condition must be bool");
+		for (c in conds) {
+			val prev_safe_nav = self.ctx.expected.in_safe_nav;
+			self.ctx.expected.in_safe_nav = true;
+			val c_ty = self.check_expr(c);
+			self.ctx.expected.in_safe_nav = prev_safe_nav;
+			self.ensure_diag(self.types.type_kind(c_ty) == DataType.BOOL, self.ast.expr_span(c), CheckDiag.if_cond_not_bool());
 
-				if (c is IsExpr as is_e) {
-					val saved_safe_nav = self.in_safe_nav_context;
-					val prev_elvis = self.in_elvis_lhs;
-					self.in_safe_nav_context = true;
-					self.in_elvis_lhs = true;
-					val subj_ty = if (is_e.expr != null) self.check_expr(is_e.expr) else self.prims().t_none();
-					self.in_safe_nav_context = saved_safe_nav;
-					self.in_elvis_lhs = prev_elvis;
-					val cast_ty = self.check_is_pattern(is_e.expr, subj_ty, c);
-					if (cast_ty != null) {
-						if (!is_e.alias.empty()) {
-							val sym = Symbol(
-								is_e.alias, is_e.alias, SymbolKind.VAR,
-								cast_ty, false, false, 0, 0
-							);
-							self.symtab.define(sym);
-						} else if (is_e.expr?.unwrap_group() is IdentifierExpr as id) {
-							val subj_sym = self.symtab.lookup(id.name);
-							val mutable = subj_sym?.mutable ?: false;
+			val ck = self.ast.expr(c).kind;
+			if (ck is AstExprKind.Is as is_e) {
+				val saved_safe_nav = self.ctx.expected.in_safe_nav;
+				val prev_elvis = self.ctx.expected.in_elvis_lhs;
+				self.ctx.expected.in_safe_nav = true;
+				self.ctx.expected.in_elvis_lhs = true;
+				val subj_ty = if (is_e.expr.is_some()) self.check_expr(is_e.expr.unwrap_or(ExprId(0))) else self.types.t_none();
+				self.ctx.expected.in_safe_nav = saved_safe_nav;
+				self.ctx.expected.in_elvis_lhs = prev_elvis;
+				val cast_ty_opt = self.check_is_pattern(Option<TypeId>.SOME(subj_ty), c, is_e.read());
+				if (cast_ty_opt is .SOME as cast_ty) {
+					if (!is_e.alias.empty()) {
+						val sym = Symbol(
+							is_e.alias, is_e.alias, SymbolKind.VAR,
+							cast_ty.value, false, false, 0, 0
+						);
+						self.symtab.define(sym);
+					} else if (is_e.expr is .SOME as se) {
+						val unwrapped_se = self.ast.unwrap_group(se.value);
+						val sek = self.ast.expr(unwrapped_se).kind;
+						if (sek is AstExprKind.Ident as id) {
+							val subj_opt = self.symtab.lookup(id.name);
+							var mutable = false;
+							var dkey = "";
+							if (subj_opt is .SOME as sid) {
+								val ss = self.symtab[sid.value];
+								mutable = ss.mutable;
+								dkey = ss.decl_key;
+							}
 							var shadow = Symbol(
 								id.name, id.name, SymbolKind.VAR,
-								cast_ty, mutable, false, 0, 0
+								cast_ty.value, mutable, false, 0, 0
 							);
-							shadow.decl_key = subj_sym?.decl_key ?: "";
+							shadow.decl_key = dkey;
 							no_alias_shadows += shadow;
 						}
 					}
 				}
-
-				self.apply_truthy_null_guards(c);
 			}
 
-			for (shadow in no_alias_shadows) self.symtab.define(shadow);
+			self.apply_truthy_null_guards(c);
+		}
 
-			self.check_statement(if_s.then_branch);
-			self.pop_non_null_scope();
-			self.symtab.exit_scope();
+		for (shadow in no_alias_shadows) self.symtab.define(shadow);
 
-			val then_diverges = self.stmt_always_diverges(if_s.then_branch);
-			val after_then = self.snapshot_move_state();
-			self.restore_move_state(move_before);
+		self.check_statement(if_s.then_branch);
+		self.pop_non_null_scope();
+		self.symtab.exit_scope();
 
-			if (if_s.else_branch != null) {
-				self.symtab.enter_scope(false);
-				self.push_non_null_scope();
-				self.apply_falsy_null_guards(if_s.condition);
+		val then_diverges = self.stmt_always_diverges(if_s.then_branch);
+		val after_then = self.snapshot_move_state();
+		self.restore_move_state(move_before);
 
-				val single_c = if_s.condition.unwrap_group();
-				if (
-					single_c is UnaryExpr as neg_un &&
-					neg_un.op == TokenType.BANG &&
-					!neg_un.is_postfix
-				) {
-					val inner_is = neg_un.operand.unwrap_group();
-					if (
-						inner_is is IsExpr as is_e &&
-						is_e.alias.empty() &&
-						is_e.expr?.unwrap_group() is IdentifierExpr as id
-					) {
-						val prev_safe_nav = self.in_safe_nav_context;
-						self.in_safe_nav_context = true;
-						val subj_ty = self.check_expr(is_e.expr!);
-						self.in_safe_nav_context = prev_safe_nav;
-						val cast_ty = self.check_is_pattern(is_e.expr, subj_ty, inner_is);
-						if (cast_ty != null) {
-							val subj_sym = self.symtab.lookup(id.name);
-							val mutable = subj_sym?.mutable ?: false;
+		if (if_s.else_branch is .SOME as eb) {
+			self.symtab.enter_scope(false);
+			self.push_non_null_scope();
+			self.apply_falsy_null_guards(if_s.condition);
+
+			val single_c = self.ast.unwrap_group(if_s.condition);
+			val sck = self.ast.expr(single_c).kind;
+			if (
+				sck is AstExprKind.Unary as neg_un &&
+				neg_un.op == TokenType.BANG &&
+				!neg_un.is_postfix
+			) {
+				val inner_is = self.ast.unwrap_group(neg_un.operand);
+				val iik = self.ast.expr(inner_is).kind;
+				if (iik is AstExprKind.Is as is_e && is_e.alias.empty() && is_e.expr is .SOME as se) {
+					val unwrapped_se = self.ast.unwrap_group(se.value);
+					val sek = self.ast.expr(unwrapped_se).kind;
+					if (sek is AstExprKind.Ident as id) {
+						val prev_safe_nav = self.ctx.expected.in_safe_nav;
+						self.ctx.expected.in_safe_nav = true;
+						val subj_ty = self.check_expr(se.value);
+						self.ctx.expected.in_safe_nav = prev_safe_nav;
+						val cast_ty_opt = self.check_is_pattern(Option<TypeId>.SOME(subj_ty), inner_is, is_e.read());
+						if (cast_ty_opt is .SOME as cast_ty) {
+							val subj_opt = self.symtab.lookup(id.name);
+							var mutable = false;
+							var dkey = "";
+							if (subj_opt is .SOME as sid) {
+								val ss = self.symtab[sid.value];
+								mutable = ss.mutable;
+								dkey = ss.decl_key;
+							}
 							var shadow = Symbol(
 								id.name, id.name, SymbolKind.VAR,
-								cast_ty, mutable, false, 0, 0
+								cast_ty.value, mutable, false, 0, 0
 							);
-							shadow.decl_key = subj_sym?.decl_key ?: "";
+							shadow.decl_key = dkey;
 							self.symtab.define(shadow);
 						}
 					}
 				}
+			}
 
-				self.check_statement(if_s.else_branch);
-				self.pop_non_null_scope();
-				self.symtab.exit_scope();
+			self.check_statement(eb.value);
+			self.pop_non_null_scope();
+			self.symtab.exit_scope();
 
-				val else_diverges = self.stmt_always_diverges(if_s.else_branch);
-				val after_else = self.snapshot_move_state();
+			val else_diverges = self.stmt_always_diverges(eb.value);
+			val after_else = self.snapshot_move_state();
 
-				if (then_diverges && !else_diverges) {
-					self.restore_move_state(after_else);
-				} else if (!then_diverges && else_diverges) {
-					self.restore_move_state(after_then);
-				} else {
-					self.merge_move_state(after_then, after_else);
-				}
+			if (then_diverges && !else_diverges) {
+				self.restore_move_state(after_else);
+			} else if (!then_diverges && else_diverges) {
+				self.restore_move_state(after_then);
 			} else {
-				if (then_diverges) {
-					self.restore_move_state(move_before);
-				} else {
-					self.merge_move_state(after_then, move_before);
-				}
+				self.merge_move_state(after_then, after_else);
+			}
+		} else {
+			if (then_diverges) {
+				self.restore_move_state(move_before);
+			} else {
+				self.merge_move_state(after_then, move_before);
 			}
 		}
 	}
 
-	pub fn check_while_stmt(&self, node: &AstNode) {
-		if (node is WhileStmt as wh) {
-			val conds = self.collect_and_conditions(wh.condition);
+	pub fn check_while_stmt(&self, wh: AstWhileStmt) {
+		val conds = self.collect_and_conditions(wh.condition);
 
-			self.loop_depth++;
-			defer self.loop_depth--;
-			self.symtab.enter_scope(false);
-			self.push_non_null_scope();
-			defer {
-				self.pop_non_null_scope();
-				self.symtab.exit_scope();
-			}
-
-			for (c in conds) {
-				val prev_safe_nav = self.in_safe_nav_context;
-				self.in_safe_nav_context = true;
-				val c_ty = self.check_expr(c);
-				self.in_safe_nav_context = prev_safe_nav;
-				self.ensure(c_ty.kind == DataType.BOOL, c, "While statement condition must be bool");
-
-				self.apply_truthy_null_guards(c);
-			}
-
-			val move_before = self.snapshot_move_state();
-			self.check_statement(wh.body);
-			val after_body = self.snapshot_move_state();
-			self.merge_move_state(after_body, move_before);
+		self.ctx.flow.loop_depth++;
+		defer self.ctx.flow.loop_depth--;
+		self.symtab.enter_scope(false);
+		self.push_non_null_scope();
+		defer {
+			self.pop_non_null_scope();
+			self.symtab.exit_scope();
 		}
+
+		for (c in conds) {
+			val prev_safe_nav = self.ctx.expected.in_safe_nav;
+			self.ctx.expected.in_safe_nav = true;
+			val c_ty = self.check_expr(c);
+			self.ctx.expected.in_safe_nav = prev_safe_nav;
+			self.ensure_diag(self.types.type_kind(c_ty) == DataType.BOOL, self.ast.expr_span(c), CheckDiag.while_cond_not_bool());
+			self.apply_truthy_null_guards(c);
+		}
+
+		val move_before = self.snapshot_move_state();
+		self.check_statement(wh.body);
+		val after_body = self.snapshot_move_state();
+		self.merge_move_state(after_body, move_before);
 	}
 
-	pub fn check_for_stmt(&self, node: &AstNode) {
-		if (node is ForStmt as fs) {
-			if (fs.is_range && !fs.is_destruct && fs.var_names.len == 2) {
-				self.report_error(
-					node,
-					"Indexed 'for (i, item in ...)' cannot be used with a range; use 'for (i in a..<b)'"
-				);
-				return;
-			}
-			self.ensure(
-				fs.is_range || for_is_lvalue(fs.iterable),
-				node,
-				"The iterated expression of a 'for' must be a variable or a field"
-			);
-
-			var use_iter_trait = false;
-			var use_at_ptr = false;
-			if (!fs.is_range) {
-				val iter_ty = self.for_iterable_type(fs.iterable);
-				use_iter_trait = self.struct_implements_iterable(iter_ty);
-				var base_iter = iter_ty;
-				if (iter_ty is TypePayload.Pointer as pp) base_iter = pp.pointee;
-				if (use_iter_trait && base_iter is TypePayload.Struct as sp) {
-					val at_m = sp.info.find_method("at");
-					val at_ptr_m = sp.info.find_method("at_ptr");
-					if (at_m != null && at_ptr_m != null && at_m.fn_type is TypePayload.Fn as ft) {
-						if (ft.return_type.needs_drop()) use_at_ptr = true;
-					}
-				}
-			}
-
-			var pending = List<PendingResolve>();
-			var lowerer = LoopLowerer(self.arena);
-			val block = lowerer.desugar_for(node, fs, use_iter_trait, pending, use_at_ptr);
-			for (pr in pending) self.set_resolved(pr.node, pr.target);
-			self.set_resolved(node, block);
-			self.check_statement(block);
-		}
-	}
-
-	pub fn check_return_stmt(&self, node: &AstNode) {
-		if (self.in_lambda) {
-			self.report_error(node, "Cannot use 'return' inside a lambda; use 'yield' to return a value from the lambda");
-			if (node is ReturnStmt as r && r.value != null) {
-				self.check_expr(r.value);
-			}
+	pub fn check_for_stmt(&self, sid: StmtId, sp: Span, fs: AstForStmt) {
+		val var_names = self.ast.str_list(fs.var_names);
+		if (fs.is_range && !fs.is_destruct && var_names.len == 2) {
+			self.emit_span(sp, CheckDiag.indexed_for_on_range());
 			return;
 		}
-		if (self.defer_depth > 0) {
-			self.report_error(node, "Return statement is not allowed inside defer");
+		if (!fs.is_range && fs.iterable is .SOME as it_id) {
+			self.ensure_diag(
+				for_is_lvalue(self.ast, it_id.value),
+				sp,
+				CheckDiag.for_iterable_not_lvalue()
+			);
 		}
-		if (node is ReturnStmt as ret) {
-			if (ret.value != null) {
-				val needs_infer = self.inferring_fn_return && (
-					self.current_fn_return_type == null ||
-					self.current_fn_return_type.kind == DataType.NONE
-				);
-				var checked_ret_ty: ?*Type = null;
-				if (needs_infer) {
-					val val_ty = self.check_expr(ret.value);
-					checked_ret_ty = val_ty;
-					if (val_ty.kind == DataType.FN) {
-						self.report_error(node, "Function cannot return a lambda/closure");
-					}
-					self.current_fn_return_type = val_ty;
-				} else if (
-					self.in_main_fn &&
-					!self.in_lambda &&
-					(self.current_fn_return_type?.kind ?: DataType.NONE) == DataType.NONE
-				) {
-					val val_ty = self.check_expr(ret.value);
-					checked_ret_ty = val_ty;
-					if (val_ty.is_fault()) {
-						self.symtab.sem.main_uses_any_fault = true;
-					} else {
-						self.report_error(
-							node,
-							"Entry point 'main' cannot return a value of type '${self.type_display(val_ty)}'; " +
-							"only faults or empty 'return;' are allowed"
-						);
-					}
+
+		self.ctx.flow.loop_depth++;
+		defer self.ctx.flow.loop_depth--;
+		self.symtab.enter_scope(false);
+		self.push_non_null_scope();
+		defer {
+			self.pop_non_null_scope();
+			self.symtab.exit_scope();
+		}
+
+		var elem_ty = self.types.t_none();
+		var unpack_m = Option<MethodId>.NONE;
+
+		if (fs.is_range) {
+			val rs = fs.range_start.unwrap_or(ExprId(0));
+			val re = fs.range_end.unwrap_or(ExprId(0));
+			var end_ty = self.check_expr(re);
+			var start_ty = self.types.t_none();
+			if (self.is_untyped_literal(re)) {
+				start_ty = self.check_expr(rs);
+				if (self.types.is_numeric(start_ty)) {
+					end_ty = self.check_expr(re, Option<TypeId>.SOME(start_ty));
 				} else {
-					var hint = self.current_fn_return_type;
-					val unwrapped_ret = ret.value.unwrap_group();
-					var keep_eu_hint = unwrapped_ret is IfExpr || unwrapped_ret is WhenExpr;
-					if (unwrapped_ret is BinaryExpr as rb && rb.op == TokenType.QUESTION_COLON) {
-						keep_eu_hint = true;
-					}
-					if (hint != null && !keep_eu_hint && hint is TypePayload.ErrorUnion as eu) {
-						if (eu.ok.kind != DataType.NONE) hint = eu.ok;
-					}
-					val val_ty = self.check_expr(ret.value, hint);
-					checked_ret_ty = val_ty;
-					self.ensure(
-						self.current_fn_return_type!.can_assign(val_ty),
-						node,
-						"Return value type does not match function return type"
-					);
+					start_ty = self.check_expr(rs, Option<TypeId>.SOME(end_ty));
 				}
-				self.check_return_no_escape(node, ret.value);
-				self.consume_if_needs_drop(ret.value, checked_ret_ty, node);
 			} else {
-				val fn_ret_ty = self.current_fn_return_type!;
-				val ret_ok = when (fn_ret_ty) {
-					is TypePayload.ErrorUnion as eu -> eu.ok.kind == DataType.NONE;
-					else -> fn_ret_ty.kind == DataType.NONE;
+				start_ty = self.check_expr(rs, Option<TypeId>.SOME(end_ty));
+			}
+			self.ensure_diag(
+				self.types.can_assign(end_ty, start_ty),
+				self.ast.expr_span(rs),
+				CheckDiag.var_type_mismatch("__for_i")
+			);
+			elem_ty = end_ty;
+			if (!var_names.empty()) {
+				if (fs.is_destruct) {
+					unpack_m = self.check_destruct_bindings(sid, sp, elem_ty, var_names, fs.mutable);
+				} else if (var_names[0] != "_") {
+					val sym = Symbol(
+						var_names[0], var_names[0], SymbolKind.VAR,
+						elem_ty, false, false, sp.line, sp.col, Option<DeclId>.NONE
+					);
+					val ok = self.symtab.define(sym);
+					self.ensure_diag(ok, sp, CheckDiag.var_already_defined(var_names[0]));
+				}
+			}
+			self.set_for_decision(
+				sid,
+				ForDecision(
+					ForKind.RANGE, elem_ty, elem_ty,
+					Option<MethodId>.NONE, Option<MethodId>.NONE, false,
+					unpack_m, fs.is_open, fs.is_half_open
+				)
+			);
+		} else {
+			val it_expr = fs.iterable.unwrap_or(ExprId(0));
+			val raw_iter_ty = self.check_expr(it_expr);
+			var base_iter = raw_iter_ty;
+			val id0 = self.types[base_iter].data;
+			if (id0 is TypePayload.Pointer as pp) {
+				if (pp.nullable) {
+					self.emit_expr(it_expr, CheckCallDiag.member_on_nullable_ptr("len", self.type_display(raw_iter_ty)));
+					return;
+				}
+				base_iter = pp.pointee;
+			}
+			val use_iter_trait = self.struct_implements_iterable(Option<TypeId>.SOME(raw_iter_ty));
+			val bd = self.types[base_iter].data;
+			var fkind = ForKind.DATA_SLICE;
+			var count_m = Option<MethodId>.NONE;
+			var chosen_at = Option<MethodId>.NONE;
+			var use_at_ptr = false;
+
+			if (use_iter_trait && bd is TypePayload.Struct as sp_st) {
+				fkind = ForKind.ITER_TRAIT;
+				count_m = self.types.find_struct_method(sp_st.sid, "count");
+				val at_m = self.types.find_struct_method(sp_st.sid, "at");
+				val at_ptr_m = self.types.find_struct_method(sp_st.sid, "at_ptr");
+				chosen_at = at_m;
+				if (at_m is .SOME as am && at_ptr_m is .SOME as apm) {
+					self.ensure_method_ready(am.value);
+					self.ensure_method_ready(apm.value);
+					val fd = self.types[self.types[am.value].fn_type].data;
+					if (fd is TypePayload.Fn as ft && self.types.needs_drop(ft.return_type)) {
+						use_at_ptr = true;
+						chosen_at = Option<MethodId>.SOME(apm.value);
+					}
+				}
+				if (count_m is .SOME as cm) {
+					self.ensure_method_ready(cm.value);
+					val cm_info = self.types[cm.value];
+					if (!cm_info.c_name.empty()) self.symtab.gen.used_methods += cm_info.c_name;
+					val cs_opt = self.symtab.lookup(cm_info.c_name);
+					if (cs_opt is .SOME as csid) self.ensure_callee_ready(csid.value);
+				}
+				if (chosen_at is .SOME as am) {
+					self.ensure_method_ready(am.value);
+					val am_info = self.types[am.value];
+					if (!am_info.c_name.empty()) self.symtab.gen.used_methods += am_info.c_name;
+					val as_opt = self.symtab.lookup(am_info.c_name);
+					if (as_opt is .SOME as asid) self.ensure_callee_ready(asid.value);
+					val afd = self.types[self.types[am.value].fn_type].data;
+					if (afd is TypePayload.Fn as aft) elem_ty = aft.return_type;
+				}
+			} else if (bd is TypePayload.Array as arr) {
+				elem_ty = arr.elem;
+			} else if (self.types.type_kind(base_iter) == DataType.STR) {
+				elem_ty = self.types.t_char();
+			} else if (bd is TypePayload.Struct as sp_st) {
+				val s_info = self.types[sp_st.sid];
+				var has_len = false;
+				var has_data = false;
+				for (f in s_info.fields) {
+					if (f.name == "len") has_len = true;
+					if (f.name == "data") {
+						has_data = true;
+						val fd = self.types[f.type_id].data;
+						if (fd is TypePayload.Pointer as dp) {
+							elem_ty = dp.pointee;
+						}
+					}
+				}
+				if (!has_len) {
+					self.emit_span(sp, CheckCallDiag.struct_no_member(s_info.name, "len"));
+					return;
+				}
+				if (!has_data) {
+					self.emit_span(sp, CheckCallDiag.struct_no_member(s_info.name, "data"));
+					return;
+				}
+			} else {
+				self.emit_span(sp, CheckCallDiag.member_on_non_struct_named("len", self.type_display(base_iter)));
+				return;
+			}
+
+			if (!fs.is_destruct && var_names.len == 2) {
+				if (var_names[0] != "_") {
+					val idx_sym = Symbol(
+						var_names[0], var_names[0], SymbolKind.VAR,
+						self.types.t_usz(), false, false, sp.line, sp.col, Option<DeclId>.NONE
+					);
+					val ok = self.symtab.define(idx_sym);
+					self.ensure_diag(ok, sp, CheckDiag.var_already_defined(var_names[0]));
+				}
+				if (var_names[1] != "_") {
+					val el_sym = Symbol(
+						var_names[1], var_names[1], SymbolKind.VAR,
+						elem_ty, false, false, sp.line, sp.col, Option<DeclId>.NONE
+					);
+					val ok = self.symtab.define(el_sym);
+					self.ensure_diag(ok, sp, CheckDiag.var_already_defined(var_names[1]));
+				}
+			} else if (fs.is_destruct) {
+				unpack_m = self.check_destruct_bindings(sid, sp, elem_ty, var_names, fs.mutable);
+			} else if (!var_names.empty() && var_names[0] != "_") {
+				val el_sym = Symbol(
+					var_names[0], var_names[0], SymbolKind.VAR,
+					elem_ty, false, false, sp.line, sp.col, Option<DeclId>.NONE
+				);
+				val ok = self.symtab.define(el_sym);
+				self.ensure_diag(ok, sp, CheckDiag.var_already_defined(var_names[0]));
+			}
+
+			self.set_for_decision(
+				sid,
+				ForDecision(fkind, elem_ty, raw_iter_ty, count_m, chosen_at, use_at_ptr, unpack_m, false, false)
+			);
+		}
+
+		val move_before = self.snapshot_move_state();
+		self.check_statement(fs.body);
+		val after_body = self.snapshot_move_state();
+		self.merge_move_state(after_body, move_before);
+	}
+
+	pub fn check_return_stmt(&self, sp: Span, ret: AstReturnStmt) {
+		if (self.ctx.closure.in_lambda) {
+			self.emit_span(sp, CheckDiag.return_in_lambda());
+			if (ret.value is .SOME as rv) self.check_expr(rv.value);
+			return;
+		}
+		if (self.ctx.flow.defer_depth > 0) {
+			self.emit_span(sp, CheckDiag.return_in_defer());
+		}
+		val cur_ret_opt = self.ctx.flow.return_type;
+		var cur_ret_is_none = true;
+		if (cur_ret_opt is .SOME as cr) {
+			cur_ret_is_none = self.types.type_kind(cr.value) == DataType.NONE;
+		}
+		if (ret.value is .SOME as rv) {
+			val needs_infer = self.ctx.infer.fn_return && cur_ret_is_none;
+			var checked_ret_ty = self.types.t_none();
+			if (needs_infer) {
+				val val_ty = self.check_expr(rv.value);
+				checked_ret_ty = val_ty;
+				if (self.types.type_kind(val_ty) == DataType.FN) {
+					self.emit_span(sp, CheckDiag.fn_cannot_return_lambda());
+				}
+				self.ctx.flow.return_type = Option<TypeId>.SOME(val_ty);
+			} else if (self.ctx.flow.in_main_fn && !self.ctx.closure.in_lambda && cur_ret_is_none) {
+				val val_ty = self.check_expr(rv.value);
+				checked_ret_ty = val_ty;
+				if (self.types.is_fault(val_ty)) {
+					self.symtab.sem.main_uses_any_fault = true;
+				} else {
+					self.emit_span(sp, CheckDiag.main_return_value_disallowed(self.type_display(val_ty)));
+				}
+			} else {
+				var hint = cur_ret_opt;
+				val unwrapped_ret = self.ast.unwrap_group(rv.value);
+				val urk = self.ast.expr(unwrapped_ret).kind;
+				val keep_eu_hint = urk is [AstExprKind.If, AstExprKind.When, AstExprKind.Elvis];
+				if (!keep_eu_hint && hint is .SOME as h_v) {
+					val hd = self.types[h_v.value].data;
+					if (hd is TypePayload.ErrorUnion as eu) {
+						if (self.types.type_kind(eu.ok) != DataType.NONE) {
+							hint = Option<TypeId>.SOME(eu.ok);
+						}
+					}
+				}
+				val val_ty = self.check_expr(rv.value, hint);
+				checked_ret_ty = val_ty;
+				val fn_ret_id = when (cur_ret_opt) {
+					is .SOME as cr -> cr.value;
+					is .NONE -> self.types.t_none();
 				};
-				self.ensure(
-					ret_ok,
-					node,
-					"Non-none function must return a value"
+				self.ensure_diag(
+					self.types.can_assign(fn_ret_id, val_ty),
+					sp,
+					CheckDiag.return_type_mismatch()
 				);
 			}
+			self.check_return_no_escape(sp, rv.value);
+			self.consume_if_needs_drop(rv.value, checked_ret_ty, sp);
+		} else {
+			val fn_ret_id = when (cur_ret_opt) {
+				is .SOME as cr -> cr.value;
+				is .NONE -> self.types.t_none();
+			};
+			val fd = self.types[fn_ret_id].data;
+			val ret_ok = when (fd) {
+				is TypePayload.ErrorUnion as eu -> self.types.type_kind(eu.ok) == DataType.NONE;
+				else -> self.types.type_kind(fn_ret_id) == DataType.NONE;
+			};
+			self.ensure_diag(
+				ret_ok,
+				sp,
+				CheckDiag.non_none_fn_must_return()
+			);
 		}
 	}
 
-	pub fn check_when_stmt(&self, node: &AstNode) {
-		if (node is WhenStmt as ws) {
-			if (ws.condition != null && self.expr_has_call(ws.condition)) {
-				self.report_error(
-					ws.condition,
-					"Function or method call is not allowed in 'when' subject; bind the result to a variable first"
-				);
-			}
-			val cond_ty = if (ws.condition != null) self.check_expr(ws.condition) else null;
+	pub fn check_when_stmt(&self, ws: AstWhenStmt) {
+		if (ws.condition is .SOME as c && self.expr_has_call(c.value)) {
+			self.emit_expr(c.value, CheckDiag.call_in_when_subject());
+		}
+		val cond_ty = if (ws.condition.is_some())
+			Option<TypeId>.SOME(self.check_expr(ws.condition.unwrap_or(ExprId(0))))
+			else Option<TypeId>.NONE;
 
-			val move_before = self.snapshot_move_state();
-			var merged = List<MoveStateEntry>();
-			var has_fallthrough = false;
+		val move_before = self.snapshot_move_state();
+		var merged = List<MoveStateEntry>();
+		var has_fallthrough = false;
 
-			for (arm in ws.arms) {
-				self.restore_move_state(move_before);
-				val smart_cast_ty = self.resolve_arm_patterns(arm.patterns, ws.condition, cond_ty);
-				val sym = self.arm_smart_cast_sym(arm.patterns, ws.condition);
-				val mutable = self.arm_smart_cast_mutable(arm.patterns, ws.condition);
-
-				if (!sym.empty() && smart_cast_ty != null) {
-					val outer_key = self.symtab.lookup(sym)?.decl_key ?: "";
-					self.symtab.enter_scope(false);
-					var s = Symbol(sym, sym, SymbolKind.VAR, smart_cast_ty, mutable, false, 0, 0);
-					s.decl_key = outer_key;
-					self.symtab.define(s);
-					self.check_statement(arm.body);
-					self.symtab.exit_scope();
-				} else {
-					self.check_statement(arm.body);
-				}
-
-				if (!self.stmt_always_diverges(arm.body)) {
-					val after_arm = self.snapshot_move_state();
-					if (!has_fallthrough) {
-						merged = after_arm;
-						has_fallthrough = true;
-					} else {
-						self.accumulate_move_state(merged, after_arm);
-					}
-				}
+		for (i in 0..<ws.arms.count) {
+			val arm = self.ast.when_arm_at(ws.arms, i);
+			self.restore_move_state(move_before);
+			val smart_cast_opt = self.resolve_arm_patterns(arm.patterns, ws.condition, cond_ty);
+			val sym = self.arm_smart_cast_sym(arm.patterns, ws.condition);
+			val mutable = self.arm_smart_cast_mutable(arm.patterns, ws.condition);
+			var body_sid = StmtId(0);
+			when (arm.body) {
+				is ExprOrStmt.Stmt as bs -> body_sid = bs.id;
+				else -> continue;
 			}
 
-			val has_else = ws.arms.any_ptr { a -> a.is_else };
-			val covered = has_else || self.is_when_arms_exhaustive(ws.arms, cond_ty);
-			if (!covered) {
-				if (!has_fallthrough) {
-					self.restore_move_state(move_before);
-				} else {
-					self.merge_move_state(merged, move_before);
-				}
-			} else if (has_fallthrough) {
-				self.restore_move_state(merged);
+			if (!sym.empty() && smart_cast_opt is .SOME as smart_cast_ty) {
+				val outer_opt = self.symtab.lookup(sym);
+				var outer_key = "";
+				if (outer_opt is .SOME as oid) outer_key = self.symtab[oid.value].decl_key;
+				self.symtab.enter_scope(false);
+				var s = Symbol(sym, sym, SymbolKind.VAR, smart_cast_ty.value, mutable, false, 0, 0);
+				s.decl_key = outer_key;
+				self.symtab.define(s);
+				self.check_statement(body_sid);
+				self.symtab.exit_scope();
 			} else {
-				self.restore_move_state(move_before);
+				self.check_statement(body_sid);
 			}
-		}
-	}
 
-	fn for_iterable_type(&self, node: ?*AstNode): ?*Type => when (node) {
-		is GroupExpr as g -> self.for_iterable_type(g.expr);
-
-		is UnaryExpr as un -> {
-			if (un.op != TokenType.AMPERSAND) yield null;
-			val inner = self.for_iterable_type(un.operand) ?: yield null;
-			yield self.arena.pointer_type(inner, false);
-		}
-
-		is IdentifierExpr as id -> {
-			val sym = self.symtab.lookup(id.name) ?: yield null;
-			yield sym.type_ptr;
-		}
-
-		is MemberExpr as mem -> {
-			var obj = self.for_iterable_type(mem.object) ?: yield null;
-
-			if (obj is TypePayload.Pointer as p) obj = p.pointee;
-			if (obj is TypePayload.Struct as s) {
-				val s_mem = s.info;
-				for (f in s_mem.fields) if (f.name == mem.member) yield f.type_ptr;
-			}
-			yield null;
-		}
-
-		else -> null;
-	};
-
-	fn propagate_instance_init(&self, init_node: &AstNode, var_ty: *Type): ?&AstNode {
-		if (var_ty is TypePayload.Struct as sp) {
-			val s = sp.info;
-			val cur = init_node.unwrap_group();
-			if (cur is CallExpr as call) {
-				if (!call.type_args.empty()) return null;
-				if (call.callee is IdentifierExpr as cid) {
-					val tmpl = self.find_struct_template_for(cid.name) ?: return null;
-					val prefix = "${tmpl.module.mangle_symbol(tmpl.name)}_";
-					if (!s.c_name.starts_with(prefix)) return null;
-					val callee = self.arena.node(NodeData.IdentifierExpr(s.c_name), init_node.span);
-					return self.arena.node(
-						NodeData.CallExpr(callee, call.args, List<&AstNode>()),
-						init_node.span
-					);
+			if (!self.stmt_always_diverges(body_sid)) {
+				val after_arm = self.snapshot_move_state();
+				if (!has_fallthrough) {
+					merged = after_arm;
+					has_fallthrough = true;
+				} else {
+					self.accumulate_move_state(merged, after_arm);
 				}
 			}
 		}
-		return null;
+
+		var has_else = false;
+		for (i in 0..<ws.arms.count) {
+			if (self.ast.when_arm_at(ws.arms, i).is_else) {
+				has_else = true;
+				break;
+			}
+		}
+		val covered = has_else || self.is_when_arms_exhaustive(ws.arms, cond_ty);
+		if (!covered) {
+			if (!has_fallthrough) {
+				self.restore_move_state(move_before);
+			} else {
+				self.merge_move_state(merged, move_before);
+			}
+		} else if (has_fallthrough) {
+			self.restore_move_state(merged);
+		} else {
+			self.restore_move_state(move_before);
+		}
 	}
 
-	fn struct_implements_iterable(*self, ty: ?*Type): bool {
-		var cur = ty;
-		if (cur is TypePayload.Pointer as p) cur = p.pointee;
-		if (cur is TypePayload.Struct as s) {
-			val t = self.symtab.find_trait("Iterable") ?: return false;
-			return t.has_impl(s.info.name);
+	fn struct_implements_iterable(*self, ty_opt: Option<TypeId>): bool {
+		if (ty_opt is .NONE) return false;
+		var cur = ty_opt.unwrap_or(TypeId(0));
+		val cd = self.types[cur].data;
+		if (cd is TypePayload.Pointer as p) cur = p.pointee;
+		val bd = self.types[cur].data;
+		if (bd is TypePayload.Struct as s) {
+			val t_opt = self.types.find_trait("Iterable");
+			if (t_opt is .SOME as tid) {
+				return self.types[tid.value].has_impl(self.types[s.sid].name);
+			}
 		}
 		return false;
 	}

@@ -1,0 +1,70 @@
+mod compiler.semantic.checker;
+
+/*
+ * ============================================================================
+ * compiler.semantic.checker.ctx — Scoped Checker Context Frames
+ *
+ * Groups BodyChecker's per-body and per-expression traversal state into small,
+ * cohesive context structs (`ExpectedCtx`, `FlowCtx`, `NullFlowCtx`,
+ * `ClosureCtx`, `InferCtx`) inside `CheckCtx`.
+ * ============================================================================
+ */
+
+use std.collections.*;
+use std.option.Option;
+
+use compiler.ast.*;
+use compiler.semantic.types.*;
+use compiler.semantic.symbols.*;
+
+pub struct ExpectedCtx {
+	pub is_stmt_level: bool = false,
+	pub is_assign_target: bool = false,
+	pub in_safe_nav: bool = false,
+	pub in_elvis_lhs: bool = false,
+	pub allowing_fn_param_ref: bool = false,
+	pub defer_untyped_int_finalize: bool = false
+}
+
+pub struct FlowCtx {
+	pub return_type: Option<TypeId> = Option<TypeId>.NONE,
+	pub self_type: Option<TypeId> = Option<TypeId>.NONE,
+	pub trait_name: str = "",
+	pub fn_display_name: str = "",
+	pub loop_depth: usz = 0,
+	pub defer_depth: usz = 0,
+	pub when_depth: usz = 0,
+	pub when_subject: Option<ExprId> = Option<ExprId>.NONE,
+	pub catch_yield_expected: Option<TypeId> = Option<TypeId>.NONE,
+	pub catch_yield_seen: bool = false,
+	pub in_main_fn: bool = false,
+	pub in_unpack_fn: bool = false
+}
+
+pub struct NullFlowCtx {
+	pub non_null_paths: List<str> = List(),
+	pub non_null_marks: List<usz> = List()
+}
+
+pub struct ClosureCtx {
+	pub in_lambda: bool = false,
+	pub scope: Option<ScopeId> = Option<ScopeId>.NONE,
+	pub return_type: Option<TypeId> = Option<TypeId>.NONE,
+	pub has_yield: bool = false,
+	pub inferring_return: bool = false,
+	pub captures: List<LambdaCapture> = List()
+}
+
+pub struct InferCtx {
+	pub blocked: bool = false,
+	pub active: bool = false,
+	pub fn_return: bool = false
+}
+
+pub struct CheckCtx {
+	pub expected: ExpectedCtx = ExpectedCtx(),
+	pub flow: FlowCtx = FlowCtx(),
+	pub null_flow: NullFlowCtx = NullFlowCtx(),
+	pub closure: ClosureCtx = ClosureCtx(),
+	pub infer: InferCtx = InferCtx()
+}

@@ -9,9 +9,11 @@ mod compiler.semantic.checker;
  * ============================================================================
  */
 
-use std.memory.*;
 use std.collections.*;
+use std.option.Option;
 
+use compiler.core.Span;
+use compiler.core.diag.*;
 use compiler.ast.*;
 use compiler.lexer.*;
 use compiler.semantic.types.*;
@@ -20,324 +22,300 @@ use compiler.semantic.declaration.*;
 
 impl BodyChecker {
 
-	pub fn check_member_expr(&self, node: &AstNode): *Type {
-		if (node is MemberExpr as mem) {
-			val const_ty = self.check_const_member(node, mem);
-			if (const_ty != null) return const_ty;
+	pub fn check_member_expr(&self, eid: ExprId, mem: AstMemberExpr): TypeId {
+		val sp = self.ast.expr_span(eid);
+		val const_ty = self.check_const_member(eid, sp, mem);
+		if (const_ty is .SOME as cv) return cv.value;
 
-			var obj_expr = mem.object;
-			if (obj_expr is IdentifierExpr as id && id.name.empty() && self.when_subject != null) {
-				val subj_copy = self.copy_expr(self.when_subject);
-				self.set_ann_obj(node, subj_copy);
-				obj_expr = subj_copy;
-			}
-			val prev_elvis = self.in_elvis_lhs;
-			val was_assign_target = self.is_assign_target;
-			self.in_elvis_lhs = false;
-			self.is_assign_target = false;
-			var obj_ty = self.check_expr(obj_expr);
-			self.is_assign_target = was_assign_target;
-
-			if (!mem.is_safe && obj_ty is TypePayload.Pointer as op && op.nullable) {
-				self.report_error(
-					node,
-					"Cannot access member '${mem.member}' on nullable pointer " +
-					"'${self.type_display(obj_ty)}'; use '?.' or unwrap with '!' first"
-				);
-			} else if (!mem.is_safe && obj_ty.kind == DataType.POINTER && obj_expr !is IdentifierExpr) {
-				val deref = self.arena.node(
-					NodeData.UnaryExpr(TokenType.STAR, obj_expr, false),
-					node.span
-				);
-				self.set_ann_obj(node, deref);
-				obj_expr = deref;
-				obj_ty = self.check_expr(obj_expr);
-			}
-
-			if (obj_ty.kind == DataType.ERROR_UNION) {
-				self.report_error(
-					node,
-					"Cannot access member '${mem.member}' on unhandled error union " +
-					"'${self.type_display(obj_ty)}'; handle with '!:', '?', or '!'"
-				);
-				return self.prims().t_none();
-			}
-
-			var obj_was_ptr = false;
-			if (obj_ty is TypePayload.Pointer as op) {
-				obj_was_ptr = true;
-				obj_ty = op.pointee;
-			}
-
-			if (mem.is_safe && !obj_was_ptr) {
-				self.report_error(node, "Safe call operator '?.' requires a pointer receiver");
-				return self.prims().t_none();
-			}
-
-			if (mem.member == "value" && !obj_was_ptr && obj_ty is TypePayload.Enum as e) {
-				return e.info.underlying;
-			}
-
-			var ret_ty = self.prims().t_none();
-			if (obj_ty.kind == DataType.STR) {
-				ret_ty = self.member_on_str(node, mem);
-			} else if (obj_ty.kind == DataType.ARRAY) {
-				ret_ty = self.member_on_array(node, mem, obj_ty);
-			} else if (obj_ty.kind != DataType.STRUCT) {
-				self.report_error(
-					node,
-					"Member access on non-struct type '${mem.member}' of ${self.type_display(obj_ty)}"
-				);
-				return self.prims().t_none();
-			} else {
-				ret_ty = self.member_on_struct(node, mem, obj_ty);
-			}
-
-			if (mem.is_safe) {
-				if (ret_ty is TypePayload.Pointer as pt) {
-					ret_ty = self.arena.nullable_pointer_type(pt.pointee, pt.mutable);
-				} else if (ret_ty.kind !in [DataType.STR, DataType.BOOL]) {
-					val scalar_safe = self.type_has_safe_default(ret_ty);
-					val allow_safe = prev_elvis || (self.in_safe_nav_context && scalar_safe);
-					self.ensure(
-						allow_safe,
-						node,
-						if (scalar_safe)
-							"Safe navigation '?.' on non-pointer field '${mem.member}' requires " +
-							"handling null with '?:' or being used in a condition"
-						else
-							"Safe navigation '?.' on non-pointer field '${mem.member}' of type " +
-							"'${self.type_display(ret_ty)}' requires handling null with '?:'"
-					);
-				}
-			}
-			self.in_elvis_lhs = prev_elvis;
-
-			if (
-				!mem.is_safe &&
-				!was_assign_target &&
-				ret_ty is TypePayload.Pointer as pt &&
-				pt.nullable
-			) {
-				val p_key = self.non_null_path_key(node);
-				if (!p_key.empty() && self.is_path_non_null(p_key)) {
-					ret_ty = self.arena.pointer_type(pt.pointee, pt.mutable);
-				}
-			}
-
-			return ret_ty;
+		val obj_expr = mem.object;
+		var obj_ty = self.types.t_none();
+		val prev_elvis = self.ctx.expected.in_elvis_lhs;
+		val was_assign_target = self.ctx.expected.is_assign_target;
+		self.ctx.expected.in_elvis_lhs = false;
+		self.ctx.expected.is_assign_target = false;
+		val ok = self.ast.expr(obj_expr).kind;
+		if (ok is AstExprKind.Ident as id && id.name.empty() && self.ctx.flow.when_subject is .SOME as ws) {
+			self.set_expr_decision(obj_expr, ExprDecision.WhenSubject);
+			val st_opt = self.expr_type_of(ws.value);
+			obj_ty = st_opt.unwrap_or(self.types.t_none());
+		} else {
+			obj_ty = self.check_expr(obj_expr);
 		}
-		return self.prims().t_none();
+		self.ctx.expected.is_assign_target = was_assign_target;
+
+		val od0 = self.types[obj_ty].data;
+		if (!mem.is_safe && od0 is TypePayload.Pointer as op && op.nullable) {
+			self.emit_span(sp, CheckCallDiag.member_on_nullable_ptr(mem.member, self.type_display(obj_ty)));
+		}
+
+		if (self.types.type_kind(obj_ty) == DataType.ERROR_UNION) {
+			self.emit_span(sp, CheckCallDiag.member_on_unhandled_eu(mem.member, self.type_display(obj_ty)));
+			return self.types.t_none();
+		}
+
+		var obj_was_ptr = false;
+		val od1 = self.types[obj_ty].data;
+		if (od1 is TypePayload.Pointer as op) {
+			obj_was_ptr = true;
+			obj_ty = op.pointee;
+		}
+
+		if (mem.is_safe && !obj_was_ptr) {
+			self.emit_span(sp, CheckCallDiag.safe_call_requires_ptr());
+			return self.types.t_none();
+		}
+
+		val obj_d = self.types[obj_ty].data;
+		if (mem.member == "value" && !obj_was_ptr && obj_d is TypePayload.Enum as e) {
+			return self.types[e.eid].underlying;
+		}
+
+		val obj_k = self.types.type_kind(obj_ty);
+		var ret_ty = self.types.t_none();
+		if (obj_k == DataType.STR) {
+			ret_ty = self.member_on_str(sp, mem);
+		} else if (obj_k == DataType.ARRAY) {
+			ret_ty = self.member_on_array(sp, mem, obj_ty);
+		} else if (obj_k != DataType.STRUCT) {
+			self.emit_span(sp, CheckCallDiag.member_on_non_struct_named(mem.member, self.type_display(obj_ty)));
+			return self.types.t_none();
+		} else {
+			ret_ty = self.member_on_struct(sp, mem, obj_ty);
+		}
+
+		if (mem.is_safe) {
+			val rd = self.types[ret_ty].data;
+			if (rd is TypePayload.Pointer as pt) {
+				ret_ty = self.types.nullable_ptr_type(pt.pointee, pt.mutable);
+			} else if (self.types.type_kind(ret_ty) !in [DataType.STR, DataType.BOOL]) {
+				val scalar_safe = self.type_has_safe_default(ret_ty);
+				val allow_safe = prev_elvis || (self.ctx.expected.in_safe_nav && scalar_safe);
+				self.ensure_diag(
+					allow_safe,
+					sp,
+					if (scalar_safe)
+						CheckCallDiag.safe_field_requires_elvis_cond(mem.member)
+					else
+						CheckCallDiag.safe_field_requires_elvis(mem.member, self.type_display(ret_ty))
+				);
+			}
+		}
+		self.ctx.expected.in_elvis_lhs = prev_elvis;
+
+		if (!mem.is_safe && !was_assign_target) {
+			val rd = self.types[ret_ty].data;
+			if (rd is TypePayload.Pointer as pt && pt.nullable) {
+				val p_key = self.non_null_path_key(eid);
+				if (!p_key.empty() && self.is_path_non_null(p_key)) {
+					ret_ty = self.types.ptr_type(pt.pointee, pt.mutable);
+				}
+			}
+		}
+
+		return ret_ty;
 	}
 
-	fn check_const_member(&self, node: &AstNode, mem: &MemberExpr): ?*Type {
+	fn check_const_member(&self, eid: ExprId, sp: Span, mem: AstMemberExpr): Option<TypeId> {
 		val obj = mem.object;
+		val ok = self.ast.expr(obj).kind;
 		var owner_name = "";
-		var owner_ty: ?*Type = null;
-		var sym: ?*Symbol = null;
-		var ei: ?*EnumInfo = null;
-		if (obj is IdentifierExpr as enum_id) {
+		var owner_ty = Option<TypeId>.NONE;
+		var sym_opt = Option<SymbolId>.NONE;
+		var ei_opt = Option<EnumId>.NONE;
+		if (ok is AstExprKind.Ident as enum_id) {
 			owner_name = enum_id.name;
-			sym = self.symtab.lookup(enum_id.name);
-			ei = if (sym != null) self.symtab.find_enum_info(sym.c_name)
-				else self.symtab.find_enum_info(enum_id.name);
-		} else if (obj is NamedType as nt) {
-			owner_name = nt.name;
-			val resolved = self.resolve_type(obj);
-			owner_ty = resolved;
-			if (resolved is TypePayload.Struct as s) {
-				ei = self.symtab.find_enum_info(s.info.c_name)
-					?: self.symtab.find_enum_info(s.info.name);
-				sym = self.symtab.lookup(s.info.c_name)
-					?: self.symtab.gen.find_instance_symbol(s.info.c_name);
+			sym_opt = self.symtab.lookup(enum_id.name);
+			if (sym_opt is .SOME as sid) {
+				ei_opt = self.types.find_enum(self.symtab[sid.value].c_name);
+			} else {
+				ei_opt = self.types.find_enum(enum_id.name);
 			}
-			if (ei == null) return null;
+		} else if (ok is AstExprKind.TypeExpr as tx) {
+			val tk = self.ast.type_ref(tx.ty).kind;
+			if (tk is AstTypeKind.Named as nt) {
+				owner_name = nt.name;
+				val resolved = self.resolve_type(tx.ty);
+				owner_ty = Option<TypeId>.SOME(resolved);
+				val rd = self.types[resolved].data;
+				if (rd is TypePayload.Struct as s) {
+					val info = self.types[s.sid];
+					ei_opt = self.types.find_enum(info.c_name);
+					if (ei_opt.is_none()) ei_opt = self.types.find_enum(info.name);
+					sym_opt = self.symtab.lookup(info.c_name);
+					if (sym_opt.is_none()) sym_opt = self.symtab.gen.find_instance_symbol(info.c_name);
+				}
+				if (ei_opt is .NONE) return Option<TypeId>.NONE;
+			} else {
+				return Option<TypeId>.NONE;
+			}
 		} else {
-			return null;
+			return Option<TypeId>.NONE;
 		}
 
-		if (ei != null) {
-			val mi = ei.find_member(mem.member);
-			if (mi == null) {
+		if (ei_opt is .SOME as eid_v) {
+			val ei = self.types[eid_v.value];
+			val mi_idx_opt = ei.find_member_idx(mem.member);
+			if (mi_idx_opt.is_none()) {
 				val kind_lbl = if (ei.is_fault) "Fault" else "Enum";
-				self.report_error(node, "${kind_lbl} '${owner_name}' has no member '${mem.member}'");
-				return self.prims().t_none();
+				self.emit_span(sp, CheckCallDiag.no_member(kind_lbl, owner_name, mem.member));
+				return Option<TypeId>.SOME(self.types.t_none());
 			}
+			val mi_idx = mi_idx_opt.unwrap_or(0);
+			val mi = ei.members[mi_idx];
 
 			if (ei.is_payload) {
 				var ret_ty_opt = owner_ty;
-				if (ret_ty_opt == null) {
-					val e_sym = sym ?: self.symtab.lookup(ei.c_name) ?: self.symtab.lookup(ei.name)
-						?: self.symtab.gen.find_instance_symbol(ei.c_name)
-						?: return self.prims().t_none();
-					ret_ty_opt = e_sym.type_ptr;
+				if (ret_ty_opt.is_none()) {
+					var e_sym = sym_opt;
+					if (e_sym.is_none()) e_sym = self.symtab.lookup(ei.c_name);
+					if (e_sym.is_none()) e_sym = self.symtab.lookup(ei.name);
+					if (e_sym.is_none()) e_sym = self.symtab.gen.find_instance_symbol(ei.c_name);
+					if (e_sym is .SOME as es) {
+						ret_ty_opt = Option<TypeId>.SOME(self.symtab[es.value].type_id);
+					} else {
+						return Option<TypeId>.SOME(self.types.t_none());
+					}
 				}
-				val ret_ty = ret_ty_opt;
-				val p_ty = mi.payload_ty;
-				if (
-					p_ty != null
-					&& p_ty is TypePayload.Struct as ps
-					&& !ps.info.fields.empty()
-				) {
-					self.report_error(
-						node,
-						"Variant '${owner_name}.${mem.member}' carries data; " +
-						"construct it with '${owner_name}.${mem.member}(...)'"
-					);
-					return self.prims().t_none();
+				if (ret_ty_opt is .NONE) return Option<TypeId>.SOME(self.types.t_none());
+				val ret_ty = ret_ty_opt.unwrap_or(TypeId(0));
+				if (mi.payload_ty is .SOME as p_ty) {
+					val pd = self.types[p_ty.value].data;
+					if (pd is TypePayload.Struct as ps && !self.types[ps.sid].fields.empty()) {
+						self.emit_span(sp, CheckCallDiag.payload_variant_needs_args(owner_name, mem.member));
+						return Option<TypeId>.SOME(self.types.t_none());
+					}
 				}
-				val err_code: u32 = if (ei.is_fault) mi.err_code else 0;
-				val origin: ?*FaultOrigin = if (ei.is_fault)
-					self.arena.create_val(FaultOrigin(self.node_file_path(node), node.span.line, node.span.col, self.current_fn_display_name))
-					else null;
-				var ctor = self.arena.node(NodeData.EnumCtorExpr(
-					ei.c_name, ei.tag_field, mi.value, "",
-					List<&AstNode>(), err_code, origin
-				), node.span);
-				ctor.span = node.span;
-				self.set_resolved(node, ctor);
-				return ret_ty;
+				self.set_expr_decision(
+					eid, ExprDecision.EnumCtor(eid_v.value, mi_idx as u32, ei.is_fault, self.ctx.flow.fn_display_name)
+				);
+				return Option<TypeId>.SOME(ret_ty);
 			}
 
-			val lit = self.arena.node(NodeData.LiteralExpr(mi.lit_kind, mi.raw_text), node.span);
-			self.set_resolved(node, lit);
-			val carrier = self.arena.create_val(
-				Type(ei.underlying.kind, ei.underlying.size, ei.underlying.align, TypePayload.Enum(ei))
-			);
-			return carrier;
+			self.set_expr_decision(eid, ExprDecision.ConstLit(mi.lit_kind, mi.raw_text));
+			return Option<TypeId>.SOME(ei.type_id);
 		}
 
-		if (obj is IdentifierExpr as enum_id) {
-
-			val s_sym = self.symtab.lookup(enum_id.name);
-			var target_ty: ?*Type = null;
-			if (
-				enum_id.name == "Self" &&
-				self.current_self_type != null
-			) target_ty = self.current_self_type;
-			else if (
-				s_sym != null &&
-				s_sym.kind in [SymbolKind.STRUCT, SymbolKind.OBJECT, SymbolKind.TYPE_ALIAS]
-			) target_ty = s_sym.type_ptr;
-
-			if (target_ty is TypePayload.Struct as ts) {
-				val owner_st = ts.info;
-				val owner_mod = owner_st.module;
-				val owner_orig_name = owner_st.name;
-				var c_sym: ?*Symbol = null;
-				if (!owner_mod.empty()) {
-					c_sym = self.symtab.lookup_in_module(owner_mod, "${owner_orig_name}__${mem.member}");
+		if (ok is AstExprKind.Ident as enum_id) {
+			val s_sym_opt = self.symtab.lookup(enum_id.name);
+			var target_ty = Option<TypeId>.NONE;
+			if (enum_id.name == "Self" && self.ctx.flow.self_type is .SOME) {
+				target_ty = self.ctx.flow.self_type;
+			} else if (s_sym_opt is .SOME as ssid) {
+				val ss = self.symtab[ssid.value];
+				if (ss.kind in [SymbolKind.STRUCT, SymbolKind.OBJECT, SymbolKind.TYPE_ALIAS]) {
+					target_ty = Option<TypeId>.SOME(ss.type_id);
 				}
-				if (c_sym == null) c_sym = self.symtab.lookup("${enum_id.name}__${mem.member}");
-				if (c_sym == null) c_sym = self.symtab.lookup_struct_const(enum_id.name, mem.member);
-				if (c_sym == null) c_sym = self.symtab.lookup_struct_const(owner_orig_name, mem.member);
-				if (c_sym != null && c_sym.kind == SymbolKind.CONST) {
-					if (mem.is_safe) {
-						self.report_error(node, "Safe navigation '?.' cannot be used on constant '${owner_orig_name}.${mem.member}'");
-						return self.prims().t_none();
+			}
+
+			if (target_ty is .SOME as tt) {
+				val td = self.types[tt.value].data;
+				if (td is TypePayload.Struct as ts) {
+					val owner_st = self.types[ts.sid];
+					val owner_mod = owner_st.module;
+					val owner_orig_name = owner_st.name;
+					var c_sym_opt = Option<SymbolId>.NONE;
+					if (!owner_mod.empty()) {
+						c_sym_opt = self.symtab.lookup_in_module(owner_mod, "${owner_orig_name}__${mem.member}");
 					}
-					if (
-						owner_st != null
-						&& owner_st.is_object
-						&& !owner_mod.empty()
-						&& owner_mod != self.symtab.current_module
-						&& !c_sym.public
-					) {
-						self.report_error(
-							node,
-							"Constant '${mem.member}' of object '${owner_orig_name}' is private to module '${owner_mod}'"
-						);
+					if (c_sym_opt.is_none()) c_sym_opt = self.symtab.lookup("${enum_id.name}__${mem.member}");
+					if (c_sym_opt.is_none()) c_sym_opt = self.symtab.lookup_struct_const(enum_id.name, mem.member);
+					if (c_sym_opt.is_none()) c_sym_opt = self.symtab.lookup_struct_const(owner_orig_name, mem.member);
+					if (c_sym_opt is .SOME as csid) {
+						val c_sym = self.symtab[csid.value];
+						if (c_sym.kind == SymbolKind.CONST) {
+							if (mem.is_safe) {
+								self.emit_span(sp, CheckCallDiag.safe_nav_on_const(owner_orig_name, mem.member));
+								return Option<TypeId>.SOME(self.types.t_none());
+							}
+							if (
+								owner_st.is_object
+								&& !owner_mod.empty()
+								&& owner_mod != self.symtab.current_module
+								&& !c_sym.public
+							) {
+								self.emit_span(sp, CheckCallDiag.private_object_const(mem.member, owner_orig_name, owner_mod));
+							}
+							self.set_expr_decision(eid, ExprDecision.ConstRef(c_sym.c_name));
+							return Option<TypeId>.SOME(c_sym.type_id);
+						}
 					}
-					val id_expr = self.arena.node(
-						NodeData.IdentifierExpr(c_sym.c_name),
-						node.span
-					);
-					self.set_resolved(node, id_expr);
-					return c_sym.type_ptr;
-				}
-				if (owner_st != null && owner_st.is_object) {
-					self.report_error(
-						node,
-						"Constant or member '${mem.member}' not found on object '${owner_orig_name}'"
-					);
-					return self.prims().t_none();
+					if (owner_st.is_object) {
+						self.emit_span(sp, CheckCallDiag.const_or_member_not_found(mem.member, owner_orig_name));
+						return Option<TypeId>.SOME(self.types.t_none());
+					}
 				}
 			}
 		}
-		return null;
+		return Option<TypeId>.NONE;
 	}
 
-	fn member_on_str(&self, node: *AstNode, mem: *MemberExpr): *Type => when (mem.member) {
-		"len", "size" -> self.prims().t_usz();
-		"cap" -> self.prims().t_usz();
+	fn member_on_str(&self, sp: Span, mem: AstMemberExpr): TypeId => when (mem.member) {
+		"len", "size" -> self.types.t_usz();
+		"cap" -> self.types.t_usz();
 		"c_str" -> {
-			val char_ty = self.prims().t_char();
-			val char_ptr = self.arena.pointer_type(char_ty, false);
-			yield self.arena.fn_type(List<*Type>(), char_ptr);
+			val char_ptr = self.types.ptr_type(self.types.t_char(), false);
+			yield self.types.fn_type(List<TypeId>(), char_ptr);
 		}
-		"data" -> {
-			val char_ty = self.prims().t_char();
-			yield self.arena.pointer_type(char_ty, false);
-		}
+		"data" -> self.types.ptr_type(self.types.t_char(), false);
 		else -> {
-			self.report_error(node, "Member access on non-struct type");
-			yield self.prims().t_none();
+			self.emit_span(sp, CheckCallDiag.member_on_non_struct());
+			yield self.types.t_none();
 		}
 	};
 
-	fn member_on_array(&self, node: *AstNode, mem: *MemberExpr, obj_ty: *Type): *Type {
-		if (mem.member in ["len", "size"]) return self.prims().t_usz();
-		if (mem.member == "data" && obj_ty is TypePayload.Array as arr) {
-			return self.arena.pointer_type(arr.elem, true);
+	fn member_on_array(&self, sp: Span, mem: AstMemberExpr, obj_ty: TypeId): TypeId {
+		if (mem.member in ["len", "size"]) return self.types.t_usz();
+		val od = self.types[obj_ty].data;
+		if (mem.member == "data" && od is TypePayload.Array as arr) {
+			return self.types.ptr_type(arr.elem, true);
 		}
-		self.report_error(node, "Member access on non-struct type");
-		return self.prims().t_none();
+		self.emit_span(sp, CheckCallDiag.member_on_non_struct());
+		return self.types.t_none();
 	}
 
-	fn member_on_struct(&self, node: *AstNode, mem: *MemberExpr, obj_ty: *Type): *Type {
-		val s_opt: ?&StructType = when (obj_ty) {
-			is TypePayload.Struct as s -> s.info;
-			else -> null;
-		};
-		val s_info = s_opt ?: return self.prims().t_none();
+	fn member_on_struct(&self, sp: Span, mem: AstMemberExpr, obj_ty: TypeId): TypeId {
+		val sid_opt = self.types.struct_id_of(obj_ty);
+		if (sid_opt is .NONE) return self.types.t_none();
+		val sid = sid_opt.unwrap_or(StructId(0));
+		val s_info = self.types[sid];
 		for (f in s_info.fields) {
 			if (f.name != mem.member) continue;
 			if (!f.public && s_info.module != self.symtab.current_module) {
-				self.report_error(
-					node,
-					"Field '${mem.member}' of '${s_info.name}' is private to module '${s_info.module}'"
-				);
+				self.emit_span(sp, CheckCallDiag.private_struct_field(mem.member, s_info.name, s_info.module));
 			}
-			return f.type_ptr;
+			return f.type_id;
 		}
-		self.report_error(node, "Struct '${s_info.name}' has no member named '${mem.member}'");
-		return self.prims().t_none();
+		self.emit_span(sp, CheckCallDiag.struct_no_member(s_info.name, mem.member));
+		return self.types.t_none();
 	}
 
 	fn find_index_op_for_untyped(
 		&self,
-		node: *AstNode,
-		s_info: *StructType,
+		sp: Span,
+		sid: StructId,
 		op_name: str,
 		argc: usz,
-		idx_sym: &Symbol,
+		idx_sym: Symbol,
 		recv_is_mut: bool
-	): ?*MethodInfo {
-		var matched_first: ?*MethodInfo = null;
+	): Option<MethodId> {
+		var matched_first = Option<MethodId>.NONE;
 		var matched_count: usz = 0;
-		var recv_first: ?*MethodInfo = null;
+		var recv_first = Option<MethodId>.NONE;
 		var recv_count: usz = 0;
 
-		for (m in s_info.methods) {
+		val methods = self.types[sid].methods.clone();
+		for (mid in methods) {
+			val m = self.types[mid];
 			if (!m.operator || m.name != op_name) continue;
-			if (m.fn_type is TypePayload.Fn as fn_t) {
+			val fd = self.types[m.fn_type].data;
+			if (fd is TypePayload.Fn as fn_t) {
 				if (fn_t.param_types.len != argc) continue;
 				val idx_param_ty = fn_t.param_types[1];
 				if (!self.can_adopt_untyped_int(idx_sym, idx_param_ty)) continue;
-				if (matched_first == null) matched_first = m;
+				if (matched_first.is_none()) matched_first = Option<MethodId>.SOME(mid);
 				matched_count++;
-				if (m.receiver_matches_mut(recv_is_mut)) {
-					if (recv_first == null) recv_first = m;
+				if (self.types.method_receiver_matches_mut(mid, recv_is_mut)) {
+					if (recv_first.is_none()) recv_first = Option<MethodId>.SOME(mid);
 					recv_count++;
 				}
 			}
@@ -345,493 +323,491 @@ impl BodyChecker {
 
 		if (recv_count == 1) return recv_first;
 		if (recv_count > 1) {
-			self.report_error(
-				node,
-				"Ambiguous index operator '${op_name}' for untyped integer variable '${idx_sym.name}'; add an explicit type annotation or cast"
-			);
+			self.emit_span(sp, CheckCallDiag.ambiguous_index_op(op_name, idx_sym.name));
 			return recv_first;
 		}
 		if (matched_count == 1) return matched_first;
 		if (matched_count > 1) {
-			self.report_error(
-				node,
-				"Ambiguous index operator '${op_name}' for untyped integer variable '${idx_sym.name}'; add an explicit type annotation or cast"
-			);
+			self.emit_span(sp, CheckCallDiag.ambiguous_index_op(op_name, idx_sym.name));
 			return matched_first;
 		}
-		return null;
+		return Option<MethodId>.NONE;
 	}
 
-	pub fn check_index_expr(&self, node: &AstNode): *Type {
-		if (node is IndexExpr as idx) {
-			val target_ty = self.check_expr(idx.target);
-			val idx_untyped_sym = self.lookup_untyped_int_sym(idx.index);
-			val prev_defer_int = self.defer_untyped_int_finalize;
-			if (idx_untyped_sym != null) self.defer_untyped_int_finalize = true;
-			var index_ty = self.check_expr(idx.index);
-			self.defer_untyped_int_finalize = prev_defer_int;
+	pub fn check_index_expr(&self, eid: ExprId, idx: AstIndexExpr): TypeId {
+		val sp = self.ast.expr_span(eid);
+		val target_ty = self.check_expr(idx.target);
+		val idx_untyped_opt = self.lookup_untyped_int_sym(idx.index);
+		val prev_defer_int = self.ctx.expected.defer_untyped_int_finalize;
+		if (idx_untyped_opt is .SOME) self.ctx.expected.defer_untyped_int_finalize = true;
+		var index_ty = self.check_expr(idx.index);
+		self.ctx.expected.defer_untyped_int_finalize = prev_defer_int;
 
-			if (target_ty.kind == DataType.ERROR_UNION) {
-				if (idx_untyped_sym != null) self.finalize_untyped_int(idx_untyped_sym);
-				self.report_error(
-					node,
-					"Cannot index unhandled error union '${self.type_display(target_ty)}'; " +
-					"handle with '!:', '?', or '!'"
-				);
-				return self.prims().t_none();
-			}
-
-			if (target_ty is TypePayload.Pointer as tp && tp.nullable) {
-				self.report_error(
-					node,
-					"Cannot index nullable pointer '${self.type_display(target_ty)}'; " +
-					"check for null or unwrap with '!' first"
-				);
-			}
-
-			val base_ty = when (target_ty) {
-				is TypePayload.Pointer as p -> p.pointee;
-				else -> target_ty;
-			};
-
-			if (base_ty.kind in [DataType.ARRAY, DataType.STR]) {
-				if (idx_untyped_sym?.untyped_int_decl != null) {
-					val usz_ty = self.prims().t_usz();
-					if (self.can_adopt_untyped_int(idx_untyped_sym, usz_ty)) {
-						self.adopt_untyped_int_var(idx_untyped_sym, usz_ty);
-						index_ty = usz_ty;
-						self.annotate_type(idx.index, usz_ty);
-					} else {
-						self.finalize_untyped_int(idx_untyped_sym);
-						self.report_error(
-							idx.index,
-							"Signed negative integer variable '${idx_untyped_sym.name}' cannot be used as index of type 'usz'"
-						);
-					}
-				}
-				self.ensure(index_ty.is_integer(), node, "Index must be integer");
-				if (base_ty.kind == DataType.STR) return self.prims().t_char();
-				return when (base_ty) {
-					is TypePayload.Array as a -> a.elem;
-					else -> self.prims().t_none();
-				};
-			}
-
-			if (base_ty is TypePayload.Struct as ts) {
-				val s_info = ts.info;
-				val recv_is_mut = self.is_receiver_mutable(idx.target, target_ty);
-				var arg_types = List<*Type>();
-				arg_types += base_ty;
-				arg_types += index_ty;
-				val mi = (
-					if (idx_untyped_sym?.untyped_int_decl != null)
-						self.find_index_op_for_untyped(node, s_info, "get", 2, idx_untyped_sym, recv_is_mut)
-					else
-						s_info.find_operator("get", arg_types, recv_is_mut)
-				)
-					?: s_info.find_method_overload("get", 2, recv_is_mut)
-					?: s_info.find_method("get");
-
-				if (mi != null) {
-					val mi_fn_ty = mi.fn_type;
-					if (mi_fn_ty is TypePayload.Fn as fn_info) {
-						val param_ty = fn_info.param_types[1];
-						if (idx_untyped_sym?.untyped_int_decl != null) {
-							if (self.can_adopt_untyped_int(idx_untyped_sym, param_ty)) {
-								self.adopt_untyped_int_var(idx_untyped_sym, param_ty);
-								index_ty = param_ty;
-								self.annotate_type(idx.index, param_ty);
-							} else {
-								self.finalize_untyped_int(idx_untyped_sym);
-							}
-						} else if (self.is_untyped_literal(idx.index)) {
-							index_ty = self.check_expr(idx.index, param_ty);
-						}
-						self.ensure(param_ty.can_assign(index_ty), node, "Argument type mismatch in index access");
-
-						if (mi.is_mut_receiver()) self.mark_node_mutated(idx.target);
-						if (self.arrow_pending(mi.ast_node)) self.infer_blocked = true;
-						self.set_method(node, mi);
-						return fn_info.return_type;
-					}
-				}
-			}
-
-			if (idx_untyped_sym != null) self.finalize_untyped_int(idx_untyped_sym);
-
-			if (target_ty.kind == DataType.POINTER) {
-				self.report_error(
-					node,
-					"Cannot index raw pointer '${self.type_display(target_ty)}'; " +
-					"use 'Array<T>', 'Slice<T>', or 'raw_read(p, i)' / 'raw_write(p, i, value)' instead"
-				);
-				return self.prims().t_none();
-			}
-
-			self.report_error(node, "Index access on non-indexable type");
-			return self.prims().t_none();
+		if (self.types.type_kind(target_ty) == DataType.ERROR_UNION) {
+			if (idx_untyped_opt is .SOME as uid) self.finalize_untyped_int(uid.value);
+			self.emit_span(sp, CheckCallDiag.index_on_unhandled_eu(self.type_display(target_ty)));
+			return self.types.t_none();
 		}
-		return self.prims().t_none();
+
+		val td = self.types[target_ty].data;
+		if (td is TypePayload.Pointer as tp && tp.nullable) {
+			self.emit_span(sp, CheckCallDiag.index_on_nullable_ptr(self.type_display(target_ty)));
+		}
+
+		val base_ty = when (td) {
+			is TypePayload.Pointer as p -> p.pointee;
+			else -> target_ty;
+		};
+
+		val bk = self.types.type_kind(base_ty);
+		if (bk in [DataType.ARRAY, DataType.STR]) {
+			if (idx_untyped_opt is .SOME as uid) {
+				val us = self.symtab[uid.value];
+				if (us.untyped_int_decl.is_some()) {
+					val usz_ty = self.types.t_usz();
+					if (self.can_adopt_untyped_int(us, usz_ty)) {
+						self.adopt_untyped_int_var(uid.value, usz_ty);
+						index_ty = usz_ty;
+						self.set_expr_type(idx.index, usz_ty);
+					} else {
+						self.finalize_untyped_int(uid.value);
+						self.emit_expr(idx.index, CheckCallDiag.negative_index_var(us.name));
+					}
+				}
+			}
+			self.ensure_diag(self.types.is_integer(index_ty), sp, CheckCallDiag.index_must_be_int());
+			if (bk == DataType.STR) return self.types.t_char();
+			val bd = self.types[base_ty].data;
+			return when (bd) {
+				is TypePayload.Array as a -> a.elem;
+				else -> self.types.t_none();
+			};
+		}
+
+		val bd = self.types[base_ty].data;
+		if (bd is TypePayload.Struct as ts) {
+			val recv_is_mut = self.is_receiver_mutable(idx.target, target_ty);
+			var arg_types = List<TypeId>();
+			arg_types += base_ty;
+			arg_types += index_ty;
+			var mi_opt = Option<MethodId>.NONE;
+			if (idx_untyped_opt is .SOME as uid && self.symtab[uid.value].untyped_int_decl.is_some()) {
+				mi_opt = self.find_index_op_for_untyped(sp, ts.sid, "get", 2, self.symtab[uid.value], recv_is_mut);
+			} else {
+				mi_opt = self.types.find_struct_operator(ts.sid, "get", arg_types, recv_is_mut);
+			}
+			if (mi_opt.is_none()) mi_opt = self.types.find_struct_method_overload(ts.sid, "get", 2, recv_is_mut);
+			if (mi_opt.is_none()) mi_opt = self.types.find_struct_method(ts.sid, "get");
+
+			if (mi_opt is .SOME as mid_v) {
+				val mid = mid_v.value;
+				self.ensure_method_ready(mid);
+				val m = self.types[mid];
+				val fd = self.types[m.fn_type].data;
+				if (fd is TypePayload.Fn as fn_info) {
+					val param_ty = fn_info.param_types[1];
+					if (idx_untyped_opt is .SOME as uid && self.symtab[uid.value].untyped_int_decl.is_some()) {
+						if (self.can_adopt_untyped_int(self.symtab[uid.value], param_ty)) {
+							self.adopt_untyped_int_var(uid.value, param_ty);
+							index_ty = param_ty;
+							self.set_expr_type(idx.index, param_ty);
+						} else {
+							self.finalize_untyped_int(uid.value);
+						}
+					} else if (self.is_untyped_literal(idx.index)) {
+						index_ty = self.check_expr(idx.index, Option<TypeId>.SOME(param_ty));
+					}
+					self.ensure_diag(self.types.can_assign(param_ty, index_ty), sp, CheckCallDiag.index_arg_mismatch());
+
+					if (self.types.method_is_mut_receiver(mid)) self.mark_expr_mutated(idx.target);
+					if (self.arrow_pending_for(m.decl, self.symtab.gen.find_record_by_cname(m.c_name))) self.ctx.infer.blocked = true;
+					self.set_expr_method(eid, mid);
+					return fn_info.return_type;
+				}
+			}
+		}
+
+		if (idx_untyped_opt is .SOME as uid) self.finalize_untyped_int(uid.value);
+
+		if (self.types.type_kind(target_ty) == DataType.POINTER) {
+			self.emit_span(sp, CheckCallDiag.index_raw_ptr(self.type_display(target_ty)));
+			return self.types.t_none();
+		}
+
+		self.emit_span(sp, CheckCallDiag.index_non_indexable());
+		return self.types.t_none();
 	}
 
 	pub fn mark_symbol_mutated(*self, name: str) {
-		val sym = self.symtab.lookup_local_mut(name);
-		if (sym != null) {
-			sym.mutated = true;
-			if (!sym.decl_key.empty()) {
-				self.symtab.sem.mutated_decl_keys[sym.decl_key] = true;
-			}
+		val sym_opt = self.symtab.lookup_local(name);
+		if (sym_opt is .SOME as sid) {
+			self.symtab.set_symbol_mutated(sid.value, true);
 		}
 	}
 
-	pub fn mark_node_mutated(&self, node: ?*AstNode) {
-		if (node == null) return;
-		val cur = node.unwrap_group();
-		when (cur) {
-			is IdentifierExpr -> self.mark_symbol_mutated(cur.name);
-			is MemberExpr -> self.mark_node_mutated(cur.object);
-			is IndexExpr -> self.mark_node_mutated(cur.target);
-			is UnaryExpr -> if (cur.op == TokenType.AMPERSAND) self.mark_node_mutated(cur.operand);
+	pub fn mark_expr_mutated(&self, eid: ExprId) {
+		val cur = self.ast.unwrap_group(eid);
+		val ck = self.ast.expr(cur).kind;
+		when (ck) {
+			is AstExprKind.Ident as id -> self.mark_symbol_mutated(id.name);
+			is AstExprKind.Member as m -> self.mark_expr_mutated(m.object);
+			is AstExprKind.Index as ix -> self.mark_expr_mutated(ix.target);
+			is AstExprKind.Unary as un -> {
+				if (un.op == TokenType.AMPERSAND) self.mark_expr_mutated(un.operand);
+			}
+			else -> {}
 		}
 	}
 
 	pub fn check_lvalue_mutability(
 		&self,
-		target_node: *AstNode,
-		op_node: *AstNode,
+		target_eid: ExprId,
+		op_span: Span,
 		is_update: bool
 	) {
-		val cur = target_node.unwrap_group();
+		val cur = self.ast.unwrap_group(target_eid);
+		val ck = self.ast.expr(cur).kind;
 
-		when (cur) {
-			is IdentifierExpr -> {
-				self.check_ident_assignable(op_node, cur.name, self.symtab.lookup(cur.name), is_update);
-				self.mark_symbol_mutated(cur.name);
+		when (ck) {
+			is AstExprKind.Ident as id -> {
+				self.check_ident_assignable(op_span, id.name, self.symtab.lookup(id.name), is_update);
+				self.mark_symbol_mutated(id.name);
 			}
-			is MemberExpr -> {
-				if (cur.is_safe) {
-					self.report_error(op_node, "Cannot assign to safe navigation expression");
+			is AstExprKind.Member as mem -> {
+				if (mem.is_safe) {
+					self.emit_span(op_span, CheckCallDiag.assign_to_safe_nav());
 				}
 				self.check_lvalue_base_mutability(
-					cur.object, op_node, "field '${cur.member}'", false, is_update
+					mem.object, op_span, "field '${mem.member}'", false, is_update
 				);
-				self.mark_node_mutated(cur.object);
+				self.mark_expr_mutated(mem.object);
 			}
-			is IndexExpr -> {
+			is AstExprKind.Index as idx -> {
 				self.check_lvalue_base_mutability(
-					cur.target, op_node, "through index", true, is_update
+					idx.target, op_span, "through index", true, is_update
 				);
-				self.mark_node_mutated(cur.target);
+				self.mark_expr_mutated(idx.target);
 			}
-			else -> self.report_error(op_node, "Invalid target for ${self.target_word(is_update)}");
+			else -> self.emit_span(op_span, CheckCallDiag.invalid_target(self.target_word(is_update)));
 		}
 	}
 
 	fn check_ro_pointer_write(
 		&self,
-		ptr_node: *AstNode,
-		ptr_ty: *Type,
-		op_node: *AstNode,
+		ptr_eid: ExprId,
+		ptr_ty: TypeId,
+		op_span: Span,
 		target_desc: str,
 		act: str
 	) {
-		if (ptr_ty is TypePayload.Pointer as ptr && !ptr.mutable) {
-			if (self.is_immutable_self(ptr_node)) {
-				self.report_error(
-					op_node,
-					"Cannot ${act} ${target_desc} on immutable receiver 'self' in '*self' method"
-				);
+		val pd = self.types[ptr_ty].data;
+		if (pd is TypePayload.Pointer as ptr && !ptr.mutable) {
+			if (self.is_immutable_self(ptr_eid)) {
+				self.emit_span(op_span, CheckCallDiag.write_on_const_self(act, target_desc));
 			} else if (!ptr.nullable) {
-				self.report_error(
-					op_node,
-					"Cannot ${act} ${target_desc} through read-only pointer '${self.type_display(ptr_ty)}'"
-				);
+				self.emit_span(op_span, CheckCallDiag.write_on_ro_ptr_target(act, target_desc, self.type_display(ptr_ty)));
 			}
 		}
 	}
 
 	fn check_lvalue_base_mutability(
 		&self,
-		expr_node: *AstNode,
-		op_node: *AstNode,
+		expr_eid: ExprId,
+		op_span: Span,
 		target_desc: str,
 		is_index: bool,
 		is_update: bool
 	) {
-		val cur = expr_node.unwrap_group();
+		val cur = self.ast.unwrap_group(expr_eid);
+		val ck = self.ast.expr(cur).kind;
 		val act = if (is_update) "update" else "mutate";
 
-		if (cur is UnaryExpr as un && un.op == TokenType.STAR) {
-			val ptr_ty = self.node_type_of(un.operand);
-			if (ptr_ty?.kind == DataType.POINTER) {
-				self.check_ro_pointer_write(un.operand, ptr_ty, op_node, target_desc, act);
+		if (ck is AstExprKind.Unary as un && un.op == TokenType.STAR) {
+			val ptr_opt = self.expr_type_of(un.operand);
+			if (ptr_opt is .SOME as pt && self.types.type_kind(pt.value) == DataType.POINTER) {
+				self.check_ro_pointer_write(un.operand, pt.value, op_span, target_desc, act);
 			}
 			return;
 		}
 
-		val expr_ty = self.node_type_of(cur);
-		if (is_index && expr_ty?.kind == DataType.STR) {
-			self.report_error(op_node, "Cannot ${act} through index on immutable string type 'str'");
-			return;
-		}
-		if (expr_ty?.kind == DataType.POINTER) {
-			self.check_ro_pointer_write(cur, expr_ty, op_node, target_desc, act);
-			return;
+		val expr_opt = self.expr_type_of(cur);
+		if (expr_opt is .SOME as et) {
+			val ek = self.types.type_kind(et.value);
+			if (is_index && ek == DataType.STR) {
+				self.emit_span(op_span, CheckCallDiag.write_on_str_index(act));
+				return;
+			}
+			if (ek == DataType.POINTER) {
+				self.check_ro_pointer_write(cur, et.value, op_span, target_desc, act);
+				return;
+			}
 		}
 
-		when (cur) {
-			is IdentifierExpr as id -> {
-				val sym = self.symtab.lookup(id.name);
-				if (sym?.type_ptr?.kind == DataType.POINTER) {
-					self.check_ro_pointer_write(cur, sym.type_ptr, op_node, target_desc, act);
-				} else if (sym != null && !sym.mutable) {
-					self.report_error(
-						op_node,
-						"Cannot ${act} ${target_desc} on immutable variable '${id.name}' " +
-						"declared with 'val'. Use 'var' instead."
-					);
+		when (ck) {
+			is AstExprKind.Ident as id -> {
+				val sym_opt = self.symtab.lookup(id.name);
+				if (sym_opt is .SOME as sid) {
+					val sym = self.symtab[sid.value];
+					if (self.types.type_kind(sym.type_id) == DataType.POINTER) {
+						self.check_ro_pointer_write(cur, sym.type_id, op_span, target_desc, act);
+					} else if (!sym.mutable) {
+						self.emit_span(op_span, CheckCallDiag.write_on_val_target(act, target_desc, id.name));
+					}
 				}
 			}
-			is MemberExpr as mem ->
-				self.check_lvalue_base_mutability(mem.object, op_node, target_desc, false, is_update);
-			is IndexExpr as idx ->
-				self.check_lvalue_base_mutability(idx.target, op_node, target_desc, false, is_update);
+			is AstExprKind.Member as mem ->
+				self.check_lvalue_base_mutability(mem.object, op_span, target_desc, false, is_update);
+			is AstExprKind.Index as idx ->
+				self.check_lvalue_base_mutability(idx.target, op_span, target_desc, false, is_update);
+			else -> {}
 		}
 	}
 
 	fn target_word(*self, update: bool) =>
 		if (update) "increment/decrement operator" else "assignment";
 
-	fn is_immutable_self(*self, obj_node: *AstNode): bool {
-		val obj = obj_node.unwrap_group();
-		if (obj is IdentifierExpr as obj_id && obj_id.name == "self") {
-			val self_sym = self.symtab.lookup("self");
-			return self_sym != null && !self_sym.mutable;
+	fn is_immutable_self(*self, obj_eid: ExprId): bool {
+		val obj = self.ast.unwrap_group(obj_eid);
+		val ok = self.ast.expr(obj).kind;
+		if (ok is AstExprKind.Ident as obj_id && obj_id.name == "self") {
+			val self_opt = self.symtab.lookup("self");
+			if (self_opt is .SOME as sid) return !self.symtab[sid.value].mutable;
 		}
 		return false;
 	}
 
 	// Non-reporting check for receiver mutability used by `*self` / `&self` overload selection.
-	fn is_expr_mutable(*self, obj_node: *AstNode): bool {
-		val cur = obj_node.unwrap_group();
-		val ty = self.node_type_of(cur);
-		if (ty != null && ty is TypePayload.Pointer as p) return p.mutable;
-
-		return when (cur) {
-			is IdentifierExpr as id -> {
-				val sym = self.symtab.lookup(id.name);
-				yield sym != null && sym.mutable;
+	fn is_expr_mutable(*self, obj_eid: ExprId): bool {
+		val cur = self.ast.unwrap_group(obj_eid);
+		val ty_opt = self.expr_type_of(cur);
+		if (ty_opt is .SOME as ty) {
+			val td = self.types[ty.value].data;
+			if (td is TypePayload.Pointer as p) return p.mutable;
+		}
+		val ck = self.ast.expr(cur).kind;
+		return when (ck) {
+			is AstExprKind.Ident as id -> {
+				val sym_opt = self.symtab.lookup(id.name);
+				if (sym_opt is .SOME as sid) yield self.symtab[sid.value].mutable;
+				yield false;
 			}
-			is MemberExpr as m -> self.is_expr_mutable(m.object);
-			is IndexExpr as ix -> self.is_expr_mutable(ix.target);
-			is UnaryExpr as un -> if (un.op == TokenType.STAR) self.is_expr_mutable(un.operand) else false;
+			is AstExprKind.Member as m -> self.is_expr_mutable(m.object);
+			is AstExprKind.Index as ix -> self.is_expr_mutable(ix.target);
+			is AstExprKind.Unary as un -> if (un.op == TokenType.STAR) self.is_expr_mutable(un.operand) else false;
 			else -> false;
 		};
 	}
 
-	pub fn is_receiver_mutable(*self, obj_node: *AstNode, obj_raw_ty: *Type): bool {
-		if (self.is_immutable_self(obj_node)) return false;
-		if (obj_raw_ty is TypePayload.Pointer as p) return p.mutable;
-		return self.is_expr_mutable(obj_node);
+	pub fn is_receiver_mutable(*self, obj_eid: ExprId, obj_raw_ty: TypeId): bool {
+		if (self.is_immutable_self(obj_eid)) return false;
+		val od = self.types[obj_raw_ty].data;
+		if (od is TypePayload.Pointer as p) return p.mutable;
+		return self.is_expr_mutable(obj_eid);
 	}
 
-	fn check_ident_assignable(&self, op_node: *AstNode, name: str, sym: ?*Symbol, is_update: bool) {
-		if (sym == null) return;
+	fn check_ident_assignable(&self, op_span: Span, name: str, sym_opt: Option<SymbolId>, is_update: bool) {
+		if (sym_opt is .NONE) return;
+		val sid = sym_opt.unwrap_or(SymbolId(0));
+		val sym = self.symtab[sid];
 		val act = if (is_update) "update" else "assign to";
 		when (sym.kind) {
-			SymbolKind.CONST -> self.report_error(op_node, "Cannot ${act} constant '${name}'");
+			SymbolKind.CONST -> self.emit_span(op_span, CheckCallDiag.write_const(act, name));
 			SymbolKind.VAR -> {
 				if (!sym.mutable) {
-					self.report_error(op_node, "Cannot ${act} immutable variable '${name}' declared with 'val'");
+					self.emit_span(op_span, CheckCallDiag.write_val(act, name));
 				}
 			}
 			SymbolKind.PARAM -> {
 				if (!sym.mutable) {
-					self.report_error(op_node, "Cannot ${act} immutable parameter '${name}'");
+					self.emit_span(op_span, CheckCallDiag.write_immutable_param(act, name));
 				}
 			}
-			else -> self.report_error(op_node, "Cannot ${act} '${name}'");
+			else -> self.emit_span(op_span, CheckCallDiag.write_immutable(act, name));
 		}
 	}
 
-	pub fn check_assign_expr(&self, node: &AstNode): *Type {
-		if (node is AssignExpr as asgn) {
-			val was_stmt = self.is_stmt_level;
-			self.is_stmt_level = false;
-			val target_expr = asgn.target.unwrap_group();
+	pub fn check_assign_expr(&self, eid: ExprId, asgn: AstAssignExpr): TypeId {
+		val sp = self.ast.expr_span(eid);
+		val was_stmt = self.ctx.expected.is_stmt_level;
+		self.ctx.expected.is_stmt_level = false;
+		val target_expr = self.ast.unwrap_group(asgn.target);
+		val tk = self.ast.expr(target_expr).kind;
 
-			if (target_expr is IndexExpr as idx) {
-				val lowered = self.lower_index_assign(node, asgn, idx);
-				if (lowered != null) {
-					self.check_lvalue_mutability(target_expr, node, false);
-					return lowered;
+		if (tk is AstExprKind.Index as idx) {
+			val lowered = self.lower_index_assign(eid, sp, asgn, idx.read());
+			if (lowered is .SOME as lv) {
+				self.check_lvalue_mutability(target_expr, sp, false);
+				return lv.value;
+			}
+		}
+
+		val untyped_target_opt = self.lookup_untyped_int_sym(target_expr);
+		val prev_asgn_target = self.ctx.expected.is_assign_target;
+		val prev_defer_int = self.ctx.expected.defer_untyped_int_finalize;
+		if (asgn.op == TokenType.EQUAL) self.ctx.expected.is_assign_target = true;
+		if (untyped_target_opt is .SOME) self.ctx.expected.defer_untyped_int_finalize = true;
+		var target_ty = self.check_expr(asgn.target);
+		self.ctx.expected.is_assign_target = prev_asgn_target;
+		self.ctx.expected.defer_untyped_int_finalize = prev_defer_int;
+		var sym_to_update = Option<SymbolId>.NONE;
+		if (tk is AstExprKind.Ident as id) {
+			val sym_opt = self.symtab.lookup_local(id.name);
+			if (sym_opt is .SOME as sid) {
+				if (asgn.op == TokenType.EQUAL) self.symtab.set_symbol_moved(sid.value, false);
+				val orig = self.symtab[sid.value].orig_type;
+				if (asgn.op == TokenType.EQUAL && orig is .SOME as ot) {
+					target_ty = ot.value;
+					sym_to_update = sym_opt;
 				}
 			}
+		}
+		val prev_stmt = self.ctx.expected.is_stmt_level;
+		self.ctx.expected.is_stmt_level = was_stmt;
+		val val_expected = if (untyped_target_opt is .SOME)
+			Option<TypeId>.NONE
+			else Option<TypeId>.SOME(target_ty);
+		val val_ty = self.check_expr(asgn.value, val_expected);
+		self.ctx.expected.is_stmt_level = prev_stmt;
 
-			val untyped_target_sym = self.lookup_untyped_int_sym(target_expr);
-			val prev_asgn_target = self.is_assign_target;
-			val prev_defer_int = self.defer_untyped_int_finalize;
-			if (asgn.op == TokenType.EQUAL) self.is_assign_target = true;
-			if (untyped_target_sym != null) self.defer_untyped_int_finalize = true;
-			var target_ty = self.check_expr(asgn.target);
-			self.is_assign_target = prev_asgn_target;
-			self.defer_untyped_int_finalize = prev_defer_int;
-			var sym_to_update: ?&Symbol = null;
-			if (target_expr is IdentifierExpr as id) {
-				val sym = self.symtab.lookup_local_mut(id.name);
-				if (sym != null) {
-					if (asgn.op == TokenType.EQUAL) sym.is_moved = false;
-					if (asgn.op == TokenType.EQUAL && sym.orig_type != null) {
-						target_ty = sym.orig_type;
-						sym_to_update = sym;
-					}
+		if (untyped_target_opt is .SOME as utid && self.symtab[utid.value].untyped_int_decl.is_some()) {
+			if (self.is_untyped_int_literal(asgn.value)) {
+				if (asgn.op == TokenType.EQUAL && self.is_neg_untyped_int_literal(asgn.value)) {
+					self.symtab.set_symbol_untyped_int_signed(utid.value, true);
 				}
+			} else if (self.can_adopt_untyped_int(self.symtab[utid.value], val_ty)) {
+				self.adopt_untyped_int_var(utid.value, val_ty);
+				target_ty = val_ty;
+				self.set_expr_type(asgn.target, val_ty);
+			} else {
+				self.finalize_untyped_int(utid.value);
 			}
-			val prev_stmt = self.is_stmt_level;
-			self.is_stmt_level = was_stmt;
-			val val_expected: ?*Type = if (untyped_target_sym != null) null else target_ty;
-			val val_ty = self.check_expr(asgn.value, val_expected);
-			self.is_stmt_level = prev_stmt;
+		}
 
-			if (untyped_target_sym?.untyped_int_decl != null) {
-				if (self.is_untyped_int_literal(asgn.value)) {
-					if (asgn.op == TokenType.EQUAL && self.is_neg_untyped_int_literal(asgn.value)) {
-						untyped_target_sym.untyped_int_signed = true;
-					}
-				} else if (self.can_adopt_untyped_int(untyped_target_sym, val_ty)) {
-					self.adopt_untyped_int_var(untyped_target_sym, val_ty);
-					target_ty = val_ty;
-					self.annotate_type(asgn.target, val_ty);
-				} else {
-					untyped_target_sym.untyped_int_decl = null;
-					untyped_target_sym.untyped_int_init = null;
+		if (asgn.op != TokenType.EQUAL) {
+			val td = self.types[target_ty].data;
+			val t_is_ptr = td is TypePayload.Pointer;
+			var t_ptr_nullable = false;
+			val t_struct_ty = when (td) {
+				is TypePayload.Pointer as tp -> {
+					t_ptr_nullable = tp.nullable;
+					yield tp.pointee;
 				}
-			}
-
-			if (asgn.op != TokenType.EQUAL) {
-				val t_ptr: ?*TypePayload.Pointer = when (target_ty) {
-					is TypePayload.Pointer as tp -> tp;
-					else -> null;
+				else -> target_ty;
+			};
+			val tsd = self.types[t_struct_ty].data;
+			if (tsd is TypePayload.Struct as ts) {
+				val op_name = when (asgn.op) {
+					TokenType.PLUS_EQUAL -> "plus_assign";
+					TokenType.MINUS_EQUAL -> "minus_assign";
+					TokenType.STAR_EQUAL -> "mul_assign";
+					TokenType.SLASH_EQUAL -> "div_assign";
+					TokenType.PERCENT_EQUAL -> "rem_assign";
+					TokenType.AMPERSAND_EQUAL -> "bit_and_assign";
+					TokenType.PIPE_EQUAL -> "bit_or_assign";
+					TokenType.CARET_EQUAL -> "bit_xor_assign";
+					TokenType.LESS_LESS_EQUAL -> "shl_assign";
+					TokenType.GREATER_GREATER_EQUAL -> "shr_assign";
+					else -> "";
 				};
-				val t_struct_ty = when (target_ty) {
-					is TypePayload.Pointer as tp -> tp.pointee;
-					else -> target_ty;
-				};
-				if (t_struct_ty is TypePayload.Struct as ts) {
-					val op_name = when (asgn.op) {
-						TokenType.PLUS_EQUAL -> "plus_assign";
-						TokenType.MINUS_EQUAL -> "minus_assign";
-						TokenType.STAR_EQUAL -> "mul_assign";
-						TokenType.SLASH_EQUAL -> "div_assign";
-						TokenType.PERCENT_EQUAL -> "rem_assign";
-						TokenType.AMPERSAND_EQUAL -> "bit_and_assign";
-						TokenType.PIPE_EQUAL -> "bit_or_assign";
-						TokenType.CARET_EQUAL -> "bit_xor_assign";
-						TokenType.LESS_LESS_EQUAL -> "shl_assign";
-						TokenType.GREATER_GREATER_EQUAL -> "shr_assign";
-						else -> "";
-					};
-					if (!op_name.empty()) {
-						val s_info = ts.info;
-						var arg_types = List<*Type>();
-						arg_types += t_struct_ty;
-						arg_types += val_ty;
-						var mi = s_info.find_operator(op_name, arg_types);
-						if (mi == null && self.is_untyped_literal(asgn.value)) {
-							for (m in s_info.methods) {
-								if (m.operator && m.name == op_name && m.fn_type is TypePayload.Fn as fn_t && fn_t.param_types.len == 2) {
-									val p_ty = fn_t.param_types[1];
-									if (p_ty.is_numeric()) {
-										val rechecked = self.check_expr(asgn.value, p_ty);
-										if (p_ty.can_assign(rechecked)) {
-											mi = m;
-											break;
-										}
+				if (!op_name.empty()) {
+					var arg_types = List<TypeId>();
+					arg_types += t_struct_ty;
+					arg_types += val_ty;
+					var mi_opt = self.types.find_struct_operator(ts.sid, op_name, arg_types);
+					if (mi_opt.is_none() && self.is_untyped_literal(asgn.value)) {
+						val methods = self.types[ts.sid].methods.clone();
+						for (mid in methods) {
+							val m = self.types[mid];
+							if (!m.operator || m.name != op_name) continue;
+							val fd = self.types[m.fn_type].data;
+							if (fd is TypePayload.Fn as fn_t && fn_t.param_types.len == 2) {
+								val p_ty = fn_t.param_types[1];
+								if (self.types.is_numeric(p_ty)) {
+									val rechecked = self.check_expr(asgn.value, Option<TypeId>.SOME(p_ty));
+									if (self.types.can_assign(p_ty, rechecked)) {
+										mi_opt = Option<MethodId>.SOME(mid);
+										break;
 									}
 								}
 							}
 						}
-						if (mi != null) {
-							if (t_ptr == null) self.check_lvalue_mutability(target_expr, node, false);
-							else if (t_ptr.nullable) {
-								self.report_error(
-									node,
-									"Cannot call operator '${op_name}' on nullable pointer " +
-									"'${self.type_display(target_ty)}'; check for null or unwrap with '!' first"
-								);
-							} else {
-								self.check_ro_pointer_write(target_expr, target_ty, node, "value", "mutate");
-							}
-							self.mark_node_mutated(target_expr);
-							self.set_method(node, mi);
-							val mi_fn_ty = mi.fn_type;
-							val ret_opt: ?*Type = when (mi_fn_ty) {
-								is TypePayload.Fn as fi -> fi.return_type;
-								else -> null;
-							};
-							return ret_opt ?: self.prims().t_none();
+					}
+					if (mi_opt is .SOME as mid_v) {
+						self.ensure_method_ready(mid_v.value);
+						if (!t_is_ptr) self.check_lvalue_mutability(target_expr, sp, false);
+						else if (t_ptr_nullable) {
+							self.emit_span(sp, CheckCallDiag.op_on_nullable_ptr(op_name, self.type_display(target_ty)));
+						} else {
+							self.check_ro_pointer_write(target_expr, target_ty, sp, "value", "mutate");
 						}
+						self.mark_expr_mutated(target_expr);
+						self.set_expr_method(eid, mid_v.value);
+						val mfd = self.types[self.types[mid_v.value].fn_type].data;
+						return when (mfd) {
+							is TypePayload.Fn as fi -> fi.return_type;
+							else -> self.types.t_none();
+						};
 					}
 				}
 			}
-
-			self.check_lvalue_mutability(target_expr, node, false);
-
-			if (asgn.op == TokenType.PLUS_EQUAL && target_ty.kind == DataType.STR) return target_ty;
-
-			val is_bitwise_assign = asgn.op in [
-				TokenType.AMPERSAND_EQUAL, TokenType.PIPE_EQUAL,
-				TokenType.CARET_EQUAL, TokenType.LESS_LESS_EQUAL,
-				TokenType.GREATER_GREATER_EQUAL
-			];
-			val is_shift_assign = asgn.op in [
-				TokenType.LESS_LESS_EQUAL, TokenType.GREATER_GREATER_EQUAL
-			];
-			if (is_bitwise_assign) {
-				self.ensure(
-					target_ty.is_integer() && val_ty.is_integer(),
-					node,
-					"Bitwise compound assignment operator requires integer operands"
-				);
-			} else if (asgn.op != TokenType.EQUAL) {
-				self.ensure(
-					target_ty.is_numeric() && val_ty.is_numeric(),
-					node,
-					"Compound assignment operator requires numeric operands"
-				);
-			}
-
-			if (!is_shift_assign) {
-				self.ensure(target_ty.can_assign(val_ty), node, "Type mismatch in assignment");
-			}
-			if (asgn.op == TokenType.EQUAL) {
-				self.consume_if_needs_drop(asgn.value, val_ty, node);
-			}
-			if (sym_to_update != null) {
-				sym_to_update.type_ptr = val_ty;
-				sym_to_update.is_moved = false;
-			}
-			if (asgn.op == TokenType.EQUAL) {
-				val t_path = self.non_null_path_key(target_expr);
-				if (!t_path.empty()) {
-					val assigned_non_null = when (val_ty) {
-						is TypePayload.Pointer as vp -> !vp.nullable;
-						else -> false;
-					};
-					if (assigned_non_null) {
-						self.invalidate_non_null_path(t_path);
-						self.add_non_null_path(t_path);
-					} else {
-						self.invalidate_non_null_path(t_path);
-					}
-				}
-			}
-			return target_ty;
 		}
-		return self.prims().t_none();
+
+		self.check_lvalue_mutability(target_expr, sp, false);
+
+		if (asgn.op == TokenType.PLUS_EQUAL && self.types.type_kind(target_ty) == DataType.STR) return target_ty;
+
+		val is_bitwise_assign = asgn.op in [
+			TokenType.AMPERSAND_EQUAL, TokenType.PIPE_EQUAL,
+			TokenType.CARET_EQUAL, TokenType.LESS_LESS_EQUAL,
+			TokenType.GREATER_GREATER_EQUAL
+		];
+		val is_shift_assign = asgn.op in [
+			TokenType.LESS_LESS_EQUAL, TokenType.GREATER_GREATER_EQUAL
+		];
+		if (is_bitwise_assign) {
+			self.ensure_diag(
+				self.types.is_integer(target_ty) && self.types.is_integer(val_ty),
+				sp,
+				CheckCallDiag.bitwise_compound_requires_int()
+			);
+		} else if (asgn.op != TokenType.EQUAL) {
+			self.ensure_diag(
+				self.types.is_numeric(target_ty) && self.types.is_numeric(val_ty),
+				sp,
+				CheckCallDiag.compound_requires_numeric()
+			);
+		}
+
+		if (!is_shift_assign) {
+			self.ensure_diag(self.types.can_assign(target_ty, val_ty), sp, CheckCallDiag.assign_type_mismatch());
+		}
+		if (asgn.op == TokenType.EQUAL) {
+			self.consume_if_needs_drop(asgn.value, val_ty, sp);
+		}
+		if (sym_to_update is .SOME as sid) {
+			self.symtab.set_symbol_type(sid.value, val_ty);
+			self.symtab.set_symbol_moved(sid.value, false);
+		}
+		if (asgn.op == TokenType.EQUAL) {
+			val t_path = self.non_null_path_key(target_expr);
+			if (!t_path.empty()) {
+				val vd = self.types[val_ty].data;
+				val assigned_non_null = when (vd) {
+					is TypePayload.Pointer as vp -> !vp.nullable;
+					else -> false;
+				};
+				if (assigned_non_null) {
+					self.invalidate_non_null_path(t_path);
+					self.add_non_null_path(t_path);
+				} else {
+					self.invalidate_non_null_path(t_path);
+				}
+			}
+		}
+		return target_ty;
 	}
 
-	fn lower_index_assign(&self, node: &AstNode, asgn: &AssignExpr, idx: *IndexExpr): ?*Type {
+	fn lower_index_assign(&self, eid: ExprId, sp: Span, asgn: AstAssignExpr, idx: AstIndexExpr): Option<TypeId> {
 		val bin_op = when (asgn.op) {
 			TokenType.PLUS_EQUAL -> TokenType.PLUS;
 			TokenType.MINUS_EQUAL -> TokenType.MINUS;
@@ -845,269 +821,250 @@ impl BodyChecker {
 			TokenType.GREATER_GREATER_EQUAL -> TokenType.GREATER_GREATER;
 			else -> TokenType.EQUAL;
 		};
-		return self.lower_index_write(node, idx, bin_op, asgn.value, "assignment");
+		return self.lower_index_write(eid, sp, idx, bin_op, Option<ExprId>.SOME(asgn.value), "assignment");
 	}
 
 	fn lower_index_write(
 		&self,
-		node: &AstNode,
-		idx: *IndexExpr,
+		eid: ExprId,
+		sp: Span,
+		idx: AstIndexExpr,
 		op: TokenType,
-		rhs: ?&AstNode,
+		rhs: Option<ExprId>,
 		what: str
-	): ?*Type {
+	): Option<TypeId> {
 		val target_raw_ty = self.check_expr(idx.target);
-		val t_ptr: ?*TypePayload.Pointer = when (target_raw_ty) {
-			is TypePayload.Pointer as tp -> tp;
-			else -> null;
-		};
-		val t_is_ptr = t_ptr != null;
-		val t_struct_ty = when (target_raw_ty) {
-			is TypePayload.Pointer as tp -> tp.pointee;
+		val td = self.types[target_raw_ty].data;
+		val t_is_ptr = td is TypePayload.Pointer;
+		var t_ptr_nullable = false;
+		val t_struct_ty = when (td) {
+			is TypePayload.Pointer as tp -> {
+				t_ptr_nullable = tp.nullable;
+				yield tp.pointee;
+			}
 			else -> target_raw_ty;
 		};
-		if (t_struct_ty == null) return null;
-		val s_opt: ?&StructType = when (t_struct_ty) {
-			is TypePayload.Struct as ts -> ts.info;
-			else -> null;
-		};
-		val s_info = s_opt ?: return null;
+		val sid_opt = self.types.struct_id_of(t_struct_ty);
+		if (sid_opt is .NONE) return Option<TypeId>.NONE;
+		val sid = sid_opt.unwrap_or(StructId(0));
 
-		val idx_untyped_sym = self.lookup_untyped_int_sym(idx.index);
-		val prev_defer_idx = self.defer_untyped_int_finalize;
-		if (idx_untyped_sym != null) self.defer_untyped_int_finalize = true;
+		val idx_untyped_opt = self.lookup_untyped_int_sym(idx.index);
+		val prev_defer_idx = self.ctx.expected.defer_untyped_int_finalize;
+		if (idx_untyped_opt is .SOME) self.ctx.expected.defer_untyped_int_finalize = true;
 		var idx_ty_raw = self.check_expr(idx.index);
-		self.defer_untyped_int_finalize = prev_defer_idx;
-		val rhs_untyped_sym = if (rhs != null) self.lookup_untyped_int_sym(rhs) else null;
-		val prev_defer_rhs = self.defer_untyped_int_finalize;
-		if (rhs_untyped_sym != null) self.defer_untyped_int_finalize = true;
-		var val_ty_raw = if (rhs != null) self.check_expr(rhs) else null;
-		self.defer_untyped_int_finalize = prev_defer_rhs;
+		self.ctx.expected.defer_untyped_int_finalize = prev_defer_idx;
+		val rhs_untyped_opt = if (rhs.is_some()) self.lookup_untyped_int_sym(rhs.unwrap_or(ExprId(0))) else Option<SymbolId>.NONE;
+		val prev_defer_rhs = self.ctx.expected.defer_untyped_int_finalize;
+		if (rhs_untyped_opt is .SOME) self.ctx.expected.defer_untyped_int_finalize = true;
+		var val_ty_opt = Option<TypeId>.NONE;
+		if (rhs is .SOME as rv) val_ty_opt = Option<TypeId>.SOME(self.check_expr(rv.value));
+		self.ctx.expected.defer_untyped_int_finalize = prev_defer_rhs;
 
-		var arg_types = List<*Type>();
+		var arg_types = List<TypeId>();
 		arg_types += t_struct_ty;
 		arg_types += idx_ty_raw;
-		if (val_ty_raw != null) arg_types += val_ty_raw;
+		if (val_ty_opt is .SOME as vv) arg_types += vv.value;
 
-		val mi = (
-			if (idx_untyped_sym?.untyped_int_decl != null)
-				self.find_index_op_for_untyped(node, s_info, "set", 3, idx_untyped_sym, true)
-			else
-				s_info.find_operator("set", arg_types)
-		)
-			?: s_info.find_method_arity("set", 3)
-			?: s_info.find_method("set");
-		if (mi == null) {
-			if (idx_untyped_sym != null) self.finalize_untyped_int(idx_untyped_sym);
-			if (rhs_untyped_sym != null) self.finalize_untyped_int(rhs_untyped_sym);
-			return null;
+		var mi_opt = Option<MethodId>.NONE;
+		if (idx_untyped_opt is .SOME as uid && self.symtab[uid.value].untyped_int_decl.is_some()) {
+			mi_opt = self.find_index_op_for_untyped(sp, sid, "set", 3, self.symtab[uid.value], true);
+		} else {
+			mi_opt = self.types.find_struct_operator(sid, "set", arg_types);
+		}
+		if (mi_opt.is_none()) mi_opt = self.types.find_struct_method_arity(sid, "set", 3);
+		if (mi_opt.is_none()) mi_opt = self.types.find_struct_method(sid, "set");
+		if (mi_opt.is_none()) {
+			if (idx_untyped_opt is .SOME as uid) self.finalize_untyped_int(uid.value);
+			if (rhs_untyped_opt is .SOME as rid) self.finalize_untyped_int(rid.value);
+			return Option<TypeId>.NONE;
+		}
+		val mid = mi_opt.unwrap_or(MethodId(0));
+		self.ensure_method_ready(mid);
+
+		if (t_is_ptr && t_ptr_nullable && op == TokenType.EQUAL) {
+			self.emit_span(sp, CheckCallDiag.index_on_nullable_ptr(self.type_display(target_raw_ty)));
 		}
 
-		if (t_ptr != null && t_ptr.nullable && op == TokenType.EQUAL) {
-			self.report_error(
-				node,
-				"Cannot index nullable pointer '${self.type_display(target_raw_ty)}'; " +
-				"check for null or unwrap with '!' first"
-			);
-		}
-
-		val mi_fn_ty = mi.fn_type;
-		val fn_opt: ?*TypePayload.Fn = when (mi_fn_ty) {
-			is TypePayload.Fn as fi -> fi;
-			else -> null;
-		};
-		val fn_info = fn_opt ?: return null;
+		val m = self.types[mid];
+		val fn_opt = self.types.fn_sig_of(m.fn_type);
+		if (fn_opt is .NONE) return Option<TypeId>.NONE;
+		val fn_info = fn_opt.unwrap_or(FnSigInfo(List<TypeId>(), self.types.t_none(), false));
 		val idx_param_ty = fn_info.param_types[1];
 		val val_param_ty = fn_info.param_types[2];
 
-		val operand = if (rhs != null) rhs
-			else if (val_param_ty.is_float()) self.arena.node(
-				NodeData.LiteralExpr(Literal.FLOAT, "1.0"),
-				node.span
-			) else self.arena.node(
-				NodeData.LiteralExpr(Literal.INTEGER, "1"),
-				node.span
-			);
-
-		var val_expr: &AstNode = operand;
-		if (op != TokenType.EQUAL) {
-			val get_expr = self.arena.node(NodeData.IndexExpr(idx.target, idx.index), node.span);
-			val_expr = self.arena.node(NodeData.BinaryExpr(get_expr, op, operand), node.span);
-		}
-
-		if (idx_untyped_sym?.untyped_int_decl != null) {
-			if (self.can_adopt_untyped_int(idx_untyped_sym, idx_param_ty)) {
-				self.adopt_untyped_int_var(idx_untyped_sym, idx_param_ty);
+		if (idx_untyped_opt is .SOME as uid && self.symtab[uid.value].untyped_int_decl.is_some()) {
+			if (self.can_adopt_untyped_int(self.symtab[uid.value], idx_param_ty)) {
+				self.adopt_untyped_int_var(uid.value, idx_param_ty);
 				idx_ty_raw = idx_param_ty;
-				self.annotate_type(idx.index, idx_param_ty);
+				self.set_expr_type(idx.index, idx_param_ty);
 			} else {
-				self.finalize_untyped_int(idx_untyped_sym);
+				self.finalize_untyped_int(uid.value);
 			}
 		} else if (self.is_untyped_literal(idx.index)) {
-			idx_ty_raw = self.check_expr(idx.index, idx_param_ty);
+			idx_ty_raw = self.check_expr(idx.index, Option<TypeId>.SOME(idx_param_ty));
 		}
-		self.ensure(idx_param_ty.can_assign(idx_ty_raw), node, "Index type mismatch in index ${what}");
+		self.ensure_diag(self.types.can_assign(idx_param_ty, idx_ty_raw), sp, CheckCallDiag.index_type_mismatch(what));
 
-		if (rhs != null && rhs_untyped_sym?.untyped_int_decl != null) {
-			if (self.can_adopt_untyped_int(rhs_untyped_sym, val_param_ty)) {
-				self.adopt_untyped_int_var(rhs_untyped_sym, val_param_ty);
-				val_ty_raw = val_param_ty;
-				self.annotate_type(rhs, val_param_ty);
+		if (rhs.is_some() && rhs_untyped_opt is .SOME as rid && self.symtab[rid.value].untyped_int_decl.is_some()) {
+			if (self.can_adopt_untyped_int(self.symtab[rid.value], val_param_ty)) {
+				self.adopt_untyped_int_var(rid.value, val_param_ty);
+				val_ty_opt = Option<TypeId>.SOME(val_param_ty);
+				self.set_expr_type(rhs.unwrap_or(ExprId(0)), val_param_ty);
 			} else {
-				self.finalize_untyped_int(rhs_untyped_sym);
+				self.finalize_untyped_int(rid.value);
 			}
 		}
-		val val_ty = if (op != TokenType.EQUAL) self.check_expr(val_expr, val_param_ty)
-			else if (rhs != null && self.is_untyped_literal(rhs)) self.check_expr(rhs, val_param_ty)
-			else val_ty_raw;
-		self.ensure(
-			val_ty == null || val_param_ty.can_assign(val_ty),
-			node,
-			"Value type mismatch in index ${what}"
-		);
 
-		var new_args = List<&AstNode>();
-		val target_arg = if (t_is_ptr) idx.target else self.arena.node(
-			NodeData.UnaryExpr(TokenType.AMPERSAND, idx.target, false),
-			node.span
-		);
-		new_args += target_arg;
-		new_args += idx.index;
-		new_args += val_expr;
+		var get_mi_opt = Option<MethodId>.NONE;
+		var val_ok = true;
+		if (op != TokenType.EQUAL) {
+			var get_args = List<TypeId>();
+			get_args += t_struct_ty;
+			get_args += idx_ty_raw;
+			get_mi_opt = self.types.find_struct_operator(sid, "get", get_args);
+			if (get_mi_opt.is_none()) get_mi_opt = self.types.find_struct_method_arity(sid, "get", 2);
+			if (get_mi_opt.is_none()) get_mi_opt = self.types.find_struct_method(sid, "get");
+			if (get_mi_opt is .SOME as gmid) {
+				self.ensure_method_ready(gmid.value);
+				val gm = self.types[gmid.value];
+				if (!gm.c_name.empty()) self.symtab.gen.used_methods += gm.c_name;
+				val gsig_opt = self.types.fn_sig_of(gm.fn_type);
+				if (gsig_opt is .SOME as gsig) {
+					val elem_ty = gsig.value.return_type;
+					var operand_ty = val_param_ty;
+					if (rhs is .SOME as rv) {
+						operand_ty = if (self.is_untyped_literal(rv.value))
+							self.check_expr(rv.value, Option<TypeId>.SOME(elem_ty))
+							else val_ty_opt.unwrap_or(elem_ty);
+					} else {
+						operand_ty = if (self.types.is_float(val_param_ty)) self.types.t_f64() else val_param_ty;
+					}
+					val_ok = self.types.can_assign(val_param_ty, elem_ty) || self.types.can_assign(val_param_ty, operand_ty);
+				}
+			} else {
+				val_ok = false;
+			}
+		} else {
+			val final_val_opt = if (rhs.is_some() && self.is_untyped_literal(rhs.unwrap_or(ExprId(0))))
+				Option<TypeId>.SOME(self.check_expr(rhs.unwrap_or(ExprId(0)), Option<TypeId>.SOME(val_param_ty)))
+				else val_ty_opt;
+			if (final_val_opt is .SOME as fv) {
+				val_ok = self.types.can_assign(val_param_ty, fv.value);
+			}
+		}
+		self.ensure_diag(val_ok, sp, CheckCallDiag.index_value_mismatch(what));
 
-		if (!mi.c_name.empty()) self.symtab.gen.used_methods += mi.c_name;
-		val callee = self.arena.node(NodeData.IdentifierExpr(mi.c_name), node.span);
-		val call_node = self.arena.node(
-			NodeData.CallExpr(callee, new_args, List<&AstNode>()),
-			node.span
+		if (!m.c_name.empty()) self.symtab.gen.used_methods += m.c_name;
+		self.set_index_write(
+			eid,
+			IndexWriteDecision(
+				mid, get_mi_opt, op, rhs.is_none(),
+				rhs.is_none() && self.types.is_float(val_param_ty),
+				t_is_ptr, val_param_ty, idx_param_ty
+			)
 		);
-		self.set_resolved(node, call_node);
-		return val_param_ty;
+		return Option<TypeId>.SOME(val_param_ty);
 	}
 
-	pub fn check_update_expr(&self, node: &AstNode): *Type {
-		if (node is UpdateExpr as u) {
-			val target_expr = u.target.unwrap_group();
+	pub fn check_update_expr(&self, eid: ExprId, u: AstUpdateExpr): TypeId {
+		val sp = self.ast.expr_span(eid);
+		val target_expr = self.ast.unwrap_group(u.target);
+		val tk = self.ast.expr(target_expr).kind;
 
-			if (target_expr is IndexExpr as idx) {
-				val op = if (u.op == TokenType.PLUS_PLUS) TokenType.PLUS else TokenType.MINUS;
-				val lowered = self.lower_index_write(node, idx, op, null, "update");
-				if (lowered != null) {
-					self.check_lvalue_mutability(target_expr, node, true);
-					return lowered;
-				}
+		if (tk is AstExprKind.Index as idx) {
+			val op = if (u.op == TokenType.PLUS_PLUS) TokenType.PLUS else TokenType.MINUS;
+			val lowered = self.lower_index_write(eid, sp, idx.read(), op, Option<ExprId>.NONE, "update");
+			if (lowered is .SOME as lv) {
+				self.check_lvalue_mutability(target_expr, sp, true);
+				return lv.value;
 			}
-
-			val prev_defer_int = self.defer_untyped_int_finalize;
-			self.defer_untyped_int_finalize = true;
-			val target_ty = self.check_expr(u.target);
-			self.defer_untyped_int_finalize = prev_defer_int;
-			self.check_lvalue_mutability(target_expr, node, true);
-			self.ensure(
-				target_ty.is_numeric(),
-				node,
-				"Increment/decrement operator requires numeric operand"
-			);
-			return target_ty;
 		}
 
-		return self.prims().t_none();
+		val prev_defer_int = self.ctx.expected.defer_untyped_int_finalize;
+		self.ctx.expected.defer_untyped_int_finalize = true;
+		val target_ty = self.check_expr(u.target);
+		self.ctx.expected.defer_untyped_int_finalize = prev_defer_int;
+		self.check_lvalue_mutability(target_expr, sp, true);
+		self.ensure_diag(
+			self.types.is_numeric(target_ty),
+			sp,
+			CheckCallDiag.update_requires_numeric()
+		);
+		return target_ty;
 	}
 
-	pub fn check_cast_expr(&self, node: &AstNode): *Type {
-		if (node is CastExpr as cst) {
-			val errs_before = self.errors.len;
-			val src_ty = if (cst.expr != null) self.check_expr(cst.expr) else self.prims().t_none();
-			val ty = self.resolve_type(cst.target_type);
-			self.set_ann_ty(cst.target_type, ty);
+	pub fn check_cast_expr(&self, eid: ExprId, cst: AstCastExpr): TypeId {
+		val sp = self.ast.expr_span(eid);
+		val errs_before = self.errors.len;
+		val src_ty = self.check_expr(cst.expr);
+		val ty = self.resolve_type(cst.target_type);
+		self.set_type_ref_type(cst.target_type, ty);
 
-			if (cst.expr != null && self.is_null_literal(cst.expr)) {
-				self.report_error(
-					node,
-					"Cannot cast 'null' with 'as'. Use an explicit type annotation instead"
-				);
-				return ty;
-			}
+		if (self.is_null_literal(cst.expr)) {
+			self.emit_span(sp, CheckCallDiag.cast_null());
+			return ty;
+		}
 
-			// Whitelist 1: Numeric <-> Numeric (any int/float)
-			if (src_ty.is_numeric() && ty.is_numeric()) return ty;
+		// Whitelist 1: Numeric <-> Numeric (any int/float)
+		if (self.types.is_numeric(src_ty) && self.types.is_numeric(ty)) return ty;
 
-			// Whitelist 2: Pointer -> Pointer (preserving nullability and mutability)
-			if (src_ty is TypePayload.Pointer as src_ptr && ty is TypePayload.Pointer as dst_ptr) {
-				if (src_ptr.nullable && !dst_ptr.nullable) {
-					self.report_error(
-						node,
-						"Cannot cast nullable pointer '${self.type_display(src_ty)}' to non-nullable pointer " +
-						"'${self.type_display(ty)}'. Use nullable pointer type " +
-						"'?${self.type_display(ty)}' or force unwrap '!' instead"
-					);
-				} else if (!src_ptr.mutable && dst_ptr.mutable) {
-					self.report_error(
-						node,
-						"Cannot cast read-only pointer '${self.type_display(src_ty)}' " +
-						"to mutable pointer '${self.type_display(ty)}'"
-					);
-				}
-				return ty;
-			}
-
-			// Targeted diagnostics for common disallowed casts
-			if (src_ty is TypePayload.Enum as se) {
-				self.report_error(
-					node,
-					"Cannot cast enum '${se.info.name}' with 'as'. " +
-					"Use '.value' to access its underlying value"
-				);
-				return ty;
-			}
-			if (ty is TypePayload.Enum as te) {
-				self.report_error(
-					node,
-					"Cannot cast to enum type '${te.info.name}' with 'as'. " +
-					"Use constructor '${te.info.name}(value)' instead"
-				);
-				return ty;
-			}
-			if (DataType.ERROR_UNION in [src_ty.kind, ty.kind] || src_ty.is_fault() || ty.is_fault()) {
-				self.report_error(node, "Cannot cast fault or error union with 'as'");
-				return ty;
-			}
-			if (src_ty.kind == DataType.POINTER && ty.is_integer()) {
-				self.report_error(node, "Cannot cast pointer to integer with 'as'. Use '.addr()' instead");
-				return ty;
-			}
-			if (src_ty.is_integer() && ty.kind == DataType.POINTER) {
-				self.report_error(node, "Cannot cast integer to pointer with 'as'");
-				return ty;
-			}
-			if (src_ty.kind == DataType.CHAR && ty.is_integer()) {
-				self.report_error(node, "Cannot cast 'char' with 'as'. Use '.code()' instead");
-				return ty;
-			}
-			if (src_ty.is_integer() && ty.kind == DataType.CHAR) {
-				self.report_error(node, "Cannot cast integer to 'char' with 'as'. Use 'char(code)' instead");
-				return ty;
-			}
-			if (src_ty.kind == DataType.STR && ty.kind == DataType.POINTER) {
-				self.report_error(node, "Cannot cast 'str' to pointer with 'as'. Use '.c_str()' or '.data' instead");
-				return ty;
-			}
-			if (src_ty.kind == DataType.POINTER && ty.kind == DataType.STR) {
-				self.report_error(node, "Cannot cast pointer to 'str' with 'as'. Use 'str(ptr)' or 'str(ptr, len)' instead");
-				return ty;
-			}
-
-			// Avoid cascading error if operand or target type already failed to resolve
-			if (self.errors.len == errs_before) {
-				self.report_error(
-					node,
-					"Cannot cast '${self.type_display(src_ty)}' to '${self.type_display(ty)}' with 'as'; " +
-					"'as' only supports numeric conversions and pointer-to-pointer casts"
-				);
+		// Whitelist 2: Pointer -> Pointer (preserving nullability and mutability)
+		val sd = self.types[src_ty].data;
+		val td = self.types[ty].data;
+		if (sd is TypePayload.Pointer as src_ptr && td is TypePayload.Pointer as dst_ptr) {
+			if (src_ptr.nullable && !dst_ptr.nullable) {
+				self.emit_span(sp, CheckCallDiag.cast_nullable_to_non_nullable(self.type_display(src_ty), self.type_display(ty)));
+			} else if (!src_ptr.mutable && dst_ptr.mutable) {
+				self.emit_span(sp, CheckCallDiag.cast_ro_to_mut_ptr(self.type_display(src_ty), self.type_display(ty)));
 			}
 			return ty;
 		}
-		return self.prims().t_none();
+
+		// Targeted diagnostics for common disallowed casts
+		if (sd is TypePayload.Enum as se) {
+			self.emit_span(sp, CheckCallDiag.cast_enum_to_value(self.types[se.eid].name));
+			return ty;
+		}
+		if (td is TypePayload.Enum as te) {
+			self.emit_span(sp, CheckCallDiag.cast_to_enum(self.types[te.eid].name));
+			return ty;
+		}
+		val sk = self.types.type_kind(src_ty);
+		val tk = self.types.type_kind(ty);
+		if (DataType.ERROR_UNION in [sk, tk] || self.types.is_fault(src_ty) || self.types.is_fault(ty)) {
+			self.emit_span(sp, CheckCallDiag.cast_fault_or_eu());
+			return ty;
+		}
+		if (sk == DataType.POINTER && self.types.is_integer(ty)) {
+			self.emit_span(sp, CheckCallDiag.cast_ptr_to_int());
+			return ty;
+		}
+		if (self.types.is_integer(src_ty) && tk == DataType.POINTER) {
+			self.emit_span(sp, CheckCallDiag.cast_int_to_ptr());
+			return ty;
+		}
+		if (sk == DataType.CHAR && self.types.is_integer(ty)) {
+			self.emit_span(sp, CheckCallDiag.cast_char_to_int());
+			return ty;
+		}
+		if (self.types.is_integer(src_ty) && tk == DataType.CHAR) {
+			self.emit_span(sp, CheckCallDiag.cast_int_to_char());
+			return ty;
+		}
+		if (sk == DataType.STR && tk == DataType.POINTER) {
+			self.emit_span(sp, CheckCallDiag.cast_str_to_ptr());
+			return ty;
+		}
+		if (sk == DataType.POINTER && tk == DataType.STR) {
+			self.emit_span(sp, CheckCallDiag.cast_ptr_to_str());
+			return ty;
+		}
+
+		// Avoid cascading error if operand or target type already failed to resolve
+		if (self.errors.len == errs_before) {
+			self.emit_span(sp, CheckCallDiag.cast_unsupported(self.type_display(src_ty), self.type_display(ty)));
+		}
+		return ty;
 	}
 
 }

@@ -1,10 +1,11 @@
 mod compiler.semantic.resolution;
 
 use std.string.*;
-use std.memory.*;
 use std.collections.*;
+use std.option.Option;
 
 use compiler.core.*;
+use compiler.core.diag.*;
 use compiler.ast.*;
 use compiler.semantic.types.*;
 use compiler.semantic.symbols.*;
@@ -13,27 +14,24 @@ use compiler.semantic.symbols.*;
  * ============================================================================
  * compiler.semantic.resolution.resolver — Standalone AST Type Resolver
  *
- * Resolves AST type annotation nodes into canonical `*Type` instances,
- * managing type parameter substitution, `Self` and `Self.Item` bindings,
- * primitive types, and generic struct instantiation.
+ * Resolves AST `TypeRefId` annotation nodes into canonical `TypeId` handles
+ * inside `TypeStore`, managing type parameter substitution, `Self` and
+ * `Self.Item` bindings, primitive types, and generic struct instantiation.
  * ============================================================================
  */
 
 pub struct TypeResolver {
-	pub symtab: &SymbolTable,
-	pub arena: &Arena,
+	pub ast: *AstStore,
+	pub types: &TypeStore,
+	pub symtab: &SymbolStore,
 	pub current_module: str = "",
 	pub errors: List<Diagnostic> = List(),
 	pub is_extern: bool = false,
-	pub current_self_type: ?*Type = null,
-	pub subst: TypeSubst = TypeSubst(),
-	pub current_fn_return_type: ?&AstNode = null,
-	pub mat_rec: ?*InstanceRecord = null
+	pub current_self_type: Option<TypeId> = Option<TypeId>.NONE,
+	pub subst: TypeSubst = TypeSubst()
 }
 
 impl TypeResolver {
-
-	pub fn prims(*self): *PrimTypes => self.symtab.prims!;
 
 	pub fn enter_module(&self, module: str): str {
 		val prev = self.current_module;
@@ -54,270 +52,294 @@ impl TypeResolver {
 		return self.current_module.mangle_symbol(name);
 	}
 
-	pub fn report_error(&self, node: *AstNode, msg: str) {
-		self.errors += Diagnostic.error(node.span, self.current_module, msg);
+	pub fn emit_span(&self, span: Span, tmpl: DiagTemplate) {
+		self.errors += Diagnostic.from_template(span, self.current_module, tmpl);
 	}
 
-	pub fn resolve_ast_type(&self, node: &AstNode): *Type {
-		if (node == null) return self.prims().t_none();
+	pub fn emit_type(&self, tid: TypeRefId, tmpl: DiagTemplate) {
+		self.emit_span(self.ast.type_ref_span(tid), tmpl);
+	}
 
-		val resolved_ty = self.resolve_ast_type_node(node);
+	pub fn emit_decl(&self, did: DeclId, tmpl: DiagTemplate) {
+		self.emit_span(self.ast.decl_span(did), tmpl);
+	}
+
+	pub fn emit_expr(&self, eid: ExprId, tmpl: DiagTemplate) {
+		self.emit_span(self.ast.expr_span(eid), tmpl);
+	}
+
+	pub fn resolve_ast_type(&self, tid: TypeRefId): TypeId {
+		val resolved_ty = self.resolve_ast_type_node(tid);
 		if (self.subst.empty()) {
-			self.symtab.set_node_type(node, resolved_ty);
+			self.symtab.set_type_ref_type(tid, resolved_ty);
 		}
 		return resolved_ty;
 	}
 
-	fn resolve_type_variant(&self, node: *AstNode, owner_ty: *Type, variant: str): *Type {
+	fn resolve_type_variant(&self, err_span: Span, owner_ty: TypeId, variant: str): TypeId {
 		if (variant.empty()) return owner_ty;
-		if (owner_ty is TypePayload.Struct as s) {
-			val ei = self.symtab.find_enum_info(s.info.c_name)
-				?: self.symtab.find_enum_info(s.info.name);
-			if (ei != null && ei.is_payload) {
-				val mi = ei.find_member(variant);
-				if (mi?.payload_ty != null) return mi.payload_ty;
-				self.report_error(node, "Enum '${ei.name}' has no variant '${variant}'");
-				return self.prims().t_none();
+		val od = self.types[owner_ty].data;
+		if (od is TypePayload.Struct as s) {
+			val s_info = self.types[s.sid];
+			var ei_opt = self.types.find_enum(s_info.c_name);
+			if (ei_opt.is_none()) ei_opt = self.types.find_enum(s_info.name);
+			if (ei_opt is .SOME as eid) {
+				val ei = self.types[eid.value];
+				if (ei.is_payload) {
+					val mi_opt = ei.find_member_idx(variant);
+					if (mi_opt is .SOME as mi) {
+						val mem = ei.members[mi.value];
+						if (mem.payload_ty is .SOME as pt) return pt.value;
+					}
+					self.emit_span(err_span, ResolveDiag.enum_no_variant(ei.name, variant));
+					return self.types.t_none();
+				}
 			}
-			self.report_error(node, "Type '${s.info.name}' is not a payload enum");
-			return self.prims().t_none();
+			self.emit_span(err_span, ResolveDiag.type_not_payload_enum(s_info.name));
+			return self.types.t_none();
 		}
-		self.report_error(node, "Variant '.${variant}' requires a payload enum type");
-		return self.prims().t_none();
+		self.emit_span(err_span, ResolveDiag.variant_requires_payload_enum(variant));
+		return self.types.t_none();
 	}
 
-	fn resolve_ast_type_node(&self, node: &AstNode): *Type {
-		return when (node) {
-			is NamedType as named -> {
-				val name = named.name;
+	pub fn resolve_named_type_parts(
+		&self, err_span: Span, name: str, *type_args: List<TypeRefId>, variant: str
+	): TypeId {
+		val subst_res = self.subst.lookup(name);
+		if (subst_res is .SOME as sr) return sr.value;
 
-				val subst_res = self.subst.lookup(name);
-				if (subst_res != null) yield subst_res;
-
-				val self_ty = self.current_self_type;
-				if (name == "Self" && self_ty != null) {
-					if (self_ty is TypePayload.Struct as s && s.info.is_object) {
-						self.report_error(
-							node,
-							"Object '${s.info.name}' cannot be used as a type; objects cannot be instantiated"
-						);
-						yield self.prims().t_none();
-					}
-
-					yield self_ty;
+		if (name == "Self" && self.current_self_type is .SOME as st_opt) {
+			val self_ty = st_opt.value;
+			val sd = self.types[self_ty].data;
+			if (sd is TypePayload.Struct as s) {
+				val s_info = self.types[s.sid];
+				if (s_info.is_object) {
+					self.emit_span(err_span, ResolveDiag.object_as_type(s_info.name));
+					return self.types.t_none();
 				}
+			}
+			return self_ty;
+		}
 
-				if (name.starts_with("Self.")) {
-					val assoc = name.slice(5);
-					if (self_ty is TypePayload.Struct as s) {
-						val self_name = s.info.name;
-						val bound = self.symtab.find_assoc_type(self_name, assoc);
-						if (bound == null) {
-							self.report_error(
-								node,
-								"Trait associated type '${assoc}' is not bound for '${self_name}'"
-							);
-							yield self.prims().t_none();
-						}
-						if (bound?.kind in [DataType.POINTER, DataType.ARRAY]) {
-							self.report_error(
-								node,
-								"Associated type '${assoc}' must be a named type (struct, enum or primitive)"
-							);
-							yield self.prims().t_none();
-						}
-						yield bound;
+		if (name.starts_with("Self.")) {
+			val assoc = name.slice(5);
+			if (self.current_self_type is .SOME as st_opt) {
+				val sd = self.types[st_opt.value].data;
+				if (sd is TypePayload.Struct as s) {
+					val self_name = self.types[s.sid].name;
+					val bound_opt = self.symtab.find_assoc_type(self_name, assoc);
+					if (bound_opt is .NONE) {
+						self.emit_span(err_span, ResolveDiag.assoc_type_unbound(assoc, self_name));
+						return self.types.t_none();
 					}
-					self.report_error(node, "Associated type '${name}' used outside of an impl");
-					yield self.prims().t_none();
-				}
-
-				val prim = resolve_primitive_name(self.symtab.prims!, name);
-				if (prim != null) yield prim;
-
-				if (named.type_args.len > 0) {
-					val atmpl = self.find_alias_template(name);
-					if (atmpl != null) {
-						val aty = self.resolve_alias_template(atmpl, named.type_args, node);
-						yield self.resolve_type_variant(node, aty, named.variant);
+					val bound = when (bound_opt) {
+						is .SOME as b -> b.value;
+						is .NONE -> self.types.t_none();
+					};
+					val bk = self.types.type_kind(bound);
+					if (bk in [DataType.POINTER, DataType.ARRAY]) {
+						self.emit_span(err_span, ResolveDiag.assoc_type_must_be_named(assoc));
+						return self.types.t_none();
 					}
-					val tmpl = self.find_struct_template(name);
-					if (tmpl != null) {
-						val cty = self.instantiate_struct(tmpl, named.type_args);
-						yield self.resolve_type_variant(node, cty, named.variant);
-					}
+					return bound;
 				}
+			}
+			self.emit_span(err_span, ResolveDiag.assoc_type_outside_impl(name));
+			return self.types.t_none();
+		}
 
-				val sym = self.symtab.lookup(name);
-				if (sym != null) {
-					if (sym.kind == SymbolKind.OBJECT) {
-						self.report_error(
-							node,
-							"Object '${sym.name}' cannot be used as a type; objects cannot be instantiated"
-						);
-						yield self.prims().t_none();
-					}
-					yield self.resolve_type_variant(node, sym.type_ptr, named.variant);
-				}
+		val prim = self.types.resolve_prim_name(name);
+		if (prim is .SOME as p) return p.value;
 
-				val adecl = self.find_alias_decl(name);
-				if (adecl != null) {
-					val aty = self.resolve_alias_decl(adecl, node);
-					yield self.resolve_type_variant(node, aty, named.variant);
-				}
+		if (type_args.len > 0) {
+			val atmpl = self.find_alias_template(name);
+			if (atmpl is .SOME as at) {
+				val aty = self.resolve_alias_template(at.value, type_args, err_span);
+				return self.resolve_type_variant(err_span, aty, variant);
+			}
+			val tmpl = self.find_struct_template(name);
+			if (tmpl is .SOME as st) {
+				val cty = self.instantiate_struct(st.value, type_args);
+				return self.resolve_type_variant(err_span, cty, variant);
+			}
+		}
 
-				self.report_error(node, "Unknown type '${name}'");
-				yield self.prims().t_none();
+		val sym_opt = self.symtab.lookup(name);
+		if (sym_opt is .SOME as sym_id) {
+			val sym = self.symtab[sym_id.value];
+			if (sym.kind == SymbolKind.OBJECT) {
+				self.emit_span(err_span, ResolveDiag.object_as_type(sym.name));
+				return self.types.t_none();
+			}
+			return self.resolve_type_variant(err_span, sym.type_id, variant);
+		}
+
+		val adecl = self.find_alias_decl(name);
+		if (adecl is .SOME as ad) {
+			val aty = self.resolve_alias_decl(ad.value, err_span);
+			return self.resolve_type_variant(err_span, aty, variant);
+		}
+
+		self.emit_span(err_span, ResolveDiag.unknown_type(name));
+		return self.types.t_none();
+	}
+
+	fn resolve_ast_type_node(&self, tid: TypeRefId): TypeId {
+		val node = self.ast.type_ref(tid);
+		val err_span = node.span;
+		return when (node.kind) {
+			is AstTypeKind.Named as named -> {
+				val args = self.ast.type_ref_list(named.type_args);
+				yield self.resolve_named_type_parts(err_span, named.name, args, named.variant);
 			}
 
-			is PointerType as ptr_ast -> {
+			is AstTypeKind.Pointer as ptr_ast -> {
 				val errs_before = self.errors.len;
 				val pointee = self.resolve_ast_type(ptr_ast.pointee);
-				if (pointee.kind == DataType.FN) {
-					self.report_error(node, "Pointer to a lambda/closure type is not allowed");
+				val pk = self.types.type_kind(pointee);
+				if (pk == DataType.FN) {
+					self.emit_span(err_span, ResolveDiag.ptr_to_lambda());
 				}
-				if (pointee.kind == DataType.FN_PTR && ptr_ast.mutable) {
-					self.report_error(node, "Mutable pointer '&fn(...)' is not allowed; use '*fn(...)' instead");
+				if (pk == DataType.FN_PTR && ptr_ast.mutable) {
+					self.emit_span(err_span, ResolveDiag.mut_ptr_to_fn_ptr());
 				}
-				if (pointee.kind == DataType.NONE && self.errors.len == errs_before) {
-					self.report_error(
-						node,
-						"Pointer to 'none' is not allowed; use '*u8' or '&u8' for raw/opaque pointers instead"
-					);
+				if (pk == DataType.NONE && self.errors.len == errs_before) {
+					self.emit_span(err_span, ResolveDiag.ptr_to_none());
 				}
-				val res = if (ptr_ast.nullable) self.arena.nullable_pointer_type(pointee, ptr_ast.mutable)
-					else self.arena.pointer_type(pointee, ptr_ast.mutable);
-				if (pointee.kind == DataType.FN_PTR) self.symtab.set_node_type(node, res);
+				val res = self.types.ptr_type(pointee, ptr_ast.mutable, ptr_ast.nullable);
+				if (pk == DataType.FN_PTR) self.symtab.set_type_ref_type(tid, res);
 				yield res;
 			}
 
-			is ArrayType as arr_ast -> {
-				val elem = self.resolve_ast_type(arr_ast.element_type);
-				if (elem.kind == DataType.FN) {
-					self.report_error(node, "Array of lambda/closure types is not allowed");
+			is AstTypeKind.Array as arr_ast -> {
+				val elem = self.resolve_ast_type(arr_ast.elem);
+				if (self.types.type_kind(elem) == DataType.FN) {
+					self.emit_span(err_span, ResolveDiag.array_of_lambda());
 				}
-				yield self.arena.array_type(elem, arr_ast.size);
+				yield self.types.array_type(elem, arr_ast.size);
 			}
 
-			is FnPtrType as fp_ast -> {
-				var p_types = List<*Type>();
-				for (pt in fp_ast.param_types) {
+			is AstTypeKind.FnPtr as fp_ast -> {
+				var p_types = List<TypeId>();
+				val pts = self.ast.type_ref_list(fp_ast.param_types);
+				for (pt in pts) {
 					val resolved_pt = self.resolve_ast_type(pt);
-					if (resolved_pt.kind == DataType.FN) {
-						self.report_error(pt, "C function pointer cannot take a lambda/closure parameter");
+					if (self.types.type_kind(resolved_pt) == DataType.FN) {
+						self.emit_type(pt, ResolveDiag.fn_ptr_lambda_param());
 					}
 					p_types += resolved_pt;
 				}
 				val ret_ty = self.resolve_ast_type(fp_ast.return_type);
-				if (ret_ty.kind == DataType.FN) {
-					self.report_error(fp_ast.return_type, "C function pointer cannot return a lambda/closure type");
+				if (self.types.type_kind(ret_ty) == DataType.FN) {
+					self.emit_type(fp_ast.return_type, ResolveDiag.fn_ptr_lambda_return());
 				}
-				yield self.arena.fn_ptr_type(p_types, ret_ty);
+				yield self.types.fn_ptr_type(p_types, ret_ty);
 			}
 
-			is FnType as fn_ast -> {
-				var p_types = List<*Type>();
-				for (pt in fn_ast.param_types) {
+			is AstTypeKind.Fn as fn_ast -> {
+				var p_types = List<TypeId>();
+				val pts = self.ast.type_ref_list(fn_ast.param_types);
+				for (pt in pts) {
 					val resolved_pt = self.resolve_ast_type(pt);
-					if (resolved_pt.kind == DataType.FN) {
-						self.report_error(pt, "Nested lambda/closure parameter types are not allowed");
+					if (self.types.type_kind(resolved_pt) == DataType.FN) {
+						self.emit_type(pt, ResolveDiag.nested_lambda_param());
 					}
 					p_types += resolved_pt;
 				}
 				val ret_ty = self.resolve_ast_type(fn_ast.return_type);
-				if (ret_ty.kind == DataType.FN) {
-					self.report_error(fn_ast.return_type, "Lambda/closure type cannot return another lambda/closure type");
+				if (self.types.type_kind(ret_ty) == DataType.FN) {
+					self.emit_type(fn_ast.return_type, ResolveDiag.lambda_return_lambda());
 				}
-				yield self.arena.fn_type(p_types, ret_ty);
+				yield self.types.fn_type(p_types, ret_ty);
 			}
 
-			is TupleType as tup_ast -> {
-				var elems = List<*Type>();
-				for (el in tup_ast.elements) {
+			is AstTypeKind.Tuple as tup_ast -> {
+				var elems = List<TypeId>();
+				val els = self.ast.type_ref_list(tup_ast.elements);
+				for (el in els) {
 					val resolved_el = self.resolve_ast_type(el);
-					if (resolved_el.kind == DataType.TUPLE) {
-						self.report_error(el, "Nested tuple types are not allowed");
+					if (self.types.type_kind(resolved_el) == DataType.TUPLE) {
+						self.emit_type(el, ResolveDiag.nested_tuple_type());
 					}
 					elems += resolved_el;
 				}
-				yield self.arena.tuple_type(elems);
+				yield self.types.tuple_type(elems);
 			}
 
-			is VariadicType as var_ast -> self.resolve_ast_type(var_ast.element_type);
+			is AstTypeKind.Variadic as var_ast -> self.resolve_ast_type(var_ast.elem);
 
-			is ErrorUnionType as eu -> {
-				val ok_ty = if (eu.ok_type != null) self.resolve_ast_type(eu.ok_type) else self.prims().t_none();
-				if (ok_ty.kind == DataType.FN) {
-					self.report_error(node, "Error union value type cannot be a lambda/closure");
+			is AstTypeKind.ErrorUnion as eu -> {
+				val ok_ty = if (eu.ok_type.is_some()) self.resolve_ast_type(eu.ok_type.unwrap_or(TypeRefId(0))) else self.types.t_none();
+				val ok_k = self.types.type_kind(ok_ty);
+				if (ok_k == DataType.FN) {
+					self.emit_span(err_span, ResolveDiag.eu_value_lambda());
 				}
-				if (ok_ty.kind == DataType.ERROR_UNION) {
-					self.report_error(node, "Nested error union types are not allowed");
+				if (ok_k == DataType.ERROR_UNION) {
+					self.emit_span(err_span, ResolveDiag.nested_eu_type());
 				}
 				val err_ty = self.resolve_ast_type(eu.err_type);
-				if (!err_ty.is_fault()) {
-					self.report_error(eu.err_type, "Error type '${err_ty.to_str()}' in error union must be a fault");
-					yield self.prims().t_none();
+				if (!self.types.is_fault(err_ty)) {
+					self.emit_type(eu.err_type, ResolveDiag.eu_err_must_be_fault(self.types.type_name(err_ty)));
+					yield self.types.t_none();
 				}
-				if (ok_ty.equals(err_ty)) {
-					self.report_error(node, "Success and error types in error union cannot be identical");
+				if (self.types.equals(ok_ty, err_ty)) {
+					self.emit_span(err_span, ResolveDiag.eu_identical_types());
 				}
-				yield self.arena.error_union_type(ok_ty, err_ty);
+				yield self.types.error_union_type(ok_ty, err_ty);
 			}
-
-			else -> self.prims().t_none();
 		};
 	}
 
 	pub fn resolve_alias_template(
-		&self, tmpl: *GenericTemplate, *arg_asts: List<&AstNode>, call_node: *AstNode
-	): *Type {
-		if (tmpl.node is TypeDecl as td && !td.is_newtype) {
-			val pnames = tmpl.param_names();
+		&self, tmpl_id: TemplateId, *arg_asts: List<TypeRefId>, err_span: Span
+	): TypeId {
+		val tmpl = self.symtab.gen.template_at(tmpl_id);
+		val dk = self.ast.decl(tmpl.decl).kind;
+		if (dk is AstDeclKind.TypeAlias as td && !td.is_newtype) {
+			val pnames = self.ast.decl_type_param_names(tmpl.decl);
 			if (arg_asts.len != pnames.len) {
-				self.report_error(
-					call_node,
-					"Type alias '${tmpl.name}' expects ${pnames.len} type argument(s), got ${arg_asts.len}"
-				);
-				return self.prims().t_none();
+				self.emit_span(err_span, ResolveDiag.alias_arity(tmpl.name, pnames.len, arg_asts.len));
+				return self.types.t_none();
 			}
-			self.check_bounds(tmpl, arg_asts);
+			self.check_bounds(tmpl_id, arg_asts);
 
-			// Resolve arguments before pushing the alias key so nested forms like `Id<Id<i32>>` work.
-			var resolved_args = List<*Type>();
+			var resolved_args = List<TypeId>();
 			for (a in arg_asts) {
 				val aty = self.resolve_ast_type(a);
-				if (aty.kind == DataType.FN) {
-					self.report_error(a, "Lambda/closure type cannot be used as a generic type argument");
-					return self.prims().t_none();
+				if (self.types.type_kind(aty) == DataType.FN) {
+					self.emit_type(a, ResolveDiag.generic_arg_lambda());
+					return self.types.t_none();
 				}
 				resolved_args += aty;
 			}
 
 			val key = "${tmpl.module}::${tmpl.name}";
 			if (key in self.symtab.gen.resolving_aliases) {
-				self.report_error(call_node, "Cyclic type alias '${tmpl.name}'");
-				return self.prims().t_none();
+				self.emit_span(err_span, ResolveDiag.cyclic_type_alias(tmpl.name));
+				return self.types.t_none();
 			}
 			self.symtab.gen.resolving_aliases += key;
 			val prev_mod = self.enter_module(tmpl.module);
-			val mark = self.subst.push(pnames, resolved_args, self.prims().t_none());
+			val mark = self.subst.push(pnames, resolved_args, self.types.t_none());
 			val res = self.resolve_ast_type(td.target_type);
 			self.subst.pop(mark);
 			self.leave_module(prev_mod);
 			self.symtab.gen.resolving_aliases.pop() !: "";
 			return res;
 		}
-		return self.prims().t_none();
+		return self.types.t_none();
 	}
 
-	pub fn resolve_alias_decl(&self, tmpl: *GenericTemplate, ref_node: *AstNode): *Type {
-		if (tmpl.node is TypeDecl as td && !td.is_newtype) {
+	pub fn resolve_alias_decl(&self, tmpl_id: TemplateId, err_span: Span): TypeId {
+		val tmpl = self.symtab.gen.template_at(tmpl_id);
+		val d = self.ast.decl(tmpl.decl);
+		if (d.kind is AstDeclKind.TypeAlias as td && !td.is_newtype) {
 			val existing = self.symtab.lookup_in_module(tmpl.module, td.name);
-			if (existing != null) return existing.type_ptr;
+			if (existing is .SOME as es) return self.symtab[es.value].type_id;
 			val key = "${tmpl.module}::${tmpl.name}";
 			if (key in self.symtab.gen.resolving_aliases) {
-				self.report_error(ref_node, "Cyclic type alias '${td.name}'");
-				return self.prims().t_none();
+				self.emit_span(err_span, ResolveDiag.cyclic_type_alias(td.name));
+				return self.types.t_none();
 			}
 			self.symtab.gen.resolving_aliases += key;
 			val prev_mod = self.enter_module(tmpl.module);
@@ -326,14 +348,14 @@ impl TypeResolver {
 			self.symtab.define_global(
 				Symbol(
 					td.name, c_name, SymbolKind.TYPE_ALIAS, res, false, td.public,
-					tmpl.node.span.line, tmpl.node.span.col, tmpl.node
+					d.span.line, d.span.col, Option<DeclId>.SOME(tmpl.decl)
 				)
 			);
 			self.leave_module(prev_mod);
 			self.symtab.gen.resolving_aliases.pop() !: "";
 			return res;
 		}
-		return self.prims().t_none();
+		return self.types.t_none();
 	}
 
 }

@@ -3,10 +3,21 @@ mod compiler.semantic.lowering;
 use std.collections.List;
 use std.option.Option;
 
+use compiler.core.Span;
 use compiler.ast.*;
 use compiler.lexer.*;
 use compiler.ir.*;
 use compiler.semantic.types.*;
+use compiler.ast.ExprId as AstExprId;
+use compiler.ast.StmtId as AstStmtId;
+use compiler.ir.ExprId as IrExprId;
+use compiler.ir.StmtId as IrStmtId;
+use compiler.ir.TypeId as IrTypeId;
+use compiler.ir.StructId as IrStructId;
+use compiler.ir.EnumId as IrEnumId;
+use compiler.semantic.types.TypeId as SemTypeId;
+use compiler.semantic.types.StructId as SemStructId;
+use compiler.semantic.types.EnumId as SemEnumId;
 
 /*
  * ============================================================================
@@ -25,7 +36,7 @@ impl IrLowerer {
 		self.scope_marks.clear();
 		self.yield_ty_stack.clear();
 		self.active_env_local = Option<LocalId>.NONE;
-		self.active_env_sid = Option<StructId>.NONE;
+		self.active_env_sid = Option<IrStructId>.NONE;
 		self.active_cap_names.clear();
 		self.active_cap_tys.clear();
 		self.active_cap_sem_tys.clear();
@@ -33,7 +44,7 @@ impl IrLowerer {
 		self.cur_vararg_name = "";
 		self.cur_vararg_data = Option<LocalId>.NONE;
 		self.cur_vararg_len = Option<LocalId>.NONE;
-		self.cur_vararg_elem_ty = Option<TypeId>.NONE;
+		self.cur_vararg_elem_ty = Option<IrTypeId>.NONE;
 	}
 
 	pub fn enter_scope(&self) {
@@ -48,7 +59,7 @@ impl IrLowerer {
 	}
 
 	pub fn bind_local(
-		&self, name: str, id: LocalId, ty: TypeId, sem_ty: ?*Type, is_ptr_borrow: bool
+		&self, name: str, id: LocalId, ty: IrTypeId, sem_ty: Option<SemTypeId>, is_ptr_borrow: bool
 	) {
 		self.scopes += LocalBinding(name, id, ty, sem_ty, is_ptr_borrow);
 	}
@@ -78,227 +89,547 @@ impl IrLowerer {
 		return -1;
 	}
 
-	pub fn lower_stmt(&self, node: ?*AstNode): StmtId ! LowerError {
-		val n = node ?: return self.cur_add_stmt(StmtKind.Block(IdRange(0, 0)));
-		val res_stmt = self.symtab.get_resolved_node(n);
-		if (res_stmt != null && res_stmt.addr() != n.addr()) {
-			return self.lower_stmt(res_stmt);
-		}
-		val n_span = n.span;
+	pub fn lower_stmt(&self, sid: AstStmtId): IrStmtId ! LowerError {
+		val st = self.ast.stmt(sid);
+		val n_span = st.span;
 
-		return when (n) {
-			is BlockStmt as blk -> {
+		return when (st.kind) {
+			is AstStmtKind.Block as blk -> {
 				self.enter_scope();
-				var items = List<StmtId>();
-				for (s in blk.statements) items += self.lower_stmt(s)?;
+				var items = List<IrStmtId>();
+				for (i in 0..<blk.statements.count) items += self.lower_stmt(self.ast.stmt_at(blk.statements, i))?;
 				self.exit_scope();
 				yield self.cur_add_stmt(StmtKind.Block(self.ir.fn_push_stmts(self.cur_fid, items)), n_span);
 			}
-			is VarDeclStmt as vd -> self.lower_var_decl(n, vd)?;
-			is DestructDeclStmt as dd -> self.lower_destruct_decl(n, dd)?;
-			is AssignExpr as asgn -> self.lower_assign_stmt(n, asgn)?;
-			is UpdateExpr as upd -> self.lower_update_stmt(n, upd)?;
-			is ReturnStmt as ret -> self.lower_return_stmt(n, ret)?;
-			is BreakStmt -> self.cur_add_stmt(StmtKind.Break, n_span);
-			is ContinueStmt -> self.cur_add_stmt(StmtKind.Continue, n_span);
-			is YieldStmt as ys -> {
-				var opt_v = Option<ExprId>.NONE;
-				if (ys.value != null) {
-					var v = self.lower_expr(ys.value, true)?;
+			is AstStmtKind.VarDecl as vd -> self.lower_var_decl(sid, n_span, vd.read())?;
+			is AstStmtKind.DestructDecl as dd -> self.lower_destruct_decl(sid, n_span, dd.read())?;
+			is AstStmtKind.Return as ret -> self.lower_return_stmt(n_span, ret.read())?;
+			is AstStmtKind.Break -> self.cur_add_stmt(StmtKind.Break, n_span);
+			is AstStmtKind.Continue -> self.cur_add_stmt(StmtKind.Continue, n_span);
+			is AstStmtKind.Yield as ys -> {
+				var opt_v = Option<IrExprId>.NONE;
+				if (ys.value is .SOME as yv) {
+					var v = self.lower_expr(yv.value, true)?;
 					if (!self.yield_ty_stack.empty()) {
 						val y_ty = self.yield_ty_stack[self.yield_ty_stack.len - 1];
 						if (!self.ir[y_ty].is_void()) {
-							v = self.wrap_for_eu_if_needed(v, y_ty, ys.value.span);
+							v = self.wrap_for_eu_if_needed(v, y_ty, self.ast.expr_span(yv.value));
 						}
 					}
-					opt_v = Option<ExprId>.SOME(v);
+					opt_v = Option<IrExprId>.SOME(v);
 				}
 				yield self.cur_add_stmt(StmtKind.Yield(opt_v), n_span);
 			}
-			is DeferStmt as ds -> {
+			is AstStmtKind.Defer as ds -> {
 				val body_s = self.lower_stmt(ds.body)?;
 				yield self.cur_add_stmt(StmtKind.Defer(body_s), n_span);
 			}
-			is IfStmt as ifs -> {
+			is AstStmtKind.If as ifs -> {
 				self.enter_scope();
 				val cond_raw = self.lower_expr(ifs.condition, false)?;
-				val cond = self.coerce_expr(cond_raw, self.ir.bool_ty(), ifs.condition.span);
+				val cond = self.coerce_expr(cond_raw, self.ir.bool_ty(), self.ast.expr_span(ifs.condition));
 				val then_s = self.lower_stmt(ifs.then_branch)?;
 				self.exit_scope();
-				var else_opt = Option<StmtId>.NONE;
-				if (ifs.else_branch != null) {
+				var else_opt = Option<IrStmtId>.NONE;
+				if (ifs.else_branch is .SOME as eb) {
 					self.enter_scope();
-					else_opt = Option<StmtId>.SOME(self.lower_stmt(ifs.else_branch)?);
+					else_opt = Option<IrStmtId>.SOME(self.lower_stmt(eb.value)?);
 					self.exit_scope();
 				}
 				yield self.cur_add_stmt(StmtKind.If(cond, then_s, else_opt), n_span);
 			}
-			is WhileStmt as ws -> {
+			is AstStmtKind.While as ws -> {
 				val cond_raw = self.lower_expr(ws.condition, false)?;
-				val cond = self.coerce_expr(cond_raw, self.ir.bool_ty(), ws.condition.span);
+				val cond = self.coerce_expr(cond_raw, self.ir.bool_ty(), self.ast.expr_span(ws.condition));
 				self.enter_scope();
 				val body_s = self.lower_stmt(ws.body)?;
 				self.exit_scope();
 				yield self.cur_add_stmt(StmtKind.While(cond, body_s), n_span);
 			}
-			is WhenStmt as ws -> self.lower_when_stmt(n, ws)?;
-			is ExprStmt as es -> {
-				val res_e = self.symtab.get_resolved_node(es.expr);
-				val eff = if (res_e != null && res_e.addr() != es.expr.addr()) res_e else es.expr;
-				val inner = eff.unwrap_group();
-				if (inner is AssignExpr as asgn) yield self.lower_assign_stmt(eff, asgn)?;
-				if (inner is UpdateExpr as upd) yield self.lower_update_stmt(eff, upd)?;
+			is AstStmtKind.For as fs -> self.lower_for_stmt(sid, n_span, fs.read())?;
+			is AstStmtKind.When as ws -> self.lower_when_stmt(n_span, ws.read())?;
+			is AstStmtKind.Expr as es -> {
+				val eff = es.expr;
+				val inner = self.ast.unwrap_group(eff);
+				val ik = self.ast.expr(inner).kind;
+				if (ik is AstExprKind.Assign as asgn) yield self.lower_assign_stmt(inner, self.ast.expr_span(inner), asgn.read())?;
+				if (ik is AstExprKind.Update as upd) yield self.lower_update_stmt(inner, self.ast.expr_span(inner), upd.read())?;
 				val e = self.lower_expr(eff, false)?;
-				yield self.cur_add_stmt(StmtKind.Expr(e), n_span);
-			}
-			else -> {
-				val e = self.lower_expr(n, false)?;
 				yield self.cur_add_stmt(StmtKind.Expr(e), n_span);
 			}
 		};
 	}
 
-	fn lower_var_decl(&self, node: *AstNode, vd: *VarDeclStmt): StmtId ! LowerError {
-		val sem_ty = self.node_ty(node) ?: self.node_ty(vd.type_annotation) ?: self.node_ty(vd.initializer);
-		val ty = if (sem_ty != null) self.lower_type(sem_ty) else self.lower_ast_type(vd.type_annotation);
+	fn lower_var_decl(&self, sid: AstStmtId, sp: Span, vd: AstVarDeclStmt): IrStmtId ! LowerError {
+		var sem_ty = self.stmt_var_type(sid);
+		if (sem_ty.is_none() && vd.type_annotation is .SOME as ta) sem_ty = self.type_ref_ty(ta.value);
+		if (sem_ty.is_none() && vd.initializer is .SOME as iv) sem_ty = self.expr_ty(iv.value);
+		val ty = if (sem_ty is .SOME) self.lower_type(sem_ty) else self.lower_ast_type(vd.type_annotation);
 		if (self.ir[ty].is_void()) {
-			if (vd.initializer != null) {
-				val e = self.lower_expr(vd.initializer, false)?;
-				return self.cur_add_stmt(StmtKind.Expr(e), node.span);
+			if (vd.initializer is .SOME as iv) {
+				val e = self.lower_expr(iv.value, false)?;
+				return self.cur_add_stmt(StmtKind.Expr(e), sp);
 			}
-			return self.cur_add_stmt(StmtKind.Block(IdRange(0, 0)), node.span);
+			return self.cur_add_stmt(StmtKind.Block(IdRange(0, 0)), sp);
 		}
-		var init_opt = Option<ExprId>.NONE;
-		if (vd.initializer != null) {
-			val raw_init = self.lower_expr(vd.initializer, true)?;
-			val fin_init = self.wrap_for_eu_if_needed(raw_init, ty, vd.initializer.span);
-			init_opt = Option<ExprId>.SOME(fin_init);
+		var init_opt = Option<IrExprId>.NONE;
+		if (vd.initializer is .SOME as iv) {
+			val raw_init = self.lower_expr(iv.value, true)?;
+			val fin_init = self.wrap_for_eu_if_needed(raw_init, ty, self.ast.expr_span(iv.value));
+			init_opt = Option<IrExprId>.SOME(fin_init);
 		}
-		val drop_fn = if (vd.initializer != null) self.ensure_drop_glue(sem_ty) else Option<FunctionId>.NONE;
+		val drop_fn = if (vd.initializer.is_some()) self.ensure_drop_glue(sem_ty) else Option<FunctionId>.NONE;
 		val lid = self.ir.fn_add_local(self.cur_fid, vd.name, ty, drop_fn, false);
 		self.bind_local(vd.name, lid, ty, sem_ty, false);
-		return self.cur_add_stmt(StmtKind.LocalInit(lid, init_opt), node.span);
+		return self.cur_add_stmt(StmtKind.LocalInit(lid, init_opt), sp);
 	}
 
-	fn lower_destruct_decl(&self, node: *AstNode, dd: *DestructDeclStmt): StmtId ! LowerError {
-		val init_sem = self.node_ty(dd.initializer);
-		val init_ty = self.lower_type(init_sem);
-		val rmi = self.symtab.get_resolved_method(node);
-		var stmts = List<StmtId>();
+	fn lower_destruct_value(
+		&self, span: Span, init_expr: IrExprId, init_sem: Option<SemTypeId>,
+		*names: List<str>, rmi_opt: Option<MethodId>
+	): IrStmtId ! LowerError {
+		val init_ty = self.cur_expr(init_expr).ty;
+		var stmts = List<IrStmtId>();
 
-		var tup_expr = ExprId(0);
+		var tup_expr = IrExprId(0);
 		var tup_sem = init_sem;
-		if (rmi != null) {
+		if (rmi_opt is .SOME as rmid) {
+			val rmi = self.types[rmid.value];
 			val fn_opt = self.ensure_fn(rmi.c_name);
 			if (fn_opt is .SOME as fid) {
 				val p0_ty = self.ir.fn_param_ty(fid.value, 0);
 				val pass_ptr = self.ir[p0_ty].is_ptr();
-				var recv_arg = ExprId(0);
+				var recv_arg = IrExprId(0);
 				if (pass_ptr) {
-					if (init_sem is TypePayload.Pointer) {
-						recv_arg = self.lower_expr(dd.initializer, false)?;
+					var init_is_ptr = false;
+					if (init_sem is .SOME as isem) init_is_ptr = self.types.is_ptr(isem.value);
+					if (init_is_ptr) {
+						recv_arg = init_expr;
 					} else {
-						val init_v = self.lower_expr(dd.initializer, true)?;
 						val base_lid = self.ir.fn_add_local(self.cur_fid, "__destruct_base", init_ty);
-						stmts += self.cur_add_stmt(StmtKind.LocalInit(base_lid, Option<ExprId>.SOME(init_v)), node.span);
-						val base_pl = self.cur_add_place(init_ty, PlaceKind.Local(base_lid), node.span);
-						recv_arg = self.cur_add_expr(p0_ty, ExprKind.AddrOf(base_pl), node.span);
+						stmts += self.cur_add_stmt(StmtKind.LocalInit(base_lid, Option<IrExprId>.SOME(init_expr)), span);
+						val base_pl = self.cur_add_place(init_ty, PlaceKind.Local(base_lid), span);
+						recv_arg = self.cur_add_expr(p0_ty, ExprKind.AddrOf(base_pl), span);
 					}
 				} else {
-					recv_arg = self.lower_expr(dd.initializer, true)?;
+					recv_arg = init_expr;
 				}
 
-				// Indexed `op unpack(*self, i: usz)` -> call once per non-wildcard binding
 				if (self.ir.fn_param_count(fid.value) == 2) {
 					val idx_ty = self.ir.fn_param_ty(fid.value, 1);
 					val el_ty = self.ir.fn_ret_ty(fid.value);
-					var el_sem: ?*Type = null;
-					if (rmi.fn_type is TypePayload.Fn as ft) el_sem = ft.return_type;
-					for (i, name in dd.names) {
+					var el_sem = Option<SemTypeId>.NONE;
+					val rfd = self.types[rmi.fn_type].data;
+					if (rfd is TypePayload.Fn as ft) el_sem = Option<SemTypeId>.SOME(ft.return_type);
+					for (i, name in names) {
 						if (name == "_") continue;
 						val idx_e = self.cur_add_expr(
-							idx_ty, ExprKind.IntLit(i as i64, !self.is_type_unsigned(idx_ty)), node.span
+							idx_ty, ExprKind.IntLit(i as i64, !self.is_type_unsigned(idx_ty)), span
 						);
-						var c_args = List<ExprId>();
+						var c_args = List<IrExprId>();
 						c_args += recv_arg;
 						c_args += idx_e;
 						val call_e = self.cur_add_expr(
 							el_ty,
 							ExprKind.CallDirect(fid.value, self.ir.fn_push_exprs(self.cur_fid, c_args), Option<VarargPack>.NONE),
-							node.span
+							span
 						);
 						val drop_fn = self.ensure_drop_glue(el_sem);
 						val lid = self.ir.fn_add_local(self.cur_fid, name, el_ty, drop_fn, false);
 						self.bind_local(name, lid, el_ty, el_sem, false);
-						stmts += self.cur_add_stmt(StmtKind.LocalInit(lid, Option<ExprId>.SOME(call_e)), node.span);
+						stmts += self.cur_add_stmt(StmtKind.LocalInit(lid, Option<IrExprId>.SOME(call_e)), span);
 					}
-					return self.cur_add_stmt(StmtKind.Block(self.ir.fn_push_stmts(self.cur_fid, stmts)), node.span);
+					return self.cur_add_stmt(StmtKind.Block(self.ir.fn_push_stmts(self.cur_fid, stmts)), span);
 				}
 
-				var c_args = List<ExprId>();
+				var c_args = List<IrExprId>();
 				c_args += recv_arg;
 				val ret_ty = self.ir.fn_ret_ty(fid.value);
 				tup_expr = self.cur_add_expr(
 					ret_ty,
 					ExprKind.CallDirect(fid.value, self.ir.fn_push_exprs(self.cur_fid, c_args), Option<VarargPack>.NONE),
-					node.span
+					span
 				);
-				if (rmi.fn_type is TypePayload.Fn as ft) tup_sem = ft.return_type;
+				val rfd = self.types[rmi.fn_type].data;
+				if (rfd is TypePayload.Fn as ft) tup_sem = Option<SemTypeId>.SOME(ft.return_type);
 			} else {
-				tup_expr = self.lower_expr(dd.initializer, true)?;
+				tup_expr = init_expr;
 			}
 		} else {
-			tup_expr = self.lower_expr(dd.initializer, true)?;
+			tup_expr = init_expr;
 		}
 
 		val tup_ty = self.cur_expr(tup_expr).ty;
-		if (dd.names.len == 1 && !(self.ir[tup_ty].kind is ValueTypeKind.Tuple) && !(self.ir[tup_ty].kind is ValueTypeKind.Struct)) {
-			val nm = dd.names[0];
+		if (names.len == 1 && !(self.ir[tup_ty].kind is ValueTypeKind.Tuple) && !(self.ir[tup_ty].kind is ValueTypeKind.Struct)) {
+			val nm = names[0];
 			if (nm != "_") {
 				val drop_fn = self.ensure_drop_glue(tup_sem);
 				val lid = self.ir.fn_add_local(self.cur_fid, nm, tup_ty, drop_fn, false);
 				self.bind_local(nm, lid, tup_ty, tup_sem, false);
-				stmts += self.cur_add_stmt(StmtKind.LocalInit(lid, Option<ExprId>.SOME(tup_expr)), node.span);
+				stmts += self.cur_add_stmt(StmtKind.LocalInit(lid, Option<IrExprId>.SOME(tup_expr)), span);
 			} else {
-				stmts += self.cur_add_stmt(StmtKind.Expr(tup_expr), node.span);
+				stmts += self.cur_add_stmt(StmtKind.Expr(tup_expr), span);
 			}
-			return self.cur_add_stmt(StmtKind.Block(self.ir.fn_push_stmts(self.cur_fid, stmts)), node.span);
+			return self.cur_add_stmt(StmtKind.Block(self.ir.fn_push_stmts(self.cur_fid, stmts)), span);
 		}
 		val tmp_lid = self.ir.fn_add_local(self.cur_fid, "__destruct", tup_ty);
-		stmts += self.cur_add_stmt(StmtKind.LocalInit(tmp_lid, Option<ExprId>.SOME(tup_expr)), node.span);
-		val tmp_pl = self.cur_add_place(tup_ty, PlaceKind.Local(tmp_lid), node.span);
+		stmts += self.cur_add_stmt(StmtKind.LocalInit(tmp_lid, Option<IrExprId>.SOME(tup_expr)), span);
+		val tmp_pl = self.cur_add_place(tup_ty, PlaceKind.Local(tmp_lid), span);
 
-		for (i, name in dd.names) {
+		for (i, name in names) {
 			if (name == "_") continue;
-			var el_sem: ?*Type = null;
+			var el_sem = Option<SemTypeId>.NONE;
 			var el_ty = self.ir.i64_ty();
-			if (tup_sem is TypePayload.Tuple as tp && i < tp.elements.len) {
-				el_sem = tp.elements[i];
-				el_ty = self.lower_type(el_sem);
-			} else if (tup_sem is TypePayload.Struct as sp && i < sp.info.fields.len) {
-				el_sem = sp.info.fields[i].type_ptr;
-				el_ty = self.lower_type(el_sem);
+			if (tup_sem is .SOME as tsv) {
+				val tsd = self.types[tsv.value].data;
+				if (tsd is TypePayload.Tuple as tp && i < tp.elements.len) {
+					el_sem = Option<SemTypeId>.SOME(tp.elements[i]);
+					el_ty = self.lower_type_id(tp.elements[i]);
+				} else if (tsd is TypePayload.Struct as sp) {
+					val fields = self.types[sp.sid].fields.clone();
+					if (i < fields.len) {
+						el_sem = Option<SemTypeId>.SOME(fields[i].type_id);
+						el_ty = self.lower_type_id(fields[i].type_id);
+					}
+				}
 			}
 			var el_pl = PlaceId(0);
 			val tup_vt = self.ir[tup_ty];
 			if (tup_vt.kind is ValueTypeKind.Struct as st) {
-				el_pl = self.cur_add_place(el_ty, PlaceKind.Field(tmp_pl, st.sid, i as u32), node.span);
+				el_pl = self.cur_add_place(el_ty, PlaceKind.Field(tmp_pl, st.sid, i as u32), span);
 			} else {
-				el_pl = self.cur_add_place(el_ty, PlaceKind.TupleElem(tmp_pl, i as u32), node.span);
+				el_pl = self.cur_add_place(el_ty, PlaceKind.TupleElem(tmp_pl, i as u32), span);
 			}
-			val el_load = self.cur_add_expr(el_ty, ExprKind.Load(el_pl), node.span);
+			val el_load = self.cur_add_expr(el_ty, ExprKind.Load(el_pl), span);
 			val drop_fn = self.ensure_drop_glue(el_sem);
 			val lid = self.ir.fn_add_local(self.cur_fid, name, el_ty, drop_fn, false);
 			self.bind_local(name, lid, el_ty, el_sem, false);
-			stmts += self.cur_add_stmt(StmtKind.LocalInit(lid, Option<ExprId>.SOME(el_load)), node.span);
+			stmts += self.cur_add_stmt(StmtKind.LocalInit(lid, Option<IrExprId>.SOME(el_load)), span);
 		}
-		return self.cur_add_stmt(StmtKind.Block(self.ir.fn_push_stmts(self.cur_fid, stmts)), node.span);
+		return self.cur_add_stmt(StmtKind.Block(self.ir.fn_push_stmts(self.cur_fid, stmts)), span);
 	}
 
-	fn lower_assign_stmt(&self, node: *AstNode, asgn: *AssignExpr): StmtId ! LowerError {
-		val rmi = self.symtab.get_resolved_method(node);
-		if (rmi != null && asgn.op != TokenType.EQUAL) {
-			val fn_opt = self.ensure_fn(rmi.c_name);
+	fn lower_destruct_decl(&self, sid: AstStmtId, sp: Span, dd: AstDestructDeclStmt): IrStmtId ! LowerError {
+		val init_sem = self.expr_ty(dd.initializer);
+		val init_e = self.lower_expr(dd.initializer, true)?;
+		val rmi_opt = self.stmt_method(sid);
+		val names = self.ast.str_list(dd.names);
+		return self.lower_destruct_value(sp, init_e, init_sem, names, rmi_opt)?;
+	}
+
+	fn lower_for_elem_setup(
+		&self, span: Span, fs: AstForStmt, *var_names: List<str>, elem_e: IrExprId, elem_sem: SemTypeId,
+		idx_local: LocalId, no_drop: bool
+	): Option<IrStmtId> ! LowerError {
+		val elem_ir_ty = self.cur_expr(elem_e).ty;
+		if (var_names.empty()) return Option<IrStmtId>.NONE;
+		if (!fs.is_destruct && var_names.len == 2) {
+			var stmts = List<IrStmtId>();
+			val idx_name = var_names[0];
+			val el_name = var_names[1];
+			if (idx_name != "_") {
+				val usz_ty = self.ir.usz_ty();
+				val il = self.ir.fn_add_local(self.cur_fid, idx_name, usz_ty);
+				self.bind_local(idx_name, il, usz_ty, Option<SemTypeId>.SOME(self.types.t_usz()), false);
+				val idx_pl = self.cur_add_place(usz_ty, PlaceKind.Local(idx_local), span);
+				val idx_ld = self.cur_add_expr(usz_ty, ExprKind.Load(idx_pl), span);
+				stmts += self.cur_add_stmt(StmtKind.LocalInit(il, Option<IrExprId>.SOME(idx_ld)), span);
+			}
+			if (el_name != "_") {
+				val drop_fn = if (no_drop) Option<FunctionId>.NONE else self.ensure_drop_glue(Option<SemTypeId>.SOME(elem_sem));
+				val el = self.ir.fn_add_local(self.cur_fid, el_name, elem_ir_ty, drop_fn, false);
+				self.bind_local(el_name, el, elem_ir_ty, Option<SemTypeId>.SOME(elem_sem), false);
+				stmts += self.cur_add_stmt(StmtKind.LocalInit(el, Option<IrExprId>.SOME(elem_e)), span);
+			} else {
+				stmts += self.cur_add_stmt(StmtKind.Expr(elem_e), span);
+			}
+			return Option<IrStmtId>.SOME(self.cur_add_stmt(StmtKind.Block(self.ir.fn_push_stmts(self.cur_fid, stmts)), span));
+		}
+		if (fs.is_destruct) {
+			val rmi_opt = self.stmt_method(fs.body);
+			val ds = self.lower_destruct_value(span, elem_e, Option<SemTypeId>.SOME(elem_sem), var_names, rmi_opt)?;
+			return Option<IrStmtId>.SOME(ds);
+		}
+		val name = var_names[0];
+		if (name == "_") {
+			return Option<IrStmtId>.SOME(self.cur_add_stmt(StmtKind.Expr(elem_e), span));
+		}
+		val drop_fn = if (no_drop) Option<FunctionId>.NONE else self.ensure_drop_glue(Option<SemTypeId>.SOME(elem_sem));
+		val el = self.ir.fn_add_local(self.cur_fid, name, elem_ir_ty, drop_fn, false);
+		self.bind_local(name, el, elem_ir_ty, Option<SemTypeId>.SOME(elem_sem), false);
+		return Option<IrStmtId>.SOME(self.cur_add_stmt(StmtKind.LocalInit(el, Option<IrExprId>.SOME(elem_e)), span));
+	}
+
+	fn lower_for_stmt(&self, sid: AstStmtId, span: Span, fs: AstForStmt): IrStmtId ! LowerError {
+		val fd_opt = self.for_decision(sid);
+		val fd = fd_opt.unwrap_or(ForDecision());
+		val var_names = self.ast.str_list(fs.var_names);
+		self.enter_scope();
+
+		if (fs.is_range) {
+			val rs_id = fs.range_start.unwrap_or(AstExprId(0));
+			val re_id = fs.range_end.unwrap_or(AstExprId(0));
+			val range_ir_ty = self.lower_type_id(fd.elem_ty);
+			val idx_local = self.ir.fn_add_local(self.cur_fid, "__for_i", range_ir_ty);
+			val start_e = self.coerce_expr(self.lower_expr(rs_id, false)?, range_ir_ty, self.ast.expr_span(rs_id));
+			val end_e = self.coerce_expr(self.lower_expr(re_id, false)?, range_ir_ty, self.ast.expr_span(re_id));
+			val fkind = if (fd.is_open) ForLoopKind.RANGE_OPEN
+				else if (fd.is_half_open) ForLoopKind.RANGE_HALF_OPEN
+				else ForLoopKind.RANGE_CLOSED;
+
+			var elem_setup = Option<IrStmtId>.NONE;
+			if (!var_names.empty()) {
+				val idx_pl = self.cur_add_place(range_ir_ty, PlaceKind.Local(idx_local), span);
+				val idx_ld = self.cur_add_expr(range_ir_ty, ExprKind.Load(idx_pl), span);
+				if (fs.is_destruct) {
+					elem_setup = Option<IrStmtId>.SOME(self.lower_destruct_value(
+						span, idx_ld, Option<SemTypeId>.SOME(fd.elem_ty), var_names, fd.unpack_method
+					)?);
+				} else if (var_names[0] != "_") {
+					val nm = var_names[0];
+					val vl = self.ir.fn_add_local(self.cur_fid, nm, range_ir_ty);
+					self.bind_local(nm, vl, range_ir_ty, Option<SemTypeId>.SOME(fd.elem_ty), false);
+					elem_setup = Option<IrStmtId>.SOME(self.cur_add_stmt(StmtKind.LocalInit(vl, Option<IrExprId>.SOME(idx_ld)), span));
+				}
+			}
+			val body_s = self.lower_stmt(fs.body)?;
+			self.exit_scope();
+			val flid = self.ir.fn_add_for_loop(
+				self.cur_fid,
+				ForLoopInfo(fkind, idx_local, Option<IrExprId>.SOME(start_e), end_e, elem_setup, body_s)
+			);
+			return self.cur_add_stmt(StmtKind.For(flid), span);
+		}
+
+		val iter_id = fs.iterable.unwrap_or(AstExprId(0));
+		val usz_ty = self.ir.usz_ty();
+		val idx_local = self.ir.fn_add_local(self.cur_fid, "__for_i", usz_ty);
+		val idx_pl = self.cur_add_place(usz_ty, PlaceKind.Local(idx_local), span);
+		val idx_ld = self.cur_add_expr(usz_ty, ExprKind.Load(idx_pl), span);
+		var end_e = self.cur_add_expr(usz_ty, ExprKind.IntLit(0, false), span);
+		var elem_e = IrExprId(0);
+		var no_drop = fd.at_is_ptr;
+
+		if (fd.kind == ForKind.ITER_TRAIT && fd.count_method is .SOME as cm && fd.at_method is .SOME as am) {
+			val count_m = self.types[cm.value];
+			val at_m = self.types[am.value];
+			val count_fn_opt = self.ensure_fn(count_m.c_name);
+			val at_fn_opt = self.ensure_fn(at_m.c_name);
+			if (count_fn_opt is .SOME as cfid && at_fn_opt is .SOME as afid) {
+				val cp0_ty = self.ir.fn_param_ty(cfid.value, 0);
+				val cp0_bor = self.ir.functions.at_ptr(cfid.value.value as usz).locals[0].is_ptr_borrow;
+				val c_sc = if (self.ir[cp0_ty].is_ptr()) self.try_lower_smart_cast_recv(iter_id, cp0_ty)? else Option<IrExprId>.NONE;
+				val crecv = if (c_sc.is_some()) c_sc.unwrap_or(IrExprId(0)) else self.lower_arg_for_param(iter_id, cp0_ty, cp0_bor)?;
+				var c_args = List<IrExprId>();
+				c_args += crecv;
+				end_e = self.coerce_expr(
+					self.cur_add_expr(
+						self.ir.fn_ret_ty(cfid.value),
+						ExprKind.CallDirect(cfid.value, self.ir.fn_push_exprs(self.cur_fid, c_args), Option<VarargPack>.NONE),
+						span
+					),
+					usz_ty, span
+				);
+
+				val ap0_ty = self.ir.fn_param_ty(afid.value, 0);
+				val ap0_bor = self.ir.functions.at_ptr(afid.value.value as usz).locals[0].is_ptr_borrow;
+				val a_sc = if (self.ir[ap0_ty].is_ptr()) self.try_lower_smart_cast_recv(iter_id, ap0_ty)? else Option<IrExprId>.NONE;
+				val arecv = if (a_sc.is_some()) a_sc.unwrap_or(IrExprId(0)) else self.lower_arg_for_param(iter_id, ap0_ty, ap0_bor)?;
+				val ap1_ty = self.ir.fn_param_ty(afid.value, 1);
+				var a_args = List<IrExprId>();
+				a_args += arecv;
+				a_args += self.coerce_expr(idx_ld, ap1_ty, span);
+				elem_e = self.cur_add_expr(
+					self.ir.fn_ret_ty(afid.value),
+					ExprKind.CallDirect(afid.value, self.ir.fn_push_exprs(self.cur_fid, a_args), Option<VarargPack>.NONE),
+					span
+				);
+			}
+		} else {
+			no_drop = true;
+			val elem_ir_ty = self.lower_type_id(fd.elem_ty);
+			val iter_uk = self.ast.expr(self.ast.unwrap_group(iter_id)).kind;
+			if (iter_uk is AstExprKind.Ident as vid && vid.name == self.cur_vararg_name && self.cur_vararg_len is .SOME as ll && self.cur_vararg_data is .SOME as dl) {
+				val l_pl = self.cur_add_place(self.ir.i64_ty(), PlaceKind.Local(ll.value), span);
+				end_e = self.coerce_expr(self.cur_add_expr(self.ir.i64_ty(), ExprKind.Load(l_pl), span), usz_ty, span);
+				val d_ty = self.cur_local(dl.value).ty;
+				val d_pl = self.cur_add_place(d_ty, PlaceKind.Local(dl.value), span);
+				val d_ld = self.cur_add_expr(d_ty, ExprKind.Load(d_pl), span);
+				var r_args = List<IrExprId>();
+				r_args += d_ld;
+				r_args += idx_ld;
+				elem_e = self.cur_add_expr(
+					elem_ir_ty, ExprKind.CallIntrinsic(Intrinsic.RAW_READ(elem_ir_ty), self.ir.fn_push_exprs(self.cur_fid, r_args)), span
+				);
+			} else {
+				var base_iter_sem = fd.iter_ty;
+				if (self.types[base_iter_sem].data is TypePayload.Pointer as bp) base_iter_sem = bp.pointee;
+				val base_ir_ty = self.lower_type_id(base_iter_sem);
+				if (base_ir_ty == self.ir.str_ty()) {
+					var sv = self.lower_expr(iter_id, false)?;
+					if (self.ir[self.cur_expr(sv).ty].is_ptr()) {
+						val d_pl = self.cur_add_place(self.ir.str_ty(), PlaceKind.Deref(sv), span);
+						sv = self.cur_add_expr(self.ir.str_ty(), ExprKind.Load(d_pl), span);
+					}
+					val tmp_pl = self.cur_add_place(self.ir.str_ty(), PlaceKind.TempValue(sv), span);
+					val len_pl = self.cur_add_place(usz_ty, PlaceKind.TupleElem(tmp_pl, 1), span);
+					end_e = self.cur_add_expr(usz_ty, ExprKind.Load(len_pl), span);
+					val ch_ptr_ty = self.ir.ptr_ty(self.ir.prim_ty(PrimKind.CHAR), false);
+					val data_pl = self.cur_add_place(ch_ptr_ty, PlaceKind.TupleElem(tmp_pl, 0), span);
+					val data_ld = self.cur_add_expr(ch_ptr_ty, ExprKind.Load(data_pl), span);
+					var r_args = List<IrExprId>();
+					r_args += data_ld;
+					r_args += idx_ld;
+					val ch_ty = self.ir.prim_ty(PrimKind.CHAR);
+					elem_e = self.cur_add_expr(
+						ch_ty, ExprKind.CallIntrinsic(Intrinsic.RAW_READ(ch_ty), self.ir.fn_push_exprs(self.cur_fid, r_args)), span
+					);
+				} else if (self.ir[base_ir_ty].kind is ValueTypeKind.Array as arr) {
+					end_e = self.cur_add_expr(usz_ty, ExprKind.IntLit(arr.length as i64, false), span);
+					val arr_pl = self.lower_place(iter_id)?;
+					val el_pl = self.cur_add_place(arr.elem, PlaceKind.Index(arr_pl, idx_ld, arr.elem, true), span);
+					elem_e = self.cur_add_expr(arr.elem, ExprKind.Load(el_pl), span);
+				} else if (self.types[base_iter_sem].data is TypePayload.Struct as sp) {
+					val st_ir = self.lower_struct(sp.sid);
+					val len_idx = self.find_field_idx(sp.sid, "len");
+					val data_idx = self.find_field_idx(sp.sid, "data");
+					var base_pl = PlaceId(0);
+					if (self.types.is_ptr(fd.iter_ty)) {
+						val ptr_e = self.lower_expr(iter_id, false)?;
+						base_pl = self.cur_add_place(base_ir_ty, PlaceKind.Deref(ptr_e), span);
+					} else {
+						base_pl = self.lower_place(iter_id)?;
+					}
+					if (len_idx >= 0) {
+						val l_pl = self.cur_add_place(usz_ty, PlaceKind.Field(base_pl, st_ir, len_idx as u32), span);
+						end_e = self.cur_add_expr(usz_ty, ExprKind.Load(l_pl), span);
+					}
+					if (data_idx >= 0) {
+						val p_ty = self.ir.ptr_ty(elem_ir_ty, false);
+						val d_pl = self.cur_add_place(p_ty, PlaceKind.Field(base_pl, st_ir, data_idx as u32), span);
+						val d_ld = self.cur_add_expr(p_ty, ExprKind.Load(d_pl), span);
+						var r_args = List<IrExprId>();
+						r_args += d_ld;
+						r_args += idx_ld;
+						elem_e = self.cur_add_expr(
+							elem_ir_ty, ExprKind.CallIntrinsic(Intrinsic.RAW_READ(elem_ir_ty), self.ir.fn_push_exprs(self.cur_fid, r_args)), span
+						);
+					}
+				}
+			}
+		}
+
+		var elem_setup = Option<IrStmtId>.NONE;
+		if (!var_names.empty()) {
+			if (fs.is_destruct) {
+				elem_setup = Option<IrStmtId>.SOME(self.lower_destruct_value(
+					span, elem_e, Option<SemTypeId>.SOME(fd.elem_ty), var_names, fd.unpack_method
+				)?);
+			} else {
+				elem_setup = self.lower_for_elem_setup(span, fs, var_names, elem_e, fd.elem_ty, idx_local, no_drop)?;
+			}
+		}
+		val body_s = self.lower_stmt(fs.body)?;
+		self.exit_scope();
+		val flid = self.ir.fn_add_for_loop(
+			self.cur_fid,
+			ForLoopInfo(ForLoopKind.INDEXED, idx_local, Option<IrExprId>.NONE, end_e, elem_setup, body_s)
+		);
+		return self.cur_add_stmt(StmtKind.For(flid), span);
+	}
+
+	fn lower_index_write_decision(
+		&self, sp: Span, ix: AstIndexExpr, iw: IndexWriteDecision, rhs: Option<AstExprId>
+	): IrStmtId ! LowerError {
+		val set_m = self.types[iw.set_method];
+		val set_fid_opt = self.ensure_fn(set_m.c_name);
+		if (set_fid_opt is .NONE) return self.cur_add_stmt(StmtKind.Block(IdRange(0, 0)), sp);
+		val set_fid = set_fid_opt.unwrap_or(FunctionId(0));
+		val p0_ty = self.ir.fn_param_ty(set_fid, 0);
+		val p0_bor = self.ir.functions.at_ptr(set_fid.value as usz).locals[0].is_ptr_borrow;
+		val p1_ty = self.ir.fn_param_ty(set_fid, 1);
+		val p2_ty = self.ir.fn_param_ty(set_fid, 2);
+		val sc_recv = if (self.ir[p0_ty].is_ptr()) self.try_lower_smart_cast_recv(ix.target, p0_ty)? else Option<IrExprId>.NONE;
+		val self_arg = if (sc_recv.is_some()) sc_recv.unwrap_or(IrExprId(0)) else self.lower_arg_for_param(ix.target, p0_ty, p0_bor)?;
+		val idx_e = self.coerce_expr(self.lower_expr(ix.index, false)?, p1_ty, self.ast.expr_span(ix.index));
+		var val_e = IrExprId(0);
+		if (iw.compound_op == TokenType.EQUAL && rhs is .SOME as rv) {
+			val rhs_raw = self.lower_expr(rv.value, true)?;
+			val_e = self.wrap_for_eu_if_needed(rhs_raw, p2_ty, sp);
+		} else {
+			var cur_val = self.cur_add_expr(p2_ty, ExprKind.ZeroInit, sp);
+			if (iw.get_method is .SOME as gmid) {
+				val get_fid_opt = self.ensure_fn(self.types[gmid.value].c_name);
+				if (get_fid_opt is .SOME as gfid) {
+					var g_args = List<IrExprId>();
+					g_args += self_arg;
+					g_args += idx_e;
+					cur_val = self.cur_add_expr(
+						self.ir.fn_ret_ty(gfid.value),
+						ExprKind.CallDirect(gfid.value, self.ir.fn_push_exprs(self.cur_fid, g_args), Option<VarargPack>.NONE),
+						sp
+					);
+				}
+			}
+			val cur_ty = self.cur_expr(cur_val).ty;
+			val operand = if (rhs.is_some() && !iw.is_update) self.lower_expr(rhs.unwrap_or(AstExprId(0)), false)?
+				else if (iw.is_float_one) self.cur_add_expr(cur_ty, ExprKind.FloatLit(1.0), sp)
+				else self.cur_add_expr(cur_ty, ExprKind.IntLit(1, !self.is_type_unsigned(cur_ty)), sp);
+			if (cur_ty == self.ir.str_ty() && iw.compound_op == TokenType.PLUS) {
+				var parts = List<IrExprId>();
+				parts += cur_val;
+				parts += operand;
+				val_e = self.cur_add_expr(
+					self.ir.str_ty(), ExprKind.CallIntrinsic(Intrinsic.STR_CONCAT, self.ir.fn_push_exprs(self.cur_fid, parts)), sp
+				);
+			} else {
+				val bin_op = when (iw.compound_op) {
+					TokenType.PLUS -> BinaryOp.ADD;
+					TokenType.MINUS -> BinaryOp.SUB;
+					TokenType.STAR -> BinaryOp.MUL;
+					TokenType.SLASH -> BinaryOp.DIV;
+					TokenType.PERCENT -> BinaryOp.REM;
+					TokenType.AMPERSAND -> BinaryOp.BIT_AND;
+					TokenType.PIPE -> BinaryOp.BIT_OR;
+					TokenType.CARET -> BinaryOp.BIT_XOR;
+					TokenType.LESS_LESS -> BinaryOp.SHL;
+					TokenType.GREATER_GREATER -> BinaryOp.SHR;
+					else -> BinaryOp.ADD;
+				};
+				val rhs_c = self.coerce_expr(operand, cur_ty, sp);
+				val_e = self.cur_add_expr(
+					cur_ty,
+					ExprKind.Binary(bin_op, cur_val, rhs_c, self.is_type_unsigned(cur_ty), self.ir[cur_ty].is_float()),
+					sp
+				);
+			}
+			val_e = self.wrap_for_eu_if_needed(val_e, p2_ty, sp);
+		}
+		var args = List<IrExprId>();
+		args += self_arg;
+		args += idx_e;
+		args += val_e;
+		val call_e = self.cur_add_expr(
+			self.ir.fn_ret_ty(set_fid),
+			ExprKind.CallDirect(set_fid, self.ir.fn_push_exprs(self.cur_fid, args), Option<VarargPack>.NONE),
+			sp
+		);
+		return self.cur_add_stmt(StmtKind.Expr(call_e), sp);
+	}
+
+	fn lower_assign_stmt(&self, eid: AstExprId, sp: Span, asgn: AstAssignExpr): IrStmtId ! LowerError {
+		val tgt_u = self.ast.unwrap_group(asgn.target);
+		val tgt_uk = self.ast.expr(tgt_u).kind;
+		val val_sp = self.ast.expr_span(asgn.value);
+		if (tgt_uk is AstExprKind.Index as ix) {
+			val iw_opt = self.index_write(eid);
+			if (iw_opt is .SOME as iw) {
+				return self.lower_index_write_decision(sp, ix.read(), iw.value, Option<AstExprId>.SOME(asgn.value))?;
+			}
+		}
+		val rmi_opt = self.expr_method(eid);
+		if (rmi_opt is .SOME as rmid && asgn.op != TokenType.EQUAL) {
+			val fn_opt = self.ensure_fn(self.types[rmid.value].c_name);
 			if (fn_opt is .SOME as fid) {
 				val p0_ty = self.ir.fn_param_ty(fid.value, 0);
 				val p0_bor = self.ir.functions.at_ptr(fid.value.value as usz).locals[0].is_ptr_borrow;
@@ -306,23 +637,24 @@ impl IrLowerer {
 				val rhs_raw = self.lower_expr(asgn.value, true)?;
 				val p1_ty = if (self.ir.fn_param_count(fid.value) > 1) self.ir.fn_param_ty(fid.value, 1)
 					else self.cur_expr(rhs_raw).ty;
-				val rhs_arg = self.wrap_for_eu_if_needed(rhs_raw, p1_ty, asgn.value.span);
-				var args = List<ExprId>();
+				val rhs_arg = self.wrap_for_eu_if_needed(rhs_raw, p1_ty, val_sp);
+				var args = List<IrExprId>();
 				args += self_arg;
 				args += rhs_arg;
 				val call_e = self.cur_add_expr(
 					self.ir.fn_ret_ty(fid.value),
 					ExprKind.CallDirect(fid.value, self.ir.fn_push_exprs(self.cur_fid, args), Option<VarargPack>.NONE),
-					node.span
+					sp
 				);
-				return self.cur_add_stmt(StmtKind.Expr(call_e), node.span);
+				return self.cur_add_stmt(StmtKind.Expr(call_e), sp);
 			}
 		}
 
-		if (asgn.target.unwrap_group() is IndexExpr as ix) {
-			val set_mi = self.symtab.get_resolved_method(node) ?: self.symtab.get_resolved_method(asgn.target);
-			if (set_mi != null) {
-				val fn_opt = self.ensure_fn(set_mi.c_name);
+		if (tgt_uk is AstExprKind.Index as ix) {
+			var set_opt = self.expr_method(eid);
+			if (set_opt.is_none()) set_opt = self.expr_method(tgt_u);
+			if (set_opt is .SOME as smid) {
+				val fn_opt = self.ensure_fn(self.types[smid.value].c_name);
 				if (fn_opt is .SOME as fid) {
 					val p0_ty = self.ir.fn_param_ty(fid.value, 0);
 					val p0_bor = self.ir.functions.at_ptr(fid.value.value as usz).locals[0].is_ptr_borrow;
@@ -330,23 +662,23 @@ impl IrLowerer {
 					val idx_e = self.coerce_expr(
 						self.lower_expr(ix.index, false)?,
 						self.ir.fn_param_ty(fid.value, 1),
-						ix.index.span
+						self.ast.expr_span(ix.index)
 					);
 					val val_e = self.wrap_for_eu_if_needed(
 						self.lower_expr(asgn.value, true)?,
 						self.ir.fn_param_ty(fid.value, 2),
-						asgn.value.span
+						val_sp
 					);
-					var args = List<ExprId>();
+					var args = List<IrExprId>();
 					args += self_arg;
 					args += idx_e;
 					args += val_e;
 					val call_e = self.cur_add_expr(
 						self.ir.fn_ret_ty(fid.value),
 						ExprKind.CallDirect(fid.value, self.ir.fn_push_exprs(self.cur_fid, args), Option<VarargPack>.NONE),
-						node.span
+						sp
 					);
-					return self.cur_add_stmt(StmtKind.Expr(call_e), node.span);
+					return self.cur_add_stmt(StmtKind.Expr(call_e), sp);
 				}
 			}
 		}
@@ -355,15 +687,15 @@ impl IrLowerer {
 		val tgt_ty = self.cur_place(tgt_pl).ty;
 		if (self.ir[tgt_ty].is_void()) {
 			val v = self.lower_expr(asgn.value, false)?;
-			return self.cur_add_stmt(StmtKind.Expr(v), node.span);
+			return self.cur_add_stmt(StmtKind.Expr(v), sp);
 		}
 
 		if (asgn.op == TokenType.EQUAL) {
 			val rhs_raw = self.lower_expr(asgn.value, true)?;
-			val rhs = self.wrap_for_eu_if_needed(rhs_raw, tgt_ty, asgn.value.span);
+			val rhs = self.wrap_for_eu_if_needed(rhs_raw, tgt_ty, val_sp);
 			var drop_before = Option<LocalId>.NONE;
 			var reactivate = Option<LocalId>.NONE;
-			if (asgn.target.unwrap_group() is IdentifierExpr as tid) {
+			if (tgt_uk is AstExprKind.Ident as tid) {
 				val opt_lid = self.lookup_local(tid.name);
 				if (opt_lid is .SOME as lid) {
 					if (self.cur_local(lid.value).drop_fn is .SOME) {
@@ -372,19 +704,20 @@ impl IrLowerer {
 					}
 				}
 			}
-			return self.cur_add_stmt(StmtKind.Assign(tgt_pl, rhs, drop_before, reactivate), node.span);
+			return self.cur_add_stmt(StmtKind.Assign(tgt_pl, rhs, drop_before, reactivate), sp);
 		}
 
+		val tgt_sp = self.ast.expr_span(asgn.target);
 		if (asgn.op == TokenType.PLUS_EQUAL && tgt_ty == self.ir.str_ty()) {
-			val lhs_load = self.cur_add_expr(tgt_ty, ExprKind.Load(tgt_pl), asgn.target.span);
+			val lhs_load = self.cur_add_expr(tgt_ty, ExprKind.Load(tgt_pl), tgt_sp);
 			val rhs_e = self.lower_expr(asgn.value, false)?;
-			var parts = List<ExprId>();
+			var parts = List<IrExprId>();
 			parts += lhs_load;
 			parts += rhs_e;
 			val cat = self.cur_add_expr(
-				tgt_ty, ExprKind.CallIntrinsic(Intrinsic.STR_CONCAT, self.ir.fn_push_exprs(self.cur_fid, parts)), node.span
+				tgt_ty, ExprKind.CallIntrinsic(Intrinsic.STR_CONCAT, self.ir.fn_push_exprs(self.cur_fid, parts)), sp
 			);
-			return self.cur_add_stmt(StmtKind.Assign(tgt_pl, cat, Option<LocalId>.NONE, Option<LocalId>.NONE), node.span);
+			return self.cur_add_stmt(StmtKind.Assign(tgt_pl, cat, Option<LocalId>.NONE, Option<LocalId>.NONE), sp);
 		}
 
 		val bin_op = when (asgn.op) {
@@ -400,60 +733,70 @@ impl IrLowerer {
 			TokenType.GREATER_GREATER_EQUAL -> BinaryOp.SHR;
 			else -> BinaryOp.ADD;
 		};
-		val lhs_load = self.cur_add_expr(tgt_ty, ExprKind.Load(tgt_pl), asgn.target.span);
-		val rhs_coerced = self.coerce_expr(self.lower_expr(asgn.value, false)?, tgt_ty, asgn.value.span);
+		val lhs_load = self.cur_add_expr(tgt_ty, ExprKind.Load(tgt_pl), tgt_sp);
+		val rhs_coerced = self.coerce_expr(self.lower_expr(asgn.value, false)?, tgt_ty, val_sp);
 		val is_u = self.is_type_unsigned(tgt_ty);
 		val is_f = self.ir[tgt_ty].is_float();
 		val res_e = self.cur_add_expr(
-			tgt_ty, ExprKind.Binary(bin_op, lhs_load, rhs_coerced, is_u, is_f), node.span
+			tgt_ty, ExprKind.Binary(bin_op, lhs_load, rhs_coerced, is_u, is_f), sp
 		);
-		return self.cur_add_stmt(StmtKind.Assign(tgt_pl, res_e, Option<LocalId>.NONE, Option<LocalId>.NONE), node.span);
+		return self.cur_add_stmt(StmtKind.Assign(tgt_pl, res_e, Option<LocalId>.NONE, Option<LocalId>.NONE), sp);
 	}
 
-	fn lower_update_stmt(&self, node: *AstNode, upd: *UpdateExpr): StmtId ! LowerError {
+	fn lower_update_stmt(&self, eid: AstExprId, sp: Span, upd: AstUpdateExpr): IrStmtId ! LowerError {
+		val tgt_u = self.ast.unwrap_group(upd.target);
+		val tgt_uk = self.ast.expr(tgt_u).kind;
+		if (tgt_uk is AstExprKind.Index as ix) {
+			val iw_opt = self.index_write(eid);
+			if (iw_opt is .SOME as iw) {
+				return self.lower_index_write_decision(sp, ix.read(), iw.value, Option<AstExprId>.NONE)?;
+			}
+		}
 		val tgt_pl = self.lower_place(upd.target)?;
 		val tgt_ty = self.cur_place(tgt_pl).ty;
-		val lhs_load = self.cur_add_expr(tgt_ty, ExprKind.Load(tgt_pl), upd.target.span);
+		val lhs_load = self.cur_add_expr(tgt_ty, ExprKind.Load(tgt_pl), self.ast.expr_span(upd.target));
 		val is_f = self.ir[tgt_ty].is_float();
-		val one = if (is_f) self.cur_add_expr(tgt_ty, ExprKind.FloatLit(1.0), node.span)
-			else self.cur_add_expr(tgt_ty, ExprKind.IntLit(1, !self.is_type_unsigned(tgt_ty)), node.span);
+		val one = if (is_f) self.cur_add_expr(tgt_ty, ExprKind.FloatLit(1.0), sp)
+			else self.cur_add_expr(tgt_ty, ExprKind.IntLit(1, !self.is_type_unsigned(tgt_ty)), sp);
 		val op = if (upd.op == TokenType.PLUS_PLUS) BinaryOp.ADD else BinaryOp.SUB;
 		val next_v = self.cur_add_expr(
-			tgt_ty, ExprKind.Binary(op, lhs_load, one, self.is_type_unsigned(tgt_ty), is_f), node.span
+			tgt_ty, ExprKind.Binary(op, lhs_load, one, self.is_type_unsigned(tgt_ty), is_f), sp
 		);
-		return self.cur_add_stmt(StmtKind.Assign(tgt_pl, next_v, Option<LocalId>.NONE, Option<LocalId>.NONE), node.span);
+		return self.cur_add_stmt(StmtKind.Assign(tgt_pl, next_v, Option<LocalId>.NONE, Option<LocalId>.NONE), sp);
 	}
 
-	fn lower_return_stmt(&self, node: *AstNode, ret: *ReturnStmt): StmtId ! LowerError {
+	fn lower_return_stmt(&self, sp: Span, ret: AstReturnStmt): IrStmtId ! LowerError {
 		val ret_ty = self.ir.fn_ret_ty(self.cur_fid);
-		if (ret.value == null) {
+		if (ret.value is .NONE) {
 			if (!self.cur_is_entry && self.ir[ret_ty].kind is ValueTypeKind.ErrorUnion as eu && self.ir[eu.ok_ty].is_void()) {
 				val ok_w = self.cur_add_expr(
-					ret_ty, ExprKind.EuWrap(true, Option<ExprId>.NONE, false, Option<FaultLoc>.NONE), node.span
+					ret_ty, ExprKind.EuWrap(true, Option<IrExprId>.NONE, false, Option<FaultLoc>.NONE), sp
 				);
-				return self.cur_add_stmt(StmtKind.Return(Option<ExprId>.SOME(ok_w)), node.span);
+				return self.cur_add_stmt(StmtKind.Return(Option<IrExprId>.SOME(ok_w)), sp);
 			}
-			return self.cur_add_stmt(StmtKind.Return(Option<ExprId>.NONE), node.span);
+			return self.cur_add_stmt(StmtKind.Return(Option<IrExprId>.NONE), sp);
 		}
+		val rv = ret.value.unwrap_or(AstExprId(0));
+		val rsp = self.ast.expr_span(rv);
 		if (self.cur_is_entry || self.ir[ret_ty].is_void()) {
-			val v = self.lower_expr(ret.value, false)?;
-			var stmts = List<StmtId>();
-			stmts += self.cur_add_stmt(StmtKind.Expr(v), ret.value.span);
-			stmts += self.cur_add_stmt(StmtKind.Return(Option<ExprId>.NONE), node.span);
-			return self.cur_add_stmt(StmtKind.Block(self.ir.fn_push_stmts(self.cur_fid, stmts)), node.span);
+			val v = self.lower_expr(rv, false)?;
+			var stmts = List<IrStmtId>();
+			stmts += self.cur_add_stmt(StmtKind.Expr(v), rsp);
+			stmts += self.cur_add_stmt(StmtKind.Return(Option<IrExprId>.NONE), sp);
+			return self.cur_add_stmt(StmtKind.Block(self.ir.fn_push_stmts(self.cur_fid, stmts)), sp);
 		}
-		val raw_v = self.lower_expr(ret.value, true)?;
-		val wrapped = self.wrap_for_eu_if_needed(raw_v, ret_ty, ret.value.span);
-		return self.cur_add_stmt(StmtKind.Return(Option<ExprId>.SOME(wrapped)), node.span);
+		val raw_v = self.lower_expr(rv, true)?;
+		val wrapped = self.wrap_for_eu_if_needed(raw_v, ret_ty, rsp);
+		return self.cur_add_stmt(StmtKind.Return(Option<IrExprId>.SOME(wrapped)), sp);
 	}
 
-	fn lower_when_stmt(&self, node: *AstNode, ws: *WhenStmt): StmtId ! LowerError {
-		var subj_opt = Option<ExprId>.NONE;
-		if (ws.condition != null) {
-			subj_opt = Option<ExprId>.SOME(self.lower_expr(ws.condition, false)?);
+	fn lower_when_stmt(&self, sp: Span, ws: AstWhenStmt): IrStmtId ! LowerError {
+		var subj_opt = Option<IrExprId>.NONE;
+		if (ws.condition is .SOME as c) {
+			subj_opt = Option<IrExprId>.SOME(self.lower_expr(c.value, false)?);
 		}
 		val arms_range = self.lower_when_arms(ws.condition, ws.arms, true, self.ir.void_ty())?;
-		return self.cur_add_stmt(StmtKind.Match(subj_opt, arms_range), node.span);
+		return self.cur_add_stmt(StmtKind.Match(subj_opt, arms_range), sp);
 	}
 
 }

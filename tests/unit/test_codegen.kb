@@ -2,17 +2,18 @@ mod test.bootstrap_codegen;
 
 use std.io.print;
 use std.io.println;
-use std.memory.Arena;
-
+use compiler.ast.*;
 use compiler.core.SourceMap;
 use compiler.lexer.Lexer;
 use compiler.parser.*;
 
-use compiler.semantic.symbols.SymbolTable;
+use compiler.semantic.types.TypeStore;
+use compiler.semantic.symbols.SymbolStore;
 use compiler.semantic.declaration.DeclarationCollector;
 use compiler.semantic.checker.BodyChecker;
 use compiler.semantic.lowering.*;
 use compiler.ir.*;
+use compiler.ir.passes.*;
 use compiler.codegen.*;
 use testsupport.assert.*;
 
@@ -22,31 +23,41 @@ use testsupport.assert.*;
 
 // Run the same passes as driver/pipeline.kb and return the verified IR text.
 fn gen_ir(src: str, file: str = "app/main.kb"): str {
-	var arena = Arena(262144);
+	var ast = AstStore();
 	var lexer = Lexer(src);
-	var parser = Parser(lexer.tokenize(), arena);
+	var parser = Parser(lexer.tokenize(), ast);
 	val prog = parser.parse_program();
 	assert_eq_usz(parser.errors.len, 0, "Snippet must parse cleanly");
 
 	var sources = SourceMap();
 	sources.add_file(file, "main", src);
-	var symtab = SymbolTable(arena);
+	var types = TypeStore();
+	var symtab = SymbolStore();
 	symtab.sources = sources;
-	var dp = DeclarationCollector(symtab, arena);
+	var dp = DeclarationCollector(ast, types, symtab);
 	dp.collect_program(prog);
-	assert_eq_usz(dp.errors.len, 0, "Snippet must pass decl pass cleanly");
+	assert_eq_usz(dp.resolver.errors.len, 0, "Snippet must pass decl pass cleanly");
 
-	var bp = BodyChecker(symtab, dp);
+	var bp = BodyChecker.from_decl(ast, types, symtab, dp);
 	bp.check_program(prog);
 	assert_eq_usz(bp.errors.len, 0, "Snippet must typecheck cleanly");
 
-	var lowerer = IrLowerer(symtab, dp);
+	var lowerer = IrLowerer(ast, types, symtab, dp);
 	lowerer.lower_program(prog) !: err -> {
 		assert_true(false, "IR lowering must succeed (${err})");
 		return "";
 	};
-	lowerer.ir.verify() !: err -> {
-		assert_true(false, "Typed IR must verify (${err})");
+	lowerer.ir.verify_level(IrLevel.HIGH) !: err -> {
+		assert_true(false, "Typed High IR must verify (${err})");
+		return "";
+	};
+	var pipe = IrPipeline.default_core();
+	pipe.run(lowerer.ir) !: err -> {
+		assert_true(false, "IR pipeline must succeed (${err})");
+		return "";
+	};
+	lowerer.ir.verify_level(IrLevel.CORE) !: err -> {
+		assert_true(false, "Core IR must verify (${err})");
 		return "";
 	};
 

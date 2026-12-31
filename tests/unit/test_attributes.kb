@@ -1,12 +1,12 @@
 mod test.attributes;
 
 use std.io.println;
-use std.memory.Arena;
 
 use compiler.lexer.*;
 use compiler.ast.*;
 use compiler.parser.Parser;
-use compiler.semantic.symbols.SymbolTable;
+use compiler.semantic.types.TypeStore;
+use compiler.semantic.symbols.SymbolStore;
 use compiler.semantic.declaration.DeclarationCollector;
 use compiler.semantic.checker.BodyChecker;
 use compiler.core.SourceMap;
@@ -16,35 +16,36 @@ use compiler.codegen.*;
 use fmt.*;
 use testsupport.assert.*;
 
-fn parse_with_arena(src: str, arena: &Arena): Parser {
+fn parse_with_store(src: str, ast: &AstStore): Parser {
 	var lexer = Lexer(src);
 	val tokens = lexer.tokenize();
 	assert_eq_usz(lexer.errors.len, 0, "Lexer must succeed for attribute source");
-	var parser = Parser(tokens, arena);
+	var parser = Parser(tokens, ast);
 	return parser;
 }
 
 // Run the same passes as driver/pipeline.kb and return the verified IR text.
 fn gen_ir(src: str): str {
-	var arena = Arena(262144);
+	var ast = AstStore();
 	var lexer = Lexer(src);
-	var parser = Parser(lexer.tokenize(), arena);
+	var parser = Parser(lexer.tokenize(), ast);
 	val prog = parser.parse_program();
 	assert_eq_usz(parser.errors.len, 0, "Snippet must parse cleanly");
 
 	var sources = SourceMap();
 	sources.add_file("app/main.kb", "main", src);
-	var symtab = SymbolTable(arena);
+	var types = TypeStore();
+	var symtab = SymbolStore();
 	symtab.sources = sources;
-	var decl_p = DeclarationCollector(symtab, arena);
+	var decl_p = DeclarationCollector(ast, types, symtab);
 	decl_p.collect_program(prog);
-	assert_eq_usz(decl_p.errors.len, 0, "Snippet must pass decl pass cleanly");
+	assert_eq_usz(decl_p.resolver.errors.len, 0, "Snippet must pass decl pass cleanly");
 
-	var body_p = BodyChecker(symtab, decl_p);
+	var body_p = BodyChecker.from_decl(ast, types, symtab, decl_p);
 	body_p.check_program(prog);
 	assert_eq_usz(body_p.errors.len, 0, "Snippet must typecheck cleanly");
 
-	var lowerer = IrLowerer(symtab, decl_p);
+	var lowerer = IrLowerer(ast, types, symtab, decl_p);
 	lowerer.lower_program(prog) !: err -> {
 		assert_true(false, "IR lowering must succeed (${err})");
 		return "";
@@ -81,7 +82,7 @@ fn test_lex_at_token() {
 }
 
 fn test_parse_declaration_attrs() {
-	var arena = Arena();
+	var ast = AstStore();
 	val src = """
 		@header("<vulkan/vulkan.h>")
 		extern "C" {
@@ -113,41 +114,53 @@ fn test_parse_declaration_attrs() {
 		}
 	""";
 
-	var parser = parse_with_arena(src, arena);
-	val prog_node = parser.parse_program();
+	var parser = parse_with_store(src, ast);
+	val prog_id = parser.parse_program();
 	assert_eq_usz(parser.errors.len, 0, "Parser must accept valid attribute syntax");
 
-	if (prog_node is Program as prog) {
-		val ext = prog.declarations[0];
-		assert_true(ext.has_attr("header"), "extern block must carry @header");
-		val hdr = ext.find_attr("header");
-		assert_true(hdr != null && hdr.first_str() == "<vulkan/vulkan.h>", "header arg value mismatch");
-		if (ext is ExternBlock as eb) {
-			val inner_fn = eb.declarations[0];
-			assert_true(inner_fn.has_attr("link_name"), "extern fn must carry @link_name");
-			val ln = inner_fn.find_attr("link_name");
-			assert_true(ln != null && ln.first_str() == "vkCreateInstance", "link_name arg mismatch");
+	val pk = ast.decl(prog_id).kind;
+	if (pk is AstDeclKind.Program as prog) {
+		val ext = ast.decl_at(prog.decls, 0);
+		assert_true(ast.has_attr(ext, "header"), "extern block must carry @header");
+		val hdr = ast.find_attr(ext, "header");
+		assert_true(hdr is .SOME, "header attr must exist");
+		if (hdr is .SOME as h) assert_true(ast.attr_first_str(h.value) == "<vulkan/vulkan.h>", "header arg value mismatch");
+		val ek = ast.decl(ext).kind;
+		if (ek is AstDeclKind.ExternBlock as eb) {
+			val inner_fn = ast.decl_at(eb.decls, 0);
+			assert_true(ast.has_attr(inner_fn, "link_name"), "extern fn must carry @link_name");
+			val ln = ast.find_attr(inner_fn, "link_name");
+			assert_true(ln is .SOME, "link_name attr must exist");
+			if (ln is .SOME as l) assert_true(ast.attr_first_str(l.value) == "vkCreateInstance", "link_name arg mismatch");
 		}
 
-		val hello = prog.declarations[1];
-		assert_true(hello.has_attr("inline"), "fn must carry @inline");
-		val meta = hello.find_attr("meta");
-		assert_true(meta != null && meta.args.len == 4, "@meta must have 4 args");
-		if (meta != null) {
-			assert_true(meta.args[0].kind == AttributeArgKind.STRING && meta.args[0].value == "ok", "arg0 string");
-			assert_true(meta.args[1].kind == AttributeArgKind.NUMBER && meta.args[1].name == "count" && meta.args[1].value == "4", "arg1 named number");
-			assert_true(meta.args[2].kind == AttributeArgKind.BOOL && meta.args[2].name == "flag" && meta.args[2].value == "true", "arg2 named bool");
-			assert_true(meta.args[3].kind == AttributeArgKind.IDENT && meta.args[3].name == "mode" && meta.args[3].value == "fast", "arg3 named ident");
+		val hello = ast.decl_at(prog.decls, 1);
+		assert_true(ast.has_attr(hello, "inline"), "fn must carry @inline");
+		val meta = ast.find_attr(hello, "meta");
+		assert_true(meta is .SOME, "@meta must exist");
+		if (meta is .SOME as m) {
+			assert_eq_usz(m.value.args.len(), 4, "@meta must have 4 args");
+			val a0 = ast.attr_arg_at(m.value.args, 0);
+			val a1 = ast.attr_arg_at(m.value.args, 1);
+			val a2 = ast.attr_arg_at(m.value.args, 2);
+			val a3 = ast.attr_arg_at(m.value.args, 3);
+			assert_true(a0.kind == AttributeArgKind.STRING && a0.value == "ok", "arg0 string");
+			assert_true(a1.kind == AttributeArgKind.NUMBER && a1.name == "count" && a1.value == "4", "arg1 named number");
+			assert_true(a2.kind == AttributeArgKind.BOOL && a2.name == "flag" && a2.value == "true", "arg2 named bool");
+			assert_true(a3.kind == AttributeArgKind.IDENT && a3.name == "mode" && a3.value == "fast", "arg3 named ident");
 		}
 
-		val tr = prog.declarations[2];
-		if (tr is TraitDecl as td) assert_true(td.methods[0].has_attr("doc"), "trait method must carry @doc");
+		val tr = ast.decl_at(prog.decls, 2);
+		val trk = ast.decl(tr).kind;
+		if (trk is AstDeclKind.Trait as td) assert_true(ast.has_attr(ast.decl_at(td.methods, 0), "doc"), "trait method must carry @doc");
 
-		val obj = prog.declarations[3];
-		if (obj is ObjectDecl as od) assert_true(od.methods[0].has_attr("inline"), "object method must carry @inline");
+		val obj = ast.decl_at(prog.decls, 3);
+		val ok = ast.decl(obj).kind;
+		if (ok is AstDeclKind.Object as od) assert_true(ast.has_attr(ast.decl_at(od.methods, 0), "inline"), "object method must carry @inline");
 
-		val im = prog.declarations[5];
-		if (im is ImplDecl as id) assert_true(id.methods[0].has_attr("inline"), "impl method must carry @inline");
+		val im = ast.decl_at(prog.decls, 5);
+		val imk = ast.decl(im).kind;
+		if (imk is AstDeclKind.Impl as id) assert_true(ast.has_attr(ast.decl_at(id.methods, 0), "inline"), "impl method must carry @inline");
 	}
 	println("  [PASS] test_parse_declaration_attrs");
 }
@@ -163,8 +176,8 @@ fn test_parse_attr_errors() {
 		"struct S { x: i32 } impl S { @foo type Item = i32; }"
 	);
 	for (src in cases) {
-		var arena = Arena();
-		var parser = parse_with_arena(src, arena);
+		var ast = AstStore();
+		var parser = parse_with_store(src, ast);
 		val _prog = parser.parse_program();
 		assert_true(parser.errors.len > 0, "Expected parse error for invalid attribute syntax");
 	}
@@ -172,7 +185,7 @@ fn test_parse_attr_errors() {
 }
 
 fn test_sema_rejects_unknown_attrs() {
-	var arena = Arena();
+	var ast = AstStore();
 	val src = """
 		@unknown_top
 		fn top() {}
@@ -197,14 +210,15 @@ fn test_sema_rejects_unknown_attrs() {
 			pub fn f() {}
 		}
 	""";
-	var parser = parse_with_arena(src, arena);
+	var parser = parse_with_store(src, ast);
 	val prog = parser.parse_program();
 	assert_eq_usz(parser.errors.len, 0, "Parser must succeed before semantic validation");
 
-	var symtab = SymbolTable(arena);
-	var decl_p = DeclarationCollector(symtab, arena);
+	var types = TypeStore();
+	var symtab = SymbolStore();
+	var decl_p = DeclarationCollector(ast, types, symtab);
 	decl_p.collect_program(prog);
-	assert_eq_usz(decl_p.errors.len, 5, "All 5 unknown attributes must be reported (valid @header accepted)");
+	assert_eq_usz(decl_p.resolver.errors.len, 5, "All 5 unknown attributes must be reported (valid @header accepted)");
 	println("  [PASS] test_sema_rejects_unknown_attrs");
 }
 
@@ -222,20 +236,21 @@ fn test_header_attr_validation() {
 		"@header(\"<math.h\") extern \"C\" { fn f(); }"
 	);
 	for (src in bad_cases) {
-		var arena = Arena();
-		var parser = parse_with_arena(src, arena);
+		var ast = AstStore();
+		var parser = parse_with_store(src, ast);
 		val prog = parser.parse_program();
 		assert_eq_usz(parser.errors.len, 0, "Bad @header case should parse cleanly");
-		var symtab = SymbolTable(arena);
-		var decl_p = DeclarationCollector(symtab, arena);
+		var types = TypeStore();
+		var symtab = SymbolStore();
+		var decl_p = DeclarationCollector(ast, types, symtab);
 		decl_p.collect_program(prog);
-		assert_true(decl_p.errors.len > 0, "Semantic validation must reject invalid @header");
+		assert_true(decl_p.resolver.errors.len > 0, "Semantic validation must reject invalid @header");
 	}
 	println("  [PASS] test_header_attr_validation");
 }
 
 fn test_header_attr_extern_decl_codegen() {
-	var arena = Arena();
+	var ast = AstStore();
 	val src = """
 		@header("<ctype.h>")
 		@header("custom_api.h")
@@ -253,14 +268,15 @@ fn test_header_attr_extern_decl_codegen() {
 			val _r = isdigit(48);
 		}
 	""";
-	var parser = parse_with_arena(src, arena);
+	var parser = parse_with_store(src, ast);
 	val prog = parser.parse_program();
 	assert_eq_usz(parser.errors.len, 0, "Parser must succeed");
 
-	var symtab = SymbolTable(arena);
-	var decl_p = DeclarationCollector(symtab, arena);
+	var types = TypeStore();
+	var symtab = SymbolStore();
+	var decl_p = DeclarationCollector(ast, types, symtab);
 	decl_p.collect_program(prog);
-	assert_eq_usz(decl_p.errors.len, 0, "Valid @header attributes must pass sema");
+	assert_eq_usz(decl_p.resolver.errors.len, 0, "Valid @header attributes must pass sema");
 
 	val ir = gen_ir(src);
 	// @header only drives C #include emission, which has no IR counterpart;
@@ -286,16 +302,17 @@ fn test_link_name_and_proto_validation() {
 		"@proto(1) extern fn f();"
 	);
 	for (src in bad_cases) {
-		var arena = Arena();
+		var ast = AstStore();
 		var lexer = Lexer(src);
 		val tokens = lexer.tokenize();
-		var parser = Parser(tokens, arena);
+		var parser = Parser(tokens, ast);
 		val prog = parser.parse_program();
-		var symtab = SymbolTable(arena);
-		var decl_p = DeclarationCollector(symtab, arena);
+		var types = TypeStore();
+		var symtab = SymbolStore();
+		var decl_p = DeclarationCollector(ast, types, symtab);
 		decl_p.collect_program(prog);
 		assert_true(
-			parser.errors.len > 0 || decl_p.errors.len > 0,
+			parser.errors.len > 0 || decl_p.resolver.errors.len > 0,
 			"Expected error for invalid @link_name / @proto"
 		);
 	}
@@ -303,7 +320,7 @@ fn test_link_name_and_proto_validation() {
 }
 
 fn test_link_name_and_proto_codegen() {
-	var arena = Arena();
+	var ast = AstStore();
 	val src = """
 		@proto
 		@link_name("real_add")
@@ -327,15 +344,16 @@ fn test_link_name_and_proto_codegen() {
 			val _c = alias_no_proto(5);
 		}
 	""";
-	var parser = parse_with_arena(src, arena);
+	var parser = parse_with_store(src, ast);
 	val prog = parser.parse_program();
 	assert_eq_usz(parser.errors.len, 0, "Parser must accept standalone & block @link_name/@proto");
 
-	var symtab = SymbolTable(arena);
-	var decl_p = DeclarationCollector(symtab, arena);
+	var types = TypeStore();
+	var symtab = SymbolStore();
+	var decl_p = DeclarationCollector(ast, types, symtab);
 	decl_p.collect_program(prog);
-	assert_eq_usz(decl_p.errors.len, 0, "Valid @link_name/@proto must pass sema");
-	var body_p = BodyChecker(symtab, decl_p);
+	assert_eq_usz(decl_p.resolver.errors.len, 0, "Valid @link_name/@proto must pass sema");
+	var body_p = BodyChecker.from_decl(ast, types, symtab, decl_p);
 	body_p.check_program(prog);
 	assert_eq_usz(body_p.errors.len, 0, "Valid @link_name/@proto calls must pass body check");
 
@@ -358,16 +376,17 @@ fn test_link_name_and_header_on_types() {
 		"@link_name(\"e\") enum E { A(x: i32), B }"
 	);
 	for (src in bad_cases) {
-		var arena = Arena();
-		var parser = parse_with_arena(src, arena);
+		var ast = AstStore();
+		var parser = parse_with_store(src, ast);
 		val prog = parser.parse_program();
-		var symtab = SymbolTable(arena);
-		var decl_p = DeclarationCollector(symtab, arena);
+		var types = TypeStore();
+		var symtab = SymbolStore();
+		var decl_p = DeclarationCollector(ast, types, symtab);
 		decl_p.collect_program(prog);
-		assert_true(decl_p.errors.len > 0, "Must reject @link_name on generic struct or payload enum");
+		assert_true(decl_p.resolver.errors.len > 0, "Must reject @link_name on generic struct or payload enum");
 	}
 
-	var arena = Arena();
+	var ast = AstStore();
 	val src = """
 		@header("vec2.h")
 		@link_name("k_vec2")
@@ -402,14 +421,15 @@ fn test_link_name_and_header_on_types() {
 			val _p = Pt(7);
 		}
 	""";
-	var parser = parse_with_arena(src, arena);
+	var parser = parse_with_store(src, ast);
 	val prog = parser.parse_program();
 	assert_eq_usz(parser.errors.len, 0, "Parser must accept @header/@link_name on struct/enum");
-	var symtab = SymbolTable(arena);
-	var decl_p = DeclarationCollector(symtab, arena);
+	var types = TypeStore();
+	var symtab = SymbolStore();
+	var decl_p = DeclarationCollector(ast, types, symtab);
 	decl_p.collect_program(prog);
-	assert_eq_usz(decl_p.errors.len, 0, "Valid @header/@link_name on types must pass sema");
-	var body_p = BodyChecker(symtab, decl_p);
+	assert_eq_usz(decl_p.resolver.errors.len, 0, "Valid @header/@link_name on types must pass sema");
+	var body_p = BodyChecker.from_decl(ast, types, symtab, decl_p);
 	body_p.check_program(prog);
 	assert_eq_usz(body_p.errors.len, 0, "Type body check must pass");
 

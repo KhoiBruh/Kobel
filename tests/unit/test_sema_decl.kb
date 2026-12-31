@@ -1,18 +1,16 @@
 mod test.bootstrap_sema_decl;
 
-use std.io.print;
 use std.io.println;
-use std.memory.Arena;
+use std.option.Option;
 
+use compiler.ast.*;
 use compiler.lexer.Lexer;
 use compiler.parser.*;
-
 use compiler.semantic.types.*;
-
 use compiler.semantic.symbols.SymbolKind;
-use compiler.semantic.symbols.SymbolTable;
-
+use compiler.semantic.symbols.SymbolStore;
 use compiler.semantic.declaration.DeclarationCollector;
+use compiler.semantic.checker.BodyChecker;
 use testsupport.assert.*;
 
 // ============================================================================
@@ -35,61 +33,67 @@ fn test_collect_program() {
 	var lexer = Lexer(src);
 	val tokens = lexer.tokenize();
 
-	var arena = Arena();
-	var parser = Parser(tokens, arena);
+	var ast = AstStore();
+	var parser = Parser(tokens, ast);
 	val program_node = parser.parse_program();
 
-	var decl_pass_symtab = SymbolTable();
-	var decl_pass = DeclarationCollector(decl_pass_symtab);
+	var types = TypeStore();
+	var symtab = SymbolStore();
+	var decl_pass = DeclarationCollector(ast, types, symtab);
 	decl_pass.collect_program(program_node);
 
-	assert_eq_usz(decl_pass.errors.len, 0, "DeclarationCollector must have 0 errors");
-	assert_eq_str(decl_pass.current_module, "sample.math", "Current module must match");
+	assert_eq_usz(decl_pass.resolver.errors.len, 0, "DeclarationCollector must have 0 errors");
+	assert_eq_str(decl_pass.resolver.current_module, "sample.math", "Current module must match");
 
 	// 1. Check the Symbol 'Point'
-	val sym_pt = decl_pass.symtab.lookup("Point");
-	assert_true(sym_pt != null, "Point struct must be defined in symbol table");
-	assert_true(sym_pt!.kind == SymbolKind.STRUCT, "Symbol kind must be STRUCT");
-	assert_true(sym_pt!.type_ptr.kind == DataType.STRUCT, "TypeKind must be STRUCT");
-
-	assert_true(sym_pt!.type_ptr is TypePayload.Struct, "Point must have Struct payload");
-	if (sym_pt!.type_ptr is TypePayload.Struct as sp) {
-		val s_info = sp.info;
-		assert_eq_str(s_info.name, "Point", "Struct name must match");
-		assert_eq_usz(s_info.fields.len, 2, "Point struct must have 2 fields");
-		assert_eq_str(s_info.fields[0].name, "x", "Field 0 must be x");
-		assert_true(s_info.fields[0].type_ptr.kind == DataType.I32, "Field x must be i32");
-		assert_eq_str(s_info.fields[1].name, "y", "Field 1 must be y");
-		assert_true(s_info.fields[1].type_ptr.kind == DataType.I32, "Field y must be i32");
+	val sym_pt_opt = decl_pass.symtab.lookup("Point");
+	assert_true(sym_pt_opt is .SOME, "Point struct must be defined in symbol table");
+	if (sym_pt_opt is .SOME as sid) {
+		val sym_pt = symtab[sid.value];
+		assert_true(sym_pt.kind == SymbolKind.STRUCT, "Symbol kind must be STRUCT");
+		assert_true(types.type_kind(sym_pt.type_id) == DataType.STRUCT, "TypeKind must be STRUCT");
+		assert_true(types[sym_pt.type_id].data is TypePayload.Struct, "Point must have Struct payload");
+		if (types[sym_pt.type_id].data is TypePayload.Struct as sp) {
+			val s_info = types[sp.sid];
+			assert_eq_str(s_info.name, "Point", "Struct name must match");
+			assert_eq_usz(s_info.fields.len, 2, "Point struct must have 2 fields");
+			assert_eq_str(s_info.fields[0].name, "x", "Field 0 must be x");
+			assert_true(types.type_kind(s_info.fields[0].type_id) == DataType.I32, "Field x must be i32");
+			assert_eq_str(s_info.fields[1].name, "y", "Field 1 must be y");
+			assert_true(types.type_kind(s_info.fields[1].type_id) == DataType.I32, "Field y must be i32");
+		}
 	}
 
 	// 2. Check the Symbol 'add'
-	val sym_add = decl_pass.symtab.lookup("add");
-	assert_true(sym_add != null, "add function must be defined");
-	assert_true(sym_add!.kind == SymbolKind.FN, "Symbol kind must be FN");
-	assert_true(sym_add!.type_ptr.kind == DataType.FN, "TypeKind must be FN");
-
-	assert_true(sym_add!.type_ptr is TypePayload.Fn, "add must have Fn payload");
-	if (sym_add!.type_ptr is TypePayload.Fn as fn_add) {
-		assert_eq_usz(fn_add.param_types.len, 2, "add must take 2 params");
-		assert_true(fn_add.param_types[0].kind == DataType.I32, "Param 0 must be i32");
-		assert_true(fn_add.param_types[1].kind == DataType.I32, "Param 1 must be i32");
-		assert_true(fn_add.return_type.kind == DataType.I32, "add return type must be i32");
+	val sym_add_opt = decl_pass.symtab.lookup("add");
+	assert_true(sym_add_opt is .SOME, "add function must be defined");
+	if (sym_add_opt is .SOME as sid) {
+		val sym_add = symtab[sid.value];
+		assert_true(sym_add.kind == SymbolKind.FN, "Symbol kind must be FN");
+		assert_true(types.type_kind(sym_add.type_id) == DataType.FN, "TypeKind must be FN");
+		assert_true(types[sym_add.type_id].data is TypePayload.Fn, "add must have Fn payload");
+		if (types[sym_add.type_id].data is TypePayload.Fn as fn_add) {
+			assert_eq_usz(fn_add.param_types.len, 2, "add must take 2 params");
+			assert_true(types.type_kind(fn_add.param_types[0]) == DataType.I32, "Param 0 must be i32");
+			assert_true(types.type_kind(fn_add.param_types[1]) == DataType.I32, "Param 1 must be i32");
+			assert_true(types.type_kind(fn_add.return_type) == DataType.I32, "add return type must be i32");
+		}
 	}
 
-	// 3. Check the Symbol 'scale' (uses a pointer to struct Point)
-	val sym_scale = decl_pass.symtab.lookup("scale");
-	assert_true(sym_scale != null, "scale function must be defined");
-	assert_true(sym_scale!.type_ptr is TypePayload.Fn, "scale must have Fn payload");
-	if (sym_scale!.type_ptr is TypePayload.Fn as fn_scale) {
-		assert_eq_usz(fn_scale.param_types.len, 2, "scale must take 2 params");
-
-		val p0 = fn_scale.param_types[0];
-		assert_true(p0.kind == DataType.POINTER, "Param 0 of scale must be pointer");
-		assert_true(p0 is TypePayload.Pointer, "Param 0 must have Pointer payload");
-		if (p0 is TypePayload.Pointer as p0_ptr) {
-			assert_true(p0_ptr.mutable, "Param 0 must be mutable pointer (&Point)");
-			assert_true(p0_ptr.pointee.kind == DataType.STRUCT, "Pointee of scale param 0 must be Point struct");
+	// 3. Check the Symbol 'scale'
+	val sym_scale_opt = decl_pass.symtab.lookup("scale");
+	assert_true(sym_scale_opt is .SOME, "scale function must be defined");
+	if (sym_scale_opt is .SOME as sid) {
+		val sym_scale = symtab[sid.value];
+		assert_true(types[sym_scale.type_id].data is TypePayload.Fn, "scale must have Fn payload");
+		if (types[sym_scale.type_id].data is TypePayload.Fn as fn_scale) {
+			assert_eq_usz(fn_scale.param_types.len, 2, "scale must take 2 params");
+			val p0 = fn_scale.param_types[0];
+			assert_true(types.type_kind(p0) == DataType.POINTER, "Param 0 of scale must be pointer");
+			if (types[p0].data is TypePayload.Pointer as p0_ptr) {
+				assert_true(p0_ptr.mutable, "Param 0 must be mutable pointer (&Point)");
+				assert_true(types.type_kind(p0_ptr.pointee) == DataType.STRUCT, "Pointee of scale param 0 must be Point struct");
+			}
 		}
 	}
 
@@ -109,15 +113,16 @@ fn test_duplicate_declarations() {
 	var lexer = Lexer(src);
 	val tokens = lexer.tokenize();
 
-	var arena = Arena();
-	var parser = Parser(tokens, arena);
+	var ast = AstStore();
+	var parser = Parser(tokens, ast);
 	val program_node = parser.parse_program();
 
-	var decl_pass_symtab = SymbolTable();
-	var decl_pass = DeclarationCollector(decl_pass_symtab);
+	var types = TypeStore();
+	var symtab = SymbolStore();
+	var decl_pass = DeclarationCollector(ast, types, symtab);
 	decl_pass.collect_program(program_node);
 
-	assert_eq_usz(decl_pass.errors.len, 1, "Must record 1 duplicate error");
+	assert_eq_usz(decl_pass.resolver.errors.len, 1, "Must record 1 duplicate error");
 	println("  [PASS] test_duplicate_declarations");
 }
 
@@ -150,15 +155,18 @@ fn test_generic_bounds_checking() {
 
 	var lexer = Lexer(src);
 	val tokens = lexer.tokenize();
-	var arena = Arena();
-	var parser = Parser(tokens, arena);
+	var ast = AstStore();
+	var parser = Parser(tokens, ast);
 	val prog = parser.parse_program();
 
-	var decl_p_symtab = SymbolTable();
-	var decl_p = DeclarationCollector(decl_p_symtab);
+	var types = TypeStore();
+	var symtab = SymbolStore();
+	var decl_p = DeclarationCollector(ast, types, symtab);
 	decl_p.collect_program(prog);
+	var body_p = BodyChecker.from_decl(ast, types, symtab, decl_p);
+	body_p.check_program(prog);
 
-	assert_true(decl_p.errors.len >= 2, "Instantiating with Invalid struct and i32 must fail bounds check");
+	assert_true(decl_p.resolver.errors.len + body_p.errors.len >= 2, "Instantiating with Invalid struct and i32 must fail bounds check");
 	println("  [PASS] test_generic_bounds_checking");
 }
 
@@ -181,15 +189,16 @@ fn test_lambda_declaration_restrictions() {
 	""";
 
 	var lexer = Lexer(src);
-	var arena = Arena();
-	var parser = Parser(lexer.tokenize(), arena);
+	var ast = AstStore();
+	var parser = Parser(lexer.tokenize(), ast);
 	val prog = parser.parse_program();
 
-	var decl_p_symtab = SymbolTable();
-	var decl_p = DeclarationCollector(decl_p_symtab);
+	var types = TypeStore();
+	var symtab = SymbolStore();
+	var decl_p = DeclarationCollector(ast, types, symtab);
 	decl_p.collect_program(prog);
 
-	assert_true(decl_p.errors.len >= 5, "Must reject multiple/non-final/return/struct/enum lambda types");
+	assert_true(decl_p.resolver.errors.len >= 5, "Must reject multiple/non-final/return/struct/enum lambda types");
 	println("  [PASS] test_lambda_declaration_restrictions");
 }
 
@@ -206,42 +215,51 @@ fn test_fault_and_error_union_decl() {
 		fn ping(): !IoErr { return; }
 	""";
 	var l_ok = Lexer(ok_src);
-	var arena = Arena();
-	var p_ok = Parser(l_ok.tokenize(), arena);
+	var ast = AstStore();
+	var p_ok = Parser(l_ok.tokenize(), ast);
 	val prog_ok = p_ok.parse_program();
-	var d_ok_symtab = SymbolTable();
-	var d_ok = DeclarationCollector(d_ok_symtab);
+	var types = TypeStore();
+	var symtab = SymbolStore();
+	var d_ok = DeclarationCollector(ast, types, symtab);
 	d_ok.collect_program(prog_ok);
-	assert_eq_usz(d_ok.errors.len, 0, "Valid fault & error union decls must collect cleanly");
-	val sym_flt = d_ok.symtab.lookup("IoErr");
-	assert_true(sym_flt != null, "IoErr symbol must exist");
-	if (sym_flt != null) {
-		assert_true(sym_flt.type_ptr.is_fault(), "IoErr symbol must be marked as fault");
+	assert_eq_usz(d_ok.resolver.errors.len, 0, "Valid fault & error union decls must collect cleanly");
+	val sym_flt_opt = d_ok.symtab.lookup("IoErr");
+	assert_true(sym_flt_opt is .SOME, "IoErr symbol must exist");
+	if (sym_flt_opt is .SOME as sid) {
+		assert_true(types.is_fault(symtab[sid.value].type_id), "IoErr symbol must be marked as fault");
 	}
-	val ei_io = d_ok.symtab.find_enum_info("IoErr");
-	assert_true(ei_io != null, "IoErr EnumInfo must exist");
-	if (ei_io != null) {
-		val m0 = ei_io.find_member("NotFound");
-		val m1 = ei_io.find_member("Fail");
-		assert_true(m0 != null && m1 != null, "IoErr members must exist");
-		if (m0 != null && m1 != null) {
-			assert_true(m0.err_code == 1 && m1.err_code == 2, "Fault variants must receive sequential global err_codes");
-			assert_eq_str(m0.description, "Target file missing", "Explicit fault description must be recorded");
-			assert_eq_str(m1.description, "IoErr.Fail", "Default fault description must be Fault.Variant");
+	val ei_io_opt = types.find_enum("IoErr");
+	assert_true(ei_io_opt is .SOME, "IoErr EnumInfo must exist");
+	if (ei_io_opt is .SOME as eid) {
+		val ei_io = types[eid.value];
+		val m0 = ei_io.find_member_idx("NotFound");
+		val m1 = ei_io.find_member_idx("Fail");
+		assert_true(m0 is .SOME && m1 is .SOME, "IoErr members must exist");
+		if (m0 is .SOME as i0 && m1 is .SOME as i1) {
+			val mem0 = ei_io.members[i0.value];
+			val mem1 = ei_io.members[i1.value];
+			assert_true(mem0.err_code == 1 && mem1.err_code == 2, "Fault variants must receive sequential global err_codes");
+			assert_eq_str(mem0.description, "Target file missing", "Explicit fault description must be recorded");
+			assert_eq_str(mem1.description, "IoErr.Fail", "Default fault description must be Fault.Variant");
 		}
 	}
-	val ei_net = d_ok.symtab.find_enum_info("NetErr");
-	assert_true(ei_net != null, "NetErr EnumInfo must exist");
-	if (ei_net != null) {
-		val mn = ei_net.find_member("Closed");
-		assert_true(mn != null && mn!.err_code == 3, "Subsequent fault must continue global err_code sequence");
+	val ei_net_opt = types.find_enum("NetErr");
+	assert_true(ei_net_opt is .SOME, "NetErr EnumInfo must exist");
+	if (ei_net_opt is .SOME as eid) {
+		val ei_net = types[eid.value];
+		val mn = ei_net.find_member_idx("Closed");
+		assert_true(mn is .SOME, "NetErr.Closed must exist");
+		if (mn is .SOME as iv) {
+			assert_true(ei_net.members[iv.value].err_code == 3, "Subsequent fault must continue global err_code sequence");
+		}
 	}
-	val sym_read = d_ok.symtab.lookup("read");
-	assert_true(sym_read != null, "read symbol must exist");
-	if (sym_read != null) {
-		assert_true(sym_read.type_ptr is TypePayload.Fn, "read must have FnType");
-		if (sym_read.type_ptr is TypePayload.Fn as rfn) {
-			assert_true(rfn.return_type.kind == DataType.ERROR_UNION, "read return type must be ERROR_UNION");
+	val sym_read_opt = d_ok.symtab.lookup("read");
+	assert_true(sym_read_opt is .SOME, "read symbol must exist");
+	if (sym_read_opt is .SOME as sid) {
+		val r_ty = symtab[sid.value].type_id;
+		assert_true(types[r_ty].data is TypePayload.Fn, "read must have FnType");
+		if (types[r_ty].data is TypePayload.Fn as rfn) {
+			assert_true(types.type_kind(rfn.return_type) == DataType.ERROR_UNION, "read return type must be ERROR_UNION");
 		}
 	}
 
@@ -256,24 +274,27 @@ fn test_fault_and_error_union_decl() {
 		fn good_var_param(x: i32 ! NotAFault) {}
 	""";
 	var l_bad = Lexer(bad_src);
-	var p_bad = Parser(l_bad.tokenize(), arena);
+	var bad_ast = AstStore();
+	var p_bad = Parser(l_bad.tokenize(), bad_ast);
 	val prog_bad = p_bad.parse_program();
-	var d_bad_symtab = SymbolTable();
-	var d_bad = DeclarationCollector(d_bad_symtab);
+	var bad_types = TypeStore();
+	var bad_symtab = SymbolStore();
+	var d_bad = DeclarationCollector(bad_ast, bad_types, bad_symtab);
 	d_bad.collect_program(prog_bad);
-	assert_true(d_bad.errors.len >= 5, "Must reject non-fault error, nested error union, identical ok/err, and fn ok type");
+	assert_true(d_bad.resolver.errors.len >= 5, "Must reject non-fault error, nested error union, identical ok/err, and fn ok type");
 	println("  [PASS] test_fault_and_error_union_decl");
 }
 
 fn check_decl_error(src: str, msg: str) {
-	var arena = Arena();
+	var ast = AstStore();
 	var l = Lexer(src);
-	var p = Parser(l.tokenize(), arena);
+	var p = Parser(l.tokenize(), ast);
 	val prog = p.parse_program();
-	var st = SymbolTable(arena);
-	var dp = DeclarationCollector(st, arena);
+	var types = TypeStore();
+	var st = SymbolStore();
+	var dp = DeclarationCollector(ast, types, st);
 	dp.collect_program(prog);
-	assert_true(p.errors.len > 0 || dp.errors.len > 0, msg);
+	assert_true(p.errors.len > 0 || dp.resolver.errors.len > 0, msg);
 }
 
 fn test_type_alias_and_newtype_decl() {

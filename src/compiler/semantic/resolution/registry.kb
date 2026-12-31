@@ -1,11 +1,11 @@
 mod compiler.semantic.resolution;
 
-use std.memory.*;
 use std.collections.*;
-use std.traits.*;
+use std.option.Option;
 
-use compiler.ast.*;
 use compiler.core.Span;
+use compiler.core.diag.*;
+use compiler.ast.*;
 use compiler.semantic.types.*;
 use compiler.semantic.symbols.*;
 
@@ -26,136 +26,150 @@ fn template_matches(kind: TemplateKind, t: *GenericTemplate, name: str) => when 
 
 impl TypeResolver {
 
-	pub fn register_template(&self, node: &AstNode) {
-		val cur = node;
-		when (cur) {
-			is StructDecl as s -> {
-				if (s.type_params.len > 0) self.symtab.gen.struct_templates += self.generic_template(s.name, node, false);
-			}
-			is TypeDecl as td -> {
-				if (td.is_newtype) {
-					if (td.type_params.len > 0) self.symtab.gen.struct_templates += self.generic_template(td.name, node, false);
-				} else if (td.type_params.len > 0) {
-					self.symtab.gen.alias_templates += self.generic_template(td.name, node, false);
-				} else {
-					self.symtab.gen.alias_decls += self.generic_template(td.name, node, false);
+	pub fn register_template(&self, did: DeclId) {
+		val dk = self.ast.decl(did).kind;
+		when (dk) {
+			is AstDeclKind.Struct as s -> {
+				if (!s.type_params.empty()) {
+					self.symtab.gen.struct_templates += self.generic_template(s.name, did, false);
 				}
 			}
-			is EnumDecl as e -> {
-				if (e.type_params.len > 0) {
-					val is_payload = e.members.any_ptr { m -> !m.payload.empty() };
-					if (e.underlying_type != null) {
-						self.report_error(node, "A payload enum cannot declare an underlying type");
+			is AstDeclKind.TypeAlias as td -> {
+				if (td.is_newtype) {
+					if (!td.type_params.empty()) {
+						self.symtab.gen.struct_templates += self.generic_template(td.name, did, false);
+					}
+				} else if (!td.type_params.empty()) {
+					self.symtab.gen.alias_templates += self.generic_template(td.name, did, false);
+				} else {
+					self.symtab.gen.alias_decls += self.generic_template(td.name, did, false);
+				}
+			}
+			is AstDeclKind.Enum as e -> {
+				if (!e.type_params.empty()) {
+					var is_payload = false;
+					for (i in 0..<e.members.count) {
+						if (!self.ast.enum_member_at(e.members, i).payload.empty()) {
+							is_payload = true;
+							break;
+						}
+					}
+					if (e.underlying_type.is_some()) {
+						self.emit_decl(did, ResolveDiag.payload_enum_underlying_type());
 					}
 					if (!is_payload) {
-						self.report_error(node, "Plain enum '${e.name}' cannot declare generic type parameters; use a payload enum");
+						self.emit_decl(did, ResolveDiag.plain_enum_generic_params(e.name));
 					} else {
-						self.symtab.gen.struct_templates += self.generic_template(e.name, node, false);
+						self.symtab.gen.struct_templates += self.generic_template(e.name, did, false);
 					}
 				}
 			}
-			is FnDecl as f -> {
-				if (f.type_params.len > 0) {
-					self.validate_fn_lambda_rules(node, f);
-					self.symtab.gen.fn_templates += self.generic_template(f.name, node, false);
+			is AstDeclKind.Fn as f -> {
+				if (!f.type_params.empty()) {
+					self.validate_fn_lambda_rules(did);
+					self.symtab.gen.fn_templates += self.generic_template(f.name, did, false);
 				}
 			}
-			is ImplDecl as im -> {
-				if (im.type_params.len > 0) {
-					for (m in im.methods) {
-						if (m is FnDecl as mf) self.validate_fn_lambda_rules(m, mf);
+			is AstDeclKind.Impl as im -> {
+				if (!im.type_params.empty()) {
+					for (i in 0..<im.methods.count) {
+						val md = self.ast.decl_at(im.methods, i);
+						if (self.ast.decl(md).kind is AstDeclKind.Fn) self.validate_fn_lambda_rules(md);
 					}
-					self.symtab.gen.impl_templates += self.generic_template(im.struct_name, node, true);
+					self.symtab.gen.impl_templates += self.generic_template(im.struct_name, did, true);
 				} else {
 					self.collect_generic_container_methods(im.methods, im.struct_name, false);
 				}
 			}
-			is ObjectDecl as obj -> {
+			is AstDeclKind.Object as obj -> {
 				self.collect_generic_container_methods(obj.methods, obj.name, true);
 			}
+			else -> {}
 		}
 	}
 
-	pub fn validate_fn_lambda_rules(&self, node: *AstNode, f: *FnDecl) {
-		if (f.return_type != null && f.return_type is FnType) {
-			self.report_error(f.return_type, "Function cannot return a lambda/closure type");
-		}
-		if (f.return_type != null && f.return_type is TupleType && !(f.operator && f.name == "unpack")) {
-			self.report_error(f.return_type, "Tuple return type '(...)' is only supported on 'op unpack'");
-		}
-		var fn_param_count = 0;
-		for (i, p in f.params) {
-			if (p.type_node != null && p.type_node is TupleType) {
-				self.report_error(p.type_node, "Tuple type '(...)' is only supported as the return type of 'op unpack'");
-			}
-			if (p.type_node != null && p.type_node is FnType) {
-				fn_param_count++;
-				if (p.default_val != null) {
-					self.report_error(node, "Lambda parameter '${p.name}' cannot have a default value");
+	pub fn validate_fn_lambda_rules(&self, did: DeclId) {
+		val d = self.ast.decl(did);
+		if (d.kind is AstDeclKind.Fn as f) {
+			if (f.return_type is .SOME as rt) {
+				val rk = self.ast.type_ref(rt.value).kind;
+				if (rk is AstTypeKind.Fn) {
+					self.emit_type(rt.value, ResolveDiag.fn_return_lambda());
 				}
-				if (fn_param_count > 1) {
-					self.report_error(p.type_node, "Function can have at most one lambda parameter");
-				} else if (i != f.params.len - 1) {
-					self.report_error(p.type_node, "Lambda parameter must be the last parameter of '${f.name}'");
+				if (rk is AstTypeKind.Tuple && !(f.operator && f.name == "unpack")) {
+					self.emit_type(rt.value, ResolveDiag.tuple_return_unpack_only());
 				}
 			}
-		}
-	}
-
-	pub fn collect_generic_container_methods(&self, *methods: List<&AstNode>, owner_name: str, is_object: bool) {
-		for (m in methods) {
-			if (m is FnDecl as f) {
-				if (f.type_params.empty()) continue;
-				self.validate_fn_lambda_rules(m, f);
-				if (is_object) {
-					for (p in f.params) {
-						if (p.name == "self") {
-							self.report_error(
-								m,
-								"Function '${f.name}' inside object '${owner_name}' cannot have a 'self' parameter; all object functions are static"
-							);
+			var fn_param_count = 0;
+			for (i in 0..<f.params.count) {
+				val p = self.ast.param_at(f.params, i);
+				if (p.type_ref is .SOME as pt) {
+					val pk = self.ast.type_ref(pt.value).kind;
+					if (pk is AstTypeKind.Tuple) {
+						self.emit_type(pt.value, ResolveDiag.tuple_param_unpack_only());
+					}
+					if (pk is AstTypeKind.Fn) {
+						fn_param_count++;
+						if (p.default_val.is_some()) {
+							self.emit_span(d.span, ResolveDiag.lambda_param_default(p.name));
+						}
+						if (fn_param_count > 1) {
+							self.emit_type(pt.value, ResolveDiag.multiple_lambda_params());
+						} else if (i != f.params.count - 1) {
+							self.emit_type(pt.value, ResolveDiag.lambda_param_must_be_last(f.name));
 						}
 					}
-				} else {
-					self.normalize_generic_self_param(f, owner_name, m.span);
 				}
-				self.symtab.gen.fn_templates += self.generic_template(f.name, m, true, owner_name);
 			}
 		}
 	}
 
-	fn normalize_generic_self_param(&self, f: &FnDecl, struct_name: str, span: Span) {
-		for (i in 0..<f.params.len) {
-			val p = f.params[i];
-			if (p.name != "self" || p.type_node != null) continue;
-
-			val prim = resolve_primitive_name(self.symtab.prims!, struct_name);
-			val named = self.arena.node(NodeData.NamedType(struct_name, List<&AstNode>(), ""), span);
-			val self_ty_node = if (prim != null) named
-				else when (p.receiver) {
-					Receiver.PTR_MUT -> self.arena.node(NodeData.PointerType(true, false, named), span);
-					Receiver.PTR_CONST -> self.arena.node(NodeData.PointerType(false, false, named), span);
-					else -> named;
-				};
-			f.params[i] = Param(p.name, self_ty_node, p.receiver, p.default_val);
+	pub fn collect_generic_container_methods(&self, methods: AstRange, owner_name: str, is_object: bool) {
+		for (i in 0..<methods.count) {
+			val md = self.ast.decl_at(methods, i);
+			val dk = self.ast.decl(md).kind;
+			if (dk is AstDeclKind.Fn as f) {
+				if (f.type_params.empty()) continue;
+				self.validate_fn_lambda_rules(md);
+				if (is_object) {
+					for (j in 0..<f.params.count) {
+						if (self.ast.param_at(f.params, j).name == "self") {
+							self.emit_decl(md, ResolveDiag.object_fn_no_self(f.name, owner_name));
+						}
+					}
+				}
+				self.symtab.gen.fn_templates += self.generic_template(f.name, md, true, owner_name);
+			}
 		}
 	}
 
 	pub fn generic_template(
-		&self, name: str, node: &AstNode,
+		&self, name: str, did: DeclId,
 		is_method: bool, self_type: str = ""
-	): *GenericTemplate => self.arena.create_val(
-		GenericTemplate(name, self.current_module, node, is_method, self_type)
+	): TemplateId => self.symtab.gen.add_template(
+		GenericTemplate(name, self.current_module, did, is_method, self_type)
 	);
 
-	pub fn template_in_module(*self, module: str, name: str): bool =>
-		self.symtab.gen.struct_templates.any { t -> t.name == name && t.module == module }
-		|| self.symtab.gen.alias_templates.any { a -> a.name == name && a.module == module }
-		|| self.symtab.gen.fn_templates.any { f -> f.name == name && f.module == module };
+	pub fn template_in_module(*self, module: str, name: str): bool {
+		for (tid in self.symtab.gen.struct_templates) {
+			val t = self.symtab.gen.template_at(tid);
+			if (t.name == name && t.module == module) return true;
+		}
+		for (tid in self.symtab.gen.alias_templates) {
+			val a = self.symtab.gen.template_at(tid);
+			if (a.name == name && a.module == module) return true;
+		}
+		for (tid in self.symtab.gen.fn_templates) {
+			val f = self.symtab.gen.template_at(tid);
+			if (f.name == name && f.module == module) return true;
+		}
+		return false;
+	}
 
-	pub fn find_instance_symbol(*self, name: str) => self.symtab.gen.find_instance_symbol(name);
+	pub fn find_instance_symbol(*self, name: str): Option<SymbolId> =>
+		self.symtab.gen.find_instance_symbol(name);
 
-	fn templates_of(*self, kind: TemplateKind): *List<*GenericTemplate> => when (kind) {
+	fn templates_of(*self, kind: TemplateKind): *List<TemplateId> => when (kind) {
 		TemplateKind.STRUCT -> self.symtab.gen.struct_templates;
 		TemplateKind.ALIAS -> self.symtab.gen.alias_templates;
 		TemplateKind.ALIAS_DECL -> self.symtab.gen.alias_decls;
@@ -168,36 +182,48 @@ impl TypeResolver {
 		return t.self_type == self_type;
 	}
 
-	fn find_template(*self, kind: TemplateKind, name: str, self_type: str = ""): ?*GenericTemplate {
+	fn find_template(*self, kind: TemplateKind, name: str, self_type: str = ""): Option<TemplateId> {
 		val list = self.templates_of(kind);
-		for (t in list) if (
-			self.template_fits(kind, t, name, self_type)
-			&& t.module == self.current_module
-		) return t;
-
-		val b = self.symtab.explicit_imports["${self.current_module}::${name}"];
-		if (b != null) for (t in list) if (
-			self.template_fits(kind, t, b.symbol_name, self_type)
-			&& t.module == b.module_name
-		) return t;
-
-		for (w in self.symtab.wildcard_imports) {
-			if (w.owner_module == self.current_module) {
-				for (t in list) if (
-					self.template_fits(kind, t, name, self_type)
-					&& t.module == w.module_name
-				) return t;
+		for (tid in list) {
+			val t = self.symtab.gen.template_at(tid);
+			if (self.template_fits(kind, t, name, self_type) && t.module == self.current_module) {
+				return Option<TemplateId>.SOME(tid);
 			}
 		}
 
-		for (t in list) if (self.template_fits(kind, t, name, self_type)) return t;
+		val b = self.symtab.explicit_imports["${self.current_module}::${name}"];
+		if (b != null) {
+			for (tid in list) {
+				val t = self.symtab.gen.template_at(tid);
+				if (self.template_fits(kind, t, b.symbol_name, self_type) && t.module == b.module_name) {
+					return Option<TemplateId>.SOME(tid);
+				}
+			}
+		}
 
-		return null;
+		for (w in self.symtab.wildcard_imports) {
+			if (w.owner_module == self.current_module) {
+				for (tid in list) {
+					val t = self.symtab.gen.template_at(tid);
+					if (self.template_fits(kind, t, name, self_type) && t.module == w.module_name) {
+						return Option<TemplateId>.SOME(tid);
+					}
+				}
+			}
+		}
+
+		for (tid in list) {
+			val t = self.symtab.gen.template_at(tid);
+			if (self.template_fits(kind, t, name, self_type)) return Option<TemplateId>.SOME(tid);
+		}
+
+		return Option<TemplateId>.NONE;
 	}
 
 	pub fn find_fn_template(*self, name: str) => self.find_template(TemplateKind.FN, name);
 
-	pub fn find_method_template(*self, name: str, self_type: str = "") => self.find_template(TemplateKind.METHOD, name, self_type);
+	pub fn find_method_template(*self, name: str, self_type: str = "") =>
+		self.find_template(TemplateKind.METHOD, name, self_type);
 
 	pub fn find_struct_template(*self, name: str) => self.find_template(TemplateKind.STRUCT, name);
 
@@ -205,132 +231,120 @@ impl TypeResolver {
 
 	pub fn find_alias_decl(*self, name: str) => self.find_template(TemplateKind.ALIAS_DECL, name);
 
-	pub fn type_token(*self, ty: *Type): str => when (ty) {
-		is TypePayload.Pointer as p -> {
-			val q = if (p.nullable) "q" else "";
-			val m = if (p.mutable) "mut_" else "";
-			yield "${q}${m}ptr_${self.type_token(p.pointee)}";
-		}
-		is TypePayload.Array as at -> "arr${at.length}_${self.type_token(at.elem)}";
-		is TypePayload.Struct as s -> s.info.name;
-		else -> when (ty.kind) {
-			DataType.NONE -> "none";
-			DataType.BOOL -> "bool";
-			DataType.CHAR -> "char";
-			DataType.I8 -> "i8";
-			DataType.I16 -> "i16";
-			DataType.I32 -> "i32";
-			DataType.I64 -> "i64";
-			DataType.ISZ -> "isz";
-			DataType.U8 -> "u8";
-			DataType.U16 -> "u16";
-			DataType.U32 -> "u32";
-			DataType.U64 -> "u64";
-			DataType.USZ -> "usz";
-			DataType.F32 -> "f32";
-			DataType.F64 -> "f64";
-			DataType.STR -> "str";
-			else -> "x";
-		};
-	};
-
-	pub fn ast_type_size(&self, node: *AstNode): usz {
-		if (node == null) return 8;
-		return when (node) {
-			is PointerType -> 8;
-
-			is ArrayType -> node.size * self.ast_type_size(node.element_type);
-
-			is NamedType -> {
-				val name = node.name;
-				val sym = self.symtab.lookup(name);
-				if (sym != null) yield sym.type_ptr.size;
-
-				yield when (name) {
-					"i8", "u8", "bool", "char" -> 1;
-					"i16", "u16" -> 2;
-					"i32", "u32", "f32" -> 4;
-					"i64", "u64", "isz", "usz", "f64" -> 8;
-					"str" -> 16;
-					else -> 8;
-				};
+	pub fn type_token(*self, tid: TypeId): str {
+		val ty = self.types[tid];
+		return when (ty.data) {
+			is TypePayload.Pointer as p -> {
+				val q = if (p.nullable) "q" else "";
+				val m = if (p.mutable) "mut_" else "";
+				yield "${q}${m}ptr_${self.type_token(p.pointee)}";
 			}
+			is TypePayload.Array as at -> "arr${at.length}_${self.type_token(at.elem)}";
+			is TypePayload.Struct as s -> self.types[s.sid].name;
+			is TypePayload.Enum as e -> self.types[e.eid].name;
+			else -> when (ty.kind) {
+				DataType.NONE -> "none";
+				DataType.BOOL -> "bool";
+				DataType.CHAR -> "char";
+				DataType.I8 -> "i8";
+				DataType.I16 -> "i16";
+				DataType.I32 -> "i32";
+				DataType.I64 -> "i64";
+				DataType.ISZ -> "isz";
+				DataType.U8 -> "u8";
+				DataType.U16 -> "u16";
+				DataType.U32 -> "u32";
+				DataType.U64 -> "u64";
+				DataType.USZ -> "usz";
+				DataType.F32 -> "f32";
+				DataType.F64 -> "f64";
+				DataType.STR -> "str";
+				else -> "x";
+			};
+		};
+	}
 
+	pub fn ast_type_size(&self, tid: TypeRefId): usz {
+		val tk = self.ast.type_ref(tid).kind;
+		return when (tk) {
+			is AstTypeKind.Pointer -> 8;
+			is AstTypeKind.Array as a -> a.size * self.ast_type_size(a.elem);
+			is AstTypeKind.Named as n -> {
+				val sym_opt = self.symtab.lookup(n.name);
+				if (sym_opt is .SOME as sid) yield self.types.type_size(self.symtab[sid.value].type_id);
+				yield prim_c_size(n.name) as usz;
+			}
 			else -> 8;
 		};
 	}
 
-	pub fn check_bounds(&self, tmpl: *GenericTemplate, *arg_asts: List<&AstNode>) {
-		val params = tmpl.params() ?: return;
-		for (i in 0..<params.len) {
-			val gp = params.at_ptr(i);
-			if (gp.bounds.empty() || i >= arg_asts.len) continue;
+	pub fn check_bounds_types(&self, tmpl_id: TemplateId, *args: List<TypeId>, err_span: Option<Span>) {
+		val tmpl = self.symtab.gen.template_at(tmpl_id);
+		val params = self.ast.decl_type_params(tmpl.decl);
+		if (params.empty()) return;
+		val has_env = !tmpl.env_names.empty();
+		val mark = if (has_env) self.subst.push(tmpl.env_names, tmpl.env_types, self.types.t_none()) else 0;
+		for (i in 0..<params.count) {
+			val gp = self.ast.generic_param_at(params, i);
+			if (gp.bounds.empty() || (i as usz) >= args.len) continue;
+			val bnames = self.ast.str_list(gp.bounds);
+			self.check_single_type_bounds(bnames, args[i as usz], err_span);
+		}
+		if (has_env) self.subst.pop(mark);
+	}
 
-			val arg = arg_asts[i];
-			val ty = self.resolve_ast_type(arg);
-			if ((ty?.kind ?: DataType.NONE) == DataType.NONE) continue;
-			if (ty.kind == DataType.FN) {
-				self.report_error(arg, "Lambda/closure type cannot be used as a generic type argument");
+	fn check_single_type_bounds(&self, *bounds: List<str>, ty: TypeId, err_span: Option<Span>) {
+		val tk = self.types.type_kind(ty);
+		if (tk == DataType.NONE) return;
+		if (tk == DataType.FN) {
+			if (err_span is .SOME as sp) self.emit_span(sp.value, ResolveDiag.generic_arg_lambda());
+			return;
+		}
+
+		var cur_ty = ty;
+		if (self.types[cur_ty].data is TypePayload.Pointer as p) cur_ty = p.pointee;
+
+		var aname = "";
+		val cd = self.types[cur_ty].data;
+		if (cd is TypePayload.Struct as s) {
+			aname = self.types[s.sid].name;
+		} else {
+			val prim = prim_kind_name(self.types.type_kind(cur_ty));
+			if (prim != "none") aname = prim;
+			else aname = self.types.type_name(cur_ty);
+		}
+
+		for (b in bounds) {
+			val bt_opt = self.types.find_trait(b);
+			if (bt_opt is .NONE) {
+				if (err_span is .SOME as sp) self.emit_span(sp.value, ResolveDiag.unknown_trait_bound(b));
 				continue;
 			}
-
-			var cur_ty = ty;
-			if (cur_ty is TypePayload.Pointer as p) cur_ty = p.pointee;
-
-			var aname = "";
-			if (cur_ty is TypePayload.Struct as s) {
-				aname = s.info.name;
-			} else {
-				val prim = primitive_type_name(cur_ty);
-				if (prim != "none") aname = prim;
-				else aname = cur_ty.to_str();
-			}
-
-			for (b in gp.bounds) {
-				val bt = self.symtab.find_trait(b);
-				if (bt == null) {
-					self.report_error(arg, "Unknown trait bound '${b}'");
-					continue;
-				}
-				if (!bt.has_impl(aname)) {
-					self.report_error(arg, "Type '${aname}' does not implement trait '${b}'");
-				}
+			val bt_id = when (bt_opt) {
+				is .SOME as bi -> bi.value;
+				is .NONE -> TraitId(0);
+			};
+			if (!self.types[bt_id].has_impl(aname)) {
+				if (err_span is .SOME as sp) self.emit_span(sp.value, ResolveDiag.missing_trait_bound(aname, b));
 			}
 		}
 	}
 
-	pub fn alloc_subst(
-		&self,
-		*names: List<str>,
-		*args: List<&AstNode>
-	) => self.arena.create_val(GenericSubst(names.clone(), args.clone()));
-
-	pub fn queue_decl(&self, module: str, node: &AstNode) {
-		val marker = self.arena.node(
-			NodeData.ModuleDecl(module.split('.'), module),
-			node.span
-		);
-
-		self.symtab.gen.instances += marker;
-		self.symtab.gen.instances += node;
-	}
-
-	pub fn drain_instances(&self) {
-		var i: usz = 0;
-		while (i + 1 < self.symtab.gen.instances.len) {
-			val marker = self.symtab.gen.instances[i];
-			val decl = self.symtab.gen.instances[i + 1];
-			i += 2;
-
-			if (marker is ModuleDecl as m) {
-				self.current_module = m.full_path;
-				self.symtab.set_current_module(m.full_path);
-			}
-
-			if (decl is [FnDecl, ImplDecl]) continue;
-
-			self.rewrite_generics(decl);
+	pub fn check_bounds(&self, tmpl_id: TemplateId, *arg_asts: List<TypeRefId>) {
+		val tmpl = self.symtab.gen.template_at(tmpl_id);
+		val params = self.ast.decl_type_params(tmpl.decl);
+		if (params.empty()) return;
+		val has_env = !tmpl.env_names.empty();
+		val mark = if (has_env) self.subst.push(tmpl.env_names, tmpl.env_types, self.types.t_none()) else 0;
+		for (i in 0..<params.count) {
+			val gp = self.ast.generic_param_at(params, i);
+			if (gp.bounds.empty() || (i as usz) >= arg_asts.len) continue;
+			val arg = arg_asts[i as usz];
+			val ty = self.resolve_ast_type(arg);
+			val bnames = self.ast.str_list(gp.bounds);
+			self.check_single_type_bounds(bnames, ty, Option<Span>.SOME(self.ast.type_ref_span(arg)));
 		}
+		if (has_env) self.subst.pop(mark);
 	}
 
 }

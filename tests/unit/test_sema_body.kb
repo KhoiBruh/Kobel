@@ -2,15 +2,16 @@ mod test.bootstrap_sema_body;
 
 use std.io.print;
 use std.io.println;
-use std.memory.Arena;
+use compiler.ast.*;
 
 use compiler.ast.*;
 use compiler.lexer.Lexer;
 use compiler.parser.*;
 
-use compiler.semantic.types.DataType;
-use compiler.semantic.symbols.SymbolTable;
+use compiler.semantic.types.*;
+use compiler.semantic.symbols.SymbolStore;
 use compiler.semantic.checker.BodyChecker;
+use std.option.Option;
 
 
 fn assert_true(cond: bool, msg: str) {
@@ -54,12 +55,13 @@ fn test_valid_program() {
 	var lexer = Lexer(src);
 	val tokens = lexer.tokenize();
 
-	var arena = Arena();
-	var parser = Parser(tokens, arena);
+	var ast = AstStore();
+	var parser = Parser(tokens, ast);
 	val prog = parser.parse_program();
 
-	var bp_symtab = SymbolTable();
-	var bp = BodyChecker(bp_symtab);
+	var bp_types = TypeStore();
+	var bp_symtab = SymbolStore();
+	var bp = BodyChecker(ast, bp_types, bp_symtab);
 	bp.check_program(prog);
 
 	assert_eq_usz(bp.errors.len, 0, "Valid program must have 0 semantic errors");
@@ -80,12 +82,13 @@ fn test_undeclared_identifier() {
 	var lexer = Lexer(src);
 	val tokens = lexer.tokenize();
 
-	var arena = Arena();
-	var parser = Parser(tokens, arena);
+	var ast = AstStore();
+	var parser = Parser(tokens, ast);
 	val prog = parser.parse_program();
 
-	var bp_symtab = SymbolTable();
-	var bp = BodyChecker(bp_symtab);
+	var bp_types = TypeStore();
+	var bp_symtab = SymbolStore();
+	var bp = BodyChecker(ast, bp_types, bp_symtab);
 	bp.check_program(prog);
 
 	assert_true(bp.errors.len >= 1, "Must catch undeclared identifier error");
@@ -106,12 +109,13 @@ fn test_type_mismatch() {
 	var lexer = Lexer(src);
 	val tokens = lexer.tokenize();
 
-	var arena = Arena();
-	var parser = Parser(tokens, arena);
+	var ast = AstStore();
+	var parser = Parser(tokens, ast);
 	val prog = parser.parse_program();
 
-	var bp_symtab = SymbolTable();
-	var bp = BodyChecker(bp_symtab);
+	var bp_types = TypeStore();
+	var bp_symtab = SymbolStore();
+	var bp = BodyChecker(ast, bp_types, bp_symtab);
 	bp.check_program(prog);
 
 	assert_true(bp.errors.len >= 1, "Must catch type mismatch error");
@@ -134,12 +138,13 @@ fn test_condition_not_bool() {
 	var lexer = Lexer(src);
 	val tokens = lexer.tokenize();
 
-	var arena = Arena();
-	var parser = Parser(tokens, arena);
+	var ast = AstStore();
+	var parser = Parser(tokens, ast);
 	val prog = parser.parse_program();
 
-	var bp_symtab = SymbolTable();
-	var bp = BodyChecker(bp_symtab);
+	var bp_types = TypeStore();
+	var bp_symtab = SymbolStore();
+	var bp = BodyChecker(ast, bp_types, bp_symtab);
 	bp.check_program(prog);
 
 	assert_true(bp.errors.len >= 1, "Must catch non-bool condition error");
@@ -160,12 +165,13 @@ fn test_return_type_mismatch() {
 	var lexer = Lexer(src);
 	val tokens = lexer.tokenize();
 
-	var arena = Arena();
-	var parser = Parser(tokens, arena);
+	var ast = AstStore();
+	var parser = Parser(tokens, ast);
 	val prog = parser.parse_program();
 
-	var bp_symtab = SymbolTable();
-	var bp = BodyChecker(bp_symtab);
+	var bp_types = TypeStore();
+	var bp_symtab = SymbolStore();
+	var bp = BodyChecker(ast, bp_types, bp_symtab);
 	bp.check_program(prog);
 
 	assert_true(bp.errors.len >= 1, "Must catch return type mismatch error");
@@ -185,10 +191,11 @@ fn test_val_immutability() {
 		}
 	""";
 	var l1 = Lexer(src1);
-	var arena = Arena();
-	var p1 = Parser(l1.tokenize(), arena);
-	var bp1_symtab = SymbolTable();
-	var bp1 = BodyChecker(bp1_symtab);
+	var ast = AstStore();
+	var p1 = Parser(l1.tokenize(), ast);
+	var bp1_types = TypeStore();
+	var bp1_symtab = SymbolStore();
+	var bp1 = BodyChecker(ast, bp1_types, bp1_symtab);
 	bp1.check_program(p1.parse_program());
 	assert_true(bp1.errors.len >= 1, "Must catch assignment to val variable");
 
@@ -200,9 +207,10 @@ fn test_val_immutability() {
 		}
 	""";
 	var l2 = Lexer(src2);
-	var p2 = Parser(l2.tokenize(), arena);
-	var bp2_symtab = SymbolTable();
-	var bp2 = BodyChecker(bp2_symtab);
+	var p2 = Parser(l2.tokenize(), ast);
+	var bp2_types = TypeStore();
+	var bp2_symtab = SymbolStore();
+	var bp2 = BodyChecker(ast, bp2_types, bp2_symtab);
 	bp2.check_program(p2.parse_program());
 	assert_true(bp2.errors.len >= 1, "Must catch compound assignment to val variable");
 
@@ -214,9 +222,10 @@ fn test_val_immutability() {
 		}
 	""";
 	var l3 = Lexer(src3);
-	var p3 = Parser(l3.tokenize(), arena);
-	var bp3_symtab = SymbolTable();
-	var bp3 = BodyChecker(bp3_symtab);
+	var p3 = Parser(l3.tokenize(), ast);
+	var bp3_types = TypeStore();
+	var bp3_symtab = SymbolStore();
+	var bp3 = BodyChecker(ast, bp3_types, bp3_symtab);
 	bp3.check_program(p3.parse_program());
 	assert_true(bp3.errors.len >= 1, "Must catch update on val variable");
 
@@ -227,9 +236,10 @@ fn test_val_immutability() {
 		}
 	""";
 	var l4 = Lexer(src4);
-	var p4 = Parser(l4.tokenize(), arena);
-	var bp4_symtab = SymbolTable();
-	var bp4 = BodyChecker(bp4_symtab);
+	var p4 = Parser(l4.tokenize(), ast);
+	var bp4_types = TypeStore();
+	var bp4_symtab = SymbolStore();
+	var bp4 = BodyChecker(ast, bp4_types, bp4_symtab);
 	bp4.check_program(p4.parse_program());
 	assert_true(bp4.errors.len >= 1, "Must catch assignment to immutable parameter");
 
@@ -243,9 +253,10 @@ fn test_val_immutability() {
 		}
 	""";
 	var l5 = Lexer(src5);
-	var p5 = Parser(l5.tokenize(), arena);
-	var bp5_symtab = SymbolTable();
-	var bp5 = BodyChecker(bp5_symtab);
+	var p5 = Parser(l5.tokenize(), ast);
+	var bp5_types = TypeStore();
+	var bp5_symtab = SymbolStore();
+	var bp5 = BodyChecker(ast, bp5_types, bp5_symtab);
 	bp5.check_program(p5.parse_program());
 	assert_true(bp5.errors.len >= 1, "Must catch field mutation on *self");
 
@@ -266,9 +277,10 @@ fn test_val_immutability() {
 		}
 	""";
 	var l6 = Lexer(src6);
-	var p6 = Parser(l6.tokenize(), arena);
-	var bp6_symtab = SymbolTable();
-	var bp6 = BodyChecker(bp6_symtab);
+	var p6 = Parser(l6.tokenize(), ast);
+	var bp6_types = TypeStore();
+	var bp6_symtab = SymbolStore();
+	var bp6 = BodyChecker(ast, bp6_types, bp6_symtab);
 	bp6.check_program(p6.parse_program());
 	assert_eq_usz(bp6.errors.len, 0, "Mutations on var must produce 0 errors");
 
@@ -286,9 +298,10 @@ fn test_val_immutability() {
 		}
 	""";
 	var l7 = Lexer(src7);
-	var p7 = Parser(l7.tokenize(), arena);
-	var bp7_symtab = SymbolTable();
-	var bp7 = BodyChecker(bp7_symtab);
+	var p7 = Parser(l7.tokenize(), ast);
+	var bp7_types = TypeStore();
+	var bp7_symtab = SymbolStore();
+	var bp7 = BodyChecker(ast, bp7_types, bp7_symtab);
 	bp7.check_program(p7.parse_program());
 	assert_true(bp7.errors.len >= 1, "Must catch mutating method call on val variable");
 
@@ -301,9 +314,10 @@ fn test_val_immutability() {
 		}
 	""";
 	var l8 = Lexer(src8);
-	var p8 = Parser(l8.tokenize(), arena);
-	var bp8_symtab = SymbolTable();
-	var bp8 = BodyChecker(bp8_symtab);
+	var p8 = Parser(l8.tokenize(), ast);
+	var bp8_types = TypeStore();
+	var bp8_symtab = SymbolStore();
+	var bp8 = BodyChecker(ast, bp8_types, bp8_symtab);
 	bp8.check_program(p8.parse_program());
 	assert_true(bp8.errors.len >= 1, "Must catch field mutation on val variable");
 
@@ -314,9 +328,10 @@ fn test_val_immutability() {
 		}
 	""";
 	var l9 = Lexer(src9);
-	var p9 = Parser(l9.tokenize(), arena);
-	var bp9_symtab = SymbolTable();
-	var bp9 = BodyChecker(bp9_symtab);
+	var p9 = Parser(l9.tokenize(), ast);
+	var bp9_types = TypeStore();
+	var bp9_symtab = SymbolStore();
+	var bp9 = BodyChecker(ast, bp9_types, bp9_symtab);
 	bp9.check_program(p9.parse_program());
 	assert_true(bp9.errors.len >= 1, "Must catch write call on read-only pointer");
 
@@ -334,9 +349,10 @@ fn test_val_immutability() {
 		}
 	""";
 	var l10 = Lexer(src10);
-	var p10 = Parser(l10.tokenize(), arena);
-	var bp10_symtab = SymbolTable();
-	var bp10 = BodyChecker(bp10_symtab);
+	var p10 = Parser(l10.tokenize(), ast);
+	var bp10_types = TypeStore();
+	var bp10_symtab = SymbolStore();
+	var bp10 = BodyChecker(ast, bp10_types, bp10_symtab);
 	bp10.check_program(p10.parse_program());
 	assert_true(bp10.errors.len >= 1, "Must catch use of moved value");
 
@@ -351,9 +367,10 @@ fn test_val_immutability() {
 		}
 	""";
 	var l11 = Lexer(src11);
-	var p11 = Parser(l11.tokenize(), arena);
-	var bp11_symtab = SymbolTable();
-	var bp11 = BodyChecker(bp11_symtab);
+	var p11 = Parser(l11.tokenize(), ast);
+	var bp11_types = TypeStore();
+	var bp11_symtab = SymbolStore();
+	var bp11 = BodyChecker(ast, bp11_types, bp11_symtab);
 	bp11.check_program(p11.parse_program());
 	assert_true(bp11.errors.len >= 1, "Must catch move method call on pointer receiver");
 
@@ -373,9 +390,10 @@ fn test_val_immutability() {
 		}
 	""";
 	var l12 = Lexer(src12);
-	var p12 = Parser(l12.tokenize(), arena);
-	var bp12_symtab = SymbolTable();
-	var bp12 = BodyChecker(bp12_symtab);
+	var p12 = Parser(l12.tokenize(), ast);
+	var bp12_types = TypeStore();
+	var bp12_symtab = SymbolStore();
+	var bp12 = BodyChecker(ast, bp12_types, bp12_symtab);
 	bp12.check_program(p12.parse_program());
 	assert_eq_usz(bp12.errors.len, 0, "Early-return branch move must not poison fallthrough");
 
@@ -394,9 +412,10 @@ fn test_val_immutability() {
 		}
 	""";
 	var l13 = Lexer(src13);
-	var p13 = Parser(l13.tokenize(), arena);
-	var bp13_symtab = SymbolTable();
-	var bp13 = BodyChecker(bp13_symtab);
+	var p13 = Parser(l13.tokenize(), ast);
+	var bp13_types = TypeStore();
+	var bp13_symtab = SymbolStore();
+	var bp13 = BodyChecker(ast, bp13_types, bp13_symtab);
 	bp13.check_program(p13.parse_program());
 	assert_true(bp13.errors.len >= 1, "Must catch use of value moved in non-diverging branch");
 
@@ -423,34 +442,59 @@ fn test_val_immutability() {
 		}
 	""";
 	var l14 = Lexer(src14);
-	var p14 = Parser(l14.tokenize(), arena);
+	var p14 = Parser(l14.tokenize(), ast);
 	val prog14 = p14.parse_program();
-	var bp14_symtab = SymbolTable();
-	var bp14 = BodyChecker(bp14_symtab);
+	var bp14_types = TypeStore();
+	var bp14_symtab = SymbolStore();
+	var bp14 = BodyChecker(ast, bp14_types, bp14_symtab);
 	bp14.check_program(prog14);
 	assert_eq_usz(bp14.errors.len, 0, "Deferred untyped int variable inference must typecheck cleanly");
-	if (prog14 is Program as pr14) {
+	val pk14 = ast.decl(prog14).kind;
+	if (pk14 is AstDeclKind.Program as pr14) {
 		// count_len: var total = 0 -> usz
-		if (pr14.declarations[0] is FnDecl as f0 && f0.body is BlockStmt as b0 && b0.statements[0] is VarDeclStmt) {
-			val ty0 = bp14.symtab.get_var_type(b0.statements[0]);
-			assert_true(ty0 != null, "total must have inferred var type");
-			assert_true(ty0!.kind == DataType.USZ, "total += s.len must infer usz");
+		val f0k = ast.decl(ast.decl_at(pr14.decls, 0)).kind;
+		if (f0k is AstDeclKind.Fn as f0 && f0.body is .SOME as b0id) {
+			val b0k = ast.stmt(b0id.value).kind;
+			if (b0k is AstStmtKind.Block as b0) {
+				val s0 = ast.stmt_at(b0.statements, 0);
+				if (ast.stmt(s0).kind is AstStmtKind.VarDecl) {
+					val ty0 = bp14.symtab.get_stmt_var_type(s0);
+					assert_true(ty0 is .SOME, "total must have inferred var type");
+					if (ty0 is .SOME as t0) assert_true(bp14.types.type_kind(t0.value) == DataType.USZ, "total += s.len must infer usz");
+				}
+			}
 		}
 		// count_inc: var n = 0 -> usz (via return), var i = 0 -> usz (via i < s.len)
-		if (pr14.declarations[1] is FnDecl as f1 && f1.body is BlockStmt as b1) {
-			if (b1.statements[0] is VarDeclStmt) {
-				val ty1 = bp14.symtab.get_var_type(b1.statements[0]);
-				assert_true(ty1 != null && ty1.kind == DataType.USZ, "n++ + return n must infer usz");
-			}
-			if (b1.statements[1] is VarDeclStmt) {
-				val ty2 = bp14.symtab.get_var_type(b1.statements[1]);
-				assert_true(ty2 != null && ty2.kind == DataType.USZ, "i < s.len must infer usz");
+		val f1k = ast.decl(ast.decl_at(pr14.decls, 1)).kind;
+		if (f1k is AstDeclKind.Fn as f1 && f1.body is .SOME as b1id) {
+			val b1k = ast.stmt(b1id.value).kind;
+			if (b1k is AstStmtKind.Block as b1) {
+				val s0 = ast.stmt_at(b1.statements, 0);
+				if (ast.stmt(s0).kind is AstStmtKind.VarDecl) {
+					val ty1 = bp14.symtab.get_stmt_var_type(s0);
+					if (ty1 is .SOME as t1) assert_true(bp14.types.type_kind(t1.value) == DataType.USZ, "n++ + return n must infer usz");
+					else assert_true(false, "n++ + return n must infer usz");
+				}
+				val s1 = ast.stmt_at(b1.statements, 1);
+				if (ast.stmt(s1).kind is AstStmtKind.VarDecl) {
+					val ty2 = bp14.symtab.get_stmt_var_type(s1);
+					if (ty2 is .SOME as t2) assert_true(bp14.types.type_kind(t2.value) == DataType.USZ, "i < s.len must infer usz");
+					else assert_true(false, "i < s.len must infer usz");
+				}
 			}
 		}
 		// signed_neg: var neg = -1 -> i64 (via return)
-		if (pr14.declarations[2] is FnDecl as f2 && f2.body is BlockStmt as b2 && b2.statements[0] is VarDeclStmt) {
-			val ty3 = bp14.symtab.get_var_type(b2.statements[0]);
-			assert_true(ty3 != null && ty3.kind == DataType.I64, "neg = -1 + return i64 must infer i64");
+		val f2k = ast.decl(ast.decl_at(pr14.decls, 2)).kind;
+		if (f2k is AstDeclKind.Fn as f2 && f2.body is .SOME as b2id) {
+			val b2k = ast.stmt(b2id.value).kind;
+			if (b2k is AstStmtKind.Block as b2) {
+				val s0 = ast.stmt_at(b2.statements, 0);
+				if (ast.stmt(s0).kind is AstStmtKind.VarDecl) {
+					val ty3 = bp14.symtab.get_stmt_var_type(s0);
+					if (ty3 is .SOME as t3) assert_true(bp14.types.type_kind(t3.value) == DataType.I64, "neg = -1 + return i64 must infer i64");
+					else assert_true(false, "neg = -1 + return i64 must infer i64");
+				}
+			}
 		}
 	}
 
@@ -466,10 +510,11 @@ fn test_elvis_jump_restriction() {
 		}
 	""";
 	var l1 = Lexer(src1);
-	var arena = Arena();
-	var p1 = Parser(l1.tokenize(), arena);
-	var bp1_symtab = SymbolTable();
-	var bp1 = BodyChecker(bp1_symtab);
+	var ast = AstStore();
+	var p1 = Parser(l1.tokenize(), ast);
+	var bp1_types = TypeStore();
+	var bp1_symtab = SymbolStore();
+	var bp1 = BodyChecker(ast, bp1_types, bp1_symtab);
 	bp1.check_program(p1.parse_program());
 	assert_eq_usz(bp1.errors.len, 0, "Elvis with return in variable declaration must be allowed");
 
@@ -482,9 +527,10 @@ fn test_elvis_jump_restriction() {
 		}
 	""";
 	var l2 = Lexer(src2);
-	var p2 = Parser(l2.tokenize(), arena);
-	var bp2_symtab = SymbolTable();
-	var bp2 = BodyChecker(bp2_symtab);
+	var p2 = Parser(l2.tokenize(), ast);
+	var bp2_types = TypeStore();
+	var bp2_symtab = SymbolStore();
+	var bp2 = BodyChecker(ast, bp2_types, bp2_symtab);
 	bp2.check_program(p2.parse_program());
 	assert_eq_usz(bp2.errors.len, 0, "Elvis with return in assignment must be allowed");
 
@@ -496,9 +542,10 @@ fn test_elvis_jump_restriction() {
 		}
 	""";
 	var l3 = Lexer(src3);
-	var p3 = Parser(l3.tokenize(), arena);
-	var bp3_symtab = SymbolTable();
-	var bp3 = BodyChecker(bp3_symtab);
+	var p3 = Parser(l3.tokenize(), ast);
+	var bp3_types = TypeStore();
+	var bp3_symtab = SymbolStore();
+	var bp3 = BodyChecker(ast, bp3_types, bp3_symtab);
 	bp3.check_program(p3.parse_program());
 	assert_eq_usz(bp3.errors.len, 0, "Elvis with return in statement expression must be allowed");
 
@@ -510,9 +557,10 @@ fn test_elvis_jump_restriction() {
 		}
 	""";
 	var l4 = Lexer(src4);
-	var p4 = Parser(l4.tokenize(), arena);
-	var bp4_symtab = SymbolTable();
-	var bp4 = BodyChecker(bp4_symtab);
+	var p4 = Parser(l4.tokenize(), ast);
+	var bp4_types = TypeStore();
+	var bp4_symtab = SymbolStore();
+	var bp4 = BodyChecker(ast, bp4_types, bp4_symtab);
 	bp4.check_program(p4.parse_program());
 	assert_true(bp4.errors.len >= 1, "Elvis with return in call argument must be rejected");
 
@@ -524,9 +572,10 @@ fn test_elvis_jump_restriction() {
 		}
 	""";
 	var l5 = Lexer(src5);
-	var p5 = Parser(l5.tokenize(), arena);
-	var bp5_symtab = SymbolTable();
-	var bp5 = BodyChecker(bp5_symtab);
+	var p5 = Parser(l5.tokenize(), ast);
+	var bp5_types = TypeStore();
+	var bp5_symtab = SymbolStore();
+	var bp5 = BodyChecker(ast, bp5_types, bp5_symtab);
 	bp5.check_program(p5.parse_program());
 	assert_true(bp5.errors.len >= 1, "Elvis with return in binary sub-expression must be rejected");
 
@@ -537,9 +586,10 @@ fn test_elvis_jump_restriction() {
 		}
 	""";
 	var l6 = Lexer(src6);
-	var p6 = Parser(l6.tokenize(), arena);
-	var bp6_symtab = SymbolTable();
-	var bp6 = BodyChecker(bp6_symtab);
+	var p6 = Parser(l6.tokenize(), ast);
+	var bp6_types = TypeStore();
+	var bp6_symtab = SymbolStore();
+	var bp6 = BodyChecker(ast, bp6_types, bp6_symtab);
 	bp6.check_program(p6.parse_program());
 	assert_true(bp6.errors.len >= 1, "Elvis with return in if condition must be rejected");
 
@@ -554,10 +604,11 @@ fn test_defer_restrictions() {
 		}
 	""";
 	var l1 = Lexer(src1);
-	var arena = Arena();
-	var p1 = Parser(l1.tokenize(), arena);
-	var bp1_symtab = SymbolTable();
-	var bp1 = BodyChecker(bp1_symtab);
+	var ast = AstStore();
+	var p1 = Parser(l1.tokenize(), ast);
+	var bp1_types = TypeStore();
+	var bp1_symtab = SymbolStore();
+	var bp1 = BodyChecker(ast, bp1_types, bp1_symtab);
 	bp1.check_program(p1.parse_program());
 	assert_true(bp1.errors.len >= 1, "Return inside defer must be rejected");
 
@@ -570,9 +621,10 @@ fn test_defer_restrictions() {
 		}
 	""";
 	var l2 = Lexer(src2);
-	var p2 = Parser(l2.tokenize(), arena);
-	var bp2_symtab = SymbolTable();
-	var bp2 = BodyChecker(bp2_symtab);
+	var p2 = Parser(l2.tokenize(), ast);
+	var bp2_types = TypeStore();
+	var bp2_symtab = SymbolStore();
+	var bp2 = BodyChecker(ast, bp2_types, bp2_symtab);
 	bp2.check_program(p2.parse_program());
 	assert_true(bp2.errors.len >= 1, "Break inside defer must be rejected");
 
@@ -585,9 +637,10 @@ fn test_defer_restrictions() {
 		}
 	""";
 	var l3 = Lexer(src3);
-	var p3 = Parser(l3.tokenize(), arena);
-	var bp3_symtab = SymbolTable();
-	var bp3 = BodyChecker(bp3_symtab);
+	var p3 = Parser(l3.tokenize(), ast);
+	var bp3_types = TypeStore();
+	var bp3_symtab = SymbolStore();
+	var bp3 = BodyChecker(ast, bp3_types, bp3_symtab);
 	bp3.check_program(p3.parse_program());
 	assert_true(bp3.errors.len >= 1, "Continue inside defer must be rejected");
 
@@ -600,9 +653,10 @@ fn test_defer_restrictions() {
 		}
 	""";
 	var l4 = Lexer(src4);
-	var p4 = Parser(l4.tokenize(), arena);
-	var bp4_symtab = SymbolTable();
-	var bp4 = BodyChecker(bp4_symtab);
+	var p4 = Parser(l4.tokenize(), ast);
+	var bp4_types = TypeStore();
+	var bp4_symtab = SymbolStore();
+	var bp4 = BodyChecker(ast, bp4_types, bp4_symtab);
 	bp4.check_program(p4.parse_program());
 	assert_true(bp4.errors.len >= 1, "Nested defer inside defer must be rejected");
 
@@ -620,10 +674,11 @@ fn test_interpolation_requires_to_str() {
 		}
 	""";
 	var l1 = Lexer(src1);
-	var arena = Arena();
-	var p1 = Parser(l1.tokenize(), arena);
-	var bp1_symtab = SymbolTable();
-	var bp1 = BodyChecker(bp1_symtab);
+	var ast = AstStore();
+	var p1 = Parser(l1.tokenize(), ast);
+	var bp1_types = TypeStore();
+	var bp1_symtab = SymbolStore();
+	var bp1 = BodyChecker(ast, bp1_types, bp1_symtab);
 	bp1.check_program(p1.parse_program());
 	assert_true(bp1.errors.len >= 1, "Interpolation of struct without Stringer must be rejected");
 
@@ -640,9 +695,10 @@ fn test_interpolation_requires_to_str() {
 		}
 	""";
 	var l2 = Lexer(src2);
-	var p2 = Parser(l2.tokenize(), arena);
-	var bp2_symtab = SymbolTable();
-	var bp2 = BodyChecker(bp2_symtab);
+	var p2 = Parser(l2.tokenize(), ast);
+	var bp2_types = TypeStore();
+	var bp2_symtab = SymbolStore();
+	var bp2 = BodyChecker(ast, bp2_types, bp2_symtab);
 	bp2.check_program(p2.parse_program());
 	assert_true(bp2.errors.len >= 1, "Interpolation with ad-hoc to_str without Stringer trait must be rejected");
 
@@ -661,10 +717,11 @@ fn test_cast_null_to_non_null_pointer_rejected() {
 		}
 	""";
 	var l = Lexer(src);
-	var arena = Arena();
-	var p = Parser(l.tokenize(), arena);
-	var bp_symtab = SymbolTable();
-	var bp = BodyChecker(bp_symtab);
+	var ast = AstStore();
+	var p = Parser(l.tokenize(), ast);
+	var bp_types = TypeStore();
+	var bp_symtab = SymbolStore();
+	var bp = BodyChecker(ast, bp_types, bp_symtab);
 	bp.check_program(p.parse_program());
 
 	assert_true(bp.errors.len >= 2, "Casting null or nullable pointer to non-nullable pointer must be rejected");
@@ -681,10 +738,11 @@ fn test_unused_mutability_warning() {
 		}
 	""";
 	var l = Lexer(src);
-	var arena = Arena();
-	var p = Parser(l.tokenize(), arena);
-	var bp_symtab = SymbolTable();
-	var bp = BodyChecker(bp_symtab);
+	var ast = AstStore();
+	var p = Parser(l.tokenize(), ast);
+	var bp_types = TypeStore();
+	var bp_symtab = SymbolStore();
+	var bp = BodyChecker(ast, bp_types, bp_symtab);
 	bp.check_program(p.parse_program());
 
 	assert_eq_usz(bp.errors.len, 0, "No errors expected");
@@ -706,10 +764,11 @@ fn test_destructure_nullable_pointer_error() {
 		}
 	""";
 	var l = Lexer(src);
-	var arena = Arena();
-	var p = Parser(l.tokenize(), arena);
-	var bp_symtab = SymbolTable();
-	var bp = BodyChecker(bp_symtab);
+	var ast = AstStore();
+	var p = Parser(l.tokenize(), ast);
+	var bp_types = TypeStore();
+	var bp_symtab = SymbolStore();
+	var bp = BodyChecker(ast, bp_types, bp_symtab);
 	bp.check_program(p.parse_program());
 
 	assert_true(bp.errors.len > 0, "Destructuring nullable pointer must produce an error");
@@ -726,10 +785,11 @@ fn test_when_subject_and_implicit_dot_restrictions() {
 		};
 	""";
 	var l1 = Lexer(src1);
-	var arena = Arena();
-	var p1 = Parser(l1.tokenize(), arena);
-	var bp1_symtab = SymbolTable();
-	var bp1 = BodyChecker(bp1_symtab);
+	var ast = AstStore();
+	var p1 = Parser(l1.tokenize(), ast);
+	var bp1_types = TypeStore();
+	var bp1_symtab = SymbolStore();
+	var bp1 = BodyChecker(ast, bp1_types, bp1_symtab);
 	bp1.check_program(p1.parse_program());
 	assert_true(bp1.errors.len >= 1, "Function call in when subject must be rejected");
 
@@ -738,9 +798,10 @@ fn test_when_subject_and_implicit_dot_restrictions() {
 		fn test(s: str): bool => .empty();
 	""";
 	var l2 = Lexer(src2);
-	var p2 = Parser(l2.tokenize(), arena);
-	var bp2_symtab = SymbolTable();
-	var bp2 = BodyChecker(bp2_symtab);
+	var p2 = Parser(l2.tokenize(), ast);
+	var bp2_types = TypeStore();
+	var bp2_symtab = SymbolStore();
+	var bp2 = BodyChecker(ast, bp2_types, bp2_symtab);
 	bp2.check_program(p2.parse_program());
 	assert_true(bp2.errors.len >= 1, "Leading '.' outside when subject must be rejected");
 
@@ -752,9 +813,10 @@ fn test_when_subject_and_implicit_dot_restrictions() {
 		};
 	""";
 	var l3 = Lexer(src3);
-	var p3 = Parser(l3.tokenize(), arena);
-	var bp3_symtab = SymbolTable();
-	var bp3 = BodyChecker(bp3_symtab);
+	var p3 = Parser(l3.tokenize(), ast);
+	var bp3_types = TypeStore();
+	var bp3_symtab = SymbolStore();
+	var bp3 = BodyChecker(ast, bp3_types, bp3_symtab);
 	bp3.check_program(p3.parse_program());
 	assert_true(bp3.errors.len >= 1, "Non-bool implicit subject pattern in when must be rejected");
 
@@ -763,10 +825,11 @@ fn test_when_subject_and_implicit_dot_restrictions() {
 
 fn check_single_error(src: str, desc: str) {
 	var l = Lexer(src);
-	var arena = Arena();
-	var p = Parser(l.tokenize(), arena);
-	var bp_symtab = SymbolTable();
-	var bp = BodyChecker(bp_symtab);
+	var ast = AstStore();
+	var p = Parser(l.tokenize(), ast);
+	var bp_types = TypeStore();
+	var bp_symtab = SymbolStore();
+	var bp = BodyChecker(ast, bp_types, bp_symtab);
 	bp.check_program(p.parse_program());
 	val total_errs = p.errors.len + bp.errors.len;
 	assert_true(total_errs >= 1, desc);
@@ -944,13 +1007,14 @@ fn test_not_is_semantics() {
 		}
 		""";
 	var l = Lexer(valid_prog);
-	var arena = Arena();
-	var p = Parser(l.tokenize(), arena);
+	var ast = AstStore();
+	var p = Parser(l.tokenize(), ast);
 	val prog = p.parse_program();
 	assert_eq_usz(p.errors.len, 0, "Parse errors in valid !is program");
 
-	var bp_symtab = SymbolTable();
-	var bp = BodyChecker(bp_symtab);
+	var bp_types = TypeStore();
+	var bp_symtab = SymbolStore();
+	var bp = BodyChecker(ast, bp_types, bp_symtab);
 	bp.check_program(prog);
 	assert_eq_usz(bp.errors.len, 0, "Sema errors in valid !is program with else smart cast");
 
@@ -1030,12 +1094,13 @@ fn test_is_pointer_mutability_propagation_and_no_new_ctor() {
 		}
 	""";
 	var ok_lexer = Lexer(ok_src);
-	var arena = Arena();
-	var ok_parser = Parser(ok_lexer.tokenize(), arena);
+	var ast = AstStore();
+	var ok_parser = Parser(ok_lexer.tokenize(), ast);
 	val ok_prog = ok_parser.parse_program();
 	assert_eq_usz(ok_parser.errors.len, 0, "Mutable is propagation sample must parse");
-	var ok_bp_symtab = SymbolTable();
-	var ok_bp = BodyChecker(ok_bp_symtab);
+	var ok_bp_types = TypeStore();
+	var ok_bp_symtab = SymbolStore();
+	var ok_bp = BodyChecker(ast, ok_bp_types, ok_bp_symtab);
 	ok_bp.check_program(ok_prog);
 	assert_eq_usz(ok_bp.errors.len, 0, "is Node.Literal as lit on &Node must propagate &Node.Literal");
 
@@ -1058,12 +1123,13 @@ fn test_is_pointer_mutability_propagation_and_no_new_ctor() {
 
 fn check_valid_body(src: str, desc: str) {
 	var l = Lexer(src);
-	var arena = Arena();
-	var p = Parser(l.tokenize(), arena);
+	var ast = AstStore();
+	var p = Parser(l.tokenize(), ast);
 	val prog = p.parse_program();
 	assert_eq_usz(p.errors.len, 0, "${desc}: parser must accept snippet");
-	var bp_symtab = SymbolTable();
-	var bp = BodyChecker(bp_symtab);
+	var bp_types = TypeStore();
+	var bp_symtab = SymbolStore();
+	var bp = BodyChecker(ast, bp_types, bp_symtab);
 	bp.check_program(prog);
 	assert_eq_usz(bp.errors.len, 0, desc);
 }

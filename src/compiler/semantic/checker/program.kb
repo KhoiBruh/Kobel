@@ -5,201 +5,229 @@ mod compiler.semantic.checker;
  * BodyChecker - Function & Program Entry Points
  *
  * Driver layer of the body checker: walks the merged program and dispatches
- * each function / impl method to the core checker.
+ * each function / impl method to the core checker using `AstStore`,
+ * `TypeStore`, and `SymbolStore` handle IDs.
  * ============================================================================
  */
 
-use std.memory.*;
 use std.collections.*;
+use std.option.Option;
 
 use compiler.core.*;
+use compiler.core.diag.*;
 use compiler.ast.*;
 use compiler.lexer.*;
 use compiler.semantic.types.*;
 use compiler.semantic.symbols.*;
 use compiler.semantic.declaration.*;
 
-/*
- * One arrow-bodied function whose return type is still unknown, together with
- * the context its body has to be checked in (defining module and `Self` type).
- */
 struct ArrowCandidate {
-	pub node: &AstNode,
-	pub fn_type: *Type,
-	pub self_ty: ?*Type = null,
+	pub decl: DeclId,
+	pub c_name: str,
+	pub fn_type: TypeId,
+	pub self_ty: Option<TypeId>,
 	pub module: str,
+	pub rec_opt: Option<InstanceId> = Option<InstanceId>.NONE,
 	pub is_trait_impl: bool = false
 }
 
 impl BodyChecker {
 
-	pub fn check_fn(&self, fn_node: &AstNode) {
-		if (fn_node is FnDecl as f) {
-			val fn_name = self.symtab.node_c_name(fn_node, f.name);
-			val sym = self.symtab.lookup(fn_name) ?: self.symtab.lookup(f.name) ?: return;
-			val fn_ty = sym.type_ptr;
-			val fn_opt: ?*TypePayload.Fn = when (fn_ty) {
-				is TypePayload.Fn as fi -> fi;
-				else -> null;
-			};
-			val fn_info = fn_opt ?: return;
+	pub fn check_fn(&self, fn_did: DeclId) {
+		val dk = self.ast.decl(fn_did).kind;
+		if (dk is AstDeclKind.Fn as f) {
+			val fn_name = self.symtab.decl_c_name(fn_did, f.name);
+			var sym_opt = self.symtab.lookup(fn_name);
+			if (sym_opt.is_none()) sym_opt = self.symtab.lookup(f.name);
+			if (sym_opt is .NONE) return;
+			val sym_id = sym_opt.unwrap_or(SymbolId(0));
+			val fn_ty = self.symtab[sym_id].type_id;
+			val fn_opt = self.types.fn_sig_of(fn_ty);
+			if (fn_opt is .NONE) return;
+			val fn_info = fn_opt.unwrap_or(FnSigInfo(List<TypeId>(), self.types.t_none(), false));
 
 			val saved_mod = self.symtab.current_module;
-			val fn_mod = self.symtab.get_fn_module(fn_node);
-			if (!fn_mod.empty()) self.symtab.set_current_module(fn_mod);
 
-			var self_ty: ?*Type = null;
-			if (
-				f.params.len > 0 &&
-				f.params[0].name == "self" &&
-				fn_info.param_types.len > 0
-			) {
+			var self_ty = Option<TypeId>.NONE;
+			if (!f.params.empty() && self.ast.param_at(f.params, 0).name == "self" && fn_info.param_types.len > 0) {
 				val p0 = fn_info.param_types[0];
-				if (
-					p0 != null &&
-					p0 is TypePayload.Pointer as ptr &&
-					ptr.pointee.kind == DataType.STRUCT
-				) {
-					self_ty = ptr.pointee;
+				val p0d = self.types[p0].data;
+				if (p0d is TypePayload.Pointer as ptr && self.types.type_kind(ptr.pointee) == DataType.STRUCT) {
+					self_ty = Option<TypeId>.SOME(ptr.pointee);
 				}
 			}
 
-			val rec = self.symtab.get_node_instance(fn_node);
-			val saved_rec = self.push_instance(rec);
-
-			if (self_ty == null) {
-				self.check_fn_body(fn_node, sym.type_ptr);
+			val saved_rec = self.push_instance(Option<InstanceId>.NONE);
+			if (self_ty is .NONE) {
+				self.check_fn_body_as(fn_did, fn_ty, fn_name, Option<InstanceId>.NONE, saved_mod);
 			} else {
-				val saved_self = self.current_self_type;
-				self.current_self_type = self_ty;
-				self.check_fn_body(fn_node, sym.type_ptr);
-				self.current_self_type = saved_self;
+				val saved_self = self.ctx.flow.self_type;
+				self.ctx.flow.self_type = self_ty;
+				self.check_fn_body_as(fn_did, fn_ty, fn_name, Option<InstanceId>.NONE, saved_mod);
+				self.ctx.flow.self_type = saved_self;
 			}
-
-			self.pop_instance(saved_rec, rec);
+			self.pop_instance(saved_rec);
 			self.symtab.set_current_module(saved_mod);
 		}
 	}
 
-	fn display_fn_name(*self, fn_node: *AstNode, f: *FnDecl): str {
-		val fn_name = self.symtab.node_c_name(fn_node, f.name);
-		if (fn_name == "main") return "main";
-		val cur_self = self.current_self_type;
-		if (cur_self != null && !f.name.empty()) {
-			return "${self.type_display(cur_self)}.${f.name}";
+	pub fn check_instance_record(&self, rid: InstanceId) {
+		val kind = self.symtab.gen.record_kind(rid);
+		if (kind == InstanceKind.STRUCT) return;
+		val cname = self.symtab.gen.record_cname(rid);
+		if (cname in self.checked_cnames) return;
+		val sig_opt = self.symtab.gen.record_sig(rid);
+		if (sig_opt is .NONE) return;
+		val sig = sig_opt.unwrap_or(TypeId(0));
+		val decl = self.symtab.gen.record_decl(rid);
+		val rec_mod = self.symtab.gen.record_module(rid);
+		val self_ty = self.symtab.gen.record_self_type(rid);
+		val trait_n = self.symtab.gen.record_trait_name(rid);
+
+		val saved_mod = self.symtab.current_module;
+		val saved_self = self.ctx.flow.self_type;
+		val saved_trait = self.ctx.flow.trait_name;
+		val saved_inst = self.push_instance(Option<InstanceId>.SOME(rid));
+		defer {
+			self.pop_instance(saved_inst);
+			self.ctx.flow.trait_name = saved_trait;
+			self.ctx.flow.self_type = saved_self;
+			self.symtab.set_current_module(saved_mod);
 		}
-		return short_symbol_name(fn_name, self.symtab.get_fn_module(fn_node));
+
+		if (!rec_mod.empty()) self.symtab.set_current_module(rec_mod);
+		self.ctx.flow.self_type = self_ty;
+		self.ctx.flow.trait_name = trait_n;
+		self.symtab.gen.checked_methods += cname;
+		self.check_fn_body_as(decl, sig, cname, Option<InstanceId>.SOME(rid), rec_mod);
 	}
 
-	fn is_valid_main_params(*self, *param_types: List<*Type>): bool {
+	fn display_fn_name(*self, c_name: str, fn_mod: str, f: AstFnDecl): str {
+		if (c_name == "main") return "main";
+		if (self.ctx.flow.self_type is .SOME as cur_self && !f.name.empty()) {
+			return "${self.type_display(cur_self.value)}.${f.name}";
+		}
+		return short_symbol_name(c_name, fn_mod);
+	}
+
+	fn is_valid_main_params(*self, *param_types: List<TypeId>): bool {
 		if (param_types.empty()) return true;
 		if (param_types.len != 1) return false;
 		val p0 = param_types[0];
-		if (p0 is TypePayload.Struct as s) {
-			val rec = self.symtab.gen.find_record_by_cname(s.info.c_name);
-			if (rec != null && rec.template.name == "Slice" && rec.args.len == 1) {
-				return rec.args[0].kind == DataType.STR;
+		val p0d = self.types[p0].data;
+		if (p0d is TypePayload.Struct as s) {
+			val info = self.types[s.sid];
+			val rec_opt = self.symtab.gen.find_record_by_cname(info.c_name);
+			if (rec_opt is .SOME as rid) {
+				val rec_args = self.symtab.gen.record_args(rid.value);
+				val tmpl = self.symtab.gen.template_at(self.symtab.gen.record_template(rid.value));
+				if (tmpl.name == "Slice" && rec_args.len == 1) {
+					return self.types.type_kind(rec_args[0]) == DataType.STR;
+				}
 			}
-			if (s.info.name == "Slice_str" || s.info.c_name.ends_with("Slice_str")) {
-				return true;
-			}
+			if (info.name == "Slice_str" || info.c_name.ends_with("Slice_str")) return true;
 		}
 		return false;
 	}
 
-	pub fn check_fn_body(&self, fn_node: &AstNode, fn_type: *Type) {
-		if (fn_node in self.checked_fns) return;
-		if (fn_node is FnDecl as f) {
-			self.checked_fns += fn_node;
-			self.symtab.set_fn_sig(fn_node, fn_type);
+	pub fn check_fn_body(&self, fn_did: DeclId, fn_type: TypeId) {
+		var c_name = "";
+		val dk = self.ast.decl(fn_did).kind;
+		if (dk is AstDeclKind.Fn as f) c_name = self.symtab.decl_c_name(fn_did, f.name);
+		self.check_fn_body_as(fn_did, fn_type, c_name, Option<InstanceId>.NONE, self.symtab.current_module);
+	}
 
-			val fn_name = self.symtab.node_c_name(fn_node, f.name);
-			val has_ret_type = f.return_type != null || self.symtab.get_var_type(fn_node) != null;
-			val fn_opt: ?*TypePayload.Fn = when (fn_type) {
-				is TypePayload.Fn as fi -> fi;
-				else -> null;
-			};
-			val fn_info = fn_opt ?: return;
+	pub fn check_fn_body_as(
+		&self, fn_did: DeclId, fn_type: TypeId,
+		fn_name: str, rec_opt: Option<InstanceId>, fn_mod: str = ""
+	) {
+		if (fn_name in self.checked_cnames) return;
+		val fn_d = self.ast.decl(fn_did);
+		if (fn_d.kind is AstDeclKind.Fn as f) {
+			self.checked_cnames += fn_name;
+			if (rec_opt is .NONE) self.symtab.set_fn_sig(fn_did, fn_type);
+
+			val has_ret_type = if (rec_opt.is_some())
+				(f.return_type.is_some() || self.symtab.gen.record_ret_inferred(rec_opt.unwrap_or(InstanceId(0))))
+				else (f.return_type.is_some() || self.symtab.get_decl_var_type(fn_did) is .SOME);
+			val fn_opt = self.types.fn_sig_of(fn_type);
+			if (fn_opt is .NONE) return;
+			val fn_info = fn_opt.unwrap_or(FnSigInfo(List<TypeId>(), self.types.t_none(), false));
+
 			if (fn_name == "main") {
 				if (!self.is_valid_main_params(fn_info.param_types)) {
-					self.report_error(
-						fn_node,
-						"Entry point 'main' must take no parameters or '(args: Slice<str>)'"
-					);
+					self.emit_span(fn_d.span, CheckDiag.main_bad_params());
 				}
-				if (fn_info.return_type is TypePayload.ErrorUnion as eu) {
-					if (eu.ok.kind != DataType.NONE) {
-						self.report_error(
-							fn_node,
-							"Entry point 'main' cannot return a value '${self.type_display(eu.ok)}'; " +
-							"use 'fn main()' or 'fn main(): !Fault'"
-						);
+				val rd = self.types[fn_info.return_type].data;
+				if (rd is TypePayload.ErrorUnion as eu) {
+					if (self.types.type_kind(eu.ok) != DataType.NONE) {
+						self.emit_span(fn_d.span, CheckDiag.main_cannot_return_ok_value(self.type_display(eu.ok)));
 					}
-				} else if (fn_info.return_type.kind != DataType.NONE) {
-					self.report_error(
-						fn_node,
-						"Entry point 'main' cannot return '${self.type_display(fn_info.return_type)}'; " +
-						"'fn main(): i32' is removed, use 'fn main()' or 'fn main(): !Fault'"
-					);
+				} else if (self.types.type_kind(fn_info.return_type) != DataType.NONE) {
+					self.emit_span(fn_d.span, CheckDiag.main_cannot_return(self.type_display(fn_info.return_type)));
 				}
 			}
-			val saved_ret = self.current_fn_return_type;
-			val saved_inferring = self.inferring_fn_return;
-			val saved_catch_exp = self.catch_yield_expected;
-			val saved_catch_seen = self.catch_yield_seen;
-			val saved_in_main = self.in_main_fn;
-			val saved_in_unpack = self.in_unpack_fn;
-			val saved_fn_disp = self.current_fn_display_name;
-			self.current_fn_return_type = fn_info.return_type;
-			self.inferring_fn_return = (!has_ret_type && fn_name != "main");
-			self.catch_yield_expected = null;
-			self.catch_yield_seen = false;
-			self.in_main_fn = (fn_name == "main");
-			self.in_unpack_fn = (f.operator && f.name == "unpack");
-			self.current_fn_display_name = self.display_fn_name(fn_node, f);
+			val saved_ret = self.ctx.flow.return_type;
+			val saved_inferring = self.ctx.infer.fn_return;
+			val saved_catch_exp = self.ctx.flow.catch_yield_expected;
+			val saved_catch_seen = self.ctx.flow.catch_yield_seen;
+			val saved_in_main = self.ctx.flow.in_main_fn;
+			val saved_in_unpack = self.ctx.flow.in_unpack_fn;
+			val saved_fn_disp = self.ctx.flow.fn_display_name;
+			self.ctx.flow.return_type = Option<TypeId>.SOME(fn_info.return_type);
+			self.ctx.infer.fn_return = (!has_ret_type && fn_name != "main");
+			self.ctx.flow.catch_yield_expected = Option<TypeId>.NONE;
+			self.ctx.flow.catch_yield_seen = false;
+			self.ctx.flow.in_main_fn = (fn_name == "main");
+			self.ctx.flow.in_unpack_fn = (f.operator && f.name == "unpack");
+			self.ctx.flow.fn_display_name = self.display_fn_name(fn_name, fn_mod, f.read());
 			defer {
-				self.in_main_fn = saved_in_main;
-				self.in_unpack_fn = saved_in_unpack;
-				self.current_fn_display_name = saved_fn_disp;
+				self.ctx.flow.in_main_fn = saved_in_main;
+				self.ctx.flow.in_unpack_fn = saved_in_unpack;
+				self.ctx.flow.fn_display_name = saved_fn_disp;
 			}
 
 			var saved_names = List<str>();
-			var saved_types = List<*Type>();
+			var saved_types = List<TypeId>();
 			var had_env = false;
 			val decl_ref = self.decl;
-			if (decl_ref != null && self.current_rec == null && !decl_ref.subst_names.empty()) {
-				saved_names = decl_ref.subst_names.clone();
-				saved_types = decl_ref.subst_types.clone();
+			if (decl_ref != null && self.current_rec is .NONE && !decl_ref.resolver.subst.names.empty()) {
+				saved_names = decl_ref.resolver.subst.names.clone();
+				saved_types = decl_ref.resolver.subst.types.clone();
 				had_env = true;
-				decl_ref.subst_names = List<str>();
-				decl_ref.subst_types = List<*Type>();
+				decl_ref.resolver.subst.names = List<str>();
+				decl_ref.resolver.subst.types = List<TypeId>();
 			}
 
+			val saved_scope = self.symtab.current_scope;
+			self.symtab.current_scope = ScopeId(0);
 			self.symtab.enter_scope(true);
 			self.push_non_null_scope();
 			defer {
 				self.pop_non_null_scope();
 				self.symtab.exit_scope();
+				self.symtab.current_scope = saved_scope;
 			}
 
-			val is_trait_impl = !self.current_trait_name.empty();
+			val is_trait_impl = !self.ctx.flow.trait_name.empty();
 			val mut_self_key = if (
-				!is_trait_impl &&
-				f.body != null &&
-				!f.params.empty() &&
-				f.params[0].receiver == Receiver.PTR_MUT
-			) self.decl_loc_key("F", fn_node) else "";
+				!is_trait_impl
+				&& f.body.is_some()
+				&& !f.params.empty()
+				&& self.ast.param_at(f.params, 0).receiver == Receiver.PTR_MUT
+			) self.loc_key("F", fn_d.span) else "";
 
-			for (i, p in f.params) {
-				var p_ty = fn_info.param_types[i];
+			for (i in 0..<f.params.count) {
+				val p = self.ast.param_at(f.params, i);
+				var p_ty = fn_info.param_types[i as usz];
 				var is_vararg = false;
-				if (fn_info.is_variadic && i == f.params.len - 1) {
-					p_ty = self.arena.array_type(p_ty, 0);
+				if (fn_info.is_variadic && i == f.params.count - 1) {
+					p_ty = self.types.array_type(p_ty, 0);
 					is_vararg = true;
 				}
 				var sym = Symbol(
 					p.name, p.name, SymbolKind.PARAM, p_ty, p.receiver == Receiver.PTR_MUT, false,
-					fn_node.span.line, fn_node.span.col, null
+					fn_d.span.line, fn_d.span.col, Option<DeclId>.NONE
 				);
 				sym.is_vararg = is_vararg;
 				if (p.name != "self") sym.borrow_mode = p.receiver;
@@ -207,199 +235,222 @@ impl BodyChecker {
 				self.symtab.define(sym);
 			}
 
-			val f_body = f.body;
-			when (f_body) {
-				is BlockStmt as blk -> {
-					for (stmt in blk.statements) {
-						self.check_statement(stmt);
-						self.apply_post_stmt_null_guards(stmt);
-					}
-					if (fn_name != "main" && !has_ret_type && self.current_fn_return_type != null) {
-						val cur_ret = self.current_fn_return_type;
-						self.symtab.set_fn_return_type(fn_type, cur_ret);
-						self.symtab.set_var_type(fn_node, cur_ret);
-					}
-				}
-				is ExprStmt as es -> {
-					val ret_ty = self.current_fn_return_type;
-					var eu_ret: ?*TypePayload.ErrorUnion = null;
-					if (has_ret_type && ret_ty is TypePayload.ErrorUnion as eu) {
-						eu_ret = eu;
-					}
-					var hint: ?*Type = null;
-					if (eu_ret != null) {
-						hint = if (eu_ret.ok.kind != DataType.NONE) eu_ret.ok else ret_ty;
-					} else if (has_ret_type) {
-						hint = ret_ty;
-					}
-					val body_ty = self.check_expr(es.expr, hint);
-					if (body_ty.kind == DataType.FN) {
-						self.report_error(fn_node, "Function cannot return a lambda/closure");
-					}
-					if (fn_name == "main" && !has_ret_type) {
-						if (body_ty.kind == DataType.ERROR_UNION) {
-							self.report_error(
-								fn_node,
-								"Unhandled error union '${self.type_display(body_ty)}' in 'main'; use '?' or handle it"
-							);
-						} else if (body_ty.is_fault()) {
-							self.symtab.sem.main_uses_any_fault = true;
-						} else if (body_ty.kind != DataType.NONE) {
-							self.report_error(
-								fn_node,
-								"Entry point 'main' cannot return a value of type '${self.type_display(body_ty)}'"
-							);
+			if (f.body is .SOME as body_id) {
+				val bk = self.ast.stmt(body_id.value).kind;
+				when (bk) {
+					is AstStmtKind.Block as blk -> {
+						for (i in 0..<blk.statements.count) {
+							val st = self.ast.stmt_at(blk.statements, i);
+							self.check_statement(st);
+							self.apply_post_stmt_null_guards(st);
 						}
-					} else if (!has_ret_type) {
-						self.symtab.set_fn_return_type(fn_type, body_ty);
-						self.current_fn_return_type = body_ty;
-						self.symtab.set_var_type(fn_node, body_ty);
-					} else if (eu_ret != null && eu_ret.ok.kind == DataType.NONE && body_ty.kind == DataType.NONE) {
-						// Valid: arrow body returning `none` for `: !E` wraps as Ok.
-					} else if (!self.current_fn_return_type.can_assign(body_ty)) {
-						self.report_error(fn_node, "Expression body type does not match function return type");
+						if (fn_name != "main" && !has_ret_type && self.ctx.flow.return_type is .SOME as cr) {
+							self.types.set_fn_return_type(fn_type, cr.value);
+							if (rec_opt is .SOME as rid) self.symtab.gen.set_record_ret_inferred(rid.value, true);
+							else self.symtab.set_decl_var_type(fn_did, cr.value);
+						}
 					}
+					is AstStmtKind.Expr as es -> {
+						val ret_opt = self.ctx.flow.return_type;
+						var eu_ok = Option<TypeId>.NONE;
+						var is_eu_ret = false;
+						if (has_ret_type && ret_opt is .SOME as rt) {
+							val rd = self.types[rt.value].data;
+							if (rd is TypePayload.ErrorUnion as eu) {
+								is_eu_ret = true;
+								eu_ok = Option<TypeId>.SOME(eu.ok);
+							}
+						}
+						var hint = Option<TypeId>.NONE;
+						if (is_eu_ret && eu_ok is .SOME as eo) {
+							hint = if (self.types.type_kind(eo.value) != DataType.NONE) Option<TypeId>.SOME(eo.value) else ret_opt;
+						} else if (has_ret_type) {
+							hint = ret_opt;
+						}
+						val body_ty = self.check_expr(es.expr, hint);
+						val body_k = self.types.type_kind(body_ty);
+						if (body_k == DataType.FN) {
+							self.emit_span(fn_d.span, CheckDiag.fn_cannot_return_lambda());
+						}
+						if (fn_name == "main" && !has_ret_type) {
+							if (body_k == DataType.ERROR_UNION) {
+								self.emit_span(fn_d.span, CheckDiag.main_unhandled_eu(self.type_display(body_ty)));
+							} else if (self.types.is_fault(body_ty)) {
+								self.symtab.sem.main_uses_any_fault = true;
+							} else if (body_k != DataType.NONE) {
+								self.emit_span(fn_d.span, CheckDiag.main_cannot_return_value(self.type_display(body_ty)));
+							}
+						} else if (!has_ret_type) {
+							self.types.set_fn_return_type(fn_type, body_ty);
+							self.ctx.flow.return_type = Option<TypeId>.SOME(body_ty);
+							if (rec_opt is .SOME as rid) self.symtab.gen.set_record_ret_inferred(rid.value, true);
+							else self.symtab.set_decl_var_type(fn_did, body_ty);
+						} else if (is_eu_ret && eu_ok is .SOME as eo && self.types.type_kind(eo.value) == DataType.NONE && body_k == DataType.NONE) {
+							// Valid: arrow body returning `none` for `: !E` wraps as Ok.
+						} else if (ret_opt is .SOME as rt && !self.types.can_assign(rt.value, body_ty)) {
+							self.emit_span(fn_d.span, CheckDiag.expr_body_return_mismatch());
+						}
+					}
+					else -> {}
 				}
 			}
 
-			if (!f.params.empty() && f.params[0].receiver == Receiver.PTR_MUT) {
-				val sym = self.symtab.lookup(f.params[0].name);
-				if (!mut_self_key.empty()) {
-					self.symtab.sem.checked_mut_self_fns[mut_self_key] = true;
-					if (sym?.mutated) self.symtab.sem.mutated_decl_keys[mut_self_key] = true;
-				}
+			if (!f.params.empty() && self.ast.param_at(f.params, 0).receiver == Receiver.PTR_MUT) {
+				val p0_name = self.ast.param_at(f.params, 0).name;
+				val sym_opt = self.symtab.lookup(p0_name);
+				var is_mutated = false;
+				if (sym_opt is .SOME as sid) is_mutated = self.symtab[sid.value].mutated;
 				var returns_mut_ptr = false;
-				val fn_ret_ty = self.current_fn_return_type;
-				if (fn_ret_ty != null && fn_ret_ty is TypePayload.Pointer as rp) returns_mut_ptr = rp.mutable;
-				if (sym != null && !sym.mutated && !is_trait_impl && !returns_mut_ptr) {
-					self.report_warning(
-						fn_node,
-						"In function '${fn_name}': Receiver 'self' is declared mutable " +
-						"with '&self', but is never mutated; consider using '*self'"
-					);
+				if (self.ctx.flow.return_type is .SOME as fn_ret_ty) {
+					val rtd = self.types[fn_ret_ty.value].data;
+					if (rtd is TypePayload.Pointer as rp) returns_mut_ptr = rp.mutable;
+				}
+				if (sym_opt is .SOME && !is_mutated && !is_trait_impl && !returns_mut_ptr) {
+					self.emit_span(fn_d.span, WarnDiag.unused_mut_self(fn_name));
 				}
 			}
 
 			if (had_env && decl_ref != null) {
-				decl_ref.subst_names = saved_names;
-				decl_ref.subst_types = saved_types;
+				decl_ref.resolver.subst.names = saved_names;
+				decl_ref.resolver.subst.types = saved_types;
 			}
 
-			self.current_fn_return_type = saved_ret;
-			self.inferring_fn_return = saved_inferring;
-			self.catch_yield_expected = saved_catch_exp;
-			self.catch_yield_seen = saved_catch_seen;
+			self.ctx.flow.return_type = saved_ret;
+			self.ctx.infer.fn_return = saved_inferring;
+			self.ctx.flow.catch_yield_expected = saved_catch_exp;
+			self.ctx.flow.catch_yield_seen = saved_catch_seen;
 		}
 	}
 
-	pub fn check_impl(&self, node: &AstNode) {
-		if (node is ImplDecl as im) {
-			val im_struct = self.symtab.node_c_name(node, im.struct_name);
+	pub fn check_impl(&self, did: DeclId) {
+		val dk = self.ast.decl(did).kind;
+		if (dk is AstDeclKind.Impl as im) {
+			val im_struct = self.symtab.decl_c_name(did, im.struct_name);
 			if (im_struct.empty()) {
-				for (m_node in im.methods) {
-					if (m_node is FnDecl as f) {
-						if (f.type_params.len > 0) continue;
-						val m_name = self.symtab.node_c_name(m_node, f.name);
-						val mi = self.symtab.find_prim_method_c(m_name);
-						if (mi != null) self.check_fn_body(m_node, mi.fn_type);
+				for (i in 0..<im.methods.count) {
+					val m_did = self.ast.decl_at(im.methods, i);
+					val mdk = self.ast.decl(m_did).kind;
+					if (mdk is AstDeclKind.Fn as f) {
+						if (!f.type_params.empty()) continue;
+						val m_name = self.symtab.decl_c_name(m_did, f.name);
+						val mi_opt = self.types.find_prim_method_c(m_name);
+						if (mi_opt is .SOME as mid) self.check_fn_body(m_did, self.types[mid.value].fn_type);
 					}
 				}
 				return;
 			}
 
-			val st_sym = self.symtab.lookup(im_struct) ?: self.symtab.lookup(im.struct_name) ?: return;
-			if (st_sym.type_ptr is TypePayload.Struct as s) {
-				val prev_trait = self.current_trait_name;
-				self.current_trait_name = im.trait_name;
-
-				self.current_self_type = st_sym.type_ptr;
-				self.check_method_list(im.methods, s.info);
-				self.current_self_type = null;
-				self.current_trait_name = prev_trait;
-			} else if (st_sym.type_ptr is TypePayload.Enum as e) {
-				val prev_trait = self.current_trait_name;
-				self.current_trait_name = im.trait_name;
-				self.current_self_type = st_sym.type_ptr;
-				for (m_node in im.methods) {
-					if (m_node is FnDecl as f) {
-						if (f.type_params.len > 0) continue;
-						val m_name = self.symtab.node_c_name(m_node, f.name);
-						val mi = e.info.find_method_c(m_name) ?: continue;
-						self.check_fn_body(m_node, mi.fn_type);
+			var st_sym_opt = self.symtab.lookup(im_struct);
+			if (st_sym_opt.is_none()) st_sym_opt = self.symtab.lookup(im.struct_name);
+			if (st_sym_opt is .NONE) return;
+			val st_sym_id = st_sym_opt.unwrap_or(SymbolId(0));
+			val st_ty = self.symtab[st_sym_id].type_id;
+			val sd = self.types[st_ty].data;
+			if (sd is TypePayload.Struct as s) {
+				val prev_trait = self.ctx.flow.trait_name;
+				self.ctx.flow.trait_name = im.trait_name;
+				self.ctx.flow.self_type = Option<TypeId>.SOME(st_ty);
+				self.check_method_list(im.methods, s.sid);
+				self.ctx.flow.self_type = Option<TypeId>.NONE;
+				self.ctx.flow.trait_name = prev_trait;
+			} else if (sd is TypePayload.Enum as e) {
+				val prev_trait = self.ctx.flow.trait_name;
+				self.ctx.flow.trait_name = im.trait_name;
+				self.ctx.flow.self_type = Option<TypeId>.SOME(st_ty);
+				for (i in 0..<im.methods.count) {
+					val m_did = self.ast.decl_at(im.methods, i);
+					val mdk = self.ast.decl(m_did).kind;
+					if (mdk is AstDeclKind.Fn as f) {
+						if (!f.type_params.empty()) continue;
+						val m_name = self.symtab.decl_c_name(m_did, f.name);
+						val mi_opt = self.types.find_enum_method_c(e.eid, m_name);
+						if (mi_opt is .SOME as mid) self.check_fn_body(m_did, self.types[mid.value].fn_type);
 					}
 				}
-				self.current_self_type = null;
-				self.current_trait_name = prev_trait;
+				self.ctx.flow.self_type = Option<TypeId>.NONE;
+				self.ctx.flow.trait_name = prev_trait;
 			}
 		}
 	}
 
-	fn is_static_const_expr(*self, node: ?*AstNode): bool {
-		if (node == null) return true;
-		return when (node) {
-			is LiteralExpr -> true;
-			is UnaryExpr as u -> self.is_static_const_expr(u.operand);
-			is BinaryExpr as b -> self.is_static_const_expr(b.left) && self.is_static_const_expr(b.right);
-			is CastExpr as ca -> self.is_static_const_expr(ca.expr);
-			is GroupExpr as g -> self.is_static_const_expr(g.expr);
-			is IdentifierExpr as id -> {
-				val s = self.symtab.lookup(id.name);
-				yield s != null && s.kind == SymbolKind.CONST;
+	fn is_static_const_expr(*self, eid: ExprId): bool {
+		val ek = self.ast.expr(eid).kind;
+		return when (ek) {
+			is AstExprKind.Literal -> true;
+			is AstExprKind.Unary as u -> self.is_static_const_expr(u.operand);
+			is AstExprKind.Binary as b -> self.is_static_const_expr(b.left) && self.is_static_const_expr(b.right);
+			is AstExprKind.Cast as ca -> self.is_static_const_expr(ca.expr);
+			is AstExprKind.Group as g -> self.is_static_const_expr(g.expr);
+			is AstExprKind.Ident as id -> {
+				val s_opt = self.symtab.lookup(id.name);
+				if (s_opt is .SOME as sid) yield self.symtab[sid.value].kind == SymbolKind.CONST;
+				yield false;
 			}
 			else -> false;
 		};
 	}
 
-	fn check_const_node(&self, c_node: *AstNode, c: *ConstDecl) {
-		var c_expected: ?*Type = self.symtab.get_var_type(c_node);
-		if (c.type_node != null) c_expected = self.resolve_type(c.type_node);
-		if (c.value != null) {
-			self.check_expr(c.value, c_expected);
-			if (c.is_mut && !self.is_static_const_expr(c.value)) {
-				self.report_error(c.value, "Global 'var' initializer must be a compile-time constant expression");
+	fn check_const_decl(&self, c_did: DeclId, c: AstConstDecl) {
+		var c_expected = self.symtab.get_decl_var_type(c_did);
+		if (c.type_ref is .SOME as ct) c_expected = Option<TypeId>.SOME(self.resolve_type(ct.value));
+		if (c.value is .SOME as cv) {
+			self.check_expr(cv.value, c_expected);
+			if (c.is_mut && !self.is_static_const_expr(cv.value)) {
+				self.emit_expr(cv.value, CheckDiag.global_var_not_const());
 			}
 		}
 	}
 
-	fn check_method_list(&self, *methods: List<&AstNode>, st_info: *StructType) {
-		for (m_node in methods) {
-			if (m_node is FnDecl as f) {
-				if (f.type_params.len > 0) continue;
-				val m_name = self.symtab.node_c_name(m_node, f.name);
-				val mi = st_info.find_method_c(m_name) ?: continue;
-				val rec = self.symtab.get_node_instance(m_node);
-				val saved_rec = self.push_instance(rec);
-				self.check_fn_body(m_node, mi.fn_type);
-				self.pop_instance(saved_rec, rec);
+	fn check_method_list(&self, methods: AstRange, sid: StructId) {
+		for (i in 0..<methods.count) {
+			val m_did = self.ast.decl_at(methods, i);
+			val mdk = self.ast.decl(m_did).kind;
+			if (mdk is AstDeclKind.Fn as f) {
+				if (!f.type_params.empty()) continue;
+				val m_name = self.symtab.decl_c_name(m_did, f.name);
+				val mi_opt = self.types.find_struct_method_c(sid, m_name);
+				if (mi_opt is .NONE) continue;
+				val mid = mi_opt.unwrap_or(MethodId(0));
+				val saved_rec = self.push_instance(Option<InstanceId>.NONE);
+				self.check_fn_body_as(m_did, self.types[mid].fn_type, m_name, Option<InstanceId>.NONE, self.symtab.current_module);
+				self.pop_instance(saved_rec);
 			}
 		}
 	}
 
-	pub fn check_object(&self, node: &AstNode) {
-		if (node is ObjectDecl as obj) {
-			val obj_name = self.symtab.node_c_name(node, obj.name);
-			val obj_sym = self.symtab.lookup(obj_name) ?: self.symtab.lookup(obj.name) ?: return;
-			if (obj_sym.type_ptr is TypePayload.Struct as s) {
-				val prev_self = self.current_self_type;
-				self.current_self_type = obj_sym.type_ptr;
-				for (cnode in obj.consts) {
-					if (cnode is ConstDecl as c) self.check_const_node(cnode, c);
+	pub fn check_object(&self, did: DeclId) {
+		val dk = self.ast.decl(did).kind;
+		if (dk is AstDeclKind.Object as obj) {
+			val obj_name = self.symtab.decl_c_name(did, obj.name);
+			var obj_sym_opt = self.symtab.lookup(obj_name);
+			if (obj_sym_opt.is_none()) obj_sym_opt = self.symtab.lookup(obj.name);
+			if (obj_sym_opt is .NONE) return;
+			val obj_sym_id = obj_sym_opt.unwrap_or(SymbolId(0));
+			val obj_ty = self.symtab[obj_sym_id].type_id;
+			val sid_opt = self.types.struct_id_of(obj_ty);
+			if (sid_opt is .SOME as sid) {
+				val prev_self = self.ctx.flow.self_type;
+				self.ctx.flow.self_type = Option<TypeId>.SOME(obj_ty);
+				for (i in 0..<obj.consts.count) {
+					val cdid = self.ast.decl_at(obj.consts, i);
+					val cdk = self.ast.decl(cdid).kind;
+					if (cdk is AstDeclKind.Const as c) self.check_const_decl(cdid, c.read());
 				}
-				self.check_method_list(obj.methods, s.info);
-				self.current_self_type = prev_self;
+				self.check_method_list(obj.methods, sid.value);
+				self.ctx.flow.self_type = prev_self;
 			}
 		}
 	}
 
-	pub fn check_program(&self, program_node: &AstNode) {
-		var auto_decl = DeclarationCollector(self.symtab, self.arena);
+	pub fn check_program(&self, program_did: DeclId) {
+		var auto_decl = DeclarationCollector(self.ast, self.types, self.symtab);
 		var auto_attached = false;
 		if (!self.has_decl) {
-			auto_decl.collect_program(program_node);
+			auto_decl.collect_program(program_did);
 			self.decl = auto_decl;
 			self.has_decl = true;
 			auto_attached = true;
-			for (d in auto_decl.errors) self.errors += d;
+			for (d in auto_decl.resolver.errors) self.errors += d;
 		}
 		defer {
 			if (auto_attached) {
@@ -409,189 +460,115 @@ impl BodyChecker {
 		}
 
 		val filter_mod = !self.target_module.empty();
-		val inst_mark = self.symtab.gen.instances.len;
-		self.infer_arrow_returns(program_node);
-		val flush_mark = if (filter_mod) self.symtab.gen.instances.len else inst_mark;
+		self.infer_arrow_returns(program_did);
 
-		var pre_impl_mods = List<str>();
-		var pre_impl_nodes = List<&AstNode>();
-		if (program_node is Program as prog) {
-			for (decl in prog) {
-				val raw_decl = decl;
-				when (decl) {
-					is ModuleDecl as m -> self.symtab.set_current_module(m.full_path);
-					is FnDecl -> {
+		val pdk = self.ast.decl(program_did).kind;
+		if (pdk is AstDeclKind.Program as prog) {
+			for (i in 0..<prog.decls.count) {
+				val decl_id = self.ast.decl_at(prog.decls, i);
+				val dk = self.ast.decl(decl_id).kind;
+				when (dk) {
+					is AstDeclKind.Module as m -> self.symtab.set_current_module(m.full_path);
+					is AstDeclKind.Fn -> {
 						if (!filter_mod || self.symtab.current_module == self.target_module) {
-							self.check_fn(raw_decl);
+							self.check_fn(decl_id);
 						}
 					}
-					is ImplDecl -> {
+					is AstDeclKind.Impl -> {
 						if (!filter_mod || self.symtab.current_module == self.target_module) {
-							if (self.is_instance_impl(raw_decl)) {
-								self.mark_impl_drop_used(raw_decl);
-								pre_impl_mods += self.symtab.current_module;
-								pre_impl_nodes += raw_decl;
-							} else {
-								self.check_impl(raw_decl);
-							}
+							self.check_impl(decl_id);
 						}
 					}
-					is ObjectDecl -> {
+					is AstDeclKind.Object -> {
 						if (!filter_mod || self.symtab.current_module == self.target_module) {
-							self.check_object(raw_decl);
+							self.check_object(decl_id);
 						}
 					}
-					is ConstDecl as c -> {
+					is AstDeclKind.Const as c -> {
 						if (!filter_mod || self.symtab.current_module == self.target_module) {
-							self.check_const_node(raw_decl, c);
+							self.check_const_decl(decl_id, c.read());
 						}
 					}
+					else -> {}
 				}
 			}
 		}
 
-		self.flush_instances(program_node, flush_mark, pre_impl_mods, pre_impl_nodes);
+		self.flush_instances(filter_mod);
 	}
 
-	fn is_instance_impl(*self, node: *AstNode): bool {
-		if (node is ImplDecl as im) {
-			for (m_node in im.methods) {
-				if (self.symtab.get_node_instance(m_node) != null) return true;
-			}
-		}
-		return false;
-	}
-
-	fn mark_impl_drop_used(&self, node: &AstNode) {
-		if (node is ImplDecl as im) {
-			val im_struct = self.symtab.node_c_name(node, im.struct_name);
-			if (im_struct.empty()) return;
-			val st_sym = self.symtab.lookup(im_struct) ?: self.symtab.lookup(im.struct_name) ?: return;
-			if (st_sym.type_ptr is TypePayload.Struct as s) {
-				if (!s.info.drop_c_name.empty()) {
-					self.symtab.gen.used_methods += s.info.drop_c_name;
+	pub fn flush_instances(&self, filter_mod: bool) {
+		var scanned: usz = 0;
+		var progressed = true;
+		while (progressed) {
+			progressed = false;
+			while (scanned < self.symtab.gen.records.len) {
+				val rid = InstanceId(scanned as u32);
+				scanned++;
+				val kind = self.symtab.gen.record_kind(rid);
+				if (kind == InstanceKind.STRUCT) {
+					val sid_opt = self.symtab.gen.record_self_struct(rid);
+					if (sid_opt is .SOME as sid) {
+						val dc = self.types[sid.value].drop_c_name;
+						if (!dc.empty()) self.symtab.gen.used_methods += dc;
+					}
+					progressed = true;
+					continue;
 				}
-			}
-		}
-	}
-
-	fn check_impl_used_methods(&self, node: &AstNode): bool {
-		var did_work = false;
-		if (node is ImplDecl as im) {
-			val im_struct = self.symtab.node_c_name(node, im.struct_name);
-			if (im_struct.empty()) return false;
-			val st_sym = self.symtab.lookup(im_struct) ?: self.symtab.lookup(im.struct_name) ?: return false;
-			if (st_sym.type_ptr is TypePayload.Struct as s) {
-				val prev_trait = self.current_trait_name;
-				self.current_trait_name = im.trait_name;
-				self.current_self_type = st_sym.type_ptr;
-				for (m_node in im.methods) {
-					if (m_node is FnDecl as f) {
-						if (f.type_params.len > 0) continue;
-						val m_name = self.symtab.node_c_name(m_node, f.name);
-						if (m_name !in self.symtab.gen.used_methods || m_name in self.symtab.gen.checked_methods) continue;
-						val mi = s.info.find_method_c(m_name) ?: continue;
-						self.symtab.gen.checked_methods += m_name;
-						val rec = self.symtab.get_node_instance(m_node);
-						val saved_rec = self.push_instance(rec);
-						self.check_fn_body(m_node, mi.fn_type);
-						self.pop_instance(saved_rec, rec);
-						did_work = true;
+				if (self.symtab.gen.record_eager(rid)) {
+					val owner_mod = self.symtab.gen.record_owner_module(rid);
+					if (!filter_mod || owner_mod == self.target_module) {
+						self.check_instance_record(rid);
 					}
 				}
-				self.current_self_type = null;
-				self.current_trait_name = prev_trait;
+				progressed = true;
 			}
-		}
-		return did_work;
-	}
-
-	pub fn flush_instances(
-		&self,
-		program_node: &AstNode,
-		from: usz,
-		pre_impl_mods: ?&List<str> = null,
-		pre_impl_nodes: ?&List<&AstNode> = null
-	) {
-		if (program_node is Program as prog) {
-			var added = List<&AstNode>();
-			var impl_mods = List<str>();
-			var impl_nodes = List<&AstNode>();
-			if (pre_impl_mods != null && pre_impl_nodes != null) {
-				for (k in 0..<pre_impl_nodes.len) {
-					impl_mods += pre_impl_mods.at(k);
-					impl_nodes += pre_impl_nodes.at(k);
-				}
-			}
-			var i = from;
-			var progressed = true;
-			while (progressed) {
-				progressed = false;
-				while (i + 1 < self.symtab.gen.instances.len) {
-					val marker = self.symtab.gen.instances[i];
-					val decl = self.symtab.gen.instances[i + 1];
-					i += 2;
-
-					var mod_name = "";
-					if (marker is ModuleDecl as m) {
-						mod_name = m.full_path;
-						self.symtab.set_current_module(mod_name);
-					}
-					val t_decl = decl;
-					if (t_decl is FnDecl) {
-						self.check_fn(decl);
-					} else if (t_decl is ImplDecl) {
-						self.mark_impl_drop_used(decl);
-						impl_mods += mod_name;
-						impl_nodes += decl;
-					}
-
-					added += marker;
-					added += decl;
+			for (k in 0..<scanned) {
+				val rid = InstanceId(k as u32);
+				if (self.symtab.gen.record_kind(rid) == InstanceKind.STRUCT) continue;
+				if (self.symtab.gen.record_eager(rid)) continue;
+				val cname = self.symtab.gen.record_cname(rid);
+				if (cname in self.symtab.gen.used_methods && cname !in self.symtab.gen.checked_methods) {
+					self.check_instance_record(rid);
 					progressed = true;
 				}
-				for (k, impl_n in impl_nodes) {
-					val mname = impl_mods[k];
-					if (!mname.empty()) self.symtab.set_current_module(mname);
-					if (self.check_impl_used_methods(impl_n)) progressed = true;
-				}
 			}
-			if (added.empty()) return;
-
-			prog.declarations.reserve(prog.declarations.len + added.len);
-			prog.declarations.extend(added);
 		}
 	}
 
-	pub fn infer_arrow_returns(&self, program_node: &AstNode) {
-		if (program_node is Program as prog) {
+	pub fn infer_arrow_returns(&self, program_did: DeclId) {
+		val pdk = self.ast.decl(program_did).kind;
+		if (pdk is AstDeclKind.Program as prog) {
 			val saved_mod = self.symtab.current_module;
-			self.inferring = true;
-			var pending = List<*ArrowCandidate>();
-			var seen = List<&AstNode>();
+			self.ctx.infer.active = true;
+			var pending = List<ArrowCandidate>();
+			var seen = HashSet<str>();
 
-			for (decl in prog) {
-				if (decl is ModuleDecl as m) {
+			for (i in 0..<prog.decls.count) {
+				val did = self.ast.decl_at(prog.decls, i);
+				val dk = self.ast.decl(did).kind;
+				if (dk is AstDeclKind.Module as m) {
 					self.symtab.set_current_module(m.full_path);
 					continue;
 				}
+				if (self.ast.is_template(did)) continue;
 				val cur_mod = self.symtab.current_module;
-				val ast_node = decl;
-				if (decl is FnDecl) {
-					self.add_fn_arrow_candidate(ast_node, cur_mod, pending, seen);
-				} else if (decl is ImplDecl as im) {
-					self.add_impl_arrow_candidates(ast_node, im, cur_mod, pending, seen);
-				} else if (decl is ObjectDecl as obj) {
-					self.add_object_arrow_candidates(ast_node, obj, cur_mod, pending, seen);
+				if (dk is AstDeclKind.Fn) {
+					self.add_fn_arrow_candidate(did, cur_mod, pending, seen);
+				} else if (dk is AstDeclKind.Impl as im) {
+					self.add_impl_arrow_candidates(did, im.read(), cur_mod, pending, seen);
+				} else if (dk is AstDeclKind.Object as obj) {
+					self.add_object_arrow_candidates(did, obj.read(), cur_mod, pending, seen);
 				}
 			}
 
 			var inst_scanned: usz = 0;
+			inst_scanned = self.collect_instance_arrow_candidates(pending, seen, inst_scanned);
 			var progress = true;
 			while (!pending.empty() && progress) {
 				progress = false;
 				inst_scanned = self.collect_instance_arrow_candidates(pending, seen, inst_scanned);
-				var next_pending = List<*ArrowCandidate>();
+				var next_pending = List<ArrowCandidate>();
 				for (c in pending) {
 					if (self.try_infer_arrow(c)) {
 						progress = true;
@@ -599,110 +576,127 @@ impl BodyChecker {
 						next_pending += c;
 					}
 				}
+				if (self.symtab.gen.records.len > inst_scanned) {
+					inst_scanned = self.collect_instance_arrow_candidates(next_pending, seen, inst_scanned);
+					progress = true;
+				}
 				pending = next_pending;
 			}
 
 			for (c in pending) {
-				self.report_error(c.node, "Could not infer return type for arrow function (cyclic dependency)");
+				self.emit_decl(c.decl, CheckDiag.arrow_return_cycle());
 			}
-			self.inferring = false;
+			self.ctx.infer.active = false;
 			self.symtab.set_current_module(saved_mod);
 		}
 	}
 
 	fn collect_instance_arrow_candidates(
-		&self,
-		pending: &List<*ArrowCandidate>,
-		seen: &List<&AstNode>,
+		*self,
+		pending: &List<ArrowCandidate>,
+		seen: &HashSet<str>,
 		from: usz
 	): usz {
 		var i = from;
-		var cur_mod = self.symtab.current_module;
-		while (i + 1 < self.symtab.gen.instances.len) {
-			val marker = self.symtab.gen.instances[i];
-			val decl = self.symtab.gen.instances[i + 1];
-			i += 2;
-			if (marker is ModuleDecl as m) cur_mod = m.full_path;
-			val ast_node = decl;
-			if (decl is FnDecl) {
-				self.add_fn_arrow_candidate(ast_node, cur_mod, pending, seen);
-			} else if (decl is ImplDecl as im) {
-				self.add_impl_arrow_candidates(ast_node, im, cur_mod, pending, seen);
-			}
+		while (i < self.symtab.gen.records.len) {
+			val rid = InstanceId(i as u32);
+			i++;
+			if (self.symtab.gen.record_kind(rid) == InstanceKind.STRUCT) continue;
+			val cname = self.symtab.gen.record_cname(rid);
+			if (cname in seen) continue;
+			val decl = self.symtab.gen.record_decl(rid);
+			if (!self.arrow_pending_for(decl, Option<InstanceId>.SOME(rid))) continue;
+			val sig_opt = self.symtab.gen.record_sig(rid);
+			if (sig_opt is .NONE) continue;
+			val sig = sig_opt.unwrap_or(TypeId(0));
+			val rec_mod = self.symtab.gen.record_module(rid);
+			val self_ty = self.symtab.gen.record_self_type(rid);
+			val is_trait = !self.symtab.gen.record_trait_name(rid).empty();
+			seen += cname;
+			pending += ArrowCandidate(decl, cname, sig, self_ty, rec_mod, Option<InstanceId>.SOME(rid), is_trait);
 		}
 		return i;
 	}
 
-	fn arrow_candidate(
-		&self,
-		node: &AstNode,
-		fn_type: *Type,
-		self_ty: ?*Type = null,
-		module: str,
-		is_trait_impl: bool = false
-	): *ArrowCandidate => self.arena.create_val(ArrowCandidate(node, fn_type, self_ty, module, is_trait_impl));
-
 	fn add_fn_arrow_candidate(
-		&self,
-		decl: &AstNode,
+		*self,
+		did: DeclId,
 		module: str,
-		pending: &List<*ArrowCandidate>,
-		seen: &List<&AstNode>
+		pending: &List<ArrowCandidate>,
+		seen: &HashSet<str>
 	) {
-		val ast_node = decl;
-		if (decl is FnDecl as f) {
-			if (f.type_params.len > 0) return;
-			if (ast_node in seen) return;
-			if (!self.arrow_pending(ast_node)) return;
-			val fn_name = self.symtab.node_c_name(ast_node, f.name);
-			val sym = self.symtab.lookup(fn_name) ?: self.symtab.lookup(f.name) ?: return;
-			seen += ast_node;
-			pending += self.arrow_candidate(ast_node, sym.type_ptr, null, module);
+		val dk = self.ast.decl(did).kind;
+		if (dk is AstDeclKind.Fn as f) {
+			if (!f.type_params.empty()) return;
+			val fn_name = self.symtab.decl_c_name(did, f.name);
+			if (fn_name in seen) return;
+			if (!self.arrow_pending_for(did, Option<InstanceId>.NONE)) return;
+			var sym_opt = self.symtab.lookup(fn_name);
+			if (sym_opt.is_none()) sym_opt = self.symtab.lookup(f.name);
+			if (sym_opt is .NONE) return;
+			val sym_id = sym_opt.unwrap_or(SymbolId(0));
+			seen += fn_name;
+			pending += ArrowCandidate(did, fn_name, self.symtab[sym_id].type_id, Option<TypeId>.NONE, module);
 		}
 	}
 
 	fn add_impl_arrow_candidates(
-		&self,
-		im_node: *AstNode,
-		im: &ImplDecl,
+		*self,
+		im_did: DeclId,
+		im: AstImplDecl,
 		module: str,
-		pending: &List<*ArrowCandidate>,
-		seen: &List<&AstNode>
+		pending: &List<ArrowCandidate>,
+		seen: &HashSet<str>
 	) {
-		if (im.type_params.len > 0) return;
-		val im_struct = self.symtab.node_c_name(im_node, im.struct_name);
+		if (!im.type_params.empty()) return;
+		val im_struct = self.symtab.decl_c_name(im_did, im.struct_name);
 		if (im_struct.empty()) {
-			for (m_node in im.methods) {
-				if (m_node in seen) continue;
-				if (!self.arrow_pending(m_node)) continue;
-				if (m_node is FnDecl as mf) {
-					val m_name = self.symtab.node_c_name(m_node, mf.name);
-					val mi = self.symtab.find_prim_method_c(m_name) ?: continue;
-					if (mi.fn_type is TypePayload.Fn as fn_info) {
+			for (i in 0..<im.methods.count) {
+				val m_did = self.ast.decl_at(im.methods, i);
+				if (!self.arrow_pending_for(m_did, Option<InstanceId>.NONE)) continue;
+				val mdk = self.ast.decl(m_did).kind;
+				if (mdk is AstDeclKind.Fn as mf) {
+					val m_name = self.symtab.decl_c_name(m_did, mf.name);
+					if (m_name in seen) continue;
+					val mi_opt = self.types.find_prim_method_c(m_name);
+					if (mi_opt is .NONE) continue;
+					val mid = mi_opt.unwrap_or(MethodId(0));
+					val mi_ft = self.types[mid].fn_type;
+					val fd = self.types[mi_ft].data;
+					if (fd is TypePayload.Fn as fn_info) {
 						val self_ty = fn_info.param_types[0];
-						seen += m_node;
-						pending += self.arrow_candidate(m_node, mi.fn_type, self_ty, module);
+						seen += m_name;
+						pending += ArrowCandidate(m_did, m_name, mi_ft, Option<TypeId>.SOME(self_ty), module);
 					}
 				}
 			}
 			return;
 		}
-		val st_sym = self.symtab.lookup(im_struct) ?: self.symtab.lookup(im.struct_name) ?: return;
-		if (st_sym.type_ptr is TypePayload.Struct as s) {
+		var st_sym_opt = self.symtab.lookup(im_struct);
+		if (st_sym_opt.is_none()) st_sym_opt = self.symtab.lookup(im.struct_name);
+		if (st_sym_opt is .NONE) return;
+		val st_sym_id = st_sym_opt.unwrap_or(SymbolId(0));
+		val st_ty = self.symtab[st_sym_id].type_id;
+		val sd = self.types[st_ty].data;
+		if (sd is TypePayload.Struct as s) {
 			self.add_struct_method_arrow_candidates(
-				im.methods, st_sym.type_ptr, s.info, module, pending, seen,
-				!im.trait_name.empty()
+				im.methods, st_ty, s.sid, module, pending, seen, !im.trait_name.empty()
 			);
-		} else if (st_sym.type_ptr is TypePayload.Enum as e) {
-			for (m_node in im.methods) {
-				if (m_node in seen) continue;
-				if (!self.arrow_pending(m_node)) continue;
-				if (m_node is FnDecl as mf) {
-					val m_name = self.symtab.node_c_name(m_node, mf.name);
-					val mi = e.info.find_method_c(m_name) ?: continue;
-					seen += m_node;
-					pending += self.arrow_candidate(
-						m_node, mi.fn_type, st_sym.type_ptr, module, !im.trait_name.empty()
+		} else if (sd is TypePayload.Enum as e) {
+			for (i in 0..<im.methods.count) {
+				val m_did = self.ast.decl_at(im.methods, i);
+				if (!self.arrow_pending_for(m_did, Option<InstanceId>.NONE)) continue;
+				val mdk = self.ast.decl(m_did).kind;
+				if (mdk is AstDeclKind.Fn as mf) {
+					val m_name = self.symtab.decl_c_name(m_did, mf.name);
+					if (m_name in seen) continue;
+					val mi_opt = self.types.find_enum_method_c(e.eid, m_name);
+					if (mi_opt is .NONE) continue;
+					val mid = mi_opt.unwrap_or(MethodId(0));
+					seen += m_name;
+					pending += ArrowCandidate(
+						m_did, m_name, self.types[mid].fn_type, Option<TypeId>.SOME(st_ty), module,
+						Option<InstanceId>.NONE, !im.trait_name.empty()
 					);
 				}
 			}
@@ -710,122 +704,144 @@ impl BodyChecker {
 	}
 
 	fn add_object_arrow_candidates(
-		&self,
-		obj_node: *AstNode,
-		obj: &ObjectDecl,
+		*self,
+		obj_did: DeclId,
+		obj: AstObjectDecl,
 		module: str,
-		pending: &List<*ArrowCandidate>,
-		seen: &List<&AstNode>
+		pending: &List<ArrowCandidate>,
+		seen: &HashSet<str>
 	) {
-		val obj_name = self.symtab.node_c_name(obj_node, obj.name);
-		val obj_sym = self.symtab.lookup(obj_name) ?: self.symtab.lookup(obj.name) ?: return;
-		if (obj_sym.type_ptr is TypePayload.Struct as s) {
+		val obj_name = self.symtab.decl_c_name(obj_did, obj.name);
+		var obj_sym_opt = self.symtab.lookup(obj_name);
+		if (obj_sym_opt.is_none()) obj_sym_opt = self.symtab.lookup(obj.name);
+		if (obj_sym_opt is .NONE) return;
+		val obj_sym_id = obj_sym_opt.unwrap_or(SymbolId(0));
+		val obj_ty = self.symtab[obj_sym_id].type_id;
+		val sid_opt = self.types.struct_id_of(obj_ty);
+		if (sid_opt is .SOME as sid) {
 			self.add_struct_method_arrow_candidates(
-				obj.methods, obj_sym.type_ptr, s.info, module, pending, seen
+				obj.methods, obj_ty, sid.value, module, pending, seen
 			);
 		}
 	}
 
 	fn add_struct_method_arrow_candidates(
-		&self,
-		*methods: List<&AstNode>,
-		self_ty: *Type,
-		st_info: *StructType,
+		*self,
+		methods: AstRange,
+		self_ty: TypeId,
+		sid: StructId,
 		module: str,
-		pending: &List<*ArrowCandidate>,
-		seen: &List<&AstNode>,
+		pending: &List<ArrowCandidate>,
+		seen: &HashSet<str>,
 		is_trait_impl: bool = false
 	) {
-		for (m_node in methods) {
-			if (m_node in seen) continue;
-			if (!self.arrow_pending(m_node)) continue;
-			if (m_node is FnDecl as mf) {
-				val m_name = self.symtab.node_c_name(m_node, mf.name);
-				val mi = st_info.find_method_c(m_name) ?: continue;
-				seen += m_node;
-				pending += self.arrow_candidate(m_node, mi.fn_type, self_ty, module, is_trait_impl);
+		for (i in 0..<methods.count) {
+			val m_did = self.ast.decl_at(methods, i);
+			if (!self.arrow_pending_for(m_did, Option<InstanceId>.NONE)) continue;
+			val mdk = self.ast.decl(m_did).kind;
+			if (mdk is AstDeclKind.Fn as mf) {
+				val m_name = self.symtab.decl_c_name(m_did, mf.name);
+				if (m_name in seen) continue;
+				val mi_opt = self.types.find_struct_method_c(sid, m_name);
+				if (mi_opt is .NONE) continue;
+				val mid = mi_opt.unwrap_or(MethodId(0));
+				seen += m_name;
+				pending += ArrowCandidate(
+					m_did, m_name, self.types[mid].fn_type, Option<TypeId>.SOME(self_ty), module,
+					Option<InstanceId>.NONE, is_trait_impl
+				);
 			}
 		}
 	}
 
-	fn try_infer_arrow(&self, c: *ArrowCandidate): bool {
-		if (c.node is FnDecl as f) {
-			if (f.return_type != null || self.symtab.get_var_type(c.node) != null) return true;
-			if (c.fn_type == null) return true;
-			val fn_ty = c.fn_type;
-			val fn_opt: ?*TypePayload.Fn = when (fn_ty) {
-				is TypePayload.Fn as fi -> fi;
-				else -> null;
-			};
-			val fn_info = fn_opt ?: return true;
+	fn try_infer_arrow(&self, c: ArrowCandidate): bool {
+		val cd = self.ast.decl(c.decl);
+		if (cd.kind is AstDeclKind.Fn as f) {
+			if (c.rec_opt is .SOME as rid) {
+				if (self.symtab.gen.record_ret_inferred(rid.value)) return true;
+			} else {
+				if (f.return_type.is_some() || self.symtab.get_decl_var_type(c.decl) is .SOME) return true;
+			}
+			val fn_opt = self.types.fn_sig_of(c.fn_type);
+			if (fn_opt is .NONE) return true;
+			val fn_info = fn_opt.unwrap_or(FnSigInfo(List<TypeId>(), self.types.t_none(), false));
 
 			val err_mark = self.errors.len;
-			val saved_blocked = self.infer_blocked;
-			val saved_self = self.current_self_type;
-			val saved_ret = self.current_fn_return_type;
-			val saved_unpack = self.in_unpack_fn;
+			val saved_blocked = self.ctx.infer.blocked;
+			val saved_self = self.ctx.flow.self_type;
+			val saved_ret = self.ctx.flow.return_type;
+			val saved_unpack = self.ctx.flow.in_unpack_fn;
 
-			self.infer_blocked = false;
-			self.current_self_type = c.self_ty;
-			self.current_fn_return_type = fn_info.return_type;
-			self.in_unpack_fn = (f.operator && f.name == "unpack");
-			defer self.in_unpack_fn = saved_unpack;
+			self.ctx.infer.blocked = false;
+			self.ctx.flow.self_type = c.self_ty;
+			self.ctx.flow.return_type = Option<TypeId>.SOME(fn_info.return_type);
+			self.ctx.flow.in_unpack_fn = (f.operator && f.name == "unpack");
+			defer self.ctx.flow.in_unpack_fn = saved_unpack;
 			val prev_mod = self.enter_module(c.module);
 
 			val mut_self_key = if (
-				!c.is_trait_impl &&
-				!f.params.empty() &&
-				f.params[0].receiver == Receiver.PTR_MUT
-			) self.decl_loc_key("F", c.node) else "";
+				!c.is_trait_impl
+				&& !f.params.empty()
+				&& self.ast.param_at(f.params, 0).receiver == Receiver.PTR_MUT
+			) self.loc_key("F", cd.span) else "";
 
+			val saved_scope = self.symtab.current_scope;
+			self.symtab.current_scope = ScopeId(0);
 			self.symtab.enter_scope(true);
-			for (i, p in f.params) {
-				val p_ty = if (i < fn_info.param_types.len) fn_info.param_types[i] else self.prims().t_none();
+			for (i in 0..<f.params.count) {
+				val p = self.ast.param_at(f.params, i);
+				val p_ty = if ((i as usz) < fn_info.param_types.len) fn_info.param_types[i as usz] else self.types.t_none();
 				var sym = Symbol(
 					p.name, p.name, SymbolKind.PARAM, p_ty, p.receiver == Receiver.PTR_MUT, false,
-					c.node.span.line, c.node.span.col, null
+					cd.span.line, cd.span.col, Option<DeclId>.NONE
 				);
 				if (i == 0 && !mut_self_key.empty()) sym.decl_key = mut_self_key;
 				self.symtab.define(sym);
 			}
-			val rec = self.symtab.get_node_instance(c.node);
-			val saved_rec = self.push_instance(rec);
-			var body_expr: ?&AstNode = null;
-			if (f.body is ExprStmt as es) {
-				body_expr = es.expr;
+			val saved_rec = self.push_instance(c.rec_opt);
+			var body_expr = Option<ExprId>.NONE;
+			if (f.body is .SOME as bid) {
+				val bk = self.ast.stmt(bid.value).kind;
+				if (bk is AstStmtKind.Expr as es) body_expr = Option<ExprId>.SOME(es.expr);
 			}
-			if (body_expr == null) {
-				self.pop_instance(saved_rec, rec);
+			if (body_expr is .NONE) {
+				self.pop_instance(saved_rec);
 				self.symtab.exit_scope();
-				self.current_self_type = saved_self;
-				self.current_fn_return_type = saved_ret;
+				self.symtab.current_scope = saved_scope;
+				self.ctx.flow.self_type = saved_self;
+				self.ctx.flow.return_type = saved_ret;
 				self.leave_module(prev_mod);
 				return true;
 			}
-			val body_ty = self.check_expr(body_expr);
-			val val_mutated = if (!mut_self_key.empty()) self.symtab.lookup(f.params[0].name)?.mutated else false;
-			self.pop_instance(saved_rec, rec);
+			val body_ty = self.check_expr(body_expr.unwrap_or(ExprId(0)));
+			var val_mutated = false;
+			if (!mut_self_key.empty()) {
+				val s_opt = self.symtab.lookup(self.ast.param_at(f.params, 0).name);
+				if (s_opt is .SOME as sid) val_mutated = self.symtab[sid.value].mutated;
+			}
+			self.pop_instance(saved_rec);
 			self.symtab.exit_scope();
+			self.symtab.current_scope = saved_scope;
 
-			self.current_self_type = saved_self;
-			self.current_fn_return_type = saved_ret;
+			self.ctx.flow.self_type = saved_self;
+			self.ctx.flow.return_type = saved_ret;
 			self.leave_module(prev_mod);
 
-			if (self.infer_blocked) {
-				self.infer_blocked = saved_blocked;
+			if (self.ctx.infer.blocked) {
+				self.ctx.infer.blocked = saved_blocked;
 				while (self.errors.len > err_mark) self.errors.pop()!;
 				return false;
 			}
-			self.infer_blocked = saved_blocked;
+			self.ctx.infer.blocked = saved_blocked;
 
-			if (!mut_self_key.empty()) {
-				self.symtab.sem.checked_mut_self_fns[mut_self_key] = true;
-				if (val_mutated) self.symtab.sem.mutated_decl_keys[mut_self_key] = true;
+			self.types.set_fn_return_type(c.fn_type, body_ty);
+			if (c.rec_opt is .SOME as rid) {
+				self.symtab.gen.set_record_ret_inferred(rid.value, true);
+				self.symtab.gen.checked_methods += c.c_name;
+			} else {
+				self.symtab.set_decl_var_type(c.decl, body_ty);
 			}
-
-			self.symtab.set_fn_return_type(c.fn_type, body_ty);
-			self.symtab.set_var_type(c.node, body_ty);
-			self.checked_fns += c.node;
+			self.checked_cnames += c.c_name;
 			return true;
 		}
 		return true;

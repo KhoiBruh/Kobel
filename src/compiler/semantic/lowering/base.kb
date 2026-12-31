@@ -6,6 +6,16 @@ use std.option.Option;
 use compiler.ast.*;
 use compiler.ir.*;
 use compiler.semantic.types.*;
+use compiler.ast.ExprId as AstExprId;
+use compiler.ast.StmtId as AstStmtId;
+use compiler.ir.ExprId as IrExprId;
+use compiler.ir.StmtId as IrStmtId;
+use compiler.ir.TypeId as IrTypeId;
+use compiler.ir.StructId as IrStructId;
+use compiler.ir.EnumId as IrEnumId;
+use compiler.semantic.types.TypeId as SemTypeId;
+use compiler.semantic.types.StructId as SemStructId;
+use compiler.semantic.types.EnumId as SemEnumId;
 
 /*
  * ============================================================================
@@ -28,37 +38,41 @@ impl LowerError {
 }
 
 pub struct FnDefRecord {
-	pub node: *AstNode,
-	pub self_struct: ?*StructType = null,
-	pub self_ty_fb: ?*Type = null,
+	pub decl: DeclId,
+	pub self_struct: Option<SemStructId> = Option<SemStructId>.NONE,
+	pub self_ty_fb: Option<SemTypeId> = Option<SemTypeId>.NONE,
 	pub self_name_fb: str = "",
-	pub is_std: bool = false
+	pub is_std: bool = false,
+	pub rec_opt: Option<InstanceId> = Option<InstanceId>.NONE,
+	pub fn_sig_sem: Option<SemTypeId> = Option<SemTypeId>.NONE,
+	pub module: str = ""
 }
 
 pub struct LocalBinding {
 	pub name: str,
 	pub id: LocalId,
-	pub ty: TypeId,
-	pub sem_ty: ?*Type = null,
+	pub ty: IrTypeId,
+	pub sem_ty: Option<SemTypeId> = Option<SemTypeId>.NONE,
 	pub is_ptr_borrow: bool = false,
 	pub smart_data_field_idx: i32 = -1,
-	pub smart_data_enum: Option<EnumId> = Option<EnumId>.NONE,
-	pub smart_variant_struct: Option<StructId> = Option<StructId>.NONE
+	pub smart_data_enum: Option<IrEnumId> = Option<IrEnumId>.NONE,
+	pub smart_variant_struct: Option<IrStructId> = Option<IrStructId>.NONE
 }
 
 pub struct LambdaLiftJob {
 	pub trampoline_id: FunctionId,
-	pub env_sid: Option<StructId>,
-	pub node: *AstNode,
-	pub fn_sem: ?*Type = null,
-	pub cap_range: IdRange = IdRange(0, 0)
+	pub env_sid: Option<IrStructId>,
+	pub expr: AstExprId,
+	pub fn_sem: Option<SemTypeId> = Option<SemTypeId>.NONE,
+	pub cap_range: IdRange = IdRange(0, 0),
+	pub rec_opt: Option<InstanceId> = Option<InstanceId>.NONE
 }
 
 pub struct DynGlobalJob {
 	pub init_fn_id: FunctionId,
-	pub expr_node: *AstNode,
-	pub ty: TypeId,
-	pub sem_ty: ?*Type = null
+	pub expr: AstExprId,
+	pub ty: IrTypeId,
+	pub sem_ty: Option<SemTypeId> = Option<SemTypeId>.NONE
 }
 
 pub struct ConstEvalInt {

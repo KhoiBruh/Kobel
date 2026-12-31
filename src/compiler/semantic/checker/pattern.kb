@@ -9,9 +9,11 @@ mod compiler.semantic.checker;
  * ============================================================================
  */
 
-use std.memory.*;
 use std.collections.*;
+use std.option.Option;
 
+use compiler.core.Span;
+use compiler.core.diag.*;
 use compiler.ast.*;
 use compiler.lexer.*;
 use compiler.semantic.types.*;
@@ -20,187 +22,228 @@ use compiler.semantic.declaration.*;
 
 impl BodyChecker {
 
-	pub fn check_when_expr(&self, node: &AstNode, expected: ?*Type = null): *Type {
-		if (node is WhenExpr as we) {
-			if (we.condition != null && self.expr_has_call(we.condition)) {
-				self.report_error(
-					we.condition,
-					"Function or method call is not allowed in 'when' subject; bind the result to a variable first"
+	pub fn check_when_expr(&self, eid: ExprId, we: AstWhenExpr, expected: Option<TypeId>): TypeId {
+		val sp = self.ast.expr_span(eid);
+		if (we.condition is .SOME as c && self.expr_has_call(c.value)) {
+			self.emit_expr(c.value, CheckDiag.call_in_when_subject());
+		}
+		val cond_ty = if (we.condition.is_some())
+			Option<TypeId>.SOME(self.check_expr(we.condition.unwrap_or(ExprId(0))))
+			else Option<TypeId>.NONE;
+
+		val saved_catch_exp = self.ctx.flow.catch_yield_expected;
+		val saved_catch_seen = self.ctx.flow.catch_yield_seen;
+		self.ctx.flow.catch_yield_expected = Option<TypeId>.NONE;
+		self.ctx.flow.catch_yield_seen = false;
+		self.ctx.flow.when_depth++;
+		val move_before = self.snapshot_move_state();
+		var merged = List<MoveStateEntry>();
+		var has_fallthrough = false;
+
+		var result_ty = expected;
+		var has_else = false;
+		for (i in 0..<we.arms.count) {
+			val arm = self.ast.when_arm_at(we.arms, i);
+			if (arm.is_else) has_else = true;
+			self.restore_move_state(move_before);
+
+			val smart_cast_ty = self.resolve_arm_patterns(arm.patterns, we.condition, cond_ty);
+			val sym = self.arm_smart_cast_sym(arm.patterns, we.condition);
+			val mutable = self.arm_smart_cast_mutable(arm.patterns, we.condition);
+			var arm_hint = result_ty;
+			if (arm_hint is .SOME as ah) {
+				val ahd = self.types[ah.value].data;
+				if (ahd is TypePayload.ErrorUnion as eu && self.types.type_kind(eu.ok) != DataType.NONE) {
+					arm_hint = Option<TypeId>.SOME(eu.ok);
+				}
+			}
+			val body_ty = self.check_arm_body(arm.body, sym, smart_cast_ty, mutable, arm_hint);
+
+			var body_diverges = false;
+			if (arm.body is ExprOrStmt.Stmt as bs) body_diverges = self.stmt_always_diverges(bs.id);
+			if (!body_diverges) {
+				val after_arm = self.snapshot_move_state();
+				if (!has_fallthrough) {
+					merged = after_arm;
+					has_fallthrough = true;
+				} else {
+					self.accumulate_move_state(merged, after_arm);
+				}
+			}
+
+			val body_span = when (arm.body) {
+				is ExprOrStmt.Expr as be -> self.ast.expr_span(be.id);
+				is ExprOrStmt.Stmt as bs -> self.ast.stmt_span(bs.id);
+			};
+
+			if (result_ty.is_none()) {
+				result_ty = Option<TypeId>.SOME(body_ty);
+			} else if (result_ty is .SOME as rv) {
+				var res_v = rv.value;
+				val rd = self.types[res_v].data;
+				val bd = self.types[body_ty].data;
+				if (rd is TypePayload.Pointer as r_ptr && bd is TypePayload.Pointer as b_ptr) {
+					if (self.types.type_kind(b_ptr.pointee) == DataType.NONE && !r_ptr.nullable) {
+						res_v = self.types.nullable_ptr_type(r_ptr.pointee, r_ptr.mutable);
+						result_ty = Option<TypeId>.SOME(res_v);
+					} else if (self.types.type_kind(r_ptr.pointee) == DataType.NONE && !b_ptr.nullable) {
+						res_v = self.types.nullable_ptr_type(b_ptr.pointee, b_ptr.mutable);
+						result_ty = Option<TypeId>.SOME(res_v);
+					} else if (r_ptr.nullable != b_ptr.nullable && self.types.equals(r_ptr.pointee, b_ptr.pointee)) {
+						val mut_flag = r_ptr.mutable || b_ptr.mutable;
+						res_v = self.types.nullable_ptr_type(r_ptr.pointee, mut_flag);
+						result_ty = Option<TypeId>.SOME(res_v);
+					}
+				} else if (expected is .NONE && !self.types.equals(res_v, body_ty)) {
+					val rk = self.types.type_kind(res_v);
+					val bk = self.types.type_kind(body_ty);
+					if (rk == DataType.ERROR_UNION && self.types.can_assign(res_v, body_ty)) {
+						// result_ty already unifies this arm
+					} else if (bk == DataType.ERROR_UNION && self.types.can_assign(body_ty, res_v)) {
+						res_v = body_ty;
+						result_ty = Option<TypeId>.SOME(res_v);
+					} else if (
+						self.types.is_fault(res_v) &&
+						!self.types.is_fault(body_ty) &&
+						bk !in [DataType.NONE, DataType.FN, DataType.ERROR_UNION]
+					) {
+						res_v = self.types.error_union_type(body_ty, res_v);
+						result_ty = Option<TypeId>.SOME(res_v);
+					} else if (
+						self.types.is_fault(body_ty) &&
+						!self.types.is_fault(res_v) &&
+						rk !in [DataType.NONE, DataType.FN, DataType.ERROR_UNION]
+					) {
+						res_v = self.types.error_union_type(res_v, body_ty);
+						result_ty = Option<TypeId>.SOME(res_v);
+					}
+				}
+				self.ensure_diag(
+					self.types.can_assign(res_v, body_ty),
+					body_span,
+					CheckDiag.when_arm_type_mismatch()
 				);
 			}
-			val cond_ty = if (we.condition != null) self.check_expr(we.condition) else null;
-
-			val saved_catch_exp = self.catch_yield_expected;
-			val saved_catch_seen = self.catch_yield_seen;
-			self.catch_yield_expected = null;
-			self.catch_yield_seen = false;
-			self.when_depth++;
-			val move_before = self.snapshot_move_state();
-			var merged = List<MoveStateEntry>();
-			var has_fallthrough = false;
-
-			var result_ty: ?*Type = expected;
-			var has_else = false;
-			for (arm in we.arms) {
-				if (arm.is_else) has_else = true;
-				self.restore_move_state(move_before);
-
-				val smart_cast_ty = self.resolve_arm_patterns(arm.patterns, we.condition, cond_ty);
-				val sym = self.arm_smart_cast_sym(arm.patterns, we.condition);
-				val mutable = self.arm_smart_cast_mutable(arm.patterns, we.condition);
-				var arm_hint = result_ty;
-				if (arm_hint is TypePayload.ErrorUnion as eu) {
-					if (eu.ok.kind != DataType.NONE) arm_hint = eu.ok;
-				}
-				val body_ty = self.check_arm_body(arm.body, sym, smart_cast_ty, mutable, arm_hint);
-
-				if (!self.stmt_always_diverges(arm.body)) {
-					val after_arm = self.snapshot_move_state();
-					if (!has_fallthrough) {
-						merged = after_arm;
-						has_fallthrough = true;
-					} else {
-						self.accumulate_move_state(merged, after_arm);
-					}
-				}
-
-				if (result_ty == null) {
-					result_ty = body_ty;
-				} else {
-					if (
-						result_ty is TypePayload.Pointer as r_ptr &&
-						body_ty is TypePayload.Pointer as b_ptr
-					) {
-						if (b_ptr.pointee.kind == DataType.NONE && !r_ptr.nullable) {
-							result_ty = self.arena.nullable_pointer_type(r_ptr.pointee, r_ptr.mutable);
-						} else if (r_ptr.pointee.kind == DataType.NONE && !b_ptr.nullable) {
-							result_ty = self.arena.nullable_pointer_type(b_ptr.pointee, b_ptr.mutable);
-						} else if (r_ptr.nullable != b_ptr.nullable && r_ptr.pointee.equals(b_ptr.pointee)) {
-							val mutable = r_ptr.mutable || b_ptr.mutable;
-							result_ty = self.arena.nullable_pointer_type(r_ptr.pointee, mutable);
-						}
-					} else if (expected == null && !result_ty.equals(body_ty)) {
-						if (result_ty.kind == DataType.ERROR_UNION && result_ty.can_assign(body_ty)) {
-							// result_ty already unifies this arm
-						} else if (body_ty.kind == DataType.ERROR_UNION && body_ty.can_assign(result_ty)) {
-							result_ty = body_ty;
-						} else if (result_ty.is_fault() && !body_ty.is_fault() && body_ty.kind !in [DataType.NONE, DataType.FN, DataType.ERROR_UNION]) {
-							result_ty = self.arena.error_union_type(body_ty, result_ty);
-						} else if (body_ty.is_fault() && !result_ty.is_fault() && result_ty.kind !in [DataType.NONE, DataType.FN, DataType.ERROR_UNION]) {
-							result_ty = self.arena.error_union_type(result_ty, body_ty);
-						}
-					}
-					self.ensure(
-						result_ty.can_assign(body_ty),
-						arm.body,
-						"When arm type does not match previous arms"
-					);
-				}
-			}
-			self.when_depth--;
-			self.catch_yield_expected = saved_catch_exp;
-			self.catch_yield_seen = saved_catch_seen;
-
-			if (has_fallthrough) self.restore_move_state(merged);
-			else self.restore_move_state(move_before);
-
-			val is_exhaustive = self.check_when_exhaustiveness(node, we, cond_ty);
-			if (has_else && is_exhaustive) {
-				self.report_error(node, "Redundant 'else' arm: all cases are already covered");
-			}
-			if (!has_else && !is_exhaustive) {
-				self.report_error(node, "'when' expression is not exhaustive and requires an 'else' arm");
-			}
-
-			if (result_ty == null) return self.prims().t_none();
-			return result_ty;
 		}
-		return self.prims().t_none();
+		self.ctx.flow.when_depth--;
+		self.ctx.flow.catch_yield_expected = saved_catch_exp;
+		self.ctx.flow.catch_yield_seen = saved_catch_seen;
+
+		if (has_fallthrough) self.restore_move_state(merged);
+		else self.restore_move_state(move_before);
+
+		val is_exhaustive = self.is_when_arms_exhaustive(we.arms, cond_ty);
+		if (has_else && is_exhaustive) {
+			self.emit_span(sp, CheckDiag.when_redundant_else());
+		}
+		if (!has_else && !is_exhaustive) {
+			self.emit_span(sp, CheckDiag.when_not_exhaustive());
+		}
+
+		return when (result_ty) {
+			is .SOME as rv -> rv.value;
+			is .NONE -> self.types.t_none();
+		};
 	}
 
 	fn mark_eu_arm_target(
-		&self, type_node: ?&AstNode, ok_ty: *Type, err_ty: *Type,
-		err_ei: ?*EnumInfo, has_ok: &bool, has_all_err: &bool, covered: &List<str>
+		&self, target_tid: TypeRefId, ok_ty: TypeId, err_ty: TypeId,
+		err_ei_opt: Option<EnumId>, has_ok: &bool, has_all_err: &bool, covered: &List<str>
 	) {
-		if (type_node == null) return;
-		if (err_ei != null && type_node is NamedType as nt && nt.name.starts_with(".")) {
-			val m = err_ei.find_member(nt.name.slice(1));
-			if (m != null && m.name !in (covered)) {
-				covered.add(m.name);
-				return;
+		val tk = self.ast.type_ref(target_tid).kind;
+		if (err_ei_opt is .SOME as eid) {
+			val err_ei = self.types[eid.value];
+			if (tk is AstTypeKind.Named as nt && nt.name.starts_with(".")) {
+				val m_idx = err_ei.find_member_idx(nt.name.slice(1));
+				if (m_idx is .SOME as mi) {
+					val mname = err_ei.members[mi.value].name;
+					if (mname !in (covered)) {
+						covered.add(mname);
+						return;
+					}
+				}
+			}
+			val resolved_v = self.find_variant_in_enum_info(eid.value, target_tid);
+			if (resolved_v is .SOME as mi) {
+				val mname = err_ei.members[mi.value].name;
+				if (mname !in (covered)) {
+					covered.add(mname);
+					return;
+				}
 			}
 		}
-		if (err_ei != null) {
-			val resolved_v = self.find_variant_in_enum_info(err_ei, type_node);
-			if (resolved_v != null && resolved_v.name !in (covered)) {
-				covered.add(resolved_v.name);
-				return;
-			}
-		}
-		val target_ty = self.resolve_type(type_node);
-		if (target_ty.equals(ok_ty)) {
+		val target_ty = self.resolve_type(target_tid);
+		if (self.types.equals(target_ty, ok_ty)) {
 			has_ok.write(true);
 			return;
 		}
-		if (target_ty.equals(err_ty)) {
+		if (self.types.equals(target_ty, err_ty)) {
 			has_all_err.write(true);
 			return;
 		}
-		if (err_ei != null) {
-			val vname = self.match_enum_variant_type(type_node, err_ei);
+		if (err_ei_opt is .SOME as eid) {
+			val vname = self.match_enum_variant_type(target_tid, eid.value);
 			if (!vname.empty() && vname !in (covered)) covered.add(vname);
 		}
 	}
 
-	pub fn is_when_arms_exhaustive(&self, *arms: List<WhenArm>, cond_ty: ?*Type): bool {
-		var base_ty: *Type = cond_ty ?: return false;
-		if (base_ty is TypePayload.Pointer as bp) {
+	pub fn is_when_arms_exhaustive(&self, arms: AstRange, cond_ty: Option<TypeId>): bool {
+		if (cond_ty is .NONE) return false;
+		var base_ty = cond_ty.unwrap_or(TypeId(0));
+		val bd0 = self.types[base_ty].data;
+		if (bd0 is TypePayload.Pointer as bp) {
 			base_ty = bp.pointee;
 		}
+		val base_d = self.types[base_ty].data;
 
-		if (base_ty is TypePayload.ErrorUnion as eu) {
-			val err_ei: ?*EnumInfo = when (eu.err) {
-				is TypePayload.Struct as err_s ->
-					self.symtab.find_enum_info(err_s.info.c_name)
-						?: self.symtab.find_enum_info(err_s.info.name);
-				else -> null;
-			};
+		if (base_d is TypePayload.ErrorUnion as eu) {
+			val err_d = self.types[eu.err].data;
+			var err_ei_opt = Option<EnumId>.NONE;
+			if (err_d is TypePayload.Struct as err_s) {
+				val err_info = self.types[err_s.sid];
+				err_ei_opt = self.types.find_enum(err_info.c_name);
+				if (err_ei_opt.is_none()) err_ei_opt = self.types.find_enum(err_info.name);
+			}
 			var has_ok = false;
 			var has_all_err = false;
 			var covered = List<str>();
-			for (arm in arms) {
+			for (i in 0..<arms.count) {
+				val arm = self.ast.when_arm_at(arms, i);
 				if (arm.is_else) continue;
-				for (pat in arm.patterns) {
-					val unwrapped_pat = pat.unwrap_group();
-					if (unwrapped_pat is IsExpr as is_e) {
-						if (is_e.target_type is ArrayLiteralExpr as al) {
-							for (el in al.elements) {
-								self.mark_eu_arm_target(el, eu.ok, eu.err, err_ei, has_ok, has_all_err, covered);
-							}
-						} else {
-							self.mark_eu_arm_target(is_e.target_type, eu.ok, eu.err, err_ei, has_ok, has_all_err, covered);
+				for (j in 0..<arm.patterns.count) {
+					val pat = self.ast.unwrap_group(self.ast.expr_at(arm.patterns, j));
+					val pk = self.ast.expr(pat).kind;
+					if (pk is AstExprKind.Is as is_e) {
+						for (k in 0..<is_e.targets.count) {
+							self.mark_eu_arm_target(
+								self.ast.type_ref_at(is_e.targets, k),
+								eu.ok, eu.err, err_ei_opt, has_ok, has_all_err, covered
+							);
 						}
 					}
 				}
 			}
-			val err_ok = has_all_err || (err_ei != null && !err_ei.members.empty() && covered.len == err_ei.members.len);
+			var err_ok = has_all_err;
+			if (!err_ok && err_ei_opt is .SOME as eid) {
+				val mems = self.types[eid.value].members.clone();
+				err_ok = !mems.empty() && covered.len == mems.len;
+			}
 			return has_ok && err_ok;
 		}
 
-		if (base_ty.kind == DataType.BOOL) {
+		if (self.types.type_kind(base_ty) == DataType.BOOL) {
 			var has_true = false;
 			var has_false = false;
-			for (arm in arms) {
+			for (i in 0..<arms.count) {
+				val arm = self.ast.when_arm_at(arms, i);
 				if (arm.is_else) continue;
-				for (pat in arm.patterns) {
-					val unwrapped_pat = pat.unwrap_group();
-					if (
-						unwrapped_pat is LiteralExpr as lit &&
-						lit.literal_kind == Literal.BOOLEAN
-					) {
+				for (j in 0..<arm.patterns.count) {
+					val pat = self.ast.unwrap_group(self.ast.expr_at(arm.patterns, j));
+					val pk = self.ast.expr(pat).kind;
+					if (pk is AstExprKind.Literal as lit && lit.literal_kind == Literal.BOOLEAN) {
 						if (lit.raw_text == "true") has_true = true;
 						if (lit.raw_text == "false") has_false = true;
-					} else if (unwrapped_pat is IdentifierExpr as id) {
+					} else if (pk is AstExprKind.Ident as id) {
 						if (id.name == "true") has_true = true;
 						if (id.name == "false") has_false = true;
 					}
@@ -209,48 +252,53 @@ impl BodyChecker {
 			return has_true && has_false;
 		}
 
-		val enum_info: ?*EnumInfo = when (base_ty) {
-			is TypePayload.Enum as e -> e.info;
-			is TypePayload.Struct as s ->
-				self.symtab.find_enum_info(s.info.c_name) ?: self.symtab.find_enum_info(s.info.name);
-			else -> null;
-		};
+		var enum_opt = Option<EnumId>.NONE;
+		if (base_d is TypePayload.Enum as e) {
+			enum_opt = Option<EnumId>.SOME(e.eid);
+		} else if (base_d is TypePayload.Struct as s) {
+			val info = self.types[s.sid];
+			enum_opt = self.types.find_enum(info.c_name);
+			if (enum_opt.is_none()) enum_opt = self.types.find_enum(info.name);
+		}
 
-		val ei = enum_info ?: return false;
-		if (ei.members.empty()) return false;
+		if (enum_opt.is_none()) return false;
+		val eid = enum_opt.unwrap_or(EnumId(0));
+		val ei_mems = self.types[eid].members.clone();
+		if (ei_mems.empty()) return false;
 
 		var covered = List<str>();
-		for (arm in arms) {
+		for (i in 0..<arms.count) {
+			val arm = self.ast.when_arm_at(arms, i);
 			if (arm.is_else) continue;
-			for (pat in arm.patterns) {
-				val unwrapped_pat = pat.unwrap_group();
-				if (unwrapped_pat is IsExpr as is_e && is_e.target_type is ArrayLiteralExpr as al) {
-					for (el in al.elements) {
-						val vname = self.match_enum_variant_type(el, ei);
+			for (j in 0..<arm.patterns.count) {
+				val pat = self.ast.unwrap_group(self.ast.expr_at(arm.patterns, j));
+				val pk = self.ast.expr(pat).kind;
+				if (pk is AstExprKind.Is as is_e && is_e.is_multi) {
+					for (k in 0..<is_e.targets.count) {
+						val vname = self.match_enum_variant_type(self.ast.type_ref_at(is_e.targets, k), eid);
 						if (!vname.empty()) covered.add_unique(vname);
 					}
 					continue;
 				}
-				val vname = self.match_enum_variant(unwrapped_pat, ei);
+				val vname = self.match_enum_variant(pat, eid);
 				if (!vname.empty()) covered.add_unique(vname);
 			}
 		}
 
-		return covered.len == ei.members.len;
+		return covered.len == ei_mems.len;
 	}
 
-	fn check_when_exhaustiveness(&self, node: *AstNode, we: *WhenExpr, cond_ty: ?*Type): bool
-		=> self.is_when_arms_exhaustive(we.arms, cond_ty);
-
-	fn match_enum_variant_type(&self, type_node: ?&AstNode, enum_info: *EnumInfo): str {
-		if (type_node == null) return "";
-		if (type_node is NamedType as nt && nt.name.starts_with(".")) {
-			val m = enum_info.find_member(nt.name.slice(1));
-			if (m != null) return m.name;
+	fn match_enum_variant_type(&self, target_tid: TypeRefId, eid: EnumId): str {
+		val enum_info = self.types[eid];
+		val tk = self.ast.type_ref(target_tid).kind;
+		if (tk is AstTypeKind.Named as nt && nt.name.starts_with(".")) {
+			val m_idx = enum_info.find_member_idx(nt.name.slice(1));
+			if (m_idx is .SOME as mi) return enum_info.members[mi.value].name;
 		}
-		val target_ty = self.resolve_type(type_node);
-		if (target_ty is TypePayload.Struct as ts) {
-			val target_s = ts.info;
+		val target_ty = self.resolve_type(target_tid);
+		val td = self.types[target_ty].data;
+		if (td is TypePayload.Struct as ts) {
+			val target_s = self.types[ts.sid];
 			for (m in enum_info.members) {
 				val full_vname = "${enum_info.name}.${m.name}";
 				if (target_s.name in [full_vname, m.name]) return m.name;
@@ -259,112 +307,138 @@ impl BodyChecker {
 		return "";
 	}
 
-	fn match_enum_variant(&self, pat: *AstNode, enum_info: *EnumInfo): str {
-		val unwrapped_pat = pat.unwrap_group();
-		if (unwrapped_pat is MemberExpr as mem) {
+	fn match_enum_variant(&self, pat: ExprId, eid: EnumId): str {
+		val enum_info = self.types[eid];
+		val unwrapped_pat = self.ast.unwrap_group(pat);
+		val pk = self.ast.expr(unwrapped_pat).kind;
+		if (pk is AstExprKind.Member as mem) {
 			var target_matches = true;
-			if (mem.object.unwrap_group() is IdentifierExpr as tid) {
+			val obj = self.ast.unwrap_group(mem.object);
+			val ok = self.ast.expr(obj).kind;
+			if (ok is AstExprKind.Ident as tid) {
 				target_matches = tid.name in [enum_info.name, enum_info.c_name];
 			}
 			if (target_matches) {
-				val m = enum_info.find_member(mem.member);
-				if (m != null) return m.name;
+				val m_idx = enum_info.find_member_idx(mem.member);
+				if (m_idx is .SOME as mi) return enum_info.members[mi.value].name;
 			}
-		} else if (unwrapped_pat is IsExpr as is_e) {
-			return self.match_enum_variant_type(is_e.target_type, enum_info);
-		} else if (unwrapped_pat is IdentifierExpr as id) {
-			val m = enum_info.find_member(id.name);
-			if (m != null) return m.name;
+		} else if (pk is AstExprKind.Is as is_e && !is_e.targets.empty()) {
+			return self.match_enum_variant_type(self.ast.type_ref_at(is_e.targets, 0), eid);
+		} else if (pk is AstExprKind.Ident as id) {
+			val m_idx = enum_info.find_member_idx(id.name);
+			if (m_idx is .SOME as mi) return enum_info.members[mi.value].name;
 		}
 		return "";
 	}
 
-	fn is_multi_target_list(*self, is_e: *IsExpr): bool {
-		if (is_e.target_type is ArrayLiteralExpr as al) {
-			return al.elements.len != 1;
-		}
-		return false;
-	}
+	fn is_multi_target_list(*self, is_e: AstIsExpr): bool =>
+		is_e.is_multi && is_e.targets.count != 1;
 
-	pub fn arm_smart_cast_sym(*self, *patterns: List<&AstNode>, cond: ?*AstNode): str {
-		if (cond == null || patterns.len != 1) return "";
-		val pat = patterns.first()!.unwrap_group();
-		if (pat is IsExpr as is_e) {
-			if (self.is_multi_target_list(is_e)) return "";
+	pub fn arm_smart_cast_sym(*self, patterns: AstRange, cond: Option<ExprId>): str {
+		if (cond is .NONE || patterns.count != 1) return "";
+		val pat = self.ast.unwrap_group(self.ast.expr_at(patterns, 0));
+		val pk = self.ast.expr(pat).kind;
+		if (pk is AstExprKind.Is as is_e) {
+			if (self.is_multi_target_list(is_e.read())) return "";
 			if (!is_e.alias.empty()) return is_e.alias;
-			if (cond.unwrap_group() is IdentifierExpr as cond_id) return cond_id.name;
+			val c_id = self.ast.unwrap_group(cond.unwrap_or(ExprId(0)));
+			val ck = self.ast.expr(c_id).kind;
+			if (ck is AstExprKind.Ident as cond_id) return cond_id.name;
 		}
 		return "";
 	}
 
-	pub fn arm_smart_cast_mutable(*self, *patterns: List<&AstNode>, cond: ?*AstNode): bool {
-		if (cond == null || patterns.len != 1) return false;
-		val pat = patterns.first()!.unwrap_group();
-		if (pat is IsExpr as is_e) {
-			if (self.is_multi_target_list(is_e)) return false;
+	pub fn arm_smart_cast_mutable(*self, patterns: AstRange, cond: Option<ExprId>): bool {
+		if (cond is .NONE || patterns.count != 1) return false;
+		val pat = self.ast.unwrap_group(self.ast.expr_at(patterns, 0));
+		val pk = self.ast.expr(pat).kind;
+		if (pk is AstExprKind.Is as is_e) {
+			if (self.is_multi_target_list(is_e.read())) return false;
 			if (!is_e.alias.empty()) return false;
-			if (cond.unwrap_group() is IdentifierExpr as cond_id) {
-				val subj_sym = self.symtab.lookup(cond_id.name);
-				return subj_sym != null && subj_sym.mutable;
+			val c_id = self.ast.unwrap_group(cond.unwrap_or(ExprId(0)));
+			val ck = self.ast.expr(c_id).kind;
+			if (ck is AstExprKind.Ident as cond_id) {
+				val subj_opt = self.symtab.lookup(cond_id.name);
+				if (subj_opt is .SOME as sid) return self.symtab[sid.value].mutable;
 			}
 		}
 		return false;
 	}
 
 	fn resolve_smart_cast_arm_pattern(
-		&self, pat: &AstNode, cond: ?&AstNode, cond_ty: ?*Type
-	): ?*Type {
-		if (pat is GroupExpr as g) {
-			return self.resolve_smart_cast_arm_pattern(g.expr, cond, cond_ty);
+		&self, pat: ExprId, cond_ty: Option<TypeId>
+	): Option<TypeId> {
+		val cur = self.ast.unwrap_group(pat);
+		val pk = self.ast.expr(cur).kind;
+		if (pk is AstExprKind.Is as is_e) {
+			return self.check_is_pattern(cond_ty, cur, is_e.read());
 		}
-		if (pat is IsExpr as is_e) {
-			if (is_e.expr == null && cond != null) self.set_ann_obj(pat, cond);
-			return self.check_is_pattern(cond, cond_ty, pat);
-		}
-		return null;
+		return Option<TypeId>.NONE;
 	}
 
 	pub fn resolve_arm_patterns(
 		&self,
-		*patterns: List<&AstNode>,
-		cond: ?&AstNode,
-		cond_ty: ?*Type
-	): ?*Type {
+		patterns: AstRange,
+		cond: Option<ExprId>,
+		cond_ty: Option<TypeId>
+	): Option<TypeId> {
 		if (!self.arm_smart_cast_sym(patterns, cond).empty()) {
-			return self.resolve_smart_cast_arm_pattern(patterns.first()!, cond, cond_ty);
+			return self.resolve_smart_cast_arm_pattern(self.ast.expr_at(patterns, 0), cond_ty);
 		}
 
-		for (pat in patterns) {
+		for (i in 0..<patterns.count) {
+			val pat = self.ast.expr_at(patterns, i);
 			val p_ty = self.check_arm_pattern(pat, cond, cond_ty);
-			if (cond == null && p_ty.kind != DataType.BOOL) {
-				self.report_error(pat, "Boolean when arm condition must be bool");
+			if (cond is .NONE && self.types.type_kind(p_ty) != DataType.BOOL) {
+				self.emit_expr(pat, CheckDiag.when_bool_arm_not_bool());
 			}
 		}
-		return null;
+		return Option<TypeId>.NONE;
 	}
 
-	pub fn expr_has_call(*self, node: ?*AstNode): bool {
-		if (node == null) return false;
-		val cur = node;
-		return when (cur) {
-			is CallExpr, InterpExpr -> true;
-			is GroupExpr as g -> self.expr_has_call(g.expr);
-			is UnaryExpr as u -> self.expr_has_call(u.operand);
-			is BinaryExpr as b -> self.expr_has_call(b.left) || self.expr_has_call(b.right);
-			is MemberExpr as m -> self.expr_has_call(m.object);
-			is IndexExpr as ix -> self.expr_has_call(ix.target) || self.expr_has_call(ix.index);
-			is CastExpr as c -> self.expr_has_call(c.expr);
-			is TupleExpr as te -> te.elements.any { el -> self.expr_has_call(el) };
-			is ArrayLiteralExpr as al -> al.elements.any { el -> self.expr_has_call(el) };
-			is CatchExpr as ce -> self.expr_has_call(ce.expr) || self.expr_has_call(ce.handler);
-			is IfExpr as ie -> self.expr_has_call(ie.condition)
+	pub fn expr_has_call(*self, eid: ExprId): bool {
+		val ek = self.ast.expr(eid).kind;
+		return when (ek) {
+			is AstExprKind.Call, AstExprKind.Interp -> true;
+			is AstExprKind.Group as g -> self.expr_has_call(g.expr);
+			is AstExprKind.Unary as u -> self.expr_has_call(u.operand);
+			is AstExprKind.Binary as b -> self.expr_has_call(b.left) || self.expr_has_call(b.right);
+			is AstExprKind.Elvis as e -> {
+				if (self.expr_has_call(e.lhs)) yield true;
+				if (e.rhs is ExprOrStmt.Expr as re) yield self.expr_has_call(re.id);
+				yield false;
+			}
+			is AstExprKind.Member as m -> self.expr_has_call(m.object);
+			is AstExprKind.Index as ix -> self.expr_has_call(ix.target) || self.expr_has_call(ix.index);
+			is AstExprKind.Cast as c -> self.expr_has_call(c.expr);
+			is AstExprKind.Tuple as te -> {
+				for (i in 0..<te.elements.count) {
+					if (self.expr_has_call(self.ast.expr_at(te.elements, i))) yield true;
+				}
+				yield false;
+			}
+			is AstExprKind.ArrayLit as al -> {
+				for (i in 0..<al.elements.count) {
+					if (self.expr_has_call(self.ast.expr_at(al.elements, i))) yield true;
+				}
+				yield false;
+			}
+			is AstExprKind.Catch as ce -> {
+				if (self.expr_has_call(ce.expr)) yield true;
+				if (ce.handler is ExprOrStmt.Expr as he) yield self.expr_has_call(he.id);
+				yield false;
+			}
+			is AstExprKind.If as ie -> self.expr_has_call(ie.condition)
 				|| self.expr_has_call(ie.then_branch)
 				|| self.expr_has_call(ie.else_branch);
-			is WhenExpr as we -> {
-				if (self.expr_has_call(we.condition)) yield true;
-				for (arm in we.arms) {
-					if (arm.patterns.any { p -> self.expr_has_call(p) }) yield true;
-					if (self.expr_has_call(arm.body)) yield true;
+			is AstExprKind.When as we -> {
+				if (we.condition is .SOME as c && self.expr_has_call(c.value)) yield true;
+				for (i in 0..<we.arms.count) {
+					val arm = self.ast.when_arm_at(we.arms, i);
+					for (j in 0..<arm.patterns.count) {
+						if (self.expr_has_call(self.ast.expr_at(arm.patterns, j))) yield true;
+					}
+					if (arm.body is ExprOrStmt.Expr as be && self.expr_has_call(be.id)) yield true;
 				}
 				yield false;
 			}
@@ -372,32 +446,60 @@ impl BodyChecker {
 		};
 	}
 
-	pub fn expr_has_implicit_subject(*self, node: ?*AstNode): bool {
-		if (node == null) return false;
-		val cur = node;
-		return when (cur) {
-			is IdentifierExpr as id -> id.name.empty();
-			is GroupExpr as g -> self.expr_has_implicit_subject(g.expr);
-			is UnaryExpr as u -> self.expr_has_implicit_subject(u.operand);
-			is BinaryExpr as b -> self.expr_has_implicit_subject(b.left) || self.expr_has_implicit_subject(b.right);
-			is MemberExpr as m -> self.expr_has_implicit_subject(m.object);
-			is CallExpr as c -> self.expr_has_implicit_subject(c.callee)
-				|| c.args.any { arg -> self.expr_has_implicit_subject(arg) };
-			is IndexExpr as ix -> self.expr_has_implicit_subject(ix.target) || self.expr_has_implicit_subject(ix.index);
-			is CastExpr as c -> self.expr_has_implicit_subject(c.expr);
-			is TupleExpr as te -> te.elements.any { el -> self.expr_has_implicit_subject(el) };
-			is ArrayLiteralExpr as al -> al.elements.any { el -> self.expr_has_implicit_subject(el) };
-			is IsExpr as ise -> self.expr_has_implicit_subject(ise.expr);
-			is CatchExpr as ce -> self.expr_has_implicit_subject(ce.expr)
-				|| self.expr_has_implicit_subject(ce.handler);
-			is IfExpr as ie -> self.expr_has_implicit_subject(ie.condition)
+	pub fn expr_has_implicit_subject(*self, eid: ExprId): bool {
+		val ek = self.ast.expr(eid).kind;
+		return when (ek) {
+			is AstExprKind.Ident as id -> id.name.empty();
+			is AstExprKind.Group as g -> self.expr_has_implicit_subject(g.expr);
+			is AstExprKind.Unary as u -> self.expr_has_implicit_subject(u.operand);
+			is AstExprKind.Binary as b -> self.expr_has_implicit_subject(b.left) || self.expr_has_implicit_subject(b.right);
+			is AstExprKind.Elvis as e -> {
+				if (self.expr_has_implicit_subject(e.lhs)) yield true;
+				if (e.rhs is ExprOrStmt.Expr as re) yield self.expr_has_implicit_subject(re.id);
+				yield false;
+			}
+			is AstExprKind.Member as m -> self.expr_has_implicit_subject(m.object);
+			is AstExprKind.Call as c -> {
+				if (self.expr_has_implicit_subject(c.callee)) yield true;
+				for (i in 0..<c.args.count) {
+					if (self.expr_has_implicit_subject(self.ast.expr_at(c.args, i))) yield true;
+				}
+				yield false;
+			}
+			is AstExprKind.Index as ix -> self.expr_has_implicit_subject(ix.target) || self.expr_has_implicit_subject(ix.index);
+			is AstExprKind.Cast as c -> self.expr_has_implicit_subject(c.expr);
+			is AstExprKind.Tuple as te -> {
+				for (i in 0..<te.elements.count) {
+					if (self.expr_has_implicit_subject(self.ast.expr_at(te.elements, i))) yield true;
+				}
+				yield false;
+			}
+			is AstExprKind.ArrayLit as al -> {
+				for (i in 0..<al.elements.count) {
+					if (self.expr_has_implicit_subject(self.ast.expr_at(al.elements, i))) yield true;
+				}
+				yield false;
+			}
+			is AstExprKind.Is as ise -> {
+				if (ise.expr is .SOME as se) yield self.expr_has_implicit_subject(se.value);
+				yield false;
+			}
+			is AstExprKind.Catch as ce -> {
+				if (self.expr_has_implicit_subject(ce.expr)) yield true;
+				if (ce.handler is ExprOrStmt.Expr as he) yield self.expr_has_implicit_subject(he.id);
+				yield false;
+			}
+			is AstExprKind.If as ie -> self.expr_has_implicit_subject(ie.condition)
 				|| self.expr_has_implicit_subject(ie.then_branch)
 				|| self.expr_has_implicit_subject(ie.else_branch);
-			is WhenExpr as we -> {
-				if (self.expr_has_implicit_subject(we.condition)) yield true;
-				for (arm in we.arms) {
-					if (arm.patterns.any { p -> self.expr_has_implicit_subject(p) }) yield true;
-					if (self.expr_has_implicit_subject(arm.body)) yield true;
+			is AstExprKind.When as we -> {
+				if (we.condition is .SOME as c && self.expr_has_implicit_subject(c.value)) yield true;
+				for (i in 0..<we.arms.count) {
+					val arm = self.ast.when_arm_at(we.arms, i);
+					for (j in 0..<arm.patterns.count) {
+						if (self.expr_has_implicit_subject(self.ast.expr_at(arm.patterns, j))) yield true;
+					}
+					if (arm.body is ExprOrStmt.Expr as be && self.expr_has_implicit_subject(be.id)) yield true;
 				}
 				yield false;
 			}
@@ -406,18 +508,17 @@ impl BodyChecker {
 	}
 
 	fn check_negated_is_pattern(
-		&self, node: &AstNode, pat: &AstNode, cond: &AstNode, cond_ty: ?*Type
+		&self, operand: ExprId, pat: ExprId, cond_ty: Option<TypeId>
 	): bool {
-		if (node is GroupExpr as g) {
-			return self.check_negated_is_pattern(g.expr, pat, cond, cond_ty);
-		}
-		if (node is IsExpr as inner_is) {
-			val subj_expr = inner_is.expr ?: cond;
-			val subj_ty = if (inner_is.expr == null) cond_ty else self.check_expr(inner_is.expr);
-			if (inner_is.expr == null) self.set_ann_obj(node, cond);
-			self.check_is_pattern(subj_expr, subj_ty, node);
-			self.annotate_type(node, self.prims().t_bool());
-			self.annotate_type(pat, self.prims().t_bool());
+		val cur = self.ast.unwrap_group(operand);
+		val ok = self.ast.expr(cur).kind;
+		if (ok is AstExprKind.Is as inner_is) {
+			val subj_ty = if (inner_is.expr.is_some())
+				Option<TypeId>.SOME(self.check_expr(inner_is.expr.unwrap_or(ExprId(0))))
+				else cond_ty;
+			self.check_is_pattern(subj_ty, cur, inner_is.read());
+			self.set_expr_type(cur, self.types.t_bool());
+			self.set_expr_type(pat, self.types.t_bool());
 			self.set_predicate_pattern(pat);
 			return true;
 		}
@@ -425,49 +526,49 @@ impl BodyChecker {
 	}
 
 	fn check_is_arm_pattern(
-		&self, node: &AstNode, cond: &AstNode, cond_ty: ?*Type
+		&self, pat: ExprId, cond_ty: Option<TypeId>
 	): bool {
-		if (node is GroupExpr as g) {
-			return self.check_is_arm_pattern(g.expr, cond, cond_ty);
-		}
-		if (node is IsExpr as is_e) {
-			if (is_e.expr == null) self.set_ann_obj(node, cond);
-			self.check_is_pattern(cond, cond_ty, node);
+		val cur = self.ast.unwrap_group(pat);
+		val pk = self.ast.expr(cur).kind;
+		if (pk is AstExprKind.Is as is_e) {
+			self.check_is_pattern(cond_ty, cur, is_e.read());
 			return true;
 		}
 		return false;
 	}
 
-	fn check_arm_pattern(&self, pat: &AstNode, cond: ?&AstNode, cond_ty: ?*Type): *Type {
-		if (cond == null) return self.check_expr(pat);
+	fn check_arm_pattern(&self, pat: ExprId, cond: Option<ExprId>, cond_ty: Option<TypeId>): TypeId {
+		if (cond is .NONE) return self.check_expr(pat);
 
-		if (self.check_is_arm_pattern(pat, cond, cond_ty)) {
-			return self.prims().t_bool();
+		if (self.check_is_arm_pattern(pat, cond_ty)) {
+			return self.types.t_bool();
 		}
 
-		val unwrapped = pat.unwrap_group();
+		val unwrapped = self.ast.unwrap_group(pat);
+		val uk = self.ast.expr(unwrapped).kind;
 		if (
-			unwrapped is UnaryExpr as un &&
+			uk is AstExprKind.Unary as un &&
 			un.op == TokenType.BANG &&
 			!un.is_postfix &&
-			self.check_negated_is_pattern(un.operand, pat, cond, cond_ty)
+			self.check_negated_is_pattern(un.operand, pat, cond_ty)
 		) {
-			return self.prims().t_bool();
+			return self.types.t_bool();
 		}
 
 		if (
-			unwrapped is BinaryExpr as bin &&
+			uk is AstExprKind.Binary as bin &&
 			bin.op in [TokenType.DOT_DOT, TokenType.DOT_DOT_LESS]
 		) {
 			val r_ty = self.check_expr(pat);
-			if (cond_ty != null && r_ty is TypePayload.Struct as sp) {
-				val s = sp.info;
-				if (s.fields.len > 0) {
-					val elem_ty = s.fields[0].type_ptr;
-					self.ensure(
-						cond_ty.can_assign(elem_ty) || elem_ty.can_assign(cond_ty),
-						pat,
-						"Range pattern element type does not match 'when' condition type"
+			val rd = self.types[r_ty].data;
+			if (cond_ty is .SOME as ct && rd is TypePayload.Struct as sp) {
+				val fields = self.types[sp.sid].fields.clone();
+				if (fields.len > 0) {
+					val elem_ty = fields[0].type_id;
+					self.ensure_diag(
+						self.types.can_assign(ct.value, elem_ty) || self.types.can_assign(elem_ty, ct.value),
+						self.ast.expr_span(pat),
+						CheckDiag.when_range_type_mismatch()
 					);
 				}
 			}
@@ -475,17 +576,17 @@ impl BodyChecker {
 		}
 
 		if (self.expr_has_implicit_subject(pat)) {
-			val saved_subj = self.when_subject;
-			val saved_sn = self.in_safe_nav_context;
-			self.when_subject = cond;
-			self.in_safe_nav_context = true;
+			val saved_subj = self.ctx.flow.when_subject;
+			val saved_sn = self.ctx.expected.in_safe_nav;
+			self.ctx.flow.when_subject = cond;
+			self.ctx.expected.in_safe_nav = true;
 			val p_ty = self.check_expr(pat);
-			self.when_subject = saved_subj;
-			self.in_safe_nav_context = saved_sn;
-			self.ensure(
-				p_ty.kind == DataType.BOOL,
-				pat,
-				"Implicit subject pattern in 'when' must evaluate to bool"
+			self.ctx.flow.when_subject = saved_subj;
+			self.ctx.expected.in_safe_nav = saved_sn;
+			self.ensure_diag(
+				self.types.type_kind(p_ty) == DataType.BOOL,
+				self.ast.expr_span(pat),
+				CheckDiag.when_implicit_subject_not_bool()
 			);
 			self.set_predicate_pattern(pat);
 			return p_ty;
@@ -496,299 +597,325 @@ impl BodyChecker {
 
 	fn check_arm_body(
 		&self,
-		body: &AstNode,
+		body: ExprOrStmt,
 		sym: str,
-		smart_cast_ty: ?*Type,
+		smart_cast_ty: Option<TypeId>,
 		mutable: bool,
-		expected: ?*Type = null
-	): *Type {
-		if (sym.empty() || smart_cast_ty == null) return self.check_when_arm_body(body, expected);
+		expected: Option<TypeId>
+	): TypeId {
+		if (sym.empty() || smart_cast_ty is .NONE) {
+			return self.check_when_arm_body(body, expected);
+		}
+		val sc_ty = smart_cast_ty.unwrap_or(TypeId(0));
 
-		val outer_key = self.symtab.lookup(sym)?.decl_key ?: "";
+		val outer_opt = self.symtab.lookup(sym);
+		var outer_key = "";
+		if (outer_opt is .SOME as oid) outer_key = self.symtab[oid.value].decl_key;
 		self.symtab.enter_scope(false);
 		defer self.symtab.exit_scope();
-		var shadow = Symbol(sym, sym, SymbolKind.VAR, smart_cast_ty, mutable, false, 0, 0);
+		var shadow = Symbol(sym, sym, SymbolKind.VAR, sc_ty, mutable, false, 0, 0);
 		shadow.decl_key = outer_key;
 		self.symtab.define(shadow);
 		return self.check_when_arm_body(body, expected);
 	}
 
-	pub fn check_when_arm_body(&self, body: &AstNode, expected: ?*Type = null): *Type {
-		if (body is BlockStmt as blk) {
-			var yield_ty: ?*Type = null;
-			self.symtab.enter_scope(false);
-			defer self.symtab.exit_scope();
-			self.push_non_null_scope();
-			defer self.pop_non_null_scope();
+	pub fn check_when_arm_body(&self, body: ExprOrStmt, expected: Option<TypeId>): TypeId {
+		when (body) {
+			is ExprOrStmt.Expr as be -> return self.check_expr(be.id, expected);
+			is ExprOrStmt.Stmt as bs -> {
+				val sk = self.ast.stmt(bs.id).kind;
+				if (sk is AstStmtKind.Block as blk) {
+					var yield_ty = Option<TypeId>.NONE;
+					self.symtab.enter_scope(false);
+					defer self.symtab.exit_scope();
+					self.push_non_null_scope();
+					defer self.pop_non_null_scope();
 
-			for (stmt in blk.statements) {
-				if (stmt is YieldStmt as ys) {
-					yield_ty = if (ys.value != null)
-						self.check_expr(ys.value, expected)
-					else
-						self.prims().t_none();
-				} else {
-					self.check_statement(stmt);
-					self.apply_post_stmt_null_guards(stmt);
+					for (i in 0..<blk.statements.count) {
+						val stmt_id = self.ast.stmt_at(blk.statements, i);
+						val stk = self.ast.stmt(stmt_id).kind;
+						if (stk is AstStmtKind.Yield as ys) {
+							val yt = if (ys.value.is_some())
+								self.check_expr(ys.value.unwrap_or(ExprId(0)), expected)
+							else
+								self.types.t_none();
+							yield_ty = Option<TypeId>.SOME(yt);
+						} else {
+							self.check_statement(stmt_id);
+							self.apply_post_stmt_null_guards(stmt_id);
+						}
+					}
+
+					return when (yield_ty) {
+						is .SOME as yv -> yv.value;
+						is .NONE -> {
+							self.emit_stmt(bs.id, CheckDiag.when_arm_block_must_yield());
+							yield self.types.t_none();
+						}
+					};
 				}
+				self.check_statement(bs.id);
+				return self.types.t_none();
 			}
-
-			if (yield_ty == null) {
-				self.report_error(body, "When arm block must yield a value");
-				return self.prims().t_none();
-			}
-
-			return yield_ty;
 		}
-
-		return self.check_expr(body, expected);
 	}
 
-	fn find_variant_in_enum_info(&self, ei: *EnumInfo, type_node: &AstNode): ?*EnumMemberInfo {
-		if (type_node is NamedType as nt) {
+	fn find_variant_in_enum_info(&self, eid: EnumId, target_tid: TypeRefId): Option<usz> {
+		val ei = self.types[eid];
+		val tr = self.ast.type_ref(target_tid);
+		if (tr.kind is AstTypeKind.Named as nt) {
 			if (!nt.variant.empty()) {
-				val owner_node = self.arena.node(NodeData.NamedType(nt.name, nt.type_args, ""), type_node.span);
-				val owner_ty = self.resolve_type(owner_node);
-				if (owner_ty is TypePayload.Struct as os && os.info.c_name == ei.c_name) {
-					return ei.find_member(nt.variant);
+				val targs = self.ast.type_ref_list(nt.type_args);
+				val owner_ty = self.resolve_named_type_parts(tr.span, nt.name, targs, "");
+				val od = self.types[owner_ty].data;
+				if (od is TypePayload.Struct as os && self.types[os.sid].c_name == ei.c_name) {
+					return ei.find_member_idx(nt.variant);
 				}
-				return null;
+				return Option<usz>.NONE;
 			}
 			val mangled_pfx = "${ei.c_name}__";
 			if (nt.name.starts_with(mangled_pfx)) {
-				return ei.find_member(nt.name.slice(mangled_pfx.len));
+				return ei.find_member_idx(nt.name.slice(mangled_pfx.len));
 			}
 			val dot_res = nt.name.index_of(".");
 			if (dot_res is usz as dot_pos_ptr) {
 				val dot_pos = dot_pos_ptr.read();
 				val prefix = nt.name.slice(0, dot_pos);
 				val vname = nt.name.slice(dot_pos + 1);
-				if (prefix.empty()) return ei.find_member(vname);
-				val sym = self.symtab.lookup(prefix);
-				val matches_ei = prefix in [ei.name, ei.c_name] || (sym?.c_name ?: "") == ei.c_name;
-				if (matches_ei) return ei.find_member(vname);
-				return null;
+				if (prefix.empty()) return ei.find_member_idx(vname);
+				val sym_opt = self.symtab.lookup(prefix);
+				var sym_cname = "";
+				if (sym_opt is .SOME as sid) sym_cname = self.symtab[sid.value].c_name;
+				val matches_ei = prefix in [ei.name, ei.c_name] || sym_cname == ei.c_name;
+				if (matches_ei) return ei.find_member_idx(vname);
+				return Option<usz>.NONE;
 			}
-			if (ei.find_member(nt.name) != null) {
-				val v_sym = self.symtab.lookup("${ei.name}.${nt.name}") ?: self.symtab.lookup(nt.name);
-				if (v_sym != null && v_sym.c_name.starts_with("${ei.c_name}__")) {
-					return ei.find_member(nt.name);
+			if (ei.find_member_idx(nt.name) is .SOME) {
+				var v_opt = self.symtab.lookup("${ei.name}.${nt.name}");
+				if (v_opt.is_none()) v_opt = self.symtab.lookup(nt.name);
+				if (v_opt is .SOME as vsid && self.symtab[vsid.value].c_name.starts_with("${ei.c_name}__")) {
+					return ei.find_member_idx(nt.name);
 				}
 			}
 		}
-		return null;
+		return Option<usz>.NONE;
 	}
 
 	fn check_single_eu_is_target(
 		&self,
-		info_node: *AstNode,
-		extra_info_node: ?*AstNode,
-		err_node: *AstNode,
-		target_node: &AstNode,
-		is_e: *IsExpr,
-		eu_ty: *Type,
+		info_eid: ExprId,
+		err_span: Span,
+		target_tid: TypeRefId,
+		is_e: AstIsExpr,
+		eu_ty: TypeId,
 		is_ptr: bool,
 		subj_mutable: bool
-	): ?*Type {
-		val eu_opt: ?*TypePayload.ErrorUnion = when (eu_ty) {
-			is TypePayload.ErrorUnion as e -> e;
-			else -> null;
-		};
-		val eu = eu_opt ?: return null;
-		val err_ei: ?*EnumInfo = when (eu.err) {
-			is TypePayload.Struct as err_s ->
-				self.symtab.find_enum_info(err_s.info.c_name)
-					?: self.symtab.find_enum_info(err_s.info.name);
-			else -> null;
-		};
+	): Option<TypeId> {
+		val eu_opt = self.types.eu_sig_of(eu_ty);
+		if (eu_opt is .NONE) return Option<TypeId>.NONE;
+		val eu = eu_opt.unwrap_or(EuSigInfo(self.types.t_none(), self.types.t_none(), ""));
+		val err_d = self.types[eu.err].data;
+		var err_ei_opt = Option<EnumId>.NONE;
+		if (err_d is TypePayload.Struct as err_s) {
+			val err_info = self.types[err_s.sid];
+			err_ei_opt = self.types.find_enum(err_info.c_name);
+			if (err_ei_opt.is_none()) err_ei_opt = self.types.find_enum(err_info.name);
+		}
 
-		if (err_ei != null) {
-			val matched_m = self.find_variant_in_enum_info(err_ei, target_node);
-			if (matched_m?.payload_ty != null) {
-				self.set_ann_ty(target_node, matched_m.payload_ty);
-				val pay_st: ?*StructType = when (matched_m.payload_ty) {
-					is TypePayload.Struct as ps -> ps.info;
-					else -> null;
-				};
-				val info = IsPatternInfo(
-					IsPatternKind.ERROR_UNION_FAULT_VARIANT,
-					is_ptr,
-					matched_m.value,
-					true,
-					0,
-					err_ei,
-					pay_st,
-					false,
-					""
-				);
-				self.set_is_pattern(info_node, info);
-				if (extra_info_node != null) self.set_is_pattern(extra_info_node, info);
-				return self.arena.pointer_type(matched_m.payload_ty, is_ptr && subj_mutable);
+		if (err_ei_opt is .SOME as eid) {
+			val matched_idx = self.find_variant_in_enum_info(eid.value, target_tid);
+			if (matched_idx is .SOME as mi_v) {
+				val matched_m = self.types[eid.value].members[mi_v.value];
+				if (matched_m.payload_ty is .SOME as pay_ty) {
+					self.set_type_ref_type(target_tid, pay_ty.value);
+					val pay_st = self.types.struct_id_of(pay_ty.value);
+					val info = IsPatternInfo(
+						IsPatternKind.ERROR_UNION_FAULT_VARIANT,
+						is_ptr,
+						matched_m.value,
+						true,
+						0,
+						err_ei_opt,
+						pay_st,
+						false,
+						""
+					);
+					self.set_target_is_pattern(target_tid, info);
+					if (!is_e.is_multi || is_e.targets.count == 1) self.set_is_pattern(info_eid, info);
+					return Option<TypeId>.SOME(self.types.ptr_type(pay_ty.value, is_ptr && subj_mutable));
+				}
 			}
 		}
 
-		val target_ty = self.resolve_type(target_node);
-		self.set_ann_ty(target_node, target_ty);
-		if (target_ty.equals(eu.err)) {
+		val target_ty = self.resolve_type(target_tid);
+		self.set_type_ref_type(target_tid, target_ty);
+		if (self.types.equals(target_ty, eu.err)) {
 			val info = IsPatternInfo(
-				IsPatternKind.ERROR_UNION_ERR, is_ptr, 0, false, 0, err_ei, null, false, ""
+				IsPatternKind.ERROR_UNION_ERR, is_ptr, 0, false, 0, err_ei_opt, Option<StructId>.NONE, false, ""
 			);
-			self.set_is_pattern(info_node, info);
-			if (extra_info_node != null) self.set_is_pattern(extra_info_node, info);
-			return self.arena.pointer_type(eu.err, is_ptr && subj_mutable);
+			self.set_target_is_pattern(target_tid, info);
+			if (!is_e.is_multi || is_e.targets.count == 1) self.set_is_pattern(info_eid, info);
+			return Option<TypeId>.SOME(self.types.ptr_type(eu.err, is_ptr && subj_mutable));
 		}
 
-		if (eu.ok.kind == DataType.NONE && target_ty.kind == DataType.NONE) {
+		val ok_k = self.types.type_kind(eu.ok);
+		val tgt_k = self.types.type_kind(target_ty);
+		if (ok_k == DataType.NONE && tgt_k == DataType.NONE) {
 			if (!is_e.alias.empty()) {
-				self.report_error(err_node, "Cannot bind 'as' alias to 'none'");
+				self.emit_span(err_span, CheckDiag.is_alias_on_none());
 			}
 			val info = IsPatternInfo(
-				IsPatternKind.ERROR_UNION_OK, is_ptr, 1, true, 0, null, null, false, ""
+				IsPatternKind.ERROR_UNION_OK, is_ptr, 1, true, 0, Option<EnumId>.NONE, Option<StructId>.NONE, false, ""
 			);
-			self.set_is_pattern(info_node, info);
-			if (extra_info_node != null) self.set_is_pattern(extra_info_node, info);
-			return null;
+			self.set_target_is_pattern(target_tid, info);
+			if (!is_e.is_multi || is_e.targets.count == 1) self.set_is_pattern(info_eid, info);
+			return Option<TypeId>.NONE;
 		}
 
-		if (eu.ok.kind != DataType.NONE && target_ty.equals(eu.ok)) {
+		if (ok_k != DataType.NONE && self.types.equals(target_ty, eu.ok)) {
 			val info = IsPatternInfo(
-				IsPatternKind.ERROR_UNION_OK, is_ptr, 1, true, 0, null, null, false, ""
+				IsPatternKind.ERROR_UNION_OK, is_ptr, 1, true, 0, Option<EnumId>.NONE, Option<StructId>.NONE, false, ""
 			);
-			self.set_is_pattern(info_node, info);
-			if (extra_info_node != null) self.set_is_pattern(extra_info_node, info);
-			return self.arena.pointer_type(eu.ok, is_ptr && subj_mutable);
+			self.set_target_is_pattern(target_tid, info);
+			if (!is_e.is_multi || is_e.targets.count == 1) self.set_is_pattern(info_eid, info);
+			return Option<TypeId>.SOME(self.types.ptr_type(eu.ok, is_ptr && subj_mutable));
 		}
 
-		self.report_error(
-			err_node,
-			"Pattern type '${self.type_display(target_ty)}' does not match error union '${self.type_display(eu_ty)}'"
-		);
-		return null;
+		self.emit_span(err_span, CheckDiag.is_pattern_eu_mismatch(self.type_display(target_ty), self.type_display(eu_ty)));
+		return Option<TypeId>.NONE;
 	}
 
 	fn check_single_is_target(
 		&self,
-		info_node: *AstNode,
-		extra_info_node: ?*AstNode,
-		err_node: *AstNode,
-		target_node: &AstNode,
-		is_e: *IsExpr,
-		base_s: *StructType,
+		info_eid: ExprId,
+		err_span: Span,
+		target_tid: TypeRefId,
+		is_e: AstIsExpr,
+		base_sid: StructId,
 		is_ptr: bool,
 		subj_mutable: bool
-	): ?*Type {
-		val data_ty = self.field_type_of(base_s, "data");
-		var data_enum: ?*EnumInfo = null;
-		if (data_ty is TypePayload.Struct as ds) {
-			data_enum = self.symtab.find_enum_info(ds.info.c_name)
-				?: self.symtab.find_enum_info(ds.info.name);
+	): Option<TypeId> {
+		val base_s = self.types[base_sid];
+		val data_ty_opt = self.field_type_of(base_sid, "data");
+		var data_enum_opt = Option<EnumId>.NONE;
+		if (data_ty_opt is .SOME as dt) {
+			val dd = self.types[dt.value].data;
+			if (dd is TypePayload.Struct as ds) {
+				val dinfo = self.types[ds.sid];
+				data_enum_opt = self.types.find_enum(dinfo.c_name);
+				if (data_enum_opt.is_none()) data_enum_opt = self.types.find_enum(dinfo.name);
+			}
 		}
-		val direct_enum = self.symtab.find_enum_info(base_s.c_name)
-			?: self.symtab.find_enum_info(base_s.name);
+		var direct_enum_opt = self.types.find_enum(base_s.c_name);
+		if (direct_enum_opt.is_none()) direct_enum_opt = self.types.find_enum(base_s.name);
 
-		var direct_matched: ?*EnumMemberInfo = null;
-		if (direct_enum?.is_payload) {
-			direct_matched = self.find_variant_in_enum_info(direct_enum, target_node);
+		if (direct_enum_opt is .SOME as deid) {
+			val direct_enum = self.types[deid.value];
+			if (direct_enum.is_payload) {
+				val direct_matched = self.find_variant_in_enum_info(deid.value, target_tid);
+				if (direct_matched is .SOME as dm_idx) {
+					val m = direct_enum.members[dm_idx.value];
+					if (m.payload_ty is .SOME as pay_ty) {
+						self.set_type_ref_type(target_tid, pay_ty.value);
+						val pay_st = self.types.struct_id_of(pay_ty.value);
+						val pat_kind = if (direct_enum.is_fault) IsPatternKind.FAULT else IsPatternKind.PAYLOAD_ENUM;
+						val info = IsPatternInfo(
+							pat_kind, is_ptr, m.value, true, 0, direct_enum_opt, pay_st, false, ""
+						);
+						self.set_target_is_pattern(target_tid, info);
+						if (!is_e.is_multi || is_e.targets.count == 1) self.set_is_pattern(info_eid, info);
+						return Option<TypeId>.SOME(self.types.ptr_type(pay_ty.value, is_ptr && subj_mutable));
+					}
+				}
+			}
 		}
 
-		if (direct_matched?.payload_ty != null) {
-			val m = direct_matched;
-			self.set_ann_ty(target_node, m.payload_ty!);
-			val pay_st: ?*StructType = when (m.payload_ty) {
-				is TypePayload.Struct as ps -> ps.info;
-				else -> null;
-			};
-			val pat_kind = if (direct_enum!.is_fault) IsPatternKind.FAULT else IsPatternKind.PAYLOAD_ENUM;
-			val info = IsPatternInfo(
-				pat_kind, is_ptr, m.value, true, 0, direct_enum, pay_st, false, ""
-			);
-			self.set_is_pattern(info_node, info);
-			if (extra_info_node != null) self.set_is_pattern(extra_info_node, info);
-			return self.arena.pointer_type(m.payload_ty!, is_ptr && subj_mutable);
-		}
-
-		var target_ty = self.prims().t_none();
-		if (target_node is NamedType as nt && nt.name.starts_with(".")) {
+		var target_ty = self.types.t_none();
+		val tr = self.ast.type_ref(target_tid);
+		if (tr.kind is AstTypeKind.Named as nt && nt.name.starts_with(".")) {
 			val vname = nt.name.slice(1);
 			var qualified_name = "";
-			if (data_enum?.is_payload && data_enum.find_member(vname) != null) {
-				qualified_name = "${data_enum.name}.${vname}";
-			} else if (direct_enum?.is_payload && direct_enum.find_member(vname) != null) {
-				qualified_name = "${direct_enum.name}.${vname}";
+			if (data_enum_opt is .SOME as deid) {
+				val de = self.types[deid.value];
+				if (de.is_payload && de.find_member_idx(vname) is .SOME) {
+					qualified_name = "${de.name}.${vname}";
+				}
+			}
+			if (qualified_name.empty() && direct_enum_opt is .SOME as deid) {
+				val de = self.types[deid.value];
+				if (de.is_payload && de.find_member_idx(vname) is .SOME) {
+					qualified_name = "${de.name}.${vname}";
+				}
 			}
 			if (!qualified_name.empty()) {
-				val synth_node = self.arena.node(
-					NodeData.NamedType(qualified_name, nt.type_args, ""),
-					target_node.span
-				);
-				target_ty = self.resolve_type(synth_node);
+				val targs = self.ast.type_ref_list(nt.type_args);
+				target_ty = self.resolve_named_type_parts(tr.span, qualified_name, targs, "");
 			} else {
-				target_ty = self.resolve_type(target_node);
+				target_ty = self.resolve_type(target_tid);
 			}
 		} else {
-			target_ty = self.resolve_type(target_node);
+			target_ty = self.resolve_type(target_tid);
 		}
-		self.set_ann_ty(target_node, target_ty);
-		val target_s_opt: ?&StructType = when (target_ty) {
-			is TypePayload.Struct as ts -> ts.info;
-			else -> null;
-		};
-		if (target_s_opt == null) {
-			self.report_error(err_node, "Target type of 'is' must be a struct");
-			return null;
+		self.set_type_ref_type(target_tid, target_ty);
+		val target_sid_opt = self.types.struct_id_of(target_ty);
+		if (target_sid_opt.is_none()) {
+			self.emit_span(err_span, CheckDiag.is_target_must_be_struct());
+			return Option<TypeId>.NONE;
 		}
-		val target_s = target_s_opt;
+		val target_sid = target_sid_opt.unwrap_or(StructId(0));
+		val target_s = self.types[target_sid];
 		var is_payload_data = false;
 		var tag_field_idx: i32 = 0;
 		var tag_val: i64 = 0;
 		var has_tag_val = false;
 		var tag_const_fallback = "";
-		var matched_enum: ?*EnumInfo = null;
+		var matched_enum_opt = Option<EnumId>.NONE;
 
-		var matched_data_member: ?*EnumMemberInfo = null;
-		if (data_enum?.is_payload) {
-			for (m in data_enum.members) {
-				if (target_s.name in [m.name, "${data_enum.name}.${m.name}"]) {
-					is_payload_data = true;
-					matched_data_member = m;
-					tag_field_idx = self.field_index_of(base_s, "data");
-					tag_val = m.value;
-					has_tag_val = true;
-					matched_enum = data_enum;
+		if (data_enum_opt is .SOME as deid) {
+			val data_enum = self.types[deid.value];
+			if (data_enum.is_payload) {
+				for (m in data_enum.members) {
+					if (target_s.name in [m.name, "${data_enum.name}.${m.name}"]) {
+						is_payload_data = true;
+						tag_field_idx = self.field_index_of(base_sid, "data");
+						tag_val = m.value;
+						has_tag_val = true;
+						matched_enum_opt = data_enum_opt;
+					}
 				}
 			}
 		}
 
 		if (!is_payload_data) {
-			val tag_const_sym = self.find_tag_const(target_s.name);
-			if (tag_const_sym == null || tag_const_sym.kind != SymbolKind.CONST) {
-				self.report_error(
-					err_node,
-					"Cannot smart cast to '${target_s.name}': " +
-					"struct '${target_s.name}' must declare a 'const TAG'"
-				);
-				return null;
+			val tag_sym_opt = self.find_tag_const(target_s.name);
+			if (tag_sym_opt.is_none()) {
+				self.emit_span(err_span, CheckDiag.is_smart_cast_missing_tag(target_s.name));
+				return Option<TypeId>.NONE;
+			}
+			val tag_sid = tag_sym_opt.unwrap_or(SymbolId(0));
+			val tag_const_sym = self.symtab[tag_sid];
+			if (tag_const_sym.kind != SymbolKind.CONST) {
+				self.emit_span(err_span, CheckDiag.is_smart_cast_missing_tag(target_s.name));
+				return Option<TypeId>.NONE;
 			}
 
-			val tag_field_name = self.tag_field_name_of(base_s);
+			val tag_field_name = self.tag_field_name_of(base_sid);
 			if (tag_field_name.empty()) {
-				self.report_error(
-					err_node,
-					"Subject struct '${base_s.name}' must have a tag field as its first field"
-				);
-				return null;
+				self.emit_span(err_span, CheckDiag.is_subject_missing_tag_field(base_s.name));
+				return Option<TypeId>.NONE;
 			}
-			tag_field_idx = self.field_index_of(base_s, tag_field_name);
+			tag_field_idx = self.field_index_of(base_sid, tag_field_name);
 
-			val tag_field_ty = self.field_type_of(base_s, tag_field_name);
-			if (tag_field_ty == null || !tag_field_ty.can_assign(tag_const_sym.type_ptr)) {
-				self.report_error(
-					err_node,
-					"Tag type mismatch: '${base_s.name}.${tag_field_name}' does not match '${target_s.name}.TAG'"
-				);
-				return null;
+			val tag_field_opt = self.field_type_of(base_sid, tag_field_name);
+			var tag_compat = false;
+			if (tag_field_opt is .SOME as tf) {
+				tag_compat = self.types.can_assign(tf.value, tag_const_sym.type_id);
 			}
-			val (ev_ok, ev_val) = self.eval_const_tag(tag_const_sym);
+			if (!tag_compat) {
+				self.emit_span(err_span, CheckDiag.is_tag_type_mismatch(base_s.name, tag_field_name, target_s.name));
+				return Option<TypeId>.NONE;
+			}
+			val (ev_ok, ev_val) = self.eval_const_tag(tag_sid);
 			has_tag_val = ev_ok;
 			tag_val = ev_val;
 			tag_const_fallback = tag_const_sym.c_name;
@@ -797,134 +924,142 @@ impl BodyChecker {
 		var has_payload = is_payload_data;
 		var pat_kind = if (is_payload_data) IsPatternKind.TAGGED_STRUCT_DATA else IsPatternKind.TAGGED_STRUCT;
 
-		if (!is_payload_data && direct_enum?.is_payload) {
-			for (m in direct_enum.members) {
-				if (m.payload_ty?.equals(target_ty)) {
-					has_payload = true;
-					pat_kind = if (direct_enum.is_fault) IsPatternKind.FAULT else IsPatternKind.PAYLOAD_ENUM;
-					tag_val = m.value;
-					has_tag_val = true;
-					matched_enum = direct_enum;
+		if (!is_payload_data && direct_enum_opt is .SOME as deid) {
+			val direct_enum = self.types[deid.value];
+			if (direct_enum.is_payload) {
+				for (m in direct_enum.members) {
+					if (m.payload_ty is .SOME as pt && self.types.equals(pt.value, target_ty)) {
+						has_payload = true;
+						pat_kind = if (direct_enum.is_fault) IsPatternKind.FAULT else IsPatternKind.PAYLOAD_ENUM;
+						tag_val = m.value;
+						has_tag_val = true;
+						matched_enum_opt = direct_enum_opt;
+					}
 				}
 			}
 		}
 
 		val info = IsPatternInfo(
 			pat_kind, is_ptr, tag_val, has_tag_val, tag_field_idx,
-			matched_enum, target_s, false, tag_const_fallback
+			matched_enum_opt, Option<StructId>.SOME(target_sid), false, tag_const_fallback
 		);
-		self.set_is_pattern(info_node, info);
-		if (extra_info_node != null) self.set_is_pattern(extra_info_node, info);
+		self.set_target_is_pattern(target_tid, info);
+		if (!is_e.is_multi || is_e.targets.count == 1) self.set_is_pattern(info_eid, info);
 
 		if (has_payload) {
-			return self.arena.pointer_type(target_ty, is_ptr && subj_mutable);
+			return Option<TypeId>.SOME(self.types.ptr_type(target_ty, is_ptr && subj_mutable));
 		}
 
 		if (is_ptr) {
-			return self.arena.pointer_type(target_ty, subj_mutable);
+			return Option<TypeId>.SOME(self.types.ptr_type(target_ty, subj_mutable));
 		}
-		return target_ty;
+		return Option<TypeId>.SOME(target_ty);
 	}
 
-	pub fn check_is_pattern(&self, subject: ?*AstNode, subj_ty: ?*Type, is_node: *AstNode): ?*Type {
-		if (is_node == null) return null;
-
-		if (is_node is IsExpr as is_e) {
-			var base_ty = subj_ty;
-			var is_ptr = false;
-			var subj_mutable = false;
-			if (base_ty is TypePayload.Pointer as bp) {
-				is_ptr = true;
-				subj_mutable = bp.mutable;
-				base_ty = bp.pointee;
-			}
-			if (base_ty?.kind == DataType.ERROR_UNION) {
-				if (is_e.target_type is ArrayLiteralExpr as al) {
-					if (al.elements.empty()) {
-						self.report_error(is_e.target_type, "Type list in 'is' operator cannot be empty");
-						return null;
-					}
-					var single_cast: ?*Type = null;
-					val extra = if (al.elements.len == 1) is_node else null;
-					for (t_node in al.elements) {
-						single_cast = self.check_single_eu_is_target(
-							t_node, extra, t_node, t_node, is_e, base_ty, is_ptr, subj_mutable
-						);
-					}
-					if (al.elements.len == 1) return single_cast;
-					return null;
-				}
-				return self.check_single_eu_is_target(
-					is_node, null, is_node, is_e.target_type, is_e, base_ty, is_ptr, subj_mutable
+	pub fn check_is_pattern(&self, subj_ty_opt: Option<TypeId>, is_eid: ExprId, is_e: AstIsExpr): Option<TypeId> {
+		val sp = self.ast.expr_span(is_eid);
+		if (subj_ty_opt.is_none()) {
+			self.emit_span(sp, CheckDiag.is_subject_must_be_struct());
+			return Option<TypeId>.NONE;
+		}
+		if (is_e.targets.empty()) {
+			self.emit_span(sp, CheckDiag.is_empty_type_list());
+			return Option<TypeId>.NONE;
+		}
+		var base_ty = subj_ty_opt.unwrap_or(TypeId(0));
+		var is_ptr = false;
+		var subj_mutable = false;
+		val bd0 = self.types[base_ty].data;
+		if (bd0 is TypePayload.Pointer as bp) {
+			is_ptr = true;
+			subj_mutable = bp.mutable;
+			base_ty = bp.pointee;
+		}
+		if (self.types.type_kind(base_ty) == DataType.ERROR_UNION) {
+			var single_cast = Option<TypeId>.NONE;
+			for (i in 0..<is_e.targets.count) {
+				val t_tid = self.ast.type_ref_at(is_e.targets, i);
+				single_cast = self.check_single_eu_is_target(
+					is_eid, self.ast.type_ref_span(t_tid), t_tid, is_e, base_ty, is_ptr, subj_mutable
 				);
 			}
+			if (is_e.targets.count == 1) return single_cast;
+			return Option<TypeId>.NONE;
+		}
 
-			var base_s_opt: ?&StructType = null;
-			if (base_ty is TypePayload.Struct as bs) base_s_opt = bs.info;
-			if (base_s_opt == null) {
-				self.report_error(is_node, "Subject of 'is' must be a struct or pointer to struct");
-				return null;
-			}
-			val base_s = base_s_opt;
+		val base_sid_opt = self.types.struct_id_of(base_ty);
+		if (base_sid_opt.is_none()) {
+			self.emit_span(sp, CheckDiag.is_subject_must_be_struct());
+			return Option<TypeId>.NONE;
+		}
+		val base_sid = base_sid_opt.unwrap_or(StructId(0));
 
-			if (is_e.target_type is ArrayLiteralExpr as al) {
-				if (al.elements.empty()) {
-					self.report_error(is_e.target_type, "Type list in 'is' operator cannot be empty");
-					return null;
-				}
-				var single_cast: ?*Type = null;
-				val extra = if (al.elements.len == 1) is_node else null;
-				for (t_node in al.elements) {
-					single_cast = self.check_single_is_target(
-						t_node, extra, t_node, t_node, is_e, base_s, is_ptr, subj_mutable
-					);
-				}
-				if (al.elements.len == 1) return single_cast;
-				return null;
-			}
-
-			return self.check_single_is_target(
-				is_node, null, is_node, is_e.target_type, is_e, base_s, is_ptr, subj_mutable
+		var single_cast = Option<TypeId>.NONE;
+		for (i in 0..<is_e.targets.count) {
+			val t_tid = self.ast.type_ref_at(is_e.targets, i);
+			single_cast = self.check_single_is_target(
+				is_eid, self.ast.type_ref_span(t_tid), t_tid, is_e, base_sid, is_ptr, subj_mutable
 			);
 		}
-		return null;
+		if (is_e.targets.count == 1) return single_cast;
+		return Option<TypeId>.NONE;
 	}
 
-	fn find_tag_const(*self, struct_name: str) => self.symtab.lookup("${struct_name}__TAG")
-		?: self.symtab.lookup_struct_const(struct_name, "TAG")
-		?: self.symtab.lookup("${struct_name}__KIND")
-		?: self.symtab.lookup_struct_const(struct_name, "KIND");
-
-	fn tag_field_name_of(*self, base_s: *StructType): str {
-		if (base_s.fields.empty()) return "";
-		return base_s.fields[0].name;
+	fn find_tag_const(*self, struct_name: str): Option<SymbolId> {
+		var r = self.symtab.lookup("${struct_name}__TAG");
+		if (r.is_some()) return r;
+		r = self.symtab.lookup_struct_const(struct_name, "TAG");
+		if (r.is_some()) return r;
+		r = self.symtab.lookup("${struct_name}__KIND");
+		if (r.is_some()) return r;
+		return self.symtab.lookup_struct_const(struct_name, "KIND");
 	}
 
-	fn field_index_of(*self, base_s: *StructType, name: str): i32 {
-		for (i, f in base_s.fields) {
+	fn tag_field_name_of(*self, base_sid: StructId): str {
+		val fields = self.types[base_sid].fields.clone();
+		if (fields.empty()) return "";
+		return fields[0].name;
+	}
+
+	fn field_index_of(*self, base_sid: StructId, name: str): i32 {
+		val fields = self.types[base_sid].fields.clone();
+		for (i, f in fields) {
 			if (f.name == name) return i as i32;
 		}
 		return -1;
 	}
 
-	fn eval_const_tag(*self, sym: *Symbol): Pair<bool, i64> {
-		val decl = sym.ast_node ?: return Pair(false, 0L);
-		if (decl is ConstDecl as cd && cd.value != null) {
-			val v = cd.value.unwrap_group();
-			if (v is LiteralExpr as lit && lit.literal_kind == Literal.INTEGER) {
+	fn eval_const_tag(*self, sym_id: SymbolId): Pair<bool, i64> {
+		val decl_opt = self.symtab[sym_id].decl;
+		if (decl_opt is .NONE) return Pair(false, 0L);
+		val decl_id = decl_opt.unwrap_or(DeclId(0));
+		val dk = self.ast.decl(decl_id).kind;
+		if (dk is AstDeclKind.Const as cd) {
+		if (cd.value is .NONE) return Pair(false, 0L);
+		val v = self.ast.unwrap_group(cd.value.unwrap_or(ExprId(0)));
+			val vk = self.ast.expr(v).kind;
+			if (vk is AstExprKind.Literal as lit && lit.literal_kind == Literal.INTEGER) {
 				return self.parse_const_int_str(lit.raw_text);
 			}
-			if (v is UnaryExpr as un && !un.is_postfix && un.op == TokenType.MINUS) {
-				val inner = un.operand.unwrap_group();
-				if (inner is LiteralExpr as lit && lit.literal_kind == Literal.INTEGER) {
+			if (vk is AstExprKind.Unary as un && !un.is_postfix && un.op == TokenType.MINUS) {
+				val inner = self.ast.unwrap_group(un.operand);
+				val ik = self.ast.expr(inner).kind;
+				if (ik is AstExprKind.Literal as lit && lit.literal_kind == Literal.INTEGER) {
 					val (ok, n) = self.parse_const_int_str(lit.raw_text);
 					return Pair(ok, -n);
 				}
 			}
-			if (v is MemberExpr as me && me.object.unwrap_group() is IdentifierExpr as oid) {
-				val en = self.symtab.find_enum_info(oid.name);
-				val mem = en?.find_member(me.member);
-				if (mem != null) return Pair(true, mem.value);
+			if (vk is AstExprKind.Member as me) {
+				val obj = self.ast.unwrap_group(me.object);
+				val ok = self.ast.expr(obj).kind;
+				if (ok is AstExprKind.Ident as oid) {
+					val en_opt = self.types.find_enum(oid.name);
+					if (en_opt is .SOME as eid) {
+						val en = self.types[eid.value];
+						val m_idx = en.find_member_idx(me.member);
+						if (m_idx is .SOME as mi) return Pair(true, en.members[mi.value].value);
+					}
+				}
 			}
 		}
 		return Pair(false, 0L);
@@ -933,7 +1068,6 @@ impl BodyChecker {
 	fn parse_const_int_str(*self, raw: str): Pair<bool, i64> {
 		var s = raw;
 		if (s.empty()) return Pair(false, 0L);
-		// Strip trailing integer type suffixes (B, S, L, Z, U, UB, US, UL, UZ)
 		while (!s.empty()) {
 			val ch = s[s.len - 1];
 			if (ch in ['B', 'S', 'L', 'Z', 'U', 'b', 's', 'l', 'z', 'u']) {
@@ -967,29 +1101,29 @@ impl BodyChecker {
 		return Pair(true, acc);
 	}
 
-	fn field_type_of(*self, base_s: *StructType, name: str): ?*Type {
-		for (f in base_s.fields) {
-			if (f.name == name) return f.type_ptr;
+	fn field_type_of(*self, base_sid: StructId, name: str): Option<TypeId> {
+		val fields = self.types[base_sid].fields.clone();
+		for (f in fields) {
+			if (f.name == name) return Option<TypeId>.SOME(f.type_id);
 		}
-		return null;
+		return Option<TypeId>.NONE;
 	}
 
-	pub fn check_is_expr(&self, node: &AstNode): *Type {
-		if (node is IsExpr as is_e) {
-			if (is_e.expr == null) {
-				self.report_error(node, "'is' expression requires a subject");
-				return self.prims().t_bool();
-			}
-			val prev_safe_nav = self.in_safe_nav_context;
-			val prev_elvis = self.in_elvis_lhs;
-			self.in_safe_nav_context = true;
-			self.in_elvis_lhs = true;
-			val subj_ty = self.check_expr(is_e.expr);
-			self.in_safe_nav_context = prev_safe_nav;
-			self.in_elvis_lhs = prev_elvis;
-			self.check_is_pattern(is_e.expr, subj_ty, node);
+	pub fn check_is_expr(&self, eid: ExprId, is_e: AstIsExpr): TypeId {
+		if (is_e.expr is .NONE) {
+			self.emit_expr(eid, CheckDiag.is_requires_subject());
+			return self.types.t_bool();
 		}
-		return self.prims().t_bool();
+		val subj = is_e.expr.unwrap_or(ExprId(0));
+		val prev_safe_nav = self.ctx.expected.in_safe_nav;
+		val prev_elvis = self.ctx.expected.in_elvis_lhs;
+		self.ctx.expected.in_safe_nav = true;
+		self.ctx.expected.in_elvis_lhs = true;
+		val subj_ty = self.check_expr(subj);
+		self.ctx.expected.in_safe_nav = prev_safe_nav;
+		self.ctx.expected.in_elvis_lhs = prev_elvis;
+		self.check_is_pattern(Option<TypeId>.SOME(subj_ty), eid, is_e);
+		return self.types.t_bool();
 	}
 
 }

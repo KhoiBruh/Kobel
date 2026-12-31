@@ -1,8 +1,10 @@
 mod compiler.semantic.checker;
 
-use std.memory.*;
 use std.collections.*;
+use std.option.Option;
 
+use compiler.core.Span;
+use compiler.core.diag.*;
 use compiler.ast.*;
 use compiler.lexer.*;
 use compiler.semantic.types.*;
@@ -10,14 +12,26 @@ use compiler.semantic.symbols.*;
 use compiler.semantic.declaration.*;
 
 impl BodyChecker {
-	fn append_defaults(*self, node: *AstNode, argc: usz, call: &CallExpr): bool {
-		if (node is FnDecl as f && argc < f.params.len) {
-			for (i in argc..<f.params.len) {
-				if (f.params[i].default_val == null) return false;
+	pub fn check_missing_fn_defaults(
+		&self, fn_did: DeclId, provided_total: usz, *param_types: List<TypeId>,
+		callee_rec: Option<InstanceId> = Option<InstanceId>.NONE, callee_mod: str = ""
+	): bool {
+		val dk = self.ast.decl(fn_did).kind;
+		if (dk is AstDeclKind.Fn as f && provided_total < f.params.len()) {
+			for (i in provided_total..<f.params.len()) {
+				if (self.ast.param_at(f.params, i as u32).default_val is .NONE) return false;
 			}
-			for (i in argc..<f.params.len) {
-				call.args += self.copy_expr(f.params[i].default_val!);
+			val saved_rec = self.push_instance(callee_rec);
+			val saved_mod = self.symtab.current_module;
+			if (!callee_mod.empty()) self.symtab.set_current_module(callee_mod);
+			for (i in provided_total..<f.params.len()) {
+				if (i < param_types.len) {
+					val dv = self.ast.param_at(f.params, i as u32).default_val.unwrap_or(ExprId(0));
+					self.check_expr(dv, Option<TypeId>.SOME(param_types[i]));
+				}
 			}
+			self.symtab.set_current_module(saved_mod);
+			self.pop_instance(saved_rec);
 			return true;
 		}
 		return false;
@@ -27,53 +41,50 @@ impl BodyChecker {
 		*self,
 		name: str,
 		argc: usz,
-		*cands: List<*MethodInfo>,
-		call: &CallExpr,
-		found: ?*MethodInfo,
+		*cands: List<MethodId>,
+		found: Option<MethodId>,
 		recv_is_mut: bool = false,
 		require_new: bool = false
-	): ?*MethodInfo {
-		if (found != null) return found;
-		var matched: ?*MethodInfo = null;
-		for (m in cands) {
-			if (m.name != name || (require_new && !m.is_new) || m.ast_node == null) continue;
-			val ast_n = m.ast_node ?: continue;
-			if (ast_n is FnDecl as f && argc < f.params.len) {
+	): Option<MethodId> {
+		if (found.is_some()) return found;
+		var matched = Option<MethodId>.NONE;
+		for (mid in cands) {
+			val m = self.types[mid];
+			if (m.name != name || (require_new && !m.is_new)) continue;
+			val dk = self.ast.decl(m.decl).kind;
+			if (dk is AstDeclKind.Fn as f && argc < f.params.len()) {
 				var ok = true;
-				for (i in argc..<f.params.len) {
-					if (f.params[i].default_val == null) {
+				for (i in argc..<f.params.len()) {
+					if (self.ast.param_at(f.params, i as u32).default_val is .NONE) {
 						ok = false;
 						break;
 					}
 				}
 				if (!ok) continue;
-				if (m.receiver_matches_mut(recv_is_mut)) {
-					matched = m;
+				if (self.types.method_receiver_matches_mut(mid, recv_is_mut)) {
+					matched = Option<MethodId>.SOME(mid);
 					break;
 				}
-				if (matched == null) matched = m;
+				if (matched.is_none()) matched = Option<MethodId>.SOME(mid);
 			}
-		}
-		if (matched?.ast_node != null) {
-			self.append_defaults(matched.ast_node, argc, call);
 		}
 		return matched;
 	}
 
-	fn probe_call_arg_types(&self, *args: List<&AstNode>): List<*Type> {
-		var types = List<*Type>();
+	fn probe_call_arg_types(&self, args: AstRange): List<TypeId> {
+		var types = List<TypeId>();
 		val saved_errs = self.errors.len;
-		val prev_inferring = self.inferring;
-		val prev_defer_int = self.defer_untyped_int_finalize;
-		self.inferring = true;
-		self.defer_untyped_int_finalize = true;
+		val prev_inferring = self.ctx.infer.active;
+		val prev_defer_int = self.ctx.expected.defer_untyped_int_finalize;
+		self.ctx.infer.active = true;
+		self.ctx.expected.defer_untyped_int_finalize = true;
 		defer {
-			self.inferring = prev_inferring;
-			self.defer_untyped_int_finalize = prev_defer_int;
+			self.ctx.infer.active = prev_inferring;
+			self.ctx.expected.defer_untyped_int_finalize = prev_defer_int;
 		}
 
-		for (arg in args) {
-			types += self.check_expr(arg);
+		for (i in 0..<args.count) {
+			types += self.check_expr(self.ast.expr_at(args, i));
 		}
 		while (self.errors.len > saved_errs) {
 			self.errors.pop() !: break;
@@ -83,74 +94,71 @@ impl BodyChecker {
 
 	fn resolve_method_with_untyped_args(
 		*self,
-		*methods: List<*MethodInfo>,
+		*methods: List<MethodId>,
 		name: str,
-		*arg_types: List<*Type>,
-		*untyped_syms: List<?&Symbol>,
+		*arg_types: List<TypeId>,
+		*untyped_syms: List<Option<SymbolId>>,
 		is_static: bool,
 		recv_is_mut: bool,
 		out_ambig: &bool
-	): ?*MethodInfo {
+	): Option<MethodId> {
 		out_ambig.write(false);
 		val arg_start: usz = if (is_static) 0 else 1;
 		val total_argc = arg_start + arg_types.len;
 
 		for (pass in 0..<2) {
 			val want_op = pass == 1;
-			var exact_first: ?*MethodInfo = null;
+			var exact_first = Option<MethodId>.NONE;
 			var exact_count: usz = 0;
-			var exact_recv_first: ?*MethodInfo = null;
+			var exact_recv_first = Option<MethodId>.NONE;
 			var exact_recv_count: usz = 0;
 
-			var assign_first: ?*MethodInfo = null;
+			var assign_first = Option<MethodId>.NONE;
 			var assign_count: usz = 0;
-			var assign_recv_first: ?*MethodInfo = null;
+			var assign_recv_first = Option<MethodId>.NONE;
 			var assign_recv_count: usz = 0;
 
-			for (m in methods) {
+			for (mid in methods) {
+				val m = self.types[mid];
 				if (!want_op && m.operator) continue;
 				if (m.is_drop || m.is_static != is_static || m.name != name) continue;
-				if (m.fn_type is TypePayload.Fn as fn_t) {
+				val fd = self.types[m.fn_type].data;
+				if (fd is TypePayload.Fn as fn_t) {
 					if (fn_t.is_variadic || fn_t.param_types.len != total_argc) continue;
 
 					var all_exact = true;
 					var all_assign = true;
 					for (i, arg_t in arg_types) {
 						val param_t = fn_t.param_types[arg_start + i];
-						val u_sym = untyped_syms[i];
-						if (param_t == null) {
-							all_exact = false;
-							all_assign = false;
-							break;
-						}
-						if (u_sym != null) {
-							if (!self.can_adopt_untyped_int(u_sym, param_t)) {
+						val u_opt = untyped_syms[i];
+						if (u_opt is .SOME as uid) {
+							if (!self.can_adopt_untyped_int(self.symtab[uid.value], param_t)) {
 								all_exact = false;
 								all_assign = false;
 								break;
 							}
 							continue;
 						}
-						if (arg_t == null || !param_t.can_assign(arg_t)) {
+						if (!self.types.can_assign(param_t, arg_t)) {
 							all_exact = false;
 							all_assign = false;
 							break;
 						}
-						if (!param_t.equals(arg_t)) all_exact = false;
+						if (!self.types.equals(param_t, arg_t)) all_exact = false;
 					}
 
 					if (all_exact) {
-						if (exact_first == null) exact_first = m;
+						if (exact_first.is_none()) exact_first = Option<MethodId>.SOME(mid);
 						exact_count++;
-						if (!is_static && m.receiver_matches_mut(recv_is_mut)) {
-							if (exact_recv_first == null) exact_recv_first = m;
+						if (!is_static && self.types.method_receiver_matches_mut(mid, recv_is_mut)) {
+							if (exact_recv_first.is_none()) exact_recv_first = Option<MethodId>.SOME(mid);
 							exact_recv_count++;
 						}
 					} else if (all_assign) {
-						if (assign_first == null) assign_first = m;
+						if (assign_first.is_none()) assign_first = Option<MethodId>.SOME(mid);
 						assign_count++;
-						if (!is_static && m.receiver_matches_mut(recv_is_mut)) {
-							if (assign_recv_first == null) assign_recv_first = m;
+						if (!is_static && self.types.method_receiver_matches_mut(mid, recv_is_mut)) {
+							if (assign_recv_first.is_none()) assign_recv_first = Option<MethodId>.SOME(mid);
 							assign_recv_count++;
 						}
 					}
@@ -178,24 +186,26 @@ impl BodyChecker {
 				return assign_first;
 			}
 		}
-		return null;
+		return Option<MethodId>.NONE;
 	}
 
 	fn select_method_overload(
 		&self,
-		node: *AstNode,
+		sp: Span,
 		name: str,
-		*methods: List<*MethodInfo>,
-		*args: List<&AstNode>,
+		*methods: List<MethodId>,
+		args: AstRange,
 		is_static: bool,
 		recv_is_mut: bool
-	): ?*MethodInfo {
-		var untyped_syms = List<?&Symbol>();
+	): Option<MethodId> {
+		var untyped_syms = List<Option<SymbolId>>();
 		var first_untyped_name = "";
-		for (arg in args) {
-			val u_sym = self.lookup_untyped_int_sym(arg);
-			if (u_sym != null && first_untyped_name.empty()) first_untyped_name = u_sym.name;
-			untyped_syms += u_sym;
+		for (i in 0..<args.count) {
+			val u_opt = self.lookup_untyped_int_sym(self.ast.expr_at(args, i));
+			if (u_opt is .SOME as uid && first_untyped_name.empty()) {
+				first_untyped_name = self.symtab[uid.value].name;
+			}
+			untyped_syms += u_opt;
 		}
 		val arg_types = self.probe_call_arg_types(args);
 		var is_ambig = false;
@@ -204,111 +214,95 @@ impl BodyChecker {
 				methods, name, arg_types, untyped_syms, is_static, recv_is_mut, is_ambig
 			);
 			if (is_ambig) {
-				self.report_error(
-					node,
-					"Ambiguous call to '${name}' for untyped integer variable '${first_untyped_name}'; add an explicit type annotation or cast"
-				);
+				self.emit_span(sp, CheckCallDiag.ambiguous_untyped_call(name, first_untyped_name));
 			}
 			return matched;
 		}
-		val matched = resolve_method_by_args(methods, name, arg_types, is_static, recv_is_mut, is_ambig);
+		val matched = self.types.resolve_method_by_args(methods, name, arg_types, is_static, recv_is_mut, is_ambig);
 		if (is_ambig) {
-			self.report_error(node, "Ambiguous call to '${name}' with given argument types");
+			self.emit_span(sp, CheckCallDiag.ambiguous_call(name));
 		}
 		return matched;
 	}
 
 	fn check_expr_mutability_for_method(
 		&self,
-		node: *AstNode,
-		obj_node: *AstNode,
+		sp: Span,
+		obj_eid: ExprId,
 		member: str
 	) {
-		val cur = obj_node.unwrap_group();
-		val ty = self.node_type_of(cur);
-		if (ty != null && ty is TypePayload.Pointer as p) {
-			if (!p.mutable) {
-				if (self.is_immutable_self(cur)) {
-					self.report_error(
-						node,
-						"Cannot call mutating method '${member}' on immutable receiver '*self'"
-					);
-				} else {
-					self.report_error(
-						node,
-						"Cannot call mutating method '${member}' through read-only pointer " +
-						"'${self.type_display(ty)}'"
-					);
+		val cur = self.ast.unwrap_group(obj_eid);
+		val ty_opt = self.expr_type_of(cur);
+		if (ty_opt is .SOME as ty) {
+			val td = self.types[ty.value].data;
+			if (td is TypePayload.Pointer as p) {
+				if (!p.mutable) {
+					if (self.is_immutable_self(cur)) {
+						self.emit_span(sp, CheckCallDiag.mut_method_on_const_self(member));
+					} else {
+						self.emit_span(sp, CheckCallDiag.mut_method_on_ro_ptr(member, self.type_display(ty.value)));
+					}
 				}
+				return;
 			}
-			return;
 		}
 
-		when (cur) {
-			is IdentifierExpr as id -> {
-				val sym = self.symtab.lookup(id.name);
-				if (sym != null && !sym.mutable) {
-					self.report_error(
-						node,
-						"Cannot call mutating method '${member}' on immutable variable '${id.name}' " +
-						"declared with 'val'. Use 'var' instead."
-					);
+		val ck = self.ast.expr(cur).kind;
+		when (ck) {
+			is AstExprKind.Ident as id -> {
+				val sym_opt = self.symtab.lookup(id.name);
+				if (sym_opt is .SOME as sid && !self.symtab[sid.value].mutable) {
+					self.emit_span(sp, CheckCallDiag.mut_method_on_val(member, id.name));
 				}
 			}
-			is MemberExpr as m -> self.check_expr_mutability_for_method(node, m.object, member);
-			is IndexExpr as ix -> self.check_expr_mutability_for_method(node, ix.target, member);
-			is UnaryExpr as un -> {
+			is AstExprKind.Member as m -> self.check_expr_mutability_for_method(sp, m.object, member);
+			is AstExprKind.Index as ix -> self.check_expr_mutability_for_method(sp, ix.target, member);
+			is AstExprKind.Unary as un -> {
 				if (un.op == TokenType.STAR) {
-					self.check_expr_mutability_for_method(node, un.operand, member);
+					self.check_expr_mutability_for_method(sp, un.operand, member);
 				}
 			}
+			else -> {}
 		}
 	}
 
 	fn check_receiver_mutability(
 		&self,
-		node: *AstNode,
-		obj_node: *AstNode,
+		sp: Span,
+		obj_eid: ExprId,
 		member: str,
-		obj_raw_ty: *Type
+		obj_raw_ty: TypeId
 	) {
-		if (self.is_immutable_self(obj_node)) {
-			self.report_error(
-				node,
-				"Cannot call mutating method '${member}' on immutable receiver '*self'"
-			);
+		if (self.is_immutable_self(obj_eid)) {
+			self.emit_span(sp, CheckCallDiag.mut_method_on_const_self(member));
 			return;
 		}
 
-		if (obj_raw_ty is TypePayload.Pointer as p) {
+		val od = self.types[obj_raw_ty].data;
+		if (od is TypePayload.Pointer as p) {
 			if (!p.mutable) {
-				self.report_error(
-					node,
-					"Cannot call mutating method '${member}' through read-only pointer " +
-					"'${self.type_display(obj_raw_ty)}'"
-				);
+				self.emit_span(sp, CheckCallDiag.mut_method_on_ro_ptr(member, self.type_display(obj_raw_ty)));
 			}
 			return;
 		}
 
-		self.check_expr_mutability_for_method(node, obj_node, member);
+		self.check_expr_mutability_for_method(sp, obj_eid, member);
 	}
 
-	fn apply_safe_call_return(&self, node: *AstNode, member: str, ret_ty: *Type): *Type {
-		if (ret_ty is TypePayload.Pointer as pt) {
-			return self.arena.nullable_pointer_type(pt.pointee, pt.mutable);
+	fn apply_safe_call_return(&self, sp: Span, member: str, ret_ty: TypeId): TypeId {
+		val rd = self.types[ret_ty].data;
+		if (rd is TypePayload.Pointer as pt) {
+			return self.types.nullable_ptr_type(pt.pointee, pt.mutable);
 		}
-		if (ret_ty.kind !in [DataType.STR, DataType.NONE, DataType.BOOL]) {
+		if (self.types.type_kind(ret_ty) !in [DataType.STR, DataType.NONE, DataType.BOOL]) {
 			val scalar_safe = self.type_has_safe_default(ret_ty);
-			self.ensure(
-				self.in_safe_nav_context && scalar_safe,
-				node,
+			self.ensure_diag(
+				self.ctx.expected.in_safe_nav && scalar_safe,
+				sp,
 				if (scalar_safe)
-					"Safe method call '?.' on non-pointer returning method '${member}' " +
-					"requires handling null with '?:' or being used in a condition"
+					CheckCallDiag.safe_method_requires_elvis(member)
 				else
-					"Safe method call '?.' returning non-pointer '${self.type_display(ret_ty)}' " +
-					"is not supported; unwrap the receiver first"
+					CheckCallDiag.safe_method_non_ptr_unsupported(self.type_display(ret_ty))
 			);
 		}
 		return ret_ty;
@@ -316,56 +310,52 @@ impl BodyChecker {
 
 	fn bind_method_call(
 		&self,
-		node: *AstNode,
-		obj_node: &AstNode,
-		mem: *MemberExpr,
-		call: *CallExpr,
-		mi: *MethodInfo,
-		obj_ty: *Type,
-		obj_raw_ty: *Type
-	): *Type {
-		val mi_fn_ty = mi.fn_type;
-		val fn_opt: ?*TypePayload.Fn = when (mi_fn_ty) {
-			is TypePayload.Fn as f -> f;
-			else -> null;
-		};
-		val fn_info = fn_opt ?: return self.prims().t_none();
+		eid: ExprId,
+		sp: Span,
+		obj_eid: ExprId,
+		mem: AstMemberExpr,
+		call: AstCallExpr,
+		mid: MethodId,
+		obj_raw_ty: TypeId
+	): TypeId {
+		self.ensure_method_ready(mid);
+		val mi = self.types[mid];
+		val fn_opt = self.types.fn_sig_of(mi.fn_type);
+		if (fn_opt is .NONE) return self.types.t_none();
+		val fn_info = fn_opt.unwrap_or(FnSigInfo(List<TypeId>(), self.types.t_none(), false));
 		var alias_roots = List<str>();
 		var alias_muts = List<bool>();
 		if (fn_info.param_types.len > 0) {
 			val recv_ty = fn_info.param_types[0];
-			if (recv_ty is TypePayload.Pointer as rp && rp.mutable) {
-				self.check_receiver_mutability(node, obj_node, mem.member, obj_raw_ty);
-				self.mark_node_mutated(obj_node);
-				alias_roots += self.borrow_root_path(obj_node);
+			val rvd = self.types[recv_ty].data;
+			if (rvd is TypePayload.Pointer as rp && rp.mutable) {
+				self.check_receiver_mutability(sp, obj_eid, mem.member, obj_raw_ty);
+				self.mark_expr_mutated(obj_eid);
+				alias_roots += self.borrow_root_path(obj_eid);
 				alias_muts += true;
-			} else if (recv_ty is TypePayload.Pointer) {
-				alias_roots += self.borrow_root_path(obj_node);
+			} else if (rvd is TypePayload.Pointer) {
+				alias_roots += self.borrow_root_path(obj_eid);
 				alias_muts += false;
 			} else if (mi.is_move) {
-				if (obj_raw_ty.kind == DataType.POINTER) {
-					self.report_error(
-						node,
-						"Cannot call move method '${mem.member}' on a pointer receiver; moving requires value ownership"
-					);
-				} else if (self.defer_depth == 0 && !self.inferring && !self.inferring_fn_return) {
-					val obj_expr = obj_node.unwrap_group();
-					if (obj_expr is IdentifierExpr as id) {
-						val sym = self.symtab.lookup_local_mut(id.name);
-						if (sym != null) {
+				if (self.types.type_kind(obj_raw_ty) == DataType.POINTER) {
+					self.emit_span(sp, CheckCallDiag.move_method_on_ptr(mem.member));
+				} else if (self.ctx.flow.defer_depth == 0 && !self.ctx.infer.active && !self.ctx.infer.fn_return) {
+					val obj_expr = self.ast.unwrap_group(obj_eid);
+					val ok = self.ast.expr(obj_expr).kind;
+					if (ok is AstExprKind.Ident as id) {
+						val sym_opt = self.symtab.lookup_local(id.name);
+						if (sym_opt is .SOME as sid) {
+							val sym = self.symtab[sid.value];
 							if (sym.borrow_mode != Receiver.NONE) {
-								self.report_error(node, "Cannot move out of borrowed parameter '${id.name}'");
+								self.emit_span(sp, CheckDiag.move_borrowed_param(id.name));
 							} else if (sym.is_moved) {
-								self.report_error(node, "Use of moved value '${id.name}'");
+								self.emit_span(sp, CheckDiag.use_of_moved_value(id.name));
 							} else {
-								sym.is_moved = true;
+								self.symtab.set_symbol_moved(sid.value, true);
 							}
 						}
-					} else if (obj_expr is MemberExpr && obj_raw_ty.needs_drop()) {
-						self.report_error(
-							node,
-							"Cannot call move method '${mem.member}' on a field with 'drop'; its owner drops it automatically"
-						);
+					} else if (ok is AstExprKind.Member && self.types.needs_drop(obj_raw_ty)) {
+						self.emit_span(sp, CheckCallDiag.move_method_on_drop_field(mem.member));
 					}
 				}
 			}
@@ -373,63 +363,66 @@ impl BodyChecker {
 
 		if (fn_info.is_variadic) {
 			val min_user_args = if (fn_info.param_types.len >= 2) fn_info.param_types.len - 2 else 0;
-			if (call.args.len < min_user_args) {
-				self.report_error(node, "Argument count mismatch in method call '${mem.member}'");
+			if (call.args.len() < min_user_args) {
+				self.emit_span(sp, CheckCallDiag.method_arity(mem.member));
 			} else {
 				val elem_ty = fn_info.param_types.last()!;
 				for (i in 0..<min_user_args) {
 					val param_ty = fn_info.param_types[i + 1];
-					val arg_n = call.args[i];
-					if (param_ty is TypePayload.Pointer as pp && pp.mutable) {
-						self.mark_node_mutated(arg_n);
+					val arg_n = self.ast.expr_at(call.args, i as u32);
+					val pd = self.types[param_ty].data;
+					if (pd is TypePayload.Pointer as pp && pp.mutable) {
+						self.mark_expr_mutated(arg_n);
 					}
 					val is_fn_forward = (
-						param_ty?.kind == DataType.FN
-						&& i == call.args.len - 1
-						&& arg_n is IdentifierExpr
+						self.types.type_kind(param_ty) == DataType.FN
+						&& i == call.args.len() - 1
+						&& self.ast.expr(arg_n).kind is AstExprKind.Ident
 					);
-					val prev_allow = self.allowing_fn_param_ref;
-					if (is_fn_forward) self.allowing_fn_param_ref = true;
-					val arg_ty = self.check_expr(arg_n, param_ty);
-					self.allowing_fn_param_ref = prev_allow;
-					self.ensure(
-						param_ty.can_assign(arg_ty),
-						node,
-						"Argument type mismatch in method call '${mem.member}'"
+					val prev_allow = self.ctx.expected.allowing_fn_param_ref;
+					if (is_fn_forward) self.ctx.expected.allowing_fn_param_ref = true;
+					val arg_ty = self.check_expr(arg_n, Option<TypeId>.SOME(param_ty));
+					self.ctx.expected.allowing_fn_param_ref = prev_allow;
+					self.ensure_diag(
+						self.types.can_assign(param_ty, arg_ty),
+						sp,
+						CheckCallDiag.method_arg_type(mem.member)
 					);
 				}
-				for (i in min_user_args..<call.args.len) {
-					val arg_n = call.args[i];
-					val arg_ty = self.check_expr(arg_n, elem_ty);
-					self.ensure(
-						elem_ty.can_assign(arg_ty),
-						node,
-						"Argument type mismatch in variadic arguments of '${mem.member}'"
+				for (i in min_user_args..<call.args.len()) {
+					val arg_n = self.ast.expr_at(call.args, i as u32);
+					val arg_ty = self.check_expr(arg_n, Option<TypeId>.SOME(elem_ty));
+					self.ensure_diag(
+						self.types.can_assign(elem_ty, arg_ty),
+						sp,
+						CheckCallDiag.method_vararg_type(mem.member)
 					);
 				}
 			}
-		} else if (call.args.len + 1 != fn_info.param_types.len) {
-			self.report_error(node, "Argument count mismatch in method call '${mem.member}'");
+		} else if (call.args.len() + 1 > fn_info.param_types.len) {
+			self.emit_span(sp, CheckCallDiag.method_arity(mem.member));
 		} else {
-			for (i, arg_n in call.args) {
-				val param_ty = fn_info.param_types[i + 1];
-				val bmode = self.fn_param_borrow_mode(mi.ast_node, i + 1);
-				if (param_ty is TypePayload.Pointer as pp && pp.mutable) {
-					self.mark_node_mutated(arg_n);
+			for (i in 0..<call.args.count) {
+				val arg_n = self.ast.expr_at(call.args, i);
+				val param_ty = fn_info.param_types[(i as usz) + 1];
+				val bmode = self.fn_param_borrow_mode(Option<DeclId>.SOME(mi.decl), (i as usz) + 1);
+				val pd = self.types[param_ty].data;
+				if (pd is TypePayload.Pointer as pp && pp.mutable) {
+					self.mark_expr_mutated(arg_n);
 				}
 				val is_fn_forward = (
-					param_ty?.kind == DataType.FN
-					&& i == call.args.len - 1
-					&& arg_n is IdentifierExpr
+					self.types.type_kind(param_ty) == DataType.FN
+					&& i == call.args.count - 1
+					&& self.ast.expr(arg_n).kind is AstExprKind.Ident
 				);
-				val prev_allow = self.allowing_fn_param_ref;
-				if (is_fn_forward) self.allowing_fn_param_ref = true;
-				val arg_ty = self.check_expr(arg_n, param_ty);
-				self.allowing_fn_param_ref = prev_allow;
-				self.ensure(
-					param_ty.can_assign(arg_ty),
-					node,
-					"Argument type mismatch in method call '${mem.member}'"
+				val prev_allow = self.ctx.expected.allowing_fn_param_ref;
+				if (is_fn_forward) self.ctx.expected.allowing_fn_param_ref = true;
+				val arg_ty = self.check_expr(arg_n, Option<TypeId>.SOME(param_ty));
+				self.ctx.expected.allowing_fn_param_ref = prev_allow;
+				self.ensure_diag(
+					self.types.can_assign(param_ty, arg_ty),
+					sp,
+					CheckCallDiag.method_arg_type(mem.member)
 				);
 				when (bmode) {
 					Receiver.PTR_CONST -> {
@@ -437,532 +430,583 @@ impl BodyChecker {
 						alias_muts += false;
 					}
 					Receiver.PTR_MUT -> {
-						self.check_lvalue_mutability(arg_n, node, false);
-						self.mark_node_mutated(arg_n);
+						self.check_lvalue_mutability(arg_n, sp, false);
+						self.mark_expr_mutated(arg_n);
 						alias_roots += self.borrow_root_path(arg_n);
 						alias_muts += true;
 					}
-					else -> self.consume_if_needs_drop(arg_n, arg_ty, node);
+					else -> self.consume_if_needs_drop(arg_n, arg_ty, sp);
 				}
 			}
+			if (call.args.len() + 1 < fn_info.param_types.len) {
+				val m_rec = self.symtab.gen.find_record_by_cname(mi.c_name);
+				val ok = self.check_missing_fn_defaults(mi.decl, call.args.len() + 1, fn_info.param_types, m_rec, mi.module);
+				if (!ok) self.emit_span(sp, CheckCallDiag.method_arity(mem.member));
+			}
 		}
-		self.check_call_aliasing(node, alias_roots, alias_muts);
+		self.check_call_aliasing(sp, alias_roots, alias_muts);
 
-		if (self.arrow_pending(mi.ast_node)) self.infer_blocked = true;
+		if (self.arrow_pending_for(mi.decl, self.symtab.gen.find_record_by_cname(mi.c_name))) self.ctx.infer.blocked = true;
 
 		var ret_ty = fn_info.return_type;
-		if (mem.is_safe) ret_ty = self.apply_safe_call_return(node, mem.member, ret_ty);
+		if (mem.is_safe) ret_ty = self.apply_safe_call_return(sp, mem.member, ret_ty);
 
-		self.set_method(node, mi);
+		self.set_expr_method(eid, mid);
 		return ret_ty;
 	}
 
 	fn check_enum_static_call(
 		&self,
-		node: &AstNode,
-		mem: *MemberExpr,
-		call: &CallExpr,
-		en_info: *EnumInfo
-	): ?*Type {
-		val cand = en_info.find_static_method(mem.member);
-		if (cand == null) {
-			val inst_cand = en_info.find_method(mem.member);
-			if (inst_cand != null && !inst_cand.is_static) {
-				self.report_error(
-					node,
-					"Cannot call instance method '${mem.member}' statically without an instance of '${en_info.name}'"
-				);
-				return self.prims().t_none();
+		eid: ExprId,
+		sp: Span,
+		mem: AstMemberExpr,
+		call: AstCallExpr,
+		enum_id: EnumId
+	): Option<TypeId> {
+		val en_info = self.types[enum_id];
+		val cand_opt = self.types.find_enum_static_method(enum_id, mem.member);
+		if (cand_opt.is_none()) {
+			val inst_opt = self.types.find_enum_method(enum_id, mem.member);
+			if (inst_opt is .SOME as ic && !self.types[ic.value].is_static) {
+				self.emit_span(sp, CheckCallDiag.instance_method_static_call(mem.member, en_info.name));
+				return Option<TypeId>.SOME(self.types.t_none());
 			}
-			self.report_error(node, "Function '${mem.member}' not found on enum '${en_info.name}'");
-			return self.prims().t_none();
+			self.emit_span(sp, CheckCallDiag.fn_not_found_on_enum(mem.member, en_info.name));
+			return Option<TypeId>.SOME(self.types.t_none());
 		}
-		val en_argc = call.args.len;
-		val en_resolved = if (count_method_cands(en_info.methods, mem.member, en_argc, true) > 1)
-			self.select_method_overload(node, mem.member, en_info.methods, call.args, true, false)
-			else en_info.find_static_method_arity(mem.member, en_argc);
-		val mi = self.method_with_defaults(
-			mem.member, call.args.len, en_info.methods, call, en_resolved
-		) ?: cand;
-		val mi_fn_ty = mi.fn_type;
-		val fn_opt: ?*TypePayload.Fn = when (mi_fn_ty) {
-			is TypePayload.Fn as f -> f;
-			else -> null;
+		val cand = cand_opt.unwrap_or(MethodId(0));
+		val en_argc = call.args.len();
+		val en_resolved = if (self.types.count_method_cands(en_info.methods, mem.member, en_argc, true) > 1)
+			self.select_method_overload(sp, mem.member, en_info.methods, call.args, true, false)
+			else self.types.find_enum_static_method_arity(enum_id, mem.member, en_argc);
+		val mi_opt = self.method_with_defaults(
+			mem.member, en_argc, en_info.methods, en_resolved
+		);
+		val mid = when (mi_opt) {
+			is .SOME as m -> m.value;
+			is .NONE -> cand;
 		};
-		val fn_info = fn_opt ?: return null;
-		if (call.args.len != fn_info.param_types.len) {
-			self.report_error(node, "Argument count mismatch in call to '${en_info.name}.${mem.member}'");
+		self.ensure_method_ready(mid);
+		val mi = self.types[mid];
+		val fn_opt = self.types.fn_sig_of(mi.fn_type);
+		if (fn_opt is .NONE) return Option<TypeId>.NONE;
+		val fn_info = fn_opt.unwrap_or(FnSigInfo(List<TypeId>(), self.types.t_none(), false));
+		if (en_argc > fn_info.param_types.len) {
+			self.emit_span(sp, CheckCallDiag.static_call_arity(en_info.name, mem.member));
 		} else {
-			for (i, arg_n in call.args) {
-				val param_ty = fn_info.param_types[i];
-				if (param_ty is TypePayload.Pointer as pp && pp.mutable) self.mark_node_mutated(arg_n);
-				val arg_ty = self.check_expr(arg_n, param_ty);
-				self.ensure(
-					param_ty.can_assign(arg_ty),
-					node,
-					"Argument type mismatch in call to '${en_info.name}.${mem.member}'"
+			for (i in 0..<call.args.count) {
+				val arg_n = self.ast.expr_at(call.args, i);
+				val param_ty = fn_info.param_types[i as usz];
+				val pd = self.types[param_ty].data;
+				if (pd is TypePayload.Pointer as pp && pp.mutable) self.mark_expr_mutated(arg_n);
+				val arg_ty = self.check_expr(arg_n, Option<TypeId>.SOME(param_ty));
+				self.ensure_diag(
+					self.types.can_assign(param_ty, arg_ty),
+					sp,
+					CheckCallDiag.static_call_arg_type(en_info.name, mem.member)
 				);
 			}
+			if (en_argc < fn_info.param_types.len) {
+				val m_rec = self.symtab.gen.find_record_by_cname(mi.c_name);
+				val ok = self.check_missing_fn_defaults(mi.decl, en_argc, fn_info.param_types, m_rec, mi.module);
+				if (!ok) self.emit_span(sp, CheckCallDiag.static_call_arity(en_info.name, mem.member));
+			}
 		}
-		self.set_method(node, mi);
-		return fn_info.return_type;
+		self.set_expr_method(eid, mid);
+		return Option<TypeId>.SOME(fn_info.return_type);
 	}
 
 	pub fn check_static_method_call(
 		&self,
-		node: &AstNode,
-		mem: &MemberExpr,
-		call: &CallExpr
-	): ?*Type {
-		var s_info: ?*StructType = null;
-		var struct_ty: ?*Type = null;
+		eid: ExprId,
+		sp: Span,
+		mem: AstMemberExpr,
+		call: AstCallExpr
+	): Option<TypeId> {
+		var sid_opt = Option<StructId>.NONE;
+		var struct_ty = Option<TypeId>.NONE;
+		val ok = self.ast.expr(mem.object).kind;
 
-		if (mem.object is IdentifierExpr as id) {
-			val cur_self = self.current_self_type;
-			if (id.name == "Self" && cur_self != null) {
-				struct_ty = cur_self;
-				if (cur_self is TypePayload.Struct as cs) {
-					s_info = cs.info;
-				} else if (cur_self is TypePayload.Enum as ce) {
-					return self.check_enum_static_call(node, mem, call, ce.info);
+		if (ok is AstExprKind.Ident as id) {
+			if (id.name == "Self" && self.ctx.flow.self_type is .SOME as cur_self) {
+				struct_ty = self.ctx.flow.self_type;
+				val cd = self.types[cur_self.value].data;
+				if (cd is TypePayload.Struct as cs) {
+					sid_opt = Option<StructId>.SOME(cs.sid);
+				} else if (cd is TypePayload.Enum as ce) {
+					return self.check_enum_static_call(eid, sp, mem, call, ce.eid);
 				}
 			} else {
-				val sym = self.symtab.lookup(id.name);
-				if (sym != null && sym.kind in [SymbolKind.STRUCT, SymbolKind.OBJECT, SymbolKind.TYPE_ALIAS]) {
-					val sym_ty = sym.type_ptr;
-					if (sym_ty is TypePayload.Struct as ss) {
-						struct_ty = sym_ty;
-						s_info = ss.info;
+				val sym_opt = self.symtab.lookup(id.name);
+				if (sym_opt is .SOME as sym_id) {
+					val sym = self.symtab[sym_id.value];
+					val sd = self.types[sym.type_id].data;
+					if (sym.kind in [SymbolKind.STRUCT, SymbolKind.OBJECT, SymbolKind.TYPE_ALIAS]) {
+						if (sd is TypePayload.Struct as ss) {
+							struct_ty = Option<TypeId>.SOME(sym.type_id);
+							sid_opt = Option<StructId>.SOME(ss.sid);
+						}
+					} else if (sym.kind == SymbolKind.ENUM && sd is TypePayload.Enum as es) {
+						return self.check_enum_static_call(eid, sp, mem, call, es.eid);
 					}
-				} else if (sym != null && sym.kind == SymbolKind.ENUM && sym.type_ptr is TypePayload.Enum as es) {
-					return self.check_enum_static_call(node, mem, call, es.info);
 				}
 			}
-		} else if (mem.object is NamedType) {
-			val resolved = self.resolve_type(mem.object);
-			if (resolved is TypePayload.Struct as ss) {
-				struct_ty = resolved;
-				s_info = ss.info;
+		} else if (ok is AstExprKind.TypeExpr as tx) {
+			if (self.ast.type_ref(tx.ty).kind is AstTypeKind.Named) {
+				val resolved = self.resolve_type(tx.ty);
+				val rd = self.types[resolved].data;
+				if (rd is TypePayload.Struct as ss) {
+					struct_ty = Option<TypeId>.SOME(resolved);
+					sid_opt = Option<StructId>.SOME(ss.sid);
+				}
 			}
 		}
 
-		if (s_info == null) return null;
-		val st = s_info;
+		if (sid_opt.is_none()) return Option<TypeId>.NONE;
+		val sid = sid_opt.unwrap_or(StructId(0));
+		val st = self.types[sid];
 
 		if (mem.is_safe) {
-			self.report_error(node, "Safe call operator '?.' cannot be used on a static method call");
-			return self.prims().t_none();
+			self.emit_span(sp, CheckCallDiag.safe_call_on_static());
+			return Option<TypeId>.SOME(self.types.t_none());
 		}
 
-		var tmpl = self.find_method_template_for(mem.member, st.name);
-		if (tmpl == null) tmpl = self.find_method_template_for(mem.member, "");
-		if (tmpl?.is_method) {
-			var is_static = false;
-			if (tmpl.node is FnDecl as f) {
-				is_static = f.params.empty() || f.params[0].name != "self";
-			}
-			if (is_static) {
-				if (
-					st.is_object
-					&& st.module != self.symtab.current_module
-					&& tmpl.node is FnDecl as tf
-					&& !tf.public
-				) {
-					self.report_error(
-						node,
-						"Function '${mem.member}' of object '${st.name}' is private to module '${st.module}'"
-					);
+		var tmpl_opt = self.find_method_template_for(mem.member, st.name);
+		if (tmpl_opt.is_none()) tmpl_opt = self.find_method_template_for(mem.member, "");
+		if (tmpl_opt is .SOME as tv) {
+			val tmpl = self.symtab.gen.template_at(tv.value);
+			if (tmpl.is_method) {
+				val tdk = self.ast.decl(tmpl.decl).kind;
+				var is_static = false;
+				if (tdk is AstDeclKind.Fn as f) {
+					is_static = f.params.empty() || self.ast.param_at(f.params, 0).name != "self";
 				}
-				var targs = call.type_args.clone();
-				if (targs.empty() && tmpl.node is FnDecl as tmpl_f) {
-					targs = self.infer_type_args_for_fn(tmpl_f, call.args, false);
-					if (targs.empty()) return null;
-				}
-
-				val cname = self.instantiate_method(tmpl, targs, struct_ty!);
-				val sym = self.symtab.lookup(cname) ?: return null;
-				val sym_ty = sym.type_ptr;
-				val fn_opt: ?*TypePayload.Fn = when (sym_ty) {
-					is TypePayload.Fn as f -> f;
-					else -> null;
-				};
-				val fn_info = fn_opt ?: return null;
-
-				if (sym.ast_node != null) self.append_defaults(sym.ast_node, call.args.len, call);
-				self.ensure_callee_ready(sym);
-
-				val callee = self.arena.node(NodeData.IdentifierExpr(cname), node.span);
-				val new_call = self.arena.node(
-					NodeData.CallExpr(callee, call.args, List<&AstNode>()),
-					node.span
-				);
-
-				if (call.args.len != fn_info.param_types.len) {
-					self.report_error(node, "Argument count mismatch in call to '${st.name}.${mem.member}'");
-				} else {
-					for (i, arg_n in call.args) {
-						val param_ty = fn_info.param_types[i];
-						val is_fn_forward = (
-							param_ty?.kind == DataType.FN
-							&& i == call.args.len - 1
-							&& arg_n is IdentifierExpr
-						);
-						val prev_allow = self.allowing_fn_param_ref;
-						if (is_fn_forward) self.allowing_fn_param_ref = true;
-						val arg_ty = self.check_expr(arg_n, param_ty);
-						self.allowing_fn_param_ref = prev_allow;
-						self.ensure(
-							param_ty.can_assign(arg_ty),
-							node,
-							"Argument type mismatch in call to '${st.name}.${mem.member}'"
-						);
+				if (is_static) {
+					if (
+						st.is_object
+						&& st.module != self.symtab.current_module
+						&& tdk is AstDeclKind.Fn as tf
+						&& !tf.public
+					) {
+						self.emit_span(sp, CheckCallDiag.private_object_fn(mem.member, st.name, st.module));
 					}
+					if (struct_ty is .NONE) return Option<TypeId>.NONE;
+					val s_ty = struct_ty.unwrap_or(TypeId(0));
+					var cname = "";
+					if (!call.type_args.empty()) {
+						val targs = self.ast.type_ref_list(call.type_args);
+						cname = self.instantiate_method(tv.value, targs, s_ty);
+					} else if (tdk is AstDeclKind.Fn as tmpl_f) {
+						val inferred = self.infer_type_args_for_fn(tmpl_f.read(), call.args, false, Option<TypeId>.NONE);
+						if (inferred.empty()) return Option<TypeId>.NONE;
+						cname = self.instantiate_method_types(tv.value, inferred, s_ty, Option<Span>.SOME(sp));
+					} else {
+						return Option<TypeId>.NONE;
+					}
+					val sym_opt = self.symtab.lookup(cname);
+					if (sym_opt is .NONE) return Option<TypeId>.NONE;
+					val sym_id = sym_opt.unwrap_or(SymbolId(0));
+					val sym = self.symtab[sym_id];
+					self.ensure_callee_ready(sym_id);
+
+					val fn_opt = self.types.fn_sig_of(sym.type_id);
+					if (fn_opt is .NONE) return Option<TypeId>.NONE;
+					val fn_info = fn_opt.unwrap_or(FnSigInfo(List<TypeId>(), self.types.t_none(), false));
+
+					if (call.args.len() > fn_info.param_types.len) {
+						self.emit_span(sp, CheckCallDiag.static_call_arity(st.name, mem.member));
+					} else {
+						for (i in 0..<call.args.count) {
+							val arg_n = self.ast.expr_at(call.args, i);
+							val param_ty = fn_info.param_types[i as usz];
+							val is_fn_forward = (
+								self.types.type_kind(param_ty) == DataType.FN
+								&& i == call.args.count - 1
+								&& self.ast.expr(arg_n).kind is AstExprKind.Ident
+							);
+							val prev_allow = self.ctx.expected.allowing_fn_param_ref;
+							if (is_fn_forward) self.ctx.expected.allowing_fn_param_ref = true;
+							val arg_ty = self.check_expr(arg_n, Option<TypeId>.SOME(param_ty));
+							self.ctx.expected.allowing_fn_param_ref = prev_allow;
+							self.ensure_diag(
+								self.types.can_assign(param_ty, arg_ty),
+								sp,
+								CheckCallDiag.static_call_arg_type(st.name, mem.member)
+							);
+						}
+						if (call.args.len() < fn_info.param_types.len) {
+							val m_rec = self.symtab.gen.find_record_by_cname(cname);
+							val m_mod = if (m_rec.is_some()) self.symtab.gen.record_module(m_rec.unwrap_or(InstanceId(0))) else "";
+							val ok = sym.decl.is_some() && self.check_missing_fn_defaults(sym.decl.unwrap_or(DeclId(0)), call.args.len(), fn_info.param_types, m_rec, m_mod);
+							if (!ok) self.emit_span(sp, CheckCallDiag.static_call_arity(st.name, mem.member));
+						}
+					}
+
+					self.set_expr_decision(eid, ExprDecision.DirectCall(cname, sym_id));
+					return Option<TypeId>.SOME(fn_info.return_type);
 				}
-
-				self.set_resolved(node, new_call);
-				return fn_info.return_type;
 			}
 		}
 
-		val cand = st.find_static_method(mem.member);
-		if (cand == null) {
+		val cand_opt = self.types.find_struct_static_method(sid, mem.member);
+		if (cand_opt.is_none()) {
 			if (st.is_object) {
-				self.report_error(node, "Function '${mem.member}' not found on object '${st.name}'");
-				return self.prims().t_none();
+				self.emit_span(sp, CheckCallDiag.fn_not_found_on_object(mem.member, st.name));
+				return Option<TypeId>.SOME(self.types.t_none());
 			}
-			val inst_cand = st.find_method(mem.member);
-			if (inst_cand != null && !inst_cand.is_static) {
-				self.report_error(
-					node,
-					"Cannot call instance method '${mem.member}' statically without an instance of '${st.name}'"
-				);
-				return self.prims().t_none();
+			val inst_opt = self.types.find_struct_method(sid, mem.member);
+			if (inst_opt is .SOME as ic && !self.types[ic.value].is_static) {
+				self.emit_span(sp, CheckCallDiag.instance_method_static_call(mem.member, st.name));
+				return Option<TypeId>.SOME(self.types.t_none());
 			}
-			return null;
+			return Option<TypeId>.NONE;
 		}
+		val cand = cand_opt.unwrap_or(MethodId(0));
 
-		val st_resolved = if (st.count_static_method_arity(mem.member, call.args.len) > 1)
-			self.select_method_overload(node, mem.member, st.methods, call.args, true, false)
-			else st.find_static_method_arity(mem.member, call.args.len);
+		val argc = call.args.len();
+		val st_resolved = if (self.types.count_struct_static_method_arity(sid, mem.member, argc) > 1)
+			self.select_method_overload(sp, mem.member, st.methods, call.args, true, false)
+			else self.types.find_struct_static_method_arity(sid, mem.member, argc);
 		val mi_def = self.method_with_defaults(
-			mem.member, call.args.len, st.methods, call, st_resolved
+			mem.member, argc, st.methods, st_resolved
 		);
-		val mi = mi_def ?: cand;
+		val mid = when (mi_def) {
+			is .SOME as m -> m.value;
+			is .NONE -> cand;
+		};
+		self.ensure_method_ready(mid);
+		val mi = self.types[mid];
 		if (st.is_object && st.module != self.symtab.current_module && !mi.public) {
-			self.report_error(
-				node,
-				"Function '${mem.member}' of object '${st.name}' is private to module '${st.module}'"
-			);
+			self.emit_span(sp, CheckCallDiag.private_object_fn(mem.member, st.name, st.module));
 		}
 
-		val mi_fn_ty = mi.fn_type;
-		val fn_opt: ?*TypePayload.Fn = when (mi_fn_ty) {
-			is TypePayload.Fn as f -> f;
-			else -> null;
-		};
-		val fn_info = fn_opt ?: return null;
+		val fn_opt = self.types.fn_sig_of(mi.fn_type);
+		if (fn_opt is .NONE) return Option<TypeId>.NONE;
+		val fn_info = fn_opt.unwrap_or(FnSigInfo(List<TypeId>(), self.types.t_none(), false));
 		if (fn_info.is_variadic) {
 			val min_args = fn_info.param_types.len - 1;
-			if (call.args.len < min_args) {
-				self.report_error(node, "Argument count mismatch in call to '${st.name}.${mem.member}'");
+			if (argc < min_args) {
+				self.emit_span(sp, CheckCallDiag.static_call_arity(st.name, mem.member));
 			} else {
 				val elem_ty = fn_info.param_types[min_args];
 				for (i in 0..<min_args) {
 					val param_ty = fn_info.param_types[i];
-					val arg_n = call.args[i];
-					if (param_ty is TypePayload.Pointer as pp && pp.mutable) {
-						self.mark_node_mutated(arg_n);
+					val arg_n = self.ast.expr_at(call.args, i as u32);
+					val pd = self.types[param_ty].data;
+					if (pd is TypePayload.Pointer as pp && pp.mutable) {
+						self.mark_expr_mutated(arg_n);
 					}
 					val is_fn_forward = (
-						param_ty?.kind == DataType.FN
-						&& i == call.args.len - 1
-						&& arg_n is IdentifierExpr
+						self.types.type_kind(param_ty) == DataType.FN
+						&& i == argc - 1
+						&& self.ast.expr(arg_n).kind is AstExprKind.Ident
 					);
-					val prev_allow = self.allowing_fn_param_ref;
-					if (is_fn_forward) self.allowing_fn_param_ref = true;
-					val arg_ty = self.check_expr(arg_n, param_ty);
-					self.allowing_fn_param_ref = prev_allow;
-					self.ensure(
-						param_ty.can_assign(arg_ty),
-						node,
-						"Argument type mismatch in call to '${st.name}.${mem.member}'"
+					val prev_allow = self.ctx.expected.allowing_fn_param_ref;
+					if (is_fn_forward) self.ctx.expected.allowing_fn_param_ref = true;
+					val arg_ty = self.check_expr(arg_n, Option<TypeId>.SOME(param_ty));
+					self.ctx.expected.allowing_fn_param_ref = prev_allow;
+					self.ensure_diag(
+						self.types.can_assign(param_ty, arg_ty),
+						sp,
+						CheckCallDiag.static_call_arg_type(st.name, mem.member)
 					);
 				}
-				for (i in min_args..<call.args.len) {
-					val arg_n = call.args[i];
-					val arg_ty = self.check_expr(arg_n, elem_ty);
-					self.ensure(
-						elem_ty.can_assign(arg_ty),
-						node,
-						"Argument type mismatch in variadic arguments of '${st.name}.${mem.member}'"
+				for (i in min_args..<argc) {
+					val arg_n = self.ast.expr_at(call.args, i as u32);
+					val arg_ty = self.check_expr(arg_n, Option<TypeId>.SOME(elem_ty));
+					self.ensure_diag(
+						self.types.can_assign(elem_ty, arg_ty),
+						sp,
+						CheckCallDiag.static_call_vararg_type(st.name, mem.member)
 					);
 				}
 			}
-		} else if (call.args.len != fn_info.param_types.len) {
-			self.report_error(node, "Argument count mismatch in call to '${st.name}.${mem.member}'");
+		} else if (argc > fn_info.param_types.len) {
+			self.emit_span(sp, CheckCallDiag.static_call_arity(st.name, mem.member));
 		} else {
-			for (i, arg_n in call.args) {
-				val param_ty = fn_info.param_types[i];
-				if (param_ty is TypePayload.Pointer as pp && pp.mutable) {
-					self.mark_node_mutated(arg_n);
+			for (i in 0..<call.args.count) {
+				val arg_n = self.ast.expr_at(call.args, i);
+				val param_ty = fn_info.param_types[i as usz];
+				val pd = self.types[param_ty].data;
+				if (pd is TypePayload.Pointer as pp && pp.mutable) {
+					self.mark_expr_mutated(arg_n);
 				}
 				val is_fn_forward = (
-					param_ty?.kind == DataType.FN
-					&& i == call.args.len - 1
-					&& arg_n is IdentifierExpr
+					self.types.type_kind(param_ty) == DataType.FN
+					&& i == call.args.count - 1
+					&& self.ast.expr(arg_n).kind is AstExprKind.Ident
 				);
-				val prev_allow = self.allowing_fn_param_ref;
-				if (is_fn_forward) self.allowing_fn_param_ref = true;
-				val arg_ty = self.check_expr(arg_n, param_ty);
-				self.allowing_fn_param_ref = prev_allow;
-				self.ensure(
-					param_ty.can_assign(arg_ty),
-					node,
-					"Argument type mismatch in call to '${st.name}.${mem.member}'"
+				val prev_allow = self.ctx.expected.allowing_fn_param_ref;
+				if (is_fn_forward) self.ctx.expected.allowing_fn_param_ref = true;
+				val arg_ty = self.check_expr(arg_n, Option<TypeId>.SOME(param_ty));
+				self.ctx.expected.allowing_fn_param_ref = prev_allow;
+				self.ensure_diag(
+					self.types.can_assign(param_ty, arg_ty),
+					sp,
+					CheckCallDiag.static_call_arg_type(st.name, mem.member)
 				);
+			}
+			if (argc < fn_info.param_types.len) {
+				val m_rec = self.symtab.gen.find_record_by_cname(mi.c_name);
+				val ok = self.check_missing_fn_defaults(mi.decl, argc, fn_info.param_types, m_rec, mi.module);
+				if (!ok) self.emit_span(sp, CheckCallDiag.static_call_arity(st.name, mem.member));
 			}
 		}
 
-		self.set_method(node, mi);
-		if (self.arrow_pending(mi.ast_node)) self.infer_blocked = true;
-		return fn_info.return_type;
+		self.set_expr_method(eid, mid);
+		if (self.arrow_pending_for(mi.decl, self.symtab.gen.find_record_by_cname(mi.c_name))) self.ctx.infer.blocked = true;
+		return Option<TypeId>.SOME(fn_info.return_type);
 	}
 
-	pub fn check_method_call(&self, node: &AstNode, callee: *AstNode, mem: &MemberExpr, call: &CallExpr): ?*Type {
-		val obj_node = self.member_object_of(callee, mem);
-		val prev_elvis = self.in_elvis_lhs;
-		self.in_elvis_lhs = false;
-		val obj_raw_ty = self.check_expr(obj_node);
-		self.in_elvis_lhs = prev_elvis;
-		val obj_ptr: ?*TypePayload.Pointer = when (obj_raw_ty) {
-			is TypePayload.Pointer as op -> op;
-			else -> null;
-		};
-		val obj_is_ptr = obj_ptr != null;
+	pub fn check_method_call(
+		&self,
+		eid: ExprId,
+		sp: Span,
+		mem: AstMemberExpr,
+		call: AstCallExpr
+	): Option<TypeId> {
+		val obj_eid = mem.object;
+		val prev_elvis = self.ctx.expected.in_elvis_lhs;
+		self.ctx.expected.in_elvis_lhs = false;
+		val obj_raw_ty = self.check_expr(obj_eid);
+		self.ctx.expected.in_elvis_lhs = prev_elvis;
+		val raw_d = self.types[obj_raw_ty].data;
+		val obj_is_ptr = raw_d is TypePayload.Pointer;
+		var obj_ptr_mut = false;
+		var obj_ptr_null = false;
 		var obj_ty = obj_raw_ty;
-		if (obj_ptr != null) obj_ty = obj_ptr.pointee;
-
-		if (obj_is_ptr && mem.member == "addr") {
-			if (call.args.len != 0) {
-				self.report_error(node, "Method 'addr' takes no arguments");
-			}
-			return self.prims().t_usz();
+		if (raw_d is TypePayload.Pointer as op) {
+			obj_ptr_mut = op.mutable;
+			obj_ptr_null = op.nullable;
+			obj_ty = op.pointee;
 		}
 
-		if (obj_raw_ty.kind == DataType.CHAR && mem.member == "code") {
-			if (call.args.len != 0) {
-				self.report_error(node, "Method 'code' takes no arguments");
+		if (obj_is_ptr && mem.member == "addr") {
+			if (!call.args.empty()) {
+				self.emit_span(sp, CheckCallDiag.method_takes_no_args("addr"));
 			}
-			return self.prims().t_i32();
+			return Option<TypeId>.SOME(self.types.t_usz());
+		}
+
+		if (self.types.type_kind(obj_raw_ty) == DataType.CHAR && mem.member == "code") {
+			if (!call.args.empty()) {
+				self.emit_span(sp, CheckCallDiag.method_takes_no_args("code"));
+			}
+			return Option<TypeId>.SOME(self.types.t_i32());
 		}
 
 		if (mem.is_safe && !obj_is_ptr) {
-			self.report_error(node, "Safe call operator '?.' requires a pointer receiver");
-			return self.prims().t_none();
+			self.emit_span(sp, CheckCallDiag.safe_call_requires_ptr());
+			return Option<TypeId>.SOME(self.types.t_none());
 		}
-		if (obj_ptr != null && obj_ptr.nullable && !mem.is_safe) {
-			self.report_error(
-				node,
-				"Cannot call method '${mem.member}' on nullable pointer " +
-				"'${self.type_display(obj_raw_ty)}'; use '?.' or unwrap with '!' first"
+		if (obj_is_ptr && obj_ptr_null && !mem.is_safe) {
+			self.emit_span(sp, CheckCallDiag.method_on_nullable_ptr(mem.member, self.type_display(obj_raw_ty)));
+		}
+		if (self.types.type_kind(obj_raw_ty) == DataType.ERROR_UNION) {
+			self.emit_span(sp, CheckCallDiag.method_on_unhandled_eu(mem.member, self.type_display(obj_raw_ty)));
+			return Option<TypeId>.SOME(self.types.t_none());
+		}
+		val argc = call.args.len() + 1;
+
+		if (!call.type_args.empty()) {
+			val g_ty = self.check_generic_method_call(eid, sp, obj_eid, mem, call, obj_ty, obj_is_ptr, obj_raw_ty);
+			if (g_ty.is_some()) return g_ty;
+		}
+
+		val od = self.types[obj_ty].data;
+		if (od is TypePayload.Struct as os) {
+			val s_info = self.types[os.sid];
+			val recv_is_mut = self.is_receiver_mutable(obj_eid, obj_raw_ty);
+			val s_resolved = if (self.types.has_ambiguous_struct_method_arity(os.sid, mem.member, argc))
+				self.select_method_overload(sp, mem.member, s_info.methods, call.args, false, recv_is_mut)
+				else self.types.find_struct_method_overload(os.sid, mem.member, argc, recv_is_mut);
+			var mi_opt = self.method_with_defaults(
+				mem.member, argc, s_info.methods, s_resolved, recv_is_mut
+			);
+			if (mi_opt.is_none()) mi_opt = self.types.find_struct_method(os.sid, mem.member);
+			if (mi_opt is .SOME as mid) {
+				return Option<TypeId>.SOME(
+					self.bind_method_call(eid, sp, obj_eid, mem, call, mid.value, obj_raw_ty)
+				);
+			}
+		}
+
+		if (obj_is_ptr && mem.member == "write") {
+			if (!obj_ptr_mut) {
+				self.emit_span(sp, CheckCallDiag.write_on_ro_ptr(self.types.type_name(obj_raw_ty)));
+				return Option<TypeId>.SOME(self.types.t_none());
+			}
+			if (call.args.count != 1) {
+				self.emit_span(sp, CheckCallDiag.write_arity());
+				return Option<TypeId>.SOME(self.types.t_none());
+			}
+			val pointee_ty = obj_ty;
+			val val_arg = self.ast.expr_at(call.args, 0);
+			val arg_ty = self.check_expr(val_arg, Option<TypeId>.SOME(pointee_ty));
+			if (!self.types.can_assign(pointee_ty, arg_ty)) {
+				self.emit_expr(val_arg, CheckCallDiag.write_type_mismatch(self.types.type_name(arg_ty), self.types.type_name(pointee_ty)));
+			}
+			self.mark_expr_mutated(obj_eid);
+			self.consume_if_needs_drop(val_arg, pointee_ty, self.ast.expr_span(val_arg));
+			return Option<TypeId>.SOME(self.types.t_none());
+		}
+
+		if (obj_is_ptr && mem.member == "read") {
+			if (!call.args.empty()) {
+				self.emit_span(sp, CheckCallDiag.read_arity());
+			}
+			var ret_ty = obj_ty;
+			if (mem.is_safe) ret_ty = self.apply_safe_call_return(sp, "read", ret_ty);
+			return Option<TypeId>.SOME(ret_ty);
+		}
+
+		val obj_k = self.types.type_kind(obj_ty);
+		val prim_list = self.types.prim_methods_of(obj_k);
+		val prim_resolved = if (self.types.count_method_cands(prim_list, mem.member, argc, false) > 1)
+			self.select_method_overload(sp, mem.member, prim_list, call.args, false, false)
+			else self.types.find_prim_method_arity(obj_k, mem.member, argc);
+		var pmi_opt = self.method_with_defaults(
+			mem.member, argc, prim_list, prim_resolved
+		);
+		if (pmi_opt.is_none()) pmi_opt = self.types.find_prim_method(obj_k, mem.member);
+		if (pmi_opt is .SOME as pmid) {
+			return Option<TypeId>.SOME(
+				self.bind_method_call(eid, sp, obj_eid, mem, call, pmid.value, obj_raw_ty)
 			);
 		}
-		if (obj_raw_ty.kind == DataType.ERROR_UNION) {
-			self.report_error(
-				node,
-				"Cannot call method '${mem.member}' on unhandled error union " +
-				"'${self.type_display(obj_raw_ty)}'; handle with '!:', '?', or '!'"
+
+		if (od is TypePayload.Enum as oe) {
+			val en_info = self.types[oe.eid];
+			val enum_resolved = if (self.types.count_method_cands(en_info.methods, mem.member, argc, false) > 1)
+				self.select_method_overload(sp, mem.member, en_info.methods, call.args, false, false)
+				else self.types.find_enum_method_arity(oe.eid, mem.member, argc);
+			var emi_opt = self.method_with_defaults(
+				mem.member, argc, en_info.methods, enum_resolved
 			);
-			return self.prims().t_none();
-		}
-		val argc = call.args.len + 1;
-
-		if (call.type_args.len > 0) {
-			val g_ty = self.check_generic_method_call(node, obj_node, mem, call, obj_ty, obj_is_ptr, obj_raw_ty);
-			if (g_ty != null) return g_ty;
-		}
-
-		if (obj_ty is TypePayload.Struct as os) {
-			val s_info = os.info;
-			val recv_is_mut = self.is_receiver_mutable(obj_node, obj_raw_ty);
-			val s_resolved = if (s_info.has_ambiguous_method_arity(mem.member, argc))
-				self.select_method_overload(node, mem.member, s_info.methods, call.args, false, recv_is_mut)
-				else s_info.find_method_overload(mem.member, argc, recv_is_mut);
-			val mi = self.method_with_defaults(
-				mem.member, argc, s_info.methods, call, s_resolved, recv_is_mut
-			) ?: s_info.find_method(mem.member);
-			if (mi != null) return self.bind_method_call(node, obj_node, mem, call, mi, obj_ty, obj_raw_ty);
-		}
-
-		if (obj_ptr != null && mem.member == "write") {
-			if (!obj_ptr.mutable) {
-				self.report_error(
-					node,
-					"Cannot call mutating method 'write' on read-only pointer of type '${obj_raw_ty.to_str()}'"
-				);
-				return self.prims().t_none();
-			}
-			if (call.args.len != 1) {
-				self.report_error(
-					node,
-					"Method 'write' takes exactly 1 argument (value); use 'Array<T>' or 'raw_write(ptr, i, value)' for indexed writes"
-				);
-				return self.prims().t_none();
-			}
-			val pointee_ty = obj_ptr.pointee;
-			val val_arg = call.args[0];
-			val arg_ty = self.check_expr(val_arg, pointee_ty);
-			if (!pointee_ty.can_assign(arg_ty)) {
-				self.report_error(
-					val_arg,
-					"Type mismatch in 'write': cannot write value of type '${arg_ty.to_str()}' " +
-					"into pointer to '${pointee_ty.to_str()}'"
+			if (emi_opt.is_none()) emi_opt = self.types.find_enum_method(oe.eid, mem.member);
+			if (emi_opt is .SOME as emid) {
+				return Option<TypeId>.SOME(
+					self.bind_method_call(eid, sp, obj_eid, mem, call, emid.value, obj_raw_ty)
 				);
 			}
-			self.mark_node_mutated(obj_node);
-			self.consume_if_needs_drop(val_arg, pointee_ty, val_arg);
-			return self.prims().t_none();
+			self.emit_span(sp, CheckCallDiag.method_not_found_on_enum(mem.member, en_info.name));
+			return Option<TypeId>.SOME(self.types.t_none());
 		}
 
-		if (obj_ptr != null && mem.member == "read") {
-			if (call.args.len != 0) {
-				self.report_error(
-					node,
-					"Method 'read' takes 0 arguments; use 'Array<T>' or 'raw_read(ptr, i)' for indexed reads"
-				);
-			}
-			var ret_ty = obj_ptr.pointee;
-			if (mem.is_safe) ret_ty = self.apply_safe_call_return(node, "read", ret_ty);
-			return ret_ty;
+		if (od is TypePayload.Struct as os) {
+			val g_ty = self.check_generic_method_call(eid, sp, obj_eid, mem, call, obj_ty, obj_is_ptr, obj_raw_ty);
+			if (g_ty.is_some()) return g_ty;
+			self.emit_span(sp, CheckCallDiag.method_not_found_on_type(mem.member, self.types[os.sid].name));
+			return Option<TypeId>.SOME(self.types.t_none());
 		}
 
-		val prim_list = self.symtab.prim_methods_of(obj_ty.kind);
-		val prim_resolved = if (count_method_cands(prim_list, mem.member, argc, false) > 1)
-			self.select_method_overload(node, mem.member, prim_list, call.args, false, false)
-			else self.symtab.find_prim_method_arity(obj_ty.kind, mem.member, argc);
-		val pmi = self.method_with_defaults(
-			mem.member, argc, prim_list, call, prim_resolved
-		) ?: self.symtab.find_prim_method(obj_ty.kind, mem.member);
-		if (pmi != null) return self.bind_method_call(node, obj_node, mem, call, pmi, obj_ty, obj_raw_ty);
+		val g_prim_ty = self.check_generic_method_call(eid, sp, obj_eid, mem, call, obj_ty, obj_is_ptr, obj_raw_ty);
+		if (g_prim_ty.is_some()) return g_prim_ty;
 
-		if (obj_ty is TypePayload.Enum as oe) {
-			val enum_resolved = if (count_method_cands(oe.info.methods, mem.member, argc, false) > 1)
-				self.select_method_overload(node, mem.member, oe.info.methods, call.args, false, false)
-				else oe.info.find_method_arity(mem.member, argc);
-			val emi = self.method_with_defaults(
-				mem.member, argc, oe.info.methods, call, enum_resolved
-			) ?: oe.info.find_method(mem.member);
-			if (emi != null) return self.bind_method_call(node, obj_node, mem, call, emi, obj_ty, obj_raw_ty);
-			self.report_error(node, "Method '${mem.member}' not found on enum '${oe.info.name}'");
-			return self.prims().t_none();
-		}
+		return Option<TypeId>.NONE;
+	}
 
-		if (obj_ty is TypePayload.Struct as os) {
-			val g_ty = self.check_generic_method_call(node, obj_node, mem, call, obj_ty, obj_is_ptr, obj_raw_ty);
-			if (g_ty != null) return g_ty;
-			self.report_error(node, "Method '${mem.member}' not found on type '${os.info.name}'");
-			return self.prims().t_none();
-		}
-
-		val g_prim_ty = self.check_generic_method_call(node, obj_node, mem, call, obj_ty, obj_is_ptr, obj_raw_ty);
-		if (g_prim_ty != null) return g_prim_ty;
-
-		return null;
+	fn prim_recv_name(*self, obj_ty: TypeId): str {
+		val k = self.types.type_kind(obj_ty);
+		return when (k) {
+			DataType.BOOL, DataType.CHAR, DataType.I8, DataType.I16, DataType.I32,
+			DataType.I64, DataType.ISZ, DataType.U8, DataType.U16, DataType.U32,
+			DataType.U64, DataType.USZ, DataType.F32, DataType.F64, DataType.STR ->
+				prim_kind_name(k);
+			else -> "";
+		};
 	}
 
 	fn check_generic_method_call(
 		&self,
-		node: *AstNode,
-		obj_node: &AstNode,
-		mem: *MemberExpr,
-		call: *CallExpr,
-		obj_ty: *Type,
+		eid: ExprId,
+		sp: Span,
+		obj_eid: ExprId,
+		mem: AstMemberExpr,
+		call: AstCallExpr,
+		obj_ty: TypeId,
 		obj_is_ptr: bool,
-		obj_raw_ty: *Type
-	): ?*Type {
-		val recv_name = when (obj_ty) {
-			is TypePayload.Struct as os -> os.info.name;
-			else -> primitive_type_name(obj_ty);
+		obj_raw_ty: TypeId
+	): Option<TypeId> {
+		val od = self.types[obj_ty].data;
+		val recv_name = when (od) {
+			is TypePayload.Struct as os -> self.types[os.sid].name;
+			else -> self.prim_recv_name(obj_ty);
 		};
-		if (recv_name.empty()) return null;
+		if (recv_name.empty()) return Option<TypeId>.NONE;
 
-		var tmpl = self.find_method_template_for(mem.member, recv_name);
-		if (tmpl == null) tmpl = self.find_method_template_for(mem.member, "");
-		if (tmpl == null) return null;
+		var tmpl_opt = self.find_method_template_for(mem.member, recv_name);
+		if (tmpl_opt.is_none()) tmpl_opt = self.find_method_template_for(mem.member, "");
+		if (tmpl_opt is .NONE) return Option<TypeId>.NONE;
+		val tid = tmpl_opt.unwrap_or(TemplateId(0));
+		val tmpl = self.symtab.gen.template_at(tid);
+		val tdk = self.ast.decl(tmpl.decl).kind;
 
-		var targs = call.type_args.clone();
-		if (targs.empty() && tmpl.node is FnDecl as tmpl_f) {
-			targs = self.infer_type_args_for_fn(tmpl_f, call.args, true, obj_ty);
-			if (targs.empty()) return null;
-		}
-
-		val cname = self.instantiate_method(tmpl, targs, obj_ty);
-		val sym = self.symtab.lookup(cname) ?: return null;
-		val sym_ty = sym.type_ptr;
-		val fn_opt: ?*TypePayload.Fn = when (sym_ty) {
-			is TypePayload.Fn as f -> f;
-			else -> null;
-		};
-		val fn_info = fn_opt ?: return null;
-		self.ensure_callee_ready(sym);
-		if (fn_info.param_types.len > 0) {
-			val recv_ty = fn_info.param_types[0];
-			if (recv_ty is TypePayload.Pointer as rp && rp.mutable) {
-				self.check_receiver_mutability(node, obj_node, mem.member, obj_raw_ty);
-				self.mark_node_mutated(obj_node);
-			}
-		}
-
-		var args = List<&AstNode>();
-		if (obj_ty.kind == DataType.STRUCT && !obj_is_ptr) {
-			val ref_arg = self.arena.node(
-				NodeData.UnaryExpr(TokenType.AMPERSAND, obj_node, false),
-				node.span
-			);
-			args += ref_arg;
+		var cname = "";
+		if (!call.type_args.empty()) {
+			val targs = self.ast.type_ref_list(call.type_args);
+			cname = self.instantiate_method(tid, targs, obj_ty);
+		} else if (tdk is AstDeclKind.Fn as tmpl_f) {
+			val inferred = self.infer_type_args_for_fn(tmpl_f.read(), call.args, true, Option<TypeId>.SOME(obj_ty));
+			if (inferred.empty()) return Option<TypeId>.NONE;
+			cname = self.instantiate_method_types(tid, inferred, obj_ty, Option<Span>.SOME(sp));
 		} else {
-			args += obj_node;
+			return Option<TypeId>.NONE;
 		}
-		for (a in call.args) args += a;
-
-		val callee = self.arena.node(NodeData.IdentifierExpr(cname), node.span);
-		val new_call = self.arena.node(
-			NodeData.CallExpr(callee, args, List<&AstNode>()),
-			node.span
-		);
-
-		if (new_call is CallExpr as new_cc) {
-			if (sym.ast_node != null) self.append_defaults(sym.ast_node, new_cc.args.len, new_cc);
-			if (new_cc.args.len != fn_info.param_types.len) {
-				self.report_error(node, "Argument count mismatch in method call '${mem.member}'");
-			} else {
-				for (i in 1..<new_cc.args.len) {
-					val param_ty = fn_info.param_types[i];
-					val arg_n = new_cc.args[i];
-					if (param_ty is TypePayload.Pointer as pp && pp.mutable) {
-						self.mark_node_mutated(arg_n);
-					}
-					val is_fn_forward = (
-						param_ty?.kind == DataType.FN
-						&& i == new_cc.args.len - 1
-						&& arg_n is IdentifierExpr
-					);
-					val prev_allow = self.allowing_fn_param_ref;
-					if (is_fn_forward) self.allowing_fn_param_ref = true;
-					val arg_ty = self.check_expr(arg_n, param_ty);
-					self.allowing_fn_param_ref = prev_allow;
-					self.ensure(
-						param_ty.can_assign(arg_ty),
-						node,
-						"Argument type mismatch in method call '${mem.member}'"
-					);
-				}
+		val sym_opt = self.symtab.lookup(cname);
+		if (sym_opt is .NONE) return Option<TypeId>.NONE;
+		val sym_id = sym_opt.unwrap_or(SymbolId(0));
+		val sym = self.symtab[sym_id];
+		self.ensure_callee_ready(sym_id);
+		val fn_opt = self.types.fn_sig_of(sym.type_id);
+		if (fn_opt is .NONE) return Option<TypeId>.NONE;
+		val fn_info = fn_opt.unwrap_or(FnSigInfo(List<TypeId>(), self.types.t_none(), false));
+		if (fn_info.param_types.len > 0) {
+			val rvd = self.types[fn_info.param_types[0]].data;
+			if (rvd is TypePayload.Pointer as rp && rp.mutable) {
+				self.check_receiver_mutability(sp, obj_eid, mem.member, obj_raw_ty);
+				self.mark_expr_mutated(obj_eid);
 			}
 		}
 
-		self.set_resolved(node, new_call);
-		return fn_info.return_type;
-	}
+		val take_addr = self.types.type_kind(obj_ty) == DataType.STRUCT && !obj_is_ptr;
+		val total_provided = 1 + call.args.len();
+		if (total_provided > fn_info.param_types.len) {
+			self.emit_span(sp, CheckCallDiag.method_arity(mem.member));
+		} else {
+			for (i in 0..<call.args.count) {
+				val arg_n = self.ast.expr_at(call.args, i);
+				val p_idx = (i as usz) + 1;
+				val param_ty = fn_info.param_types[p_idx];
+				val pd = self.types[param_ty].data;
+				if (pd is TypePayload.Pointer as pp && pp.mutable) {
+					self.mark_expr_mutated(arg_n);
+				}
+				val is_fn_forward = (
+					self.types.type_kind(param_ty) == DataType.FN
+					&& p_idx == fn_info.param_types.len - 1
+					&& self.ast.expr(arg_n).kind is AstExprKind.Ident
+				);
+				val prev_allow = self.ctx.expected.allowing_fn_param_ref;
+				if (is_fn_forward) self.ctx.expected.allowing_fn_param_ref = true;
+				val arg_ty = self.check_expr(arg_n, Option<TypeId>.SOME(param_ty));
+				self.ctx.expected.allowing_fn_param_ref = prev_allow;
+				self.ensure_diag(
+					self.types.can_assign(param_ty, arg_ty),
+					sp,
+					CheckCallDiag.method_arg_type(mem.member)
+				);
+			}
+			if (total_provided < fn_info.param_types.len) {
+				val m_rec = self.symtab.gen.find_record_by_cname(cname);
+				val m_mod = if (m_rec.is_some()) self.symtab.gen.record_module(m_rec.unwrap_or(InstanceId(0))) else "";
+				val ok = sym.decl.is_some() && self.check_missing_fn_defaults(sym.decl.unwrap_or(DeclId(0)), total_provided, fn_info.param_types, m_rec, m_mod);
+				if (!ok) self.emit_span(sp, CheckCallDiag.method_arity(mem.member));
+			}
+		}
 
+		self.set_expr_decision(eid, ExprDecision.DirectMethodCall(cname, sym_id, take_addr, mem.is_safe));
+		return Option<TypeId>.SOME(fn_info.return_type);
+	}
 
 }

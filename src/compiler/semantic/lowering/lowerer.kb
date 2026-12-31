@@ -9,26 +9,38 @@ use compiler.ir.*;
 use compiler.semantic.types.*;
 use compiler.semantic.symbols.*;
 use compiler.semantic.declaration.*;
+use compiler.ast.ExprId as AstExprId;
+use compiler.ast.StmtId as AstStmtId;
+use compiler.ir.ExprId as IrExprId;
+use compiler.ir.StmtId as IrStmtId;
+use compiler.ir.TypeId as IrTypeId;
+use compiler.ir.StructId as IrStructId;
+use compiler.ir.EnumId as IrEnumId;
+use compiler.ir.Expr as IrExpr;
+use compiler.ir.Module as IrModule;
+use compiler.semantic.types.TypeId as SemTypeId;
+use compiler.semantic.types.StructId as SemStructId;
+use compiler.semantic.types.EnumId as SemEnumId;
 
 /*
  * ============================================================================
- * compiler.semantic.lowering.lowerer — AST + SymbolTable -> ir.Module driver
+ * compiler.semantic.lowering.lowerer — AST + Stores -> ir.Module driver
  *
- * Lowers a checked AST and its `SymbolTable` annotations into a self-contained,
- * verifiable `compiler.ir.Module` without mutating the AST. Drives single-pass
- * reachability lowering for `std.*`, lazy monomorphized body materialization,
- * lambda lifting, and drop-glue synthesis.
+ * Lowers a checked `AstStore` and its `TypeStore`/`SymbolStore` annotations
+ * into a self-contained, verifiable `compiler.ir.Module` without mutating AST.
  * ============================================================================
  */
 
 pub struct IrLowerer {
-	pub symtab: &SymbolTable,
+	pub ast: *AstStore,
+	pub types: &TypeStore,
+	pub symtab: &SymbolStore,
 	pub decl: ?&DeclarationCollector = null,
-	pub ir: Module = Module(),
+	pub ir: IrModule = IrModule(),
 
 	// Interning & symbol caches
-	pub struct_map: HashMap<str, StructId> = HashMap(),
-	pub enum_map: HashMap<str, EnumId> = HashMap(),
+	pub struct_map: HashMap<str, IrStructId> = HashMap(),
+	pub enum_map: HashMap<str, IrEnumId> = HashMap(),
 	pub fn_defs: HashMap<str, FnDefRecord> = HashMap(),
 	pub fn_ids: HashMap<str, FunctionId> = HashMap(),
 	pub extern_ids: HashMap<str, ExternId> = HashMap(),
@@ -43,8 +55,8 @@ pub struct IrLowerer {
 	pub lowered_fns: HashSet<str> = HashSet(),
 	pub lambda_jobs: List<LambdaLiftJob> = List(),
 	pub lambda_cap_names: List<str> = List(),
-	pub lambda_cap_tys: List<TypeId> = List(),
-	pub lambda_cap_sem_tys: List<*Type> = List(),
+	pub lambda_cap_tys: List<IrTypeId> = List(),
+	pub lambda_cap_sem_tys: List<SemTypeId> = List(),
 	pub lambda_cap_by_ref: List<bool> = List(),
 	pub dyn_global_jobs: List<DynGlobalJob> = List(),
 	pub next_lambda_uid: u32 = 1,
@@ -52,68 +64,161 @@ pub struct IrLowerer {
 	// Active function lowering state (indexes directly into `self.ir.functions`)
 	pub cur_fid: FunctionId = FunctionId(0),
 	pub cur_fn_name: str = "",
-	pub cur_fn_ret_sem: ?*Type = null,
-	pub cur_self_struct: ?*StructType = null,
+	pub cur_fn_ret_sem: Option<SemTypeId> = Option<SemTypeId>.NONE,
+	pub cur_self_struct: Option<SemStructId> = Option<SemStructId>.NONE,
 	pub cur_is_entry: bool = false,
 	pub in_any_fault_main: bool = false,
 	pub scopes: List<LocalBinding> = List(),
 	pub scope_marks: List<usz> = List(),
-	pub yield_ty_stack: List<TypeId> = List(),
+	pub yield_ty_stack: List<IrTypeId> = List(),
 	pub active_env_local: Option<LocalId> = Option<LocalId>.NONE,
-	pub active_env_sid: Option<StructId> = Option<StructId>.NONE,
+	pub active_env_sid: Option<IrStructId> = Option<IrStructId>.NONE,
 	pub active_cap_names: List<str> = List(),
-	pub active_cap_tys: List<TypeId> = List(),
-	pub active_cap_sem_tys: List<*Type> = List(),
+	pub active_cap_tys: List<IrTypeId> = List(),
+	pub active_cap_sem_tys: List<SemTypeId> = List(),
 	pub active_cap_by_ref: List<bool> = List(),
 	pub cur_vararg_name: str = "",
 	pub cur_vararg_data: Option<LocalId> = Option<LocalId>.NONE,
 	pub cur_vararg_len: Option<LocalId> = Option<LocalId>.NONE,
-	pub cur_vararg_elem_ty: Option<TypeId> = Option<TypeId>.NONE
+	pub cur_vararg_elem_ty: Option<IrTypeId> = Option<IrTypeId>.NONE,
+	// Active monomorphized instance & when-subject context (zero AST cloning)
+	pub active_rec: Option<InstanceId> = Option<InstanceId>.NONE,
+	pub active_type_env_names: List<str> = List(),
+	pub active_type_env_types: List<SemTypeId> = List(),
+	pub when_subj_stack: List<AstExprId> = List()
 }
 
 impl IrLowerer {
 
-	pub new(symtab: &SymbolTable, decl: ?&DeclarationCollector = null) =>
-		Self(symtab, decl);
+	pub new(ast: *AstStore, types: &TypeStore, symtab: &SymbolStore, decl: ?&DeclarationCollector = null) =>
+		Self(ast, types, symtab, decl);
 
-	pub fn node_ty(*self, node: ?*AstNode): ?*Type {
-		val n = node ?: return null;
-		val direct = self.symtab.get_node_type(n);
-		if (direct != null) return direct;
-		if (n is GroupExpr as g) return self.node_ty(g.expr);
-		return null;
+	pub fn expr_ty(*self, eid: AstExprId): Option<SemTypeId> {
+		val direct = self.symtab.decisions_for_ro(self.active_rec).get_expr_type(eid);
+		if (direct.is_some()) return direct;
+		if (self.active_rec is .SOME) {
+			val global_t = self.symtab.get_expr_type(eid);
+			if (global_t.is_some()) return global_t;
+		}
+		val ek = self.ast.expr(eid).kind;
+		if (ek is AstExprKind.Group as g) return self.expr_ty(g.expr);
+		return Option<SemTypeId>.NONE;
 	}
 
-	pub fn decl_name(*self, node: ?*AstNode, fallback: str): str {
-		val n = node ?: return fallback;
-		return self.symtab.node_c_name(n, fallback);
+	pub fn type_ref_ty(*self, tid: TypeRefId): Option<SemTypeId> {
+		val direct = self.symtab.decisions_for_ro(self.active_rec).get_type_ref_type(tid);
+		if (direct.is_some()) return direct;
+		if (self.active_rec is .SOME) return self.symtab.get_type_ref_type(tid);
+		return Option<SemTypeId>.NONE;
 	}
 
-	pub fn is_std_node(*self, node: *AstNode): bool {
-		if (node.span.file_id == 0) return false;
-		val path = self.symtab.file_path_of(node.span.file_id);
+	pub fn expr_method(*self, eid: AstExprId): Option<MethodId> =>
+		self.symtab.decisions_for_ro(self.active_rec).get_expr_method(eid);
+
+	pub fn stmt_method(*self, sid: AstStmtId): Option<MethodId> =>
+		self.symtab.decisions_for_ro(self.active_rec).get_stmt_method(sid);
+
+	pub fn auto_addr(*self, eid: AstExprId): AutoAddr =>
+		self.symtab.decisions_for_ro(self.active_rec).get_auto_addr(eid);
+
+	pub fn expr_decision(*self, eid: AstExprId): ExprDecision =>
+		self.symtab.decisions_for_ro(self.active_rec).get_expr_decision(eid);
+
+	pub fn index_write(*self, eid: AstExprId): Option<IndexWriteDecision> =>
+		self.symtab.decisions_for_ro(self.active_rec).get_index_write(eid);
+
+	pub fn for_decision(*self, sid: AstStmtId): Option<ForDecision> =>
+		self.symtab.decisions_for_ro(self.active_rec).get_for_decision(sid);
+
+	pub fn is_pattern(*self, eid: AstExprId): IsPatternInfo =>
+		self.symtab.decisions_for_ro(self.active_rec).get_is_pattern(eid);
+
+	pub fn has_is_pattern(*self, eid: AstExprId): bool =>
+		self.symtab.decisions_for_ro(self.active_rec).has_is_pattern(eid);
+
+	pub fn target_is_pattern(*self, tid: TypeRefId): IsPatternInfo =>
+		self.symtab.decisions_for_ro(self.active_rec).get_target_is_pattern(tid);
+
+	pub fn is_predicate_pattern(*self, eid: AstExprId): bool =>
+		self.symtab.decisions_for_ro(self.active_rec).is_predicate_pattern(eid);
+
+	pub fn lambda_info(*self, eid: AstExprId): LambdaInfo =>
+		self.symtab.decisions_for_ro(self.active_rec).get_lambda_info(eid);
+
+	pub fn is_closure_call(*self, eid: AstExprId): bool =>
+		self.symtab.decisions_for_ro(self.active_rec).is_closure_call(eid);
+
+	pub fn stmt_var_type(*self, sid: AstStmtId): Option<SemTypeId> =>
+		self.symtab.decisions_for_ro(self.active_rec).get_stmt_var_type(sid);
+
+	pub fn expr_name(*self, eid: AstExprId, fallback: str): str {
+		val dec = self.symtab.decisions_for_ro(self.active_rec);
+		if (dec.has_expr_ident_name(eid)) return dec.get_expr_ident_name(eid);
+		if (self.active_rec is .SOME) return self.symtab.expr_c_name(eid, fallback);
+		return fallback;
+	}
+
+	pub fn decl_name(*self, did: DeclId, fallback: str): str =>
+		self.symtab.decl_c_name(did, fallback);
+
+	pub fn is_std_span(*self, span: Span): bool {
+		if (span.file_id == 0) return false;
+		val path = self.symtab.file_path_of(span.file_id);
 		return "/lib/std/" in path || path.starts_with("lib/std/");
 	}
 
-	pub fn member_object(*self, mem_node: *AstNode, mem: *MemberExpr): *AstNode =>
-		self.symtab.get_obj_replace(mem_node) ?: mem.object;
+	pub fn is_std_decl(*self, did: DeclId): bool =>
+		self.is_std_span(self.ast.decl_span(did));
 
-	pub fn cur_add_expr(&self, ty: TypeId, kind: ExprKind, span: Span = Span()): ExprId =>
+	pub fn member_object(*self, mem: AstMemberExpr): AstExprId {
+		val obj = mem.object;
+		val ok = self.ast.expr(obj).kind;
+		if (ok is AstExprKind.Ident as oid && oid.name.empty() && !self.when_subj_stack.empty()) {
+			return self.when_subj_stack[self.when_subj_stack.len - 1];
+		}
+		if (self.expr_decision(obj) is ExprDecision.WhenSubject && !self.when_subj_stack.empty()) {
+			return self.when_subj_stack[self.when_subj_stack.len - 1];
+		}
+		return obj;
+	}
+
+	pub fn push_active_rec(&self, rec_opt: Option<InstanceId>) {
+		self.active_rec = rec_opt;
+		self.active_type_env_names.clear();
+		self.active_type_env_types.clear();
+		if (rec_opt is .SOME as rid) {
+			self.active_type_env_names = self.symtab.gen.record_env_names(rid.value);
+			self.active_type_env_types = self.symtab.gen.record_env_types(rid.value);
+		}
+	}
+
+	pub fn lookup_active_type_param(*self, name: str): Option<SemTypeId> {
+		var i = self.active_type_env_names.len;
+		while (i > 0) {
+			i--;
+			if (self.active_type_env_names[i] == name && i < self.active_type_env_types.len) {
+				return Option<SemTypeId>.SOME(self.active_type_env_types[i]);
+			}
+		}
+		return Option<SemTypeId>.NONE;
+	}
+
+	pub fn cur_add_expr(&self, ty: IrTypeId, kind: ExprKind, span: Span = Span()): IrExprId =>
 		self.ir.fn_add_expr(self.cur_fid, ty, kind, span);
 
-	pub fn cur_add_stmt(&self, kind: StmtKind, span: Span = Span()): StmtId =>
+	pub fn cur_add_stmt(&self, kind: StmtKind, span: Span = Span()): IrStmtId =>
 		self.ir.fn_add_stmt(self.cur_fid, kind, span);
 
-	pub fn cur_add_place(&self, ty: TypeId, kind: PlaceKind, span: Span = Span()): PlaceId =>
+	pub fn cur_add_place(&self, ty: IrTypeId, kind: PlaceKind, span: Span = Span()): PlaceId =>
 		self.ir.fn_add_place(self.cur_fid, ty, kind, span);
 
-	pub fn cur_expr(*self, eid: ExprId): Expr => self.ir.fn_expr(self.cur_fid, eid);
+	pub fn cur_expr(*self, eid: IrExprId): IrExpr => self.ir.fn_expr(self.cur_fid, eid);
 
 	pub fn cur_place(*self, pid: PlaceId): Place => self.ir.fn_place(self.cur_fid, pid);
 
 	pub fn cur_local(*self, lid: LocalId): LocalDef => self.ir.fn_local(self.cur_fid, lid);
 
-	pub fn lower_program(&self, program_node: *AstNode, mod_name: str = "kobel_module"): !LowerError {
+	pub fn lower_program(&self, program_did: DeclId, mod_name: str = "kobel_module"): !LowerError {
 		self.ir.name = mod_name;
 		self.ir.main_uses_any_fault = self.symtab.sem.main_uses_any_fault;
 		self.struct_map.clear();
@@ -135,17 +240,18 @@ impl IrLowerer {
 		self.dyn_global_jobs.clear();
 		self.next_lambda_uid = 1;
 
-		for (en in self.symtab.enums) {
-			self.register_enum_vals(en);
+		for (i in 0..<self.types.enums.len) {
+			self.register_enum_vals(SemEnumId(i as u32));
 		}
 
-		if (program_node is Program as prog) {
-			self.collect_fn_defs(prog);
+		val dk = self.ast.decl(program_did).kind;
+		if (dk is AstDeclKind.Program as prog) {
+			self.collect_fn_defs(prog.decls);
 			if (self.fn_defs.contains("std__memory__os_alloc")) {
 				self.ir.alloc_hook_fn = self.ensure_fn("std__memory__os_alloc");
 			}
-			self.lower_decls_pass(prog);
-			self.seed_user_fns(prog);
+			self.lower_decls_pass(prog.decls);
+			self.seed_user_fns(prog.decls);
 			self.drain_worklists()?;
 		}
 	}

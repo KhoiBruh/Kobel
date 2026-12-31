@@ -9,73 +9,86 @@ mod compiler.semantic.checker;
  * ============================================================================
  */
 
-use std.memory.*;
 use std.collections.*;
+use std.option.Option;
 
 use compiler.ast.*;
 use compiler.semantic.types.*;
 use compiler.semantic.symbols.*;
+use compiler.semantic.resolution.*;
 
 impl BodyChecker {
 
-	fn finalize_inferred_type_args(&self, *inferred: List<*Type>): List<&AstNode> {
-		if (inferred.any { t -> t.kind == DataType.NONE }) return List<&AstNode>();
-		return inferred.map { t -> self.arena.ast_type_from_type(t) };
+	fn finalize_inferred_type_args(*self, *inferred: List<TypeId>): List<TypeId> {
+		for (t in inferred) {
+			if (self.types.type_kind(t) == DataType.NONE) return List<TypeId>();
+		}
+		return inferred.clone();
 	}
 
 	pub fn infer_type_args_for_fn(
 		&self,
-		fn_decl: *FnDecl,
-		*call_args: List<&AstNode>,
+		fn_decl: AstFnDecl,
+		call_args: AstRange,
 		is_method: bool,
-		self_ty: ?*Type = null
-	): List<&AstNode> {
-		val prev_inferring = self.inferring;
-		self.inferring = true;
-		defer self.inferring = prev_inferring;
+		self_ty: Option<TypeId>
+	): List<TypeId> {
+		val prev_inferring = self.ctx.infer.active;
+		self.ctx.infer.active = true;
+		defer self.ctx.infer.active = prev_inferring;
 
-		if (fn_decl.type_params.empty()) return List<&AstNode>();
+		if (fn_decl.type_params.empty()) return List<TypeId>();
 
-		var inferred = fn_decl.type_params.map { _ -> self.prims().t_none() };
+		var inferred = List<TypeId>();
+		for (_ in 0..<fn_decl.type_params.count) inferred += self.types.t_none();
 
-		if (is_method && self_ty != null && fn_decl.params.len > 0 && fn_decl.params[0].type_node != null) {
-			self.match_type_param(fn_decl.params[0].type_node!, self_ty, fn_decl.type_params, inferred);
+		if (is_method && self_ty is .SOME as st && !fn_decl.params.empty()) {
+			val p0 = self.ast.param_at(fn_decl.params, 0);
+			if (p0.type_ref is .SOME as p0ty) {
+				self.match_type_param(p0ty.value, st.value, fn_decl.type_params, inferred);
+			}
 		}
 
 		// Pass 1: Infer from non-lambda arguments first.
-		for (i, arg in call_args) {
-			if (arg is LambdaExpr) continue;
+		for (i in 0..<call_args.count) {
+			val arg = self.ast.expr_at(call_args, i);
+			if (self.ast.expr(arg).kind is AstExprKind.Lambda) continue;
 			val param_idx = if (is_method) i + 1 else i;
-			if (param_idx >= fn_decl.params.len) break;
-			val p = fn_decl.params[param_idx];
-			if (p.type_node == null) continue;
+			if (param_idx >= fn_decl.params.count) break;
+			val p = self.ast.param_at(fn_decl.params, param_idx);
+			if (p.type_ref is .NONE) continue;
 
 			val arg_ty = self.check_expr(arg);
-			if ((arg_ty?.kind ?: DataType.NONE) == DataType.NONE) continue;
+			if (self.types.type_kind(arg_ty) == DataType.NONE) continue;
 
-			self.match_type_param(p.type_node, arg_ty, fn_decl.type_params, inferred);
+			self.match_type_param(p.type_ref.unwrap_or(TypeRefId(0)), arg_ty, fn_decl.type_params, inferred);
 		}
 
 		// Pass 2: Infer from lambda arguments using already-known type parameters.
-		for (i, arg in call_args) {
-			if (arg !is LambdaExpr) continue;
+		for (i in 0..<call_args.count) {
+			val arg = self.ast.expr_at(call_args, i);
+			if (self.ast.expr(arg).kind !is AstExprKind.Lambda) continue;
 			val param_idx = if (is_method) i + 1 else i;
-			if (param_idx >= fn_decl.params.len) break;
-			val p = fn_decl.params[param_idx];
-			if (p.type_node == null) continue;
-			if (p.type_node is FnType as ft) {
-				val partial_params = ft.param_types.map { pt ->
-					self.resolve_type_with_partial_tparams(pt, fn_decl.type_params, inferred, self_ty)
-				};
+			if (param_idx >= fn_decl.params.count) break;
+			val p = self.ast.param_at(fn_decl.params, param_idx);
+			if (p.type_ref is .NONE) continue;
+			val pty = p.type_ref.unwrap_or(TypeRefId(0));
+			val ptk = self.ast.type_ref(pty).kind;
+			if (ptk is AstTypeKind.Fn as ft) {
+				var partial_params = List<TypeId>();
+				for (j in 0..<ft.param_types.count) {
+					val pt = self.ast.type_ref_at(ft.param_types, j);
+					partial_params += self.resolve_type_with_partial_tparams(pt, fn_decl.type_params, inferred, self_ty);
+				}
 				val partial_ret = self.resolve_type_with_partial_tparams(ft.return_type, fn_decl.type_params, inferred, self_ty);
-				val partial_fn_ty = self.arena.fn_type(partial_params, partial_ret);
+				val partial_fn_ty = self.types.fn_type(partial_params, partial_ret);
 				val saved_errs = self.errors.len;
-				val prev_inf_ret = self.lambda_inferring_return;
-				self.lambda_inferring_return = (partial_ret.kind == DataType.NONE);
-				val lam_ty = self.check_expr(arg, partial_fn_ty);
-				self.lambda_inferring_return = prev_inf_ret;
-				if (self.errors.len == saved_errs && lam_ty?.kind == DataType.FN) {
-					self.match_type_param(p.type_node, lam_ty, fn_decl.type_params, inferred);
+				val prev_inf_ret = self.ctx.closure.inferring_return;
+				self.ctx.closure.inferring_return = (self.types.type_kind(partial_ret) == DataType.NONE);
+				val lam_ty = self.check_expr(arg, Option<TypeId>.SOME(partial_fn_ty));
+				self.ctx.closure.inferring_return = prev_inf_ret;
+				if (self.errors.len == saved_errs && self.types.type_kind(lam_ty) == DataType.FN) {
+					self.match_type_param(pty, lam_ty, fn_decl.type_params, inferred);
 				}
 			}
 		}
@@ -83,74 +96,85 @@ impl BodyChecker {
 		return self.finalize_inferred_type_args(inferred);
 	}
 
+	fn tparam_index(*self, type_params: AstRange, name: str): Option<usz> {
+		for (i in 0..<type_params.count) {
+			if (self.ast.generic_param_at(type_params, i).name == name) {
+				return Option<usz>.SOME(i as usz);
+			}
+		}
+		return Option<usz>.NONE;
+	}
+
 	fn resolve_type_with_partial_tparams(
 		&self,
-		node: &AstNode,
-		*type_params: List<GenericParam>,
-		*inferred: List<*Type>,
-		self_ty: ?*Type
-	): *Type {
-		if (node == null) return self.prims().t_none();
-		if (node is NamedType as nt && nt.type_args.empty()) {
-			val tp_idx = type_params.index_where { tp -> tp.name == nt.name } !: inferred.len;
-			if (tp_idx < inferred.len) return inferred[tp_idx];
+		tid: TypeRefId,
+		type_params: AstRange,
+		*inferred: List<TypeId>,
+		self_ty: Option<TypeId>
+	): TypeId {
+		val tk = self.ast.type_ref(tid).kind;
+		if (tk is AstTypeKind.Named as nt && nt.type_args.empty()) {
+			val tp_opt = self.tparam_index(type_params, nt.name);
+			if (tp_opt is .SOME as tp_idx && tp_idx.value < inferred.len) return inferred[tp_idx.value];
 			val d = self.decl;
 			if (d != null) {
-				val s_idx = d.subst_names.index_of(nt.name) !: d.subst_types.len;
-				if (s_idx < d.subst_types.len) return d.subst_types[s_idx];
+				val s_idx = d.resolver.subst.names.index_of(nt.name) !: d.resolver.subst.types.len;
+				if (s_idx < d.resolver.subst.types.len) return d.resolver.subst.types[s_idx];
 			}
-			if (self_ty is TypePayload.Struct as s) {
-				val st = s.info;
-				val rec = self.symtab.gen.find_record_by_cname(st.c_name);
-				if (rec != null) {
-					val tnames = rec.template.param_names();
-					val t_idx = tnames.index_of(nt.name) !: rec.args.len;
-					if (t_idx < rec.args.len) return rec.args[t_idx];
+			if (self_ty is .SOME as st_v && self.types[st_v.value].data is TypePayload.Struct as s) {
+				val c_name = self.types[s.sid].c_name;
+				val rec_opt = self.symtab.gen.find_record_by_cname(c_name);
+				if (rec_opt is .SOME as rid) {
+					val rec_args = self.symtab.gen.record_args(rid.value);
+					val tmpl_did = self.symtab.gen.template_at(self.symtab.gen.record_template(rid.value)).decl;
+					val tnames = self.ast.decl_type_param_names(tmpl_did);
+					val t_idx = tnames.index_of(nt.name) !: rec_args.len;
+					if (t_idx < rec_args.len) return rec_args[t_idx];
 				}
 			}
 		}
-		if (node is ErrorUnionType as eu) {
-			val ok_t = if (eu.ok_type != null)
-				self.resolve_type_with_partial_tparams(eu.ok_type, type_params, inferred, self_ty)
-			else self.prims().t_none();
+		if (tk is AstTypeKind.ErrorUnion as eu) {
+			val ok_t = if (eu.ok_type.is_some())
+				self.resolve_type_with_partial_tparams(eu.ok_type.unwrap_or(TypeRefId(0)), type_params, inferred, self_ty)
+				else self.types.t_none();
 			val err_t = self.resolve_type_with_partial_tparams(eu.err_type, type_params, inferred, self_ty);
-			if (err_t.is_fault()) return self.arena.error_union_type(ok_t, err_t);
+			if (self.types.is_fault(err_t)) return self.types.error_union_type(ok_t, err_t);
 		}
 		val saved_errs = self.errors.len;
-		val saved_self = self.current_self_type;
-		if (self_ty != null) self.current_self_type = self_ty;
-		val res = self.resolve_type(node);
-		self.current_self_type = saved_self;
+		val saved_self = self.ctx.flow.self_type;
+		if (self_ty.is_some()) self.ctx.flow.self_type = self_ty;
+		val res = self.resolve_type(tid);
+		self.ctx.flow.self_type = saved_self;
 		if (self.errors.len > saved_errs) {
 			while (self.errors.len > saved_errs) {
 				self.errors.pop()!;
 			}
-			return self.prims().t_none();
+			return self.types.t_none();
 		}
 		return res;
 	}
 
 	pub fn infer_type_args_for_struct(
 		&self,
-		decl: *StructDecl,
-		*call_args: List<&AstNode>
-	): List<&AstNode> {
-		val prev_inferring = self.inferring;
-		self.inferring = true;
-		defer self.inferring = prev_inferring;
+		decl: AstStructDecl,
+		call_args: AstRange
+	): List<TypeId> {
+		val prev_inferring = self.ctx.infer.active;
+		self.ctx.infer.active = true;
+		defer self.ctx.infer.active = prev_inferring;
 
-		if (decl.type_params.empty()) return List<&AstNode>();
+		if (decl.type_params.empty()) return List<TypeId>();
 
-		var inferred = decl.type_params.map { _ -> self.prims().t_none() };
+		var inferred = List<TypeId>();
+		for (_ in 0..<decl.type_params.count) inferred += self.types.t_none();
 
-		for (i, arg in call_args) {
-			if (i >= decl.fields.len) break;
-			val f = decl.fields[i];
-
+		for (i in 0..<call_args.count) {
+			if (i >= decl.fields.count) break;
+			val f = self.ast.struct_field_at(decl.fields, i);
+			val arg = self.ast.expr_at(call_args, i);
 			val arg_ty = self.check_expr(arg);
-			if ((arg_ty?.kind ?: DataType.NONE) == DataType.NONE) continue;
-
-			self.match_type_param(f.type_node, arg_ty, decl.type_params, inferred);
+			if (self.types.type_kind(arg_ty) == DataType.NONE) continue;
+			self.match_type_param(f.type_ref, arg_ty, decl.type_params, inferred);
 		}
 
 		return self.finalize_inferred_type_args(inferred);
@@ -158,18 +182,19 @@ impl BodyChecker {
 
 	pub fn infer_type_args_for_newtype(
 		&self,
-		decl: *TypeDecl,
-		*call_args: List<&AstNode>
-	): List<&AstNode> {
-		val prev_inferring = self.inferring;
-		self.inferring = true;
-		defer self.inferring = prev_inferring;
+		decl: AstTypeAliasDecl,
+		call_args: AstRange
+	): List<TypeId> {
+		val prev_inferring = self.ctx.infer.active;
+		self.ctx.infer.active = true;
+		defer self.ctx.infer.active = prev_inferring;
 
-		if (decl.type_params.empty() || call_args.empty()) return List<&AstNode>();
+		if (decl.type_params.empty() || call_args.empty()) return List<TypeId>();
 
-		var inferred = decl.type_params.map { _ -> self.prims().t_none() };
-		val arg_ty = self.check_expr(call_args[0]);
-		if ((arg_ty?.kind ?: DataType.NONE) != DataType.NONE) {
+		var inferred = List<TypeId>();
+		for (_ in 0..<decl.type_params.count) inferred += self.types.t_none();
+		val arg_ty = self.check_expr(self.ast.expr_at(call_args, 0));
+		if (self.types.type_kind(arg_ty) != DataType.NONE) {
 			self.match_type_param(decl.target_type, arg_ty, decl.type_params, inferred);
 		}
 		return self.finalize_inferred_type_args(inferred);
@@ -177,68 +202,74 @@ impl BodyChecker {
 
 	pub fn match_type_param(
 		&self,
-		param_ty_node: *AstNode,
-		arg_ty: *Type,
-		*type_params: List<GenericParam>,
-		&inferred: List<*Type>
+		param_ty_id: TypeRefId,
+		arg_ty: TypeId,
+		type_params: AstRange,
+		&inferred: List<TypeId>
 	) {
-		if (param_ty_node == null || arg_ty == null) return;
+		val ad = self.types[arg_ty].data;
+		val pk = self.ast.type_ref(param_ty_id).kind;
 
-		when (param_ty_node) {
-			is NamedType as nt -> {
+		when (pk) {
+			is AstTypeKind.Named as nt -> {
 				if (nt.type_args.empty()) {
-					val k = type_params.index_where { tp -> tp.name == nt.name } !: return;
+					val k_opt = self.tparam_index(type_params, nt.name);
+					if (k_opt is .NONE) return;
+					val k = k_opt.unwrap_or(0);
 					val cur = inferred[k];
-					if (cur.kind == DataType.NONE) {
+					if (self.types.type_kind(cur) == DataType.NONE) {
 						inferred[k] = arg_ty;
 					} else {
-						val can_widen = !cur.equals(arg_ty) &&
-							cur.is_integer() &&
-							arg_ty.is_integer() &&
-							arg_ty.size > cur.size;
+						val can_widen = !self.types.equals(cur, arg_ty)
+							&& self.types.is_integer(cur)
+							&& self.types.is_integer(arg_ty)
+							&& self.types.type_size(arg_ty) > self.types.type_size(cur);
 						if (can_widen) inferred[k] = arg_ty;
 					}
 					return;
-				} else if (arg_ty is TypePayload.Struct as s) {
-					val st = s.info;
-					val rec = self.symtab.gen.find_record_by_cname(st.c_name);
-					if (rec != null && rec.args.len == nt.type_args.len) {
-						for (j, ta in nt.type_args) {
-							self.match_type_param(ta, rec.args[j], type_params, inferred);
+				} else if (ad is TypePayload.Struct as s) {
+					val rec_opt = self.symtab.gen.find_record_by_cname(self.types[s.sid].c_name);
+					if (rec_opt is .SOME as rid) {
+						val rec_args = self.symtab.gen.record_args(rid.value);
+						if (rec_args.len == nt.type_args.len()) {
+							for (j in 0..<nt.type_args.count) {
+								self.match_type_param(self.ast.type_ref_at(nt.type_args, j), rec_args[j as usz], type_params, inferred);
+							}
 						}
 					}
 				}
 			}
-			is PointerType as pt -> {
-				if (arg_ty is TypePayload.Pointer as p) {
+			is AstTypeKind.Pointer as pt -> {
+				if (ad is TypePayload.Pointer as p) {
 					self.match_type_param(pt.pointee, p.pointee, type_params, inferred);
 				} else if (!pt.nullable) {
 					self.match_type_param(pt.pointee, arg_ty, type_params, inferred);
 				}
 			}
-			is ArrayType as at -> {
-				if (arg_ty is TypePayload.Array as a) {
-					self.match_type_param(at.element_type, a.elem, type_params, inferred);
+			is AstTypeKind.Array as at -> {
+				if (ad is TypePayload.Array as a) {
+					self.match_type_param(at.elem, a.elem, type_params, inferred);
 				}
 			}
-			is FnType as ft -> {
-				if (arg_ty is TypePayload.Fn as fn_info) {
-					if (fn_info.param_types.len == ft.param_types.len) {
-						for (j, pt in ft.param_types) {
-							self.match_type_param(pt, fn_info.param_types[j], type_params, inferred);
+			is AstTypeKind.Fn as ft -> {
+				if (ad is TypePayload.Fn as fn_info) {
+					if (fn_info.param_types.len == ft.param_types.len()) {
+						for (j in 0..<ft.param_types.count) {
+							self.match_type_param(self.ast.type_ref_at(ft.param_types, j), fn_info.param_types[j as usz], type_params, inferred);
 						}
 					}
 					self.match_type_param(ft.return_type, fn_info.return_type, type_params, inferred);
 				}
 			}
-			is ErrorUnionType as eu -> {
-				if (arg_ty is TypePayload.ErrorUnion as a_eu) {
-					if (eu.ok_type != null) {
-						self.match_type_param(eu.ok_type, a_eu.ok, type_params, inferred);
+			is AstTypeKind.ErrorUnion as eu -> {
+				if (ad is TypePayload.ErrorUnion as a_eu) {
+					if (eu.ok_type is .SOME as ok_id) {
+						self.match_type_param(ok_id.value, a_eu.ok, type_params, inferred);
 					}
 					self.match_type_param(eu.err_type, a_eu.err, type_params, inferred);
 				}
 			}
+			else -> {}
 		}
 	}
 
