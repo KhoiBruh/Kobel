@@ -132,10 +132,7 @@ impl TypeResolver {
 						self.emit_span(err_span, ResolveDiag.assoc_type_unbound(assoc, self_name));
 						return self.types.t_none();
 					}
-					val bound = when (bound_opt) {
-						is .SOME b -> b.value;
-						is .NONE -> self.types.t_none();
-					};
+					val bound = bound_opt ?: self.types.t_none();
 					val bk = self.types.type_kind(bound);
 					if (bk in [DataType.POINTER, DataType.ARRAY]) {
 						self.emit_span(err_span, ResolveDiag.assoc_type_must_be_named(assoc));

@@ -482,10 +482,7 @@ impl BodyChecker {
 		val mi_opt = self.method_with_defaults(
 			mem.member, en_argc, en_info.methods, en_resolved
 		);
-		val mid = when (mi_opt) {
-			is .SOME m -> m.value;
-			is .NONE -> cand;
-		};
+		val mid = mi_opt ?: cand;
 		self.ensure_method_ready(mid);
 		val mi = self.types[mid];
 		val fn_opt = self.types.fn_sig_of(mi.fn_type);
@@ -670,10 +667,7 @@ impl BodyChecker {
 		val mi_def = self.method_with_defaults(
 			mem.member, argc, st.methods, st_resolved
 		);
-		val mid = when (mi_def) {
-			is .SOME m -> m.value;
-			is .NONE -> cand;
-		};
+		val mid = mi_def ?: cand;
 		self.ensure_method_ready(mid);
 		val mi = self.types[mid];
 		if (st.is_object && st.module != self.symtab.current_module && !mi.public) {

@@ -201,10 +201,7 @@ impl IrCodeGen {
 		self.builder.store_field(e_ty, slot, 0, self.ctx.const_i32(vd.tag_value), "tag.p");
 		if (ed.is_fault) {
 			self.builder.store_field(e_ty, slot, 1, self.ctx.const_i32(vd.err_code as i64), "code.p");
-			val loc = when (origin) {
-				is .SOME l -> l.value;
-				is .NONE -> FaultLoc();
-			};
+			val loc = origin ?: FaultLoc();
 			self.emit_loc_store(self.builder.struct_gep(e_ty, slot, 2, "orig.p"), loc);
 		}
 		if (args.count > 0) {
@@ -303,10 +300,7 @@ impl IrCodeGen {
 					val orig_v = self.builder.load_field(fv.ty(), fslot, 2, self.kobel_loc_ty(), "orig.v");
 					self.builder.store_field(mres_ty, slot, 2, orig_v, "orig.d");
 				}
-				val loc = when (fail_loc) {
-					is .SOME l -> l.value;
-					is .NONE -> FaultLoc();
-				};
+				val loc = fail_loc ?: FaultLoc();
 				self.emit_loc_store(self.builder.struct_gep(mres_ty, slot, 3, "fail.d"), loc);
 			}
 			return self.builder.load(mres_ty, slot, "mres.v");

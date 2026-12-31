@@ -827,10 +827,7 @@ impl BodyChecker {
 				}
 				val val_ty = self.check_expr(rv.value, hint);
 				checked_ret_ty = val_ty;
-				val fn_ret_id = when (cur_ret_opt) {
-					is .SOME cr -> cr.value;
-					is .NONE -> self.types.t_none();
-				};
+				val fn_ret_id = cur_ret_opt ?: self.types.t_none();
 				self.ensure_diag(
 					self.types.can_assign(fn_ret_id, val_ty),
 					sp,
@@ -840,10 +837,7 @@ impl BodyChecker {
 			self.check_return_no_escape(sp, rv.value);
 			self.consume_if_needs_drop(rv.value, checked_ret_ty, sp);
 		} else {
-			val fn_ret_id = when (cur_ret_opt) {
-				is .SOME cr -> cr.value;
-				is .NONE -> self.types.t_none();
-			};
+			val fn_ret_id = cur_ret_opt ?: self.types.t_none();
 			val fd = self.types[fn_ret_id].data;
 			val ret_ok = when (fd) {
 				is TypePayload.ErrorUnion eu -> self.types.type_kind(eu.ok) == DataType.NONE;

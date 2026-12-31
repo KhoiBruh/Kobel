@@ -320,10 +320,7 @@ impl TypeResolver {
 				if (err_span is .SOME sp) self.emit_span(sp.value, ResolveDiag.unknown_trait_bound(b));
 				continue;
 			}
-			val bt_id = when (bt_opt) {
-				is .SOME bi -> bi.value;
-				is .NONE -> TraitId(0);
-			};
+			val bt_id = bt_opt ?: TraitId(0);
 			if (!self.types[bt_id].has_impl(aname)) {
 				if (err_span is .SOME sp) self.emit_span(sp.value, ResolveDiag.missing_trait_bound(aname, b));
 			}

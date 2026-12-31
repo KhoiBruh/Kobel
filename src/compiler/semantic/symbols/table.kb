@@ -325,10 +325,7 @@ impl SymbolStore {
 
 	pub fn lookup_local_at_or_above(*self, name: str, boundary: Option<ScopeId>): Option<SymbolId> {
 		if (boundary is .NONE) return .NONE;
-		val b_id = when (boundary) {
-			is .SOME b -> b.value;
-			is .NONE -> ScopeId(0);
-		};
+		val b_id = boundary ?: ScopeId(0);
 		var curr = Option<ScopeId>.SOME(self.current_scope);
 		var reached_boundary = false;
 		while (curr.is_some()) {

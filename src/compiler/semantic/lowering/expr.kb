@@ -1550,10 +1550,7 @@ impl IrLowerer {
 				cap_inits += CaptureInit(init_e);
 				cap_names += cap.name;
 				cap_tys += c_ty;
-				val c_sem = when (cap.ty) {
-					is .SOME ct -> ct.value;
-					is .NONE -> self.types.t_none();
-				};
+				val c_sem = cap.ty ?: self.types.t_none();
 				cap_sem_tys += c_sem;
 				cap_by_ref += by_ref;
 				env_fields += FieldDef(cap.name, f_ty);

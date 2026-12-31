@@ -220,10 +220,7 @@ impl IrCodeGen {
 				self.builder.position_at_end(end_bb);
 			}
 			is .Return r -> {
-				val ret_ll = when (self.cur_ret_ty) {
-					is .SOME rt -> rt.value;
-					is .NONE -> self.ctx.void_ty();
-				};
+				val ret_ll = self.cur_ret_ty ?: self.ctx.void_ty();
 				when (r.value) {
 					is .SOME rv -> {
 						val v = self.emit_expr(ir, rv.value);
@@ -263,10 +260,7 @@ impl IrCodeGen {
 					}
 					if (!self.builder.has_terminator()) self.builder.br(yf.end_bb);
 				} else {
-					val ret_ll = when (self.cur_ret_ty) {
-						is .SOME rt -> rt.value;
-						is .NONE -> self.ctx.void_ty();
-					};
+					val ret_ll = self.cur_ret_ty ?: self.ctx.void_ty();
 					if (y.value is .SOME yv) {
 						val v = self.emit_expr(ir, yv.value);
 						if (!self.builder.has_terminator()) {

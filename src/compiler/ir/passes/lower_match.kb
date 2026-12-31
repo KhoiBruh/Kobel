@@ -293,10 +293,7 @@ pub fn run_lower_match(m: &Module): !IrPassError {
 		val fid = FunctionId(fi as u32);
 		val body_opt = m.fn_body(fid);
 		if (body_opt is .NONE) continue;
-		val body = when (body_opt) {
-			is .SOME b -> b.value;
-			is .NONE -> StmtId(0);
-		};
+		val body = body_opt ?: StmtId(0);
 		var fb = FnBuilder(fid);
 		fb.next_tmp = m.fn_local_count(fid) as u32;
 		val new_body = fb.mt_lower_stmt(m, body);
