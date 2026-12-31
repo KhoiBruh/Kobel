@@ -105,11 +105,11 @@ fn win32_err_kind(err: u32): i32 => when (err) {
 	else -> 8;
 };
 
-fn copy_cstr_slice(buf: *Array<u8>, offset: usz, max_len: usz): str ! FsErr {
+fn copy_cstr_slice(buf: *Array<u8>, offset: usz, max_len: usz): str ! FsError {
 	var n = 0;
 	while (n < max_len && buf[offset + n] != 0) n++;
 	if (n == 0) return "";
-	var out = try_array_uninit<u8>(n + 1) !: return FsErr.OutOfMemory;
+	var out = try_array_uninit<u8>(n + 1) !: return FsError.OutOfMemory;
 	for (i in 0..<n) out[i] = buf[offset + i];
 	out[n] = 0;
 	return str(out.release(), n);
@@ -200,21 +200,21 @@ pub fn os_fs_rename(old_path: str, new_path: str): i32 {
 	return win32_err_kind(GetLastError());
 }
 
-pub fn os_fs_list_dir(dir_path: str): List<str> ! FsErr {
-	if (dir_path.empty()) return FsErr.InvalidPath;
+pub fn os_fs_list_dir(dir_path: str): List<str> ! FsError {
+	if (dir_path.empty()) return FsError.InvalidPath;
 	val attrs = GetFileAttributesA(dir_path.c_str());
 	if (attrs == INVALID_FILE_ATTRIBUTES) {
-		return FsErr.from_code(win32_err_kind(GetLastError()));
+		return FsError.from_code(win32_err_kind(GetLastError()));
 	}
-	if ((attrs & FILE_ATTRIBUTE_DIRECTORY) == 0) return FsErr.NotDirectory;
+	if ((attrs & FILE_ATTRIBUTE_DIRECTORY) == 0) return FsError.NotDirectory;
 
-	var buf = try_array_uninit<u8>(WIN32_FIND_DATA_SIZE) !: return FsErr.OutOfMemory;
+	var buf = try_array_uninit<u8>(WIN32_FIND_DATA_SIZE) !: return FsError.OutOfMemory;
 	val pattern = "${dir_path}\\*";
 	val handle = FindFirstFileA(pattern.c_str(), buf.data);
 	if (handle == -1) {
 		val err = GetLastError();
 		if (err == 2 || err == 18) return List<str>();
-		return FsErr.from_code(win32_err_kind(err));
+		return FsError.from_code(win32_err_kind(err));
 	}
 	defer FindClose(handle);
 

@@ -9,10 +9,10 @@ pub struct Toml {
 	pub arrays: HashMap<str, List<str>> = HashMap()
 }
 
-fn parse_toml_array(raw: str): List<str> ! TomlErr {
+fn parse_toml_array(raw: str): List<str> ! TomlError {
 	var items = List<str>();
 	if (raw.len < 2 || raw[0] != '[' || raw[raw.len - 1] != ']') {
-		return TomlErr.MalformedArray;
+		return TomlError.MalformedArray;
 	}
 	val inner = raw.slice(1, raw.len - 1).trim();
 	if (inner.empty()) return items;
@@ -27,20 +27,20 @@ fn parse_toml_array(raw: str): List<str> ! TomlErr {
 			i++;
 			val start = i;
 			while (i < inner.len && inner[i] != q) i++;
-			if (i >= inner.len) return TomlErr.UnterminatedString;
+			if (i >= inner.len) return TomlError.UnterminatedString;
 			items += inner.slice(start, i);
 			i++;
 		} else {
 			val start = i;
 			while (i < inner.len && inner[i] != ',') i++;
 			val elem = inner.slice(start, i).trim();
-			if (elem.empty()) return TomlErr.MalformedArray;
+			if (elem.empty()) return TomlError.MalformedArray;
 			items += elem;
 		}
 
 		while (i < inner.len && inner[i].is_whitespace()) i++;
 		if (i < inner.len) {
-			if (inner[i] != ',') return TomlErr.MalformedArray;
+			if (inner[i] != ',') return TomlError.MalformedArray;
 			i++;
 			// Allow trailing comma before closing bracket
 			while (i < inner.len && inner[i].is_whitespace()) i++;
@@ -53,7 +53,7 @@ fn parse_toml_array(raw: str): List<str> ! TomlErr {
 
 impl Toml {
 
-	pub fn parse(content: str): Toml ! TomlErr {
+	pub fn parse(content: str): Toml ! TomlError {
 		var res = Toml();
 		val lines = content.split_lines();
 		var current_section = "";
@@ -63,15 +63,15 @@ impl Toml {
 			if (trimmed.empty() || trimmed.starts_with("#")) continue;
 
 			if (trimmed.starts_with("[")) {
-				if (!trimmed.ends_with("]") || trimmed.len < 3) return TomlErr.MalformedHeader;
+				if (!trimmed.ends_with("]") || trimmed.len < 3) return TomlError.MalformedHeader;
 				current_section = trimmed.slice(1, trimmed.len - 1).trim();
-				if (current_section.empty()) return TomlErr.MalformedHeader;
+				if (current_section.empty()) return TomlError.MalformedHeader;
 				continue;
 			}
 
-			val (key_part, val_part) = trimmed.split_once("=") !: return TomlErr.MalformedLine;
+			val (key_part, val_part) = trimmed.split_once("=") !: return TomlError.MalformedLine;
 			val key_raw = key_part.trim();
-			if (key_raw.empty()) return TomlErr.EmptyKey;
+			if (key_raw.empty()) return TomlError.EmptyKey;
 			val val_raw = val_part.trim();
 
 			val full_key = if (!current_section.empty()) "${current_section}.${key_raw}"
@@ -89,7 +89,7 @@ impl Toml {
 			if (!val_raw.empty() && val_raw[0] in ['"', '\'']) {
 				val q = val_raw[0];
 				if (val_raw.len < 2 || val_raw[val_raw.len - 1] != q) {
-					return TomlErr.UnterminatedString;
+					return TomlError.UnterminatedString;
 				}
 				val_clean = val_raw.slice(1, val_raw.len - 1);
 			}
@@ -102,8 +102,8 @@ impl Toml {
 
 	pub fn get(*self, key: str, default_val: str) => self.entries.get_or(key, default_val);
 
-	pub fn try_get(*self, key: str): str ! TomlErr {
-		val p = self.entries[key] ?: return TomlErr.KeyNotFound;
+	pub fn try_get(*self, key: str): str ! TomlError {
+		val p = self.entries[key] ?: return TomlError.KeyNotFound;
 		return p;
 	}
 
@@ -114,8 +114,8 @@ impl Toml {
 		return out;
 	}
 
-	pub fn try_get_list(*self, key: str): List<str> ! TomlErr {
-		val p = self.arrays[key] ?: return TomlErr.KeyNotFound;
+	pub fn try_get_list(*self, key: str): List<str> ! TomlError {
+		val p = self.arrays[key] ?: return TomlError.KeyNotFound;
 		var out = List<str>();
 		for (item in p) out += item;
 		return out;

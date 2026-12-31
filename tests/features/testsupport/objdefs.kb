@@ -1,6 +1,6 @@
 mod testsupport.objdefs;
 
-pub fault MathErr {
+pub fault MathError {
 	NegativeInput("Input must be non-negative")
 }
 
@@ -15,8 +15,8 @@ pub object MathObj {
 	pub fn base_plus(x: i32): i32 => Self.helper(x) + Self.BASE;
 	pub fn pick_first<T>(a: T, b: T): T => a;
 
-	pub fn checked_pos(x: i32): i32 ! MathErr {
-		if (x < 0) return MathErr.NegativeInput;
+	pub fn checked_pos(x: i32): i32 ! MathError {
+		if (x < 0) return MathError.NegativeInput;
 		return x + Self.BASE;
 	}
 

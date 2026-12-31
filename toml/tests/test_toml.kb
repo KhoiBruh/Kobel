@@ -19,7 +19,7 @@ fn test_parse_and_iteration(): bool {
 	if (doc.get("package.name", "") != "kobel") return false;
 	if (doc.get("package.version", "") != "1.0.0") return false;
 	if (doc.get("missing.key", "fallback") != "fallback") return false;
-	if (doc.try_get("missing.key") !is TomlErr.KeyNotFound) return false;
+	if (doc.try_get("missing.key") !is TomlError.KeyNotFound) return false;
 
 	val cflags = doc.try_get_list("build.windows.cflags") !: return false;
 	if (cflags.len != 2 || cflags[0] != "-O2" || cflags[1] != "-Ipath,with,comma") return false;
@@ -35,12 +35,12 @@ fn test_parse_and_iteration(): bool {
 }
 
 fn test_errors(): bool {
-	if (Toml.parse("[unclosed") !is TomlErr.MalformedHeader) return false;
-	if (Toml.parse("not_a_kv_pair") !is TomlErr.MalformedLine) return false;
-	if (Toml.parse("= \"val\"") !is TomlErr.EmptyKey) return false;
-	if (Toml.parse("name = \"unterminated") !is TomlErr.UnterminatedString) return false;
-	if (Toml.parse("cflags = [\"-O2\"") !is TomlErr.MalformedArray) return false;
-	if (Toml.parse("cflags = [\"-O2\" \"-g\"]") !is TomlErr.MalformedArray) return false;
+	if (Toml.parse("[unclosed") !is TomlError.MalformedHeader) return false;
+	if (Toml.parse("not_a_kv_pair") !is TomlError.MalformedLine) return false;
+	if (Toml.parse("= \"val\"") !is TomlError.EmptyKey) return false;
+	if (Toml.parse("name = \"unterminated") !is TomlError.UnterminatedString) return false;
+	if (Toml.parse("cflags = [\"-O2\"") !is TomlError.MalformedArray) return false;
+	if (Toml.parse("cflags = [\"-O2\" \"-g\"]") !is TomlError.MalformedArray) return false;
 	return true;
 }
 

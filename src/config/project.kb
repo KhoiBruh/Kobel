@@ -156,27 +156,27 @@ fn apply_native_section(cfg: &LibraryConfig, doc: *Toml, section: str) {
 	}
 }
 
-fn toml_err_to_config_err(err: TomlErr): ConfigErr => when (err) {
-	is .MalformedHeader -> ConfigErr.MalformedHeader;
-	is .MalformedLine -> ConfigErr.MalformedLine;
-	is .EmptyKey -> ConfigErr.EmptyKey;
-	is .UnterminatedString -> ConfigErr.UnterminatedString;
-	is .MalformedArray -> ConfigErr.MalformedArray;
-	is .KeyNotFound -> ConfigErr.KeyNotFound;
+fn toml_err_to_config_err(err: TomlError): ConfigError => when (err) {
+	is .MalformedHeader -> ConfigError.MalformedHeader;
+	is .MalformedLine -> ConfigError.MalformedLine;
+	is .EmptyKey -> ConfigError.EmptyKey;
+	is .UnterminatedString -> ConfigError.UnterminatedString;
+	is .MalformedArray -> ConfigError.MalformedArray;
+	is .KeyNotFound -> ConfigError.KeyNotFound;
 };
 
-fn parse_config_toml(content: str): Toml ! ConfigErr =>
+fn parse_config_toml(content: str): Toml ! ConfigError =>
 	Toml.parse(content) !: err -> return toml_err_to_config_err(err);
 
 impl ProjectConfig {
 
-	pub fn load_for_os(manifest_path: str, target_os: str): ProjectConfig ! ConfigErr {
+	pub fn load_for_os(manifest_path: str, target_os: str): ProjectConfig ! ConfigError {
 		var cfg = ProjectConfig();
 		val manifest_p = Path(manifest_path);
-		if (!manifest_p.exists()) return ConfigErr.ManifestNotFound;
+		if (!manifest_p.exists()) return ConfigError.ManifestNotFound;
 
-		val content = manifest_p.read_text() !: return ConfigErr.ReadFailed;
-		if (content.blank()) return ConfigErr.EmptyManifest;
+		val content = manifest_p.read_text() !: return ConfigError.ReadFailed;
+		if (content.blank()) return ConfigError.EmptyManifest;
 
 		val doc = parse_config_toml(content)?;
 
@@ -190,7 +190,7 @@ impl ProjectConfig {
 		if (!pkg_entry.empty()) package_entry = pkg_entry;
 		val pkg_type = doc.get("package.type", "").trim();
 		if (!pkg_type.empty()) {
-			if (pkg_type !in ["bin", "lib"]) return ConfigErr.InvalidLibrary;
+			if (pkg_type !in ["bin", "lib"]) return ConfigError.InvalidLibrary;
 			cfg.package_type = pkg_type;
 		}
 		val pkg_src = doc.get("package.src", "").trim();
@@ -249,20 +249,20 @@ impl ProjectConfig {
 		return cfg;
 	}
 
-	pub fn load(manifest_path: str): ProjectConfig ! ConfigErr =>
+	pub fn load(manifest_path: str): ProjectConfig ! ConfigError =>
 		Self.load_for_os(manifest_path, host_os_name());
 
 }
 
 impl LibraryConfig {
 
-	pub fn load_for_os(manifest_path: str, target_os: str): LibraryConfig ! ConfigErr {
+	pub fn load_for_os(manifest_path: str, target_os: str): LibraryConfig ! ConfigError {
 		var cfg = LibraryConfig();
 		val manifest_p = Path(manifest_path);
-		if (!manifest_p.exists()) return ConfigErr.ManifestNotFound;
+		if (!manifest_p.exists()) return ConfigError.ManifestNotFound;
 
-		val content = manifest_p.read_text() !: return ConfigErr.ReadFailed;
-		if (content.blank()) return ConfigErr.EmptyManifest;
+		val content = manifest_p.read_text() !: return ConfigError.ReadFailed;
+		if (content.blank()) return ConfigError.EmptyManifest;
 
 		val doc = parse_config_toml(content)?;
 
@@ -271,7 +271,7 @@ impl LibraryConfig {
 		val is_package_manifest = "package.name" in doc && !("library.name" in doc);
 		if (is_package_manifest) {
 			val ptype = doc.get("package.type", "bin").trim();
-			if (ptype != "lib") return ConfigErr.InvalidLibrary;
+			if (ptype != "lib") return ConfigError.InvalidLibrary;
 			cfg.name = doc.get("package.name", "").trim();
 			cfg.version = doc.get("package.version", "").trim();
 			val fmt = doc.get("package.format", "1").trim();
@@ -287,10 +287,10 @@ impl LibraryConfig {
 		}
 
 		if (cfg.name.empty() || cfg.version.empty() || cfg.format.empty()) {
-			return ConfigErr.InvalidLibrary;
+			return ConfigError.InvalidLibrary;
 		}
 		if (cfg.format != "1") {
-			return ConfigErr.UnsupportedFormat;
+			return ConfigError.UnsupportedFormat;
 		}
 
 		// `[native]` is optional; resolution order: [native] -> [native.unix] -> [native.<target_os>]
@@ -305,7 +305,7 @@ impl LibraryConfig {
 		return cfg;
 	}
 
-	pub fn load(manifest_path: str): LibraryConfig ! ConfigErr =>
+	pub fn load(manifest_path: str): LibraryConfig ! ConfigError =>
 		Self.load_for_os(manifest_path, host_os_name());
 
 	// Render a clean standalone `kblib.toml` when packing a library archive.

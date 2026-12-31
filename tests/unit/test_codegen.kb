@@ -205,59 +205,59 @@ fn test_error_union_codegen() {
 	val src = """
 		mod main;
 
-		fault LiveErr {
+		fault LiveError {
 		    Bad(code: i32)("Numeric validation failure"),
 		    Other
 		}
-		fault DeadErr {
+		fault DeadError {
 		    NeverUsed
 		}
-		fn helper(ok: bool): i32 ! LiveErr {
-		    if (!ok) return LiveErr.Bad(42);
+		fn helper(ok: bool): i32 ! LiveError {
+		    if (!ok) return LiveError.Bad(42);
 		    return 7;
 		}
-		fn main(): !LiveErr {
+		fn main(): !LiveError {
 		    val v = helper(true)?;
-		    val _s = "\${LiveErr.Other}";
-		    if (v != 7) return LiveErr.Other;
+		    val _s = "\${LiveError.Other}";
+		    if (v != 7) return LiveError.Other;
 		}
 	""";
 
 	val ir = gen_ir(src);
 	assert_true(ir.contains("__kobel_eu_"), "Emitted IR must declare ErrorUnion types");
-	assert_true(ir.contains("LiveErr"), "Live fault type must be emitted");
+	assert_true(ir.contains("LiveError"), "Live fault type must be emitted");
 	assert_true(ir.contains("__kobel_fault_str_"), "Live fault string helper must be emitted");
-	assert_true(ir.contains("LiveErr.Bad"), "Fault variant name must appear in fault strings");
+	assert_true(ir.contains("LiveError.Bad"), "Fault variant name must appear in fault strings");
 	// Origin file paths in fault locs come from loader spans; the manual
 	// harness has none, so that behavior is pinned by the feature tests.
 	assert_true(ir.contains("@main"), "main returning !E must generate the C main wrapper");
-	assert_true(!ir.contains("DeadErr"), "Unused FaultDecl must not be emitted");
+	assert_true(!ir.contains("DeadError"), "Unused FaultDecl must not be emitted");
 
 	val any_src = """
 		mod main;
 
-		fault AErr {
+		fault AError {
 		    Missing("Item missing")
 		}
-		fault BErr {
+		fault BError {
 		    TimedOut("Timed out")
 		}
-		fn fa(): i32 ! AErr => AErr.Missing;
-		fn fb(): !BErr => BErr.TimedOut;
+		fn fa(): i32 ! AError => AError.Missing;
+		fn fb(): !BError => BError.TimedOut;
 		fn main() {
 		    val a = fa()?;
 		    val ua = fa()!;
 		    fb()?;
-		    val _s1 = "\${AErr.Missing}";
-		    val _s2 = "\${BErr.TimedOut}";
+		    val _s1 = "\${AError.Missing}";
+		    val _s2 = "\${BError.TimedOut}";
 		    if (a + ua == 0) return;
 		}
 	""";
 
 	val ir2 = gen_ir(any_src, "app/entry.kb");
 	assert_true(ir2.contains("@main"), "fn main() using ? must emit the main wrapper");
-	assert_true(ir2.contains("AErr.Missing"), "AErr variant must be mapped in the fault strings");
-	assert_true(ir2.contains("BErr.TimedOut"), "BErr variant must be mapped in the fault strings");
+	assert_true(ir2.contains("AError.Missing"), "AError variant must be mapped in the fault strings");
+	assert_true(ir2.contains("BError.TimedOut"), "BError variant must be mapped in the fault strings");
 
 
 	println("  [PASS] test_error_union_codegen");

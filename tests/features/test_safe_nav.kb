@@ -42,7 +42,7 @@ fn test_elvis_jump_on_null(p: ?*Inner): bool {
 	return false;
 }
 
-fault NavErr {
+fault NavError {
 	Missing
 }
 
@@ -50,8 +50,8 @@ fn test_bool_safe_return(mid: *Middle): bool {
 	return mid.inner?.is_active;
 }
 
-fn test_elvis_to_eu(mid: *Middle): *Inner ! NavErr {
-	return mid.inner ?: NavErr.Missing;
+fn test_elvis_to_eu(mid: *Middle): *Inner ! NavError {
+	return mid.inner ?: NavError.Missing;
 }
 
 fn test_member_early_return(mid: *Middle): i32 {

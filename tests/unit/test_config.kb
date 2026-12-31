@@ -33,31 +33,31 @@ fn test_toml_parser(): bool {
 	if (doc.get("build.cc", "") != "clang") return false;
 	if (doc.get("test.dir", "") != "my_tests") return false;
 
-	// Default fallback vs explicit ConfigErr.KeyNotFound
+	// Default fallback vs explicit ConfigError.KeyNotFound
 	if (doc.get("nonexistent.key", "fallback") != "fallback") return false;
 	val miss = doc.try_get("nonexistent.key");
-	if (miss !is TomlErr.KeyNotFound) return false;
+	if (miss !is TomlError.KeyNotFound) return false;
 
 	return true;
 }
 
 fn test_config_errors(): bool {
 	val bad_hdr = Toml.parse("[unclosed");
-	if (bad_hdr !is TomlErr.MalformedHeader) return false;
+	if (bad_hdr !is TomlError.MalformedHeader) return false;
 	val bad_line = Toml.parse("not_a_kv_pair");
-	if (bad_line !is TomlErr.MalformedLine) return false;
+	if (bad_line !is TomlError.MalformedLine) return false;
 	val empty_key = Toml.parse("= \"val\"");
-	if (empty_key !is TomlErr.EmptyKey) return false;
+	if (empty_key !is TomlError.EmptyKey) return false;
 	val bad_str = Toml.parse("name = \"unterminated");
-	if (bad_str !is TomlErr.UnterminatedString) return false;
+	if (bad_str !is TomlError.UnterminatedString) return false;
 	val missing_cfg = ProjectConfig.load("build/__missing_manifest__.toml");
-	if (missing_cfg !is ConfigErr.ManifestNotFound) return false;
+	if (missing_cfg !is ConfigError.ManifestNotFound) return false;
 	val bad_arr = Toml.parse("cflags = [\"-O2\"");
-	if (bad_arr !is TomlErr.MalformedArray) return false;
+	if (bad_arr !is TomlError.MalformedArray) return false;
 	val bad_arr_str = Toml.parse("cflags = [\"unterminated]");
-	if (bad_arr_str !is TomlErr.UnterminatedString) return false;
+	if (bad_arr_str !is TomlError.UnterminatedString) return false;
 	val bad_arr_sep = Toml.parse("cflags = [\"-O2\" \"-g\"]");
-	if (bad_arr_sep !is TomlErr.MalformedArray) return false;
+	if (bad_arr_sep !is TomlError.MalformedArray) return false;
 	return true;
 }
 
@@ -78,7 +78,7 @@ fn test_toml_arrays(): bool {
 	if (!ldflags.empty()) return false;
 
 	val miss = doc.try_get_list("build.windows.missing");
-	if (miss !is TomlErr.KeyNotFound) return false;
+	if (miss !is TomlError.KeyNotFound) return false;
 
 	val cmd = doc.get("build.windows.cmd", "");
 	return cmd == "set \"TMP=%CD%\\build\" && {cc} -o {output} {input} {cflags} {ldflags}";
@@ -292,11 +292,11 @@ fn test_library_config_and_errors(): bool {
 
 	p.write_text("[library]\nname = \"x\"\nversion = \"1.0\"\nformat = \"99\"\n") !: return false;
 	val bad_fmt = LibraryConfig.load(tmp_path);
-	if (bad_fmt !is ConfigErr.UnsupportedFormat) return false;
+	if (bad_fmt !is ConfigError.UnsupportedFormat) return false;
 
 	p.write_text("[library]\nname = \"x\"\n") !: return false;
 	val bad_lib = LibraryConfig.load(tmp_path);
-	if (bad_lib !is ConfigErr.InvalidLibrary) return false;
+	if (bad_lib !is ConfigError.InvalidLibrary) return false;
 	return true;
 }
 
@@ -356,7 +356,7 @@ fn test_kblib_pack_and_resolve_e2e(): bool {
 	bad_proj.dependencies += Dependency("wrong_name", lib_dir.raw);
 	var bad_opts = CompileOptions();
 	val res_bad = resolve_dependencies(bad_proj, bad_opts);
-	return res_bad is CompilerErr.LibraryError;
+	return res_bad is CompilerError.LibraryError;
 }
 
 fn test_unified_kobel_toml_lib_and_workspace(): bool {
@@ -407,7 +407,7 @@ fn test_unified_kobel_toml_lib_and_workspace(): bool {
 		if (bad_toml.exists()) bad_toml.remove() !: {};
 	}
 	val bad_res = ProjectConfig.load(bad_toml.raw);
-	return bad_res is ConfigErr.InvalidLibrary;
+	return bad_res is ConfigError.InvalidLibrary;
 }
 
 fn test_llvm_os_overrides(): bool {

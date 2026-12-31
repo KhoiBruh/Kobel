@@ -107,14 +107,14 @@ fn remove_dir_recursive(p: Path) {
 	p.remove() !: {};
 }
 
-fn copy_dir_recursive(src_p: Path, dst_p: Path): !CompilerErr {
+fn copy_dir_recursive(src_p: Path, dst_p: Path): !CompilerError {
 	dst_p.create_dir_all() !: err -> {
 		println("Error: Failed to create staging directory '${dst_p.raw}' (${err}).");
-		return CompilerErr.OutputWriteFailed;
+		return CompilerError.OutputWriteFailed;
 	};
 	val entries = src_p.list_dir() !: err -> {
 		println("Error: Failed to list directory '${src_p.raw}' (${err}).");
-		return CompilerErr.SourceReadFailed;
+		return CompilerError.SourceReadFailed;
 	};
 	for (entry in entries) {
 		if (entry in [".", ".."]) continue;
@@ -125,27 +125,27 @@ fn copy_dir_recursive(src_p: Path, dst_p: Path): !CompilerErr {
 		} else {
 			val data = s.read_text() !: err -> {
 				println("Error: Failed to read '${s.raw}' (${err}).");
-				return CompilerErr.SourceReadFailed;
+				return CompilerError.SourceReadFailed;
 			};
 			d.write_text(data) !: err -> {
 				println("Error: Failed to write '${d.raw}' (${err}).");
-				return CompilerErr.OutputWriteFailed;
+				return CompilerError.OutputWriteFailed;
 			};
 		}
 	}
 }
 
-fn load_library_config_required(manifest_path: str, dep_label: str): LibraryConfig ! CompilerErr =>
+fn load_library_config_required(manifest_path: str, dep_label: str): LibraryConfig ! CompilerError =>
 	LibraryConfig.load(manifest_path) !: err -> {
 		println("Error: Invalid library manifest for '${dep_label}' at '${manifest_path}' (${err}).");
-		return CompilerErr.LibraryError;
+		return CompilerError.LibraryError;
 	};
 
-fn unpack_kblib(config: *ProjectConfig, archive_p: Path, dep_name: str): Path ! CompilerErr {
+fn unpack_kblib(config: *ProjectConfig, archive_p: Path, dep_name: str): Path ! CompilerError {
 	if (config.unpack_cmd.empty()) {
 		println("Error: Missing unpack command template for '.kblib' dependency '${dep_name}'.");
 		println("  Configure [archive.<os>] unpack_cmd = '...' in kobel.toml.");
-		return CompilerErr.LibraryError;
+		return CompilerError.LibraryError;
 	}
 
 	val cache_root = Path("build/.kblib_cache");
@@ -162,30 +162,30 @@ fn unpack_kblib(config: *ProjectConfig, archive_p: Path, dep_name: str): Path ! 
 	if (cache_dir.exists()) remove_dir_recursive(cache_dir);
 	cache_dir.create_dir_all() !: err -> {
 		println("Error: Failed to create cache directory '${cache_dir.raw}' (${err}).");
-		return CompilerErr.OutputWriteFailed;
+		return CompilerError.OutputWriteFailed;
 	};
 
 	val cmd = expand_archive_cmd(config.unpack_cmd, archive_p.raw, cache_dir.raw);
 	val exit_code = Process.exec(cmd) !: err -> {
 		println("Error: Could not launch unpack command for '${archive_p.raw}' (${err}).");
 		println("  cmd was '${cmd}'");
-		return CompilerErr.LibraryError;
+		return CompilerError.LibraryError;
 	};
 	if (exit_code != 0) {
 		remove_dir_recursive(cache_dir);
 		println("Error: Failed to unpack '${archive_p.raw}' (exit code ${exit_code}).");
 		println("  cmd was '${cmd}'");
-		return CompilerErr.LibraryError;
+		return CompilerError.LibraryError;
 	}
 
 	stamp_path.write_text(current_stamp) !: err -> {
 		println("Error: Failed to write kblib stamp '${stamp_path.raw}' (${err}).");
-		return CompilerErr.OutputWriteFailed;
+		return CompilerError.OutputWriteFailed;
 	};
 	return cache_dir;
 }
 
-pub fn resolve_dependencies(config: *ProjectConfig, opts: &CompileOptions): !CompilerErr {
+pub fn resolve_dependencies(config: *ProjectConfig, opts: &CompileOptions): !CompilerError {
 	if (config.dependencies.empty()) return;
 
 	for (dep in config.dependencies) {
@@ -196,7 +196,7 @@ pub fn resolve_dependencies(config: *ProjectConfig, opts: &CompileOptions): !Com
 				lib_root = unpack_kblib(config, dep_p, dep.name)?;
 			} else {
 				println("Error: Dependency '${dep.name}' not found at '${dep.path}'.");
-				return CompilerErr.LibraryError;
+				return CompilerError.LibraryError;
 			}
 		}
 
@@ -209,7 +209,7 @@ pub fn resolve_dependencies(config: *ProjectConfig, opts: &CompileOptions): !Com
 			manifest_path = kobel_p.raw;
 		} else {
 			println("Error: Invalid library '${dep.name}': missing 'kblib.toml' or 'kobel.toml' in '${lib_root.raw}'.");
-			return CompilerErr.LibraryError;
+			return CompilerError.LibraryError;
 		}
 
 		val lib_cfg = load_library_config_required(manifest_path, dep.name)?;
@@ -218,7 +218,7 @@ pub fn resolve_dependencies(config: *ProjectConfig, opts: &CompileOptions): !Com
 				"Error: Dependency key '${dep.name}' does not match library name " +
 				"'${lib_cfg.name}' in '${manifest_path}'."
 			);
-			return CompilerErr.LibraryError;
+			return CompilerError.LibraryError;
 		}
 
 		val src_dir = if (lib_cfg.src == ".") lib_root else lib_root.join(lib_cfg.src);
@@ -227,7 +227,7 @@ pub fn resolve_dependencies(config: *ProjectConfig, opts: &CompileOptions): !Com
 				"Error: Library '${dep.name}' declares src='${lib_cfg.src}', " +
 				"but directory '${src_dir.raw}' does not exist."
 			);
-			return CompilerErr.LibraryError;
+			return CompilerError.LibraryError;
 		}
 
 		opts.extra_roots += src_dir.raw;
@@ -240,19 +240,19 @@ pub fn resolve_dependencies(config: *ProjectConfig, opts: &CompileOptions): !Com
 	}
 }
 
-pub fn cmd_pack(manifest_path: str, lib_dir: str, out_path: str): !CompilerErr {
+pub fn cmd_pack(manifest_path: str, lib_dir: str, out_path: str): !CompilerError {
 	val config = load_project_config_optional(manifest_path)?;
 	if (config.pack_cmd.empty()) {
 		println("Error: Missing pack command template.");
 		println("  Configure [archive.<os>] pack_cmd = '...' in kobel.toml.");
-		return CompilerErr.LibraryError;
+		return CompilerError.LibraryError;
 	}
 
 	val dir = if (lib_dir.empty()) "." else lib_dir;
 	val dir_p = Path(dir);
 	if (!dir_p.is_dir()) {
 		println("Error: Library directory not found: '${dir}'.");
-		return CompilerErr.LibraryError;
+		return CompilerError.LibraryError;
 	}
 
 	val kblib_manifest = dir_p.join("kblib.toml");
@@ -265,7 +265,7 @@ pub fn cmd_pack(manifest_path: str, lib_dir: str, out_path: str): !CompilerErr {
 		lib_manifest_path = kobel_manifest.raw;
 	} else {
 		println("Error: Missing 'kblib.toml' or 'kobel.toml' in '${dir}'.");
-		return CompilerErr.LibraryError;
+		return CompilerError.LibraryError;
 	}
 
 	val lib_cfg = load_library_config_required(lib_manifest_path, dir)?;
@@ -275,7 +275,7 @@ pub fn cmd_pack(manifest_path: str, lib_dir: str, out_path: str): !CompilerErr {
 			"Error: Library '${lib_cfg.name}' declares src='${lib_cfg.src}', " +
 			"but directory '${src_dir.raw}' does not exist."
 		);
-		return CompilerErr.LibraryError;
+		return CompilerError.LibraryError;
 	}
 
 	val out = if (out_path.empty()) "${lib_cfg.name}-${lib_cfg.version}.kblib" else out_path;
@@ -302,13 +302,13 @@ pub fn cmd_pack(manifest_path: str, lib_dir: str, out_path: str): !CompilerErr {
 	staged_kblib.write_text(lib_cfg.to_kblib_toml(lib_manifest_path, ".")) !: err -> {
 		remove_dir_recursive(stage_dir);
 		println("Error: Failed to write staged kblib.toml (${err}).");
-		return CompilerErr.OutputWriteFailed;
+		return CompilerError.OutputWriteFailed;
 	};
 
 	val raw_entries = stage_dir.list_dir() !: err -> {
 		remove_dir_recursive(stage_dir);
 		println("Error: Failed to list staging directory '${stage_dir.raw}' (${err}).");
-		return CompilerErr.LibraryError;
+		return CompilerError.LibraryError;
 	};
 	var sorted_entries = List<str>();
 	for (entry in raw_entries) {
@@ -325,13 +325,13 @@ pub fn cmd_pack(manifest_path: str, lib_dir: str, out_path: str): !CompilerErr {
 		remove_dir_recursive(stage_dir);
 		println("Error: Could not launch pack command (${err}).");
 		println("  cmd was '${cmd}'");
-		return CompilerErr.LibraryError;
+		return CompilerError.LibraryError;
 	};
 	remove_dir_recursive(stage_dir);
 	if (exit_code != 0 || !out_p.exists()) {
 		println("Error: Failed to pack '${dir}' into '${out}' (exit code ${exit_code}).");
 		println("  cmd was '${cmd}'");
-		return CompilerErr.LibraryError;
+		return CompilerError.LibraryError;
 	}
 
 	println("[SUCCESS] Packed library: ${out}");

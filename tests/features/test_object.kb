@@ -4,7 +4,7 @@ use std.memory.Heap;
 use std.process.Process;
 use std.system.System;
 
-use testsupport.objdefs.MathErr;
+use testsupport.objdefs.MathError;
 use testsupport.objdefs.MathObj;
 use testsupport.objdefs.MathObj as M;
 
@@ -43,7 +43,7 @@ fn run_tests(): i32 {
 	if (ok_val != 15) return 11;
 
 	val bad_val = MathObj.checked_pos(-1) !: err -> {
-		if (err !is MathErr.NegativeInput) return 12;
+		if (err !is MathError.NegativeInput) return 12;
 		yield 99;
 	};
 	if (bad_val != 99) return 13;

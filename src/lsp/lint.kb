@@ -286,13 +286,13 @@ fn find_token_index_at_or_after(*tokens: List<Token>, line1: usz, col1: usz): us
 	return tokens.len;
 }
 
-fn find_token_index_exact(*tokens: List<Token>, line1: usz, col1: usz): usz ! IndexErr {
+fn find_token_index_exact(*tokens: List<Token>, line1: usz, col1: usz): usz ! IndexError {
 	val idx = find_token_index_at_or_after(tokens, line1, col1);
 	if (idx < tokens.len) {
 		val tok = tokens[idx];
 		if (tok.span.line == line1 && tok.span.col == col1) return idx;
 	}
-	return IndexErr.NotFound;
+	return IndexError.NotFound;
 }
 
 fn find_matching_delim_index(
@@ -300,8 +300,8 @@ fn find_matching_delim_index(
 	open_idx: usz,
 	open_ty: TokenType,
 	close_ty: TokenType
-): usz ! IndexErr {
-	if (open_idx >= tokens.len || tokens[open_idx].type != open_ty) return IndexErr.NotFound;
+): usz ! IndexError {
+	if (open_idx >= tokens.len || tokens[open_idx].type != open_ty) return IndexError.NotFound;
 	var depth = 1;
 	var i = open_idx + 1;
 	while (i < tokens.len) {
@@ -313,7 +313,7 @@ fn find_matching_delim_index(
 		}
 		i++;
 	}
-	return IndexErr.NotFound;
+	return IndexError.NotFound;
 }
 
 fn is_empty_ident(ast: *AstStore, eid: ExprId): bool {
@@ -832,19 +832,19 @@ impl LintCollector {
 		return self.types.type_kind(ty) == DataType.BOOL;
 	}
 
-	fn find_if_cond_parens(*self, if_sid: StmtId): Pair<Token, Token> ! IndexErr {
+	fn find_if_cond_parens(*self, if_sid: StmtId): Pair<Token, Token> ! IndexError {
 		val sp = self.ast.stmt_span(if_sid);
 		val start = find_token_index_at_or_after(self.tokens, sp.line, sp.col);
 		var idx = start;
 		while (idx < self.tokens.len && self.tokens[idx].type != TokenType.OPEN_PAREN) {
 			if (idx > start + 4) {
-				return IndexErr.NotFound;
+				return IndexError.NotFound;
 			}
 			idx++;
 		}
-		if (idx >= self.tokens.len) return IndexErr.NotFound;
+		if (idx >= self.tokens.len) return IndexError.NotFound;
 		val lparen = self.tokens[idx];
-		val close_idx = find_matching_delim_index(self.tokens, idx, TokenType.OPEN_PAREN, TokenType.CLOSE_PAREN) !: return IndexErr.NotFound;
+		val close_idx = find_matching_delim_index(self.tokens, idx, TokenType.OPEN_PAREN, TokenType.CLOSE_PAREN) !: return IndexError.NotFound;
 		return Pair(lparen, self.tokens[close_idx]);
 	}
 

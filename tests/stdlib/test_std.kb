@@ -22,16 +22,16 @@ impl WriteTo for Tag {
 	}
 }
 
-use std.collections.CollectionErr;
+use std.collections.CollectionError;
 use std.collections.List;
 
 use std.collections.HashMap;
 use std.collections.HashSet;
 
-use std.filesystem.FsErr;
+use std.filesystem.FsError;
 use std.filesystem.Path;
 use std.filesystem.File;
-use std.system.SysErr;
+use std.system.SysError;
 use std.system.System;
 use std.process.Process;
 
@@ -111,11 +111,11 @@ fn test_collections(): bool {
 		if (list.len != 4 || !(40 in list) || list.contains(99)) return false;
 		if ((list.index_of(40) !: 999 as usz) != 2) return false;
 		val l_miss = list.index_of(99);
-		if (l_miss !is CollectionErr.NotFound) return false;
+		if (l_miss !is CollectionError.NotFound) return false;
 		if ((list.index_where { x -> x >= 35 } !: 999 as usz) != 2) return false;
 		if ((list.last_index_where { x -> x >= 20 } !: 999 as usz) != 3) return false;
 		val lw_miss = list.index_where { x -> x > 999 };
-		if (lw_miss !is CollectionErr.NotFound) return false;
+		if (lw_miss !is CollectionError.NotFound) return false;
 		if (list.first_or(-1) { x -> x > 25 } != 40) return false;
 		if (list.first_or(-1) { x -> x > 100 } != -1) return false;
 		val p40 = list.find { x -> x == 40 };
@@ -134,9 +134,9 @@ fn test_collections(): bool {
 
 		var empty_c = List<i32>();
 		val pop_e = empty_c.pop();
-		if (pop_e !is CollectionErr.Empty) return false;
+		if (pop_e !is CollectionError.Empty) return false;
 		val rem_e = empty_c.remove_at(0);
-		if (rem_e !is CollectionErr.OutOfBounds) return false;
+		if (rem_e !is CollectionError.OutOfBounds) return false;
 
 		var rlist = List<i32>();
 		for (v in 1..6) rlist += v;
@@ -385,7 +385,7 @@ fn test_str(): bool {
 
 	if ((s.index_of("Kobel") !: 999 as usz) != 7) return false;
 	val s_miss = s.index_of("Missing");
-	if (s_miss !is SearchErr.NotFound) return false;
+	if (s_miss !is SearchError.NotFound) return false;
 
 	if (s.strip_suffix(7) != "Hello, Kobel") return false;
 
@@ -423,7 +423,7 @@ fn test_str(): bool {
 	if (("abc123".index_where { c -> c.is_digit() } !: 999 as usz) != 3) return false;
 	if (("abc123".last_index_where { c -> c.is_digit() } !: 999 as usz) != 5) return false;
 	val sw_miss = "abc".index_where { c -> c.is_digit() };
-	if (sw_miss !is SearchErr.NotFound) return false;
+	if (sw_miss !is SearchError.NotFound) return false;
 	var char_count = 0;
 	"kobel".each { c -> char_count++ };
 	if (char_count != 5) return false;
@@ -495,13 +495,13 @@ fn test_filesystem(): bool {
 	if ((oop_stream.read_all() !: return false) != "Kobel OOP Filesystem - Appended") return false;
 	oop_stream.close();
 
-	// Closed file stream fails with FsErr.NotOpen
+	// Closed file stream fails with FsError.NotOpen
 	val closed_read = oop_stream.read_all();
-	if (closed_read !is FsErr.NotOpen) return false;
+	if (closed_read !is FsError.NotOpen) return false;
 
-	// Missing file fails with FsErr.NotFound; existing empty file returns ""
+	// Missing file fails with FsError.NotFound; existing empty file returns ""
 	val miss_read = Path("build/__no_such_kobel_file__.txt").read_text();
-	if (miss_read !is FsErr.NotFound) return false;
+	if (miss_read !is FsError.NotFound) return false;
 	val empty_file = nested_dir.join("empty.txt");
 	empty_file.write_text("") !: return false;
 	val empty_read = empty_file.read_text() !: return false;
@@ -524,9 +524,9 @@ fn test_system(): bool {
 	}
 	if (System.has_env("__KOBEL_NON_EXISTENT_ENV_VAR_12345__")) return false;
 	val miss_env = System.get_env("__KOBEL_NON_EXISTENT_ENV_VAR_12345__");
-	if (miss_env !is SysErr.EnvNotSet) return false;
+	if (miss_env !is SysError.EnvNotSet) return false;
 	val bad_env = System.get_env("");
-	if (bad_env !is SysErr.InvalidName) return false;
+	if (bad_env !is SysError.InvalidName) return false;
 	return true;
 }
 

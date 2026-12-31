@@ -6,7 +6,7 @@ mod toml;
  * ============================================================================
  */
 
-pub fault TomlErr {
+pub fault TomlError {
 	MalformedHeader("Malformed TOML section header"),
 	MalformedLine("Expected 'key = value' entry in TOML"),
 	EmptyKey("TOML key cannot be empty"),

@@ -27,7 +27,7 @@ impl Compiler {
 	// Compilation Pipeline
 	// ------------------------------------------------------------------------
 
-	pub fn compile(*self): !CompilerErr {
+	pub fn compile(*self): !CompilerError {
 		self.options.compile()?;
 	}
 

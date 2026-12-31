@@ -16,7 +16,7 @@ use std.memory.*;
  * ============================================================================
  */
 
-pub fault SearchErr {
+pub fault SearchError {
 	NotFound("Pattern or matching character not found in string")
 }
 
@@ -77,13 +77,13 @@ impl str {
 		return n;
 	}
 
-	pub fn index_where(*self, predicate: (char) -> bool): usz ! SearchErr {
+	pub fn index_where(*self, predicate: (char) -> bool): usz ! SearchError {
 		for (i in 0..<self.len) if (predicate(self[i])) return i;
-		return SearchErr.NotFound;
+		return SearchError.NotFound;
 	}
 
-	pub fn last_index_where(*self, predicate: (char) -> bool): usz ! SearchErr {
-		if (self.len == 0) return SearchErr.NotFound;
+	pub fn last_index_where(*self, predicate: (char) -> bool): usz ! SearchError {
+		if (self.len == 0) return SearchError.NotFound;
 
 		var i = self.len - 1;
 		while (true) {
@@ -92,7 +92,7 @@ impl str {
 			i--;
 		}
 
-		return SearchErr.NotFound;
+		return SearchError.NotFound;
 	}
 
 	pub fn filter(*self, predicate: (char) -> bool): str {
@@ -142,9 +142,9 @@ impl str {
 		return true;
 	}
 
-	pub fn index_of(*self, sub: str): usz ! SearchErr {
+	pub fn index_of(*self, sub: str): usz ! SearchError {
 		if (sub.empty()) return 0;
-		if (self.len < sub.len) return SearchErr.NotFound;
+		if (self.len < sub.len) return SearchError.NotFound;
 
 		val max_start = self.len - sub.len;
 		for (i in 0..max_start) {
@@ -159,7 +159,7 @@ impl str {
 			if (matched) return i;
 		}
 
-		return SearchErr.NotFound;
+		return SearchError.NotFound;
 	}
 
 	pub fn strip_prefix(*self, prefix: str): str =>
@@ -171,7 +171,7 @@ impl str {
 	pub fn strip_suffix(*self, suffix: str): str =>
 		if (self.ends_with(suffix)) self.slice(0, self.len - suffix.len) else self;
 
-	pub fn split_once(*self, sep: str): Pair<str, str> ! SearchErr {
+	pub fn split_once(*self, sep: str): Pair<str, str> ! SearchError {
 		val idx = self.index_of(sep)?;
 		return Pair<str, str>(self.slice(0, idx), self.slice(idx + sep.len));
 	}

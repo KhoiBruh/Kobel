@@ -530,7 +530,7 @@ fn lf_lower_stmt(fb: &FnBuilder, m: &Module, sid: StmtId): StmtId {
 	};
 }
 
-pub fn run_lower_for(m: &Module): !IrPassErr {
+pub fn run_lower_for(m: &Module): !IrPassError {
 	for (fi in 0..<m.functions.len) {
 		val fid = FunctionId(fi as u32);
 		val body_opt = m.fn_body(fid);

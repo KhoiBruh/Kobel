@@ -206,12 +206,12 @@ fn test_nullable_destructuring() {
 	assert_eq_i32(ny, 60, "ny == 60");
 }
 
-fault UnpackErr {
+fault UnpackError {
 	Neg
 }
 
-fn positive_or_err(n: i32): i32 ! UnpackErr {
-	if (n < 0) return UnpackErr.Neg;
+fn positive_or_err(n: i32): i32 ! UnpackError {
+	if (n < 0) return UnpackError.Neg;
 	return n;
 }
 

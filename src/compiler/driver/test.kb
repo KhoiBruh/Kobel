@@ -69,7 +69,7 @@ fn collect_test_targets(config: *ProjectConfig, filter: str): List<TestTarget> {
 	return targets;
 }
 
-pub fn cmd_test(manifest_path: str, filter: str): !CompilerErr {
+pub fn cmd_test(manifest_path: str, filter: str): !CompilerError {
 	val config = load_project_config_optional(manifest_path)?;
 	val active_tests = collect_test_targets(config, filter);
 
@@ -167,7 +167,7 @@ pub fn cmd_test(manifest_path: str, filter: str): !CompilerErr {
 		println("");
 		println("[ERROR] The following tests failed:");
 		for (name in failed_names) println("  - ${name}");
-		return CompilerErr.TestsFailed;
+		return CompilerError.TestsFailed;
 	}
 
 	println("");

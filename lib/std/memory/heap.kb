@@ -10,30 +10,30 @@ extern "C" {
 	fn memcpy(dst: &u8, src: *char, n: usz): &u8;
 }
 
-pub fault MemErr {
+pub fault MemError {
 	OutOfMemory("Memory allocation failed (out of memory)")
 }
 
 pub object Heap {
 
 	// Raw byte allocation returning explicit OOM error on failure.
-	pub fn try_alloc(size: usz): &u8 ! MemErr {
+	pub fn try_alloc(size: usz): &u8 ! MemError {
 		val req = if (size == 0) 1 else size;
-		return os_alloc(req) ?: MemErr.OutOfMemory;
+		return os_alloc(req) ?: MemError.OutOfMemory;
 	}
 
 	// Fallible allocation of `count` elements of `T`.
-	pub fn try_create<T>(count: usz = 1): &T ! MemErr {
+	pub fn try_create<T>(count: usz = 1): &T ! MemError {
 		val bytes = count * T.size();
 		val raw = Heap.try_alloc(bytes)?;
 		return raw as &T;
 	}
 
 	// Fallible reallocation of `ptr` to hold `count` elements of `T`.
-	pub fn try_resize<T>(ptr: &T, count: usz): &T ! MemErr {
+	pub fn try_resize<T>(ptr: &T, count: usz): &T ! MemError {
 		val bytes = count * T.size();
 		val req = if (bytes == 0) 1 else bytes;
-		val raw = os_realloc(ptr as &u8, req) ?: return MemErr.OutOfMemory;
+		val raw = os_realloc(ptr as &u8, req) ?: return MemError.OutOfMemory;
 		return raw as &T;
 	}
 

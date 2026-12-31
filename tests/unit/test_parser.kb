@@ -499,15 +499,15 @@ fn test_nested_lambda_in_expr_lambda() {
 
 fn test_error_union_parsing() {
 	val src = """
-		fault IoErr {
+		fault IoError {
 			NotFound("Target path missing"),
 			Code(n: i32)("Failure with status code")
 		}
-		fn f(a: i32 ! IoErr): !IoErr {
+		fn f(a: i32 ! IoError): !IoError {
 			val x = a !: err -> {
 				yield 0;
 			};
-			val y = a !: return IoErr.NotFound;
+			val y = a !: return IoError.NotFound;
 			val z = a?;
 			val w = a!;
 		}
@@ -523,7 +523,7 @@ fn test_error_union_parsing() {
 		val d0k = ast.decl(ast.decl_at(pr.decls, 0)).kind;
 		assert_true(d0k is AstDeclKind.Fault, "First decl must be FaultDecl");
 		if (d0k is AstDeclKind.Fault as flt) {
-			assert_eq_usz(flt.members.len(), 2, "IoErr must parse 2 variants");
+			assert_eq_usz(flt.members.len(), 2, "IoError must parse 2 variants");
 			assert_eq_str(ast.enum_member_at(flt.members, 0).description, "Target path missing", "Unit fault description must parse cleanly");
 			assert_eq_str(ast.enum_member_at(flt.members, 1).description, "Failure with status code", "Payload fault description must parse cleanly");
 		}

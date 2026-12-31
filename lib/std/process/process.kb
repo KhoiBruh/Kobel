@@ -11,17 +11,17 @@ extern "C" {
 	fn exit(code: i32);
 }
 
-pub fault ProcessErr {
+pub fault ProcessError {
 	EmptyCommand("Command string is empty"),
 	SpawnFailed("Failed to launch shell or child process")
 }
 
 pub object Process {
 
-	pub fn exec(cmd: str): i32 ! ProcessErr {
-		if (cmd.empty()) return ProcessErr.EmptyCommand;
+	pub fn exec(cmd: str): i32 ! ProcessError {
+		if (cmd.empty()) return ProcessError.EmptyCommand;
 		val rc = system(cmd.c_str());
-		if (rc < 0) return ProcessErr.SpawnFailed;
+		if (rc < 0) return ProcessError.SpawnFailed;
 		return rc;
 	}
 

@@ -22,11 +22,11 @@ fn test_json_and_uri() {
 	assert_eq_str(arr.at(1).str_val, "A", "JSON unicode escape \\u0041");
 
 	val bad_empty = JsonValue.parse("");
-	assert_true(bad_empty is JsonErr.EmptyInput, "empty JSON fails with EmptyInput");
+	assert_true(bad_empty is JsonError.EmptyInput, "empty JSON fails with EmptyInput");
 	val bad_str = JsonValue.parse("\"unterminated");
-	assert_true(bad_str is JsonErr.UnterminatedString, "unterminated JSON string fails");
+	assert_true(bad_str is JsonError.UnterminatedString, "unterminated JSON string fails");
 	val bad_obj = JsonValue.parse("{\"a\":}");
-	assert_true(bad_obj is JsonErr.UnexpectedToken, "invalid JSON value fails");
+	assert_true(bad_obj is JsonError.UnexpectedToken, "invalid JSON value fails");
 
 	val raw_path = "C:/Users/Admin/CLionProjects/Kobel/src/main.kb";
 	val uri = path_to_uri(raw_path);
@@ -238,13 +238,13 @@ fn test_preloaded_stdlib_no_duplicate_diagnostics() {
 fn test_error_union_lsp() {
 	val src = """mod err_lsp_sample;
 
-fault NetErr {
+fault NetError {
 	Timeout("Connection timed out"),
 	Closed(code: i32)("Peer closed connection")
 }
 
-fn connect(ok: bool): i32 ! NetErr {
-	if (!ok) return NetErr.Closed(500);
+fn connect(ok: bool): i32 ! NetError {
+	if (!ok) return NetError.Closed(500);
 	return 1;
 }
 
@@ -256,7 +256,7 @@ pub fn run(ok: bool): i32 {
 		is .Closed as c -> c.code;
 	};
 	val fallback = connect(false) !: err -> {
-		if (err is NetErr.Timeout) yield -2;
+		if (err is NetError.Timeout) yield -2;
 		yield code;
 	};
 	return fallback;
@@ -269,13 +269,13 @@ pub fn run(ok: bool): i32 {
 	val syms = AnalysisResult.document_symbols(src);
 	var saw_fault = false;
 	for (sym in syms.arr_val) {
-		if (sym.get_or("name", "") == "NetErr") saw_fault = true;
+		if (sym.get_or("name", "") == "NetError") saw_fault = true;
 	}
-	assert_true(saw_fault, "document_symbols must include NetErr fault");
+	assert_true(saw_fault, "document_symbols must include NetError fault");
 
 	val dot_pos = find_line_col(src, ".Timeout ->");
 	val dot_def = analysis.definition_at(path_to_uri(p), dot_pos.first, dot_pos.second + 2);
-	assert_true(!dot_def.is_null(), "go-to-definition on .Timeout in error union when-arm must resolve to NetErr.Timeout");
+	assert_true(!dot_def.is_null(), "go-to-definition on .Timeout in error union when-arm must resolve to NetError.Timeout");
 
 	println("  [PASS] test_error_union_lsp");
 }
@@ -1401,7 +1401,7 @@ fn test_inlay_hints() {
 
 use std.collections.*;
 
-fault DemoErr {
+fault DemoError {
 	Fail
 }
 
@@ -1409,7 +1409,7 @@ struct BoxVal {
 	pub v: i64
 }
 
-fn might_fail(ok: bool): i64 ! DemoErr => if (ok) 42 else DemoErr.Fail;
+fn might_fail(ok: bool): i64 ! DemoError => if (ok) 42 else DemoError.Fail;
 
 fn add_arrow(a: i64, b: i64) => a + b;
 
@@ -1448,7 +1448,7 @@ fn run_demo(): i64 {
 	assert_true(has_inlay_label(hints, ": List<i64>"), "must pretty-format generic List<i64>");
 	assert_true(has_inlay_label(hints, ": HashMap<str, i64>"), "must pretty-format generic HashMap<str, i64>");
 	assert_true(has_inlay_label(hints, ": str"), "must infer str for destructured p_second");
-	assert_true(has_inlay_label(hints, ": DemoErr"), "must infer DemoErr for catch err");
+	assert_true(has_inlay_label(hints, ": DemoError"), "must infer DemoError for catch err");
 
 	// Explicit type annotation (`val explicit_num: i64 = 10;`, line 20 0-based) must NOT emit a hint
 	val explicit_line_hints = a.inlay_hints(20, 20);

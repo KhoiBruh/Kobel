@@ -204,13 +204,13 @@ enum Shape {
 }
 
 fn test_error_union_formatting() {
-	val code = """fault IoErr {
+	val code = """fault IoError {
 	NotFound("Resource not found"),
 	Fail(code: i32)("Failure with status")
 }
 
-fn run(x: i32 ! IoErr): !IoErr {
-	val a = x !: return IoErr.NotFound;
+fn run(x: i32 ! IoError): !IoError {
+	val a = x !: return IoError.NotFound;
 	val b = x !: err -> {
 		yield 0;
 	};
@@ -226,11 +226,11 @@ fn main() {
 	val once = format_source(code, FormatOptions());
 	val twice = format_source(once, FormatOptions());
 	assert_eq_str(twice, once, "fault and error union formatting must be idempotent");
-	assert_true(("fault IoErr {" in once), "fault declaration must survive");
+	assert_true(("fault IoError {" in once), "fault declaration must survive");
 	assert_true(("NotFound(\"Resource not found\")," in once), "unit fault description must preserve formatting");
 	assert_true(("Fail(code: i32)(\"Failure with status\")" in once), "payload fault description must preserve formatting");
-	assert_true(("fn run(x: i32 ! IoErr): !IoErr {" in once), "T ! E and !E types must preserve spacing");
-	assert_true(("val a = x !: return IoErr.NotFound;" in once), "!: return handler must not duplicate semicolons");
+	assert_true(("fn run(x: i32 ! IoError): !IoError {" in once), "T ! E and !E types must preserve spacing");
+	assert_true(("val a = x !: return IoError.NotFound;" in once), "!: return handler must not duplicate semicolons");
 	assert_true(("val b = x !: err -> {" in once), "!: err -> { ... } must preserve formatting");
 	assert_true(("val c = x?;" in once), "postfix ? must preserve formatting");
 	assert_true(("val d = x!;" in once), "postfix ! must preserve formatting");

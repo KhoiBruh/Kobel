@@ -26,7 +26,7 @@ impl Kobel {
 
 	pub new(args: Slice<str>) => Self(args);
 
-	pub fn run(*self): !CompilerErr {
+	pub fn run(*self): !CompilerError {
 		if (self.args.len < 2) {
 			self.print_usage();
 			return;
@@ -83,9 +83,9 @@ impl Kobel {
 		self.print_usage();
 	}
 
-	fn run_build(*self): !CompilerErr => Compiler.build("kobel.toml");
+	fn run_build(*self): !CompilerError => Compiler.build("kobel.toml");
 
-	fn run_project(*self): !CompilerErr {
+	fn run_project(*self): !CompilerError {
 		var extra_args = List<str>();
 		for (i in 2..<self.args.len) {
 			extra_args += self.args[i];
@@ -93,19 +93,19 @@ impl Kobel {
 		Compiler.run_project("kobel.toml", extra_args)?;
 	}
 
-	fn run_test(*self): !CompilerErr {
+	fn run_test(*self): !CompilerError {
 		val filter = if (self.args.len >= 3) self.args[2] else "";
 		Compiler.test("kobel.toml", filter)?;
 	}
 
-	fn run_snap(*self): !CompilerErr {
+	fn run_snap(*self): !CompilerError {
 		val update = self.args.len >= 3 && self.args[2] == "--update";
 		Compiler.snap("kobel.toml", update)?;
 	}
 
-	fn run_fixpoint(*self): !CompilerErr => Compiler.fixpoint("kobel.toml");
+	fn run_fixpoint(*self): !CompilerError => Compiler.fixpoint("kobel.toml");
 
-	fn run_pack(*self): !CompilerErr {
+	fn run_pack(*self): !CompilerError {
 		var lib_dir = ".";
 		var out_path = "";
 		var i = 2;
@@ -122,10 +122,10 @@ impl Kobel {
 		Compiler.pack("kobel.toml", lib_dir, out_path)?;
 	}
 
-	fn run_inspect(*self): !CompilerErr {
+	fn run_inspect(*self): !CompilerError {
 		if (self.args.len < 3) {
 			println("Usage: kobel inspect <source.kb> [-o out.html]");
-			return CompilerErr.SourceReadFailed;
+			return CompilerError.SourceReadFailed;
 		}
 		var input_path = "";
 		var out_path = "";
@@ -142,15 +142,15 @@ impl Kobel {
 		}
 		if (input_path.empty()) {
 			println("Usage: kobel inspect <source.kb> [-o out.html]");
-			return CompilerErr.SourceReadFailed;
+			return CompilerError.SourceReadFailed;
 		}
 		Compiler.inspect(input_path, out_path)?;
 	}
 
-	fn run_fmt(*self): !CompilerErr {
+	fn run_fmt(*self): !CompilerError {
 		if (self.args.len < 3) {
 			println("Usage: kobel fmt [-w] <files...>");
-			return CompilerErr.SubprocessFailed;
+			return CompilerError.SubprocessFailed;
 		}
 
 		var write_in_place = false;
@@ -172,10 +172,10 @@ impl Kobel {
 
 		if (files.empty()) {
 			println("Error: No files specified to format");
-			return CompilerErr.SourceReadFailed;
+			return CompilerError.SourceReadFailed;
 		}
 
-		Formatter.format_files(files, write_in_place) !: return CompilerErr.OutputWriteFailed;
+		Formatter.format_files(files, write_in_place) !: return CompilerError.OutputWriteFailed;
 	}
 
 	fn run_lsp(*self) {
@@ -183,7 +183,7 @@ impl Kobel {
 		server.run();
 	}
 
-	fn run_compile(*self): !CompilerErr {
+	fn run_compile(*self): !CompilerError {
 		val cfg = load_project_config_optional("kobel.toml")?;
 		var opts = CompileOptions();
 		apply_project_build_config(opts, cfg);
@@ -234,7 +234,7 @@ impl Kobel {
 
 		if (opts.input_path.empty()) {
 			self.print_usage();
-			return CompilerErr.SourceReadFailed;
+			return CompilerError.SourceReadFailed;
 		}
 
 		var compiler = Compiler(opts);

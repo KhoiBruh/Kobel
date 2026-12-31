@@ -9,7 +9,7 @@ use std.memory.*;
 // Document Representation
 // ============================================================================
 
-pub fault DocumentErr {
+pub fault DocumentError {
 	NotFound("Document is not open in store")
 }
 
@@ -81,8 +81,8 @@ impl DocumentStore {
 		HeapPool.pop(prev);
 	}
 
-	pub fn get_doc(*self, uri: str): Document ! DocumentErr {
-		val p = self.doc_map[uri] ?: return DocumentErr.NotFound;
+	pub fn get_doc(*self, uri: str): Document ! DocumentError {
+		val p = self.doc_map[uri] ?: return DocumentError.NotFound;
 		return p;
 	}
 

@@ -6,7 +6,7 @@ mod config;
  * ============================================================================
  */
 
-pub fault ConfigErr {
+pub fault ConfigError {
 	ManifestNotFound("Project manifest file not found"),
 	ReadFailed("Could not read configuration file"),
 	EmptyManifest("Configuration file is empty"),

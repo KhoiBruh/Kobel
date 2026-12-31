@@ -26,7 +26,7 @@ pub fn file_matches_target_os(file_name: str, target_os: str): bool => when {
 
 pub fn host_target_os(): str => if (System.is_windows()) "windows" else "unix";
 
-pub fn detect_project_root(start_dir: str): str ! LoaderErr {
+pub fn detect_project_root(start_dir: str): str ! LoaderError {
 	var curr = Path(start_dir);
 	var count = 0;
 	while (!curr.empty() && count < 10) {
@@ -43,7 +43,7 @@ pub fn detect_project_root(start_dir: str): str ! LoaderErr {
 		count++;
 	}
 
-	return LoaderErr.ProjectRootNotFound;
+	return LoaderError.ProjectRootNotFound;
 }
 
 // ============================================================================
@@ -52,13 +52,13 @@ pub fn detect_project_root(start_dir: str): str ! LoaderErr {
 
 impl ModuleLoader {
 
-	fn read_source(*self, p: Path): str ! LoaderErr {
+	fn read_source(*self, p: Path): str ! LoaderError {
 		val cache = self.cache;
 		if (cache != null) return cache.read_file(p.raw);
-		return p.read_text() !: return LoaderErr.IoError;
+		return p.read_text() !: return LoaderError.IoError;
 	}
 
-	pub fn find_module_files(*self, module: str): List<ModuleFile> ! LoaderErr {
+	pub fn find_module_files(*self, module: str): List<ModuleFile> ! LoaderError {
 		var modules = List<ModuleFile>();
 		val file = "${module.module_to_rel()}.kb";
 		val dir = module.module_to_rel();
@@ -75,7 +75,7 @@ impl ModuleLoader {
 			// 2. Folder-as-package: <root>/<rel>/
 			val package = path.join(dir);
 			if (package.is_dir()) {
-				val entries = package.list_dir() !: return LoaderErr.IoError;
+				val entries = package.list_dir() !: return LoaderError.IoError;
 				val target_os = host_target_os();
 				var kb_files = entries.filter { e -> e.ends_with(".kb") && file_matches_target_os(e, target_os) };
 				kb_files.sort_by { a, b -> a < b };
@@ -93,12 +93,12 @@ impl ModuleLoader {
 			if (!modules.empty()) return modules;
 		}
 
-		return LoaderErr.ModuleNotFound;
+		return LoaderError.ModuleNotFound;
 	}
 
-	pub fn find_module(*self, module: str): ModuleFile ! LoaderErr {
+	pub fn find_module(*self, module: str): ModuleFile ! LoaderError {
 		val files = self.find_module_files(module)?;
-		if (files.empty()) return LoaderErr.ModuleNotFound;
+		if (files.empty()) return LoaderError.ModuleNotFound;
 		return files[0];
 	}
 

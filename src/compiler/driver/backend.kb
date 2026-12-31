@@ -113,11 +113,11 @@ pub fn expand_cmd_template(
 	return trimmed;
 }
 
-pub fn ensure_dir(path: Path, what: str): !CompilerErr {
+pub fn ensure_dir(path: Path, what: str): !CompilerError {
 	if (path.exists()) return;
 	path.create_dir_all() !: err -> {
 		println("Error: Failed to create ${what} (${err}).");
-		return CompilerErr.OutputWriteFailed;
+		return CompilerError.OutputWriteFailed;
 	};
 }
 
@@ -147,11 +147,11 @@ pub fn exe_cmd_str(path: Path, redirect: str, prefix_dot: bool): str {
 
 impl CompileOptions {
 
-	pub fn link_llvm_object(*self, obj_path: str): !CompilerErr {
+	pub fn link_llvm_object(*self, obj_path: str): !CompilerError {
 		if (self.llvm_obj_cmd.empty()) {
 			println("Error: Missing LLVM object link command template.");
 			println("  Configure [llvm.<os>] obj_cmd = '...' in kobel.toml.");
-			return CompilerErr.BackendFailed;
+			return CompilerError.BackendFailed;
 		}
 		var merged_cflags = List<str>();
 		merged_cflags.extend(self.llvm_cflags);
@@ -183,7 +183,7 @@ impl CompileOptions {
 			if (obj_p.exists()) obj_p.remove() !: {};
 			println("Error: Could not launch linker '${self.llvm_compiler}' (${err})");
 			println("  cmd was '${link_cmd}'");
-			return CompilerErr.BackendFailed;
+			return CompilerError.BackendFailed;
 		};
 		if (exit_code != 0 || !stage.exists()) {
 			if (stage.exists()) stage.remove() !: {};
@@ -194,7 +194,7 @@ impl CompileOptions {
 				println("Error: Object linker produced no executable: ${stage.raw}");
 			}
 			println("  cmd was '${link_cmd}'");
-			return CompilerErr.BackendFailed;
+			return CompilerError.BackendFailed;
 		}
 
 		val old_p = Path("${out}.old");
@@ -203,14 +203,14 @@ impl CompileOptions {
 			out_path.rename_to(old_p) !: err -> {
 				if (obj_p.exists()) obj_p.remove() !: {};
 				println("Error: Could not back up existing executable '${out}' (${err})");
-				return CompilerErr.ExecutableInstallFailed;
+				return CompilerError.ExecutableInstallFailed;
 			};
 		}
 		stage.rename_to(out_path) !: err -> {
 			if (old_p.exists() && !out_path.exists()) old_p.rename_to(out_path) !: {};
 			if (obj_p.exists()) obj_p.remove() !: {};
 			println("Error: Could not move the new executable into place: ${out} (${err})");
-			return CompilerErr.ExecutableInstallFailed;
+			return CompilerError.ExecutableInstallFailed;
 		};
 
 		if (obj_p.exists()) obj_p.remove() !: {};

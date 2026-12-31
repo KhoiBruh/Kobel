@@ -288,7 +288,7 @@ mod compiler.ir.passes;
 
 pub struct IrPass {
 	pub name: str,
-	pub run: *fn(&Module): !IrPassErr
+	pub run: *fn(&Module): !IrPassError
 }
 
 pub struct IrPipeline {

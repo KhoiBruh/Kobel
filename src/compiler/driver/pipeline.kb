@@ -22,7 +22,7 @@ use llvm.*;
 // ============================================================================
 // Compiler Driver Pipeline
 // ============================================================================
-pub fault CompilerErr {
+pub fault CompilerError {
 	SourceReadFailed("Could not read compiler input source file"),
 	LexParseFailed("Lexical or syntax analysis failed"),
 	SemanticFailed("Semantic analysis failed"),
@@ -61,16 +61,16 @@ pub struct CompileOptions {
 
 impl CompileOptions {
 	// Run all compilation passes using value-owned stores.
-	pub fn compile(*self): !CompilerErr {
+	pub fn compile(*self): !CompilerError {
 		val input = self.input_path;
 		val in_path = Path(input);
 		val source = in_path.read_text() !: err -> {
 			println("Error: Could not read source file '${input}' (${err})");
-			return CompilerErr.SourceReadFailed;
+			return CompilerError.SourceReadFailed;
 		};
 		if (source.empty()) {
 			println("Error: Source file is empty: ${input}");
-			return CompilerErr.SourceReadFailed;
+			return CompilerError.SourceReadFailed;
 		}
 		if (!self.quiet) println("[1/4] Loading modules (lex + parse)...");
 		var session = CompilerSession();
@@ -81,7 +81,7 @@ impl CompileOptions {
 			} else {
 				println("Error: Could not parse source file: ${input}");
 			}
-			return CompilerErr.LexParseFailed;
+			return CompilerError.LexParseFailed;
 		}
 		if (!self.quiet) println("  ${session.module_count} module(s) loaded");
 		if (!self.quiet) println("[2/4] Semantic analysis (declarations)...");
@@ -92,23 +92,23 @@ impl CompileOptions {
 		}
 		if (!ok) {
 			print_diagnostics_from_sources(session.errors, input, session.sources);
-			return CompilerErr.SemanticFailed;
+			return CompilerError.SemanticFailed;
 		}
 		self.compile_ir_backend(session)?;
 		return;
 	}
 
-	fn compile_ir_backend(*self, session: &CompilerSession): !CompilerErr {
+	fn compile_ir_backend(*self, session: &CompilerSession): !CompilerError {
 		var lowerer = session.lower_into() !: err -> {
 			println("Error: IR lowering failed (${err}: ${err.detail()})");
-			return CompilerErr.SemanticFailed;
+			return CompilerError.SemanticFailed;
 		};
 		lowerer.ir.verify_level(IrLevel.HIGH) !: err -> {
 			println("Error: IR verification failed (${err}: ${err.detail()})");
 			if (!self.emit_ir_path.empty()) {
 				Path(self.emit_ir_path).write_text(lowerer.ir.format()) !: _ -> {};
 			}
-			return CompilerErr.BackendFailed;
+			return CompilerError.BackendFailed;
 		};
 		var pipe = IrPipeline.default_core(self.verify_each_pass, self.dump_ir_after);
 		pipe.run(lowerer.ir) !: err -> {
@@ -116,19 +116,19 @@ impl CompileOptions {
 			if (!self.emit_ir_path.empty()) {
 				Path(self.emit_ir_path).write_text(lowerer.ir.format()) !: _ -> {};
 			}
-			return CompilerErr.BackendFailed;
+			return CompilerError.BackendFailed;
 		};
 		lowerer.ir.verify_level(IrLevel.CORE) !: err -> {
 			println("Error: Core IR verification failed (${err}: ${err.detail()})");
 			if (!self.emit_ir_path.empty()) {
 				Path(self.emit_ir_path).write_text(lowerer.ir.format()) !: _ -> {};
 			}
-			return CompilerErr.BackendFailed;
+			return CompilerError.BackendFailed;
 		};
 		if (!self.emit_ir_path.empty()) {
 			Path(self.emit_ir_path).write_text(lowerer.ir.format()) !: err -> {
 				println("Error: Failed to write IR file '${self.emit_ir_path}' (${err})");
-				return CompilerErr.OutputWriteFailed;
+				return CompilerError.OutputWriteFailed;
 			};
 			if (!self.only_emit_ll && self.output_bin.empty()) {
 				if (!self.quiet) println("[SUCCESS] Kobel IR written to ${self.emit_ir_path}");
@@ -139,14 +139,14 @@ impl CompileOptions {
 		var cg = IrCodeGen();
 		cg.emit_module(lowerer.ir) !: err -> {
 			println("Error: IR codegen failed (${err}: ${err.detail()})");
-			return CompilerErr.BackendFailed;
+			return CompilerError.BackendFailed;
 		};
 		cg.verify() !: err -> {
 			println("Error: LLVM IR verification failed (${err}: ${err.detail()})");
 			if (self.only_emit_ll) {
 				Path(self.emit_ll_path).write_text(cg.print_ir()) !: _ -> {};
 			}
-			return CompilerErr.BackendFailed;
+			return CompilerError.BackendFailed;
 		};
 		val opt_enum = when (self.opt_level) {
 			1 -> OptLevel.LESS;
@@ -156,7 +156,7 @@ impl CompileOptions {
 		};
 		var tm = LlvmTargetMachine.host_x86(opt_enum) !: err -> {
 			println("Error: Could not create LLVM X86 target machine (${err})");
-			return CompilerErr.BackendFailed;
+			return CompilerError.BackendFailed;
 		};
 		cg.module.set_target_machine(tm);
 		if (self.opt_level > 0) {
@@ -164,13 +164,13 @@ impl CompileOptions {
 			tm.run_passes(cg.module, passes) !: err -> {
 				println("Error: LLVM PassBuilder '${passes}' failed (${err}):");
 				if (!tm.last_error.empty()) println(tm.last_error);
-				return CompilerErr.BackendFailed;
+				return CompilerError.BackendFailed;
 			};
 		}
 		if (self.only_emit_ll) {
 			Path(self.emit_ll_path).write_text(cg.print_ir()) !: err -> {
 				println("Error: Failed to write output file '${self.emit_ll_path}' (${err})");
-				return CompilerErr.OutputWriteFailed;
+				return CompilerError.OutputWriteFailed;
 			};
 			if (!self.quiet) println("[SUCCESS] LLVM IR written to ${self.emit_ll_path}");
 			return;
@@ -184,7 +184,7 @@ impl CompileOptions {
 		tm.emit_to_file(cg.module, obj_tmp.raw, FileType.OBJ) !: err -> {
 			println("Error: LLVM object emission failed (${err}):");
 			if (!tm.last_error.empty()) println(tm.last_error);
-			return CompilerErr.BackendFailed;
+			return CompilerError.BackendFailed;
 		};
 		self.link_llvm_object(obj_tmp.raw)?;
 	}

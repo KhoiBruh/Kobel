@@ -674,8 +674,8 @@ impl BodyChecker {
 		}
 	}
 
-	fn type_param_index(*self, name: str): usz ! CollectionErr {
-		val d = self.decl ?: return CollectionErr.NotFound;
+	fn type_param_index(*self, name: str): usz ! CollectionError {
+		val d = self.decl ?: return CollectionError.NotFound;
 		return d.resolver.subst.names.index_of(name);
 	}
 

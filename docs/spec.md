@@ -295,14 +295,14 @@ val area = when (c) {
 Kobel uses `fault` declarations and explicit error union types (`T ! E` and `!E`) instead of exceptions:
 
 ```kobel
-fault ParseErr {
+fault ParseError {
     Empty("Input string is empty"),
     BadByte(pos: usz, byte: u8)("Unexpected null byte")
 }
 
-fn parse_byte(s: str): u8 ! ParseErr {
-    if (s.empty()) return ParseErr.Empty;
-    if (s[0] == '\0') return ParseErr.BadByte(0, s[0]);
+fn parse_byte(s: str): u8 ! ParseError {
+    if (s.empty()) return ParseError.Empty;
+    if (s[0] == '\0') return ParseError.BadByte(0, s[0]);
     return s[0];
 }
 
@@ -628,20 +628,20 @@ use std.collections.HashMap as Map;
 Standard library modules live in `lib/std/`:
 
 - `std.io`: Console I/O (`print`, `println`).
-- `std.string`: String utilities (`SearchErr`: `index_of`, `index_where`, `last_index_where` returning `usz ! SearchErr`).
-- `std.filesystem`: Typed filesystem error union `FsErr`, stream `File` (`File.open`, `read_all`, `write_all`, `seek`, `tell`, `size`, `flush`), and `Path` (`read_text`, `write_text`, `append_text`, `remove`, `rename_to`, `create_dir`, `create_dir_all`, `list_dir`, `entries`, `open_read`, `open_write`, `open_append`).
-- `std.collections`: Generic dynamic containers & `CollectionErr`:
+- `std.string`: String utilities (`SearchError`: `index_of`, `index_where`, `last_index_where` returning `usz ! SearchError`).
+- `std.filesystem`: Typed filesystem error union `FsError`, stream `File` (`File.open`, `read_all`, `write_all`, `seek`, `tell`, `size`, `flush`), and `Path` (`read_text`, `write_text`, `append_text`, `remove`, `rename_to`, `create_dir`, `create_dir_all`, `list_dir`, `entries`, `open_read`, `open_write`, `open_append`).
+- `std.collections`: Generic dynamic containers & `CollectionError`:
   - `Array<T>`: Owned fixed-size heap array with automatic `drop` (`Array<T>(1, 2, 3)`, `array_filled<T>(n, val)`, `a[i]`, `a[i] = v`, `fill`, `clone`, `as_slice`, `slice`).
   - `Slice<T>`: Non-owning read-only contiguous view (16 bytes, trivially copyable; `s[i]`, `first`, `last`, `slice`, `contains`, `Iterable`).
-  - `List<T>`: Dynamic resizable array (`first`, `last`, `pop`, `remove_at`, `index_of`, `last_index_of`, `index_where`, `last_index_where` returning `!CollectionErr`, `as_slice`, `slice`).
+  - `List<T>`: Dynamic resizable array (`first`, `last`, `pop`, `remove_at`, `index_of`, `last_index_of`, `index_where`, `last_index_where` returning `!CollectionError`, `as_slice`, `slice`).
   - `HashMap<K: Hash, V>`: Hash table.
   - `HashSet<T: Hash>`: Set collection.
   - `StringBuilder`: Efficient string assembly.
-- `std.memory`: Memory allocation utilities (`Allocator` trait implemented by `Arena`, `MemErr`, `Heap` object, `Arena`).
-  - Fallible `Heap.try_alloc`, `Heap.try_create<T>`, `Heap.try_resize<T>` returning `!MemErr`; unwrapping `Heap.create<T>`, `Heap.create_val<T>`, `Heap.resize<T>`, `Heap.free<T>`.
+- `std.memory`: Memory allocation utilities (`Allocator` trait implemented by `Arena`, `MemError`, `Heap` object, `Arena`).
+  - Fallible `Heap.try_alloc`, `Heap.try_create<T>`, `Heap.try_resize<T>` returning `!MemError`; unwrapping `Heap.create<T>`, `Heap.create_val<T>`, `Heap.resize<T>`, `Heap.free<T>`.
   - Bump allocator (`Arena`) for single-point bulk deallocation.
 - `std.traits`: Core traits (`Iterable`, `Hash`, `Stringer`).
-- `std.system` / `std.process`: System and process helpers (`System.get_env` returning `str ! SysErr`, `System.has_env`, `System.is_windows`; `Process.exec` returning `i32 ! ProcessErr`, `Process.exit`).
+- `std.system` / `std.process`: System and process helpers (`System.get_env` returning `str ! SysError`, `System.has_env`, `System.is_windows`; `Process.exec` returning `i32 ! ProcessError`, `Process.exit`).
 
 ---
 
@@ -678,7 +678,7 @@ pub fn main(args: Slice<str>) {
 }
 
 // Or explicitly constrained to a single fault set:
-pub fn main(): !ParseErr {
+pub fn main(): !ParseError {
     val byte = parse_byte("")?;
 }
 ```

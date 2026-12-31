@@ -18,7 +18,7 @@ use config.*;
  * ============================================================================
  */
 
-pub fn cmd_build(manifest_path: str): !CompilerErr {
+pub fn cmd_build(manifest_path: str): !CompilerError {
 	val config = load_project_config_required(manifest_path)?;
 	if (config.package_type == "lib") {
 		val manifest_p = Path(manifest_path);
@@ -44,13 +44,13 @@ pub fn cmd_build(manifest_path: str): !CompilerErr {
 	val stamp = compute_project_stamp(config, manifest_path);
 	stamp_path.write_text(stamp) !: err -> {
 		println("Error: Failed to write build stamp (${err}).");
-		return CompilerErr.OutputWriteFailed;
+		return CompilerError.OutputWriteFailed;
 	};
 
 	println("[SUCCESS] Build complete: ${config.output}");
 }
 
-pub fn cmd_run(manifest_path: str, extra_args: List<str>): !CompilerErr {
+pub fn cmd_run(manifest_path: str, extra_args: List<str>): !CompilerError {
 	val config = load_project_config_required(manifest_path)?;
 	val build_dir = Path("build");
 	ensure_dir(build_dir, "build directory")?;
@@ -92,7 +92,7 @@ pub fn cmd_run(manifest_path: str, extra_args: List<str>): !CompilerErr {
 
 	val run_res = Process.exec(run_cmd) !: err -> {
 		println("Error: Failed to launch target '${config.output}' (${err}).");
-		return CompilerErr.SubprocessFailed;
+		return CompilerError.SubprocessFailed;
 	};
-	if (run_res != 0) return CompilerErr.SubprocessFailed;
+	if (run_res != 0) return CompilerError.SubprocessFailed;
 }

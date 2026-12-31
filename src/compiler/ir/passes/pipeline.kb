@@ -15,12 +15,12 @@ use compiler.ir.*;
  * ============================================================================
  */
 
-pub fault IrPassErr {
+pub fault IrPassError {
 	VerifyFailed(detail: str)("IR pass verification failed"),
 	PassFailed(detail: str)("IR lowering pass failed")
 }
 
-impl IrPassErr {
+impl IrPassError {
 	pub fn detail(*self): str => when (self) {
 		is .VerifyFailed as e -> e.detail;
 		is .PassFailed as e -> e.detail;
@@ -29,7 +29,7 @@ impl IrPassErr {
 
 pub struct IrPass {
 	pub name: str,
-	pub run: *fn(&Module) -> !IrPassErr
+	pub run: *fn(&Module) -> !IrPassError
 }
 
 pub struct IrPipeline {
@@ -43,7 +43,7 @@ impl IrPipeline {
 	pub new(verify_each: bool = false, dump_after: str = "") =>
 		Self(List<IrPass>(), verify_each, dump_after);
 
-	pub fn add(&self, name: str, run: *fn(&Module) -> !IrPassErr) {
+	pub fn add(&self, name: str, run: *fn(&Module) -> !IrPassError) {
 		self.passes += IrPass(name, run);
 	}
 
@@ -60,13 +60,13 @@ impl IrPipeline {
 		return p;
 	}
 
-	pub fn run(*self, m: &Module): !IrPassErr {
+	pub fn run(*self, m: &Module): !IrPassError {
 		for (pass in self.passes) {
 			val fn_ptr = pass.run;
 			fn_ptr(m)?;
 			if (self.verify_each) {
 				m.verify_level(IrLevel.HIGH) !: err -> {
-					return IrPassErr.VerifyFailed("after pass '${pass.name}': ${err}: ${err.detail()}");
+					return IrPassError.VerifyFailed("after pass '${pass.name}': ${err}: ${err.detail()}");
 				};
 			}
 			if (!self.dump_after.empty() && (self.dump_after == pass.name || self.dump_after == "all")) {
@@ -75,7 +75,7 @@ impl IrPipeline {
 			}
 		}
 		m.verify_level(IrLevel.CORE) !: err -> {
-			return IrPassErr.VerifyFailed("Core IR check failed: ${err}: ${err.detail()}");
+			return IrPassError.VerifyFailed("Core IR check failed: ${err}: ${err.detail()}");
 		};
 	}
 

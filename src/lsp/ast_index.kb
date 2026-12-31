@@ -22,7 +22,7 @@ use std.option.Option;
  * ============================================================================
  */
 
-pub fault IndexErr {
+pub fault IndexError {
 	NotFound("Entry not found in semantic index")
 }
 
@@ -442,11 +442,11 @@ impl SemanticIndex {
 		return idx;
 	}
 
-	pub fn get_def(*self, key: str): DefInfo ! IndexErr {
-		val idx_p = self.def_by_key.get(key) ?: return IndexErr.NotFound;
+	pub fn get_def(*self, key: str): DefInfo ! IndexError {
+		val idx_p = self.def_by_key.get(key) ?: return IndexError.NotFound;
 		val idx = idx_p.read();
 		if (idx < self.defs.len) return self.defs.at_ptr(idx).clone();
-		return IndexErr.NotFound;
+		return IndexError.NotFound;
 	}
 
 	pub fn add_ref(&self, r: RefInfo) {
@@ -478,9 +478,9 @@ impl SemanticIndex {
 		}
 	}
 
-	pub fn find_ref_at(*self, file_path: str, line1: usz, col1: usz): RefInfo ! IndexErr {
+	pub fn find_ref_at(*self, file_path: str, line1: usz, col1: usz): RefInfo ! IndexError {
 		val norm = file_path.normalize_path();
-		val list = self.refs_by_file[norm] ?: return IndexErr.NotFound;
+		val list = self.refs_by_file[norm] ?: return IndexError.NotFound;
 		var best = RefInfo("", "", "", 0, 0, 0);
 		var has_match = false;
 		var best_len = 0;
@@ -494,7 +494,7 @@ impl SemanticIndex {
 				}
 			}
 		}
-		if (!has_match) return IndexErr.NotFound;
+		if (!has_match) return IndexError.NotFound;
 		return best;
 	}
 
@@ -627,8 +627,8 @@ impl IndexWalker {
 
 	fn bind_local_idx(
 		&self, name: str, role: SymRole, line: usz, col: usz, type_str: str, is_mut: bool
-	): usz ! IndexErr {
-		if (name.empty() || name == "_") return IndexErr.NotFound;
+	): usz ! IndexError {
+		if (name.empty() || name == "_") return IndexError.NotFound;
 		val tok = if (role == SymRole.PARAM) find_param_token_after(self.tokens, line, col, name)
 			else find_ident_token_after(self.tokens, line, col, name);
 		val r_line = if (tok.span.line > 0) tok.span.line else line;
@@ -662,7 +662,7 @@ impl IndexWalker {
 		self.bind_local_idx(name, role, line, col, type_str, is_mut) !: return;
 	}
 
-	fn lookup_local(*self, name: str): LocalBinding ! IndexErr {
+	fn lookup_local(*self, name: str): LocalBinding ! IndexError {
 		var i = self.scopes.len;
 		while (i > 0) {
 			i--;
@@ -674,7 +674,7 @@ impl IndexWalker {
 				if (b.name == name) return b;
 			}
 		}
-		return IndexErr.NotFound;
+		return IndexError.NotFound;
 	}
 
 	fn mark_mutated(*self, eid: ExprId) {
@@ -779,8 +779,8 @@ impl IndexWalker {
 		};
 	}
 
-	fn resolve_variant_named_type(*self, type_name: str): Pair<str, str> ! IndexErr {
-		if (type_name.empty()) return IndexErr.NotFound;
+	fn resolve_variant_named_type(*self, type_name: str): Pair<str, str> ! IndexError {
+		if (type_name.empty()) return IndexError.NotFound;
 		// 1. BodyChecker-mangled variant type: `<c_enum>__<Variant>`
 		if (type_name !in self.index.c_name_to_key && type_name.len >= 3) {
 			var split_idx = 0;
@@ -813,7 +813,7 @@ impl IndexWalker {
 			if (v_key in self.index.def_by_key) return Pair<str, str>(v_key, vname);
 		}
 		// 3. Unmangled `Enum.Variant` / `Fault.Variant`
-		val (ename, vname) = type_name.split_once(".") !: return IndexErr.NotFound;
+		val (ename, vname) = type_name.split_once(".") !: return IndexError.NotFound;
 		if (!ename.empty() && !vname.empty()) {
 			val e_key = self.index.resolve_visible_symbol_key(self.cur_file, self.cur_mod, ename);
 			if (!e_key.empty()) {
@@ -824,16 +824,16 @@ impl IndexWalker {
 				}
 			}
 		}
-		return IndexErr.NotFound;
+		return IndexError.NotFound;
 	}
 
-	fn resolve_c_inst_key(&self, cname: str): Pair<str, str> ! IndexErr {
+	fn resolve_c_inst_key(&self, cname: str): Pair<str, str> ! IndexError {
 		val base_inst = self.index.c_inst_to_base.get_or(cname, "");
-		if (base_inst.empty()) return IndexErr.NotFound;
-		val (bmod, bname) = base_inst.split_once(":") !: return IndexErr.NotFound;
-		if (bmod.empty() || bname.empty()) return IndexErr.NotFound;
+		if (base_inst.empty()) return IndexError.NotFound;
+		val (bmod, bname) = base_inst.split_once(":") !: return IndexError.NotFound;
+		if (bmod.empty() || bname.empty()) return IndexError.NotFound;
 		val k = self.index.resolve_module_symbol_key(bmod, bname);
-		if (k.empty()) return IndexErr.NotFound;
+		if (k.empty()) return IndexError.NotFound;
 		self.index.mark_import_used(self.cur_file, bmod, bname);
 		return Pair(k, bname);
 	}

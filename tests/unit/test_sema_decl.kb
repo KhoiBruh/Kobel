@@ -204,15 +204,15 @@ fn test_lambda_declaration_restrictions() {
 
 fn test_fault_and_error_union_decl() {
 	val ok_src = """
-		fault IoErr {
+		fault IoError {
 			NotFound("Target file missing"),
 			Fail(code: i32)
 		}
-		fault NetErr {
+		fault NetError {
 			Closed("Connection dropped")
 		}
-		fn read(): i32 ! IoErr { return 1; }
-		fn ping(): !IoErr { return; }
+		fn read(): i32 ! IoError { return 1; }
+		fn ping(): !IoError { return; }
 	""";
 	var l_ok = Lexer(ok_src);
 	var ast = AstStore();
@@ -223,32 +223,32 @@ fn test_fault_and_error_union_decl() {
 	var d_ok = DeclarationCollector(ast, types, symtab);
 	d_ok.collect_program(prog_ok);
 	assert_eq_usz(d_ok.resolver.errors.len, 0, "Valid fault & error union decls must collect cleanly");
-	val sym_flt_opt = d_ok.symtab.lookup("IoErr");
-	assert_true(sym_flt_opt is .SOME, "IoErr symbol must exist");
+	val sym_flt_opt = d_ok.symtab.lookup("IoError");
+	assert_true(sym_flt_opt is .SOME, "IoError symbol must exist");
 	if (sym_flt_opt is .SOME as sid) {
-		assert_true(types.is_fault(symtab[sid.value].type_id), "IoErr symbol must be marked as fault");
+		assert_true(types.is_fault(symtab[sid.value].type_id), "IoError symbol must be marked as fault");
 	}
-	val ei_io_opt = types.find_enum("IoErr");
-	assert_true(ei_io_opt is .SOME, "IoErr EnumInfo must exist");
+	val ei_io_opt = types.find_enum("IoError");
+	assert_true(ei_io_opt is .SOME, "IoError EnumInfo must exist");
 	if (ei_io_opt is .SOME as eid) {
 		val ei_io = types[eid.value];
 		val m0 = ei_io.find_member_idx("NotFound");
 		val m1 = ei_io.find_member_idx("Fail");
-		assert_true(m0 is .SOME && m1 is .SOME, "IoErr members must exist");
+		assert_true(m0 is .SOME && m1 is .SOME, "IoError members must exist");
 		if (m0 is .SOME as i0 && m1 is .SOME as i1) {
 			val mem0 = ei_io.members[i0.value];
 			val mem1 = ei_io.members[i1.value];
 			assert_true(mem0.err_code == 1 && mem1.err_code == 2, "Fault variants must receive sequential global err_codes");
 			assert_eq_str(mem0.description, "Target file missing", "Explicit fault description must be recorded");
-			assert_eq_str(mem1.description, "IoErr.Fail", "Default fault description must be Fault.Variant");
+			assert_eq_str(mem1.description, "IoError.Fail", "Default fault description must be Fault.Variant");
 		}
 	}
-	val ei_net_opt = types.find_enum("NetErr");
-	assert_true(ei_net_opt is .SOME, "NetErr EnumInfo must exist");
+	val ei_net_opt = types.find_enum("NetError");
+	assert_true(ei_net_opt is .SOME, "NetError EnumInfo must exist");
 	if (ei_net_opt is .SOME as eid) {
 		val ei_net = types[eid.value];
 		val mn = ei_net.find_member_idx("Closed");
-		assert_true(mn is .SOME, "NetErr.Closed must exist");
+		assert_true(mn is .SOME, "NetError.Closed must exist");
 		if (mn is .SOME as iv) {
 			assert_true(ei_net.members[iv.value].err_code == 3, "Subsequent fault must continue global err_code sequence");
 		}

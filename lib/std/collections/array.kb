@@ -11,7 +11,7 @@ use std.traits.*;
  * `a[i] = v`), `Array<T>(1, 2, 3)`, `Array<T>.filled(n, val)`, `fill`, `clone`,
  * `as_slice`, `slice`, and `for (item in a)` iteration.
  */
-pub fault CollectionErr {
+pub fault CollectionError {
 	NotFound("Element not found in collection"),
 	Empty("Collection is empty"),
 	OutOfBounds("Collection index out of range")
@@ -76,7 +76,7 @@ impl Array<T> {
 		self.len = len;
 	}
 
-	pub fn try_reset_uninit(&self, len: usz): none ! MemErr {
+	pub fn try_reset_uninit(&self, len: usz): none ! MemError {
 		if (self.len > 0) {
 			Heap.free(self.data);
 			self.data = Heap.null_ptr<T>();
@@ -105,13 +105,13 @@ impl Array<T> {
 
 	pub fn empty(*self) => self.len == 0;
 
-	pub fn first(*self): T ! CollectionErr {
-		if (self.len == 0) return CollectionErr.Empty;
+	pub fn first(*self): T ! CollectionError {
+		if (self.len == 0) return CollectionError.Empty;
 		return raw_read(self.data, 0);
 	}
 
-	pub fn last(*self): T ! CollectionErr {
-		if (self.len == 0) return CollectionErr.Empty;
+	pub fn last(*self): T ! CollectionError {
+		if (self.len == 0) return CollectionError.Empty;
 		return raw_read(self.data, self.len - 1);
 	}
 
@@ -180,7 +180,7 @@ pub fn array_uninit<T>(len: usz): Array<T> {
 	return a;
 }
 
-pub fn try_array_uninit<T>(len: usz): Array<T> ! MemErr {
+pub fn try_array_uninit<T>(len: usz): Array<T> ! MemError {
 	var a = Array<T>();
 	a.try_reset_uninit(len)?;
 	return a;
@@ -209,13 +209,13 @@ impl Slice<T> {
 
 	pub fn empty(*self) => self.len == 0;
 
-	pub fn first(*self): T ! CollectionErr {
-		if (self.len == 0) return CollectionErr.Empty;
+	pub fn first(*self): T ! CollectionError {
+		if (self.len == 0) return CollectionError.Empty;
 		return raw_read(self.data, 0);
 	}
 
-	pub fn last(*self): T ! CollectionErr {
-		if (self.len == 0) return CollectionErr.Empty;
+	pub fn last(*self): T ! CollectionError {
+		if (self.len == 0) return CollectionError.Empty;
 		return raw_read(self.data, self.len - 1);
 	}
 

@@ -64,13 +64,13 @@ pub fn ir_body(text: str): str {
 	return rest.slice(nl + 1);
 }
 
-pub fn cmd_snap(manifest_path: str, update: bool): !CompilerErr {
+pub fn cmd_snap(manifest_path: str, update: bool): !CompilerError {
 	val config = load_project_config_optional(manifest_path)?;
 	val golden_dir = Path("tests/golden");
-	if (!golden_dir.exists()) golden_dir.create_dir_all() !: return CompilerErr.OutputWriteFailed;
+	if (!golden_dir.exists()) golden_dir.create_dir_all() !: return CompilerError.OutputWriteFailed;
 
 	val tmp_dir = Path("build/snap");
-	if (!tmp_dir.exists()) tmp_dir.create_dir_all() !: return CompilerErr.OutputWriteFailed;
+	if (!tmp_dir.exists()) tmp_dir.create_dir_all() !: return CompilerError.OutputWriteFailed;
 
 	val corpus = snap_corpus(config.test_dir);
 	println("============================================================");
@@ -117,7 +117,7 @@ pub fn cmd_snap(manifest_path: str, update: bool): !CompilerErr {
 		val golden_p = golden_txt_p;
 
 		if (update) {
-			golden_txt_p.write_text("${digest}\n") !: return CompilerErr.OutputWriteFailed;
+			golden_txt_p.write_text("${digest}\n") !: return CompilerError.OutputWriteFailed;
 			val golden_c_p = golden_dir.join("${flat}.c");
 			val golden_ll_p = golden_dir.join("${flat}.ll");
 			if (golden_c_p.exists()) golden_c_p.remove() !: {};
@@ -154,15 +154,15 @@ pub fn cmd_snap(manifest_path: str, update: bool): !CompilerErr {
 			"[ERROR] ${fail_count} snapshot(s) changed. "
 			"If the change is intended, run 'kobel snap --update' and commit tests/golden."
 		);
-		return CompilerErr.SnapshotMismatch;
+		return CompilerError.SnapshotMismatch;
 	}
 	println("[SUCCESS] All ${corpus.len} snapshots match.");
 }
 
-pub fn cmd_fixpoint(manifest_path: str): !CompilerErr {
+pub fn cmd_fixpoint(manifest_path: str): !CompilerError {
 	val config = load_project_config_optional(manifest_path)?;
 	val dir = Path("build/fixpoint");
-	if (!dir.exists()) dir.create_dir_all() !: return CompilerErr.OutputWriteFailed;
+	if (!dir.exists()) dir.create_dir_all() !: return CompilerError.OutputWriteFailed;
 
 	val exe_ext = if (!config.llvm_exe_ext.empty()) config.llvm_exe_ext else config.exe_ext;
 	val s1_p = dir.join("stage1.ll");
@@ -185,7 +185,7 @@ pub fn cmd_fixpoint(manifest_path: str): !CompilerErr {
 	};
 	if (!emit1_ok) {
 		println("[ERROR] Could not emit LLVM IR for '${config.entry}'.");
-		return CompilerErr.OutputWriteFailed;
+		return CompilerError.OutputWriteFailed;
 	}
 
 	println("[2/3] Building the second-generation compiler...");
@@ -204,22 +204,22 @@ pub fn cmd_fixpoint(manifest_path: str): !CompilerErr {
 	};
 	if (!build2_ok || !s2_exe_p.exists()) {
 		println("[ERROR] Could not build second-generation compiler '${s2_exe_p.raw}'.");
-		return CompilerErr.BackendFailed;
+		return CompilerError.BackendFailed;
 	}
 
 	println("[3/3] Re-emitting LLVM IR with the second-generation compiler...");
 	val run_exe = exe_cmd_str(s2_exe_p, "", false);
 	val exit_code = Process.exec("${run_exe} ${config.entry} -O0 -emit-ll ${s2_p.raw}") !: {
 		println("[ERROR] Failed to launch second-generation compiler '${s2_exe_p.raw}'.");
-		return CompilerErr.SubprocessFailed;
+		return CompilerError.SubprocessFailed;
 	};
 	if (exit_code != 0) {
 		println("[ERROR] Second-generation compiler failed (exit ${exit_code}).");
-		return CompilerErr.SubprocessFailed;
+		return CompilerError.SubprocessFailed;
 	}
 
-	val first = s1_p.read_text() !: return CompilerErr.SourceReadFailed;
-	val second = s2_p.read_text() !: return CompilerErr.SourceReadFailed;
+	val first = s1_p.read_text() !: return CompilerError.SourceReadFailed;
+	val second = s2_p.read_text() !: return CompilerError.SourceReadFailed;
 	if (first == second) {
 		println("[SUCCESS] Fixpoint reached: stage1.ll == stage2.ll (${first.len} bytes).");
 		return;
@@ -239,5 +239,5 @@ pub fn cmd_fixpoint(manifest_path: str): !CompilerErr {
 	if (i < a_lines.len) println("    stage1: ${a_lines[i]}");
 	if (i < b_lines.len) println("    stage2: ${b_lines[i]}");
 
-	return CompilerErr.FixpointMismatch;
+	return CompilerError.FixpointMismatch;
 }

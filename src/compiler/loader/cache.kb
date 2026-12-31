@@ -79,7 +79,7 @@ impl SourceCache {
 		HeapPool.pop(prev);
 	}
 
-	pub fn read_file(&self, path: str): str ! LoaderErr {
+	pub fn read_file(&self, path: str): str ! LoaderError {
 		val norm = path.normalize_path();
 		val ov_p = self.overrides[norm];
 		if (ov_p != null) return ov_p.read().text;
@@ -93,7 +93,7 @@ impl SourceCache {
 			if (mt >= 0 && cur.mtime == mt && cur.size == sz) return cur.text;
 		}
 
-		val raw = p.read_text() !: return LoaderErr.IoError;
+		val raw = p.read_text() !: return LoaderError.IoError;
 
 		val prev = HeapPool.push_default();
 		val dup_text = Heap.dup_str(raw);

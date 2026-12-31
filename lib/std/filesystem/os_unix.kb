@@ -114,8 +114,8 @@ pub fn os_fs_rename(old_path: str, new_path: str): i32 {
 	return if (k != 0) k else 8;
 }
 
-pub fn os_fs_list_dir(dir_path: str): List<str> ! FsErr {
-	if (dir_path.empty()) return FsErr.InvalidPath;
+pub fn os_fs_list_dir(dir_path: str): List<str> ! FsError {
+	if (dir_path.empty()) return FsError.InvalidPath;
 	var kind = 0;
 	var mtime: i64 = 0;
 	var size: i64 = 0;
@@ -123,15 +123,15 @@ pub fn os_fs_list_dir(dir_path: str): List<str> ! FsErr {
 	val cpath = dir_path.c_str();
 	if (kobel_path_info(cpath, kind, mtime, size) == 0) {
 		val k = kobel_errno_kind();
-		return FsErr.from_code(if (k != 0) k else 1);
+		return FsError.from_code(if (k != 0) k else 1);
 	}
-	if (kind != 1) return FsErr.NotDirectory;
+	if (kind != 1) return FsError.NotDirectory;
 
 	kobel_errno_clear();
 	val d = kobel_dir_open(cpath);
 	if (d == null) {
 		val k = kobel_errno_kind();
-		return FsErr.from_code(if (k != 0) k else 8);
+		return FsError.from_code(if (k != 0) k else 8);
 	}
 	defer kobel_dir_close(d);
 

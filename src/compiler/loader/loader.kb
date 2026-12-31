@@ -21,7 +21,7 @@ use compiler.parser.Parser;
  * ============================================================================
  */
 
-pub fault LoaderErr {
+pub fault LoaderError {
 	ModuleNotFound("Module not found in search paths"),
 	ProjectRootNotFound("Could not detect Kobel project root"),
 	IoError("Filesystem failure while reading module source"),
@@ -117,7 +117,7 @@ impl ModuleLoader {
 	// Parsing
 	// ============================================================================
 
-	pub fn parse_source(&self, path: str, source: str, module: str = ""): DeclId ! LoaderErr {
+	pub fn parse_source(&self, path: str, source: str, module: str = ""): DeclId ! LoaderError {
 		val file_id = self.sources.add_file(path, source, module);
 		var lexer = Lexer(source, file_id);
 		val tokens = lexer.tokenize();
@@ -129,7 +129,7 @@ impl ModuleLoader {
 				self.errors += diag;
 			}
 
-			return LoaderErr.LexFailed;
+			return LoaderError.LexFailed;
 		}
 
 		var parser = Parser(tokens, self.ast_ptr());
@@ -142,7 +142,7 @@ impl ModuleLoader {
 				self.errors += diag;
 			}
 
-			return LoaderErr.ParseFailed;
+			return LoaderError.ParseFailed;
 		}
 
 		return program;
@@ -156,7 +156,7 @@ impl ModuleLoader {
 		self.known += module;
 
 		val files = self.find_module_files(module) !: err -> {
-			val tmpl = if (err is LoaderErr.IoError) LoadDiag.module_read_failed(module)
+			val tmpl = if (err is LoaderError.IoError) LoadDiag.module_read_failed(module)
 				else LoadDiag.module_not_found(module);
 
 			self.errors += Diagnostic.from_template(span, parent, tmpl);
@@ -204,7 +204,7 @@ impl ModuleLoader {
 	// Entry Point
 	// ============================================================================
 
-	pub fn load_program(&self, path: str, source: str): DeclId ! LoaderErr {
+	pub fn load_program(&self, path: str, source: str): DeclId ! LoaderError {
 		val program = self.parse_source(path, source)?;
 		val store = self.ast_ptr();
 

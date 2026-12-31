@@ -18,9 +18,9 @@ fn test_parse_and_fields(): bool {
 }
 
 fn test_errors(): bool {
-	if (JsonValue.parse("") !is JsonErr.EmptyInput) return false;
-	if (JsonValue.parse("\"unterminated") !is JsonErr.UnterminatedString) return false;
-	if (JsonValue.parse("{\"a\":}") !is JsonErr.UnexpectedToken) return false;
+	if (JsonValue.parse("") !is JsonError.EmptyInput) return false;
+	if (JsonValue.parse("\"unterminated") !is JsonError.UnterminatedString) return false;
+	if (JsonValue.parse("{\"a\":}") !is JsonError.UnexpectedToken) return false;
 	return true;
 }
 

@@ -10,7 +10,7 @@ use std.collections.*;
 // JSON Data Types
 // ============================================================================
 
-pub fault JsonErr {
+pub fault JsonError {
 	EmptyInput("JSON input is empty"),
 	UnexpectedToken("Unexpected character in JSON"),
 	UnterminatedString("Unterminated JSON string"),
@@ -88,11 +88,11 @@ impl JsonValue {
 	}
 	pub fn object() => JsonValue.obj();
 
-	pub fn parse(src: str): &JsonValue ! JsonErr {
+	pub fn parse(src: str): &JsonValue ! JsonError {
 		var parser = JsonParser(src);
 		val v = parser.parse_value()?;
 		parser.skip_whitespace();
-		if (!parser.is_end()) return JsonErr.TrailingData;
+		if (!parser.is_end()) return JsonError.TrailingData;
 		return v;
 	}
 
@@ -243,7 +243,7 @@ impl JsonParser {
 		}
 	}
 
-	pub fn parse_string(&self): str ! JsonErr {
+	pub fn parse_string(&self): str ! JsonError {
 		self.advance(); // Skip opening quote '"'
 		var sb = StringBuilder();
 		var closed = false;
@@ -255,7 +255,7 @@ impl JsonParser {
 					break;
 				}
 				'\\' -> {
-					if (self.is_end()) return JsonErr.UnterminatedString;
+					if (self.is_end()) return JsonError.UnterminatedString;
 
 					val esc = self.advance();
 					when (esc) {
@@ -276,11 +276,11 @@ impl JsonParser {
 									'A'..'F' -> hc.code() - 55;
 									else -> -1;
 								};
-								if (d < 0) return JsonErr.InvalidEscape;
+								if (d < 0) return JsonError.InvalidEscape;
 								u_val = u_val * 16 + d;
 								u_count++;
 							}
-							if (u_count < 4) return JsonErr.InvalidEscape;
+							if (u_count < 4) return JsonError.InvalidEscape;
 							if (u_val > 0 && u_val < 128) sb += char(u_val);
 							else sb += '?';
 						}
@@ -291,18 +291,18 @@ impl JsonParser {
 			}
 		}
 
-		if (!closed) return JsonErr.UnterminatedString;
+		if (!closed) return JsonError.UnterminatedString;
 		return sb.to_str();
 	}
 
-	pub fn parse_number(&self): i64 ! JsonErr {
+	pub fn parse_number(&self): i64 ! JsonError {
 		var sign: i64 = 1;
 		if (self.peek() == '-') {
 			sign = -1;
 			self.advance();
 		}
 
-		if (self.is_end() || self.peek() !in '0'..'9') return JsonErr.InvalidNumber;
+		if (self.is_end() || self.peek() !in '0'..'9') return JsonError.InvalidNumber;
 		var val_num: i64 = 0;
 		while (!self.is_end() && self.peek() in '0'..'9') {
 			val c = self.advance();
@@ -312,7 +312,7 @@ impl JsonParser {
 
 		if (!self.is_end() && self.peek() == '.') {
 			self.advance();
-			if (self.is_end() || self.peek() !in '0'..'9') return JsonErr.InvalidNumber;
+			if (self.is_end() || self.peek() !in '0'..'9') return JsonError.InvalidNumber;
 			while (!self.is_end() && self.peek() in '0'..'9') self.advance();
 		}
 
@@ -327,7 +327,7 @@ impl JsonParser {
 							'+', '-' -> self.advance();
 						}
 					}
-					if (self.is_end() || self.peek() !in '0'..'9') return JsonErr.InvalidNumber;
+					if (self.is_end() || self.peek() !in '0'..'9') return JsonError.InvalidNumber;
 					while (!self.is_end() && self.peek() in '0'..'9') self.advance();
 				}
 			}
@@ -336,7 +336,7 @@ impl JsonParser {
 		return val_num * sign;
 	}
 
-	pub fn parse_array(&self): &JsonValue ! JsonErr {
+	pub fn parse_array(&self): &JsonValue ! JsonError {
 		self.advance(); // Skip '['
 		var res = JsonValue.arr();
 		self.skip_whitespace();
@@ -356,12 +356,12 @@ impl JsonParser {
 		}
 
 		self.skip_whitespace();
-		if (self.is_end() || self.peek() != ']') return JsonErr.UnexpectedToken;
+		if (self.is_end() || self.peek() != ']') return JsonError.UnexpectedToken;
 		self.advance();
 		return res;
 	}
 
-	pub fn parse_object(&self): &JsonValue ! JsonErr {
+	pub fn parse_object(&self): &JsonValue ! JsonError {
 		self.advance(); // Skip '{'
 		var res = JsonValue.obj();
 		self.skip_whitespace();
@@ -372,11 +372,11 @@ impl JsonParser {
 
 		while (!self.is_end()) {
 			self.skip_whitespace();
-			if (self.is_end() || self.peek() != '"') return JsonErr.UnexpectedToken;
+			if (self.is_end() || self.peek() != '"') return JsonError.UnexpectedToken;
 			val key = self.parse_string()?;
 			self.skip_whitespace();
 
-			if (self.is_end() || self.peek() != ':') return JsonErr.ExpectedColon;
+			if (self.is_end() || self.peek() != ':') return JsonError.ExpectedColon;
 			self.advance();
 			self.skip_whitespace();
 
@@ -389,22 +389,22 @@ impl JsonParser {
 		}
 
 		self.skip_whitespace();
-		if (self.is_end() || self.peek() != '}') return JsonErr.UnexpectedToken;
+		if (self.is_end() || self.peek() != '}') return JsonError.UnexpectedToken;
 		self.advance();
 		return res;
 	}
 
-	fn expect_literal(&self, expected: str): !JsonErr {
+	fn expect_literal(&self, expected: str): !JsonError {
 		for (ch in expected) {
 			if (self.is_end() || self.advance() != ch) {
-				return JsonErr.InvalidLiteral;
+				return JsonError.InvalidLiteral;
 			}
 		}
 	}
 
-	pub fn parse_value(&self): &JsonValue ! JsonErr {
+	pub fn parse_value(&self): &JsonValue ! JsonError {
 		self.skip_whitespace();
-		if (self.is_end()) return JsonErr.EmptyInput;
+		if (self.is_end()) return JsonError.EmptyInput;
 
 		val c = self.peek();
 		when (c) {
@@ -424,7 +424,7 @@ impl JsonParser {
 				self.expect_literal("null")?;
 				return JsonValue.null_val();
 			}
-			else -> return JsonErr.UnexpectedToken;
+			else -> return JsonError.UnexpectedToken;
 		}
 	}
 

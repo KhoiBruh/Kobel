@@ -186,14 +186,14 @@ pub struct AnalysisResult {
 	pub lint_fixes: List<LintFix> = List()
 }
 
-pub fn find_token_at(*tokens: List<Token>, target_line: usz, target_col: usz): Token ! IndexErr {
+pub fn find_token_at(*tokens: List<Token>, target_line: usz, target_col: usz): Token ! IndexError {
 	for (tok in tokens) {
 		if (tok.span.line == target_line) {
 			val len = tok.text.len;
 			if (target_col in tok.span.col..(tok.span.col + len)) return tok;
 		}
 	}
-	return IndexErr.NotFound;
+	return IndexError.NotFound;
 }
 
 pub fn keyword_hover(kw: str): str => when (kw) {

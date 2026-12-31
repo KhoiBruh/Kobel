@@ -57,14 +57,14 @@ pub fn send_notification(method: str, params: *JsonValue) {
 // ============================================================================
 // Receiving LSP Frames
 // ============================================================================
-pub fault ProtocolErr {
+pub fault ProtocolError {
 	EndOfStream("End of LSP input stream"),
 	InvalidContentLength("Invalid or oversized Content-Length header"),
 	MissingContentLength("Missing Content-Length header in LSP frame"),
 	TruncatedBody("Unexpected end of stream while reading LSP payload")
 }
 
-pub fn read_message(): str ! ProtocolErr {
+pub fn read_message(): str ! ProtocolError {
 	var content_length: usz = 0;
 	var saw_length = false;
 	// 1. Read HTTP-like headers line-by-line
@@ -73,14 +73,14 @@ pub fn read_message(): str ! ProtocolErr {
 		var has_any = false;
 		while (true) {
 			val ch = read_stdio_byte();
-			if (ch < 0) return ProtocolErr.EndOfStream;
+			if (ch < 0) return ProtocolError.EndOfStream;
 			has_any = true;
 			val c = char(ch);
 			if (c == '\n') break;
 			if (c != '\r') header_line += c;
 		}
 
-		if (!has_any) return ProtocolErr.EndOfStream;
+		if (!has_any) return ProtocolError.EndOfStream;
 
 		val line = header_line.to_str();
 		// Blank line marks the end of headers
@@ -105,24 +105,24 @@ pub fn read_message(): str ! ProtocolErr {
 						n = n * 10 + ((c.code() - 48) as usz);
 						has_digit = true;
 					} else if (!c.is_whitespace()) {
-						return ProtocolErr.InvalidContentLength;
+						return ProtocolError.InvalidContentLength;
 					}
 				}
-				if (!has_digit) return ProtocolErr.InvalidContentLength;
+				if (!has_digit) return ProtocolError.InvalidContentLength;
 				content_length = n;
 				saw_length = true;
 			}
 		}
 	}
 
-	if (!saw_length) return ProtocolErr.MissingContentLength;
-	if (content_length == 0 || content_length > 16777216) return ProtocolErr.InvalidContentLength;
+	if (!saw_length) return ProtocolError.MissingContentLength;
+	if (content_length == 0 || content_length > 16777216) return ProtocolError.InvalidContentLength;
 
 	// 2. Read exactly content_length bytes
-	var buf = try_array_uninit<u8>(content_length + 1) !: return ProtocolErr.InvalidContentLength;
+	var buf = try_array_uninit<u8>(content_length + 1) !: return ProtocolError.InvalidContentLength;
 	for (i in 0..<content_length) {
 		val ch = read_stdio_byte();
-		if (ch < 0) return ProtocolErr.TruncatedBody;
+		if (ch < 0) return ProtocolError.TruncatedBody;
 		buf[i] = ch as u8;
 	}
 	buf[content_length] = 0;

@@ -4,14 +4,14 @@ use std.io.*;
 use std.traits.*;
 use testsupport.assert.*;
 use testsupport.errdefs.*;
-use testsupport.errdefs.NetErr as ExtNetErr;
+use testsupport.errdefs.NetError as ExtNetError;
 
-fault IoErr {
+fault IoError {
 	NotFound("Target resource was not found"),
 	PermissionDenied
 }
 
-fault ParseErr {
+fault ParseError {
 	Empty,
 	BadChar(pos: usz, ch: char)("Unexpected non-digit character"),
 	TooLarge(msg: str)
@@ -37,67 +37,67 @@ impl Holder<T> {
 }
 
 struct Wrapper {
-	pub res: i32 ! IoErr
+	pub res: i32 ! IoError
 }
 
-fn unwrap_or_generic<T>(r: T ! IoErr, d: T): T => r !: d;
+fn unwrap_or_generic<T>(r: T ! IoError, d: T): T => r !: d;
 
-fn parse_pos(s: str): i32 ! ParseErr {
-	if (s.empty()) return ParseErr.Empty;
-	if (s == "big") return ParseErr.TooLarge("overflow");
+fn parse_pos(s: str): i32 ! ParseError {
+	if (s.empty()) return ParseError.Empty;
+	if (s == "big") return ParseError.TooLarge("overflow");
 	for (i in 0..<s.len) {
 		val ch = s[i];
-		if (ch < '0' || ch > '9') return ParseErr.BadChar(i, ch);
+		if (ch < '0' || ch > '9') return ParseError.BadChar(i, ch);
 	}
 	if (s == "42") return 42;
 	return 7;
 }
 
-fn half_arrow(x: i32): i32 ! IoErr => if (x < 0) IoErr.PermissionDenied else x / 2;
+fn half_arrow(x: i32): i32 ! IoError => if (x < 0) IoError.PermissionDenied else x / 2;
 
-fn fail_io(): i32 ! IoErr => IoErr.NotFound;
+fn fail_io(): i32 ! IoError => IoError.NotFound;
 
-fn check_void_block(flag: i32): !IoErr {
-	if (flag < 0) return IoErr.NotFound;
+fn check_void_block(flag: i32): !IoError {
+	if (flag < 0) return IoError.NotFound;
 	if (flag == 0) return;
 }
 
-fn check_void_arrow(log_flag: &i32): !IoErr =>
+fn check_void_arrow(log_flag: &i32): !IoError =>
 	log_flag.write(log_flag.read() + 1);
 
-fn check_void_arrow_pass(ok: bool): !IoErr =>
+fn check_void_arrow_pass(ok: bool): !IoError =>
 	check_void_block(if (ok) 0 else -1);
 
-fn accept_eu(r: i32 ! IoErr): i32 => r !: -50;
+fn accept_eu(r: i32 ! IoError): i32 => r !: -50;
 
-fn propagate_basic(s: str): i32 ! ParseErr {
+fn propagate_basic(s: str): i32 ! ParseError {
 	val n = parse_pos(s)?;
 	return n + 10;
 }
 
-fn propagate_map(s: str, flag: i32): i32 ! ParseErr {
-	if (flag < 0) return ParseErr.Empty;
+fn propagate_map(s: str, flag: i32): i32 ! ParseError {
+	if (flag < 0) return ParseError.Empty;
 	val a = parse_pos(s)?;
 	val b = parse_pos("42")?;
 	return a + b;
 }
 
-fn void_inner(ok: bool): !IoErr {
-	if (!ok) return IoErr.NotFound;
+fn void_inner(ok: bool): !IoError {
+	if (!ok) return IoError.NotFound;
 }
 
-fn void_outer(ok: bool): i32 ! IoErr {
+fn void_outer(ok: bool): i32 ! IoError {
 	void_inner(ok)?;
 	return 123;
 }
 
-fn step_val(n: i32, steps: &i32): i32 ! IoErr {
+fn step_val(n: i32, steps: &i32): i32 ! IoError {
 	steps.write(steps.read() + 1);
-	if (n <= 0) return IoErr.NotFound;
+	if (n <= 0) return IoError.NotFound;
 	return n;
 }
 
-fn propagate_while(): i32 ! IoErr {
+fn propagate_while(): i32 ! IoError {
 	var total = 0;
 	var cur = 3;
 	var calls = 0;
@@ -106,19 +106,19 @@ fn propagate_while(): i32 ! IoErr {
 		cur--;
 	}
 	// cur=3 (+3), cur=2 (+2), cur=1 (returns 1, loop stops) => total = 5, calls = 3
-	if (total != 5 || calls != 3) return IoErr.PermissionDenied;
+	if (total != 5 || calls != 3) return IoError.PermissionDenied;
 	return total;
 }
 
-fn ok_bool(b: bool): bool ! IoErr => b;
+fn ok_bool(b: bool): bool ! IoError => b;
 
-fn propagate_short_circuit(fail_rhs: bool): bool ! IoErr {
+fn propagate_short_circuit(fail_rhs: bool): bool ! IoError {
 	var called = 0;
 	val a = ok_bool(false)? && (step_val(if (fail_rhs) 0 else 1, called)? > 0);
-	if (a || called != 0) return IoErr.PermissionDenied;
+	if (a || called != 0) return IoError.PermissionDenied;
 
 	val b = ok_bool(true)? || (step_val(0, called)? > 0);
-	if (!b || called != 0) return IoErr.PermissionDenied;
+	if (!b || called != 0) return IoError.PermissionDenied;
 
 	val c = ok_bool(true)? && (step_val(5, called)? > 0);
 	return c && called == 1;
@@ -127,7 +127,7 @@ fn propagate_short_circuit(fail_rhs: bool): bool ! IoErr {
 fn catch_with_defers(should_fail: bool, early_yield: bool): i32 {
 	var trace = 0;
 	defer trace += 1000;
-	val v = (if (should_fail) IoErr.NotFound else 10) !: err -> {
+	val v = (if (should_fail) IoError.NotFound else 10) !: err -> {
 		defer trace += 10;
 		if (early_yield) {
 			trace += 1;
@@ -143,27 +143,27 @@ struct CounterBox {
 	pub count: i32
 }
 
-fn pick_box(box_ptr: &CounterBox, tag: i32 ! IoErr): &CounterBox {
-	if (tag is IoErr) return box_ptr;
+fn pick_box(box_ptr: &CounterBox, tag: i32 ! IoError): &CounterBox {
+	if (tag is IoError) return box_ptr;
 	return box_ptr;
 }
 
-fn wrap_yield_else_if_and_when(x: i32): i32 ! IoErr {
-	val res: i32 ! IoErr = when (x) {
+fn wrap_yield_else_if_and_when(x: i32): i32 ! IoError {
+	val res: i32 ! IoError = when (x) {
 		0 -> {
 			if (x > 10) {
 				yield 1;
 			} else if (x == 0) {
 				yield 20;
 			} else {
-				yield IoErr.NotFound;
+				yield IoError.NotFound;
 			}
 			yield 99;
 		}
 		else -> {
 			when (x) {
 				1 -> yield 30;
-				else -> yield IoErr.PermissionDenied;
+				else -> yield IoError.PermissionDenied;
 			}
 			yield 88;
 		}
@@ -171,7 +171,7 @@ fn wrap_yield_else_if_and_when(x: i32): i32 ! IoErr {
 	return res;
 }
 
-fn same_eu_catch_nested_q(fail_outer: bool, fail_rec: bool): i32 ! IoErr {
+fn same_eu_catch_nested_q(fail_outer: bool, fail_rec: bool): i32 ! IoError {
 	val r = parse_pos(if (fail_outer) "" else "42") !: (
 		if (fail_rec) half_arrow(-1) else half_arrow(parse_pos("42") !: 0)
 	);
@@ -182,12 +182,12 @@ fn test_lowering_eu_edge_cases() {
 	// 1. wrap_stmt_yields_for_eu: else-if and nested when inside T ! E when arm
 	assert_eq_i32(wrap_yield_else_if_and_when(0) !: -1, 20, "else-if yield wrapped in error union");
 	assert_eq_i32(wrap_yield_else_if_and_when(1) !: -1, 30, "when yield wrapped in error union");
-	assert_true(wrap_yield_else_if_and_when(2) is IoErr.PermissionDenied, "when fault yield wrapped");
+	assert_true(wrap_yield_else_if_and_when(2) is IoError.PermissionDenied, "when fault yield wrapped");
 
 	// 2. same_eu_wrap CatchExpr with non-block handler lowered into BlockStmt
 	assert_eq_i32(same_eu_catch_nested_q(false, false) !: -1, 42, "same-eu nested !: catch ok");
 	assert_eq_i32(same_eu_catch_nested_q(true, false) !: -1, 21, "same-eu nested !: catch recovers");
-	assert_true(same_eu_catch_nested_q(true, true) is IoErr.PermissionDenied, "same-eu nested !: catch propagates");
+	assert_true(same_eu_catch_nested_q(true, true) is IoError.PermissionDenied, "same-eu nested !: catch propagates");
 
 	// 3. UpdateExpr inside error-union expression wrapping
 	var cb = CounterBox(10);
@@ -197,17 +197,17 @@ fn test_lowering_eu_edge_cases() {
 
 fn main() {
 	// 1. Implicit wrapping & local variables
-	val ok_r: i32 ! IoErr = 42;
-	var err_r: i32 ! IoErr = IoErr.NotFound;
+	val ok_r: i32 ! IoError = 42;
+	var err_r: i32 ! IoError = IoError.NotFound;
 	assert_eq_i32(ok_r !: -1, 42, "ok_r recovers to 42");
 	assert_eq_i32(err_r !: -1, -1, "err_r recovers to -1");
 	err_r = 99;
 	assert_eq_i32(err_r !: -1, 99, "reassigned err_r recovers to 99");
-	err_r = IoErr.PermissionDenied;
+	err_r = IoError.PermissionDenied;
 
 	// 2. Argument wrapping, struct fields, arrow functions, void error unions
 	assert_eq_i32(accept_eu(17), 17, "naked ok wraps into call arg");
-	assert_eq_i32(accept_eu(IoErr.NotFound), -50, "naked fault wraps into call arg");
+	assert_eq_i32(accept_eu(IoError.NotFound), -50, "naked fault wraps into call arg");
 	val w = Wrapper(8);
 	assert_eq_i32(w.res !: 0, 8, "struct field error union wraps ok");
 	assert_eq_i32(half_arrow(20) !: -1, 10, "arrow fn ok branch");
@@ -224,7 +224,7 @@ fn main() {
 	check_void_block(0) !: { void_hits += 1; };
 	assert_eq_i32(void_hits, 0, "void block fallthrough and empty return succeed");
 	check_void_block(-1) !: err -> {
-		if (err is IoErr.NotFound) void_hits += 5;
+		if (err is IoError.NotFound) void_hits += 5;
 	};
 	assert_eq_i32(void_hits, 5, "void block fault binds err in catch");
 
@@ -236,7 +236,7 @@ fn main() {
 	assert_eq_i32(r_evolve !: -1, 6, "recovery returning different error union works");
 
 	val r_yield_block = parse_pos("big") !: err -> {
-		if (err is ParseErr.TooLarge as p) {
+		if (err is ParseError.TooLarge as p) {
 			assert_eq_str(p.msg, "overflow", "payload accessed inside catch");
 			yield 700;
 		}
@@ -277,10 +277,10 @@ fn main() {
 
 	// 5. Pattern matching: is, !is, when exhaustiveness, payload binding, Stringer
 	val bad_c = parse_pos("1a3");
-	assert_true(bad_c is ParseErr, "fault type match with is");
+	assert_true(bad_c is ParseError, "fault type match with is");
 	assert_true(bad_c !is i32, "!is checks fault non-ok");
-	assert_true(bad_c is ParseErr.BadChar, "payload fault variant check");
-	if (bad_c is ParseErr.BadChar as p) {
+	assert_true(bad_c is ParseError.BadChar, "payload fault variant check");
+	if (bad_c is ParseError.BadChar as p) {
 		assert_eq_usz(p.pos, 1, "payload pos field");
 		assert_eq_i32(p.ch.code(), 'a'.code(), "payload ch field");
 	}
@@ -301,21 +301,21 @@ fn main() {
 
 	val matched_err_group = when (ok_r) {
 		is i32 as n -> n.read();
-		is [IoErr.NotFound, IoErr.PermissionDenied] -> -10;
+		is [IoError.NotFound, IoError.PermissionDenied] -> -10;
 	};
 	assert_eq_i32(matched_err_group, 42, "exhaustive when using fault variant list");
 
 	val void_when = when (v_ok) {
 		is none -> 1;
-		is IoErr -> 2;
+		is IoError -> 2;
 	};
 	assert_eq_i32(void_when, 1, "exhaustive when covering none + FaultType on !E");
 
 	// 6. Auto-Stringer interpolation vs custom Stringer
-	val f_plain = IoErr.PermissionDenied;
-	assert_eq_str("${f_plain}", "IoErr.PermissionDenied", "default fault interpolation shows Name.Variant");
-	val f_payload = ParseErr.BadChar(2, 'x');
-	assert_eq_str("${f_payload}", "ParseErr.BadChar", "payload fault default interpolation shows Name.Variant");
+	val f_plain = IoError.PermissionDenied;
+	assert_eq_str("${f_plain}", "IoError.PermissionDenied", "default fault interpolation shows Name.Variant");
+	val f_payload = ParseError.BadChar(2, 'x');
+	assert_eq_str("${f_payload}", "ParseError.BadChar", "payload fault default interpolation shows Name.Variant");
 	val f_custom = CustomFmt.Code(77);
 	assert_eq_str("${f_custom}", "CustomCode(77)", "custom Stringer impl overrides default fault interpolation");
 
@@ -323,28 +323,28 @@ fn main() {
 	val ext_ok = ping(5);
 	val ext_err = ping(-3);
 	assert_eq_i32(ext_ok !: -1, 50, "cross-module fault fn ok");
-	assert_true(ext_err is ExtNetErr.Closed, "aliased cross-module fault match in is");
+	assert_true(ext_err is ExtNetError.Closed, "aliased cross-module fault match in is");
 	val ext_when = when (ext_err) {
 		is i32 as v -> v.read();
-		is ExtNetErr.Timeout -> -1;
-		is ExtNetErr.Closed as c -> c.code;
+		is ExtNetError.Timeout -> -1;
+		is ExtNetError.Closed as c -> c.code;
 	};
 	assert_eq_i32(ext_when, -3, "cross-module aliased fault payload in exhaustive when");
 	ping_void(false) !: err -> {
-		assert_true(err is ExtNetErr.Timeout, "cross-module payloadless fault matches in is");
+		assert_true(err is ExtNetError.Timeout, "cross-module payloadless fault matches in is");
 	};
 
-	val hb = Holder<i32 ! IoErr>(half_arrow(14));
+	val hb = Holder<i32 ! IoError>(half_arrow(14));
 	assert_eq_i32(hb.get_item() !: -1, 7, "generic struct holding T ! E");
-	assert_eq_i32(unwrap_or_generic<i32>(IoErr.NotFound, 55), 55, "generic fn with T ! E parameter");
+	assert_eq_i32(unwrap_or_generic<i32>(IoError.NotFound, 55), 55, "generic fn with T ! E parameter");
 
 	// 8. main() propagates distinct fault types seamlessly via `?`
 	val r_net = ping(5)?;
-	assert_eq_i32(r_net, 50, "main() propagates NetErr with ?");
+	assert_eq_i32(r_net, 50, "main() propagates NetError with ?");
 	val r_io = void_outer(true)?;
-	assert_eq_i32(r_io, 123, "main() propagates IoErr with ?");
+	assert_eq_i32(r_io, 123, "main() propagates IoError with ?");
 	val r_parse = propagate_basic("42")?;
-	assert_eq_i32(r_parse, 52, "main() propagates ParseErr with ?");
+	assert_eq_i32(r_parse, 52, "main() propagates ParseError with ?");
 
 	test_lowering_eu_edge_cases();
 

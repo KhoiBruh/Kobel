@@ -35,13 +35,13 @@ impl List<T> {
 		return Self(buf, items.len);
 	}
 
-	pub fn first(*self): T ! CollectionErr {
-		if (self.len == 0) return CollectionErr.Empty;
+	pub fn first(*self): T ! CollectionError {
+		if (self.len == 0) return CollectionError.Empty;
 		return self.buf[0];
 	}
 
-	pub fn last(*self): T ! CollectionErr {
-		if (self.len == 0) return CollectionErr.Empty;
+	pub fn last(*self): T ! CollectionError {
+		if (self.len == 0) return CollectionError.Empty;
 		return self.buf[self.len - 1];
 	}
 
@@ -64,8 +64,8 @@ impl List<T> {
 		return true;
 	}
 
-	pub fn pop(&self): T ! CollectionErr {
-		if (self.len == 0) return CollectionErr.Empty;
+	pub fn pop(&self): T ! CollectionError {
+		if (self.len == 0) return CollectionError.Empty;
 		self.len--;
 		return self.buf[self.len];
 	}
@@ -89,8 +89,8 @@ impl List<T> {
 		}
 	}
 
-	pub fn remove_at(&self, index: usz): T ! CollectionErr {
-		if (index >= self.len) return CollectionErr.OutOfBounds;
+	pub fn remove_at(&self, index: usz): T ! CollectionError {
+		if (index >= self.len) return CollectionError.OutOfBounds;
 		val item = self.buf[index];
 		for (i in index..<(self.len - 1)) {
 			self.buf[i] = self.buf[i + 1];
@@ -148,13 +148,13 @@ impl List<T> {
 		return res;
 	}
 
-	pub fn index_of(*self, value: T): usz ! CollectionErr {
+	pub fn index_of(*self, value: T): usz ! CollectionError {
 		for (i in 0..<self.len) if (self.buf[i] == value) return i;
-		return CollectionErr.NotFound;
+		return CollectionError.NotFound;
 	}
 
-	pub fn last_index_of(*self, value: T): usz ! CollectionErr {
-		if (self.len == 0) return CollectionErr.NotFound;
+	pub fn last_index_of(*self, value: T): usz ! CollectionError {
+		if (self.len == 0) return CollectionError.NotFound;
 
 		var i = self.len - 1;
 		while (true) {
@@ -163,16 +163,16 @@ impl List<T> {
 			i--;
 		}
 
-		return CollectionErr.NotFound;
+		return CollectionError.NotFound;
 	}
 
-	pub fn index_where(*self, predicate: (T) -> bool): usz ! CollectionErr {
+	pub fn index_where(*self, predicate: (T) -> bool): usz ! CollectionError {
 		for (i in 0..<self.len) if (predicate(self.buf[i])) return i;
-		return CollectionErr.NotFound;
+		return CollectionError.NotFound;
 	}
 
-	pub fn last_index_where(*self, predicate: (T) -> bool): usz ! CollectionErr {
-		if (self.len == 0) return CollectionErr.NotFound;
+	pub fn last_index_where(*self, predicate: (T) -> bool): usz ! CollectionError {
+		if (self.len == 0) return CollectionError.NotFound;
 
 		var i = self.len - 1;
 		while (true) {
@@ -181,7 +181,7 @@ impl List<T> {
 			i--;
 		}
 
-		return CollectionErr.NotFound;
+		return CollectionError.NotFound;
 	}
 
 	pub fn find(*self, predicate: (T) -> bool): ?*T {

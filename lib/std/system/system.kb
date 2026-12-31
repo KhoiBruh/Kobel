@@ -10,7 +10,7 @@ extern "C" {
 	fn getenv(name: *char): ?*char;
 }
 
-pub fault SysErr {
+pub fault SysError {
 	InvalidName("Environment variable name is empty"),
 	EnvNotSet("Environment variable is not set")
 }
@@ -21,9 +21,9 @@ pub object System {
 
 	pub fn has_env(name: str) => !name.empty() && getenv(name.c_str()) != null;
 
-	pub fn get_env(name: str): str ! SysErr {
-		if (name.empty()) return SysErr.InvalidName;
-		val raw = getenv(name.c_str()) ?: return SysErr.EnvNotSet;
+	pub fn get_env(name: str): str ! SysError {
+		if (name.empty()) return SysError.InvalidName;
+		val raw = getenv(name.c_str()) ?: return SysError.EnvNotSet;
 		return str(raw);
 	}
 

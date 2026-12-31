@@ -1049,11 +1049,11 @@ pub fn build_inspect_html(file_path: str, src: str): str {
 	return out.to_str();
 }
 
-pub fn cmd_inspect(input_path: str, out_path: str = ""): !CompilerErr {
+pub fn cmd_inspect(input_path: str, out_path: str = ""): !CompilerError {
 	val p = Path(input_path);
 	val src = p.read_text() !: {
 		println("Error: could not read '${input_path}'");
-		return CompilerErr.SourceReadFailed;
+		return CompilerError.SourceReadFailed;
 	};
 
 	val final_out = if (out_path.empty()) "build/inspect.html" else out_path;
@@ -1067,7 +1067,7 @@ pub fn cmd_inspect(input_path: str, out_path: str = ""): !CompilerErr {
 	val html = build_inspect_html(input_path, src);
 	out_p.write_text(html) !: {
 		println("Error: could not write '${final_out}'");
-		return CompilerErr.OutputWriteFailed;
+		return CompilerError.OutputWriteFailed;
 	};
 	println("[OK] Wrote visual token/AST inspector: ${final_out}");
 }

@@ -242,12 +242,12 @@ fn test_list_utilities(): bool {
 	if ((l.index_of(20) !: 999 as usz) != 1) return false;
 	if ((l.index_of(50) !: 999 as usz) != 4) return false;
 	val miss_first = l.index_of(99);
-	if (miss_first !is CollectionErr.NotFound) return false;
+	if (miss_first !is CollectionError.NotFound) return false;
 
 	if ((l.last_index_of(20) !: 999 as usz) != 3) return false;
 	if ((l.last_index_of(50) !: 999 as usz) != 4) return false;
 	val miss_last = l.last_index_of(99);
-	if (miss_last !is CollectionErr.NotFound) return false;
+	if (miss_last !is CollectionError.NotFound) return false;
 
 	// 2. contains and in operator
 	if (!l.contains(30) || l.contains(99)) return false;
@@ -297,18 +297,18 @@ fn test_list_utilities(): bool {
 	if (!(Point2D(5, 6) !in pts)) return false;
 	if ((pts.index_of(Point2D(3, 4)) !: 999 as usz) != 1) return false;
 	val miss_pt = pts.index_of(Point2D(9, 9));
-	if (miss_pt !is CollectionErr.NotFound) return false;
+	if (miss_pt !is CollectionError.NotFound) return false;
 
-	// 11. CollectionErr on empty/out-of-bounds operations
+	// 11. CollectionError on empty/out-of-bounds operations
 	var empty_l = List<i32>();
 	val err_first = empty_l.first();
-	if (err_first !is CollectionErr.Empty) return false;
+	if (err_first !is CollectionError.Empty) return false;
 	val err_last = empty_l.last();
-	if (err_last !is CollectionErr.Empty) return false;
+	if (err_last !is CollectionError.Empty) return false;
 	val err_pop = empty_l.pop();
-	if (err_pop !is CollectionErr.Empty) return false;
+	if (err_pop !is CollectionError.Empty) return false;
 	val err_oob = m.remove_at(99);
-	if (err_oob !is CollectionErr.OutOfBounds) return false;
+	if (err_oob !is CollectionError.OutOfBounds) return false;
 	if ((m.first() !: -1) != 10) return false;
 	if ((m.last() !: -1) != 40) return false;
 

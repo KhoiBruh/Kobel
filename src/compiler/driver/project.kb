@@ -82,18 +82,18 @@ pub fn compute_project_stamp(config: *ProjectConfig, manifest_path: str): str {
 	return stamp_seed.hash_stamp();
 }
 
-pub fn load_project_config_required(manifest_path: str): ProjectConfig ! CompilerErr => ProjectConfig.load(manifest_path) !: err -> {
+pub fn load_project_config_required(manifest_path: str): ProjectConfig ! CompilerError => ProjectConfig.load(manifest_path) !: err -> {
 	println("Error: Could not load '${manifest_path}' (${err}).");
-	return CompilerErr.ManifestNotFound;
+	return CompilerError.ManifestNotFound;
 };
 
-pub fn load_project_config_optional(manifest_path: str): ProjectConfig ! CompilerErr {
+pub fn load_project_config_optional(manifest_path: str): ProjectConfig ! CompilerError {
 	val manifest = Path(manifest_path);
 	if (!manifest.exists()) return ProjectConfig();
 
 	return ProjectConfig.load(manifest_path) !: err -> {
 		println("Error: Invalid '${manifest_path}' (${err}).");
-		return CompilerErr.ManifestNotFound;
+		return CompilerError.ManifestNotFound;
 	};
 }
 
