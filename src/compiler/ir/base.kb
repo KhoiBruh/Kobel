@@ -22,6 +22,7 @@ pub type LocalId(u32);
 pub type ExprId(u32);
 pub type StmtId(u32);
 pub type PlaceId(u32);
+pub type ForLoopId(u32);
 
 impl TypeId {
 	pub op equals(*self, other: TypeId) => self.value == other.value;
@@ -121,6 +122,16 @@ impl Hash for PlaceId {
 }
 impl Stringer for PlaceId {
 	pub fn to_str(*self) => "p${self.value}";
+}
+
+impl ForLoopId {
+	pub op equals(*self, other: ForLoopId) => self.value == other.value;
+}
+impl Hash for ForLoopId {
+	pub fn hash(*self) => self.value.hash();
+}
+impl Stringer for ForLoopId {
+	pub fn to_str(*self) => "for#${self.value}";
 }
 
 // Contiguous span into a flat side-pool (keeps all IR nodes 100% POD).

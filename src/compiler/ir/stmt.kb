@@ -22,6 +22,22 @@ pub struct LocalDef {
 	pub drop_fn: Option<FunctionId> = Option<FunctionId>.NONE
 }
 
+pub enum ForLoopKind {
+	RANGE_CLOSED,
+	RANGE_HALF_OPEN,
+	RANGE_OPEN,
+	INDEXED
+}
+
+pub struct ForLoopInfo {
+	pub kind: ForLoopKind,
+	pub idx_local: LocalId,
+	pub start_expr: Option<ExprId>,
+	pub end_expr: ExprId,
+	pub elem_setup: Option<StmtId>,
+	pub body: StmtId
+}
+
 pub enum StmtKind {
 	Block(stmts: IdRange),
 	Expr(expr: ExprId),
@@ -29,6 +45,7 @@ pub enum StmtKind {
 	Assign(place: PlaceId, value: ExprId, drop_before: Option<LocalId>, reactivate: Option<LocalId>),
 	If(cond: ExprId, then_stmt: StmtId, else_stmt: Option<StmtId>),
 	While(cond: ExprId, body: StmtId),
+	For(for_id: ForLoopId),
 	Match(subject: Option<ExprId>, arms: IdRange),
 	Return(value: Option<ExprId>),
 	Break,

@@ -61,6 +61,8 @@ impl Module {
 	pub fn usz_ty(*self): TypeId => self.prim_ty(PrimKind.USZ);
 	pub fn str_ty(*self): TypeId => self.prim_ty(PrimKind.STR);
 
+	pub fn ptr_u8_ty(&self): TypeId => self.ptr_ty(self.prim_ty(PrimKind.U8), false);
+
 	pub fn push_type_list(&self, *items: List<TypeId>): IdRange {
 		val start = self.type_items.len as u32;
 		for (item in items) self.type_items += item;
@@ -263,6 +265,16 @@ impl Module {
 	pub fn fn_push_safe_steps(&self, fid: FunctionId, *items: List<SafeStep>): IdRange =>
 		self.fn_mut(fid).push_safe_step_list(items);
 
+	pub fn fn_add_for_loop(&self, fid: FunctionId, info: ForLoopInfo): ForLoopId =>
+		self.fn_mut(fid).add_for_loop(info);
+
+	pub fn fn_for_loop(*self, fid: FunctionId, flid: ForLoopId): ForLoopInfo =>
+		self.fn_ref(fid).for_loop_at(flid);
+
+	pub fn fn_set_for_loop(&self, fid: FunctionId, flid: ForLoopId, info: ForLoopInfo) {
+		self.fn_mut(fid).set_for_loop(flid, info);
+	}
+
 	pub fn fn_expr(*self, fid: FunctionId, eid: ExprId): Expr =>
 		self.fn_ref(fid)[eid];
 
@@ -271,6 +283,45 @@ impl Module {
 
 	pub fn fn_local(*self, fid: FunctionId, lid: LocalId): LocalDef =>
 		self.fn_ref(fid)[lid];
+
+	pub fn fn_stmt(*self, fid: FunctionId, sid: StmtId): Stmt =>
+		self.fn_ref(fid)[sid];
+
+	pub fn fn_expr_arg_at(*self, fid: FunctionId, range: IdRange, offset: u32): ExprId =>
+		self.fn_ref(fid).expr_arg_at(range, offset);
+
+	pub fn fn_stmt_item_at(*self, fid: FunctionId, range: IdRange, offset: u32): StmtId =>
+		self.fn_ref(fid).stmt_item_at(range, offset);
+
+	pub fn fn_arm_at(*self, fid: FunctionId, range: IdRange, offset: u32): MatchArm =>
+		self.fn_ref(fid).arm_at(range, offset);
+
+	pub fn fn_capture_at(*self, fid: FunctionId, range: IdRange, offset: u32): CaptureInit =>
+		self.fn_ref(fid).capture_at(range, offset);
+
+	pub fn fn_safe_step_at(*self, fid: FunctionId, range: IdRange, offset: u32): SafeStep =>
+		self.fn_ref(fid).safe_step_at(range, offset);
+
+	pub fn fn_body(*self, fid: FunctionId): Option<StmtId> =>
+		self.fn_ref(fid).body;
+
+	pub fn fn_is_entry(*self, fid: FunctionId): bool =>
+		self.fn_ref(fid).is_entry;
+
+	pub fn fn_has_cli_args(*self, fid: FunctionId): bool =>
+		self.fn_ref(fid).has_cli_args;
+
+	pub fn fn_local_count(*self, fid: FunctionId): usz =>
+		self.fn_ref(fid).locals.len;
+
+	pub fn fn_params(*self, fid: FunctionId): List<LocalId> =>
+		self.fn_ref(fid).params.clone();
+
+	pub fn fn_clear_local_drop(&self, fid: FunctionId, lid: LocalId) {
+		val f = self.fn_mut(fid);
+		val loc = f.locals.at_ptr(lid.value as usz);
+		loc.drop_fn = Option<FunctionId>.NONE;
+	}
 
 	pub fn fn_reset_body(&self, fid: FunctionId) {
 		val f = self.fn_mut(fid);
@@ -284,6 +335,7 @@ impl Module {
 		f.arms.clear();
 		f.captures.clear();
 		f.safe_steps.clear();
+		f.for_loops.clear();
 		f.body = Option<StmtId>.NONE;
 	}
 

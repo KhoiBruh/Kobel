@@ -149,26 +149,11 @@ impl IrCodeGen {
 				}
 				yield self.emit_str_concat(parts);
 			}
-			is .STR_EQ as se -> {
-				val a0 = f.expr_arg_at(args_range, 0);
-				val a1 = f.expr_arg_at(args_range, 1);
-				if (self.is_safe_nav_expr(ir, a0)) {
-					val fn_val = self.cur_fn();
-					val slot = self.entry_alloca(self.ctx.i1_ty(), "sseq.res");
-					val null_bb = self.ctx.append_block(fn_val, "sseq.null");
-					val end_bb = self.ctx.append_block(fn_val, "sseq.end");
-					val lv = self.emit_safe_chain(ir, a0, null_bb);
-					val rv = self.emit_expr(ir, a1);
-					self.builder.store(self.emit_str_eq(lv, rv, se.negate), slot);
-					self.builder.br(end_bb);
-					self.builder.position_at_end(null_bb);
-					self.builder.store(self.ctx.const_i1(false), slot);
-					self.builder.br(end_bb);
-					self.builder.position_at_end(end_bb);
-					yield self.builder.load(self.ctx.i1_ty(), slot, "sseq.v");
-				}
-				yield self.emit_str_eq(self.emit_expr(ir, a0), self.emit_expr(ir, a1), se.negate);
-			}
+			is .STR_EQ as se -> self.emit_str_eq(
+				self.emit_expr(ir, f.expr_arg_at(args_range, 0)),
+				self.emit_expr(ir, f.expr_arg_at(args_range, 1)),
+				se.negate
+			);
 			is .STR_CMP -> {
 				val info = self.ensure_rt_strcmp();
 				var c_args = List<LlvmValue>();
@@ -214,56 +199,17 @@ impl IrCodeGen {
 				f_args += self.emit_expr(ir, f.expr_arg_at(args_range, 0));
 				yield self.builder.call(proto.fn_ty, proto.val_ref, f_args, "fstr");
 			}
-			is .MEM_EQ as me -> {
-				val a0 = f.expr_arg_at(args_range, 0);
-				val a1 = f.expr_arg_at(args_range, 1);
-				var safe_src = Option<ExprId>.NONE;
-				if (f[a0].kind is ExprKind.AddrOf as ao && f[ao.place].kind is PlaceKind.TempValue as tv && self.is_safe_nav_expr(ir, tv.expr)) {
-					safe_src = Option<ExprId>.SOME(tv.expr);
-				}
-				if (safe_src is .SOME as ss) {
-					val fn_val = self.cur_fn();
-					val slot = self.entry_alloca(self.ctx.i1_ty(), "smeq.res");
-					val null_bb = self.ctx.append_block(fn_val, "smeq.null");
-					val end_bb = self.ctx.append_block(fn_val, "smeq.end");
-					val lv = self.emit_safe_chain(ir, ss.value, null_bb);
-					val l_tmp = self.entry_alloca(lv.ty(), "smeq.l");
-					self.builder.store(lv, l_tmp);
-					self.builder.store(self.emit_raw_memeq(l_tmp, self.emit_expr(ir, a1), me.size_bytes), slot);
-					self.builder.br(end_bb);
-					self.builder.position_at_end(null_bb);
-					self.builder.store(self.ctx.const_i1(false), slot);
-					self.builder.br(end_bb);
-					self.builder.position_at_end(end_bb);
-					yield self.builder.load(self.ctx.i1_ty(), slot, "smeq.v");
-				}
-				yield self.emit_raw_memeq(self.emit_expr(ir, a0), self.emit_expr(ir, a1), me.size_bytes);
-			}
-			is .STRUCT_EQ as se -> {
-				val a0 = f.expr_arg_at(args_range, 0);
-				val a1 = f.expr_arg_at(args_range, 1);
-				var safe_src = Option<ExprId>.NONE;
-				if (f[a0].kind is ExprKind.AddrOf as ao && f[ao.place].kind is PlaceKind.TempValue as tv && self.is_safe_nav_expr(ir, tv.expr)) {
-					safe_src = Option<ExprId>.SOME(tv.expr);
-				}
-				if (safe_src is .SOME as ss) {
-					val fn_val = self.cur_fn();
-					val slot = self.entry_alloca(self.ctx.i1_ty(), "ssteq.res");
-					val null_bb = self.ctx.append_block(fn_val, "ssteq.null");
-					val end_bb = self.ctx.append_block(fn_val, "ssteq.end");
-					val lv = self.emit_safe_chain(ir, ss.value, null_bb);
-					val l_tmp = self.entry_alloca(lv.ty(), "ssteq.l");
-					self.builder.store(lv, l_tmp);
-					self.builder.store(self.emit_struct_eq(ir, se.sid, l_tmp, self.emit_expr(ir, a1)), slot);
-					self.builder.br(end_bb);
-					self.builder.position_at_end(null_bb);
-					self.builder.store(self.ctx.const_i1(false), slot);
-					self.builder.br(end_bb);
-					self.builder.position_at_end(end_bb);
-					yield self.builder.load(self.ctx.i1_ty(), slot, "ssteq.v");
-				}
-				yield self.emit_struct_eq(ir, se.sid, self.emit_expr(ir, a0), self.emit_expr(ir, a1));
-			}
+			is .MEM_EQ as me -> self.emit_raw_memeq(
+				self.emit_expr(ir, f.expr_arg_at(args_range, 0)),
+				self.emit_expr(ir, f.expr_arg_at(args_range, 1)),
+				me.size_bytes
+			);
+			is .STRUCT_EQ as se -> self.emit_struct_eq(
+				ir,
+				se.sid,
+				self.emit_expr(ir, f.expr_arg_at(args_range, 0)),
+				self.emit_expr(ir, f.expr_arg_at(args_range, 1))
+			);
 			is .PTR_ADDR -> self.builder.ptr_to_int(
 				self.emit_expr(ir, f.expr_arg_at(args_range, 0)), self.ctx.i64_ty(), "p.addr"
 			);
@@ -306,6 +252,74 @@ impl IrCodeGen {
 			is .INT_TO_CHAR -> self.builder.trunc(
 				self.emit_expr(ir, f.expr_arg_at(args_range, 0)), self.ctx.i8_ty(), "ch.v"
 			);
+			is .EU_IS_OK -> {
+				val a0 = f.expr_arg_at(args_range, 0);
+				if (f[a0].kind is ExprKind.Load as l) {
+					val eu_ll = self.llvm_type(ir, f[a0].ty);
+					val slot = self.emit_place(ir, l.place);
+					yield self.builder.load_field(eu_ll, slot, 0, self.ctx.i1_ty(), "eu.ok");
+				}
+				val eu_v = self.emit_expr(ir, a0);
+				val ok_w = self.builder.extract_value(eu_v, 0, "eu.okw");
+				yield self.builder.trunc(ok_w, self.ctx.i1_ty(), "eu.ok");
+			}
+			is .EU_OK as eo -> {
+				val a0 = f.expr_arg_at(args_range, 0);
+				val ok_ll = self.llvm_type(ir, eo.ok_ty);
+				if (ok_ll.is_void()) {
+					self.emit_expr(ir, a0);
+					yield zero;
+				}
+				val eu_ll = self.llvm_type(ir, f[a0].ty);
+				if (f[a0].kind is ExprKind.Load as l) {
+					val slot = self.emit_place(ir, l.place);
+					yield self.builder.load_field(eu_ll, slot, 1, ok_ll, "eu.okv");
+				}
+				val eu_v = self.emit_expr(ir, a0);
+				val slot = self.entry_alloca(eu_v.ty(), "eu.okp");
+				self.builder.store(eu_v, slot);
+				yield self.builder.load_field(eu_v.ty(), slot, 1, ok_ll, "eu.okv");
+			}
+			is .EU_ERR as ee -> {
+				val a0 = f.expr_arg_at(args_range, 0);
+				val err_ll = self.llvm_type(ir, ee.err_ty);
+				val eu_ll = self.llvm_type(ir, f[a0].ty);
+				if (f[a0].kind is ExprKind.Load as l) {
+					val slot = self.emit_place(ir, l.place);
+					yield self.builder.load_field(eu_ll, slot, 1, err_ll, "eu.erv");
+				}
+				val eu_v = self.emit_expr(ir, a0);
+				val slot = self.entry_alloca(eu_v.ty(), "eu.erp");
+				self.builder.store(eu_v, slot);
+				yield self.builder.load_field(eu_v.ty(), slot, 1, err_ll, "eu.erv");
+			}
+			is .EU_PAYLOAD_ADDR -> {
+				val a0 = f.expr_arg_at(args_range, 0);
+				val eu_p = self.emit_expr(ir, a0);
+				val eu_ty_id = when (ir[f[a0].ty].kind) {
+					is .Ptr as p -> p.pointee;
+					else -> f[a0].ty;
+				};
+				yield self.builder.struct_gep(self.llvm_type(ir, eu_ty_id), eu_p, 1, "eu.pay");
+			}
+			is .ENUM_TAG as et -> {
+				val ep = self.emit_expr(ir, f.expr_arg_at(args_range, 0));
+				val e_ll = self.enum_tys[et.eid.value as usz];
+				yield self.builder.load_field(e_ll, ep, 0, self.ctx.i32_ty(), "en.tag");
+			}
+			is .ENUM_PAYLOAD_ADDR as ep -> {
+				val ptr_v = self.emit_expr(ir, f.expr_arg_at(args_range, 0));
+				val ed = ir[ep.eid];
+				val e_ll = self.enum_tys[ep.eid.value as usz];
+				val pay_i: u32 = if (ed.is_fault) 3 else 1;
+				val pp = self.builder.struct_gep(e_ll, ptr_v, pay_i, "en.pay");
+				yield if (ep.deref_ptr) self.builder.load(self.ctx.ptr_ty(), pp, "en.pp") else pp;
+			}
+			is .STR_IS_NONNULL -> {
+				val sv = self.emit_expr(ir, f.expr_arg_at(args_range, 0));
+				val dp = self.builder.extract_value(sv, 0, "s.dp");
+				yield self.builder.icmp(IntPred.NE, dp, self.ctx.ptr_ty().null_val(), "s.nn");
+			}
 		};
 	}
 

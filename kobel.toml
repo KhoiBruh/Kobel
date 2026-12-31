@@ -59,7 +59,7 @@ unpack_cmd = 'tar -xzf {archive} -C {dir}'
 [llvm.windows]
 cc = "lld-link"
 exe_ext = ".exe"
-obj_cmd = 'set "TMP=%CD%\build" && set "TEMP=%CD%\build" && {cc} /NOLOGO /SUBSYSTEM:CONSOLE /OUT:{output} {input} {ldflags} /DEFAULTLIB:libcmt /DEFAULTLIB:oldnames /DEFAULTLIB:libvcruntime /DEFAULTLIB:libucrt /DEFAULTLIB:kernel32'
+obj_cmd = 'set "TMP=%CD%\build" && set "TEMP=%CD%\build" && {cc} /NOLOGO /SUBSYSTEM:CONSOLE /STACK:8388608 /OUT:{output} {input} {ldflags} /DEFAULTLIB:libcmt /DEFAULTLIB:oldnames /DEFAULTLIB:libvcruntime /DEFAULTLIB:libucrt /DEFAULTLIB:kernel32'
 quiet = ">nul 2>nul"
 
 [llvm.unix]

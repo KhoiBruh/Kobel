@@ -140,7 +140,8 @@ impl Module {
 			is .Match as mt -> "match(arms=${mt.arms.count})";
 			is .TagTest as tt -> "tag_test(${self.format_expr(fn_idx, tt.subject)}, tag=${tt.check.tag_value})";
 			is .RangeTest as rt -> "range_test(${self.format_expr(fn_idx, rt.val_expr)}, ${self.format_expr(fn_idx, rt.start_expr)}, ${self.format_expr(fn_idx, rt.end_expr)})";
-			is .Block as blk -> "block(stmts=${blk.stmts.count})";
+			is .Interp as ip -> "interp(${self.format_expr_args(fn_idx, ip.parts)})";
+			is .Block as blk -> if (blk.catches_yield) "yield_block(stmts=${blk.stmts.count})" else "block(stmts=${blk.stmts.count})";
 		};
 	}
 
@@ -188,6 +189,14 @@ impl Module {
 				var sb = StringBuilder();
 				sb.append("${pad}while ${self.format_expr(fn_idx, wh.cond)}\n");
 				sb.append(self.format_stmt(fn_idx, wh.body, depth + 1));
+				yield sb.to_str();
+			}
+			is .For as fl -> {
+				val info = f.for_loop_at(fl.for_id);
+				var sb = StringBuilder();
+				sb.append("${pad}for ${fl.for_id} idx=${info.idx_local} end=${self.format_expr(fn_idx, info.end_expr)}\n");
+				if (info.elem_setup is .SOME as es) sb.append(self.format_stmt(fn_idx, es.value, depth + 1));
+				sb.append(self.format_stmt(fn_idx, info.body, depth + 1));
 				yield sb.to_str();
 			}
 			is .Match as mt -> "${pad}match (arms=${mt.arms.count})\n";

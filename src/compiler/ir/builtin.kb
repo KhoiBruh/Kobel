@@ -34,7 +34,15 @@ pub enum Intrinsic {
 	RAW_WRITE(elem_ty: TypeId),
 	SIZE_OF(target_ty: TypeId),
 	CHAR_CODE,
-	INT_TO_CHAR
+	INT_TO_CHAR,
+	// Core IR primitives produced by progressive lowering passes
+	EU_IS_OK,
+	EU_OK(ok_ty: TypeId),
+	EU_ERR(err_ty: TypeId),
+	EU_PAYLOAD_ADDR,
+	ENUM_TAG(eid: EnumId),
+	ENUM_PAYLOAD_ADDR(eid: EnumId, deref_ptr: bool),
+	STR_IS_NONNULL
 }
 
 impl Stringer for Intrinsic {
@@ -62,5 +70,12 @@ impl Stringer for Intrinsic {
 		is .SIZE_OF as s -> "size_of(${s.target_ty})";
 		is .CHAR_CODE -> "char_code";
 		is .INT_TO_CHAR -> "int_to_char";
+		is .EU_IS_OK -> "eu_is_ok";
+		is .EU_OK as o -> "eu_ok(${o.ok_ty})";
+		is .EU_ERR as e -> "eu_err(${e.err_ty})";
+		is .EU_PAYLOAD_ADDR -> "eu_payload_addr";
+		is .ENUM_TAG as t -> "enum_tag(${t.eid})";
+		is .ENUM_PAYLOAD_ADDR as p -> if (p.deref_ptr) "enum_payload_deref(${p.eid})" else "enum_payload_addr(${p.eid})";
+		is .STR_IS_NONNULL -> "str_is_nonnull";
 	};
 }

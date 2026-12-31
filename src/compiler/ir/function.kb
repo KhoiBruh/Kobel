@@ -59,6 +59,7 @@ pub struct Function {
 	pub arms: List<MatchArm> = List(),
 	pub captures: List<CaptureInit> = List(),
 	pub safe_steps: List<SafeStep> = List(),
+	pub for_loops: List<ForLoopInfo> = List(),
 	pub body: Option<StmtId> = Option<StmtId>.NONE,
 	pub span: Span = Span()
 }
@@ -66,10 +67,10 @@ pub struct Function {
 impl Function {
 
 	pub new(id: FunctionId, link_name: str, ret_ty: TypeId) =>
-		Self(id, link_name, ret_ty, false, false, false, false, Option<VarargPack>.NONE, List(), List(), List(), List(), List(), List(), List(), List(), List(), List(), Option<StmtId>.NONE, Span());
+		Self(id, link_name, ret_ty, false, false, false, false, Option<VarargPack>.NONE, List(), List(), List(), List(), List(), List(), List(), List(), List(), List(), List(), Option<StmtId>.NONE, Span());
 
 	pub new(id: FunctionId, link_name: str, ret_ty: TypeId, span: Span) =>
-		Self(id, link_name, ret_ty, false, false, false, false, Option<VarargPack>.NONE, List(), List(), List(), List(), List(), List(), List(), List(), List(), List(), Option<StmtId>.NONE, span);
+		Self(id, link_name, ret_ty, false, false, false, false, Option<VarargPack>.NONE, List(), List(), List(), List(), List(), List(), List(), List(), List(), List(), List(), Option<StmtId>.NONE, span);
 
 	pub fn add_param(&self, name: str, ty: TypeId, is_ptr_borrow: bool = false): LocalId {
 		val lid = LocalId(self.locals.len as u32);
@@ -145,6 +146,19 @@ impl Function {
 		val start = self.safe_steps.len as u32;
 		for (item in items) self.safe_steps += item;
 		return IdRange(start, items.len as u32);
+	}
+
+	pub fn add_for_loop(&self, info: ForLoopInfo): ForLoopId {
+		val flid = ForLoopId(self.for_loops.len as u32);
+		self.for_loops += info;
+		return flid;
+	}
+
+	pub fn for_loop_at(*self, id: ForLoopId): ForLoopInfo =>
+		self.for_loops[id.value as usz];
+
+	pub fn set_for_loop(&self, id: ForLoopId, info: ForLoopInfo) {
+		self.for_loops[id.value as usz] = info;
 	}
 
 	pub fn set_body(&self, root: StmtId) {

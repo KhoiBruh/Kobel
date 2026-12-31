@@ -1,0 +1,82 @@
+mod compiler.ir.passes;
+
+use std.io.println;
+use std.collections.List;
+
+use compiler.ir.*;
+
+/*
+ * ============================================================================
+ * compiler.ir.passes.pipeline — Named progressive IR lowering pipeline
+ *
+ * Transforms a verified High-level `compiler.ir.Module` into verified Core IR
+ * through small, independently inspectable passes. Supports `--verify-each-pass`
+ * and `--dump-ir-after=<pass|all>`.
+ * ============================================================================
+ */
+
+pub fault IrPassErr {
+	VerifyFailed(detail: str)("IR pass verification failed"),
+	PassFailed(detail: str)("IR lowering pass failed")
+}
+
+impl IrPassErr {
+	pub fn detail(*self): str => when (self) {
+		is .VerifyFailed as e -> e.detail;
+		is .PassFailed as e -> e.detail;
+	};
+}
+
+pub struct IrPass {
+	pub name: str,
+	pub run: *fn(&Module) -> !IrPassErr
+}
+
+pub struct IrPipeline {
+	pub passes: List<IrPass> = List(),
+	pub verify_each: bool = false,
+	pub dump_after: str = ""
+}
+
+impl IrPipeline {
+
+	pub new(verify_each: bool = false, dump_after: str = "") =>
+		Self(List<IrPass>(), verify_each, dump_after);
+
+	pub fn add(&self, name: str, run: *fn(&Module) -> !IrPassErr) {
+		self.passes += IrPass(name, run);
+	}
+
+	pub fn default_core(verify_each: bool = false, dump_after: str = ""): IrPipeline {
+		var p = IrPipeline(verify_each, dump_after);
+		p.add("lower_for", ::run_lower_for);
+		p.add("lower_interp", ::run_lower_interp);
+		p.add("lower_safe_nav", ::run_lower_safe_nav);
+		p.add("lower_match", ::run_lower_match);
+		p.add("lower_patterns", ::run_lower_patterns);
+		p.add("lower_error_union", ::run_lower_error_union);
+		p.add("lower_short_circuit", ::run_lower_short_circuit);
+		p.add("lower_defer", ::run_lower_defer);
+		return p;
+	}
+
+	pub fn run(*self, m: &Module): !IrPassErr {
+		for (pass in self.passes) {
+			val fn_ptr = pass.run;
+			fn_ptr(m)?;
+			if (self.verify_each) {
+				m.verify_level(IrLevel.HIGH) !: err -> {
+					return IrPassErr.VerifyFailed("after pass '${pass.name}': ${err}: ${err.detail()}");
+				};
+			}
+			if (!self.dump_after.empty() && (self.dump_after == pass.name || self.dump_after == "all")) {
+				println("=== IR after pass: ${pass.name} ===");
+				println(m.format());
+			}
+		}
+		m.verify_level(IrLevel.CORE) !: err -> {
+			return IrPassErr.VerifyFailed("Core IR check failed: ${err}: ${err.detail()}");
+		};
+	}
+
+}

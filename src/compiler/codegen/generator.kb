@@ -51,8 +51,6 @@ pub struct IrCodeGen {
 	pub cur_ret_ty: Option<LlvmType> = Option<LlvmType>.NONE,
 	pub cur_is_entry: bool = false,
 	pub locals: List<LocalSlot> = List(),
-	pub defers: List<DeferItem> = List(),
-	pub defer_marks: List<usz> = List(),
 	pub loops: List<LoopFrame> = List(),
 	pub yields: List<YieldFrame> = List()
 }

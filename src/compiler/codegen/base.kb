@@ -37,25 +37,16 @@ pub struct FnProto {
 pub struct LocalSlot {
 	pub slot: LlvmValue,
 	pub ty: LlvmType,
-	pub is_ptr_borrow: bool = false,
-	pub drop_flag: Option<LlvmValue> = Option<LlvmValue>.NONE,
-	pub drop_fn: Option<FunctionId> = Option<FunctionId>.NONE
-}
-
-pub enum DeferItem {
-	UserDefer(body: StmtId),
-	LocalDrop(slot: LlvmValue, flag: LlvmValue, drop_fn: FunctionId)
+	pub is_ptr_borrow: bool = false
 }
 
 pub struct LoopFrame {
 	pub break_bb: LlvmBlock,
-	pub cont_bb: LlvmBlock,
-	pub defer_depth: usz
+	pub cont_bb: LlvmBlock
 }
 
 pub struct YieldFrame {
 	pub slot: Option<LlvmValue>,
 	pub ty: LlvmType,
-	pub end_bb: LlvmBlock,
-	pub defer_depth: usz
+	pub end_bb: LlvmBlock
 }

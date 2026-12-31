@@ -218,7 +218,8 @@ pub enum ExprKind {
 	Match(subject: Option<ExprId>, arms: IdRange),
 	TagTest(subject: ExprId, check: TagCheck, alias_local: Option<LocalId>),
 	RangeTest(val_expr: ExprId, start_expr: ExprId, end_expr: ExprId, inclusive: bool, is_unsigned: bool),
-	Block(stmts: IdRange, tail: Option<ExprId>)
+	Interp(parts: IdRange),
+	Block(stmts: IdRange, tail: Option<ExprId>, catches_yield: bool)
 }
 
 pub struct Expr {
