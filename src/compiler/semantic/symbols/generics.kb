@@ -31,7 +31,7 @@ pub struct GenericTemplate {
 	pub self_type: str = "",
 	pub env_names: List<str> = List(),
 	pub env_types: List<TypeId> = List(),
-	pub self_type_id: Option<TypeId> = Option<TypeId>.NONE
+	pub self_type_id: Option<TypeId> = .NONE
 }
 
 impl GenericTemplate {
@@ -61,12 +61,12 @@ pub struct InstanceRecord {
 	pub module: str,
 	pub owner_module: str,
 	pub decl: DeclId,
-	pub self_type: Option<TypeId> = Option<TypeId>.NONE,
-	pub self_struct: Option<StructId> = Option<StructId>.NONE,
+	pub self_type: Option<TypeId> = .NONE,
+	pub self_struct: Option<StructId> = .NONE,
 	pub self_name_fb: str = "",
 	pub trait_name: str = "",
-	pub sig: Option<TypeId> = Option<TypeId>.NONE,
-	pub method_id: Option<MethodId> = Option<MethodId>.NONE,
+	pub sig: Option<TypeId> = .NONE,
+	pub method_id: Option<MethodId> = .NONE,
 	pub ret_inferred: bool = false,
 	pub eager: bool = true,
 	pub decisions: BodyDecisions = BodyDecisions()

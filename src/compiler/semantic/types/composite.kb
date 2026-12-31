@@ -33,7 +33,7 @@ pub struct StructField {
 	pub type_id: TypeId,
 	pub offset: usz,
 	pub public: bool,
-	pub default_val: Option<ExprId> = Option<ExprId>.NONE
+	pub default_val: Option<ExprId> = .NONE
 }
 
 pub struct StructType {
@@ -64,7 +64,7 @@ impl StructType {
 pub struct EnumMemberInfo {
 	pub name: str,
 	pub value: i64,
-	pub payload_ty: Option<TypeId> = Option<TypeId>.NONE,
+	pub payload_ty: Option<TypeId> = .NONE,
 	pub payload_path: str = "",
 	pub raw_text: str = "",
 	pub lit_kind: Literal = Literal.INTEGER,

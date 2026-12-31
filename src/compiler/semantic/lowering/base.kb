@@ -39,12 +39,12 @@ impl LowerError {
 
 pub struct FnDefRecord {
 	pub decl: DeclId,
-	pub self_struct: Option<SemStructId> = Option<SemStructId>.NONE,
-	pub self_ty_fb: Option<SemTypeId> = Option<SemTypeId>.NONE,
+	pub self_struct: Option<SemStructId> = .NONE,
+	pub self_ty_fb: Option<SemTypeId> = .NONE,
 	pub self_name_fb: str = "",
 	pub is_std: bool = false,
-	pub rec_opt: Option<InstanceId> = Option<InstanceId>.NONE,
-	pub fn_sig_sem: Option<SemTypeId> = Option<SemTypeId>.NONE,
+	pub rec_opt: Option<InstanceId> = .NONE,
+	pub fn_sig_sem: Option<SemTypeId> = .NONE,
 	pub module: str = ""
 }
 
@@ -52,27 +52,27 @@ pub struct LocalBinding {
 	pub name: str,
 	pub id: LocalId,
 	pub ty: IrTypeId,
-	pub sem_ty: Option<SemTypeId> = Option<SemTypeId>.NONE,
+	pub sem_ty: Option<SemTypeId> = .NONE,
 	pub is_ptr_borrow: bool = false,
 	pub smart_data_field_idx: i32 = -1,
-	pub smart_data_enum: Option<IrEnumId> = Option<IrEnumId>.NONE,
-	pub smart_variant_struct: Option<IrStructId> = Option<IrStructId>.NONE
+	pub smart_data_enum: Option<IrEnumId> = .NONE,
+	pub smart_variant_struct: Option<IrStructId> = .NONE
 }
 
 pub struct LambdaLiftJob {
 	pub trampoline_id: FunctionId,
 	pub env_sid: Option<IrStructId>,
 	pub expr: AstExprId,
-	pub fn_sem: Option<SemTypeId> = Option<SemTypeId>.NONE,
+	pub fn_sem: Option<SemTypeId> = .NONE,
 	pub cap_range: IdRange = IdRange(0, 0),
-	pub rec_opt: Option<InstanceId> = Option<InstanceId>.NONE
+	pub rec_opt: Option<InstanceId> = .NONE
 }
 
 pub struct DynGlobalJob {
 	pub init_fn_id: FunctionId,
 	pub expr: AstExprId,
 	pub ty: IrTypeId,
-	pub sem_ty: Option<SemTypeId> = Option<SemTypeId>.NONE
+	pub sem_ty: Option<SemTypeId> = .NONE
 }
 
 pub struct ConstEvalInt {

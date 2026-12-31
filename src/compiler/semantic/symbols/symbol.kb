@@ -37,8 +37,8 @@ pub struct Symbol {
 	pub public: bool,
 	pub line: usz,
 	pub col: usz,
-	pub decl: Option<DeclId> = Option<DeclId>.NONE,
-	pub orig_type: Option<TypeId> = Option<TypeId>.NONE,
+	pub decl: Option<DeclId> = .NONE,
+	pub orig_type: Option<TypeId> = .NONE,
 	pub mutated: bool = false,
 	pub is_moved: bool = false,
 	pub is_vararg: bool = false,
@@ -47,13 +47,13 @@ pub struct Symbol {
 	// Canonical declaration coordinate key ("V:<fid>:<line>:<col>" / "F:...") for mutability tracking
 	pub decl_key: str = "",
 	// Deferred untyped integer variable inference (cleared once concrete integer type is adopted)
-	pub untyped_int_decl: Option<StmtId> = Option<StmtId>.NONE,
-	pub untyped_int_init: Option<ExprId> = Option<ExprId>.NONE,
+	pub untyped_int_decl: Option<StmtId> = .NONE,
+	pub untyped_int_init: Option<ExprId> = .NONE,
 	pub untyped_int_signed: bool = false
 }
 
 pub struct Scope {
-	pub parent: Option<ScopeId> = Option<ScopeId>.NONE,
+	pub parent: Option<ScopeId> = .NONE,
 	pub symbols: List<SymbolId> = List(),
 	pub is_fn_boundary: bool = false
 }

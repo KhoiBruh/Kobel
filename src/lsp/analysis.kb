@@ -182,7 +182,7 @@ pub struct AnalysisResult {
 	pub ast: AstStore = AstStore(),
 	pub module_name: str = "",
 	pub dep_paths: List<str> = List(),
-	pub doc_ast: Option<DeclId> = Option<DeclId>.NONE,
+	pub doc_ast: Option<DeclId> = .NONE,
 	pub lint_fixes: List<LintFix> = List()
 }
 

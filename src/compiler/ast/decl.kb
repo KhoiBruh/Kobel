@@ -43,9 +43,9 @@ impl Attribute {
 
 pub struct Param {
 	pub name: str,
-	pub type_ref: Option<TypeRefId> = Option<TypeRefId>.NONE,
+	pub type_ref: Option<TypeRefId> = .NONE,
 	pub receiver: Receiver = Receiver.NONE,
-	pub default_val: Option<ExprId> = Option<ExprId>.NONE
+	pub default_val: Option<ExprId> = .NONE
 }
 
 pub struct GenericParam {
@@ -57,7 +57,7 @@ pub struct AstStructField {
 	pub name: str,
 	pub type_ref: TypeRefId,
 	pub public: bool,
-	pub default_val: Option<ExprId> = Option<ExprId>.NONE
+	pub default_val: Option<ExprId> = .NONE
 }
 
 pub struct AssocBinding {
@@ -72,7 +72,7 @@ pub struct EnumField {
 
 pub struct EnumMember {
 	pub name: str,
-	pub value: Option<ExprId> = Option<ExprId>.NONE,
+	pub value: Option<ExprId> = .NONE,
 	pub span: Span = Span(),
 	pub payload: AstRange = AstRange(),
 	pub description: str = "",

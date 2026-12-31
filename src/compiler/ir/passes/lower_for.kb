@@ -47,11 +47,11 @@ impl FnBuilder {
 			val arm = m.fn_arm_at(fid, range, i);
 			val bs = when (arm.body_stmt) {
 				is .SOME s -> Option<StmtId>.SOME(self.lf_inject_continue_stmt(m, s.value, step));
-				is .NONE -> Option<StmtId>.NONE;
+				is .NONE -> .NONE;
 			};
 			val be = when (arm.body_expr) {
 				is .SOME e -> Option<ExprId>.SOME(self.lf_inject_continue_expr(m, e.value, step));
-				is .NONE -> Option<ExprId>.NONE;
+				is .NONE -> .NONE;
 			};
 			out += MatchArm(arm.patterns, arm.is_else, bs, be, arm.span);
 		}
@@ -76,11 +76,11 @@ impl FnBuilder {
 			is .Elvis el -> {
 				val re = when (el.rhs_expr) {
 					is .SOME r -> Option<ExprId>.SOME(self.lf_inject_continue_expr(m, r.value, step));
-					is .NONE -> Option<ExprId>.NONE;
+					is .NONE -> .NONE;
 				};
 				val rs = when (el.rhs_stmt) {
 					is .SOME s -> Option<StmtId>.SOME(self.lf_inject_continue_stmt(m, s.value, step));
-					is .NONE -> Option<StmtId>.NONE;
+					is .NONE -> .NONE;
 				};
 				yield m.fn_add_expr(
 					fid, ex.ty,
@@ -98,7 +98,7 @@ impl FnBuilder {
 			is .Match mt -> {
 				val subj = when (mt.subject) {
 					is .SOME s -> Option<ExprId>.SOME(self.lf_inject_continue_expr(m, s.value, step));
-					is .NONE -> Option<ExprId>.NONE;
+					is .NONE -> .NONE;
 				};
 				yield m.fn_add_expr(
 					fid, ex.ty,
@@ -113,7 +113,7 @@ impl FnBuilder {
 				}
 				val tail = when (blk.tail) {
 					is .SOME t -> Option<ExprId>.SOME(self.lf_inject_continue_expr(m, t.value, step));
-					is .NONE -> Option<ExprId>.NONE;
+					is .NONE -> .NONE;
 				};
 				yield m.fn_add_expr(
 					fid, ex.ty,
@@ -148,7 +148,7 @@ impl FnBuilder {
 			is .LocalInit li -> {
 				val init = when (li.init) {
 					is .SOME iv -> Option<ExprId>.SOME(self.lf_inject_continue_expr(m, iv.value, step));
-					is .NONE -> Option<ExprId>.NONE;
+					is .NONE -> .NONE;
 				};
 				yield self.local_init(m, li.local, init, st.span);
 			}
@@ -164,7 +164,7 @@ impl FnBuilder {
 			is .If ifs -> {
 				val el = when (ifs.else_stmt) {
 					is .SOME e -> Option<StmtId>.SOME(self.lf_inject_continue_stmt(m, e.value, step));
-					is .NONE -> Option<StmtId>.NONE;
+					is .NONE -> .NONE;
 				};
 				yield self.if_stmt(
 					m,
@@ -176,7 +176,7 @@ impl FnBuilder {
 			is .Match mt -> {
 				val subj = when (mt.subject) {
 					is .SOME s -> Option<ExprId>.SOME(self.lf_inject_continue_expr(m, s.value, step));
-					is .NONE -> Option<ExprId>.NONE;
+					is .NONE -> .NONE;
 				};
 				yield m.fn_add_stmt(
 					fid,

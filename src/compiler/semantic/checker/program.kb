@@ -27,7 +27,7 @@ struct ArrowCandidate {
 	pub fn_type: TypeId,
 	pub self_ty: Option<TypeId>,
 	pub module: str,
-	pub rec_opt: Option<InstanceId> = Option<InstanceId>.NONE,
+	pub rec_opt: Option<InstanceId> = .NONE,
 	pub is_trait_impl: bool = false
 }
 

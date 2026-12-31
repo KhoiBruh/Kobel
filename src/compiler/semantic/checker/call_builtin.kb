@@ -336,7 +336,7 @@ impl BodyChecker {
 
 	fn check_enum_ctor_call(
 		&self, eid: ExprId, sp: Span, mem: AstMemberExpr, call: AstCallExpr,
-		expected: Option<TypeId> = Option<TypeId>.NONE
+		expected: Option<TypeId> = .NONE
 	): Option<TypeId> {
 		val ok = self.ast.expr(mem.object).kind;
 		var owner_name = "";

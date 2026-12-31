@@ -44,7 +44,7 @@ pub struct BodyChecker {
 	pub checked_cnames: HashSet<str> = HashSet(),
 	pub decl: ?&DeclarationCollector = null,
 	pub has_decl: bool = false,
-	pub current_rec: Option<InstanceId> = Option<InstanceId>.NONE,
+	pub current_rec: Option<InstanceId> = .NONE,
 	pub target_module: str = "",
 	pub ctx: CheckCtx = CheckCtx()
 }

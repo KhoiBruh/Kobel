@@ -137,7 +137,7 @@ fn mt_rewrite_expr(fb: &FnBuilder, m: &Module, eid: ExprId): ExprId {
 		stmts += fb.build_match_stmt(m, ex.ty, res_opt, mt.subject, mt.arms, ex.span);
 		val tail = when (res_opt) {
 			is .SOME rl -> Option<ExprId>.SOME(fb.load_local(m, rl.value, ex.span));
-			is .NONE -> Option<ExprId>.NONE;
+			is .NONE -> .NONE;
 		};
 		return fb.block_expr(m, stmts, tail, ex.ty, false, ex.span);
 	}

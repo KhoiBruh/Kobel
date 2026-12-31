@@ -27,15 +27,15 @@ pub struct ExpectedCtx {
 }
 
 pub struct FlowCtx {
-	pub return_type: Option<TypeId> = Option<TypeId>.NONE,
-	pub self_type: Option<TypeId> = Option<TypeId>.NONE,
+	pub return_type: Option<TypeId> = .NONE,
+	pub self_type: Option<TypeId> = .NONE,
 	pub trait_name: str = "",
 	pub fn_display_name: str = "",
 	pub loop_depth: usz = 0,
 	pub defer_depth: usz = 0,
 	pub when_depth: usz = 0,
-	pub when_subject: Option<ExprId> = Option<ExprId>.NONE,
-	pub catch_yield_expected: Option<TypeId> = Option<TypeId>.NONE,
+	pub when_subject: Option<ExprId> = .NONE,
+	pub catch_yield_expected: Option<TypeId> = .NONE,
 	pub catch_yield_seen: bool = false,
 	pub in_main_fn: bool = false,
 	pub in_unpack_fn: bool = false
@@ -48,8 +48,8 @@ pub struct NullFlowCtx {
 
 pub struct ClosureCtx {
 	pub in_lambda: bool = false,
-	pub scope: Option<ScopeId> = Option<ScopeId>.NONE,
-	pub return_type: Option<TypeId> = Option<TypeId>.NONE,
+	pub scope: Option<ScopeId> = .NONE,
+	pub return_type: Option<TypeId> = .NONE,
 	pub has_yield: bool = false,
 	pub inferring_return: bool = false,
 	pub captures: List<LambdaCapture> = List()

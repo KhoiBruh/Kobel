@@ -286,7 +286,7 @@ impl IrLowerer {
 
 	pub fn resolve_fn_ret_sem(
 		*self, fn_did: DeclId, f: AstFnDecl, self_struct: Option<SemStructId>,
-		fn_sig_sem: Option<SemTypeId> = Option<SemTypeId>.NONE
+		fn_sig_sem: Option<SemTypeId> = .NONE
 	): Option<SemTypeId> {
 		if (f.return_type.is_none() && f.body is .SOME bid) {
 			val bk = self.ast.stmt(bid.value).kind;

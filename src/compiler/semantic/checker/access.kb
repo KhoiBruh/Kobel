@@ -23,7 +23,7 @@ use compiler.semantic.declaration.*;
 impl BodyChecker {
 
 	pub fn check_member_expr(
-		&self, eid: ExprId, mem: AstMemberExpr, expected: Option<TypeId> = Option<TypeId>.NONE
+		&self, eid: ExprId, mem: AstMemberExpr, expected: Option<TypeId> = .NONE
 	): TypeId {
 		val sp = self.ast.expr_span(eid);
 		val const_ty = self.check_const_member(eid, sp, mem, expected);

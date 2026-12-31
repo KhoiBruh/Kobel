@@ -35,21 +35,21 @@ pub struct IsPatternInfo {
 	pub tag_value: i64 = 0,
 	pub has_tag_value: bool = false,
 	pub tag_field_idx: i32 = 0,
-	pub enum_id: Option<EnumId> = Option<EnumId>.NONE,
-	pub payload_struct: Option<StructId> = Option<StructId>.NONE,
+	pub enum_id: Option<EnumId> = .NONE,
+	pub payload_struct: Option<StructId> = .NONE,
 	pub payload_ptr: bool = false,
 	pub tag_const_fallback: str = ""
 }
 
 pub struct LambdaCapture {
 	pub name: str = "",
-	pub ty: Option<TypeId> = Option<TypeId>.NONE,
+	pub ty: Option<TypeId> = .NONE,
 	pub is_mutable: bool = false
 }
 
 pub struct LambdaInfo {
 	pub id: usz = 0,
-	pub fn_type: Option<TypeId> = Option<TypeId>.NONE,
+	pub fn_type: Option<TypeId> = .NONE,
 	pub captures: List<LambdaCapture> = List()
 }
 
@@ -82,7 +82,7 @@ pub enum ExprDecision {
 
 pub struct IndexWriteDecision {
 	pub set_method: MethodId,
-	pub get_method: Option<MethodId> = Option<MethodId>.NONE,
+	pub get_method: Option<MethodId> = .NONE,
 	pub compound_op: TokenType = TokenType.EQUAL,
 	pub is_update: bool = false,
 	pub is_float_one: bool = false,
@@ -101,10 +101,10 @@ pub struct ForDecision {
 	pub kind: ForKind = ForKind.DATA_SLICE,
 	pub elem_ty: TypeId = TypeId(0),
 	pub iter_ty: TypeId = TypeId(0),
-	pub count_method: Option<MethodId> = Option<MethodId>.NONE,
-	pub at_method: Option<MethodId> = Option<MethodId>.NONE,
+	pub count_method: Option<MethodId> = .NONE,
+	pub at_method: Option<MethodId> = .NONE,
 	pub at_is_ptr: bool = false,
-	pub unpack_method: Option<MethodId> = Option<MethodId>.NONE,
+	pub unpack_method: Option<MethodId> = .NONE,
 	pub is_open: bool = false,
 	pub is_half_open: bool = false
 }

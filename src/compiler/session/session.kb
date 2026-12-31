@@ -28,7 +28,7 @@ pub struct CompilerSession {
 	pub ast: AstStore = AstStore(),
 	pub types: TypeStore = TypeStore(),
 	pub symbols: SymbolStore = SymbolStore(),
-	pub program: Option<DeclId> = Option<DeclId>.NONE,
+	pub program: Option<DeclId> = .NONE,
 	pub errors: List<Diagnostic> = List(),
 	pub warnings: List<Diagnostic> = List(),
 	pub module_count: usz = 0,

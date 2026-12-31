@@ -14,7 +14,7 @@ use compiler.semantic.declaration.*;
 impl BodyChecker {
 	pub fn check_missing_fn_defaults(
 		&self, fn_did: DeclId, provided_total: usz, *param_types: List<TypeId>,
-		callee_rec: Option<InstanceId> = Option<InstanceId>.NONE, callee_mod: str = ""
+		callee_rec: Option<InstanceId> = .NONE, callee_mod: str = ""
 	): bool {
 		val dk = self.ast.decl(fn_did).kind;
 		if (dk is AstDeclKind.Fn f && provided_total < f.params.len()) {

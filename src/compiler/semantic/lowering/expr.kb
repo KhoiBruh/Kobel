@@ -1313,11 +1313,11 @@ impl IrLowerer {
 		}
 		val t_enum = when (pat.enum_id) {
 			is .SOME eid -> Option<IrEnumId>.SOME(self.lower_enum(eid.value));
-			is .NONE -> Option<IrEnumId>.NONE;
+			is .NONE -> .NONE;
 		};
 		val t_struct = when (pat.payload_struct) {
 			is .SOME sid -> Option<IrStructId>.SOME(self.lower_struct(sid.value));
-			is .NONE -> Option<IrStructId>.NONE;
+			is .NONE -> .NONE;
 		};
 		val tf_idx: u32 = if (pat.tag_field_idx >= 0) pat.tag_field_idx as u32 else 0;
 		return TagCheck(kind, pat.is_ptr, tag_val, tf_idx, t_enum, t_struct, pat.payload_ptr);

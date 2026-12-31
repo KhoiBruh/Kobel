@@ -253,11 +253,11 @@ impl FnBuilder {
 			val pats = self.clone_expr_range(m, arm.patterns);
 			val bs = when (arm.body_stmt) {
 				is .SOME s -> Option<StmtId>.SOME(self.clone_stmt(m, s.value));
-				is .NONE -> Option<StmtId>.NONE;
+				is .NONE -> .NONE;
 			};
 			val be = when (arm.body_expr) {
 				is .SOME e -> Option<ExprId>.SOME(self.clone_expr(m, e.value));
-				is .NONE -> Option<ExprId>.NONE;
+				is .NONE -> .NONE;
 			};
 			out += MatchArm(pats, arm.is_else, bs, be, arm.span);
 		}
@@ -330,7 +330,7 @@ impl FnBuilder {
 			is .EuWrap w -> {
 				val v = when (w.value) {
 					is .SOME vv -> Option<ExprId>.SOME(self.clone_expr(m, vv.value));
-					is .NONE -> Option<ExprId>.NONE;
+					is .NONE -> .NONE;
 				};
 				yield ExprKind.EuWrap(w.is_ok, v, w.is_main_result, w.fail_loc);
 			}
@@ -361,11 +361,11 @@ impl FnBuilder {
 			is .Elvis el -> {
 				val re = when (el.rhs_expr) {
 					is .SOME e -> Option<ExprId>.SOME(self.clone_expr(m, e.value));
-					is .NONE -> Option<ExprId>.NONE;
+					is .NONE -> .NONE;
 				};
 				val rs = when (el.rhs_stmt) {
 					is .SOME s -> Option<StmtId>.SOME(self.clone_stmt(m, s.value));
-					is .NONE -> Option<StmtId>.NONE;
+					is .NONE -> .NONE;
 				};
 				yield ExprKind.Elvis(self.clone_expr(m, el.lhs), re, rs);
 			}
@@ -375,7 +375,7 @@ impl FnBuilder {
 			is .Match mt -> {
 				val subj = when (mt.subject) {
 					is .SOME s -> Option<ExprId>.SOME(self.clone_expr(m, s.value));
-					is .NONE -> Option<ExprId>.NONE;
+					is .NONE -> .NONE;
 				};
 				yield ExprKind.Match(subj, self.clone_arm_range(m, mt.arms));
 			}
@@ -391,7 +391,7 @@ impl FnBuilder {
 			is .Block blk -> {
 				val tail = when (blk.tail) {
 					is .SOME t -> Option<ExprId>.SOME(self.clone_expr(m, t.value));
-					is .NONE -> Option<ExprId>.NONE;
+					is .NONE -> .NONE;
 				};
 				yield ExprKind.Block(self.clone_stmt_range(m, blk.stmts), tail, blk.catches_yield);
 			}
@@ -407,7 +407,7 @@ impl FnBuilder {
 			is .LocalInit li -> {
 				val init = when (li.init) {
 					is .SOME iv -> Option<ExprId>.SOME(self.clone_expr(m, iv.value));
-					is .NONE -> Option<ExprId>.NONE;
+					is .NONE -> .NONE;
 				};
 				yield StmtKind.LocalInit(li.local, init);
 			}
@@ -417,7 +417,7 @@ impl FnBuilder {
 			is .If ifs -> {
 				val el = when (ifs.else_stmt) {
 					is .SOME e -> Option<StmtId>.SOME(self.clone_stmt(m, e.value));
-					is .NONE -> Option<StmtId>.NONE;
+					is .NONE -> .NONE;
 				};
 				yield StmtKind.If(self.clone_expr(m, ifs.cond), self.clone_stmt(m, ifs.then_stmt), el);
 			}
@@ -426,12 +426,12 @@ impl FnBuilder {
 				val info = m.fn_for_loop(self.fid, fl.for_id);
 				val new_start = when (info.start_expr) {
 					is .SOME s -> Option<ExprId>.SOME(self.clone_expr(m, s.value));
-					is .NONE -> Option<ExprId>.NONE;
+					is .NONE -> .NONE;
 				};
 				val new_end = self.clone_expr(m, info.end_expr);
 				val new_setup = when (info.elem_setup) {
 					is .SOME es -> Option<StmtId>.SOME(self.clone_stmt(m, es.value));
-					is .NONE -> Option<StmtId>.NONE;
+					is .NONE -> .NONE;
 				};
 				val new_body = self.clone_stmt(m, info.body);
 				val new_flid = m.fn_add_for_loop(
@@ -442,14 +442,14 @@ impl FnBuilder {
 			is .Match mt -> {
 				val subj = when (mt.subject) {
 					is .SOME s -> Option<ExprId>.SOME(self.clone_expr(m, s.value));
-					is .NONE -> Option<ExprId>.NONE;
+					is .NONE -> .NONE;
 				};
 				yield StmtKind.Match(subj, self.clone_arm_range(m, mt.arms));
 			}
 			is .Return r -> {
 				val v = when (r.value) {
 					is .SOME rv -> Option<ExprId>.SOME(self.clone_expr(m, rv.value));
-					is .NONE -> Option<ExprId>.NONE;
+					is .NONE -> .NONE;
 				};
 				yield StmtKind.Return(v);
 			}
@@ -458,7 +458,7 @@ impl FnBuilder {
 			is .Yield y -> {
 				val v = when (y.value) {
 					is .SOME yv -> Option<ExprId>.SOME(self.clone_expr(m, yv.value));
-					is .NONE -> Option<ExprId>.NONE;
+					is .NONE -> .NONE;
 				};
 				yield StmtKind.Yield(v);
 			}

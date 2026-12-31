@@ -32,7 +32,7 @@ pub fault LoaderError {
 pub struct LoadedModule {
 	pub name: str,
 	pub path: str,
-	pub program: Option<DeclId> = Option<DeclId>.NONE,
+	pub program: Option<DeclId> = .NONE,
 	pub file_id: u32 = 0
 }
 

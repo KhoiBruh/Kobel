@@ -156,7 +156,7 @@ impl DeferCtx {
 			is .EuWrap w -> {
 				val v = when (w.value) {
 					is .SOME vv -> Option<ExprId>.SOME(self.lower_expr(m, vv.value));
-					is .NONE -> Option<ExprId>.NONE;
+					is .NONE -> .NONE;
 				};
 				yield self.fb.eu_wrap(m, ex.ty, w.is_ok, v, w.is_main_result, w.fail_loc, ex.span);
 			}
@@ -231,7 +231,7 @@ impl DeferCtx {
 				// Lower init BEFORE activating the local's drop flag so early returns inside init skip dropping it.
 				val lowered_init = when (li.init) {
 					is .SOME iv -> Option<ExprId>.SOME(self.lower_expr(m, iv.value));
-					is .NONE -> Option<ExprId>.NONE;
+					is .NONE -> .NONE;
 				};
 				val init_stmt = self.fb.local_init(m, li.local, lowered_init, st.span);
 				if (li.init is .SOME && self.flag_of(li.local) is .SOME fl && self.drop_of(li.local) is .SOME df) {

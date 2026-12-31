@@ -27,7 +27,7 @@ pub struct TypeResolver {
 	pub current_module: str = "",
 	pub errors: List<Diagnostic> = List(),
 	pub is_extern: bool = false,
-	pub current_self_type: Option<TypeId> = Option<TypeId>.NONE,
+	pub current_self_type: Option<TypeId> = .NONE,
 	pub subst: TypeSubst = TypeSubst()
 }
 
