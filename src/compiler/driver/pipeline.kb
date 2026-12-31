@@ -1,7 +1,6 @@
 mod compiler.driver;
 
 use std.io.*;
-use std.memory.Arena;
 use std.filesystem.*;
 use std.process.*;
 use std.system.*;
@@ -13,7 +12,9 @@ use compiler.semantic.symbols.*;
 use compiler.semantic.declaration.*;
 use compiler.semantic.checker.*;
 use compiler.semantic.lowering.*;
+use compiler.session.*;
 use compiler.ir.*;
+use compiler.ir.passes.*;
 use compiler.codegen.*;
 use compiler.loader.*;
 use llvm.*;
@@ -52,18 +53,15 @@ pub struct CompileOptions {
 	pub opt_level: i32 = 0,
 	pub only_emit_ll: bool = false,
 	pub emit_ir_path: str = "",
+	pub dump_ir_after: str = "",
+	pub verify_each_pass: bool = false,
 	pub extra_roots: List<str> = List(),
 	pub quiet: bool = false
 }
 
 impl CompileOptions {
+	// Run all compilation passes using value-owned stores.
 	pub fn compile(*self): !CompilerErr {
-		var arena = Arena(524288);
-		self.compile_with_arena(arena)?;
-	}
-
-	// Run all compilation passes using a single shared arena owned by the caller.
-	pub fn compile_with_arena(*self, arena: &Arena): !CompilerErr {
 		val input = self.input_path;
 		val in_path = Path(input);
 		val source = in_path.read_text() !: err -> {
@@ -75,67 +73,53 @@ impl CompileOptions {
 			return CompilerErr.SourceReadFailed;
 		}
 		if (!self.quiet) println("[1/4] Loading modules (lex + parse)...");
-		var loader = ModuleLoader(input.dir_of(), self.extra_roots, arena);
-		/*
-		 * String interpolation lowers to the `Stringer` trait, whose built-in
-		 * implementations live in `std.traits`. Load `std.traits` and `std.string`
-		 * whenever available so primitive formatting methods exist automatically.
-		 */
-		if (loader.has_module("std.traits")) loader.ensure_module("std.traits", Span());
-		if (loader.has_module("std.string")) loader.ensure_module("std.string", Span());
-		if (loader.has_module("std.range")) loader.ensure_module("std.range", Span());
-		if (loader.has_module("std.collections")) loader.ensure_module("std.collections", Span());
-		val program = loader.load_program(input, source) !: {
-			if (!loader.errors.empty()) {
-				print_diagnostics(loader.errors, input, loader);
+		var session = CompilerSession();
+		val loaded = session.load_project(input, source, self.extra_roots);
+		if (!loaded) {
+			if (!session.errors.empty()) {
+				print_diagnostics_from_sources(session.errors, input, session.sources);
 			} else {
 				println("Error: Could not parse source file: ${input}");
 			}
 			return CompilerErr.LexParseFailed;
-		};
-		if (!loader.errors.empty()) {
-			print_diagnostics(loader.errors, input, loader);
-			return CompilerErr.LexParseFailed;
 		}
-		val mod_count = loader.count();
-		if (!self.quiet) println("  ${mod_count} module(s) loaded");
-		loader.cleanup();
+		if (!self.quiet) println("  ${session.module_count} module(s) loaded");
 		if (!self.quiet) println("[2/4] Semantic analysis (declarations)...");
-		var symtab = SymbolTable(arena);
-		symtab.sources = loader.sources;
-		var decl_p = DeclarationCollector(symtab, arena);
-		decl_p.collect_program(program);
-		if (!decl_p.errors.empty()) {
-			print_diagnostics(decl_p.errors, input, loader);
-			return CompilerErr.SemanticFailed;
-		}
 		if (!self.quiet) println("[3/4] Semantic analysis (bodies)...");
-		var body_pass = BodyChecker(symtab, decl_p);
-		body_pass.check_program(program);
-		if (!body_pass.warnings.empty() && !self.quiet) {
-			print_diagnostics(body_pass.warnings, input, loader);
+		val ok = session.check_all();
+		if (!session.warnings.empty() && !self.quiet) {
+			print_diagnostics_from_sources(session.warnings, input, session.sources);
 		}
-		if (!body_pass.errors.empty()) {
-			print_diagnostics(body_pass.errors, input, loader);
+		if (!ok) {
+			print_diagnostics_from_sources(session.errors, input, session.sources);
 			return CompilerErr.SemanticFailed;
 		}
-		self.compile_ir_backend(program, symtab, decl_p)?;
+		self.compile_ir_backend(session)?;
 		return;
 	}
 
-	fn compile_ir_backend(
-		*self,
-		program: *AstNode,
-		symtab: &SymbolTable,
-		decl_p: &DeclarationCollector
-	): !CompilerErr {
-		var lowerer = IrLowerer(symtab, decl_p);
-		lowerer.lower_program(program) !: err -> {
+	fn compile_ir_backend(*self, session: &CompilerSession): !CompilerErr {
+		var lowerer = session.lower_into() !: err -> {
 			println("Error: IR lowering failed (${err}: ${err.detail()})");
 			return CompilerErr.SemanticFailed;
 		};
-		lowerer.ir.verify() !: err -> {
+		lowerer.ir.verify_level(IrLevel.HIGH) !: err -> {
 			println("Error: IR verification failed (${err}: ${err.detail()})");
+			if (!self.emit_ir_path.empty()) {
+				Path(self.emit_ir_path).write_text(lowerer.ir.format()) !: _ -> {};
+			}
+			return CompilerErr.BackendFailed;
+		};
+		var pipe = IrPipeline.default_core(self.verify_each_pass, self.dump_ir_after);
+		pipe.run(lowerer.ir) !: err -> {
+			println("Error: IR pass pipeline failed (${err}: ${err.detail()})");
+			if (!self.emit_ir_path.empty()) {
+				Path(self.emit_ir_path).write_text(lowerer.ir.format()) !: _ -> {};
+			}
+			return CompilerErr.BackendFailed;
+		};
+		lowerer.ir.verify_level(IrLevel.CORE) !: err -> {
+			println("Error: Core IR verification failed (${err}: ${err.detail()})");
 			if (!self.emit_ir_path.empty()) {
 				Path(self.emit_ir_path).write_text(lowerer.ir.format()) !: _ -> {};
 			}

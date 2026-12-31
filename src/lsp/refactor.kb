@@ -2,11 +2,12 @@ mod lsp;
 
 use std.ascii.*;
 use std.collections.*;
-use std.memory.Arena;
 use std.string.*;
 
+use compiler.ast.*;
 use compiler.lexer.*;
 use compiler.parser.*;
+use std.option.Option;
 use json.*;
 
 /*
@@ -367,12 +368,12 @@ pub fn code_actions_json(
 			}
 		}
 		if (needs_ast_lint) {
-			var tmp_arena = Arena(65536);
-			var parser = Parser(tokens.clone(), tmp_arena);
-			val ast = parser.parse_program();
+			var tmp_ast = AstStore();
+			var parser = Parser(tokens.clone(), tmp_ast);
+			val prog = parser.parse_program();
 			var tmp_diags = List<LspDiagnostic>();
 			collect_lint_diagnostics_and_fixes(
-				ast, null, false, tokens, source, tmp_diags, fallback_fixes
+				tmp_ast, Option<DeclId>.SOME(prog), null, null, false, tokens, source, tmp_diags, fallback_fixes
 			);
 			effective_fixes = fallback_fixes;
 		}

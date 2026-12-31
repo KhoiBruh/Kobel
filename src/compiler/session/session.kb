@@ -1,0 +1,142 @@
+mod compiler.session;
+
+/*
+ * ============================================================================
+ * compiler.session — Shared Frontend Compilation Session
+ *
+ * Owns `SourceMap`, `AstStore`, `TypeStore`, `SymbolStore`, and diagnostics
+ * for one project/workspace without depending on `compiler.codegen` or `llvm`.
+ * Shared by `compiler.driver` and `lsp`.
+ * ============================================================================
+ */
+
+use std.collections.*;
+use std.option.Option;
+
+use compiler.core.*;
+use compiler.ast.*;
+use compiler.loader.*;
+use compiler.semantic.types.*;
+use compiler.semantic.symbols.*;
+use compiler.semantic.declaration.*;
+use compiler.semantic.checker.*;
+use compiler.semantic.lowering.*;
+use compiler.ir.Module as IrModule;
+
+pub struct CompilerSession {
+	pub sources: SourceMap = SourceMap(),
+	pub ast: AstStore = AstStore(),
+	pub types: TypeStore = TypeStore(),
+	pub symbols: SymbolStore = SymbolStore(),
+	pub program: Option<DeclId> = Option<DeclId>.NONE,
+	pub errors: List<Diagnostic> = List(),
+	pub warnings: List<Diagnostic> = List(),
+	pub module_count: usz = 0,
+	pub decl_error_count: usz = 0
+}
+
+impl CompilerSession {
+
+	pub fn load_project(&self, input_path: str, source: str, *extra_roots: List<str>): bool {
+		var loader = ModuleLoader(input_path.dir_of(), extra_roots, self.ast);
+		/*
+		 * String interpolation lowers to the `Stringer` trait, whose built-in
+		 * implementations live in `std.traits`. Load `std.traits` and `std.string`
+		 * whenever available so primitive formatting methods exist automatically.
+		 */
+		if (loader.has_module("std.traits")) loader.ensure_module("std.traits", Span());
+		if (loader.has_module("std.string")) loader.ensure_module("std.string", Span());
+		if (loader.has_module("std.range")) loader.ensure_module("std.range", Span());
+		if (loader.has_module("std.collections")) loader.ensure_module("std.collections", Span());
+		val prog_res = loader.load_program(input_path, source);
+		self.sources.copy_from(loader.sources);
+		self.module_count = loader.count();
+		self.errors.extend(loader.errors);
+		if (prog_res is DeclId as pid) {
+			self.program = Option<DeclId>.SOME(pid.read());
+		}
+		loader.cleanup();
+		return self.errors.empty() && self.program.is_some();
+	}
+
+	pub fn check_all(&self, target_module: str = "", check_bodies_on_decl_error: bool = false): bool {
+		if (self.program is .NONE) return false;
+		val prog = self.program.unwrap_or(DeclId(0));
+		return self.check_program_into(
+			self.ast, self.types, self.symbols, self.sources, prog, target_module, check_bodies_on_decl_error
+		);
+	}
+
+	pub fn check_program_into(
+		&self,
+		ast: *AstStore,
+		types: &TypeStore,
+		symbols: &SymbolStore,
+		sources: *SourceMap,
+		prog: DeclId,
+		target_module: str = "",
+		check_bodies_on_decl_error: bool = false
+	): bool {
+		symbols.sources = sources;
+
+		var decl_p = DeclarationCollector(ast, types, symbols);
+		decl_p.collect_program(prog);
+		self.decl_error_count = decl_p.resolver.errors.len;
+		self.errors.extend(decl_p.resolver.errors);
+		if (!self.errors.empty() && !check_bodies_on_decl_error) {
+			return false;
+		}
+
+		var body_p = BodyChecker.from_decl(ast, types, symbols, decl_p);
+		if (!target_module.empty()) body_p.target_module = target_module;
+		body_p.check_program(prog);
+		self.warnings.extend(body_p.warnings);
+		self.errors.extend(body_p.errors);
+		return self.errors.empty();
+	}
+
+	pub fn lower_into(&self, mod_name: str = "kobel_module"): IrLowerer ! LowerError {
+		if (self.program is .NONE) {
+			return LowerError.UnsupportedNode("CompilerSession has no loaded program to lower");
+		}
+		val prog = self.program.unwrap_or(DeclId(0));
+		self.symbols.sources = self.sources;
+		var lowerer = IrLowerer(self.ast, self.types, self.symbols);
+		lowerer.lower_program(prog, mod_name)?;
+		return lowerer;
+	}
+
+	pub fn type_of(*self, eid: ExprId): Option<TypeId> =>
+		self.symbols.get_expr_type(eid);
+
+	pub fn def_of(*self, sid: SymbolId): Option<Span> {
+		val decl_opt = self.symbols[sid].decl;
+		if (decl_opt is .SOME as did) {
+			return Option<Span>.SOME(self.ast.decl_span(did.value));
+		}
+		return Option<Span>.NONE;
+	}
+
+	pub fn symbol_at(*self, file_id: u32, line: usz, col: usz): Option<SymbolId> {
+		for (i in 0..<self.symbols.symbols.len) {
+			val sid = SymbolId(i as u32);
+			val decl_opt = self.symbols[sid].decl;
+			if (decl_opt is .SOME as did) {
+				val sp = self.ast.decl_span(did.value);
+				if (sp.file_id == file_id && sp.line == line) {
+					val end_col = sp.col + (if (sp.length > 0) sp.length else 1);
+					if (col >= sp.col && col <= end_col) return Option<SymbolId>.SOME(sid);
+				}
+			}
+		}
+		return Option<SymbolId>.NONE;
+	}
+
+	pub fn diagnostics(*self): *List<Diagnostic> => self.errors;
+
+	pub fn free(&self) {
+		self.symbols.free();
+		self.types.free();
+	}
+
+}

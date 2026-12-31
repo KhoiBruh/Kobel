@@ -72,6 +72,42 @@ fn print_diag_list(*diags: List<Diagnostic>, default_file: str, loader: ?*Module
 	return printed_count;
 }
 
+pub fn print_diag_list_sources(*diags: List<Diagnostic>, default_file: str, sources: ?*SourceMap = null): usz {
+	var seen = HashSet<str>();
+	var printed_count: usz = 0;
+
+	for (d in diags) {
+		var diag = d;
+		if (diag.span.file_id > 0 && sources != null) {
+			val sf = sources.get_file(diag.span.file_id);
+			if (sf != null) diag.file_path = sf.path;
+		}
+		diag.file_path = resolve_file_path(diag.file_path, default_file, null);
+
+		val key = diag.key();
+		if (key in seen) continue;
+		seen += key;
+
+		print(diag.render(sources));
+		println("");
+		printed_count++;
+	}
+
+	return printed_count;
+}
+
+pub fn print_diagnostics_from_sources(*diags: List<Diagnostic>, default_file: str, sources: ?*SourceMap = null) {
+	val printed_count = print_diag_list_sources(diags, default_file, sources);
+
+	val no_color = System.has_env("NO_COLOR");
+	val c_red = if (no_color) "" else "\x1b[1;31m";
+	val c_reset = if (no_color) "" else "\x1b[0m";
+
+	if (printed_count > 0 && !diags.empty() && diags[0].severity == Severity.ERROR) {
+		println("${c_red}error${c_reset}: could not compile '${default_file}' due to ${printed_count} previous error(s)");
+	}
+}
+
 pub fn print_diagnostics(*diags: List<Diagnostic>, default_file: str, loader: ?*ModuleLoader = null) {
 	val printed_count = print_diag_list(diags, default_file, loader);
 

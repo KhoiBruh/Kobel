@@ -679,8 +679,7 @@ impl LanguageServer {
 				val uri = text_doc.get_or("uri", "");
 				val doc_res = self.docs.get_doc(uri);
 				if (doc_res is Document as doc) {
-					var tmp_arena = Arena(65536);
-					send_response(id, AnalysisResult.format_document_with_arena(doc.text, tmp_arena));
+					send_response(id, AnalysisResult.format_document(doc.text));
 				} else {
 					send_response(id, JsonValue.arr());
 				}
@@ -691,8 +690,7 @@ impl LanguageServer {
 				val uri = text_doc.get_or("uri", "");
 				val doc_res = self.docs.get_doc(uri);
 				if (doc_res is Document as doc) {
-					var tmp_arena = Arena(65536);
-					send_response(id, AnalysisResult.document_symbols_with_arena(doc.text, tmp_arena));
+					send_response(id, AnalysisResult.document_symbols(doc.text));
 				} else {
 					send_response(id, JsonValue.arr());
 				}

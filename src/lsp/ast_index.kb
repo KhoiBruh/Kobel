@@ -1,7 +1,6 @@
 mod lsp;
 
 use std.ascii.*;
-use std.memory.Arena;
 use std.collections.*;
 use std.string.*;
 
@@ -11,6 +10,7 @@ use compiler.ast.*;
 use compiler.loader.*;
 use compiler.semantic.types.*;
 use compiler.semantic.symbols.*;
+use std.option.Option;
 
 /*
  * ============================================================================
@@ -218,8 +218,8 @@ pub struct SemanticIndex {
 	pub has_symtab: bool = false,
 	pub file_tokens: HashMap<str, List<Token>> = HashMap(),
 	pub file_modules: HashMap<str, str> = HashMap(),
-	pub orig_node_names: HashMap<usz, str> = HashMap(),
-	pub orig_node_keys: HashMap<usz, str> = HashMap(),
+	pub orig_decl_names: HashMap<u32, str> = HashMap(),
+	pub orig_decl_keys: HashMap<u32, str> = HashMap(),
 	pub c_name_to_key: HashMap<str, str> = HashMap(),
 	pub c_inst_to_base: HashMap<str, str> = HashMap(),
 	pub struct_mod_by_name: HashMap<str, str> = HashMap(),
@@ -315,41 +315,49 @@ fn find_line_end_col(*tokens: List<Token>, line: usz): usz {
 	return max_col;
 }
 
-pub fn format_type_node(node: ?*AstNode): str {
-	if (node == null) return "none";
-	when (node) {
-		is NamedType -> {
-			if (node.type_args.empty()) return node.name;
-			val args_str = node.type_args.map { t -> format_type_node(t) }.join(", ");
-			return "${node.name}<${args_str}>";
+pub fn format_type_node(ast: *AstStore, tid: TypeRefId): str {
+	val k = ast[tid].kind;
+	return when (k) {
+		is AstTypeKind.Named as nt -> {
+			if (nt.type_args.empty()) yield nt.name;
+			val args = ast.type_ref_list(nt.type_args);
+			val args_str = args.map { t -> format_type_node(ast, t) }.join(", ");
+			yield "${nt.name}<${args_str}>";
 		}
-		is PointerType -> {
-			val prefix = (if (node.nullable) "?" else "") + (if (node.mutable) "&" else "*");
-			return prefix + format_type_node(node.pointee);
+		is AstTypeKind.Pointer as pt -> {
+			val prefix = (if (pt.nullable) "?" else "") + (if (pt.mutable) "&" else "*");
+			yield prefix + format_type_node(ast, pt.pointee);
 		}
-		is VariadicType -> return ".." + format_type_node(node.element_type);
-		is ArrayType -> return "[${format_type_node(node.element_type)}; ${node.size}]";
-		is ArrayLiteralExpr -> {
-			val elems_str = node.elements.map { el -> format_type_node(el) }.join(", ");
-			return "[${elems_str}]";
+		is AstTypeKind.Variadic as vt -> ".." + format_type_node(ast, vt.elem);
+		is AstTypeKind.Array as at -> "[${format_type_node(ast, at.elem)}; ${at.size}]";
+		is AstTypeKind.Fn as ft -> {
+			val pts = ast.type_ref_list(ft.param_types);
+			val params_str = pts.map { pt -> format_type_node(ast, pt) }.join(", ");
+			yield "fn(${params_str}): ${format_type_node(ast, ft.return_type)}";
 		}
-		is FnType -> {
-			val params_str = node.param_types.map { pt -> format_type_node(pt) }.join(", ");
-			return "fn(${params_str}): ${format_type_node(node.return_type)}";
+		is AstTypeKind.FnPtr as fp -> {
+			val pts = ast.type_ref_list(fp.param_types);
+			val params_str = pts.map { pt -> format_type_node(ast, pt) }.join(", ");
+			yield "fn(${params_str}) -> ${format_type_node(ast, fp.return_type)}";
 		}
-		is ErrorUnionType -> {
-			if (node.ok_type != null) return "${format_type_node(node.ok_type!)} ! ${format_type_node(node.err_type)}";
-			return "!${format_type_node(node.err_type)}";
+		is AstTypeKind.Tuple as tt -> {
+			val els = ast.type_ref_list(tt.elements);
+			val els_str = els.map { el -> format_type_node(ast, el) }.join(", ");
+			yield "(${els_str})";
 		}
-		else -> return "any";
-	}
+		is AstTypeKind.ErrorUnion as eu -> {
+			if (eu.ok_type is .SOME as ok) yield "${format_type_node(ast, ok.value)} ! ${format_type_node(ast, eu.err_type)}";
+			yield "!${format_type_node(ast, eu.err_type)}";
+		}
+	};
 }
 
 pub fn format_fn_signature(
+	ast: *AstStore,
 	name: str,
-	*type_params: List<GenericParam>,
-	*params: List<Param>,
-	return_type: ?*AstNode,
+	type_params: AstRange,
+	params: AstRange,
+	return_type: Option<TypeRefId>,
 	is_op: bool = false,
 	is_new: bool = false
 ): str {
@@ -360,29 +368,42 @@ pub fn format_fn_signature(
 
 	if (!type_params.empty()) {
 		sb += "<";
-		sb.join(type_params.map { tp -> tp.name }, ", ");
+		var tp_names = List<str>();
+		for (i in 0..<type_params.count) tp_names += ast.generic_param_at(type_params, i).name;
+		sb.join(tp_names, ", ");
 		sb += ">";
 	}
 
-	val params_str = params.map { p ->
-		when (p.receiver) {
+	var p_strs = List<str>();
+	for (i in 0..<params.count) {
+		val p = ast.param_at(params, i);
+		val ps = when (p.receiver) {
 			Receiver.PTR_MUT -> "&self";
 			Receiver.PTR_CONST -> "*self";
 			Receiver.MOVE -> "self";
-			else -> "${p.name}: ${format_type_node(p.type_node)}";
-		}
-	}.join(", ");
-	sb += "(${params_str})";
-	if (return_type != null) sb += ": ${format_type_node(return_type)}";
+			else -> {
+				val pt = if (p.type_ref.is_some()) format_type_node(ast, p.type_ref.unwrap_or(TypeRefId(0))) else "none";
+				yield "${p.name}: ${pt}";
+			}
+		};
+		p_strs += ps;
+	}
+	sb += "(";
+	sb.join(p_strs, ", ");
+	sb += ")";
+	if (return_type is .SOME as rt) sb += ": ${format_type_node(ast, rt.value)}";
 	return sb.to_str();
 }
 
-pub fn unwrap_base_type(ty: ?*Type): ?*Type {
-	var cur = ty;
+pub fn unwrap_base_type(types: *TypeStore, ty_opt: Option<TypeId>): Option<TypeId> {
+	var cur = ty_opt;
 	var depth = 0;
-	while (cur != null && depth < 4) {
-		if (cur is TypePayload.Pointer as ptr) {
-			cur = ptr.pointee;
+	while (depth < 4) {
+		if (cur is .NONE) break;
+		val c = cur.unwrap_or(TypeId(0));
+		val cd = types[c].data;
+		if (cd is TypePayload.Pointer as ptr) {
+			cur = Option<TypeId>.SOME(ptr.pointee);
 			depth++;
 			continue;
 		}
@@ -572,18 +593,21 @@ impl SemanticIndex {
 // ============================================================================
 
 struct IndexWalker {
+	pub ast: *AstStore,
 	pub index: &SemanticIndex,
 	pub cur_file: str,
 	pub cur_mod: str,
 	pub tokens: List<Token>,
-	pub symtab: ?*SymbolTable = null,
+	pub types: ?*TypeStore = null,
+	pub symtab: ?*SymbolStore = null,
 	pub scopes: List<LocalScope> = List(),
 	pub cur_when_enum: str = "",
 	pub cur_when_enum_mod: str = "",
 	pub cur_owner_key: str = "",
 	pub cur_impl_struct: str = "",
 	pub cur_impl_mod: str = "",
-	pub cur_file_id: u32 = 0
+	pub cur_file_id: u32 = 0,
+	pub lint_facts: ?*LspLintFacts = null
 }
 
 impl IndexWalker {
@@ -653,32 +677,34 @@ impl IndexWalker {
 		return IndexErr.NotFound;
 	}
 
-	fn mark_mutated(*self, node: ?*AstNode) {
-		if (node == null) return;
-		if (node is IdentifierExpr as id) {
+	fn mark_mutated(*self, eid: ExprId) {
+		val k = self.ast[eid].kind;
+		if (k is AstExprKind.Ident as id) {
 			val lb = self.lookup_local(id.name) !: return;
 			val d = self.index.defs.at_ptr(lb.def_idx);
 			d.is_mutated = true;
 		}
 	}
 
-	fn node_type_str(*self, node: ?*AstNode): str {
+	fn expr_type_str(*self, eid: ExprId): str {
+		val ts = self.types ?: return "";
 		val st = self.symtab ?: return "";
-		if (node == null || !self.index.has_symtab) return "";
-		val ty = st.get_node_type(node) ?: return "";
-		return format_pretty_type(st, ty);
+		if (!self.index.has_symtab) return "";
+		val ty = st.get_expr_type(eid);
+		return format_pretty_type(ts, st, ty);
 	}
 
 	fn format_named_type_pretty(*self, name: str): str {
+		val ts = self.types;
 		val st = self.symtab;
-		if (self.index.has_symtab && st != null) {
-			val rec_p = st.gen.record_map.get(name);
-			if (rec_p != null) {
-				val rec = rec_p.read();
-				val base = strip_module_prefix(rec.template.name);
-				if (!rec.args.empty()) {
-					val args_str = rec.args.map { a ->
-						val a_s = format_pretty_type(st, a);
+		if (self.index.has_symtab && ts != null && st != null) {
+			val rec_opt = st.gen.find_record_by_cname(name);
+			if (rec_opt is .SOME as rid) {
+				val rec_args = st.gen.record_args(rid.value);
+				val base = strip_module_prefix(st.gen.template_at(st.gen.record_template(rid.value)).name);
+				if (!rec_args.empty()) {
+					val args_str = rec_args.map { a ->
+						val a_s = format_pretty_type(ts, st, Option<TypeId>.SOME(a));
 						yield if (a_s.empty()) "none" else a_s;
 					}.join(", ");
 					return "${base}<${args_str}>";
@@ -702,46 +728,55 @@ impl IndexWalker {
 		return strip_module_prefix(name);
 	}
 
-	fn format_type_node_pretty(*self, node: ?*AstNode): str {
-		if (node == null) return "none";
-		val raw_node = node;
-		when (node) {
-			is NamedType -> {
+	fn format_type_node_pretty(*self, tid: TypeRefId): str {
+		val k = self.ast[tid].kind;
+		return when (k) {
+			is AstTypeKind.Named as nt -> {
 				var resolved_c_name = "";
-				if (self.index.has_symtab && node.type_args.empty()) {
-					val nt_ty = self.symtab?.get_node_type(raw_node);
-					if (nt_ty is TypePayload.Struct as s) {
-						resolved_c_name = s.info.c_name;
+				if (self.index.has_symtab && nt.type_args.empty() && self.types != null && self.symtab != null) {
+					val nt_opt = self.symtab.get_type_ref_type(tid);
+					if (nt_opt is .SOME as nt_ty) {
+						val ntd = self.types[nt_ty.value].data;
+						if (ntd is TypePayload.Struct as s) {
+							resolved_c_name = self.types[s.sid].c_name;
+						}
 					}
 				}
-				val lookup_name = if (!resolved_c_name.empty()) resolved_c_name else node.name;
+				val lookup_name = if (!resolved_c_name.empty()) resolved_c_name else nt.name;
 				val base = self.format_named_type_pretty(lookup_name);
-				if (node.type_args.empty()) return base;
-				val args_str = node.type_args.map { t -> self.format_type_node_pretty(t) }.join(", ");
-				return "${base}<${args_str}>";
+				if (nt.type_args.empty()) yield base;
+				val args = self.ast.type_ref_list(nt.type_args);
+				val args_str = args.map { t -> self.format_type_node_pretty(t) }.join(", ");
+				yield "${base}<${args_str}>";
 			}
-			is PointerType -> {
-				val prefix = (if (node.nullable) "?" else "") + (if (node.mutable) "&" else "*");
-				return prefix + self.format_type_node_pretty(node.pointee);
+			is AstTypeKind.Pointer as pt -> {
+				val prefix = (if (pt.nullable) "?" else "") + (if (pt.mutable) "&" else "*");
+				yield prefix + self.format_type_node_pretty(pt.pointee);
 			}
-			is VariadicType -> return ".." + self.format_type_node_pretty(node.element_type);
-			is ArrayType -> return "[${self.format_type_node_pretty(node.element_type)}; ${node.size}]";
-			is ArrayLiteralExpr -> {
-				val elems_str = node.elements.map { el -> self.format_type_node_pretty(el) }.join(", ");
-				return "[${elems_str}]";
+			is AstTypeKind.Variadic as vt -> ".." + self.format_type_node_pretty(vt.elem);
+			is AstTypeKind.Array as at -> "[${self.format_type_node_pretty(at.elem)}; ${at.size}]";
+			is AstTypeKind.Fn as ft -> {
+				val pts = self.ast.type_ref_list(ft.param_types);
+				val params_str = pts.map { pt -> self.format_type_node_pretty(pt) }.join(", ");
+				yield "fn(${params_str}): ${self.format_type_node_pretty(ft.return_type)}";
 			}
-			is FnType -> {
-				val params_str = node.param_types.map { pt -> self.format_type_node_pretty(pt) }.join(", ");
-				return "fn(${params_str}): ${self.format_type_node_pretty(node.return_type)}";
+			is AstTypeKind.FnPtr as fp -> {
+				val pts = self.ast.type_ref_list(fp.param_types);
+				val params_str = pts.map { pt -> self.format_type_node_pretty(pt) }.join(", ");
+				yield "fn(${params_str}) -> ${self.format_type_node_pretty(fp.return_type)}";
 			}
-			is ErrorUnionType -> {
-				if (node.ok_type != null) {
-					return "${self.format_type_node_pretty(node.ok_type!)} ! ${self.format_type_node_pretty(node.err_type)}";
+			is AstTypeKind.Tuple as tt -> {
+				val els = self.ast.type_ref_list(tt.elements);
+				val els_str = els.map { el -> self.format_type_node_pretty(el) }.join(", ");
+				yield "(${els_str})";
+			}
+			is AstTypeKind.ErrorUnion as eu -> {
+				if (eu.ok_type is .SOME as ok) {
+					yield "${self.format_type_node_pretty(ok.value)} ! ${self.format_type_node_pretty(eu.err_type)}";
 				}
-				return "!${self.format_type_node_pretty(node.err_type)}";
+				yield "!${self.format_type_node_pretty(eu.err_type)}";
 			}
-			else -> return "any";
-		}
+		};
 	}
 
 	fn resolve_variant_named_type(*self, type_name: str): Pair<str, str> ! IndexErr {
@@ -803,24 +838,30 @@ impl IndexWalker {
 		return Pair(k, bname);
 	}
 
-	fn walk_type_node(&self, node: ?*AstNode) {
-		if (node == null) return;
-		val raw_node = node;
+	fn walk_type_node(&self, tid: TypeRefId) {
+		val node = self.ast[tid];
 		val nl = node.span.line;
 		val nc = node.span.col;
-		when (node) {
-			is NamedType -> {
+		when (node.kind) {
+			is AstTypeKind.Named as nt -> {
 				var resolved_c_name = "";
 				if (self.index.has_symtab) {
-					val nt_ty = self.symtab?.get_node_type(raw_node);
-					if (nt_ty is TypePayload.Struct as s) {
-						resolved_c_name = s.info.c_name;
+					val st = self.symtab;
+					val ts = self.types;
+					if (st != null && ts != null) {
+						val nt_opt = st.get_type_ref_type(tid);
+						if (nt_opt is .SOME as nt_id) {
+							val d = ts[nt_id.value].data;
+							if (d is TypePayload.Struct as s) {
+								resolved_c_name = ts[s.sid].c_name;
+							}
+						}
 					}
 				}
-				var key = self.index.resolve_visible_symbol_key(self.cur_file, self.cur_mod, node.name);
-				var snap_name = node.name;
+				var key = self.index.resolve_visible_symbol_key(self.cur_file, self.cur_mod, nt.name);
+				var snap_name = nt.name;
 				if (key.empty()) {
-					val vp_res = self.resolve_variant_named_type(node.name);
+					val vp_res = self.resolve_variant_named_type(nt.name);
 					if (vp_res is Pair<str, str> as vpair) {
 						key = vpair.first;
 						snap_name = vpair.second;
@@ -833,7 +874,7 @@ impl IndexWalker {
 					}
 				}
 				if (key.empty()) {
-					val lookup_inst = if (!resolved_c_name.empty()) resolved_c_name else node.name;
+					val lookup_inst = if (!resolved_c_name.empty()) resolved_c_name else nt.name;
 					val inst_res = self.resolve_c_inst_key(lookup_inst);
 					if (inst_res is Pair<str, str> as ip) {
 						key = ip.first;
@@ -841,7 +882,7 @@ impl IndexWalker {
 					}
 				}
 				if (key.empty()) {
-					val lookup_c = if (!resolved_c_name.empty()) resolved_c_name else node.name;
+					val lookup_c = if (!resolved_c_name.empty()) resolved_c_name else nt.name;
 					key = self.index.c_name_to_key.get_or(lookup_c, "");
 					if (!key.empty()) {
 						val def_res = self.index.get_def(key);
@@ -857,608 +898,654 @@ impl IndexWalker {
 					val r_col = if (tok.span.col > 0) tok.span.col else nc;
 					self.record_use(key, r_line, r_col, snap_name.len, snap_name);
 				}
-				for (ta in node.type_args) self.walk_type_node(ta);
+				for (i in 0..<nt.type_args.count) self.walk_type_node(self.ast.type_ref_at(nt.type_args, i));
 			}
-			is PointerType -> self.walk_type_node(node.pointee);
-			is VariadicType -> self.walk_type_node(node.element_type);
-			is ArrayType -> self.walk_type_node(node.element_type);
-			is ArrayLiteralExpr -> for (el in node.elements) self.walk_type_node(el);
-			is FnType -> {
-				for (pt in node.param_types) self.walk_type_node(pt);
-				self.walk_type_node(node.return_type);
+			is AstTypeKind.Pointer as pt -> self.walk_type_node(pt.pointee);
+			is AstTypeKind.Variadic as vt -> self.walk_type_node(vt.elem);
+			is AstTypeKind.Array as at -> self.walk_type_node(at.elem);
+			is AstTypeKind.Fn as ft -> {
+				for (i in 0..<ft.param_types.count) self.walk_type_node(self.ast.type_ref_at(ft.param_types, i));
+				self.walk_type_node(ft.return_type);
 			}
-			is ErrorUnionType -> {
-				if (node.ok_type != null) self.walk_type_node(node.ok_type);
-				self.walk_type_node(node.err_type);
+			is AstTypeKind.FnPtr as fp -> {
+				for (i in 0..<fp.param_types.count) self.walk_type_node(self.ast.type_ref_at(fp.param_types, i));
+				self.walk_type_node(fp.return_type);
+			}
+			is AstTypeKind.Tuple as tt -> {
+				for (i in 0..<tt.elements.count) self.walk_type_node(self.ast.type_ref_at(tt.elements, i));
+			}
+			is AstTypeKind.ErrorUnion as eu -> {
+				if (eu.ok_type is .SOME as ok) self.walk_type_node(ok.value);
+				self.walk_type_node(eu.err_type);
 			}
 		}
 	}
 
-	fn walk_decl_pass(&self, prog: *AstNode) {
-		if (prog is Program as p) {
-		for (decl in p) {
-			val raw_decl = decl;
-			val dl = decl.span.line;
-			val dc = decl.span.col;
-			when (decl) {
-				is ModuleDecl -> {
-					val key = "module:${decl.full_path}";
-					self.index.add_def(DefInfo(
-						key, decl.full_path, SymRole.MODULE, self.cur_file, decl.full_path, "",
-						dl, dc, decl.full_path.len, "mod ${decl.full_path}", "module", true
-					));
-				}
-				is UseDecl -> {
-					val target_mod = when (decl) {
-						.wildcard -> str_join_dots(decl.path, decl.path.len);
-						.path.len >= 2 -> str_join_dots(decl.path, decl.path.len - 1);
-						else -> "";
-					};
-					if (!target_mod.empty()) {
-						self.index.dep_graph.add_edge(self.cur_mod, target_mod);
-						val end_c = find_line_end_col(self.tokens, dl);
-						val norm = self.cur_file.normalize_path();
-						val imp_item = ImportInfo(
-							self.cur_file, self.cur_mod, target_mod,
-							decl.symbol_name, decl.alias, decl.wildcard,
-							dl, dc, dl, end_c, false
-						);
-						val imps_p = self.index.imports_by_file[norm];
-						if (imps_p != null) {
-							imps_p += imp_item;
-						} else {
-							var imps = List<ImportInfo>();
-							imps += imp_item;
-							self.index.imports_by_file[norm] = imps;
+	fn walk_decl_pass(&self, prog: DeclId) {
+		val pk = self.ast[prog].kind;
+		if (pk is AstDeclKind.Program as p) {
+			for (i in 0..<p.decls.count) {
+				val did = self.ast.decl_at(p.decls, i);
+				val dnode = self.ast[did];
+				val dl = dnode.span.line;
+				val dc = dnode.span.col;
+				when (dnode.kind) {
+					is AstDeclKind.Module as m -> {
+						val key = "module:${m.full_path}";
+						self.index.add_def(DefInfo(
+							key, m.full_path, SymRole.MODULE, self.cur_file, m.full_path, "",
+							dl, dc, m.full_path.len, "mod ${m.full_path}", "module", true
+						));
+					}
+					is AstDeclKind.Use as u -> {
+						val upath = self.ast.str_list(u.path);
+						val target_mod = if (u.wildcard) str_join_dots(upath, upath.len)
+							else if (upath.len >= 2) str_join_dots(upath, upath.len - 1)
+							else "";
+						if (!target_mod.empty()) {
+							self.index.dep_graph.add_edge(self.cur_mod, target_mod);
+							val end_c = find_line_end_col(self.tokens, dl);
+							val norm = self.cur_file.normalize_path();
+							val imp_item = ImportInfo(
+								self.cur_file, self.cur_mod, target_mod,
+								u.symbol_name, u.alias, u.wildcard,
+								dl, dc, dl, end_c, false
+							);
+							val imps_p = self.index.imports_by_file[norm];
+							if (imps_p != null) {
+								imps_p += imp_item;
+							} else {
+								var imps = List<ImportInfo>();
+								imps += imp_item;
+								self.index.imports_by_file[norm] = imps;
+							}
 						}
 					}
-				}
-				is StructDecl -> {
-					val key = "struct:${self.cur_mod}:${decl.name}";
-					self.index.orig_node_names[raw_decl.addr()] = decl.name;
-					self.index.orig_node_keys[raw_decl.addr()] = key;
-					val tok = find_ident_token_after(self.tokens, dl, dc, decl.name);
-					val r_line = if (tok.span.line > 0) tok.span.line else dl;
-					val r_col = if (tok.span.col > 0) tok.span.col else dc;
-					self.index.add_def(DefInfo(
-						key, decl.name, SymRole.STRUCT, self.cur_file, self.cur_mod, "",
-						r_line, r_col, decl.name.len, "struct ${decl.name}", decl.name, decl.public
-					));
-					self.index.add_ref(RefInfo(
-						key, self.cur_file, self.cur_mod, r_line, r_col, decl.name.len,
-						true, false, false, decl.name
-					));
-					for (f in decl.fields) {
-						val f_key = "field:${self.cur_mod}:${decl.name}:${f.name}";
-						val f_tok = find_ident_token_after(self.tokens, f.type_node.span.line, 1, f.name);
-						val fl = if (f_tok.span.line > 0) f_tok.span.line else f.type_node.span.line;
-						val fc = if (f_tok.span.col > 0) f_tok.span.col else 1;
-						val ft = format_type_node(f.type_node);
+					is AstDeclKind.Struct as s -> {
+						val key = "struct:${self.cur_mod}:${s.name}";
+						self.index.orig_decl_names[did.value] = s.name;
+						self.index.orig_decl_keys[did.value] = key;
+						val tok = find_ident_token_after(self.tokens, dl, dc, s.name);
+						val r_line = if (tok.span.line > 0) tok.span.line else dl;
+						val r_col = if (tok.span.col > 0) tok.span.col else dc;
 						self.index.add_def(DefInfo(
-							f_key, f.name, SymRole.FIELD, self.cur_file, self.cur_mod, decl.name,
-							fl, fc, f.name.len, "${f.name}: ${ft}", ft, f.public, true
+							key, s.name, SymRole.STRUCT, self.cur_file, self.cur_mod, "",
+							r_line, r_col, s.name.len, "struct ${s.name}", s.name, s.public
 						));
 						self.index.add_ref(RefInfo(
-							f_key, self.cur_file, self.cur_mod, fl, fc, f.name.len,
-							true, false, false, ft
+							key, self.cur_file, self.cur_mod, r_line, r_col, s.name.len,
+							true, false, false, s.name
 						));
-					}
-				}
-				is TypeDecl -> {
-					val key = "type:${self.cur_mod}:${decl.name}";
-					self.index.orig_node_names[raw_decl.addr()] = decl.name;
-					self.index.orig_node_keys[raw_decl.addr()] = key;
-					val tok = find_ident_token_after(self.tokens, dl, dc, decl.name);
-					val r_line = if (tok.span.line > 0) tok.span.line else dl;
-					val r_col = if (tok.span.col > 0) tok.span.col else dc;
-					val target_txt = format_type_node(decl.target_type);
-					val sig = if (decl.is_newtype) "type ${decl.name}(${target_txt})" else "type ${decl.name} = ${target_txt}";
-					self.index.add_def(DefInfo(
-						key, decl.name, SymRole.STRUCT, self.cur_file, self.cur_mod, "",
-						r_line, r_col, decl.name.len, sig, target_txt, decl.public
-					));
-					self.index.add_ref(RefInfo(
-						key, self.cur_file, self.cur_mod, r_line, r_col, decl.name.len,
-						true, false, false, target_txt
-					));
-					if (decl.is_newtype) {
-						val f_key = "field:${self.cur_mod}:${decl.name}:value";
-						self.index.add_def(DefInfo(
-							f_key, "value", SymRole.FIELD, self.cur_file, self.cur_mod, decl.name,
-							r_line, r_col, decl.name.len, "value: ${target_txt}", target_txt, true, true
-						));
-					}
-				}
-				is EnumDecl -> self.add_tagged_decl_def(decl.name, "enum", decl.public, decl.members, raw_decl, dl, dc);
-				is FaultDecl -> self.add_tagged_decl_def(decl.name, "fault", decl.public, decl.members, raw_decl, dl, dc);
-				is TraitDecl -> {
-					val key = "trait:${self.cur_mod}:${decl.name}";
-					self.index.orig_node_names[raw_decl.addr()] = decl.name;
-					self.index.orig_node_keys[raw_decl.addr()] = key;
-					val tok = find_ident_token_after(self.tokens, dl, dc, decl.name);
-					val r_line = if (tok.span.line > 0) tok.span.line else dl;
-					val r_col = if (tok.span.col > 0) tok.span.col else dc;
-					self.index.add_def(DefInfo(
-						key, decl.name, SymRole.TRAIT, self.cur_file, self.cur_mod, "",
-						r_line, r_col, decl.name.len, "trait ${decl.name}", decl.name, decl.public
-					));
-					self.index.add_ref(RefInfo(
-						key, self.cur_file, self.cur_mod, r_line, r_col, decl.name.len,
-						true, false, false, decl.name
-					));
-					for (m in decl.methods) {
-						val raw_m = m;
-						if (m is FnDecl) self.register_fn_def(raw_m, decl.name, self.cur_mod, true);
-					}
-				}
-				is ConstDecl -> {
-					val key = "const:${self.cur_mod}:${decl.name}";
-					self.index.orig_node_names[raw_decl.addr()] = decl.name;
-					self.index.orig_node_keys[raw_decl.addr()] = key;
-					val tok = find_ident_token_after(self.tokens, dl, dc, decl.name);
-					val r_line = if (tok.span.line > 0) tok.span.line else dl;
-					val r_col = if (tok.span.col > 0) tok.span.col else dc;
-					val ty_s = format_type_node(decl.type_node);
-					self.index.add_def(DefInfo(
-						key, decl.name, SymRole.CONST, self.cur_file, self.cur_mod, "",
-						r_line, r_col, decl.name.len, "const ${decl.name}: ${ty_s}", ty_s, decl.public
-					));
-					self.index.add_ref(RefInfo(
-						key, self.cur_file, self.cur_mod, r_line, r_col, decl.name.len,
-						true, false, false, ty_s
-					));
-				}
-				is FnDecl -> self.register_fn_def(raw_decl, "");
-				is ImplDecl -> {
-					self.index.orig_node_names[raw_decl.addr()] = decl.struct_name;
-					val s_mod = self.index.find_struct_module(decl.struct_name, self.cur_mod);
-					val is_tr = !decl.trait_name.empty();
-					for (m in decl.methods) {
-						val raw_m = m;
-						if (m is FnDecl) self.register_fn_def(raw_m, decl.struct_name, s_mod, is_tr);
-					}
-				}
-				is ObjectDecl -> {
-					val key = "object:${self.cur_mod}:${decl.name}";
-					self.index.orig_node_names[raw_decl.addr()] = decl.name;
-					self.index.orig_node_keys[raw_decl.addr()] = key;
-					self.index.struct_mod_by_name[decl.name] = self.cur_mod;
-					val tok = find_ident_token_after(self.tokens, dl, dc, decl.name);
-					val r_line = if (tok.span.line > 0) tok.span.line else dl;
-					val r_col = if (tok.span.col > 0) tok.span.col else dc;
-					self.index.add_def(DefInfo(
-						key, decl.name, SymRole.OBJECT, self.cur_file, self.cur_mod, "",
-						r_line, r_col, decl.name.len, "object ${decl.name}", decl.name, decl.public
-					));
-					self.index.add_ref(RefInfo(
-						key, self.cur_file, self.cur_mod, r_line, r_col, decl.name.len,
-						true, false, false, decl.name
-					));
-					for (cnode in decl.consts) {
-						val raw_c = cnode;
-						if (cnode is ConstDecl as cd) {
-							val ck = "const:${self.cur_mod}:${decl.name}__${cd.name}";
-							self.index.orig_node_names[raw_c.addr()] = cd.name;
-							self.index.orig_node_keys[raw_c.addr()] = ck;
-							val ctok = find_ident_token_after(self.tokens, raw_c.span.line, raw_c.span.col, cd.name);
-							val cl = if (ctok.span.line > 0) ctok.span.line else raw_c.span.line;
-							val cc = if (ctok.span.col > 0) ctok.span.col else raw_c.span.col;
-							val cty = format_type_node(cd.type_node);
+						for (j in 0..<s.fields.count) {
+							val f = self.ast.struct_field_at(s.fields, j);
+							val f_key = "field:${self.cur_mod}:${s.name}:${f.name}";
+							val ft_line = self.ast.type_span(f.type_ref).line;
+							val f_tok = find_ident_token_after(self.tokens, ft_line, 1, f.name);
+							val fl = if (f_tok.span.line > 0) f_tok.span.line else ft_line;
+							val fc = if (f_tok.span.col > 0) f_tok.span.col else 1;
+							val ft = format_type_node(self.ast, f.type_ref);
 							self.index.add_def(DefInfo(
-								ck, cd.name, SymRole.CONST, self.cur_file, self.cur_mod, decl.name,
-								cl, cc, cd.name.len, "const ${decl.name}.${cd.name}: ${cty}", cty, cd.public
+								f_key, f.name, SymRole.FIELD, self.cur_file, self.cur_mod, s.name,
+								fl, fc, f.name.len, "${f.name}: ${ft}", ft, f.public, true
 							));
 							self.index.add_ref(RefInfo(
-								ck, self.cur_file, self.cur_mod, cl, cc, cd.name.len,
-								true, false, false, cty
+								f_key, self.cur_file, self.cur_mod, fl, fc, f.name.len,
+								true, false, false, ft
 							));
 						}
 					}
-					for (m in decl.methods) {
-						val raw_m = m;
-						if (m is FnDecl) self.register_fn_def(raw_m, decl.name, self.cur_mod, false);
+					is AstDeclKind.TypeAlias as td -> {
+						val key = "type:${self.cur_mod}:${td.name}";
+						self.index.orig_decl_names[did.value] = td.name;
+						self.index.orig_decl_keys[did.value] = key;
+						val tok = find_ident_token_after(self.tokens, dl, dc, td.name);
+						val r_line = if (tok.span.line > 0) tok.span.line else dl;
+						val r_col = if (tok.span.col > 0) tok.span.col else dc;
+						val target_txt = format_type_node(self.ast, td.target_type);
+						val sig = if (td.is_newtype) "type ${td.name}(${target_txt})" else "type ${td.name} = ${target_txt}";
+						self.index.add_def(DefInfo(
+							key, td.name, SymRole.STRUCT, self.cur_file, self.cur_mod, "",
+							r_line, r_col, td.name.len, sig, target_txt, td.public
+						));
+						self.index.add_ref(RefInfo(
+							key, self.cur_file, self.cur_mod, r_line, r_col, td.name.len,
+							true, false, false, target_txt
+						));
+						if (td.is_newtype) {
+							val f_key = "field:${self.cur_mod}:${td.name}:value";
+							self.index.add_def(DefInfo(
+								f_key, "value", SymRole.FIELD, self.cur_file, self.cur_mod, td.name,
+								r_line, r_col, td.name.len, "value: ${target_txt}", target_txt, true, true
+							));
+						}
 					}
-				}
-				is ExternBlock -> {
-					for (ed in decl.declarations) {
-						val raw_ed = ed;
-						if (ed is FnDecl) self.register_fn_def(raw_ed, "", "", false, true);
+					is AstDeclKind.Enum as en -> self.add_tagged_decl_def(en.name, "enum", en.public, en.members, did, dl, dc);
+					is AstDeclKind.Fault as fl -> self.add_tagged_decl_def(fl.name, "fault", fl.public, fl.members, did, dl, dc);
+					is AstDeclKind.Trait as tr -> {
+						val key = "trait:${self.cur_mod}:${tr.name}";
+						self.index.orig_decl_names[did.value] = tr.name;
+						self.index.orig_decl_keys[did.value] = key;
+						val tok = find_ident_token_after(self.tokens, dl, dc, tr.name);
+						val r_line = if (tok.span.line > 0) tok.span.line else dl;
+						val r_col = if (tok.span.col > 0) tok.span.col else dc;
+						self.index.add_def(DefInfo(
+							key, tr.name, SymRole.TRAIT, self.cur_file, self.cur_mod, "",
+							r_line, r_col, tr.name.len, "trait ${tr.name}", tr.name, tr.public
+						));
+						self.index.add_ref(RefInfo(
+							key, self.cur_file, self.cur_mod, r_line, r_col, tr.name.len,
+							true, false, false, tr.name
+						));
+						for (j in 0..<tr.methods.count) {
+							val mid = self.ast.decl_at(tr.methods, j);
+							if (self.ast[mid].kind is AstDeclKind.Fn) self.register_fn_def(mid, tr.name, self.cur_mod, true);
+						}
 					}
+					is AstDeclKind.Const as c -> {
+						val key = "const:${self.cur_mod}:${c.name}";
+						self.index.orig_decl_names[did.value] = c.name;
+						self.index.orig_decl_keys[did.value] = key;
+						val tok = find_ident_token_after(self.tokens, dl, dc, c.name);
+						val r_line = if (tok.span.line > 0) tok.span.line else dl;
+						val r_col = if (tok.span.col > 0) tok.span.col else dc;
+						val ty_s = if (c.type_ref.is_some()) format_type_node(self.ast, c.type_ref.unwrap_or(TypeRefId(0))) else "none";
+						self.index.add_def(DefInfo(
+							key, c.name, SymRole.CONST, self.cur_file, self.cur_mod, "",
+							r_line, r_col, c.name.len, "const ${c.name}: ${ty_s}", ty_s, c.public
+						));
+						self.index.add_ref(RefInfo(
+							key, self.cur_file, self.cur_mod, r_line, r_col, c.name.len,
+							true, false, false, ty_s
+						));
+					}
+					is AstDeclKind.Fn -> self.register_fn_def(did, "");
+					is AstDeclKind.Impl as im -> {
+						self.index.orig_decl_names[did.value] = im.struct_name;
+						val s_mod = self.index.find_struct_module(im.struct_name, self.cur_mod);
+						val is_tr = !im.trait_name.empty();
+						for (j in 0..<im.methods.count) {
+							val mid = self.ast.decl_at(im.methods, j);
+							if (self.ast[mid].kind is AstDeclKind.Fn) self.register_fn_def(mid, im.struct_name, s_mod, is_tr);
+						}
+					}
+					is AstDeclKind.Object as obj -> {
+						val key = "object:${self.cur_mod}:${obj.name}";
+						self.index.orig_decl_names[did.value] = obj.name;
+						self.index.orig_decl_keys[did.value] = key;
+						self.index.struct_mod_by_name[obj.name] = self.cur_mod;
+						val tok = find_ident_token_after(self.tokens, dl, dc, obj.name);
+						val r_line = if (tok.span.line > 0) tok.span.line else dl;
+						val r_col = if (tok.span.col > 0) tok.span.col else dc;
+						self.index.add_def(DefInfo(
+							key, obj.name, SymRole.OBJECT, self.cur_file, self.cur_mod, "",
+							r_line, r_col, obj.name.len, "object ${obj.name}", obj.name, obj.public
+						));
+						self.index.add_ref(RefInfo(
+							key, self.cur_file, self.cur_mod, r_line, r_col, obj.name.len,
+							true, false, false, obj.name
+						));
+						for (j in 0..<obj.consts.count) {
+							val cid = self.ast.decl_at(obj.consts, j);
+							val cnode = self.ast[cid];
+							if (cnode.kind is AstDeclKind.Const as cd) {
+								val ck = "const:${self.cur_mod}:${obj.name}__${cd.name}";
+								self.index.orig_decl_names[cid.value] = cd.name;
+								self.index.orig_decl_keys[cid.value] = ck;
+								val ctok = find_ident_token_after(self.tokens, cnode.span.line, cnode.span.col, cd.name);
+								val cl = if (ctok.span.line > 0) ctok.span.line else cnode.span.line;
+								val cc = if (ctok.span.col > 0) ctok.span.col else cnode.span.col;
+								val cty = if (cd.type_ref.is_some()) format_type_node(self.ast, cd.type_ref.unwrap_or(TypeRefId(0))) else "none";
+								self.index.add_def(DefInfo(
+									ck, cd.name, SymRole.CONST, self.cur_file, self.cur_mod, obj.name,
+									cl, cc, cd.name.len, "const ${obj.name}.${cd.name}: ${cty}", cty, cd.public
+								));
+								self.index.add_ref(RefInfo(
+									ck, self.cur_file, self.cur_mod, cl, cc, cd.name.len,
+									true, false, false, cty
+								));
+							}
+						}
+						for (j in 0..<obj.methods.count) {
+							val mid = self.ast.decl_at(obj.methods, j);
+							if (self.ast[mid].kind is AstDeclKind.Fn) self.register_fn_def(mid, obj.name, self.cur_mod, false);
+						}
+					}
+					is AstDeclKind.ExternBlock as eb -> {
+						for (j in 0..<eb.decls.count) {
+							val ed = self.ast.decl_at(eb.decls, j);
+							if (self.ast[ed].kind is AstDeclKind.Fn) self.register_fn_def(ed, "", "", false, true);
+						}
+					}
+					else -> {}
 				}
 			}
-		}
 		}
 	}
 
 	fn register_fn_def(
 		&self,
-		fn_node: *AstNode,
+		fn_did: DeclId,
 		container: str,
 		container_mod: str = "",
 		is_trait_impl: bool = false,
 		is_extern: bool = false
 	) {
-		val fl = fn_node.span.line;
-		val fc = fn_node.span.col;
-		if (fn_node is FnDecl as f) {
-		val mod_owner = if (!container_mod.empty()) container_mod else self.cur_mod;
-		val key = if (container.empty()) "fn:${self.cur_mod}:${f.name}"
-			else "method:${mod_owner}:${container}:${f.name}";
-		self.index.orig_node_names[fn_node.addr()] = f.name;
-		self.index.orig_node_keys[fn_node.addr()] = key;
-		val role = if (container.empty()) SymRole.FN else SymRole.METHOD;
-		val has_body = !is_extern && f.body != null;
-		val is_special = f.is_new || f.operator || f.is_drop || f.name == "main";
+		val fnode = self.ast[fn_did];
+		val fl = fnode.span.line;
+		val fc = fnode.span.col;
+		if (fnode.kind is AstDeclKind.Fn as f) {
+			val mod_owner = if (!container_mod.empty()) container_mod else self.cur_mod;
+			val key = if (container.empty()) "fn:${self.cur_mod}:${f.name}"
+				else "method:${mod_owner}:${container}:${f.name}";
+			self.index.orig_decl_names[fn_did.value] = f.name;
+			self.index.orig_decl_keys[fn_did.value] = key;
+			val role = if (container.empty()) SymRole.FN else SymRole.METHOD;
+			val has_body = !is_extern && f.body.is_some();
+			val is_special = f.is_new || f.operator || f.is_drop || f.name == "main";
 
-		val search_name = if (f.is_new) "new" else f.name;
-		val tok = find_ident_token_after(self.tokens, fl, fc, search_name);
-		val r_line = if (tok.span.line > 0) tok.span.line else fl;
-		val r_col = if (tok.span.col > 0) tok.span.col else fc;
+			val search_name = if (f.is_new) "new" else f.name;
+			val tok = find_ident_token_after(self.tokens, fl, fc, search_name);
+			val r_line = if (tok.span.line > 0) tok.span.line else fl;
+			val r_col = if (tok.span.col > 0) tok.span.col else fc;
 
-		val sig = format_fn_signature(f.name, f.type_params, f.params, f.return_type, f.operator, f.is_new);
-		var p_names = List<str>();
-		var p_types = List<str>();
-		var is_vararg = false;
-		for (p in f.params) {
-			if (p.name == "self") continue;
-			p_names += p.name;
-			val pt = format_type_node(p.type_node);
-			p_types += pt;
-			if (p.type_node is VariadicType) is_vararg = true;
-		}
-		val ret_s = format_type_node(f.return_type);
+			val sig = format_fn_signature(self.ast, f.name, f.type_params, f.params, f.return_type, f.operator, f.is_new);
+			var p_names = List<str>();
+			var p_types = List<str>();
+			var is_vararg = false;
+			for (i in 0..<f.params.count) {
+				val p = self.ast.param_at(f.params, i);
+				if (p.name == "self") continue;
+				p_names += p.name;
+				if (p.type_ref is .SOME as tr) {
+					p_types += format_type_node(self.ast, tr.value);
+					if (self.ast[tr.value].kind is AstTypeKind.Variadic) is_vararg = true;
+				} else {
+					p_types += "none";
+				}
+			}
+			val ret_s = if (f.return_type.is_some()) format_type_node(self.ast, f.return_type.unwrap_or(TypeRefId(0))) else "none";
 
-		self.index.add_def(DefInfo(
-			key, f.name, role, self.cur_file, self.cur_mod, container,
-			r_line, r_col, search_name.len, sig, ret_s, f.public, false, false,
-			is_vararg, p_names, p_types, ret_s, has_body, is_trait_impl, is_special
-		));
-		if (!f.is_new && !f.operator) {
-			self.index.add_ref(RefInfo(
-				key, self.cur_file, self.cur_mod, r_line, r_col, f.name.len,
-				true, false, false, sig
+			self.index.add_def(DefInfo(
+				key, f.name, role, self.cur_file, self.cur_mod, container,
+				r_line, r_col, search_name.len, sig, ret_s, f.public, false, false,
+				is_vararg, p_names, p_types, ret_s, has_body, is_trait_impl, is_special
 			));
-		}
+			if (!f.is_new && !f.operator) {
+				self.index.add_ref(RefInfo(
+					key, self.cur_file, self.cur_mod, r_line, r_col, f.name.len,
+					true, false, false, sig
+				));
+			}
 		}
 	}
 
-	fn walk_body_pass(&self, prog: *AstNode) {
-		if (prog is Program as p) {
-		for (decl in p) {
-			val raw_decl = decl;
-			val dl = decl.span.line;
-			val dc = decl.span.col;
-			when (decl) {
-				is UseDecl -> {
-					if (!decl.wildcard && !decl.symbol_name.empty()) {
-						val target_mod = if (decl.path.len >= 2) str_join_dots(decl.path, decl.path.len - 1) else "";
-						if (!target_mod.empty()) {
-							val key = self.index.resolve_module_symbol_key(target_mod, decl.symbol_name);
-							if (!key.empty()) {
-								val tok = find_ident_token_after(self.tokens, dl, dc, decl.symbol_name);
-								val r_line = if (tok.span.line > 0) tok.span.line else dl;
-								val r_col = if (tok.span.col > 0) tok.span.col else dc;
-								self.index.add_ref(RefInfo(
-									key, self.cur_file, self.cur_mod, r_line, r_col, decl.symbol_name.len,
-									false, false, true, ""
-								));
+	fn walk_body_pass(&self, prog: DeclId) {
+		val pk = self.ast[prog].kind;
+		if (pk is AstDeclKind.Program as p) {
+			for (i in 0..<p.decls.count) {
+				val did = self.ast.decl_at(p.decls, i);
+				val dnode = self.ast[did];
+				val dl = dnode.span.line;
+				val dc = dnode.span.col;
+				when (dnode.kind) {
+					is AstDeclKind.Use as u -> {
+						if (!u.wildcard && !u.symbol_name.empty()) {
+							val upath = self.ast.str_list(u.path);
+							val target_mod = if (upath.len >= 2) str_join_dots(upath, upath.len - 1) else "";
+							if (!target_mod.empty()) {
+								val key = self.index.resolve_module_symbol_key(target_mod, u.symbol_name);
+								if (!key.empty()) {
+									val tok = find_ident_token_after(self.tokens, dl, dc, u.symbol_name);
+									val r_line = if (tok.span.line > 0) tok.span.line else dl;
+									val r_col = if (tok.span.col > 0) tok.span.col else dc;
+									self.index.add_ref(RefInfo(
+										key, self.cur_file, self.cur_mod, r_line, r_col, u.symbol_name.len,
+										false, false, true, ""
+									));
+								}
 							}
 						}
 					}
-				}
-				is StructDecl -> {
-					self.cur_owner_key = self.index.orig_node_keys.get_or(raw_decl.addr(), "");
-					for (f in decl.fields) {
-						self.walk_type_node(f.type_node);
-						if (f.default_val != null) self.walk_expr(f.default_val);
-					}
-					self.cur_owner_key = "";
-				}
-				is TypeDecl -> {
-					self.cur_owner_key = self.index.orig_node_keys.get_or(raw_decl.addr(), "");
-					self.walk_type_node(decl.target_type);
-					self.cur_owner_key = "";
-				}
-				is EnumDecl -> {
-					self.cur_owner_key = self.index.orig_node_keys.get_or(raw_decl.addr(), "");
-					if (decl.underlying_type != null) self.walk_type_node(decl.underlying_type);
-					for (m in decl.members) {
-						if (m.value != null) self.walk_expr(m.value);
-						for (pf in m.payload) self.walk_type_node(pf.type_node);
-					}
-					self.cur_owner_key = "";
-				}
-				is FaultDecl -> {
-					self.cur_owner_key = self.index.orig_node_keys.get_or(raw_decl.addr(), "");
-					for (m in decl.members) {
-						for (pf in m.payload) self.walk_type_node(pf.type_node);
-					}
-					self.cur_owner_key = "";
-				}
-				is TraitDecl -> {
-					val t_key = self.index.orig_node_keys.get_or(raw_decl.addr(), "");
-					self.cur_owner_key = t_key;
-					for (m in decl.methods) self.walk_fn_body(m);
-					self.cur_owner_key = "";
-				}
-				is ImplDecl -> {
-					val orig_sname = self.index.orig_node_names.get_or(raw_decl.addr(), decl.struct_name);
-					self.cur_owner_key = if (!decl.trait_name.empty()) "" else "__impl_hdr__";
-					if (!orig_sname.empty()) {
-						val s_key = self.index.resolve_visible_symbol_key(self.cur_file, self.cur_mod, orig_sname);
-						if (!s_key.empty()) {
-							val stok = find_ident_token_after(self.tokens, dl, dc, orig_sname);
-							val sl = if (stok.span.line > 0) stok.span.line else dl;
-							val sc = if (stok.span.col > 0) stok.span.col else dc;
-							self.record_use(s_key, sl, sc, orig_sname.len);
+					is AstDeclKind.Struct as s -> {
+						self.cur_owner_key = self.index.orig_decl_keys.get_or(did.value, "");
+						for (j in 0..<s.fields.count) {
+							val f = self.ast.struct_field_at(s.fields, j);
+							self.walk_type_node(f.type_ref);
+							if (f.default_val is .SOME as dv) self.walk_expr(dv.value);
 						}
+						self.cur_owner_key = "";
 					}
-					if (!decl.trait_name.empty()) {
-						val t_key = self.index.resolve_visible_symbol_key(self.cur_file, self.cur_mod, decl.trait_name);
-						if (!t_key.empty()) {
-							val ttok = find_ident_token_after(self.tokens, dl, dc, decl.trait_name);
-							val tl = if (ttok.span.line > 0) ttok.span.line else dl;
-							val tc = if (ttok.span.col > 0) ttok.span.col else dc;
-							self.record_use(t_key, tl, tc, decl.trait_name.len);
+					is AstDeclKind.TypeAlias as td -> {
+						self.cur_owner_key = self.index.orig_decl_keys.get_or(did.value, "");
+						self.walk_type_node(td.target_type);
+						self.cur_owner_key = "";
+					}
+					is AstDeclKind.Enum as en -> {
+						self.cur_owner_key = self.index.orig_decl_keys.get_or(did.value, "");
+						if (en.underlying_type is .SOME as ut) self.walk_type_node(ut.value);
+						for (j in 0..<en.members.count) {
+							val m = self.ast.enum_member_at(en.members, j);
+							if (m.value is .SOME as mv) self.walk_expr(mv.value);
+							for (k in 0..<m.payload.count) {
+								self.walk_type_node(self.ast.enum_field_at(m.payload, k).type_ref);
+							}
 						}
-						self.check_missing_trait_methods(raw_decl, dl, dc);
+						self.cur_owner_key = "";
 					}
-					self.cur_owner_key = "";
-					val prev_impl_st = self.cur_impl_struct;
-					val prev_impl_mod = self.cur_impl_mod;
-					if (!orig_sname.empty()) {
-						self.cur_impl_struct = orig_sname;
-						self.cur_impl_mod = self.index.find_struct_module(orig_sname, self.cur_mod);
-					}
-					for (m in decl.methods) self.walk_fn_body(m);
-					self.cur_impl_struct = prev_impl_st;
-					self.cur_impl_mod = prev_impl_mod;
-				}
-				is ObjectDecl -> {
-					val orig_oname = self.index.orig_node_names.get_or(raw_decl.addr(), decl.name);
-					val prev_impl_st = self.cur_impl_struct;
-					val prev_impl_mod = self.cur_impl_mod;
-					self.cur_impl_struct = orig_oname;
-					self.cur_impl_mod = self.cur_mod;
-					for (cnode in decl.consts) {
-						val raw_c = cnode;
-						if (cnode is ConstDecl as cd) {
-							self.cur_owner_key = self.index.orig_node_keys.get_or(raw_c.addr(), "");
-							if (cd.type_node != null) self.walk_type_node(cd.type_node);
-							if (cd.value != null) self.walk_expr(cd.value);
+					is AstDeclKind.Fault as fl -> {
+						self.cur_owner_key = self.index.orig_decl_keys.get_or(did.value, "");
+						for (j in 0..<fl.members.count) {
+							val m = self.ast.enum_member_at(fl.members, j);
+							for (k in 0..<m.payload.count) {
+								self.walk_type_node(self.ast.enum_field_at(m.payload, k).type_ref);
+							}
 						}
+						self.cur_owner_key = "";
 					}
-					self.cur_owner_key = "";
-					for (m in decl.methods) self.walk_fn_body(m);
-					self.cur_impl_struct = prev_impl_st;
-					self.cur_impl_mod = prev_impl_mod;
-				}
-				is ConstDecl -> {
-					self.cur_owner_key = self.index.orig_node_keys.get_or(raw_decl.addr(), "");
-					if (decl.type_node != null) self.walk_type_node(decl.type_node);
-					if (decl.value != null) self.walk_expr(decl.value);
-					self.cur_owner_key = "";
-				}
-				is FnDecl -> self.walk_fn_body(raw_decl);
-				is ExternBlock -> {
-					self.cur_owner_key = "";
-					for (ed in decl.declarations) self.walk_fn_body(ed);
+					is AstDeclKind.Trait as tr -> {
+						val t_key = self.index.orig_decl_keys.get_or(did.value, "");
+						self.cur_owner_key = t_key;
+						for (j in 0..<tr.methods.count) self.walk_fn_body(self.ast.decl_at(tr.methods, j));
+						self.cur_owner_key = "";
+					}
+					is AstDeclKind.Impl as im -> {
+						val orig_sname = self.index.orig_decl_names.get_or(did.value, im.struct_name);
+						self.cur_owner_key = if (!im.trait_name.empty()) "" else "__impl_hdr__";
+						if (!orig_sname.empty()) {
+							val s_key = self.index.resolve_visible_symbol_key(self.cur_file, self.cur_mod, orig_sname);
+							if (!s_key.empty()) {
+								val stok = find_ident_token_after(self.tokens, dl, dc, orig_sname);
+								val sl = if (stok.span.line > 0) stok.span.line else dl;
+								val sc = if (stok.span.col > 0) stok.span.col else dc;
+								self.record_use(s_key, sl, sc, orig_sname.len);
+							}
+						}
+						if (!im.trait_name.empty()) {
+							val t_key = self.index.resolve_visible_symbol_key(self.cur_file, self.cur_mod, im.trait_name);
+							if (!t_key.empty()) {
+								val ttok = find_ident_token_after(self.tokens, dl, dc, im.trait_name);
+								val tl = if (ttok.span.line > 0) ttok.span.line else dl;
+								val tc = if (ttok.span.col > 0) ttok.span.col else dc;
+								self.record_use(t_key, tl, tc, im.trait_name.len);
+							}
+							self.check_missing_trait_methods(did, dl, dc);
+						}
+						self.cur_owner_key = "";
+						val prev_impl_st = self.cur_impl_struct;
+						val prev_impl_mod = self.cur_impl_mod;
+						if (!orig_sname.empty()) {
+							self.cur_impl_struct = orig_sname;
+							self.cur_impl_mod = self.index.find_struct_module(orig_sname, self.cur_mod);
+						}
+						for (j in 0..<im.methods.count) self.walk_fn_body(self.ast.decl_at(im.methods, j));
+						self.cur_impl_struct = prev_impl_st;
+						self.cur_impl_mod = prev_impl_mod;
+					}
+					is AstDeclKind.Object as obj -> {
+						val orig_oname = self.index.orig_decl_names.get_or(did.value, obj.name);
+						val prev_impl_st = self.cur_impl_struct;
+						val prev_impl_mod = self.cur_impl_mod;
+						self.cur_impl_struct = orig_oname;
+						self.cur_impl_mod = self.cur_mod;
+						for (j in 0..<obj.consts.count) {
+							val cid = self.ast.decl_at(obj.consts, j);
+							if (self.ast[cid].kind is AstDeclKind.Const as cd) {
+								self.cur_owner_key = self.index.orig_decl_keys.get_or(cid.value, "");
+								if (cd.type_ref is .SOME as tr) self.walk_type_node(tr.value);
+								if (cd.value is .SOME as cv) self.walk_expr(cv.value);
+							}
+						}
+						self.cur_owner_key = "";
+						for (j in 0..<obj.methods.count) self.walk_fn_body(self.ast.decl_at(obj.methods, j));
+						self.cur_impl_struct = prev_impl_st;
+						self.cur_impl_mod = prev_impl_mod;
+					}
+					is AstDeclKind.Const as c -> {
+						self.cur_owner_key = self.index.orig_decl_keys.get_or(did.value, "");
+						if (c.type_ref is .SOME as tr) self.walk_type_node(tr.value);
+						if (c.value is .SOME as cv) self.walk_expr(cv.value);
+						self.cur_owner_key = "";
+					}
+					is AstDeclKind.Fn -> self.walk_fn_body(did);
+					is AstDeclKind.ExternBlock as eb -> {
+						self.cur_owner_key = "";
+						for (j in 0..<eb.decls.count) self.walk_fn_body(self.ast.decl_at(eb.decls, j));
+					}
+					else -> {}
 				}
 			}
 		}
-		}
 	}
 
-	fn check_missing_trait_methods(*self, impl_node: *AstNode, imp_line: usz, imp_col: usz) {
+	fn check_missing_trait_methods(*self, impl_did: DeclId, imp_line: usz, imp_col: usz) {
 		if (!self.index.has_symtab) return;
-		if (impl_node is ImplDecl as imp) {
-		val orig_sname = self.index.orig_node_names.get_or(impl_node.addr(), imp.struct_name);
-		val st = self.symtab ?: return;
-		val trait_p = st.trait_map.get(imp.trait_name) ?: return;
-		val trait_info = trait_p.read();
+		val ik = self.ast[impl_did].kind;
+		if (ik is AstDeclKind.Impl as imp) {
+			val orig_sname = self.index.orig_decl_names.get_or(impl_did.value, imp.struct_name);
+			val ts = self.types ?: return;
+			val tid_opt = ts.find_trait(imp.trait_name);
+			if (tid_opt is .NONE) return;
+			val trait_info = ts[tid_opt.unwrap_or(TraitId(0))];
 
-		var implemented = HashSet<str>();
-		for (m in imp.methods) {
-			val raw_m = m;
-			if (m is FnDecl as f) {
-				implemented += self.index.orig_node_names.get_or(raw_m.addr(), f.name);
-			}
-		}
-
-		var stubs = List<str>();
-		for (tm in trait_info.methods) {
-			if (!tm.has_default && tm.name !in implemented) {
-				if (tm.node is FnDecl as tf) {
-					val sig = format_fn_signature(tf.name, tf.type_params, tf.params, tf.return_type, tf.operator, tf.is_new);
-					stubs += "\tpub ${sig} {\n\t\t\n\t}";
+			var implemented = HashSet<str>();
+			for (j in 0..<imp.methods.count) {
+				val mid = self.ast.decl_at(imp.methods, j);
+				if (self.ast[mid].kind is AstDeclKind.Fn as f) {
+					implemented += self.index.orig_decl_names.get_or(mid.value, f.name);
 				}
 			}
-		}
 
-		if (!stubs.empty()) {
-			val norm = self.cur_file.normalize_path();
-			val item = ImplMissingInfo(self.cur_file, orig_sname, imp.trait_name, imp_line, imp_col, stubs);
-			val list_p = self.index.missing_impls_by_file[norm];
-			if (list_p != null) {
-				list_p += item;
-			} else {
-				var list = List<ImplMissingInfo>();
-				list += item;
-				self.index.missing_impls_by_file[norm] = list;
+			var stubs = List<str>();
+			for (tm in trait_info.methods) {
+				if (!tm.has_default && tm.name !in implemented) {
+					val tk = self.ast[tm.decl].kind;
+					if (tk is AstDeclKind.Fn as tf) {
+						val sig = format_fn_signature(self.ast, tf.name, tf.type_params, tf.params, tf.return_type, tf.operator, tf.is_new);
+						stubs += "\tpub ${sig} {\n\t\t\n\t}";
+					}
+				}
 			}
-		}
+
+			if (!stubs.empty()) {
+				val norm = self.cur_file.normalize_path();
+				val item = ImplMissingInfo(self.cur_file, orig_sname, imp.trait_name, imp_line, imp_col, stubs);
+				val list_p = self.index.missing_impls_by_file[norm];
+				if (list_p != null) {
+					list_p += item;
+				} else {
+					var list = List<ImplMissingInfo>();
+					list += item;
+					self.index.missing_impls_by_file[norm] = list;
+				}
+			}
 		}
 	}
 
-	fn walk_fn_body(&self, fn_node: *AstNode) {
-		val fl = fn_node.span.line;
-		val fc = fn_node.span.col;
-		if (fn_node is FnDecl as f) {
-		val prev_owner = self.cur_owner_key;
-		val fn_key = self.index.orig_node_keys.get_or(fn_node.addr(), "");
-		if (!fn_key.empty()) self.cur_owner_key = fn_key;
-		self.push_scope();
-		var p_line = fl;
-		var p_col = fc;
-		var tok_idx = find_token_index_at_line(self.tokens, fl);
-		while (tok_idx < self.tokens.len) {
-			val t = self.tokens[tok_idx];
-			if (t.span.line > fl + 6) break;
-			if (t.span.line > fl || t.span.col >= fc) {
-				if (t.type == TokenType.OPEN_PAREN) {
-					p_line = t.span.line;
-					p_col = t.span.col + 1;
-					break;
+	fn walk_fn_body(&self, fn_did: DeclId) {
+		val fnode = self.ast[fn_did];
+		val fl = fnode.span.line;
+		val fc = fnode.span.col;
+		if (fnode.kind is AstDeclKind.Fn as f) {
+			val prev_owner = self.cur_owner_key;
+			val fn_key = self.index.orig_decl_keys.get_or(fn_did.value, "");
+			if (!fn_key.empty()) self.cur_owner_key = fn_key;
+			self.push_scope();
+			var p_line = fl;
+			var p_col = fc;
+			var tok_idx = find_token_index_at_line(self.tokens, fl);
+			while (tok_idx < self.tokens.len) {
+				val t = self.tokens[tok_idx];
+				if (t.span.line > fl + 6) break;
+				if (t.span.line > fl || t.span.col >= fc) {
+					if (t.type == TokenType.OPEN_PAREN) {
+						p_line = t.span.line;
+						p_col = t.span.col + 1;
+						break;
+					}
+				}
+				tok_idx++;
+			}
+			for (i in 0..<f.params.count) {
+				val p = self.ast.param_at(f.params, i);
+				if (p.type_ref is .SOME as tr) self.walk_type_node(tr.value);
+				if (p.default_val is .SOME as dv) self.walk_expr(dv.value);
+				if (p.name != "self") {
+					val pt = if (p.type_ref.is_some()) self.format_type_node_pretty(p.type_ref.unwrap_or(TypeRefId(0))) else "none";
+					self.bind_local(p.name, SymRole.PARAM, p_line, p_col, pt, false);
+					val p_tok = find_param_token_after(self.tokens, p_line, p_col, p.name);
+					if (p_tok.span.line > 0) {
+						p_line = p_tok.span.line;
+						p_col = p_tok.span.col + p.name.len;
+					}
 				}
 			}
-			tok_idx++;
-		}
-		for (p in f.params) {
-			if (p.type_node != null) self.walk_type_node(p.type_node);
-			if (p.default_val != null) self.walk_expr(p.default_val);
-			if (p.name != "self") {
-				val pt = self.format_type_node_pretty(p.type_node);
-				self.bind_local(p.name, SymRole.PARAM, p_line, p_col, pt, false);
-				val p_tok = find_param_token_after(self.tokens, p_line, p_col, p.name);
-				if (p_tok.span.line > 0) {
-					p_line = p_tok.span.line;
-					p_col = p_tok.span.col + p.name.len;
-				}
-			}
-		}
-		if (f.return_type != null) self.walk_type_node(f.return_type);
-		if (f.body != null) self.walk_stmt(f.body);
-		self.pop_scope();
-		self.cur_owner_key = prev_owner;
+			if (f.return_type is .SOME as rt) self.walk_type_node(rt.value);
+			if (f.body is .SOME as b) self.walk_stmt(b.value);
+			self.pop_scope();
+			self.cur_owner_key = prev_owner;
 		}
 	}
 
-	fn walk_stmt(&self, node: ?*AstNode) {
-		if (node == null) return;
+	fn walk_es(&self, es: ExprOrStmt) {
+		when (es) {
+			is .Expr as e -> self.walk_expr(e.id);
+			is .Stmt as s -> self.walk_stmt(s.id);
+		}
+	}
+
+	fn walk_stmt(&self, sid: StmtId) {
+		val node = self.ast[sid];
 		val nl = node.span.line;
 		val nc = node.span.col;
-		when (node) {
-			is BlockStmt -> {
+		when (node.kind) {
+			is AstStmtKind.Block as blk -> {
 				self.push_scope();
-				for (s in node.statements) self.walk_stmt(s);
+				for (i in 0..<blk.statements.count) self.walk_stmt(self.ast.stmt_at(blk.statements, i));
 				self.pop_scope();
 			}
-			is ExprStmt -> self.walk_expr(node.expr);
-			is VarDeclStmt -> {
-				if (node.type_annotation != null) self.walk_type_node(node.type_annotation);
-				if (node.initializer != null) self.walk_expr(node.initializer);
-				var ty_s = self.node_type_str(node.initializer);
-				if (ty_s.empty() && node.type_annotation != null) ty_s = self.format_type_node_pretty(node.type_annotation);
+			is AstStmtKind.Expr as es -> self.walk_expr(es.expr);
+			is AstStmtKind.VarDecl as vd -> {
+				if (vd.type_annotation is .SOME as ta) self.walk_type_node(ta.value);
+				if (vd.initializer is .SOME as vi) self.walk_expr(vi.value);
+				var ty_s = if (vd.initializer.is_some()) self.expr_type_str(vd.initializer.unwrap_or(ExprId(0))) else "";
+				if (ty_s.empty() && vd.type_annotation is .SOME as ta) ty_s = self.format_type_node_pretty(ta.value);
 				if (ty_s.empty()) ty_s = "any";
-				val bind_res = self.bind_local_idx(node.name, SymRole.LOCAL, nl, nc, ty_s, node.mutable);
+				val bind_res = self.bind_local_idx(vd.name, SymRole.LOCAL, nl, nc, ty_s, vd.mutable);
 				if (bind_res is usz as def_idx_ptr) {
 					val def_idx = def_idx_ptr.read();
-					val st = self.symtab;
-					if (node.mutable && self.index.has_symtab && st != null && self.cur_file_id > 0) {
+					val lf = self.lint_facts;
+					if (vd.mutable && self.index.has_symtab && lf != null && self.cur_file_id > 0) {
 						val v_key = "V:${self.cur_file_id}:${nl}:${nc}";
-						val sem = st.sem;
-						if (v_key in sem.checked_var_decls) {
+						if (v_key in lf.checked_var_decls) {
 							val def = self.index.defs.at_ptr(def_idx);
 							def.has_mut_check = true;
-							if (v_key in sem.mutated_decl_keys) def.is_mutated = true;
+							if (v_key in lf.mutated_decl_keys) def.is_mutated = true;
 						}
 					}
 				}
 			}
-			is DestructDeclStmt -> {
-				self.walk_expr(node.initializer);
-				for (n in node.names) {
-					self.bind_local(n, SymRole.LOCAL, nl, nc, "any", node.mutable);
+			is AstStmtKind.DestructDecl as dd -> {
+				self.walk_expr(dd.initializer);
+				for (i in 0..<dd.names.count) {
+					self.bind_local(self.ast.str_at(dd.names, i), SymRole.LOCAL, nl, nc, "any", dd.mutable);
 				}
 			}
-			is IfStmt -> {
+			is AstStmtKind.If as ifs -> {
 				self.push_scope();
-				self.walk_expr(node.condition);
-				self.walk_stmt(node.then_branch);
+				self.walk_expr(ifs.condition);
+				self.walk_stmt(ifs.then_branch);
 				self.pop_scope();
-				if (node.else_branch != null) self.walk_stmt(node.else_branch);
+				if (ifs.else_branch is .SOME as eb) self.walk_stmt(eb.value);
 			}
-			is WhileStmt -> {
+			is AstStmtKind.While as ws -> {
 				self.push_scope();
-				self.walk_expr(node.condition);
-				self.walk_stmt(node.body);
+				self.walk_expr(ws.condition);
+				self.walk_stmt(ws.body);
 				self.pop_scope();
 			}
-			is ForStmt -> {
+			is AstStmtKind.For as fs -> {
 				self.push_scope();
-				if (node.iterable != null) self.walk_expr(node.iterable);
-				if (node.range_start != null) self.walk_expr(node.range_start);
-				if (node.range_end != null) self.walk_expr(node.range_end);
-				if (node.is_destruct) {
-					for (part_name in node.var_names) {
+				if (fs.iterable is .SOME as it) self.walk_expr(it.value);
+				if (fs.range_start is .SOME as rs) self.walk_expr(rs.value);
+				if (fs.range_end is .SOME as re) self.walk_expr(re.value);
+				val vnames = self.ast.str_list(fs.var_names);
+				if (fs.is_destruct) {
+					for (part_name in vnames) {
 						if (!part_name.empty()) {
-							self.bind_local(part_name, SymRole.LOCAL, nl, nc, "any", node.mutable);
+							self.bind_local(part_name, SymRole.LOCAL, nl, nc, "any", fs.mutable);
 						}
 					}
-				} else if (node.var_names.len == 2) {
-					if (node.var_names[0] != "_") self.bind_local(node.var_names[0], SymRole.LOCAL, nl, nc, "usz", false);
-					if (node.var_names[1] != "_") self.bind_local(node.var_names[1], SymRole.LOCAL, nl, nc, "any", false);
-				} else if (!node.var_names.empty()) {
-					self.bind_local(node.var_names[0], SymRole.LOCAL, nl, nc, "any", false);
+				} else if (vnames.len == 2) {
+					if (vnames[0] != "_") self.bind_local(vnames[0], SymRole.LOCAL, nl, nc, "usz", false);
+					if (vnames[1] != "_") self.bind_local(vnames[1], SymRole.LOCAL, nl, nc, "any", false);
+				} else if (!vnames.empty()) {
+					self.bind_local(vnames[0], SymRole.LOCAL, nl, nc, "any", false);
 				}
-				self.walk_stmt(node.body);
+				self.walk_stmt(fs.body);
 				self.pop_scope();
 			}
-			is ReturnStmt -> if (node.value != null) self.walk_expr(node.value);
-			is YieldStmt -> if (node.value != null) self.walk_expr(node.value);
-			is DeferStmt -> self.walk_stmt(node.body);
-			is WhenStmt -> self.walk_when(node.condition, node.arms);
-			else -> self.walk_expr(node);
+			is AstStmtKind.Return as rs -> {
+				if (rs.value is .SOME as rv) self.walk_expr(rv.value);
+			}
+			is AstStmtKind.Yield as ys -> {
+				if (ys.value is .SOME as yv) self.walk_expr(yv.value);
+			}
+			is AstStmtKind.Defer as ds -> self.walk_stmt(ds.body);
+			is AstStmtKind.When as wh -> self.walk_when(wh.condition, wh.arms);
+			else -> {}
 		}
 	}
 
-	fn walk_when(&self, cond: ?*AstNode, *arms: List<WhenArm>) {
+	fn walk_when(&self, cond: Option<ExprId>, arms: AstRange) {
 		val prev_enum = self.cur_when_enum;
 		val prev_mod = self.cur_when_enum_mod;
-		if (cond != null) {
-			self.walk_expr(cond);
-			if (self.index.has_symtab) {
-				val c_ty = unwrap_base_type(self.symtab?.get_node_type(cond));
-				if (c_ty != null) {
-					val err_ty = when (c_ty) {
+		if (cond is .SOME as c) {
+			self.walk_expr(c.value);
+			if (self.index.has_symtab && self.types != null && self.symtab != null) {
+				val c_opt = unwrap_base_type(self.types, self.symtab.get_expr_type(c.value));
+				if (c_opt is .SOME as c_ty) {
+					val cd = self.types[c_ty.value].data;
+					val err_ty = when (cd) {
 						is TypePayload.ErrorUnion as eu -> eu.err;
-						else -> c_ty;
+						else -> c_ty.value;
 					};
-					if (err_ty is TypePayload.Enum as e) {
-						self.cur_when_enum = e.info.name;
-						self.cur_when_enum_mod = self.index.find_enum_module(e.info.name, self.cur_mod);
+					val ed = self.types[err_ty].data;
+					if (ed is TypePayload.Enum as e) {
+						val ename = self.types[e.eid].name;
+						self.cur_when_enum = ename;
+						self.cur_when_enum_mod = self.index.find_enum_module(ename, self.cur_mod);
 					}
 				}
 			}
 		}
-		for (arm in arms) {
+		for (i in 0..<arms.count) {
+			val arm = self.ast.when_arm_at(arms, i);
 			self.push_scope();
-			for (pat in arm.patterns) self.walk_expr(pat);
-			self.walk_stmt(arm.body);
+			for (j in 0..<arm.patterns.count) self.walk_expr(self.ast.expr_at(arm.patterns, j));
+			self.walk_es(arm.body);
 			self.pop_scope();
 		}
 		self.cur_when_enum = prev_enum;
 		self.cur_when_enum_mod = prev_mod;
 	}
 
-	fn walk_expr(&self, node: ?*AstNode) {
-		if (node == null) return;
-		val raw_node = node;
+	fn walk_expr(&self, eid: ExprId) {
+		val node = self.ast[eid];
 		val nl = node.span.line;
 		val nc = node.span.col;
-		val ty_s = self.node_type_str(node);
-		when (node) {
-			is IdentifierExpr -> {
-				val lb_res = self.lookup_local(node.name);
+		val ty_s = self.expr_type_str(eid);
+		when (node.kind) {
+			is AstExprKind.Ident as id -> {
+				val lb_res = self.lookup_local(id.name);
 				if (lb_res is LocalBinding as lb) {
-					self.record_use(lb.key, nl, nc, node.name.len, ty_s);
+					self.record_use(lb.key, nl, nc, id.name.len, ty_s);
 					return;
 				}
-				var key = self.index.resolve_visible_symbol_key(self.cur_file, self.cur_mod, node.name);
-				var ref_len = node.name.len;
+				var key = self.index.resolve_visible_symbol_key(self.cur_file, self.cur_mod, id.name);
+				var ref_len = id.name.len;
 				val c_ident = if (self.index.has_symtab)
-					(self.symtab?.node_c_name(raw_node, node.name) ?: node.name)
-				else node.name;
+					(self.symtab?.expr_c_name(eid, id.name) ?: id.name)
+				else id.name;
 				if (key.empty()) {
 					val inst_res = self.resolve_c_inst_key(c_ident);
 					if (inst_res is Pair<str, str> as ip) {
@@ -1480,59 +1567,63 @@ impl IndexWalker {
 					self.record_use(key, nl, nc, ref_len, ty_s);
 				}
 			}
-			is MemberExpr -> {
-				self.walk_expr(node.object);
-				val m_tok = find_member_token_after(self.tokens, nl, nc, node.member);
+			is AstExprKind.TypeExpr as te -> self.walk_type_node(te.ty);
+			is AstExprKind.Member as mem -> {
+				self.walk_expr(mem.object);
+				val m_tok = find_member_token_after(self.tokens, nl, nc, mem.member);
 				val ml = if (m_tok.span.line > 0) m_tok.span.line else nl;
 				val mc = if (m_tok.span.col > 0) m_tok.span.col else nc;
 
 				var target_key = "";
 				// 1. Check resolved method from SemanticTable
-				if (self.index.has_symtab) {
-					val mi = self.symtab?.get_resolved_method(raw_node);
-					val rec_ty = unwrap_base_type(self.symtab?.get_node_type(node.object));
-					if (mi != null && rec_ty != null) {
-						if (rec_ty is TypePayload.Struct as sp) {
-							val st = sp.info;
+				if (self.index.has_symtab && self.types != null && self.symtab != null) {
+					val mi_opt = self.symtab.get_expr_method(eid);
+					val rec_opt = unwrap_base_type(self.types, self.symtab.get_expr_type(mem.object));
+					if (mi_opt is .SOME as mid && rec_opt is .SOME as rec_ty) {
+						val rd = self.types[rec_ty.value].data;
+						if (rd is TypePayload.Struct as sp) {
+							val st = self.types[sp.sid];
 							val raw_smod = if (!st.module.empty()) st.module else self.index.find_struct_module(st.name, self.cur_mod);
 							val base_pair = self.index.c_inst_to_base.get_or(st.c_name, "");
 							if (!base_pair.empty()) {
-								target_key = "method:${base_pair}:${node.member}";
+								target_key = "method:${base_pair}:${mem.member}";
 							} else {
-								target_key = "method:${raw_smod}:${st.name}:${node.member}";
+								target_key = "method:${raw_smod}:${st.name}:${mem.member}";
 							}
 						} else {
-							val type_name = rec_ty.to_str();
+							val type_name = self.types.type_name(rec_ty.value);
 							val p_mod = self.index.find_struct_module(type_name, self.cur_mod);
-							val p_key = "method:${p_mod}:${type_name}:${node.member}";
+							val p_key = "method:${p_mod}:${type_name}:${mem.member}";
 							if (p_key in self.index.def_by_key) target_key = p_key;
 						}
-					} else if (mi != null && !mi.c_name.empty()) {
-						target_key = self.index.c_name_to_key.get_or(mi.c_name, "");
+					} else if (mi_opt is .SOME as mid) {
+						val cname = self.types[mid.value].c_name;
+						if (!cname.empty()) target_key = self.index.c_name_to_key.get_or(cname, "");
 					}
 					// 2. Check object type for struct field or enum variant
-					if (target_key.empty() && rec_ty != null) {
-						when (rec_ty) {
+					if (target_key.empty() && rec_opt is .SOME as rec_ty) {
+						val rd = self.types[rec_ty.value].data;
+						when (rd) {
 							is TypePayload.Struct as sp -> {
-								val st = sp.info;
+								val st = self.types[sp.sid];
 								val raw_smod = if (!st.module.empty()) st.module else self.index.find_struct_module(st.name, self.cur_mod);
 								val base_pair = self.index.c_inst_to_base.get_or(st.c_name, "");
 								val mod_and_name = if (!base_pair.empty()) base_pair else "${raw_smod}:${st.name}";
-								val f_key = "field:${mod_and_name}:${node.member}";
-								val m_key = "method:${mod_and_name}:${node.member}";
+								val f_key = "field:${mod_and_name}:${mem.member}";
+								val m_key = "method:${mod_and_name}:${mem.member}";
 								if (f_key in self.index.def_by_key) target_key = f_key;
 								else if (m_key in self.index.def_by_key) target_key = m_key;
 							}
 							is TypePayload.Enum as ep -> {
-								val en = ep.info;
+								val en = self.types[ep.eid];
 								val e_mod = self.index.find_enum_module(en.name, self.cur_mod);
-								val v_key = "variant:${e_mod}:${en.name}:${node.member}";
+								val v_key = "variant:${e_mod}:${en.name}:${mem.member}";
 								if (v_key in self.index.def_by_key) target_key = v_key;
 							}
 							else -> {
-								val type_name = rec_ty.to_str();
+								val type_name = self.types.type_name(rec_ty.value);
 								val p_mod = self.index.find_struct_module(type_name, self.cur_mod);
-								val p_key = "method:${p_mod}:${type_name}:${node.member}";
+								val p_key = "method:${p_mod}:${type_name}:${mem.member}";
 								if (p_key in self.index.def_by_key) target_key = p_key;
 							}
 						}
@@ -1540,58 +1631,61 @@ impl IndexWalker {
 				}
 				// 3. Implicit Enum.VARIANT, Self/self on impl/object, or leading-dot .VARIANT in when
 				if (target_key.empty()) {
-					if (node.object is IdentifierExpr as id && id.name in ["self", "Self"] && !self.cur_impl_struct.empty()) {
-						val m_key = "method:${self.cur_impl_mod}:${self.cur_impl_struct}:${node.member}";
-						val f_key = "field:${self.cur_impl_mod}:${self.cur_impl_struct}:${node.member}";
-						val c_key = "const:${self.cur_impl_mod}:${self.cur_impl_struct}__${node.member}";
+					val obj_k = self.ast[mem.object].kind;
+					if (obj_k is AstExprKind.Ident as id && id.name in ["self", "Self"] && !self.cur_impl_struct.empty()) {
+						val m_key = "method:${self.cur_impl_mod}:${self.cur_impl_struct}:${mem.member}";
+						val f_key = "field:${self.cur_impl_mod}:${self.cur_impl_struct}:${mem.member}";
+						val c_key = "const:${self.cur_impl_mod}:${self.cur_impl_struct}__${mem.member}";
 						if (m_key in self.index.def_by_key) target_key = m_key;
 						else if (f_key in self.index.def_by_key) target_key = f_key;
 						else if (c_key in self.index.def_by_key) target_key = c_key;
-					} else if (node.object is IdentifierExpr as id && !id.name.empty()) {
+					} else if (obj_k is AstExprKind.Ident as id && !id.name.empty()) {
 						val e_mod = self.index.find_enum_module(id.name, self.cur_mod);
-						val v_key = "variant:${e_mod}:${id.name}:${node.member}";
+						val v_key = "variant:${e_mod}:${id.name}:${mem.member}";
 						if (v_key in self.index.def_by_key) target_key = v_key;
 						else {
 							val s_mod = self.index.find_struct_module(id.name, self.cur_mod);
-							val m_key = "method:${s_mod}:${id.name}:${node.member}";
-							val c_key = "const:${s_mod}:${id.name}__${node.member}";
+							val m_key = "method:${s_mod}:${id.name}:${mem.member}";
+							val c_key = "const:${s_mod}:${id.name}__${mem.member}";
 							if (m_key in self.index.def_by_key) target_key = m_key;
 							else if (c_key in self.index.def_by_key) target_key = c_key;
 						}
 					} else if (!self.cur_when_enum.empty()) {
-						val v_key = "variant:${self.cur_when_enum_mod}:${self.cur_when_enum}:${node.member}";
+						val v_key = "variant:${self.cur_when_enum_mod}:${self.cur_when_enum}:${mem.member}";
 						if (v_key in self.index.def_by_key) target_key = v_key;
 					}
 				}
 
-				if (target_key.empty() && self.index.has_symtab && !ty_s.empty()) {
-					val rec_ty = unwrap_base_type(self.symtab?.get_node_type(node.object));
-					if (rec_ty != null) {
+				if (target_key.empty() && self.index.has_symtab && !ty_s.empty() && self.types != null && self.symtab != null) {
+					val rec_opt = unwrap_base_type(self.types, self.symtab.get_expr_type(mem.object));
+					if (rec_opt is .SOME as rec_ty) {
+						val rk = self.types.type_kind(rec_ty.value);
+						val rd = self.types[rec_ty.value].data;
 						var b_key = "";
 						var b_mod = "";
 						var b_container = "";
-						if (rec_ty.kind == DataType.STR && node.member in ["len", "data"]) {
-							b_key = "builtin:str:${node.member}";
+						if (rk == DataType.STR && mem.member in ["len", "data"]) {
+							b_key = "builtin:str:${mem.member}";
 							b_mod = "std.str";
 							b_container = "str";
-						} else if (rec_ty.kind == DataType.ARRAY && node.member == "len") {
+						} else if (rk == DataType.ARRAY && mem.member == "len") {
 							b_key = "builtin:array:len";
 							b_mod = "std.collections";
 							b_container = "Array";
 						} else if (
-							rec_ty is TypePayload.Enum as ep &&
-							ep.info.is_fault &&
-							node.member in ["code", "name", "message", "description"]
+							rd is TypePayload.Enum as ep &&
+							self.types[ep.eid].is_fault &&
+							mem.member in ["code", "name", "message", "description"]
 						) {
-							b_key = "builtin:fault:${node.member}";
+							b_key = "builtin:fault:${mem.member}";
 							b_mod = "";
-							b_container = ep.info.name;
+							b_container = self.types[ep.eid].name;
 						}
 						if (!b_key.empty()) {
 							if (b_key !in self.index.def_by_key) {
 								self.index.add_def(DefInfo(
-									b_key, node.member, SymRole.FIELD, "", b_mod, b_container,
-									0, 0, node.member.len, "${node.member}: ${ty_s}", ty_s, true
+									b_key, mem.member, SymRole.FIELD, "", b_mod, b_container,
+									0, 0, mem.member.len, "${mem.member}: ${ty_s}", ty_s, true
 								));
 							}
 							target_key = b_key;
@@ -1600,98 +1694,108 @@ impl IndexWalker {
 				}
 
 				if (!target_key.empty()) {
-					self.record_use(target_key, ml, mc, node.member.len, ty_s);
+					self.record_use(target_key, ml, mc, mem.member.len, ty_s);
 				}
 			}
-			is CallExpr -> {
-				self.walk_expr(node.callee);
-				for (ta in node.type_args) self.walk_type_node(ta);
-				for (a in node.args) self.walk_expr(a);
+			is AstExprKind.Call as cl -> {
+				self.walk_expr(cl.callee);
+				for (i in 0..<cl.type_args.count) self.walk_type_node(self.ast.type_ref_at(cl.type_args, i));
+				for (i in 0..<cl.args.count) self.walk_expr(self.ast.expr_at(cl.args, i));
 			}
-			is BinaryExpr -> {
-				self.walk_expr(node.left);
-				self.walk_expr(node.right);
+			is AstExprKind.Binary as b -> {
+				self.walk_expr(b.left);
+				self.walk_expr(b.right);
 			}
-			is UnaryExpr -> {
-				if (node.op in [TokenType.AMPERSAND, TokenType.PLUS_PLUS, TokenType.MINUS_MINUS]) {
-					self.mark_mutated(node.operand);
+			is AstExprKind.Elvis as el -> {
+				self.walk_expr(el.lhs);
+				self.walk_es(el.rhs);
+			}
+			is AstExprKind.Unary as u -> {
+				if (u.op in [TokenType.AMPERSAND, TokenType.PLUS_PLUS, TokenType.MINUS_MINUS]) {
+					self.mark_mutated(u.operand);
 				}
-				self.walk_expr(node.operand);
+				self.walk_expr(u.operand);
 			}
-			is AssignExpr -> {
-				self.mark_mutated(node.target);
-				self.walk_expr(node.target);
-				self.walk_expr(node.value);
+			is AstExprKind.Assign as a -> {
+				self.mark_mutated(a.target);
+				self.walk_expr(a.target);
+				self.walk_expr(a.value);
 			}
-			is UpdateExpr -> {
-				self.mark_mutated(node.target);
-				self.walk_expr(node.target);
+			is AstExprKind.Update as up -> {
+				self.mark_mutated(up.target);
+				self.walk_expr(up.target);
 			}
-			is IndexExpr -> {
-				self.walk_expr(node.target);
-				self.walk_expr(node.index);
+			is AstExprKind.Index as ix -> {
+				self.walk_expr(ix.target);
+				self.walk_expr(ix.index);
 			}
-			is CastExpr -> {
-				if (node.expr != null) self.walk_expr(node.expr);
-				self.walk_type_node(node.target_type);
+			is AstExprKind.Cast as cs -> {
+				self.walk_expr(cs.expr);
+				self.walk_type_node(cs.target_type);
 			}
-			is GroupExpr -> self.walk_expr(node.expr);
-			is ArrayLiteralExpr -> for (el in node.elements) self.walk_expr(el);
-			is IfExpr -> {
+			is AstExprKind.Group as g -> self.walk_expr(g.expr);
+			is AstExprKind.ArrayLit as al -> {
+				for (i in 0..<al.elements.count) self.walk_expr(self.ast.expr_at(al.elements, i));
+			}
+			is AstExprKind.If as ie -> {
 				self.push_scope();
-				self.walk_expr(node.condition);
-				self.walk_stmt(node.then_branch);
+				self.walk_expr(ie.condition);
+				self.walk_expr(ie.then_branch);
 				self.pop_scope();
-				self.walk_stmt(node.else_branch);
+				self.walk_expr(ie.else_branch);
 			}
-			is WhenExpr -> self.walk_when(node.condition, node.arms);
-			is InterpExpr -> {
-				for (part in node.parts) {
-					when (part) {
-						is InterpPart.Hole -> self.walk_expr(part.node);
-						else -> {}
-					}
+			is AstExprKind.When as we -> self.walk_when(we.condition, we.arms);
+			is AstExprKind.Interp as ip -> {
+				for (i in 0..<ip.parts.count) {
+					val part = self.ast.interp_part_at(ip.parts, i);
+					if (part is InterpPart.Hole as h) self.walk_expr(h.expr);
 				}
 			}
-			is IsExpr -> {
-				if (node.expr != null) self.walk_expr(node.expr);
-				self.walk_type_node(node.target_type);
-				if (!node.alias.empty()) {
-					self.bind_local(
-						node.alias, SymRole.LOCAL, nl, nc,
-						self.format_type_node_pretty(node.target_type), false
-					);
+			is AstExprKind.Is as ise -> {
+				if (ise.expr is .SOME as ex) self.walk_expr(ex.value);
+				for (i in 0..<ise.targets.count) self.walk_type_node(self.ast.type_ref_at(ise.targets, i));
+				if (!ise.alias.empty()) {
+					val ty_pretty = if (!ise.targets.empty()) self.format_type_node_pretty(self.ast.type_ref_at(ise.targets, 0)) else "any";
+					self.bind_local(ise.alias, SymRole.LOCAL, nl, nc, ty_pretty, false);
 				}
 			}
-			is LambdaExpr -> {
+			is AstExprKind.Lambda as lam -> {
 				self.push_scope();
-				for (p in node.params) {
-					if (p.type_node != null) self.walk_type_node(p.type_node);
-					val pt = if (p.type_node != null) self.format_type_node_pretty(p.type_node) else "any";
+				for (i in 0..<lam.params.count) {
+					val p = self.ast.param_at(lam.params, i);
+					if (p.type_ref is .SOME as tr) self.walk_type_node(tr.value);
+					val pt = if (p.type_ref.is_some()) self.format_type_node_pretty(p.type_ref.unwrap_or(TypeRefId(0))) else "any";
 					self.bind_local(p.name, SymRole.PARAM, nl, nc, pt, false);
 				}
-				self.walk_stmt(node.body);
+				self.walk_es(lam.body);
 				self.pop_scope();
 			}
-			is CatchExpr -> {
-				self.walk_expr(node.expr);
+			is AstExprKind.Catch as ce -> {
+				self.walk_expr(ce.expr);
 				self.push_scope();
-				if (!node.err_name.empty()) {
+				if (!ce.err_name.empty()) {
 					var err_ty_s = "any";
+					val ts = self.types;
 					val st = self.symtab;
-					val src_ty = if (self.index.has_symtab && st != null) unwrap_base_type(st.get_node_type(node.expr)) else null;
-					if (src_ty is TypePayload.ErrorUnion as eu && st != null) {
-						val pretty_err = format_pretty_type(st, eu.err);
-						if (!pretty_err.empty()) err_ty_s = pretty_err;
+					if (self.index.has_symtab && ts != null && st != null) {
+						val src_opt = unwrap_base_type(ts, st.get_expr_type(ce.expr));
+						if (src_opt is .SOME as src_ty) {
+							val sd = ts[src_ty.value].data;
+							if (sd is TypePayload.ErrorUnion as eu) {
+								val pretty_err = format_pretty_type(ts, st, Option<TypeId>.SOME(eu.err));
+								if (!pretty_err.empty()) err_ty_s = pretty_err;
+							}
+						}
 					}
-					val e_tok = find_ident_token_after(self.tokens, nl, nc, node.err_name);
+					val e_tok = find_ident_token_after(self.tokens, nl, nc, ce.err_name);
 					val el = if (e_tok.span.line > 0) e_tok.span.line else nl;
 					val ec = if (e_tok.span.col > 0) e_tok.span.col else nc;
-					self.bind_local(node.err_name, SymRole.LOCAL, el, ec, err_ty_s, false);
+					self.bind_local(ce.err_name, SymRole.LOCAL, el, ec, err_ty_s, false);
 				}
-				self.walk_stmt(node.handler);
+				self.walk_es(ce.handler);
 				self.pop_scope();
 			}
+			else -> {}
 		}
 	}
 
@@ -1700,14 +1804,14 @@ impl IndexWalker {
 		name: str,
 		kw: str,
 		is_public: bool,
-		*members: List<EnumMember>,
-		raw_decl: *AstNode,
+		members: AstRange,
+		raw_did: DeclId,
 		dl: usz,
 		dc: usz
 	) {
 		val key = "enum:${self.cur_mod}:${name}";
-		self.index.orig_node_names[raw_decl.addr()] = name;
-		self.index.orig_node_keys[raw_decl.addr()] = key;
+		self.index.orig_decl_names[raw_did.value] = name;
+		self.index.orig_decl_keys[raw_did.value] = key;
 		val tok = find_ident_token_after(self.tokens, dl, dc, name);
 		val r_line = if (tok.span.line > 0) tok.span.line else dl;
 		val r_col = if (tok.span.col > 0) tok.span.col else dc;
@@ -1719,7 +1823,8 @@ impl IndexWalker {
 			key, self.cur_file, self.cur_mod, r_line, r_col, name.len,
 			true, false, false, name
 		));
-		for (m in members) {
+		for (i in 0..<members.count) {
+			val m = self.ast.enum_member_at(members, i);
 			val m_key = "variant:${self.cur_mod}:${name}:${m.name}";
 			val m_tok = find_ident_token_after(self.tokens, m.span.line, m.span.col, m.name);
 			val ml = if (m_tok.span.line > 0) m_tok.span.line else m.span.line;
@@ -1735,12 +1840,14 @@ impl IndexWalker {
 			var cur_l = ml;
 			var cur_c = mc + m.name.len;
 			val v_container = "${name}.${m.name}";
-			for (pf in m.payload) {
+			for (j in 0..<m.payload.count) {
+				val pf = self.ast.enum_field_at(m.payload, j);
 				val f_key = "field:${self.cur_mod}:${v_container}:${pf.name}";
+				val pf_sp = self.ast.type_span(pf.type_ref);
 				val f_tok = find_param_token_after(self.tokens, cur_l, cur_c, pf.name);
-				val fl = if (f_tok.span.line > 0) f_tok.span.line else pf.type_node.span.line;
-				val fc = if (f_tok.span.col > 0) f_tok.span.col else pf.type_node.span.col;
-				val ft = format_type_node(pf.type_node);
+				val fl = if (f_tok.span.line > 0) f_tok.span.line else pf_sp.line;
+				val fc = if (f_tok.span.col > 0) f_tok.span.col else pf_sp.col;
+				val ft = format_type_node(self.ast, pf.type_ref);
 				self.index.add_def(DefInfo(
 					f_key, pf.name, SymRole.FIELD, self.cur_file, self.cur_mod, v_container,
 					fl, fc, pf.name.len, "${pf.name}: ${ft}", ft, is_public, true
@@ -1757,47 +1864,51 @@ impl IndexWalker {
 
 }
 
-fn register_c_name_mapping(index: &SemanticIndex, symtab: ?*SymbolTable, prog: *AstNode) {
-	if (prog is Program as p) {
-		for (decl in p) {
-			val raw_decl = decl;
-			val key = index.orig_node_keys.get_or(raw_decl.addr(), "");
+fn register_c_name_mapping(ast: *AstStore, index: &SemanticIndex, symtab: ?*SymbolStore, prog: DeclId) {
+	val pk = ast[prog].kind;
+	if (pk is AstDeclKind.Program as p) {
+		for (i in 0..<p.decls.count) {
+			val did = ast.decl_at(p.decls, i);
+			val key = index.orig_decl_keys.get_or(did.value, "");
 			if (key.empty()) continue;
-			when (decl) {
-				is StructDecl -> {
-					val cname = if (index.has_symtab) (symtab?.node_c_name(raw_decl, decl.name) ?: decl.name) else decl.name;
+			val dk = ast[did].kind;
+			when (dk) {
+				is AstDeclKind.Struct as s -> {
+					val cname = if (index.has_symtab) (symtab?.decl_c_name(did, s.name) ?: s.name) else s.name;
 					if (!cname.empty()) index.c_name_to_key[cname] = key;
 				}
-				is TypeDecl -> {
-					val cname = if (index.has_symtab) (symtab?.node_c_name(raw_decl, decl.name) ?: decl.name) else decl.name;
+				is AstDeclKind.TypeAlias as td -> {
+					val cname = if (index.has_symtab) (symtab?.decl_c_name(did, td.name) ?: td.name) else td.name;
 					if (!cname.empty()) index.c_name_to_key[cname] = key;
 				}
-				is ObjectDecl -> {
-					val cname = if (index.has_symtab) (symtab?.node_c_name(raw_decl, decl.name) ?: decl.name) else decl.name;
+				is AstDeclKind.Object as obj -> {
+					val cname = if (index.has_symtab) (symtab?.decl_c_name(did, obj.name) ?: obj.name) else obj.name;
 					if (!cname.empty()) index.c_name_to_key[cname] = key;
 				}
-				is EnumDecl -> {
-					val cname = if (index.has_symtab) (symtab?.node_c_name(raw_decl, decl.name) ?: decl.name) else decl.name;
+				is AstDeclKind.Enum as en -> {
+					val cname = if (index.has_symtab) (symtab?.decl_c_name(did, en.name) ?: en.name) else en.name;
 					if (!cname.empty()) index.c_name_to_key[cname] = key;
 				}
-				is FaultDecl -> {
-					val cname = if (index.has_symtab) (symtab?.node_c_name(raw_decl, decl.name) ?: decl.name) else decl.name;
+				is AstDeclKind.Fault as fl -> {
+					val cname = if (index.has_symtab) (symtab?.decl_c_name(did, fl.name) ?: fl.name) else fl.name;
 					if (!cname.empty()) index.c_name_to_key[cname] = key;
 				}
-				is ConstDecl -> {
-					val cname = if (index.has_symtab) (symtab?.node_c_name(raw_decl, decl.name) ?: decl.name) else decl.name;
+				is AstDeclKind.Const as c -> {
+					val cname = if (index.has_symtab) (symtab?.decl_c_name(did, c.name) ?: c.name) else c.name;
 					if (!cname.empty()) index.c_name_to_key[cname] = key;
 				}
-				is FnDecl -> {
-					val cname = if (index.has_symtab) (symtab?.node_c_name(raw_decl, decl.name) ?: decl.name) else decl.name;
+				is AstDeclKind.Fn as f -> {
+					val cname = if (index.has_symtab) (symtab?.decl_c_name(did, f.name) ?: f.name) else f.name;
 					if (!cname.empty()) index.c_name_to_key[cname] = key;
 				}
+				else -> {}
 			}
 		}
 	}
 }
 
 pub fn prepare_semantic_index(
+	ast: *AstStore,
 	loader: *ModuleLoader,
 	doc_path: str = "",
 	doc_source: str = "",
@@ -1841,41 +1952,43 @@ pub fn prepare_semantic_index(
 
 	// Pass 1: register all unmangled definitions & dependency edges BEFORE DeclarationCollector mangles names
 	for (lm in loader.ordered) {
-		val prog = lm.program ?: continue;
 		val norm = lm.path.normalize_path();
 		val toks_p = index.file_tokens[norm];
 		val toks = if (toks_p != null) toks_p.clone() else List<Token>();
-		var walker = IndexWalker(index, lm.path, lm.name, toks);
-		walker.walk_decl_pass(prog);
+		var walker = IndexWalker(ast, index, lm.path, lm.name, toks);
+		if (lm.program is .SOME as prog) walker.walk_decl_pass(prog.value);
 	}
 
 	return index;
 }
 
 pub fn finish_semantic_index(
+	ast: *AstStore,
 	index: &SemanticIndex,
 	loader: *ModuleLoader,
-	symtab: ?*SymbolTable,
+	types: ?*TypeStore,
+	symtab: ?*SymbolStore,
 	has_symtab: bool,
 	target_path: str = "",
-	include_workspace: bool = true
+	include_workspace: bool = true,
+	lint_facts: ?*LspLintFacts = null
 ) {
 	index.has_symtab = has_symtab;
 
 	for (lm in loader.ordered) {
-		val prog = lm.program ?: continue;
-		register_c_name_mapping(index, symtab, prog);
+		if (lm.program is .SOME as prog) register_c_name_mapping(ast, index, symtab, prog.value);
 	}
 
 	if (has_symtab && symtab != null) {
-		for (inst in symtab.gen.records) {
-			if (inst?.template != null && !inst.c_name.empty() && !inst.template.name.empty()) {
-				val tmod = if (!inst.template.module.empty()) inst.template.module else "std";
-				val base_val = "${tmod}:${inst.template.name}";
-				index.c_inst_to_base[inst.c_name] = base_val;
-				if (inst.decl != null && inst.decl is StructDecl as sd && !sd.name.empty()) {
-					index.c_inst_to_base[sd.name] = base_val;
-				}
+		for (i in 0..<symtab.gen.records.len) {
+			val iid = InstanceId(i as u32);
+			if (!symtab.gen.record_has_template(iid)) continue;
+			val tmpl = symtab.gen.template_at(symtab.gen.record_template(iid));
+			val inst_cname = symtab.gen.record_cname(iid);
+			if (!inst_cname.empty() && !tmpl.name.empty()) {
+				val tmod = if (!tmpl.module.empty()) tmpl.module else "std";
+				val base_val = "${tmod}:${tmpl.name}";
+				index.c_inst_to_base[inst_cname] = base_val;
 			}
 		}
 	}
@@ -1886,13 +1999,13 @@ pub fn finish_semantic_index(
 		val same_file = !target_path.empty() && paths_equal(lm.path, target_path);
 		val same_mod = !target_mod.empty() && lm.name == target_mod;
 		if (!include_workspace && !target_path.empty() && !same_file && !same_mod) continue;
-		val prog = lm.program ?: continue;
 		val norm = lm.path.normalize_path();
 		val toks_p = index.file_tokens[norm];
 		val toks = if (toks_p != null) toks_p.clone() else List<Token>();
-		var walker = IndexWalker(index, lm.path, lm.name, toks, symtab);
+		var walker = IndexWalker(ast, index, lm.path, lm.name, toks, types, symtab);
 		walker.cur_file_id = lm.file_id;
-		walker.walk_body_pass(prog);
+		walker.lint_facts = lint_facts;
+		if (lm.program is .SOME as prog) walker.walk_body_pass(prog.value);
 	}
 
 	// Reclaim temporary per-file token buffers after Pass 2 completes.
@@ -1900,11 +2013,13 @@ pub fn finish_semantic_index(
 }
 
 pub fn build_semantic_index(
+	ast: *AstStore,
 	loader: *ModuleLoader,
-	symtab: ?*SymbolTable,
+	types: ?*TypeStore,
+	symtab: ?*SymbolStore,
 	has_symtab: bool
 ): SemanticIndex {
-	var index = prepare_semantic_index(loader);
-	finish_semantic_index(index, loader, symtab, has_symtab);
+	var index = prepare_semantic_index(ast, loader);
+	finish_semantic_index(ast, index, loader, types, symtab, has_symtab);
 	return index;
 }

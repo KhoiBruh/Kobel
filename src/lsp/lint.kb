@@ -8,6 +8,7 @@ use compiler.ast.*;
 use compiler.lexer.*;
 use compiler.semantic.symbols.*;
 use compiler.semantic.types.*;
+use std.option.Option;
 
 /*
  * ============================================================================
@@ -315,49 +316,55 @@ fn find_matching_delim_index(
 	return IndexErr.NotFound;
 }
 
-fn is_empty_ident(node: *AstNode): bool {
-	if (node is IdentifierExpr as id) return id.name.empty();
+fn is_empty_ident(ast: *AstStore, eid: ExprId): bool {
+	val k = ast[eid].kind;
+	if (k is AstExprKind.Ident as id) return id.name.empty();
 	return false;
 }
 
-fn is_kw_in_binary(node: *AstNode): bool {
-	if (node is BinaryExpr as b) return b.op == TokenType.KW_IN;
+fn is_kw_in_binary(ast: *AstStore, eid: ExprId): bool {
+	val k = ast[eid].kind;
+	if (k is AstExprKind.Binary as b) return b.op == TokenType.KW_IN;
 	return false;
 }
 
-fn bool_literal_state(node: *AstNode): i32 {
-	if (node is LiteralExpr as lit && lit.literal_kind == Literal.BOOLEAN) {
+fn bool_literal_state(ast: *AstStore, eid: ExprId): i32 {
+	val k = ast[eid].kind;
+	if (k is AstExprKind.Literal as lit && lit.literal_kind == Literal.BOOLEAN) {
 		return if (lit.raw_text == "true") 1 else 0;
 	}
 	return -1;
 }
 
-fn expr_start_pos(node: *AstNode): Pair<usz, usz> => when (node) {
-	is BinaryExpr as b -> expr_start_pos(b.left);
-	is AssignExpr as a -> expr_start_pos(a.target);
-	is CatchExpr as c -> expr_start_pos(c.expr);
-	is MemberExpr as m -> if (is_empty_ident(m.object))
-		Pair(node.span.line, node.span.col)
-	else expr_start_pos(m.object);
+fn expr_start_pos(ast: *AstStore, eid: ExprId): Pair<usz, usz> {
+	val node = ast[eid];
+	return when (node.kind) {
+		is AstExprKind.Binary as b -> expr_start_pos(ast, b.left);
+		is AstExprKind.Elvis as el -> expr_start_pos(ast, el.lhs);
+		is AstExprKind.Assign as a -> expr_start_pos(ast, a.target);
+		is AstExprKind.Catch as c -> expr_start_pos(ast, c.expr);
+		is AstExprKind.Member as m -> if (is_empty_ident(ast, m.object))
+			Pair(node.span.line, node.span.col)
+		else expr_start_pos(ast, m.object);
 
-	is IndexExpr as ix -> expr_start_pos(ix.target);
-	is CallExpr as cl -> expr_start_pos(cl.callee);
-	is CastExpr as cs -> if (cs.expr != null) expr_start_pos(cs.expr) else Pair(node.span.line, node.span.col);
-	is IsExpr as ise -> if (ise.expr != null) expr_start_pos(ise.expr) else Pair(node.span.line, node.span.col);
-	is UpdateExpr as u -> expr_start_pos(u.target);
-	is UnaryExpr as un -> {
-		if (un.is_postfix) yield expr_start_pos(un.operand);
-		if (
-			un.op == TokenType.BANG && (
-				un.operand is IsExpr || is_kw_in_binary(un.operand)
-			)
-		) yield expr_start_pos(un.operand);
+		is AstExprKind.Index as ix -> expr_start_pos(ast, ix.target);
+		is AstExprKind.Call as cl -> expr_start_pos(ast, cl.callee);
+		is AstExprKind.Cast as cs -> expr_start_pos(ast, cs.expr);
+		is AstExprKind.Is as ise -> if (ise.expr.is_some()) expr_start_pos(ast, ise.expr.unwrap_or(ExprId(0))) else Pair(node.span.line, node.span.col);
+		is AstExprKind.Update as u -> expr_start_pos(ast, u.target);
+		is AstExprKind.Unary as un -> {
+			if (un.is_postfix) yield expr_start_pos(ast, un.operand);
+			if (
+				un.op == TokenType.BANG && (
+					ast[un.operand].kind is AstExprKind.Is || is_kw_in_binary(ast, un.operand)
+				)
+			) yield expr_start_pos(ast, un.operand);
 
-		yield Pair(node.span.line, node.span.col);
-	}
-
-	else -> Pair(node.span.line, node.span.col);
-};
+			yield Pair(node.span.line, node.span.col);
+		}
+		else -> Pair(node.span.line, node.span.col);
+	};
+}
 
 fn matching_delim_end_pos(
 	*tokens: List<Token>,
@@ -371,21 +378,23 @@ fn matching_delim_end_pos(
 	return token_end_pos(tokens[close_idx]);
 }
 
-fn type_end_pos(*tokens: List<Token>, node: *AstNode): Pair<usz, usz> {
+fn type_end_pos(ast: *AstStore, *tokens: List<Token>, tid: TypeRefId): Pair<usz, usz> {
+	val node = ast[tid];
 	val sl = if (node.span.line > 0) node.span.line else 1;
 	val sc = if (node.span.col > 0) node.span.col else 1;
-	return when (node) {
-		is PointerType as pt -> type_end_pos(tokens, pt.pointee);
-		is VariadicType as vt -> type_end_pos(tokens, vt.element_type);
-		is FnType as ft -> type_end_pos(tokens, ft.return_type);
-		is ErrorUnionType as eu -> type_end_pos(tokens, eu.err_type);
-		is ArrayType -> matching_delim_end_pos(tokens, sl, sc, TokenType.OPEN_BRACKET, TokenType.CLOSE_BRACKET);
-		is ArrayLiteralExpr -> matching_delim_end_pos(tokens, sl, sc, TokenType.OPEN_BRACKET, TokenType.CLOSE_BRACKET);
+	return when (node.kind) {
+		is AstTypeKind.Pointer as pt -> type_end_pos(ast, tokens, pt.pointee);
+		is AstTypeKind.Variadic as vt -> type_end_pos(ast, tokens, vt.elem);
+		is AstTypeKind.Fn as ft -> type_end_pos(ast, tokens, ft.return_type);
+		is AstTypeKind.FnPtr as fp -> type_end_pos(ast, tokens, fp.return_type);
+		is AstTypeKind.ErrorUnion as eu -> type_end_pos(ast, tokens, eu.err_type);
+		is AstTypeKind.Array -> matching_delim_end_pos(tokens, sl, sc, TokenType.OPEN_BRACKET, TokenType.CLOSE_BRACKET);
+		is AstTypeKind.Tuple -> matching_delim_end_pos(tokens, sl, sc, TokenType.OPEN_PAREN, TokenType.CLOSE_PAREN);
 
-		is NamedType as nt -> {
+		is AstTypeKind.Named as nt -> {
 			if (!nt.type_args.empty()) {
-				val last_ta = nt.type_args.last()!;
-				val (tl, tc) = type_end_pos(tokens, last_ta);
+				val last_ta = ast.type_ref_at(nt.type_args, nt.type_args.count - 1);
+				val (tl, tc) = type_end_pos(ast, tokens, last_ta);
 				val gi = find_token_index_at_or_after(tokens, tl, tc);
 				if (gi < tokens.len && tokens[gi].type == TokenType.GREATER) {
 					yield token_end_pos(tokens[gi]);
@@ -403,20 +412,33 @@ fn type_end_pos(*tokens: List<Token>, node: *AstNode): Pair<usz, usz> {
 			}
 			yield Pair(sl, sc + nt.name.len);
 		}
-
-		else -> expr_end_pos(tokens, node);
 	};
 }
 
-fn expr_end_pos(*tokens: List<Token>, node: *AstNode): Pair<usz, usz> {
+fn es_end_pos(ast: *AstStore, *tokens: List<Token>, es: ExprOrStmt): Pair<usz, usz> => when (es) {
+	is .Expr as e -> expr_end_pos(ast, tokens, e.id);
+	is .Stmt as s -> stmt_end_pos(ast, tokens, s.id);
+};
+
+fn es_start_pos(ast: *AstStore, es: ExprOrStmt): Pair<usz, usz> => when (es) {
+	is .Expr as e -> expr_start_pos(ast, e.id);
+	is .Stmt as s -> {
+		val sp = ast.stmt_span(s.id);
+		yield Pair(sp.line, sp.col);
+	}
+};
+
+fn expr_end_pos(ast: *AstStore, *tokens: List<Token>, eid: ExprId): Pair<usz, usz> {
+	val node = ast[eid];
 	val sl = if (node.span.line > 0) node.span.line else 1;
 	val sc = if (node.span.col > 0) node.span.col else 1;
-	return when (node) {
-		is BinaryExpr as b -> expr_end_pos(tokens, b.right);
-		is AssignExpr as a -> expr_end_pos(tokens, a.value);
-		is CatchExpr as ce -> if (ce.handler is BlockStmt) stmt_end_pos(tokens, ce.handler)
-			else expr_end_pos(tokens, ce.handler);
-		is UnaryExpr as un -> {
+	return when (node.kind) {
+		is AstExprKind.Binary as b -> expr_end_pos(ast, tokens, b.right);
+		is AstExprKind.Elvis as el -> es_end_pos(ast, tokens, el.rhs);
+		is AstExprKind.Assign as a -> expr_end_pos(ast, tokens, a.value);
+		is AstExprKind.Catch as ce -> es_end_pos(ast, tokens, ce.handler);
+		is AstExprKind.TypeExpr as te -> type_end_pos(ast, tokens, te.ty);
+		is AstExprKind.Unary as un -> {
 			if (un.is_postfix) {
 				val tok_res = find_token_index_exact(tokens, sl, sc);
 				if (tok_res is usz as tok_idx_ptr) {
@@ -424,25 +446,25 @@ fn expr_end_pos(*tokens: List<Token>, node: *AstNode): Pair<usz, usz> {
 				}
 				yield Pair(sl, sc + 1);
 			}
-			yield expr_end_pos(tokens, un.operand);
+			yield expr_end_pos(ast, tokens, un.operand);
 		}
-		is UpdateExpr -> {
+		is AstExprKind.Update -> {
 			val tok_res = find_token_index_exact(tokens, sl, sc);
 			if (tok_res is usz as tok_idx_ptr) {
 				yield token_end_pos(tokens[tok_idx_ptr.read()]);
 			}
 			yield Pair(sl, sc + 2);
 		}
-		is MemberExpr -> {
+		is AstExprKind.Member -> {
 			val tok_idx = find_token_index_at_or_after(tokens, sl, sc);
 			if (tok_idx + 1 < tokens.len) yield token_end_pos(tokens[tok_idx + 1]);
 			yield Pair(sl, sc + 1);
 		}
-		is IndexExpr -> matching_delim_end_pos(tokens, sl, sc, TokenType.OPEN_BRACKET, TokenType.CLOSE_BRACKET);
-		is GroupExpr -> matching_delim_end_pos(tokens, sl, sc, TokenType.OPEN_PAREN, TokenType.CLOSE_PAREN);
-		is ArrayLiteralExpr -> matching_delim_end_pos(tokens, sl, sc, TokenType.OPEN_BRACKET, TokenType.CLOSE_BRACKET);
-		is LambdaExpr -> matching_delim_end_pos(tokens, sl, sc, TokenType.OPEN_BRACE, TokenType.CLOSE_BRACE);
-		is WhenExpr -> {
+		is AstExprKind.Index -> matching_delim_end_pos(tokens, sl, sc, TokenType.OPEN_BRACKET, TokenType.CLOSE_BRACKET);
+		is AstExprKind.Group -> matching_delim_end_pos(tokens, sl, sc, TokenType.OPEN_PAREN, TokenType.CLOSE_PAREN);
+		is AstExprKind.ArrayLit -> matching_delim_end_pos(tokens, sl, sc, TokenType.OPEN_BRACKET, TokenType.CLOSE_BRACKET);
+		is AstExprKind.Lambda -> matching_delim_end_pos(tokens, sl, sc, TokenType.OPEN_BRACE, TokenType.CLOSE_BRACE);
+		is AstExprKind.When -> {
 			var idx = find_token_index_at_or_after(tokens, sl, sc);
 			while (idx < tokens.len && tokens[idx].type != TokenType.OPEN_BRACE) idx++;
 			if (idx < tokens.len) {
@@ -453,9 +475,9 @@ fn expr_end_pos(*tokens: List<Token>, node: *AstNode): Pair<usz, usz> {
 			}
 			yield Pair(sl, sc + 4);
 		}
-		is IfExpr as ie -> {
-			val (eb_l, eb_c) = expr_end_pos(tokens, ie.else_branch);
-			val (es_l, es_c) = expr_start_pos(ie.else_branch);
+		is AstExprKind.If as ie -> {
+			val (eb_l, eb_c) = expr_end_pos(ast, tokens, ie.else_branch);
+			val (es_l, es_c) = expr_start_pos(ast, ie.else_branch);
 			// Check whether `else { ... }` wrapped the branch expression in braces
 			val pre_eb = find_token_index_at_or_after(tokens, es_l, es_c);
 			if (pre_eb > 0 && tokens[pre_eb - 1].type == TokenType.OPEN_BRACE) {
@@ -466,29 +488,41 @@ fn expr_end_pos(*tokens: List<Token>, node: *AstNode): Pair<usz, usz> {
 			}
 			yield Pair(eb_l, eb_c);
 		}
-		is CastExpr as cs -> type_end_pos(tokens, cs.target_type);
-		is IsExpr as ise -> {
-			if (!ise.alias.empty()) {
-				val (tl, tc) = type_end_pos(tokens, ise.target_type);
-				var idx = find_token_index_at_or_after(tokens, tl, tc);
-				if (idx < tokens.len && tokens[idx].type == TokenType.KW_AS) {
-					idx++;
-					if (
-						idx < tokens.len &&
-						tokens[idx].type in [TokenType.KW_VAR, TokenType.KW_VAL, TokenType.AMPERSAND]
-					) idx++;
-					if (idx < tokens.len) yield token_end_pos(tokens[idx]);
+		is AstExprKind.Cast as cs -> type_end_pos(ast, tokens, cs.target_type);
+		is AstExprKind.Is as ise -> {
+			if (!ise.targets.empty()) {
+				val last_t = ast.type_ref_at(ise.targets, ise.targets.count - 1);
+				val (tl, tc) = type_end_pos(ast, tokens, last_t);
+				if (!ise.alias.empty()) {
+					var idx = find_token_index_at_or_after(tokens, tl, tc);
+					if (ise.is_multi && idx < tokens.len && tokens[idx].type == TokenType.CLOSE_BRACKET) idx++;
+					if (idx < tokens.len && tokens[idx].type == TokenType.KW_AS) {
+						idx++;
+						if (
+							idx < tokens.len &&
+							tokens[idx].type in [TokenType.KW_VAR, TokenType.KW_VAL, TokenType.AMPERSAND]
+						) idx++;
+						if (idx < tokens.len) yield token_end_pos(tokens[idx]);
+					}
 				}
+				if (ise.is_multi) {
+					val bi = find_token_index_at_or_after(tokens, tl, tc);
+					if (bi < tokens.len && tokens[bi].type == TokenType.CLOSE_BRACKET) {
+						yield token_end_pos(tokens[bi]);
+					}
+				}
+				yield Pair(tl, tc);
 			}
-			yield type_end_pos(tokens, ise.target_type);
+			yield Pair(sl, sc + 2);
 		}
-		is CallExpr as cl -> {
+		is AstExprKind.Call as cl -> {
 			if (!cl.args.empty()) {
-				val last_arg = cl.args.last()!;
-				if (last_arg is LambdaExpr as lam && lam.is_trailing) {
-					yield expr_end_pos(tokens, last_arg);
+				val last_arg = ast.expr_at(cl.args, cl.args.count - 1);
+				val last_k = ast[last_arg].kind;
+				if (last_k is AstExprKind.Lambda as lam && lam.is_trailing) {
+					yield expr_end_pos(ast, tokens, last_arg);
 				}
-				val (al, ac) = expr_end_pos(tokens, last_arg);
+				val (al, ac) = expr_end_pos(ast, tokens, last_arg);
 				var idx = find_token_index_at_or_after(tokens, al, ac);
 				while (idx < tokens.len && tokens[idx].type != TokenType.CLOSE_PAREN) idx++;
 				if (idx < tokens.len) yield token_end_pos(tokens[idx]);
@@ -496,7 +530,8 @@ fn expr_end_pos(*tokens: List<Token>, node: *AstNode): Pair<usz, usz> {
 			}
 			var idx = find_token_index_at_or_after(tokens, sl, sc);
 			if (!cl.type_args.empty()) {
-				val (tl, tc) = type_end_pos(tokens, cl.type_args.last()!);
+				val last_ta = ast.type_ref_at(cl.type_args, cl.type_args.count - 1);
+				val (tl, tc) = type_end_pos(ast, tokens, last_ta);
 				idx = find_token_index_at_or_after(tokens, tl, tc);
 				if (idx < tokens.len && tokens[idx].type == TokenType.GREATER) idx++;
 			}
@@ -508,7 +543,7 @@ fn expr_end_pos(*tokens: List<Token>, node: *AstNode): Pair<usz, usz> {
 			}
 			yield Pair(sl, sc + 1);
 		}
-		is LiteralExpr -> {
+		is AstExprKind.Literal -> {
 			var idx = find_token_index_at_or_after(tokens, sl, sc);
 			if (idx < tokens.len) {
 				var last = tokens[idx];
@@ -534,106 +569,115 @@ fn expr_end_pos(*tokens: List<Token>, node: *AstNode): Pair<usz, usz> {
 // Expression & Control-Flow Safety Predicates
 // ============================================================================
 
-fn has_unaliased_is_expr(node: ?*AstNode): bool {
-	if (node == null) return false;
-	return when (node) {
-		is IsExpr as ise -> ise.alias.empty();
-		is GroupExpr as g -> has_unaliased_is_expr(g.expr);
-		is BinaryExpr as b -> has_unaliased_is_expr(b.left) || has_unaliased_is_expr(b.right);
-		is UnaryExpr as u -> if (u.op == TokenType.BANG && !u.is_postfix && u.operand is IsExpr) {
+fn has_unaliased_is_expr(ast: *AstStore, eid: ExprId): bool {
+	val k = ast[eid].kind;
+	return when (k) {
+		is AstExprKind.Is as ise -> ise.alias.empty();
+		is AstExprKind.Group as g -> has_unaliased_is_expr(ast, g.expr);
+		is AstExprKind.Binary as b -> has_unaliased_is_expr(ast, b.left) || has_unaliased_is_expr(ast, b.right);
+		is AstExprKind.Unary as u -> if (u.op == TokenType.BANG && !u.is_postfix && ast[u.operand].kind is AstExprKind.Is) {
 			false
 		} else {
-			has_unaliased_is_expr(u.operand)
+			has_unaliased_is_expr(ast, u.operand)
 		};
 		else -> false;
 	};
 }
 
-fn expr_has_side_effect(node: ?*AstNode): bool {
-	if (node == null) return false;
-	return when (node) {
-		is CallExpr, AssignExpr, UpdateExpr, CatchExpr -> true;
-		is UnaryExpr as u -> if (u.is_postfix) true else expr_has_side_effect(u.operand);
-		is BinaryExpr as b -> expr_has_side_effect(b.left) || expr_has_side_effect(b.right);
-		is MemberExpr as m -> expr_has_side_effect(m.object);
-		is IndexExpr as ix -> expr_has_side_effect(ix.target) || expr_has_side_effect(ix.index);
-		is CastExpr as cs -> expr_has_side_effect(cs.expr);
-		is GroupExpr as g -> expr_has_side_effect(g.expr);
-		is IsExpr as ise -> expr_has_side_effect(ise.expr);
-		is IfExpr as ie -> expr_has_side_effect(ie.condition)
-			|| expr_has_side_effect(ie.then_branch)
-			|| expr_has_side_effect(ie.else_branch);
-		is WhenExpr -> true;
+fn expr_has_side_effect(ast: *AstStore, eid: ExprId): bool {
+	val k = ast[eid].kind;
+	return when (k) {
+		is AstExprKind.Call, AstExprKind.Assign, AstExprKind.Update, AstExprKind.Catch -> true;
+		is AstExprKind.Unary as u -> if (u.is_postfix) true else expr_has_side_effect(ast, u.operand);
+		is AstExprKind.Binary as b -> expr_has_side_effect(ast, b.left) || expr_has_side_effect(ast, b.right);
+		is AstExprKind.Elvis as el -> expr_has_side_effect(ast, el.lhs) || (when (el.rhs) { is .Expr as e -> expr_has_side_effect(ast, e.id); is .Stmt -> true; });
+		is AstExprKind.Member as m -> expr_has_side_effect(ast, m.object);
+		is AstExprKind.Index as ix -> expr_has_side_effect(ast, ix.target) || expr_has_side_effect(ast, ix.index);
+		is AstExprKind.Cast as cs -> expr_has_side_effect(ast, cs.expr);
+		is AstExprKind.Group as g -> expr_has_side_effect(ast, g.expr);
+		is AstExprKind.Is as ise -> if (ise.expr.is_some()) expr_has_side_effect(ast, ise.expr.unwrap_or(ExprId(0))) else false;
+		is AstExprKind.If as ie -> expr_has_side_effect(ast, ie.condition)
+			|| expr_has_side_effect(ast, ie.then_branch)
+			|| expr_has_side_effect(ast, ie.else_branch);
+		is AstExprKind.When -> true;
 		else -> false;
 	};
 }
 
-fn expr_needs_parens_for_not(node: *AstNode): bool {
-	val cur = node.unwrap_group();
-	return when (cur) {
-		is IdentifierExpr, LiteralExpr, CallExpr, MemberExpr, IndexExpr -> false;
-		is UnaryExpr as u -> u.op == TokenType.BANG && !u.is_postfix && (
-			u.operand is IsExpr || is_kw_in_binary(u.operand)
+fn expr_needs_parens_for_not(ast: *AstStore, eid: ExprId): bool {
+	val cur = ast.unwrap_group(eid);
+	val k = ast[cur].kind;
+	return when (k) {
+		is AstExprKind.Ident, AstExprKind.Literal, AstExprKind.Call, AstExprKind.Member, AstExprKind.Index -> false;
+		is AstExprKind.Unary as u -> u.op == TokenType.BANG && !u.is_postfix && (
+			ast[u.operand].kind is AstExprKind.Is || is_kw_in_binary(ast, u.operand)
 		);
 		else -> true;
 	};
 }
 
-fn expr_needs_parens_for_and(node: *AstNode): bool {
-	if (node is GroupExpr) return false;
-	return when (node) {
-		is BinaryExpr as b -> b.op in [TokenType.OR_OR, TokenType.QUESTION_COLON];
-		is AssignExpr, CatchExpr, IfExpr, WhenExpr -> true;
+fn expr_needs_parens_for_and(ast: *AstStore, eid: ExprId): bool {
+	val k = ast[eid].kind;
+	if (k is AstExprKind.Group) return false;
+	return when (k) {
+		is AstExprKind.Binary as b -> b.op == TokenType.OR_OR;
+		is AstExprKind.Elvis, AstExprKind.Assign, AstExprKind.Catch, AstExprKind.If, AstExprKind.When -> true;
 		else -> false;
 	};
 }
 
 fn negate_condition_text(
-	cond: *AstNode,
+	ast: *AstStore,
+	cond: ExprId,
 	raw_text: str,
 	*tokens: List<Token>,
 	mapper: *SourceMapper
 ): str {
 	val trimmed = raw_text.trim();
-	val un = cond.unwrap_group();
-	val u_l = un.span.line;
-	val u_c = un.span.col;
-	if (un is UnaryExpr as u && u.op == TokenType.BANG && !u.is_postfix) {
+	val un = ast.unwrap_group(cond);
+	val un_sp = ast.expr_span(un);
+	val u_l = un_sp.line;
+	val u_c = un_sp.col;
+	val uk = ast[un].kind;
+	if (uk is AstExprKind.Unary as u && u.op == TokenType.BANG && !u.is_postfix) {
 		// `!(!expr)` cancels out cleanly, whereas `a !in b` / `a !is T` must not drop `!`
 		val tok_res = find_token_index_exact(tokens, u_l, u_c);
 		if (tok_res is usz as tok_idx_ptr && tokens[tok_idx_ptr.read()].type == TokenType.BANG) {
-			if (u.operand is GroupExpr as g) {
+			val opk = ast[u.operand].kind;
+			if (opk is AstExprKind.Group as g) {
 				val inner = g.expr;
-				val (inner_start_line, inner_start_col) = expr_start_pos(inner);
-				val (inner_end_line, inner_end_col) = expr_end_pos(tokens, inner);
+				val (inner_start_line, inner_start_col) = expr_start_pos(ast, inner);
+				val (inner_end_line, inner_end_col) = expr_end_pos(ast, tokens, inner);
 				val inner_txt = mapper.slice_pos(inner_start_line, inner_start_col, inner_end_line, inner_end_col).trim();
 				if (!inner_txt.empty()) return inner_txt;
-			} else if (u.operand !is IsExpr && !is_kw_in_binary(u.operand)) {
+			} else if (opk !is AstExprKind.Is && !is_kw_in_binary(ast, u.operand)) {
 				val inner = u.operand;
-				val (inner_start_line, inner_start_col) = expr_start_pos(inner);
-				val (inner_end_line, inner_end_col) = expr_end_pos(tokens, inner);
+				val (inner_start_line, inner_start_col) = expr_start_pos(ast, inner);
+				val (inner_end_line, inner_end_col) = expr_end_pos(ast, tokens, inner);
 				val inner_txt = mapper.slice_pos(inner_start_line, inner_start_col, inner_end_line, inner_end_col).trim();
 				if (!inner_txt.empty()) return inner_txt;
 			}
 		}
 	}
-	if (expr_needs_parens_for_not(cond)) {
+	if (expr_needs_parens_for_not(ast, cond)) {
 		if (trimmed.starts_with("(") && trimmed.ends_with(")")) return "!${trimmed}";
 		return "!(${trimmed})";
 	}
 	return "!${trimmed}";
 }
 
-fn bool_return_state(stmt: ?*AstNode): i32 {
-	if (stmt == null) return -1;
+fn bool_return_state(ast: *AstStore, stmt: StmtId): i32 {
 	var cur = stmt;
-	if (cur is BlockStmt as blk) {
-		if (blk.statements.len != 1) return -1;
-		cur = blk.statements[0];
+	val ck = ast[cur].kind;
+	if (ck is AstStmtKind.Block as blk) {
+		if (blk.statements.count != 1) return -1;
+		cur = ast.stmt_at(blk.statements, 0);
 	}
-	if (cur is ReturnStmt as ret && ret.value != null) {
-		val inner = ret.value.unwrap_group();
-		if (inner is LiteralExpr as lit && lit.literal_kind == Literal.BOOLEAN) {
+	val rk = ast[cur].kind;
+	if (rk is AstStmtKind.Return as ret && ret.value is .SOME as rv) {
+		val inner = ast.unwrap_group(rv.value);
+		val ik = ast[inner].kind;
+		if (ik is AstExprKind.Literal as lit && lit.literal_kind == Literal.BOOLEAN) {
 			if (lit.raw_text == "true") return 1;
 			if (lit.raw_text == "false") return 0;
 		}
@@ -641,58 +685,63 @@ fn bool_return_state(stmt: ?*AstNode): i32 {
 	return -1;
 }
 
-fn is_null_lit(node: ?*AstNode): bool {
-	val cur = node?.unwrap_group() ?: return false;
-	if (cur is LiteralExpr as lit) return lit.literal_kind == Literal.NULL_VAL;
+fn is_null_lit(ast: *AstStore, eid: ExprId): bool {
+	val cur = ast.unwrap_group(eid);
+	val k = ast[cur].kind;
+	if (k is AstExprKind.Literal as lit) return lit.literal_kind == Literal.NULL_VAL;
 	return false;
 }
 
-fn simple_path_key(node: ?*AstNode): str {
-	val cur = node?.unwrap_group() ?: return "";
-	return when (cur) {
-		is IdentifierExpr as id -> if (id.name.empty()) "" else id.name;
-		is MemberExpr as m -> {
+fn simple_path_key(ast: *AstStore, eid: ExprId): str {
+	val cur = ast.unwrap_group(eid);
+	val k = ast[cur].kind;
+	return when (k) {
+		is AstExprKind.Ident as id -> if (id.name.empty()) "" else id.name;
+		is AstExprKind.Member as m -> {
 			if (m.is_safe) yield "";
-			val base = simple_path_key(m.object);
+			val base = simple_path_key(ast, m.object);
 			yield if (base.empty()) "" else "${base}.${m.member}";
 		}
 		else -> "";
 	};
 }
 
-fn is_safe_nav_compatible_type(ty: *Type): bool {
-	if (ty.kind in [DataType.POINTER, DataType.STR, DataType.BOOL, DataType.CHAR]) {
+fn is_safe_nav_compatible_type(types: *TypeStore, tid: TypeId): bool {
+	if (types.type_kind(tid) in [DataType.POINTER, DataType.STR, DataType.BOOL, DataType.CHAR]) {
 		return true;
 	}
-	return ty.is_numeric();
+	return types.is_numeric(tid);
 }
 
-fn is_untyped_num_lit(node: ?*AstNode): bool {
-	val cur = node?.unwrap_group() ?: return false;
-	if (cur is LiteralExpr as lit) {
+fn is_untyped_num_lit(ast: *AstStore, eid: ExprId): bool {
+	val cur = ast.unwrap_group(eid);
+	val k = ast[cur].kind;
+	if (k is AstExprKind.Literal as lit) {
 		return lit.literal_kind in [Literal.INTEGER, Literal.FLOAT];
 	}
-	if (cur is UnaryExpr as un && !un.is_postfix && un.op == TokenType.MINUS) {
-		return is_untyped_num_lit(un.operand);
+	if (k is AstExprKind.Unary as un && !un.is_postfix && un.op == TokenType.MINUS) {
+		return is_untyped_num_lit(ast, un.operand);
 	}
 	return false;
 }
 
-fn expr_needs_parens_for_elvis_rhs(node: *AstNode): bool {
-	val cur = node.unwrap_group();
-	return when (cur) {
-		is AssignExpr, IfExpr, WhenExpr, CatchExpr, BlockStmt -> true;
+fn expr_needs_parens_for_elvis_rhs(ast: *AstStore, eid: ExprId): bool {
+	val cur = ast.unwrap_group(eid);
+	val k = ast[cur].kind;
+	return when (k) {
+		is AstExprKind.Assign, AstExprKind.If, AstExprKind.When, AstExprKind.Catch -> true;
 		else -> false;
 	};
 }
 
-fn is_simple_when_pattern(pat: *AstNode): bool {
-	val cur = pat.unwrap_group();
-	return when (cur) {
-		is LiteralExpr -> true;
-		is IdentifierExpr as id -> !id.name.empty();
-		is MemberExpr as m -> !m.is_safe && !is_empty_ident(m.object);
-		is IsExpr as ise -> ise.alias.empty();
+fn is_simple_when_pattern(ast: *AstStore, pat: ExprId): bool {
+	val cur = ast.unwrap_group(pat);
+	val k = ast[cur].kind;
+	return when (k) {
+		is AstExprKind.Literal -> true;
+		is AstExprKind.Ident as id -> !id.name.empty();
+		is AstExprKind.Member as m -> !m.is_safe && !is_empty_ident(ast, m.object);
+		is AstExprKind.Is as ise -> ise.alias.empty();
 		else -> false;
 	};
 }
@@ -702,17 +751,20 @@ fn is_simple_when_pattern(pat: *AstNode): bool {
 // ============================================================================
 
 struct LintCollector {
-	pub doc_ast: *AstNode,
+	pub ast: *AstStore,
+	pub doc_ast: DeclId,
 	pub tokens: List<Token>,
 	pub mapper: SourceMapper,
-	pub symtab: ?*SymbolTable,
+	pub types: ?*TypeStore,
+	pub symtab: ?*SymbolStore,
 	pub has_symtab: bool,
 	pub file_id: u32,
 	pub ruleset: ?*KblintRuleSet = null,
 	pub diags: List<LspDiagnostic> = List(),
 	pub fixes: List<LintFix> = List(),
-	pub handled_bool_if_addrs: HashSet<usz> = HashSet(),
-	pub in_generic: bool = false
+	pub handled_bool_if_ids: HashSet<u32> = HashSet(),
+	pub in_generic: bool = false,
+	pub lint_facts: ?*LspLintFacts = null
 }
 
 impl LintCollector {
@@ -772,16 +824,20 @@ impl LintCollector {
 		}
 	}
 
-	fn is_bool_expr(*self, node: *AstNode): bool {
-		if (!self.has_symtab) return true;
-		val ty = self.symtab?.get_node_type(node) ?: return true;
-		return ty.kind == DataType.BOOL;
+	fn is_bool_expr(*self, eid: ExprId): bool {
+		if (!self.has_symtab || self.types == null || self.symtab == null) return true;
+		val ty_opt = self.symtab.get_expr_type(eid);
+		if (ty_opt is .NONE) return true;
+		val ty = ty_opt.unwrap_or(TypeId(0));
+		return self.types.type_kind(ty) == DataType.BOOL;
 	}
 
-	fn find_if_cond_parens(*self, if_node: *AstNode): Pair<Token, Token> ! IndexErr {
-		var idx = find_token_index_at_or_after(self.tokens, if_node.span.line, if_node.span.col);
+	fn find_if_cond_parens(*self, if_sid: StmtId): Pair<Token, Token> ! IndexErr {
+		val sp = self.ast.stmt_span(if_sid);
+		val start = find_token_index_at_or_after(self.tokens, sp.line, sp.col);
+		var idx = start;
 		while (idx < self.tokens.len && self.tokens[idx].type != TokenType.OPEN_PAREN) {
-			if (idx > find_token_index_at_or_after(self.tokens, if_node.span.line, if_node.span.col) + 4) {
+			if (idx > start + 4) {
 				return IndexErr.NotFound;
 			}
 			idx++;
@@ -792,8 +848,9 @@ impl LintCollector {
 		return Pair(lparen, self.tokens[close_idx]);
 	}
 
-	fn source_fn_name(*self, fn_node: *AstNode, f: *FnDecl): str {
-		var i = find_token_index_at_or_after(self.tokens, fn_node.span.line, fn_node.span.col);
+	fn source_fn_name(*self, did: DeclId, fallback: str): str {
+		val sp = self.ast.decl_span(did);
+		var i = find_token_index_at_or_after(self.tokens, sp.line, sp.col);
 		while (i < self.tokens.len) {
 			val t = self.tokens[i];
 			if (t.type in [TokenType.OPEN_PAREN, TokenType.OPEN_BRACE, TokenType.FAT_ARROW]) break;
@@ -804,19 +861,19 @@ impl LintCollector {
 			}
 			i++;
 		}
-		return f.name;
+		return fallback;
 	}
 
-	fn check_mut_self_fn(&self, fn_node: *AstNode, f: *FnDecl) {
-		if (!self.has_symtab || self.file_id == 0 || f.body == null) return;
-		if (f.params.empty() || f.params[0].receiver != Receiver.PTR_MUT) return;
-		val f_key = "F:${self.file_id}:${fn_node.span.line}:${fn_node.span.col}";
-		val st = self.symtab ?: return;
-		val sem = st.sem;
-		if (f_key !in sem.checked_mut_self_fns || f_key in sem.mutated_decl_keys) return;
-		val disp_name = self.source_fn_name(fn_node, f);
+	fn check_mut_self_fn(&self, did: DeclId, name: str, params: AstRange, body_opt: Option<StmtId>) {
+		if (!self.has_symtab || self.file_id == 0 || body_opt.is_none()) return;
+		if (params.empty() || self.ast.param_at(params, 0).receiver != Receiver.PTR_MUT) return;
+		val sp = self.ast.decl_span(did);
+		val f_key = "F:${self.file_id}:${sp.line}:${sp.col}";
+		val lf = self.lint_facts ?: return;
+		if (f_key !in lf.checked_mut_self_fns || f_key in lf.mutated_decl_keys) return;
+		val disp_name = self.source_fn_name(did, name);
 
-		var i = find_token_index_at_or_after(self.tokens, fn_node.span.line, fn_node.span.col);
+		var i = find_token_index_at_or_after(self.tokens, sp.line, sp.col);
 		while (i + 1 < self.tokens.len) {
 			val t = self.tokens[i];
 			if (t.type in [TokenType.OPEN_BRACE, TokenType.FAT_ARROW]) break;
@@ -842,47 +899,53 @@ impl LintCollector {
 		}
 	}
 
-	fn check_var_mutability(&self, stmt_node: *AstNode, vd: *VarDeclStmt) {
-		if (!vd.mutable || vd.initializer == null) return;
+	fn check_var_mutability(&self, sid: StmtId, mutable: bool, name: str, init_opt: Option<ExprId>) {
+		if (!mutable || init_opt.is_none()) return;
 		if (!self.has_symtab || self.file_id == 0) return;
-		val v_key = "V:${self.file_id}:${stmt_node.span.line}:${stmt_node.span.col}";
-		val st = self.symtab ?: return;
-		val sem = st.sem;
-		if (v_key !in sem.checked_var_decls || v_key in sem.mutated_decl_keys) return;
+		val sp = self.ast.stmt_span(sid);
+		val v_key = "V:${self.file_id}:${sp.line}:${sp.col}";
+		val lf = self.lint_facts ?: return;
+		if (v_key !in lf.checked_var_decls || v_key in lf.mutated_decl_keys) return;
 
-		val tok_idx = find_token_index_exact(self.tokens, stmt_node.span.line, stmt_node.span.col) !: return;
+		val tok_idx = find_token_index_exact(self.tokens, sp.line, sp.col) !: return;
 		if (self.tokens[tok_idx].type != TokenType.KW_VAR) return;
 		val var_tok = self.tokens[tok_idx];
 		var edits = List<LintEditSpec>();
 		edits += LintEditSpec(var_tok.span.line, var_tok.span.col, var_tok.span.line, var_tok.span.col + 3, "val");
 		self.emit(
 			var_tok.span.line, var_tok.span.col, var_tok.span.line, var_tok.span.col + 3,
-			"Variable '${vd.name}' is declared with 'var', but is never mutated; use 'val'",
+			"Variable '${name}' is declared with 'var', but is never mutated; use 'val'",
 			"unnecessary-mut",
 			false,
-			"Convert 'var ${vd.name}' to 'val ${vd.name}'",
+			"Convert 'var ${name}' to 'val ${name}'",
 			edits
 		);
 	}
 
-	fn check_prefer_expression_body(&self, fn_node: *AstNode, f: *FnDecl) {
-		if (f.name == "main" || f.body == null) return;
-		if (f.body is BlockStmt as blk && blk.statements.len == 1) {
-			val only = blk.statements[0];
-			if (only is ReturnStmt as ret && ret.value != null) {
-				val (blk_end_l, blk_end_c) = stmt_end_pos(self.tokens, f.body);
-				val (lbrace_l, lbrace_c) = Pair(f.body.span.line, f.body.span.col);
-				val (val_sl, val_sc) = expr_start_pos(ret.value);
-				val (ret_end_l, ret_end_c) = stmt_end_pos(self.tokens, only);
+	fn check_prefer_expression_body(&self, did: DeclId, name: str, body_opt: Option<StmtId>) {
+		if (name == "main" || body_opt.is_none()) return;
+		val body_sid = body_opt.unwrap_or(StmtId(0));
+		val bk = self.ast[body_sid].kind;
+		if (bk is AstStmtKind.Block as blk && blk.statements.count == 1) {
+			val only = self.ast.stmt_at(blk.statements, 0);
+			val ok = self.ast[only].kind;
+			if (ok is AstStmtKind.Return as ret && ret.value is .SOME as rv) {
+				val (blk_end_l, blk_end_c) = stmt_end_pos(self.ast, self.tokens, body_sid);
+				val body_sp = self.ast.stmt_span(body_sid);
+				val only_sp = self.ast.stmt_span(only);
+				val (lbrace_l, lbrace_c) = Pair(body_sp.line, body_sp.col);
+				val (val_sl, val_sc) = expr_start_pos(self.ast, rv.value);
+				val (ret_end_l, ret_end_c) = stmt_end_pos(self.ast, self.tokens, only);
 				if (self.mapper.has_comment_pos(lbrace_l, lbrace_c, val_sl, val_sc)) return;
 				if (self.mapper.has_comment_pos(ret_end_l, ret_end_c, blk_end_l, blk_end_c)) return;
 
-				val (val_el, val_ec) = expr_end_pos(self.tokens, ret.value);
+				val (val_el, val_ec) = expr_end_pos(self.ast, self.tokens, rv.value);
 				val expr_raw = self.mapper.slice_pos(val_sl, val_sc, val_el, val_ec).trim();
 				if (expr_raw.empty()) return;
 
-				val fn_indent = self.mapper.line_indent(fn_node.span.line);
-				val ret_indent = self.mapper.line_indent(only.span.line);
+				val fn_sp = self.ast.decl_span(did);
+				val fn_indent = self.mapper.line_indent(fn_sp.line);
+				val ret_indent = self.mapper.line_indent(only_sp.line);
 				val header_text = self.mapper.line_text(lbrace_l);
 				val header_prefix_len = if (lbrace_c > 1 && lbrace_c - 1 <= header_text.len) lbrace_c - 1 else header_text.len;
 
@@ -917,11 +980,11 @@ impl LintCollector {
 					replacement = sb.to_str();
 				}
 
-				val disp_name = self.source_fn_name(fn_node, f);
+				val disp_name = self.source_fn_name(did, name);
 				var edits = List<LintEditSpec>();
 				edits += LintEditSpec(lbrace_l, lbrace_c, blk_end_l, blk_end_c, replacement);
 				self.emit(
-					only.span.line, only.span.col, ret_end_l, ret_end_c,
+					only_sp.line, only_sp.col, ret_end_l, ret_end_c,
 					"Function '${disp_name}' has a single return statement; use expression body '=>'",
 					"prefer-expression-body",
 					false,
@@ -934,25 +997,30 @@ impl LintCollector {
 		}
 	}
 
-	fn check_trailing_return(&self, f: *FnDecl) {
-		if (f.body == null) return;
-		if (f.return_type != null && f.return_type.span.file_id > 0) {
-			if (f.return_type is NamedType as nt) {
+	fn check_trailing_return(&self, ret_ty_opt: Option<TypeRefId>, body_opt: Option<StmtId>) {
+		if (body_opt.is_none()) return;
+		if (ret_ty_opt is .SOME as rt && self.ast.type_span(rt.value).file_id > 0) {
+			val rtk = self.ast[rt.value].kind;
+			if (rtk is AstTypeKind.Named as nt) {
 				if (nt.name != "none" && nt.name != "void") return;
 			} else return;
 		}
-		if (f.body is BlockStmt as blk && !blk.statements.empty()) {
-			val last_stmt = blk.statements.last()!;
-			if (last_stmt is ReturnStmt as ret && ret.value == null) {
-				val (end_line1, end_col1) = stmt_end_pos(self.tokens, last_stmt);
+		val body_sid = body_opt.unwrap_or(StmtId(0));
+		val bk = self.ast[body_sid].kind;
+		if (bk is AstStmtKind.Block as blk && !blk.statements.empty()) {
+			val last_stmt = self.ast.stmt_at(blk.statements, blk.statements.count - 1);
+			val lk = self.ast[last_stmt].kind;
+			if (lk is AstStmtKind.Return as ret && ret.value.is_none()) {
+				val lsp = self.ast.stmt_span(last_stmt);
+				val (end_line1, end_col1) = stmt_end_pos(self.ast, self.tokens, last_stmt);
 				var edits = List<LintEditSpec>();
-				if (self.mapper.is_full_line_span(last_stmt.span.line, last_stmt.span.col, end_line1, end_col1) && end_line1 < self.mapper.line_count()) {
-					edits += LintEditSpec(last_stmt.span.line, 1, end_line1 + 1, 1, "");
+				if (self.mapper.is_full_line_span(lsp.line, lsp.col, end_line1, end_col1) && end_line1 < self.mapper.line_count()) {
+					edits += LintEditSpec(lsp.line, 1, end_line1 + 1, 1, "");
 				} else {
-					edits += LintEditSpec(last_stmt.span.line, last_stmt.span.col, end_line1, end_col1, "");
+					edits += LintEditSpec(lsp.line, lsp.col, end_line1, end_col1, "");
 				}
 				self.emit(
-					last_stmt.span.line, last_stmt.span.col, end_line1, end_col1,
+					lsp.line, lsp.col, end_line1, end_col1,
 					"Redundant trailing 'return;'",
 					"redundant-trailing-return",
 					true,
@@ -963,44 +1031,49 @@ impl LintCollector {
 		}
 	}
 
-	fn check_empty_if(&self, if_node: *AstNode, ifs: *IfStmt): bool {
-		if (ifs.else_branch != null && ifs.else_branch is BlockStmt as eb && eb.statements.empty()) {
-			val (then_el, then_ec) = stmt_end_pos(self.tokens, ifs.then_branch);
-			val else_i = find_token_index_at_or_after(self.tokens, then_el, then_ec);
-			if (else_i < self.tokens.len && self.tokens[else_i].type == TokenType.KW_ELSE) {
-				val else_tok = self.tokens[else_i];
-				val (eb_el, eb_ec) = stmt_end_pos(self.tokens, ifs.else_branch);
-				if (!self.mapper.has_comment_pos(then_el, then_ec, eb_el, eb_ec)) {
-					var edits = List<LintEditSpec>();
-					edits += LintEditSpec(then_el, then_ec, eb_el, eb_ec, "");
-					self.emit(
-						else_tok.span.line, else_tok.span.col, eb_el, eb_ec,
-						"Empty 'else' branch",
-						"empty-branch",
-						true,
-						"Remove empty 'else' branch",
-						edits
-					);
-					return true;
+	fn check_empty_if(&self, if_sid: StmtId, cond: ExprId, then_b: StmtId, else_opt: Option<StmtId>): bool {
+		val if_sp = self.ast.stmt_span(if_sid);
+		if (else_opt is .SOME as eb_id) {
+			val ebk = self.ast[eb_id.value].kind;
+			if (ebk is AstStmtKind.Block as eb && eb.statements.empty()) {
+				val (then_el, then_ec) = stmt_end_pos(self.ast, self.tokens, then_b);
+				val else_i = find_token_index_at_or_after(self.tokens, then_el, then_ec);
+				if (else_i < self.tokens.len && self.tokens[else_i].type == TokenType.KW_ELSE) {
+					val else_tok = self.tokens[else_i];
+					val (eb_el, eb_ec) = stmt_end_pos(self.ast, self.tokens, eb_id.value);
+					if (!self.mapper.has_comment_pos(then_el, then_ec, eb_el, eb_ec)) {
+						var edits = List<LintEditSpec>();
+						edits += LintEditSpec(then_el, then_ec, eb_el, eb_ec, "");
+						self.emit(
+							else_tok.span.line, else_tok.span.col, eb_el, eb_ec,
+							"Empty 'else' branch",
+							"empty-branch",
+							true,
+							"Remove empty 'else' branch",
+							edits
+						);
+						return true;
+					}
 				}
 			}
 		}
 
-		if (ifs.else_branch == null && ifs.then_branch is BlockStmt as tb && tb.statements.empty()) {
-			val (then_el, then_ec) = stmt_end_pos(self.tokens, ifs.then_branch);
-			if (!self.mapper.has_comment_pos(if_node.span.line, if_node.span.col, then_el, then_ec)) {
+		val tbk = self.ast[then_b].kind;
+		if (else_opt.is_none() && tbk is AstStmtKind.Block as tb && tb.statements.empty()) {
+			val (then_el, then_ec) = stmt_end_pos(self.ast, self.tokens, then_b);
+			if (!self.mapper.has_comment_pos(if_sp.line, if_sp.col, then_el, then_ec)) {
 				var edits = List<LintEditSpec>();
 				var fix_title = "";
-				if (!expr_has_side_effect(ifs.condition)) {
+				if (!expr_has_side_effect(self.ast, cond)) {
 					fix_title = "Remove empty 'if' statement";
-					if (self.mapper.is_full_line_span(if_node.span.line, if_node.span.col, then_el, then_ec) && then_el < self.mapper.line_count()) {
-						edits += LintEditSpec(if_node.span.line, 1, then_el + 1, 1, "");
+					if (self.mapper.is_full_line_span(if_sp.line, if_sp.col, then_el, then_ec) && then_el < self.mapper.line_count()) {
+						edits += LintEditSpec(if_sp.line, 1, then_el + 1, 1, "");
 					} else {
-						edits += LintEditSpec(if_node.span.line, if_node.span.col, then_el, then_ec, "");
+						edits += LintEditSpec(if_sp.line, if_sp.col, then_el, then_ec, "");
 					}
 				}
 				self.emit(
-					if_node.span.line, if_node.span.col, then_el, then_ec,
+					if_sp.line, if_sp.col, then_el, then_ec,
 					"Empty 'if' block",
 					"empty-branch",
 					true,
@@ -1013,53 +1086,59 @@ impl LintCollector {
 		return false;
 	}
 
-	fn check_consecutive_bool_return(&self, s0: *AstNode, s1: *AstNode): bool {
-		if (s0 is IfStmt as ifs && ifs.else_branch == null) {
-			val b1 = bool_return_state(ifs.then_branch);
-			val b2 = bool_return_state(s1);
+	fn check_consecutive_bool_return(&self, s0: StmtId, s1: StmtId): bool {
+		val s0k = self.ast[s0].kind;
+		if (s0k is AstStmtKind.If as ifs && ifs.else_branch.is_none()) {
+			val b1 = bool_return_state(self.ast, ifs.then_branch);
+			val b2 = bool_return_state(self.ast, s1);
 			if (!((b1 == 1 && b2 == 0) || (b1 == 0 && b2 == 1))) return false;
 
-			val (s1_el, s1_ec) = stmt_end_pos(self.tokens, s1);
+			val s0_sp = self.ast.stmt_span(s0);
+			val (s1_el, s1_ec) = stmt_end_pos(self.ast, self.tokens, s1);
 			val (lp, rp) = self.find_if_cond_parens(s0) !: return false;
 			if (self.mapper.has_comment_pos(rp.span.line, rp.span.col + 1, s1_el, s1_ec)) return false;
 
 			val cond_raw = self.mapper.slice_pos(lp.span.line, lp.span.col + 1, rp.span.line, rp.span.col).trim();
 			if (cond_raw.empty()) return false;
 
-			val simplified = if (b1 == 1) cond_raw else negate_condition_text(ifs.condition, cond_raw, self.tokens, self.mapper);
+			val simplified = if (b1 == 1) cond_raw else negate_condition_text(self.ast, ifs.condition, cond_raw, self.tokens, self.mapper);
 			var edits = List<LintEditSpec>();
-			edits += LintEditSpec(s0.span.line, s0.span.col, s1_el, s1_ec, "return ${simplified};");
+			edits += LintEditSpec(s0_sp.line, s0_sp.col, s1_el, s1_ec, "return ${simplified};");
 			self.emit(
-				s0.span.line, s0.span.col, s1_el, s1_ec,
+				s0_sp.line, s0_sp.col, s1_el, s1_ec,
 				"If-return can be simplified to 'return ${simplified};'",
 				"redundant-boolean-return",
 				false,
 				"Simplify to 'return ${simplified};'",
 				edits
 			);
-			self.handled_bool_if_addrs += s0.addr();
+			self.handled_bool_if_ids += s0.value;
 			return true;
 		}
 		return false;
 	}
 
-	fn check_redundant_else(&self, if_node: *AstNode, ifs: *IfStmt, in_block: bool, is_else_if_child: bool) {
+	fn check_redundant_else(&self, if_sid: StmtId, then_b: StmtId, else_opt: Option<StmtId>, in_block: bool, is_else_if_child: bool) {
 		if (!in_block || is_else_if_child) return;
-		if (if_node.addr() in self.handled_bool_if_addrs) return;
-		if (ifs.else_branch == null || ifs.else_branch is IfStmt) return;
-		if (ifs.else_branch is BlockStmt as eb && eb.statements.empty()) return;
-		if (!stmt_always_diverges_lsp(ifs.then_branch)) return;
+		if (if_sid.value in self.handled_bool_if_ids) return;
+		if (else_opt is .NONE) return;
+		val eb_id = else_opt.unwrap_or(StmtId(0));
+		val ebk = self.ast[eb_id].kind;
+		if (ebk is AstStmtKind.If) return;
+		if (ebk is AstStmtKind.Block as eb && eb.statements.empty()) return;
+		if (!stmt_always_diverges_lsp(self.ast, then_b)) return;
 
-		val (then_el, then_ec) = stmt_end_pos(self.tokens, ifs.then_branch);
+		val if_sp = self.ast.stmt_span(if_sid);
+		val eb_sp = self.ast.stmt_span(eb_id);
+		val (then_el, then_ec) = stmt_end_pos(self.ast, self.tokens, then_b);
 		val else_i = find_token_index_at_or_after(self.tokens, then_el, then_ec);
 		if (else_i >= self.tokens.len || self.tokens[else_i].type != TokenType.KW_ELSE) return;
 		val else_tok = self.tokens[else_i];
-		val (eb_el, eb_ec) = stmt_end_pos(self.tokens, ifs.else_branch);
-		val if_indent = self.mapper.line_indent(if_node.span.line);
+		val (eb_el, eb_ec) = stmt_end_pos(self.ast, self.tokens, eb_id);
+		val if_indent = self.mapper.line_indent(if_sp.line);
 
 		var edits = List<LintEditSpec>();
-		val eb_node = ifs.else_branch;
-		if (eb_node is BlockStmt) {
+		if (ebk is AstStmtKind.Block) {
 			if (else_i + 1 < self.tokens.len && self.tokens[else_i + 1].type == TokenType.OPEN_BRACE) {
 				val lbrace = self.tokens[else_i + 1];
 				val rbrace_res = find_matching_delim_index(
@@ -1079,8 +1158,8 @@ impl LintCollector {
 					}
 				}
 			}
-		} else if (!self.mapper.has_comment_pos(then_el, then_ec, eb_node.span.line, eb_node.span.col)) {
-			edits += LintEditSpec(then_el, then_ec, eb_node.span.line, eb_node.span.col, "\n${if_indent}");
+		} else if (!self.mapper.has_comment_pos(then_el, then_ec, eb_sp.line, eb_sp.col)) {
+			edits += LintEditSpec(then_el, then_ec, eb_sp.line, eb_sp.col, "\n${if_indent}");
 		}
 
 		self.emit(
@@ -1093,32 +1172,36 @@ impl LintCollector {
 		);
 	}
 
-	fn check_collapsible_if(&self, outer_node: *AstNode, outer: *IfStmt, in_block: bool) {
-		if (outer.else_branch != null) return;
-		if (has_unaliased_is_expr(outer.condition)) return;
+	fn check_collapsible_if(&self, outer_sid: StmtId, outer_cond: ExprId, outer_then: StmtId, outer_else: Option<StmtId>, in_block: bool) {
+		if (outer_else.is_some()) return;
+		if (has_unaliased_is_expr(self.ast, outer_cond)) return;
 
-		var inner_node: ?*AstNode = null;
+		var inner_opt = Option<StmtId>.NONE;
 		var wrapped = false;
-		if (outer.then_branch is IfStmt) {
-			inner_node = outer.then_branch;
-		} else if (
-			outer.then_branch is BlockStmt as tb &&
-			tb.statements.len == 1 &&
-			tb.statements[0] is IfStmt
-		) {
-			inner_node = tb.statements[0];
-			wrapped = true;
+		val otk = self.ast[outer_then].kind;
+		if (otk is AstStmtKind.If) {
+			inner_opt = Option<StmtId>.SOME(outer_then);
+		} else if (otk is AstStmtKind.Block as tb && tb.statements.count == 1) {
+			val s0 = self.ast.stmt_at(tb.statements, 0);
+			if (self.ast[s0].kind is AstStmtKind.If) {
+				inner_opt = Option<StmtId>.SOME(s0);
+				wrapped = true;
+			}
 		}
 
-		if (inner_node == null) return;
-		if (inner_node is IfStmt as inner) {
-			if (inner.else_branch != null) return;
+		if (inner_opt is .NONE) return;
+		val inner_sid = inner_opt.unwrap_or(StmtId(0));
+		val ik = self.ast[inner_sid].kind;
+		if (ik is AstStmtKind.If as inner) {
+			if (inner.else_branch.is_some()) return;
 			// Keep brace safety when outer wasn't directly inside a block
 			if (!in_block && !wrapped) return;
 
-			val (o_lp, o_rp) = self.find_if_cond_parens(outer_node) !: return;
-			val (i_lp, i_rp) = self.find_if_cond_parens(inner_node) !: return;
-			if (self.mapper.has_comment_pos(o_rp.span.line, o_rp.span.col + 1, inner_node.span.line, inner_node.span.col)) return;
+			val outer_sp = self.ast.stmt_span(outer_sid);
+			val inner_sp = self.ast.stmt_span(inner_sid);
+			val (o_lp, o_rp) = self.find_if_cond_parens(outer_sid) !: return;
+			val (i_lp, i_rp) = self.find_if_cond_parens(inner_sid) !: return;
+			if (self.mapper.has_comment_pos(o_rp.span.line, o_rp.span.col + 1, inner_sp.line, inner_sp.col)) return;
 
 			val c1_raw = self.mapper.slice_pos(o_lp.span.line, o_lp.span.col + 1, o_rp.span.line, o_rp.span.col).trim();
 			val c2_raw = self.mapper.slice_pos(i_lp.span.line, i_lp.span.col + 1, i_rp.span.line, i_rp.span.col).trim();
@@ -1126,20 +1209,21 @@ impl LintCollector {
 
 			var edits = List<LintEditSpec>();
 			if ("\n" !in c1_raw && "\n" !in c2_raw) {
-				val p1 = if (expr_needs_parens_for_and(outer.condition)) "(${c1_raw})" else c1_raw;
-				val p2 = if (expr_needs_parens_for_and(inner.condition)) "(${c2_raw})" else c2_raw;
+				val p1 = if (expr_needs_parens_for_and(self.ast, outer_cond)) "(${c1_raw})" else c1_raw;
+				val p2 = if (expr_needs_parens_for_and(self.ast, inner.condition)) "(${c2_raw})" else c2_raw;
 				val merged = "${p1} && ${p2}";
-				val (outer_el, outer_ec) = stmt_end_pos(self.tokens, outer_node);
-				val (inner_el, inner_ec) = stmt_end_pos(self.tokens, inner_node);
+				val (outer_el, outer_ec) = stmt_end_pos(self.ast, self.tokens, outer_sid);
+				val (inner_el, inner_ec) = stmt_end_pos(self.ast, self.tokens, inner_sid);
 				if (!wrapped) {
 					edits += LintEditSpec(o_lp.span.line, o_lp.span.col + 1, i_rp.span.line, i_rp.span.col, merged);
 				} else if (!self.mapper.has_comment_pos(inner_el, inner_ec, outer_el, outer_ec)) {
-					val body_node = inner.then_branch;
-					val if_indent = self.mapper.line_indent(outer_node.span.line);
-					val bl_l = body_node.span.line;
-					val bl_c = body_node.span.col;
-					val (be_l, be_c) = stmt_end_pos(self.tokens, body_node);
-					if (body_node is BlockStmt) {
+					val body_sid = inner.then_branch;
+					val body_sp = self.ast.stmt_span(body_sid);
+					val if_indent = self.mapper.line_indent(outer_sp.line);
+					val bl_l = body_sp.line;
+					val bl_c = body_sp.col;
+					val (be_l, be_c) = stmt_end_pos(self.ast, self.tokens, body_sid);
+					if (self.ast[body_sid].kind is AstStmtKind.Block) {
 						val inner_raw = self.mapper.slice_pos(bl_l, bl_c + 1, be_l, if (be_c > 1) be_c - 1 else be_c);
 						val dedented = dedent_block_interior(inner_raw, if_indent);
 						val new_body = if (dedented.empty()) "{}"
@@ -1155,7 +1239,7 @@ impl LintCollector {
 			}
 
 			self.emit(
-				inner_node.span.line, inner_node.span.col, inner_node.span.line, inner_node.span.col + 2,
+				inner_sp.line, inner_sp.col, inner_sp.line, inner_sp.col + 2,
 				"Nested 'if' can be combined with outer 'if' using '&&'",
 				"collapsible-if",
 				false,
@@ -1165,37 +1249,45 @@ impl LintCollector {
 		}
 	}
 
-	fn check_redundant_return_var(&self, s0: *AstNode, s1: *AstNode): bool {
-		if (s0 is VarDeclStmt as vd && s1 is ReturnStmt as ret) {
-			if (vd.initializer == null) return false;
-			if (vd.type_annotation != null && vd.type_annotation.span.file_id > 0) return false;
-			if (ret.value == null) return false;
+	fn check_redundant_return_var(&self, s0: StmtId, s1: StmtId): bool {
+		val s0k = self.ast[s0].kind;
+		val s1k = self.ast[s1].kind;
+		if (s0k is AstStmtKind.VarDecl as vd && s1k is AstStmtKind.Return as ret) {
+			if (vd.initializer is .NONE) return false;
+			if (vd.type_annotation is .SOME as ta && self.ast.type_span(ta.value).file_id > 0) return false;
+			if (ret.value is .NONE) return false;
+			val init_id = vd.initializer.unwrap_or(ExprId(0));
+			val ret_val = ret.value.unwrap_or(ExprId(0));
 
-			val ret_inner = ret.value.unwrap_group();
-			if (ret_inner is IdentifierExpr as ret_id) {
+			val ret_inner = self.ast.unwrap_group(ret_val);
+			val rik = self.ast[ret_inner].kind;
+			if (rik is AstExprKind.Ident as ret_id) {
 				if (ret_id.name != vd.name) return false;
 			} else {
 				return false;
 			}
-			if (vd.initializer is LiteralExpr as lit && lit.literal_kind == Literal.NULL_VAL) return false;
+			val ik = self.ast[init_id].kind;
+			if (ik is AstExprKind.Literal as lit && lit.literal_kind == Literal.NULL_VAL) return false;
 
-			val (init_sl, init_sc) = expr_start_pos(vd.initializer);
-			val (init_el, init_ec) = expr_end_pos(self.tokens, vd.initializer);
+			val s0_sp = self.ast.stmt_span(s0);
+			val s1_sp = self.ast.stmt_span(s1);
+			val (init_sl, init_sc) = expr_start_pos(self.ast, init_id);
+			val (init_el, init_ec) = expr_end_pos(self.ast, self.tokens, init_id);
 			// Keep multiline initializers (e.g. multi-line `when` / `!:`) intact for readability
-			if (init_sl != init_el || init_sl != s0.span.line) return false;
+			if (init_sl != init_el || init_sl != s0_sp.line) return false;
 
-			val (s0_el, s0_ec) = stmt_end_pos(self.tokens, s0);
-			val (s1_el, s1_ec) = stmt_end_pos(self.tokens, s1);
-			if (self.mapper.has_comment_pos(s0.span.line, s0.span.col, s1.span.line, s1.span.col)) return false;
-			if (self.mapper.has_comment_pos(s1.span.line, s1.span.col, s1_el, s1_ec)) return false;
+			val (s0_el, s0_ec) = stmt_end_pos(self.ast, self.tokens, s0);
+			val (s1_el, s1_ec) = stmt_end_pos(self.ast, self.tokens, s1);
+			if (self.mapper.has_comment_pos(s0_sp.line, s0_sp.col, s1_sp.line, s1_sp.col)) return false;
+			if (self.mapper.has_comment_pos(s1_sp.line, s1_sp.col, s1_el, s1_ec)) return false;
 
 			val init_txt = self.mapper.slice_pos(init_sl, init_sc, init_el, init_ec).trim();
 			if (init_txt.empty()) return false;
 
 			var edits = List<LintEditSpec>();
-			edits += LintEditSpec(s0.span.line, s0.span.col, s1_el, s1_ec, "return ${init_txt};");
+			edits += LintEditSpec(s0_sp.line, s0_sp.col, s1_el, s1_ec, "return ${init_txt};");
 			self.emit(
-				s0.span.line, s0.span.col, s0_el, s0_ec,
+				s0_sp.line, s0_sp.col, s0_el, s0_ec,
 				"Variable '${vd.name}' is immediately returned; inline as 'return ${init_txt};'",
 				"redundant-return-var",
 				false,
@@ -1207,18 +1299,19 @@ impl LintCollector {
 		return false;
 	}
 
-	fn check_unnecessary_unwrap(&self, expr: *AstNode, un: *UnaryExpr) {
-		if (!un.is_postfix || un.op != TokenType.BANG) return;
+	fn check_unnecessary_unwrap(&self, eid: ExprId, op: TokenType, is_postfix: bool) {
+		if (!is_postfix || op != TokenType.BANG) return;
 		if (!self.has_symtab || self.file_id == 0) return;
-		val u_key = "U:${self.file_id}:${expr.span.line}:${expr.span.col}";
-		val st = self.symtab ?: return;
-		if (!st.sem.unnecessary_unwraps.get_or(u_key, false)) return;
-		val tok_idx = find_token_index_exact(self.tokens, expr.span.line, expr.span.col) !: return;
+		val sp = self.ast.expr_span(eid);
+		val u_key = "U:${self.file_id}:${sp.line}:${sp.col}";
+		val lf = self.lint_facts ?: return;
+		if (!lf.unnecessary_unwraps.get_or(u_key, false)) return;
+		val tok_idx = find_token_index_exact(self.tokens, sp.line, sp.col) !: return;
 		if (self.tokens[tok_idx].type != TokenType.BANG) return;
 		var edits = List<LintEditSpec>();
-		edits += LintEditSpec(expr.span.line, expr.span.col, expr.span.line, expr.span.col + 1, "");
+		edits += LintEditSpec(sp.line, sp.col, sp.line, sp.col + 1, "");
 		self.emit(
-			expr.span.line, expr.span.col, expr.span.line, expr.span.col + 1,
+			sp.line, sp.col, sp.line, sp.col + 1,
 			"Unnecessary non-null assertion '!'; expression is already known to be non-null",
 			"unnecessary-non-null-assert",
 			true,
@@ -1231,10 +1324,12 @@ impl LintCollector {
 	// Group 3: Kobel idioms & hygiene
 	// ------------------------------------------------------------------------
 
-	fn check_duplicate_imports(&self, prog: *Program) {
+	fn check_duplicate_imports(&self, decls: AstRange) {
 		var wildcard_mods = HashSet<str>();
-		for (decl in prog) {
-			if (decl is UseDecl as u && u.wildcard && !u.full_path.empty()) {
+		for (i in 0..<decls.count) {
+			val did = self.ast.decl_at(decls, i);
+			val dk = self.ast[did].kind;
+			if (dk is AstDeclKind.Use as u && u.wildcard && !u.full_path.empty()) {
 				val base = if (u.full_path.ends_with(".*"))
 					u.full_path.slice(0, u.full_path.len - 2)
 				else
@@ -1244,9 +1339,11 @@ impl LintCollector {
 		}
 
 		var seen = HashSet<str>();
-		for (decl in prog) {
-			if (decl is UseDecl as u) {
-				if (u.full_path.empty() || decl.span.line == 0) continue;
+		for (i in 0..<decls.count) {
+			val did = self.ast.decl_at(decls, i);
+			val dnode = self.ast[did];
+			if (dnode.kind is AstDeclKind.Use as u) {
+				if (u.full_path.empty() || dnode.span.line == 0) continue;
 				val key = if (u.wildcard) "*:${u.full_path}" else "${u.full_path}:${u.alias}";
 				val is_dup = key in seen;
 				var parent_mod = "";
@@ -1256,9 +1353,10 @@ impl LintCollector {
 				}
 				val covered_by_wild = !is_dup && !parent_mod.empty() && (parent_mod in wildcard_mods);
 				var is_disambig = false;
-				if (covered_by_wild && self.has_symtab && !u.symbol_name.empty()) {
+				val st = self.symtab;
+				if (covered_by_wild && self.has_symtab && st != null && !u.symbol_name.empty()) {
 					for (wmod in wildcard_mods) {
-						if (wmod != parent_mod && self.symtab?.lookup_in_module(wmod, u.symbol_name) != null) {
+						if (wmod != parent_mod && st.lookup_in_module(wmod, u.symbol_name).is_some()) {
 							is_disambig = true;
 							break;
 						}
@@ -1269,7 +1367,7 @@ impl LintCollector {
 					continue;
 				}
 
-				val start_i = find_token_index_at_or_after(self.tokens, decl.span.line, decl.span.col);
+				val start_i = find_token_index_at_or_after(self.tokens, dnode.span.line, dnode.span.col);
 				if (start_i >= self.tokens.len) continue;
 				var semi_i = start_i;
 				while (semi_i < self.tokens.len && self.tokens[semi_i].type != TokenType.SEMI_COLON) {
@@ -1281,12 +1379,12 @@ impl LintCollector {
 				val (end_line1, end_col1) = token_end_pos(self.tokens[semi_i]);
 				var edits = List<LintEditSpec>();
 				if (
-					self.mapper.is_full_line_span(decl.span.line, decl.span.col, end_line1, end_col1)
+					self.mapper.is_full_line_span(dnode.span.line, dnode.span.col, end_line1, end_col1)
 					&& end_line1 < self.mapper.line_count()
 				) {
-					edits += LintEditSpec(decl.span.line, 1, end_line1 + 1, 1, "");
+					edits += LintEditSpec(dnode.span.line, 1, end_line1 + 1, 1, "");
 				} else {
-					edits += LintEditSpec(decl.span.line, decl.span.col, end_line1, end_col1, "");
+					edits += LintEditSpec(dnode.span.line, dnode.span.col, end_line1, end_col1, "");
 				}
 				val desc = u.full_path;
 				val msg = if (is_dup)
@@ -1294,7 +1392,7 @@ impl LintCollector {
 				else
 					"Redundant import '${u.full_path}' is already covered by 'use ${parent_mod}.*;'";
 				self.emit(
-					decl.span.line, decl.span.col, end_line1, end_col1,
+					dnode.span.line, dnode.span.col, end_line1, end_col1,
 					msg,
 					"duplicate-import",
 					true,
@@ -1305,20 +1403,24 @@ impl LintCollector {
 		}
 	}
 
-	fn check_redundant_cast(&self, expr: *AstNode, cs: *CastExpr) {
-		if (!self.has_symtab || self.in_generic || cs.expr == null) return;
-		if (is_untyped_num_lit(cs.expr)) return;
-		val src_ty = self.symtab?.get_node_type(cs.expr) ?: return;
-		val dst_ty = self.symtab?.get_node_type(expr) ?: return;
-		if (src_ty.kind == DataType.NONE || dst_ty.kind == DataType.NONE) return;
-		if (!src_ty.equals(dst_ty)) return;
+	fn check_redundant_cast(&self, eid: ExprId, src_expr: ExprId, target_ty: TypeRefId) {
+		if (!self.has_symtab || self.in_generic || self.types == null || self.symtab == null) return;
+		if (is_untyped_num_lit(self.ast, src_expr)) return;
+		val src_opt = self.symtab.get_expr_type(src_expr);
+		val dst_opt = self.symtab.get_expr_type(eid);
+		if (src_opt is .NONE || dst_opt is .NONE) return;
+		val src_ty = src_opt.unwrap_or(TypeId(0));
+		val dst_ty = dst_opt.unwrap_or(TypeId(0));
+		if (self.types.type_kind(src_ty) == DataType.NONE || self.types.type_kind(dst_ty) == DataType.NONE) return;
+		if (!self.types.equals(src_ty, dst_ty)) return;
 
-		val (esl, esc) = expr_end_pos(self.tokens, cs.expr);
-		val (cel, cec) = type_end_pos(self.tokens, cs.target_type);
+		val (esl, esc) = expr_end_pos(self.ast, self.tokens, src_expr);
+		val (cel, cec) = type_end_pos(self.ast, self.tokens, target_ty);
 		val as_i = find_token_index_at_or_after(self.tokens, esl, esc);
 		if (as_i >= self.tokens.len || self.tokens[as_i].type != TokenType.KW_AS) return;
 		val as_tok = self.tokens[as_i];
-		val ty_txt = self.mapper.slice_pos(cs.target_type.span.line, cs.target_type.span.col, cel, cec).trim();
+		val tsp = self.ast.type_span(target_ty);
+		val ty_txt = self.mapper.slice_pos(tsp.line, tsp.col, cel, cec).trim();
 		if (ty_txt.empty()) return;
 
 		var edits = List<LintEditSpec>();
@@ -1333,51 +1435,56 @@ impl LintCollector {
 		);
 	}
 
-	fn check_single_arm_when(&self, expr: *AstNode, we: *WhenExpr) {
-		val cond = we.condition ?: return;
-		if (we.arms.len != 2) return;
-		val arm0 = we.arms.at_ptr(0);
-		val arm1 = we.arms.at_ptr(1);
-		if (arm0.is_else || arm0.patterns.len != 1 || !arm1.is_else) return;
-		if (arm0.body is BlockStmt || arm1.body is BlockStmt) return;
-		val pat = arm0.patterns[0];
-		if (!is_simple_when_pattern(pat)) return;
+	fn check_single_arm_when(&self, eid: ExprId, cond_opt: Option<ExprId>, arms: AstRange) {
+		if (cond_opt is .NONE || arms.count != 2) return;
+		val cond = cond_opt.unwrap_or(ExprId(0));
+		val arm0 = self.ast.when_arm_at(arms, 0);
+		val arm1 = self.ast.when_arm_at(arms, 1);
+		if (arm0.is_else || arm0.patterns.count != 1 || !arm1.is_else) return;
+		if (arm0.body is .Stmt as s0 && self.ast[s0.id].kind is AstStmtKind.Block) return;
+		if (arm1.body is .Stmt as s1 && self.ast[s1.id].kind is AstStmtKind.Block) return;
+		val pat = self.ast.expr_at(arm0.patterns, 0);
+		if (!is_simple_when_pattern(self.ast, pat)) return;
 
-		val (csl, csc) = expr_start_pos(cond);
-		val (cel, cec) = expr_end_pos(self.tokens, cond);
+		val (csl, csc) = expr_start_pos(self.ast, cond);
+		val (cel, cec) = expr_end_pos(self.ast, self.tokens, cond);
 		val cond_txt = self.mapper.slice_pos(csl, csc, cel, cec).trim();
-		val (tsl, tsc) = expr_start_pos(arm0.body);
-		val (tel, tec) = expr_end_pos(self.tokens, arm0.body);
+		val (tsl, tsc) = es_start_pos(self.ast, arm0.body);
+		val (tel, tec) = es_end_pos(self.ast, self.tokens, arm0.body);
 		val then_txt = self.mapper.slice_pos(tsl, tsc, tel, tec).trim();
-		val (esl, esc) = expr_start_pos(arm1.body);
-		val (eel, eec) = expr_end_pos(self.tokens, arm1.body);
+		val (esl, esc) = es_start_pos(self.ast, arm1.body);
+		val (eel, eec) = es_end_pos(self.ast, self.tokens, arm1.body);
 		val else_txt = self.mapper.slice_pos(esl, esc, eel, eec).trim();
 		if (
 			cond_txt.empty() || then_txt.empty() || else_txt.empty()
 			|| "\n" in cond_txt || "\n" in then_txt || "\n" in else_txt
 		) return;
 
-		val pat_cur = pat.unwrap_group();
+		val pat_cur = self.ast.unwrap_group(pat);
+		val pk = self.ast[pat_cur].kind;
 		var cond_expr = "";
-		if (pat_cur is IsExpr as ise) {
-			val (tyel, tyec) = type_end_pos(self.tokens, ise.target_type);
-			val ty_txt = self.mapper.slice_pos(ise.target_type.span.line, ise.target_type.span.col, tyel, tyec).trim();
+		if (pk is AstExprKind.Is as ise && !ise.targets.empty()) {
+			val t0 = self.ast.type_ref_at(ise.targets, 0);
+			val tsp = self.ast.type_span(t0);
+			val (tyel, tyec) = type_end_pos(self.ast, self.tokens, t0);
+			val ty_txt = self.mapper.slice_pos(tsp.line, tsp.col, tyel, tyec).trim();
 			if (ty_txt.empty() || "\n" in ty_txt) return;
 			cond_expr = if (ise.alias.empty()) "${cond_txt} is ${ty_txt}" else "${cond_txt} is ${ty_txt} as ${ise.alias}";
 		} else {
-			val (psl, psc) = expr_start_pos(pat_cur);
-			val (pel, pec) = expr_end_pos(self.tokens, pat_cur);
+			val (psl, psc) = expr_start_pos(self.ast, pat_cur);
+			val (pel, pec) = expr_end_pos(self.ast, self.tokens, pat_cur);
 			val pat_txt = self.mapper.slice_pos(psl, psc, pel, pec).trim();
 			if (pat_txt.empty() || "\n" in pat_txt) return;
 			cond_expr = "${cond_txt} == ${pat_txt}";
 		}
 
-		val (wel, wec) = expr_end_pos(self.tokens, expr);
+		val sp = self.ast.expr_span(eid);
+		val (wel, wec) = expr_end_pos(self.ast, self.tokens, eid);
 		val repl = "if (${cond_expr}) ${then_txt} else ${else_txt}";
 		var edits = List<LintEditSpec>();
-		edits += LintEditSpec(expr.span.line, expr.span.col, wel, wec, repl);
+		edits += LintEditSpec(sp.line, sp.col, wel, wec, repl);
 		self.emit(
-			expr.span.line, expr.span.col, wel, wec,
+			sp.line, sp.col, wel, wec,
 			"Single-arm 'when' expression can be simplified to 'if / else'",
 			"single-arm-when",
 			false,
@@ -1386,74 +1493,89 @@ impl LintCollector {
 		);
 	}
 
-	fn walk_expr(&self, node: ?*AstNode) {
-		if (node == null) return;
-		self.run_kblint_expr_rules(node);
-		when (node) {
-			is BinaryExpr as b -> {
+	fn walk_es(&self, es: ExprOrStmt) {
+		when (es) {
+			is .Expr as e -> self.walk_expr(e.id);
+			is .Stmt as s -> self.walk_stmt(s.id, self.ast[s.id].kind is AstStmtKind.Block, false);
+		}
+	}
+
+	fn walk_expr(&self, eid: ExprId) {
+		self.run_kblint_expr_rules(eid);
+		val k = self.ast[eid].kind;
+		when (k) {
+			is AstExprKind.Binary as b -> {
 				self.walk_expr(b.left);
 				self.walk_expr(b.right);
 			}
-			is UnaryExpr as u -> {
-				self.check_unnecessary_unwrap(node, u);
+			is AstExprKind.Elvis as el -> {
+				self.walk_expr(el.lhs);
+				self.walk_es(el.rhs);
+			}
+			is AstExprKind.Unary as u -> {
+				self.check_unnecessary_unwrap(eid, u.op, u.is_postfix);
 				self.walk_expr(u.operand);
 			}
-			is CallExpr as c -> {
+			is AstExprKind.Call as c -> {
 				self.walk_expr(c.callee);
-				for (a in c.args) self.walk_expr(a);
+				for (i in 0..<c.args.count) self.walk_expr(self.ast.expr_at(c.args, i));
 			}
-			is MemberExpr as m -> self.walk_expr(m.object);
-			is IndexExpr as ix -> {
+			is AstExprKind.Member as m -> self.walk_expr(m.object);
+			is AstExprKind.Index as ix -> {
 				self.walk_expr(ix.target);
 				self.walk_expr(ix.index);
 			}
-			is AssignExpr as a -> {
+			is AstExprKind.Assign as a -> {
 				self.walk_expr(a.target);
 				self.walk_expr(a.value);
 			}
-			is CastExpr as cs -> {
-				self.check_redundant_cast(node, cs);
+			is AstExprKind.Cast as cs -> {
+				self.check_redundant_cast(eid, cs.expr, cs.target_type);
 				self.walk_expr(cs.expr);
 			}
-			is GroupExpr as g -> self.walk_expr(g.expr);
-			is ArrayLiteralExpr as al -> for (el in al.elements) self.walk_expr(el);
-			is IfExpr as ie -> {
+			is AstExprKind.Group as g -> self.walk_expr(g.expr);
+			is AstExprKind.ArrayLit as al -> {
+				for (i in 0..<al.elements.count) self.walk_expr(self.ast.expr_at(al.elements, i));
+			}
+			is AstExprKind.If as ie -> {
 				self.walk_expr(ie.condition);
 				self.walk_expr(ie.then_branch);
 				self.walk_expr(ie.else_branch);
 			}
-			is WhenExpr as we -> {
-				self.check_single_arm_when(node, we);
-				self.walk_expr(we.condition);
-				for (arm in we.arms) {
-					if (arm.body is BlockStmt) self.walk_stmt(arm.body, false, false);
-					else self.walk_expr(arm.body);
+			is AstExprKind.When as we -> {
+				self.check_single_arm_when(eid, we.condition, we.arms);
+				if (we.condition is .SOME as wc) self.walk_expr(wc.value);
+				for (i in 0..<we.arms.count) {
+					val arm = self.ast.when_arm_at(we.arms, i);
+					self.walk_es(arm.body);
 				}
 			}
-			is InterpExpr as ip -> {
-				for (part in ip.parts) {
-					when (part) {
-						is InterpPart.Hole -> self.walk_expr(part.node);
-						else -> {}
-					}
+			is AstExprKind.Interp as ip -> {
+				for (i in 0..<ip.parts.count) {
+					val part = self.ast.interp_part_at(ip.parts, i);
+					if (part is InterpPart.Hole as h) self.walk_expr(h.expr);
 				}
 			}
-			is IsExpr as ise -> self.walk_expr(ise.expr);
-			is LambdaExpr as lam -> self.walk_stmt(lam.body, false, false);
-			is CatchExpr as ce -> {
+			is AstExprKind.Is as ise -> {
+				if (ise.expr is .SOME as ex) self.walk_expr(ex.value);
+			}
+			is AstExprKind.Lambda as lam -> self.walk_es(lam.body);
+			is AstExprKind.Catch as ce -> {
 				self.walk_expr(ce.expr);
-				if (ce.handler is BlockStmt) self.walk_stmt(ce.handler, false, false);
-				else self.walk_expr(ce.handler);
+				self.walk_es(ce.handler);
 			}
 			else -> {}
 		}
 	}
 
-	fn owned_resource_release_method(*self, ty: ?*Type): str {
-		val t = ty ?: return "";
-		if (t is TypePayload.Struct as sp) {
-			if (sp.info.needs_drop()) return "";
-			val cname = sp.info.c_name;
+	fn owned_resource_release_method(*self, ty_opt: Option<TypeId>): str {
+		if (ty_opt is .NONE) return "";
+		val t = ty_opt.unwrap_or(TypeId(0));
+		val ts = self.types ?: return "";
+		val td = ts[t].data;
+		if (td is TypePayload.Struct as sp) {
+			if (ts.struct_needs_drop(sp.sid)) return "";
+			val cname = ts[sp.sid].c_name;
 			if (
 				cname.starts_with("std__collections__List_") ||
 				cname.starts_with("std__collections__HashMap_") ||
@@ -1466,139 +1588,206 @@ impl LintCollector {
 		return "";
 	}
 
-	fn expr_mentions_ident(*self, node: ?*AstNode, name: str): bool {
-		val cur = node ?: return false;
-		return when (cur) {
-			is IdentifierExpr as id -> id.name == name;
-			is GroupExpr as g -> self.expr_mentions_ident(g.expr, name);
-			is UnaryExpr as un -> self.expr_mentions_ident(un.operand, name);
-			is BinaryExpr as bin -> self.expr_mentions_ident(bin.left, name) || self.expr_mentions_ident(bin.right, name);
-			is MemberExpr as mem -> self.expr_mentions_ident(mem.object, name);
-			is IndexExpr as idx -> self.expr_mentions_ident(idx.target, name) || self.expr_mentions_ident(idx.index, name);
-			is CallExpr as cl -> self.expr_mentions_ident(cl.callee, name) || cl.args.any { a -> self.expr_mentions_ident(a, name) };
-			is AssignExpr as asg -> self.expr_mentions_ident(asg.target, name) || self.expr_mentions_ident(asg.value, name);
-			is CastExpr as cs -> self.expr_mentions_ident(cs.expr, name);
-			is IfExpr as ie -> self.expr_mentions_ident(ie.condition, name)
+	fn es_mentions_ident(*self, es: ExprOrStmt, name: str): bool => when (es) {
+		is .Expr as e -> self.expr_mentions_ident(e.id, name);
+		is .Stmt as s -> self.stmt_mentions_ident(s.id, name);
+	};
+
+	fn expr_mentions_ident(*self, eid: ExprId, name: str): bool {
+		val k = self.ast[eid].kind;
+		return when (k) {
+			is AstExprKind.Ident as id -> id.name == name;
+			is AstExprKind.Group as g -> self.expr_mentions_ident(g.expr, name);
+			is AstExprKind.Unary as un -> self.expr_mentions_ident(un.operand, name);
+			is AstExprKind.Binary as bin -> self.expr_mentions_ident(bin.left, name) || self.expr_mentions_ident(bin.right, name);
+			is AstExprKind.Elvis as el -> self.expr_mentions_ident(el.lhs, name) || self.es_mentions_ident(el.rhs, name);
+			is AstExprKind.Member as mem -> self.expr_mentions_ident(mem.object, name);
+			is AstExprKind.Index as idx -> self.expr_mentions_ident(idx.target, name) || self.expr_mentions_ident(idx.index, name);
+			is AstExprKind.Call as cl -> {
+				if (self.expr_mentions_ident(cl.callee, name)) yield true;
+				for (i in 0..<cl.args.count) {
+					if (self.expr_mentions_ident(self.ast.expr_at(cl.args, i), name)) yield true;
+				}
+				yield false;
+			}
+			is AstExprKind.Assign as asg -> self.expr_mentions_ident(asg.target, name) || self.expr_mentions_ident(asg.value, name);
+			is AstExprKind.Cast as cs -> self.expr_mentions_ident(cs.expr, name);
+			is AstExprKind.If as ie -> self.expr_mentions_ident(ie.condition, name)
 				|| self.expr_mentions_ident(ie.then_branch, name)
 				|| self.expr_mentions_ident(ie.else_branch, name);
-			is WhenExpr as we -> self.expr_mentions_ident(we.condition, name)
-				|| we.arms.any_ptr { a -> self.expr_mentions_ident(a.body, name) };
-			is ArrayLiteralExpr as al -> al.elements.any { e -> self.expr_mentions_ident(e, name) };
-			is CatchExpr as ce -> self.expr_mentions_ident(ce.expr, name) || self.expr_mentions_ident(ce.handler, name);
-			is LambdaExpr as lam -> self.stmt_mentions_ident(lam.body, name);
+			is AstExprKind.When as we -> {
+				if (we.condition is .SOME as wc && self.expr_mentions_ident(wc.value, name)) yield true;
+				for (i in 0..<we.arms.count) {
+					if (self.es_mentions_ident(self.ast.when_arm_at(we.arms, i).body, name)) yield true;
+				}
+				yield false;
+			}
+			is AstExprKind.ArrayLit as al -> {
+				for (i in 0..<al.elements.count) {
+					if (self.expr_mentions_ident(self.ast.expr_at(al.elements, i), name)) yield true;
+				}
+				yield false;
+			}
+			is AstExprKind.Catch as ce -> self.expr_mentions_ident(ce.expr, name) || self.es_mentions_ident(ce.handler, name);
+			is AstExprKind.Lambda as lam -> self.es_mentions_ident(lam.body, name);
 			else -> false;
 		};
 	}
 
-	fn stmt_mentions_ident(*self, node: ?*AstNode, name: str): bool {
-		val cur = node ?: return false;
-		return when (cur) {
-			is BlockStmt as blk -> blk.statements.any { s -> self.stmt_mentions_ident(s, name) };
-			is ExprStmt as es -> self.expr_mentions_ident(es.expr, name);
-			is VarDeclStmt as vd -> self.expr_mentions_ident(vd.initializer, name);
-			is DestructDeclStmt as dd -> self.expr_mentions_ident(dd.initializer, name);
-			is IfStmt as ifs -> self.expr_mentions_ident(ifs.condition, name)
+	fn stmt_mentions_ident(*self, sid: StmtId, name: str): bool {
+		val k = self.ast[sid].kind;
+		return when (k) {
+			is AstStmtKind.Block as blk -> {
+				for (i in 0..<blk.statements.count) {
+					if (self.stmt_mentions_ident(self.ast.stmt_at(blk.statements, i), name)) yield true;
+				}
+				yield false;
+			}
+			is AstStmtKind.Expr as es -> self.expr_mentions_ident(es.expr, name);
+			is AstStmtKind.VarDecl as vd -> if (vd.initializer.is_some()) self.expr_mentions_ident(vd.initializer.unwrap_or(ExprId(0)), name) else false;
+			is AstStmtKind.DestructDecl as dd -> self.expr_mentions_ident(dd.initializer, name);
+			is AstStmtKind.If as ifs -> self.expr_mentions_ident(ifs.condition, name)
 				|| self.stmt_mentions_ident(ifs.then_branch, name)
-				|| self.stmt_mentions_ident(ifs.else_branch, name);
-			is WhileStmt as ws -> self.expr_mentions_ident(ws.condition, name) || self.stmt_mentions_ident(ws.body, name);
-			is ForStmt as fs -> self.expr_mentions_ident(fs.iterable, name) || self.stmt_mentions_ident(fs.body, name);
-			is ReturnStmt as rs -> self.expr_mentions_ident(rs.value, name);
-			is YieldStmt as ys -> self.expr_mentions_ident(ys.value, name);
-			is DeferStmt as ds -> self.stmt_mentions_ident(ds.body, name);
-			is WhenStmt as wh -> self.expr_mentions_ident(wh.condition, name)
-				|| wh.arms.any_ptr { a -> self.stmt_mentions_ident(a.body, name) };
-			else -> self.expr_mentions_ident(cur, name);
+				|| (if (ifs.else_branch.is_some()) self.stmt_mentions_ident(ifs.else_branch.unwrap_or(StmtId(0)), name) else false);
+			is AstStmtKind.While as ws -> self.expr_mentions_ident(ws.condition, name) || self.stmt_mentions_ident(ws.body, name);
+			is AstStmtKind.For as fs -> (if (fs.iterable.is_some()) self.expr_mentions_ident(fs.iterable.unwrap_or(ExprId(0)), name) else false)
+				|| self.stmt_mentions_ident(fs.body, name);
+			is AstStmtKind.Return as rs -> if (rs.value.is_some()) self.expr_mentions_ident(rs.value.unwrap_or(ExprId(0)), name) else false;
+			is AstStmtKind.Yield as ys -> if (ys.value.is_some()) self.expr_mentions_ident(ys.value.unwrap_or(ExprId(0)), name) else false;
+			is AstStmtKind.Defer as ds -> self.stmt_mentions_ident(ds.body, name);
+			is AstStmtKind.When as wh -> {
+				if (wh.condition is .SOME as wc && self.expr_mentions_ident(wc.value, name)) yield true;
+				for (i in 0..<wh.arms.count) {
+					if (self.es_mentions_ident(self.ast.when_arm_at(wh.arms, i).body, name)) yield true;
+				}
+				yield false;
+			}
+			else -> false;
 		};
 	}
 
-	fn expr_releases_or_transfers_var(*self, node: ?*AstNode, name: str): bool {
-		val cur = node ?: return false;
-		return when (cur) {
-			is GroupExpr as g -> self.expr_releases_or_transfers_var(g.expr, name);
-			is CallExpr as cl -> {
-				if (cl.args.any { a -> self.expr_mentions_ident(a, name) }) yield true;
-				if (cl.callee is MemberExpr as mem) {
-					val obj = mem.object.unwrap_group();
-					if (obj is IdentifierExpr as id && id.name == name) {
+	fn es_releases_or_transfers_var(*self, es: ExprOrStmt, name: str): bool => when (es) {
+		is .Expr as e -> self.expr_releases_or_transfers_var(e.id, name);
+		is .Stmt as s -> self.stmt_releases_or_transfers_var(s.id, name);
+	};
+
+	fn expr_releases_or_transfers_var(*self, eid: ExprId, name: str): bool {
+		val k = self.ast[eid].kind;
+		return when (k) {
+			is AstExprKind.Group as g -> self.expr_releases_or_transfers_var(g.expr, name);
+			is AstExprKind.Call as cl -> {
+				for (i in 0..<cl.args.count) {
+					if (self.expr_mentions_ident(self.ast.expr_at(cl.args, i), name)) yield true;
+				}
+				val calk = self.ast[cl.callee].kind;
+				if (calk is AstExprKind.Member as mem) {
+					val obj = self.ast.unwrap_group(mem.object);
+					val ok = self.ast[obj].kind;
+					if (ok is AstExprKind.Ident as id && id.name == name) {
 						if (
 							mem.member in ["free", "destroy", "free_buffers", "close"] ||
 							mem.member.starts_with("into_")
 						) yield true;
-						val mi = self.symtab?.get_resolved_method(cur);
-						if (mi != null && mi.is_move) yield true;
+						if (self.types != null && self.symtab != null) {
+							val mi_opt = self.symtab.get_expr_method(eid);
+							if (mi_opt is .SOME as mid && self.types[mid.value].is_move) yield true;
+						}
 					}
 				}
-				yield self.expr_releases_or_transfers_var(cl.callee, name)
-					|| cl.args.any { a -> self.expr_releases_or_transfers_var(a, name) };
+				if (self.expr_releases_or_transfers_var(cl.callee, name)) yield true;
+				for (i in 0..<cl.args.count) {
+					if (self.expr_releases_or_transfers_var(self.ast.expr_at(cl.args, i), name)) yield true;
+				}
+				yield false;
 			}
-			is AssignExpr as asg -> self.expr_mentions_ident(asg.value, name)
+			is AstExprKind.Assign as asg -> self.expr_mentions_ident(asg.value, name)
 				|| self.expr_releases_or_transfers_var(asg.target, name)
 				|| self.expr_releases_or_transfers_var(asg.value, name);
-			is BinaryExpr as bin -> self.expr_releases_or_transfers_var(bin.left, name)
+			is AstExprKind.Binary as bin -> self.expr_releases_or_transfers_var(bin.left, name)
 				|| self.expr_releases_or_transfers_var(bin.right, name);
-			is UnaryExpr as un -> self.expr_releases_or_transfers_var(un.operand, name);
-			is MemberExpr as mem -> self.expr_releases_or_transfers_var(mem.object, name);
-			is IndexExpr as idx -> self.expr_releases_or_transfers_var(idx.target, name)
+			is AstExprKind.Elvis as el -> self.expr_releases_or_transfers_var(el.lhs, name)
+				|| self.es_releases_or_transfers_var(el.rhs, name);
+			is AstExprKind.Unary as un -> self.expr_releases_or_transfers_var(un.operand, name);
+			is AstExprKind.Member as mem -> self.expr_releases_or_transfers_var(mem.object, name);
+			is AstExprKind.Index as idx -> self.expr_releases_or_transfers_var(idx.target, name)
 				|| self.expr_releases_or_transfers_var(idx.index, name);
-			is IfExpr as ie -> self.expr_releases_or_transfers_var(ie.condition, name)
+			is AstExprKind.If as ie -> self.expr_releases_or_transfers_var(ie.condition, name)
 				|| self.expr_releases_or_transfers_var(ie.then_branch, name)
 				|| self.expr_releases_or_transfers_var(ie.else_branch, name);
-			is WhenExpr as we -> self.expr_releases_or_transfers_var(we.condition, name)
-				|| we.arms.any_ptr { a -> self.stmt_releases_or_transfers_var(a.body, name) };
-			is CatchExpr as ce -> self.expr_releases_or_transfers_var(ce.expr, name)
-				|| self.stmt_releases_or_transfers_var(ce.handler, name);
-			is LambdaExpr as lam -> self.stmt_mentions_ident(lam.body, name);
+			is AstExprKind.When as we -> {
+				if (we.condition is .SOME as wc && self.expr_releases_or_transfers_var(wc.value, name)) yield true;
+				for (i in 0..<we.arms.count) {
+					if (self.es_releases_or_transfers_var(self.ast.when_arm_at(we.arms, i).body, name)) yield true;
+				}
+				yield false;
+			}
+			is AstExprKind.Catch as ce -> self.expr_releases_or_transfers_var(ce.expr, name)
+				|| self.es_releases_or_transfers_var(ce.handler, name);
+			is AstExprKind.Lambda as lam -> self.es_mentions_ident(lam.body, name);
 			else -> false;
 		};
 	}
 
-	fn stmt_releases_or_transfers_var(*self, node: ?*AstNode, name: str): bool {
-		val cur = node ?: return false;
-		return when (cur) {
-			is BlockStmt as blk -> blk.statements.any { s -> self.stmt_releases_or_transfers_var(s, name) };
-			is ExprStmt as es -> self.expr_releases_or_transfers_var(es.expr, name);
-			is VarDeclStmt as vd -> self.expr_mentions_ident(vd.initializer, name);
-			is DestructDeclStmt as dd -> self.expr_mentions_ident(dd.initializer, name);
-			is ReturnStmt as rs -> self.expr_mentions_ident(rs.value, name);
-			is YieldStmt as ys -> self.expr_mentions_ident(ys.value, name);
-			is DeferStmt as ds -> self.stmt_releases_or_transfers_var(ds.body, name);
-			is IfStmt as ifs -> self.expr_releases_or_transfers_var(ifs.condition, name)
+	fn stmt_releases_or_transfers_var(*self, sid: StmtId, name: str): bool {
+		val k = self.ast[sid].kind;
+		return when (k) {
+			is AstStmtKind.Block as blk -> {
+				for (i in 0..<blk.statements.count) {
+					if (self.stmt_releases_or_transfers_var(self.ast.stmt_at(blk.statements, i), name)) yield true;
+				}
+				yield false;
+			}
+			is AstStmtKind.Expr as es -> self.expr_releases_or_transfers_var(es.expr, name);
+			is AstStmtKind.VarDecl as vd -> if (vd.initializer.is_some()) self.expr_mentions_ident(vd.initializer.unwrap_or(ExprId(0)), name) else false;
+			is AstStmtKind.DestructDecl as dd -> self.expr_mentions_ident(dd.initializer, name);
+			is AstStmtKind.Return as rs -> if (rs.value.is_some()) self.expr_mentions_ident(rs.value.unwrap_or(ExprId(0)), name) else false;
+			is AstStmtKind.Yield as ys -> if (ys.value.is_some()) self.expr_mentions_ident(ys.value.unwrap_or(ExprId(0)), name) else false;
+			is AstStmtKind.Defer as ds -> self.stmt_releases_or_transfers_var(ds.body, name);
+			is AstStmtKind.If as ifs -> self.expr_releases_or_transfers_var(ifs.condition, name)
 				|| self.stmt_releases_or_transfers_var(ifs.then_branch, name)
-				|| self.stmt_releases_or_transfers_var(ifs.else_branch, name);
-			is WhileStmt as ws -> self.expr_releases_or_transfers_var(ws.condition, name)
+				|| (if (ifs.else_branch.is_some()) self.stmt_releases_or_transfers_var(ifs.else_branch.unwrap_or(StmtId(0)), name) else false);
+			is AstStmtKind.While as ws -> self.expr_releases_or_transfers_var(ws.condition, name)
 				|| self.stmt_releases_or_transfers_var(ws.body, name);
-			is ForStmt as fs -> self.expr_releases_or_transfers_var(fs.iterable, name)
+			is AstStmtKind.For as fs -> (if (fs.iterable.is_some()) self.expr_releases_or_transfers_var(fs.iterable.unwrap_or(ExprId(0)), name) else false)
 				|| self.stmt_releases_or_transfers_var(fs.body, name);
-			is WhenStmt as wh -> self.expr_releases_or_transfers_var(wh.condition, name)
-				|| wh.arms.any_ptr { a -> self.stmt_releases_or_transfers_var(a.body, name) };
-			else -> self.expr_releases_or_transfers_var(cur, name);
+			is AstStmtKind.When as wh -> {
+				if (wh.condition is .SOME as wc && self.expr_releases_or_transfers_var(wc.value, name)) yield true;
+				for (i in 0..<wh.arms.count) {
+					if (self.es_releases_or_transfers_var(self.ast.when_arm_at(wh.arms, i).body, name)) yield true;
+				}
+				yield false;
+			}
+			else -> false;
 		};
 	}
 
 	fn check_unfreed_resource(
 		&self,
-		vd_node: *AstNode,
-		vd: *VarDeclStmt,
-		*stmts: List<&AstNode>,
-		next_idx: usz
+		vd_sid: StmtId,
+		name: str,
+		init_opt: Option<ExprId>,
+		stmts: AstRange,
+		next_idx: u32
 	) {
 		if (!self.has_symtab || self.in_generic) return;
-		if (vd.name.empty() || vd.name.starts_with("_") || vd.initializer == null) return;
+		if (name.empty() || name.starts_with("_") || init_opt.is_none()) return;
+		val init_id = init_opt.unwrap_or(ExprId(0));
 
-		val init_raw = vd.initializer.unwrap_group();
-		if (init_raw !is CallExpr) return;
+		val init_raw = self.ast.unwrap_group(init_id);
+		if (self.ast[init_raw].kind !is AstExprKind.Call) return;
 
+		val ts = self.types ?: return;
 		val st = self.symtab ?: return;
-		val init_ty = st.get_node_type(vd.initializer) ?: return;
+		val init_ty = st.get_expr_type(init_id);
 		val release_fn = self.owned_resource_release_method(init_ty);
 		if (release_fn.empty()) return;
 
-		for (j in next_idx..<stmts.len) {
-			if (self.stmt_releases_or_transfers_var(stmts[j], vd.name)) return;
+		for (j in next_idx..<stmts.count) {
+			if (self.stmt_releases_or_transfers_var(self.ast.stmt_at(stmts, j), name)) return;
 		}
 
-		val pretty_ty = format_pretty_type(st, init_ty);
-		val (init_el, init_ec) = expr_end_pos(self.tokens, vd.initializer);
+		val pretty_ty = format_pretty_type(ts, st, init_ty);
+		val (init_el, init_ec) = expr_end_pos(self.ast, self.tokens, init_id);
 		var semi_idx = find_token_index_at_or_after(self.tokens, init_el, init_ec);
 		var ins_l = init_el;
 		var ins_c = init_ec;
@@ -1607,18 +1796,19 @@ impl LintCollector {
 			ins_l = sl;
 			ins_c = sc;
 		}
-		val indent = self.mapper.line_indent(vd_node.span.line);
-		val defer_stmt = "\n${indent}defer ${vd.name}.${release_fn}();";
+		val vd_sp = self.ast.stmt_span(vd_sid);
+		val indent = self.mapper.line_indent(vd_sp.line);
+		val defer_stmt = "\n${indent}defer ${name}.${release_fn}();";
 
-		var name_l = vd_node.span.line;
-		var name_c = vd_node.span.col;
-		var name_end_c = vd_node.span.col + vd.name.len;
-		var tok_idx = find_token_index_at_or_after(self.tokens, vd_node.span.line, vd_node.span.col);
-		while (tok_idx < self.tokens.len && self.tokens[tok_idx].span.line == vd_node.span.line) {
-			if (self.tokens[tok_idx].type == TokenType.IDENTIFIER && self.tokens[tok_idx].text == vd.name) {
+		var name_l = vd_sp.line;
+		var name_c = vd_sp.col;
+		var name_end_c = vd_sp.col + name.len;
+		var tok_idx = find_token_index_at_or_after(self.tokens, vd_sp.line, vd_sp.col);
+		while (tok_idx < self.tokens.len && self.tokens[tok_idx].span.line == vd_sp.line) {
+			if (self.tokens[tok_idx].type == TokenType.IDENTIFIER && self.tokens[tok_idx].text == name) {
 				name_l = self.tokens[tok_idx].span.line;
 				name_c = self.tokens[tok_idx].span.col;
-				name_end_c = name_c + vd.name.len;
+				name_end_c = name_c + name.len;
 				break;
 			}
 			tok_idx++;
@@ -1628,28 +1818,29 @@ impl LintCollector {
 		edits += LintEditSpec(ins_l, ins_c, ins_l, ins_c, defer_stmt);
 		self.emit(
 			name_l, name_c, name_l, name_end_c,
-			"Owned '${pretty_ty}' '${vd.name}' is never freed or transferred; consider adding 'defer ${vd.name}.${release_fn}();'",
+			"Owned '${pretty_ty}' '${name}' is never freed or transferred; consider adding 'defer ${name}.${release_fn}();'",
 			"unfreed-resource",
 			false,
-			"Add 'defer ${vd.name}.${release_fn}();'",
+			"Add 'defer ${name}.${release_fn}();'",
 			edits,
 			"quickfix",
-			vd_node.span.line, vd_node.span.col, ins_l, ins_c
+			vd_sp.line, vd_sp.col, ins_l, ins_c
 		);
 	}
 
-	fn walk_stmt(&self, node: ?*AstNode, in_block: bool, is_else_if_child: bool) {
-		if (node == null) return;
-		when (node) {
-			is BlockStmt as blk -> {
-				val n = blk.statements.len;
+	fn walk_stmt(&self, sid: StmtId, in_block: bool, is_else_if_child: bool) {
+		val k = self.ast[sid].kind;
+		when (k) {
+			is AstStmtKind.Block as blk -> {
+				val n = blk.statements.count;
 				for (i in 0..<n) {
-					val st = blk.statements[i];
-					if (st is VarDeclStmt as vd) {
-						self.check_unfreed_resource(st, vd, blk.statements, i + 1);
+					val st = self.ast.stmt_at(blk.statements, i);
+					val stk = self.ast[st].kind;
+					if (stk is AstStmtKind.VarDecl as vd) {
+						self.check_unfreed_resource(st, vd.name, vd.initializer, blk.statements, i + 1);
 					}
 					if (i + 1 < n) {
-						val nxt = blk.statements[i + 1];
+						val nxt = self.ast.stmt_at(blk.statements, i + 1);
 						if (!self.check_consecutive_bool_return(st, nxt)) {
 							self.check_redundant_return_var(st, nxt);
 						}
@@ -1657,94 +1848,119 @@ impl LintCollector {
 					self.walk_stmt(st, true, false);
 				}
 			}
-			is ExprStmt as es -> {
-				if (!self.run_kblint_stmt_rules(node)) self.walk_expr(es.expr);
+			is AstStmtKind.Expr as es -> {
+				if (!self.run_kblint_stmt_rules(sid)) self.walk_expr(es.expr);
 			}
-			is VarDeclStmt as vd -> {
-				self.check_var_mutability(node, vd);
-				self.walk_expr(vd.initializer);
+			is AstStmtKind.VarDecl as vd -> {
+				self.check_var_mutability(sid, vd.mutable, vd.name, vd.initializer);
+				if (vd.initializer is .SOME as vi) self.walk_expr(vi.value);
 			}
-			is DestructDeclStmt as dd -> self.walk_expr(dd.initializer);
-			is IfStmt as ifs -> {
+			is AstStmtKind.DestructDecl as dd -> self.walk_expr(dd.initializer);
+			is AstStmtKind.If as ifs -> {
 				self.walk_expr(ifs.condition);
-				val did_empty = self.check_empty_if(node, ifs);
-				val did_kblint = if (!did_empty) self.run_kblint_stmt_rules(node) else false;
+				val did_empty = self.check_empty_if(sid, ifs.condition, ifs.then_branch, ifs.else_branch);
+				val did_kblint = if (!did_empty) self.run_kblint_stmt_rules(sid) else false;
 				if (!did_empty && !did_kblint) {
-					self.check_redundant_else(node, ifs, in_block, is_else_if_child);
-					self.check_collapsible_if(node, ifs, in_block);
+					self.check_redundant_else(sid, ifs.then_branch, ifs.else_branch, in_block, is_else_if_child);
+					self.check_collapsible_if(sid, ifs.condition, ifs.then_branch, ifs.else_branch, in_block);
 				}
-				self.walk_stmt(ifs.then_branch, ifs.then_branch is BlockStmt, false);
-				if (ifs.else_branch != null) {
+				self.walk_stmt(ifs.then_branch, self.ast[ifs.then_branch].kind is AstStmtKind.Block, false);
+				if (ifs.else_branch is .SOME as eb) {
+					val ebk = self.ast[eb.value].kind;
 					self.walk_stmt(
-						ifs.else_branch,
-						ifs.else_branch is BlockStmt,
-						ifs.else_branch is IfStmt
+						eb.value,
+						ebk is AstStmtKind.Block,
+						ebk is AstStmtKind.If
 					);
 				}
 			}
-			is WhileStmt as ws -> {
+			is AstStmtKind.While as ws -> {
 				self.walk_expr(ws.condition);
-				self.walk_stmt(ws.body, ws.body is BlockStmt, false);
+				self.walk_stmt(ws.body, self.ast[ws.body].kind is AstStmtKind.Block, false);
 			}
-			is ForStmt as fs -> {
-				self.walk_expr(fs.iterable);
-				self.walk_expr(fs.range_start);
-				self.walk_expr(fs.range_end);
-				self.walk_stmt(fs.body, fs.body is BlockStmt, false);
+			is AstStmtKind.For as fs -> {
+				if (fs.iterable is .SOME as it) self.walk_expr(it.value);
+				if (fs.range_start is .SOME as rs) self.walk_expr(rs.value);
+				if (fs.range_end is .SOME as re) self.walk_expr(re.value);
+				self.walk_stmt(fs.body, self.ast[fs.body].kind is AstStmtKind.Block, false);
 			}
-			is ReturnStmt as rs -> self.walk_expr(rs.value);
-			is YieldStmt as ys -> self.walk_expr(ys.value);
-			is DeferStmt as ds -> self.walk_stmt(ds.body, ds.body is BlockStmt, false);
-			is WhenStmt as wh -> {
-				self.walk_expr(wh.condition);
-				for (arm in wh.arms) {
-					self.walk_stmt(arm.body, arm.body is BlockStmt, false);
+			is AstStmtKind.Return as rs -> {
+				if (rs.value is .SOME as rv) self.walk_expr(rv.value);
+			}
+			is AstStmtKind.Yield as ys -> {
+				if (ys.value is .SOME as yv) self.walk_expr(yv.value);
+			}
+			is AstStmtKind.Defer as ds -> self.walk_stmt(ds.body, self.ast[ds.body].kind is AstStmtKind.Block, false);
+			is AstStmtKind.When as wh -> {
+				if (wh.condition is .SOME as wc) self.walk_expr(wc.value);
+				for (i in 0..<wh.arms.count) {
+					val arm = self.ast.when_arm_at(wh.arms, i);
+					self.walk_es(arm.body);
 				}
 			}
-			else -> self.walk_expr(node);
+			else -> {}
 		}
 	}
 
-	fn walk_fn(&self, fn_node: *AstNode, f: *FnDecl, is_trait_decl: bool) {
+	fn walk_fn(&self, did: DeclId, name: str, type_params: AstRange, params: AstRange, ret_ty: Option<TypeRefId>, body_opt: Option<StmtId>, is_trait_decl: bool) {
 		val prev_gen = self.in_generic;
-		if (!f.type_params.empty()) self.in_generic = true;
+		if (!type_params.empty()) self.in_generic = true;
 		defer self.in_generic = prev_gen;
-		if (!is_trait_decl) self.check_mut_self_fn(fn_node, f);
-		if (f.body == null) return;
-		self.check_prefer_expression_body(fn_node, f);
-		self.check_trailing_return(f);
-		self.walk_stmt(f.body, f.body is BlockStmt, false);
+		if (!is_trait_decl) self.check_mut_self_fn(did, name, params, body_opt);
+		if (body_opt is .SOME as b) {
+			self.check_prefer_expression_body(did, name, body_opt);
+			self.check_trailing_return(ret_ty, body_opt);
+			self.walk_stmt(b.value, self.ast[b.value].kind is AstStmtKind.Block, false);
+		}
 	}
 
 	pub fn collect(&self) {
-		if (self.doc_ast is Program as prog) {
-			self.check_duplicate_imports(prog);
-			for (decl in prog) {
-				when (decl) {
-					is FnDecl as f -> self.walk_fn(decl, f, false);
-					is ImplDecl as im -> {
+		val pk = self.ast[self.doc_ast].kind;
+		if (pk is AstDeclKind.Program as prog) {
+			self.check_duplicate_imports(prog.decls);
+			for (i in 0..<prog.decls.count) {
+				val did = self.ast.decl_at(prog.decls, i);
+				val dk = self.ast[did].kind;
+				when (dk) {
+					is AstDeclKind.Fn as f -> self.walk_fn(did, f.name, f.type_params, f.params, f.return_type, f.body, false);
+					is AstDeclKind.Impl as im -> {
 						val prev_gen = self.in_generic;
 						if (!im.type_params.empty()) self.in_generic = true;
-						for (m in im.methods) {
-							if (m is FnDecl as mf) self.walk_fn(m, mf, false);
+						for (j in 0..<im.methods.count) {
+							val mid = self.ast.decl_at(im.methods, j);
+							val mk = self.ast[mid].kind;
+							if (mk is AstDeclKind.Fn as mf) self.walk_fn(mid, mf.name, mf.type_params, mf.params, mf.return_type, mf.body, false);
 						}
 						self.in_generic = prev_gen;
 					}
-					is ObjectDecl as obj -> {
-						for (cnode in obj.consts) {
-							if (cnode is ConstDecl as oc) self.walk_expr(oc.value);
+					is AstDeclKind.Object as obj -> {
+						for (j in 0..<obj.consts.count) {
+							val ck = self.ast[self.ast.decl_at(obj.consts, j)].kind;
+							if (ck is AstDeclKind.Const as oc && oc.value is .SOME as ov) self.walk_expr(ov.value);
 						}
-						for (m in obj.methods) {
-							if (m is FnDecl as mf) self.walk_fn(m, mf, false);
+						for (j in 0..<obj.methods.count) {
+							val mid = self.ast.decl_at(obj.methods, j);
+							val mk = self.ast[mid].kind;
+							if (mk is AstDeclKind.Fn as mf) self.walk_fn(mid, mf.name, mf.type_params, mf.params, mf.return_type, mf.body, false);
 						}
 					}
-					is TraitDecl as tr -> for (m in tr.methods) {
-						if (m is FnDecl as tm) self.walk_fn(m, tm, true);
+					is AstDeclKind.Trait as tr -> {
+						for (j in 0..<tr.methods.count) {
+							val mid = self.ast.decl_at(tr.methods, j);
+							val mk = self.ast[mid].kind;
+							if (mk is AstDeclKind.Fn as tm) self.walk_fn(mid, tm.name, tm.type_params, tm.params, tm.return_type, tm.body, true);
+						}
 					}
-					is ConstDecl as c -> self.walk_expr(c.value);
-					is StructDecl as st -> for (fld in st.fields) {
-						self.walk_expr(fld.default_val);
+					is AstDeclKind.Const as c -> {
+						if (c.value is .SOME as cv) self.walk_expr(cv.value);
 					}
+					is AstDeclKind.Struct as st -> {
+						for (j in 0..<st.fields.count) {
+							val fld = self.ast.struct_field_at(st.fields, j);
+							if (fld.default_val is .SOME as dv) self.walk_expr(dv.value);
+						}
+					}
+					else -> {}
 				}
 			}
 		}
@@ -1753,27 +1969,30 @@ impl LintCollector {
 }
 
 pub fn collect_lint_diagnostics_and_fixes(
-	doc_ast: ?*AstNode,
-	symtab: ?*SymbolTable,
+	ast: *AstStore,
+	doc_ast: Option<DeclId>,
+	types: ?*TypeStore,
+	symtab: ?*SymbolStore,
 	has_symtab: bool,
 	*tokens: List<Token>,
 	source: str,
 	diags_out: &List<LspDiagnostic>,
 	fixes_out: &List<LintFix>,
 	workspace_root: str = "",
-	ruleset: ?*KblintRuleSet = null
+	ruleset: ?*KblintRuleSet = null,
+	lint_facts: ?*LspLintFacts = null
 ) {
-	val root = doc_ast ?: return;
-	val file_id = root.span.file_id;
+	if (doc_ast is .NONE) return;
+	val root = doc_ast.unwrap_or(DeclId(0));
+	val file_id = ast.decl_span(root).file_id;
 	var owned_rs = KblintRuleSet();
-	var owns_rs = false;
 	var active_rs = ruleset;
 	if (active_rs == null) {
 		owned_rs = load_kblint_ruleset(workspace_root);
-		owns_rs = true;
 		active_rs = owned_rs;
 	}
-	var collector = LintCollector(root, tokens.clone(), SourceMapper(source), symtab, has_symtab, file_id, active_rs);
+	var collector = LintCollector(ast, root, tokens.clone(), SourceMapper(source), types, symtab, has_symtab, file_id, active_rs);
+	collector.lint_facts = lint_facts;
 	collector.collect();
 	for (d in collector.diags) {
 		diags_out += LspDiagnostic(

@@ -3,7 +3,7 @@ mod lsp;
 use std.ascii.*;
 use std.collections.*;
 use std.filesystem.*;
-use std.memory.Arena;
+use std.option.Option;
 use std.string.*;
 
 use compiler.ast.*;
@@ -274,7 +274,7 @@ pub struct KblintRule {
 	pub id: str,
 	pub code: str,
 	pub is_stmt: bool,
-	pub pattern: *AstNode,
+	pub pattern: AstRef,
 	pub where_expr: str,
 	pub fix_tpl: str,
 	pub title_tpl: str,
@@ -287,7 +287,7 @@ pub struct KblintRuleSet {
 	pub expr_rules: List<KblintRule> = List(),
 	pub stmt_rules: List<KblintRule> = List(),
 	pub disabled_codes: HashSet<str> = HashSet(),
-	pub arena: Arena = Arena.empty()
+	pub ast: AstStore = AstStore()
 }
 
 impl KblintRuleSet {
@@ -297,7 +297,7 @@ impl KblintRuleSet {
 }
 
 struct KblintBindings {
-	pub nodes: HashMap<str, *AstNode> = HashMap(),
+	pub nodes: HashMap<str, AstRef> = HashMap(),
 	pub texts: HashMap<str, str> = HashMap()
 }
 
@@ -382,17 +382,17 @@ fn kblint_strip_quotes(s: str): str {
 	return t;
 }
 
-fn kblint_parse_pattern_ast(raw: str, is_stmt: bool, arena: &Arena): ?*AstNode {
+fn kblint_parse_pattern_ast(raw: str, is_stmt: bool, ast: &AstStore): Option<AstRef> {
 	val desugared = desugar_kblint_pattern(raw);
-	if (desugared.empty()) return null;
+	if (desugared.empty()) return Option<AstRef>.NONE;
 	var lex = Lexer(desugared);
 	val toks = lex.tokenize();
-	if (toks.empty()) return null;
-	var parser = Parser(toks, arena);
-	val node: *AstNode = if (is_stmt) parser.parse_statement() else parser.parse_expression(Precedence.ASSIGN);
-	val ok = parser.errors.empty();
-	if (!ok) return null;
-	return node;
+	if (toks.empty()) return Option<AstRef>.NONE;
+	var parser = Parser(toks, ast);
+	val ref = if (is_stmt) AstRef.Stmt(parser.parse_statement())
+		else AstRef.Expr(parser.parse_expression(Precedence.ASSIGN));
+	if (!parser.errors.empty()) return Option<AstRef>.NONE;
+	return Option<AstRef>.SOME(ref);
 }
 
 fn kblint_parse_disable_list(val_str: str, out: &HashSet<str>) {
@@ -467,9 +467,11 @@ pub fn parse_kblint_source(src: str, ruleset: &KblintRuleSet) {
 		}
 
 		if (match_str.empty() || msg_str.empty()) continue;
-		val pat_node = kblint_parse_pattern_ast(match_str, is_stmt, ruleset.arena) ?: continue;
+		val pat_opt = kblint_parse_pattern_ast(match_str, is_stmt, ruleset.ast);
+		if (pat_opt is .NONE) continue;
+		val pat_ref = pat_opt.unwrap_or(AstRef.Expr(ExprId(0)));
 		val rule = KblintRule(
-			rule_id, code, is_stmt, pat_node, where_str,
+			rule_id, code, is_stmt, pat_ref, where_str,
 			fix_str, title_str, msg_str, severity, unnecessary
 		);
 		if (is_stmt) ruleset.stmt_rules += rule;
@@ -485,7 +487,7 @@ pub fn find_workspace_kblint_path(workspace_root: str): str {
 }
 
 pub fn load_kblint_ruleset(workspace_root: str = "", extra_kblint_src: str = ""): KblintRuleSet {
-	var rs = KblintRuleSet(List<KblintRule>(), List<KblintRule>(), HashSet<str>(), Arena(65536));
+	var rs = KblintRuleSet(List<KblintRule>(), List<KblintRule>(), HashSet<str>(), AstStore());
 	parse_kblint_source(BUILTIN_KBLINT_RULES, rs);
 	val ws_file = find_workspace_kblint_path(workspace_root);
 	if (!ws_file.empty()) {
@@ -502,73 +504,85 @@ pub fn load_kblint_ruleset(workspace_root: str = "", extra_kblint_src: str = "")
 // AST Structural Equality & Pattern Unifier
 // ============================================================================
 
-fn kblint_unwrap_stmt(node: *AstNode): *AstNode {
-	if (node is BlockStmt as blk && blk.statements.len == 1) {
-		return kblint_unwrap_stmt(blk.statements[0]);
+fn kblint_unwrap_stmt(ast: *AstStore, r: AstRef): AstRef {
+	if (r is AstRef.Stmt as sr) {
+		val sk = ast[sr.id].kind;
+		if (sk is AstStmtKind.Block as blk && blk.statements.count == 1) {
+			return kblint_unwrap_stmt(ast, AstRef.Stmt(ast.stmt_at(blk.statements, 0)));
+		}
+		if (sk is AstStmtKind.Expr as es) return AstRef.Expr(es.expr);
 	}
-	if (node is ExprStmt as es) return es.expr;
-	return node;
+	return r;
 }
 
-fn kblint_ast_equal(a: ?*AstNode, b: ?*AstNode): bool {
-	if (a == null && b == null) return true;
-	if (a == null || b == null) return false;
-	val na = a.unwrap_group();
-	val nb = b.unwrap_group();
-	return when (na) {
-		is IdentifierExpr as ia -> {
-			if (nb is IdentifierExpr as ib) yield ia.name == ib.name;
-			yield false;
-		}
-		is LiteralExpr as la -> {
-			if (nb is LiteralExpr as lb) yield la.literal_kind == lb.literal_kind && la.raw_text == lb.raw_text;
-			yield false;
-		}
-		is MemberExpr as ma -> {
-			if (nb is MemberExpr as mb) yield ma.is_safe == mb.is_safe
-				&& ma.member == mb.member
-				&& kblint_ast_equal(ma.object, mb.object);
-			yield false;
-		}
-		is BinaryExpr as ba -> {
-			if (nb is BinaryExpr as bb) yield ba.op == bb.op
-				&& kblint_ast_equal(ba.left, bb.left)
-				&& kblint_ast_equal(ba.right, bb.right);
-			yield false;
-		}
-		is UnaryExpr as ua -> {
-			if (nb is UnaryExpr as ub) yield ua.op == ub.op
-				&& ua.is_postfix == ub.is_postfix
-				&& kblint_ast_equal(ua.operand, ub.operand);
-			yield false;
-		}
-		is IndexExpr as ixa -> {
-			if (nb is IndexExpr as ixb) yield kblint_ast_equal(ixa.target, ixb.target)
-				&& kblint_ast_equal(ixa.index, ixb.index);
-			yield false;
-		}
-		is CallExpr as ca -> {
-			if (nb is CallExpr as cb && ca.args.len == cb.args.len) {
-				if (!kblint_ast_equal(ca.callee, cb.callee)) yield false;
-				for (i, a in ca.args) {
-					if (!kblint_ast_equal(a, cb.args[i])) yield false;
-				}
-				yield true;
+fn kblint_unwrap_es(ast: *AstStore, es: ExprOrStmt): AstRef => when (es) {
+	is .Expr as e -> AstRef.Expr(ast.unwrap_group(e.id));
+	is .Stmt as s -> kblint_unwrap_stmt(ast, AstRef.Stmt(s.id));
+};
+
+fn kblint_ast_equal(a_ast: *AstStore, a: AstRef, b_ast: *AstStore, b: AstRef): bool {
+	if (a is AstRef.Expr as ae && b is AstRef.Expr as be) {
+		val na = a_ast[a_ast.unwrap_group(ae.id)].kind;
+		val nb = b_ast[b_ast.unwrap_group(be.id)].kind;
+		return when (na) {
+			is AstExprKind.Ident as ia -> {
+				if (nb is AstExprKind.Ident as ib) yield ia.name == ib.name;
+				yield false;
 			}
-			yield false;
+			is AstExprKind.Literal as la -> {
+				if (nb is AstExprKind.Literal as lb) yield la.literal_kind == lb.literal_kind && la.raw_text == lb.raw_text;
+				yield false;
+			}
+			is AstExprKind.Member as ma -> {
+				if (nb is AstExprKind.Member as mb) yield ma.is_safe == mb.is_safe
+					&& ma.member == mb.member
+					&& kblint_ast_equal(a_ast, AstRef.Expr(ma.object), b_ast, AstRef.Expr(mb.object));
+				yield false;
+			}
+			is AstExprKind.Binary as ba -> {
+				if (nb is AstExprKind.Binary as bb) yield ba.op == bb.op
+					&& kblint_ast_equal(a_ast, AstRef.Expr(ba.left), b_ast, AstRef.Expr(bb.left))
+					&& kblint_ast_equal(a_ast, AstRef.Expr(ba.right), b_ast, AstRef.Expr(bb.right));
+				yield false;
+			}
+			is AstExprKind.Unary as ua -> {
+				if (nb is AstExprKind.Unary as ub) yield ua.op == ub.op
+					&& ua.is_postfix == ub.is_postfix
+					&& kblint_ast_equal(a_ast, AstRef.Expr(ua.operand), b_ast, AstRef.Expr(ub.operand));
+				yield false;
+			}
+			is AstExprKind.Index as ixa -> {
+				if (nb is AstExprKind.Index as ixb) yield kblint_ast_equal(a_ast, AstRef.Expr(ixa.target), b_ast, AstRef.Expr(ixb.target))
+					&& kblint_ast_equal(a_ast, AstRef.Expr(ixa.index), b_ast, AstRef.Expr(ixb.index));
+				yield false;
+			}
+			is AstExprKind.Call as ca -> {
+				if (nb is AstExprKind.Call as cb && ca.args.count == cb.args.count) {
+					if (!kblint_ast_equal(a_ast, AstRef.Expr(ca.callee), b_ast, AstRef.Expr(cb.callee))) yield false;
+					for (i in 0..<ca.args.count) {
+						if (!kblint_ast_equal(a_ast, AstRef.Expr(a_ast.expr_at(ca.args, i)), b_ast, AstRef.Expr(b_ast.expr_at(cb.args, i)))) yield false;
+					}
+					yield true;
+				}
+				yield false;
+			}
+			else -> false;
+		};
+	}
+	if (a is AstRef.TypeRef as at && b is AstRef.TypeRef as bt) {
+		val ta = a_ast[at.id].kind;
+		val tb = b_ast[bt.id].kind;
+		if (ta is AstTypeKind.Named as na && tb is AstTypeKind.Named as nb) {
+			return na.name == nb.name && na.type_args.count == nb.type_args.count;
 		}
-		is NamedType as ta -> {
-			if (nb is NamedType as tb) yield ta.name == tb.name && ta.type_args.len == tb.type_args.len;
-			yield false;
-		}
-		else -> false;
-	};
+	}
+	return false;
 }
 
-fn kblint_bind_node(bindings: &KblintBindings, name: str, target: *AstNode): bool {
+fn kblint_bind_node(ast: *AstStore, bindings: &KblintBindings, name: str, target: AstRef): bool {
 	val existing = bindings.nodes[name];
 	if (existing != null) {
-		return kblint_ast_equal(existing.read(), target);
+		return kblint_ast_equal(ast, existing.read(), ast, target);
 	}
 	bindings.nodes[name] = target;
 	return true;
@@ -583,77 +597,158 @@ fn kblint_bind_text(bindings: &KblintBindings, name: str, text: str): bool {
 	return true;
 }
 
+fn kblint_match_expr(
+	pat_ast: *AstStore,
+	pat_eid: ExprId,
+	tgt_ast: *AstStore,
+	tgt_eid: ExprId,
+	*tokens: List<Token>,
+	mapper: *SourceMapper,
+	bindings: &KblintBindings
+): bool => kblint_match_node(pat_ast, AstRef.Expr(pat_eid), tgt_ast, AstRef.Expr(tgt_eid), tokens, mapper, bindings);
+
 fn kblint_match_node(
-	pat: *AstNode,
-	target: *AstNode,
+	pat_ast: *AstStore,
+	pat: AstRef,
+	tgt_ast: *AstStore,
+	target: AstRef,
 	*tokens: List<Token>,
 	mapper: *SourceMapper,
 	bindings: &KblintBindings
 ): bool {
-	// Pattern metavariable: expression or type wildcard
-	if (pat is IdentifierExpr as pid) {
-		val mname = kblint_meta_var_name(pid.name);
-		if (!mname.empty()) {
-			return kblint_bind_node(bindings, mname, target);
+	// Pattern metavariable: expression wildcard
+	if (pat is AstRef.Expr as pe) {
+		val pk = pat_ast[pe.id].kind;
+		if (pk is AstExprKind.Ident as pid) {
+			val mname = kblint_meta_var_name(pid.name);
+			if (!mname.empty()) {
+				return kblint_bind_node(tgt_ast, bindings, mname, target);
+			}
+			if (target is AstRef.Expr as te) {
+				val tk = tgt_ast[te.id].kind;
+				if (tk is AstExprKind.Ident as tid) {
+					if (pid.name == tid.name || tid.name.ends_with("__${pid.name}")) return true;
+					val sp = tgt_ast.expr_span(te.id);
+					val (tel, tec) = expr_end_pos(tgt_ast, tokens, te.id);
+					return mapper.slice_pos(sp.line, sp.col, tel, tec).trim() == pid.name;
+				}
+			}
+			return false;
 		}
-		if (target is IdentifierExpr as tid) {
-			if (pid.name == tid.name || tid.name.ends_with("__${pid.name}")) return true;
-			val (tel, tec) = expr_end_pos(tokens, target);
-			return mapper.slice_pos(target.span.line, target.span.col, tel, tec).trim() == pid.name;
-		}
-		return false;
 	}
-	if (pat is NamedType as pnt) {
-		val mname = kblint_meta_var_name(pnt.name);
-		if (!mname.empty()) {
-			val (tel, tec) = type_end_pos(tokens, target);
-			val ty_txt = mapper.slice_pos(target.span.line, target.span.col, tel, tec).trim();
-			if (ty_txt.empty()) return false;
-			if (!kblint_bind_node(bindings, mname, target)) return false;
-			return kblint_bind_text(bindings, mname, ty_txt);
+	// Pattern metavariable: type wildcard
+	if (pat is AstRef.TypeRef as pt) {
+		val pk = pat_ast[pt.id].kind;
+		if (pk is AstTypeKind.Named as pnt) {
+			val mname = kblint_meta_var_name(pnt.name);
+			if (!mname.empty()) {
+				if (target is AstRef.TypeRef as tt) {
+					val sp = tgt_ast.type_span(tt.id);
+					val (tel, tec) = type_end_pos(tgt_ast, tokens, tt.id);
+					val ty_txt = mapper.slice_pos(sp.line, sp.col, tel, tec).trim();
+					if (ty_txt.empty()) return false;
+					if (!kblint_bind_node(tgt_ast, bindings, mname, target)) return false;
+					return kblint_bind_text(bindings, mname, ty_txt);
+				}
+				return false;
+			}
+			if (target is AstRef.TypeRef as tt) {
+				val tk = tgt_ast[tt.id].kind;
+				if (tk is AstTypeKind.Named as tnt) return pnt.name == tnt.name;
+			}
+			return false;
 		}
-		if (target is NamedType as tnt) return pnt.name == tnt.name;
-		return false;
 	}
 
 	// Unwrap single-statement BlockStmt / ExprStmt when matching statements
-	if (pat is ExprStmt as pes) {
-		val t_un = kblint_unwrap_stmt(target);
-		return kblint_match_node(pes.expr, t_un, tokens, mapper, bindings);
+	if (pat is AstRef.Stmt as ps) {
+		val psk = pat_ast[ps.id].kind;
+		if (psk is AstStmtKind.Expr as pes) {
+			val t_un = kblint_unwrap_stmt(tgt_ast, target);
+			return kblint_match_node(pat_ast, AstRef.Expr(pes.expr), tgt_ast, t_un, tokens, mapper, bindings);
+		}
+		if (psk is AstStmtKind.If as pif) {
+			if (target is AstRef.Stmt as ts) {
+				val tsk = tgt_ast[ts.id].kind;
+				if (tsk is AstStmtKind.If as tif) {
+					if (pif.else_branch.is_none() != tif.else_branch.is_none()) return false;
+					if (!kblint_match_expr(pat_ast, pif.condition, tgt_ast, tif.condition, tokens, mapper, bindings)) return false;
+					val p_then = kblint_unwrap_stmt(pat_ast, AstRef.Stmt(pif.then_branch));
+					val t_then = kblint_unwrap_stmt(tgt_ast, AstRef.Stmt(tif.then_branch));
+					if (!kblint_match_node(pat_ast, p_then, tgt_ast, t_then, tokens, mapper, bindings)) return false;
+					bindings.nodes["then_stmt"] = t_then;
+					if (pif.else_branch is .SOME as peb && tif.else_branch is .SOME as teb) {
+						val p_else = kblint_unwrap_stmt(pat_ast, AstRef.Stmt(peb.value));
+						val t_else = kblint_unwrap_stmt(tgt_ast, AstRef.Stmt(teb.value));
+						if (!kblint_match_node(pat_ast, p_else, tgt_ast, t_else, tokens, mapper, bindings)) return false;
+						bindings.nodes["else_stmt"] = t_else;
+					}
+					return true;
+				}
+			}
+			return false;
+		}
+		if (psk is AstStmtKind.Return as prs) {
+			val t_un = kblint_unwrap_stmt(tgt_ast, target);
+			if (t_un is AstRef.Stmt as ts) {
+				val tsk = tgt_ast[ts.id].kind;
+				if (tsk is AstStmtKind.Return as trs) {
+					if (prs.value.is_none() && trs.value.is_none()) return true;
+					if (prs.value is .SOME as pv && trs.value is .SOME as tv) {
+						return kblint_match_expr(pat_ast, pv.value, tgt_ast, tv.value, tokens, mapper, bindings);
+					}
+				}
+			}
+			return false;
+		}
+		return false;
 	}
 
-	return when (pat) {
-		is LiteralExpr as pl -> {
-			if (target is LiteralExpr as tl) {
+	if (pat !is AstRef.Expr || target !is AstRef.Expr) return false;
+	val pe = when (pat) {
+		is AstRef.Expr as e -> e.id;
+		else -> ExprId(0);
+	};
+	val te = when (target) {
+		is AstRef.Expr as e -> e.id;
+		else -> ExprId(0);
+	};
+	val pk = pat_ast[pe].kind;
+	val tk = tgt_ast[te].kind;
+
+	return when (pk) {
+		is AstExprKind.Literal as pl -> {
+			if (tk is AstExprKind.Literal as tl) {
 				yield pl.literal_kind == tl.literal_kind && pl.raw_text == tl.raw_text;
 			}
 			yield false;
 		}
-		is GroupExpr as pg -> {
-			if (target is GroupExpr as tg) yield kblint_match_node(pg.expr, tg.expr, tokens, mapper, bindings);
+		is AstExprKind.Group as pg -> {
+			if (tk is AstExprKind.Group as tg) yield kblint_match_expr(pat_ast, pg.expr, tgt_ast, tg.expr, tokens, mapper, bindings);
 			yield false;
 		}
-		is BinaryExpr as pb -> {
-			if (target is BinaryExpr as tb && pb.op == tb.op) {
-				yield kblint_match_node(pb.left, tb.left, tokens, mapper, bindings)
-					&& kblint_match_node(pb.right, tb.right, tokens, mapper, bindings);
+		is AstExprKind.Binary as pb -> {
+			if (tk is AstExprKind.Binary as tb && pb.op == tb.op) {
+				yield kblint_match_expr(pat_ast, pb.left, tgt_ast, tb.left, tokens, mapper, bindings)
+					&& kblint_match_expr(pat_ast, pb.right, tgt_ast, tb.right, tokens, mapper, bindings);
 			}
 			yield false;
 		}
-		is UnaryExpr as pu -> {
-			if (target is UnaryExpr as tu && pu.op == tu.op && pu.is_postfix == tu.is_postfix) {
+		is AstExprKind.Unary as pu -> {
+			if (tk is AstExprKind.Unary as tu && pu.op == tu.op && pu.is_postfix == tu.is_postfix) {
 				// For prefix `!`, verify the source token is literally `!` (not synthetic `!in`/`!is`)
 				if (!pu.is_postfix && pu.op == TokenType.BANG) {
-					val tok_idx = find_token_index_exact(tokens, target.span.line, target.span.col) !: yield false;
+					val sp = tgt_ast.expr_span(te);
+					val tok_idx = find_token_index_exact(tokens, sp.line, sp.col) !: yield false;
 					if (tokens[tok_idx].type != TokenType.BANG) yield false;
 				}
-				yield kblint_match_node(pu.operand, tu.operand, tokens, mapper, bindings);
+				yield kblint_match_expr(pat_ast, pu.operand, tgt_ast, tu.operand, tokens, mapper, bindings);
 			}
 			yield false;
 		}
-		is MemberExpr as pm -> {
-			if (target is MemberExpr as tm && pm.is_safe == tm.is_safe) {
-				if (!kblint_match_node(pm.object, tm.object, tokens, mapper, bindings)) yield false;
+		is AstExprKind.Member as pm -> {
+			if (tk is AstExprKind.Member as tm && pm.is_safe == tm.is_safe) {
+				if (!kblint_match_expr(pat_ast, pm.object, tgt_ast, tm.object, tokens, mapper, bindings)) yield false;
 				val mname = kblint_meta_var_name(pm.member);
 				if (!mname.empty()) {
 					yield kblint_bind_text(bindings, mname, tm.member);
@@ -662,86 +757,72 @@ fn kblint_match_node(
 			}
 			yield false;
 		}
-		is CallExpr as pc -> {
-			if (target is CallExpr as tc) {
-				if (!kblint_match_node(pc.callee, tc.callee, tokens, mapper, bindings)) yield false;
-				if (pc.args.len == 1 && pc.args[0] is IdentifierExpr as paid) {
-					val rname = kblint_meta_rest_name(paid.name);
-					if (!rname.empty()) {
-						var args_txt = "";
-						if (!tc.args.empty()) {
-							val (asl, asc) = expr_start_pos(tc.args[0]);
-							val (ael, aec) = expr_end_pos(tokens, tc.args.last()!);
-							args_txt = mapper.slice_pos(asl, asc, ael, aec).trim();
+		is AstExprKind.Call as pc -> {
+			if (tk is AstExprKind.Call as tc) {
+				if (!kblint_match_expr(pat_ast, pc.callee, tgt_ast, tc.callee, tokens, mapper, bindings)) yield false;
+				if (pc.args.count == 1) {
+					val pa0k = pat_ast[pat_ast.expr_at(pc.args, 0)].kind;
+					if (pa0k is AstExprKind.Ident as paid) {
+						val rname = kblint_meta_rest_name(paid.name);
+						if (!rname.empty()) {
+							var args_txt = "";
+							if (!tc.args.empty()) {
+								val a0 = tgt_ast.expr_at(tc.args, 0);
+								val alast = tgt_ast.expr_at(tc.args, tc.args.count - 1);
+								val (asl, asc) = expr_start_pos(tgt_ast, a0);
+								val (ael, aec) = expr_end_pos(tgt_ast, tokens, alast);
+								args_txt = mapper.slice_pos(asl, asc, ael, aec).trim();
+							}
+							yield kblint_bind_text(bindings, rname, args_txt);
 						}
-						yield kblint_bind_text(bindings, rname, args_txt);
 					}
 				}
-				if (pc.args.len != tc.args.len) yield false;
-				for (i, a in pc.args) {
-					if (!kblint_match_node(a, tc.args[i], tokens, mapper, bindings)) yield false;
+				if (pc.args.count != tc.args.count) yield false;
+				for (i in 0..<pc.args.count) {
+					if (!kblint_match_expr(pat_ast, pat_ast.expr_at(pc.args, i), tgt_ast, tgt_ast.expr_at(tc.args, i), tokens, mapper, bindings)) yield false;
 				}
 				yield true;
 			}
 			yield false;
 		}
-		is IndexExpr as pix -> {
-			if (target is IndexExpr as tix) {
-				yield kblint_match_node(pix.target, tix.target, tokens, mapper, bindings)
-					&& kblint_match_node(pix.index, tix.index, tokens, mapper, bindings);
+		is AstExprKind.Index as pix -> {
+			if (tk is AstExprKind.Index as tix) {
+				yield kblint_match_expr(pat_ast, pix.target, tgt_ast, tix.target, tokens, mapper, bindings)
+					&& kblint_match_expr(pat_ast, pix.index, tgt_ast, tix.index, tokens, mapper, bindings);
 			}
 			yield false;
 		}
-		is IsExpr as pis -> {
-			if (target is IsExpr as tis && pis.expr != null && tis.expr != null) {
-				if (!kblint_match_node(pis.expr, tis.expr, tokens, mapper, bindings)) yield false;
-				yield kblint_match_node(pis.target_type, tis.target_type, tokens, mapper, bindings);
+		is AstExprKind.Is as pis -> {
+			if (tk is AstExprKind.Is as tis && pis.expr is .SOME as pe_ex && tis.expr is .SOME as te_ex) {
+				if (!kblint_match_expr(pat_ast, pe_ex.value, tgt_ast, te_ex.value, tokens, mapper, bindings)) yield false;
+				if (pis.targets.empty() || tis.targets.empty()) yield false;
+				yield kblint_match_node(
+					pat_ast, AstRef.TypeRef(pat_ast.type_ref_at(pis.targets, 0)),
+					tgt_ast, AstRef.TypeRef(tgt_ast.type_ref_at(tis.targets, 0)),
+					tokens, mapper, bindings
+				);
 			}
 			yield false;
 		}
-		is CastExpr as pcs -> {
-			if (target is CastExpr as tcs && pcs.expr != null && tcs.expr != null) {
-				if (!kblint_match_node(pcs.expr, tcs.expr, tokens, mapper, bindings)) yield false;
-				yield kblint_match_node(pcs.target_type, tcs.target_type, tokens, mapper, bindings);
+		is AstExprKind.Cast as pcs -> {
+			if (tk is AstExprKind.Cast as tcs) {
+				if (!kblint_match_expr(pat_ast, pcs.expr, tgt_ast, tcs.expr, tokens, mapper, bindings)) yield false;
+				yield kblint_match_node(
+					pat_ast, AstRef.TypeRef(pcs.target_type),
+					tgt_ast, AstRef.TypeRef(tcs.target_type),
+					tokens, mapper, bindings
+				);
 			}
 			yield false;
 		}
-		is IfExpr as pie -> {
-			if (target is IfExpr as tie) {
-				if (!kblint_match_node(pie.condition, tie.condition, tokens, mapper, bindings)) yield false;
-				if (!kblint_match_node(pie.then_branch, tie.then_branch, tokens, mapper, bindings)) yield false;
-				if (!kblint_match_node(pie.else_branch, tie.else_branch, tokens, mapper, bindings)) yield false;
-				bindings.nodes["then"] = tie.then_branch;
-				bindings.nodes["else"] = tie.else_branch;
+		is AstExprKind.If as pie -> {
+			if (tk is AstExprKind.If as tie) {
+				if (!kblint_match_expr(pat_ast, pie.condition, tgt_ast, tie.condition, tokens, mapper, bindings)) yield false;
+				if (!kblint_match_expr(pat_ast, pie.then_branch, tgt_ast, tie.then_branch, tokens, mapper, bindings)) yield false;
+				if (!kblint_match_expr(pat_ast, pie.else_branch, tgt_ast, tie.else_branch, tokens, mapper, bindings)) yield false;
+				bindings.nodes["then"] = AstRef.Expr(tie.then_branch);
+				bindings.nodes["else"] = AstRef.Expr(tie.else_branch);
 				yield true;
-			}
-			yield false;
-		}
-		is IfStmt as pif -> {
-			if (target is IfStmt as tif) {
-				if ((pif.else_branch == null) != (tif.else_branch == null)) yield false;
-				if (!kblint_match_node(pif.condition, tif.condition, tokens, mapper, bindings)) yield false;
-				val p_then = kblint_unwrap_stmt(pif.then_branch);
-				val t_then = kblint_unwrap_stmt(tif.then_branch);
-				if (!kblint_match_node(p_then, t_then, tokens, mapper, bindings)) yield false;
-				bindings.nodes["then_stmt"] = t_then;
-				if (pif.else_branch != null && tif.else_branch != null) {
-					val p_else = kblint_unwrap_stmt(pif.else_branch);
-					val t_else = kblint_unwrap_stmt(tif.else_branch);
-					if (!kblint_match_node(p_else, t_else, tokens, mapper, bindings)) yield false;
-					bindings.nodes["else_stmt"] = t_else;
-				}
-				yield true;
-			}
-			yield false;
-		}
-		is ReturnStmt as prs -> {
-			val t_un = kblint_unwrap_stmt(target);
-			if (t_un is ReturnStmt as trs) {
-				if (prs.value == null && trs.value == null) yield true;
-				if (prs.value != null && trs.value != null) {
-					yield kblint_match_node(prs.value, trs.value, tokens, mapper, bindings);
-				}
 			}
 			yield false;
 		}
@@ -754,6 +835,7 @@ fn kblint_match_node(
 // ============================================================================
 
 fn kblint_binding_text(
+	ast: *AstStore,
 	name: str,
 	bindings: *KblintBindings,
 	*tokens: List<Token>,
@@ -763,17 +845,34 @@ fn kblint_binding_text(
 	if (txt_ptr != null) return txt_ptr;
 	val node_ptr = bindings.nodes[name];
 	if (node_ptr == null) return "";
-	val n = node_ptr.read();
-	val (sl, sc) = expr_start_pos(n);
-	val (el, ec) = expr_end_pos(tokens, n);
-	return mapper.slice_pos(sl, sc, el, ec).trim();
+	val r = node_ptr.read();
+	return when (r) {
+		is AstRef.Expr as e -> {
+			val (sl, sc) = expr_start_pos(ast, e.id);
+			val (el, ec) = expr_end_pos(ast, tokens, e.id);
+			yield mapper.slice_pos(sl, sc, el, ec).trim();
+		}
+		is AstRef.TypeRef as t -> {
+			val sp = ast.type_span(t.id);
+			val (el, ec) = type_end_pos(ast, tokens, t.id);
+			yield mapper.slice_pos(sp.line, sp.col, el, ec).trim();
+		}
+		is AstRef.Stmt as s -> {
+			val sp = ast.stmt_span(s.id);
+			val (el, ec) = stmt_end_pos(ast, tokens, s.id);
+			yield mapper.slice_pos(sp.line, sp.col, el, ec).trim();
+		}
+		else -> "";
+	};
 }
 
 fn kblint_eval_atom(
+	ast: *AstStore,
 	atom: str,
-	matched_node: *AstNode,
+	matched_node: AstRef,
 	bindings: *KblintBindings,
-	symtab: ?*SymbolTable,
+	types: ?*TypeStore,
+	symtab: ?*SymbolStore,
 	has_symtab: bool,
 	*tokens: List<Token>,
 	mapper: *SourceMapper
@@ -789,100 +888,178 @@ fn kblint_eval_atom(
 	val parts = raw_args.split(',');
 	var arg0_name = if (!parts.empty()) parts[0].trim() else "";
 	if (arg0_name.starts_with("$")) arg0_name = arg0_name.slice(1);
-	var arg0_node: ?*AstNode = null;
+	var arg0_ref = Option<AstRef>.NONE;
 	if (arg0_name == "node") {
-		arg0_node = matched_node;
+		arg0_ref = Option<AstRef>.SOME(matched_node);
 	} else {
 		val p = bindings.nodes[arg0_name];
-		if (p != null) arg0_node = p.read();
+		if (p != null) arg0_ref = Option<AstRef>.SOME(p.read());
 	}
 
 	return when (fn_name) {
 		"is_bool" -> {
-			val n = arg0_node ?: return false;
-			if (!has_symtab) yield true;
-			val ty = symtab?.get_node_type(n) ?: return false;
-			yield ty.kind == DataType.BOOL;
+			if (arg0_ref is .NONE) yield false;
+			val r = arg0_ref.unwrap_or(AstRef.Expr(ExprId(0)));
+			if (r !is AstRef.Expr) yield false;
+			val eid = when (r) { is AstRef.Expr as e -> e.id; else -> ExprId(0); };
+			if (!has_symtab || types == null || symtab == null) yield true;
+			val ts = types ?: yield true;
+			val st = symtab ?: yield true;
+			val ty_opt = st.get_expr_type(eid);
+			if (ty_opt is .SOME as ty) yield ts.type_kind(ty.value) == DataType.BOOL;
+			yield false;
 		}
 		"is_nullable_ptr" -> {
-			val n = arg0_node ?: return false;
+			if (arg0_ref is .NONE) yield false;
+			val r = arg0_ref.unwrap_or(AstRef.Expr(ExprId(0)));
+			if (r !is AstRef.Expr) yield false;
+			val eid = when (r) { is AstRef.Expr as e -> e.id; else -> ExprId(0); };
 			if (!has_symtab) yield true;
-			val ty = symtab?.get_node_type(n) ?: return false;
-			if (ty is TypePayload.Pointer as p) yield p.nullable;
+			val ts = types ?: yield true;
+			val st = symtab ?: yield true;
+			val ty_opt = st.get_expr_type(eid);
+			if (ty_opt is .SOME as ty) {
+				val td = ts[ty.value].data;
+				if (td is TypePayload.Pointer as p) yield p.nullable;
+			}
 			yield false;
 		}
 		"is_ptr" -> {
-			val n = arg0_node ?: return false;
+			if (arg0_ref is .NONE) yield false;
+			val r = arg0_ref.unwrap_or(AstRef.Expr(ExprId(0)));
+			if (r !is AstRef.Expr) yield false;
+			val eid = when (r) { is AstRef.Expr as e -> e.id; else -> ExprId(0); };
 			if (!has_symtab) yield true;
-			val ty = symtab?.get_node_type(n) ?: return false;
-			yield ty.kind == DataType.POINTER;
+			val ts = types ?: yield true;
+			val st = symtab ?: yield true;
+			val ty_opt = st.get_expr_type(eid);
+			if (ty_opt is .SOME as ty) yield ts.type_kind(ty.value) == DataType.POINTER;
+			yield false;
 		}
 		"is_void" -> {
-			val n = arg0_node ?: return false;
+			if (arg0_ref is .NONE) yield false;
+			val r = arg0_ref.unwrap_or(AstRef.Expr(ExprId(0)));
+			if (r !is AstRef.Expr) yield false;
+			val eid = when (r) { is AstRef.Expr as e -> e.id; else -> ExprId(0); };
 			if (!has_symtab) yield true;
-			val ty = symtab?.get_node_type(n) ?: return false;
-			yield ty.kind == DataType.NONE;
+			val ts = types ?: yield true;
+			val st = symtab ?: yield true;
+			val ty_opt = st.get_expr_type(eid);
+			if (ty_opt is .SOME as ty) yield ts.type_kind(ty.value) == DataType.NONE;
+			yield false;
 		}
 		"is_safe_nav_type" -> {
-			val n = arg0_node ?: return false;
+			if (arg0_ref is .NONE) yield false;
+			val r = arg0_ref.unwrap_or(AstRef.Expr(ExprId(0)));
+			if (r !is AstRef.Expr) yield false;
+			val eid = when (r) { is AstRef.Expr as e -> e.id; else -> ExprId(0); };
 			if (!has_symtab) yield true;
-			val ty = symtab?.get_node_type(n) ?: return false;
-			yield is_safe_nav_compatible_type(ty);
+			val ts = types ?: yield true;
+			val st = symtab ?: yield true;
+			val ty_opt = st.get_expr_type(eid);
+			if (ty_opt is .SOME as ty) yield is_safe_nav_compatible_type(ts, ty.value);
+			yield false;
 		}
 		"is_path" -> {
-			val n = arg0_node ?: return false;
-			yield !simple_path_key(n).empty();
+			if (arg0_ref is .NONE) yield false;
+			val r = arg0_ref.unwrap_or(AstRef.Expr(ExprId(0)));
+			if (r !is AstRef.Expr) yield false;
+			val eid = when (r) { is AstRef.Expr as e -> e.id; else -> ExprId(0); };
+			yield !simple_path_key(ast, eid).empty();
 		}
 		"is_pure" -> {
-			val n = arg0_node ?: return false;
-			yield !expr_has_side_effect(n);
+			if (arg0_ref is .NONE) yield false;
+			val r = arg0_ref.unwrap_or(AstRef.Expr(ExprId(0)));
+			if (r !is AstRef.Expr) yield false;
+			val eid = when (r) { is AstRef.Expr as e -> e.id; else -> ExprId(0); };
+			yield !expr_has_side_effect(ast, eid);
 		}
-		"is_null" -> is_null_lit(arg0_node);
-		"is_block" -> arg0_node != null && (arg0_node is BlockStmt);
-		"is_elvis_complex" -> arg0_node != null && expr_needs_parens_for_elvis_rhs(arg0_node);
+		"is_null" -> {
+			if (arg0_ref is .NONE) yield false;
+			val r = arg0_ref.unwrap_or(AstRef.Expr(ExprId(0)));
+			if (r is AstRef.Expr as e) yield is_null_lit(ast, e.id);
+			yield false;
+		}
+		"is_block" -> {
+			if (arg0_ref is .NONE) yield false;
+			val r = arg0_ref.unwrap_or(AstRef.Expr(ExprId(0)));
+			if (r is AstRef.Stmt as st) yield ast[st.id].kind is AstStmtKind.Block;
+			yield false;
+		}
+		"is_elvis_complex" -> {
+			if (arg0_ref is .NONE) yield false;
+			val r = arg0_ref.unwrap_or(AstRef.Expr(ExprId(0)));
+			if (r is AstRef.Expr as e) yield expr_needs_parens_for_elvis_rhs(ast, e.id);
+			yield false;
+		}
 		"is_self" -> {
-			val n = arg0_node ?: return false;
-			val cur = n.unwrap_group();
-			if (cur is IdentifierExpr as id) yield id.name == "self";
+			if (arg0_ref is .NONE) yield false;
+			val r = arg0_ref.unwrap_or(AstRef.Expr(ExprId(0)));
+			if (r is AstRef.Expr as e) {
+				val ck = ast[ast.unwrap_group(e.id)].kind;
+				if (ck is AstExprKind.Ident as id) yield id.name == "self";
+			}
 			yield false;
 		}
 		"is_negated_op" -> {
-			val n = arg0_node ?: return false;
-			val cur = n.unwrap_group();
-			yield (cur is IsExpr) || is_kw_in_binary(cur);
+			if (arg0_ref is .NONE) yield false;
+			val r = arg0_ref.unwrap_or(AstRef.Expr(ExprId(0)));
+			if (r is AstRef.Expr as e) {
+				val cur = ast.unwrap_group(e.id);
+				yield (ast[cur].kind is AstExprKind.Is) || is_kw_in_binary(ast, cur);
+			}
+			yield false;
 		}
 		"no_alias" -> {
-			val n = arg0_node ?: return false;
-			var cur: *AstNode = n;
-			if (cur is UnaryExpr as un) cur = un.operand;
-			cur = cur.unwrap_group();
-			if (cur is IsExpr as ise) yield ise.alias.empty();
+			if (arg0_ref is .NONE) yield false;
+			val r = arg0_ref.unwrap_or(AstRef.Expr(ExprId(0)));
+			if (r is AstRef.Expr as e) {
+				var cur = e.id;
+				val ck = ast[cur].kind;
+				if (ck is AstExprKind.Unary as un) cur = un.operand;
+				cur = ast.unwrap_group(cur);
+				val uk = ast[cur].kind;
+				if (uk is AstExprKind.Is as ise) yield ise.alias.empty();
+			}
 			yield false;
 		}
 		"followed_by_dot" -> {
-			val n = arg0_node ?: return false;
-			val (el, ec) = expr_end_pos(tokens, n);
-			val tok_idx = find_token_index_at_or_after(tokens, el, ec);
-			yield tok_idx < tokens.len && tokens[tok_idx].type in [TokenType.DOT, TokenType.QUESTION_DOT];
+			if (arg0_ref is .NONE) yield false;
+			val r = arg0_ref.unwrap_or(AstRef.Expr(ExprId(0)));
+			if (r is AstRef.Expr as e) {
+				val (el, ec) = expr_end_pos(ast, tokens, e.id);
+				val tok_idx = find_token_index_at_or_after(tokens, el, ec);
+				yield tok_idx < tokens.len && tokens[tok_idx].type in [TokenType.DOT, TokenType.QUESTION_DOT];
+			}
+			yield false;
 		}
 		"is_single_line" -> {
-			val txt = kblint_binding_text(arg0_name, bindings, tokens, mapper);
+			val txt = kblint_binding_text(ast, arg0_name, bindings, tokens, mapper);
 			yield "\n" !in txt;
 		}
 		"has_method" -> {
-			val n = arg0_node ?: return false;
+			if (arg0_ref is .NONE) yield false;
+			val r = arg0_ref.unwrap_or(AstRef.Expr(ExprId(0)));
+			if (r !is AstRef.Expr) yield false;
+			val eid = when (r) { is AstRef.Expr as e -> e.id; else -> ExprId(0); };
 			if (!has_symtab || parts.len < 2) yield false;
+			val ts = types ?: yield false;
+			val st = symtab ?: yield false;
 			val mname = kblint_strip_quotes(parts[1]);
-			val raw_ty = symtab?.get_node_type(n) ?: return false;
-			val base_ty = when (raw_ty) {
+			val raw_opt = st.get_expr_type(eid);
+			if (raw_opt.is_none()) yield false;
+			val raw_ty = raw_opt.unwrap_or(TypeId(0));
+			val rd = ts[raw_ty].data;
+			val base_ty = when (rd) {
 				is TypePayload.Pointer as p -> p.pointee;
 				else -> raw_ty;
 			};
-			if (base_ty.kind == DataType.STR) {
-				yield symtab?.find_prim_method(DataType.STR, mname) != null;
+			if (ts.type_kind(base_ty) == DataType.STR) {
+				yield ts.find_prim_method(DataType.STR, mname).is_some();
 			}
-			if (base_ty is TypePayload.Struct as sp) {
-				yield sp.info.find_method(mname) != null;
+			val bd = ts[base_ty].data;
+			if (bd is TypePayload.Struct as sp) {
+				yield ts.find_struct_method(sp.sid, mname).is_some();
 			}
 			yield false;
 		}
@@ -891,10 +1068,12 @@ fn kblint_eval_atom(
 }
 
 fn kblint_eval_where(
+	ast: *AstStore,
 	where_str: str,
-	matched_node: *AstNode,
+	matched_node: AstRef,
 	bindings: *KblintBindings,
-	symtab: ?*SymbolTable,
+	types: ?*TypeStore,
+	symtab: ?*SymbolStore,
 	has_symtab: bool,
 	*tokens: List<Token>,
 	mapper: *SourceMapper
@@ -914,7 +1093,7 @@ fn kblint_eval_where(
 				neg = !neg;
 				term = term.slice(1).trim();
 			}
-			val res = kblint_eval_atom(term, matched_node, bindings, symtab, has_symtab, tokens, mapper);
+			val res = kblint_eval_atom(ast, term, matched_node, bindings, types, symtab, has_symtab, tokens, mapper);
 			val final_res = if (neg) !res else res;
 			if (!final_res) {
 				all_ok = false;
@@ -931,6 +1110,7 @@ fn kblint_eval_where(
 // ============================================================================
 
 fn kblint_render_template(
+	ast: *AstStore,
 	tpl: str,
 	bindings: *KblintBindings,
 	*tokens: List<Token>,
@@ -950,9 +1130,14 @@ fn kblint_render_template(
 				if (k < tpl.len) {
 					val inner_name = tpl.slice(j + 1, k).trim();
 					val node_ptr = bindings.nodes[inner_name];
-					val raw_txt = kblint_binding_text(inner_name, bindings, tokens, mapper);
+					val raw_txt = kblint_binding_text(ast, inner_name, bindings, tokens, mapper);
 					if (node_ptr != null && !raw_txt.empty()) {
-						sb += negate_condition_text(node_ptr.read(), raw_txt, tokens, mapper);
+						val nr = node_ptr.read();
+						if (nr is AstRef.Expr as ne) {
+							sb += negate_condition_text(ast, ne.id, raw_txt, tokens, mapper);
+						} else {
+							sb += "!${raw_txt}";
+						}
 					} else {
 						sb += "!${raw_txt}";
 					}
@@ -961,7 +1146,7 @@ fn kblint_render_template(
 				}
 			}
 			val is_rest = j + 2 < tpl.len && tpl[j] == '.' && tpl[j + 1] == '.' && tpl[j + 2] == '.';
-			sb += kblint_binding_text(name, bindings, tokens, mapper);
+			sb += kblint_binding_text(ast, name, bindings, tokens, mapper);
 			i = if (is_rest) j + 3 else j;
 			continue;
 		}
@@ -972,58 +1157,85 @@ fn kblint_render_template(
 }
 
 // Zero-allocation root node pre-filter so non-matching rules skip KblintBindings allocation.
-fn kblint_same_root_kind(pat: *AstNode, target: *AstNode): bool => when (pat) {
-	is IdentifierExpr as pid -> if (!kblint_meta_var_name(pid.name).empty()) true else (target is IdentifierExpr);
-	is BinaryExpr as pb -> {
-		if (target is BinaryExpr as tb) yield pb.op == tb.op;
-		yield false;
+fn kblint_same_root_kind(pat_ast: *AstStore, pat: AstRef, tgt_ast: *AstStore, target: AstRef): bool {
+	if (pat is AstRef.Stmt as ps) {
+		val psk = pat_ast[ps.id].kind;
+		val t_un = kblint_unwrap_stmt(tgt_ast, target);
+		return when (psk) {
+			is AstStmtKind.If -> {
+				if (t_un is AstRef.Stmt as ts) yield tgt_ast[ts.id].kind is AstStmtKind.If;
+				yield false;
+			}
+			is AstStmtKind.Return -> {
+				if (t_un is AstRef.Stmt as ts) yield tgt_ast[ts.id].kind is AstStmtKind.Return;
+				yield false;
+			}
+			is AstStmtKind.Expr as pes -> kblint_same_root_kind(pat_ast, AstRef.Expr(pes.expr), tgt_ast, t_un);
+			else -> true;
+		};
 	}
-	is UnaryExpr as pu -> {
-		if (target is UnaryExpr as tu) yield pu.op == tu.op && pu.is_postfix == tu.is_postfix;
-		yield false;
+	if (pat is AstRef.Expr as pe) {
+		val pk = pat_ast[pe.id].kind;
+		if (pk is AstExprKind.Ident as pid && !kblint_meta_var_name(pid.name).empty()) return true;
+		if (target !is AstRef.Expr) return false;
+		val te = when (target) {
+			is AstRef.Expr as e -> e.id;
+			else -> ExprId(0);
+		};
+		val tk = tgt_ast[te].kind;
+		return when (pk) {
+			is AstExprKind.Ident -> tk is AstExprKind.Ident;
+			is AstExprKind.Binary as pb -> {
+				if (tk is AstExprKind.Binary as tb) yield pb.op == tb.op;
+				yield false;
+			}
+			is AstExprKind.Unary as pu -> {
+				if (tk is AstExprKind.Unary as tu) yield pu.op == tu.op && pu.is_postfix == tu.is_postfix;
+				yield false;
+			}
+			is AstExprKind.Call -> tk is AstExprKind.Call;
+			is AstExprKind.Member as pm -> {
+				if (tk is AstExprKind.Member as tm) yield pm.is_safe == tm.is_safe;
+				yield false;
+			}
+			is AstExprKind.If -> tk is AstExprKind.If;
+			is AstExprKind.Index -> tk is AstExprKind.Index;
+			is AstExprKind.Is -> tk is AstExprKind.Is;
+			is AstExprKind.Cast -> tk is AstExprKind.Cast;
+			is AstExprKind.Group -> tk is AstExprKind.Group;
+			is AstExprKind.Literal -> tk is AstExprKind.Literal;
+			else -> true;
+		};
 	}
-	is CallExpr -> target is CallExpr;
-	is MemberExpr as pm -> {
-		if (target is MemberExpr as tm) yield pm.is_safe == tm.is_safe;
-		yield false;
-	}
-	is IfExpr -> target is IfExpr;
-	is IfStmt -> target is IfStmt;
-	is IndexExpr -> target is IndexExpr;
-	is IsExpr -> target is IsExpr;
-	is CastExpr -> target is CastExpr;
-	is GroupExpr -> target is GroupExpr;
-	is LiteralExpr -> target is LiteralExpr;
-	is ReturnStmt -> kblint_unwrap_stmt(target) is ReturnStmt;
-	is ExprStmt as pes -> kblint_same_root_kind(pes.expr, kblint_unwrap_stmt(target));
-	else -> true;
-};
+	return true;
+}
 
 impl LintCollector {
 
-	fn run_kblint_expr_rules(&self, node: *AstNode): bool {
+	fn run_kblint_expr_rules(&self, eid: ExprId): bool {
 		val rs = self.ruleset ?: return false;
+		val tref = AstRef.Expr(eid);
 		for (rule in rs.expr_rules) {
 			if (rs.is_code_disabled(rule.code)) continue;
-			if (!kblint_same_root_kind(rule.pattern, node)) continue;
+			if (!kblint_same_root_kind(rs.ast, rule.pattern, self.ast, tref)) continue;
 			var bindings = KblintBindings();
-			if (kblint_match_node(rule.pattern, node, self.tokens, self.mapper, bindings)) {
+			if (kblint_match_node(rs.ast, rule.pattern, self.ast, tref, self.tokens, self.mapper, bindings)) {
 				val ok = kblint_eval_where(
-					rule.where_expr, node, bindings,
-					self.symtab, self.has_symtab, self.tokens, self.mapper
+					self.ast, rule.where_expr, tref, bindings,
+					self.types, self.symtab, self.has_symtab, self.tokens, self.mapper
 				);
 				if (ok) {
-					val (sl, sc) = expr_start_pos(node);
-					val (el, ec) = expr_end_pos(self.tokens, node);
-					val msg = kblint_render_template(rule.message_tpl, bindings, self.tokens, self.mapper);
+					val (sl, sc) = expr_start_pos(self.ast, eid);
+					val (el, ec) = expr_end_pos(self.ast, self.tokens, eid);
+					val msg = kblint_render_template(self.ast, rule.message_tpl, bindings, self.tokens, self.mapper);
 					var edits = List<LintEditSpec>();
 					var fix_title = "";
 					if (!rule.fix_tpl.empty()) {
-						val repl = kblint_render_template(rule.fix_tpl, bindings, self.tokens, self.mapper);
+						val repl = kblint_render_template(self.ast, rule.fix_tpl, bindings, self.tokens, self.mapper);
 						if (!repl.empty()) {
 							edits += LintEditSpec(sl, sc, el, ec, repl);
 							fix_title = if (!rule.title_tpl.empty())
-								kblint_render_template(rule.title_tpl, bindings, self.tokens, self.mapper)
+								kblint_render_template(self.ast, rule.title_tpl, bindings, self.tokens, self.mapper)
 							else
 								"Simplify to '${repl}'";
 						}
@@ -1040,34 +1252,36 @@ impl LintCollector {
 		return false;
 	}
 
-	fn run_kblint_stmt_rules(&self, node: *AstNode): bool {
+	fn run_kblint_stmt_rules(&self, sid: StmtId): bool {
 		val rs = self.ruleset ?: return false;
+		val tref = AstRef.Stmt(sid);
+		val sp = self.ast.stmt_span(sid);
 		for (rule in rs.stmt_rules) {
 			if (rs.is_code_disabled(rule.code)) continue;
-			if (!kblint_same_root_kind(rule.pattern, node)) continue;
+			if (!kblint_same_root_kind(rs.ast, rule.pattern, self.ast, tref)) continue;
 			var bindings = KblintBindings();
-			if (kblint_match_node(rule.pattern, node, self.tokens, self.mapper, bindings)) {
+			if (kblint_match_node(rs.ast, rule.pattern, self.ast, tref, self.tokens, self.mapper, bindings)) {
 				val ok = kblint_eval_where(
-					rule.where_expr, node, bindings,
-					self.symtab, self.has_symtab, self.tokens, self.mapper
+					self.ast, rule.where_expr, tref, bindings,
+					self.types, self.symtab, self.has_symtab, self.tokens, self.mapper
 				);
 				if (ok) {
-					val (el, ec) = stmt_end_pos(self.tokens, node);
-					val msg = kblint_render_template(rule.message_tpl, bindings, self.tokens, self.mapper);
+					val (el, ec) = stmt_end_pos(self.ast, self.tokens, sid);
+					val msg = kblint_render_template(self.ast, rule.message_tpl, bindings, self.tokens, self.mapper);
 					var edits = List<LintEditSpec>();
 					var fix_title = "";
 					if (!rule.fix_tpl.empty()) {
-						val repl = kblint_render_template(rule.fix_tpl, bindings, self.tokens, self.mapper);
+						val repl = kblint_render_template(self.ast, rule.fix_tpl, bindings, self.tokens, self.mapper);
 						if (!repl.empty()) {
-							edits += LintEditSpec(node.span.line, node.span.col, el, ec, repl);
+							edits += LintEditSpec(sp.line, sp.col, el, ec, repl);
 							fix_title = if (!rule.title_tpl.empty())
-								kblint_render_template(rule.title_tpl, bindings, self.tokens, self.mapper)
+								kblint_render_template(self.ast, rule.title_tpl, bindings, self.tokens, self.mapper)
 							else
 								"Simplify to '${repl}'";
 						}
 					}
 					self.emit(
-						node.span.line, node.span.col, el, ec,
+						sp.line, sp.col, el, ec,
 						msg, rule.code, rule.unnecessary,
 						fix_title, edits
 					);

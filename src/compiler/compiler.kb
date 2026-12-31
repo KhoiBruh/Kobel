@@ -1,7 +1,6 @@
 mod compiler;
 
 use std.io.*;
-use std.memory.Arena;
 use std.filesystem.*;
 use std.collections.*;
 
@@ -12,15 +11,14 @@ use compiler.driver.*;
  * compiler.compiler — Central Compiler Orchestrator
  *
  * `Compiler` serves as the primary facade and orchestrator for the Kobel
- * compilation subsystem. It owns compilation options and arena lifecycle,
- * and dispatches both single-file compilation and project-level commands
- * (build, run, test, snap, fixpoint).
+ * compilation subsystem. It owns compilation options and dispatches both
+ * single-file compilation and project-level commands (build, run, test, snap,
+ * fixpoint).
  * ============================================================================
  */
 
 pub struct Compiler {
-	pub options: CompileOptions = CompileOptions(),
-	pub arena: Arena = Arena(524288)
+	pub options: CompileOptions = CompileOptions()
 }
 
 impl Compiler {
@@ -29,12 +27,8 @@ impl Compiler {
 	// Compilation Pipeline
 	// ------------------------------------------------------------------------
 
-	pub fn compile(&self): !CompilerErr {
-		self.options.compile_with_arena(self.arena) !: err -> {
-			self.arena.reset();
-			return err;
-		};
-		self.arena.reset();
+	pub fn compile(*self): !CompilerErr {
+		self.options.compile()?;
 	}
 
 	// ------------------------------------------------------------------------

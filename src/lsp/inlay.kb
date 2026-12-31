@@ -2,6 +2,7 @@ mod lsp;
 
 use std.collections.*;
 use std.string.*;
+use std.option.Option;
 
 use compiler.ast.*;
 use compiler.lexer.*;
@@ -13,14 +14,8 @@ use json.*;
  * ============================================================================
  * lsp.inlay — Inferred Type Inlay Hints (`textDocument/inlayHint`)
  *
- * Walks the current document AST with `SymbolTable` type annotations to emit
- * LSP InlayHint items (`kind = 1` / Type) within the requested viewport range:
- *   - Unannotated local `val` / `var` bindings (`VarDeclStmt`)
- *   - Destructuring bindings (`DestructDeclStmt`)
- *   - `for` loop variables (`ForStmt`)
- *   - Error-catch bindings (`expr !: err -> ...`)
- *   - Functions / methods with omitted (inferred) return type (`=> expr`)
- *   - Lambda parameters with omitted types (`{ x -> ... }`)
+ * Walks the current document AST with `TypeStore`/`SymbolStore` annotations to
+ * emit LSP InlayHint items (`kind = 1` / Type) within the requested range.
  * ============================================================================
  */
 
@@ -43,32 +38,35 @@ pub fn strip_module_prefix(name: str): str {
 	return name;
 }
 
-pub fn format_pretty_type(symtab: *SymbolTable, ty: ?*Type): str {
-	val t = ty ?: return "";
+pub fn format_pretty_type(types: *TypeStore, symtab: *SymbolStore, ty_opt: Option<TypeId>): str {
+	if (ty_opt is .NONE) return "";
+	val tid = ty_opt.unwrap_or(TypeId(0));
+	val t = types[tid];
 	if (t.kind == DataType.NONE) return "";
-	return when (t) {
+	return when (t.data) {
 		is TypePayload.Enum as ep -> {
-			val ei = ep.info;
+			val ei = types[ep.eid];
 			if (!ei.name.empty()) yield strip_module_prefix(ei.name);
-			yield t.to_str();
+			yield types.type_name(tid);
 		}
 		is TypePayload.Pointer as ptr -> {
 			val q = if (ptr.nullable) "?" else "";
 			val sym = if (ptr.mutable) "&" else "*";
-			val inner = format_pretty_type(symtab, ptr.pointee);
+			val inner = format_pretty_type(types, symtab, Option<TypeId>.SOME(ptr.pointee));
 			val inner_s = if (inner.empty()) "none" else inner;
 			yield "${q}${sym}${inner_s}";
 		}
-		is TypePayload.Array as arr -> "[${format_pretty_type(symtab, arr.elem)}]";
+		is TypePayload.Array as arr -> "[${format_pretty_type(types, symtab, Option<TypeId>.SOME(arr.elem))}]";
 		is TypePayload.Struct as sp -> {
-			val s = sp.info;
-			val rec_p = symtab.gen.record_map.get(s.c_name) ?: symtab.gen.record_map.get(s.name);
-			if (rec_p != null) {
-				val rec = rec_p.read();
-				val base = strip_module_prefix(rec.template.name);
-				if (!rec.args.empty()) {
-					val args_str = rec.args.map { a ->
-						val a_s = format_pretty_type(symtab, a);
+			val s = types[sp.sid];
+			var rec_opt = symtab.gen.find_record_by_cname(s.c_name);
+			if (rec_opt.is_none()) rec_opt = symtab.gen.find_record_by_cname(s.name);
+			if (rec_opt is .SOME as rid) {
+				val rec_args = symtab.gen.record_args(rid.value);
+				val base = strip_module_prefix(symtab.gen.template_at(symtab.gen.record_template(rid.value)).name);
+				if (!rec_args.empty()) {
+					val args_str = rec_args.map { a ->
+						val a_s = format_pretty_type(types, symtab, Option<TypeId>.SOME(a));
 						yield if (a_s.empty()) "none" else a_s;
 					}.join(", ");
 					yield "${base}<${args_str}>";
@@ -83,76 +81,97 @@ pub fn format_pretty_type(symtab: *SymbolTable, ty: ?*Type): str {
 			for (i, pt in fn_info.param_types) {
 				if (i > 0) sb += ", ";
 				if (fn_info.is_variadic && i == fn_info.param_types.len - 1) sb += "..";
-				val p_s = format_pretty_type(symtab, pt);
+				val p_s = format_pretty_type(types, symtab, Option<TypeId>.SOME(pt));
 				sb += if (p_s.empty()) "none" else p_s;
 			}
 			sb += ") -> ";
-			val r_s = format_pretty_type(symtab, fn_info.return_type);
+			val r_s = format_pretty_type(types, symtab, Option<TypeId>.SOME(fn_info.return_type));
 			sb += if (r_s.empty()) "none" else r_s;
 			yield sb.to_str();
 		}
 		is TypePayload.ErrorUnion as eu -> {
-			val err_s = format_pretty_type(symtab, eu.err);
-			if (eu.ok.kind == DataType.NONE) yield "!${err_s}";
-			yield "${format_pretty_type(symtab, eu.ok)} ! ${err_s}";
+			val err_s = format_pretty_type(types, symtab, Option<TypeId>.SOME(eu.err));
+			if (types.type_kind(eu.ok) == DataType.NONE) yield "!${err_s}";
+			yield "${format_pretty_type(types, symtab, Option<TypeId>.SOME(eu.ok))} ! ${err_s}";
 		}
-		else -> t.to_str();
+		else -> types.type_name(tid);
 	};
 }
 
-fn inlay_type_str(symtab: *SymbolTable, ty: ?*Type): str {
-	val s = format_pretty_type(symtab, ty);
+fn inlay_type_str(types: *TypeStore, symtab: *SymbolStore, ty_opt: Option<TypeId>): str {
+	val s = format_pretty_type(types, symtab, ty_opt);
 	if (s.empty() || s == "none" || s == "any") return "";
 	return s;
 }
 
-fn inlay_for_elem_type(symtab: *SymbolTable, fs: *ForStmt): ?*Type {
-	if (fs.is_range) {
-		if (fs.range_start != null) return symtab.get_node_type(fs.range_start);
-		if (fs.range_end != null) return symtab.get_node_type(fs.range_end);
-		return null;
-	}
-	val it_node = fs.iterable ?: return null;
-	val raw_ty = symtab.get_node_type(it_node) ?: return null;
-	val base_ty = when (raw_ty) {
-		is TypePayload.Pointer as p -> p.pointee;
-		else -> raw_ty;
-	};
-	if (base_ty is TypePayload.Array as a) return a.elem;
-	if (base_ty.kind == DataType.STR) return symtab.prims?.t_char();
-	if (base_ty is TypePayload.Struct as sp) {
-		val get_m = sp.info.find_method("get");
-		if (get_m != null && get_m.fn_type is TypePayload.Fn as ft) {
-			return ft.return_type;
+fn inlay_for_elem_type(ast: *AstStore, types: *TypeStore, symtab: *SymbolStore, sid: StmtId): Option<TypeId> {
+	val sk = ast[sid].kind;
+	if (sk is AstStmtKind.For as fs) {
+		if (fs.is_range) {
+			if (fs.range_start is .SOME as rs) return symtab.get_expr_type(rs.value);
+			if (fs.range_end is .SOME as re) return symtab.get_expr_type(re.value);
+			return Option<TypeId>.NONE;
+		}
+		if (fs.iterable is .NONE) return Option<TypeId>.NONE;
+		val it_eid = fs.iterable.unwrap_or(ExprId(0));
+		val raw_opt = symtab.get_expr_type(it_eid);
+		if (raw_opt is .NONE) return Option<TypeId>.NONE;
+		val raw_ty = raw_opt.unwrap_or(TypeId(0));
+		val rd = types[raw_ty].data;
+		val base_ty = when (rd) {
+			is TypePayload.Pointer as p -> p.pointee;
+			else -> raw_ty;
+		};
+		val bd = types[base_ty].data;
+		if (bd is TypePayload.Array as a) return Option<TypeId>.SOME(a.elem);
+		if (types.type_kind(base_ty) == DataType.STR) return Option<TypeId>.SOME(types.t_char());
+		if (bd is TypePayload.Struct as sp) {
+			val get_opt = types.find_struct_method(sp.sid, "get");
+			if (get_opt is .SOME as mid) {
+				val fd = types[types[mid.value].fn_type].data;
+				if (fd is TypePayload.Fn as ft) return Option<TypeId>.SOME(ft.return_type);
+			}
 		}
 	}
-	return null;
+	return Option<TypeId>.NONE;
 }
 
-fn inlay_destruct_field_type(symtab: *SymbolTable, init_node: *AstNode, idx: usz): ?*Type {
-	val raw_ty = symtab.get_node_type(init_node) ?: return null;
-	val base_ty = when (raw_ty) {
+fn inlay_destruct_field_type(types: *TypeStore, symtab: *SymbolStore, init_eid: ExprId, idx: usz): Option<TypeId> {
+	val raw_opt = symtab.get_expr_type(init_eid);
+	if (raw_opt is .NONE) return Option<TypeId>.NONE;
+	val raw_ty = raw_opt.unwrap_or(TypeId(0));
+	val rd = types[raw_ty].data;
+	val base_ty = when (rd) {
 		is TypePayload.Pointer as p -> p.pointee;
 		else -> raw_ty;
 	};
-	if (base_ty is TypePayload.Struct as sp) {
-		val st = sp.info;
-		val unpack_m = st.find_method("unpack");
-		if (unpack_m != null && unpack_m.fn_type is TypePayload.Fn as fn_info) {
-			if (fn_info.return_type is TypePayload.Tuple as tup && idx < tup.elements.len) {
-				return tup.elements[idx];
+	val bd = types[base_ty].data;
+	if (bd is TypePayload.Struct as sp) {
+		val unpack_opt = types.find_struct_method(sp.sid, "unpack");
+		if (unpack_opt is .SOME as mid) {
+			val fd = types[types[mid.value].fn_type].data;
+			if (fd is TypePayload.Fn as fn_info) {
+				val ret_d = types[fn_info.return_type].data;
+				if (ret_d is TypePayload.Tuple as tup && idx < tup.elements.len) {
+					return Option<TypeId>.SOME(tup.elements[idx]);
+				}
+				if (types.type_kind(fn_info.return_type) != DataType.NONE) {
+					return Option<TypeId>.SOME(fn_info.return_type);
+				}
 			}
-			if (fn_info.return_type.kind != DataType.NONE) return fn_info.return_type;
 		}
-		if (idx < st.fields.len) return st.fields[idx].type_ptr;
+		val fields = types[sp.sid].fields.clone();
+		if (idx < fields.len) return Option<TypeId>.SOME(fields[idx].type_id);
 	}
-	return null;
+	return Option<TypeId>.NONE;
 }
 
 struct InlayCollector {
-	pub doc_ast: *AstNode,
+	pub ast: *AstStore,
+	pub doc_ast: DeclId,
 	pub tokens: List<Token>,
-	pub symtab: *SymbolTable,
+	pub types: *TypeStore,
+	pub symtab: *SymbolStore,
 	pub has_symtab: bool,
 	pub start_line0: usz,
 	pub end_line0: usz,
@@ -180,65 +199,71 @@ impl InlayCollector {
 		self.out += hint;
 	}
 
-	fn emit_var_decl_hint(&self, node: *AstNode, vd: *VarDeclStmt) {
-		if (vd.name.empty() || vd.name == "_" || vd.initializer == null) return;
-		if (vd.type_annotation != null && vd.type_annotation.span.file_id > 0) return;
-		val ty = self.symtab.get_node_type(vd.initializer) ?: return;
-		val ty_s = inlay_type_str(self.symtab, ty);
+	fn emit_var_decl_hint(&self, sid: StmtId, name: str, type_ann: Option<TypeRefId>, init_opt: Option<ExprId>) {
+		if (name.empty() || name == "_" || init_opt.is_none()) return;
+		if (type_ann is .SOME as ta && self.ast.type_span(ta.value).file_id > 0) return;
+		val init_eid = init_opt.unwrap_or(ExprId(0));
+		val ty = self.symtab.get_expr_type(init_eid);
+		val ty_s = inlay_type_str(self.types, self.symtab, ty);
 		if (ty_s.empty()) return;
 
-		val tok = find_ident_token_after(self.tokens, node.span.line, node.span.col, vd.name);
+		val sp = self.ast.stmt_span(sid);
+		val tok = find_ident_token_after(self.tokens, sp.line, sp.col, name);
 		if (tok.span.line == 0) return;
 		self.add_type_hint(tok.span.line, tok.span.col + tok.text.len, ty_s);
 	}
 
-	fn emit_destruct_hints(&self, node: *AstNode, dd: *DestructDeclStmt) {
-		var cur_l = node.span.line;
-		var cur_c = node.span.col;
-		for (i, nm in dd.names) {
+	fn emit_destruct_hints(&self, sid: StmtId, names: AstRange, init_eid: ExprId) {
+		val sp = self.ast.stmt_span(sid);
+		var cur_l = sp.line;
+		var cur_c = sp.col;
+		for (i in 0..<names.count) {
+			val nm = self.ast.str_at(names, i);
 			if (nm.empty() || nm == "_") continue;
 			val tok = find_ident_token_after(self.tokens, cur_l, cur_c, nm);
 			if (tok.span.line == 0) continue;
 			cur_l = tok.span.line;
 			cur_c = tok.span.col + tok.text.len;
-			val fty = inlay_destruct_field_type(self.symtab, dd.initializer, i);
-			val ty_s = inlay_type_str(self.symtab, fty);
+			val fty = inlay_destruct_field_type(self.types, self.symtab, init_eid, i as usz);
+			val ty_s = inlay_type_str(self.types, self.symtab, fty);
 			if (!ty_s.empty()) self.add_type_hint(tok.span.line, tok.span.col + tok.text.len, ty_s);
 		}
 	}
 
-	fn emit_for_hint(&self, node: *AstNode, fs: *ForStmt) {
-		if (fs.is_destruct || fs.var_names.empty()) return;
-		if (fs.var_names.len == 2) {
-			val idx_name = fs.var_names[0];
+	fn emit_for_hint(&self, sid: StmtId, is_destruct: bool, var_names: AstRange) {
+		if (is_destruct || var_names.empty()) return;
+		val sp = self.ast.stmt_span(sid);
+		if (var_names.count == 2) {
+			val idx_name = self.ast.str_at(var_names, 0);
 			if (idx_name != "_") {
-				val itok = find_ident_token_after(self.tokens, node.span.line, node.span.col, idx_name);
+				val itok = find_ident_token_after(self.tokens, sp.line, sp.col, idx_name);
 				if (itok.span.line > 0) self.add_type_hint(itok.span.line, itok.span.col + itok.text.len, "usz");
 			}
-			val elem_name = fs.var_names[1];
+			val elem_name = self.ast.str_at(var_names, 1);
 			if (elem_name == "_") return;
-			val elem_ty = inlay_for_elem_type(self.symtab, fs);
-			val ty_s = inlay_type_str(self.symtab, elem_ty);
+			val elem_ty = inlay_for_elem_type(self.ast, self.types, self.symtab, sid);
+			val ty_s = inlay_type_str(self.types, self.symtab, elem_ty);
 			if (ty_s.empty()) return;
-			val etok = find_ident_token_after(self.tokens, node.span.line, node.span.col, elem_name);
+			val etok = find_ident_token_after(self.tokens, sp.line, sp.col, elem_name);
 			if (etok.span.line > 0) self.add_type_hint(etok.span.line, etok.span.col + etok.text.len, ty_s);
 			return;
 		}
-		val vn = fs.var_names[0];
+		val vn = self.ast.str_at(var_names, 0);
 		if (vn == "_") return;
-		val elem_ty = inlay_for_elem_type(self.symtab, fs);
-		val ty_s = inlay_type_str(self.symtab, elem_ty);
+		val elem_ty = inlay_for_elem_type(self.ast, self.types, self.symtab, sid);
+		val ty_s = inlay_type_str(self.types, self.symtab, elem_ty);
 		if (ty_s.empty()) return;
-		val tok = find_ident_token_after(self.tokens, node.span.line, node.span.col, vn);
+		val tok = find_ident_token_after(self.tokens, sp.line, sp.col, vn);
 		if (tok.span.line == 0) return;
 		self.add_type_hint(tok.span.line, tok.span.col + tok.text.len, ty_s);
 	}
 
-	fn emit_fn_return_hint(&self, fn_node: *AstNode, f: *FnDecl) {
-		if (f.is_new || f.body == null) return;
+	fn emit_fn_return_hint(&self, did: DeclId, is_new: bool, body_opt: Option<StmtId>) {
+		if (is_new || body_opt.is_none()) return;
+		val body_sid = body_opt.unwrap_or(StmtId(0));
+		val sp = self.ast.decl_span(did);
 
-		// Locate the closing ')' of the function parameter list; only emit when `=>` follows directly
-		var idx = find_token_index_at_or_after(self.tokens, fn_node.span.line, fn_node.span.col);
+		var idx = find_token_index_at_or_after(self.tokens, sp.line, sp.col);
 		var found_open = false;
 		while (idx < self.tokens.len) {
 			val tt = self.tokens[idx].type;
@@ -256,36 +281,45 @@ impl InlayCollector {
 		val next_i = close_i + 1;
 		if (next_i >= self.tokens.len || self.tokens[next_i].type != TokenType.FAT_ARROW) return;
 
-		var ret_expr: ?*AstNode = f.body;
-		if (f.body is ExprStmt as es) {
-			ret_expr = es.expr;
-		} else if (f.body is ReturnStmt as rs) {
-			ret_expr = rs.value;
-		} else if (f.body is BlockStmt as blk && blk.statements.len == 1) {
-			val st = blk.statements[0];
-			if (st is ReturnStmt as rs) ret_expr = rs.value;
-			else if (st is ExprStmt as es) ret_expr = es.expr;
+		var ret_expr = Option<ExprId>.NONE;
+		val bk = self.ast[body_sid].kind;
+		when (bk) {
+			is AstStmtKind.Expr as es -> ret_expr = Option<ExprId>.SOME(es.expr);
+			is AstStmtKind.Return as rs -> ret_expr = rs.value;
+			is AstStmtKind.Block as blk -> {
+				if (blk.statements.count == 1) {
+					val sk = self.ast[self.ast.stmt_at(blk.statements, 0)].kind;
+					if (sk is AstStmtKind.Return as rs) ret_expr = rs.value;
+					else if (sk is AstStmtKind.Expr as es) ret_expr = Option<ExprId>.SOME(es.expr);
+				}
+			}
+			else -> {}
 		}
-		val ret_ty = if (ret_expr != null) self.symtab.get_node_type(ret_expr) else null;
-		val ty_s = inlay_type_str(self.symtab, ret_ty);
+		var ret_ty = Option<TypeId>.NONE;
+		if (ret_expr is .SOME as re) ret_ty = self.symtab.get_expr_type(re.value);
+		val ty_s = inlay_type_str(self.types, self.symtab, ret_ty);
 		if (ty_s.empty()) return;
 
 		val rp = self.tokens[close_i];
 		self.add_type_hint(rp.span.line, rp.span.col + 1, ty_s);
 	}
 
-	fn emit_lambda_param_hints(&self, node: *AstNode, lam: *LambdaExpr) {
-		if (lam.params.empty() || !self.symtab.has_lambda_info(node)) return;
-		val linfo = self.symtab.get_lambda_info(node);
-		val fn_ty = linfo.fn_type ?: return;
-		if (fn_ty is TypePayload.Fn as fn_info) {
-			var cur_l = node.span.line;
-			var cur_c = node.span.col;
-			for (i, p in lam.params) {
+	fn emit_lambda_param_hints(&self, eid: ExprId, params: AstRange) {
+		if (params.empty() || !self.symtab.has_lambda_info(eid)) return;
+		val linfo = self.symtab.get_lambda_info(eid);
+		if (linfo.fn_type is .NONE) return;
+		val fn_ty = linfo.fn_type.unwrap_or(TypeId(0));
+		val fd = self.types[fn_ty].data;
+		if (fd is TypePayload.Fn as fn_info) {
+			val sp = self.ast.expr_span(eid);
+			var cur_l = sp.line;
+			var cur_c = sp.col;
+			for (i in 0..<params.count) {
+				val p = self.ast.param_at(params, i);
 				if (p.name.empty() || p.name == "_") continue;
-				if (p.type_node != null && p.type_node.span.file_id > 0) continue;
-				if (i >= fn_info.param_types.len) break;
-				val ty_s = inlay_type_str(self.symtab, fn_info.param_types[i]);
+				if (p.type_ref is .SOME as tr && self.ast.type_span(tr.value).file_id > 0) continue;
+				if ((i as usz) >= fn_info.param_types.len) break;
+				val ty_s = inlay_type_str(self.types, self.symtab, Option<TypeId>.SOME(fn_info.param_types[i as usz]));
 				if (ty_s.empty()) continue;
 				val tok = find_ident_token_after(self.tokens, cur_l, cur_c, p.name);
 				if (tok.span.line == 0) continue;
@@ -296,138 +330,175 @@ impl InlayCollector {
 		}
 	}
 
-	fn walk_expr(&self, node: ?*AstNode) {
-		if (node == null) return;
-		when (node) {
-			is BinaryExpr as b -> {
+	fn walk_es(&self, es: ExprOrStmt) {
+		when (es) {
+			is .Expr as e -> self.walk_expr(e.id);
+			is .Stmt as s -> self.walk_stmt(s.id);
+		}
+	}
+
+	fn walk_expr(&self, eid: ExprId) {
+		val node = self.ast[eid];
+		when (node.kind) {
+			is AstExprKind.Binary as b -> {
 				self.walk_expr(b.left);
 				self.walk_expr(b.right);
 			}
-			is UnaryExpr as u -> self.walk_expr(u.operand);
-			is CallExpr as c -> {
-				self.walk_expr(c.callee);
-				for (a in c.args) self.walk_expr(a);
+			is AstExprKind.Elvis as el -> {
+				self.walk_expr(el.lhs);
+				self.walk_es(el.rhs);
 			}
-			is MemberExpr as m -> self.walk_expr(m.object);
-			is IndexExpr as ix -> {
+			is AstExprKind.Unary as u -> self.walk_expr(u.operand);
+			is AstExprKind.Call as c -> {
+				self.walk_expr(c.callee);
+				for (i in 0..<c.args.count) self.walk_expr(self.ast.expr_at(c.args, i));
+			}
+			is AstExprKind.Member as m -> self.walk_expr(m.object);
+			is AstExprKind.Index as ix -> {
 				self.walk_expr(ix.target);
 				self.walk_expr(ix.index);
 			}
-			is AssignExpr as a -> {
+			is AstExprKind.Assign as a -> {
 				self.walk_expr(a.target);
 				self.walk_expr(a.value);
 			}
-			is CastExpr as cs -> self.walk_expr(cs.expr);
-			is GroupExpr as g -> self.walk_expr(g.expr);
-			is ArrayLiteralExpr as al -> for (el in al.elements) self.walk_expr(el);
-			is IfExpr as ie -> {
+			is AstExprKind.Cast as cs -> self.walk_expr(cs.expr);
+			is AstExprKind.Group as g -> self.walk_expr(g.expr);
+			is AstExprKind.ArrayLit as al -> {
+				for (i in 0..<al.elements.count) self.walk_expr(self.ast.expr_at(al.elements, i));
+			}
+			is AstExprKind.If as ie -> {
 				self.walk_expr(ie.condition);
 				self.walk_expr(ie.then_branch);
 				self.walk_expr(ie.else_branch);
 			}
-			is WhenExpr as we -> {
-				self.walk_expr(we.condition);
-				for (arm in we.arms) {
-					if (arm.body is BlockStmt) self.walk_stmt(arm.body);
-					else self.walk_expr(arm.body);
+			is AstExprKind.When as we -> {
+				if (we.condition is .SOME as wc) self.walk_expr(wc.value);
+				for (i in 0..<we.arms.count) {
+					val arm = self.ast.when_arm_at(we.arms, i);
+					self.walk_es(arm.body);
 				}
 			}
-			is InterpExpr as ip -> {
-				for (part in ip.parts) {
-					if (part is InterpPart.Hole) self.walk_expr(part.node);
+			is AstExprKind.Interp as ip -> {
+				for (i in 0..<ip.parts.count) {
+					val part = self.ast.interp_part_at(ip.parts, i);
+					if (part is InterpPart.Hole as h) self.walk_expr(h.expr);
 				}
 			}
-			is IsExpr as ise -> self.walk_expr(ise.expr);
-			is LambdaExpr as lam -> {
-				self.emit_lambda_param_hints(node, lam);
-				self.walk_stmt(lam.body);
+			is AstExprKind.Is as ise -> {
+				if (ise.expr is .SOME as ex) self.walk_expr(ex.value);
 			}
-			is CatchExpr as ce -> {
+			is AstExprKind.Lambda as lam -> {
+				self.emit_lambda_param_hints(eid, lam.params);
+				self.walk_es(lam.body);
+			}
+			is AstExprKind.Catch as ce -> {
 				self.walk_expr(ce.expr);
 				if (!ce.err_name.empty() && ce.err_name != "_") {
-					val src_ty = self.symtab.get_node_type(ce.expr);
-					if (src_ty is TypePayload.ErrorUnion as eu) {
-						val err_s = inlay_type_str(self.symtab, eu.err);
-						if (!err_s.empty()) {
-							val tok = find_ident_token_after(self.tokens, node.span.line, node.span.col, ce.err_name);
-							if (tok.span.line > 0) self.add_type_hint(tok.span.line, tok.span.col + tok.text.len, err_s);
+					val src_opt = self.symtab.get_expr_type(ce.expr);
+					if (src_opt is .SOME as st) {
+						val sd = self.types[st.value].data;
+						if (sd is TypePayload.ErrorUnion as eu) {
+							val err_s = inlay_type_str(self.types, self.symtab, Option<TypeId>.SOME(eu.err));
+							if (!err_s.empty()) {
+								val tok = find_ident_token_after(self.tokens, node.span.line, node.span.col, ce.err_name);
+								if (tok.span.line > 0) self.add_type_hint(tok.span.line, tok.span.col + tok.text.len, err_s);
+							}
 						}
 					}
 				}
-				if (ce.handler is BlockStmt) self.walk_stmt(ce.handler);
-				else self.walk_expr(ce.handler);
+				self.walk_es(ce.handler);
 			}
 			else -> {}
 		}
 	}
 
-	fn walk_stmt(&self, node: ?*AstNode) {
-		if (node == null) return;
-		when (node) {
-			is BlockStmt as blk -> for (st in blk.statements) self.walk_stmt(st);
-			is ExprStmt as es -> self.walk_expr(es.expr);
-			is VarDeclStmt as vd -> {
-				self.emit_var_decl_hint(node, vd);
-				self.walk_expr(vd.initializer);
+	fn walk_stmt(&self, sid: StmtId) {
+		val k = self.ast[sid].kind;
+		when (k) {
+			is AstStmtKind.Block as blk -> {
+				for (i in 0..<blk.statements.count) self.walk_stmt(self.ast.stmt_at(blk.statements, i));
 			}
-			is DestructDeclStmt as dd -> {
-				self.emit_destruct_hints(node, dd);
+			is AstStmtKind.Expr as es -> self.walk_expr(es.expr);
+			is AstStmtKind.VarDecl as vd -> {
+				self.emit_var_decl_hint(sid, vd.name, vd.type_annotation, vd.initializer);
+				if (vd.initializer is .SOME as vi) self.walk_expr(vi.value);
+			}
+			is AstStmtKind.DestructDecl as dd -> {
+				self.emit_destruct_hints(sid, dd.names, dd.initializer);
 				self.walk_expr(dd.initializer);
 			}
-			is IfStmt as ifs -> {
+			is AstStmtKind.If as ifs -> {
 				self.walk_expr(ifs.condition);
 				self.walk_stmt(ifs.then_branch);
-				self.walk_stmt(ifs.else_branch);
+				if (ifs.else_branch is .SOME as eb) self.walk_stmt(eb.value);
 			}
-			is WhileStmt as ws -> {
+			is AstStmtKind.While as ws -> {
 				self.walk_expr(ws.condition);
 				self.walk_stmt(ws.body);
 			}
-			is ForStmt as fs -> {
-				self.emit_for_hint(node, fs);
-				self.walk_expr(fs.iterable);
-				self.walk_expr(fs.range_start);
-				self.walk_expr(fs.range_end);
+			is AstStmtKind.For as fs -> {
+				self.emit_for_hint(sid, fs.is_destruct, fs.var_names);
+				if (fs.iterable is .SOME as it) self.walk_expr(it.value);
+				if (fs.range_start is .SOME as rs) self.walk_expr(rs.value);
+				if (fs.range_end is .SOME as re) self.walk_expr(re.value);
 				self.walk_stmt(fs.body);
 			}
-			is ReturnStmt as rs -> self.walk_expr(rs.value);
-			is YieldStmt as ys -> self.walk_expr(ys.value);
-			is DeferStmt as ds -> self.walk_stmt(ds.body);
-			is WhenStmt as wh -> {
-				self.walk_expr(wh.condition);
-				for (arm in wh.arms) self.walk_stmt(arm.body);
+			is AstStmtKind.Return as rs -> {
+				if (rs.value is .SOME as rv) self.walk_expr(rv.value);
 			}
-			else -> self.walk_expr(node);
+			is AstStmtKind.Yield as ys -> {
+				if (ys.value is .SOME as yv) self.walk_expr(yv.value);
+			}
+			is AstStmtKind.Defer as ds -> self.walk_stmt(ds.body);
+			is AstStmtKind.When as wh -> {
+				if (wh.condition is .SOME as wc) self.walk_expr(wc.value);
+				for (i in 0..<wh.arms.count) {
+					val arm = self.ast.when_arm_at(wh.arms, i);
+					self.walk_es(arm.body);
+				}
+			}
+			else -> {}
 		}
 	}
 
-	fn walk_fn(&self, fn_node: *AstNode, f: *FnDecl) {
-		if (!f.type_params.empty() || f.body == null) return;
-		self.emit_fn_return_hint(fn_node, f);
-		self.walk_stmt(f.body);
+	fn walk_fn(&self, did: DeclId, type_params: AstRange, is_new: bool, body_opt: Option<StmtId>) {
+		if (!type_params.empty() || body_opt.is_none()) return;
+		self.emit_fn_return_hint(did, is_new, body_opt);
+		self.walk_stmt(body_opt.unwrap_or(StmtId(0)));
 	}
 
 	pub fn collect(&self) {
 		if (!self.has_symtab) return;
-		if (self.doc_ast is Program as prog) {
-			for (decl in prog) {
-				when (decl) {
-					is FnDecl as f -> self.walk_fn(decl, f);
-					is ImplDecl as im -> {
+		val pk = self.ast[self.doc_ast].kind;
+		if (pk is AstDeclKind.Program as prog) {
+			for (i in 0..<prog.decls.count) {
+				val decl = self.ast.decl_at(prog.decls, i);
+				val dk = self.ast[decl].kind;
+				when (dk) {
+					is AstDeclKind.Fn as f -> self.walk_fn(decl, f.type_params, f.is_new, f.body);
+					is AstDeclKind.Impl as im -> {
 						if (!im.type_params.empty()) continue;
-						for (m in im.methods) {
-							if (m is FnDecl as mf) self.walk_fn(m, mf);
+						for (j in 0..<im.methods.count) {
+							val mid = self.ast.decl_at(im.methods, j);
+							val mk = self.ast[mid].kind;
+							if (mk is AstDeclKind.Fn as mf) self.walk_fn(mid, mf.type_params, mf.is_new, mf.body);
 						}
 					}
-					is ObjectDecl as obj -> {
-						for (cnode in obj.consts) {
-							if (cnode is ConstDecl as oc) self.walk_expr(oc.value);
+					is AstDeclKind.Object as obj -> {
+						for (j in 0..<obj.consts.count) {
+							val ck = self.ast[self.ast.decl_at(obj.consts, j)].kind;
+							if (ck is AstDeclKind.Const as oc && oc.value is .SOME as ov) self.walk_expr(ov.value);
 						}
-						for (m in obj.methods) {
-							if (m is FnDecl as mf) self.walk_fn(m, mf);
+						for (j in 0..<obj.methods.count) {
+							val mid = self.ast.decl_at(obj.methods, j);
+							val mk = self.ast[mid].kind;
+							if (mk is AstDeclKind.Fn as mf) self.walk_fn(mid, mf.type_params, mf.is_new, mf.body);
 						}
 					}
-					is ConstDecl as c -> self.walk_expr(c.value);
+					is AstDeclKind.Const as c -> {
+						if (c.value is .SOME as cv) self.walk_expr(cv.value);
+					}
 					else -> {}
 				}
 			}
@@ -437,17 +508,19 @@ impl InlayCollector {
 }
 
 pub fn collect_inlay_hints_json(
-	doc_ast: ?*AstNode,
-	symtab: *SymbolTable,
+	ast: *AstStore,
+	doc_ast: Option<DeclId>,
+	types: *TypeStore,
+	symtab: *SymbolStore,
 	has_symtab: bool,
 	*tokens: List<Token>,
 	start_line0: usz,
 	end_line0: usz
 ): *JsonValue {
 	val out = JsonValue.arr();
-	val root = doc_ast ?: return out;
-	if (!has_symtab) return out;
-	var collector = InlayCollector(root, tokens.clone(), symtab, has_symtab, start_line0, end_line0, out);
+	if (doc_ast is .NONE || !has_symtab) return out;
+	val root = doc_ast.unwrap_or(DeclId(0));
+	var collector = InlayCollector(ast, root, tokens.clone(), types, symtab, has_symtab, start_line0, end_line0, out);
 	collector.collect();
 	return out;
 }

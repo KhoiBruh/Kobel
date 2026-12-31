@@ -1370,10 +1370,10 @@ rule "no-legacy-log" {
 	val disambig_src = """mod sample.disambig;
 
 use compiler.ast.*;
-use compiler.semantic.types.*;
-use compiler.semantic.types.StructField;
+use compiler.ir.*;
+use compiler.ir.ExprId;
 
-fn check(f: StructField): str => f.name;
+fn check(e: ExprId): u32 => e.value;
 """;
 	val a_disambig = AnalysisResult(
 		"C:/Users/Admin/CLionProjects/Kobel/tests/unit/disambig_virtual.kb",
@@ -1574,11 +1574,9 @@ pub fn run(): i64 => helper(41);
 	// 4. Document symbols must never alias range/selectionRange (regression for 0xC0000374 in free_tree)
 	var sym_pool = HeapPool.create();
 	val prev_sym = sym_pool.push();
-	var tmp_arena = Arena(65536);
-	val doc_syms = AnalysisResult.document_symbols_with_arena(src1, tmp_arena);
+	val doc_syms = AnalysisResult.document_symbols(src1);
 	assert_true(doc_syms.is_arr() && doc_syms.arr_val.len >= 2, "document_symbols must return outline items");
 	JsonValue.free_tree(doc_syms);
-	tmp_arena.release();
 	HeapPool.pop(prev_sym);
 	sym_pool.destroy();
 	// 5. Built-in member hover (`str.len`, `[T; N].len`), expected-type `HashMap()` assign, and `for (0..<n)`

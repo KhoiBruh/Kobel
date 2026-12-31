@@ -69,7 +69,8 @@ impl Kobel {
 		  version           Display compiler version
 
 		Compile flags:
-		  <source.kb> [-o exe] [-emit-ll f.ll]
+		  <source.kb> [-o exe] [-emit-ll f.ll] [-emit-ir f.ir]
+		              [--dump-ir-after=<pass|all>] [--verify-each-pass]
 		              [-O0|-O1|-O2|-O3] [-I dir]
 	""");
 	}
@@ -207,6 +208,11 @@ impl Kobel {
 					i++;
 					if (i < self.args.len) opts.emit_ir_path = self.args[i];
 				}
+				"--verify-each-pass" -> opts.verify_each_pass = true;
+				"--dump-ir-after" -> {
+					i++;
+					if (i < self.args.len) opts.dump_ir_after = self.args[i];
+				}
 				"-O0" -> opts.opt_level = 0;
 				"-O1" -> opts.opt_level = 1;
 				"-O2" -> opts.opt_level = 2;
@@ -216,7 +222,9 @@ impl Kobel {
 					if (i < self.args.len) opts.extra_roots += self.args[i];
 				}
 				else -> {
-					if (!arg.empty() && !arg.starts_with("-")) {
+					if (arg.starts_with("--dump-ir-after=")) {
+						opts.dump_ir_after = arg.slice("--dump-ir-after=".len);
+					} else if (!arg.empty() && !arg.starts_with("-")) {
 						opts.input_path = arg;
 					}
 				}
