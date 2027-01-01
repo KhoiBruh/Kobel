@@ -312,7 +312,7 @@ impl BodyChecker {
 					if (rtd is TypePayload.Pointer rp) returns_mut_ptr = rp.mutable;
 				}
 				if (sym_opt is .SOME && !is_mutated && !is_trait_impl && !returns_mut_ptr) {
-					self.emit_span(fn_d.span, WarnDiag.unused_mut_self(fn_name));
+					self.emit_span(fn_d.span, WarnDiag.unused_mut_self(self.ctx.flow.fn_display_name));
 				}
 			}
 
