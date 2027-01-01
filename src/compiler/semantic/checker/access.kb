@@ -32,6 +32,7 @@ impl BodyChecker {
 		val obj_expr = mem.object;
 		var obj_ty = self.types.t_none();
 		val prev_elvis = self.ctx.expected.in_elvis_lhs;
+		defer self.ctx.expected.in_elvis_lhs = prev_elvis;
 		val was_assign_target = self.ctx.expected.is_assign_target;
 		self.ctx.expected.in_elvis_lhs = false;
 		self.ctx.expected.is_assign_target = false;

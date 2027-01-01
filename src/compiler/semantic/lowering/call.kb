@@ -363,6 +363,12 @@ impl IrLowerer {
 			val saved_env_names = self.active_type_env_names.clone();
 			val saved_env_types = self.active_type_env_types.clone();
 			val saved_mod = self.symtab.current_module;
+			defer {
+				self.symtab.set_current_module(saved_mod);
+				self.active_rec = saved_rec;
+				self.active_type_env_names = saved_env_names.clone();
+				self.active_type_env_types = saved_env_types.clone();
+			}
 			self.push_active_rec(def.rec_opt);
 			if (!def.module.empty()) self.symtab.set_current_module(def.module);
 			while (arg_offset + args.len < param_count && arg_offset + args.len < tf.params.len()) {
@@ -374,10 +380,6 @@ impl IrLowerer {
 				val p_bor = self.ir.functions.at_ptr(fid.value as usz).locals[p_idx].is_ptr_borrow;
 				args += self.lower_arg_for_param(dv, p_ty, p_bor)?;
 			}
-			self.symtab.set_current_module(saved_mod);
-			self.active_rec = saved_rec;
-			self.active_type_env_names = saved_env_names.clone();
-			self.active_type_env_types = saved_env_types.clone();
 		}
 	}
 

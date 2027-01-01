@@ -769,8 +769,14 @@ impl BodyChecker {
 			self.ctx.flow.self_type = c.self_ty;
 			self.ctx.flow.return_type = Option<TypeId>.SOME(fn_info.return_type);
 			self.ctx.flow.in_unpack_fn = (f.operator && f.name == "unpack");
-			defer self.ctx.flow.in_unpack_fn = saved_unpack;
+			defer {
+				self.ctx.infer.blocked = saved_blocked;
+				self.ctx.flow.self_type = saved_self;
+				self.ctx.flow.return_type = saved_ret;
+				self.ctx.flow.in_unpack_fn = saved_unpack;
+			}
 			val prev_mod = self.enter_module(c.module);
+			defer self.leave_module(prev_mod);
 
 			val mut_self_key = if (
 				!c.is_trait_impl
@@ -781,6 +787,10 @@ impl BodyChecker {
 			val saved_scope = self.symtab.current_scope;
 			self.symtab.current_scope = ScopeId(0);
 			self.symtab.enter_scope(true);
+			defer {
+				self.symtab.exit_scope();
+				self.symtab.current_scope = saved_scope;
+			}
 			for (i in f.params) {
 				val p = self.ast.param_at(f.params, i);
 				val p_ty = if ((i as usz) < fn_info.param_types.len) fn_info.param_types[i as usz] else self.types.t_none();
@@ -792,40 +802,24 @@ impl BodyChecker {
 				self.symtab.define(sym);
 			}
 			val saved_rec = self.push_instance(c.rec_opt);
+			defer self.pop_instance(saved_rec);
 			var body_expr = Option<ExprId>.NONE;
 			if (f.body is .SOME bid) {
 				val bk = self.ast.stmt(bid.value).kind;
 				if (bk is AstStmtKind.Expr es) body_expr = Option<ExprId>.SOME(es.expr);
 			}
-			if (body_expr is .NONE) {
-				self.pop_instance(saved_rec);
-				self.symtab.exit_scope();
-				self.symtab.current_scope = saved_scope;
-				self.ctx.flow.self_type = saved_self;
-				self.ctx.flow.return_type = saved_ret;
-				self.leave_module(prev_mod);
-				return true;
-			}
+			if (body_expr is .NONE) return true;
 			val body_ty = self.check_expr(body_expr.unwrap_or(ExprId(0)));
 			var val_mutated = false;
 			if (!mut_self_key.empty()) {
 				val s_opt = self.symtab.lookup(self.ast.param_at(f.params, 0).name);
 				if (s_opt is .SOME sid) val_mutated = self.symtab[sid.value].mutated;
 			}
-			self.pop_instance(saved_rec);
-			self.symtab.exit_scope();
-			self.symtab.current_scope = saved_scope;
-
-			self.ctx.flow.self_type = saved_self;
-			self.ctx.flow.return_type = saved_ret;
-			self.leave_module(prev_mod);
 
 			if (self.ctx.infer.blocked) {
-				self.ctx.infer.blocked = saved_blocked;
 				while (self.errors.len > err_mark) self.errors.pop()!;
 				return false;
 			}
-			self.ctx.infer.blocked = saved_blocked;
 
 			self.types.set_fn_return_type(c.fn_type, body_ty);
 			if (c.rec_opt is .SOME rid) {

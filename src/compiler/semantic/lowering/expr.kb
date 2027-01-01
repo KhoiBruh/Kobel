@@ -1221,6 +1221,12 @@ impl IrLowerer {
 				val saved_env_names = self.active_type_env_names.clone();
 				val saved_env_types = self.active_type_env_types.clone();
 				val saved_mod = self.symtab.current_module;
+				defer {
+					self.symtab.set_current_module(saved_mod);
+					self.active_rec = saved_rec;
+					self.active_type_env_names = saved_env_names.clone();
+					self.active_type_env_types = saved_env_types.clone();
+				}
 				self.push_active_rec(self.symtab.gen.find_record_by_cname(st_ok.c_name));
 				if (!st_ok.module.empty()) self.symtab.set_current_module(st_ok.module);
 				for (i in call.args.len()..<st_ok.fields.len) {
@@ -1230,10 +1236,6 @@ impl IrLowerer {
 					val f_ty = self.lower_type_id(st_ok.fields[i].type_id);
 					vals += self.wrap_for_eu_if_needed(self.lower_expr(dv, true)?, f_ty, self.ast.expr_span(dv));
 				}
-				self.symtab.set_current_module(saved_mod);
-				self.active_rec = saved_rec;
-				self.active_type_env_names = saved_env_names.clone();
-				self.active_type_env_types = saved_env_types.clone();
 			}
 			return self.cur_add_expr(
 				st_ty, ExprKind.StructInit(sid, self.ir.fn_push_exprs(self.cur_fid, vals)), sp
