@@ -837,8 +837,7 @@ impl Parser {
 			if (self.ast[fn_did].kind is AstDeclKind.Fn f && f.body.is_some()) {
 				self.emit(Token(TokenType.KW_EXTERN, "extern", kw.span), ParseDiag.extern_fn_with_body());
 			}
-			var declarations = List<DeclId>();
-			declarations += fn_did;
+			val declarations = List<DeclId>(fn_did);
 			return self.builder.decl(AstDeclKind.ExternBlock(abi, self.builder.push_decls(declarations)), kw.span);
 		}
 

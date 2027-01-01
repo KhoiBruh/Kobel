@@ -18,10 +18,7 @@ impl IrCodeGen {
 
 	fn emit_raw_memeq(&self, a_ptr: LlvmValue, b_ptr: LlvmValue, n_bytes: u64): LlvmValue {
 		val info = self.ensure_rt_memeq();
-		var c_args = List<LlvmValue>();
-		c_args += a_ptr;
-		c_args += b_ptr;
-		c_args += self.ctx.const_i64(n_bytes as i64);
+		val c_args = List<LlvmValue>(a_ptr, b_ptr, self.ctx.const_i64(n_bytes as i64));
 		val raw = self.builder.call(info.fn_ty, info.val_ref, c_args, "memeq");
 		return self.builder.icmp(IntPred.NE, raw, self.ctx.const_i32(0), "memeq.b");
 	}
@@ -126,15 +123,13 @@ impl IrCodeGen {
 					val ty0 = f[a0].ty;
 					s_val = if (ty0 == ir.str_ty()) v0 else self.emit_prim_to_str(ir, v0, ty0);
 				}
-				var p_args = List<LlvmValue>();
-				p_args += self.spill_str(s_val);
+				val p_args = List<LlvmValue>(self.spill_str(s_val));
 				self.builder.call_void(p_info.fn_ty, p_info.val_ref, p_args);
 				yield zero;
 			}
 			is .EXIT -> {
 				val e_info = self.ensure_rt_exit();
-				var e_args = List<LlvmValue>();
-				e_args += self.emit_expr(ir, f.expr_arg_at(args_range, 0));
+				val e_args = List<LlvmValue>(self.emit_expr(ir, f.expr_arg_at(args_range, 0)));
 				self.builder.call_void(e_info.fn_ty, e_info.val_ref, e_args);
 				self.builder.unreachable();
 				yield zero;
@@ -170,11 +165,7 @@ impl IrCodeGen {
 					else self.builder.extract_value(sv, 1, "str.len");
 				val out = self.entry_alloca(self.kobel_str_ty(), "sslice");
 				val info = self.ensure_rt_slice();
-				var s_args = List<LlvmValue>();
-				s_args += sp;
-				s_args += s_v;
-				s_args += e_v;
-				s_args += out;
+				val s_args = List<LlvmValue>(sp, s_v, e_v, out);
 				self.builder.call_void(info.fn_ty, info.val_ref, s_args);
 				yield self.builder.load(self.kobel_str_ty(), out, "sslice.v");
 			}
@@ -195,8 +186,7 @@ impl IrCodeGen {
 			);
 			is .FAULT_TO_STR fs -> {
 				val proto = self.ensure_fault_str_fn(ir, fs.eid);
-				var f_args = List<LlvmValue>();
-				f_args += self.emit_expr(ir, f.expr_arg_at(args_range, 0));
+				val f_args = List<LlvmValue>(self.emit_expr(ir, f.expr_arg_at(args_range, 0)));
 				yield self.builder.call(proto.fn_ty, proto.val_ref, f_args, "fstr");
 			}
 			is .MEM_EQ me -> self.emit_raw_memeq(

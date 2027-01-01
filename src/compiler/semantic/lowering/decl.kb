@@ -615,8 +615,7 @@ impl IrLowerer {
 					stmts += self.cur_add_stmt(StmtKind.Return(Option<IrExprId>.NONE), esp);
 					root_stmt = self.cur_add_stmt(StmtKind.Block(self.ir.fn_push_stmts(fid, stmts)), body_sp);
 				} else if (self.ir[ret_ty].kind is ValueTypeKind.ErrorUnion eu && self.ir[eu.ok_ty].is_void() && self.ir[self.cur_expr(expr_id).ty].is_void()) {
-					var stmts = List<IrStmtId>();
-					stmts += self.cur_add_stmt(StmtKind.Expr(expr_id), esp);
+					var stmts = List<IrStmtId>(self.cur_add_stmt(StmtKind.Expr(expr_id), esp));
 					val ok_e = self.cur_add_expr(
 						ret_ty, ExprKind.EuWrap(true, Option<IrExprId>.NONE, false, Option<FaultLoc>.NONE), esp
 					);

@@ -132,8 +132,7 @@ impl IrLowerer {
 				val user_drop = self.ensure_fn(st.drop_c_name);
 				if (user_drop is .SOME ud) {
 					val self_addr = self.ir.fn_add_expr(fid, u_ptr_ty, ExprKind.AddrOf(pl_self));
-					var d_args = List<IrExprId>();
-					d_args += self_addr;
+					val d_args = List<IrExprId>(self_addr);
 					val d_call = self.ir.fn_add_expr(
 						fid, void_ty,
 						ExprKind.CallDirect(ud.value, self.ir.fn_push_exprs(fid, d_args), Option<VarargPack>.NONE)
@@ -143,8 +142,7 @@ impl IrLowerer {
 				val inner_drop = self.ensure_drop_glue(Option<SemTypeId>.SOME(inner_ty));
 				if (inner_drop is .SOME idr) {
 					val self_addr = self.ir.fn_add_expr(fid, u_ptr_ty, ExprKind.AddrOf(pl_self));
-					var i_args = List<IrExprId>();
-					i_args += self_addr;
+					val i_args = List<IrExprId>(self_addr);
 					val i_call = self.ir.fn_add_expr(
 						fid, void_ty,
 						ExprKind.CallDirect(idr.value, self.ir.fn_push_exprs(fid, i_args), Option<VarargPack>.NONE)
@@ -176,8 +174,7 @@ impl IrLowerer {
 				val user_drop = self.ensure_fn(st.drop_c_name);
 				if (user_drop is .SOME ud) {
 					val self_addr = self.ir.fn_add_expr(fid, self_ptr_ty, ExprKind.AddrOf(pl_self));
-					var d_args = List<IrExprId>();
-					d_args += self_addr;
+					val d_args = List<IrExprId>(self_addr);
 					val d_call = self.ir.fn_add_expr(
 						fid, void_ty,
 						ExprKind.CallDirect(ud.value, self.ir.fn_push_exprs(fid, d_args), Option<VarargPack>.NONE)
@@ -196,8 +193,7 @@ impl IrLowerer {
 					val f_ptr_ty = self.ir.ptr_ty(f_ty, true);
 					val f_pl = self.ir.fn_add_place(fid, f_ty, PlaceKind.Field(pl_self, sid, fi as u32));
 					val f_addr = self.ir.fn_add_expr(fid, f_ptr_ty, ExprKind.AddrOf(f_pl));
-					var f_args = List<IrExprId>();
-					f_args += f_addr;
+					val f_args = List<IrExprId>(f_addr);
 					val f_call = self.ir.fn_add_expr(
 						fid, void_ty,
 						ExprKind.CallDirect(fd.value, self.ir.fn_push_exprs(fid, f_args), Option<VarargPack>.NONE)

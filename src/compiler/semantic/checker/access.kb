@@ -395,9 +395,7 @@ impl BodyChecker {
 
 		if (self.types[base_ty].data is TypePayload.Struct ts) {
 			val recv_is_mut = self.is_receiver_mutable(idx.target, target_ty);
-			var arg_types = List<TypeId>();
-			arg_types += base_ty;
-			arg_types += index_ty;
+			val arg_types = List<TypeId>(base_ty, index_ty);
 			var mi_opt = Option<MethodId>.NONE;
 			if (idx_untyped_opt is .SOME uid && self.symtab[uid.value].untyped_int_decl.is_some()) {
 				mi_opt = self.find_index_op_for_untyped(sp, ts.sid, "get", 2, self.symtab[uid.value], recv_is_mut);
@@ -712,9 +710,7 @@ impl BodyChecker {
 					else -> "";
 				};
 				if (!op_name.empty()) {
-					var arg_types = List<TypeId>();
-					arg_types += t_struct_ty;
-					arg_types += val_ty;
+					val arg_types = List<TypeId>(t_struct_ty, val_ty);
 					var mi_opt = self.types.find_struct_operator(ts.sid, op_name, arg_types);
 					if (mi_opt.is_none() && self.is_untyped_literal(asgn.value)) {
 						val methods = self.types[ts.sid].methods.clone();
@@ -862,9 +858,7 @@ impl BodyChecker {
 		if (rhs is .SOME rv) val_ty_opt = Option<TypeId>.SOME(self.check_expr(rv.value));
 		self.ctx.expected.defer_untyped_int_finalize = prev_defer_rhs;
 
-		var arg_types = List<TypeId>();
-		arg_types += t_struct_ty;
-		arg_types += idx_ty_raw;
+		var arg_types = List<TypeId>(t_struct_ty, idx_ty_raw);
 		if (val_ty_opt is .SOME vv) arg_types += vv.value;
 
 		var mi_opt = Option<MethodId>.NONE;
@@ -920,9 +914,7 @@ impl BodyChecker {
 		var get_mi_opt = Option<MethodId>.NONE;
 		var val_ok = true;
 		if (op != TokenType.EQUAL) {
-			var get_args = List<TypeId>();
-			get_args += t_struct_ty;
-			get_args += idx_ty_raw;
+			val get_args = List<TypeId>(t_struct_ty, idx_ty_raw);
 			get_mi_opt = self.types.find_struct_operator(sid, "get", get_args);
 			if (get_mi_opt.is_none()) get_mi_opt = self.types.find_struct_method_arity(sid, "get", 2);
 			if (get_mi_opt.is_none()) get_mi_opt = self.types.find_struct_method(sid, "get");

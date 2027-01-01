@@ -35,8 +35,7 @@ impl FnBuilder {
 		};
 
 		val subj_l = self.add_temp(m, "tag.s", subj_ty);
-		var stmts = List<StmtId>();
-		stmts += self.local_init(m, subj_l, Option<ExprId>.SOME(lsubj), span);
+		var stmts = List<StmtId>(self.local_init(m, subj_l, Option<ExprId>.SOME(lsubj), span));
 
 		val obj_ptr = if (subj_is_ptr) self.load_local(m, subj_l, span)
 			else self.addr_of_local(m, subj_l, span);
@@ -63,42 +62,34 @@ impl FnBuilder {
 						else -> EnumId(0);
 					};
 				};
-				var args = List<ExprId>();
-				args += obj_ptr;
+				val args = List<ExprId>(obj_ptr);
 				val tv = self.call_intrinsic(m, Intrinsic.ENUM_TAG(eid), args, m.i32_ty(), span);
 				cmp = self.binary(m, BinaryOp.EQ, tv, self.int_lit(m, check.tag_value, m.i32_ty(), true, span), m.bool_ty(), false, false, span);
-				var pargs = List<ExprId>();
-				pargs += obj_ptr;
+				val pargs = List<ExprId>(obj_ptr);
 				bind_ptr = self.call_intrinsic(m, Intrinsic.ENUM_PAYLOAD_ADDR(eid, check.payload_ptr), pargs, ptr_u8, span);
 			}
 			TagCheckKind.ERROR_UNION_OK -> {
 				val eu_val = self.load(m, base_pl, span);
-				var args = List<ExprId>();
-				args += eu_val;
+				val args = List<ExprId>(eu_val);
 				cmp = self.call_intrinsic(m, Intrinsic.EU_IS_OK, args, m.bool_ty(), span);
-				var pargs = List<ExprId>();
-				pargs += obj_ptr;
+				val pargs = List<ExprId>(obj_ptr);
 				bind_ptr = self.call_intrinsic(m, Intrinsic.EU_PAYLOAD_ADDR, pargs, ptr_u8, span);
 			}
 			TagCheckKind.ERROR_UNION_ERR -> {
 				val eu_val = self.load(m, base_pl, span);
-				var args = List<ExprId>();
-				args += eu_val;
+				val args = List<ExprId>(eu_val);
 				val ok_v = self.call_intrinsic(m, Intrinsic.EU_IS_OK, args, m.bool_ty(), span);
 				cmp = self.unary(m, UnaryOp.LOGICAL_NOT, ok_v, m.bool_ty(), span);
-				var pargs = List<ExprId>();
-				pargs += obj_ptr;
+				val pargs = List<ExprId>(obj_ptr);
 				bind_ptr = self.call_intrinsic(m, Intrinsic.EU_PAYLOAD_ADDR, pargs, ptr_u8, span);
 			}
 			TagCheckKind.ERROR_UNION_FAULT_VARIANT -> {
 				val eu_val = self.load(m, base_pl, span);
-				var ok_args = List<ExprId>();
-				ok_args += eu_val;
+				val ok_args = List<ExprId>(eu_val);
 				val ok_v = self.call_intrinsic(m, Intrinsic.EU_IS_OK, ok_args, m.bool_ty(), span);
 				val is_err = self.unary(m, UnaryOp.LOGICAL_NOT, ok_v, m.bool_ty(), span);
 
-				var p_args = List<ExprId>();
-				p_args += obj_ptr;
+				val p_args = List<ExprId>(obj_ptr);
 				val eu_pay = self.call_intrinsic(m, Intrinsic.EU_PAYLOAD_ADDR, p_args, ptr_u8, span);
 				val ftag_pl = self.deref_place(m, eu_pay, m.i32_ty(), span);
 				val ftag = self.load(m, ftag_pl, span);
@@ -106,8 +97,7 @@ impl FnBuilder {
 				cmp = self.binary(m, BinaryOp.BIT_AND, is_err, teq, m.bool_ty(), false, false, span);
 
 				if (check.target_enum is .SOME te) {
-					var ep_args = List<ExprId>();
-					ep_args += eu_pay;
+					val ep_args = List<ExprId>(eu_pay);
 					bind_ptr = self.call_intrinsic(m, Intrinsic.ENUM_PAYLOAD_ADDR(te.value, false), ep_args, ptr_u8, span);
 				} else {
 					bind_ptr = eu_pay;
@@ -138,13 +128,11 @@ impl FnBuilder {
 						else -> EnumId(0);
 					};
 				};
-				var t_args = List<ExprId>();
-				t_args += data_p;
+				val t_args = List<ExprId>(data_p);
 				val tv = self.call_intrinsic(m, Intrinsic.ENUM_TAG(eid), t_args, m.i32_ty(), span);
 				cmp = self.binary(m, BinaryOp.EQ, tv, self.int_lit(m, check.tag_value, m.i32_ty(), true, span), m.bool_ty(), false, false, span);
 				if (check.target_enum is .SOME te) {
-					var p_args = List<ExprId>();
-					p_args += data_p;
+					val p_args = List<ExprId>(data_p);
 					bind_ptr = self.call_intrinsic(m, Intrinsic.ENUM_PAYLOAD_ADDR(te.value, false), p_args, ptr_u8, span);
 				}
 			}

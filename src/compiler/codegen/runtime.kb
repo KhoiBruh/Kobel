@@ -85,9 +85,7 @@ impl IrCodeGen {
 		g.set_constant(true);
 		g.set_linkage(Linkage.PRIVATE);
 
-		var parts = List<LlvmValue>();
-		parts += g;
-		parts += self.ctx.const_i64(text.len as i64);
+		val parts = List<LlvmValue>(g, self.ctx.const_i64(text.len as i64));
 		val s_const = self.ctx.const_named_struct(s_ty, parts);
 		self.str_cache[text] = s_const;
 		return s_const;
@@ -108,16 +106,13 @@ impl IrCodeGen {
 
 	pub fn emit_str_cstr(&self, s_val: LlvmValue): LlvmValue {
 		val info = self.ensure_rt_cstr();
-		var args = List<LlvmValue>();
-		args += self.spill_str(s_val);
+		val args = List<LlvmValue>(self.spill_str(s_val));
 		return self.builder.call(info.fn_ty, info.val_ref, args, "c_str");
 	}
 
 	pub fn emit_str_eq(&self, a: LlvmValue, b: LlvmValue, is_neq: bool): LlvmValue {
 		val info = self.ensure_rt_streq();
-		var args = List<LlvmValue>();
-		args += self.spill_str(a);
-		args += self.spill_str(b);
+		val args = List<LlvmValue>(self.spill_str(a), self.spill_str(b));
 		val raw = self.builder.call(info.fn_ty, info.val_ref, args, "streq");
 		val pred = if (is_neq) IntPred.EQ else IntPred.NE;
 		return self.builder.icmp(pred, raw, self.ctx.const_i32(0), "streq.b");
@@ -136,10 +131,7 @@ impl IrCodeGen {
 		}
 		val out = self.entry_alloca(str_ty, "cat.out");
 		val info = self.ensure_rt_concat();
-		var args = List<LlvmValue>();
-		args += arr;
-		args += self.ctx.const_i64(parts.len as i64);
-		args += out;
+		val args = List<LlvmValue>(arr, self.ctx.const_i64(parts.len as i64), out);
 		self.builder.call_void(info.fn_ty, info.val_ref, args);
 		return self.builder.load(str_ty, out, "cat.v");
 	}
@@ -157,9 +149,7 @@ impl IrCodeGen {
 				PrimKind.CHAR -> {
 					val out = self.entry_alloca(self.kobel_str_ty(), "cstr.out");
 					val info = self.ensure_rt_fn("kobel_rt_char_to_str", self.ctx.void_ty(), self.ctx.i8_ty(), self.ctx.ptr_ty());
-					var args = List<LlvmValue>();
-					args += v;
-					args += out;
+					val args = List<LlvmValue>(v, out);
 					self.builder.call_void(info.fn_ty, info.val_ref, args);
 					return self.builder.load(self.kobel_str_ty(), out, "cstr.v");
 				}
@@ -167,9 +157,7 @@ impl IrCodeGen {
 					val fv = if (p.kind == PrimKind.F32) self.builder.fp_ext(v, self.ctx.f64_ty(), "fw") else v;
 					val out = self.entry_alloca(self.kobel_str_ty(), "fstr.out");
 					val info = self.ensure_rt_fn("kobel_rt_f64_to_str", self.ctx.void_ty(), self.ctx.f64_ty(), self.ctx.ptr_ty());
-					var args = List<LlvmValue>();
-					args += fv;
-					args += out;
+					val args = List<LlvmValue>(fv, out);
 					self.builder.call_void(info.fn_ty, info.val_ref, args);
 					return self.builder.load(self.kobel_str_ty(), out, "fstr.v");
 				}
@@ -177,9 +165,7 @@ impl IrCodeGen {
 					val uv = if (v.ty().int_width() < 64) self.builder.zext(v, self.ctx.i64_ty(), "uw") else v;
 					val out = self.entry_alloca(self.kobel_str_ty(), "ustr.out");
 					val info = self.ensure_rt_fn("kobel_rt_u64_to_str", self.ctx.void_ty(), self.ctx.i64_ty(), self.ctx.ptr_ty());
-					var args = List<LlvmValue>();
-					args += uv;
-					args += out;
+					val args = List<LlvmValue>(uv, out);
 					self.builder.call_void(info.fn_ty, info.val_ref, args);
 					return self.builder.load(self.kobel_str_ty(), out, "ustr.v");
 				}
@@ -187,9 +173,7 @@ impl IrCodeGen {
 					val iv = if (v.ty().int_width() < 64) self.builder.sext(v, self.ctx.i64_ty(), "iw") else v;
 					val out = self.entry_alloca(self.kobel_str_ty(), "istr.out");
 					val info = self.ensure_rt_fn("kobel_rt_i64_to_str", self.ctx.void_ty(), self.ctx.i64_ty(), self.ctx.ptr_ty());
-					var args = List<LlvmValue>();
-					args += iv;
-					args += out;
+					val args = List<LlvmValue>(iv, out);
 					self.builder.call_void(info.fn_ty, info.val_ref, args);
 					return self.builder.load(self.kobel_str_ty(), out, "istr.v");
 				}
@@ -197,8 +181,7 @@ impl IrCodeGen {
 			}
 			is .Ptr -> {
 				val strlen_fn = self.ensure_rt_fn("strlen", self.ctx.i64_ty(), self.ctx.ptr_ty());
-				var sl_args = List<LlvmValue>();
-				sl_args += v;
+				val sl_args = List<LlvmValue>(v);
 				val sl = self.builder.call(strlen_fn.fn_ty, strlen_fn.val_ref, sl_args, "slen");
 				val agg = self.builder.insert_value(self.zero_val(self.kobel_str_ty()), v, 0, "str.p");
 				return self.builder.insert_value(agg, sl, 1, "str.l");
@@ -218,8 +201,7 @@ impl IrCodeGen {
 		val en = ir[eid];
 		val fname = "__kobel_fault_str_${en.link_name}";
 		val f_ty = self.enum_tys[eid.value as usz];
-		var params = List<LlvmType>();
-		params += f_ty;
+		val params = List<LlvmType>(f_ty);
 		val fn_ty = LlvmType.fn_of(self.kobel_str_ty(), params);
 		val fn_val = self.module.add_fn(fname, fn_ty);
 		val proto = FnProto(fn_val, fn_ty, self.kobel_str_ty());

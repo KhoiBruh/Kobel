@@ -19,26 +19,22 @@ use compiler.ir.*;
 impl FnBuilder {
 
 	fn eu_exit_stmt(*self, m: &Module, span: Span): StmtId {
-		var args = List<ExprId>();
-		args += self.i32_lit(m, 1, span);
+		val args = List<ExprId>(self.i32_lit(m, 1, span));
 		return self.stmt_expr(m, self.call_intrinsic(m, Intrinsic.EXIT, args, m.void_ty(), span), span);
 	}
 
 	fn eu_is_ok_expr(*self, m: &Module, eu_val: ExprId, span: Span): ExprId {
-		var args = List<ExprId>();
-		args += eu_val;
+		val args = List<ExprId>(eu_val);
 		return self.call_intrinsic(m, Intrinsic.EU_IS_OK, args, m.bool_ty(), span);
 	}
 
 	fn eu_ok_expr(*self, m: &Module, eu_val: ExprId, ok_ty: TypeId, span: Span): ExprId {
-		var args = List<ExprId>();
-		args += eu_val;
+		val args = List<ExprId>(eu_val);
 		return self.call_intrinsic(m, Intrinsic.EU_OK(ok_ty), args, ok_ty, span);
 	}
 
 	fn eu_err_expr(*self, m: &Module, eu_val: ExprId, err_ty: TypeId, span: Span): ExprId {
-		var args = List<ExprId>();
-		args += eu_val;
+		val args = List<ExprId>(eu_val);
 		return self.call_intrinsic(m, Intrinsic.EU_ERR(err_ty), args, err_ty, span);
 	}
 
@@ -96,8 +92,7 @@ fn eu_rewrite_expr(fb: &FnBuilder, m: &Module, eid: ExprId): ExprId {
 			}
 			val is_void = m[ex.ty].is_void();
 			val tmp = fb.add_temp(m, "cat.eu", op_ty);
-			var stmts = List<StmtId>();
-			stmts += fb.local_init(m, tmp, Option<ExprId>.SOME(op), ex.span);
+			var stmts = List<StmtId>(fb.local_init(m, tmp, Option<ExprId>.SOME(op), ex.span));
 			var res_opt = Option<LocalId>.NONE;
 			if (!is_void) {
 				val rl = fb.add_temp(m, "cat.r", ex.ty);

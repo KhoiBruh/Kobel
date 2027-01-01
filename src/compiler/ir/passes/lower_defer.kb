@@ -52,8 +52,7 @@ impl DeferCtx {
 		if (clear_flag) {
 			body_stmts += self.fb.assign_local(m, flag, self.fb.bool_lit(m, false, span), span);
 		}
-		var d_args = List<ExprId>();
-		d_args += self.fb.addr_of_local(m, lid, span);
+		val d_args = List<ExprId>(self.fb.addr_of_local(m, lid, span));
 		body_stmts += self.fb.stmt_expr(m, self.fb.call_direct(m, drop_fn, d_args, m.void_ty(), span), span);
 		val do_blk = self.fb.stmt_block(m, body_stmts, span);
 		return self.fb.if_stmt(m, self.fb.load_local(m, flag, span), do_blk, .NONE, span);

@@ -471,8 +471,7 @@ impl DeclarationCollector {
 		val decl_span = self.ast.decl_span(did);
 		val c_name = self.c_name_for(name);
 		val tag_ty = self.types.t_i32();
-		var enum_fields = List<StructField>();
-		enum_fields += StructField("tag", tag_ty, 0, true, Option<ExprId>.NONE);
+		val enum_fields = List<StructField>(StructField("tag", tag_ty, 0, true, Option<ExprId>.NONE));
 		val enum_st = StructType(name, c_name, enum_fields, List<MethodId>(), self.resolver.current_module, false, true, is_fault);
 		val enum_ty = self.types.add_struct_raw(enum_st, 0, 8);
 

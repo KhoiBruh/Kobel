@@ -84,9 +84,7 @@ impl IrCodeGen {
 		if (existing != null) return existing;
 		val s_ty = self.ctx.named_struct_ty(link_name);
 		val max_b = if (payload_bytes < 8) 8UL else ((payload_bytes + 7) / 8) * 8;
-		var body = List<LlvmType>();
-		body += self.ctx.i64_ty();
-		body += self.ctx.i64_ty().array_of(max_b / 8);
+		val body = List<LlvmType>(self.ctx.i64_ty(), self.ctx.i64_ty().array_of(max_b / 8));
 		s_ty.set_struct_body(body);
 		self.eu_tys[link_name] = s_ty;
 		return s_ty;
@@ -125,8 +123,7 @@ impl IrCodeGen {
 				return LlvmType.fn_of(self.llvm_type(ir, fp.ret), params, fp.is_c_vararg);
 			}
 			is .Closure cl -> {
-				var params = List<LlvmType>();
-				params += self.ctx.ptr_ty();
+				var params = List<LlvmType>(self.ctx.ptr_ty());
 				for (i in cl.params) {
 					params += self.llvm_type(ir, ir.type_item_at(cl.params, i));
 				}

@@ -30,8 +30,7 @@ fn make_dead_diag(
 	message: str,
 	code: str
 ): LspDiagnostic {
-	var tags = List<i64>();
-	tags += DEAD_TAG_UNNECESSARY;
+	val tags = List<i64>(DEAD_TAG_UNNECESSARY);
 	return LspDiagnostic(l0, c0, end_l0, end_c0, DEAD_SEV_WARNING, message, code, tags);
 }
 
@@ -468,8 +467,7 @@ fn compute_live_module_defs(index: *SemanticIndex, doc_mod: str): HashSet<str> {
 				if (existing_ml != null) {
 					existing_ml += def.key;
 				} else {
-					var ml = List<str>();
-					ml += def.key;
+					val ml = List<str>(def.key);
 					struct_methods[skey] = ml;
 				}
 			}
@@ -490,8 +488,7 @@ fn compute_live_module_defs(index: *SemanticIndex, doc_mod: str): HashSet<str> {
 		if (existing_adj != null) {
 			existing_adj.add_unique(r.target_key);
 		} else {
-			var list = List<str>();
-			list += r.target_key;
+			val list = List<str>(r.target_key);
 			adj[r.owner_key] = list;
 		}
 	}

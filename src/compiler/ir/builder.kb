@@ -173,8 +173,7 @@ impl FnBuilder {
 	}
 
 	pub fn yield_block(*self, m: &Module, body: StmtId, ty: TypeId, span: Span = Span()): ExprId {
-		var stmts = List<StmtId>();
-		stmts += body;
+		val stmts = List<StmtId>(body);
 		return self.block_expr(m, stmts, .NONE, ty, true, span);
 	}
 

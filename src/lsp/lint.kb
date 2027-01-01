@@ -73,8 +73,7 @@ struct SourceMapper {
 impl SourceMapper {
 
 	pub new(src: str) {
-		var starts = List<usz>();
-		starts += 0;
+		var starts = List<usz>(0);
 		for (i in 0..<src.len) {
 			if (src[i] == '\n') starts += i + 1;
 		}
@@ -1022,8 +1021,7 @@ impl LintCollector {
 					val else_tok = self.tokens[else_i];
 					val (eb_el, eb_ec) = stmt_end_pos(self.ast, self.tokens, eb_id.value);
 					if (!self.mapper.has_comment_pos(then_el, then_ec, eb_el, eb_ec)) {
-						var edits = List<LintEditSpec>();
-						edits += LintEditSpec(then_el, then_ec, eb_el, eb_ec, "");
+						val edits = List<LintEditSpec>(LintEditSpec(then_el, then_ec, eb_el, eb_ec, ""));
 						self.emit(
 							else_tok.span.line, else_tok.span.col, eb_el, eb_ec,
 							"Empty 'else' branch",
@@ -1285,8 +1283,7 @@ impl LintCollector {
 		if (!lf.unnecessary_unwraps.get_or(u_key, false)) return;
 		val tok_idx = find_token_index_exact(self.tokens, sp.line, sp.col) !: return;
 		if (self.tokens[tok_idx].type != TokenType.BANG) return;
-		var edits = List<LintEditSpec>();
-		edits += LintEditSpec(sp.line, sp.col, sp.line, sp.col + 1, "");
+		val edits = List<LintEditSpec>(LintEditSpec(sp.line, sp.col, sp.line, sp.col + 1, ""));
 		self.emit(
 			sp.line, sp.col, sp.line, sp.col + 1,
 			"Unnecessary non-null assertion '!'; expression is already known to be non-null",
@@ -1399,8 +1396,7 @@ impl LintCollector {
 		val ty_txt = self.mapper.slice_pos(tsp.line, tsp.col, cel, cec).trim();
 		if (ty_txt.empty()) return;
 
-		var edits = List<LintEditSpec>();
-		edits += LintEditSpec(esl, esc, cel, cec, "");
+		val edits = List<LintEditSpec>(LintEditSpec(esl, esc, cel, cec, ""));
 		self.emit(
 			as_tok.span.line, as_tok.span.col, cel, cec,
 			"Redundant cast 'as ${ty_txt}'; expression already has this type",
@@ -1457,8 +1453,7 @@ impl LintCollector {
 		val sp = self.ast.expr_span(eid);
 		val (wel, wec) = expr_end_pos(self.ast, self.tokens, eid);
 		val repl = "if (${cond_expr}) ${then_txt} else ${else_txt}";
-		var edits = List<LintEditSpec>();
-		edits += LintEditSpec(sp.line, sp.col, wel, wec, repl);
+		val edits = List<LintEditSpec>(LintEditSpec(sp.line, sp.col, wel, wec, repl));
 		self.emit(
 			sp.line, sp.col, wel, wec,
 			"Single-arm 'when' expression can be simplified to 'if / else'",
@@ -1786,8 +1781,7 @@ impl LintCollector {
 			tok_idx++;
 		}
 
-		var edits = List<LintEditSpec>();
-		edits += LintEditSpec(ins_l, ins_c, ins_l, ins_c, defer_stmt);
+		val edits = List<LintEditSpec>(LintEditSpec(ins_l, ins_c, ins_l, ins_c, defer_stmt));
 		self.emit(
 			name_l, name_c, name_l, name_end_c,
 			"Owned '${pretty_ty}' '${name}' is never freed or transferred; consider adding 'defer ${name}.${release_fn}();'",

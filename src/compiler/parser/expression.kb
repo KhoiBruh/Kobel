@@ -283,9 +283,7 @@ impl Parser {
 			TokenType.OPEN_PAREN -> {
 				val inner = self.parse_expression_bp(0);
 				if (self.match_token(TokenType.COMMA)) {
-					var elements = List<ExprId>();
-					elements += inner;
-					elements += self.parse_expression_bp(0);
+					var elements = List<ExprId>(inner, self.parse_expression_bp(0));
 					while (self.match_token(TokenType.COMMA)) {
 						if (self.check(TokenType.CLOSE_PAREN)) break;
 						elements += self.parse_expression_bp(0);
@@ -543,8 +541,7 @@ impl Parser {
 						self.builder.append_call_arg(left, lam);
 						yield left;
 					}
-					var args = List<ExprId>();
-					args += self.parse_lambda_expr(true, false);
+					val args = List<ExprId>(self.parse_lambda_expr(true, false));
 					yield self.builder.call(left, self.builder.push_exprs(args), AstRange(0, 0), sp);
 				}
 				val op_tok = self.advance();
@@ -599,8 +596,7 @@ impl Parser {
 							continue;
 						}
 						if (self.check(TokenType.OPEN_BRACE) && is_lambda_brace(self.tokens, self.current)) {
-							var args = List<ExprId>();
-							args += self.parse_lambda_expr(true, false);
+							val args = List<ExprId>(self.parse_lambda_expr(true, false));
 							iter = self.builder.call(iter, self.builder.push_exprs(args), targs_rng, call_sp);
 						} else {
 							self.consume_diag(TokenType.OPEN_PAREN, ParseDiag.expected_lparen_after_type_args());

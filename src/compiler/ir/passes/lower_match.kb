@@ -99,9 +99,7 @@ impl FnBuilder {
 						if (subj_local is .NONE || (!subj_is_bool && pat_ex.ty == m.bool_ty())) {
 							test = self.to_bool(m, lpat, arm.span);
 						} else if (subj_is_str && subj_local is .SOME sl) {
-							var sargs = List<ExprId>();
-							sargs += self.load_local(m, sl.value, arm.span);
-							sargs += lpat;
+							val sargs = List<ExprId>(self.load_local(m, sl.value, arm.span), lpat);
 							test = self.call_intrinsic(m, Intrinsic.STR_EQ(false), sargs, m.bool_ty(), arm.span);
 						} else if (subj_local is .SOME sl) {
 							test = self.binary(

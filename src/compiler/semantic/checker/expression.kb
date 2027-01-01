@@ -293,8 +293,7 @@ impl BodyChecker {
 				else -> "";
 			};
 			if (!op_name.empty()) {
-				var arg_types = List<TypeId>();
-				arg_types += op_ty;
+				val arg_types = List<TypeId>(op_ty);
 				val mi_opt = self.types.find_struct_operator(os.sid, op_name, arg_types);
 				if (mi_opt is .SOME mid) {
 					self.ensure_method_ready(mid.value);

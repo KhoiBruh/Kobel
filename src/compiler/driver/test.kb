@@ -33,8 +33,7 @@ fn collect_test_targets(config: *ProjectConfig, filter: str): List<TestTarget> {
 	val root_tests = discover_test_files(config.test_dir);
 	for (t in root_tests) {
 		if (filter.empty() || filter in t) {
-			var roots = List<str>();
-			roots += config.test_dir;
+			val roots = List<str>(config.test_dir);
 			targets += TestTarget(t, roots, List<str>(), List<str>());
 		}
 	}

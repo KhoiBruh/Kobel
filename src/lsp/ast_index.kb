@@ -145,8 +145,7 @@ impl DepGraph {
 		if (imp_p != null) {
 			imp_p.add_unique(to_mod);
 		} else {
-			var imp_list = List<str>();
-			imp_list += to_mod;
+			val imp_list = List<str>(to_mod);
 			self.imports_of[from_mod] = imp_list;
 		}
 
@@ -154,8 +153,7 @@ impl DepGraph {
 		if (dep_p != null) {
 			dep_p.add_unique(from_mod);
 		} else {
-			var dep_list = List<str>();
-			dep_list += from_mod;
+			val dep_list = List<str>(from_mod);
 			self.dependents_of[to_mod] = dep_list;
 		}
 	}
@@ -167,8 +165,7 @@ impl DepGraph {
 		if (fp != null) {
 			fp.add_unique(norm);
 		} else {
-			var files = List<str>();
-			files += norm;
+			val files = List<str>(norm);
 			self.module_files[mod_name] = files;
 		}
 	}
@@ -179,8 +176,7 @@ impl DepGraph {
 		result += target_mod;
 
 		// Direct and transitive dependents
-		var queue = List<str>();
-		queue += target_mod;
+		var queue = List<str>(target_mod);
 		var idx = 0;
 		while (idx < queue.len) {
 			val cur = queue[idx];
@@ -462,8 +458,7 @@ impl SemanticIndex {
 		if (fp != null) {
 			fp += idx;
 		} else {
-			var nl = List<usz>();
-			nl += idx;
+			val nl = List<usz>(idx);
 			self.refs_by_file[norm] = nl;
 		}
 
@@ -471,8 +466,7 @@ impl SemanticIndex {
 		if (kp != null) {
 			kp += idx;
 		} else {
-			var nl = List<usz>();
-			nl += idx;
+			val nl = List<usz>(idx);
 			self.refs_by_key[r.target_key] = nl;
 		}
 	}
@@ -950,8 +944,7 @@ impl IndexWalker {
 							if (imps_p != null) {
 								imps_p += imp_item;
 							} else {
-								var imps = List<ImportInfo>();
-								imps += imp_item;
+								val imps = List<ImportInfo>(imp_item);
 								self.index.imports_by_file[norm] = imps;
 							}
 						}
@@ -1345,8 +1338,7 @@ impl IndexWalker {
 				if (list_p != null) {
 					list_p += item;
 				} else {
-					var list = List<ImplMissingInfo>();
-					list += item;
+					val list = List<ImplMissingInfo>(item);
 					self.index.missing_impls_by_file[norm] = list;
 				}
 			}

@@ -147,10 +147,7 @@ impl IrCodeGen {
 				self.builder.store(lv, sa);
 				self.builder.store(rv, sb);
 				val info = self.ensure_rt_memeq();
-				var m_args = List<LlvmValue>();
-				m_args += sa;
-				m_args += sb;
-				m_args += lv.ty().size_of_val();
+				val m_args = List<LlvmValue>(sa, sb, lv.ty().size_of_val());
 				val raw = self.builder.call(info.fn_ty, info.val_ref, m_args, "memeq");
 				val pred = if (op == BinaryOp.NE) IntPred.EQ else IntPred.NE;
 				return self.builder.icmp(pred, raw, self.ctx.const_i32(0), "memeq.b");
@@ -396,8 +393,7 @@ impl IrCodeGen {
 				val fn_p = self.builder.extract_value(clos_v, 0, "clos.fn");
 				val env_p = self.builder.extract_value(clos_v, 1, "clos.env");
 				val sig_ty = self.fn_ptr_llvm_sig(ir, f[cc.callee].ty);
-				var args = List<LlvmValue>();
-				args += env_p;
+				var args = List<LlvmValue>(env_p);
 				for (i in cc.args) args += self.emit_expr(ir, f.expr_arg_at(cc.args, i));
 				val ret_ll = self.llvm_type(ir, ex.ty);
 				if (ret_ll.is_void()) {

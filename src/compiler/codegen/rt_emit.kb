@@ -81,15 +81,13 @@ impl IrCodeGen {
 		self.builder.position_at_end(hook_bb);
 		val h_params = List<LlvmType>(i64_ty);
 		val h_ty = LlvmType.fn_of(ptr_ty, h_params);
-		var h_args = List<LlvmValue>();
-		h_args += sz;
+		val h_args = List<LlvmValue>(sz);
 		self.builder.ret(self.builder.call(h_ty, hook, h_args, "hr"));
 
 		self.builder.position_at_end(mal_bb);
 		val is_z = self.builder.icmp(IntPred.EQ, sz, self.ctx.const_i64(0), "sz0");
 		val eff_sz = self.builder.select(is_z, self.ctx.const_i64(1), sz, "esz");
-		var m_args = List<LlvmValue>();
-		m_args += eff_sz;
+		val m_args = List<LlvmValue>(eff_sz);
 		self.builder.ret(self.emit_rt_call(malloc_fn, m_args, "mr"));
 		return info;
 	}
@@ -99,10 +97,7 @@ impl IrCodeGen {
 			"memcmp", self.ctx.i32_ty(), self.ctx.ptr_ty(), self.ctx.ptr_ty(), self.ctx.i64_ty()
 		);
 		val fn_val = self.emit_rt_begin(info);
-		var args = List<LlvmValue>();
-		args += fn_val.param(0);
-		args += fn_val.param(1);
-		args += fn_val.param(2);
+		val args = List<LlvmValue>(fn_val.param(0), fn_val.param(1), fn_val.param(2));
 		val c = self.emit_rt_call(memcmp_fn, args, "mc");
 		val eq = self.builder.icmp(IntPred.EQ, c, self.ctx.const_i32(0), "eq");
 		self.builder.ret(self.builder.zext(eq, self.ctx.i32_ty(), "eq32"));
@@ -257,17 +252,13 @@ impl IrCodeGen {
 
 		self.builder.position_at_end(copy_bb);
 		val alloc_sz = self.builder.add(sl, self.ctx.const_i64(1), "asz");
-		var a_args = List<LlvmValue>();
-		a_args += alloc_sz;
+		val a_args = List<LlvmValue>(alloc_sz);
 		val r = self.emit_rt_call(alloc_fn, a_args, "buf");
 		val fill_bb = self.ctx.append_block(fn_val, "cs.fill");
 		self.builder.cond_br(self.builder.icmp(IntPred.EQ, r, ptr_ty.null_val(), "rn"), ret_empty, fill_bb);
 
 		self.builder.position_at_end(fill_bb);
-		var cp_args = List<LlvmValue>();
-		cp_args += r;
-		cp_args += sd;
-		cp_args += sl;
+		val cp_args = List<LlvmValue>(r, sd, sl);
 		self.emit_rt_call(memcpy_fn, cp_args, "cp");
 		self.builder.store(self.ctx.const_i8(0), self.builder.gep_elem(i8_ty, r, sl, "zp"));
 		self.builder.ret(r);
@@ -355,8 +346,7 @@ impl IrCodeGen {
 
 		self.builder.position_at_end(alloc_bb);
 		val total = self.builder.load(i64_ty, total_s, "total");
-		var a_args = List<LlvmValue>();
-		a_args += self.builder.add(total, one, "asz");
+		val a_args = List<LlvmValue>(self.builder.add(total, one, "asz"));
 		val r = self.emit_rt_call(alloc_fn, a_args, "buf");
 		val fail_bb = self.ctx.append_block(fn_val, "cc.fail");
 		val l2_init = self.ctx.append_block(fn_val, "cc.l2i");
@@ -439,21 +429,15 @@ impl IrCodeGen {
 		self.builder.cond_br(self.builder.bit_and(ok_d, ok_l, "ok"), wr_bb, done_bb);
 
 		self.builder.position_at_end(wr_bb);
-		var io_args = List<LlvmValue>();
-		io_args += self.ctx.const_i32(1);
+		val io_args = List<LlvmValue>(self.ctx.const_i32(1));
 		val stdout_p = self.emit_rt_call(iob_fn, io_args, "stdout");
-		var fw_args = List<LlvmValue>();
-		fw_args += sd;
-		fw_args += self.ctx.const_i64(1);
-		fw_args += sl;
-		fw_args += stdout_p;
+		val fw_args = List<LlvmValue>(sd, self.ctx.const_i64(1), sl, stdout_p);
 		self.emit_rt_call(fwrite_fn, fw_args, "fw");
 		self.builder.br(done_bb);
 
 		self.builder.position_at_end(done_bb);
 		if (add_nl) {
-			var pc_args = List<LlvmValue>();
-			pc_args += self.ctx.const_i32(10);
+			val pc_args = List<LlvmValue>(self.ctx.const_i32(10));
 			self.emit_rt_call(putchar_fn, pc_args, "nl");
 		}
 		self.builder.ret_void();
@@ -475,17 +459,12 @@ impl IrCodeGen {
 		val v = fn_val.param(0);
 		val out_p = fn_val.param(1);
 		val buf = self.builder.entry_alloca(fn_val, i8_ty.array_of(buf_sz), "fbuf");
-		var sp_args = List<LlvmValue>();
-		sp_args += buf;
-		sp_args += self.ctx.const_i64(buf_sz as i64);
-		sp_args += fmt_g;
-		sp_args += v;
+		val sp_args = List<LlvmValue>(buf, self.ctx.const_i64(buf_sz as i64), fmt_g, v);
 		val n32 = self.emit_rt_call(snp_fn, sp_args, "n");
 		val pos = self.builder.icmp(IntPred.SGT, n32, self.ctx.const_i32(0), "npos");
 		val n = self.builder.select(pos, self.builder.sext(n32, i64_ty, "nw"), zero, "n64");
 
-		var a_args = List<LlvmValue>();
-		a_args += self.builder.add(n, self.ctx.const_i64(1), "asz");
+		val a_args = List<LlvmValue>(self.builder.add(n, self.ctx.const_i64(1), "asz"));
 		val r = self.emit_rt_call(alloc_fn, a_args, "rbuf");
 		val copy_bb = self.ctx.append_block(fn_val, "fm.cp");
 		val out_bb = self.ctx.append_block(fn_val, "fm.out");
@@ -493,10 +472,7 @@ impl IrCodeGen {
 		self.builder.cond_br(self.builder.icmp(IntPred.NE, r, ptr_ty.null_val(), "rnz"), copy_bb, out_bb);
 
 		self.builder.position_at_end(copy_bb);
-		var cp_args = List<LlvmValue>();
-		cp_args += r;
-		cp_args += buf;
-		cp_args += n;
+		val cp_args = List<LlvmValue>(r, buf, n);
 		self.emit_rt_call(memcpy_fn, cp_args, "cp");
 		self.builder.store(self.ctx.const_i8(0), self.builder.gep_elem(i8_ty, r, n, "zp"));
 		self.builder.br(out_bb);
@@ -527,8 +503,7 @@ impl IrCodeGen {
 		val fn_val = self.emit_rt_begin(info);
 		val ch = fn_val.param(0);
 		val out_p = fn_val.param(1);
-		var a_args = List<LlvmValue>();
-		a_args += self.ctx.const_i64(2);
+		val a_args = List<LlvmValue>(self.ctx.const_i64(2));
 		val r = self.emit_rt_call(alloc_fn, a_args, "cbuf");
 		val fill_bb = self.ctx.append_block(fn_val, "ch.fill");
 		val out_bb = self.ctx.append_block(fn_val, "ch.out");

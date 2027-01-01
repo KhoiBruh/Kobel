@@ -59,8 +59,7 @@ impl IrCodeGen {
 
 		self.builder.position_at_end(alloc_bb);
 		val malloc_fn = self.ensure_rt_fn("malloc", ptr_ty, i64_ty);
-		var m_args = List<LlvmValue>();
-		m_args += self.builder.mul(argc64, self.ctx.const_i64(16), "argv.bytes");
+		val m_args = List<LlvmValue>(self.builder.mul(argc64, self.ctx.const_i64(16), "argv.bytes"));
 		val raw_buf = self.builder.call(malloc_fn.fn_ty, malloc_fn.val_ref, m_args, "argv.mem");
 		self.builder.store(raw_buf, buf_slot);
 		self.builder.br(loop_cond);
@@ -74,8 +73,7 @@ impl IrCodeGen {
 			ptr_ty, self.builder.gep_elem(ptr_ty, argv_v, cur_i, "argv.pp"), "argv.cs"
 		);
 		val strlen_fn = self.ensure_rt_fn("strlen", i64_ty, ptr_ty);
-		var sl_args = List<LlvmValue>();
-		sl_args += cstr_p;
+		val sl_args = List<LlvmValue>(cstr_p);
 		val cstr_len = self.builder.call(strlen_fn.fn_ty, strlen_fn.val_ref, sl_args, "argv.len");
 		val s_agg = self.builder.insert_value(
 			self.builder.insert_value(self.zero_val(str_ty), cstr_p, 0, "argv.sp"),

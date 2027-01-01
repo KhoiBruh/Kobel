@@ -63,9 +63,7 @@ impl FnBuilder {
 			val inner_ty = m.fn_expr(fid, c.operand).ty;
 			val inner_tmp = self.add_temp(m, "sn.c", inner_ty);
 			val coerced = self.coerce(m, c.kind, self.load_local(m, inner_tmp, ex.span), ex.ty, ex.span);
-			var ok_stmts = List<StmtId>();
-			ok_stmts += self.assign_local(m, ok_val, coerced, ex.span);
-			ok_stmts += on_ok_stmt;
+			val ok_stmts = List<StmtId>(self.assign_local(m, ok_val, coerced, ex.span), on_ok_stmt);
 			val ok_blk = self.stmt_block(m, ok_stmts, ex.span);
 			return self.emit_safe_chain(m, c.operand, inner_tmp, ok_blk, on_null_stmt);
 		}
@@ -85,9 +83,7 @@ impl FnBuilder {
 		}
 
 		val lowered = sn_rewrite_expr(self, m, eid);
-		var stmts = List<StmtId>();
-		stmts += self.assign_local(m, ok_val, lowered, ex.span);
-		stmts += on_ok_stmt;
+		val stmts = List<StmtId>(self.assign_local(m, ok_val, lowered, ex.span), on_ok_stmt);
 		return self.stmt_block(m, stmts, ex.span);
 	}
 
@@ -304,8 +300,7 @@ fn sn_rewrite_expr(fb: &FnBuilder, m: &Module, eid: ExprId): ExprId {
 					val guard = fb.if_stmt(m, nz, ok_s, Option<StmtId>.SOME(fb_stmt), ex.span);
 					stmts += fb.emit_safe_chain(m, el.lhs, val_l, guard, fb_stmt);
 				} else if (lhs_ty == m.str_ty()) {
-					var sargs = List<ExprId>();
-					sargs += fb.load_local(m, val_l, ex.span);
+					val sargs = List<ExprId>(fb.load_local(m, val_l, ex.span));
 					val nz = fb.call_intrinsic(m, Intrinsic.STR_IS_NONNULL, sargs, m.bool_ty(), ex.span);
 					val guard = fb.if_stmt(m, nz, ok_s, Option<StmtId>.SOME(fb_stmt), ex.span);
 					stmts += fb.emit_safe_chain(m, el.lhs, val_l, guard, fb_stmt);
@@ -313,8 +308,7 @@ fn sn_rewrite_expr(fb: &FnBuilder, m: &Module, eid: ExprId): ExprId {
 					val opt_eid = oi.value.first;
 					val some_sid = oi.value.second;
 					val inner_ty = m.field_at(m[some_sid].fields, 0).ty;
-					var targs = List<ExprId>();
-					targs += fb.addr_of_local(m, val_l, ex.span);
+					val targs = List<ExprId>(fb.addr_of_local(m, val_l, ex.span));
 					val tag_v = fb.call_intrinsic(m, Intrinsic.ENUM_TAG(opt_eid), targs, m.i32_ty(), ex.span);
 					val is_some = fb.binary(
 						m, BinaryOp.EQ, tag_v, fb.int_lit(m, 1, m.i32_ty(), true, ex.span), m.bool_ty(), false, false, ex.span
@@ -344,8 +338,7 @@ fn sn_rewrite_expr(fb: &FnBuilder, m: &Module, eid: ExprId): ExprId {
 				val lv = sn_rewrite_expr(fb, m, el.lhs);
 				val lv_tmp = fb.add_temp(m, "elv.l", lhs_ty);
 				stmts += fb.local_init(m, lv_tmp, Option<ExprId>.SOME(lv), ex.span);
-				var targs = List<ExprId>();
-				targs += fb.addr_of_local(m, lv_tmp, ex.span);
+				val targs = List<ExprId>(fb.addr_of_local(m, lv_tmp, ex.span));
 				val tag_v = fb.call_intrinsic(m, Intrinsic.ENUM_TAG(opt_eid), targs, m.i32_ty(), ex.span);
 				val is_some = fb.binary(
 					m, BinaryOp.EQ, tag_v, fb.int_lit(m, 1, m.i32_ty(), true, ex.span), m.bool_ty(), false, false, ex.span
@@ -372,8 +365,7 @@ fn sn_rewrite_expr(fb: &FnBuilder, m: &Module, eid: ExprId): ExprId {
 				val cond = when {
 					m[lhs_ty].is_ptr() -> fb.is_non_null(m, lv_read, ex.span);
 					lhs_ty == m.str_ty() -> {
-						var sargs = List<ExprId>();
-						sargs += lv_read;
+						val sargs = List<ExprId>(lv_read);
 						yield fb.call_intrinsic(m, Intrinsic.STR_IS_NONNULL, sargs, m.bool_ty(), ex.span);
 					}
 					else -> fb.to_bool(m, lv_read, ex.span);

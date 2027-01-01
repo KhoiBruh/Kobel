@@ -336,9 +336,7 @@ impl BodyChecker {
 				else -> "";
 			};
 			if (!op_name.empty()) {
-				var arg_types = List<TypeId>();
-				arg_types += lt;
-				arg_types += rt;
+				val arg_types = List<TypeId>(lt, rt);
 				val mi_opt = self.types.find_struct_operator(ls.sid, op_name, arg_types);
 				if (mi_opt is .SOME mid) {
 					self.set_expr_method(eid, mid.value);
@@ -371,9 +369,7 @@ impl BodyChecker {
 				else -> "";
 			};
 			if (!op_name.empty()) {
-				var arg_types = List<TypeId>();
-				arg_types += lt;
-				arg_types += rt;
+				val arg_types = List<TypeId>(lt, rt);
 				val mi_opt = self.types.find_struct_operator(ls.sid, op_name, arg_types);
 				if (mi_opt is .SOME mid) {
 					self.set_expr_method(eid, mid.value);
@@ -397,9 +393,7 @@ impl BodyChecker {
 		if (self.types.is_fault(lt) || self.types.is_fault(rt)) {
 			val flt_ty = if (self.types.is_fault(lt)) lt else rt;
 			if (self.types[flt_ty].data is TypePayload.Struct fs) {
-				var eq_args = List<TypeId>();
-				eq_args += flt_ty;
-				eq_args += if (self.types.is_fault(lt)) rt else lt;
+				val eq_args = List<TypeId>(flt_ty, if (self.types.is_fault(lt)) rt else lt);
 				val mi_opt = self.types.find_struct_operator(fs.sid, "equals", eq_args);
 				if (mi_opt is .SOME mid) {
 					self.set_expr_method(eid, mid.value);
@@ -428,9 +422,7 @@ impl BodyChecker {
 				sp,
 				CheckCallDiag.eq_different_types()
 			);
-			var arg_types = List<TypeId>();
-			arg_types += lt;
-			arg_types += rt;
+			val arg_types = List<TypeId>(lt, rt);
 			val mi_opt = self.types.find_struct_operator(ls.sid, "equals", arg_types);
 			if (mi_opt is .SOME mid) self.set_expr_method(eid, mid.value);
 			return self.types.t_bool();
@@ -484,9 +476,7 @@ impl BodyChecker {
 					l_ty = self.check_expr(bin.left, Option<TypeId>.SOME(elem_ty));
 				}
 			}
-			var arg_types = List<TypeId>();
-			arg_types += r_struct_ty;
-			arg_types += l_ty;
+			val arg_types = List<TypeId>(r_struct_ty, l_ty);
 			val mi_opt = self.types.find_struct_operator(rs.sid, "contains", arg_types);
 			if (mi_opt is .SOME mid) {
 				self.set_expr_method(eid, mid.value);
@@ -690,8 +680,7 @@ impl BodyChecker {
 			}
 		}
 
-		var targs = List<TypeId>();
-		targs += elem_ty;
+		val targs = List<TypeId>(elem_ty);
 		val tmpl_opt = self.find_struct_template_for("Range");
 		if (tmpl_opt is .SOME tid) {
 			return self.instantiate_template_struct_types(tid.value, targs, Option<Span>.SOME(sp));
