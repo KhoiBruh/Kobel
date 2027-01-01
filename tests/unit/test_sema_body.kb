@@ -2096,6 +2096,7 @@ fn main() {
 	test_elvis_jump_restriction();
 	test_defer_restrictions();
 	test_option_ergonomics_restrictions();
+	test_fn_ptr_mut_and_variadic_move();
 	println("[ALL PASSED] Bootstrap Semantic BodyChecker passed all tests successfully!");
 }
 
@@ -2117,4 +2118,46 @@ fn test_option_ergonomics_restrictions() {
 		"Nullable value type ?i32 must remain forbidden"
 	);
 	println("  [PASS] test_option_ergonomics_restrictions");
+}
+
+fn test_fn_ptr_mut_and_variadic_move() {
+	// 1. Passing &self to a *fn(&Foo) parameter marks self mutated (no false W0002).
+	val fn_ptr_src = """
+		struct Counter { pub n: i32 }
+		impl Counter {
+			pub fn apply(&self, cb: *fn(&Counter)) {
+				cb(self);
+			}
+		}
+	""";
+	var ast = AstStore();
+	var lex = Lexer(fn_ptr_src);
+	var par = Parser(lex.tokenize(), ast);
+	val prog = par.parse_program();
+	var types = TypeStore();
+	var symtab = SymbolStore();
+	var checker = BodyChecker(ast, types, symtab);
+	checker.check_program(prog);
+	assert_eq_usz(checker.errors.len, 0, "fn pointer &self forwarding must have 0 errors");
+	assert_eq_usz(checker.warnings.len, 0, "fn pointer &self forwarding must not emit false W0002");
+
+	// 2. Variadic constructor must consume drop-typed arguments (catch use-after-move).
+	check_single_error(
+		"struct Res { pub id: i32 }\nimpl Res { drop {} }\nstruct Bag { pub n: i32 }\nimpl Bag { pub new(items: ..Res) => Self(items.len as i32); }\nfn f(): i32 { val r = Res(1); val b = Bag(r); return r.id; }",
+		"Variadic constructor must catch use-after-move of owned argument"
+	);
+
+	// 3. Variadic instance method must consume drop-typed arguments.
+	check_single_error(
+		"struct Res { pub id: i32 }\nimpl Res { drop {} }\nstruct Sink { pub n: i32 }\nimpl Sink { pub fn take(&self, items: ..Res) {} }\nfn f(): i32 { var s = Sink(0); val r = Res(1); s.take(r); return r.id; }",
+		"Variadic instance method must catch use-after-move of owned argument"
+	);
+
+	// 4. Variadic static method must consume drop-typed arguments.
+	check_single_error(
+		"struct Res { pub id: i32 }\nimpl Res { drop {} }\nstruct Sink { pub n: i32 }\nimpl Sink { pub fn take_all(items: ..Res) {} }\nfn f(): i32 { val r = Res(1); Sink.take_all(r); return r.id; }",
+		"Variadic static method must catch use-after-move of owned argument"
+	);
+
+	println("  [PASS] test_fn_ptr_mut_and_variadic_move");
 }

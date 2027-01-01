@@ -277,6 +277,9 @@ impl BodyChecker {
 			for (i in call.args) {
 				val arg_n = self.ast.expr_at(call.args, i);
 				val exp_ty = param_types[i as usz];
+				if (self.types[exp_ty].data is TypePayload.Pointer pp && pp.mutable) {
+					self.mark_expr_mutated(arg_n);
+				}
 				val arg_ty = self.check_expr(arg_n, Option<TypeId>.SOME(exp_ty));
 				if (!self.types.can_assign(exp_ty, arg_ty)) {
 					self.emit_expr(arg_n, CheckCallDiag.fn_ptr_call_arg_type());
@@ -618,17 +621,35 @@ impl BodyChecker {
 				if (n_info.is_variadic) {
 					val min_args = n_info.param_types.len - 1;
 					val elem_ty = n_info.param_types[min_args];
+					var init_roots = List<str>();
+					var init_muts = List<bool>();
 					for (i in 0..<min_args) {
 						val param_ty = n_info.param_types[i];
+						val bmode = self.fn_param_borrow_mode(Option<DeclId>.SOME(nm.decl), i);
 						val arg_n = self.ast.expr_at(call.args, i as u32);
 						val arg_ty = self.check_arg_in_module(arg_n, param_ty, init_mod, i >= orig_argc);
 						self.ensure_diag(self.types.can_assign(param_ty, arg_ty), sp, CheckCallDiag.ctor_arg_type_mismatch());
+						when (bmode) {
+							Receiver.PTR_CONST -> {
+								init_roots += self.borrow_root_path(arg_n);
+								init_muts += false;
+							}
+							Receiver.PTR_MUT -> {
+								self.check_lvalue_mutability(arg_n, sp, false);
+								self.mark_expr_mutated(arg_n);
+								init_roots += self.borrow_root_path(arg_n);
+								init_muts += true;
+							}
+							else -> self.consume_if_needs_drop(arg_n, arg_ty, sp);
+						}
 					}
 					for (i in min_args..<orig_argc) {
 						val arg_n = self.ast.expr_at(call.args, i as u32);
 						val arg_ty = self.check_expr(arg_n, Option<TypeId>.SOME(elem_ty));
 						self.ensure_diag(self.types.can_assign(elem_ty, arg_ty), sp, CheckCallDiag.vararg_type_mismatch());
+						self.consume_if_needs_drop(arg_n, arg_ty, sp);
 					}
+					self.check_call_aliasing(sp, init_roots, init_muts);
 				} else {
 					var init_roots = List<str>();
 					var init_muts = List<bool>();

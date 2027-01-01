@@ -363,6 +363,7 @@ impl BodyChecker {
 				val elem_ty = fn_info.param_types.last()!;
 				for (i in 0..<min_user_args) {
 					val param_ty = fn_info.param_types[i + 1];
+					val bmode = self.fn_param_borrow_mode(Option<DeclId>.SOME(mi.decl), i + 1);
 					val arg_n = self.ast.expr_at(call.args, i as u32);
 					if (self.types[param_ty].data is TypePayload.Pointer pp && pp.mutable) {
 						self.mark_expr_mutated(arg_n);
@@ -381,6 +382,19 @@ impl BodyChecker {
 						sp,
 						CheckCallDiag.method_arg_type(mem.member)
 					);
+					when (bmode) {
+						Receiver.PTR_CONST -> {
+							alias_roots += self.borrow_root_path(arg_n);
+							alias_muts += false;
+						}
+						Receiver.PTR_MUT -> {
+							self.check_lvalue_mutability(arg_n, sp, false);
+							self.mark_expr_mutated(arg_n);
+							alias_roots += self.borrow_root_path(arg_n);
+							alias_muts += true;
+						}
+						else -> self.consume_if_needs_drop(arg_n, arg_ty, sp);
+					}
 				}
 				for (i in min_user_args..<call.args.len()) {
 					val arg_n = self.ast.expr_at(call.args, i as u32);
@@ -390,6 +404,7 @@ impl BodyChecker {
 						sp,
 						CheckCallDiag.method_vararg_type(mem.member)
 					);
+					self.consume_if_needs_drop(arg_n, arg_ty, sp);
 				}
 			}
 		} else if (call.args.len() + 1 > fn_info.param_types.len) {
@@ -668,6 +683,8 @@ impl BodyChecker {
 		val fn_opt = self.types.fn_sig_of(mi.fn_type);
 		if (fn_opt is .NONE) return .NONE;
 		val fn_info = fn_opt.unwrap_or(FnSigInfo(List<TypeId>(), self.types.t_none(), false));
+		var static_roots = List<str>();
+		var static_muts = List<bool>();
 		if (fn_info.is_variadic) {
 			val min_args = fn_info.param_types.len - 1;
 			if (argc < min_args) {
@@ -676,6 +693,7 @@ impl BodyChecker {
 				val elem_ty = fn_info.param_types[min_args];
 				for (i in 0..<min_args) {
 					val param_ty = fn_info.param_types[i];
+					val bmode = self.fn_param_borrow_mode(Option<DeclId>.SOME(mi.decl), i);
 					val arg_n = self.ast.expr_at(call.args, i as u32);
 					if (self.types[param_ty].data is TypePayload.Pointer pp && pp.mutable) {
 						self.mark_expr_mutated(arg_n);
@@ -694,6 +712,19 @@ impl BodyChecker {
 						sp,
 						CheckCallDiag.static_call_arg_type(st.name, mem.member)
 					);
+					when (bmode) {
+						Receiver.PTR_CONST -> {
+							static_roots += self.borrow_root_path(arg_n);
+							static_muts += false;
+						}
+						Receiver.PTR_MUT -> {
+							self.check_lvalue_mutability(arg_n, sp, false);
+							self.mark_expr_mutated(arg_n);
+							static_roots += self.borrow_root_path(arg_n);
+							static_muts += true;
+						}
+						else -> self.consume_if_needs_drop(arg_n, arg_ty, sp);
+					}
 				}
 				for (i in min_args..<argc) {
 					val arg_n = self.ast.expr_at(call.args, i as u32);
@@ -703,6 +734,7 @@ impl BodyChecker {
 						sp,
 						CheckCallDiag.static_call_vararg_type(st.name, mem.member)
 					);
+					self.consume_if_needs_drop(arg_n, arg_ty, sp);
 				}
 			}
 		} else if (argc > fn_info.param_types.len) {
@@ -711,6 +743,7 @@ impl BodyChecker {
 			for (i in call.args) {
 				val arg_n = self.ast.expr_at(call.args, i);
 				val param_ty = fn_info.param_types[i as usz];
+				val bmode = self.fn_param_borrow_mode(Option<DeclId>.SOME(mi.decl), i as usz);
 				if (self.types[param_ty].data is TypePayload.Pointer pp && pp.mutable) {
 					self.mark_expr_mutated(arg_n);
 				}
@@ -728,6 +761,19 @@ impl BodyChecker {
 					sp,
 					CheckCallDiag.static_call_arg_type(st.name, mem.member)
 				);
+				when (bmode) {
+					Receiver.PTR_CONST -> {
+						static_roots += self.borrow_root_path(arg_n);
+						static_muts += false;
+					}
+					Receiver.PTR_MUT -> {
+						self.check_lvalue_mutability(arg_n, sp, false);
+						self.mark_expr_mutated(arg_n);
+						static_roots += self.borrow_root_path(arg_n);
+						static_muts += true;
+					}
+					else -> self.consume_if_needs_drop(arg_n, arg_ty, sp);
+				}
 			}
 			if (argc < fn_info.param_types.len) {
 				val m_rec = self.symtab.gen.find_record_by_cname(mi.c_name);
@@ -735,6 +781,7 @@ impl BodyChecker {
 				if (!ok) self.emit_span(sp, CheckCallDiag.static_call_arity(st.name, mem.member));
 			}
 		}
+		self.check_call_aliasing(sp, static_roots, static_muts);
 
 		self.set_expr_method(eid, mid);
 		if (self.arrow_pending_for(mi.decl, self.symtab.gen.find_record_by_cname(mi.c_name))) self.ctx.infer.blocked = true;
