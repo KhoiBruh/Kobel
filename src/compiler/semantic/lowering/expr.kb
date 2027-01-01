@@ -284,7 +284,7 @@ impl IrLowerer {
 			val base_ty_now = self.cur_place(base_pl).ty;
 			if (self.ir[base_ty_now].kind is ValueTypeKind.Struct bss) {
 				val sdef = self.ir[bss.sid];
-				for (fi in 0..<sdef.fields.count) {
+				for (fi in sdef.fields) {
 					if (self.ir.field_at(sdef.fields, fi).name == mem.member) {
 						return self.cur_add_place(res_ty, PlaceKind.Field(base_pl, bss.sid, fi), sp);
 					}
@@ -457,7 +457,7 @@ impl IrLowerer {
 			is AstExprKind.Tuple tup -> {
 				val ty = self.lower_type(self.expr_ty(eid));
 				var elems = List<IrExprId>();
-				for (i in 0..<tup.elements.count) elems += self.lower_expr(self.ast.expr_at(tup.elements, i), true)?;
+				for (i in tup.elements) elems += self.lower_expr(self.ast.expr_at(tup.elements, i), true)?;
 				yield self.cur_add_expr(ty, ExprKind.TupleInit(self.ir.fn_push_exprs(self.cur_fid, elems)), sp);
 			}
 			is AstExprKind.ArrayLit al -> {
@@ -467,7 +467,7 @@ impl IrLowerer {
 					else -> self.ir.i64_ty();
 				};
 				var elems = List<IrExprId>();
-				for (i in 0..<al.elements.count) {
+				for (i in al.elements) {
 					val el = self.ast.expr_at(al.elements, i);
 					elems += self.coerce_expr(self.lower_expr(el, true)?, elem_ty, self.ast.expr_span(el));
 				}
@@ -545,7 +545,7 @@ impl IrLowerer {
 
 	fn lower_interp(&self, sp: Span, ie: AstInterpExpr): IrExprId ! LowerError {
 		var parts = List<IrExprId>();
-		for (i in 0..<ie.parts.count) {
+		for (i in ie.parts) {
 			val p = self.ast.interp_part_at(ie.parts, i);
 			when (p) {
 				is InterpPart.Literal lit -> parts += self.lower_expr(lit.expr, false)?;
@@ -767,7 +767,7 @@ impl IrLowerer {
 				val lv = self.lower_expr(bin.left, false)?;
 				val l_ty = self.cur_expr(lv).ty;
 				var acc_opt = Option<IrExprId>.NONE;
-				for (i in 0..<al.elements.count) {
+				for (i in al.elements) {
 					val el = self.ast.expr_at(al.elements, i);
 					val el_sp = self.ast.expr_span(el);
 					val el_u = self.ast.unwrap_group(el);
@@ -1233,7 +1233,7 @@ impl IrLowerer {
 			val sid = self.lower_struct(st_sid);
 			val st_ty = self.ir.struct_ty(sid);
 			var vals = List<IrExprId>();
-			for (i in 0..<call.args.count) {
+			for (i in call.args) {
 				val a = self.ast.expr_at(call.args, i);
 				val f_ty = if ((i as usz) < st_ok.fields.len) self.lower_type_id(st_ok.fields[i as usz].type_id)
 					else self.lower_type(self.expr_ty(a));
@@ -1273,7 +1273,7 @@ impl IrLowerer {
 		var vals = List<IrExprId>();
 		if (ek is AstExprKind.Call call) {
 			val vd = self.ir.variant_at(self.ir[eid].variants, var_idx);
-			for (i in 0..<call.args.count) {
+			for (i in call.args) {
 				val a = self.ast.expr_at(call.args, i);
 				var f_ty = self.lower_type(self.expr_ty(a));
 				if (vd.payload_struct is .SOME ps && i < self.ir[ps.value].fields.count) {
@@ -1324,7 +1324,7 @@ impl IrLowerer {
 	fn lower_is_target(&self, eid: AstExprId, sp: Span, subj_e: IrExprId, is_e: AstIsExpr): IrExprId {
 		if (is_e.is_multi && is_e.targets.count != 1) {
 			var acc_opt = Option<IrExprId>.NONE;
-			for (i in 0..<is_e.targets.count) {
+			for (i in is_e.targets) {
 				val t_ref = self.ast.type_ref_at(is_e.targets, i);
 				val t_sp = self.ast.type_ref_span(t_ref);
 				val pat = self.target_is_pattern(t_ref);
@@ -1387,11 +1387,11 @@ impl IrLowerer {
 		}
 		val subj_ty = if (has_subj) self.lower_type(self.expr_ty(subj_ast)) else self.ir.void_ty();
 		var out_arms = List<MatchArm>();
-		for (i in 0..<arms_range.count) {
+		for (i in arms_range) {
 			val arm = self.ast.when_arm_at(arms_range, i);
 			self.enter_scope();
 			var pats = List<IrExprId>();
-			for (j in 0..<arm.patterns.count) {
+			for (j in arm.patterns) {
 				val p = self.ast.expr_at(arm.patterns, j);
 				val p_sp = self.ast.expr_span(p);
 				val up = self.ast.unwrap_group(p);
@@ -1600,7 +1600,7 @@ impl IrLowerer {
 			}
 		}
 		if (!has_fn_ty) {
-			for (i in 0..<lam.params.count) {
+			for (i in lam.params) {
 				param_tys += self.lower_ast_type(self.ast.param_at(lam.params, i).type_ref);
 			}
 		}

@@ -31,7 +31,7 @@ impl IrCodeGen {
 		if (st.fields.empty()) return self.ctx.const_i1(true);
 		val s_ty = self.struct_tys[sid.value as usz];
 		var acc = self.ctx.const_i1(true);
-		for (i in 0..<st.fields.count) {
+		for (i in st.fields) {
 			val f_ty_id = ir.field_at(st.fields, i).ty;
 			val vt = ir[f_ty_id];
 			val ap = self.builder.struct_gep(s_ty, a_ptr, i, "eq.ap");
@@ -141,7 +141,7 @@ impl IrCodeGen {
 			}
 			is .STR_CONCAT -> {
 				var parts = List<LlvmValue>();
-				for (i in 0..<args_range.count) {
+				for (i in args_range) {
 					val ai = f.expr_arg_at(args_range, i);
 					val vi = self.emit_expr(ir, ai);
 					val tyi = f[ai].ty;

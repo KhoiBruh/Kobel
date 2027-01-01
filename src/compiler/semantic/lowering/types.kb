@@ -323,14 +323,14 @@ impl IrLowerer {
 			is AstTypeKind.Array at -> self.ir.array_ty(self.lower_ast_type(Option<TypeRefId>.SOME(at.elem)), at.size as u64);
 			is AstTypeKind.FnPtr fp -> {
 				var ps = List<IrTypeId>();
-				for (i in 0..<fp.param_types.count) {
+				for (i in fp.param_types) {
 					ps += self.lower_ast_type(Option<TypeRefId>.SOME(self.ast.type_ref_at(fp.param_types, i)));
 				}
 				yield self.ir.fn_ptr_ty(ps, self.lower_ast_type(Option<TypeRefId>.SOME(fp.return_type)), false);
 			}
 			is AstTypeKind.Fn ft -> {
 				var ps = List<IrTypeId>();
-				for (i in 0..<ft.param_types.count) {
+				for (i in ft.param_types) {
 					ps += self.lower_ast_type(Option<TypeRefId>.SOME(self.ast.type_ref_at(ft.param_types, i)));
 				}
 				yield self.ir.closure_ty(ps, self.lower_ast_type(Option<TypeRefId>.SOME(ft.return_type)));

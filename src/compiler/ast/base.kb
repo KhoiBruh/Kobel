@@ -68,6 +68,11 @@ impl AstRange {
 	pub fn len(*self): usz => self.count as usz;
 }
 
+impl Iterable for AstRange {
+	pub fn count(*self): usz => self.count as usz;
+	pub fn at(*self, i: usz): u32 => i as u32;
+}
+
 pub enum ExprOrStmt {
 	Expr(id: ExprId),
 	Stmt(id: StmtId)

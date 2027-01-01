@@ -170,7 +170,7 @@ impl BodyChecker {
 	fn check_slice_call(&self, sp: Span, mem: AstMemberExpr, call: AstCallExpr): Option<TypeId> {
 		val slice_recv = self.check_expr(mem.object);
 		if (self.types.type_kind(slice_recv) != DataType.STR) return .NONE;
-		for (i in 0..<call.args.count) {
+		for (i in call.args) {
 			val at = self.check_expr(self.ast.expr_at(call.args, i));
 			self.ensure_diag(self.types.is_integer(at), sp, CheckCallDiag.slice_bounds_int());
 		}
@@ -421,7 +421,7 @@ impl BodyChecker {
 		if (call.args.len() != field_types.len) {
 			self.emit_span(sp, CheckCallDiag.variant_arity(owner_name, mem.member));
 		} else {
-			for (i in 0..<call.args.count) {
+			for (i in call.args) {
 				val arg_n = self.ast.expr_at(call.args, i);
 				val f_ty = field_types[i as usz];
 				val arg_ty = self.check_expr(arg_n, Option<TypeId>.SOME(f_ty));

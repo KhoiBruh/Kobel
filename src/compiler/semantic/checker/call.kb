@@ -274,7 +274,7 @@ impl BodyChecker {
 		if (call.args.len() != param_types.len) {
 			self.emit_span(sp, CheckCallDiag.fn_ptr_call_arity());
 		} else {
-			for (i in 0..<call.args.count) {
+			for (i in call.args) {
 				val arg_n = self.ast.expr_at(call.args, i);
 				val exp_ty = param_types[i as usz];
 				val arg_ty = self.check_expr(arg_n, Option<TypeId>.SOME(exp_ty));
@@ -432,7 +432,7 @@ impl BodyChecker {
 		}
 
 		var resolved_param_types = List<TypeId>();
-		for (i in 0..<lam.params.count) {
+		for (i in lam.params) {
 			val p = self.ast.param_at(lam.params, i);
 			val exp_pt = fn_info.param_types[i as usz];
 			var p_ty = exp_pt;
@@ -479,7 +479,7 @@ impl BodyChecker {
 		self.ctx.flow.catch_yield_seen = false;
 
 		self.symtab.enter_scope(false);
-		for (i in 0..<lam.params.count) {
+		for (i in lam.params) {
 			val p = self.ast.param_at(lam.params, i);
 			val p_ty = resolved_param_types[i as usz];
 			val ok = self.symtab.define(
@@ -632,7 +632,7 @@ impl BodyChecker {
 				} else {
 					var init_roots = List<str>();
 					var init_muts = List<bool>();
-					for (i in 0..<call.args.count) {
+					for (i in call.args) {
 						val arg_n = self.ast.expr_at(call.args, i);
 						val param_ty = n_info.param_types[i as usz];
 						val bmode = self.fn_param_borrow_mode(Option<DeclId>.SOME(nm.decl), i as usz);
@@ -706,7 +706,7 @@ impl BodyChecker {
 		if (orig_argc > s_info.fields.len || (orig_argc < s_info.fields.len && !defaults_ok)) {
 			self.emit_span(sp, CheckCallDiag.struct_ctor_arity());
 		} else {
-			for (i in 0..<call.args.count) {
+			for (i in call.args) {
 				val arg_n = self.ast.expr_at(call.args, i);
 				val f_ty = s_info.fields[i as usz].type_id;
 				val arg_ty = self.check_arg_in_module(arg_n, f_ty, s_info.module, (i as usz) >= orig_argc);

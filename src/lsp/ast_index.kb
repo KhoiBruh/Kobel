@@ -369,13 +369,13 @@ pub fn format_fn_signature(
 	if (!type_params.empty()) {
 		sb += "<";
 		var tp_names = List<str>();
-		for (i in 0..<type_params.count) tp_names += ast.generic_param_at(type_params, i).name;
+		for (i in type_params) tp_names += ast.generic_param_at(type_params, i).name;
 		sb.join(tp_names, ", ");
 		sb += ">";
 	}
 
 	var p_strs = List<str>();
-	for (i in 0..<params.count) {
+	for (i in params) {
 		val p = ast.param_at(params, i);
 		val ps = when (p.receiver) {
 			Receiver.PTR_MUT -> "&self";
@@ -894,21 +894,21 @@ impl IndexWalker {
 					val r_col = if (tok.span.col > 0) tok.span.col else nc;
 					self.record_use(key, r_line, r_col, snap_name.len, snap_name);
 				}
-				for (i in 0..<nt.type_args.count) self.walk_type_node(self.ast.type_ref_at(nt.type_args, i));
+				for (i in nt.type_args) self.walk_type_node(self.ast.type_ref_at(nt.type_args, i));
 			}
 			is AstTypeKind.Pointer pt -> self.walk_type_node(pt.pointee);
 			is AstTypeKind.Variadic vt -> self.walk_type_node(vt.elem);
 			is AstTypeKind.Array at -> self.walk_type_node(at.elem);
 			is AstTypeKind.Fn ft -> {
-				for (i in 0..<ft.param_types.count) self.walk_type_node(self.ast.type_ref_at(ft.param_types, i));
+				for (i in ft.param_types) self.walk_type_node(self.ast.type_ref_at(ft.param_types, i));
 				self.walk_type_node(ft.return_type);
 			}
 			is AstTypeKind.FnPtr fp -> {
-				for (i in 0..<fp.param_types.count) self.walk_type_node(self.ast.type_ref_at(fp.param_types, i));
+				for (i in fp.param_types) self.walk_type_node(self.ast.type_ref_at(fp.param_types, i));
 				self.walk_type_node(fp.return_type);
 			}
 			is AstTypeKind.Tuple tt -> {
-				for (i in 0..<tt.elements.count) self.walk_type_node(self.ast.type_ref_at(tt.elements, i));
+				for (i in tt.elements) self.walk_type_node(self.ast.type_ref_at(tt.elements, i));
 			}
 			is AstTypeKind.ErrorUnion eu -> {
 				if (eu.ok_type is .SOME ok) self.walk_type_node(ok.value);
@@ -919,7 +919,7 @@ impl IndexWalker {
 
 	fn walk_decl_pass(&self, prog: DeclId) {
 		if (self.ast[prog].kind is AstDeclKind.Program p) {
-			for (i in 0..<p.decls.count) {
+			for (i in p.decls) {
 				val did = self.ast.decl_at(p.decls, i);
 				val dnode = self.ast[did];
 				val dl = dnode.span.line;
@@ -971,7 +971,7 @@ impl IndexWalker {
 							key, self.cur_file, self.cur_mod, r_line, r_col, s.name.len,
 							true, false, false, s.name
 						));
-						for (j in 0..<s.fields.count) {
+						for (j in s.fields) {
 							val f = self.ast.struct_field_at(s.fields, j);
 							val f_key = "field:${self.cur_mod}:${s.name}:${f.name}";
 							val ft_line = self.ast.type_span(f.type_ref).line;
@@ -1031,7 +1031,7 @@ impl IndexWalker {
 							key, self.cur_file, self.cur_mod, r_line, r_col, tr.name.len,
 							true, false, false, tr.name
 						));
-						for (j in 0..<tr.methods.count) {
+						for (j in tr.methods) {
 							val mid = self.ast.decl_at(tr.methods, j);
 							if (self.ast[mid].kind is AstDeclKind.Fn) self.register_fn_def(mid, tr.name, self.cur_mod, true);
 						}
@@ -1058,7 +1058,7 @@ impl IndexWalker {
 						self.index.orig_decl_names[did.value] = im.struct_name;
 						val s_mod = self.index.find_struct_module(im.struct_name, self.cur_mod);
 						val is_tr = !im.trait_name.empty();
-						for (j in 0..<im.methods.count) {
+						for (j in im.methods) {
 							val mid = self.ast.decl_at(im.methods, j);
 							if (self.ast[mid].kind is AstDeclKind.Fn) self.register_fn_def(mid, im.struct_name, s_mod, is_tr);
 						}
@@ -1079,7 +1079,7 @@ impl IndexWalker {
 							key, self.cur_file, self.cur_mod, r_line, r_col, obj.name.len,
 							true, false, false, obj.name
 						));
-						for (j in 0..<obj.consts.count) {
+						for (j in obj.consts) {
 							val cid = self.ast.decl_at(obj.consts, j);
 							val cnode = self.ast[cid];
 							if (cnode.kind is AstDeclKind.Const cd) {
@@ -1100,13 +1100,13 @@ impl IndexWalker {
 								));
 							}
 						}
-						for (j in 0..<obj.methods.count) {
+						for (j in obj.methods) {
 							val mid = self.ast.decl_at(obj.methods, j);
 							if (self.ast[mid].kind is AstDeclKind.Fn) self.register_fn_def(mid, obj.name, self.cur_mod, false);
 						}
 					}
 					is AstDeclKind.ExternBlock eb -> {
-						for (j in 0..<eb.decls.count) {
+						for (j in eb.decls) {
 							val ed = self.ast.decl_at(eb.decls, j);
 							if (self.ast[ed].kind is AstDeclKind.Fn) self.register_fn_def(ed, "", "", false, true);
 						}
@@ -1147,7 +1147,7 @@ impl IndexWalker {
 			var p_names = List<str>();
 			var p_types = List<str>();
 			var is_vararg = false;
-			for (i in 0..<f.params.count) {
+			for (i in f.params) {
 				val p = self.ast.param_at(f.params, i);
 				if (p.name == "self") continue;
 				p_names += p.name;
@@ -1176,7 +1176,7 @@ impl IndexWalker {
 
 	fn walk_body_pass(&self, prog: DeclId) {
 		if (self.ast[prog].kind is AstDeclKind.Program p) {
-			for (i in 0..<p.decls.count) {
+			for (i in p.decls) {
 				val did = self.ast.decl_at(p.decls, i);
 				val dnode = self.ast[did];
 				val dl = dnode.span.line;
@@ -1202,7 +1202,7 @@ impl IndexWalker {
 					}
 					is AstDeclKind.Struct s -> {
 						self.cur_owner_key = self.index.orig_decl_keys.get_or(did.value, "");
-						for (j in 0..<s.fields.count) {
+						for (j in s.fields) {
 							val f = self.ast.struct_field_at(s.fields, j);
 							self.walk_type_node(f.type_ref);
 							if (f.default_val is .SOME dv) self.walk_expr(dv.value);
@@ -1217,10 +1217,10 @@ impl IndexWalker {
 					is AstDeclKind.Enum en -> {
 						self.cur_owner_key = self.index.orig_decl_keys.get_or(did.value, "");
 						if (en.underlying_type is .SOME ut) self.walk_type_node(ut.value);
-						for (j in 0..<en.members.count) {
+						for (j in en.members) {
 							val m = self.ast.enum_member_at(en.members, j);
 							if (m.value is .SOME mv) self.walk_expr(mv.value);
-							for (k in 0..<m.payload.count) {
+							for (k in m.payload) {
 								self.walk_type_node(self.ast.enum_field_at(m.payload, k).type_ref);
 							}
 						}
@@ -1228,9 +1228,9 @@ impl IndexWalker {
 					}
 					is AstDeclKind.Fault fl -> {
 						self.cur_owner_key = self.index.orig_decl_keys.get_or(did.value, "");
-						for (j in 0..<fl.members.count) {
+						for (j in fl.members) {
 							val m = self.ast.enum_member_at(fl.members, j);
-							for (k in 0..<m.payload.count) {
+							for (k in m.payload) {
 								self.walk_type_node(self.ast.enum_field_at(m.payload, k).type_ref);
 							}
 						}
@@ -1239,7 +1239,7 @@ impl IndexWalker {
 					is AstDeclKind.Trait tr -> {
 						val t_key = self.index.orig_decl_keys.get_or(did.value, "");
 						self.cur_owner_key = t_key;
-						for (j in 0..<tr.methods.count) self.walk_fn_body(self.ast.decl_at(tr.methods, j));
+						for (j in tr.methods) self.walk_fn_body(self.ast.decl_at(tr.methods, j));
 						self.cur_owner_key = "";
 					}
 					is AstDeclKind.Impl im -> {
@@ -1271,7 +1271,7 @@ impl IndexWalker {
 							self.cur_impl_struct = orig_sname;
 							self.cur_impl_mod = self.index.find_struct_module(orig_sname, self.cur_mod);
 						}
-						for (j in 0..<im.methods.count) self.walk_fn_body(self.ast.decl_at(im.methods, j));
+						for (j in im.methods) self.walk_fn_body(self.ast.decl_at(im.methods, j));
 						self.cur_impl_struct = prev_impl_st;
 						self.cur_impl_mod = prev_impl_mod;
 					}
@@ -1281,7 +1281,7 @@ impl IndexWalker {
 						val prev_impl_mod = self.cur_impl_mod;
 						self.cur_impl_struct = orig_oname;
 						self.cur_impl_mod = self.cur_mod;
-						for (j in 0..<obj.consts.count) {
+						for (j in obj.consts) {
 							val cid = self.ast.decl_at(obj.consts, j);
 							if (self.ast[cid].kind is AstDeclKind.Const cd) {
 								self.cur_owner_key = self.index.orig_decl_keys.get_or(cid.value, "");
@@ -1290,7 +1290,7 @@ impl IndexWalker {
 							}
 						}
 						self.cur_owner_key = "";
-						for (j in 0..<obj.methods.count) self.walk_fn_body(self.ast.decl_at(obj.methods, j));
+						for (j in obj.methods) self.walk_fn_body(self.ast.decl_at(obj.methods, j));
 						self.cur_impl_struct = prev_impl_st;
 						self.cur_impl_mod = prev_impl_mod;
 					}
@@ -1303,7 +1303,7 @@ impl IndexWalker {
 					is AstDeclKind.Fn -> self.walk_fn_body(did);
 					is AstDeclKind.ExternBlock eb -> {
 						self.cur_owner_key = "";
-						for (j in 0..<eb.decls.count) self.walk_fn_body(self.ast.decl_at(eb.decls, j));
+						for (j in eb.decls) self.walk_fn_body(self.ast.decl_at(eb.decls, j));
 					}
 					else -> {}
 				}
@@ -1321,7 +1321,7 @@ impl IndexWalker {
 			val trait_info = ts[tid_opt.unwrap_or(TraitId(0))];
 
 			var implemented = HashSet<str>();
-			for (j in 0..<imp.methods.count) {
+			for (j in imp.methods) {
 				val mid = self.ast.decl_at(imp.methods, j);
 				if (self.ast[mid].kind is AstDeclKind.Fn f) {
 					implemented += self.index.orig_decl_names.get_or(mid.value, f.name);
@@ -1377,7 +1377,7 @@ impl IndexWalker {
 				}
 				tok_idx++;
 			}
-			for (i in 0..<f.params.count) {
+			for (i in f.params) {
 				val p = self.ast.param_at(f.params, i);
 				if (p.type_ref is .SOME tr) self.walk_type_node(tr.value);
 				if (p.default_val is .SOME dv) self.walk_expr(dv.value);
@@ -1412,7 +1412,7 @@ impl IndexWalker {
 		when (node.kind) {
 			is AstStmtKind.Block blk -> {
 				self.push_scope();
-				for (i in 0..<blk.statements.count) self.walk_stmt(self.ast.stmt_at(blk.statements, i));
+				for (i in blk.statements) self.walk_stmt(self.ast.stmt_at(blk.statements, i));
 				self.pop_scope();
 			}
 			is AstStmtKind.Expr es -> self.walk_expr(es.expr);
@@ -1438,7 +1438,7 @@ impl IndexWalker {
 			}
 			is AstStmtKind.DestructDecl dd -> {
 				self.walk_expr(dd.initializer);
-				for (i in 0..<dd.names.count) {
+				for (i in dd.names) {
 					self.bind_local(self.ast.str_at(dd.names, i), SymRole.LOCAL, nl, nc, "any", dd.mutable);
 				}
 			}
@@ -1509,10 +1509,10 @@ impl IndexWalker {
 				}
 			}
 		}
-		for (i in 0..<arms.count) {
+		for (i in arms) {
 			val arm = self.ast.when_arm_at(arms, i);
 			self.push_scope();
-			for (j in 0..<arm.patterns.count) self.walk_expr(self.ast.expr_at(arm.patterns, j));
+			for (j in arm.patterns) self.walk_expr(self.ast.expr_at(arm.patterns, j));
 			self.walk_es(arm.body);
 			self.pop_scope();
 		}
@@ -1688,8 +1688,8 @@ impl IndexWalker {
 			}
 			is AstExprKind.Call cl -> {
 				self.walk_expr(cl.callee);
-				for (i in 0..<cl.type_args.count) self.walk_type_node(self.ast.type_ref_at(cl.type_args, i));
-				for (i in 0..<cl.args.count) self.walk_expr(self.ast.expr_at(cl.args, i));
+				for (i in cl.type_args) self.walk_type_node(self.ast.type_ref_at(cl.type_args, i));
+				for (i in cl.args) self.walk_expr(self.ast.expr_at(cl.args, i));
 			}
 			is AstExprKind.Binary b -> {
 				self.walk_expr(b.left);
@@ -1724,7 +1724,7 @@ impl IndexWalker {
 			}
 			is AstExprKind.Group g -> self.walk_expr(g.expr);
 			is AstExprKind.ArrayLit al -> {
-				for (i in 0..<al.elements.count) self.walk_expr(self.ast.expr_at(al.elements, i));
+				for (i in al.elements) self.walk_expr(self.ast.expr_at(al.elements, i));
 			}
 			is AstExprKind.If ie -> {
 				self.push_scope();
@@ -1735,14 +1735,14 @@ impl IndexWalker {
 			}
 			is AstExprKind.When we -> self.walk_when(we.condition, we.arms);
 			is AstExprKind.Interp ip -> {
-				for (i in 0..<ip.parts.count) {
+				for (i in ip.parts) {
 					val part = self.ast.interp_part_at(ip.parts, i);
 					if (part is InterpPart.Hole h) self.walk_expr(h.expr);
 				}
 			}
 			is AstExprKind.Is ise -> {
 				if (ise.expr is .SOME ex) self.walk_expr(ex.value);
-				for (i in 0..<ise.targets.count) self.walk_type_node(self.ast.type_ref_at(ise.targets, i));
+				for (i in ise.targets) self.walk_type_node(self.ast.type_ref_at(ise.targets, i));
 				if (!ise.alias.empty()) {
 					val ty_pretty = if (!ise.targets.empty()) self.format_type_node_pretty(self.ast.type_ref_at(ise.targets, 0)) else "any";
 					self.bind_local(ise.alias, SymRole.LOCAL, nl, nc, ty_pretty, false);
@@ -1750,7 +1750,7 @@ impl IndexWalker {
 			}
 			is AstExprKind.Lambda lam -> {
 				self.push_scope();
-				for (i in 0..<lam.params.count) {
+				for (i in lam.params) {
 					val p = self.ast.param_at(lam.params, i);
 					if (p.type_ref is .SOME tr) self.walk_type_node(tr.value);
 					val pt = if (p.type_ref.is_some()) self.format_type_node_pretty(p.type_ref.unwrap_or(TypeRefId(0))) else "any";
@@ -1811,7 +1811,7 @@ impl IndexWalker {
 			key, self.cur_file, self.cur_mod, r_line, r_col, name.len,
 			true, false, false, name
 		));
-		for (i in 0..<members.count) {
+		for (i in members) {
 			val m = self.ast.enum_member_at(members, i);
 			val m_key = "variant:${self.cur_mod}:${name}:${m.name}";
 			val m_tok = find_ident_token_after(self.tokens, m.span.line, m.span.col, m.name);
@@ -1828,7 +1828,7 @@ impl IndexWalker {
 			var cur_l = ml;
 			var cur_c = mc + m.name.len;
 			val v_container = "${name}.${m.name}";
-			for (j in 0..<m.payload.count) {
+			for (j in m.payload) {
 				val pf = self.ast.enum_field_at(m.payload, j);
 				val f_key = "field:${self.cur_mod}:${v_container}:${pf.name}";
 				val pf_sp = self.ast.type_span(pf.type_ref);
@@ -1854,7 +1854,7 @@ impl IndexWalker {
 
 fn register_c_name_mapping(ast: *AstStore, index: &SemanticIndex, symtab: ?*SymbolStore, prog: DeclId) {
 	if (ast[prog].kind is AstDeclKind.Program p) {
-		for (i in 0..<p.decls.count) {
+		for (i in p.decls) {
 			val did = ast.decl_at(p.decls, i);
 			val key = index.orig_decl_keys.get_or(did.value, "");
 			if (key.empty()) continue;

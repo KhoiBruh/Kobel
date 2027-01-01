@@ -42,7 +42,7 @@ impl BodyChecker {
 			self.pop_non_null_scope();
 			self.symtab.exit_scope();
 		}
-		for (i in 0..<blk.statements.count) {
+		for (i in blk.statements) {
 			val st = self.ast.stmt_at(blk.statements, i);
 			self.check_statement(st);
 			self.apply_post_stmt_null_guards(st);
@@ -403,7 +403,7 @@ impl BodyChecker {
 			} else {
 				self.extract_safe_receivers(call.callee);
 			}
-			for (i in 0..<call.args.count) {
+			for (i in call.args) {
 				self.extract_safe_receivers(self.ast.expr_at(call.args, i));
 			}
 			return;
@@ -851,7 +851,7 @@ impl BodyChecker {
 		var merged = List<MoveStateEntry>();
 		var has_fallthrough = false;
 
-		for (i in 0..<ws.arms.count) {
+		for (i in ws.arms) {
 			val arm = self.ast.when_arm_at(ws.arms, i);
 			self.restore_move_state(move_before);
 			val smart_cast_opt = self.resolve_arm_patterns(arm.patterns, ws.condition, cond_ty);
@@ -889,7 +889,7 @@ impl BodyChecker {
 		}
 
 		var has_else = false;
-		for (i in 0..<ws.arms.count) {
+		for (i in ws.arms) {
 			if (self.ast.when_arm_at(ws.arms, i).is_else) {
 				has_else = true;
 				break;

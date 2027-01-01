@@ -33,14 +33,14 @@ use compiler.semantic.types.EnumId as SemEnumId;
 impl IrLowerer {
 
 	pub fn collect_fn_defs(&self, decls: AstRange) {
-		for (i in 0..<decls.count) {
+		for (i in decls) {
 			val did = self.ast.decl_at(decls, i);
 			if (self.ast.is_template(did)) continue;
 			val dk = self.ast.decl(did).kind;
 			when (dk) {
 				is AstDeclKind.Fn f -> self.register_fn_def(did, f, Option<SemStructId>.NONE, Option<SemTypeId>.NONE);
 				is AstDeclKind.Object od -> {
-					for (j in 0..<od.methods.count) {
+					for (j in od.methods) {
 						val md = self.ast.decl_at(od.methods, j);
 						val mdk = self.ast.decl(md).kind;
 						if (!self.ast.is_template(md) && mdk is AstDeclKind.Fn mf && !mf.is_drop) {
@@ -53,7 +53,7 @@ impl IrLowerer {
 					var st_opt = self.find_struct_by_cname(im_cname);
 					if (st_opt.is_none()) st_opt = self.find_struct_by_cname(impl_d.struct_name);
 					if (st_opt.is_some()) {
-						for (j in 0..<impl_d.methods.count) {
+						for (j in impl_d.methods) {
 							val md = self.ast.decl_at(impl_d.methods, j);
 							val mdk = self.ast.decl(md).kind;
 							if (!self.ast.is_template(md) && mdk is AstDeclKind.Fn mf) {
@@ -62,7 +62,7 @@ impl IrLowerer {
 						}
 					} else {
 						val fb = self.resolve_impl_fallback_sem(impl_d.struct_name);
-						for (j in 0..<impl_d.methods.count) {
+						for (j in impl_d.methods) {
 							val md = self.ast.decl_at(impl_d.methods, j);
 							val mdk = self.ast.decl(md).kind;
 							if (!self.ast.is_template(md) && mdk is AstDeclKind.Fn mf && !mf.is_drop) {
@@ -132,13 +132,13 @@ impl IrLowerer {
 	}
 
 	pub fn lower_decls_pass(&self, decls: AstRange) {
-		for (i in 0..<decls.count) {
+		for (i in decls) {
 			val did = self.ast.decl_at(decls, i);
 			if (self.ast.is_template(did)) continue;
 			val dk = self.ast.decl(did).kind;
 			when (dk) {
 				is AstDeclKind.ExternBlock ext -> {
-					for (j in 0..<ext.decls.count) {
+					for (j in ext.decls) {
 						val inner = self.ast.decl_at(ext.decls, j);
 						val idk = self.ast.decl(inner).kind;
 						if (idk is AstDeclKind.Fn f) self.lower_extern_fn(inner, f);
@@ -147,7 +147,7 @@ impl IrLowerer {
 				is AstDeclKind.Const cd -> self.lower_global_const(did, cd, "");
 				is AstDeclKind.Object od -> {
 					if (self.decl_name(did, od.name).starts_with("std__")) continue;
-					for (j in 0..<od.consts.count) {
+					for (j in od.consts) {
 						val c = self.ast.decl_at(od.consts, j);
 						val cdk = self.ast.decl(c).kind;
 						if (cdk is AstDeclKind.Const cd) self.lower_global_const(c, cd, "");
@@ -155,7 +155,7 @@ impl IrLowerer {
 				}
 				is AstDeclKind.Impl impl_d -> {
 					if (self.is_std_decl(did)) continue;
-					for (j in 0..<impl_d.methods.count) {
+					for (j in impl_d.methods) {
 						val m = self.ast.decl_at(impl_d.methods, j);
 						if (self.ast.is_template(m) || self.is_std_decl(m)) continue;
 						if (self.ast.decl(m).kind is AstDeclKind.Const cd) {
@@ -179,7 +179,7 @@ impl IrLowerer {
 		val ret_ty = self.lower_ast_type(f.return_type);
 		var params = List<IrTypeId>();
 		var is_vararg = false;
-		for (i in 0..<f.params.count) {
+		for (i in f.params) {
 			val p = self.ast.param_at(f.params, i);
 			if (p.type_ref is .SOME pty && self.ast.type_ref(pty.value).kind is AstTypeKind.Variadic) {
 				is_vararg = true;
@@ -234,7 +234,7 @@ impl IrLowerer {
 	}
 
 	pub fn seed_user_fns(&self, decls: AstRange) {
-		for (i in 0..<decls.count) {
+		for (i in decls) {
 			val did = self.ast.decl_at(decls, i);
 			if (self.ast.is_template(did)) continue;
 			val dk = self.ast.decl(did).kind;
@@ -242,7 +242,7 @@ impl IrLowerer {
 				is AstDeclKind.Fn f -> self.try_seed_fn(did, f);
 				is AstDeclKind.Object od -> {
 					if (self.decl_name(did, od.name).starts_with("std__")) continue;
-					for (j in 0..<od.methods.count) {
+					for (j in od.methods) {
 						val m = self.ast.decl_at(od.methods, j);
 						val mdk = self.ast.decl(m).kind;
 						if (!self.ast.is_template(m) && mdk is AstDeclKind.Fn mf && !mf.is_drop) {
@@ -252,7 +252,7 @@ impl IrLowerer {
 				}
 				is AstDeclKind.Impl impl_d -> {
 					if (self.is_std_decl(did)) continue;
-					for (j in 0..<impl_d.methods.count) {
+					for (j in impl_d.methods) {
 						val m = self.ast.decl_at(impl_d.methods, j);
 						val mdk = self.ast.decl(m).kind;
 						if (!self.ast.is_template(m) && !self.is_std_decl(m) && mdk is AstDeclKind.Fn mf && !mf.is_drop) {
@@ -438,7 +438,7 @@ impl IrLowerer {
 				val (pty, _) = self.compute_param_type(p0, false, Option<SemStructId>.NONE, Option<SemTypeId>.NONE);
 				self.ir.fn_add_param(fid, p0.name, pty, false);
 			} else {
-				for (i in 0..<f.params.count) {
+				for (i in f.params) {
 					val p = self.ast.param_at(f.params, i);
 					val p_sem_opt = if ((i as usz) < sig_params.len) Option<SemTypeId>.SOME(sig_params[i as usz]) else Option<SemTypeId>.NONE;
 					if (p.type_ref is .SOME pty && self.ast.type_ref(pty.value).kind is AstTypeKind.Variadic vt) {
@@ -562,7 +562,7 @@ impl IrLowerer {
 				val p0_sem = if (p0.type_ref.is_some()) self.type_ref_ty(p0.type_ref.unwrap_or(TypeRefId(0))) else Option<SemTypeId>.NONE;
 				self.bind_local(p0.name, lid, pty, p0_sem, false);
 			} else {
-				for (pi in 0..<f.params.count) {
+				for (pi in f.params) {
 					val p = self.ast.param_at(f.params, pi);
 					val p_sig_sem = if ((pi as usz) < sig_params.len) Option<SemTypeId>.SOME(sig_params[pi as usz]) else Option<SemTypeId>.NONE;
 					if (p.type_ref is .SOME pty_ref && self.ast.type_ref(pty_ref.value).kind is AstTypeKind.Variadic vt) {
@@ -686,7 +686,7 @@ impl IrLowerer {
 			val env_lid = self.ir.fn_add_param(fid, "__env", env_ptr_ty, true);
 			self.active_env_local = Option<LocalId>.SOME(env_lid);
 			self.active_env_sid = job.env_sid;
-			for (ci in 0..<job.cap_range.count) {
+			for (ci in job.cap_range) {
 				val pool_i = (job.cap_range.start + ci) as usz;
 				self.active_cap_names += self.lambda_cap_names[pool_i];
 				self.active_cap_tys += self.lambda_cap_tys[pool_i];
@@ -694,7 +694,7 @@ impl IrLowerer {
 				self.active_cap_by_ref += self.lambda_cap_by_ref[pool_i];
 			}
 
-			for (pi in 0..<lam.params.count) {
+			for (pi in lam.params) {
 				val p = self.ast.param_at(lam.params, pi);
 				val p_sem = if ((pi as usz) < param_sems.len)
 					Option<SemTypeId>.SOME(param_sems[pi as usz])

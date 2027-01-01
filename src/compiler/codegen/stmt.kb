@@ -151,7 +151,7 @@ impl IrCodeGen {
 		val st = f[sid];
 		when (st.kind) {
 			is .Block b -> {
-				for (i in 0..<b.stmts.count) {
+				for (i in b.stmts) {
 					if (self.builder.has_terminator()) break;
 					self.emit_stmt(ir, f.stmt_item_at(b.stmts, i));
 				}

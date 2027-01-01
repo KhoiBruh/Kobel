@@ -22,7 +22,7 @@ use compiler.semantic.declaration.*;
 impl BodyChecker {
 
 	pub fn check_interp_expr(&self, eid: ExprId, ie: AstInterpExpr): TypeId {
-		for (i in 0..<ie.parts.count) {
+		for (i in ie.parts) {
 			val part = self.ast.interp_part_at(ie.parts, i);
 			when (part) {
 				is InterpPart.Literal -> continue;

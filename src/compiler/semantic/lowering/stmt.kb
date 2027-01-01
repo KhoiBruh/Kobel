@@ -97,7 +97,7 @@ impl IrLowerer {
 			is AstStmtKind.Block blk -> {
 				self.enter_scope();
 				var items = List<IrStmtId>();
-				for (i in 0..<blk.statements.count) items += self.lower_stmt(self.ast.stmt_at(blk.statements, i))?;
+				for (i in blk.statements) items += self.lower_stmt(self.ast.stmt_at(blk.statements, i))?;
 				self.exit_scope();
 				yield self.cur_add_stmt(StmtKind.Block(self.ir.fn_push_stmts(self.cur_fid, items)), n_span);
 			}

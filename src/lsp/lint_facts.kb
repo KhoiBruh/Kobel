@@ -106,7 +106,7 @@ impl LintFactsWalker {
 
 	fn mark_args_for_fn_type(&self, fn_ty: TypeId, args: AstRange, skip_self: usz) {
 		if (self.types[fn_ty].data is TypePayload.Fn ft) {
-			for (i in 0..<args.count) {
+			for (i in args) {
 				val pi = (i as usz) + skip_self;
 				if (pi < ft.param_types.len && self.is_mut_ptr(ft.param_types[pi])) {
 					self.mark_expr_mutated(self.ast.expr_at(args, i));
@@ -117,7 +117,7 @@ impl LintFactsWalker {
 
 	fn walk_program(&self, prog_id: DeclId) {
 		if (self.ast.decl(prog_id).kind is AstDeclKind.Program prog) {
-			for (i in 0..<prog.decls.count) {
+			for (i in prog.decls) {
 				self.walk_decl(self.ast.decl_at(prog.decls, i));
 			}
 		}
@@ -128,7 +128,7 @@ impl LintFactsWalker {
 		when (d.kind) {
 			is AstDeclKind.Fn f -> self.walk_fn(did, f, false);
 			is AstDeclKind.Object obj -> {
-				for (i in 0..<obj.methods.count) {
+				for (i in obj.methods) {
 					val mdid = self.ast.decl_at(obj.methods, i);
 					if (self.ast.decl(mdid).kind is AstDeclKind.Fn f) self.walk_fn(mdid, f, false);
 				}
@@ -137,7 +137,7 @@ impl LintFactsWalker {
 				val saved_gen = self.in_generic;
 				if (!im.type_params.empty()) self.in_generic = true;
 				val is_trait_impl = !im.trait_name.empty();
-				for (i in 0..<im.methods.count) {
+				for (i in im.methods) {
 					val mdid = self.ast.decl_at(im.methods, i);
 					val mdk = self.ast.decl(mdid).kind;
 					if (mdk is AstDeclKind.Fn f) self.walk_fn(mdid, f, is_trait_impl);
@@ -169,7 +169,7 @@ impl LintFactsWalker {
 				self.facts.checked_mut_self_fns[f_key] = true;
 			}
 		}
-		for (i in 0..<f.params.count) {
+		for (i in f.params) {
 			val p = self.ast.param_at(f.params, i);
 			if (i == 0 && !f_key.empty()) {
 				self.bind(p.name, f_key);
@@ -179,7 +179,7 @@ impl LintFactsWalker {
 		}
 
 		if (self.ast.stmt(body_id).kind is AstStmtKind.Block blk) {
-			for (i in 0..<blk.statements.count) {
+			for (i in blk.statements) {
 				self.walk_stmt(self.ast.stmt_at(blk.statements, i));
 			}
 		} else {
@@ -197,7 +197,7 @@ impl LintFactsWalker {
 		when (st.kind) {
 			is AstStmtKind.Block blk -> {
 				self.push_scope();
-				for (i in 0..<blk.statements.count) {
+				for (i in blk.statements) {
 					self.walk_stmt(self.ast.stmt_at(blk.statements, i));
 				}
 				self.pop_scope();
@@ -225,7 +225,7 @@ impl LintFactsWalker {
 			}
 			is AstStmtKind.DestructDecl dd -> {
 				self.walk_expr(dd.initializer);
-				for (i in 0..<dd.names.count) {
+				for (i in dd.names) {
 					self.bind(self.ast.str_at(dd.names, i), "");
 				}
 			}
@@ -243,7 +243,7 @@ impl LintFactsWalker {
 				if (fs.range_start is .SOME rs) self.walk_expr(rs.value);
 				if (fs.range_end is .SOME re) self.walk_expr(re.value);
 				self.push_scope();
-				for (i in 0..<fs.var_names.count) {
+				for (i in fs.var_names) {
 					self.bind(self.ast.str_at(fs.var_names, i), "");
 				}
 				self.walk_stmt(fs.body);
@@ -261,10 +261,10 @@ impl LintFactsWalker {
 			is AstStmtKind.Defer ds -> self.walk_stmt(ds.body);
 			is AstStmtKind.When ws -> {
 				if (ws.condition is .SOME c) self.walk_expr(c.value);
-				for (i in 0..<ws.arms.count) {
+				for (i in ws.arms) {
 					val arm = self.ast.when_arm_at(ws.arms, i);
 					self.push_scope();
-					for (j in 0..<arm.patterns.count) {
+					for (j in arm.patterns) {
 						val p = self.ast.expr_at(arm.patterns, j);
 						self.walk_expr(p);
 						val pk = self.ast.expr(self.ast.unwrap_group(p)).kind;
@@ -349,7 +349,7 @@ impl LintFactsWalker {
 			}
 			is AstExprKind.Call call -> {
 				self.walk_expr(call.callee);
-				for (i in 0..<call.args.count) {
+				for (i in call.args) {
 					self.walk_expr(self.ast.expr_at(call.args, i));
 				}
 				val ck = self.ast.expr(self.ast.unwrap_group(call.callee)).kind;
@@ -372,7 +372,7 @@ impl LintFactsWalker {
 						}
 						is ExprDecision.StructCtor sc -> {
 							val st = self.types[sc.sid];
-							for (i in 0..<call.args.count) {
+							for (i in call.args) {
 								if ((i as usz) < st.fields.len && self.is_mut_ptr(st.fields[i as usz].type_id)) {
 									self.mark_expr_mutated(self.ast.expr_at(call.args, i));
 								}
@@ -385,7 +385,7 @@ impl LintFactsWalker {
 								if (mem.payload_ty is .SOME pty) {
 									if (self.types[pty.value].data is TypePayload.Struct ps) {
 										val pst = self.types[ps.sid];
-										for (i in 0..<call.args.count) {
+										for (i in call.args) {
 											if ((i as usz) < pst.fields.len && self.is_mut_ptr(pst.fields[i as usz].type_id)) {
 												self.mark_expr_mutated(self.ast.expr_at(call.args, i));
 											}
@@ -407,17 +407,17 @@ impl LintFactsWalker {
 				}
 			}
 			is AstExprKind.Tuple tup -> {
-				for (i in 0..<tup.elements.count) {
+				for (i in tup.elements) {
 					self.walk_expr(self.ast.expr_at(tup.elements, i));
 				}
 			}
 			is AstExprKind.ArrayLit al -> {
-				for (i in 0..<al.elements.count) {
+				for (i in al.elements) {
 					self.walk_expr(self.ast.expr_at(al.elements, i));
 				}
 			}
 			is AstExprKind.Interp ie -> {
-				for (i in 0..<ie.parts.count) {
+				for (i in ie.parts) {
 					val p = self.ast.interp_part_at(ie.parts, i);
 					when (p) {
 						is InterpPart.Literal lit -> self.walk_expr(lit.expr);
@@ -432,10 +432,10 @@ impl LintFactsWalker {
 			}
 			is AstExprKind.When we -> {
 				if (we.condition is .SOME c) self.walk_expr(c.value);
-				for (i in 0..<we.arms.count) {
+				for (i in we.arms) {
 					val arm = self.ast.when_arm_at(we.arms, i);
 					self.push_scope();
-					for (j in 0..<arm.patterns.count) {
+					for (j in arm.patterns) {
 						val p = self.ast.expr_at(arm.patterns, j);
 						self.walk_expr(p);
 						val pk = self.ast.expr(self.ast.unwrap_group(p)).kind;
@@ -465,7 +465,7 @@ impl LintFactsWalker {
 			}
 			is AstExprKind.Lambda lam -> {
 				self.push_scope();
-				for (i in 0..<lam.params.count) {
+				for (i in lam.params) {
 					self.bind(self.ast.param_at(lam.params, i).name, "");
 				}
 				when (lam.body) {

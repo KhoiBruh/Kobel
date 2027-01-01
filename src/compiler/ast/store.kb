@@ -251,7 +251,7 @@ impl AstStore {
 		val idx = call_eid.value as usz;
 		if (self.exprs[idx].kind is AstExprKind.Call c) {
 			val start = self.expr_items.len as u32;
-			for (i in 0..<c.args.count) {
+			for (i in c.args) {
 				self.expr_items += self.expr_items[(c.args.start + i) as usz];
 			}
 			self.expr_items += arg_eid;
@@ -410,7 +410,7 @@ impl AstStore {
 	pub fn decl_type_param_names(*self, did: DeclId): List<str> {
 		val rng = self.decl_type_params(did);
 		var res = List<str>();
-		for (i in 0..<rng.count) {
+		for (i in rng) {
 			res += self.generic_param_at(rng, i).name;
 		}
 		return res;
@@ -418,7 +418,7 @@ impl AstStore {
 
 	pub fn find_attr(*self, did: DeclId, name: str): Option<Attribute> {
 		val rng = self.decls[did.value as usz].attrs;
-		for (i in 0..<rng.count) {
+		for (i in rng) {
 			val attr = self.attr_at(rng, i);
 			if (attr.name == name) return .SOME(attr);
 		}
@@ -436,7 +436,7 @@ impl AstStore {
 
 	pub fn declared_module_name(*self, prog_did: DeclId): str {
 		if (self.decls[prog_did.value as usz].kind is AstDeclKind.Program p) {
-			for (i in 0..<p.decls.count) {
+			for (i in p.decls) {
 				val d = self.decl_at(p.decls, i);
 				if (self.decls[d.value as usz].kind is AstDeclKind.Module m) return m.full_path;
 			}
@@ -456,25 +456,25 @@ impl AstStore {
 
 	pub fn str_list(*self, range: AstRange): List<str> {
 		var out = List<str>();
-		for (i in 0..<range.count) out += self.str_at(range, i);
+		for (i in range) out += self.str_at(range, i);
 		return out;
 	}
 
 	pub fn expr_list(*self, range: AstRange): List<ExprId> {
 		var out = List<ExprId>();
-		for (i in 0..<range.count) out += self.expr_at(range, i);
+		for (i in range) out += self.expr_at(range, i);
 		return out;
 	}
 
 	pub fn type_ref_list(*self, range: AstRange): List<TypeRefId> {
 		var out = List<TypeRefId>();
-		for (i in 0..<range.count) out += self.type_ref_at(range, i);
+		for (i in range) out += self.type_ref_at(range, i);
 		return out;
 	}
 
 	pub fn decl_list(*self, range: AstRange): List<DeclId> {
 		var out = List<DeclId>();
-		for (i in 0..<range.count) out += self.decl_at(range, i);
+		for (i in range) out += self.decl_at(range, i);
 		return out;
 	}
 

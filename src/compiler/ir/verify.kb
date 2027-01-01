@@ -98,7 +98,7 @@ impl Module {
 				is .Enum e -> self.check_enum_id(e.eid, ctx)?;
 				is .Tuple tp -> {
 					self.check_range(tp.elems, self.type_items.len, ctx)?;
-					for (i in 0..<tp.elems.count) {
+					for (i in tp.elems) {
 						self.check_type_id(self.type_item_at(tp.elems, i), ctx)?;
 					}
 				}
@@ -108,14 +108,14 @@ impl Module {
 				}
 				is .FunctionPtr fp -> {
 					self.check_range(fp.params, self.type_items.len, ctx)?;
-					for (i in 0..<fp.params.count) {
+					for (i in fp.params) {
 						self.check_type_id(self.type_item_at(fp.params, i), ctx)?;
 					}
 					self.check_type_id(fp.ret, ctx)?;
 				}
 				is .Closure cl -> {
 					self.check_range(cl.params, self.type_items.len, ctx)?;
-					for (i in 0..<cl.params.count) {
+					for (i in cl.params) {
 						self.check_type_id(self.type_item_at(cl.params, i), ctx)?;
 					}
 					self.check_type_id(cl.ret, ctx)?;
@@ -165,7 +165,7 @@ impl Module {
 	fn verify_expr_range(*self, fn_idx: usz, range: IdRange, level: IrLevel, ctx: str): !VerifyError {
 		val f = self.functions.at_ptr(fn_idx);
 		self.check_range(range, f.expr_args.len, ctx)?;
-		for (i in 0..<range.count) {
+		for (i in range) {
 			self.verify_expr(fn_idx, f.expr_arg_at(range, i), level, ctx)?;
 		}
 	}
@@ -224,7 +224,7 @@ impl Module {
 				self.check_fn_id(ci.trampoline, ctx)?;
 				if (ci.env_struct is .SOME es) self.check_struct_id(es.value, ctx)?;
 				self.check_range(ci.captures, f.captures.len, ctx)?;
-				for (i in 0..<ci.captures.count) {
+				for (i in ci.captures) {
 					val cap = f.capture_at(ci.captures, i);
 					self.verify_expr(fn_idx, cap.value, level, ctx)?;
 				}
@@ -329,7 +329,7 @@ impl Module {
 			}
 			is .Block blk -> {
 				self.check_range(blk.stmts, f.stmt_items.len, ctx)?;
-				for (i in 0..<blk.stmts.count) {
+				for (i in blk.stmts) {
 					self.verify_stmt(fn_idx, f.stmt_item_at(blk.stmts, i), level, ctx)?;
 				}
 				if (blk.tail is .SOME te) self.verify_expr(fn_idx, te.value, level, ctx)?;
@@ -340,7 +340,7 @@ impl Module {
 	fn verify_arms(*self, fn_idx: usz, range: IdRange, level: IrLevel, ctx: str): !VerifyError {
 		val f = self.functions.at_ptr(fn_idx);
 		self.check_range(range, f.arms.len, ctx)?;
-		for (i in 0..<range.count) {
+		for (i in range) {
 			val arm = f.arm_at(range, i);
 			self.verify_expr_range(fn_idx, arm.patterns, level, ctx)?;
 			if (arm.body_stmt is .SOME bs) self.verify_stmt(fn_idx, bs.value, level, ctx)?;
@@ -357,7 +357,7 @@ impl Module {
 		when (st.kind) {
 			is .Block b -> {
 				self.check_range(b.stmts, f.stmt_items.len, ctx)?;
-				for (i in 0..<b.stmts.count) {
+				for (i in b.stmts) {
 					self.verify_stmt(fn_idx, f.stmt_item_at(b.stmts, i), level, ctx)?;
 				}
 			}
@@ -443,7 +443,7 @@ impl Module {
 		for (s in self.structs) {
 			val ctx = "struct ${s.link_name}";
 			self.check_range(s.fields, self.struct_fields.len, ctx)?;
-			for (i in 0..<s.fields.count) {
+			for (i in s.fields) {
 				self.check_type_id(self.field_at(s.fields, i).ty, ctx)?;
 			}
 			if (s.drop_fn is .SOME df) self.check_fn_id(df.value, ctx)?;
@@ -453,7 +453,7 @@ impl Module {
 			val ctx = "enum ${e.link_name}";
 			self.check_type_id(e.underlying, ctx)?;
 			self.check_range(e.variants, self.enum_variants.len, ctx)?;
-			for (i in 0..<e.variants.count) {
+			for (i in e.variants) {
 				val v = self.variant_at(e.variants, i);
 				if (v.payload_struct is .SOME ps) self.check_struct_id(ps.value, ctx)?;
 			}
@@ -468,7 +468,7 @@ impl Module {
 		for (ex in self.extern_fns) {
 			val ctx = "extern ${ex.link_name}";
 			self.check_range(ex.params, self.type_items.len, ctx)?;
-			for (i in 0..<ex.params.count) {
+			for (i in ex.params) {
 				self.check_type_id(self.type_item_at(ex.params, i), ctx)?;
 			}
 			self.check_type_id(ex.ret_ty, ctx)?;

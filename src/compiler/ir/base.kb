@@ -145,6 +145,11 @@ impl IdRange {
 	pub op equals(*self, other: IdRange) => self.start == other.start && self.count == other.count;
 }
 
+impl Iterable for IdRange {
+	pub fn count(*self): usz => self.count as usz;
+	pub fn at(*self, i: usz): u32 => i as u32;
+}
+
 pub struct FaultLoc {
 	pub file: str = "",
 	pub line: u64 = 0,

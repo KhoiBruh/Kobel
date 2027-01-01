@@ -102,7 +102,7 @@ impl IrCodeGen {
 			is .Enum e -> self.enum_tys[e.eid.value as usz];
 			is .Tuple tp -> {
 				var parts = List<LlvmType>();
-				for (i in 0..<tp.elems.count) {
+				for (i in tp.elems) {
 					parts += self.llvm_type(ir, ir.type_item_at(tp.elems, i));
 				}
 				yield self.ctx.struct_ty(parts);
@@ -119,7 +119,7 @@ impl IrCodeGen {
 			is .Ptr p -> return self.fn_ptr_llvm_sig(ir, p.pointee);
 			is .FunctionPtr fp -> {
 				var params = List<LlvmType>();
-				for (i in 0..<fp.params.count) {
+				for (i in fp.params) {
 					params += self.llvm_type(ir, ir.type_item_at(fp.params, i));
 				}
 				return LlvmType.fn_of(self.llvm_type(ir, fp.ret), params, fp.is_c_vararg);
@@ -127,7 +127,7 @@ impl IrCodeGen {
 			is .Closure cl -> {
 				var params = List<LlvmType>();
 				params += self.ctx.ptr_ty();
-				for (i in 0..<cl.params.count) {
+				for (i in cl.params) {
 					params += self.llvm_type(ir, ir.type_item_at(cl.params, i));
 				}
 				return LlvmType.fn_of(self.llvm_type(ir, cl.ret), params, false);

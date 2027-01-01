@@ -213,7 +213,7 @@ impl InlayCollector {
 		val sp = self.ast.stmt_span(sid);
 		var cur_l = sp.line;
 		var cur_c = sp.col;
-		for (i in 0..<names.count) {
+		for (i in names) {
 			val nm = self.ast.str_at(names, i);
 			if (nm.empty() || nm == "_") continue;
 			val tok = find_ident_token_after(self.tokens, cur_l, cur_c, nm);
@@ -308,7 +308,7 @@ impl InlayCollector {
 			val sp = self.ast.expr_span(eid);
 			var cur_l = sp.line;
 			var cur_c = sp.col;
-			for (i in 0..<params.count) {
+			for (i in params) {
 				val p = self.ast.param_at(params, i);
 				if (p.name.empty() || p.name == "_") continue;
 				if (p.type_ref is .SOME tr && self.ast.type_span(tr.value).file_id > 0) continue;
@@ -345,7 +345,7 @@ impl InlayCollector {
 			is AstExprKind.Unary u -> self.walk_expr(u.operand);
 			is AstExprKind.Call c -> {
 				self.walk_expr(c.callee);
-				for (i in 0..<c.args.count) self.walk_expr(self.ast.expr_at(c.args, i));
+				for (i in c.args) self.walk_expr(self.ast.expr_at(c.args, i));
 			}
 			is AstExprKind.Member m -> self.walk_expr(m.object);
 			is AstExprKind.Index ix -> {
@@ -359,7 +359,7 @@ impl InlayCollector {
 			is AstExprKind.Cast cs -> self.walk_expr(cs.expr);
 			is AstExprKind.Group g -> self.walk_expr(g.expr);
 			is AstExprKind.ArrayLit al -> {
-				for (i in 0..<al.elements.count) self.walk_expr(self.ast.expr_at(al.elements, i));
+				for (i in al.elements) self.walk_expr(self.ast.expr_at(al.elements, i));
 			}
 			is AstExprKind.If ie -> {
 				self.walk_expr(ie.condition);
@@ -368,13 +368,13 @@ impl InlayCollector {
 			}
 			is AstExprKind.When we -> {
 				if (we.condition is .SOME wc) self.walk_expr(wc.value);
-				for (i in 0..<we.arms.count) {
+				for (i in we.arms) {
 					val arm = self.ast.when_arm_at(we.arms, i);
 					self.walk_es(arm.body);
 				}
 			}
 			is AstExprKind.Interp ip -> {
-				for (i in 0..<ip.parts.count) {
+				for (i in ip.parts) {
 					val part = self.ast.interp_part_at(ip.parts, i);
 					if (part is InterpPart.Hole h) self.walk_expr(h.expr);
 				}
@@ -409,7 +409,7 @@ impl InlayCollector {
 	fn walk_stmt(&self, sid: StmtId) {
 		when (self.ast[sid].kind) {
 			is AstStmtKind.Block blk -> {
-				for (i in 0..<blk.statements.count) self.walk_stmt(self.ast.stmt_at(blk.statements, i));
+				for (i in blk.statements) self.walk_stmt(self.ast.stmt_at(blk.statements, i));
 			}
 			is AstStmtKind.Expr es -> self.walk_expr(es.expr);
 			is AstStmtKind.VarDecl vd -> {
@@ -445,7 +445,7 @@ impl InlayCollector {
 			is AstStmtKind.Defer ds -> self.walk_stmt(ds.body);
 			is AstStmtKind.When wh -> {
 				if (wh.condition is .SOME wc) self.walk_expr(wc.value);
-				for (i in 0..<wh.arms.count) {
+				for (i in wh.arms) {
 					val arm = self.ast.when_arm_at(wh.arms, i);
 					self.walk_es(arm.body);
 				}
@@ -463,24 +463,24 @@ impl InlayCollector {
 	pub fn collect(&self) {
 		if (!self.has_symtab) return;
 		if (self.ast[self.doc_ast].kind is AstDeclKind.Program prog) {
-			for (i in 0..<prog.decls.count) {
+			for (i in prog.decls) {
 				val decl = self.ast.decl_at(prog.decls, i);
 				when (self.ast[decl].kind) {
 					is AstDeclKind.Fn f -> self.walk_fn(decl, f.type_params, f.is_new, f.body);
 					is AstDeclKind.Impl im -> {
 						if (!im.type_params.empty()) continue;
-						for (j in 0..<im.methods.count) {
+						for (j in im.methods) {
 							val mid = self.ast.decl_at(im.methods, j);
 							val mk = self.ast[mid].kind;
 							if (mk is AstDeclKind.Fn mf) self.walk_fn(mid, mf.type_params, mf.is_new, mf.body);
 						}
 					}
 					is AstDeclKind.Object obj -> {
-						for (j in 0..<obj.consts.count) {
+						for (j in obj.consts) {
 							val ck = self.ast[self.ast.decl_at(obj.consts, j)].kind;
 							if (ck is AstDeclKind.Const oc && oc.value is .SOME ov) self.walk_expr(ov.value);
 						}
-						for (j in 0..<obj.methods.count) {
+						for (j in obj.methods) {
 							val mid = self.ast.decl_at(obj.methods, j);
 							val mk = self.ast[mid].kind;
 							if (mk is AstDeclKind.Fn mf) self.walk_fn(mid, mf.type_params, mf.is_new, mf.body);

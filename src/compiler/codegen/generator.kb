@@ -112,7 +112,7 @@ impl IrCodeGen {
 		for (i in 0..<ir.structs.len) {
 			val s = ir.structs[i];
 			var body = List<LlvmType>();
-			for (fi in 0..<s.fields.count) {
+			for (fi in s.fields) {
 				body += self.llvm_type(ir, ir.field_at(s.fields, fi).ty);
 			}
 			if (body.empty()) body += self.ctx.i8_ty();
@@ -139,7 +139,7 @@ impl IrCodeGen {
 		for (ex in ir.extern_fns) {
 			val ret_ty = self.llvm_type(ir, ex.ret_ty);
 			var params = List<LlvmType>();
-			for (i in 0..<ex.params.count) {
+			for (i in ex.params) {
 				params += self.llvm_type(ir, ir.type_item_at(ex.params, i));
 			}
 			val fn_ty = LlvmType.fn_of(ret_ty, params, ex.is_c_vararg);

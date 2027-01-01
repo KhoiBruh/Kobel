@@ -81,7 +81,7 @@ impl BodyChecker {
 			self.ctx.expected.defer_untyped_int_finalize = prev_defer_int;
 		}
 
-		for (i in 0..<args.count) {
+		for (i in args) {
 			types += self.check_expr(self.ast.expr_at(args, i));
 		}
 		while (self.errors.len > saved_errs) {
@@ -197,7 +197,7 @@ impl BodyChecker {
 	): Option<MethodId> {
 		var untyped_syms = List<Option<SymbolId>>();
 		var first_untyped_name = "";
-		for (i in 0..<args.count) {
+		for (i in args) {
 			val u_opt = self.lookup_untyped_int_sym(self.ast.expr_at(args, i));
 			if (u_opt is .SOME uid && first_untyped_name.empty()) {
 				first_untyped_name = self.symtab[uid.value].name;
@@ -395,7 +395,7 @@ impl BodyChecker {
 		} else if (call.args.len() + 1 > fn_info.param_types.len) {
 			self.emit_span(sp, CheckCallDiag.method_arity(mem.member));
 		} else {
-			for (i in 0..<call.args.count) {
+			for (i in call.args) {
 				val arg_n = self.ast.expr_at(call.args, i);
 				val param_ty = fn_info.param_types[(i as usz) + 1];
 				val bmode = self.fn_param_borrow_mode(Option<DeclId>.SOME(mi.decl), (i as usz) + 1);
@@ -483,7 +483,7 @@ impl BodyChecker {
 		if (en_argc > fn_info.param_types.len) {
 			self.emit_span(sp, CheckCallDiag.static_call_arity(en_info.name, mem.member));
 		} else {
-			for (i in 0..<call.args.count) {
+			for (i in call.args) {
 				val arg_n = self.ast.expr_at(call.args, i);
 				val param_ty = fn_info.param_types[i as usz];
 				val pd = self.types[param_ty].data;
@@ -604,7 +604,7 @@ impl BodyChecker {
 					if (call.args.len() > fn_info.param_types.len) {
 						self.emit_span(sp, CheckCallDiag.static_call_arity(st.name, mem.member));
 					} else {
-						for (i in 0..<call.args.count) {
+						for (i in call.args) {
 							val arg_n = self.ast.expr_at(call.args, i);
 							val param_ty = fn_info.param_types[i as usz];
 							val is_fn_forward = (
@@ -708,7 +708,7 @@ impl BodyChecker {
 		} else if (argc > fn_info.param_types.len) {
 			self.emit_span(sp, CheckCallDiag.static_call_arity(st.name, mem.member));
 		} else {
-			for (i in 0..<call.args.count) {
+			for (i in call.args) {
 				val arg_n = self.ast.expr_at(call.args, i);
 				val param_ty = fn_info.param_types[i as usz];
 				if (self.types[param_ty].data is TypePayload.Pointer pp && pp.mutable) {
@@ -956,7 +956,7 @@ impl BodyChecker {
 		if (total_provided > fn_info.param_types.len) {
 			self.emit_span(sp, CheckCallDiag.method_arity(mem.member));
 		} else {
-			for (i in 0..<call.args.count) {
+			for (i in call.args) {
 				val arg_n = self.ast.expr_at(call.args, i);
 				val p_idx = (i as usz) + 1;
 				val param_ty = fn_info.param_types[p_idx];

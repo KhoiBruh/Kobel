@@ -229,7 +229,7 @@ impl IrCodeGen {
 		val entry_bb = self.ctx.append_block(fn_val, "entry");
 		self.builder.position_at_end(entry_bb);
 		val tag = self.builder.extract_value(fn_val.param(0), 0, "ftag");
-		for (i in 0..<en.variants.count) {
+		for (i in en.variants) {
 			val v = ir.variant_at(en.variants, i);
 			val hit = self.builder.icmp(IntPred.EQ, tag, self.ctx.const_i32(v.tag_value), "fhit");
 			val hit_bb = self.ctx.append_block(fn_val, "fcase");

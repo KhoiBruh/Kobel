@@ -48,7 +48,7 @@ impl TypeResolver {
 			is AstDeclKind.Enum e -> {
 				if (!e.type_params.empty()) {
 					var is_payload = false;
-					for (i in 0..<e.members.count) {
+					for (i in e.members) {
 						if (!self.ast.enum_member_at(e.members, i).payload.empty()) {
 							is_payload = true;
 							break;
@@ -72,7 +72,7 @@ impl TypeResolver {
 			}
 			is AstDeclKind.Impl im -> {
 				if (!im.type_params.empty()) {
-					for (i in 0..<im.methods.count) {
+					for (i in im.methods) {
 						val md = self.ast.decl_at(im.methods, i);
 						if (self.ast.decl(md).kind is AstDeclKind.Fn) self.validate_fn_lambda_rules(md);
 					}
@@ -101,7 +101,7 @@ impl TypeResolver {
 				}
 			}
 			var fn_param_count = 0;
-			for (i in 0..<f.params.count) {
+			for (i in f.params) {
 				val p = self.ast.param_at(f.params, i);
 				if (p.type_ref is .SOME pt) {
 					val pk = self.ast.type_ref(pt.value).kind;
@@ -125,13 +125,13 @@ impl TypeResolver {
 	}
 
 	pub fn collect_generic_container_methods(&self, methods: AstRange, owner_name: str, is_object: bool) {
-		for (i in 0..<methods.count) {
+		for (i in methods) {
 			val md = self.ast.decl_at(methods, i);
 			if (self.ast.decl(md).kind is AstDeclKind.Fn f) {
 				if (f.type_params.empty()) continue;
 				self.validate_fn_lambda_rules(md);
 				if (is_object) {
-					for (j in 0..<f.params.count) {
+					for (j in f.params) {
 						if (self.ast.param_at(f.params, j).name == "self") {
 							self.emit_decl(md, ResolveDiag.object_fn_no_self(f.name, owner_name));
 						}
@@ -283,7 +283,7 @@ impl TypeResolver {
 		if (params.empty()) return;
 		val has_env = !tmpl.env_names.empty();
 		val mark = if (has_env) self.subst.push(tmpl.env_names, tmpl.env_types, self.types.t_none()) else 0;
-		for (i in 0..<params.count) {
+		for (i in params) {
 			val gp = self.ast.generic_param_at(params, i);
 			if (gp.bounds.empty() || (i as usz) >= args.len) continue;
 			val bnames = self.ast.str_list(gp.bounds);
@@ -331,7 +331,7 @@ impl TypeResolver {
 		if (params.empty()) return;
 		val has_env = !tmpl.env_names.empty();
 		val mark = if (has_env) self.subst.push(tmpl.env_names, tmpl.env_types, self.types.t_none()) else 0;
-		for (i in 0..<params.count) {
+		for (i in params) {
 			val gp = self.ast.generic_param_at(params, i);
 			if (gp.bounds.empty() || (i as usz) >= arg_asts.len) continue;
 			val arg = arg_asts[i as usz];

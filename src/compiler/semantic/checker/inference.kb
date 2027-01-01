@@ -40,7 +40,7 @@ impl BodyChecker {
 		if (fn_decl.type_params.empty()) return List<TypeId>();
 
 		var inferred = List<TypeId>();
-		for (_ in 0..<fn_decl.type_params.count) inferred += self.types.t_none();
+		for (_ in fn_decl.type_params) inferred += self.types.t_none();
 
 		if (is_method && self_ty is .SOME st && !fn_decl.params.empty()) {
 			val p0 = self.ast.param_at(fn_decl.params, 0);
@@ -50,7 +50,7 @@ impl BodyChecker {
 		}
 
 		// Pass 1: Infer from non-lambda arguments first.
-		for (i in 0..<call_args.count) {
+		for (i in call_args) {
 			val arg = self.ast.expr_at(call_args, i);
 			if (self.ast.expr(arg).kind is AstExprKind.Lambda) continue;
 			val param_idx = if (is_method) i + 1 else i;
@@ -65,7 +65,7 @@ impl BodyChecker {
 		}
 
 		// Pass 2: Infer from lambda arguments using already-known type parameters.
-		for (i in 0..<call_args.count) {
+		for (i in call_args) {
 			val arg = self.ast.expr_at(call_args, i);
 			if (self.ast.expr(arg).kind !is AstExprKind.Lambda) continue;
 			val param_idx = if (is_method) i + 1 else i;
@@ -75,7 +75,7 @@ impl BodyChecker {
 			val pty = p.type_ref.unwrap_or(TypeRefId(0));
 			if (self.ast.type_ref(pty).kind is AstTypeKind.Fn ft) {
 				var partial_params = List<TypeId>();
-				for (j in 0..<ft.param_types.count) {
+				for (j in ft.param_types) {
 					val pt = self.ast.type_ref_at(ft.param_types, j);
 					partial_params += self.resolve_type_with_partial_tparams(pt, fn_decl.type_params, inferred, self_ty);
 				}
@@ -96,7 +96,7 @@ impl BodyChecker {
 	}
 
 	fn tparam_index(*self, type_params: AstRange, name: str): Option<usz> {
-		for (i in 0..<type_params.count) {
+		for (i in type_params) {
 			if (self.ast.generic_param_at(type_params, i).name == name) {
 				return .SOME(i as usz);
 			}
@@ -165,9 +165,9 @@ impl BodyChecker {
 		if (decl.type_params.empty()) return List<TypeId>();
 
 		var inferred = List<TypeId>();
-		for (_ in 0..<decl.type_params.count) inferred += self.types.t_none();
+		for (_ in decl.type_params) inferred += self.types.t_none();
 
-		for (i in 0..<call_args.count) {
+		for (i in call_args) {
 			if (i >= decl.fields.count) break;
 			val f = self.ast.struct_field_at(decl.fields, i);
 			val arg = self.ast.expr_at(call_args, i);
@@ -191,7 +191,7 @@ impl BodyChecker {
 		if (decl.type_params.empty() || call_args.empty()) return List<TypeId>();
 
 		var inferred = List<TypeId>();
-		for (_ in 0..<decl.type_params.count) inferred += self.types.t_none();
+		for (_ in decl.type_params) inferred += self.types.t_none();
 		val arg_ty = self.check_expr(self.ast.expr_at(call_args, 0));
 		if (self.types.type_kind(arg_ty) != DataType.NONE) {
 			self.match_type_param(decl.target_type, arg_ty, decl.type_params, inferred);
@@ -231,7 +231,7 @@ impl BodyChecker {
 					if (rec_opt is .SOME rid) {
 						val rec_args = self.symtab.gen.record_args(rid.value);
 						if (rec_args.len == nt.type_args.len()) {
-							for (j in 0..<nt.type_args.count) {
+							for (j in nt.type_args) {
 								self.match_type_param(self.ast.type_ref_at(nt.type_args, j), rec_args[j as usz], type_params, inferred);
 							}
 						}
@@ -253,7 +253,7 @@ impl BodyChecker {
 			is AstTypeKind.Fn ft -> {
 				if (ad is TypePayload.Fn fn_info) {
 					if (fn_info.param_types.len == ft.param_types.len()) {
-						for (j in 0..<ft.param_types.count) {
+						for (j in ft.param_types) {
 							self.match_type_param(self.ast.type_ref_at(ft.param_types, j), fn_info.param_types[j as usz], type_params, inferred);
 						}
 					}

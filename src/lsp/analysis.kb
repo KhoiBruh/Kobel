@@ -1764,7 +1764,7 @@ impl AnalysisResult {
 		val arr = JsonValue.arr();
 		val prog_id = parser.parse_program();
 		if (ast[prog_id].kind is AstDeclKind.Program prog) {
-			for (i in 0..<prog.decls.count) {
+			for (i in prog.decls) {
 				val did = ast.decl_at(prog.decls, i);
 				val dnode = ast[did];
 				val dl = dnode.span.line;
@@ -1778,7 +1778,7 @@ impl AnalysisResult {
 					}
 					is AstDeclKind.Struct s -> {
 						val kids = JsonValue.arr();
-						for (j in 0..<s.fields.count) {
+						for (j in s.fields) {
 							val fld = ast.struct_field_at(s.fields, j);
 							kids += make_doc_symbol(fld.name, DocSymbol.FIELD.value, ast.type_span(fld.type_ref).line, 1);
 						}
@@ -1789,7 +1789,7 @@ impl AnalysisResult {
 					}
 					is AstDeclKind.Enum en -> {
 						val kids = JsonValue.arr();
-						for (j in 0..<en.members.count) {
+						for (j in en.members) {
 							val m = ast.enum_member_at(en.members, j);
 							kids += make_doc_symbol(m.name, DocSymbol.ENUM_MEMBER.value, m.span.line, m.span.col);
 						}
@@ -1797,7 +1797,7 @@ impl AnalysisResult {
 					}
 					is AstDeclKind.Fault fl -> {
 						val kids = JsonValue.arr();
-						for (j in 0..<fl.members.count) {
+						for (j in fl.members) {
 							val m = ast.enum_member_at(fl.members, j);
 							kids += make_doc_symbol(m.name, DocSymbol.ENUM_MEMBER.value, m.span.line, m.span.col);
 						}
@@ -1805,7 +1805,7 @@ impl AnalysisResult {
 					}
 					is AstDeclKind.Trait tr -> {
 						val kids = JsonValue.arr();
-						for (j in 0..<tr.methods.count) {
+						for (j in tr.methods) {
 							val mid = ast.decl_at(tr.methods, j);
 							val mn = ast[mid];
 							if (mn.kind is AstDeclKind.Fn mf) {
@@ -1816,7 +1816,7 @@ impl AnalysisResult {
 					}
 					is AstDeclKind.Impl im -> {
 						val kids = JsonValue.arr();
-						for (j in 0..<im.methods.count) {
+						for (j in im.methods) {
 							val mid = ast.decl_at(im.methods, j);
 							val mn = ast[mid];
 							if (mn.kind is AstDeclKind.Fn mf) {
@@ -1830,14 +1830,14 @@ impl AnalysisResult {
 					}
 					is AstDeclKind.Object obj -> {
 						val kids = JsonValue.arr();
-						for (j in 0..<obj.consts.count) {
+						for (j in obj.consts) {
 							val cid = ast.decl_at(obj.consts, j);
 							val cn = ast[cid];
 							if (cn.kind is AstDeclKind.Const oc) {
 								kids += make_doc_symbol(oc.name, DocSymbol.CONSTANT.value, cn.span.line, cn.span.col);
 							}
 						}
-						for (j in 0..<obj.methods.count) {
+						for (j in obj.methods) {
 							val mid = ast.decl_at(obj.methods, j);
 							val mn = ast[mid];
 							if (mn.kind is AstDeclKind.Fn mf) {

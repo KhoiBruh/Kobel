@@ -232,7 +232,7 @@ impl FnBuilder {
 
 	fn clone_expr_range(*self, m: &Module, range: IdRange): IdRange {
 		var out = List<ExprId>();
-		for (i in 0..<range.count) {
+		for (i in range) {
 			out += self.clone_expr(m, m.fn_expr_arg_at(self.fid, range, i));
 		}
 		return m.fn_push_exprs(self.fid, out);
@@ -240,7 +240,7 @@ impl FnBuilder {
 
 	fn clone_stmt_range(*self, m: &Module, range: IdRange): IdRange {
 		var out = List<StmtId>();
-		for (i in 0..<range.count) {
+		for (i in range) {
 			out += self.clone_stmt(m, m.fn_stmt_item_at(self.fid, range, i));
 		}
 		return m.fn_push_stmts(self.fid, out);
@@ -248,7 +248,7 @@ impl FnBuilder {
 
 	fn clone_arm_range(*self, m: &Module, range: IdRange): IdRange {
 		var out = List<MatchArm>();
-		for (i in 0..<range.count) {
+		for (i in range) {
 			val arm = m.fn_arm_at(self.fid, range, i);
 			val pats = self.clone_expr_range(m, arm.patterns);
 			val bs = when (arm.body_stmt) {
@@ -312,7 +312,7 @@ impl FnBuilder {
 			is .ArrayInit ai -> ExprKind.ArrayInit(ai.elem_ty, self.clone_expr_range(m, ai.elems));
 			is .ClosureInit ci -> {
 				var caps = List<CaptureInit>();
-				for (i in 0..<ci.captures.count) {
+				for (i in ci.captures) {
 					val cap = m.fn_capture_at(self.fid, ci.captures, i);
 					caps += CaptureInit(self.clone_expr(m, cap.value));
 				}
@@ -345,7 +345,7 @@ impl FnBuilder {
 			}
 			is .SafeNav sn -> {
 				var steps = List<SafeStep>();
-				for (i in 0..<sn.steps.count) {
+				for (i in sn.steps) {
 					val st = m.fn_safe_step_at(self.fid, sn.steps, i);
 					val nk = when (st.value) {
 						is .Field fl -> SafeStepKind.Field(fl.sid, fl.field_idx, fl.result_ty);
@@ -481,7 +481,7 @@ impl FnBuilder {
 		on_expr: *fn(&FnBuilder, &Module, ExprId) -> ExprId
 	): IdRange {
 		var out = List<ExprId>();
-		for (i in 0..<range.count) {
+		for (i in range) {
 			out += on_expr(self, m, m.fn_expr_arg_at(self.fid, range, i));
 		}
 		return m.fn_push_exprs(self.fid, out);
@@ -492,7 +492,7 @@ impl FnBuilder {
 		on_stmt: *fn(&FnBuilder, &Module, StmtId) -> StmtId
 	): IdRange {
 		var out = List<StmtId>();
-		for (i in 0..<range.count) {
+		for (i in range) {
 			out += on_stmt(self, m, m.fn_stmt_item_at(self.fid, range, i));
 		}
 		return m.fn_push_stmts(self.fid, out);
@@ -504,7 +504,7 @@ impl FnBuilder {
 		on_stmt: *fn(&FnBuilder, &Module, StmtId) -> StmtId
 	): IdRange {
 		var out = List<MatchArm>();
-		for (i in 0..<range.count) {
+		for (i in range) {
 			val arm = m.fn_arm_at(self.fid, range, i);
 			val pats = self.rewrite_expr_range(m, arm.patterns, on_expr);
 			val bs = when (arm.body_stmt) {
@@ -563,7 +563,7 @@ impl FnBuilder {
 			is .ArrayInit ai -> m.fn_add_expr(fid, ex.ty, ExprKind.ArrayInit(ai.elem_ty, self.rewrite_expr_range(m, ai.elems, on_expr)), ex.span);
 			is .ClosureInit ci -> {
 				var caps = List<CaptureInit>();
-				for (i in 0..<ci.captures.count) {
+				for (i in ci.captures) {
 					val cap = m.fn_capture_at(fid, ci.captures, i);
 					caps += CaptureInit(on_expr(self, m, cap.value));
 				}
@@ -592,7 +592,7 @@ impl FnBuilder {
 			}
 			is .SafeNav sn -> {
 				var steps = List<SafeStep>();
-				for (i in 0..<sn.steps.count) {
+				for (i in sn.steps) {
 					val st = m.fn_safe_step_at(fid, sn.steps, i);
 					val nk = when (st.value) {
 						is .Field fl -> SafeStepKind.Field(fl.sid, fl.field_idx, fl.result_ty);

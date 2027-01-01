@@ -559,7 +559,7 @@ fn kblint_ast_equal(a_ast: *AstStore, a: AstRef, b_ast: *AstStore, b: AstRef): b
 			is AstExprKind.Call ca -> {
 				if (nb is AstExprKind.Call cb && ca.args.count == cb.args.count) {
 					if (!kblint_ast_equal(a_ast, AstRef.Expr(ca.callee), b_ast, AstRef.Expr(cb.callee))) yield false;
-					for (i in 0..<ca.args.count) {
+					for (i in ca.args) {
 						if (!kblint_ast_equal(a_ast, AstRef.Expr(a_ast.expr_at(ca.args, i)), b_ast, AstRef.Expr(b_ast.expr_at(cb.args, i)))) yield false;
 					}
 					yield true;
@@ -771,7 +771,7 @@ fn kblint_match_node(
 					}
 				}
 				if (pc.args.count != tc.args.count) yield false;
-				for (i in 0..<pc.args.count) {
+				for (i in pc.args) {
 					if (!kblint_match_expr(pat_ast, pat_ast.expr_at(pc.args, i), tgt_ast, tgt_ast.expr_at(tc.args, i), tokens, mapper, bindings)) yield false;
 				}
 				yield true;

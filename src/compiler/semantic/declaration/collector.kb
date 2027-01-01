@@ -208,7 +208,7 @@ impl DeclarationCollector {
 				val orig_name = obj.name;
 
 				self.resolver.current_self_type = Option<TypeId>.SOME(obj_ty);
-				for (i in 0..<obj.consts.count) {
+				for (i in obj.consts) {
 					self.collect_const_named(self.ast.decl_at(obj.consts, i), orig_name);
 				}
 				self.collect_object_methods(orig_name, obj, obj_c_name, sid.value);
@@ -242,7 +242,7 @@ impl DeclarationCollector {
 						self.symtab.set_decl_c_name(did, fwd_c_name);
 						var fwd_private = false;
 						var fwd_fields = List<StructField>();
-						for (i in 0..<s.fields.count) {
+						for (i in s.fields) {
 							val f = self.ast.struct_field_at(s.fields, i);
 							val f_type = self.resolve_ast_type(f.type_ref);
 							if (self.types.type_kind(f_type) == DataType.FN) {
@@ -279,7 +279,7 @@ impl DeclarationCollector {
 
 			var has_private = false;
 			var fields = List<StructField>();
-			for (i in 0..<s.fields.count) {
+			for (i in s.fields) {
 				val f = self.ast.struct_field_at(s.fields, i);
 				val f_type = self.resolve_ast_type(f.type_ref);
 				if (self.types.type_kind(f_type) == DataType.FN) {
@@ -302,7 +302,7 @@ impl DeclarationCollector {
 			var param_types = List<TypeId>();
 
 			var is_vararg = false;
-			for (i in 0..<f.params.count) {
+			for (i in f.params) {
 				val p = self.ast.param_at(f.params, i);
 				if (p.name == "self") {
 					self.emit_span(d.span, DeclDiag.top_level_fn_self(f.name));
@@ -338,7 +338,7 @@ impl DeclarationCollector {
 	}
 
 	fn enum_has_payload(*self, members: AstRange): bool {
-		for (i in 0..<members.count) {
+		for (i in members) {
 			if (!self.ast.enum_member_at(members, i).payload.empty()) return true;
 		}
 		return false;
@@ -369,7 +369,7 @@ impl DeclarationCollector {
 
 			var members = List<EnumMemberInfo>();
 			var next_int_val: i64 = 0;
-			for (i in 0..<e.members.count) {
+			for (i in e.members) {
 				val m = self.ast.enum_member_at(e.members, i);
 				val mi = self.collect_enum_member(d.span, m, under_type, next_int_val);
 				if (is_int) next_int_val = mi.value + 1;
@@ -482,7 +482,7 @@ impl DeclarationCollector {
 		var max_align: usz = self.types.type_align(tag_ty);
 		var idx: i64 = 0;
 
-		for (i in 0..<decl_members.count) {
+		for (i in decl_members) {
 			val m = self.ast.enum_member_at(decl_members, i);
 			if (m.name in seen_names) {
 				val kind_lbl = if (is_fault) "fault" else "enum";
@@ -499,7 +499,7 @@ impl DeclarationCollector {
 			if (v_sid_opt is .NONE) continue;
 			val v_sid = v_sid_opt.unwrap_or(StructId(0));
 			var v_fields = List<StructField>();
-			for (j in 0..<m.payload.count) {
+			for (j in m.payload) {
 				val f = self.ast.enum_field_at(m.payload, j);
 				val f_ty = self.resolve_ast_type(f.type_ref);
 				if (self.types.type_kind(f_ty) == DataType.FN) {
@@ -618,7 +618,7 @@ impl DeclarationCollector {
 			}
 			val prev_is_extern = self.resolver.is_extern;
 			self.resolver.is_extern = true;
-			for (i in 0..<ext.decls.count) {
+			for (i in ext.decls) {
 				self.collect_declaration(self.ast.decl_at(ext.decls, i));
 			}
 			self.resolver.is_extern = prev_is_extern;
@@ -634,7 +634,7 @@ impl DeclarationCollector {
 			}
 
 			var methods = List<TraitMethod>();
-			for (i in 0..<t.methods.count) {
+			for (i in t.methods) {
 				val md = self.ast.decl_at(t.methods, i);
 				if (self.ast.decl(md).kind is AstDeclKind.Fn f) {
 					self.validate_fn_lambda_rules(md);
@@ -845,29 +845,29 @@ impl DeclarationCollector {
 
 	fn validate_decl_attrs(&self, did: DeclId, in_extern: bool = false) {
 		val d = self.ast.decl(did);
-		for (i in 0..<d.attrs.count) {
+		for (i in d.attrs) {
 			self.validate_attr(did, self.ast.attr_at(d.attrs, i), in_extern);
 		}
 		when (d.kind) {
 			is AstDeclKind.Trait t -> {
-				for (i in 0..<t.methods.count) self.validate_decl_attrs(self.ast.decl_at(t.methods, i), false);
+				for (i in t.methods) self.validate_decl_attrs(self.ast.decl_at(t.methods, i), false);
 			}
 			is AstDeclKind.Impl im -> {
-				for (i in 0..<im.methods.count) self.validate_decl_attrs(self.ast.decl_at(im.methods, i), false);
+				for (i in im.methods) self.validate_decl_attrs(self.ast.decl_at(im.methods, i), false);
 			}
 			is AstDeclKind.Object obj -> {
-				for (i in 0..<obj.consts.count) self.validate_decl_attrs(self.ast.decl_at(obj.consts, i), false);
-				for (i in 0..<obj.methods.count) self.validate_decl_attrs(self.ast.decl_at(obj.methods, i), false);
+				for (i in obj.consts) self.validate_decl_attrs(self.ast.decl_at(obj.consts, i), false);
+				for (i in obj.methods) self.validate_decl_attrs(self.ast.decl_at(obj.methods, i), false);
 			}
 			is AstDeclKind.ExternBlock ext -> {
-				for (i in 0..<ext.decls.count) self.validate_decl_attrs(self.ast.decl_at(ext.decls, i), true);
+				for (i in ext.decls) self.validate_decl_attrs(self.ast.decl_at(ext.decls, i), true);
 			}
 			else -> {}
 		}
 	}
 
 	fn validate_program_attrs(&self, decls: AstRange) {
-		for (i in 0..<decls.count) {
+		for (i in decls) {
 			val did = self.ast.decl_at(decls, i);
 			if (self.ast.decl(did).kind is AstDeclKind.Module m) {
 				self.resolver.current_module = m.full_path;
@@ -893,7 +893,7 @@ impl DeclarationCollector {
 	}
 
 	fn pass0_register_templates(&self, decls: AstRange) {
-		for (i in 0..<decls.count) {
+		for (i in decls) {
 			val did = self.ast.decl_at(decls, i);
 			val dk = self.ast.decl(did).kind;
 			when (dk) {
@@ -905,7 +905,7 @@ impl DeclarationCollector {
 	}
 
 	fn pass0_wildcard_imports(&self, decls: AstRange) {
-		for (i in 0..<decls.count) {
+		for (i in decls) {
 			val did = self.ast.decl_at(decls, i);
 			val dk = self.ast.decl(did).kind;
 			when (dk) {
@@ -919,7 +919,7 @@ impl DeclarationCollector {
 	}
 
 	fn pass0_struct_shells(&self, decls: AstRange) {
-		for (i in 0..<decls.count) {
+		for (i in decls) {
 			val did = self.ast.decl_at(decls, i);
 			val dk = self.ast.decl(did).kind;
 			when (dk) {
@@ -946,7 +946,7 @@ impl DeclarationCollector {
 	}
 
 	fn pass0_trait_records(&self, decls: AstRange) {
-		for (i in 0..<decls.count) {
+		for (i in decls) {
 			val did = self.ast.decl_at(decls, i);
 			val dk = self.ast.decl(did).kind;
 			when (dk) {
@@ -963,7 +963,7 @@ impl DeclarationCollector {
 	}
 
 	fn pass1_enums(&self, decls: AstRange, want_payload: bool) {
-		for (i in 0..<decls.count) {
+		for (i in decls) {
 			val did = self.ast.decl_at(decls, i);
 			val dk = self.ast.decl(did).kind;
 			when (dk) {
@@ -982,7 +982,7 @@ impl DeclarationCollector {
 	}
 
 	fn pass1_type_aliases(&self, decls: AstRange) {
-		for (i in 0..<decls.count) {
+		for (i in decls) {
 			val did = self.ast.decl_at(decls, i);
 			val dk = self.ast.decl(did).kind;
 			when (dk) {
@@ -996,7 +996,7 @@ impl DeclarationCollector {
 	}
 
 	fn pass1_declarations(&self, decls: AstRange) {
-		for (i in 0..<decls.count) {
+		for (i in decls) {
 			val did = self.ast.decl_at(decls, i);
 			val dk = self.ast.decl(did).kind;
 			if (dk !is [AstDeclKind.Impl, AstDeclKind.Enum, AstDeclKind.Fault]) {
@@ -1006,7 +1006,7 @@ impl DeclarationCollector {
 	}
 
 	fn pass1_impls(&self, decls: AstRange) {
-		for (i in 0..<decls.count) {
+		for (i in decls) {
 			val did = self.ast.decl_at(decls, i);
 			val dk = self.ast.decl(did).kind;
 			when (dk) {

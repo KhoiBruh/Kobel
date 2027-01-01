@@ -185,7 +185,7 @@ impl ModuleLoader {
 	pub fn process_uses(&self, program: DeclId, parent: str) {
 		val store = self.ast_ptr();
 		if (store[program].kind is AstDeclKind.Program prog) {
-			for (i in 0..<prog.decls.count) {
+			for (i in prog.decls) {
 				val did = store.decl_at(prog.decls, i);
 				if (store[did].kind is AstDeclKind.Use u) {
 					val parts = store.str_list(u.path);
@@ -231,7 +231,7 @@ impl ModuleLoader {
 				val mod_parts = module.name.split('.');
 				declarations += self.module_decl(mod_parts, module.name, store.decl_span(prog_did));
 				if (store[prog_did].kind is AstDeclKind.Program prog) {
-					for (i in 0..<prog.decls.count) {
+					for (i in prog.decls) {
 						declarations += store.decl_at(prog.decls, i);
 					}
 				}

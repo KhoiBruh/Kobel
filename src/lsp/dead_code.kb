@@ -56,7 +56,7 @@ fn stmt_always_diverges_lsp(ast: *AstStore, sid: StmtId): bool {
 		is AstStmtKind.Return, AstStmtKind.Break, AstStmtKind.Continue, AstStmtKind.Yield -> true;
 		is AstStmtKind.Expr es -> is_diverging_call(ast, es.expr);
 		is AstStmtKind.Block blk -> {
-			for (i in 0..<blk.statements.count) {
+			for (i in blk.statements) {
 				if (stmt_always_diverges_lsp(ast, ast.stmt_at(blk.statements, i))) yield true;
 			}
 			yield false;
@@ -72,7 +72,7 @@ fn stmt_always_diverges_lsp(ast: *AstStore, sid: StmtId): bool {
 			if (ws.arms.empty()) yield false;
 			var has_else = false;
 			var all_div = true;
-			for (i in 0..<ws.arms.count) {
+			for (i in ws.arms) {
 				val arm = ast.when_arm_at(ws.arms, i);
 				if (arm.is_else) has_else = true;
 				val body_div = when (arm.body) {
@@ -115,7 +115,7 @@ fn expr_max_line(ast: *AstStore, eid: ExprId): usz {
 			if (el > best) best = el;
 		}
 		is AstExprKind.When we -> {
-			for (i in 0..<we.arms.count) {
+			for (i in we.arms) {
 				val arm = ast.when_arm_at(we.arms, i);
 				val al = es_max_line(ast, arm.body);
 				if (al > best) best = al;
@@ -135,7 +135,7 @@ fn stmt_max_line(ast: *AstStore, sid: StmtId): usz {
 	var best = node.span.line;
 	when (node.kind) {
 		is AstStmtKind.Block b -> {
-			for (i in 0..<b.statements.count) {
+			for (i in b.statements) {
 				val sl = stmt_max_line(ast, ast.stmt_at(b.statements, i));
 				if (sl > best) best = sl;
 			}
@@ -171,7 +171,7 @@ fn stmt_max_line(ast: *AstStore, sid: StmtId): usz {
 			if (fl > best) best = fl;
 		}
 		is AstStmtKind.When wh -> {
-			for (i in 0..<wh.arms.count) {
+			for (i in wh.arms) {
 				val arm = ast.when_arm_at(wh.arms, i);
 				val al = es_max_line(ast, arm.body);
 				if (al > best) best = al;
@@ -266,7 +266,7 @@ fn scan_unreachable_in_expr(ast: *AstStore, eid: ExprId, *tokens: List<Token>, o
 		is AstExprKind.Unary u -> scan_unreachable_in_expr(ast, u.operand, tokens, out);
 		is AstExprKind.Call c -> {
 			scan_unreachable_in_expr(ast, c.callee, tokens, out);
-			for (i in 0..<c.args.count) scan_unreachable_in_expr(ast, ast.expr_at(c.args, i), tokens, out);
+			for (i in c.args) scan_unreachable_in_expr(ast, ast.expr_at(c.args, i), tokens, out);
 		}
 		is AstExprKind.Member m -> scan_unreachable_in_expr(ast, m.object, tokens, out);
 		is AstExprKind.Index ix -> {
@@ -280,7 +280,7 @@ fn scan_unreachable_in_expr(ast: *AstStore, eid: ExprId, *tokens: List<Token>, o
 		is AstExprKind.Cast cs -> scan_unreachable_in_expr(ast, cs.expr, tokens, out);
 		is AstExprKind.Group g -> scan_unreachable_in_expr(ast, g.expr, tokens, out);
 		is AstExprKind.ArrayLit al -> {
-			for (i in 0..<al.elements.count) scan_unreachable_in_expr(ast, ast.expr_at(al.elements, i), tokens, out);
+			for (i in al.elements) scan_unreachable_in_expr(ast, ast.expr_at(al.elements, i), tokens, out);
 		}
 		is AstExprKind.If ie -> {
 			scan_unreachable_in_expr(ast, ie.condition, tokens, out);
@@ -289,13 +289,13 @@ fn scan_unreachable_in_expr(ast: *AstStore, eid: ExprId, *tokens: List<Token>, o
 		}
 		is AstExprKind.When we -> {
 			if (we.condition is .SOME wc) scan_unreachable_in_expr(ast, wc.value, tokens, out);
-			for (i in 0..<we.arms.count) {
+			for (i in we.arms) {
 				val arm = ast.when_arm_at(we.arms, i);
 				scan_unreachable_in_es(ast, arm.body, tokens, out);
 			}
 		}
 		is AstExprKind.Interp ip -> {
-			for (i in 0..<ip.parts.count) {
+			for (i in ip.parts) {
 				val part = ast.interp_part_at(ip.parts, i);
 				if (part is InterpPart.Hole h) scan_unreachable_in_expr(ast, h.expr, tokens, out);
 			}
@@ -317,7 +317,7 @@ fn scan_unreachable_in_stmt(ast: *AstStore, sid: StmtId, *tokens: List<Token>, o
 		is AstStmtKind.Block blk -> {
 			var has_diverged = false;
 			var div_idx: u32 = 0;
-			for (i in 0..<blk.statements.count) {
+			for (i in blk.statements) {
 				val st = ast.stmt_at(blk.statements, i);
 				scan_unreachable_in_stmt(ast, st, tokens, out);
 				if (stmt_always_diverges_lsp(ast, st)) {
@@ -368,7 +368,7 @@ fn scan_unreachable_in_stmt(ast: *AstStore, sid: StmtId, *tokens: List<Token>, o
 		is AstStmtKind.Defer ds -> scan_unreachable_in_stmt(ast, ds.body, tokens, out);
 		is AstStmtKind.When wh -> {
 			if (wh.condition is .SOME wc) scan_unreachable_in_expr(ast, wc.value, tokens, out);
-			for (i in 0..<wh.arms.count) {
+			for (i in wh.arms) {
 				val arm = ast.when_arm_at(wh.arms, i);
 				scan_unreachable_in_es(ast, arm.body, tokens, out);
 			}
@@ -379,14 +379,14 @@ fn scan_unreachable_in_stmt(ast: *AstStore, sid: StmtId, *tokens: List<Token>, o
 
 fn collect_unreachable_in_doc(ast: *AstStore, doc_ast: DeclId, *tokens: List<Token>, out: &List<LspDiagnostic>) {
 	if (ast[doc_ast].kind is AstDeclKind.Program prog) {
-		for (i in 0..<prog.decls.count) {
+		for (i in prog.decls) {
 			val decl = ast.decl_at(prog.decls, i);
 			when (ast[decl].kind) {
 				is AstDeclKind.Fn f -> {
 					if (f.body is .SOME b) scan_unreachable_in_stmt(ast, b.value, tokens, out);
 				}
 				is AstDeclKind.Impl im -> {
-					for (j in 0..<im.methods.count) {
+					for (j in im.methods) {
 						val mk = ast[ast.decl_at(im.methods, j)].kind;
 						if (mk is AstDeclKind.Fn mf && mf.body is .SOME mb) {
 							scan_unreachable_in_stmt(ast, mb.value, tokens, out);
@@ -394,13 +394,13 @@ fn collect_unreachable_in_doc(ast: *AstStore, doc_ast: DeclId, *tokens: List<Tok
 					}
 				}
 				is AstDeclKind.Object obj -> {
-					for (j in 0..<obj.consts.count) {
+					for (j in obj.consts) {
 						val ck = ast[ast.decl_at(obj.consts, j)].kind;
 						if (ck is AstDeclKind.Const oc && oc.value is .SOME ov) {
 							scan_unreachable_in_expr(ast, ov.value, tokens, out);
 						}
 					}
-					for (j in 0..<obj.methods.count) {
+					for (j in obj.methods) {
 						val mk = ast[ast.decl_at(obj.methods, j)].kind;
 						if (mk is AstDeclKind.Fn mf && mf.body is .SOME mb) {
 							scan_unreachable_in_stmt(ast, mb.value, tokens, out);
@@ -408,7 +408,7 @@ fn collect_unreachable_in_doc(ast: *AstStore, doc_ast: DeclId, *tokens: List<Tok
 					}
 				}
 				is AstDeclKind.Trait tr -> {
-					for (j in 0..<tr.methods.count) {
+					for (j in tr.methods) {
 						val mk = ast[ast.decl_at(tr.methods, j)].kind;
 						if (mk is AstDeclKind.Fn tm && tm.body is .SOME tb) {
 							scan_unreachable_in_stmt(ast, tb.value, tokens, out);
@@ -419,7 +419,7 @@ fn collect_unreachable_in_doc(ast: *AstStore, doc_ast: DeclId, *tokens: List<Tok
 					if (c.value is .SOME cv) scan_unreachable_in_expr(ast, cv.value, tokens, out);
 				}
 				is AstDeclKind.Struct st -> {
-					for (j in 0..<st.fields.count) {
+					for (j in st.fields) {
 						val fld = ast.struct_field_at(st.fields, j);
 						if (fld.default_val is .SOME dv) scan_unreachable_in_expr(ast, dv.value, tokens, out);
 					}

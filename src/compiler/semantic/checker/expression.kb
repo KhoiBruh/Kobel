@@ -35,7 +35,7 @@ impl BodyChecker {
 			}
 		}
 		var elem_types = List<TypeId>();
-		for (i in 0..<te.elements.count) {
+		for (i in te.elements) {
 			val el = self.ast.expr_at(te.elements, i);
 			val el_exp = if (has_exp_tup && (i as usz) < exp_elems.len)
 				Option<TypeId>.SOME(exp_elems[i as usz])
@@ -481,7 +481,7 @@ impl BodyChecker {
 		return when (sk) {
 			is AstStmtKind.Return, AstStmtKind.Break, AstStmtKind.Continue -> true;
 			is AstStmtKind.Block blk -> {
-				for (i in 0..<blk.statements.count) {
+				for (i in blk.statements) {
 					if (self.stmt_always_diverges(self.ast.stmt_at(blk.statements, i))) yield true;
 				}
 				yield false;
@@ -496,7 +496,7 @@ impl BodyChecker {
 				if (ws.arms.empty()) yield false;
 				val cond_ty = if (ws.condition.is_some()) self.expr_type_of(ws.condition.unwrap_or(ExprId(0))) else Option<TypeId>.NONE;
 				var has_else = false;
-				for (i in 0..<ws.arms.count) {
+				for (i in ws.arms) {
 					if (self.ast.when_arm_at(ws.arms, i).is_else) {
 						has_else = true;
 						break;
@@ -504,7 +504,7 @@ impl BodyChecker {
 				}
 				val covered = has_else || self.is_when_arms_exhaustive(ws.arms, cond_ty);
 				if (!covered) yield false;
-				for (i in 0..<ws.arms.count) {
+				for (i in ws.arms) {
 					val arm = self.ast.when_arm_at(ws.arms, i);
 					if (arm.body is ExprOrStmt.Stmt bs) {
 						if (!self.stmt_always_diverges(bs.id)) yield false;
@@ -552,7 +552,7 @@ impl BodyChecker {
 					self.ctx.flow.catch_yield_seen = false;
 					self.symtab.enter_scope(false);
 					self.push_non_null_scope();
-					for (i in 0..<blk.statements.count) {
+					for (i in blk.statements) {
 						val st = self.ast.stmt_at(blk.statements, i);
 						self.check_statement(st);
 						self.apply_post_stmt_null_guards(st);

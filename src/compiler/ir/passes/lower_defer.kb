@@ -110,7 +110,7 @@ impl DeferCtx {
 	fn lower_expr_range(&self, m: &Module, range: IdRange): IdRange {
 		val fid = self.fb.fid;
 		var out = List<ExprId>();
-		for (i in 0..<range.count) {
+		for (i in range) {
 			out += self.lower_expr(m, m.fn_expr_arg_at(fid, range, i));
 		}
 		return m.fn_push_exprs(fid, out);
@@ -142,7 +142,7 @@ impl DeferCtx {
 			is .ArrayInit ai -> m.fn_add_expr(fid, ex.ty, ExprKind.ArrayInit(ai.elem_ty, self.lower_expr_range(m, ai.elems)), ex.span);
 			is .ClosureInit ci -> {
 				var caps = List<CaptureInit>();
-				for (i in 0..<ci.captures.count) {
+				for (i in ci.captures) {
 					val cap = m.fn_capture_at(fid, ci.captures, i);
 					caps += CaptureInit(self.lower_expr(m, cap.value));
 				}
@@ -165,7 +165,7 @@ impl DeferCtx {
 				val mark = self.stack.len;
 				if (blk.catches_yield) self.yield_depths += mark;
 				var stmts = List<StmtId>();
-				for (i in 0..<blk.stmts.count) {
+				for (i in blk.stmts) {
 					stmts += self.lower_stmt(m, m.fn_stmt_item_at(fid, blk.stmts, i));
 				}
 				var tail_opt = Option<ExprId>.NONE;
@@ -210,7 +210,7 @@ impl DeferCtx {
 				val mark = self.stack.len;
 				var out = List<StmtId>();
 				var terminated = false;
-				for (i in 0..<b.stmts.count) {
+				for (i in b.stmts) {
 					val orig = m.fn_stmt_item_at(fid, b.stmts, i);
 					val ls = self.lower_stmt(m, orig);
 					out += ls;

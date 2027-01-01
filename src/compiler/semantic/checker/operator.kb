@@ -550,7 +550,7 @@ impl BodyChecker {
 			enum_opt = self.types.find_enum(self.types[bs.sid].name);
 		}
 
-		for (i in 0..<al.elements.count) {
+		for (i in al.elements) {
 			val el = self.ast.expr_at(al.elements, i);
 			val unwrapped_el = self.ast.unwrap_group(el);
 			val uek = self.ast.expr(unwrapped_el).kind;

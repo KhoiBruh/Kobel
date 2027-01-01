@@ -1303,7 +1303,7 @@ impl LintCollector {
 
 	fn check_duplicate_imports(&self, decls: AstRange) {
 		var wildcard_mods = HashSet<str>();
-		for (i in 0..<decls.count) {
+		for (i in decls) {
 			val did = self.ast.decl_at(decls, i);
 			if (self.ast[did].kind is AstDeclKind.Use u && u.wildcard && !u.full_path.empty()) {
 				val base = if (u.full_path.ends_with(".*"))
@@ -1315,7 +1315,7 @@ impl LintCollector {
 		}
 
 		var seen = HashSet<str>();
-		for (i in 0..<decls.count) {
+		for (i in decls) {
 			val did = self.ast.decl_at(decls, i);
 			val dnode = self.ast[did];
 			if (dnode.kind is AstDeclKind.Use u) {
@@ -1493,7 +1493,7 @@ impl LintCollector {
 			}
 			is AstExprKind.Call c -> {
 				self.walk_expr(c.callee);
-				for (i in 0..<c.args.count) self.walk_expr(self.ast.expr_at(c.args, i));
+				for (i in c.args) self.walk_expr(self.ast.expr_at(c.args, i));
 			}
 			is AstExprKind.Member m -> self.walk_expr(m.object);
 			is AstExprKind.Index ix -> {
@@ -1510,7 +1510,7 @@ impl LintCollector {
 			}
 			is AstExprKind.Group g -> self.walk_expr(g.expr);
 			is AstExprKind.ArrayLit al -> {
-				for (i in 0..<al.elements.count) self.walk_expr(self.ast.expr_at(al.elements, i));
+				for (i in al.elements) self.walk_expr(self.ast.expr_at(al.elements, i));
 			}
 			is AstExprKind.If ie -> {
 				self.walk_expr(ie.condition);
@@ -1520,13 +1520,13 @@ impl LintCollector {
 			is AstExprKind.When we -> {
 				self.check_single_arm_when(eid, we.condition, we.arms);
 				if (we.condition is .SOME wc) self.walk_expr(wc.value);
-				for (i in 0..<we.arms.count) {
+				for (i in we.arms) {
 					val arm = self.ast.when_arm_at(we.arms, i);
 					self.walk_es(arm.body);
 				}
 			}
 			is AstExprKind.Interp ip -> {
-				for (i in 0..<ip.parts.count) {
+				for (i in ip.parts) {
 					val part = self.ast.interp_part_at(ip.parts, i);
 					if (part is InterpPart.Hole h) self.walk_expr(h.expr);
 				}
@@ -1579,7 +1579,7 @@ impl LintCollector {
 			is AstExprKind.Index idx -> self.expr_mentions_ident(idx.target, name) || self.expr_mentions_ident(idx.index, name);
 			is AstExprKind.Call cl -> {
 				if (self.expr_mentions_ident(cl.callee, name)) yield true;
-				for (i in 0..<cl.args.count) {
+				for (i in cl.args) {
 					if (self.expr_mentions_ident(self.ast.expr_at(cl.args, i), name)) yield true;
 				}
 				yield false;
@@ -1591,13 +1591,13 @@ impl LintCollector {
 				|| self.expr_mentions_ident(ie.else_branch, name);
 			is AstExprKind.When we -> {
 				if (we.condition is .SOME wc && self.expr_mentions_ident(wc.value, name)) yield true;
-				for (i in 0..<we.arms.count) {
+				for (i in we.arms) {
 					if (self.es_mentions_ident(self.ast.when_arm_at(we.arms, i).body, name)) yield true;
 				}
 				yield false;
 			}
 			is AstExprKind.ArrayLit al -> {
-				for (i in 0..<al.elements.count) {
+				for (i in al.elements) {
 					if (self.expr_mentions_ident(self.ast.expr_at(al.elements, i), name)) yield true;
 				}
 				yield false;
@@ -1612,7 +1612,7 @@ impl LintCollector {
 		val k = self.ast[sid].kind;
 		return when (k) {
 			is AstStmtKind.Block blk -> {
-				for (i in 0..<blk.statements.count) {
+				for (i in blk.statements) {
 					if (self.stmt_mentions_ident(self.ast.stmt_at(blk.statements, i), name)) yield true;
 				}
 				yield false;
@@ -1631,7 +1631,7 @@ impl LintCollector {
 			is AstStmtKind.Defer ds -> self.stmt_mentions_ident(ds.body, name);
 			is AstStmtKind.When wh -> {
 				if (wh.condition is .SOME wc && self.expr_mentions_ident(wc.value, name)) yield true;
-				for (i in 0..<wh.arms.count) {
+				for (i in wh.arms) {
 					if (self.es_mentions_ident(self.ast.when_arm_at(wh.arms, i).body, name)) yield true;
 				}
 				yield false;
@@ -1650,7 +1650,7 @@ impl LintCollector {
 		return when (k) {
 			is AstExprKind.Group g -> self.expr_releases_or_transfers_var(g.expr, name);
 			is AstExprKind.Call cl -> {
-				for (i in 0..<cl.args.count) {
+				for (i in cl.args) {
 					if (self.expr_mentions_ident(self.ast.expr_at(cl.args, i), name)) yield true;
 				}
 				if (self.ast[cl.callee].kind is AstExprKind.Member mem) {
@@ -1667,7 +1667,7 @@ impl LintCollector {
 					}
 				}
 				if (self.expr_releases_or_transfers_var(cl.callee, name)) yield true;
-				for (i in 0..<cl.args.count) {
+				for (i in cl.args) {
 					if (self.expr_releases_or_transfers_var(self.ast.expr_at(cl.args, i), name)) yield true;
 				}
 				yield false;
@@ -1688,7 +1688,7 @@ impl LintCollector {
 				|| self.expr_releases_or_transfers_var(ie.else_branch, name);
 			is AstExprKind.When we -> {
 				if (we.condition is .SOME wc && self.expr_releases_or_transfers_var(wc.value, name)) yield true;
-				for (i in 0..<we.arms.count) {
+				for (i in we.arms) {
 					if (self.es_releases_or_transfers_var(self.ast.when_arm_at(we.arms, i).body, name)) yield true;
 				}
 				yield false;
@@ -1704,7 +1704,7 @@ impl LintCollector {
 		val k = self.ast[sid].kind;
 		return when (k) {
 			is AstStmtKind.Block blk -> {
-				for (i in 0..<blk.statements.count) {
+				for (i in blk.statements) {
 					if (self.stmt_releases_or_transfers_var(self.ast.stmt_at(blk.statements, i), name)) yield true;
 				}
 				yield false;
@@ -1724,7 +1724,7 @@ impl LintCollector {
 				|| self.stmt_releases_or_transfers_var(fs.body, name);
 			is AstStmtKind.When wh -> {
 				if (wh.condition is .SOME wc && self.expr_releases_or_transfers_var(wc.value, name)) yield true;
-				for (i in 0..<wh.arms.count) {
+				for (i in wh.arms) {
 					if (self.es_releases_or_transfers_var(self.ast.when_arm_at(wh.arms, i).body, name)) yield true;
 				}
 				yield false;
@@ -1863,7 +1863,7 @@ impl LintCollector {
 			is AstStmtKind.Defer ds -> self.walk_stmt(ds.body, self.ast[ds.body].kind is AstStmtKind.Block, false);
 			is AstStmtKind.When wh -> {
 				if (wh.condition is .SOME wc) self.walk_expr(wc.value);
-				for (i in 0..<wh.arms.count) {
+				for (i in wh.arms) {
 					val arm = self.ast.when_arm_at(wh.arms, i);
 					self.walk_es(arm.body);
 				}
@@ -1887,14 +1887,14 @@ impl LintCollector {
 	pub fn collect(&self) {
 		if (self.ast[self.doc_ast].kind is AstDeclKind.Program prog) {
 			self.check_duplicate_imports(prog.decls);
-			for (i in 0..<prog.decls.count) {
+			for (i in prog.decls) {
 				val did = self.ast.decl_at(prog.decls, i);
 				when (self.ast[did].kind) {
 					is AstDeclKind.Fn f -> self.walk_fn(did, f.name, f.type_params, f.params, f.return_type, f.body, false);
 					is AstDeclKind.Impl im -> {
 						val prev_gen = self.in_generic;
 						if (!im.type_params.empty()) self.in_generic = true;
-						for (j in 0..<im.methods.count) {
+						for (j in im.methods) {
 							val mid = self.ast.decl_at(im.methods, j);
 							val mk = self.ast[mid].kind;
 							if (mk is AstDeclKind.Fn mf) self.walk_fn(mid, mf.name, mf.type_params, mf.params, mf.return_type, mf.body, false);
@@ -1902,18 +1902,18 @@ impl LintCollector {
 						self.in_generic = prev_gen;
 					}
 					is AstDeclKind.Object obj -> {
-						for (j in 0..<obj.consts.count) {
+						for (j in obj.consts) {
 							val ck = self.ast[self.ast.decl_at(obj.consts, j)].kind;
 							if (ck is AstDeclKind.Const oc && oc.value is .SOME ov) self.walk_expr(ov.value);
 						}
-						for (j in 0..<obj.methods.count) {
+						for (j in obj.methods) {
 							val mid = self.ast.decl_at(obj.methods, j);
 							val mk = self.ast[mid].kind;
 							if (mk is AstDeclKind.Fn mf) self.walk_fn(mid, mf.name, mf.type_params, mf.params, mf.return_type, mf.body, false);
 						}
 					}
 					is AstDeclKind.Trait tr -> {
-						for (j in 0..<tr.methods.count) {
+						for (j in tr.methods) {
 							val mid = self.ast.decl_at(tr.methods, j);
 							val mk = self.ast[mid].kind;
 							if (mk is AstDeclKind.Fn tm) self.walk_fn(mid, tm.name, tm.type_params, tm.params, tm.return_type, tm.body, true);
@@ -1923,7 +1923,7 @@ impl LintCollector {
 						if (c.value is .SOME cv) self.walk_expr(cv.value);
 					}
 					is AstDeclKind.Struct st -> {
-						for (j in 0..<st.fields.count) {
+						for (j in st.fields) {
 							val fld = self.ast.struct_field_at(st.fields, j);
 							if (fld.default_val is .SOME dv) self.walk_expr(dv.value);
 						}

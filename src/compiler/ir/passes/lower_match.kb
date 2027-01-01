@@ -50,7 +50,7 @@ impl FnBuilder {
 		// Build arms backwards so each arm's `else` points directly to the next arm.
 		var has_else = false;
 		var end_idx = arms.count;
-		for (i in 0..<arms.count) {
+		for (i in arms) {
 			val arm = m.fn_arm_at(fid, arms, i);
 			if (arm.is_else) {
 				has_else = true;
@@ -88,7 +88,7 @@ impl FnBuilder {
 			}
 
 			var cond = self.bool_lit(m, false, arm.span);
-			for (pi in 0..<arm.patterns.count) {
+			for (pi in arm.patterns) {
 				val pat_id = m.fn_expr_arg_at(fid, arm.patterns, pi);
 				val lpat = mt_rewrite_expr(self, m, pat_id);
 				val pat_ex = m.fn_expr(fid, lpat);

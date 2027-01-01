@@ -92,7 +92,7 @@ impl DeclarationCollector {
 				val st_methods = self.types[sid.value].methods.clone();
 				for (mid in st_methods) used_names += self.types[mid].c_name;
 
-				for (i in 0..<im.methods.count) {
+				for (i in im.methods) {
 					val md = self.ast.decl_at(im.methods, i);
 					if (self.ast.decl(md).kind is AstDeclKind.Fn f) {
 						self.collect_single_impl_method(
@@ -159,7 +159,7 @@ impl DeclarationCollector {
 		val en_methods = self.types[eid].methods.clone();
 		for (mid in en_methods) used_names += self.types[mid].c_name;
 
-		for (i in 0..<im.methods.count) {
+		for (i in im.methods) {
 			val md = self.ast.decl_at(im.methods, i);
 			if (self.ast.decl(md).kind is AstDeclKind.Fn f) {
 				self.collect_single_enum_method(
@@ -193,7 +193,7 @@ impl DeclarationCollector {
 
 		var param_types = List<TypeId>();
 		var is_vararg = false;
-		for (i in 0..<f.params.count) {
+		for (i in f.params) {
 			val p = self.ast.param_at(f.params, i);
 			var pt = self.types.t_none();
 			if (p.name == "self" && p.type_ref.is_none()) {
@@ -272,7 +272,7 @@ impl DeclarationCollector {
 
 		var param_types = List<TypeId>();
 		var is_vararg = false;
-		for (i in 0..<f.params.count) {
+		for (i in f.params) {
 			val p = self.ast.param_at(f.params, i);
 			var pt = self.types.t_none();
 			if (p.name == "self" && p.type_ref.is_none()) {
@@ -343,7 +343,7 @@ impl DeclarationCollector {
 
 	fn validate_constructor_signature(&self, f: AstFnDecl, m_did: DeclId, struct_name: str) {
 		if (!f.is_new) return;
-		for (i in 0..<f.params.count) {
+		for (i in f.params) {
 			if (self.ast.param_at(f.params, i).name == "self") {
 				self.emit_decl(m_did, DeclDiag.new_with_self(struct_name));
 			}
@@ -477,7 +477,7 @@ impl DeclarationCollector {
 		if (ek is AstExprKind.Update u) {
 			val tk = self.ast.expr(u.target).kind;
 			if (tk is AstExprKind.Ident id) {
-				for (i in 0..<f.params.count) {
+				for (i in f.params) {
 					val p = self.ast.param_at(f.params, i);
 					if (p.name == id.name && p.type_ref is .SOME pty) {
 						return .SOME(self.resolve_ast_type(pty.value));
@@ -503,7 +503,7 @@ impl DeclarationCollector {
 
 		if (ek is AstExprKind.Ident id) {
 			if (id.name == "self") return self.resolver.current_self_type;
-			for (i in 0..<f.params.count) {
+			for (i in f.params) {
 				val p = self.ast.param_at(f.params, i);
 				if (p.name == id.name && p.type_ref is .SOME pty) {
 					return .SOME(self.resolve_ast_type(pty.value));
@@ -531,7 +531,7 @@ impl DeclarationCollector {
 
 		if (ek is AstExprKind.Tuple te) {
 			var elems = List<TypeId>();
-			for (i in 0..<te.elements.count) {
+			for (i in te.elements) {
 				val el_opt = self.infer_expr_type_quick(f, self.ast.expr_at(te.elements, i));
 				if (el_opt is .NONE) return .NONE;
 				elems += el_opt.unwrap_or(TypeId(0));
@@ -549,10 +549,10 @@ impl DeclarationCollector {
 				if (ret.value is .SOME rv) out_returns.add(rv.value);
 			}
 			is AstStmtKind.Block b -> {
-				for (i in 0..<b.statements.count) self.collect_return_exprs(self.ast.stmt_at(b.statements, i), out_returns);
+				for (i in b.statements) self.collect_return_exprs(self.ast.stmt_at(b.statements, i), out_returns);
 			}
 			is AstStmtKind.When ws -> {
-				for (i in 0..<ws.arms.count) {
+				for (i in ws.arms) {
 					val arm = self.ast.when_arm_at(ws.arms, i);
 					if (arm.body is ExprOrStmt.Stmt bs) self.collect_return_exprs(bs.id, out_returns);
 				}
@@ -622,7 +622,7 @@ impl DeclarationCollector {
 		val pmethods = self.types.prim_methods_of(prim_k);
 		for (mid in pmethods) used_names += self.types[mid].c_name;
 
-		for (i in 0..<im.methods.count) {
+		for (i in im.methods) {
 			val md = self.ast.decl_at(im.methods, i);
 			if (self.ast.decl(md).kind is AstDeclKind.Fn f) {
 				self.collect_single_prim_method(
@@ -652,7 +652,7 @@ impl DeclarationCollector {
 		var param_types = List<TypeId>();
 
 		var is_vararg = false;
-		for (i in 0..<f.params.count) {
+		for (i in f.params) {
 			val p = self.ast.param_at(f.params, i);
 			var pt = self.types.t_none();
 			if (p.name == "self" && p.type_ref.is_none()) {
@@ -722,7 +722,7 @@ impl DeclarationCollector {
 		val obj_methods = self.types[obj_sid].methods.clone();
 		for (mid in obj_methods) used_names += self.types[mid].c_name;
 
-		for (i in 0..<obj.methods.count) {
+		for (i in obj.methods) {
 			val md = self.ast.decl_at(obj.methods, i);
 			if (self.ast.decl(md).kind is AstDeclKind.Fn f) {
 				if (f.is_new || f.operator) {
@@ -737,7 +737,7 @@ impl DeclarationCollector {
 
 				var param_types = List<TypeId>();
 				var is_vararg = false;
-				for (j in 0..<f.params.count) {
+				for (j in f.params) {
 					val p = self.ast.param_at(f.params, j);
 					if (p.name == "self") {
 						self.emit_decl(md, DeclDiag.object_fn_no_self(f.name, orig_name));
@@ -812,7 +812,7 @@ impl DeclarationCollector {
 		val trait_id = trait_opt.unwrap_or(TraitId(0));
 		val trait_info = self.types[trait_id];
 
-		for (i in 0..<im.assoc_bindings.count) {
+		for (i in im.assoc_bindings) {
 			val b = self.ast.assoc_binding_at(im.assoc_bindings, i);
 			val declared = trait_info.assoc_types.any { a -> a == b.name };
 			if (!declared) {
@@ -855,7 +855,7 @@ impl DeclarationCollector {
 
 		for (tm in effective) {
 			var have = false;
-			for (i in 0..<im.methods.count) {
+			for (i in im.methods) {
 				val md = self.ast.decl_at(im.methods, i);
 				if (self.ast.decl(md).kind is AstDeclKind.Fn f) {
 					if (f.name == tm.name && f.params.len() == tm.arity

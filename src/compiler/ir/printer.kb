@@ -27,7 +27,7 @@ impl Module {
 			is .Tuple t -> {
 				var sb = StringBuilder();
 				sb.append("(");
-				for (i in 0..<t.elems.count) {
+				for (i in t.elems) {
 					if (i > 0) sb.append(", ");
 					sb.append(self.format_type(self.type_item_at(t.elems, i)));
 				}
@@ -38,7 +38,7 @@ impl Module {
 			is .FunctionPtr fp -> {
 				var sb = StringBuilder();
 				sb.append("fnptr(");
-				for (i in 0..<fp.params.count) {
+				for (i in fp.params) {
 					if (i > 0) sb.append(", ");
 					sb.append(self.format_type(self.type_item_at(fp.params, i)));
 				}
@@ -52,7 +52,7 @@ impl Module {
 			is .Closure cl -> {
 				var sb = StringBuilder();
 				sb.append("closure(");
-				for (i in 0..<cl.params.count) {
+				for (i in cl.params) {
 					if (i > 0) sb.append(", ");
 					sb.append(self.format_type(self.type_item_at(cl.params, i)));
 				}
@@ -83,7 +83,7 @@ impl Module {
 	fn format_expr_args(*self, fn_idx: usz, range: IdRange): str {
 		val f = self.functions.at_ptr(fn_idx);
 		var sb = StringBuilder();
-		for (i in 0..<range.count) {
+		for (i in range) {
 			if (i > 0) sb.append(", ");
 			sb.append(self.format_expr(fn_idx, f.expr_arg_at(range, i)));
 		}
@@ -159,7 +159,7 @@ impl Module {
 			is .Block b -> {
 				var sb = StringBuilder();
 				sb.append("${pad}{\n");
-				for (i in 0..<b.stmts.count) {
+				for (i in b.stmts) {
 					sb.append(self.format_stmt(fn_idx, f.stmt_item_at(b.stmts, i), depth + 1));
 				}
 				sb.append("${pad}}\n");
@@ -225,7 +225,7 @@ impl Module {
 
 		for (s in self.structs) {
 			sb.append("struct ${s.link_name} { ");
-			for (i in 0..<s.fields.count) {
+			for (i in s.fields) {
 				if (i > 0) sb.append(", ");
 				val fld = self.field_at(s.fields, i);
 				sb.append("${fld.name}: ${self.format_type(fld.ty)}");
@@ -236,7 +236,7 @@ impl Module {
 		for (e in self.enums) {
 			val kw = if (e.is_fault) "fault" else "enum";
 			sb.append("${kw} ${e.link_name} { ");
-			for (i in 0..<e.variants.count) {
+			for (i in e.variants) {
 				if (i > 0) sb.append(", ");
 				val v = self.variant_at(e.variants, i);
 				sb.append("${v.name}=${v.tag_value}");
@@ -251,7 +251,7 @@ impl Module {
 
 		for (ex in self.extern_fns) {
 			sb.append("extern fn @${ex.link_name}(");
-			for (i in 0..<ex.params.count) {
+			for (i in ex.params) {
 				if (i > 0) sb.append(", ");
 				sb.append(self.format_type(self.type_item_at(ex.params, i)));
 			}

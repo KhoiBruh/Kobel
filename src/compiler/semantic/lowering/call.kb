@@ -401,7 +401,7 @@ impl IrLowerer {
 		if (fn_opt is .SOME fid) {
 			val param_count = self.ir.fn_param_count(fid.value);
 			var args = List<IrExprId>();
-			for (i in 0..<call.args.count) {
+			for (i in call.args) {
 				val a = self.ast.expr_at(call.args, i);
 				if ((i as usz) < param_count) {
 					val p_ty = self.ir.fn_param_ty(fid.value, i as usz);
@@ -432,7 +432,7 @@ impl IrLowerer {
 				val base_e = self.lower_expr(recv_node, false)?;
 				val param_count = self.ir.fn_param_count(fid.value);
 				var c_args = List<IrExprId>();
-				for (i in 0..<call.args.count) {
+				for (i in call.args) {
 					val a = self.ast.expr_at(call.args, i);
 					val p_idx = (i as usz) + 1;
 					if (p_idx < param_count) {
@@ -467,7 +467,7 @@ impl IrLowerer {
 					args += self.lower_arg_for_param(recv_node, p0_ty, self.ir[p0_ty].is_ptr())?;
 				}
 			}
-			for (i in 0..<call.args.count) {
+			for (i in call.args) {
 				val a = self.ast.expr_at(call.args, i);
 				val p_idx = (i as usz) + 1;
 				if (p_idx < param_count) {
@@ -510,7 +510,7 @@ impl IrLowerer {
 					if (fn_opt is .SOME fid) {
 						val base_e = self.lower_expr(recv_node, false)?;
 						var c_args = List<IrExprId>();
-						for (i in 0..<call.args.count) {
+						for (i in call.args) {
 							val a = self.ast.expr_at(call.args, i);
 							val p_idx = (i as usz) + 1;
 							val p_ty = if (p_idx < self.ir.fn_param_count(fid.value)) self.ir.fn_param_ty(fid.value, p_idx)
@@ -534,7 +534,7 @@ impl IrLowerer {
 					val base_e = self.lower_expr(recv_node, false)?;
 					val res_ty = self.lower_type(self.expr_ty(eid));
 					var c_args = List<IrExprId>();
-					for (ai in 0..<call.args.count) {
+					for (ai in call.args) {
 						val a = self.ast.expr_at(call.args, ai);
 						val p_idx = (ai as usz) + 1;
 						if (p_idx < self.ir.fn_param_count(fid.value)) {
@@ -649,7 +649,7 @@ impl IrLowerer {
 					else -> {}
 				}
 				var i_args = List<IrExprId>();
-				for (ai in 0..<call.args.count) {
+				for (ai in call.args) {
 					val a = self.ast.expr_at(call.args, ai);
 					if (ai < sig_params.count) {
 						val p_ty = self.ir.type_item_at(sig_params, ai);
@@ -685,7 +685,7 @@ impl IrLowerer {
 				is .SOME vp -> {
 					val fixed_n = vp.value.fixed_count as usz;
 					val arg_base = args.len;
-					for (i in 0..<call.args.count) {
+					for (i in call.args) {
 						val a = self.ast.expr_at(call.args, i);
 						val p_idx = arg_base + (i as usz);
 						if (p_idx < fixed_n && p_idx < param_count) {
@@ -704,7 +704,7 @@ impl IrLowerer {
 				}
 				is .NONE -> {
 					val arg_base = args.len;
-					for (i in 0..<call.args.count) {
+					for (i in call.args) {
 						val a = self.ast.expr_at(call.args, i);
 						val p_idx = arg_base + (i as usz);
 						if (p_idx < param_count) {
@@ -729,7 +729,7 @@ impl IrLowerer {
 		if (ext_opt != null) {
 			val eid_ext = ext_opt.read();
 			val ext = self.ir[eid_ext];
-			for (i in 0..<call.args.count) {
+			for (i in call.args) {
 				val a = self.ast.expr_at(call.args, i);
 				var v = self.lower_expr(a, false)?;
 				if (i < ext.params.count) {

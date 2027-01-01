@@ -147,7 +147,7 @@ impl FnBuilder {
 				} else {
 					c_args += self.load_local(m, cur_local, span);
 				}
-				for (ai in 0..<cd.args.count) {
+				for (ai in cd.args) {
 					c_args += sn_rewrite_expr(self, m, m.fn_expr_arg_at(fid, cd.args, ai));
 				}
 				val call_e = self.call_direct(m, cd.fn_id, c_args, step_ty, span);

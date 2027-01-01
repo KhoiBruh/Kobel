@@ -42,7 +42,7 @@ impl BodyChecker {
 
 		var result_ty = expected;
 		var has_else = false;
-		for (i in 0..<we.arms.count) {
+		for (i in we.arms) {
 			val arm = self.ast.when_arm_at(we.arms, i);
 			if (arm.is_else) has_else = true;
 			self.restore_move_state(move_before);
@@ -206,13 +206,13 @@ impl BodyChecker {
 			var has_ok = false;
 			var has_all_err = false;
 			var covered = List<str>();
-			for (i in 0..<arms.count) {
+			for (i in arms) {
 				val arm = self.ast.when_arm_at(arms, i);
 				if (arm.is_else) continue;
-				for (j in 0..<arm.patterns.count) {
+				for (j in arm.patterns) {
 					val pat = self.ast.unwrap_group(self.ast.expr_at(arm.patterns, j));
 					if (self.ast.expr(pat).kind is AstExprKind.Is is_e) {
-						for (k in 0..<is_e.targets.count) {
+						for (k in is_e.targets) {
 							self.mark_eu_arm_target(
 								self.ast.type_ref_at(is_e.targets, k),
 								eu.ok, eu.err, err_ei_opt, has_ok, has_all_err, covered
@@ -232,10 +232,10 @@ impl BodyChecker {
 		if (self.types.type_kind(base_ty) == DataType.BOOL) {
 			var has_true = false;
 			var has_false = false;
-			for (i in 0..<arms.count) {
+			for (i in arms) {
 				val arm = self.ast.when_arm_at(arms, i);
 				if (arm.is_else) continue;
-				for (j in 0..<arm.patterns.count) {
+				for (j in arm.patterns) {
 					val pat = self.ast.unwrap_group(self.ast.expr_at(arm.patterns, j));
 					val pk = self.ast.expr(pat).kind;
 					if (pk is AstExprKind.Literal lit && lit.literal_kind == Literal.BOOLEAN) {
@@ -265,13 +265,13 @@ impl BodyChecker {
 		if (ei_mems.empty()) return false;
 
 		var covered = List<str>();
-		for (i in 0..<arms.count) {
+		for (i in arms) {
 			val arm = self.ast.when_arm_at(arms, i);
 			if (arm.is_else) continue;
-			for (j in 0..<arm.patterns.count) {
+			for (j in arm.patterns) {
 				val pat = self.ast.unwrap_group(self.ast.expr_at(arm.patterns, j));
 				if (self.ast.expr(pat).kind is AstExprKind.Is is_e && is_e.is_multi) {
-					for (k in 0..<is_e.targets.count) {
+					for (k in is_e.targets) {
 						val vname = self.match_enum_variant_type(self.ast.type_ref_at(is_e.targets, k), eid);
 						if (!vname.empty()) covered.add_unique(vname);
 					}
@@ -375,7 +375,7 @@ impl BodyChecker {
 			return self.resolve_smart_cast_arm_pattern(self.ast.expr_at(patterns, 0), cond_ty);
 		}
 
-		for (i in 0..<patterns.count) {
+		for (i in patterns) {
 			val pat = self.ast.expr_at(patterns, i);
 			val p_ty = self.check_arm_pattern(pat, cond, cond_ty);
 			if (cond is .NONE && self.types.type_kind(p_ty) != DataType.BOOL) {
@@ -401,13 +401,13 @@ impl BodyChecker {
 			is AstExprKind.Index ix -> self.expr_has_call(ix.target) || self.expr_has_call(ix.index);
 			is AstExprKind.Cast c -> self.expr_has_call(c.expr);
 			is AstExprKind.Tuple te -> {
-				for (i in 0..<te.elements.count) {
+				for (i in te.elements) {
 					if (self.expr_has_call(self.ast.expr_at(te.elements, i))) yield true;
 				}
 				yield false;
 			}
 			is AstExprKind.ArrayLit al -> {
-				for (i in 0..<al.elements.count) {
+				for (i in al.elements) {
 					if (self.expr_has_call(self.ast.expr_at(al.elements, i))) yield true;
 				}
 				yield false;
@@ -422,9 +422,9 @@ impl BodyChecker {
 				|| self.expr_has_call(ie.else_branch);
 			is AstExprKind.When we -> {
 				if (we.condition is .SOME c && self.expr_has_call(c.value)) yield true;
-				for (i in 0..<we.arms.count) {
+				for (i in we.arms) {
 					val arm = self.ast.when_arm_at(we.arms, i);
-					for (j in 0..<arm.patterns.count) {
+					for (j in arm.patterns) {
 						if (self.expr_has_call(self.ast.expr_at(arm.patterns, j))) yield true;
 					}
 					if (arm.body is ExprOrStmt.Expr be && self.expr_has_call(be.id)) yield true;
@@ -450,7 +450,7 @@ impl BodyChecker {
 			is AstExprKind.Member m -> self.expr_has_implicit_subject(m.object);
 			is AstExprKind.Call c -> {
 				if (self.expr_has_implicit_subject(c.callee)) yield true;
-				for (i in 0..<c.args.count) {
+				for (i in c.args) {
 					if (self.expr_has_implicit_subject(self.ast.expr_at(c.args, i))) yield true;
 				}
 				yield false;
@@ -458,13 +458,13 @@ impl BodyChecker {
 			is AstExprKind.Index ix -> self.expr_has_implicit_subject(ix.target) || self.expr_has_implicit_subject(ix.index);
 			is AstExprKind.Cast c -> self.expr_has_implicit_subject(c.expr);
 			is AstExprKind.Tuple te -> {
-				for (i in 0..<te.elements.count) {
+				for (i in te.elements) {
 					if (self.expr_has_implicit_subject(self.ast.expr_at(te.elements, i))) yield true;
 				}
 				yield false;
 			}
 			is AstExprKind.ArrayLit al -> {
-				for (i in 0..<al.elements.count) {
+				for (i in al.elements) {
 					if (self.expr_has_implicit_subject(self.ast.expr_at(al.elements, i))) yield true;
 				}
 				yield false;
@@ -483,9 +483,9 @@ impl BodyChecker {
 				|| self.expr_has_implicit_subject(ie.else_branch);
 			is AstExprKind.When we -> {
 				if (we.condition is .SOME c && self.expr_has_implicit_subject(c.value)) yield true;
-				for (i in 0..<we.arms.count) {
+				for (i in we.arms) {
 					val arm = self.ast.when_arm_at(we.arms, i);
-					for (j in 0..<arm.patterns.count) {
+					for (j in arm.patterns) {
 						if (self.expr_has_implicit_subject(self.ast.expr_at(arm.patterns, j))) yield true;
 					}
 					if (arm.body is ExprOrStmt.Expr be && self.expr_has_implicit_subject(be.id)) yield true;
@@ -617,7 +617,7 @@ impl BodyChecker {
 					self.push_non_null_scope();
 					defer self.pop_non_null_scope();
 
-					for (i in 0..<blk.statements.count) {
+					for (i in blk.statements) {
 						val stmt_id = self.ast.stmt_at(blk.statements, i);
 						if (self.ast.stmt(stmt_id).kind is AstStmtKind.Yield ys) {
 							val yt = if (ys.value.is_some())
@@ -960,7 +960,7 @@ impl BodyChecker {
 		}
 		if (self.types.type_kind(base_ty) == DataType.ERROR_UNION) {
 			var single_cast = Option<TypeId>.NONE;
-			for (i in 0..<is_e.targets.count) {
+			for (i in is_e.targets) {
 				val t_tid = self.ast.type_ref_at(is_e.targets, i);
 				single_cast = self.check_single_eu_is_target(
 					is_eid, self.ast.type_ref_span(t_tid), t_tid, is_e, base_ty, is_ptr, subj_mutable
@@ -978,7 +978,7 @@ impl BodyChecker {
 		val base_sid = base_sid_opt.unwrap_or(StructId(0));
 
 		var single_cast = Option<TypeId>.NONE;
-		for (i in 0..<is_e.targets.count) {
+		for (i in is_e.targets) {
 			val t_tid = self.ast.type_ref_at(is_e.targets, i);
 			single_cast = self.check_single_is_target(
 				is_eid, self.ast.type_ref_span(t_tid), t_tid, is_e, base_sid, is_ptr, subj_mutable

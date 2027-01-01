@@ -181,7 +181,7 @@ impl IrCodeGen {
 		val st_ty = self.struct_tys[sid.value as usz];
 		val slot = self.entry_alloca(st_ty, "st.init");
 		self.builder.store_zero(st_ty, slot);
-		for (i in 0..<fields.count) {
+		for (i in fields) {
 			val v = self.emit_expr(ir, f.expr_arg_at(fields, i));
 			self.builder.store_field(st_ty, slot, i, v, "st.f");
 		}
@@ -209,7 +209,7 @@ impl IrCodeGen {
 			when (vd.payload_struct) {
 				is .SOME ps -> {
 					val p_ty = self.struct_tys[ps.value.value as usz];
-					for (i in 0..<args.count) {
+					for (i in args) {
 						val av = self.emit_expr(ir, f.expr_arg_at(args, i));
 						self.builder.store_field(p_ty, pay_p, i, av, "pay.f");
 					}
@@ -229,7 +229,7 @@ impl IrCodeGen {
 		if (env_struct is .SOME es && captures.count > 0) {
 			val env_ty = self.struct_tys[es.value.value as usz];
 			val env_slot = self.entry_alloca(env_ty, "lenv");
-			for (i in 0..<captures.count) {
+			for (i in captures) {
 				val cap = f.capture_at(captures, i);
 				val fp = self.builder.struct_gep(env_ty, env_slot, i, "env.f");
 				self.builder.store(self.emit_expr(ir, cap.value), fp);
@@ -248,7 +248,7 @@ impl IrCodeGen {
 		var args = List<LlvmValue>();
 		when (varargs) {
 			is .NONE -> {
-				for (i in 0..<args_range.count) {
+				for (i in args_range) {
 					args += self.emit_expr(ir, f.expr_arg_at(args_range, i));
 				}
 			}
@@ -352,7 +352,7 @@ impl IrCodeGen {
 				val tup_ty = self.llvm_type(ir, ex.ty);
 				val slot = self.entry_alloca(tup_ty, "tup");
 				self.builder.store_zero(tup_ty, slot);
-				for (i in 0..<ti.elems.count) {
+				for (i in ti.elems) {
 					self.builder.store_field(tup_ty, slot, i, self.emit_expr(ir, f.expr_arg_at(ti.elems, i)), "tup.el");
 				}
 				yield self.builder.load(tup_ty, slot, "tup.v");
@@ -361,7 +361,7 @@ impl IrCodeGen {
 				val arr_ty = self.llvm_type(ir, ex.ty);
 				val slot = self.entry_alloca(arr_ty, "arr");
 				val zero = self.ctx.const_i64(0);
-				for (i in 0..<ai.elems.count) {
+				for (i in ai.elems) {
 					val ep = self.builder.gep_array(arr_ty, slot, zero, self.ctx.const_i64(i as i64), "arr.el");
 					self.builder.store(self.emit_expr(ir, f.expr_arg_at(ai.elems, i)), ep);
 				}
@@ -372,7 +372,7 @@ impl IrCodeGen {
 			is .CallExtern ce -> {
 				val proto = self.extern_protos[ce.ext_id.value as usz];
 				var args = List<LlvmValue>();
-				for (i in 0..<ce.args.count) args += self.emit_expr(ir, f.expr_arg_at(ce.args, i));
+				for (i in ce.args) args += self.emit_expr(ir, f.expr_arg_at(ce.args, i));
 				if (proto.ret_ty.is_void()) {
 					self.builder.call_void(proto.fn_ty, proto.val_ref, args);
 					yield self.ctx.const_i32(0);
@@ -383,7 +383,7 @@ impl IrCodeGen {
 				val fp_val = self.emit_expr(ir, cp.callee);
 				val sig_ty = self.fn_ptr_llvm_sig(ir, f[cp.callee].ty);
 				var args = List<LlvmValue>();
-				for (i in 0..<cp.args.count) args += self.emit_expr(ir, f.expr_arg_at(cp.args, i));
+				for (i in cp.args) args += self.emit_expr(ir, f.expr_arg_at(cp.args, i));
 				val ret_ll = self.llvm_type(ir, ex.ty);
 				if (ret_ll.is_void()) {
 					self.builder.call_void(sig_ty, fp_val, args);
@@ -398,7 +398,7 @@ impl IrCodeGen {
 				val sig_ty = self.fn_ptr_llvm_sig(ir, f[cc.callee].ty);
 				var args = List<LlvmValue>();
 				args += env_p;
-				for (i in 0..<cc.args.count) args += self.emit_expr(ir, f.expr_arg_at(cc.args, i));
+				for (i in cc.args) args += self.emit_expr(ir, f.expr_arg_at(cc.args, i));
 				val ret_ll = self.llvm_type(ir, ex.ty);
 				if (ret_ll.is_void()) {
 					self.builder.call_void(sig_ty, fn_p, args);
@@ -442,7 +442,7 @@ impl IrCodeGen {
 						else Option<LlvmValue>.NONE;
 					val end_bb = self.ctx.append_block(fn_val, "yblk.end");
 					self.push_yield_frame(res_slot, ty, end_bb);
-					for (i in 0..<blk.stmts.count) {
+					for (i in blk.stmts) {
 						if (self.builder.has_terminator()) break;
 						self.emit_stmt(ir, f.stmt_item_at(blk.stmts, i));
 					}
@@ -460,7 +460,7 @@ impl IrCodeGen {
 						is .NONE -> self.ctx.const_i32(0);
 					};
 				}
-				for (i in 0..<blk.stmts.count) {
+				for (i in blk.stmts) {
 					if (self.builder.has_terminator()) break;
 					self.emit_stmt(ir, f.stmt_item_at(blk.stmts, i));
 				}

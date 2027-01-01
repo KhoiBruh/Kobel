@@ -43,7 +43,7 @@ impl FnBuilder {
 	fn lf_inject_continue_arms(&self, m: &Module, range: IdRange, step: StmtId): IdRange {
 		val fid = self.fid;
 		var out = List<MatchArm>();
-		for (i in 0..<range.count) {
+		for (i in range) {
 			val arm = m.fn_arm_at(fid, range, i);
 			val bs = when (arm.body_stmt) {
 				is .SOME s -> Option<StmtId>.SOME(self.lf_inject_continue_stmt(m, s.value, step));
@@ -108,7 +108,7 @@ impl FnBuilder {
 			}
 			is .Block blk -> {
 				var nstmts = List<StmtId>();
-				for (i in 0..<blk.stmts.count) {
+				for (i in blk.stmts) {
 					nstmts += self.lf_inject_continue_stmt(m, m.fn_stmt_item_at(fid, blk.stmts, i), step);
 				}
 				val tail = when (blk.tail) {
@@ -139,7 +139,7 @@ impl FnBuilder {
 			is .While, .For -> sid;
 			is .Block b -> {
 				var items = List<StmtId>();
-				for (i in 0..<b.stmts.count) {
+				for (i in b.stmts) {
 					items += self.lf_inject_continue_stmt(m, m.fn_stmt_item_at(fid, b.stmts, i), step);
 				}
 				yield self.stmt_block(m, items, st.span);

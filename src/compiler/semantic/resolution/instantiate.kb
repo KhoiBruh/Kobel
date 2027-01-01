@@ -23,7 +23,7 @@ use compiler.semantic.types.StructField;
 pub fn overloaded_method_names(ast: *AstStore, methods: AstRange): List<str> {
 	var seen = List<str>();
 	var names = List<str>();
-	for (i in 0..<methods.count) {
+	for (i in methods) {
 		val md = ast.decl_at(methods, i);
 		if (ast.decl(md).kind is AstDeclKind.Fn f && !f.name.empty()) {
 			if (!seen.add_unique(f.name)) names.add_unique(f.name);
@@ -39,7 +39,7 @@ pub fn overloaded_method_names_with_defaults(
 ): List<str> {
 	var seen = List<str>();
 	var names = List<str>();
-	for (i in 0..<methods.count) {
+	for (i in methods) {
 		val md = ast.decl_at(methods, i);
 		if (ast.decl(md).kind is AstDeclKind.Fn f && !f.name.empty()) {
 			if (!seen.add_unique(f.name)) names.add_unique(f.name);
@@ -172,7 +172,7 @@ impl TypeResolver {
 			var has_private = false;
 			var fields = List<StructField>();
 			if (tmpl_kind is AstDeclKind.Struct decl) {
-				for (i in 0..<decl.fields.count) {
+				for (i in decl.fields) {
 					val f = self.ast.struct_field_at(decl.fields, i);
 					val f_type = self.resolve_ast_type(f.type_ref);
 					fields += StructField(f.name, f_type, 0, f.public, f.default_val);
@@ -236,7 +236,7 @@ impl TypeResolver {
 					for (mid in st_methods) used_names += self.types[mid].c_name;
 					val en_info_opt = self.types.find_enum(cname);
 
-					for (i in 0..<im.methods.count) {
+					for (i in im.methods) {
 						val md = self.ast.decl_at(im.methods, i);
 						if (self.ast.decl(md).kind is AstDeclKind.Fn mf) {
 							if (!mf.type_params.empty()) {
@@ -314,7 +314,7 @@ impl TypeResolver {
 	) {
 		var param_types = List<TypeId>();
 		var is_vararg = false;
-		for (i in 0..<f.params.count) {
+		for (i in f.params) {
 			val p = self.ast.param_at(f.params, i);
 			var pt = self.types.t_none();
 			if (p.name == "self" && p.type_ref.is_none()) {
@@ -375,7 +375,7 @@ impl TypeResolver {
 		var max_align: usz = self.types.type_align(tag_ty);
 		var idx = 0;
 
-		for (i in 0..<e_decl.members.count) {
+		for (i in e_decl.members) {
 			val m = self.ast.enum_member_at(e_decl.members, i);
 			if (m.name in seen_names) {
 				self.emit_decl(tmpl_did, ResolveDiag.duplicate_enum_variant(m.name, e_decl.name));
@@ -391,7 +391,7 @@ impl TypeResolver {
 			if (v_sid_opt is .NONE) continue;
 			val v_sid = v_sid_opt.unwrap_or(StructId(0));
 			var v_fields = List<StructField>();
-			for (j in 0..<m.payload.count) {
+			for (j in m.payload) {
 				val f = self.ast.enum_field_at(m.payload, j);
 				val f_ty = self.resolve_ast_type(f.type_ref);
 				if (self.types.type_kind(f_ty) == DataType.FN) {
@@ -440,7 +440,7 @@ impl TypeResolver {
 
 			var is_vararg = false;
 			var param_types = List<TypeId>();
-			for (i in 0..<t.params.count) {
+			for (i in t.params) {
 				val p = self.ast.param_at(t.params, i);
 				if (p.name == "self" && p.type_ref.is_none()) {
 					if (receiver is .SOME rv) {
@@ -635,7 +635,7 @@ impl TypeResolver {
 		val trait_id = trait_opt.unwrap_or(TraitId(0));
 		val trait_info = self.types[trait_id];
 
-		for (i in 0..<im.assoc_bindings.count) {
+		for (i in im.assoc_bindings) {
 			val b = self.ast.assoc_binding_at(im.assoc_bindings, i);
 			val declared = trait_info.assoc_types.any { a -> a == b.name };
 			if (!declared) {
@@ -678,7 +678,7 @@ impl TypeResolver {
 
 		for (tm in effective) {
 			var have = false;
-			for (i in 0..<im.methods.count) {
+			for (i in im.methods) {
 				val md = self.ast.decl_at(im.methods, i);
 				if (self.ast.decl(md).kind is AstDeclKind.Fn f) {
 					if (f.name == tm.name && f.params.len() == tm.arity
