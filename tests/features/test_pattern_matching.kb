@@ -238,6 +238,23 @@ fn is_known_node(node: ?*Node): bool => when (node) {
 	else -> false;
 };
 
+enum BorrowKind {
+	NONE,
+	PAIR(x: i32, y: i32)
+}
+
+type BorrowPair = BorrowKind.PAIR;
+
+struct BorrowHolder {
+	kind: BorrowKind
+}
+
+impl BorrowHolder {
+	pub fn get_kind(*self): BorrowKind => self.kind;
+}
+
+fn sum_borrow_pair(p: BorrowPair): i32 => p.x + p.y;
+
 fn run_tests(): i32 {
 	println("=== Feature Suite: Pattern Matching & Smart Cast ===");
 
@@ -458,6 +475,32 @@ fn run_tests(): i32 {
 		return 1;
 	}
 	println("implicit subject when (.method / .field): OK");
+
+	// Payload alias passed by value without `.read()` (regression for AutoAddr.DEREF on is_ptr_borrow).
+	val bh = BorrowHolder(BorrowKind.PAIR(13, 29));
+	var sum_member = 0;
+	if (bh.kind is BorrowKind.PAIR bp) {
+		val bp_copy: BorrowPair = bp;
+		sum_member = sum_borrow_pair(bp) + bp_copy.x;
+	}
+	var sum_call = 0;
+	if (bh.get_kind() is BorrowKind.PAIR bp) {
+		sum_call = sum_borrow_pair(bp);
+	}
+	val bk_local = bh.kind;
+	var sum_local = 0;
+	if (bk_local is BorrowKind.PAIR bp) {
+		sum_local = sum_borrow_pair(bp);
+	}
+	val sum_when = when (bh.kind) {
+		is BorrowKind.PAIR bp -> sum_borrow_pair(bp);
+		else -> -1;
+	};
+	if (sum_member != 55 || sum_call != 42 || sum_local != 42 || sum_when != 42) {
+		println("FAIL: auto-deref payload alias without .read()");
+		return 1;
+	}
+	println("auto-deref payload alias without .read(): OK");
 
 	println("=== ALL PATTERN MATCHING TESTS PASSED! ===");
 	return 0;

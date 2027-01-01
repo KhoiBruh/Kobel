@@ -571,7 +571,7 @@ impl IrLowerer {
 				};
 				val pl = self.cur_add_place(pointee_ty, PlaceKind.Local(lid.value), sp);
 				val expr_sem = self.expr_ty(eid);
-				if (self.is_sem_ptr(expr_sem) || id.name == "self") {
+				if (self.is_sem_ptr(expr_sem) || id.name == "self" || self.auto_addr(eid) == AutoAddr.DEREF) {
 					return self.cur_add_expr(loc.ty, ExprKind.AddrOf(pl), sp);
 				}
 				return self.cur_add_expr(pointee_ty, ExprKind.Load(pl), sp);
