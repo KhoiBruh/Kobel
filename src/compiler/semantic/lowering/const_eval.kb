@@ -45,7 +45,7 @@ impl IrLowerer {
 					&& Self.is_hex_digit(text[i + 2]) && Self.is_hex_digit(text[i + 3])
 				) {
 					out += "${char(Self.hex_digit_val(text[i + 2]) * 16 + Self.hex_digit_val(text[i + 3]))}";
-					i += 2;
+					i += 3;
 				} else {
 					i++;
 					out += when (esc) {

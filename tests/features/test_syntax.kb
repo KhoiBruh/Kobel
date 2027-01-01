@@ -624,6 +624,15 @@ fn test_in_operator(): bool {
 	return true;
 }
 
+fn test_hex_escapes(): bool {
+	val esc = "\x1b[0m";
+	if (esc.len != 4) return false;
+	if (esc[0].code() != 27 || esc[1] != '[' || esc[2] != '0' || esc[3] != 'm') return false;
+	val hi = "\x41\x42\x43";
+	if (hi != "ABC") return false;
+	return true;
+}
+
 fn run_tests(): i32 {
 	println("=== Feature Suite: Core Syntax & Operators ===");
 
@@ -686,6 +695,12 @@ fn run_tests(): i32 {
 		return 1;
 	}
 	println("  [PASS] test_in_operator");
+
+	if (!test_hex_escapes()) {
+		println("  [FAIL] test_hex_escapes");
+		return 1;
+	}
+	println("  [PASS] test_hex_escapes");
 
 	println("=== ALL CORE SYNTAX TESTS PASSED! ===");
 	return 0;
