@@ -517,7 +517,7 @@ impl AnalysisResult {
 		} else {
 			var doc_prog = Option<DeclId>.NONE;
 			val dp_res = loader.load_program(owned_path, owned_source);
-			if (dp_res is DeclId dp) doc_prog = Option<DeclId>.SOME(dp.read());
+			if (dp_res is DeclId dp) doc_prog = Option<DeclId>.SOME(dp);
 
 			// Load any sibling files belonging to the same module if not already loaded
 			var pkg_dirty = false;
@@ -550,7 +550,7 @@ impl AnalysisResult {
 				if (!entry_src.empty()) {
 					val ep_res = loader.parse_source(proj_entry, entry_src);
 					if (ep_res is DeclId ep) {
-						var entry_mod = ast.declared_module_name(ep.read());
+						var entry_mod = ast.declared_module_name(ep);
 						if (entry_mod.empty()) entry_mod = proj_entry.base_name().path_to_module();
 						if (!loader.is_known(entry_mod)) {
 							loader.ensure_module(entry_mod, Span());
@@ -1763,8 +1763,7 @@ impl AnalysisResult {
 		var parser = Parser(tokens, ast);
 		val arr = JsonValue.arr();
 		val prog_id = parser.parse_program();
-		val pk = ast[prog_id].kind;
-		if (pk is AstDeclKind.Program prog) {
+		if (ast[prog_id].kind is AstDeclKind.Program prog) {
 			for (i in 0..<prog.decls.count) {
 				val did = ast.decl_at(prog.decls, i);
 				val dnode = ast[did];

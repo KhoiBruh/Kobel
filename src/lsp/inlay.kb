@@ -105,8 +105,7 @@ fn inlay_type_str(types: *TypeStore, symtab: *SymbolStore, ty_opt: Option<TypeId
 }
 
 fn inlay_for_elem_type(ast: *AstStore, types: *TypeStore, symtab: *SymbolStore, sid: StmtId): Option<TypeId> {
-	val sk = ast[sid].kind;
-	if (sk is AstStmtKind.For fs) {
+	if (ast[sid].kind is AstStmtKind.For fs) {
 		if (fs.is_range) {
 			if (fs.range_start is .SOME rs) return symtab.get_expr_type(rs.value);
 			if (fs.range_end is .SOME re) return symtab.get_expr_type(re.value);
@@ -145,14 +144,11 @@ fn inlay_destruct_field_type(types: *TypeStore, symtab: *SymbolStore, init_eid: 
 		is TypePayload.Pointer p -> p.pointee;
 		else -> raw_ty;
 	};
-	val bd = types[base_ty].data;
-	if (bd is TypePayload.Struct sp) {
+	if (types[base_ty].data is TypePayload.Struct sp) {
 		val unpack_opt = types.find_struct_method(sp.sid, "unpack");
 		if (unpack_opt is .SOME mid) {
-			val fd = types[types[mid.value].fn_type].data;
-			if (fd is TypePayload.Fn fn_info) {
-				val ret_d = types[fn_info.return_type].data;
-				if (ret_d is TypePayload.Tuple tup && idx < tup.elements.len) {
+			if (types[types[mid.value].fn_type].data is TypePayload.Fn fn_info) {
+				if (types[fn_info.return_type].data is TypePayload.Tuple tup && idx < tup.elements.len) {
 					return .SOME(tup.elements[idx]);
 				}
 				if (types.type_kind(fn_info.return_type) != DataType.NONE) {
@@ -282,8 +278,7 @@ impl InlayCollector {
 		if (next_i >= self.tokens.len || self.tokens[next_i].type != TokenType.FAT_ARROW) return;
 
 		var ret_expr = Option<ExprId>.NONE;
-		val bk = self.ast[body_sid].kind;
-		when (bk) {
+		when (self.ast[body_sid].kind) {
 			is AstStmtKind.Expr es -> ret_expr = Option<ExprId>.SOME(es.expr);
 			is AstStmtKind.Return rs -> ret_expr = rs.value;
 			is AstStmtKind.Block blk -> {
@@ -309,8 +304,7 @@ impl InlayCollector {
 		val linfo = self.symtab.get_lambda_info(eid);
 		if (linfo.fn_type is .NONE) return;
 		val fn_ty = linfo.fn_type.unwrap_or(TypeId(0));
-		val fd = self.types[fn_ty].data;
-		if (fd is TypePayload.Fn fn_info) {
+		if (self.types[fn_ty].data is TypePayload.Fn fn_info) {
 			val sp = self.ast.expr_span(eid);
 			var cur_l = sp.line;
 			var cur_c = sp.col;
@@ -397,8 +391,7 @@ impl InlayCollector {
 				if (!ce.err_name.empty() && ce.err_name != "_") {
 					val src_opt = self.symtab.get_expr_type(ce.expr);
 					if (src_opt is .SOME st) {
-						val sd = self.types[st.value].data;
-						if (sd is TypePayload.ErrorUnion eu) {
+						if (self.types[st.value].data is TypePayload.ErrorUnion eu) {
 							val err_s = inlay_type_str(self.types, self.symtab, Option<TypeId>.SOME(eu.err));
 							if (!err_s.empty()) {
 								val tok = find_ident_token_after(self.tokens, node.span.line, node.span.col, ce.err_name);
@@ -414,8 +407,7 @@ impl InlayCollector {
 	}
 
 	fn walk_stmt(&self, sid: StmtId) {
-		val k = self.ast[sid].kind;
-		when (k) {
+		when (self.ast[sid].kind) {
 			is AstStmtKind.Block blk -> {
 				for (i in 0..<blk.statements.count) self.walk_stmt(self.ast.stmt_at(blk.statements, i));
 			}
@@ -470,12 +462,10 @@ impl InlayCollector {
 
 	pub fn collect(&self) {
 		if (!self.has_symtab) return;
-		val pk = self.ast[self.doc_ast].kind;
-		if (pk is AstDeclKind.Program prog) {
+		if (self.ast[self.doc_ast].kind is AstDeclKind.Program prog) {
 			for (i in 0..<prog.decls.count) {
 				val decl = self.ast.decl_at(prog.decls, i);
-				val dk = self.ast[decl].kind;
-				when (dk) {
+				when (self.ast[decl].kind) {
 					is AstDeclKind.Fn f -> self.walk_fn(decl, f.type_params, f.is_new, f.body);
 					is AstDeclKind.Impl im -> {
 						if (!im.type_params.empty()) continue;

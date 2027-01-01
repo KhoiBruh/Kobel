@@ -309,7 +309,7 @@ impl TypeStore {
 
 	pub fn find_struct_id(*self, name_or_cname: str): Option<StructId> {
 		val p = self.struct_map.get(name_or_cname) ?: return .NONE;
-		return .SOME(p.read());
+		return .SOME(p);
 	}
 
 	pub fn find_struct_type(*self, c_name: str): Option<TypeId> {
@@ -383,7 +383,7 @@ impl TypeStore {
 
 	pub fn find_enum(*self, name: str): Option<EnumId> {
 		val p = self.enum_map.get(name) ?: return .NONE;
-		return .SOME(p.read());
+		return .SOME(p);
 	}
 
 	pub fn enum_id_of(*self, tid: TypeId): Option<EnumId> {
@@ -416,7 +416,7 @@ impl TypeStore {
 
 	pub fn find_trait(*self, name: str): Option<TraitId> {
 		val p = self.trait_map.get(name) ?: return .NONE;
-		return .SOME(p.read());
+		return .SOME(p);
 	}
 
 	pub fn add_trait_impl(&self, tid: TraitId, struct_name: str) {
@@ -505,8 +505,7 @@ impl TypeStore {
 	}
 
 	pub fn is_list(*self, id: TypeId): bool {
-		val d = self.types[id.value as usz].data;
-		if (d is TypePayload.Struct st) {
+		if (self.types[id.value as usz].data is TypePayload.Struct st) {
 			val s = self.structs.at_ptr(st.sid.value as usz);
 			if (s.module !in ["std.collections.list", "std.collections"]) return false;
 			return s.name.starts_with("std__collections__list__List")
@@ -546,8 +545,7 @@ impl TypeStore {
 	}
 
 	pub fn layout_struct(&self, tid: TypeId) {
-		val d = self.types[tid.value as usz].data;
-		if (d is TypePayload.Struct s) {
+		if (self.types[tid.value as usz].data is TypePayload.Struct s) {
 			val sidx = s.sid.value as usz;
 			var max_align: usz = 1;
 			var offset: usz = 0;
@@ -763,8 +761,7 @@ impl TypeStore {
 		return when (t.data) {
 			is TypePayload.Pointer ptr -> {
 				val q = if (ptr.nullable) "?" else "";
-				val pd = self.types[ptr.pointee.value as usz].data;
-				if (pd is TypePayload.FnPtr fp) {
+				if (self.types[ptr.pointee.value as usz].data is TypePayload.FnPtr fp) {
 					var parts = List<str>();
 					for (pt in fp.param_types) parts += self.type_name(pt);
 					yield "${q}*fn(${parts.join(", ")}) -> ${self.type_name(fp.return_type)}";
@@ -851,8 +848,7 @@ impl TypeStore {
 	pub fn method_is_mut_receiver(*self, mid: MethodId): bool {
 		val m = self.methods[mid.value as usz];
 		if (m.is_static) return false;
-		val fd = self.types[m.fn_type.value as usz].data;
-		if (fd is TypePayload.Fn fn_t && fn_t.param_types.len > 0) {
+		if (self.types[m.fn_type.value as usz].data is TypePayload.Fn fn_t && fn_t.param_types.len > 0) {
 			val p0 = self.types[fn_t.param_types[0].value as usz].data;
 			if (p0 is TypePayload.Pointer rp) return rp.mutable;
 		}
@@ -862,8 +858,7 @@ impl TypeStore {
 	pub fn method_is_const_receiver(*self, mid: MethodId): bool {
 		val m = self.methods[mid.value as usz];
 		if (m.is_static) return false;
-		val fd = self.types[m.fn_type.value as usz].data;
-		if (fd is TypePayload.Fn fn_t && fn_t.param_types.len > 0) {
+		if (self.types[m.fn_type.value as usz].data is TypePayload.Fn fn_t && fn_t.param_types.len > 0) {
 			val p0 = self.types[fn_t.param_types[0].value as usz].data;
 			if (p0 is TypePayload.Pointer rp) return !rp.mutable;
 		}
@@ -884,8 +879,7 @@ impl TypeStore {
 		for (mid in method_ids) {
 			val m = self.methods[mid.value as usz];
 			if (m.is_drop || m.name != name || m.is_static != is_static || m.operator != is_operator) continue;
-			val fd = self.types[m.fn_type.value as usz].data;
-			if (fd is TypePayload.Fn fn_t) {
+			if (self.types[m.fn_type.value as usz].data is TypePayload.Fn fn_t) {
 				if (fn_t.param_types.len != param_types.len) continue;
 				var same = true;
 				for (i, pt in param_types) {
@@ -911,8 +905,7 @@ impl TypeStore {
 		for (mid in method_ids) {
 			val m = self.methods[mid.value as usz];
 			if (m.operator || m.is_drop || m.is_static != is_static || m.name != name) continue;
-			val fd = self.types[m.fn_type.value as usz].data;
-			if (fd is TypePayload.Fn fn_t) {
+			if (self.types[m.fn_type.value as usz].data is TypePayload.Fn fn_t) {
 				val arity_ok = fn_t.param_types.len == argc || (
 					fn_t.is_variadic
 					&& fn_t.param_types.len > 0
@@ -953,8 +946,7 @@ impl TypeStore {
 				val m = self.methods[mid.value as usz];
 				if (!want_op && m.operator) continue;
 				if (m.is_drop || m.is_static != is_static || m.name != name) continue;
-				val fd = self.types[m.fn_type.value as usz].data;
-				if (fd is TypePayload.Fn fn_t) {
+				if (self.types[m.fn_type.value as usz].data is TypePayload.Fn fn_t) {
 					if (fn_t.is_variadic) continue;
 					if (fn_t.param_types.len != total_argc) continue;
 
@@ -1068,8 +1060,7 @@ impl TypeStore {
 				val m = self.methods[mid.value as usz];
 				if (!want_op && m.operator) continue;
 				if (!m.is_static || m.name != name) continue;
-				val fd = self.types[m.fn_type.value as usz].data;
-				if (fd is TypePayload.Fn fn_t) {
+				if (self.types[m.fn_type.value as usz].data is TypePayload.Fn fn_t) {
 					val ok = if (want_var) (
 						fn_t.is_variadic && fn_t.param_types.len > 0 && argc >= fn_t.param_types.len - 1
 					) else (fn_t.param_types.len == argc);
@@ -1089,8 +1080,7 @@ impl TypeStore {
 				val m = self.methods[mid.value as usz];
 				if (!want_op && m.operator) continue;
 				if (m.is_drop || m.is_static || m.name != name) continue;
-				val fd = self.types[m.fn_type.value as usz].data;
-				if (fd is TypePayload.Fn fn_t) {
+				if (self.types[m.fn_type.value as usz].data is TypePayload.Fn fn_t) {
 					val ok = if (want_var) (
 						fn_t.is_variadic && fn_t.param_types.len > 0 && argc >= fn_t.param_types.len - 1
 					) else (fn_t.param_types.len == argc);
@@ -1115,8 +1105,7 @@ impl TypeStore {
 		for (mid in ms) {
 			val m = self.methods[mid.value as usz];
 			if (m.operator || m.is_drop || m.is_static || m.name != name) continue;
-			val fd = self.types[m.fn_type.value as usz].data;
-			if (fd is TypePayload.Fn fn_t) {
+			if (self.types[m.fn_type.value as usz].data is TypePayload.Fn fn_t) {
 				val arity_ok = fn_t.param_types.len == argc || (
 					fn_t.is_variadic
 					&& fn_t.param_types.len > 0
@@ -1146,8 +1135,7 @@ impl TypeStore {
 				val m = self.methods[mid.value as usz];
 				if (!want_op && m.operator) continue;
 				if (m.is_drop || m.is_static || m.name != name) continue;
-				val fd = self.types[m.fn_type.value as usz].data;
-				if (fd is TypePayload.Fn fn_t) {
+				if (self.types[m.fn_type.value as usz].data is TypePayload.Fn fn_t) {
 					val ok = if (want_var) (
 						fn_t.is_variadic && fn_t.param_types.len > 0 && argc >= fn_t.param_types.len - 1
 					) else (fn_t.param_types.len == argc);
@@ -1182,8 +1170,7 @@ impl TypeStore {
 		for (mid in ms) {
 			val m = self.methods[mid.value as usz];
 			if (!m.operator || m.name != op_name) continue;
-			val fd = self.types[m.fn_type.value as usz].data;
-			if (fd is TypePayload.Fn fn_t) {
+			if (self.types[m.fn_type.value as usz].data is TypePayload.Fn fn_t) {
 				if (fn_t.param_types.len != arg_types.len) continue;
 				var all_exact = true;
 				var all_assign = true;

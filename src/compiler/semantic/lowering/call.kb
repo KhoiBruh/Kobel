@@ -50,8 +50,7 @@ impl IrLowerer {
 	): Option<IrExprId> ! LowerError {
 		if (self.expr_method(eid) is .SOME) return .NONE;
 		if (mem.member == "size" && call.args.empty()) {
-			val ok = self.ast.expr(self.ast.unwrap_group(mem.object)).kind;
-			if (ok is AstExprKind.Ident tid) {
+			if (self.ast.expr(self.ast.unwrap_group(mem.object)).kind is AstExprKind.Ident tid) {
 				val target_ty = self.lower_type_name(tid.name);
 				return .SOME(self.cur_add_expr(
 					self.ir.usz_ty(),
@@ -115,8 +114,7 @@ impl IrLowerer {
 			));
 		}
 		if (obj_sem is .SOME os) {
-			val od = self.types[os.value].data;
-			if (od is TypePayload.Pointer pt) {
+			if (self.types[os.value].data is TypePayload.Pointer pt) {
 				val elem_ty = self.lower_type_id(pt.pointee);
 				if (mem.member == "read" && call.args.empty()) {
 					var args = List<IrExprId>();
@@ -371,8 +369,7 @@ impl IrLowerer {
 	): !LowerError {
 		val def_opt = self.fn_defs[callee_name] ?: return;
 		val def = def_opt.read();
-		val dk = self.ast.decl(def.decl).kind;
-		if (dk is AstDeclKind.Fn tf) {
+		if (self.ast.decl(def.decl).kind is AstDeclKind.Fn tf) {
 			val param_count = self.ir.fn_param_count(fid);
 			if (arg_offset + args.len >= param_count || arg_offset + args.len >= tf.params.len()) return;
 			val saved_rec = self.active_rec;
@@ -430,7 +427,7 @@ impl IrLowerer {
 		val fn_opt = self.ensure_fn(cname);
 		val cal_k = self.ast.expr(call.callee).kind;
 		if (fn_opt is .SOME fid && cal_k is AstExprKind.Member mem) {
-			val recv_node = self.member_object(mem.read());
+			val recv_node = self.member_object(mem);
 			if (is_safe || self.ast_has_safe_nav(recv_node)) {
 				val base_e = self.lower_expr(recv_node, false)?;
 				val param_count = self.ir.fn_param_count(fid.value);
@@ -494,7 +491,7 @@ impl IrLowerer {
 	pub fn lower_call(&self, eid: AstExprId, sp: Span, call: AstCallExpr): IrExprId ! LowerError {
 		val cal_k = self.ast.expr(call.callee).kind;
 		if (cal_k is AstExprKind.Member mem) {
-			val intr = self.try_lower_member_intrinsic(eid, sp, call, mem.read())?;
+			val intr = self.try_lower_member_intrinsic(eid, sp, call, mem)?;
 			if (intr is .SOME ie) return ie.value;
 		}
 
@@ -506,7 +503,7 @@ impl IrLowerer {
 			val resolved_mi = self.types[rmid.value];
 			callee_name = resolved_mi.c_name;
 			if (!resolved_mi.is_static && cal_k is AstExprKind.Member mem) {
-				val recv_node = self.member_object(mem.read());
+				val recv_node = self.member_object(mem);
 				val recv_sp = self.ast.expr_span(recv_node);
 				if (mem.is_safe) {
 					val fn_opt = self.ensure_fn(callee_name);
@@ -585,8 +582,7 @@ impl IrLowerer {
 					val recv_ty = self.expr_ty(recv_node);
 					var unwrapped = false;
 					if (recv_ty is .SOME rt) {
-						val rtd = self.types[rt.value].data;
-						if (rtd is TypePayload.Pointer rpt) {
+						if (self.types[rt.value].data is TypePayload.Pointer rpt) {
 							val ptr_e = self.lower_expr(recv_node, false)?;
 							val pt_ty = self.lower_type_id(rpt.pointee);
 							val d_pl = self.cur_add_place(pt_ty, PlaceKind.Deref(ptr_e), recv_sp);

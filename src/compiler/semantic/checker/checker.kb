@@ -188,8 +188,7 @@ impl BodyChecker {
 		val cur = self.ast.unwrap_group(eid);
 		val path = self.non_null_path_key(cur);
 		if (!path.empty() && self.is_path_non_null(path)) return true;
-		val ek = self.ast.expr(cur).kind;
-		if (ek is AstExprKind.Ident id) {
+		if (self.ast.expr(cur).kind is AstExprKind.Ident id) {
 			val sym_opt = self.symtab.lookup(id.name);
 			if (sym_opt is .SOME sid) {
 				val orig = self.symtab[sid.value].orig_type;
@@ -245,8 +244,7 @@ impl BodyChecker {
 
 	pub fn fn_param_borrow_mode(*self, fn_decl: Option<DeclId>, idx: usz): Receiver {
 		if (fn_decl is .SOME did) {
-			val dk = self.ast.decl(did.value).kind;
-			if (dk is AstDeclKind.Fn f && idx < f.params.len()) {
+			if (self.ast.decl(did.value).kind is AstDeclKind.Fn f && idx < f.params.len()) {
 				val p = self.ast.param_at(f.params, idx as u32);
 				if (p.name != "self") return p.receiver;
 			}
@@ -385,8 +383,7 @@ impl BodyChecker {
 
 	pub fn lookup_untyped_int_sym(*self, eid: ExprId): Option<SymbolId> {
 		val cur = self.ast.unwrap_group(eid);
-		val ek = self.ast.expr(cur).kind;
-		if (ek is AstExprKind.Ident id) {
+		if (self.ast.expr(cur).kind is AstExprKind.Ident id) {
 			val sym_opt = self.symtab.lookup_local(id.name);
 			if (sym_opt is .SOME sid && self.symtab[sid.value].untyped_int_decl.is_some()) {
 				return sym_opt;
@@ -544,8 +541,7 @@ impl BodyChecker {
 		if (ck is AstExprKind.Unary un && !un.is_postfix && un.op in [TokenType.AMPERSAND, TokenType.STAR]) {
 			return ty;
 		}
-		val ed = self.types[expected].data;
-		if (ed is TypePayload.Pointer ep) {
+		if (self.types[expected].data is TypePayload.Pointer ep) {
 			if (!self.types.equals(ty, ep.pointee)) return ty;
 			if (!self.is_addressable_lvalue(cur)) return ty;
 			val is_mut = self.is_mutable_addressable(cur);
@@ -647,8 +643,7 @@ impl BodyChecker {
 	): Option<Pair<EnumId, TypeId>> {
 		if (expected is .NONE) return .NONE;
 		val exp_ty = expected.unwrap_or(TypeId(0));
-		val ed = self.types[exp_ty].data;
-		if (ed is TypePayload.ErrorUnion eu) {
+		if (self.types[exp_ty].data is TypePayload.ErrorUnion eu) {
 			val err_hit = self.match_enum_variant_for_type(eu.err, member);
 			if (err_hit is .SOME eh) return .SOME(eh.value);
 			return self.match_enum_variant_for_type(eu.ok, member);
@@ -741,8 +736,7 @@ impl BodyChecker {
 		|| self.types.is_integer(ty) || self.types.is_enum(ty);
 
 	fn arrow_pending_for(*self, did: DeclId, rec_opt: Option<InstanceId>): bool {
-		val dk = self.ast.decl(did).kind;
-		if (dk is AstDeclKind.Fn f) {
+		if (self.ast.decl(did).kind is AstDeclKind.Fn f) {
 			if (f.body is .NONE) return false;
 			val body_id = f.body.unwrap_or(StmtId(0));
 			if (self.ast.stmt(body_id).kind !is AstStmtKind.Expr) return false;
@@ -753,8 +747,7 @@ impl BodyChecker {
 	}
 
 	fn method_ret_pending(*self, mi: MethodInfo, rec_opt: Option<InstanceId>): bool {
-		val dk = self.ast.decl(mi.decl).kind;
-		if (dk is AstDeclKind.Fn f) {
+		if (self.ast.decl(mi.decl).kind is AstDeclKind.Fn f) {
 			if (f.return_type.is_some() || f.body.is_none()) return false;
 			if (rec_opt is .SOME rid) return !self.symtab.gen.record_ret_inferred(rid.value);
 			return self.symtab.get_decl_var_type(mi.decl) is .NONE;
@@ -765,26 +758,26 @@ impl BodyChecker {
 	fn check_expr_node(&self, eid: ExprId, expected: Option<TypeId>): TypeId {
 		val ek = self.ast.expr(eid).kind;
 		return when (ek) {
-			is AstExprKind.Literal lit -> self.check_literal_expr(eid, lit.read(), expected);
-			is AstExprKind.Ident id -> self.check_ident_expr(eid, id.read(), expected);
-			is AstExprKind.FnRef fr -> self.check_fn_ref_expr(eid, fr.read());
-			is AstExprKind.Binary bin -> self.check_binary_expr(eid, bin.read(), expected);
-			is AstExprKind.Elvis elv -> self.check_elvis_expr(eid, elv.read(), self.ctx.expected.is_stmt_level, expected);
-			is AstExprKind.Unary un -> self.check_unary_expr(eid, un.read(), expected);
-			is AstExprKind.Call call -> self.check_call_expr(eid, call.read(), expected);
-			is AstExprKind.Member mem -> self.check_member_expr(eid, mem.read(), expected);
-			is AstExprKind.Index idx -> self.check_index_expr(eid, idx.read());
-			is AstExprKind.Assign asgn -> self.check_assign_expr(eid, asgn.read());
-			is AstExprKind.Update upd -> self.check_update_expr(eid, upd.read());
-			is AstExprKind.Cast cst -> self.check_cast_expr(eid, cst.read());
-			is AstExprKind.If ife -> self.check_if_expr(eid, ife.read(), expected);
-			is AstExprKind.When we -> self.check_when_expr(eid, we.read(), expected);
+			is AstExprKind.Literal lit -> self.check_literal_expr(eid, lit, expected);
+			is AstExprKind.Ident id -> self.check_ident_expr(eid, id, expected);
+			is AstExprKind.FnRef fr -> self.check_fn_ref_expr(eid, fr);
+			is AstExprKind.Binary bin -> self.check_binary_expr(eid, bin, expected);
+			is AstExprKind.Elvis elv -> self.check_elvis_expr(eid, elv, self.ctx.expected.is_stmt_level, expected);
+			is AstExprKind.Unary un -> self.check_unary_expr(eid, un, expected);
+			is AstExprKind.Call call -> self.check_call_expr(eid, call, expected);
+			is AstExprKind.Member mem -> self.check_member_expr(eid, mem, expected);
+			is AstExprKind.Index idx -> self.check_index_expr(eid, idx);
+			is AstExprKind.Assign asgn -> self.check_assign_expr(eid, asgn);
+			is AstExprKind.Update upd -> self.check_update_expr(eid, upd);
+			is AstExprKind.Cast cst -> self.check_cast_expr(eid, cst);
+			is AstExprKind.If ife -> self.check_if_expr(eid, ife, expected);
+			is AstExprKind.When we -> self.check_when_expr(eid, we, expected);
 			is AstExprKind.ArrayLit -> self.check_array_literal_expr(eid);
-			is AstExprKind.Interp ie -> self.check_interp_expr(eid, ie.read());
-			is AstExprKind.Is ise -> self.check_is_expr(eid, ise.read());
-			is AstExprKind.Catch ce -> self.check_catch_expr(eid, ce.read(), expected);
-			is AstExprKind.Lambda lam -> self.check_lambda_expr(eid, lam.read(), expected);
-			is AstExprKind.Tuple te -> self.check_tuple_expr(eid, te.read(), expected);
+			is AstExprKind.Interp ie -> self.check_interp_expr(eid, ie);
+			is AstExprKind.Is ise -> self.check_is_expr(eid, ise);
+			is AstExprKind.Catch ce -> self.check_catch_expr(eid, ce, expected);
+			is AstExprKind.Lambda lam -> self.check_lambda_expr(eid, lam, expected);
+			is AstExprKind.Tuple te -> self.check_tuple_expr(eid, te, expected);
 			is AstExprKind.TypeExpr tx -> self.resolve_type(tx.ty);
 			is AstExprKind.Group g -> self.check_expr(g.expr, expected);
 		};
@@ -889,20 +882,20 @@ impl BodyChecker {
 				}
 			}
 
-			is AstStmtKind.Block blk -> self.check_block_stmt(blk.read());
-			is AstStmtKind.VarDecl vd -> self.check_var_decl_stmt(sid, st.span, vd.read());
-			is AstStmtKind.DestructDecl ds -> self.check_destruct_decl_stmt(sid, st.span, ds.read());
-			is AstStmtKind.If ifs -> self.check_if_stmt(ifs.read());
-			is AstStmtKind.While wh -> self.check_while_stmt(wh.read());
-			is AstStmtKind.For fs -> self.check_for_stmt(sid, st.span, fs.read());
-			is AstStmtKind.Return ret -> self.check_return_stmt(st.span, ret.read());
+			is AstStmtKind.Block blk -> self.check_block_stmt(blk);
+			is AstStmtKind.VarDecl vd -> self.check_var_decl_stmt(sid, st.span, vd);
+			is AstStmtKind.DestructDecl ds -> self.check_destruct_decl_stmt(sid, st.span, ds);
+			is AstStmtKind.If ifs -> self.check_if_stmt(ifs);
+			is AstStmtKind.While wh -> self.check_while_stmt(wh);
+			is AstStmtKind.For fs -> self.check_for_stmt(sid, st.span, fs);
+			is AstStmtKind.Return ret -> self.check_return_stmt(st.span, ret);
 
 			is AstStmtKind.Break, AstStmtKind.Continue -> {
 				if (self.ctx.flow.defer_depth > 0) self.emit_span(st.span, CheckDiag.break_continue_in_defer());
 				if (self.ctx.flow.loop_depth == 0) self.emit_span(st.span, CheckDiag.break_continue_outside_loop());
 			}
 
-			is AstStmtKind.When ws -> self.check_when_stmt(ws.read());
+			is AstStmtKind.When ws -> self.check_when_stmt(ws);
 		}
 	}
 

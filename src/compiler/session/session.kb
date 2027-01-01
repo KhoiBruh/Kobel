@@ -53,7 +53,7 @@ impl CompilerSession {
 		self.module_count = loader.count();
 		self.errors.extend(loader.errors);
 		if (prog_res is DeclId pid) {
-			self.program = Option<DeclId>.SOME(pid.read());
+			self.program = Option<DeclId>.SOME(pid);
 		}
 		loader.cleanup();
 		return self.errors.empty() && self.program.is_some();

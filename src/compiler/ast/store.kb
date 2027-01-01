@@ -249,8 +249,7 @@ impl AstStore {
 
 	pub fn append_call_arg(&self, call_eid: ExprId, arg_eid: ExprId) {
 		val idx = call_eid.value as usz;
-		val k = self.exprs[idx].kind;
-		if (k is AstExprKind.Call c) {
+		if (self.exprs[idx].kind is AstExprKind.Call c) {
 			val start = self.expr_items.len as u32;
 			for (i in 0..<c.args.count) {
 				self.expr_items += self.expr_items[(c.args.start + i) as usz];
@@ -377,8 +376,7 @@ impl AstStore {
 	pub fn unwrap_group(*self, eid: ExprId): ExprId {
 		var cur = eid;
 		while (true) {
-			val k = self.exprs[cur.value as usz].kind;
-			if (k is AstExprKind.Group g) cur = g.expr;
+			if (self.exprs[cur.value as usz].kind is AstExprKind.Group g) cur = g.expr;
 			else break;
 		}
 		return cur;
@@ -437,20 +435,17 @@ impl AstStore {
 	}
 
 	pub fn declared_module_name(*self, prog_did: DeclId): str {
-		val k = self.decls[prog_did.value as usz].kind;
-		if (k is AstDeclKind.Program p) {
+		if (self.decls[prog_did.value as usz].kind is AstDeclKind.Program p) {
 			for (i in 0..<p.decls.count) {
 				val d = self.decl_at(p.decls, i);
-				val dk = self.decls[d.value as usz].kind;
-				if (dk is AstDeclKind.Module m) return m.full_path;
+				if (self.decls[d.value as usz].kind is AstDeclKind.Module m) return m.full_path;
 			}
 		}
 		return "";
 	}
 
 	pub fn fn_decl_receiver(*self, did: DeclId): Receiver {
-		val k = self.decls[did.value as usz].kind;
-		if (k is AstDeclKind.Fn f) {
+		if (self.decls[did.value as usz].kind is AstDeclKind.Fn f) {
 			if (f.params.empty()) return Receiver.NONE;
 			val p0 = self.param_at(f.params, 0);
 			if (p0.name != "self") return Receiver.NONE;

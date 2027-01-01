@@ -63,22 +63,19 @@ impl LintFactsWalker {
 	}
 
 	fn is_mut_ptr(*self, tid: TypeId): bool {
-		val d = self.types[tid].data;
-		if (d is TypePayload.Pointer pt) return pt.mutable;
+		if (self.types[tid].data is TypePayload.Pointer pt) return pt.mutable;
 		return false;
 	}
 
 	fn is_non_null_ptr(*self, tid: TypeId): bool {
-		val d = self.types[tid].data;
-		if (d is TypePayload.Pointer pt) return !pt.nullable;
+		if (self.types[tid].data is TypePayload.Pointer pt) return !pt.nullable;
 		return false;
 	}
 
 	fn type_ref_is_mut_ptr(*self, tr: TypeRefId): bool {
 		val ty_opt = self.symtab.get_type_ref_type(tr);
 		if (ty_opt is .SOME ty) return self.is_mut_ptr(ty.value);
-		val tk = self.ast.type_ref(tr).kind;
-		if (tk is AstTypeKind.Pointer pt) return pt.mutable;
+		if (self.ast.type_ref(tr).kind is AstTypeKind.Pointer pt) return pt.mutable;
 		return false;
 	}
 
@@ -108,8 +105,7 @@ impl LintFactsWalker {
 	}
 
 	fn mark_args_for_fn_type(&self, fn_ty: TypeId, args: AstRange, skip_self: usz) {
-		val fd = self.types[fn_ty].data;
-		if (fd is TypePayload.Fn ft) {
+		if (self.types[fn_ty].data is TypePayload.Fn ft) {
 			for (i in 0..<args.count) {
 				val pi = (i as usz) + skip_self;
 				if (pi < ft.param_types.len && self.is_mut_ptr(ft.param_types[pi])) {
@@ -120,8 +116,7 @@ impl LintFactsWalker {
 	}
 
 	fn walk_program(&self, prog_id: DeclId) {
-		val pk = self.ast.decl(prog_id).kind;
-		if (pk is AstDeclKind.Program prog) {
+		if (self.ast.decl(prog_id).kind is AstDeclKind.Program prog) {
 			for (i in 0..<prog.decls.count) {
 				self.walk_decl(self.ast.decl_at(prog.decls, i));
 			}
@@ -130,14 +125,12 @@ impl LintFactsWalker {
 
 	fn walk_decl(&self, did: DeclId) {
 		val d = self.ast.decl(did);
-		val dk = d.kind;
-		when (dk) {
-			is AstDeclKind.Fn f -> self.walk_fn(did, f.read(), false);
+		when (d.kind) {
+			is AstDeclKind.Fn f -> self.walk_fn(did, f, false);
 			is AstDeclKind.Object obj -> {
 				for (i in 0..<obj.methods.count) {
 					val mdid = self.ast.decl_at(obj.methods, i);
-					val mdk = self.ast.decl(mdid).kind;
-					if (mdk is AstDeclKind.Fn f) self.walk_fn(mdid, f.read(), false);
+					if (self.ast.decl(mdid).kind is AstDeclKind.Fn f) self.walk_fn(mdid, f, false);
 				}
 			}
 			is AstDeclKind.Impl im -> {
@@ -147,7 +140,7 @@ impl LintFactsWalker {
 				for (i in 0..<im.methods.count) {
 					val mdid = self.ast.decl_at(im.methods, i);
 					val mdk = self.ast.decl(mdid).kind;
-					if (mdk is AstDeclKind.Fn f) self.walk_fn(mdid, f.read(), is_trait_impl);
+					if (mdk is AstDeclKind.Fn f) self.walk_fn(mdid, f, is_trait_impl);
 				}
 				self.in_generic = saved_gen;
 			}
@@ -185,8 +178,7 @@ impl LintFactsWalker {
 			}
 		}
 
-		val bk = self.ast.stmt(body_id).kind;
-		if (bk is AstStmtKind.Block blk) {
+		if (self.ast.stmt(body_id).kind is AstStmtKind.Block blk) {
 			for (i in 0..<blk.statements.count) {
 				self.walk_stmt(self.ast.stmt_at(blk.statements, i));
 			}
@@ -202,8 +194,7 @@ impl LintFactsWalker {
 	fn walk_stmt(&self, sid: StmtId) {
 		val st = self.ast.stmt(sid);
 		val sp = st.span;
-		val sk = st.kind;
-		when (sk) {
+		when (st.kind) {
 			is AstStmtKind.Block blk -> {
 				self.push_scope();
 				for (i in 0..<blk.statements.count) {
@@ -295,8 +286,7 @@ impl LintFactsWalker {
 	fn walk_expr(&self, eid: ExprId) {
 		val ex = self.ast.expr(eid);
 		val sp = ex.span;
-		val ek = ex.kind;
-		when (ek) {
+		when (ex.kind) {
 			is AstExprKind.Group g -> self.walk_expr(g.expr);
 			is AstExprKind.Unary un -> {
 				self.walk_expr(un.operand);
@@ -393,8 +383,7 @@ impl LintFactsWalker {
 							if ((ec.variant_idx as usz) < en.members.len) {
 								val mem = en.members[ec.variant_idx as usz];
 								if (mem.payload_ty is .SOME pty) {
-									val pd = self.types[pty.value].data;
-									if (pd is TypePayload.Struct ps) {
+									if (self.types[pty.value].data is TypePayload.Struct ps) {
 										val pst = self.types[ps.sid];
 										for (i in 0..<call.args.count) {
 											if ((i as usz) < pst.fields.len && self.is_mut_ptr(pst.fields[i as usz].type_id)) {

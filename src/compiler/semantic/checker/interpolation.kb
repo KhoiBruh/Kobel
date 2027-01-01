@@ -39,8 +39,7 @@ impl BodyChecker {
 		if (self.types.type_kind(ty) == DataType.STR) return;
 
 		var cur_ty = ty;
-		val d0 = self.types[cur_ty].data;
-		if (d0 is TypePayload.Pointer p) cur_ty = p.pointee;
+		if (self.types[cur_ty].data is TypePayload.Pointer p) cur_ty = p.pointee;
 		if (self.types.is_fault(cur_ty)) {
 			val eid_opt = self.types.enum_id_of(cur_ty);
 			if (eid_opt is .SOME enum_id) {

@@ -537,8 +537,7 @@ impl Parser {
 
 			TokenType.OPEN_BRACE -> {
 				if (is_lambda_brace(self.tokens, self.current)) {
-					val lk = self.ast[left].kind;
-					if (lk is AstExprKind.Call c) {
+					if (self.ast[left].kind is AstExprKind.Call c) {
 						val had_empty = c.args.empty();
 						val lam = self.parse_lambda_expr(true, had_empty);
 						self.builder.append_call_arg(left, lam);

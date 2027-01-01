@@ -56,8 +56,7 @@ impl BodyChecker {
 		}
 
 		var obj_was_ptr = false;
-		val od1 = self.types[obj_ty].data;
-		if (od1 is TypePayload.Pointer op) {
+		if (self.types[obj_ty].data is TypePayload.Pointer op) {
 			obj_was_ptr = true;
 			obj_ty = op.pointee;
 		}
@@ -86,8 +85,7 @@ impl BodyChecker {
 		}
 
 		if (mem.is_safe) {
-			val rd = self.types[ret_ty].data;
-			if (rd is TypePayload.Pointer pt) {
+			if (self.types[ret_ty].data is TypePayload.Pointer pt) {
 				ret_ty = self.types.nullable_ptr_type(pt.pointee, pt.mutable);
 			} else if (self.types.type_kind(ret_ty) !in [DataType.STR, DataType.BOOL]) {
 				val scalar_safe = self.type_has_safe_default(ret_ty);
@@ -105,8 +103,7 @@ impl BodyChecker {
 		self.ctx.expected.in_elvis_lhs = prev_elvis;
 
 		if (!mem.is_safe && !was_assign_target) {
-			val rd = self.types[ret_ty].data;
-			if (rd is TypePayload.Pointer pt && pt.nullable) {
+			if (self.types[ret_ty].data is TypePayload.Pointer pt && pt.nullable) {
 				val p_key = self.non_null_path_key(eid);
 				if (!p_key.empty() && self.is_path_non_null(p_key)) {
 					ret_ty = self.types.ptr_type(pt.pointee, pt.mutable);
@@ -147,13 +144,11 @@ impl BodyChecker {
 				}
 			}
 		} else if (ok is AstExprKind.TypeExpr tx) {
-			val tk = self.ast.type_ref(tx.ty).kind;
-			if (tk is AstTypeKind.Named nt) {
+			if (self.ast.type_ref(tx.ty).kind is AstTypeKind.Named nt) {
 				owner_name = nt.name;
 				val resolved = self.resolve_type(tx.ty);
 				owner_ty = Option<TypeId>.SOME(resolved);
-				val rd = self.types[resolved].data;
-				if (rd is TypePayload.Struct s) {
+				if (self.types[resolved].data is TypePayload.Struct s) {
 					val info = self.types[s.sid];
 					ei_opt = self.types.find_enum(info.c_name);
 					if (ei_opt.is_none()) ei_opt = self.types.find_enum(info.name);
@@ -224,8 +219,7 @@ impl BodyChecker {
 			}
 
 			if (target_ty is .SOME tt) {
-				val td = self.types[tt.value].data;
-				if (td is TypePayload.Struct ts) {
+				if (self.types[tt.value].data is TypePayload.Struct ts) {
 					val owner_st = self.types[ts.sid];
 					val owner_mod = owner_st.module;
 					val owner_orig_name = owner_st.name;
@@ -323,8 +317,7 @@ impl BodyChecker {
 		for (mid in methods) {
 			val m = self.types[mid];
 			if (!m.operator || m.name != op_name) continue;
-			val fd = self.types[m.fn_type].data;
-			if (fd is TypePayload.Fn fn_t) {
+			if (self.types[m.fn_type].data is TypePayload.Fn fn_t) {
 				if (fn_t.param_types.len != argc) continue;
 				val idx_param_ty = fn_t.param_types[1];
 				if (!self.can_adopt_untyped_int(idx_sym, idx_param_ty)) continue;
@@ -400,8 +393,7 @@ impl BodyChecker {
 			};
 		}
 
-		val bd = self.types[base_ty].data;
-		if (bd is TypePayload.Struct ts) {
+		if (self.types[base_ty].data is TypePayload.Struct ts) {
 			val recv_is_mut = self.is_receiver_mutable(idx.target, target_ty);
 			var arg_types = List<TypeId>();
 			arg_types += base_ty;
@@ -419,8 +411,7 @@ impl BodyChecker {
 				val mid = mid_v.value;
 				self.ensure_method_ready(mid);
 				val m = self.types[mid];
-				val fd = self.types[m.fn_type].data;
-				if (fd is TypePayload.Fn fn_info) {
+				if (self.types[m.fn_type].data is TypePayload.Fn fn_info) {
 					val param_ty = fn_info.param_types[1];
 					if (idx_untyped_opt is .SOME uid && self.symtab[uid.value].untyped_int_decl.is_some()) {
 						if (self.can_adopt_untyped_int(self.symtab[uid.value], param_ty)) {
@@ -516,8 +507,7 @@ impl BodyChecker {
 		target_desc: str,
 		act: str
 	) {
-		val pd = self.types[ptr_ty].data;
-		if (pd is TypePayload.Pointer ptr && !ptr.mutable) {
+		if (self.types[ptr_ty].data is TypePayload.Pointer ptr && !ptr.mutable) {
 			if (self.is_immutable_self(ptr_eid)) {
 				self.emit_span(op_span, CheckCallDiag.write_on_const_self(act, target_desc));
 			} else if (!ptr.nullable) {
@@ -584,8 +574,7 @@ impl BodyChecker {
 
 	fn is_immutable_self(*self, obj_eid: ExprId): bool {
 		val obj = self.ast.unwrap_group(obj_eid);
-		val ok = self.ast.expr(obj).kind;
-		if (ok is AstExprKind.Ident obj_id && obj_id.name == "self") {
+		if (self.ast.expr(obj).kind is AstExprKind.Ident obj_id && obj_id.name == "self") {
 			val self_opt = self.symtab.lookup("self");
 			if (self_opt is .SOME sid) return !self.symtab[sid.value].mutable;
 		}
@@ -597,8 +586,7 @@ impl BodyChecker {
 		val cur = self.ast.unwrap_group(obj_eid);
 		val ty_opt = self.expr_type_of(cur);
 		if (ty_opt is .SOME ty) {
-			val td = self.types[ty.value].data;
-			if (td is TypePayload.Pointer p) return p.mutable;
+			if (self.types[ty.value].data is TypePayload.Pointer p) return p.mutable;
 		}
 		val ck = self.ast.expr(cur).kind;
 		return when (ck) {
@@ -616,8 +604,7 @@ impl BodyChecker {
 
 	pub fn is_receiver_mutable(*self, obj_eid: ExprId, obj_raw_ty: TypeId): bool {
 		if (self.is_immutable_self(obj_eid)) return false;
-		val od = self.types[obj_raw_ty].data;
-		if (od is TypePayload.Pointer p) return p.mutable;
+		if (self.types[obj_raw_ty].data is TypePayload.Pointer p) return p.mutable;
 		return self.is_expr_mutable(obj_eid);
 	}
 
@@ -650,7 +637,7 @@ impl BodyChecker {
 		val tk = self.ast.expr(target_expr).kind;
 
 		if (tk is AstExprKind.Index idx) {
-			val lowered = self.lower_index_assign(eid, sp, asgn, idx.read());
+			val lowered = self.lower_index_assign(eid, sp, asgn, idx);
 			if (lowered is .SOME lv) {
 				self.check_lvalue_mutability(target_expr, sp, false);
 				return lv.value;
@@ -710,8 +697,7 @@ impl BodyChecker {
 				}
 				else -> target_ty;
 			};
-			val tsd = self.types[t_struct_ty].data;
-			if (tsd is TypePayload.Struct ts) {
+			if (self.types[t_struct_ty].data is TypePayload.Struct ts) {
 				val op_name = when (asgn.op) {
 					TokenType.PLUS_EQUAL -> "plus_assign";
 					TokenType.MINUS_EQUAL -> "minus_assign";
@@ -989,7 +975,7 @@ impl BodyChecker {
 
 		if (tk is AstExprKind.Index idx) {
 			val op = if (u.op == TokenType.PLUS_PLUS) TokenType.PLUS else TokenType.MINUS;
-			val lowered = self.lower_index_write(eid, sp, idx.read(), op, Option<ExprId>.NONE, "update");
+			val lowered = self.lower_index_write(eid, sp, idx, op, Option<ExprId>.NONE, "update");
 			if (lowered is .SOME lv) {
 				self.check_lvalue_mutability(target_expr, sp, true);
 				return lv.value;

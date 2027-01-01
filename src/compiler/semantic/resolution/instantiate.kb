@@ -25,8 +25,7 @@ pub fn overloaded_method_names(ast: *AstStore, methods: AstRange): List<str> {
 	var names = List<str>();
 	for (i in 0..<methods.count) {
 		val md = ast.decl_at(methods, i);
-		val dk = ast.decl(md).kind;
-		if (dk is AstDeclKind.Fn f && !f.name.empty()) {
+		if (ast.decl(md).kind is AstDeclKind.Fn f && !f.name.empty()) {
 			if (!seen.add_unique(f.name)) names.add_unique(f.name);
 		}
 	}
@@ -42,8 +41,7 @@ pub fn overloaded_method_names_with_defaults(
 	var names = List<str>();
 	for (i in 0..<methods.count) {
 		val md = ast.decl_at(methods, i);
-		val dk = ast.decl(md).kind;
-		if (dk is AstDeclKind.Fn f && !f.name.empty()) {
+		if (ast.decl(md).kind is AstDeclKind.Fn f && !f.name.empty()) {
 			if (!seen.add_unique(f.name)) names.add_unique(f.name);
 		}
 	}
@@ -192,7 +190,7 @@ impl TypeResolver {
 				}
 				fields += StructField("value", f_type, 0, true, Option<ExprId>.NONE);
 			} else if (tmpl_kind is AstDeclKind.Enum e_decl) {
-				self.instantiate_enum_members(cname, tmpl.module, tmpl.decl, e_decl.read(), s_type, decl_pub);
+				self.instantiate_enum_members(cname, tmpl.module, tmpl.decl, e_decl, s_type, decl_pub);
 			}
 
 			self.subst.pop(mark);
@@ -223,14 +221,13 @@ impl TypeResolver {
 					continue;
 				}
 
-				val impl_dk = self.ast.decl(impl_tmpl.decl).kind;
-				if (impl_dk is AstDeclKind.Impl im) {
+				if (self.ast.decl(impl_tmpl.decl).kind is AstDeclKind.Impl im) {
 					self.current_self_type = Option<TypeId>.SOME(s_type);
 					val mark2 = self.subst.push(impl_pnames, args, self.types.t_none());
 
-					self.register_assoc_bindings(impl_tmpl.decl, im.read(), cname);
+					self.register_assoc_bindings(impl_tmpl.decl, im, cname);
 					val default_tms = if (!im.trait_name.empty())
-						self.apply_trait(impl_tmpl.decl, im.read(), cname)
+						self.apply_trait(impl_tmpl.decl, im, cname)
 						else List<TraitMethod>();
 
 					val overloaded = overloaded_method_names_with_defaults(self.ast, im.methods, default_tms);
@@ -241,8 +238,7 @@ impl TypeResolver {
 
 					for (i in 0..<im.methods.count) {
 						val md = self.ast.decl_at(im.methods, i);
-						val mdk = self.ast.decl(md).kind;
-						if (mdk is AstDeclKind.Fn mf) {
+						if (self.ast.decl(md).kind is AstDeclKind.Fn mf) {
 							if (!mf.type_params.empty()) {
 								self.symtab.gen.fn_templates += self.symtab.gen.add_template(
 									GenericTemplate(
@@ -252,9 +248,9 @@ impl TypeResolver {
 								);
 								continue;
 							}
-							if (en_info_opt is .SOME && !self.validate_enum_method_inst(md, mf.read(), cname)) continue;
+							if (en_info_opt is .SOME && !self.validate_enum_method_inst(md, mf, cname)) continue;
 							self.register_inst_method(
-								md, mf.read(), impl_tmpl_id, true, impl_pnames, args,
+								md, mf, impl_tmpl_id, true, impl_pnames, args,
 								s_type, sid, cname, impl_tmpl.module, impl_tmpl.module,
 								im.trait_name, overloaded, used_names, InstanceKind.METHOD
 							);
@@ -262,12 +258,11 @@ impl TypeResolver {
 					}
 
 					for (tm in default_tms) {
-						val tdk = self.ast.decl(tm.decl).kind;
-						if (tdk is AstDeclKind.Fn tf) {
-							if (en_info_opt is .SOME && !self.validate_enum_method_inst(tm.decl, tf.read(), cname)) continue;
+						if (self.ast.decl(tm.decl).kind is AstDeclKind.Fn tf) {
+							if (en_info_opt is .SOME && !self.validate_enum_method_inst(tm.decl, tf, cname)) continue;
 							val prev_tm_mod = self.enter_module(tm.module);
 							self.register_inst_method(
-								tm.decl, tf.read(), TemplateId(0), false, impl_pnames, args,
+								tm.decl, tf, TemplateId(0), false, impl_pnames, args,
 								s_type, sid, cname, tm.module, impl_tmpl.module,
 								im.trait_name, overloaded, used_names, InstanceKind.TRAIT_DEFAULT
 							);
@@ -440,8 +435,7 @@ impl TypeResolver {
 		&self, fn_did: DeclId, *env_names: List<str>,
 		*env_types: List<TypeId>, receiver: Option<TypeId>
 	): TypeId {
-		val dk = self.ast.decl(fn_did).kind;
-		if (dk is AstDeclKind.Fn t) {
+		if (self.ast.decl(fn_did).kind is AstDeclKind.Fn t) {
 			val mark = self.subst.push(env_names, env_types, self.types.t_none());
 
 			var is_vararg = false;
@@ -686,8 +680,7 @@ impl TypeResolver {
 			var have = false;
 			for (i in 0..<im.methods.count) {
 				val md = self.ast.decl_at(im.methods, i);
-				val dk = self.ast.decl(md).kind;
-				if (dk is AstDeclKind.Fn f) {
+				if (self.ast.decl(md).kind is AstDeclKind.Fn f) {
 					if (f.name == tm.name && f.params.len() == tm.arity
 						&& self.ast.fn_decl_receiver(md) == tm.receiver) {
 						have = true;

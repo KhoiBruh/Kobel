@@ -29,8 +29,7 @@ impl BodyChecker {
 		var has_exp_tup = false;
 		var exp_elems = List<TypeId>();
 		if (expected is .SOME ev) {
-			val ed = self.types[ev.value].data;
-			if (ed is TypePayload.Tuple et) {
+			if (self.types[ev.value].data is TypePayload.Tuple et) {
 				has_exp_tup = true;
 				exp_elems = et.elements.clone();
 			}
@@ -119,8 +118,7 @@ impl BodyChecker {
 			self.emit_expr(eid, CheckDiag.fn_ref_must_be_declared(fr.name));
 			return self.types.t_none();
 		}
-		val sd = self.types[sym.type_id].data;
-		if (sd is TypePayload.Fn fn_info) {
+		if (self.types[sym.type_id].data is TypePayload.Fn fn_info) {
 			if (fn_info.is_variadic) {
 				self.emit_expr(eid, CheckDiag.fn_ptr_to_variadic(fr.name));
 				return self.types.t_none();
@@ -147,8 +145,7 @@ impl BodyChecker {
 
 		if (id.name == "Self" && self.ctx.flow.self_type is .SOME cs_opt) {
 			val cur_self = cs_opt.value;
-			val cd = self.types[cur_self].data;
-			if (cd is TypePayload.Struct cs) {
+			if (self.types[cur_self].data is TypePayload.Struct cs) {
 				val cur_st = self.types[cs.sid];
 				if (cur_st.is_object) {
 					self.emit_expr(eid, CheckDiag.object_as_value(cur_st.name));
@@ -230,8 +227,7 @@ impl BodyChecker {
 		if (!un.is_postfix && un.op == TokenType.AMPERSAND) {
 			op_expected = Option<TypeId>.NONE;
 			if (expected is .SOME ev) {
-				val ed = self.types[ev.value].data;
-				if (ed is TypePayload.Pointer ep) {
+				if (self.types[ev.value].data is TypePayload.Pointer ep) {
 					op_expected = Option<TypeId>.SOME(ep.pointee);
 				}
 			}
@@ -255,8 +251,7 @@ impl BodyChecker {
 					return op_eu.ok;
 				}
 				if (ret_opt is .SOME rv) {
-					val rd = self.types[rv.value].data;
-					if (rd is TypePayload.ErrorUnion ret_eu) {
+					if (self.types[rv.value].data is TypePayload.ErrorUnion ret_eu) {
 						if (!self.types.equals(ret_eu.err, op_eu.err)) {
 							self.emit_span(sp, CheckDiag.try_incompatible_err(self.type_display(op_eu.err), self.type_display(rv.value)));
 						}
@@ -338,8 +333,7 @@ impl BodyChecker {
 				if (is_mut) {
 					var exp_ro = false;
 					if (expected is .SOME ev) {
-						val ed = self.types[ev.value].data;
-						if (ed is TypePayload.Pointer ep) {
+						if (self.types[ev.value].data is TypePayload.Pointer ep) {
 							exp_ro = !ep.mutable;
 						}
 					}
@@ -363,16 +357,14 @@ impl BodyChecker {
 			is AstExprKind.Member mem -> {
 				val obj_opt = self.expr_type_of(mem.object);
 				if (obj_opt is .SOME ot) {
-					val od = self.types[ot.value].data;
-					if (od is TypePayload.Pointer op) yield op.mutable;
+					if (self.types[ot.value].data is TypePayload.Pointer op) yield op.mutable;
 				}
 				yield self.is_mutable_addressable(mem.object);
 			}
 			is AstExprKind.Index idx -> {
 				val tgt_opt = self.expr_type_of(idx.target);
 				if (tgt_opt is .SOME tt) {
-					val td = self.types[tt.value].data;
-					if (td is TypePayload.Pointer tp) yield tp.mutable;
+					if (self.types[tt.value].data is TypePayload.Pointer tp) yield tp.mutable;
 					if (self.types.type_kind(tt.value) == DataType.ARRAY) {
 						yield self.is_mutable_addressable(idx.target);
 					}
@@ -383,8 +375,7 @@ impl BodyChecker {
 				if (un.op == TokenType.STAR) {
 					val inner_opt = self.expr_type_of(un.operand);
 					if (inner_opt is .SOME it) {
-						val id_d = self.types[it.value].data;
-						if (id_d is TypePayload.Pointer ip) yield ip.mutable;
+						if (self.types[it.value].data is TypePayload.Pointer ip) yield ip.mutable;
 					}
 				}
 				yield false;
@@ -402,8 +393,7 @@ impl BodyChecker {
 		self.ensure_diag(self.types.type_kind(cond_ty) == DataType.BOOL, sp, CheckDiag.if_expr_cond_not_bool());
 		var branch_hint = expected;
 		if (branch_hint is .SOME bh) {
-			val bd = self.types[bh.value].data;
-			if (bd is TypePayload.ErrorUnion eu) {
+			if (self.types[bh.value].data is TypePayload.ErrorUnion eu) {
 				if (self.types.type_kind(eu.ok) != DataType.NONE) {
 					branch_hint = Option<TypeId>.SOME(eu.ok);
 				}
@@ -631,8 +621,7 @@ impl BodyChecker {
 		self.ctx.expected.is_stmt_level = false;
 
 		val src_ty = self.check_expr(ce.expr);
-		val sd = self.types[src_ty].data;
-		if (sd is TypePayload.ErrorUnion eu) {
+		if (self.types[src_ty].data is TypePayload.ErrorUnion eu) {
 			return self.check_catch_handler(eid, ce, eu.ok, eu.err, expected, was_stmt);
 		}
 		self.emit_expr(ce.expr, CheckDiag.catch_requires_eu());

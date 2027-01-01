@@ -171,7 +171,7 @@ impl SymbolStore {
 
 	pub fn get_fn_sig(*self, did: DeclId): Option<TypeId> {
 		val p = self.sem.fn_sigs.get(did) ?: return .NONE;
-		return .SOME(p.read());
+		return .SOME(p);
 	}
 
 	pub fn set_decl_c_name(&self, did: DeclId, name: str) {
@@ -189,7 +189,7 @@ impl SymbolStore {
 
 	pub fn get_decl_var_type(*self, did: DeclId): Option<TypeId> {
 		val p = self.sem.decl_var_types.get(did) ?: return .NONE;
-		return .SOME(p.read());
+		return .SOME(p);
 	}
 
 	pub fn set_is_pattern(&self, id: ExprId, info: IsPatternInfo) =>
@@ -435,7 +435,7 @@ impl SymbolStore {
 
 	pub fn find_module(*self, name: str): Option<ModuleId> {
 		val p = self.module_map.get(name) ?: return .NONE;
-		return .SOME(p.read());
+		return .SOME(p);
 	}
 
 	pub fn module_exists(*self, name: str) => name in self.module_map;
@@ -449,7 +449,7 @@ impl SymbolStore {
 
 	pub fn find_assoc_type(*self, struct_name: str, assoc: str): Option<TypeId> {
 		val p = self.assoc_types.get("${struct_name}.${assoc}") ?: return .NONE;
-		return .SOME(p.read());
+		return .SOME(p);
 	}
 
 	pub fn define_in_module(&self, module_name: str, sym: Symbol): bool {
@@ -507,13 +507,13 @@ impl SymbolStore {
 	pub fn lookup_c_name(*self, c_name: str): Option<SymbolId> {
 		if (c_name.empty()) return .NONE;
 		val p = self.c_name_map.get(c_name) ?: return .NONE;
-		return .SOME(p.read());
+		return .SOME(p);
 	}
 
 	pub fn lookup_struct_const(*self, struct_name: str, member_name: str): Option<SymbolId> {
 		val direct = "${struct_name}__${member_name}";
 		val p = self.struct_const_map.get(direct);
-		if (p != null) return .SOME(p.read());
+		if (p != null) return .SOME(p);
 		for (i in 0..<self.modules.len) {
 			val sc = self.modules.at_ptr(i);
 			val opt = sc.lookup(direct);

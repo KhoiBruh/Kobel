@@ -73,8 +73,7 @@ impl BodyChecker {
 			val p = self.ast.param_at(fn_decl.params, param_idx);
 			if (p.type_ref is .NONE) continue;
 			val pty = p.type_ref.unwrap_or(TypeRefId(0));
-			val ptk = self.ast.type_ref(pty).kind;
-			if (ptk is AstTypeKind.Fn ft) {
+			if (self.ast.type_ref(pty).kind is AstTypeKind.Fn ft) {
 				var partial_params = List<TypeId>();
 				for (j in 0..<ft.param_types.count) {
 					val pt = self.ast.type_ref_at(ft.param_types, j);

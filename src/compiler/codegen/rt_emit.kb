@@ -567,32 +567,32 @@ impl IrCodeGen {
 			|| self.rt_fns["kobel_rt_f64_to_str"] != null
 			|| self.rt_fns["kobel_rt_char_to_str"] != null;
 		val memeq = self.rt_fns["kobel_memeq"];
-		if (memeq != null) self.emit_rt_memeq_body(memeq.read());
+		if (memeq != null) self.emit_rt_memeq_body(memeq);
 		val streq = self.rt_fns["kobel_rt_streq"];
-		if (streq != null) self.emit_rt_streq_body(streq.read());
+		if (streq != null) self.emit_rt_streq_body(streq);
 		val strcmp = self.rt_fns["kobel_rt_strcmp"];
-		if (strcmp != null) self.emit_rt_strcmp_body(strcmp.read());
+		if (strcmp != null) self.emit_rt_strcmp_body(strcmp);
 		val slice = self.rt_fns["kobel_rt_slice"];
-		if (slice != null) self.emit_rt_slice_body(slice.read());
+		if (slice != null) self.emit_rt_slice_body(slice);
 		val pr = self.rt_fns["kobel_rt_print"];
-		if (pr != null) self.emit_rt_print_body(pr.read(), false);
+		if (pr != null) self.emit_rt_print_body(pr, false);
 		val prln = self.rt_fns["kobel_rt_println"];
-		if (prln != null) self.emit_rt_print_body(prln.read(), true);
+		if (prln != null) self.emit_rt_print_body(prln, true);
 
 		if (needs_alloc) {
 			val alloc_fn = self.emit_rt_alloc_helper();
 			val cstr = self.rt_fns["kobel_rt_cstr"];
-			if (cstr != null) self.emit_rt_cstr_body(cstr.read(), alloc_fn);
+			if (cstr != null) self.emit_rt_cstr_body(cstr, alloc_fn);
 			val concat = self.rt_fns["kobel_rt_concat"];
-			if (concat != null) self.emit_rt_concat_body(concat.read(), alloc_fn);
+			if (concat != null) self.emit_rt_concat_body(concat, alloc_fn);
 			val i64s = self.rt_fns["kobel_rt_i64_to_str"];
-			if (i64s != null) self.emit_rt_fmt_to_str_body(i64s.read(), alloc_fn, "%lld", 32);
+			if (i64s != null) self.emit_rt_fmt_to_str_body(i64s, alloc_fn, "%lld", 32);
 			val u64s = self.rt_fns["kobel_rt_u64_to_str"];
-			if (u64s != null) self.emit_rt_fmt_to_str_body(u64s.read(), alloc_fn, "%llu", 32);
+			if (u64s != null) self.emit_rt_fmt_to_str_body(u64s, alloc_fn, "%llu", 32);
 			val f64s = self.rt_fns["kobel_rt_f64_to_str"];
-			if (f64s != null) self.emit_rt_fmt_to_str_body(f64s.read(), alloc_fn, "%g", 64);
+			if (f64s != null) self.emit_rt_fmt_to_str_body(f64s, alloc_fn, "%g", 64);
 			val chs = self.rt_fns["kobel_rt_char_to_str"];
-			if (chs != null) self.emit_rt_char_to_str_body(chs.read(), alloc_fn);
+			if (chs != null) self.emit_rt_char_to_str_body(chs, alloc_fn);
 		}
 	}
 

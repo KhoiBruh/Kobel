@@ -101,9 +101,9 @@ impl IrLowerer {
 				self.exit_scope();
 				yield self.cur_add_stmt(StmtKind.Block(self.ir.fn_push_stmts(self.cur_fid, items)), n_span);
 			}
-			is AstStmtKind.VarDecl vd -> self.lower_var_decl(sid, n_span, vd.read())?;
-			is AstStmtKind.DestructDecl dd -> self.lower_destruct_decl(sid, n_span, dd.read())?;
-			is AstStmtKind.Return ret -> self.lower_return_stmt(n_span, ret.read())?;
+			is AstStmtKind.VarDecl vd -> self.lower_var_decl(sid, n_span, vd)?;
+			is AstStmtKind.DestructDecl dd -> self.lower_destruct_decl(sid, n_span, dd)?;
+			is AstStmtKind.Return ret -> self.lower_return_stmt(n_span, ret)?;
 			is AstStmtKind.Break -> self.cur_add_stmt(StmtKind.Break, n_span);
 			is AstStmtKind.Continue -> self.cur_add_stmt(StmtKind.Continue, n_span);
 			is AstStmtKind.Yield ys -> {
@@ -146,14 +146,14 @@ impl IrLowerer {
 				self.exit_scope();
 				yield self.cur_add_stmt(StmtKind.While(cond, body_s), n_span);
 			}
-			is AstStmtKind.For fs -> self.lower_for_stmt(sid, n_span, fs.read())?;
-			is AstStmtKind.When ws -> self.lower_when_stmt(n_span, ws.read())?;
+			is AstStmtKind.For fs -> self.lower_for_stmt(sid, n_span, fs)?;
+			is AstStmtKind.When ws -> self.lower_when_stmt(n_span, ws)?;
 			is AstStmtKind.Expr es -> {
 				val eff = es.expr;
 				val inner = self.ast.unwrap_group(eff);
 				val ik = self.ast.expr(inner).kind;
-				if (ik is AstExprKind.Assign asgn) yield self.lower_assign_stmt(inner, self.ast.expr_span(inner), asgn.read())?;
-				if (ik is AstExprKind.Update upd) yield self.lower_update_stmt(inner, self.ast.expr_span(inner), upd.read())?;
+				if (ik is AstExprKind.Assign asgn) yield self.lower_assign_stmt(inner, self.ast.expr_span(inner), asgn)?;
+				if (ik is AstExprKind.Update upd) yield self.lower_update_stmt(inner, self.ast.expr_span(inner), upd)?;
 				val e = self.lower_expr(eff, false)?;
 				yield self.cur_add_stmt(StmtKind.Expr(e), n_span);
 			}
@@ -624,7 +624,7 @@ impl IrLowerer {
 		if (tgt_uk is AstExprKind.Index ix) {
 			val iw_opt = self.index_write(eid);
 			if (iw_opt is .SOME iw) {
-				return self.lower_index_write_decision(sp, ix.read(), iw.value, Option<AstExprId>.SOME(asgn.value))?;
+				return self.lower_index_write_decision(sp, ix, iw.value, Option<AstExprId>.SOME(asgn.value))?;
 			}
 		}
 		val rmi_opt = self.expr_method(eid);
@@ -745,11 +745,10 @@ impl IrLowerer {
 
 	fn lower_update_stmt(&self, eid: AstExprId, sp: Span, upd: AstUpdateExpr): IrStmtId ! LowerError {
 		val tgt_u = self.ast.unwrap_group(upd.target);
-		val tgt_uk = self.ast.expr(tgt_u).kind;
-		if (tgt_uk is AstExprKind.Index ix) {
+		if (self.ast.expr(tgt_u).kind is AstExprKind.Index ix) {
 			val iw_opt = self.index_write(eid);
 			if (iw_opt is .SOME iw) {
-				return self.lower_index_write_decision(sp, ix.read(), iw.value, Option<AstExprId>.NONE)?;
+				return self.lower_index_write_decision(sp, ix, iw.value, Option<AstExprId>.NONE)?;
 			}
 		}
 		val tgt_pl = self.lower_place(upd.target)?;

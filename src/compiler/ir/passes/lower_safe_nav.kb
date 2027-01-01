@@ -33,8 +33,7 @@ fn is_safe_nav_expr(*m: Module, fid: FunctionId, eid: ExprId): bool {
 impl FnBuilder {
 
 	fn option_enum_info(*self, m: *Module, ty: TypeId): Option<Pair<EnumId, StructId>> {
-		val tk = m[ty].kind;
-		if (tk is ValueTypeKind.Enum en) {
+		if (m[ty].kind is ValueTypeKind.Enum en) {
 			val ed = m[en.eid];
 			if (!ed.is_fault && ed.variants.count == 2) {
 				val v0 = m.variant_at(ed.variants, 0);

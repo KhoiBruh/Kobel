@@ -49,13 +49,12 @@ impl DeclarationCollector {
 	}
 
 	pub fn collect_impl(&self, did: DeclId) {
-		val dk = self.ast.decl(did).kind;
-		if (dk is AstDeclKind.Impl im) {
+		if (self.ast.decl(did).kind is AstDeclKind.Impl im) {
 			if (!im.type_params.empty()) return;
 
 			val prim_opt = self.types.resolve_prim_name(im.struct_name);
 			if (prim_opt is .SOME prim) {
-				self.collect_prim_impl(did, im.read(), prim.value);
+				self.collect_prim_impl(did, im, prim.value);
 				return;
 			}
 
@@ -83,9 +82,9 @@ impl DeclarationCollector {
 
 				self.resolver.current_self_type = Option<TypeId>.SOME(st_type);
 				self.symtab.set_decl_c_name(did, st_c_name);
-				self.register_assoc_bindings(did, im.read(), st_name);
+				self.register_assoc_bindings(did, im, st_name);
 				val default_tms = if (!im.trait_name.empty())
-					self.apply_trait(did, im.read(), st_name)
+					self.apply_trait(did, im, st_name)
 					else List<TraitMethod>();
 
 				val overloaded = overloaded_method_names_with_defaults(self.ast, im.methods, default_tms);
@@ -95,20 +94,18 @@ impl DeclarationCollector {
 
 				for (i in 0..<im.methods.count) {
 					val md = self.ast.decl_at(im.methods, i);
-					val mdk = self.ast.decl(md).kind;
-					if (mdk is AstDeclKind.Fn f) {
+					if (self.ast.decl(md).kind is AstDeclKind.Fn f) {
 						self.collect_single_impl_method(
-							md, f.read(), st_type, st_c_name, sid.value, overloaded, used_names, false, ""
+							md, f, st_type, st_c_name, sid.value, overloaded, used_names, false, ""
 						);
 					}
 				}
 				val owner_mod = self.resolver.current_module;
 				for (tm in default_tms) {
-					val tdk = self.ast.decl(tm.decl).kind;
-					if (tdk is AstDeclKind.Fn tf) {
+					if (self.ast.decl(tm.decl).kind is AstDeclKind.Fn tf) {
 						val prev_tm_mod = self.enter_module(tm.module);
 						self.collect_single_impl_method(
-							tm.decl, tf.read(), st_type, st_c_name, sid.value, overloaded, used_names, true, owner_mod, im.trait_name
+							tm.decl, tf, st_type, st_c_name, sid.value, overloaded, used_names, true, owner_mod, im.trait_name
 						);
 						self.leave_module(prev_tm_mod);
 					}
@@ -117,7 +114,7 @@ impl DeclarationCollector {
 			} else if (self.types.type_kind(st_sym.type_id) != DataType.STRUCT && self.types.is_enum(st_sym.type_id)) {
 				val eid_opt = self.types.enum_id_of(st_sym.type_id);
 				if (eid_opt is .SOME eid) {
-					self.collect_enum_impl(did, im.read(), st_sym.type_id, eid.value, st_sym.c_name);
+					self.collect_enum_impl(did, im, st_sym.type_id, eid.value, st_sym.c_name);
 				}
 			} else {
 				self.emit_decl(did, DeclDiag.impl_for_unknown_type(im.struct_name));
@@ -164,20 +161,18 @@ impl DeclarationCollector {
 
 		for (i in 0..<im.methods.count) {
 			val md = self.ast.decl_at(im.methods, i);
-			val mdk = self.ast.decl(md).kind;
-			if (mdk is AstDeclKind.Fn f) {
+			if (self.ast.decl(md).kind is AstDeclKind.Fn f) {
 				self.collect_single_enum_method(
-					md, f.read(), en_type, eid, en_name, en_c_name, overloaded, used_names, false, ""
+					md, f, en_type, eid, en_name, en_c_name, overloaded, used_names, false, ""
 				);
 			}
 		}
 		val owner_mod = self.resolver.current_module;
 		for (tm in default_tms) {
-			val tdk = self.ast.decl(tm.decl).kind;
-			if (tdk is AstDeclKind.Fn tf) {
+			if (self.ast.decl(tm.decl).kind is AstDeclKind.Fn tf) {
 				val prev_tm_mod = self.enter_module(tm.module);
 				self.collect_single_enum_method(
-					tm.decl, tf.read(), en_type, eid, en_name, en_c_name, overloaded, used_names, true, owner_mod, im.trait_name
+					tm.decl, tf, en_type, eid, en_name, en_c_name, overloaded, used_names, true, owner_mod, im.trait_name
 				);
 				self.leave_module(prev_tm_mod);
 			}
@@ -436,8 +431,7 @@ impl DeclarationCollector {
 		if (ek is AstExprKind.Interp) return .SOME(self.types.t_str());
 
 		if (ek is AstExprKind.Call call) {
-			val ck = self.ast.expr(call.callee).kind;
-			if (ck is AstExprKind.Ident cid) {
+			if (self.ast.expr(call.callee).kind is AstExprKind.Ident cid) {
 				when (cid.name) {
 					"str" -> return .SOME(self.types.t_str());
 					"char" -> return .SOME(self.types.t_char());
@@ -447,8 +441,7 @@ impl DeclarationCollector {
 		}
 
 		if (ek is AstExprKind.Member mem) {
-			val ok = self.ast.expr(mem.object).kind;
-			if (ok is AstExprKind.Ident id) {
+			if (self.ast.expr(mem.object).kind is AstExprKind.Ident id) {
 				val sym_opt = self.symtab.lookup(id.name);
 				if (sym_opt is .SOME sid) {
 					val sym_ty = self.symtab[sid.value].type_id;
@@ -631,20 +624,18 @@ impl DeclarationCollector {
 
 		for (i in 0..<im.methods.count) {
 			val md = self.ast.decl_at(im.methods, i);
-			val mdk = self.ast.decl(md).kind;
-			if (mdk is AstDeclKind.Fn f) {
+			if (self.ast.decl(md).kind is AstDeclKind.Fn f) {
 				self.collect_single_prim_method(
-					md, f.read(), prim, prim_name, overloaded, used_names, false, ""
+					md, f, prim, prim_name, overloaded, used_names, false, ""
 				);
 			}
 		}
 		val owner_mod = self.resolver.current_module;
 		for (tm in default_tms) {
-			val tdk = self.ast.decl(tm.decl).kind;
-			if (tdk is AstDeclKind.Fn tf) {
+			if (self.ast.decl(tm.decl).kind is AstDeclKind.Fn tf) {
 				val prev_tm_mod = self.enter_module(tm.module);
 				self.collect_single_prim_method(
-					tm.decl, tf.read(), prim, prim_name, overloaded, used_names, true, owner_mod, im.trait_name
+					tm.decl, tf, prim, prim_name, overloaded, used_names, true, owner_mod, im.trait_name
 				);
 				self.leave_module(prev_tm_mod);
 			}
@@ -733,8 +724,7 @@ impl DeclarationCollector {
 
 		for (i in 0..<obj.methods.count) {
 			val md = self.ast.decl_at(obj.methods, i);
-			val mdk = self.ast.decl(md).kind;
-			if (mdk is AstDeclKind.Fn f) {
+			if (self.ast.decl(md).kind is AstDeclKind.Fn f) {
 				if (f.is_new || f.operator) {
 					self.emit_decl(md, DeclDiag.object_no_ctor_or_op(orig_name));
 				}
@@ -764,7 +754,7 @@ impl DeclarationCollector {
 				if (f.return_type is .SOME rty) {
 					ret_type = self.resolve_ast_type(rty.value);
 				} else {
-					val inf = self.infer_decl_return_type(f.read());
+					val inf = self.infer_decl_return_type(f);
 					if (inf is .SOME iv) {
 						ret_type = iv.value;
 						self.symtab.set_decl_var_type(md, iv.value);
@@ -867,8 +857,7 @@ impl DeclarationCollector {
 			var have = false;
 			for (i in 0..<im.methods.count) {
 				val md = self.ast.decl_at(im.methods, i);
-				val dk = self.ast.decl(md).kind;
-				if (dk is AstDeclKind.Fn f) {
+				if (self.ast.decl(md).kind is AstDeclKind.Fn f) {
 					if (f.name == tm.name && f.params.len() == tm.arity
 						&& self.ast.fn_decl_receiver(md) == tm.receiver) {
 						have = true;

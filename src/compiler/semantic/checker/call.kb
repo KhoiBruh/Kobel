@@ -47,24 +47,24 @@ impl BodyChecker {
 					self.set_expr_decision(mem.object, ExprDecision.WhenSubject);
 				}
 			}
-			if (mem.member == "size" && self.is_type_size_query(mem.read(), call)) {
-				return self.lower_size_query(eid, mem.read());
+			if (mem.member == "size" && self.is_type_size_query(mem, call)) {
+				return self.lower_size_query(eid, mem);
 			}
 			if (mem.member == "slice") {
-				val slice_ty = self.check_slice_call(sp, mem.read(), call);
+				val slice_ty = self.check_slice_call(sp, mem, call);
 				if (slice_ty is .SOME sv) return sv.value;
 			}
 
 			// `Shape.Circle(1.5)` or target-typed `.Circle(1.5)`: a payload-enum variant.
-			val enum_ty = self.check_enum_ctor_call(eid, sp, mem.read(), call, expected);
+			val enum_ty = self.check_enum_ctor_call(eid, sp, mem, call, expected);
 			if (enum_ty is .SOME ev) return ev.value;
 
 			// Static method call: Type.method(args) or Self.method(args)
-			val static_ty = self.check_static_method_call(eid, sp, mem.read(), call);
+			val static_ty = self.check_static_method_call(eid, sp, mem, call);
 			if (static_ty is .SOME stv) return stv.value;
 
 			// Instance method call or primitive method call
-			val m_ty = self.check_method_call(eid, sp, mem.read(), call);
+			val m_ty = self.check_method_call(eid, sp, mem, call);
 			if (m_ty is .SOME mv) return mv.value;
 		}
 
@@ -86,12 +86,12 @@ impl BodyChecker {
 		}
 
 		if (!call.type_args.empty() && cal_k is AstExprKind.Ident cid) {
-			val explicit_ty = self.check_explicit_generic_call(eid, sp, call, cid.read());
+			val explicit_ty = self.check_explicit_generic_call(eid, sp, call, cid);
 			if (explicit_ty is .SOME ev) return ev.value;
 		}
 
 		if (call.type_args.empty() && cal_k is AstExprKind.Ident cid) {
-			val inferred_ty = self.check_inferred_generic_call(eid, sp, call, cid.read(), expected);
+			val inferred_ty = self.check_inferred_generic_call(eid, sp, call, cid, expected);
 			if (inferred_ty is .SOME iv) return iv.value;
 		}
 
@@ -115,8 +115,7 @@ impl BodyChecker {
 		// 1b. Raw C function pointer call: `*fn(P...) -> R`
 		val callee_d = self.types[callee_ty].data;
 		if (callee_d is TypePayload.Pointer ptr) {
-			val pd = self.types[ptr.pointee].data;
-			if (pd is TypePayload.FnPtr fp) {
+			if (self.types[ptr.pointee].data is TypePayload.FnPtr fp) {
 				if (ptr.nullable) {
 					self.emit_span(sp, CheckCallDiag.call_nullable_fn_ptr(self.type_display(callee_ty)));
 					return fp.return_type;
@@ -198,9 +197,8 @@ impl BodyChecker {
 		val ft_opt = self.find_fn_template_for(cid.name);
 		if (ft_opt is .SOME ft) {
 			val fn_did = self.symtab.gen.template_at(ft.value).decl;
-			val fn_dk = self.ast.decl(fn_did).kind;
-			if (fn_dk is AstDeclKind.Fn f_tmpl) {
-				val inferred_targs = self.infer_type_args_for_fn(f_tmpl.read(), call.args, false, Option<TypeId>.NONE);
+			if (self.ast.decl(fn_did).kind is AstDeclKind.Fn f_tmpl) {
+				val inferred_targs = self.infer_type_args_for_fn(f_tmpl, call.args, false, Option<TypeId>.NONE);
 				if (!inferred_targs.empty()) {
 					val cname = self.instantiate_template_fn_types(ft.value, inferred_targs, Option<Span>.SOME(sp));
 					val sym_opt = self.symtab.lookup(cname);
@@ -236,8 +234,7 @@ impl BodyChecker {
 						is TypePayload.ErrorUnion eu -> eu.ok;
 						else -> exp_v.value;
 					};
-					val exp_d = self.types[exp_ty].data;
-					if (exp_d is TypePayload.Struct es) {
+					if (self.types[exp_ty].data is TypePayload.Struct es) {
 						val exp_st = self.types[es.sid];
 						var rec_opt = self.symtab.gen.find_record_by_cname(exp_st.c_name);
 						if (rec_opt.is_none()) rec_opt = self.symtab.gen.find_record_by_cname(exp_st.name);
@@ -248,8 +245,8 @@ impl BodyChecker {
 				}
 				if (resolved_cty.is_none()) {
 					var inferred_targs = List<TypeId>();
-					if (s_dk is AstDeclKind.Struct s_tmpl) inferred_targs = self.infer_type_args_for_struct(s_tmpl.read(), call.args);
-					else if (s_dk is AstDeclKind.TypeAlias nt_tmpl) inferred_targs = self.infer_type_args_for_newtype(nt_tmpl.read(), call.args);
+					if (s_dk is AstDeclKind.Struct s_tmpl) inferred_targs = self.infer_type_args_for_struct(s_tmpl, call.args);
+					else if (s_dk is AstDeclKind.TypeAlias nt_tmpl) inferred_targs = self.infer_type_args_for_newtype(nt_tmpl, call.args);
 					if (!inferred_targs.empty()) {
 						val cty = self.instantiate_template_struct_types(st_id, inferred_targs, Option<Span>.SOME(sp));
 						if (self.types.type_kind(cty) == DataType.STRUCT) {
@@ -512,8 +509,7 @@ impl BodyChecker {
 				}
 				if (self.types.type_kind(inferred_ret) != DataType.NONE) {
 					var lam_hint = inferred_ret;
-					val lhd = self.types[lam_hint].data;
-					if (lhd is TypePayload.ErrorUnion eu) {
+					if (self.types[lam_hint].data is TypePayload.ErrorUnion eu) {
 						if (self.types.type_kind(eu.ok) != DataType.NONE) lam_hint = eu.ok;
 					}
 					val body_ty = self.check_expr(be.id, Option<TypeId>.SOME(lam_hint));

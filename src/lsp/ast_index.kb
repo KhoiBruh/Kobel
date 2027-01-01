@@ -401,8 +401,7 @@ pub fn unwrap_base_type(types: *TypeStore, ty_opt: Option<TypeId>): Option<TypeI
 	while (depth < 4) {
 		if (cur is .NONE) break;
 		val c = cur.unwrap_or(TypeId(0));
-		val cd = types[c].data;
-		if (cd is TypePayload.Pointer ptr) {
+		if (types[c].data is TypePayload.Pointer ptr) {
 			cur = Option<TypeId>.SOME(ptr.pointee);
 			depth++;
 			continue;
@@ -678,8 +677,7 @@ impl IndexWalker {
 	}
 
 	fn mark_mutated(*self, eid: ExprId) {
-		val k = self.ast[eid].kind;
-		if (k is AstExprKind.Ident id) {
+		if (self.ast[eid].kind is AstExprKind.Ident id) {
 			val lb = self.lookup_local(id.name) !: return;
 			val d = self.index.defs.at_ptr(lb.def_idx);
 			d.is_mutated = true;
@@ -736,8 +734,7 @@ impl IndexWalker {
 				if (self.index.has_symtab && nt.type_args.empty() && self.types != null && self.symtab != null) {
 					val nt_opt = self.symtab.get_type_ref_type(tid);
 					if (nt_opt is .SOME nt_ty) {
-						val ntd = self.types[nt_ty.value].data;
-						if (ntd is TypePayload.Struct s) {
+						if (self.types[nt_ty.value].data is TypePayload.Struct s) {
 							resolved_c_name = self.types[s.sid].c_name;
 						}
 					}
@@ -851,8 +848,7 @@ impl IndexWalker {
 					if (st != null && ts != null) {
 						val nt_opt = st.get_type_ref_type(tid);
 						if (nt_opt is .SOME nt_id) {
-							val d = ts[nt_id.value].data;
-							if (d is TypePayload.Struct s) {
+							if (ts[nt_id.value].data is TypePayload.Struct s) {
 								resolved_c_name = ts[s.sid].c_name;
 							}
 						}
@@ -922,8 +918,7 @@ impl IndexWalker {
 	}
 
 	fn walk_decl_pass(&self, prog: DeclId) {
-		val pk = self.ast[prog].kind;
-		if (pk is AstDeclKind.Program p) {
+		if (self.ast[prog].kind is AstDeclKind.Program p) {
 			for (i in 0..<p.decls.count) {
 				val did = self.ast.decl_at(p.decls, i);
 				val dnode = self.ast[did];
@@ -1180,8 +1175,7 @@ impl IndexWalker {
 	}
 
 	fn walk_body_pass(&self, prog: DeclId) {
-		val pk = self.ast[prog].kind;
-		if (pk is AstDeclKind.Program p) {
+		if (self.ast[prog].kind is AstDeclKind.Program p) {
 			for (i in 0..<p.decls.count) {
 				val did = self.ast.decl_at(p.decls, i);
 				val dnode = self.ast[did];
@@ -1319,8 +1313,7 @@ impl IndexWalker {
 
 	fn check_missing_trait_methods(*self, impl_did: DeclId, imp_line: usz, imp_col: usz) {
 		if (!self.index.has_symtab) return;
-		val ik = self.ast[impl_did].kind;
-		if (ik is AstDeclKind.Impl imp) {
+		if (self.ast[impl_did].kind is AstDeclKind.Impl imp) {
 			val orig_sname = self.index.orig_decl_names.get_or(impl_did.value, imp.struct_name);
 			val ts = self.types ?: return;
 			val tid_opt = ts.find_trait(imp.trait_name);
@@ -1338,8 +1331,7 @@ impl IndexWalker {
 			var stubs = List<str>();
 			for (tm in trait_info.methods) {
 				if (!tm.has_default && tm.name !in implemented) {
-					val tk = self.ast[tm.decl].kind;
-					if (tk is AstDeclKind.Fn tf) {
+					if (self.ast[tm.decl].kind is AstDeclKind.Fn tf) {
 						val sig = format_fn_signature(self.ast, tf.name, tf.type_params, tf.params, tf.return_type, tf.operator, tf.is_new);
 						stubs += "\tpub ${sig} {\n\t\t\n\t}";
 					}
@@ -1509,8 +1501,7 @@ impl IndexWalker {
 						is TypePayload.ErrorUnion eu -> eu.err;
 						else -> c_ty.value;
 					};
-					val ed = self.types[err_ty].data;
-					if (ed is TypePayload.Enum e) {
+					if (self.types[err_ty].data is TypePayload.Enum e) {
 						val ename = self.types[e.eid].name;
 						self.cur_when_enum = ename;
 						self.cur_when_enum_mod = self.index.find_enum_module(ename, self.cur_mod);
@@ -1580,8 +1571,7 @@ impl IndexWalker {
 					val mi_opt = self.symtab.get_expr_method(eid);
 					val rec_opt = unwrap_base_type(self.types, self.symtab.get_expr_type(mem.object));
 					if (mi_opt is .SOME mid && rec_opt is .SOME rec_ty) {
-						val rd = self.types[rec_ty.value].data;
-						if (rd is TypePayload.Struct sp) {
+						if (self.types[rec_ty.value].data is TypePayload.Struct sp) {
 							val st = self.types[sp.sid];
 							val raw_smod = if (!st.module.empty()) st.module else self.index.find_struct_module(st.name, self.cur_mod);
 							val base_pair = self.index.c_inst_to_base.get_or(st.c_name, "");
@@ -1602,8 +1592,7 @@ impl IndexWalker {
 					}
 					// 2. Check object type for struct field or enum variant
 					if (target_key.empty() && rec_opt is .SOME rec_ty) {
-						val rd = self.types[rec_ty.value].data;
-						when (rd) {
+						when (self.types[rec_ty.value].data) {
 							is TypePayload.Struct sp -> {
 								val st = self.types[sp.sid];
 								val raw_smod = if (!st.module.empty()) st.module else self.index.find_struct_module(st.name, self.cur_mod);
@@ -1780,8 +1769,7 @@ impl IndexWalker {
 					if (self.index.has_symtab && ts != null && st != null) {
 						val src_opt = unwrap_base_type(ts, st.get_expr_type(ce.expr));
 						if (src_opt is .SOME src_ty) {
-							val sd = ts[src_ty.value].data;
-							if (sd is TypePayload.ErrorUnion eu) {
+							if (ts[src_ty.value].data is TypePayload.ErrorUnion eu) {
 								val pretty_err = format_pretty_type(ts, st, Option<TypeId>.SOME(eu.err));
 								if (!pretty_err.empty()) err_ty_s = pretty_err;
 							}
@@ -1865,14 +1853,12 @@ impl IndexWalker {
 }
 
 fn register_c_name_mapping(ast: *AstStore, index: &SemanticIndex, symtab: ?*SymbolStore, prog: DeclId) {
-	val pk = ast[prog].kind;
-	if (pk is AstDeclKind.Program p) {
+	if (ast[prog].kind is AstDeclKind.Program p) {
 		for (i in 0..<p.decls.count) {
 			val did = ast.decl_at(p.decls, i);
 			val key = index.orig_decl_keys.get_or(did.value, "");
 			if (key.empty()) continue;
-			val dk = ast[did].kind;
-			when (dk) {
+			when (ast[did].kind) {
 				is AstDeclKind.Struct s -> {
 					val cname = if (index.has_symtab) (symtab?.decl_c_name(did, s.name) ?: s.name) else s.name;
 					if (!cname.empty()) index.c_name_to_key[cname] = key;

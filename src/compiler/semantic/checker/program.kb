@@ -34,8 +34,7 @@ struct ArrowCandidate {
 impl BodyChecker {
 
 	pub fn check_fn(&self, fn_did: DeclId) {
-		val dk = self.ast.decl(fn_did).kind;
-		if (dk is AstDeclKind.Fn f) {
+		if (self.ast.decl(fn_did).kind is AstDeclKind.Fn f) {
 			val fn_name = self.symtab.decl_c_name(fn_did, f.name);
 			var sym_opt = self.symtab.lookup(fn_name);
 			if (sym_opt.is_none()) sym_opt = self.symtab.lookup(f.name);
@@ -114,8 +113,7 @@ impl BodyChecker {
 		if (param_types.empty()) return true;
 		if (param_types.len != 1) return false;
 		val p0 = param_types[0];
-		val p0d = self.types[p0].data;
-		if (p0d is TypePayload.Struct s) {
+		if (self.types[p0].data is TypePayload.Struct s) {
 			val info = self.types[s.sid];
 			val rec_opt = self.symtab.gen.find_record_by_cname(info.c_name);
 			if (rec_opt is .SOME rid) {
@@ -158,8 +156,7 @@ impl BodyChecker {
 				if (!self.is_valid_main_params(fn_info.param_types)) {
 					self.emit_span(fn_d.span, CheckDiag.main_bad_params());
 				}
-				val rd = self.types[fn_info.return_type].data;
-				if (rd is TypePayload.ErrorUnion eu) {
+				if (self.types[fn_info.return_type].data is TypePayload.ErrorUnion eu) {
 					if (self.types.type_kind(eu.ok) != DataType.NONE) {
 						self.emit_span(fn_d.span, CheckDiag.main_cannot_return_ok_value(self.type_display(eu.ok)));
 					}
@@ -180,7 +177,7 @@ impl BodyChecker {
 			self.ctx.flow.catch_yield_seen = false;
 			self.ctx.flow.in_main_fn = (fn_name == "main");
 			self.ctx.flow.in_unpack_fn = (f.operator && f.name == "unpack");
-			self.ctx.flow.fn_display_name = self.display_fn_name(fn_name, fn_mod, f.read());
+			self.ctx.flow.fn_display_name = self.display_fn_name(fn_name, fn_mod, f);
 			defer {
 				self.ctx.flow.in_main_fn = saved_in_main;
 				self.ctx.flow.in_unpack_fn = saved_in_unpack;
@@ -255,8 +252,7 @@ impl BodyChecker {
 						var eu_ok = Option<TypeId>.NONE;
 						var is_eu_ret = false;
 						if (has_ret_type && ret_opt is .SOME rt) {
-							val rd = self.types[rt.value].data;
-							if (rd is TypePayload.ErrorUnion eu) {
+							if (self.types[rt.value].data is TypePayload.ErrorUnion eu) {
 								is_eu_ret = true;
 								eu_ok = Option<TypeId>.SOME(eu.ok);
 							}
@@ -333,14 +329,12 @@ impl BodyChecker {
 	}
 
 	pub fn check_impl(&self, did: DeclId) {
-		val dk = self.ast.decl(did).kind;
-		if (dk is AstDeclKind.Impl im) {
+		if (self.ast.decl(did).kind is AstDeclKind.Impl im) {
 			val im_struct = self.symtab.decl_c_name(did, im.struct_name);
 			if (im_struct.empty()) {
 				for (i in 0..<im.methods.count) {
 					val m_did = self.ast.decl_at(im.methods, i);
-					val mdk = self.ast.decl(m_did).kind;
-					if (mdk is AstDeclKind.Fn f) {
+					if (self.ast.decl(m_did).kind is AstDeclKind.Fn f) {
 						if (!f.type_params.empty()) continue;
 						val m_name = self.symtab.decl_c_name(m_did, f.name);
 						val mi_opt = self.types.find_prim_method_c(m_name);
@@ -369,8 +363,7 @@ impl BodyChecker {
 				self.ctx.flow.self_type = Option<TypeId>.SOME(st_ty);
 				for (i in 0..<im.methods.count) {
 					val m_did = self.ast.decl_at(im.methods, i);
-					val mdk = self.ast.decl(m_did).kind;
-					if (mdk is AstDeclKind.Fn f) {
+					if (self.ast.decl(m_did).kind is AstDeclKind.Fn f) {
 						if (!f.type_params.empty()) continue;
 						val m_name = self.symtab.decl_c_name(m_did, f.name);
 						val mi_opt = self.types.find_enum_method_c(e.eid, m_name);
@@ -414,8 +407,7 @@ impl BodyChecker {
 	fn check_method_list(&self, methods: AstRange, sid: StructId) {
 		for (i in 0..<methods.count) {
 			val m_did = self.ast.decl_at(methods, i);
-			val mdk = self.ast.decl(m_did).kind;
-			if (mdk is AstDeclKind.Fn f) {
+			if (self.ast.decl(m_did).kind is AstDeclKind.Fn f) {
 				if (!f.type_params.empty()) continue;
 				val m_name = self.symtab.decl_c_name(m_did, f.name);
 				val mi_opt = self.types.find_struct_method_c(sid, m_name);
@@ -429,8 +421,7 @@ impl BodyChecker {
 	}
 
 	pub fn check_object(&self, did: DeclId) {
-		val dk = self.ast.decl(did).kind;
-		if (dk is AstDeclKind.Object obj) {
+		if (self.ast.decl(did).kind is AstDeclKind.Object obj) {
 			val obj_name = self.symtab.decl_c_name(did, obj.name);
 			var obj_sym_opt = self.symtab.lookup(obj_name);
 			if (obj_sym_opt.is_none()) obj_sym_opt = self.symtab.lookup(obj.name);
@@ -443,8 +434,7 @@ impl BodyChecker {
 				self.ctx.flow.self_type = Option<TypeId>.SOME(obj_ty);
 				for (i in 0..<obj.consts.count) {
 					val cdid = self.ast.decl_at(obj.consts, i);
-					val cdk = self.ast.decl(cdid).kind;
-					if (cdk is AstDeclKind.Const c) self.check_const_decl(cdid, c.read());
+					if (self.ast.decl(cdid).kind is AstDeclKind.Const c) self.check_const_decl(cdid, c);
 				}
 				self.check_method_list(obj.methods, sid.value);
 				self.ctx.flow.self_type = prev_self;
@@ -472,8 +462,7 @@ impl BodyChecker {
 		val filter_mod = !self.target_module.empty();
 		self.infer_arrow_returns(program_did);
 
-		val pdk = self.ast.decl(program_did).kind;
-		if (pdk is AstDeclKind.Program prog) {
+		if (self.ast.decl(program_did).kind is AstDeclKind.Program prog) {
 			for (i in 0..<prog.decls.count) {
 				val decl_id = self.ast.decl_at(prog.decls, i);
 				val dk = self.ast.decl(decl_id).kind;
@@ -496,7 +485,7 @@ impl BodyChecker {
 					}
 					is AstDeclKind.Const c -> {
 						if (!filter_mod || self.symtab.current_module == self.target_module) {
-							self.check_const_decl(decl_id, c.read());
+							self.check_const_decl(decl_id, c);
 						}
 					}
 					else -> {}
@@ -547,8 +536,7 @@ impl BodyChecker {
 	}
 
 	pub fn infer_arrow_returns(&self, program_did: DeclId) {
-		val pdk = self.ast.decl(program_did).kind;
-		if (pdk is AstDeclKind.Program prog) {
+		if (self.ast.decl(program_did).kind is AstDeclKind.Program prog) {
 			val saved_mod = self.symtab.current_module;
 			self.ctx.infer.active = true;
 			var pending = List<ArrowCandidate>();
@@ -566,9 +554,9 @@ impl BodyChecker {
 				if (dk is AstDeclKind.Fn) {
 					self.add_fn_arrow_candidate(did, cur_mod, pending, seen);
 				} else if (dk is AstDeclKind.Impl im) {
-					self.add_impl_arrow_candidates(did, im.read(), cur_mod, pending, seen);
+					self.add_impl_arrow_candidates(did, im, cur_mod, pending, seen);
 				} else if (dk is AstDeclKind.Object obj) {
-					self.add_object_arrow_candidates(did, obj.read(), cur_mod, pending, seen);
+					self.add_object_arrow_candidates(did, obj, cur_mod, pending, seen);
 				}
 			}
 
@@ -635,8 +623,7 @@ impl BodyChecker {
 		pending: &List<ArrowCandidate>,
 		seen: &HashSet<str>
 	) {
-		val dk = self.ast.decl(did).kind;
-		if (dk is AstDeclKind.Fn f) {
+		if (self.ast.decl(did).kind is AstDeclKind.Fn f) {
 			if (!f.type_params.empty()) return;
 			val fn_name = self.symtab.decl_c_name(did, f.name);
 			if (fn_name in seen) return;
@@ -664,16 +651,14 @@ impl BodyChecker {
 			for (i in 0..<im.methods.count) {
 				val m_did = self.ast.decl_at(im.methods, i);
 				if (!self.arrow_pending_for(m_did, Option<InstanceId>.NONE)) continue;
-				val mdk = self.ast.decl(m_did).kind;
-				if (mdk is AstDeclKind.Fn mf) {
+				if (self.ast.decl(m_did).kind is AstDeclKind.Fn mf) {
 					val m_name = self.symtab.decl_c_name(m_did, mf.name);
 					if (m_name in seen) continue;
 					val mi_opt = self.types.find_prim_method_c(m_name);
 					if (mi_opt is .NONE) continue;
 					val mid = mi_opt.unwrap_or(MethodId(0));
 					val mi_ft = self.types[mid].fn_type;
-					val fd = self.types[mi_ft].data;
-					if (fd is TypePayload.Fn fn_info) {
+					if (self.types[mi_ft].data is TypePayload.Fn fn_info) {
 						val self_ty = fn_info.param_types[0];
 						seen += m_name;
 						pending += ArrowCandidate(m_did, m_name, mi_ft, Option<TypeId>.SOME(self_ty), module);
@@ -696,8 +681,7 @@ impl BodyChecker {
 			for (i in 0..<im.methods.count) {
 				val m_did = self.ast.decl_at(im.methods, i);
 				if (!self.arrow_pending_for(m_did, Option<InstanceId>.NONE)) continue;
-				val mdk = self.ast.decl(m_did).kind;
-				if (mdk is AstDeclKind.Fn mf) {
+				if (self.ast.decl(m_did).kind is AstDeclKind.Fn mf) {
 					val m_name = self.symtab.decl_c_name(m_did, mf.name);
 					if (m_name in seen) continue;
 					val mi_opt = self.types.find_enum_method_c(e.eid, m_name);
@@ -748,8 +732,7 @@ impl BodyChecker {
 		for (i in 0..<methods.count) {
 			val m_did = self.ast.decl_at(methods, i);
 			if (!self.arrow_pending_for(m_did, Option<InstanceId>.NONE)) continue;
-			val mdk = self.ast.decl(m_did).kind;
-			if (mdk is AstDeclKind.Fn mf) {
+			if (self.ast.decl(m_did).kind is AstDeclKind.Fn mf) {
 				val m_name = self.symtab.decl_c_name(m_did, mf.name);
 				if (m_name in seen) continue;
 				val mi_opt = self.types.find_struct_method_c(sid, m_name);

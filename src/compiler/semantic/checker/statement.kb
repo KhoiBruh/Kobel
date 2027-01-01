@@ -137,8 +137,7 @@ impl BodyChecker {
 		self.ensure_diag(self.types.type_kind(init_ty) != DataType.NONE, sp, CheckDiag.destruct_void());
 
 		var struct_ty = init_ty;
-		val init_d = self.types[struct_ty].data;
-		if (init_d is TypePayload.Pointer ptr_ty) {
+		if (self.types[struct_ty].data is TypePayload.Pointer ptr_ty) {
 			if (ptr_ty.nullable) {
 				self.emit_span(sp, CheckDiag.destruct_nullable_ptr(self.type_display(init_ty)));
 				return .NONE;
@@ -161,8 +160,7 @@ impl BodyChecker {
 		for (mid in methods) {
 			val m = self.types[mid];
 			if (!m.operator || m.name != "unpack") continue;
-			val fd = self.types[m.fn_type].data;
-			if (fd is TypePayload.Fn fn_t) {
+			if (self.types[m.fn_type].data is TypePayload.Fn fn_t) {
 				if (fn_t.param_types.len == 1) {
 					val rd = self.types[fn_t.return_type].data;
 					if (rd is TypePayload.Tuple tup && tup.elements.len == names.len) {
@@ -185,8 +183,7 @@ impl BodyChecker {
 			for (mid in methods) {
 				val m = self.types[mid];
 				if (!m.operator || m.name != "unpack") continue;
-				val fd = self.types[m.fn_type].data;
-				if (fd is TypePayload.Fn fn_t) {
+				if (self.types[m.fn_type].data is TypePayload.Fn fn_t) {
 					if (
 						fn_t.param_types.len == 2 &&
 						self.types.is_integer(fn_t.param_types[1]) &&
@@ -283,8 +280,7 @@ impl BodyChecker {
 		if (sym_opt is .NONE) return;
 		val sid = sym_opt.unwrap_or(SymbolId(0));
 		val sym = self.symtab[sid];
-		val td = self.types[sym.type_id].data;
-		if (td is TypePayload.Pointer ptr_ty && ptr_ty.nullable) {
+		if (self.types[sym.type_id].data is TypePayload.Pointer ptr_ty && ptr_ty.nullable) {
 			val non_null_ty = self.types.ptr_type(ptr_ty.pointee, ptr_ty.mutable);
 			val orig_ty = if (sym.orig_type.is_some()) sym.orig_type else Option<TypeId>.SOME(sym.type_id);
 			var promoted = Symbol(var_name, sym.c_name, sym.kind, non_null_ty, sym.mutable, sym.public, 0, 0, Option<DeclId>.NONE, orig_ty);
@@ -366,8 +362,7 @@ impl BodyChecker {
 	}
 
 	pub fn apply_post_stmt_null_guards(&self, sid: StmtId) {
-		val sk = self.ast.stmt(sid).kind;
-		if (sk is AstStmtKind.If ifs) {
+		if (self.ast.stmt(sid).kind is AstStmtKind.If ifs) {
 			if (ifs.else_branch is .NONE && self.stmt_always_diverges(ifs.then_branch)) {
 				self.apply_falsy_null_guards(ifs.condition);
 			} else if (
@@ -402,8 +397,7 @@ impl BodyChecker {
 		}
 
 		if (ck is AstExprKind.Call call) {
-			val calk = self.ast.expr(call.callee).kind;
-			if (calk is AstExprKind.Member mem) {
+			if (self.ast.expr(call.callee).kind is AstExprKind.Member mem) {
 				if (mem.is_safe) self.promote_expr_non_null(mem.object);
 				self.extract_safe_receivers(mem.object);
 			} else {
@@ -438,8 +432,7 @@ impl BodyChecker {
 			self.ctx.expected.in_safe_nav = prev_safe_nav;
 			self.ensure_diag(self.types.type_kind(c_ty) == DataType.BOOL, self.ast.expr_span(c), CheckDiag.if_cond_not_bool());
 
-			val ck = self.ast.expr(c).kind;
-			if (ck is AstExprKind.Is is_e) {
+			if (self.ast.expr(c).kind is AstExprKind.Is is_e) {
 				val saved_safe_nav = self.ctx.expected.in_safe_nav;
 				val prev_elvis = self.ctx.expected.in_elvis_lhs;
 				self.ctx.expected.in_safe_nav = true;
@@ -447,7 +440,7 @@ impl BodyChecker {
 				val subj_ty = if (is_e.expr.is_some()) self.check_expr(is_e.expr.unwrap_or(ExprId(0))) else self.types.t_none();
 				self.ctx.expected.in_safe_nav = saved_safe_nav;
 				self.ctx.expected.in_elvis_lhs = prev_elvis;
-				val cast_ty_opt = self.check_is_pattern(Option<TypeId>.SOME(subj_ty), c, is_e.read());
+				val cast_ty_opt = self.check_is_pattern(Option<TypeId>.SOME(subj_ty), c, is_e);
 				if (cast_ty_opt is .SOME cast_ty) {
 					if (!is_e.alias.empty()) {
 						val sym = Symbol(
@@ -457,8 +450,7 @@ impl BodyChecker {
 						self.symtab.define(sym);
 					} else if (is_e.expr is .SOME se) {
 						val unwrapped_se = self.ast.unwrap_group(se.value);
-						val sek = self.ast.expr(unwrapped_se).kind;
-						if (sek is AstExprKind.Ident id) {
+						if (self.ast.expr(unwrapped_se).kind is AstExprKind.Ident id) {
 							val subj_opt = self.symtab.lookup(id.name);
 							var mutable = false;
 							var dkey = "";
@@ -507,13 +499,12 @@ impl BodyChecker {
 				val iik = self.ast.expr(inner_is).kind;
 				if (iik is AstExprKind.Is is_e && is_e.alias.empty() && is_e.expr is .SOME se) {
 					val unwrapped_se = self.ast.unwrap_group(se.value);
-					val sek = self.ast.expr(unwrapped_se).kind;
-					if (sek is AstExprKind.Ident id) {
+					if (self.ast.expr(unwrapped_se).kind is AstExprKind.Ident id) {
 						val prev_safe_nav = self.ctx.expected.in_safe_nav;
 						self.ctx.expected.in_safe_nav = true;
 						val subj_ty = self.check_expr(se.value);
 						self.ctx.expected.in_safe_nav = prev_safe_nav;
-						val cast_ty_opt = self.check_is_pattern(Option<TypeId>.SOME(subj_ty), inner_is, is_e.read());
+						val cast_ty_opt = self.check_is_pattern(Option<TypeId>.SOME(subj_ty), inner_is, is_e);
 						if (cast_ty_opt is .SOME cast_ty) {
 							val subj_opt = self.symtab.lookup(id.name);
 							var mutable = false;
@@ -655,8 +646,7 @@ impl BodyChecker {
 			val it_expr = fs.iterable.unwrap_or(ExprId(0));
 			val raw_iter_ty = self.check_expr(it_expr);
 			var base_iter = raw_iter_ty;
-			val id0 = self.types[base_iter].data;
-			if (id0 is TypePayload.Pointer pp) {
+			if (self.types[base_iter].data is TypePayload.Pointer pp) {
 				if (pp.nullable) {
 					self.emit_expr(it_expr, CheckCallDiag.member_on_nullable_ptr("len", self.type_display(raw_iter_ty)));
 					return;
@@ -713,8 +703,7 @@ impl BodyChecker {
 					if (f.name == "len") has_len = true;
 					if (f.name == "data") {
 						has_data = true;
-						val fd = self.types[f.type_id].data;
-						if (fd is TypePayload.Pointer dp) {
+						if (self.types[f.type_id].data is TypePayload.Pointer dp) {
 							elem_ty = dp.pointee;
 						}
 					}
@@ -818,8 +807,7 @@ impl BodyChecker {
 				}
 				val keep_eu_hint = urk is [AstExprKind.If, AstExprKind.When, AstExprKind.Elvis] || is_leading_dot;
 				if (!keep_eu_hint && hint is .SOME h_v) {
-					val hd = self.types[h_v.value].data;
-					if (hd is TypePayload.ErrorUnion eu) {
+					if (self.types[h_v.value].data is TypePayload.ErrorUnion eu) {
 						if (self.types.type_kind(eu.ok) != DataType.NONE) {
 							hint = Option<TypeId>.SOME(eu.ok);
 						}
@@ -924,10 +912,8 @@ impl BodyChecker {
 	fn struct_implements_iterable(*self, ty_opt: Option<TypeId>): bool {
 		if (ty_opt is .NONE) return false;
 		var cur = ty_opt.unwrap_or(TypeId(0));
-		val cd = self.types[cur].data;
-		if (cd is TypePayload.Pointer p) cur = p.pointee;
-		val bd = self.types[cur].data;
-		if (bd is TypePayload.Struct s) {
+		if (self.types[cur].data is TypePayload.Pointer p) cur = p.pointee;
+		if (self.types[cur].data is TypePayload.Struct s) {
 			val t_opt = self.types.find_trait("Iterable");
 			if (t_opt is .SOME tid) {
 				return self.types[tid.value].has_impl(self.types[s.sid].name);

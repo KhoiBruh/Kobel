@@ -89,7 +89,7 @@ impl ModuleScope {
 
 	pub fn lookup(*self, name: str): Option<SymbolId> {
 		val p = self.sym_map.get(name) ?: return .NONE;
-		return .SOME(p.read());
+		return .SOME(p);
 	}
 
 	pub op contains(*self, name: str) => name in self.sym_map;

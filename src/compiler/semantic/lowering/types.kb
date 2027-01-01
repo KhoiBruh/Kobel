@@ -54,8 +54,7 @@ impl IrLowerer {
 			for (mi in 0..<en.members.len) {
 				val m = en.members.at_ptr(mi);
 				if (m.payload_ty is .SOME pt) {
-					val pd = self.types[pt.value].data;
-					if (pd is TypePayload.Struct sp) {
+					if (self.types[pt.value].data is TypePayload.Struct sp) {
 						val info = self.types[sp.sid];
 						if (cname in [info.c_name, info.name]) return .SOME(sp.sid);
 					}
@@ -76,8 +75,7 @@ impl IrLowerer {
 		for (m in info.members) {
 			var ps = Option<IrStructId>.NONE;
 			if (m.payload_ty is .SOME pt) {
-				val pd = self.types[pt.value].data;
-				if (pd is TypePayload.Struct sp) {
+				if (self.types[pt.value].data is TypePayload.Struct sp) {
 					ps = Option<IrStructId>.SOME(self.lower_struct(sp.sid));
 				}
 				val psz = self.types.type_size(pt.value) as u64;
@@ -114,14 +112,13 @@ impl IrLowerer {
 		if (ty_opt is .NONE) return .NONE;
 		val t = ty_opt.unwrap_or(SemTypeId(0));
 		if (!self.types.needs_drop(t)) return .NONE;
-		val td = self.types[t].data;
-		if (td is TypePayload.Struct sp) {
+		if (self.types[t].data is TypePayload.Struct sp) {
 			val st = self.types[sp.sid];
 			if (st.is_newtype && !st.fields.empty()) {
 				val inner_ty = st.fields[0].type_id;
 				if (st.drop_c_name.empty()) return self.ensure_drop_glue(Option<SemTypeId>.SOME(inner_ty));
 				val existing_nt = self.newtype_drop_glues[st.c_name];
-				if (existing_nt != null) return .SOME(existing_nt.read());
+				if (existing_nt != null) return .SOME(existing_nt);
 				val helper_name = "__kobel_drop_${st.c_name}";
 				val void_ty = self.ir.void_ty();
 				val fid = self.ir.reserve_function(helper_name, void_ty);
@@ -160,7 +157,7 @@ impl IrLowerer {
 			}
 			val sid = self.lower_struct(sp.sid);
 			val existing = self.drop_glues[sid.value];
-			if (existing != null) return .SOME(existing.read());
+			if (existing != null) return .SOME(existing);
 
 			val helper_name = "__kobel_drop_${st.c_name}";
 			val void_ty = self.ir.void_ty();

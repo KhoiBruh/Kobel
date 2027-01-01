@@ -100,8 +100,7 @@ impl IrLowerer {
 			val global_t = self.symtab.get_expr_type(eid);
 			if (global_t.is_some()) return global_t;
 		}
-		val ek = self.ast.expr(eid).kind;
-		if (ek is AstExprKind.Group g) return self.expr_ty(g.expr);
+		if (self.ast.expr(eid).kind is AstExprKind.Group g) return self.expr_ty(g.expr);
 		return .NONE;
 	}
 
@@ -244,8 +243,7 @@ impl IrLowerer {
 			self.register_enum_vals(SemEnumId(i as u32));
 		}
 
-		val dk = self.ast.decl(program_did).kind;
-		if (dk is AstDeclKind.Program prog) {
+		if (self.ast.decl(program_did).kind is AstDeclKind.Program prog) {
 			self.collect_fn_defs(prog.decls);
 			if (self.fn_defs.contains("std__memory__os_alloc")) {
 				self.ir.alloc_hook_fn = self.ensure_fn("std__memory__os_alloc");

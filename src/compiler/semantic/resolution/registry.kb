@@ -127,8 +127,7 @@ impl TypeResolver {
 	pub fn collect_generic_container_methods(&self, methods: AstRange, owner_name: str, is_object: bool) {
 		for (i in 0..<methods.count) {
 			val md = self.ast.decl_at(methods, i);
-			val dk = self.ast.decl(md).kind;
-			if (dk is AstDeclKind.Fn f) {
+			if (self.ast.decl(md).kind is AstDeclKind.Fn f) {
 				if (f.type_params.empty()) continue;
 				self.validate_fn_lambda_rules(md);
 				if (is_object) {
@@ -305,8 +304,7 @@ impl TypeResolver {
 		if (self.types[cur_ty].data is TypePayload.Pointer p) cur_ty = p.pointee;
 
 		var aname = "";
-		val cd = self.types[cur_ty].data;
-		if (cd is TypePayload.Struct s) {
+		if (self.types[cur_ty].data is TypePayload.Struct s) {
 			aname = self.types[s.sid].name;
 		} else {
 			val prim = prim_kind_name(self.types.type_kind(cur_ty));

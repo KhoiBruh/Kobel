@@ -16,8 +16,7 @@ impl BodyChecker {
 		&self, fn_did: DeclId, provided_total: usz, *param_types: List<TypeId>,
 		callee_rec: Option<InstanceId> = .NONE, callee_mod: str = ""
 	): bool {
-		val dk = self.ast.decl(fn_did).kind;
-		if (dk is AstDeclKind.Fn f && provided_total < f.params.len()) {
+		if (self.ast.decl(fn_did).kind is AstDeclKind.Fn f && provided_total < f.params.len()) {
 			for (i in provided_total..<f.params.len()) {
 				if (self.ast.param_at(f.params, i as u32).default_val is .NONE) return false;
 			}
@@ -51,8 +50,7 @@ impl BodyChecker {
 		for (mid in cands) {
 			val m = self.types[mid];
 			if (m.name != name || (require_new && !m.is_new)) continue;
-			val dk = self.ast.decl(m.decl).kind;
-			if (dk is AstDeclKind.Fn f && argc < f.params.len()) {
+			if (self.ast.decl(m.decl).kind is AstDeclKind.Fn f && argc < f.params.len()) {
 				var ok = true;
 				for (i in argc..<f.params.len()) {
 					if (self.ast.param_at(f.params, i as u32).default_val is .NONE) {
@@ -122,8 +120,7 @@ impl BodyChecker {
 				val m = self.types[mid];
 				if (!want_op && m.operator) continue;
 				if (m.is_drop || m.is_static != is_static || m.name != name) continue;
-				val fd = self.types[m.fn_type].data;
-				if (fd is TypePayload.Fn fn_t) {
+				if (self.types[m.fn_type].data is TypePayload.Fn fn_t) {
 					if (fn_t.is_variadic || fn_t.param_types.len != total_argc) continue;
 
 					var all_exact = true;
@@ -234,8 +231,7 @@ impl BodyChecker {
 		val cur = self.ast.unwrap_group(obj_eid);
 		val ty_opt = self.expr_type_of(cur);
 		if (ty_opt is .SOME ty) {
-			val td = self.types[ty.value].data;
-			if (td is TypePayload.Pointer p) {
+			if (self.types[ty.value].data is TypePayload.Pointer p) {
 				if (!p.mutable) {
 					if (self.is_immutable_self(cur)) {
 						self.emit_span(sp, CheckCallDiag.mut_method_on_const_self(member));
@@ -278,8 +274,7 @@ impl BodyChecker {
 			return;
 		}
 
-		val od = self.types[obj_raw_ty].data;
-		if (od is TypePayload.Pointer p) {
+		if (self.types[obj_raw_ty].data is TypePayload.Pointer p) {
 			if (!p.mutable) {
 				self.emit_span(sp, CheckCallDiag.mut_method_on_ro_ptr(member, self.type_display(obj_raw_ty)));
 			}
@@ -290,8 +285,7 @@ impl BodyChecker {
 	}
 
 	fn apply_safe_call_return(&self, sp: Span, member: str, ret_ty: TypeId): TypeId {
-		val rd = self.types[ret_ty].data;
-		if (rd is TypePayload.Pointer pt) {
+		if (self.types[ret_ty].data is TypePayload.Pointer pt) {
 			return self.types.nullable_ptr_type(pt.pointee, pt.mutable);
 		}
 		if (self.types.type_kind(ret_ty) !in [DataType.STR, DataType.NONE, DataType.BOOL]) {
@@ -370,8 +364,7 @@ impl BodyChecker {
 				for (i in 0..<min_user_args) {
 					val param_ty = fn_info.param_types[i + 1];
 					val arg_n = self.ast.expr_at(call.args, i as u32);
-					val pd = self.types[param_ty].data;
-					if (pd is TypePayload.Pointer pp && pp.mutable) {
+					if (self.types[param_ty].data is TypePayload.Pointer pp && pp.mutable) {
 						self.mark_expr_mutated(arg_n);
 					}
 					val is_fn_forward = (
@@ -406,8 +399,7 @@ impl BodyChecker {
 				val arg_n = self.ast.expr_at(call.args, i);
 				val param_ty = fn_info.param_types[(i as usz) + 1];
 				val bmode = self.fn_param_borrow_mode(Option<DeclId>.SOME(mi.decl), (i as usz) + 1);
-				val pd = self.types[param_ty].data;
-				if (pd is TypePayload.Pointer pp && pp.mutable) {
+				if (self.types[param_ty].data is TypePayload.Pointer pp && pp.mutable) {
 					self.mark_expr_mutated(arg_n);
 				}
 				val is_fn_forward = (
@@ -551,8 +543,7 @@ impl BodyChecker {
 		} else if (ok is AstExprKind.TypeExpr tx) {
 			if (self.ast.type_ref(tx.ty).kind is AstTypeKind.Named) {
 				val resolved = self.resolve_type(tx.ty);
-				val rd = self.types[resolved].data;
-				if (rd is TypePayload.Struct ss) {
+				if (self.types[resolved].data is TypePayload.Struct ss) {
 					struct_ty = Option<TypeId>.SOME(resolved);
 					sid_opt = Option<StructId>.SOME(ss.sid);
 				}
@@ -594,7 +585,7 @@ impl BodyChecker {
 						val targs = self.ast.type_ref_list(call.type_args);
 						cname = self.instantiate_method(tv.value, targs, s_ty);
 					} else if (tdk is AstDeclKind.Fn tmpl_f) {
-						val inferred = self.infer_type_args_for_fn(tmpl_f.read(), call.args, false, Option<TypeId>.NONE);
+						val inferred = self.infer_type_args_for_fn(tmpl_f, call.args, false, Option<TypeId>.NONE);
 						if (inferred.empty()) return .NONE;
 						cname = self.instantiate_method_types(tv.value, inferred, s_ty, Option<Span>.SOME(sp));
 					} else {
@@ -686,8 +677,7 @@ impl BodyChecker {
 				for (i in 0..<min_args) {
 					val param_ty = fn_info.param_types[i];
 					val arg_n = self.ast.expr_at(call.args, i as u32);
-					val pd = self.types[param_ty].data;
-					if (pd is TypePayload.Pointer pp && pp.mutable) {
+					if (self.types[param_ty].data is TypePayload.Pointer pp && pp.mutable) {
 						self.mark_expr_mutated(arg_n);
 					}
 					val is_fn_forward = (
@@ -721,8 +711,7 @@ impl BodyChecker {
 			for (i in 0..<call.args.count) {
 				val arg_n = self.ast.expr_at(call.args, i);
 				val param_ty = fn_info.param_types[i as usz];
-				val pd = self.types[param_ty].data;
-				if (pd is TypePayload.Pointer pp && pp.mutable) {
+				if (self.types[param_ty].data is TypePayload.Pointer pp && pp.mutable) {
 					self.mark_expr_mutated(arg_n);
 				}
 				val is_fn_forward = (
@@ -941,7 +930,7 @@ impl BodyChecker {
 			val targs = self.ast.type_ref_list(call.type_args);
 			cname = self.instantiate_method(tid, targs, obj_ty);
 		} else if (tdk is AstDeclKind.Fn tmpl_f) {
-			val inferred = self.infer_type_args_for_fn(tmpl_f.read(), call.args, true, Option<TypeId>.SOME(obj_ty));
+			val inferred = self.infer_type_args_for_fn(tmpl_f, call.args, true, Option<TypeId>.SOME(obj_ty));
 			if (inferred.empty()) return .NONE;
 			cname = self.instantiate_method_types(tid, inferred, obj_ty, Option<Span>.SOME(sp));
 		} else {
@@ -956,8 +945,7 @@ impl BodyChecker {
 		if (fn_opt is .NONE) return .NONE;
 		val fn_info = fn_opt.unwrap_or(FnSigInfo(List<TypeId>(), self.types.t_none(), false));
 		if (fn_info.param_types.len > 0) {
-			val rvd = self.types[fn_info.param_types[0]].data;
-			if (rvd is TypePayload.Pointer rp && rp.mutable) {
+			if (self.types[fn_info.param_types[0]].data is TypePayload.Pointer rp && rp.mutable) {
 				self.check_receiver_mutability(sp, obj_eid, mem.member, obj_raw_ty);
 				self.mark_expr_mutated(obj_eid);
 			}
@@ -972,8 +960,7 @@ impl BodyChecker {
 				val arg_n = self.ast.expr_at(call.args, i);
 				val p_idx = (i as usz) + 1;
 				val param_ty = fn_info.param_types[p_idx];
-				val pd = self.types[param_ty].data;
-				if (pd is TypePayload.Pointer pp && pp.mutable) {
+				if (self.types[param_ty].data is TypePayload.Pointer pp && pp.mutable) {
 					self.mark_expr_mutated(arg_n);
 				}
 				val is_fn_forward = (

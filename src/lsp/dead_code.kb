@@ -37,12 +37,10 @@ fn make_dead_diag(
 
 fn is_diverging_call(ast: *AstStore, eid: ExprId): bool {
 	val cur = ast.unwrap_group(eid);
-	val ck = ast[cur].kind;
-	if (ck is AstExprKind.Call call) {
+	if (ast[cur].kind is AstExprKind.Call call) {
 		val calk = ast[call.callee].kind;
 		if (calk is AstExprKind.Member mem) {
-			val objk = ast[mem.object].kind;
-			if (objk is AstExprKind.Ident id) {
+			if (ast[mem.object].kind is AstExprKind.Ident id) {
 				if (id.name == "Process" && mem.member == "exit") return true;
 			}
 		} else if (calk is AstExprKind.Ident fid) {
@@ -256,8 +254,7 @@ fn scan_unreachable_in_es(ast: *AstStore, es: ExprOrStmt, *tokens: List<Token>, 
 }
 
 fn scan_unreachable_in_expr(ast: *AstStore, eid: ExprId, *tokens: List<Token>, out: &List<LspDiagnostic>) {
-	val k = ast[eid].kind;
-	when (k) {
+	when (ast[eid].kind) {
 		is AstExprKind.Binary b -> {
 			scan_unreachable_in_expr(ast, b.left, tokens, out);
 			scan_unreachable_in_expr(ast, b.right, tokens, out);
@@ -316,8 +313,7 @@ fn scan_unreachable_in_expr(ast: *AstStore, eid: ExprId, *tokens: List<Token>, o
 }
 
 fn scan_unreachable_in_stmt(ast: *AstStore, sid: StmtId, *tokens: List<Token>, out: &List<LspDiagnostic>) {
-	val k = ast[sid].kind;
-	when (k) {
+	when (ast[sid].kind) {
 		is AstStmtKind.Block blk -> {
 			var has_diverged = false;
 			var div_idx: u32 = 0;
@@ -382,12 +378,10 @@ fn scan_unreachable_in_stmt(ast: *AstStore, sid: StmtId, *tokens: List<Token>, o
 }
 
 fn collect_unreachable_in_doc(ast: *AstStore, doc_ast: DeclId, *tokens: List<Token>, out: &List<LspDiagnostic>) {
-	val pk = ast[doc_ast].kind;
-	if (pk is AstDeclKind.Program prog) {
+	if (ast[doc_ast].kind is AstDeclKind.Program prog) {
 		for (i in 0..<prog.decls.count) {
 			val decl = ast.decl_at(prog.decls, i);
-			val dk = ast[decl].kind;
-			when (dk) {
+			when (ast[decl].kind) {
 				is AstDeclKind.Fn f -> {
 					if (f.body is .SOME b) scan_unreachable_in_stmt(ast, b.value, tokens, out);
 				}

@@ -136,16 +136,14 @@ impl DeclarationCollector {
 	// ============================================================================
 
 	pub fn collect_module(&self, did: DeclId) {
-		val dk = self.ast.decl(did).kind;
-		if (dk is AstDeclKind.Module m) {
+		if (self.ast.decl(did).kind is AstDeclKind.Module m) {
 			self.resolver.current_module = m.full_path;
 			self.symtab.set_current_module(m.full_path);
 		}
 	}
 
 	pub fn collect_use(&self, did: DeclId) {
-		val dk = self.ast.decl(did).kind;
-		if (dk is AstDeclKind.Use u) {
+		if (self.ast.decl(did).kind is AstDeclKind.Use u) {
 			val path = self.ast.str_list(u.path);
 			if (u.wildcard) {
 				val w_mod = str_join_dots(path, path.len);
@@ -197,8 +195,7 @@ impl DeclarationCollector {
 	}
 
 	pub fn collect_object(&self, did: DeclId) {
-		val dk = self.ast.decl(did).kind;
-		if (dk is AstDeclKind.Object obj) {
+		if (self.ast.decl(did).kind is AstDeclKind.Object obj) {
 			val obj_sym_opt = self.symtab.lookup_in_module(self.resolver.current_module, obj.name);
 			if (obj_sym_opt is .NONE) return;
 			val obj_sym_id = obj_sym_opt.unwrap_or(SymbolId(0));
@@ -214,7 +211,7 @@ impl DeclarationCollector {
 				for (i in 0..<obj.consts.count) {
 					self.collect_const_named(self.ast.decl_at(obj.consts, i), orig_name);
 				}
-				self.collect_object_methods(orig_name, obj.read(), obj_c_name, sid.value);
+				self.collect_object_methods(orig_name, obj, obj_c_name, sid.value);
 				self.symtab.set_decl_c_name(did, obj_c_name);
 				self.resolver.current_self_type = Option<TypeId>.NONE;
 			}
@@ -322,7 +319,7 @@ impl DeclarationCollector {
 			if (f.return_type is .SOME rty) {
 				ret_type = self.resolve_ast_type(rty.value);
 			} else if (f.name != "main") {
-				val inf = self.infer_decl_return_type(f.read());
+				val inf = self.infer_decl_return_type(f);
 				if (inf is .SOME iv) {
 					ret_type = iv.value;
 					self.symtab.set_decl_var_type(did, iv.value);
@@ -355,7 +352,7 @@ impl DeclarationCollector {
 
 			val is_payload = self.enum_has_payload(e.members);
 			if (is_payload) {
-				self.collect_payload_enum(did, e.read(), under_type);
+				self.collect_payload_enum(did, e, under_type);
 				return;
 			}
 
@@ -570,8 +567,7 @@ impl DeclarationCollector {
 	}
 
 	pub fn collect_fault(&self, did: DeclId) {
-		val dk = self.ast.decl(did).kind;
-		if (dk is AstDeclKind.Fault flt) {
+		if (self.ast.decl(did).kind is AstDeclKind.Fault flt) {
 			val under_type = self.types.t_i32();
 			val c_name = self.collect_tagged_union(did, flt.name, flt.members, flt.public, under_type, true);
 			self.symtab.set_decl_c_name(did, c_name);
@@ -640,8 +636,7 @@ impl DeclarationCollector {
 			var methods = List<TraitMethod>();
 			for (i in 0..<t.methods.count) {
 				val md = self.ast.decl_at(t.methods, i);
-				val mdk = self.ast.decl(md).kind;
-				if (mdk is AstDeclKind.Fn f) {
+				if (self.ast.decl(md).kind is AstDeclKind.Fn f) {
 					self.validate_fn_lambda_rules(md);
 					val recv = self.ast.fn_decl_receiver(md);
 					if (trait_method_in(methods, f.name, f.params.len(), recv)) {
@@ -747,7 +742,7 @@ impl DeclarationCollector {
 			is AstDeclKind.Module -> self.collect_module(did);
 			is AstDeclKind.Use -> self.collect_use(did);
 			is AstDeclKind.Struct -> self.collect_struct(did);
-			is AstDeclKind.TypeAlias td -> if (td.is_newtype) self.collect_newtype(did, td.read());
+			is AstDeclKind.TypeAlias td -> if (td.is_newtype) self.collect_newtype(did, td);
 			is AstDeclKind.Fn -> self.collect_fn(did);
 			is AstDeclKind.Enum -> self.collect_enum(did);
 			is AstDeclKind.Fault -> self.collect_fault(did);
@@ -874,8 +869,7 @@ impl DeclarationCollector {
 	fn validate_program_attrs(&self, decls: AstRange) {
 		for (i in 0..<decls.count) {
 			val did = self.ast.decl_at(decls, i);
-			val dk = self.ast.decl(did).kind;
-			if (dk is AstDeclKind.Module m) {
+			if (self.ast.decl(did).kind is AstDeclKind.Module m) {
 				self.resolver.current_module = m.full_path;
 			}
 			self.validate_decl_attrs(did);
@@ -883,8 +877,7 @@ impl DeclarationCollector {
 	}
 
 	pub fn collect_program(&self, program_did: DeclId) {
-		val dk = self.ast.decl(program_did).kind;
-		if (dk is AstDeclKind.Program prog) {
+		if (self.ast.decl(program_did).kind is AstDeclKind.Program prog) {
 			self.validate_program_attrs(prog.decls);
 			self.pass0_register_templates(prog.decls);
 			self.pass0_wildcard_imports(prog.decls);
@@ -934,18 +927,18 @@ impl DeclarationCollector {
 				is AstDeclKind.Struct s -> {
 					if (s.type_params.empty()) {
 						val existing = self.symtab.lookup_in_module(self.resolver.current_module, s.name);
-						if (existing is .NONE) self.declare_struct_shell(did, s.read());
+						if (existing is .NONE) self.declare_struct_shell(did, s);
 					}
 				}
 				is AstDeclKind.TypeAlias td -> {
 					if (td.is_newtype && td.type_params.empty()) {
 						val existing = self.symtab.lookup_in_module(self.resolver.current_module, td.name);
-						if (existing is .NONE) self.declare_newtype_shell(did, td.read());
+						if (existing is .NONE) self.declare_newtype_shell(did, td);
 					}
 				}
 				is AstDeclKind.Object obj -> {
 					val existing = self.symtab.lookup_in_module(self.resolver.current_module, obj.name);
-					if (existing is .NONE) self.declare_object_shell(did, obj.read());
+					if (existing is .NONE) self.declare_object_shell(did, obj);
 				}
 				else -> {}
 			}
@@ -995,7 +988,7 @@ impl DeclarationCollector {
 			when (dk) {
 				is AstDeclKind.Module -> self.collect_module(did);
 				is AstDeclKind.TypeAlias td -> {
-					if (!td.is_newtype && td.type_params.empty()) self.collect_type_alias(did, td.read());
+					if (!td.is_newtype && td.type_params.empty()) self.collect_type_alias(did, td);
 				}
 				else -> {}
 			}

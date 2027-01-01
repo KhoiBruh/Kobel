@@ -563,8 +563,7 @@ impl AstInspector {
 				self.close_tree(true);
 			}
 			is AstExprKind.Call ce -> {
-				val callee_k = self.ast[ce.callee].kind;
-				if (callee_k is AstExprKind.Ident cid) {
+				if (self.ast[ce.callee].kind is AstExprKind.Ident cid) {
 					self.mark(self.ast.expr_span(ce.callee), "fn", "Function/constructor call '${cid.name}'", cur_path);
 				}
 				self.open_tree(node.span, label, true);

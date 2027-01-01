@@ -134,8 +134,7 @@ impl Formatter {
 	}
 
 	pub fn format_type(&self, tid: TypeRefId) {
-		val k = self.ast[tid].kind;
-		when (k) {
+		when (self.ast[tid].kind) {
 			is AstTypeKind.Named nt -> {
 				self.buf += nt.name;
 				if (!nt.type_args.empty()) {
@@ -201,8 +200,7 @@ impl Formatter {
 	fn format_expr_or_stmt_handler(&self, es: ExprOrStmt) {
 		when (es) {
 			is .Stmt s -> {
-				val sk = self.ast[s.id].kind;
-				when (sk) {
+				when (self.ast[s.id].kind) {
 					is AstStmtKind.Block -> self.format_stmt(s.id);
 					is AstStmtKind.Return r -> {
 						self.buf += "return";
@@ -285,8 +283,7 @@ impl Formatter {
 				var has_trailing_lambda = false;
 				if (!c.args.empty()) {
 					val last_eid = self.ast.expr_at(c.args, c.args.count - 1);
-					val last_k = self.ast[last_eid].kind;
-					if (last_k is AstExprKind.Lambda lam && lam.is_trailing) {
+					if (self.ast[last_eid].kind is AstExprKind.Lambda lam && lam.is_trailing) {
 						has_trailing_lambda = true;
 					}
 				}
@@ -352,8 +349,7 @@ impl Formatter {
 				}
 				when (lam.body) {
 					is .Stmt bs -> {
-						val bsk = self.ast[bs.id].kind;
-						if (bsk is AstStmtKind.Block blk) {
+						if (self.ast[bs.id].kind is AstStmtKind.Block blk) {
 							self.buf.indent();
 							for (i in 0..<blk.statements.count) {
 								self.buf.newline();
@@ -498,8 +494,7 @@ impl Formatter {
 					val part = self.ast.interp_part_at(interp.parts, i);
 					when (part) {
 						is InterpPart.Literal lit -> {
-							val lk = self.ast[lit.expr].kind;
-							if (lk is AstExprKind.Literal l) {
+							if (self.ast[lit.expr].kind is AstExprKind.Literal l) {
 								val text = l.raw_text;
 								if (text.len >= 2) {
 									self.buf += text.slice(1, text.len - 1);
@@ -731,8 +726,7 @@ impl Formatter {
 		for (p in 0..<patterns.count) {
 			if (p > 0) self.buf += ", ";
 			val pat = self.ast.expr_at(patterns, p);
-			val pk = self.ast[pat].kind;
-			if (pk is AstExprKind.Is is_e && !is_e.expr.is_some()) {
+			if (self.ast[pat].kind is AstExprKind.Is is_e && !is_e.expr.is_some()) {
 				if (prev_was_prefix_is) {
 					if (is_e.is_multi) {
 						self.buf += "[";
@@ -978,8 +972,7 @@ impl Formatter {
 				}
 
 				if (f.body is .SOME b) {
-					val bk = self.ast[b.value].kind;
-					when (bk) {
+					when (self.ast[b.value].kind) {
 						is AstStmtKind.Block -> {
 							self.buf += " ";
 							self.format_stmt(b.value);
@@ -1126,8 +1119,7 @@ impl Formatter {
 	// ------------------------------------------------------------------------
 
 	pub fn format_program(&self, program: DeclId) {
-		val k = self.ast[program].kind;
-		if (k is AstDeclKind.Program p) {
+		if (self.ast[program].kind is AstDeclKind.Program p) {
 			var prev_was_import = false;
 			for (i in 0..<p.decls.count) {
 				val decl = self.ast.decl_at(p.decls, i);

@@ -190,8 +190,7 @@ impl BodyChecker {
 	pub fn is_when_arms_exhaustive(&self, arms: AstRange, cond_ty: Option<TypeId>): bool {
 		if (cond_ty is .NONE) return false;
 		var base_ty = cond_ty.unwrap_or(TypeId(0));
-		val bd0 = self.types[base_ty].data;
-		if (bd0 is TypePayload.Pointer bp) {
+		if (self.types[base_ty].data is TypePayload.Pointer bp) {
 			base_ty = bp.pointee;
 		}
 		val base_d = self.types[base_ty].data;
@@ -212,8 +211,7 @@ impl BodyChecker {
 				if (arm.is_else) continue;
 				for (j in 0..<arm.patterns.count) {
 					val pat = self.ast.unwrap_group(self.ast.expr_at(arm.patterns, j));
-					val pk = self.ast.expr(pat).kind;
-					if (pk is AstExprKind.Is is_e) {
+					if (self.ast.expr(pat).kind is AstExprKind.Is is_e) {
 						for (k in 0..<is_e.targets.count) {
 							self.mark_eu_arm_target(
 								self.ast.type_ref_at(is_e.targets, k),
@@ -272,8 +270,7 @@ impl BodyChecker {
 			if (arm.is_else) continue;
 			for (j in 0..<arm.patterns.count) {
 				val pat = self.ast.unwrap_group(self.ast.expr_at(arm.patterns, j));
-				val pk = self.ast.expr(pat).kind;
-				if (pk is AstExprKind.Is is_e && is_e.is_multi) {
+				if (self.ast.expr(pat).kind is AstExprKind.Is is_e && is_e.is_multi) {
 					for (k in 0..<is_e.targets.count) {
 						val vname = self.match_enum_variant_type(self.ast.type_ref_at(is_e.targets, k), eid);
 						if (!vname.empty()) covered.add_unique(vname);
@@ -290,14 +287,12 @@ impl BodyChecker {
 
 	fn match_enum_variant_type(&self, target_tid: TypeRefId, eid: EnumId): str {
 		val enum_info = self.types[eid];
-		val tk = self.ast.type_ref(target_tid).kind;
-		if (tk is AstTypeKind.Named nt && nt.name.starts_with(".")) {
+		if (self.ast.type_ref(target_tid).kind is AstTypeKind.Named nt && nt.name.starts_with(".")) {
 			val m_idx = enum_info.find_member_idx(nt.name.slice(1));
 			if (m_idx is .SOME mi) return enum_info.members[mi.value].name;
 		}
 		val target_ty = self.resolve_type(target_tid);
-		val td = self.types[target_ty].data;
-		if (td is TypePayload.Struct ts) {
+		if (self.types[target_ty].data is TypePayload.Struct ts) {
 			val target_s = self.types[ts.sid];
 			for (m in enum_info.members) {
 				val full_vname = "${enum_info.name}.${m.name}";
@@ -314,8 +309,7 @@ impl BodyChecker {
 		if (pk is AstExprKind.Member mem) {
 			var target_matches = true;
 			val obj = self.ast.unwrap_group(mem.object);
-			val ok = self.ast.expr(obj).kind;
-			if (ok is AstExprKind.Ident tid) {
+			if (self.ast.expr(obj).kind is AstExprKind.Ident tid) {
 				target_matches = tid.name in [enum_info.name, enum_info.c_name];
 			}
 			if (target_matches) {
@@ -337,13 +331,11 @@ impl BodyChecker {
 	pub fn arm_smart_cast_sym(*self, patterns: AstRange, cond: Option<ExprId>): str {
 		if (cond is .NONE || patterns.count != 1) return "";
 		val pat = self.ast.unwrap_group(self.ast.expr_at(patterns, 0));
-		val pk = self.ast.expr(pat).kind;
-		if (pk is AstExprKind.Is is_e) {
-			if (self.is_multi_target_list(is_e.read())) return "";
+		if (self.ast.expr(pat).kind is AstExprKind.Is is_e) {
+			if (self.is_multi_target_list(is_e)) return "";
 			if (!is_e.alias.empty()) return is_e.alias;
 			val c_id = self.ast.unwrap_group(cond.unwrap_or(ExprId(0)));
-			val ck = self.ast.expr(c_id).kind;
-			if (ck is AstExprKind.Ident cond_id) return cond_id.name;
+			if (self.ast.expr(c_id).kind is AstExprKind.Ident cond_id) return cond_id.name;
 		}
 		return "";
 	}
@@ -351,13 +343,11 @@ impl BodyChecker {
 	pub fn arm_smart_cast_mutable(*self, patterns: AstRange, cond: Option<ExprId>): bool {
 		if (cond is .NONE || patterns.count != 1) return false;
 		val pat = self.ast.unwrap_group(self.ast.expr_at(patterns, 0));
-		val pk = self.ast.expr(pat).kind;
-		if (pk is AstExprKind.Is is_e) {
-			if (self.is_multi_target_list(is_e.read())) return false;
+		if (self.ast.expr(pat).kind is AstExprKind.Is is_e) {
+			if (self.is_multi_target_list(is_e)) return false;
 			if (!is_e.alias.empty()) return false;
 			val c_id = self.ast.unwrap_group(cond.unwrap_or(ExprId(0)));
-			val ck = self.ast.expr(c_id).kind;
-			if (ck is AstExprKind.Ident cond_id) {
+			if (self.ast.expr(c_id).kind is AstExprKind.Ident cond_id) {
 				val subj_opt = self.symtab.lookup(cond_id.name);
 				if (subj_opt is .SOME sid) return self.symtab[sid.value].mutable;
 			}
@@ -369,9 +359,8 @@ impl BodyChecker {
 		&self, pat: ExprId, cond_ty: Option<TypeId>
 	): Option<TypeId> {
 		val cur = self.ast.unwrap_group(pat);
-		val pk = self.ast.expr(cur).kind;
-		if (pk is AstExprKind.Is is_e) {
-			return self.check_is_pattern(cond_ty, cur, is_e.read());
+		if (self.ast.expr(cur).kind is AstExprKind.Is is_e) {
+			return self.check_is_pattern(cond_ty, cur, is_e);
 		}
 		return .NONE;
 	}
@@ -511,12 +500,11 @@ impl BodyChecker {
 		&self, operand: ExprId, pat: ExprId, cond_ty: Option<TypeId>
 	): bool {
 		val cur = self.ast.unwrap_group(operand);
-		val ok = self.ast.expr(cur).kind;
-		if (ok is AstExprKind.Is inner_is) {
+		if (self.ast.expr(cur).kind is AstExprKind.Is inner_is) {
 			val subj_ty = if (inner_is.expr.is_some())
 				Option<TypeId>.SOME(self.check_expr(inner_is.expr.unwrap_or(ExprId(0))))
 				else cond_ty;
-			self.check_is_pattern(subj_ty, cur, inner_is.read());
+			self.check_is_pattern(subj_ty, cur, inner_is);
 			self.set_expr_type(cur, self.types.t_bool());
 			self.set_expr_type(pat, self.types.t_bool());
 			self.set_predicate_pattern(pat);
@@ -529,9 +517,8 @@ impl BodyChecker {
 		&self, pat: ExprId, cond_ty: Option<TypeId>
 	): bool {
 		val cur = self.ast.unwrap_group(pat);
-		val pk = self.ast.expr(cur).kind;
-		if (pk is AstExprKind.Is is_e) {
-			self.check_is_pattern(cond_ty, cur, is_e.read());
+		if (self.ast.expr(cur).kind is AstExprKind.Is is_e) {
+			self.check_is_pattern(cond_ty, cur, is_e);
 			return true;
 		}
 		return false;
@@ -623,8 +610,7 @@ impl BodyChecker {
 		when (body) {
 			is ExprOrStmt.Expr be -> return self.check_expr(be.id, expected);
 			is ExprOrStmt.Stmt bs -> {
-				val sk = self.ast.stmt(bs.id).kind;
-				if (sk is AstStmtKind.Block blk) {
+				if (self.ast.stmt(bs.id).kind is AstStmtKind.Block blk) {
 					var yield_ty = Option<TypeId>.NONE;
 					self.symtab.enter_scope(false);
 					defer self.symtab.exit_scope();
@@ -633,8 +619,7 @@ impl BodyChecker {
 
 					for (i in 0..<blk.statements.count) {
 						val stmt_id = self.ast.stmt_at(blk.statements, i);
-						val stk = self.ast.stmt(stmt_id).kind;
-						if (stk is AstStmtKind.Yield ys) {
+						if (self.ast.stmt(stmt_id).kind is AstStmtKind.Yield ys) {
 							val yt = if (ys.value.is_some())
 								self.check_expr(ys.value.unwrap_or(ExprId(0)), expected)
 							else
@@ -799,8 +784,7 @@ impl BodyChecker {
 		val data_ty_opt = self.field_type_of(base_sid, "data");
 		var data_enum_opt = Option<EnumId>.NONE;
 		if (data_ty_opt is .SOME dt) {
-			val dd = self.types[dt.value].data;
-			if (dd is TypePayload.Struct ds) {
+			if (self.types[dt.value].data is TypePayload.Struct ds) {
 				val dinfo = self.types[ds.sid];
 				data_enum_opt = self.types.find_enum(dinfo.c_name);
 				if (data_enum_opt.is_none()) data_enum_opt = self.types.find_enum(dinfo.name);
@@ -969,8 +953,7 @@ impl BodyChecker {
 		var base_ty = subj_ty_opt.unwrap_or(TypeId(0));
 		var is_ptr = false;
 		var subj_mutable = false;
-		val bd0 = self.types[base_ty].data;
-		if (bd0 is TypePayload.Pointer bp) {
+		if (self.types[base_ty].data is TypePayload.Pointer bp) {
 			is_ptr = true;
 			subj_mutable = bp.mutable;
 			base_ty = bp.pointee;
@@ -1033,8 +1016,7 @@ impl BodyChecker {
 		val decl_opt = self.symtab[sym_id].decl;
 		if (decl_opt is .NONE) return Pair(false, 0L);
 		val decl_id = decl_opt.unwrap_or(DeclId(0));
-		val dk = self.ast.decl(decl_id).kind;
-		if (dk is AstDeclKind.Const cd) {
+		if (self.ast.decl(decl_id).kind is AstDeclKind.Const cd) {
 		if (cd.value is .NONE) return Pair(false, 0L);
 		val v = self.ast.unwrap_group(cd.value.unwrap_or(ExprId(0)));
 			val vk = self.ast.expr(v).kind;
@@ -1051,8 +1033,7 @@ impl BodyChecker {
 			}
 			if (vk is AstExprKind.Member me) {
 				val obj = self.ast.unwrap_group(me.object);
-				val ok = self.ast.expr(obj).kind;
-				if (ok is AstExprKind.Ident oid) {
+				if (self.ast.expr(obj).kind is AstExprKind.Ident oid) {
 					val en_opt = self.types.find_enum(oid.name);
 					if (en_opt is .SOME eid) {
 						val en = self.types[eid.value];

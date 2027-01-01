@@ -215,9 +215,9 @@ impl IrLowerer {
 		if (ek is AstExprKind.Ident id) {
 			val cname = self.expr_name(uv, id.name);
 			val g = self.global_ints[cname] ?: self.global_ints[id.name];
-			if (g != null) return ConstEvalInt(true, g.read());
+			if (g != null) return ConstEvalInt(true, g);
 			val ev = self.enum_vals[cname] ?: self.enum_vals[id.name];
-			if (ev != null) return ConstEvalInt(true, ev.read());
+			if (ev != null) return ConstEvalInt(true, ev);
 			return ConstEvalInt();
 		}
 		if (ek is AstExprKind.Member mem) {
@@ -231,7 +231,7 @@ impl IrLowerer {
 				}
 			}
 			val g1 = self.global_ints[self.expr_name(uv, mem.member)];
-			if (g1 != null) return ConstEvalInt(true, g1.read());
+			if (g1 != null) return ConstEvalInt(true, g1);
 			if (ok is AstExprKind.Ident oid) {
 				val k_full = "${oid.name}__${mem.member}";
 				for ((gk, gv) in self.global_ints) {
