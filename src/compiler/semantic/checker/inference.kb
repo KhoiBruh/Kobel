@@ -56,12 +56,12 @@ impl BodyChecker {
 			val param_idx = if (is_method) i + 1 else i;
 			if (param_idx >= fn_decl.params.count) break;
 			val p = self.ast.param_at(fn_decl.params, param_idx);
-			if (p.type_ref is .NONE) continue;
+			val pty = p.type_ref ?: continue;
 
 			val arg_ty = self.check_expr(arg);
 			if (self.types.type_kind(arg_ty) == DataType.NONE) continue;
 
-			self.match_type_param(p.type_ref.unwrap_or(TypeRefId(0)), arg_ty, fn_decl.type_params, inferred);
+			self.match_type_param(pty, arg_ty, fn_decl.type_params, inferred);
 		}
 
 		// Pass 2: Infer from lambda arguments using already-known type parameters.
@@ -71,8 +71,7 @@ impl BodyChecker {
 			val param_idx = if (is_method) i + 1 else i;
 			if (param_idx >= fn_decl.params.count) break;
 			val p = self.ast.param_at(fn_decl.params, param_idx);
-			if (p.type_ref is .NONE) continue;
-			val pty = p.type_ref.unwrap_or(TypeRefId(0));
+			val pty = p.type_ref ?: continue;
 			if (self.ast.type_ref(pty).kind is AstTypeKind.Fn ft) {
 				var partial_params = List<TypeId>();
 				for (j in ft.param_types) {
@@ -133,9 +132,10 @@ impl BodyChecker {
 			}
 		}
 		if (tk is AstTypeKind.ErrorUnion eu) {
-			val ok_t = if (eu.ok_type.is_some())
-				self.resolve_type_with_partial_tparams(eu.ok_type.unwrap_or(TypeRefId(0)), type_params, inferred, self_ty)
-				else self.types.t_none();
+			val ok_t = when (eu.ok_type) {
+				is .SOME ot -> self.resolve_type_with_partial_tparams(ot.value, type_params, inferred, self_ty);
+				is .NONE -> self.types.t_none();
+			};
 			val err_t = self.resolve_type_with_partial_tparams(eu.err_type, type_params, inferred, self_ty);
 			if (self.types.is_fault(err_t)) return self.types.error_union_type(ok_t, err_t);
 		}
@@ -212,9 +212,7 @@ impl BodyChecker {
 		when (pk) {
 			is AstTypeKind.Named nt -> {
 				if (nt.type_args.empty()) {
-					val k_opt = self.tparam_index(type_params, nt.name);
-					if (k_opt is .NONE) return;
-					val k = k_opt.unwrap_or(0);
+					val k = self.tparam_index(type_params, nt.name) ?: return;
 					val cur = inferred[k];
 					if (self.types.type_kind(cur) == DataType.NONE) {
 						inferred[k] = arg_ty;

@@ -467,9 +467,7 @@ pub fn parse_kblint_source(src: str, ruleset: &KblintRuleSet) {
 		}
 
 		if (match_str.empty() || msg_str.empty()) continue;
-		val pat_opt = kblint_parse_pattern_ast(match_str, is_stmt, ruleset.ast);
-		if (pat_opt is .NONE) continue;
-		val pat_ref = pat_opt.unwrap_or(AstRef.Expr(ExprId(0)));
+		val pat_ref = kblint_parse_pattern_ast(match_str, is_stmt, ruleset.ast) ?: continue;
 		val rule = KblintRule(
 			rule_id, code, is_stmt, pat_ref, where_str,
 			fix_str, title_str, msg_str, severity, unnecessary
@@ -889,170 +887,107 @@ fn kblint_eval_atom(
 		if (p != null) arg0_ref = Option<AstRef>.SOME(p);
 	}
 
-	return when (fn_name) {
-		"is_bool" -> {
-			if (arg0_ref is .NONE) yield false;
-			val r = arg0_ref.unwrap_or(AstRef.Expr(ExprId(0)));
-			if (r !is AstRef.Expr) yield false;
-			val eid = when (r) { is AstRef.Expr e -> e.id; else -> ExprId(0); };
-			if (!has_symtab || types == null || symtab == null) yield true;
-			val ts = types ?: yield true;
-			val st = symtab ?: yield true;
-			val ty_opt = st.get_expr_type(eid);
-			if (ty_opt is .SOME ty) yield ts.type_kind(ty.value) == DataType.BOOL;
-			yield false;
-		}
-		"is_nullable_ptr" -> {
-			if (arg0_ref is .NONE) yield false;
-			val r = arg0_ref.unwrap_or(AstRef.Expr(ExprId(0)));
-			if (r !is AstRef.Expr) yield false;
-			val eid = when (r) { is AstRef.Expr e -> e.id; else -> ExprId(0); };
-			if (!has_symtab) yield true;
-			val ts = types ?: yield true;
-			val st = symtab ?: yield true;
-			val ty_opt = st.get_expr_type(eid);
-			if (ty_opt is .SOME ty) {
-				if (ts[ty.value].data is TypePayload.Pointer p) yield p.nullable;
+	if (fn_name == "is_single_line") {
+		val txt = kblint_binding_text(ast, arg0_name, bindings, tokens, mapper);
+		return "\n" !in txt;
+	}
+	val r = arg0_ref ?: return false;
+	if (fn_name == "is_block") {
+		if (r is AstRef.Stmt st) return ast[st.id].kind is AstStmtKind.Block;
+		return false;
+	}
+	if (r is AstRef.Expr e) {
+		val eid = e.id;
+		return when (fn_name) {
+			"is_bool" -> {
+				if (!has_symtab || types == null || symtab == null) yield true;
+				val ts = types ?: yield true;
+				val st = symtab ?: yield true;
+				val ty_opt = st.get_expr_type(eid);
+				if (ty_opt is .SOME ty) yield ts.type_kind(ty.value) == DataType.BOOL;
+				yield false;
 			}
-			yield false;
-		}
-		"is_ptr" -> {
-			if (arg0_ref is .NONE) yield false;
-			val r = arg0_ref.unwrap_or(AstRef.Expr(ExprId(0)));
-			if (r !is AstRef.Expr) yield false;
-			val eid = when (r) { is AstRef.Expr e -> e.id; else -> ExprId(0); };
-			if (!has_symtab) yield true;
-			val ts = types ?: yield true;
-			val st = symtab ?: yield true;
-			val ty_opt = st.get_expr_type(eid);
-			if (ty_opt is .SOME ty) yield ts.type_kind(ty.value) == DataType.POINTER;
-			yield false;
-		}
-		"is_void" -> {
-			if (arg0_ref is .NONE) yield false;
-			val r = arg0_ref.unwrap_or(AstRef.Expr(ExprId(0)));
-			if (r !is AstRef.Expr) yield false;
-			val eid = when (r) { is AstRef.Expr e -> e.id; else -> ExprId(0); };
-			if (!has_symtab) yield true;
-			val ts = types ?: yield true;
-			val st = symtab ?: yield true;
-			val ty_opt = st.get_expr_type(eid);
-			if (ty_opt is .SOME ty) yield ts.type_kind(ty.value) == DataType.NONE;
-			yield false;
-		}
-		"is_safe_nav_type" -> {
-			if (arg0_ref is .NONE) yield false;
-			val r = arg0_ref.unwrap_or(AstRef.Expr(ExprId(0)));
-			if (r !is AstRef.Expr) yield false;
-			val eid = when (r) { is AstRef.Expr e -> e.id; else -> ExprId(0); };
-			if (!has_symtab) yield true;
-			val ts = types ?: yield true;
-			val st = symtab ?: yield true;
-			val ty_opt = st.get_expr_type(eid);
-			if (ty_opt is .SOME ty) yield is_safe_nav_compatible_type(ts, ty.value);
-			yield false;
-		}
-		"is_path" -> {
-			if (arg0_ref is .NONE) yield false;
-			val r = arg0_ref.unwrap_or(AstRef.Expr(ExprId(0)));
-			if (r !is AstRef.Expr) yield false;
-			val eid = when (r) { is AstRef.Expr e -> e.id; else -> ExprId(0); };
-			yield !simple_path_key(ast, eid).empty();
-		}
-		"is_pure" -> {
-			if (arg0_ref is .NONE) yield false;
-			val r = arg0_ref.unwrap_or(AstRef.Expr(ExprId(0)));
-			if (r !is AstRef.Expr) yield false;
-			val eid = when (r) { is AstRef.Expr e -> e.id; else -> ExprId(0); };
-			yield !expr_has_side_effect(ast, eid);
-		}
-		"is_null" -> {
-			if (arg0_ref is .NONE) yield false;
-			val r = arg0_ref.unwrap_or(AstRef.Expr(ExprId(0)));
-			if (r is AstRef.Expr e) yield is_null_lit(ast, e.id);
-			yield false;
-		}
-		"is_block" -> {
-			if (arg0_ref is .NONE) yield false;
-			val r = arg0_ref.unwrap_or(AstRef.Expr(ExprId(0)));
-			if (r is AstRef.Stmt st) yield ast[st.id].kind is AstStmtKind.Block;
-			yield false;
-		}
-		"is_elvis_complex" -> {
-			if (arg0_ref is .NONE) yield false;
-			val r = arg0_ref.unwrap_or(AstRef.Expr(ExprId(0)));
-			if (r is AstRef.Expr e) yield expr_needs_parens_for_elvis_rhs(ast, e.id);
-			yield false;
-		}
-		"is_self" -> {
-			if (arg0_ref is .NONE) yield false;
-			val r = arg0_ref.unwrap_or(AstRef.Expr(ExprId(0)));
-			if (r is AstRef.Expr e) {
-				if (ast[ast.unwrap_group(e.id)].kind is AstExprKind.Ident id) yield id.name == "self";
+			"is_nullable_ptr" -> {
+				if (!has_symtab) yield true;
+				val ts = types ?: yield true;
+				val st = symtab ?: yield true;
+				val ty_opt = st.get_expr_type(eid);
+				if (ty_opt is .SOME ty) {
+					if (ts[ty.value].data is TypePayload.Pointer p) yield p.nullable;
+				}
+				yield false;
 			}
-			yield false;
-		}
-		"is_negated_op" -> {
-			if (arg0_ref is .NONE) yield false;
-			val r = arg0_ref.unwrap_or(AstRef.Expr(ExprId(0)));
-			if (r is AstRef.Expr e) {
-				val cur = ast.unwrap_group(e.id);
+			"is_ptr" -> {
+				if (!has_symtab) yield true;
+				val ts = types ?: yield true;
+				val st = symtab ?: yield true;
+				val ty_opt = st.get_expr_type(eid);
+				if (ty_opt is .SOME ty) yield ts.type_kind(ty.value) == DataType.POINTER;
+				yield false;
+			}
+			"is_void" -> {
+				if (!has_symtab) yield true;
+				val ts = types ?: yield true;
+				val st = symtab ?: yield true;
+				val ty_opt = st.get_expr_type(eid);
+				if (ty_opt is .SOME ty) yield ts.type_kind(ty.value) == DataType.NONE;
+				yield false;
+			}
+			"is_safe_nav_type" -> {
+				if (!has_symtab) yield true;
+				val ts = types ?: yield true;
+				val st = symtab ?: yield true;
+				val ty_opt = st.get_expr_type(eid);
+				if (ty_opt is .SOME ty) yield is_safe_nav_compatible_type(ts, ty.value);
+				yield false;
+			}
+			"is_path" -> !simple_path_key(ast, eid).empty();
+			"is_pure" -> !expr_has_side_effect(ast, eid);
+			"is_null" -> is_null_lit(ast, eid);
+			"is_elvis_complex" -> expr_needs_parens_for_elvis_rhs(ast, eid);
+			"is_self" -> {
+				if (ast[ast.unwrap_group(eid)].kind is AstExprKind.Ident id) yield id.name == "self";
+				yield false;
+			}
+			"is_negated_op" -> {
+				val cur = ast.unwrap_group(eid);
 				yield (ast[cur].kind is AstExprKind.Is) || is_kw_in_binary(ast, cur);
 			}
-			yield false;
-		}
-		"no_alias" -> {
-			if (arg0_ref is .NONE) yield false;
-			val r = arg0_ref.unwrap_or(AstRef.Expr(ExprId(0)));
-			if (r is AstRef.Expr e) {
-				var cur = e.id;
+			"no_alias" -> {
+				var cur = eid;
 				if (ast[cur].kind is AstExprKind.Unary un) cur = un.operand;
 				cur = ast.unwrap_group(cur);
 				if (ast[cur].kind is AstExprKind.Is ise) yield ise.alias.empty();
+				yield false;
 			}
-			yield false;
-		}
-		"followed_by_dot" -> {
-			if (arg0_ref is .NONE) yield false;
-			val r = arg0_ref.unwrap_or(AstRef.Expr(ExprId(0)));
-			if (r is AstRef.Expr e) {
-				val (el, ec) = expr_end_pos(ast, tokens, e.id);
+			"followed_by_dot" -> {
+				val (el, ec) = expr_end_pos(ast, tokens, eid);
 				val tok_idx = find_token_index_at_or_after(tokens, el, ec);
 				yield tok_idx < tokens.len && tokens[tok_idx].type in [TokenType.DOT, TokenType.QUESTION_DOT];
 			}
-			yield false;
-		}
-		"is_single_line" -> {
-			val txt = kblint_binding_text(ast, arg0_name, bindings, tokens, mapper);
-			yield "\n" !in txt;
-		}
-		"has_method" -> {
-			if (arg0_ref is .NONE) yield false;
-			val r = arg0_ref.unwrap_or(AstRef.Expr(ExprId(0)));
-			if (r !is AstRef.Expr) yield false;
-			val eid = when (r) { is AstRef.Expr e -> e.id; else -> ExprId(0); };
-			if (!has_symtab || parts.len < 2) yield false;
-			val ts = types ?: yield false;
-			val st = symtab ?: yield false;
-			val mname = kblint_strip_quotes(parts[1]);
-			val raw_opt = st.get_expr_type(eid);
-			if (raw_opt.is_none()) yield false;
-			val raw_ty = raw_opt.unwrap_or(TypeId(0));
-			val rd = ts[raw_ty].data;
-			val base_ty = when (rd) {
-				is TypePayload.Pointer p -> p.pointee;
-				else -> raw_ty;
-			};
-			if (ts.type_kind(base_ty) == DataType.STR) {
-				yield ts.find_prim_method(DataType.STR, mname).is_some();
+			"has_method" -> {
+				if (!has_symtab || parts.len < 2) yield false;
+				val ts = types ?: yield false;
+				val st = symtab ?: yield false;
+				val mname = kblint_strip_quotes(parts[1]);
+				val raw_ty = st.get_expr_type(eid) ?: yield false;
+				val rd = ts[raw_ty].data;
+				val base_ty = when (rd) {
+					is TypePayload.Pointer p -> p.pointee;
+					else -> raw_ty;
+				};
+				if (ts.type_kind(base_ty) == DataType.STR) {
+					yield ts.find_prim_method(DataType.STR, mname).is_some();
+				}
+				if (ts[base_ty].data is TypePayload.Struct sp) {
+					yield ts.find_struct_method(sp.sid, mname).is_some();
+				}
+				yield false;
 			}
-			if (ts[base_ty].data is TypePayload.Struct sp) {
-				yield ts.find_struct_method(sp.sid, mname).is_some();
-			}
-			yield false;
-		}
-		else -> false;
-	};
+			else -> false;
+		};
+	}
+	return false;
 }
 
 fn kblint_eval_where(

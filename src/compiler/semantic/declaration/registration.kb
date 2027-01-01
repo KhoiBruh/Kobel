@@ -63,7 +63,7 @@ impl DeclarationCollector {
 				self.emit_decl(did, DeclDiag.impl_for_unknown_type(im.struct_name));
 				return;
 			}
-			val st_sym_id = st_sym_opt.unwrap_or(SymbolId(0));
+			val st_sym_id = st_sym_opt ?: return;
 			val st_sym = self.symtab[st_sym_id];
 			if (st_sym.kind == SymbolKind.TYPE_ALIAS) {
 				self.emit_decl(did, DeclDiag.impl_for_type_alias(im.struct_name));
@@ -397,9 +397,10 @@ impl DeclarationCollector {
 					self.emit_decl(m_did, DeclDiag.out_ptr_unpack_removed());
 				} else if (f.params.len() == 2) {
 					val p1 = self.ast.param_at(f.params, 1);
-					val is_ptr = if (p1.type_ref.is_some())
-						self.ast.type_ref(p1.type_ref.unwrap_or(TypeRefId(0))).kind is AstTypeKind.Pointer
-						else false;
+					val is_ptr = when (p1.type_ref) {
+						is .SOME pt -> self.ast.type_ref(pt.value).kind is AstTypeKind.Pointer;
+						is .NONE -> false;
+					};
 					if (is_ptr || p1.receiver != Receiver.NONE) {
 						self.emit_decl(m_did, DeclDiag.out_ptr_unpack_removed());
 					}
@@ -513,9 +514,7 @@ impl DeclarationCollector {
 		}
 
 		if (ek is AstExprKind.Member mem) {
-			val obj_opt = self.infer_expr_type_quick(f, mem.object);
-			if (obj_opt is .NONE) return .NONE;
-			var obj_ty = obj_opt.unwrap_or(TypeId(0));
+			var obj_ty = self.infer_expr_type_quick(f, mem.object) ?: return .NONE;
 			if (self.types[obj_ty].data is TypePayload.Pointer p) obj_ty = p.pointee;
 			val sid_opt = self.types.struct_id_of(obj_ty);
 			if (sid_opt is .SOME sid) {
@@ -532,9 +531,7 @@ impl DeclarationCollector {
 		if (ek is AstExprKind.Tuple te) {
 			var elems = List<TypeId>();
 			for (i in te.elements) {
-				val el_opt = self.infer_expr_type_quick(f, self.ast.expr_at(te.elements, i));
-				if (el_opt is .NONE) return .NONE;
-				elems += el_opt.unwrap_or(TypeId(0));
+				elems += self.infer_expr_type_quick(f, self.ast.expr_at(te.elements, i)) ?: return .NONE;
 			}
 			return .SOME(self.types.tuple_type(elems));
 		}
@@ -566,8 +563,7 @@ impl DeclarationCollector {
 	}
 
 	pub fn infer_decl_return_type(&self, f: AstFnDecl): Option<TypeId> {
-		if (f.body is .NONE) return .NONE;
-		val body_id = f.body.unwrap_or(StmtId(0));
+		val body_id = f.body ?: return .NONE;
 		val bk = self.ast.stmt(body_id).kind;
 
 		if (bk is AstStmtKind.Expr es) {
@@ -583,11 +579,9 @@ impl DeclarationCollector {
 
 			var first_ty = Option<TypeId>.NONE;
 			for (ret_expr in rets) {
-				val ty_opt = self.infer_expr_type_quick(f, ret_expr);
-				if (ty_opt is .NONE) return .NONE;
-				val ty = ty_opt.unwrap_or(TypeId(0));
+				val ty = self.infer_expr_type_quick(f, ret_expr) ?: return .NONE;
 				if (first_ty.is_none()) {
-					first_ty = Option<TypeId>.SOME(ty);
+					first_ty = .SOME(ty);
 				} else if (first_ty is .SOME ft) {
 					if (!self.types.equals(ft.value, ty)) {
 						if (
@@ -595,7 +589,7 @@ impl DeclarationCollector {
 							&& self.types.is_integer(ty)
 							&& self.types.type_size(ty) > self.types.type_size(ft.value)
 						) {
-							first_ty = Option<TypeId>.SOME(ty);
+							first_ty = .SOME(ty);
 						} else if (!self.types.can_assign(ft.value, ty)) {
 							return .NONE;
 						}
@@ -780,98 +774,15 @@ impl DeclarationCollector {
 		}
 	}
 
-	pub fn trait_record_impl(&self, tid_opt: Option<TraitId>, struct_name: str) {
-		if (tid_opt is .NONE) return;
-		val tid = tid_opt.unwrap_or(TraitId(0));
-		if (self.types[tid].has_impl(struct_name)) return;
-		self.types.add_trait_impl(tid, struct_name);
-		val bases = self.types[tid].bases.clone();
-		for (bname in bases) self.trait_record_impl(self.types.find_trait(bname), struct_name);
-	}
+	pub fn trait_record_impl(&self, tid_opt: Option<TraitId>, struct_name: str) =>
+		self.resolver.trait_record_impl(tid_opt, struct_name);
 
-	pub fn trait_effective(*self, tid_opt: Option<TraitId>, out: &List<TraitMethod>, seen: &HashSet<str>) {
-		if (tid_opt is .NONE) return;
-		val tid = tid_opt.unwrap_or(TraitId(0));
-		val tr = self.types[tid];
-		if (tr.name in seen) return;
-		seen += tr.name;
-		for (bname in tr.bases) self.trait_effective(self.types.find_trait(bname), out, seen);
-		for (m in tr.methods) trait_put_method(out, m);
-	}
+	pub fn trait_effective(*self, tid_opt: Option<TraitId>, out: &List<TraitMethod>, seen: &HashSet<str>) =>
+		self.resolver.trait_effective(tid_opt, out, seen);
 
-	fn register_assoc_bindings(&self, did: DeclId, im: AstImplDecl, struct_name: str) {
-		val trait_opt = if (!im.trait_name.empty()) self.types.find_trait(im.trait_name)
-			else Option<TraitId>.NONE;
-		if (trait_opt is .NONE) {
-			if (!im.assoc_bindings.empty()) {
-				self.emit_decl(did, DeclDiag.assoc_type_requires_trait());
-			}
-			return;
-		}
-		val trait_id = trait_opt.unwrap_or(TraitId(0));
-		val trait_info = self.types[trait_id];
+	fn register_assoc_bindings(&self, did: DeclId, im: AstImplDecl, struct_name: str) =>
+		self.resolver.register_assoc_bindings(did, im, struct_name);
 
-		for (i in im.assoc_bindings) {
-			val b = self.ast.assoc_binding_at(im.assoc_bindings, i);
-			val declared = trait_info.assoc_types.any { a -> a == b.name };
-			if (!declared) {
-				self.emit_decl(did, DeclDiag.trait_no_assoc_type(trait_info.name, b.name));
-			}
-			if (self.symtab.find_assoc_type(struct_name, b.name) is .SOME) {
-				self.emit_decl(did, DeclDiag.duplicate_assoc_binding(b.name, struct_name));
-				continue;
-			}
-			val bound = self.resolve_ast_type(b.type_ref);
-			if (self.types.type_kind(bound) in [DataType.POINTER, DataType.ARRAY]) {
-				self.emit_type(b.type_ref, DeclDiag.assoc_type_must_be_named(b.name));
-				continue;
-			}
-			self.symtab.set_assoc_type(struct_name, b.name, bound);
-		}
-
-		for (required in trait_info.assoc_types) {
-			if (self.symtab.find_assoc_type(struct_name, required) is .NONE) {
-				self.emit_decl(did, DeclDiag.missing_assoc_binding(trait_info.name, required));
-			}
-		}
-	}
-
-	pub fn apply_trait(&self, did: DeclId, im: AstImplDecl, struct_name: str): List<TraitMethod> {
-		var missing_defaults = List<TraitMethod>();
-		val t_opt = self.types.find_trait(im.trait_name);
-		if (t_opt is .NONE) {
-			self.emit_decl(did, DeclDiag.unknown_trait(im.trait_name));
-			return missing_defaults;
-		}
-		val t_id = t_opt.unwrap_or(TraitId(0));
-		val t_name = self.types[t_id].name;
-
-		self.trait_record_impl(t_opt, struct_name);
-
-		var effective = List<TraitMethod>();
-		var seen = HashSet<str>();
-		self.trait_effective(t_opt, effective, seen);
-
-		for (tm in effective) {
-			var have = false;
-			for (i in im.methods) {
-				val md = self.ast.decl_at(im.methods, i);
-				if (self.ast.decl(md).kind is AstDeclKind.Fn f) {
-					if (f.name == tm.name && f.params.len() == tm.arity
-						&& self.ast.fn_decl_receiver(md) == tm.receiver) {
-						have = true;
-						break;
-					}
-				}
-			}
-			if (have) continue;
-
-			if (!tm.has_default) {
-				self.emit_decl(did, DeclDiag.missing_trait_method(struct_name, tm.name, t_name));
-				continue;
-			}
-			missing_defaults += tm;
-		}
-		return missing_defaults;
-	}
+	pub fn apply_trait(&self, did: DeclId, im: AstImplDecl, struct_name: str): List<TraitMethod> =>
+		self.resolver.apply_trait(did, im, struct_name);
 }

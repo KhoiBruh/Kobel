@@ -196,9 +196,7 @@ impl DeclarationCollector {
 
 	pub fn collect_object(&self, did: DeclId) {
 		if (self.ast.decl(did).kind is AstDeclKind.Object obj) {
-			val obj_sym_opt = self.symtab.lookup_in_module(self.resolver.current_module, obj.name);
-			if (obj_sym_opt is .NONE) return;
-			val obj_sym_id = obj_sym_opt.unwrap_or(SymbolId(0));
+			val obj_sym_id = self.symtab.lookup_in_module(self.resolver.current_module, obj.name) ?: return;
 			val obj_sym = self.symtab[obj_sym_id];
 			if (obj_sym.kind != SymbolKind.OBJECT) return;
 			val sid_opt = self.types.struct_id_of(obj_sym.type_id);
@@ -267,9 +265,7 @@ impl DeclarationCollector {
 			val c_name = self.effective_c_name(did, s.name, s.type_params.empty());
 			val st = StructType(s.name, c_name, List<StructField>(), List<MethodId>(), self.resolver.current_module, false);
 			val s_type = self.types.add_struct_raw(st, 0, 1);
-			val sid_opt = self.types.struct_id_of(s_type);
-			if (sid_opt is .NONE) return;
-			val sid = sid_opt.unwrap_or(StructId(0));
+			val sid = self.types.struct_id_of(s_type) ?: return;
 			val ok = self.symtab.define_global(
 				Symbol(s.name, c_name, SymbolKind.STRUCT, s_type, false, s.public, d.span.line, d.span.col, Option<DeclId>.SOME(did))
 			);
@@ -347,8 +343,10 @@ impl DeclarationCollector {
 	pub fn collect_enum(&self, did: DeclId) {
 		val d = self.ast.decl(did);
 		if (d.kind is AstDeclKind.Enum e) {
-			val under_type = if (e.underlying_type.is_some()) self.resolve_ast_type(e.underlying_type.unwrap_or(TypeRefId(0)))
-				else self.types.t_i32();
+			val under_type = when (e.underlying_type) {
+				is .SOME ut -> self.resolve_ast_type(ut.value);
+				is .NONE -> self.types.t_i32();
+			};
 
 			val is_payload = self.enum_has_payload(e.members);
 			if (is_payload) {
@@ -494,9 +492,7 @@ impl DeclarationCollector {
 			val v_c = "${c_name}__${m.name}";
 			val v_st = StructType(v_name, v_c, List<StructField>(), List<MethodId>(), self.resolver.current_module, false);
 			val v_ty = self.types.add_struct_raw(v_st, 0, 1);
-			val v_sid_opt = self.types.struct_id_of(v_ty);
-			if (v_sid_opt is .NONE) continue;
-			val v_sid = v_sid_opt.unwrap_or(StructId(0));
+			val v_sid = self.types.struct_id_of(v_ty) ?: continue;
 			var v_fields = List<StructField>();
 			for (j in m.payload) {
 				val f = self.ast.enum_field_at(m.payload, j);
@@ -678,7 +674,10 @@ impl DeclarationCollector {
 		val existing = self.symtab.lookup_in_module(self.resolver.current_module, td.name);
 		if (existing is .SOME ex) {
 			val ex_decl = self.symtab[ex.value].decl;
-			val same = if (ex_decl.is_some()) ex_decl.unwrap_or(DeclId(0)) == did else false;
+			val same = when (ex_decl) {
+				is .SOME ed -> ed.value == did;
+				is .NONE -> false;
+			};
 			if (!same) {
 				self.emit_span(sp, DeclDiag.duplicate_decl("type", td.name));
 			}

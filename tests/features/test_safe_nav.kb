@@ -60,6 +60,14 @@ fn test_member_early_return(mid: *Middle): i32 {
 	return mid.inner.count;
 }
 
+struct InnerRef {
+	pub inner: *Inner
+}
+
+fn read_borrowed_count(*item: Inner): i32 {
+	return item.count;
+}
+
 fn run_tests(): i32 {
 	var in1 = Inner(true, ItemKind.SECOND, 42, "hello");
 	var mid1 = Middle(in1);
@@ -165,6 +173,10 @@ fn run_tests(): i32 {
 		yield in1;
 	};
 	if (got_err_ok.count != 42) return 39;
+
+	// 15. Auto-deref passing a *T struct field to a *p: T borrow parameter
+	val iref = InnerRef(in1);
+	if (read_borrowed_count(iref.inner) != 42) return 40;
 
 	return 0;
 }

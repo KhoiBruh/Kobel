@@ -346,7 +346,10 @@ fn expr_start_pos(ast: *AstStore, eid: ExprId): Pair<usz, usz> {
 		is AstExprKind.Index ix -> expr_start_pos(ast, ix.target);
 		is AstExprKind.Call cl -> expr_start_pos(ast, cl.callee);
 		is AstExprKind.Cast cs -> expr_start_pos(ast, cs.expr);
-		is AstExprKind.Is ise -> if (ise.expr.is_some()) expr_start_pos(ast, ise.expr.unwrap_or(ExprId(0))) else Pair(node.span.line, node.span.col);
+		is AstExprKind.Is ise -> when (ise.expr) {
+			is .SOME e -> expr_start_pos(ast, e.value);
+			is .NONE -> Pair(node.span.line, node.span.col);
+		};
 		is AstExprKind.Update u -> expr_start_pos(ast, u.target);
 		is AstExprKind.Unary un -> {
 			if (un.is_postfix) yield expr_start_pos(ast, un.operand);
@@ -585,7 +588,10 @@ fn expr_has_side_effect(ast: *AstStore, eid: ExprId): bool {
 		is AstExprKind.Index ix -> expr_has_side_effect(ast, ix.target) || expr_has_side_effect(ast, ix.index);
 		is AstExprKind.Cast cs -> expr_has_side_effect(ast, cs.expr);
 		is AstExprKind.Group g -> expr_has_side_effect(ast, g.expr);
-		is AstExprKind.Is ise -> if (ise.expr.is_some()) expr_has_side_effect(ast, ise.expr.unwrap_or(ExprId(0))) else false;
+		is AstExprKind.Is ise -> when (ise.expr) {
+			is .SOME e -> expr_has_side_effect(ast, e.value);
+			is .NONE -> false;
+		};
 		is AstExprKind.If ie -> expr_has_side_effect(ast, ie.condition)
 			|| expr_has_side_effect(ast, ie.then_branch)
 			|| expr_has_side_effect(ast, ie.else_branch);
@@ -811,9 +817,7 @@ impl LintCollector {
 
 	fn is_bool_expr(*self, eid: ExprId): bool {
 		if (!self.has_symtab || self.types == null || self.symtab == null) return true;
-		val ty_opt = self.symtab.get_expr_type(eid);
-		if (ty_opt is .NONE) return true;
-		val ty = ty_opt.unwrap_or(TypeId(0));
+		val ty = self.symtab.get_expr_type(eid) ?: return true;
 		return self.types.type_kind(ty) == DataType.BOOL;
 	}
 
@@ -908,8 +912,8 @@ impl LintCollector {
 	}
 
 	fn check_prefer_expression_body(&self, did: DeclId, name: str, body_opt: Option<StmtId>) {
-		if (name == "main" || body_opt.is_none()) return;
-		val body_sid = body_opt.unwrap_or(StmtId(0));
+		if (name == "main") return;
+		val body_sid = body_opt ?: return;
 		if (self.ast[body_sid].kind is AstStmtKind.Block blk && blk.statements.count == 1) {
 			val only = self.ast.stmt_at(blk.statements, 0);
 			if (self.ast[only].kind is AstStmtKind.Return ret && ret.value is .SOME rv) {
@@ -981,13 +985,12 @@ impl LintCollector {
 	}
 
 	fn check_trailing_return(&self, ret_ty_opt: Option<TypeRefId>, body_opt: Option<StmtId>) {
-		if (body_opt.is_none()) return;
+		val body_sid = body_opt ?: return;
 		if (ret_ty_opt is .SOME rt && self.ast.type_span(rt.value).file_id > 0) {
 			if (self.ast[rt.value].kind is AstTypeKind.Named nt) {
 				if (nt.name != "none" && nt.name != "void") return;
 			} else return;
 		}
-		val body_sid = body_opt.unwrap_or(StmtId(0));
 		if (self.ast[body_sid].kind is AstStmtKind.Block blk && !blk.statements.empty()) {
 			val last_stmt = self.ast.stmt_at(blk.statements, blk.statements.count - 1);
 			if (self.ast[last_stmt].kind is AstStmtKind.Return ret && ret.value.is_none()) {
@@ -1098,8 +1101,7 @@ impl LintCollector {
 	fn check_redundant_else(&self, if_sid: StmtId, then_b: StmtId, else_opt: Option<StmtId>, in_block: bool, is_else_if_child: bool) {
 		if (!in_block || is_else_if_child) return;
 		if (if_sid.value in self.handled_bool_if_ids) return;
-		if (else_opt is .NONE) return;
-		val eb_id = else_opt.unwrap_or(StmtId(0));
+		val eb_id = else_opt ?: return;
 		val ebk = self.ast[eb_id].kind;
 		if (ebk is AstStmtKind.If) return;
 		if (ebk is AstStmtKind.Block eb && eb.statements.empty()) return;
@@ -1166,8 +1168,7 @@ impl LintCollector {
 			}
 		}
 
-		if (inner_opt is .NONE) return;
-		val inner_sid = inner_opt.unwrap_or(StmtId(0));
+		val inner_sid = inner_opt ?: return;
 		if (self.ast[inner_sid].kind is AstStmtKind.If inner) {
 			if (inner.else_branch.is_some()) return;
 			// Keep brace safety when outer wasn't directly inside a block
@@ -1229,11 +1230,9 @@ impl LintCollector {
 		val s0k = self.ast[s0].kind;
 		val s1k = self.ast[s1].kind;
 		if (s0k is AstStmtKind.VarDecl vd && s1k is AstStmtKind.Return ret) {
-			if (vd.initializer is .NONE) return false;
+			val init_id = vd.initializer ?: return false;
 			if (vd.type_annotation is .SOME ta && self.ast.type_span(ta.value).file_id > 0) return false;
-			if (ret.value is .NONE) return false;
-			val init_id = vd.initializer.unwrap_or(ExprId(0));
-			val ret_val = ret.value.unwrap_or(ExprId(0));
+			val ret_val = ret.value ?: return false;
 
 			val ret_inner = self.ast.unwrap_group(ret_val);
 			if (self.ast[ret_inner].kind is AstExprKind.Ident ret_id) {
@@ -1379,11 +1378,8 @@ impl LintCollector {
 	fn check_redundant_cast(&self, eid: ExprId, src_expr: ExprId, target_ty: TypeRefId) {
 		if (!self.has_symtab || self.in_generic || self.types == null || self.symtab == null) return;
 		if (is_untyped_num_lit(self.ast, src_expr)) return;
-		val src_opt = self.symtab.get_expr_type(src_expr);
-		val dst_opt = self.symtab.get_expr_type(eid);
-		if (src_opt is .NONE || dst_opt is .NONE) return;
-		val src_ty = src_opt.unwrap_or(TypeId(0));
-		val dst_ty = dst_opt.unwrap_or(TypeId(0));
+		val src_ty = self.symtab.get_expr_type(src_expr) ?: return;
+		val dst_ty = self.symtab.get_expr_type(eid) ?: return;
 		if (self.types.type_kind(src_ty) == DataType.NONE || self.types.type_kind(dst_ty) == DataType.NONE) return;
 		if (!self.types.equals(src_ty, dst_ty)) return;
 
@@ -1408,8 +1404,8 @@ impl LintCollector {
 	}
 
 	fn check_single_arm_when(&self, eid: ExprId, cond_opt: Option<ExprId>, arms: AstRange) {
-		if (cond_opt is .NONE || arms.count != 2) return;
-		val cond = cond_opt.unwrap_or(ExprId(0));
+		if (arms.count != 2) return;
+		val cond = cond_opt ?: return;
 		val arm0 = self.ast.when_arm_at(arms, 0);
 		val arm1 = self.ast.when_arm_at(arms, 1);
 		if (arm0.is_else || arm0.patterns.count != 1 || !arm1.is_else) return;
@@ -1474,77 +1470,28 @@ impl LintCollector {
 	fn walk_expr(&self, eid: ExprId) {
 		self.run_kblint_expr_rules(eid);
 		when (self.ast[eid].kind) {
-			is AstExprKind.Binary b -> {
-				self.walk_expr(b.left);
-				self.walk_expr(b.right);
-			}
-			is AstExprKind.Elvis el -> {
-				self.walk_expr(el.lhs);
-				self.walk_es(el.rhs);
-			}
 			is AstExprKind.Unary u -> {
 				self.check_unnecessary_unwrap(eid, u.op, u.is_postfix);
 				self.walk_expr(u.operand);
-			}
-			is AstExprKind.Call c -> {
-				self.walk_expr(c.callee);
-				for (i in c.args) self.walk_expr(self.ast.expr_at(c.args, i));
-			}
-			is AstExprKind.Member m -> self.walk_expr(m.object);
-			is AstExprKind.Index ix -> {
-				self.walk_expr(ix.target);
-				self.walk_expr(ix.index);
-			}
-			is AstExprKind.Assign a -> {
-				self.walk_expr(a.target);
-				self.walk_expr(a.value);
 			}
 			is AstExprKind.Cast cs -> {
 				self.check_redundant_cast(eid, cs.expr, cs.target_type);
 				self.walk_expr(cs.expr);
 			}
-			is AstExprKind.Group g -> self.walk_expr(g.expr);
-			is AstExprKind.ArrayLit al -> {
-				for (i in al.elements) self.walk_expr(self.ast.expr_at(al.elements, i));
-			}
-			is AstExprKind.If ie -> {
-				self.walk_expr(ie.condition);
-				self.walk_expr(ie.then_branch);
-				self.walk_expr(ie.else_branch);
-			}
 			is AstExprKind.When we -> {
 				self.check_single_arm_when(eid, we.condition, we.arms);
-				if (we.condition is .SOME wc) self.walk_expr(wc.value);
-				for (i in we.arms) {
-					val arm = self.ast.when_arm_at(we.arms, i);
-					self.walk_es(arm.body);
-				}
+				walk_expr_children<LintCollector>(self.ast, self, eid, ::style_lint_expr, ::style_lint_stmt);
 			}
-			is AstExprKind.Interp ip -> {
-				for (i in ip.parts) {
-					val part = self.ast.interp_part_at(ip.parts, i);
-					if (part is InterpPart.Hole h) self.walk_expr(h.expr);
-				}
-			}
-			is AstExprKind.Is ise -> {
-				if (ise.expr is .SOME ex) self.walk_expr(ex.value);
-			}
-			is AstExprKind.Lambda lam -> self.walk_es(lam.body);
-			is AstExprKind.Catch ce -> {
-				self.walk_expr(ce.expr);
-				self.walk_es(ce.handler);
-			}
-			else -> {}
+			else -> walk_expr_children<LintCollector>(self.ast, self, eid, ::style_lint_expr, ::style_lint_stmt);
 		}
 	}
 
 	fn owned_resource_release_method(*self, ty_opt: Option<TypeId>): str {
-		if (ty_opt is .NONE) return "";
-		val t = ty_opt.unwrap_or(TypeId(0));
+		val t = ty_opt ?: return "";
 		val ts = self.types ?: return "";
 		if (ts[t].data is TypePayload.Struct sp) {
 			if (ts.struct_needs_drop(sp.sid)) return "";
-			val cname = ts[sp.sid].c_name;
+			val cname = ts.struct_ptr(sp.sid).c_name;
 			if (
 				cname.starts_with("std__collections__List_") ||
 				cname.starts_with("std__collections__HashMap_") ||
@@ -1613,16 +1560,30 @@ impl LintCollector {
 				yield false;
 			}
 			is AstStmtKind.Expr es -> self.expr_mentions_ident(es.expr, name);
-			is AstStmtKind.VarDecl vd -> if (vd.initializer.is_some()) self.expr_mentions_ident(vd.initializer.unwrap_or(ExprId(0)), name) else false;
+			is AstStmtKind.VarDecl vd -> when (vd.initializer) {
+				is .SOME vi -> self.expr_mentions_ident(vi.value, name);
+				is .NONE -> false;
+			};
 			is AstStmtKind.DestructDecl dd -> self.expr_mentions_ident(dd.initializer, name);
 			is AstStmtKind.If ifs -> self.expr_mentions_ident(ifs.condition, name)
 				|| self.stmt_mentions_ident(ifs.then_branch, name)
-				|| (if (ifs.else_branch.is_some()) self.stmt_mentions_ident(ifs.else_branch.unwrap_or(StmtId(0)), name) else false);
+				|| when (ifs.else_branch) {
+					is .SOME eb -> self.stmt_mentions_ident(eb.value, name);
+					is .NONE -> false;
+				};
 			is AstStmtKind.While ws -> self.expr_mentions_ident(ws.condition, name) || self.stmt_mentions_ident(ws.body, name);
-			is AstStmtKind.For fs -> (if (fs.iterable.is_some()) self.expr_mentions_ident(fs.iterable.unwrap_or(ExprId(0)), name) else false)
-				|| self.stmt_mentions_ident(fs.body, name);
-			is AstStmtKind.Return rs -> if (rs.value.is_some()) self.expr_mentions_ident(rs.value.unwrap_or(ExprId(0)), name) else false;
-			is AstStmtKind.Yield ys -> if (ys.value.is_some()) self.expr_mentions_ident(ys.value.unwrap_or(ExprId(0)), name) else false;
+			is AstStmtKind.For fs -> when (fs.iterable) {
+				is .SOME it -> self.expr_mentions_ident(it.value, name);
+				is .NONE -> false;
+			} || self.stmt_mentions_ident(fs.body, name);
+			is AstStmtKind.Return rs -> when (rs.value) {
+				is .SOME rv -> self.expr_mentions_ident(rv.value, name);
+				is .NONE -> false;
+			};
+			is AstStmtKind.Yield ys -> when (ys.value) {
+				is .SOME yv -> self.expr_mentions_ident(yv.value, name);
+				is .NONE -> false;
+			};
 			is AstStmtKind.Defer ds -> self.stmt_mentions_ident(ds.body, name);
 			is AstStmtKind.When wh -> {
 				if (wh.condition is .SOME wc && self.expr_mentions_ident(wc.value, name)) yield true;
@@ -1705,18 +1666,32 @@ impl LintCollector {
 				yield false;
 			}
 			is AstStmtKind.Expr es -> self.expr_releases_or_transfers_var(es.expr, name);
-			is AstStmtKind.VarDecl vd -> if (vd.initializer.is_some()) self.expr_mentions_ident(vd.initializer.unwrap_or(ExprId(0)), name) else false;
+			is AstStmtKind.VarDecl vd -> when (vd.initializer) {
+				is .SOME vi -> self.expr_mentions_ident(vi.value, name);
+				is .NONE -> false;
+			};
 			is AstStmtKind.DestructDecl dd -> self.expr_mentions_ident(dd.initializer, name);
-			is AstStmtKind.Return rs -> if (rs.value.is_some()) self.expr_mentions_ident(rs.value.unwrap_or(ExprId(0)), name) else false;
-			is AstStmtKind.Yield ys -> if (ys.value.is_some()) self.expr_mentions_ident(ys.value.unwrap_or(ExprId(0)), name) else false;
+			is AstStmtKind.Return rs -> when (rs.value) {
+				is .SOME rv -> self.expr_mentions_ident(rv.value, name);
+				is .NONE -> false;
+			};
+			is AstStmtKind.Yield ys -> when (ys.value) {
+				is .SOME yv -> self.expr_mentions_ident(yv.value, name);
+				is .NONE -> false;
+			};
 			is AstStmtKind.Defer ds -> self.stmt_releases_or_transfers_var(ds.body, name);
 			is AstStmtKind.If ifs -> self.expr_releases_or_transfers_var(ifs.condition, name)
 				|| self.stmt_releases_or_transfers_var(ifs.then_branch, name)
-				|| (if (ifs.else_branch.is_some()) self.stmt_releases_or_transfers_var(ifs.else_branch.unwrap_or(StmtId(0)), name) else false);
+				|| when (ifs.else_branch) {
+					is .SOME eb -> self.stmt_releases_or_transfers_var(eb.value, name);
+					is .NONE -> false;
+				};
 			is AstStmtKind.While ws -> self.expr_releases_or_transfers_var(ws.condition, name)
 				|| self.stmt_releases_or_transfers_var(ws.body, name);
-			is AstStmtKind.For fs -> (if (fs.iterable.is_some()) self.expr_releases_or_transfers_var(fs.iterable.unwrap_or(ExprId(0)), name) else false)
-				|| self.stmt_releases_or_transfers_var(fs.body, name);
+			is AstStmtKind.For fs -> when (fs.iterable) {
+				is .SOME it -> self.expr_releases_or_transfers_var(it.value, name);
+				is .NONE -> false;
+			} || self.stmt_releases_or_transfers_var(fs.body, name);
 			is AstStmtKind.When wh -> {
 				if (wh.condition is .SOME wc && self.expr_releases_or_transfers_var(wc.value, name)) yield true;
 				for (i in wh.arms) {
@@ -1737,8 +1712,8 @@ impl LintCollector {
 		next_idx: u32
 	) {
 		if (!self.has_symtab || self.in_generic) return;
-		if (name.empty() || name.starts_with("_") || init_opt.is_none()) return;
-		val init_id = init_opt.unwrap_or(ExprId(0));
+		if (name.empty() || name.starts_with("_")) return;
+		val init_id = init_opt ?: return;
 
 		val init_raw = self.ast.unwrap_group(init_id);
 		if (self.ast[init_raw].kind !is AstExprKind.Call) return;
@@ -1838,31 +1813,7 @@ impl LintCollector {
 					);
 				}
 			}
-			is AstStmtKind.While ws -> {
-				self.walk_expr(ws.condition);
-				self.walk_stmt(ws.body, self.ast[ws.body].kind is AstStmtKind.Block, false);
-			}
-			is AstStmtKind.For fs -> {
-				if (fs.iterable is .SOME it) self.walk_expr(it.value);
-				if (fs.range_start is .SOME rs) self.walk_expr(rs.value);
-				if (fs.range_end is .SOME re) self.walk_expr(re.value);
-				self.walk_stmt(fs.body, self.ast[fs.body].kind is AstStmtKind.Block, false);
-			}
-			is AstStmtKind.Return rs -> {
-				if (rs.value is .SOME rv) self.walk_expr(rv.value);
-			}
-			is AstStmtKind.Yield ys -> {
-				if (ys.value is .SOME yv) self.walk_expr(yv.value);
-			}
-			is AstStmtKind.Defer ds -> self.walk_stmt(ds.body, self.ast[ds.body].kind is AstStmtKind.Block, false);
-			is AstStmtKind.When wh -> {
-				if (wh.condition is .SOME wc) self.walk_expr(wc.value);
-				for (i in wh.arms) {
-					val arm = self.ast.when_arm_at(wh.arms, i);
-					self.walk_es(arm.body);
-				}
-			}
-			else -> {}
+			else -> walk_stmt_children<LintCollector>(self.ast, self, sid, ::style_lint_expr, ::style_lint_stmt);
 		}
 	}
 
@@ -1930,6 +1881,9 @@ impl LintCollector {
 
 }
 
+fn style_lint_expr(c: &LintCollector, eid: ExprId): none => c.walk_expr(eid);
+fn style_lint_stmt(c: &LintCollector, sid: StmtId): none => c.walk_stmt(sid, c.ast[sid].kind is AstStmtKind.Block, false);
+
 pub fn collect_lint_diagnostics_and_fixes(
 	ast: *AstStore,
 	doc_ast: Option<DeclId>,
@@ -1944,8 +1898,7 @@ pub fn collect_lint_diagnostics_and_fixes(
 	ruleset: ?*KblintRuleSet = null,
 	lint_facts: ?*LspLintFacts = null
 ) {
-	if (doc_ast is .NONE) return;
-	val root = doc_ast.unwrap_or(DeclId(0));
+	val root = doc_ast ?: return;
 	val file_id = ast.decl_span(root).file_id;
 	var owned_rs = KblintRuleSet();
 	var active_rs = ruleset;

@@ -133,8 +133,7 @@ impl IrLowerer {
 	}
 
 	pub fn ensure_drop_glue(&self, ty_opt: Option<SemTypeId>): Option<FunctionId> {
-		if (ty_opt is .NONE) return .NONE;
-		val t = ty_opt.unwrap_or(SemTypeId(0));
+		val t = ty_opt ?: return .NONE;
 		if (!self.types.needs_drop(t)) return .NONE;
 		if (self.types[t].data is TypePayload.Struct sp) {
 			val st = self.types.struct_ptr(sp.sid);
@@ -233,8 +232,7 @@ impl IrLowerer {
 	}
 
 	pub fn lower_type(&self, ty_opt: Option<SemTypeId>): IrTypeId {
-		if (ty_opt is .NONE) return self.ir.void_ty();
-		val t = ty_opt.unwrap_or(SemTypeId(0));
+		val t = ty_opt ?: return self.ir.void_ty();
 		return self.lower_type_id(t);
 	}
 
@@ -343,8 +341,7 @@ impl IrLowerer {
 	}
 
 	pub fn lower_ast_type(&self, tid_opt: Option<TypeRefId>): IrTypeId {
-		if (tid_opt is .NONE) return self.ir.void_ty();
-		val tid = tid_opt.unwrap_or(TypeRefId(0));
+		val tid = tid_opt ?: return self.ir.void_ty();
 		val sem = self.type_ref_ty(tid);
 		if (sem is .SOME sv) return self.lower_type_id(sv.value);
 		val tk = self.ast.type_ref(tid).kind;

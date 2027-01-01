@@ -197,7 +197,7 @@ fn stmt_max_line(ast: *AstStore, sid: StmtId): usz {
 	return best;
 }
 
-fn stmt_end_pos(ast: *AstStore, *tokens: List<Token>, stmt: StmtId): Pair<usz, usz> {
+fn stmt_end_pos(ast: *AstStore, tokens: *List<Token>, stmt: StmtId): Pair<usz, usz> {
 	val node = ast[stmt];
 	val sl = if (node.span.line > 0) node.span.line else 1;
 	val sc = if (node.span.col > 0) node.span.col else 1;
@@ -245,150 +245,60 @@ fn stmt_end_pos(ast: *AstStore, *tokens: List<Token>, stmt: StmtId): Pair<usz, u
 	return Pair(fallback_l, find_line_end_col(tokens, fallback_l));
 }
 
-fn scan_unreachable_in_es(ast: *AstStore, es: ExprOrStmt, *tokens: List<Token>, out: &List<LspDiagnostic>) {
-	when (es) {
-		is .Expr e -> scan_unreachable_in_expr(ast, e.id, tokens, out);
-		is .Stmt s -> scan_unreachable_in_stmt(ast, s.id, tokens, out);
-	}
+struct UnreachableScanner {
+	ast: *AstStore,
+	tokens: *List<Token>,
+	out: &List<LspDiagnostic>
 }
 
-fn scan_unreachable_in_expr(ast: *AstStore, eid: ExprId, *tokens: List<Token>, out: &List<LspDiagnostic>) {
-	when (ast[eid].kind) {
-		is AstExprKind.Binary b -> {
-			scan_unreachable_in_expr(ast, b.left, tokens, out);
-			scan_unreachable_in_expr(ast, b.right, tokens, out);
-		}
-		is AstExprKind.Elvis el -> {
-			scan_unreachable_in_expr(ast, el.lhs, tokens, out);
-			scan_unreachable_in_es(ast, el.rhs, tokens, out);
-		}
-		is AstExprKind.Unary u -> scan_unreachable_in_expr(ast, u.operand, tokens, out);
-		is AstExprKind.Call c -> {
-			scan_unreachable_in_expr(ast, c.callee, tokens, out);
-			for (i in c.args) scan_unreachable_in_expr(ast, ast.expr_at(c.args, i), tokens, out);
-		}
-		is AstExprKind.Member m -> scan_unreachable_in_expr(ast, m.object, tokens, out);
-		is AstExprKind.Index ix -> {
-			scan_unreachable_in_expr(ast, ix.target, tokens, out);
-			scan_unreachable_in_expr(ast, ix.index, tokens, out);
-		}
-		is AstExprKind.Assign a -> {
-			scan_unreachable_in_expr(ast, a.target, tokens, out);
-			scan_unreachable_in_expr(ast, a.value, tokens, out);
-		}
-		is AstExprKind.Cast cs -> scan_unreachable_in_expr(ast, cs.expr, tokens, out);
-		is AstExprKind.Group g -> scan_unreachable_in_expr(ast, g.expr, tokens, out);
-		is AstExprKind.ArrayLit al -> {
-			for (i in al.elements) scan_unreachable_in_expr(ast, ast.expr_at(al.elements, i), tokens, out);
-		}
-		is AstExprKind.If ie -> {
-			scan_unreachable_in_expr(ast, ie.condition, tokens, out);
-			scan_unreachable_in_expr(ast, ie.then_branch, tokens, out);
-			scan_unreachable_in_expr(ast, ie.else_branch, tokens, out);
-		}
-		is AstExprKind.When we -> {
-			if (we.condition is .SOME wc) scan_unreachable_in_expr(ast, wc.value, tokens, out);
-			for (i in we.arms) {
-				val arm = ast.when_arm_at(we.arms, i);
-				scan_unreachable_in_es(ast, arm.body, tokens, out);
-			}
-		}
-		is AstExprKind.Interp ip -> {
-			for (i in ip.parts) {
-				val part = ast.interp_part_at(ip.parts, i);
-				if (part is InterpPart.Hole h) scan_unreachable_in_expr(ast, h.expr, tokens, out);
-			}
-		}
-		is AstExprKind.Is ise -> {
-			if (ise.expr is .SOME ex) scan_unreachable_in_expr(ast, ex.value, tokens, out);
-		}
-		is AstExprKind.Lambda lam -> scan_unreachable_in_es(ast, lam.body, tokens, out);
-		is AstExprKind.Catch ce -> {
-			scan_unreachable_in_expr(ast, ce.expr, tokens, out);
-			scan_unreachable_in_es(ast, ce.handler, tokens, out);
-		}
-		else -> {}
-	}
+fn scan_unreachable_expr(s: &UnreachableScanner, eid: ExprId) {
+	walk_expr_children<UnreachableScanner>(s.ast, s, eid, ::scan_unreachable_expr, ::scan_unreachable_stmt);
 }
 
-fn scan_unreachable_in_stmt(ast: *AstStore, sid: StmtId, *tokens: List<Token>, out: &List<LspDiagnostic>) {
-	when (ast[sid].kind) {
-		is AstStmtKind.Block blk -> {
-			var has_diverged = false;
-			var div_idx: u32 = 0;
-			for (i in blk.statements) {
-				val st = ast.stmt_at(blk.statements, i);
-				scan_unreachable_in_stmt(ast, st, tokens, out);
-				if (stmt_always_diverges_lsp(ast, st)) {
-					div_idx = i;
-					has_diverged = true;
-					break;
-				}
-			}
-			if (has_diverged && div_idx + 1 < blk.statements.count) {
-				val first_dead = ast.stmt_at(blk.statements, div_idx + 1);
-				val last_dead = ast.stmt_at(blk.statements, blk.statements.count - 1);
-				val fd_sp = ast.stmt_span(first_dead);
-				val l0 = if (fd_sp.line > 0) fd_sp.line - 1 else 0;
-				val c0 = if (fd_sp.col > 0) fd_sp.col - 1 else 0;
-				val (end_l1, end_c1) = stmt_end_pos(ast, tokens, last_dead);
-				val end_l0 = if (end_l1 > 0) end_l1 - 1 else l0;
-				var end_c0 = if (end_c1 > 0) end_c1 - 1 else c0 + 1;
-				if (end_l0 == l0 && end_c0 <= c0) end_c0 = c0 + 1;
-				out += make_dead_diag(l0, c0, end_l0, end_c0, "Unreachable code", "unreachable-code");
+fn scan_unreachable_stmt(s: &UnreachableScanner, sid: StmtId) {
+	if (s.ast[sid].kind is AstStmtKind.Block blk) {
+		var has_diverged = false;
+		var div_idx: u32 = 0;
+		for (i in blk.statements) {
+			val st = s.ast.stmt_at(blk.statements, i);
+			scan_unreachable_stmt(s, st);
+			if (stmt_always_diverges_lsp(s.ast, st)) {
+				div_idx = i;
+				has_diverged = true;
+				break;
 			}
 		}
-		is AstStmtKind.Expr es -> scan_unreachable_in_expr(ast, es.expr, tokens, out);
-		is AstStmtKind.VarDecl vd -> {
-			if (vd.initializer is .SOME vi) scan_unreachable_in_expr(ast, vi.value, tokens, out);
+		if (has_diverged && div_idx + 1 < blk.statements.count) {
+			val first_dead = s.ast.stmt_at(blk.statements, div_idx + 1);
+			val last_dead = s.ast.stmt_at(blk.statements, blk.statements.count - 1);
+			val fd_sp = s.ast.stmt_span(first_dead);
+			val l0 = if (fd_sp.line > 0) fd_sp.line - 1 else 0;
+			val c0 = if (fd_sp.col > 0) fd_sp.col - 1 else 0;
+			val (end_l1, end_c1) = stmt_end_pos(s.ast, s.tokens, last_dead);
+			val end_l0 = if (end_l1 > 0) end_l1 - 1 else l0;
+			var end_c0 = if (end_c1 > 0) end_c1 - 1 else c0 + 1;
+			if (end_l0 == l0 && end_c0 <= c0) end_c0 = c0 + 1;
+			s.out += make_dead_diag(l0, c0, end_l0, end_c0, "Unreachable code", "unreachable-code");
 		}
-		is AstStmtKind.DestructDecl dd -> scan_unreachable_in_expr(ast, dd.initializer, tokens, out);
-		is AstStmtKind.If ifs -> {
-			scan_unreachable_in_expr(ast, ifs.condition, tokens, out);
-			scan_unreachable_in_stmt(ast, ifs.then_branch, tokens, out);
-			if (ifs.else_branch is .SOME eb) scan_unreachable_in_stmt(ast, eb.value, tokens, out);
-		}
-		is AstStmtKind.While ws -> {
-			scan_unreachable_in_expr(ast, ws.condition, tokens, out);
-			scan_unreachable_in_stmt(ast, ws.body, tokens, out);
-		}
-		is AstStmtKind.For fs -> {
-			if (fs.iterable is .SOME it) scan_unreachable_in_expr(ast, it.value, tokens, out);
-			if (fs.range_start is .SOME rs) scan_unreachable_in_expr(ast, rs.value, tokens, out);
-			if (fs.range_end is .SOME re) scan_unreachable_in_expr(ast, re.value, tokens, out);
-			scan_unreachable_in_stmt(ast, fs.body, tokens, out);
-		}
-		is AstStmtKind.Return rs -> {
-			if (rs.value is .SOME rv) scan_unreachable_in_expr(ast, rv.value, tokens, out);
-		}
-		is AstStmtKind.Yield ys -> {
-			if (ys.value is .SOME yv) scan_unreachable_in_expr(ast, yv.value, tokens, out);
-		}
-		is AstStmtKind.Defer ds -> scan_unreachable_in_stmt(ast, ds.body, tokens, out);
-		is AstStmtKind.When wh -> {
-			if (wh.condition is .SOME wc) scan_unreachable_in_expr(ast, wc.value, tokens, out);
-			for (i in wh.arms) {
-				val arm = ast.when_arm_at(wh.arms, i);
-				scan_unreachable_in_es(ast, arm.body, tokens, out);
-			}
-		}
-		else -> {}
+		return;
 	}
+	walk_stmt_children<UnreachableScanner>(s.ast, s, sid, ::scan_unreachable_expr, ::scan_unreachable_stmt);
 }
 
 fn collect_unreachable_in_doc(ast: *AstStore, doc_ast: DeclId, *tokens: List<Token>, out: &List<LspDiagnostic>) {
+	var sc = UnreachableScanner(ast, tokens, out);
 	if (ast[doc_ast].kind is AstDeclKind.Program prog) {
 		for (i in prog.decls) {
 			val decl = ast.decl_at(prog.decls, i);
 			when (ast[decl].kind) {
 				is AstDeclKind.Fn f -> {
-					if (f.body is .SOME b) scan_unreachable_in_stmt(ast, b.value, tokens, out);
+					if (f.body is .SOME b) scan_unreachable_stmt(sc, b.value);
 				}
 				is AstDeclKind.Impl im -> {
 					for (j in im.methods) {
 						val mk = ast[ast.decl_at(im.methods, j)].kind;
 						if (mk is AstDeclKind.Fn mf && mf.body is .SOME mb) {
-							scan_unreachable_in_stmt(ast, mb.value, tokens, out);
+							scan_unreachable_stmt(sc, mb.value);
 						}
 					}
 				}
@@ -396,13 +306,13 @@ fn collect_unreachable_in_doc(ast: *AstStore, doc_ast: DeclId, *tokens: List<Tok
 					for (j in obj.consts) {
 						val ck = ast[ast.decl_at(obj.consts, j)].kind;
 						if (ck is AstDeclKind.Const oc && oc.value is .SOME ov) {
-							scan_unreachable_in_expr(ast, ov.value, tokens, out);
+							scan_unreachable_expr(sc, ov.value);
 						}
 					}
 					for (j in obj.methods) {
 						val mk = ast[ast.decl_at(obj.methods, j)].kind;
 						if (mk is AstDeclKind.Fn mf && mf.body is .SOME mb) {
-							scan_unreachable_in_stmt(ast, mb.value, tokens, out);
+							scan_unreachable_stmt(sc, mb.value);
 						}
 					}
 				}
@@ -410,17 +320,17 @@ fn collect_unreachable_in_doc(ast: *AstStore, doc_ast: DeclId, *tokens: List<Tok
 					for (j in tr.methods) {
 						val mk = ast[ast.decl_at(tr.methods, j)].kind;
 						if (mk is AstDeclKind.Fn tm && tm.body is .SOME tb) {
-							scan_unreachable_in_stmt(ast, tb.value, tokens, out);
+							scan_unreachable_stmt(sc, tb.value);
 						}
 					}
 				}
 				is AstDeclKind.Const c -> {
-					if (c.value is .SOME cv) scan_unreachable_in_expr(ast, cv.value, tokens, out);
+					if (c.value is .SOME cv) scan_unreachable_expr(sc, cv.value);
 				}
 				is AstDeclKind.Struct st -> {
 					for (j in st.fields) {
 						val fld = ast.struct_field_at(st.fields, j);
-						if (fld.default_val is .SOME dv) scan_unreachable_in_expr(ast, dv.value, tokens, out);
+						if (fld.default_val is .SOME dv) scan_unreachable_expr(sc, dv.value);
 					}
 				}
 				else -> {}

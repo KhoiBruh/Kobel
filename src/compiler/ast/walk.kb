@@ -1,0 +1,142 @@
+mod compiler.ast;
+
+/*
+ * ============================================================================
+ * compiler.ast.walk — Generic read-only AST child-traversal helpers
+ *
+ * Visitors implement only the expression/statement kinds they inspect and
+ * delegate every other node's children to `walk_expr_children` or
+ * `walk_stmt_children`. Zero heap allocation and static dispatch via `&C`.
+ * ============================================================================
+ */
+
+pub fn walk_es_with<C>(
+	ast: *AstStore,
+	ctx: &C,
+	es: ExprOrStmt,
+	on_expr: *fn(&C, ExprId) -> none,
+	on_stmt: *fn(&C, StmtId) -> none
+) {
+	when (es) {
+		is .Expr e -> on_expr(ctx, e.id);
+		is .Stmt s -> on_stmt(ctx, s.id);
+	}
+}
+
+pub fn walk_expr_children<C>(
+	ast: *AstStore,
+	ctx: &C,
+	eid: ExprId,
+	on_expr: *fn(&C, ExprId) -> none,
+	on_stmt: *fn(&C, StmtId) -> none
+) {
+	when (ast[eid].kind) {
+		is AstExprKind.Binary b -> {
+			on_expr(ctx, b.left);
+			on_expr(ctx, b.right);
+		}
+		is AstExprKind.Elvis el -> {
+			on_expr(ctx, el.lhs);
+			walk_es_with<C>(ast, ctx, el.rhs, on_expr, on_stmt);
+		}
+		is AstExprKind.Unary u -> on_expr(ctx, u.operand);
+		is AstExprKind.Call c -> {
+			on_expr(ctx, c.callee);
+			for (i in c.args) on_expr(ctx, ast.expr_at(c.args, i));
+		}
+		is AstExprKind.Member m -> on_expr(ctx, m.object);
+		is AstExprKind.Index ix -> {
+			on_expr(ctx, ix.target);
+			on_expr(ctx, ix.index);
+		}
+		is AstExprKind.Assign a -> {
+			on_expr(ctx, a.target);
+			on_expr(ctx, a.value);
+		}
+		is AstExprKind.Update u -> on_expr(ctx, u.target);
+		is AstExprKind.Cast cs -> on_expr(ctx, cs.expr);
+		is AstExprKind.Group g -> on_expr(ctx, g.expr);
+		is AstExprKind.Tuple t -> {
+			for (i in t.elements) on_expr(ctx, ast.expr_at(t.elements, i));
+		}
+		is AstExprKind.ArrayLit al -> {
+			for (i in al.elements) on_expr(ctx, ast.expr_at(al.elements, i));
+		}
+		is AstExprKind.If ie -> {
+			on_expr(ctx, ie.condition);
+			on_expr(ctx, ie.then_branch);
+			on_expr(ctx, ie.else_branch);
+		}
+		is AstExprKind.When we -> {
+			if (we.condition is .SOME wc) on_expr(ctx, wc.value);
+			for (i in we.arms) {
+				val arm = ast.when_arm_at(we.arms, i);
+				walk_es_with<C>(ast, ctx, arm.body, on_expr, on_stmt);
+			}
+		}
+		is AstExprKind.Interp ip -> {
+			for (i in ip.parts) {
+				val part = ast.interp_part_at(ip.parts, i);
+				if (part is InterpPart.Hole h) on_expr(ctx, h.expr);
+			}
+		}
+		is AstExprKind.Is ise -> {
+			if (ise.expr is .SOME ex) on_expr(ctx, ex.value);
+		}
+		is AstExprKind.Lambda lam -> walk_es_with<C>(ast, ctx, lam.body, on_expr, on_stmt);
+		is AstExprKind.Catch ce -> {
+			on_expr(ctx, ce.expr);
+			walk_es_with<C>(ast, ctx, ce.handler, on_expr, on_stmt);
+		}
+		else -> {}
+	}
+}
+
+pub fn walk_stmt_children<C>(
+	ast: *AstStore,
+	ctx: &C,
+	sid: StmtId,
+	on_expr: *fn(&C, ExprId) -> none,
+	on_stmt: *fn(&C, StmtId) -> none
+) {
+	when (ast[sid].kind) {
+		is AstStmtKind.Block blk -> {
+			for (i in blk.statements) on_stmt(ctx, ast.stmt_at(blk.statements, i));
+		}
+		is AstStmtKind.Expr es -> on_expr(ctx, es.expr);
+		is AstStmtKind.VarDecl vd -> {
+			if (vd.initializer is .SOME vi) on_expr(ctx, vi.value);
+		}
+		is AstStmtKind.DestructDecl dd -> on_expr(ctx, dd.initializer);
+		is AstStmtKind.If ifs -> {
+			on_expr(ctx, ifs.condition);
+			on_stmt(ctx, ifs.then_branch);
+			if (ifs.else_branch is .SOME eb) on_stmt(ctx, eb.value);
+		}
+		is AstStmtKind.While ws -> {
+			on_expr(ctx, ws.condition);
+			on_stmt(ctx, ws.body);
+		}
+		is AstStmtKind.For fs -> {
+			if (fs.iterable is .SOME it) on_expr(ctx, it.value);
+			if (fs.range_start is .SOME rs) on_expr(ctx, rs.value);
+			if (fs.range_end is .SOME re) on_expr(ctx, re.value);
+			on_stmt(ctx, fs.body);
+		}
+		is AstStmtKind.Return rs -> {
+			if (rs.value is .SOME rv) on_expr(ctx, rv.value);
+		}
+		is AstStmtKind.Yield ys -> {
+			if (ys.value is .SOME yv) on_expr(ctx, yv.value);
+		}
+		is AstStmtKind.Defer ds -> on_stmt(ctx, ds.body);
+		is AstStmtKind.When wh -> {
+			if (wh.condition is .SOME wc) on_expr(ctx, wc.value);
+			for (i in wh.arms) {
+				val arm = ast.when_arm_at(wh.arms, i);
+				walk_es_with<C>(ast, ctx, arm.body, on_expr, on_stmt);
+			}
+		}
+		else -> {}
+	}
+}

@@ -88,15 +88,15 @@ impl Parser {
 					ptype = Option<TypeRefId>.SOME(self.parse_type());
 				}
 
-				val p_default = if (self.match_token(TokenType.EQUAL))
-					Option<ExprId>.SOME(self.parse_expression_bp(0))
-					else Option<ExprId>.NONE;
+				val p_default: Option<ExprId> = if (self.match_token(TokenType.EQUAL))
+					.SOME(self.parse_expression_bp(0))
+					else .NONE;
 				params += Param(pname.text, ptype, receiver, p_default);
 
 				if (!self.match_token(TokenType.COMMA)) break;
 				val last_pt = params.last()!.type_ref;
-				if (last_pt.is_some()) {
-					val lk = self.ast[last_pt.unwrap_or(TypeRefId(0))].kind;
+				if (last_pt is .SOME lpt) {
+					val lk = self.ast[lpt.value].kind;
 					if (lk is AstTypeKind.Variadic) {
 						self.emit(self.peek(), ParseDiag.variadic_must_be_last());
 					}

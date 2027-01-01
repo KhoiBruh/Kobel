@@ -153,9 +153,7 @@ impl TypeResolver {
 				st.fields += StructField("tag", self.types.t_i32(), 0, true, Option<ExprId>.NONE);
 			}
 			val s_type = self.types.add_struct(st);
-			val sid_opt = self.types.struct_id_of(s_type);
-			if (sid_opt is .NONE) return self.types.t_none();
-			val sid = sid_opt.unwrap_or(StructId(0));
+			val sid = self.types.struct_id_of(s_type) ?: return self.types.t_none();
 
 			val sym_id = self.symtab.alloc_symbol(
 				Symbol(
@@ -387,9 +385,7 @@ impl TypeResolver {
 			val v_c = "${cname}__${m.name}";
 			val v_st = StructType(v_name, v_c, List<StructField>(), List<MethodId>(), tmpl_mod, false);
 			val v_ty = self.types.add_struct_raw(v_st, 0, 1);
-			val v_sid_opt = self.types.struct_id_of(v_ty);
-			if (v_sid_opt is .NONE) continue;
-			val v_sid = v_sid_opt.unwrap_or(StructId(0));
+			val v_sid = self.types.struct_id_of(v_ty) ?: continue;
 			var v_fields = List<StructField>();
 			for (j in m.payload) {
 				val f = self.ast.enum_field_at(m.payload, j);
@@ -568,9 +564,10 @@ impl TypeResolver {
 		for (a in args) full_types += a;
 
 		val receiver = self.instance_receiver_type(tmpl);
-		val self_struct = if (receiver.is_some())
-			self.types.struct_id_of(receiver.unwrap_or(TypeId(0)))
-			else Option<StructId>.NONE;
+		val self_struct: Option<StructId> = when (receiver) {
+			is .SOME rv -> self.types.struct_id_of(rv.value);
+			is .NONE -> .NONE;
+		};
 		val prev_self = self.current_self_type;
 		if (receiver.is_some()) self.current_self_type = receiver;
 		val sig = self.make_fn_sig_env(tmpl.decl, full_names, full_types, receiver);
@@ -605,34 +602,32 @@ impl TypeResolver {
 	}
 
 	pub fn trait_record_impl(&self, tid_opt: Option<TraitId>, struct_name: str) {
-		if (tid_opt is .NONE) return;
-		val tid = tid_opt.unwrap_or(TraitId(0));
-		if (self.types[tid].has_impl(struct_name)) return;
+		val tid = tid_opt ?: return;
+		if (self.types.trait_ptr(tid).has_impl(struct_name)) return;
 		self.types.add_trait_impl(tid, struct_name);
-		val bases = self.types[tid].bases.clone();
+		val bases = self.types.trait_ptr(tid).bases.clone();
 		for (bname in bases) self.trait_record_impl(self.types.find_trait(bname), struct_name);
 	}
 
-	pub fn trait_effective(&self, tid_opt: Option<TraitId>, out: &List<TraitMethod>, seen: &HashSet<str>) {
-		if (tid_opt is .NONE) return;
-		val tid = tid_opt.unwrap_or(TraitId(0));
-		val tr = self.types[tid];
+	pub fn trait_effective(*self, tid_opt: Option<TraitId>, out: &List<TraitMethod>, seen: &HashSet<str>) {
+		val tid = tid_opt ?: return;
+		val tr = self.types.trait_ptr(tid);
 		if (tr.name in seen) return;
 		seen += tr.name;
 		for (bname in tr.bases) self.trait_effective(self.types.find_trait(bname), out, seen);
 		for (m in tr.methods) trait_put_method(out, m);
 	}
 
-	fn register_assoc_bindings(&self, did: DeclId, im: AstImplDecl, struct_name: str) {
-		val trait_opt = if (!im.trait_name.empty()) self.types.find_trait(im.trait_name)
-			else Option<TraitId>.NONE;
+	pub fn register_assoc_bindings(&self, did: DeclId, im: AstImplDecl, struct_name: str) {
+		val trait_opt: Option<TraitId> = if (!im.trait_name.empty()) self.types.find_trait(im.trait_name)
+			else .NONE;
 		if (trait_opt is .NONE) {
 			if (!im.assoc_bindings.empty()) {
 				self.emit_decl(did, DeclDiag.assoc_type_requires_trait());
 			}
 			return;
 		}
-		val trait_id = trait_opt.unwrap_or(TraitId(0));
+		val trait_id = trait_opt ?: return;
 		val trait_info = self.types[trait_id];
 
 		for (i in im.assoc_bindings) {
@@ -667,8 +662,8 @@ impl TypeResolver {
 			self.emit_decl(did, DeclDiag.unknown_trait(im.trait_name));
 			return missing_defaults;
 		}
-		val t_id = t_opt.unwrap_or(TraitId(0));
-		val t_name = self.types[t_id].name;
+		val t_id = t_opt ?: return missing_defaults;
+		val t_name = self.types.trait_ptr(t_id).name;
 
 		self.trait_record_impl(t_opt, struct_name);
 

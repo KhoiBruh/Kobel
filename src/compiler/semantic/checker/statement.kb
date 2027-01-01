@@ -74,8 +74,10 @@ impl BodyChecker {
 			}
 		}
 
-		val is_untyped_int_var = vd.type_annotation.is_none() && has_init
-			&& self.is_untyped_int_literal(vd.initializer.unwrap_or(ExprId(0)));
+		val is_untyped_int_var = vd.type_annotation.is_none() && when (vd.initializer) {
+			is .SOME iv0 -> self.is_untyped_int_literal(iv0.value);
+			is .NONE -> false;
+		};
 
 		if (vd.type_annotation.is_none() && has_init) {
 			self.set_stmt_var_type(sid, var_ty);
@@ -84,14 +86,13 @@ impl BodyChecker {
 		if (self.types.type_kind(var_ty) == DataType.FN) {
 			self.emit_span(sp, CheckDiag.lambda_stored_in_var());
 		}
-		if (has_init) self.consume_if_needs_drop(vd.initializer.unwrap_or(ExprId(0)), var_ty, sp);
+		if (vd.initializer is .SOME iv1) self.consume_if_needs_drop(iv1.value, var_ty, sp);
 
 		var sym = Symbol(vd.name, vd.name, SymbolKind.VAR, var_ty, vd.mutable, false, sp.line, sp.col, Option<DeclId>.NONE);
-		if (is_untyped_int_var) {
-			val iv = vd.initializer.unwrap_or(ExprId(0));
-			sym.untyped_int_decl = Option<StmtId>.SOME(sid);
-			sym.untyped_int_init = Option<ExprId>.SOME(iv);
-			sym.untyped_int_signed = self.is_neg_untyped_int_literal(iv);
+		if (is_untyped_int_var && vd.initializer is .SOME iv2) {
+			sym.untyped_int_decl = .SOME(sid);
+			sym.untyped_int_init = .SOME(iv2.value);
+			sym.untyped_int_signed = self.is_neg_untyped_int_literal(iv2.value);
 		}
 		if (vd.mutable && vd.initializer.is_some()) {
 			val v_key = self.loc_key("V", sp);
@@ -146,11 +147,11 @@ impl BodyChecker {
 		}
 
 		val sid_opt = self.types.struct_id_of(struct_ty);
-		if (sid_opt.is_none()) {
+		if (sid_opt is .NONE) {
 			self.emit_span(sp, CheckDiag.destruct_non_struct());
 			return .NONE;
 		}
-		val sid = sid_opt.unwrap_or(StructId(0));
+		val sid = sid_opt ?: return .NONE;
 		self.ensure_unpack_methods_ready(sid, struct_ty);
 		val methods = self.types.struct_ptr(sid).methods.clone();
 		var found_mi = Option<MethodId>.NONE;
@@ -197,16 +198,14 @@ impl BodyChecker {
 			}
 		}
 
-		if (found_mi.is_none()) {
+		if (found_mi is .NONE) {
 			self.emit_span(sp, CheckDiag.missing_unpack_op(self.types[sid].name, names.len));
 			return .NONE;
 		}
-		val mi_id = found_mi.unwrap_or(MethodId(0));
+		val mi_id = found_mi ?: return .NONE;
 		self.set_stmt_method(stmt_id, mi_id);
 
-		val fn_sig_opt = self.types.fn_sig_of(self.types[mi_id].fn_type);
-		if (fn_sig_opt is .NONE) return found_mi;
-		val fn_t = fn_sig_opt.unwrap_or(FnSigInfo(List<TypeId>(), self.types.t_none(), false));
+		val fn_t = self.types.fn_sig_of(self.types[mi_id].fn_type) ?: return .SOME(mi_id);
 
 		if (is_indexed) {
 			val elem_t = fn_t.return_type;
@@ -276,9 +275,7 @@ impl BodyChecker {
 	fn promote_to_non_null(&self, var_name: str) {
 		if (var_name.empty()) return;
 
-		val sym_opt = self.symtab.lookup(var_name);
-		if (sym_opt is .NONE) return;
-		val sid = sym_opt.unwrap_or(SymbolId(0));
+		val sid = self.symtab.lookup(var_name) ?: return;
 		val sym = self.symtab[sid];
 		if (self.types[sym.type_id].data is TypePayload.Pointer ptr_ty && ptr_ty.nullable) {
 			val non_null_ty = self.types.ptr_type(ptr_ty.pointee, ptr_ty.mutable);
@@ -437,7 +434,10 @@ impl BodyChecker {
 				val prev_elvis = self.ctx.expected.in_elvis_lhs;
 				self.ctx.expected.in_safe_nav = true;
 				self.ctx.expected.in_elvis_lhs = true;
-				val subj_ty = if (is_e.expr.is_some()) self.check_expr(is_e.expr.unwrap_or(ExprId(0))) else self.types.t_none();
+				val subj_ty = when (is_e.expr) {
+					is .SOME ie -> self.check_expr(ie.value);
+					is .NONE -> self.types.t_none();
+				};
 				self.ctx.expected.in_safe_nav = saved_safe_nav;
 				self.ctx.expected.in_elvis_lhs = prev_elvis;
 				val cast_ty_opt = self.check_is_pattern(Option<TypeId>.SOME(subj_ty), c, is_e);
@@ -602,8 +602,8 @@ impl BodyChecker {
 		var unpack_m = Option<MethodId>.NONE;
 
 		if (fs.is_range) {
-			val rs = fs.range_start.unwrap_or(ExprId(0));
-			val re = fs.range_end.unwrap_or(ExprId(0));
+			val rs = fs.range_start ?: return;
+			val re = fs.range_end ?: return;
 			var end_ty = self.check_expr(re);
 			var start_ty = self.types.t_none();
 			if (self.is_untyped_literal(re)) {
@@ -643,7 +643,7 @@ impl BodyChecker {
 				)
 			);
 		} else {
-			val it_expr = fs.iterable.unwrap_or(ExprId(0));
+			val it_expr = fs.iterable ?: return;
 			val raw_iter_ty = self.check_expr(it_expr);
 			var base_iter = raw_iter_ty;
 			if (self.types[base_iter].data is TypePayload.Pointer pp) {
@@ -843,9 +843,10 @@ impl BodyChecker {
 		if (ws.condition is .SOME c && self.expr_has_call(c.value)) {
 			self.emit_expr(c.value, CheckDiag.call_in_when_subject());
 		}
-		val cond_ty = if (ws.condition.is_some())
-			Option<TypeId>.SOME(self.check_expr(ws.condition.unwrap_or(ExprId(0))))
-			else Option<TypeId>.NONE;
+		val cond_ty: Option<TypeId> = when (ws.condition) {
+			is .SOME wc -> .SOME(self.check_expr(wc.value));
+			is .NONE -> .NONE;
+		};
 
 		val move_before = self.snapshot_move_state();
 		var merged = List<MoveStateEntry>();
@@ -910,8 +911,7 @@ impl BodyChecker {
 	}
 
 	fn struct_implements_iterable(*self, ty_opt: Option<TypeId>): bool {
-		if (ty_opt is .NONE) return false;
-		var cur = ty_opt.unwrap_or(TypeId(0));
+		var cur = ty_opt ?: return false;
 		if (self.types[cur].data is TypePayload.Pointer p) cur = p.pointee;
 		if (self.types[cur].data is TypePayload.Struct s) {
 			val t_opt = self.types.find_trait("Iterable");

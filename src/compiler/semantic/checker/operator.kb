@@ -196,7 +196,9 @@ impl BodyChecker {
 						self.ast.stmt_span(rs.id),
 						CheckCallDiag.elvis_jump_context()
 					);
+					val move_before = self.snapshot_move_state();
 					self.check_statement(rs.id);
+					self.restore_move_state(move_before);
 					return inner_ty;
 				}
 				is ExprOrStmt.Expr re -> {
@@ -235,7 +237,9 @@ impl BodyChecker {
 					self.ast.stmt_span(rs.id),
 					CheckCallDiag.elvis_jump_context()
 				);
+				val move_before = self.snapshot_move_state();
 				self.check_statement(rs.id);
+				self.restore_move_state(move_before);
 			}
 			is ExprOrStmt.Expr re -> {
 				val lt_d = self.types[lt].data;
@@ -614,7 +618,7 @@ impl BodyChecker {
 					self.emit_expr(el, CheckCallDiag.enum_no_member(ei.name, vname));
 					return subj_ty;
 				}
-				val mi_i = mi_idx.unwrap_or(0);
+				val mi_i = mi_idx ?: 0;
 				val mi = ei.members[mi_i];
 				val base_d = self.types[base_ty].data;
 				if (ei.is_payload && base_d is TypePayload.Struct) {

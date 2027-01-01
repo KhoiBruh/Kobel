@@ -60,8 +60,7 @@ impl CompilerSession {
 	}
 
 	pub fn check_all(&self, target_module: str = "", check_bodies_on_decl_error: bool = false): bool {
-		if (self.program is .NONE) return false;
-		val prog = self.program.unwrap_or(DeclId(0));
+		val prog = self.program ?: return false;
 		return self.check_program_into(
 			self.ast, self.types, self.symbols, self.sources, prog, target_module, check_bodies_on_decl_error
 		);
@@ -96,10 +95,7 @@ impl CompilerSession {
 	}
 
 	pub fn lower_into(&self, mod_name: str = "kobel_module"): IrLowerer ! LowerError {
-		if (self.program is .NONE) {
-			return LowerError.UnsupportedNode("CompilerSession has no loaded program to lower");
-		}
-		val prog = self.program.unwrap_or(DeclId(0));
+		val prog = self.program ?: return LowerError.UnsupportedNode("CompilerSession has no loaded program to lower");
 		self.symbols.sources = self.sources;
 		var lowerer = IrLowerer(self.ast, self.types, self.symbols);
 		lowerer.lower_program(prog, mod_name)?;

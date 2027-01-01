@@ -203,8 +203,8 @@ impl BodyChecker {
 	pub fn snapshot_move_state(*self): List<MoveStateEntry> {
 		var snap = List<MoveStateEntry>();
 		var cur = Option<ScopeId>.SOME(self.symtab.current_scope);
-		while (cur.is_some()) {
-			val sc_id = cur.unwrap_or(ScopeId(0));
+		while (true) {
+			val sc_id = cur ?: break;
 			val sc = self.symtab.scope_ptr(sc_id);
 			for (sid in sc.symbols) {
 				val sym = self.symtab[sid];
@@ -532,8 +532,7 @@ impl BodyChecker {
 	}
 
 	fn adjust_addressing(&self, eid: ExprId, ty: TypeId, expected_opt: Option<TypeId>): TypeId {
-		if (expected_opt is .NONE) return ty;
-		val expected = expected_opt.unwrap_or(TypeId(0));
+		val expected = expected_opt ?: return ty;
 		if (self.types.equals(ty, expected)) return ty;
 		val cur = self.ast.unwrap_group(eid);
 		val ck = self.ast.expr(cur).kind;
@@ -640,8 +639,7 @@ impl BodyChecker {
 	pub fn resolve_expected_enum_variant(
 		*self, expected: Option<TypeId>, member: str
 	): Option<Pair<EnumId, TypeId>> {
-		if (expected is .NONE) return .NONE;
-		val exp_ty = expected.unwrap_or(TypeId(0));
+		val exp_ty = expected ?: return .NONE;
 		if (self.types[exp_ty].data is TypePayload.ErrorUnion eu) {
 			val err_hit = self.match_enum_variant_for_type(eu.err, member);
 			if (err_hit is .SOME eh) return .SOME(eh.value);
@@ -736,8 +734,7 @@ impl BodyChecker {
 
 	fn arrow_pending_for(*self, did: DeclId, rec_opt: Option<InstanceId>): bool {
 		if (self.ast.decl(did).kind is AstDeclKind.Fn f) {
-			if (f.body is .NONE) return false;
-			val body_id = f.body.unwrap_or(StmtId(0));
+			val body_id = f.body ?: return false;
 			if (self.ast.stmt(body_id).kind !is AstStmtKind.Expr) return false;
 			if (rec_opt is .SOME rid) return !self.symtab.gen.record_ret_inferred(rid.value);
 			return f.return_type.is_none() && self.symtab.get_decl_var_type(did) is .NONE;

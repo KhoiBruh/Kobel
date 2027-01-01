@@ -311,8 +311,8 @@ impl SymbolStore {
 
 	pub fn is_in_function(*self): bool {
 		var curr = Option<ScopeId>.SOME(self.current_scope);
-		while (curr.is_some()) {
-			val sc_id = curr.unwrap_or(ScopeId(0));
+		while (true) {
+			val sc_id = curr ?: break;
 			val sc = self.scopes.at_ptr(sc_id.value as usz);
 			if (sc.is_fn_boundary) return true;
 			curr = sc.parent;
@@ -329,12 +329,11 @@ impl SymbolStore {
 	}
 
 	pub fn lookup_local_at_or_above(*self, name: str, boundary: Option<ScopeId>): Option<SymbolId> {
-		if (boundary is .NONE) return .NONE;
-		val b_id = boundary ?: ScopeId(0);
+		val b_id = boundary ?: return .NONE;
 		var curr = Option<ScopeId>.SOME(self.current_scope);
 		var reached_boundary = false;
-		while (curr.is_some()) {
-			val sc_id = curr.unwrap_or(ScopeId(0));
+		while (true) {
+			val sc_id = curr ?: break;
 			if (sc_id == b_id) reached_boundary = true;
 			val sc = self.scopes.at_ptr(sc_id.value as usz);
 			for (sid in sc.symbols) {
@@ -353,8 +352,8 @@ impl SymbolStore {
 
 	pub fn lookup_any_local(*self, name: str): Option<SymbolId> {
 		var curr = Option<ScopeId>.SOME(self.current_scope);
-		while (curr.is_some()) {
-			val sc_id = curr.unwrap_or(ScopeId(0));
+		while (true) {
+			val sc_id = curr ?: break;
 			val sc = self.scopes.at_ptr(sc_id.value as usz);
 			for (sid in sc.symbols) {
 				val sym = self.symbols[sid.value as usz];
@@ -369,8 +368,8 @@ impl SymbolStore {
 
 	pub fn lookup_local(*self, name: str): Option<SymbolId> {
 		var curr = Option<ScopeId>.SOME(self.current_scope);
-		while (curr.is_some()) {
-			val sc_id = curr.unwrap_or(ScopeId(0));
+		while (true) {
+			val sc_id = curr ?: break;
 			val sc = self.scopes.at_ptr(sc_id.value as usz);
 			for (sid in sc.symbols) {
 				if (self.symbols[sid.value as usz].name == name) return .SOME(sid);

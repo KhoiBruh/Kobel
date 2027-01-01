@@ -263,7 +263,10 @@ impl TypeResolver {
 			is AstTypeKind.Variadic var_ast -> self.resolve_ast_type(var_ast.elem);
 
 			is AstTypeKind.ErrorUnion eu -> {
-				val ok_ty = if (eu.ok_type.is_some()) self.resolve_ast_type(eu.ok_type.unwrap_or(TypeRefId(0))) else self.types.t_none();
+				val ok_ty = when (eu.ok_type) {
+					is .SOME ot -> self.resolve_ast_type(ot.value);
+					is .NONE -> self.types.t_none();
+				};
 				val ok_k = self.types.type_kind(ok_ty);
 				if (ok_k == DataType.FN) {
 					self.emit_span(err_span, ResolveDiag.eu_value_lambda());

@@ -378,7 +378,10 @@ pub fn format_fn_signature(
 			Receiver.PTR_CONST -> "*self";
 			Receiver.MOVE -> "self";
 			else -> {
-				val pt = if (p.type_ref.is_some()) format_type_node(ast, p.type_ref.unwrap_or(TypeRefId(0))) else "none";
+				val pt = when (p.type_ref) {
+					is .SOME tr -> format_type_node(ast, tr.value);
+					is .NONE -> "none";
+				};
 				yield "${p.name}: ${pt}";
 			}
 		};
@@ -395,10 +398,9 @@ pub fn unwrap_base_type(types: *TypeStore, ty_opt: Option<TypeId>): Option<TypeI
 	var cur = ty_opt;
 	var depth = 0;
 	while (depth < 4) {
-		if (cur is .NONE) break;
-		val c = cur.unwrap_or(TypeId(0));
+		val c = cur ?: break;
 		if (types[c].data is TypePayload.Pointer ptr) {
-			cur = Option<TypeId>.SOME(ptr.pointee);
+			cur = .SOME(ptr.pointee);
 			depth++;
 			continue;
 		}
@@ -1036,7 +1038,10 @@ impl IndexWalker {
 						val tok = find_ident_token_after(self.tokens, dl, dc, c.name);
 						val r_line = if (tok.span.line > 0) tok.span.line else dl;
 						val r_col = if (tok.span.col > 0) tok.span.col else dc;
-						val ty_s = if (c.type_ref.is_some()) format_type_node(self.ast, c.type_ref.unwrap_or(TypeRefId(0))) else "none";
+						val ty_s = when (c.type_ref) {
+							is .SOME tr -> format_type_node(self.ast, tr.value);
+							is .NONE -> "none";
+						};
 						self.index.add_def(DefInfo(
 							key, c.name, SymRole.CONST, self.cur_file, self.cur_mod, "",
 							r_line, r_col, c.name.len, "const ${c.name}: ${ty_s}", ty_s, c.public
@@ -1082,7 +1087,10 @@ impl IndexWalker {
 								val ctok = find_ident_token_after(self.tokens, cnode.span.line, cnode.span.col, cd.name);
 								val cl = if (ctok.span.line > 0) ctok.span.line else cnode.span.line;
 								val cc = if (ctok.span.col > 0) ctok.span.col else cnode.span.col;
-								val cty = if (cd.type_ref.is_some()) format_type_node(self.ast, cd.type_ref.unwrap_or(TypeRefId(0))) else "none";
+								val cty = when (cd.type_ref) {
+									is .SOME tr -> format_type_node(self.ast, tr.value);
+									is .NONE -> "none";
+								};
 								self.index.add_def(DefInfo(
 									ck, cd.name, SymRole.CONST, self.cur_file, self.cur_mod, obj.name,
 									cl, cc, cd.name.len, "const ${obj.name}.${cd.name}: ${cty}", cty, cd.public
@@ -1151,7 +1159,10 @@ impl IndexWalker {
 					p_types += "none";
 				}
 			}
-			val ret_s = if (f.return_type.is_some()) format_type_node(self.ast, f.return_type.unwrap_or(TypeRefId(0))) else "none";
+			val ret_s = when (f.return_type) {
+				is .SOME rt -> format_type_node(self.ast, rt.value);
+				is .NONE -> "none";
+			};
 
 			self.index.add_def(DefInfo(
 				key, f.name, role, self.cur_file, self.cur_mod, container,
@@ -1309,9 +1320,8 @@ impl IndexWalker {
 		if (self.ast[impl_did].kind is AstDeclKind.Impl imp) {
 			val orig_sname = self.index.orig_decl_names.get_or(impl_did.value, imp.struct_name);
 			val ts = self.types ?: return;
-			val tid_opt = ts.find_trait(imp.trait_name);
-			if (tid_opt is .NONE) return;
-			val trait_info = ts[tid_opt.unwrap_or(TraitId(0))];
+			val tid = ts.find_trait(imp.trait_name) ?: return;
+			val trait_info = ts[tid];
 
 			var implemented = HashSet<str>();
 			for (j in imp.methods) {
@@ -1374,7 +1384,10 @@ impl IndexWalker {
 				if (p.type_ref is .SOME tr) self.walk_type_node(tr.value);
 				if (p.default_val is .SOME dv) self.walk_expr(dv.value);
 				if (p.name != "self") {
-					val pt = if (p.type_ref.is_some()) self.format_type_node_pretty(p.type_ref.unwrap_or(TypeRefId(0))) else "none";
+					val pt = when (p.type_ref) {
+						is .SOME tr -> self.format_type_node_pretty(tr.value);
+						is .NONE -> "none";
+					};
 					self.bind_local(p.name, SymRole.PARAM, p_line, p_col, pt, false);
 					val p_tok = find_param_token_after(self.tokens, p_line, p_col, p.name);
 					if (p_tok.span.line > 0) {
@@ -1411,7 +1424,10 @@ impl IndexWalker {
 			is AstStmtKind.VarDecl vd -> {
 				if (vd.type_annotation is .SOME ta) self.walk_type_node(ta.value);
 				if (vd.initializer is .SOME vi) self.walk_expr(vi.value);
-				var ty_s = if (vd.initializer.is_some()) self.expr_type_str(vd.initializer.unwrap_or(ExprId(0))) else "";
+				var ty_s = when (vd.initializer) {
+					is .SOME vi -> self.expr_type_str(vi.value);
+					is .NONE -> "";
+				};
 				if (ty_s.empty() && vd.type_annotation is .SOME ta) ty_s = self.format_type_node_pretty(ta.value);
 				if (ty_s.empty()) ty_s = "any";
 				val bind_res = self.bind_local_idx(vd.name, SymRole.LOCAL, nl, nc, ty_s, vd.mutable);
@@ -1468,15 +1484,8 @@ impl IndexWalker {
 				self.walk_stmt(fs.body);
 				self.pop_scope();
 			}
-			is AstStmtKind.Return rs -> {
-				if (rs.value is .SOME rv) self.walk_expr(rv.value);
-			}
-			is AstStmtKind.Yield ys -> {
-				if (ys.value is .SOME yv) self.walk_expr(yv.value);
-			}
-			is AstStmtKind.Defer ds -> self.walk_stmt(ds.body);
 			is AstStmtKind.When wh -> self.walk_when(wh.condition, wh.arms);
-			else -> {}
+			else -> walk_stmt_children<IndexWalker>(self.ast, self, sid, ::ast_idx_walk_expr, ::ast_idx_walk_stmt);
 		}
 	}
 
@@ -1494,7 +1503,7 @@ impl IndexWalker {
 						else -> c_ty.value;
 					};
 					if (self.types[err_ty].data is TypePayload.Enum e) {
-						val ename = self.types[e.eid].name;
+						val ename = self.types.enum_ptr(e.eid).name;
 						self.cur_when_enum = ename;
 						self.cur_when_enum_mod = self.index.find_enum_module(ename, self.cur_mod);
 					}
@@ -1564,7 +1573,7 @@ impl IndexWalker {
 					val rec_opt = unwrap_base_type(self.types, self.symtab.get_expr_type(mem.object));
 					if (mi_opt is .SOME mid && rec_opt is .SOME rec_ty) {
 						if (self.types[rec_ty.value].data is TypePayload.Struct sp) {
-							val st = self.types[sp.sid];
+							val st = self.types.struct_ptr(sp.sid);
 							val raw_smod = if (!st.module.empty()) st.module else self.index.find_struct_module(st.name, self.cur_mod);
 							val base_pair = self.index.c_inst_to_base.get_or(st.c_name, "");
 							if (!base_pair.empty()) {
@@ -1586,7 +1595,7 @@ impl IndexWalker {
 					if (target_key.empty() && rec_opt is .SOME rec_ty) {
 						when (self.types[rec_ty.value].data) {
 							is TypePayload.Struct sp -> {
-								val st = self.types[sp.sid];
+								val st = self.types.struct_ptr(sp.sid);
 								val raw_smod = if (!st.module.empty()) st.module else self.index.find_struct_module(st.name, self.cur_mod);
 								val base_pair = self.index.c_inst_to_base.get_or(st.c_name, "");
 								val mod_and_name = if (!base_pair.empty()) base_pair else "${raw_smod}:${st.name}";
@@ -1596,7 +1605,7 @@ impl IndexWalker {
 								else if (m_key in self.index.def_by_key) target_key = m_key;
 							}
 							is TypePayload.Enum ep -> {
-								val en = self.types[ep.eid];
+								val en = self.types.enum_ptr(ep.eid);
 								val e_mod = self.index.find_enum_module(en.name, self.cur_mod);
 								val v_key = "variant:${e_mod}:${en.name}:${mem.member}";
 								if (v_key in self.index.def_by_key) target_key = v_key;
@@ -1655,12 +1664,12 @@ impl IndexWalker {
 							b_container = "Array";
 						} else if (
 							rd is TypePayload.Enum ep &&
-							self.types[ep.eid].is_fault &&
+							self.types.enum_ptr(ep.eid).is_fault &&
 							mem.member in ["code", "name", "message", "description"]
 						) {
 							b_key = "builtin:fault:${mem.member}";
 							b_mod = "";
-							b_container = self.types[ep.eid].name;
+							b_container = self.types.enum_ptr(ep.eid).name;
 						}
 						if (!b_key.empty()) {
 							if (b_key !in self.index.def_by_key) {
@@ -1683,14 +1692,6 @@ impl IndexWalker {
 				for (i in cl.type_args) self.walk_type_node(self.ast.type_ref_at(cl.type_args, i));
 				for (i in cl.args) self.walk_expr(self.ast.expr_at(cl.args, i));
 			}
-			is AstExprKind.Binary b -> {
-				self.walk_expr(b.left);
-				self.walk_expr(b.right);
-			}
-			is AstExprKind.Elvis el -> {
-				self.walk_expr(el.lhs);
-				self.walk_es(el.rhs);
-			}
 			is AstExprKind.Unary u -> {
 				if (u.op in [TokenType.AMPERSAND, TokenType.PLUS_PLUS, TokenType.MINUS_MINUS]) {
 					self.mark_mutated(u.operand);
@@ -1706,17 +1707,9 @@ impl IndexWalker {
 				self.mark_mutated(up.target);
 				self.walk_expr(up.target);
 			}
-			is AstExprKind.Index ix -> {
-				self.walk_expr(ix.target);
-				self.walk_expr(ix.index);
-			}
 			is AstExprKind.Cast cs -> {
 				self.walk_expr(cs.expr);
 				self.walk_type_node(cs.target_type);
-			}
-			is AstExprKind.Group g -> self.walk_expr(g.expr);
-			is AstExprKind.ArrayLit al -> {
-				for (i in al.elements) self.walk_expr(self.ast.expr_at(al.elements, i));
 			}
 			is AstExprKind.If ie -> {
 				self.push_scope();
@@ -1726,12 +1719,6 @@ impl IndexWalker {
 				self.walk_expr(ie.else_branch);
 			}
 			is AstExprKind.When we -> self.walk_when(we.condition, we.arms);
-			is AstExprKind.Interp ip -> {
-				for (i in ip.parts) {
-					val part = self.ast.interp_part_at(ip.parts, i);
-					if (part is InterpPart.Hole h) self.walk_expr(h.expr);
-				}
-			}
 			is AstExprKind.Is ise -> {
 				if (ise.expr is .SOME ex) self.walk_expr(ex.value);
 				for (i in ise.targets) self.walk_type_node(self.ast.type_ref_at(ise.targets, i));
@@ -1745,7 +1732,10 @@ impl IndexWalker {
 				for (i in lam.params) {
 					val p = self.ast.param_at(lam.params, i);
 					if (p.type_ref is .SOME tr) self.walk_type_node(tr.value);
-					val pt = if (p.type_ref.is_some()) self.format_type_node_pretty(p.type_ref.unwrap_or(TypeRefId(0))) else "any";
+					val pt = when (p.type_ref) {
+						is .SOME tr -> self.format_type_node_pretty(tr.value);
+						is .NONE -> "any";
+					};
 					self.bind_local(p.name, SymRole.PARAM, nl, nc, pt, false);
 				}
 				self.walk_es(lam.body);
@@ -1762,7 +1752,7 @@ impl IndexWalker {
 						val src_opt = unwrap_base_type(ts, st.get_expr_type(ce.expr));
 						if (src_opt is .SOME src_ty) {
 							if (ts[src_ty.value].data is TypePayload.ErrorUnion eu) {
-								val pretty_err = format_pretty_type(ts, st, Option<TypeId>.SOME(eu.err));
+								val pretty_err = format_pretty_type(ts, st, .SOME(eu.err));
 								if (!pretty_err.empty()) err_ty_s = pretty_err;
 							}
 						}
@@ -1775,7 +1765,7 @@ impl IndexWalker {
 				self.walk_es(ce.handler);
 				self.pop_scope();
 			}
-			else -> {}
+			else -> walk_expr_children<IndexWalker>(self.ast, self, eid, ::ast_idx_walk_expr, ::ast_idx_walk_stmt);
 		}
 	}
 
@@ -1843,6 +1833,9 @@ impl IndexWalker {
 	}
 
 }
+
+fn ast_idx_walk_expr(w: &IndexWalker, eid: ExprId): none => w.walk_expr(eid);
+fn ast_idx_walk_stmt(w: &IndexWalker, sid: StmtId): none => w.walk_stmt(sid);
 
 fn register_c_name_mapping(ast: *AstStore, index: &SemanticIndex, symtab: ?*SymbolStore, prog: DeclId) {
 	if (ast[prog].kind is AstDeclKind.Program p) {

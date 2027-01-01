@@ -45,8 +45,7 @@ impl IrLowerer {
 	}
 
 	fn sem_size_or(*self, ty_opt: Option<SemTypeId>, fallback: u64): u64 {
-		if (ty_opt is .NONE) return fallback;
-		val t = ty_opt.unwrap_or(SemTypeId(0));
+		val t = ty_opt ?: return fallback;
 		return self.types.type_size(t) as u64;
 	}
 
@@ -201,10 +200,9 @@ impl IrLowerer {
 						}
 					}
 				}
-				if (orig_st.is_none() && oid.name == "self" && self.cur_self_struct.is_some()) {
+				if (orig_st.is_none() && oid.name == "self" && self.cur_self_struct is .SOME cs) {
 					orig_st = self.cur_self_struct;
-					val cs = self.cur_self_struct.unwrap_or(SemStructId(0));
-					val oinfo = self.types.struct_ptr(cs);
+					val oinfo = self.types.struct_ptr(cs.value);
 					orig_en = self.types.find_enum(oinfo.c_name);
 					if (orig_en.is_none()) orig_en = self.types.find_enum(oinfo.name);
 				}
@@ -274,7 +272,10 @@ impl IrLowerer {
 				val f_idx = self.find_field_idx(bsid, mem.member);
 				if (f_idx >= 0) {
 					val sid = self.lower_struct(bsid);
-					return self.cur_add_place(res_ty, PlaceKind.Field(base_pl, sid, f_idx as u32), sp);
+					val fld_ty = if (self.auto_addr(eid) == AutoAddr.DEREF)
+						self.lower_type_id(base_info.fields[f_idx as usz].type_id)
+						else res_ty;
+					return self.cur_add_place(fld_ty, PlaceKind.Field(base_pl, sid, f_idx as u32), sp);
 				}
 			}
 			if (mem.member in ["data", "len"] && (self.is_sem_kind(obj_sem, DataType.STR) || self.cur_place(base_pl).ty == self.ir.str_ty())) {
@@ -397,17 +398,17 @@ impl IrLowerer {
 						val p1_bor = self.ir.functions.at_ptr(fid.value.value as usz).locals[1].is_ptr_borrow;
 						var args = List<IrExprId>();
 						if (im.swap_args) {
-							val sc_l = if (self.ir[p0_ty].is_ptr()) self.try_lower_smart_cast_recv(bin.left, p0_ty)? else Option<IrExprId>.NONE;
-							args += if (sc_l.is_some()) sc_l.unwrap_or(IrExprId(0)) else self.lower_arg_for_param(bin.left, p0_ty, p0_bor)?;
+							val sc_l: Option<IrExprId> = if (self.ir[p0_ty].is_ptr()) self.try_lower_smart_cast_recv(bin.left, p0_ty)? else .NONE;
+							args += sc_l ?: self.lower_arg_for_param(bin.left, p0_ty, p0_bor)?;
 							args += self.lower_arg_for_param(bin.right, p1_ty, p1_bor)?;
 						} else {
-							val sc_r = if (self.ir[p0_ty].is_ptr()) self.try_lower_smart_cast_recv(bin.right, p0_ty)? else Option<IrExprId>.NONE;
-							args += if (sc_r.is_some()) sc_r.unwrap_or(IrExprId(0)) else self.lower_arg_for_param(bin.right, p0_ty, p0_bor)?;
+							val sc_r: Option<IrExprId> = if (self.ir[p0_ty].is_ptr()) self.try_lower_smart_cast_recv(bin.right, p0_ty)? else .NONE;
+							args += sc_r ?: self.lower_arg_for_param(bin.right, p0_ty, p0_bor)?;
 							args += self.lower_arg_for_param(bin.left, p1_ty, p1_bor)?;
 						}
 						yield self.cur_add_expr(
 							self.ir.bool_ty(),
-							ExprKind.CallDirect(fid.value, self.ir.fn_push_exprs(self.cur_fid, args), Option<VarargPack>.NONE),
+							ExprKind.CallDirect(fid.value, self.ir.fn_push_exprs(self.cur_fid, args), .NONE),
 							sp
 						);
 					}
@@ -1145,8 +1146,8 @@ impl IrLowerer {
 			}
 		}
 
-		val pl = self.lower_place(eid)?;
-		return self.cur_add_expr(res_ty, ExprKind.Load(pl), sp);
+		val pl = self.lower_place_inner(eid, sp, AstExprKind.Member(mem.object, mem.member, mem.is_safe))?;
+		return self.cur_add_expr(self.cur_place(pl).ty, ExprKind.Load(pl), sp);
 	}
 
 	fn lower_index(&self, eid: AstExprId, sp: Span, ix: AstIndexExpr): IrExprId ! LowerError {
@@ -1194,7 +1195,7 @@ impl IrLowerer {
 				ch_ty, ExprKind.CallIntrinsic(Intrinsic.RAW_READ(ch_ty), self.ir.fn_push_exprs(self.cur_fid, args)), sp
 			);
 		}
-		val pl = self.lower_place(eid)?;
+		val pl = self.lower_place_inner(eid, sp, AstExprKind.Index(ix.target, ix.index))?;
 		return self.cur_add_expr(self.cur_place(pl).ty, ExprKind.Load(pl), sp);
 	}
 
@@ -1230,9 +1231,7 @@ impl IrLowerer {
 				self.push_active_rec(self.symtab.gen.find_record_by_cname(st_ok.c_name));
 				if (!st_ok.module.empty()) self.symtab.set_current_module(st_ok.module);
 				for (i in call.args.len()..<st_ok.fields.len) {
-					val dv_opt = st_ok.fields[i].default_val;
-					if (dv_opt is .NONE) break;
-					val dv = dv_opt.unwrap_or(AstExprId(0));
+					val dv = st_ok.fields[i].default_val ?: break;
 					val f_ty = self.lower_type_id(st_ok.fields[i].type_id);
 					vals += self.wrap_for_eu_if_needed(self.lower_expr(dv, true)?, f_ty, self.ast.expr_span(dv));
 				}
@@ -1345,10 +1344,7 @@ impl IrLowerer {
 	}
 
 	fn lower_is_expr(&self, eid: AstExprId, sp: Span, is_e: AstIsExpr): IrExprId ! LowerError {
-		if (is_e.expr is .NONE) {
-			return self.cur_add_expr(self.ir.bool_ty(), ExprKind.BoolLit(false), sp);
-		}
-		val subj = is_e.expr.unwrap_or(AstExprId(0));
+		val subj = is_e.expr ?: return self.cur_add_expr(self.ir.bool_ty(), ExprKind.BoolLit(false), sp);
 		val subj_e = self.lower_expr(subj, false)?;
 		return self.lower_is_target(eid, sp, subj_e, is_e);
 	}
@@ -1357,7 +1353,7 @@ impl IrLowerer {
 		&self, subj_opt_ast: Option<AstExprId>, arms_range: AstRange, is_stmt: bool, result_ty: IrTypeId
 	): IdRange ! LowerError {
 		val has_subj = subj_opt_ast.is_some();
-		val subj_ast = subj_opt_ast.unwrap_or(AstExprId(0));
+		val subj_ast = subj_opt_ast ?: AstExprId(0);
 		if (has_subj) self.when_subj_stack += subj_ast;
 		defer {
 			if (has_subj && !self.when_subj_stack.empty()) {
@@ -1378,9 +1374,11 @@ impl IrLowerer {
 				var handled_neg_is = false;
 				if (up_k is AstExprKind.Unary un && !un.is_postfix && un.op == TokenType.BANG) {
 					if (self.ast.expr(un.operand).kind is AstExprKind.Is neg_is) {
-						val subj_e = if (neg_is.expr.is_some()) self.lower_expr(neg_is.expr.unwrap_or(AstExprId(0)), false)?
-							else if (has_subj) self.lower_expr(subj_ast, false)?
-							else self.cur_add_expr(self.ir.i32_ty(), ExprKind.IntLit(0, true), p_sp);
+						val subj_e = when (neg_is.expr) {
+							is .SOME ne -> self.lower_expr(ne.value, false)?;
+							is .NONE -> if (has_subj) self.lower_expr(subj_ast, false)?
+								else self.cur_add_expr(self.ir.i32_ty(), ExprKind.IntLit(0, true), p_sp);
+						};
 						val inner = self.lower_is_target(un.operand, self.ast.expr_span(un.operand), subj_e, neg_is);
 						pats += self.cur_add_expr(self.ir.bool_ty(), ExprKind.Unary(UnaryOp.LOGICAL_NOT, inner), p_sp);
 						handled_neg_is = true;
@@ -1390,9 +1388,11 @@ impl IrLowerer {
 					continue;
 				}
 				if (up_k is AstExprKind.Is ise) {
-					val subj_e = if (ise.expr.is_some()) self.lower_expr(ise.expr.unwrap_or(AstExprId(0)), false)?
-						else if (has_subj) self.lower_expr(subj_ast, false)?
-						else self.cur_add_expr(self.ir.i32_ty(), ExprKind.IntLit(0, true), p_sp);
+					val subj_e = when (ise.expr) {
+						is .SOME ie -> self.lower_expr(ie.value, false)?;
+						is .NONE -> if (has_subj) self.lower_expr(subj_ast, false)?
+							else self.cur_add_expr(self.ir.i32_ty(), ExprKind.IntLit(0, true), p_sp);
+					};
 					pats += self.lower_is_target(up, self.ast.expr_span(up), subj_e, ise);
 				} else if (has_subj && (self.has_is_pattern(p) || self.has_is_pattern(up))) {
 					val subj_e = self.lower_expr(subj_ast, false)?;

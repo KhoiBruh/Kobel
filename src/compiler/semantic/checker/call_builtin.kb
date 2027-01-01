@@ -13,9 +13,7 @@ use compiler.semantic.declaration.*;
 
 impl BodyChecker {
 	fn check_enum_value_ctor(&self, eid: ExprId, sp: Span, enum_ty: TypeId, call: AstCallExpr): TypeId {
-		val eid_opt = self.types.enum_id_of(enum_ty);
-		if (eid_opt is .NONE) return enum_ty;
-		val enum_id = eid_opt.unwrap_or(EnumId(0));
+		val enum_id = self.types.enum_id_of(enum_ty) ?: return enum_ty;
 		val en_ptr = self.types.enum_ptr(enum_id);
 		val en_name = en_ptr.name;
 		val under = en_ptr.underlying;
@@ -278,9 +276,7 @@ impl BodyChecker {
 	}
 
 	fn ensure_callee_ready(&self, sid: SymbolId) {
-		val did_opt = self.symtab[sid].decl;
-		if (did_opt is .NONE) return;
-		val did = did_opt.unwrap_or(DeclId(0));
+		val did = self.symtab[sid].decl ?: return;
 		val cname = self.symtab[sid].c_name;
 		val rec_opt = self.symtab.gen.find_record_by_cname(cname);
 		if (!self.arrow_pending_for(did, rec_opt)) return;
@@ -379,8 +375,7 @@ impl BodyChecker {
 		} else {
 			return .NONE;
 		}
-		if (ei_opt is .NONE) return .NONE;
-		val enum_id = ei_opt.unwrap_or(EnumId(0));
+		val enum_id = ei_opt ?: return .NONE;
 		val ei = self.types.enum_ptr(enum_id);
 		if (!ei.is_payload) return .NONE;
 
@@ -391,13 +386,12 @@ impl BodyChecker {
 			if (e_sym.is_none()) e_sym = self.symtab.lookup(ei.name);
 			if (e_sym.is_none()) e_sym = self.symtab.gen.find_instance_symbol(ei.c_name);
 			if (e_sym is .SOME es) {
-				ret_ty_opt = Option<TypeId>.SOME(self.symtab[es.value].type_id);
+				ret_ty_opt = .SOME(self.symtab[es.value].type_id);
 			} else {
 				return .NONE;
 			}
 		}
-		if (ret_ty_opt.is_none()) return .NONE;
-		val ret_ty = ret_ty_opt.unwrap_or(TypeId(0));
+		val ret_ty = ret_ty_opt ?: return .NONE;
 		val mi_idx_opt = ei.find_member_idx(mem.member);
 		if (mi_idx_opt.is_none()) {
 			val rtd = self.types[ret_ty].data;
@@ -408,7 +402,7 @@ impl BodyChecker {
 			self.emit_span(sp, CheckCallDiag.no_variant(kind_lbl, owner_name, mem.member));
 			return .SOME(self.types.t_none());
 		}
-		val mi_idx = mi_idx_opt.unwrap_or(0);
+		val mi_idx = mi_idx_opt ?: 0;
 		val mi = ei.members[mi_idx];
 		val ei_is_fault = ei.is_fault;
 

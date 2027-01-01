@@ -451,8 +451,10 @@ impl Parser {
 			TokenType.QUESTION_COLON -> {
 				self.advance();
 				val rec = self.parse_recovery_stmt();
-				val rhs = if (rec.is_some()) ExprOrStmt.Stmt(rec.unwrap_or(StmtId(0)))
-					else ExprOrStmt.Expr(self.parse_expression_bp(rbp));
+				val rhs = when (rec) {
+					is .SOME r -> ExprOrStmt.Stmt(r.value);
+					is .NONE -> ExprOrStmt.Expr(self.parse_expression_bp(rbp));
+				};
 				yield self.builder.elvis(left, rhs, sp);
 			}
 

@@ -34,14 +34,12 @@ use compiler.semantic.types.EnumId as SemEnumId;
 impl IrLowerer {
 
 	fn is_sem_ptr(*self, ty_opt: Option<SemTypeId>): bool {
-		if (ty_opt is .NONE) return false;
-		val t = ty_opt.unwrap_or(SemTypeId(0));
+		val t = ty_opt ?: return false;
 		return self.types.is_ptr(t);
 	}
 
 	fn is_sem_kind(*self, ty_opt: Option<SemTypeId>, kind: DataType): bool {
-		if (ty_opt is .NONE) return false;
-		val t = ty_opt.unwrap_or(SemTypeId(0));
+		val t = ty_opt ?: return false;
 		return self.types.type_kind(t) == kind;
 	}
 
@@ -373,9 +371,7 @@ impl IrLowerer {
 			if (!def.module.empty()) self.symtab.set_current_module(def.module);
 			while (arg_offset + args.len < param_count && arg_offset + args.len < tf.params.len()) {
 				val p_idx = arg_offset + args.len;
-				val dv_opt = self.ast.param_at(tf.params, p_idx as u32).default_val;
-				if (dv_opt is .NONE) break;
-				val dv = dv_opt.unwrap_or(AstExprId(0));
+				val dv = self.ast.param_at(tf.params, p_idx as u32).default_val ?: break;
 				val p_ty = self.ir.fn_param_ty(fid, p_idx);
 				val p_bor = self.ir.functions.at_ptr(fid.value as usz).locals[p_idx].is_ptr_borrow;
 				args += self.lower_arg_for_param(dv, p_ty, p_bor)?;
@@ -788,10 +784,9 @@ impl IrLowerer {
 				}
 			}
 		}
-		if (orig_st.is_none() && ident_name == "self" && self.cur_self_struct.is_some()) {
+		if (orig_st.is_none() && ident_name == "self" && self.cur_self_struct is .SOME cs) {
 			orig_st = self.cur_self_struct;
-			val cs = self.cur_self_struct.unwrap_or(SemStructId(0));
-			val info = self.types.struct_ptr(cs);
+			val info = self.types.struct_ptr(cs.value);
 			orig_en = self.types.find_enum(info.c_name);
 			if (orig_en.is_none()) orig_en = self.types.find_enum(info.name);
 		}

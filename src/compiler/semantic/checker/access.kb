@@ -40,7 +40,7 @@ impl BodyChecker {
 		if (ok is AstExprKind.Ident id && id.name.empty() && self.ctx.flow.when_subject is .SOME ws) {
 			self.set_expr_decision(obj_expr, ExprDecision.WhenSubject);
 			val st_opt = self.expr_type_of(ws.value);
-			obj_ty = st_opt.unwrap_or(self.types.t_none());
+			obj_ty = st_opt ?: self.types.t_none();
 		} else {
 			obj_ty = self.check_expr(obj_expr);
 		}
@@ -172,7 +172,7 @@ impl BodyChecker {
 				self.emit_span(sp, CheckCallDiag.no_member(kind_lbl, owner_name, mem.member));
 				return .SOME(self.types.t_none());
 			}
-			val mi_idx = mi_idx_opt.unwrap_or(0);
+			val mi_idx = mi_idx_opt ?: 0;
 			val mi = ei.members[mi_idx];
 
 			if (ei.is_payload) {
@@ -183,13 +183,12 @@ impl BodyChecker {
 					if (e_sym.is_none()) e_sym = self.symtab.lookup(ei.name);
 					if (e_sym.is_none()) e_sym = self.symtab.gen.find_instance_symbol(ei.c_name);
 					if (e_sym is .SOME es) {
-						ret_ty_opt = Option<TypeId>.SOME(self.symtab[es.value].type_id);
+						ret_ty_opt = .SOME(self.symtab[es.value].type_id);
 					} else {
 						return .SOME(self.types.t_none());
 					}
 				}
-				if (ret_ty_opt is .NONE) return .SOME(self.types.t_none());
-				val ret_ty = ret_ty_opt.unwrap_or(TypeId(0));
+				val ret_ty = ret_ty_opt ?: return .SOME(self.types.t_none());
 				if (mi.payload_ty is .SOME p_ty) {
 					val pd = self.types[p_ty.value].data;
 					if (pd is TypePayload.Struct ps && !self.types.struct_ptr(ps.sid).fields.empty()) {
@@ -286,9 +285,7 @@ impl BodyChecker {
 	}
 
 	fn member_on_struct(&self, sp: Span, mem: AstMemberExpr, obj_ty: TypeId): TypeId {
-		val sid_opt = self.types.struct_id_of(obj_ty);
-		if (sid_opt is .NONE) return self.types.t_none();
-		val sid = sid_opt.unwrap_or(StructId(0));
+		val sid = self.types.struct_id_of(obj_ty) ?: return self.types.t_none();
 		val s_info = self.types.struct_ptr(sid);
 		for (f in s_info.fields) {
 			if (f.name != mem.member) continue;
@@ -609,8 +606,7 @@ impl BodyChecker {
 	}
 
 	fn check_ident_assignable(&self, op_span: Span, name: str, sym_opt: Option<SymbolId>, is_update: bool) {
-		if (sym_opt is .NONE) return;
-		val sid = sym_opt.unwrap_or(SymbolId(0));
+		val sid = sym_opt ?: return;
 		val sym = self.symtab[sid];
 		val act = if (is_update) "update" else "assign to";
 		when (sym.kind) {
@@ -844,20 +840,21 @@ impl BodyChecker {
 			}
 			else -> target_raw_ty;
 		};
-		val sid_opt = self.types.struct_id_of(t_struct_ty);
-		if (sid_opt is .NONE) return .NONE;
-		val sid = sid_opt.unwrap_or(StructId(0));
+		val sid = self.types.struct_id_of(t_struct_ty) ?: return .NONE;
 
 		val idx_untyped_opt = self.lookup_untyped_int_sym(idx.index);
 		val prev_defer_idx = self.ctx.expected.defer_untyped_int_finalize;
 		if (idx_untyped_opt is .SOME) self.ctx.expected.defer_untyped_int_finalize = true;
 		var idx_ty_raw = self.check_expr(idx.index);
 		self.ctx.expected.defer_untyped_int_finalize = prev_defer_idx;
-		val rhs_untyped_opt = if (rhs.is_some()) self.lookup_untyped_int_sym(rhs.unwrap_or(ExprId(0))) else Option<SymbolId>.NONE;
+		val rhs_untyped_opt: Option<SymbolId> = when (rhs) {
+			is .SOME rv -> self.lookup_untyped_int_sym(rv.value);
+			is .NONE -> .NONE;
+		};
 		val prev_defer_rhs = self.ctx.expected.defer_untyped_int_finalize;
 		if (rhs_untyped_opt is .SOME) self.ctx.expected.defer_untyped_int_finalize = true;
 		var val_ty_opt = Option<TypeId>.NONE;
-		if (rhs is .SOME rv) val_ty_opt = Option<TypeId>.SOME(self.check_expr(rv.value));
+		if (rhs is .SOME rv) val_ty_opt = .SOME(self.check_expr(rv.value));
 		self.ctx.expected.defer_untyped_int_finalize = prev_defer_rhs;
 
 		var arg_types = List<TypeId>(t_struct_ty, idx_ty_raw);
@@ -876,7 +873,7 @@ impl BodyChecker {
 			if (rhs_untyped_opt is .SOME rid) self.finalize_untyped_int(rid.value);
 			return .NONE;
 		}
-		val mid = mi_opt.unwrap_or(MethodId(0));
+		val mid = mi_opt ?: return .NONE;
 		self.ensure_method_ready(mid);
 
 		if (t_is_ptr && t_ptr_nullable && op == TokenType.EQUAL) {
@@ -884,9 +881,7 @@ impl BodyChecker {
 		}
 
 		val m = self.types[mid];
-		val fn_opt = self.types.fn_sig_of(m.fn_type);
-		if (fn_opt is .NONE) return .NONE;
-		val fn_info = fn_opt.unwrap_or(FnSigInfo(List<TypeId>(), self.types.t_none(), false));
+		val fn_info = self.types.fn_sig_of(m.fn_type) ?: return .NONE;
 		val idx_param_ty = fn_info.param_types[1];
 		val val_param_ty = fn_info.param_types[2];
 
@@ -899,15 +894,15 @@ impl BodyChecker {
 				self.finalize_untyped_int(uid.value);
 			}
 		} else if (self.is_untyped_literal(idx.index)) {
-			idx_ty_raw = self.check_expr(idx.index, Option<TypeId>.SOME(idx_param_ty));
+			idx_ty_raw = self.check_expr(idx.index, .SOME(idx_param_ty));
 		}
 		self.ensure_diag(self.types.can_assign(idx_param_ty, idx_ty_raw), sp, CheckCallDiag.index_type_mismatch(what));
 
-		if (rhs.is_some() && rhs_untyped_opt is .SOME rid && self.symtab[rid.value].untyped_int_decl.is_some()) {
+		if (rhs is .SOME rv && rhs_untyped_opt is .SOME rid && self.symtab[rid.value].untyped_int_decl.is_some()) {
 			if (self.can_adopt_untyped_int(self.symtab[rid.value], val_param_ty)) {
 				self.adopt_untyped_int_var(rid.value, val_param_ty);
-				val_ty_opt = Option<TypeId>.SOME(val_param_ty);
-				self.set_expr_type(rhs.unwrap_or(ExprId(0)), val_param_ty);
+				val_ty_opt = .SOME(val_param_ty);
+				self.set_expr_type(rv.value, val_param_ty);
 			} else {
 				self.finalize_untyped_int(rid.value);
 			}
@@ -930,8 +925,8 @@ impl BodyChecker {
 					var operand_ty = val_param_ty;
 					if (rhs is .SOME rv) {
 						operand_ty = if (self.is_untyped_literal(rv.value))
-							self.check_expr(rv.value, Option<TypeId>.SOME(elem_ty))
-							else val_ty_opt.unwrap_or(elem_ty);
+							self.check_expr(rv.value, .SOME(elem_ty))
+							else (val_ty_opt ?: elem_ty);
 					} else {
 						operand_ty = if (self.types.is_float(val_param_ty)) self.types.t_f64() else val_param_ty;
 					}
@@ -941,9 +936,10 @@ impl BodyChecker {
 				val_ok = false;
 			}
 		} else {
-			val final_val_opt = if (rhs.is_some() && self.is_untyped_literal(rhs.unwrap_or(ExprId(0))))
-				Option<TypeId>.SOME(self.check_expr(rhs.unwrap_or(ExprId(0)), Option<TypeId>.SOME(val_param_ty)))
-				else val_ty_opt;
+			var final_val_opt = val_ty_opt;
+			if (rhs is .SOME rv && self.is_untyped_literal(rv.value)) {
+				final_val_opt = .SOME(self.check_expr(rv.value, .SOME(val_param_ty)));
+			}
 			if (final_val_opt is .SOME fv) {
 				val_ok = self.types.can_assign(val_param_ty, fv.value);
 			}

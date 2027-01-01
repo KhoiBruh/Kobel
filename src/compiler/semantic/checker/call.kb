@@ -308,9 +308,7 @@ impl BodyChecker {
 	pub fn check_fn_call_direct(
 		&self, sp: Span, callee_ty: TypeId, call: AstCallExpr, callee_decl: Option<DeclId>, callee_cname: str = ""
 	): TypeId {
-		val fn_opt = self.types.fn_sig_of(callee_ty);
-		if (fn_opt is .NONE) return self.types.t_none();
-		val fn_info = fn_opt.unwrap_or(FnSigInfo(List<TypeId>(), self.types.t_none(), false));
+		val fn_info = self.types.fn_sig_of(callee_ty) ?: return self.types.t_none();
 		var alias_roots = List<str>();
 		var alias_muts = List<bool>();
 		if (fn_info.is_variadic) {
@@ -341,10 +339,14 @@ impl BodyChecker {
 			}
 			val callee_rec = if (!callee_cname.empty()) self.symtab.gen.find_record_by_cname(callee_cname)
 				else Option<InstanceId>.NONE;
-			val callee_mod = if (callee_rec.is_some())
-				self.symtab.gen.record_module(callee_rec.unwrap_or(InstanceId(0)))
-				else "";
-			val ok = callee_decl.is_some() && self.check_missing_fn_defaults(callee_decl.unwrap_or(DeclId(0)), call.args.len(), fn_info.param_types, callee_rec, callee_mod);
+			val callee_mod = when (callee_rec) {
+				is .SOME r -> self.symtab.gen.record_module(r.value);
+				is .NONE -> "";
+			};
+			val ok = when (callee_decl) {
+				is .SOME cd -> self.check_missing_fn_defaults(cd.value, call.args.len(), fn_info.param_types, callee_rec, callee_mod);
+				is .NONE -> false;
+			};
 			if (!ok) self.emit_span(sp, CheckCallDiag.fn_call_arity());
 		} else {
 			for (i in 0..<call.args.len()) {
@@ -418,17 +420,17 @@ impl BodyChecker {
 		if (lam.had_empty_parens) {
 			self.emit_span(sp, CheckCallDiag.redundant_parens_before_lambda());
 		}
-		if (expected.is_none()) {
+		if (expected is .NONE) {
 			self.emit_span(sp, CheckCallDiag.unexpected_lambda());
 			return self.types.t_none();
 		}
-		val exp_id = expected.unwrap_or(TypeId(0));
+		val exp_id = expected ?: return self.types.t_none();
 		val fn_opt = self.types.fn_sig_of(exp_id);
-		if (fn_opt.is_none()) {
+		if (fn_opt is .NONE) {
 			self.emit_span(sp, CheckCallDiag.unexpected_lambda());
 			return self.types.t_none();
 		}
-		val fn_info = fn_opt.unwrap_or(FnSigInfo(List<TypeId>(), self.types.t_none(), false));
+		val fn_info = fn_opt ?: return self.types.t_none();
 		if (lam.params.len() != fn_info.param_types.len) {
 			self.emit_span(sp, CheckCallDiag.lambda_param_count(fn_info.param_types.len, lam.params.len()));
 			return exp_id;
@@ -600,9 +602,7 @@ impl BodyChecker {
 		call: AstCallExpr,
 		callee_is_self: bool
 	): TypeId {
-		val sid_opt = self.types.struct_id_of(callee_ty);
-		if (sid_opt is .NONE) return callee_ty;
-		val sid = sid_opt.unwrap_or(StructId(0));
+		val sid = self.types.struct_id_of(callee_ty) ?: return callee_ty;
 		val orig_argc = call.args.len();
 
 		if (!callee_is_self) {
@@ -614,9 +614,7 @@ impl BodyChecker {
 			if (nm_opt is .SOME nmid) {
 				self.ensure_method_ready(nmid.value);
 				val nm = self.types[nmid.value];
-				val n_opt = self.types.fn_sig_of(nm.fn_type);
-				if (n_opt is .NONE) return callee_ty;
-				val n_info = n_opt.unwrap_or(FnSigInfo(List<TypeId>(), self.types.t_none(), false));
+				val n_info = self.types.fn_sig_of(nm.fn_type) ?: return callee_ty;
 				val init_mod = if (!nm.module.empty()) nm.module else self.types.struct_ptr(sid).module;
 				if (n_info.is_variadic) {
 					val min_args = n_info.param_types.len - 1;
@@ -713,7 +711,7 @@ impl BodyChecker {
 					val f_info = self.types.struct_ptr(sid).fields[i];
 					val f_ty = f_info.type_id;
 					val f_name = f_info.name;
-					val dflt = f_info.default_val.unwrap_or(ExprId(0));
+					val dflt = f_info.default_val ?: continue;
 					val d_ty = self.check_expr(dflt, Option<TypeId>.SOME(f_ty));
 					self.ensure_diag(
 						self.types.can_assign(f_ty, d_ty),

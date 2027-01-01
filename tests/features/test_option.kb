@@ -1,5 +1,6 @@
 mod test.option;
 
+use std.collections.List;
 use std.option.Option;
 use std.process.Process;
 use testsupport.assert.*;
@@ -79,6 +80,15 @@ fn loop_break_continue(): i32 {
 fn bump_counter(counter: &i32): i32 {
 	counter.write(counter.read() + 1);
 	return 123;
+}
+
+fn elvis_return_owned(o: Option<i32>, p: ?*i32): List<i32> {
+	var out = List<i32>();
+	val a = o ?: return out;
+	out += a;
+	val b = p ?: return out;
+	out += b.read();
+	return out;
 }
 
 fn main() {
@@ -164,6 +174,19 @@ fn main() {
 	val ptr_some: ?*Option<i32> = b;
 	val ptr_kept_p: *Option<i32> = ptr_some ?: fallback_opt;
 	assert_true(ptr_kept_p.is_none(), "non-null pointer to .NONE keeps .NONE");
+
+	// 9. Elvis jump returning owned move-only local must not mark local moved on fallthrough
+	val x_val: i32 = 11;
+	val x_ptr: ?*i32 = x_val;
+	val x_null: ?*i32 = null;
+	val r_none = elvis_return_owned(.NONE, x_ptr);
+	assert_eq_i32(r_none.len as i32, 0, "elvis jump on .NONE returns empty owned list");
+	val r_half = elvis_return_owned(.SOME(7), x_null);
+	assert_eq_i32(r_half.len as i32, 1, "elvis jump on null ptr returns 1-item owned list");
+	assert_eq_i32(r_half[0], 7, "elvis jump preserves first item");
+	val r_both = elvis_return_owned(.SOME(7), x_ptr);
+	assert_eq_i32(r_both.len as i32, 2, "elvis fallthrough keeps owned list usable");
+	assert_eq_i32(r_both[0] + r_both[1], 18, "elvis fallthrough populates both items");
 
 	Process.exit(0);
 }

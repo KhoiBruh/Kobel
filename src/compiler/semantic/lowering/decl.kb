@@ -196,8 +196,7 @@ impl IrLowerer {
 		if (self.global_ids.contains(cname)) return;
 		var sem_ty = self.symtab.get_decl_var_type(did);
 		if (sem_ty.is_none() && cd.type_ref is .SOME cty) sem_ty = self.type_ref_ty(cty.value);
-		if (cd.value is .NONE) return;
-		val cd_val = cd.value.unwrap_or(AstExprId(0));
+		val cd_val = cd.value ?: return;
 		if (sem_ty.is_none()) sem_ty = self.expr_ty(cd_val);
 		val ty = if (cd.type_ref.is_some()) self.lower_ast_type(cd.type_ref) else self.lower_type(sem_ty);
 		if (self.ir[ty].is_void()) return;
@@ -519,8 +518,7 @@ impl IrLowerer {
 					return;
 				}
 			}
-			if (f.body is .NONE) return;
-			val body_sid = f.body.unwrap_or(AstStmtId(0));
+			val body_sid = f.body ?: return;
 			val body_sp = self.ast.stmt_span(body_sid);
 
 			val saved_rec = self.active_rec;
@@ -557,9 +555,12 @@ impl IrLowerer {
 
 			if (self.cur_is_entry && f.params.count == 1) {
 				val p0 = self.ast.param_at(f.params, 0);
-				val (pty, _) = self.compute_param_type(p0, false, Option<SemStructId>.NONE, Option<SemTypeId>.NONE);
+				val (pty, _) = self.compute_param_type(p0, false, .NONE, .NONE);
 				val lid = self.ir.fn_add_param(fid, p0.name, pty, false);
-				val p0_sem = if (p0.type_ref.is_some()) self.type_ref_ty(p0.type_ref.unwrap_or(TypeRefId(0))) else Option<SemTypeId>.NONE;
+				val p0_sem: Option<SemTypeId> = when (p0.type_ref) {
+					is .SOME tr -> self.type_ref_ty(tr.value);
+					is .NONE -> .NONE;
+				};
 				self.bind_local(p0.name, lid, pty, p0_sem, false);
 			} else {
 				for (pi in f.params) {
@@ -696,10 +697,12 @@ impl IrLowerer {
 
 			for (pi in lam.params) {
 				val p = self.ast.param_at(lam.params, pi);
-				val p_sem = if ((pi as usz) < param_sems.len)
-					Option<SemTypeId>.SOME(param_sems[pi as usz])
-					else if (p.type_ref.is_some()) self.type_ref_ty(p.type_ref.unwrap_or(TypeRefId(0)))
-					else Option<SemTypeId>.NONE;
+				val p_sem: Option<SemTypeId> = if ((pi as usz) < param_sems.len)
+					.SOME(param_sems[pi as usz])
+					else when (p.type_ref) {
+						is .SOME tr -> self.type_ref_ty(tr.value);
+						is .NONE -> .NONE;
+					};
 				val p_ty = if (p_sem is .SOME) self.lower_type(p_sem) else self.lower_ast_type(p.type_ref);
 				val is_bor = p.receiver == Receiver.PTR_MUT
 					|| (p.receiver == Receiver.PTR_CONST && self.ir[p_ty].is_ptr());

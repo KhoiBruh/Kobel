@@ -108,11 +108,11 @@ impl BodyChecker {
 	pub fn check_fn_ref_expr(&self, eid: ExprId, fr: AstFnRefExpr): TypeId {
 		// Skip local scopes so local variables never shadow `::func_name`.
 		val sym_opt = self.symtab.lookup_global(fr.name);
-		if (sym_opt.is_none()) {
+		if (sym_opt is .NONE) {
 			self.emit_expr(eid, CheckDiag.fn_ref_must_be_declared(fr.name));
 			return self.types.t_none();
 		}
-		val sid = sym_opt.unwrap_or(SymbolId(0));
+		val sid = sym_opt ?: return self.types.t_none();
 		val sym = self.symtab[sid];
 		if (sym.kind != SymbolKind.FN) {
 			self.emit_expr(eid, CheckDiag.fn_ref_must_be_declared(fr.name));
@@ -134,13 +134,12 @@ impl BodyChecker {
 
 	pub fn check_ident_expr(&self, eid: ExprId, id: AstIdentExpr, expected: Option<TypeId>): TypeId {
 		if (id.name.empty()) {
-			if (self.ctx.flow.when_subject is .NONE) {
-				self.emit_expr(eid, CheckDiag.leading_dot_outside_when());
-				return self.types.t_none();
+			if (self.ctx.flow.when_subject is .SOME ws) {
+				self.set_expr_decision(eid, ExprDecision.WhenSubject);
+				return self.expr_type_of(ws.value) ?: self.types.t_none();
 			}
-			self.set_expr_decision(eid, ExprDecision.WhenSubject);
-			val st = self.expr_type_of(self.ctx.flow.when_subject.unwrap_or(ExprId(0)));
-			return st.unwrap_or(self.types.t_none());
+			self.emit_expr(eid, CheckDiag.leading_dot_outside_when());
+			return self.types.t_none();
 		}
 
 		if (id.name == "Self" && self.ctx.flow.self_type is .SOME cs_opt) {
@@ -157,11 +156,11 @@ impl BodyChecker {
 		}
 
 		val sym_opt = self.symtab.lookup(id.name);
-		if (sym_opt.is_none()) {
+		if (sym_opt is .NONE) {
 			self.emit_expr(eid, CheckDiag.undeclared_ident(id.name));
 			return self.types.t_none();
 		}
-		val sid = sym_opt.unwrap_or(SymbolId(0));
+		val sid = sym_opt ?: return self.types.t_none();
 		val sym = self.symtab[sid];
 
 		if (sym.kind == SymbolKind.OBJECT) {
@@ -493,7 +492,10 @@ impl BodyChecker {
 			}
 			is AstStmtKind.When ws -> {
 				if (ws.arms.empty()) yield false;
-				val cond_ty = if (ws.condition.is_some()) self.expr_type_of(ws.condition.unwrap_or(ExprId(0))) else Option<TypeId>.NONE;
+				val cond_ty = when (ws.condition) {
+					is .SOME wc -> self.expr_type_of(wc.value);
+					is .NONE -> Option<TypeId>.NONE;
+				};
 				var has_else = false;
 				for (i in ws.arms) {
 					if (self.ast.when_arm_at(ws.arms, i).is_else) {
