@@ -4,14 +4,16 @@ use std.traits.*;
 
 /*
  * ============================================================================
- * HashSet<T: Hash> — open-addressed hash set with Robin Hood backward-shift
- * deletion, backed by owned `Array<T>` buffers that drop automatically.
+ * HashSet<T: Hash> — dense-entry hash set with compact u32 open-addressed
+ * bucket indices and Robin Hood backward-shift deletion. Entries live
+ * contiguously in `0..<len` so `Iterable.at(i)` is O(1) and `for` is O(n).
+ * Backed by owned `Array<T>` buffers that drop automatically.
  * ============================================================================
  */
 pub struct HashSet<T: Hash> {
 	keys: Array<T>,
 	hashes: Array<usz>,
-	occupied: Array<bool>,
+	buckets: Array<u32>,
 	pub len: usz = 0
 }
 
@@ -19,72 +21,94 @@ impl HashSet<T: Hash> {
 
 	pub new(init_cap: usz = 0) {
 		if (init_cap == 0) {
-			return Self(Array<T>(), Array<usz>(), Array<bool>(), 0);
+			return Self(Array<T>(), Array<usz>(), Array<u32>(), 0);
 		}
-		var cap = 8;
-		while (cap < init_cap) cap <<= 1;
-
+		var bcap: usz = 16;
+		while (init_cap * 10 >= bcap * 7) bcap <<= 1;
+		var ecap: usz = 8;
+		while (ecap < init_cap) ecap <<= 1;
 		return Self(
-			array_uninit<T>(cap),
-			array_uninit<usz>(cap),
-			array_filled<bool>(cap, false),
+			array_uninit<T>(ecap),
+			array_uninit<usz>(ecap),
+			array_filled<u32>(bcap, 0 as u32),
 			0
 		);
 	}
 
-	fn dist(*self, from: usz, to: usz): usz => (to - from) & (self.occupied.len - 1);
+	fn dist(*self, from: usz, to: usz): usz => (to - from) & (self.buckets.len - 1);
 
 	pub fn add(&self, key: T): bool {
-		if (self.occupied.len == 0 || self.len * 10 >= self.occupied.len * 7) self.grow();
+		if (self.buckets.len == 0 || self.len * 10 >= self.buckets.len * 7) self.grow_buckets();
 
-		val mask = self.occupied.len - 1;
+		val mask = self.buckets.len - 1;
 		val h = key.hash();
-		var idx = h & mask;
+		var b_idx = h & mask;
+		var slot = self.buckets[b_idx];
 
-		while (self.occupied[idx]) {
-			if (self.hashes[idx] == h && self.keys[idx] == key) return false;
-			idx = (idx + 1) & mask;
+		while (slot != 0) {
+			val ei = (slot - 1) as usz;
+			if (self.hashes[ei] == h && self.keys[ei] == key) return false;
+			b_idx = (b_idx + 1) & mask;
+			slot = self.buckets[b_idx];
 		}
 
-		self.keys[idx] = key;
-		self.hashes[idx] = h;
-		self.occupied[idx] = true;
-		self.len++;
+		val ei = self.len;
+		if (ei >= self.keys.len) self.grow_entries();
+		self.keys[ei] = key;
+		self.hashes[ei] = h;
+		self.buckets[b_idx] = (ei + 1) as u32;
+		self.len = ei + 1;
 		return true;
 	}
 
 	pub fn remove(&self, key: T): bool {
-		val cap = self.occupied.len;
+		val cap = self.buckets.len;
 		if (self.len == 0 || cap == 0) return false;
 
 		val mask = cap - 1;
 		val h = key.hash();
-		var idx = h & mask;
+		var b_idx = h & mask;
+		var slot = self.buckets[b_idx];
 
-		while (self.occupied[idx]) {
-			if (self.hashes[idx] == h && self.keys[idx] == key) {
-				var i = idx;
-				var j = (idx + 1) & mask;
-				while (self.occupied[j]) {
-					val k = self.hashes[j] & mask;
+		while (slot != 0) {
+			val ei = (slot - 1) as usz;
+			if (self.hashes[ei] == h && self.keys[ei] == key) {
+				var i = b_idx;
+				var j = (b_idx + 1) & mask;
+				var s = self.buckets[j];
+				while (s != 0) {
+					val k = self.hashes[(s - 1) as usz] & mask;
 					if (self.dist(k, j) > self.dist(k, i)) {
-						self.keys[i] = self.keys[j];
-						self.hashes[i] = self.hashes[j];
+						self.buckets[i] = s;
 						i = j;
 					}
 					j = (j + 1) & mask;
+					s = self.buckets[j];
 				}
-				self.occupied[i] = false;
-				self.len--;
+				self.buckets[i] = 0 as u32;
+
+				val last = self.len - 1;
+				if (ei != last) {
+					val moved_h = self.hashes[last];
+					self.keys[ei] = self.keys[last];
+					self.hashes[ei] = moved_h;
+					val old_slot = (last + 1) as u32;
+					val new_slot = (ei + 1) as u32;
+					var mb = moved_h & mask;
+					while (self.buckets[mb] != old_slot) mb = (mb + 1) & mask;
+					self.buckets[mb] = new_slot;
+				}
+				self.len = last;
 				return true;
 			}
-			idx = (idx + 1) & mask;
+			b_idx = (b_idx + 1) & mask;
+			slot = self.buckets[b_idx];
 		}
 		return false;
 	}
 
 	pub fn clear(&self) {
-		self.occupied.fill(false);
+		self.buckets.fill(0 as u32);
 		self.len = 0;
 	}
 
@@ -92,116 +116,106 @@ impl HashSet<T: Hash> {
 
 	pub fn reserve(&self, min_elements: usz) {
 		while (
-			self.occupied.len == 0
-			|| min_elements * 10 >= self.occupied.len * 7
-		) self.grow();
+			self.buckets.len == 0
+			|| min_elements * 10 >= self.buckets.len * 7
+		) self.grow_buckets();
+		while (self.keys.len < min_elements) self.grow_entries();
 	}
 
 	pub fn extend(&self, *other: Self) {
-		for (i, occ in other.occupied) {
-			if (occ) self.add(other.keys[i]);
-		}
+		for (i in 0..<other.len) self.add(other.keys[i]);
 	}
 
 	pub fn clone(*self): Self {
 		if (self.len == 0) return HashSet<T>();
-		val cap = if (self.occupied.len >= 8) self.occupied.len else 16;
-		var res = Self(
-			array_uninit<T>(cap),
-			array_uninit<usz>(cap),
-			array_filled<bool>(cap, false),
-			0
-		);
-		for (i in 0..<self.occupied.len) {
-			if (self.occupied[i]) res.add(self.keys[i]);
+		val ecap = self.keys.len;
+		var new_keys = array_uninit<T>(ecap);
+		var new_hashes = array_uninit<usz>(ecap);
+		for (i in 0..<self.len) {
+			new_keys[i] = self.keys[i];
+			new_hashes[i] = self.hashes[i];
 		}
-		return res;
+		return Self(new_keys, new_hashes, self.buckets.clone(), self.len);
 	}
 
 	pub fn to_list(*self): List<T> {
 		var res = List<T>();
-		for (i in 0..<self.occupied.len) {
-			if (self.occupied[i]) res += self.keys[i];
-		}
+		for (i in 0..<self.len) res += self.keys[i];
 		return res;
 	}
 
 	pub fn each(*self, action: (T) -> none) {
-		for (i in 0..<self.occupied.len) {
-			if (self.occupied[i]) action(self.keys[i]);
-		}
+		for (i in 0..<self.len) action(self.keys[i]);
 	}
 
 	pub fn filter(*self, predicate: (T) -> bool): Self {
 		var res = HashSet<T>();
-		for (i in 0..<self.occupied.len) {
-			if (self.occupied[i]) {
-				val item = self.keys[i];
-				if (predicate(item)) res.add(item);
-			}
+		for (i in 0..<self.len) {
+			val item = self.keys[i];
+			if (predicate(item)) res.add(item);
 		}
 		return res;
 	}
 
 	pub fn any(*self, predicate: (T) -> bool): bool {
-		for (i in 0..<self.occupied.len) {
-			if (self.occupied[i] && predicate(self.keys[i])) return true;
+		for (i in 0..<self.len) {
+			if (predicate(self.keys[i])) return true;
 		}
 		return false;
 	}
 
 	pub fn all(*self, predicate: (T) -> bool): bool {
-		for (i in 0..<self.occupied.len) {
-			if (self.occupied[i] && !predicate(self.keys[i])) return false;
+		for (i in 0..<self.len) {
+			if (!predicate(self.keys[i])) return false;
 		}
 		return true;
 	}
 
 	pub fn count_where(*self, predicate: (T) -> bool): usz {
 		var n = 0;
-		for (i in 0..<self.occupied.len) {
-			if (self.occupied[i] && predicate(self.keys[i])) n++;
+		for (i in 0..<self.len) {
+			if (predicate(self.keys[i])) n++;
 		}
 		return n;
 	}
 
-	fn grow(&self) {
-		val old_cap = self.occupied.len;
+	fn grow_entries(&self) {
+		val old_cap = self.keys.len;
+		val new_cap = if (old_cap < 8) 8 else old_cap << 1;
+		self.keys.resize(new_cap);
+		self.hashes.resize(new_cap);
+	}
+
+	fn grow_buckets(&self) {
+		val old_cap = self.buckets.len;
 		val new_cap = if (old_cap < 8) 16 else old_cap << 1;
 		val new_mask = new_cap - 1;
-		var new_keys = array_uninit<T>(new_cap);
-		var new_hashes = array_uninit<usz>(new_cap);
-		var new_occ = array_filled<bool>(new_cap, false);
+		var new_buckets = array_filled<u32>(new_cap, 0 as u32);
 
-		for (i in 0..<old_cap) {
-			if (self.occupied[i]) {
-				val h = self.hashes[i];
-				var idx = h & new_mask;
-				while (new_occ[idx]) idx = (idx + 1) & new_mask;
-
-				new_keys[idx] = self.keys[i];
-				new_hashes[idx] = h;
-				new_occ[idx] = true;
-			}
+		for (ei in 0..<self.len) {
+			var idx = self.hashes[ei] & new_mask;
+			while (new_buckets[idx] != 0) idx = (idx + 1) & new_mask;
+			new_buckets[idx] = (ei + 1) as u32;
 		}
 
-		self.keys = new_keys;
-		self.hashes = new_hashes;
-		self.occupied = new_occ;
+		self.buckets = new_buckets;
 	}
 
 	pub op plus_assign(&self, key: T) => self.add(key);
 
 	pub op contains(*self, key: T): bool {
-		val cap = self.occupied.len;
+		val cap = self.buckets.len;
 		if (self.len == 0 || cap == 0) return false;
 		val mask = cap - 1;
 		val h = key.hash();
-		var idx = h & mask;
+		var b_idx = h & mask;
+		var slot = self.buckets[b_idx];
 
-		while (self.occupied[idx]) {
-			if (self.hashes[idx] == h && self.keys[idx] == key) return true;
-			idx = (idx + 1) & mask;
+		while (slot != 0) {
+			val ei = (slot - 1) as usz;
+			if (self.hashes[ei] == h && self.keys[ei] == key) return true;
+			b_idx = (b_idx + 1) & mask;
+			slot = self.buckets[b_idx];
 		}
 
 		return false;
@@ -209,21 +223,11 @@ impl HashSet<T: Hash> {
 
 }
 
-// `for (key in set)` walks the occupied set keys.
+// `for (key in set)` walks the dense key array in O(n) total time.
 impl Iterable for HashSet<T: Hash> {
 
 	pub fn count(*self) => self.len;
 
-	pub fn at(*self, i: usz): T {
-		var seen = 0;
-		for (idx in 0..<self.occupied.len) {
-			if (self.occupied[idx]) {
-				if (seen == i) return self.keys[idx];
-				seen++;
-			}
-		}
-
-		return self.keys[0];
-	}
+	pub fn at(*self, i: usz): T => self.keys[i];
 
 }

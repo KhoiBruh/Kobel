@@ -78,8 +78,8 @@ impl BodyChecker {
 			}
 			if (callee_is_self && self.ctx.flow.self_type is .SOME cur_self) {
 				val cd = self.types[cur_self.value].data;
-				if (cd is TypePayload.Struct s && self.types[s.sid].is_object) {
-					self.emit_span(sp, CheckCallDiag.cannot_instantiate_object(self.types[s.sid].name));
+				if (cd is TypePayload.Struct s && self.types.struct_ptr(s.sid).is_object) {
+					self.emit_span(sp, CheckCallDiag.cannot_instantiate_object(self.types.struct_ptr(s.sid).name));
 					return self.types.t_none();
 				}
 			}
@@ -130,7 +130,7 @@ impl BodyChecker {
 		}
 
 		// 3. Enum construction: HttpMethod("GET"), Status(200)
-		if (callee_d is TypePayload.Enum e && !self.types[e.eid].is_payload) {
+		if (callee_d is TypePayload.Enum e && !self.types.enum_ptr(e.eid).is_payload) {
 			return self.check_enum_value_ctor(eid, sp, callee_ty, call);
 		}
 
@@ -196,7 +196,7 @@ impl BodyChecker {
 
 		val ft_opt = self.find_fn_template_for(cid.name);
 		if (ft_opt is .SOME ft) {
-			val fn_did = self.symtab.gen.template_at(ft.value).decl;
+			val fn_did = self.symtab.gen.template_ptr(ft.value).decl;
 			if (self.ast.decl(fn_did).kind is AstDeclKind.Fn f_tmpl) {
 				val inferred_targs = self.infer_type_args_for_fn(f_tmpl, call.args, false, Option<TypeId>.NONE);
 				if (!inferred_targs.empty()) {
@@ -220,7 +220,7 @@ impl BodyChecker {
 		val st_opt = self.find_struct_template_for(cid.name);
 		if (st_opt is .SOME st_v) {
 			val st_id = st_v.value;
-			val s_did = self.symtab.gen.template_at(st_id).decl;
+			val s_did = self.symtab.gen.template_ptr(st_id).decl;
 			val s_dk = self.ast.decl(s_did).kind;
 			var is_struct_or_nt = false;
 			if (s_dk is AstDeclKind.Struct) is_struct_or_nt = true;
@@ -235,7 +235,7 @@ impl BodyChecker {
 						else -> exp_v.value;
 					};
 					if (self.types[exp_ty].data is TypePayload.Struct es) {
-						val exp_st = self.types[es.sid];
+						val exp_st = self.types.struct_ptr(es.sid);
 						var rec_opt = self.symtab.gen.find_record_by_cname(exp_st.c_name);
 						if (rec_opt.is_none()) rec_opt = self.symtab.gen.find_record_by_cname(exp_st.name);
 						if (rec_opt is .SOME rid && self.symtab.gen.record_template(rid.value) == st_id) {
@@ -603,21 +603,21 @@ impl BodyChecker {
 		val sid_opt = self.types.struct_id_of(callee_ty);
 		if (sid_opt is .NONE) return callee_ty;
 		val sid = sid_opt.unwrap_or(StructId(0));
-		val s_info = self.types[sid];
 		val orig_argc = call.args.len();
 
 		if (!callee_is_self) {
 			val init_cand = self.types.find_struct_ctor_arity(sid, orig_argc);
-			val nm_opt = self.method_with_defaults(
-				"new", orig_argc, s_info.methods, init_cand, false, true
-			);
+			val nm_opt = if (init_cand.is_some()) init_cand
+				else self.method_with_defaults(
+					"new", orig_argc, self.types.struct_ptr(sid).methods, init_cand, false, true
+				);
 			if (nm_opt is .SOME nmid) {
 				self.ensure_method_ready(nmid.value);
 				val nm = self.types[nmid.value];
 				val n_opt = self.types.fn_sig_of(nm.fn_type);
 				if (n_opt is .NONE) return callee_ty;
 				val n_info = n_opt.unwrap_or(FnSigInfo(List<TypeId>(), self.types.t_none(), false));
-				val init_mod = if (!nm.module.empty()) nm.module else s_info.module;
+				val init_mod = if (!nm.module.empty()) nm.module else self.types.struct_ptr(sid).module;
 				if (n_info.is_variadic) {
 					val min_args = n_info.param_types.len - 1;
 					val elem_ty = n_info.param_types[min_args];
@@ -685,35 +685,42 @@ impl BodyChecker {
 			}
 		}
 
-		if (s_info.has_private && s_info.module != self.symtab.current_module) {
-			self.emit_span(sp, CheckCallDiag.private_struct_fields(s_info.name, s_info.module));
+		val s_ptr = self.types.struct_ptr(sid);
+		val s_name = s_ptr.name;
+		val s_c_name = s_ptr.c_name;
+		val s_module = s_ptr.module;
+		val s_fields_len = s_ptr.fields.len;
+		if (s_ptr.has_private && s_module != self.symtab.current_module) {
+			self.emit_span(sp, CheckCallDiag.private_struct_fields(s_name, s_module));
 		}
 
 		var defaults_ok = false;
-		if (orig_argc < s_info.fields.len) {
+		if (orig_argc < s_fields_len) {
 			var all_default = true;
-			for (i in orig_argc..<s_info.fields.len) {
-				if (s_info.fields[i].default_val is .NONE) {
+			for (i in orig_argc..<s_fields_len) {
+				if (self.types.struct_ptr(sid).fields[i].default_val is .NONE) {
 					all_default = false;
 					break;
 				}
 			}
 			if (all_default) {
 				defaults_ok = true;
-				val struct_rec = self.symtab.gen.find_record_by_cname(s_info.c_name);
+				val struct_rec = self.symtab.gen.find_record_by_cname(s_c_name);
 				val saved_rec = self.push_instance(struct_rec);
 				val saved_mod = self.symtab.current_module;
-				if (!s_info.module.empty()) self.symtab.set_current_module(s_info.module);
-				for (i in orig_argc..<s_info.fields.len) {
-					val f_ty = s_info.fields[i].type_id;
-					val dflt = s_info.fields[i].default_val.unwrap_or(ExprId(0));
+				if (!s_module.empty()) self.symtab.set_current_module(s_module);
+				for (i in orig_argc..<s_fields_len) {
+					val f_info = self.types.struct_ptr(sid).fields[i];
+					val f_ty = f_info.type_id;
+					val f_name = f_info.name;
+					val dflt = f_info.default_val.unwrap_or(ExprId(0));
 					val d_ty = self.check_expr(dflt, Option<TypeId>.SOME(f_ty));
 					self.ensure_diag(
 						self.types.can_assign(f_ty, d_ty),
 						self.ast.expr_span(dflt),
 						CheckCallDiag.struct_ctor_field_type(
 							self.type_display(callee_ty),
-							s_info.fields[i].name,
+							f_name,
 							self.type_display(f_ty),
 							self.type_display(d_ty)
 						)
@@ -724,19 +731,21 @@ impl BodyChecker {
 			}
 		}
 
-		if (orig_argc > s_info.fields.len || (orig_argc < s_info.fields.len && !defaults_ok)) {
+		if (orig_argc > s_fields_len || (orig_argc < s_fields_len && !defaults_ok)) {
 			self.emit_span(sp, CheckCallDiag.struct_ctor_arity());
 		} else {
 			for (i in call.args) {
 				val arg_n = self.ast.expr_at(call.args, i);
-				val f_ty = s_info.fields[i as usz].type_id;
-				val arg_ty = self.check_arg_in_module(arg_n, f_ty, s_info.module, (i as usz) >= orig_argc);
+				val f_info = self.types.struct_ptr(sid).fields[i as usz];
+				val f_ty = f_info.type_id;
+				val f_name = f_info.name;
+				val arg_ty = self.check_arg_in_module(arg_n, f_ty, s_module, (i as usz) >= orig_argc);
 				self.ensure_diag(
 					self.types.can_assign(f_ty, arg_ty),
 					self.ast.expr_span(arg_n),
 					CheckCallDiag.struct_ctor_field_type(
 						self.type_display(callee_ty),
-						s_info.fields[i as usz].name,
+						f_name,
 						self.type_display(f_ty),
 						self.type_display(arg_ty)
 					)

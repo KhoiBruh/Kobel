@@ -283,10 +283,10 @@ impl IrLowerer {
 					el_sem = Option<SemTypeId>.SOME(tp.elements[i]);
 					el_ty = self.lower_type_id(tp.elements[i]);
 				} else if (tsd is TypePayload.Struct sp) {
-					val fields = self.types[sp.sid].fields.clone();
-					if (i < fields.len) {
-						el_sem = Option<SemTypeId>.SOME(fields[i].type_id);
-						el_ty = self.lower_type_id(fields[i].type_id);
+					val sp_ptr = self.types.struct_ptr(sp.sid);
+					if (i < sp_ptr.fields.len) {
+						el_sem = Option<SemTypeId>.SOME(sp_ptr.fields[i].type_id);
+						el_ty = self.lower_type_id(sp_ptr.fields[i].type_id);
 					}
 				}
 			}

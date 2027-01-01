@@ -161,6 +161,13 @@ impl TypeStore {
 	pub fn trait_at(*self, id: TraitId): TraitInfo => self.traits.at_ptr(id.value as usz).clone();
 	pub fn method_at(*self, id: MethodId): MethodInfo => self.methods[id.value as usz];
 
+	// Zero-copy read-only pool borrows (safe whenever `TypeStore` pools are not mutated during the borrow).
+	pub fn struct_ptr(*self, id: StructId): *StructType => self.structs.at_ptr(id.value as usz);
+	pub fn enum_ptr(*self, id: EnumId): *EnumInfo => self.enums.at_ptr(id.value as usz);
+	pub fn trait_ptr(*self, id: TraitId): *TraitInfo => self.traits.at_ptr(id.value as usz);
+	pub fn prim_methods_ptr(*self, kind: DataType): *List<MethodId> =>
+		self.prim_methods.at_ptr(prim_index(kind) as usz);
+
 	pub fn type_kind(*self, id: TypeId): DataType => self.types[id.value as usz].kind;
 	pub fn type_size(*self, id: TypeId): usz => self.types[id.value as usz].size;
 	pub fn type_align(*self, id: TypeId): usz => self.types[id.value as usz].align;
@@ -1005,12 +1012,12 @@ impl TypeStore {
 	}
 
 	pub fn find_struct_method(*self, sid: StructId, name: str): Option<MethodId> {
-		val ms = self.structs.at_ptr(sid.value as usz).methods.clone();
-		for (mid in ms) {
+		val st = self.structs.at_ptr(sid.value as usz);
+		for (mid in st.methods) {
 			val m = self.methods[mid.value as usz];
 			if (!m.operator && !m.is_drop && m.name == name) return .SOME(mid);
 		}
-		for (mid in ms) {
+		for (mid in st.methods) {
 			val m = self.methods[mid.value as usz];
 			if (!m.is_drop && m.name == name) return .SOME(mid);
 		}
@@ -1018,12 +1025,12 @@ impl TypeStore {
 	}
 
 	pub fn find_struct_static_method(*self, sid: StructId, name: str): Option<MethodId> {
-		val ms = self.structs.at_ptr(sid.value as usz).methods.clone();
-		for (mid in ms) {
+		val st = self.structs.at_ptr(sid.value as usz);
+		for (mid in st.methods) {
 			val m = self.methods[mid.value as usz];
 			if (!m.operator && m.is_static && m.name == name) return .SOME(mid);
 		}
-		for (mid in ms) {
+		for (mid in st.methods) {
 			val m = self.methods[mid.value as usz];
 			if (m.is_static && m.name == name) return .SOME(mid);
 		}
@@ -1031,15 +1038,15 @@ impl TypeStore {
 	}
 
 	pub fn find_struct_ctor_arity(*self, sid: StructId, argc: usz): Option<MethodId> {
-		val ms = self.structs.at_ptr(sid.value as usz).methods.clone();
-		for (mid in ms) {
+		val st = self.structs.at_ptr(sid.value as usz);
+		for (mid in st.methods) {
 			val m = self.methods[mid.value as usz];
 			val fd = self.types[m.fn_type.value as usz].data;
 			if (m.is_static && m.is_new && fd is TypePayload.Fn fn_t && fn_t.param_types.len == argc) {
 				return .SOME(mid);
 			}
 		}
-		for (mid in ms) {
+		for (mid in st.methods) {
 			val m = self.methods[mid.value as usz];
 			val fd = self.types[m.fn_type.value as usz].data;
 			if (m.is_static && m.is_new && fd is TypePayload.Fn fn_t) {
@@ -1052,11 +1059,11 @@ impl TypeStore {
 	}
 
 	pub fn find_struct_static_method_arity(*self, sid: StructId, name: str, argc: usz): Option<MethodId> {
-		val ms = self.structs.at_ptr(sid.value as usz).methods.clone();
+		val st = self.structs.at_ptr(sid.value as usz);
 		for (pass in 0..<4) {
 			val want_op = pass in [1, 3];
 			val want_var = pass in [2, 3];
-			for (mid in ms) {
+			for (mid in st.methods) {
 				val m = self.methods[mid.value as usz];
 				if (!want_op && m.operator) continue;
 				if (!m.is_static || m.name != name) continue;
@@ -1072,11 +1079,11 @@ impl TypeStore {
 	}
 
 	pub fn find_struct_method_arity(*self, sid: StructId, name: str, argc: usz): Option<MethodId> {
-		val ms = self.structs.at_ptr(sid.value as usz).methods.clone();
+		val st = self.structs.at_ptr(sid.value as usz);
 		for (pass in 0..<4) {
 			val want_op = pass in [1, 3];
 			val want_var = pass in [2, 3];
-			for (mid in ms) {
+			for (mid in st.methods) {
 				val m = self.methods[mid.value as usz];
 				if (!want_op && m.operator) continue;
 				if (m.is_drop || m.is_static || m.name != name) continue;
@@ -1098,11 +1105,11 @@ impl TypeStore {
 		self.count_method_cands(self.structs.at_ptr(sid.value as usz).methods, name, argc, false);
 
 	pub fn has_ambiguous_struct_method_arity(*self, sid: StructId, name: str, argc: usz): bool {
-		val ms = self.structs.at_ptr(sid.value as usz).methods.clone();
+		val st = self.structs.at_ptr(sid.value as usz);
 		var count: usz = 0;
 		var seen_const = false;
 		var seen_mut = false;
-		for (mid in ms) {
+		for (mid in st.methods) {
 			val m = self.methods[mid.value as usz];
 			if (m.operator || m.is_drop || m.is_static || m.name != name) continue;
 			if (self.types[m.fn_type.value as usz].data is TypePayload.Fn fn_t) {
@@ -1123,7 +1130,7 @@ impl TypeStore {
 	}
 
 	pub fn find_struct_method_overload(*self, sid: StructId, name: str, argc: usz, recv_is_mut: bool): Option<MethodId> {
-		val ms = self.structs.at_ptr(sid.value as usz).methods.clone();
+		val st = self.structs.at_ptr(sid.value as usz);
 		for (pass in 0..<4) {
 			val want_op = pass in [1, 3];
 			val want_var = pass in [2, 3];
@@ -1131,7 +1138,7 @@ impl TypeStore {
 			var matched_count: usz = 0;
 			var const_match = Option<MethodId>.NONE;
 			var mut_match = Option<MethodId>.NONE;
-			for (mid in ms) {
+			for (mid in st.methods) {
 				val m = self.methods[mid.value as usz];
 				if (!want_op && m.operator) continue;
 				if (m.is_drop || m.is_static || m.name != name) continue;
@@ -1156,8 +1163,8 @@ impl TypeStore {
 	}
 
 	pub fn find_struct_method_c(*self, sid: StructId, c_name: str): Option<MethodId> {
-		val ms = self.structs.at_ptr(sid.value as usz).methods.clone();
-		for (mid in ms) {
+		val st = self.structs.at_ptr(sid.value as usz);
+		for (mid in st.methods) {
 			if (self.methods[mid.value as usz].c_name == c_name) return .SOME(mid);
 		}
 		return .NONE;
@@ -1166,8 +1173,8 @@ impl TypeStore {
 	pub fn find_struct_operator(*self, sid: StructId, op_name: str, *arg_types: List<TypeId>, recv_is_mut: bool = false): Option<MethodId> {
 		var exact_match = Option<MethodId>.NONE;
 		var assign_match = Option<MethodId>.NONE;
-		val ms = self.structs.at_ptr(sid.value as usz).methods.clone();
-		for (mid in ms) {
+		val st = self.structs.at_ptr(sid.value as usz);
+		for (mid in st.methods) {
 			val m = self.methods[mid.value as usz];
 			if (!m.operator || m.name != op_name) continue;
 			if (self.types[m.fn_type.value as usz].data is TypePayload.Fn fn_t) {
@@ -1205,12 +1212,12 @@ impl TypeStore {
 	}
 
 	pub fn find_enum_method(*self, eid: EnumId, name: str): Option<MethodId> {
-		val ms = self.enums.at_ptr(eid.value as usz).methods.clone();
-		for (mid in ms) {
+		val en = self.enums.at_ptr(eid.value as usz);
+		for (mid in en.methods) {
 			val m = self.methods[mid.value as usz];
 			if (!m.operator && !m.is_drop && m.name == name) return .SOME(mid);
 		}
-		for (mid in ms) {
+		for (mid in en.methods) {
 			val m = self.methods[mid.value as usz];
 			if (!m.is_drop && m.name == name) return .SOME(mid);
 		}
@@ -1218,12 +1225,12 @@ impl TypeStore {
 	}
 
 	pub fn find_enum_static_method(*self, eid: EnumId, name: str): Option<MethodId> {
-		val ms = self.enums.at_ptr(eid.value as usz).methods.clone();
-		for (mid in ms) {
+		val en = self.enums.at_ptr(eid.value as usz);
+		for (mid in en.methods) {
 			val m = self.methods[mid.value as usz];
 			if (!m.operator && m.is_static && m.name == name) return .SOME(mid);
 		}
-		for (mid in ms) {
+		for (mid in en.methods) {
 			val m = self.methods[mid.value as usz];
 			if (m.is_static && m.name == name) return .SOME(mid);
 		}
@@ -1231,8 +1238,8 @@ impl TypeStore {
 	}
 
 	pub fn find_enum_method_arity(*self, eid: EnumId, name: str, argc: usz): Option<MethodId> {
-		val ms = self.enums.at_ptr(eid.value as usz).methods.clone();
-		for (mid in ms) {
+		val en = self.enums.at_ptr(eid.value as usz);
+		for (mid in en.methods) {
 			val m = self.methods[mid.value as usz];
 			val fd = self.types[m.fn_type.value as usz].data;
 			if (!m.is_drop && !m.is_static && m.name == name && fd is TypePayload.Fn fn_t && fn_t.param_types.len == argc) {
@@ -1243,8 +1250,8 @@ impl TypeStore {
 	}
 
 	pub fn find_enum_static_method_arity(*self, eid: EnumId, name: str, argc: usz): Option<MethodId> {
-		val ms = self.enums.at_ptr(eid.value as usz).methods.clone();
-		for (mid in ms) {
+		val en = self.enums.at_ptr(eid.value as usz);
+		for (mid in en.methods) {
 			val m = self.methods[mid.value as usz];
 			val fd = self.types[m.fn_type.value as usz].data;
 			if (m.is_static && m.name == name && fd is TypePayload.Fn fn_t && fn_t.param_types.len == argc) {
@@ -1255,15 +1262,15 @@ impl TypeStore {
 	}
 
 	pub fn find_enum_ctor_arity(*self, eid: EnumId, argc: usz): Option<MethodId> {
-		val ms = self.enums.at_ptr(eid.value as usz).methods.clone();
-		for (mid in ms) {
+		val en = self.enums.at_ptr(eid.value as usz);
+		for (mid in en.methods) {
 			val m = self.methods[mid.value as usz];
 			val fd = self.types[m.fn_type.value as usz].data;
 			if (m.is_static && m.is_new && fd is TypePayload.Fn fn_t && fn_t.param_types.len == argc) {
 				return .SOME(mid);
 			}
 		}
-		for (mid in ms) {
+		for (mid in en.methods) {
 			val m = self.methods[mid.value as usz];
 			val fd = self.types[m.fn_type.value as usz].data;
 			if (m.is_static && m.is_new && fd is TypePayload.Fn fn_t) {
@@ -1276,8 +1283,8 @@ impl TypeStore {
 	}
 
 	pub fn find_enum_method_c(*self, eid: EnumId, c_name: str): Option<MethodId> {
-		val ms = self.enums.at_ptr(eid.value as usz).methods.clone();
-		for (mid in ms) {
+		val en = self.enums.at_ptr(eid.value as usz);
+		for (mid in en.methods) {
 			if (self.methods[mid.value as usz].c_name == c_name) return .SOME(mid);
 		}
 		return .NONE;

@@ -167,7 +167,7 @@ impl DeclarationCollector {
 
 			var local_name = u.symbol_name;
 			if (!u.alias.empty()) local_name = u.alias;
-			if (self.symtab.explicit_imports["${self.resolver.current_module}::${local_name}"] != null) return;
+			if (self.symtab.find_explicit_import(self.resolver.current_module, local_name) != null) return;
 			self.symtab.add_import(mod_name, u.symbol_name, local_name, false);
 		}
 	}

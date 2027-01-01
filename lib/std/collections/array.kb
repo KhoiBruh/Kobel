@@ -23,9 +23,9 @@ pub struct Array<T> {
 }
 
 impl Iterable for Array<T> {
-	pub fn count(*self) => self.len;
+	pub fn count(*self): usz => self.len;
 
-	pub fn at(*self, i: usz) => raw_read(self.data, i);
+	pub fn at(*self, i: usz): T => raw_read(self.data, i);
 }
 
 impl Array<T> {
@@ -155,7 +155,7 @@ impl Array<T> {
 		return Self(buf, self.len);
 	}
 
-	pub op get(*self, i: usz) => raw_read(self.data, i);
+	pub op get(*self, i: usz): T => raw_read(self.data, i);
 
 	pub op set(&self, i: usz, value: T) => raw_write(self.data, i, value);
 
@@ -198,9 +198,9 @@ pub struct Slice<T> {
 }
 
 impl Iterable for Slice<T> {
-	pub fn count(*self) => self.len;
+	pub fn count(*self): usz => self.len;
 
-	pub fn at(*self, i: usz) => raw_read(self.data, i);
+	pub fn at(*self, i: usz): T => raw_read(self.data, i);
 }
 
 impl Slice<T> {
@@ -219,7 +219,7 @@ impl Slice<T> {
 		return raw_read(self.data, self.len - 1);
 	}
 
-	pub op get(*self, i: usz) => raw_read(self.data, i);
+	pub op get(*self, i: usz): T => raw_read(self.data, i);
 
 	pub op contains(*self, value: T): bool {
 		for (i in 0..<self.len) {

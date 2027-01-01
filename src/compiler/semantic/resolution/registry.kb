@@ -151,15 +151,15 @@ impl TypeResolver {
 
 	pub fn template_in_module(*self, module: str, name: str): bool {
 		for (tid in self.symtab.gen.struct_templates) {
-			val t = self.symtab.gen.template_at(tid);
+			val t = self.symtab.gen.template_ptr(tid);
 			if (t.name == name && t.module == module) return true;
 		}
 		for (tid in self.symtab.gen.alias_templates) {
-			val a = self.symtab.gen.template_at(tid);
+			val a = self.symtab.gen.template_ptr(tid);
 			if (a.name == name && a.module == module) return true;
 		}
 		for (tid in self.symtab.gen.fn_templates) {
-			val f = self.symtab.gen.template_at(tid);
+			val f = self.symtab.gen.template_ptr(tid);
 			if (f.name == name && f.module == module) return true;
 		}
 		return false;
@@ -184,27 +184,28 @@ impl TypeResolver {
 	fn find_template(*self, kind: TemplateKind, name: str, self_type: str = ""): Option<TemplateId> {
 		val list = self.templates_of(kind);
 		for (tid in list) {
-			val t = self.symtab.gen.template_at(tid);
+			val t = self.symtab.gen.template_ptr(tid);
 			if (self.template_fits(kind, t, name, self_type) && t.module == self.current_module) {
 				return .SOME(tid);
 			}
 		}
 
-		val b = self.symtab.explicit_imports["${self.current_module}::${name}"];
+		val b = self.symtab.find_explicit_import(self.current_module, name);
 		if (b != null) {
 			for (tid in list) {
-				val t = self.symtab.gen.template_at(tid);
+				val t = self.symtab.gen.template_ptr(tid);
 				if (self.template_fits(kind, t, b.symbol_name, self_type) && t.module == b.module_name) {
 					return .SOME(tid);
 				}
 			}
 		}
 
-		for (w in self.symtab.wildcard_imports) {
-			if (w.owner_module == self.current_module) {
+		val wlist = self.symtab.module_wildcards_ptr(self.current_module);
+		if (wlist != null) {
+			for (wmod in wlist) {
 				for (tid in list) {
-					val t = self.symtab.gen.template_at(tid);
-					if (self.template_fits(kind, t, name, self_type) && t.module == w.module_name) {
+					val t = self.symtab.gen.template_ptr(tid);
+					if (self.template_fits(kind, t, name, self_type) && t.module == wmod) {
 						return .SOME(tid);
 					}
 				}
@@ -212,7 +213,7 @@ impl TypeResolver {
 		}
 
 		for (tid in list) {
-			val t = self.symtab.gen.template_at(tid);
+			val t = self.symtab.gen.template_ptr(tid);
 			if (self.template_fits(kind, t, name, self_type)) return .SOME(tid);
 		}
 
@@ -239,8 +240,8 @@ impl TypeResolver {
 				yield "${q}${m}ptr_${self.type_token(p.pointee)}";
 			}
 			is TypePayload.Array at -> "arr${at.length}_${self.type_token(at.elem)}";
-			is TypePayload.Struct s -> self.types[s.sid].name;
-			is TypePayload.Enum e -> self.types[e.eid].name;
+			is TypePayload.Struct s -> self.types.struct_ptr(s.sid).name;
+			is TypePayload.Enum e -> self.types.enum_ptr(e.eid).name;
 			else -> when (ty.kind) {
 				DataType.NONE -> "none";
 				DataType.BOOL -> "bool";
@@ -278,7 +279,7 @@ impl TypeResolver {
 	}
 
 	pub fn check_bounds_types(&self, tmpl_id: TemplateId, *args: List<TypeId>, err_span: Option<Span>) {
-		val tmpl = self.symtab.gen.template_at(tmpl_id);
+		val tmpl = self.symtab.gen.template_ptr(tmpl_id);
 		val params = self.ast.decl_type_params(tmpl.decl);
 		if (params.empty()) return;
 		val has_env = !tmpl.env_names.empty();
@@ -305,7 +306,7 @@ impl TypeResolver {
 
 		var aname = "";
 		if (self.types[cur_ty].data is TypePayload.Struct s) {
-			aname = self.types[s.sid].name;
+			aname = self.types.struct_ptr(s.sid).name;
 		} else {
 			val prim = prim_kind_name(self.types.type_kind(cur_ty));
 			if (prim != "none") aname = prim;
@@ -319,7 +320,7 @@ impl TypeResolver {
 				continue;
 			}
 			val bt_id = bt_opt ?: TraitId(0);
-			if (!self.types[bt_id].has_impl(aname)) {
+			if (!self.types.trait_ptr(bt_id).has_impl(aname)) {
 				if (err_span is .SOME sp) self.emit_span(sp.value, ResolveDiag.missing_trait_bound(aname, b));
 			}
 		}

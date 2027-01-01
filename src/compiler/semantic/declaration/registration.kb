@@ -78,7 +78,7 @@ impl DeclarationCollector {
 			if (sid_opt is .SOME sid) {
 				val st_type = st_sym.type_id;
 				val st_c_name = st_sym.c_name;
-				val st_name = self.types[sid.value].name;
+				val st_name = self.types.struct_ptr(sid.value).name;
 
 				self.resolver.current_self_type = Option<TypeId>.SOME(st_type);
 				self.symtab.set_decl_c_name(did, st_c_name);
@@ -89,8 +89,8 @@ impl DeclarationCollector {
 
 				val overloaded = overloaded_method_names_with_defaults(self.ast, im.methods, default_tms);
 				var used_names = List<str>();
-				val st_methods = self.types[sid.value].methods.clone();
-				for (mid in st_methods) used_names += self.types[mid].c_name;
+				val st_ptr = self.types.struct_ptr(sid.value);
+				for (mid in st_ptr.methods) used_names += self.types[mid].c_name;
 
 				for (i in im.methods) {
 					val md = self.ast.decl_at(im.methods, i);
@@ -145,7 +145,7 @@ impl DeclarationCollector {
 		&self, did: DeclId, im: AstImplDecl, en_type: TypeId,
 		eid: EnumId, en_c_name: str
 	) {
-		val en_name = self.types[eid].name;
+		val en_name = self.types.enum_ptr(eid).name;
 		self.resolver.current_self_type = Option<TypeId>.SOME(en_type);
 		self.symtab.set_decl_c_name(did, en_c_name);
 
@@ -156,8 +156,8 @@ impl DeclarationCollector {
 
 		val overloaded = overloaded_method_names_with_defaults(self.ast, im.methods, default_tms);
 		var used_names = List<str>();
-		val en_methods = self.types[eid].methods.clone();
-		for (mid in en_methods) used_names += self.types[mid].c_name;
+		val en_ptr = self.types.enum_ptr(eid);
+		for (mid in en_ptr.methods) used_names += self.types[mid].c_name;
 
 		for (i in im.methods) {
 			val md = self.ast.decl_at(im.methods, i);
@@ -490,8 +490,8 @@ impl DeclarationCollector {
 				if (ok is AstExprKind.Ident obj_id && obj_id.name == "self") {
 					val sid_opt = self.types.struct_id_of(st.value);
 					if (sid_opt is .SOME sid) {
-						val st_fields = self.types[sid.value].fields.clone();
-						for (fld in st_fields) {
+						val st_ptr = self.types.struct_ptr(sid.value);
+						for (fld in st_ptr.fields) {
 							if (fld.name == mem.member) return .SOME(fld.type_id);
 						}
 					}
@@ -519,8 +519,8 @@ impl DeclarationCollector {
 			if (self.types[obj_ty].data is TypePayload.Pointer p) obj_ty = p.pointee;
 			val sid_opt = self.types.struct_id_of(obj_ty);
 			if (sid_opt is .SOME sid) {
-				val flds = self.types[sid.value].fields.clone();
-				for (fld in flds) {
+				val st_ptr = self.types.struct_ptr(sid.value);
+				for (fld in st_ptr.fields) {
 					if (fld.name == mem.member) return .SOME(fld.type_id);
 				}
 			}
@@ -619,7 +619,7 @@ impl DeclarationCollector {
 		val overloaded = overloaded_method_names_with_defaults(self.ast, im.methods, default_tms);
 		val prim_k = self.types.type_kind(prim);
 		var used_names = List<str>();
-		val pmethods = self.types.prim_methods_of(prim_k);
+		val pmethods = self.types.prim_methods_ptr(prim_k);
 		for (mid in pmethods) used_names += self.types[mid].c_name;
 
 		for (i in im.methods) {
@@ -679,8 +679,7 @@ impl DeclarationCollector {
 
 		val param_count = param_types.len;
 		val prim_k = self.types.type_kind(prim);
-		val existing_ms = self.types.prim_methods_of(prim_k);
-		if (self.types.has_same_method_sig(existing_ms, f.name, param_types, false, f.operator)) {
+		if (self.types.has_same_method_sig(self.types.prim_methods_ptr(prim_k), f.name, param_types, false, f.operator)) {
 			self.emit_decl(m_did, DeclDiag.duplicate_prim_method(f.name, prim_name));
 		}
 		val fn_type = self.types.fn_type(param_types, ret_type, is_vararg);
@@ -719,8 +718,8 @@ impl DeclarationCollector {
 	) {
 		val overloaded = overloaded_method_names(self.ast, obj.methods);
 		var used_names = List<str>();
-		val obj_methods = self.types[obj_sid].methods.clone();
-		for (mid in obj_methods) used_names += self.types[mid].c_name;
+		val obj_ptr = self.types.struct_ptr(obj_sid);
+		for (mid in obj_ptr.methods) used_names += self.types[mid].c_name;
 
 		for (i in obj.methods) {
 			val md = self.ast.decl_at(obj.methods, i);

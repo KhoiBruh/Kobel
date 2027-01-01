@@ -315,6 +315,93 @@ fn test_list_utilities(): bool {
 	return true;
 }
 
+fn test_hash_iteration_and_removal(): bool {
+	// HashMap: insert 200 items (triggers multiple bucket + entry grows), iterate, remove half, re-insert
+	var map = HashMap<i32, i32>(12);
+	for (i in 0..<200) map[i as i32] = (i as i32) * 3;
+	if (map.len != 200) return false;
+
+	var count: usz = 0;
+	var sum: i64 = 0;
+	for ((k, v) in map) {
+		if (v != k * 3) return false;
+		count++;
+		sum += v as i64;
+	}
+	if (count != 200 || sum != 199 * 200 / 2 * 3) return false;
+
+	// Remove even keys (including first 0 and swap-moving last 199) and also remove 199 explicitly
+	for (i in 0..<200) {
+		if (i % 2 == 0) {
+			if (!map.remove(i as i32)) return false;
+		}
+	}
+	if (!map.remove(199)) return false;
+	if (map.remove(199)) return false;
+	if (map.len != 99) return false;
+
+	count = 0;
+	for ((k, v) in map) {
+		if (k % 2 == 0 || k == 199 || v != k * 3) return false;
+		val p = map[k];
+		if (p == null || p!.read() != v) return false;
+		count++;
+	}
+	if (count != 99) return false;
+
+	// Re-insert removed keys after swap-remove
+	map[0] = 777;
+	map[199] = 888;
+	if (map.len != 101 || map.get_or(0, -1) != 777 || map.get_or(199, -1) != 888) return false;
+
+	map.clear();
+	if (!map.empty() || (0 in map)) return false;
+	map[5] = 15;
+	if (map.len != 1 || map.get_or(5, 0) != 15) return false;
+
+	// HashSet: insert 200 items, iterate, remove half, clone, extend
+	var set = HashSet<i32>(12);
+	for (i in 0..<200) {
+		if (!set.add(i as i32)) return false;
+	}
+	if (set.add(42)) return false;
+
+	var scount: usz = 0;
+	var ssum: i64 = 0;
+	for (k in set) {
+		scount++;
+		ssum += k as i64;
+	}
+	if (scount != 200 || ssum != 199 * 200 / 2) return false;
+
+	for (i in 0..<200) {
+		if (i % 2 == 1) {
+			if (!set.remove(i as i32)) return false;
+		}
+	}
+	if (set.len != 100) return false;
+
+	val cloned = set.clone();
+	if (cloned.len != 100) return false;
+	scount = 0;
+	for (k in cloned) {
+		if (k % 2 != 0 || !(k in set)) return false;
+		scount++;
+	}
+	if (scount != 100) return false;
+
+	var extra = HashSet<i32>();
+	extra.reserve(32);
+	extra += 500;
+	extra += 501;
+	set.extend(extra);
+	if (set.len != 102 || !(500 in set) || !(501 in set)) return false;
+
+	set.clear();
+	if (!set.empty() || (0 in set)) return false;
+	return true;
+}
+
 fn run_tests(): i32 {
 	println("=== Feature Suite: Collections, Indexing & Formatting ===");
 
@@ -341,6 +428,12 @@ fn run_tests(): i32 {
 		return 1;
 	}
 	println("  [PASS] test_generic_hash_map");
+
+	if (!test_hash_iteration_and_removal()) {
+		println("  [FAIL] test_hash_iteration_and_removal");
+		return 1;
+	}
+	println("  [PASS] test_hash_iteration_and_removal");
 
 	if (!test_interpolation_and_formatting()) {
 		println("  [FAIL] test_interpolation_and_formatting");

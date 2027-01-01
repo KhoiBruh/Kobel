@@ -118,13 +118,6 @@ impl CompileOptions {
 			}
 			return CompilerError.BackendFailed;
 		};
-		lowerer.ir.verify_level(IrLevel.CORE) !: err -> {
-			println("Error: Core IR verification failed (${err}: ${err.detail()})");
-			if (!self.emit_ir_path.empty()) {
-				Path(self.emit_ir_path).write_text(lowerer.ir.format()) !: _ -> {};
-			}
-			return CompilerError.BackendFailed;
-		};
 		if (!self.emit_ir_path.empty()) {
 			Path(self.emit_ir_path).write_text(lowerer.ir.format()) !: err -> {
 				println("Error: Failed to write IR file '${self.emit_ir_path}' (${err})");

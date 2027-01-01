@@ -116,6 +116,9 @@ impl GenericRegistry {
 	pub fn template_at(*self, tid: TemplateId): GenericTemplate =>
 		self.templates.at_ptr(tid.value as usz).clone();
 
+	pub fn template_ptr(*self, tid: TemplateId): *GenericTemplate =>
+		self.templates.at_ptr(tid.value as usz);
+
 	pub fn add_inst(&self, name: str, sid: SymbolId) {
 		self.inst_map[name] = sid;
 	}

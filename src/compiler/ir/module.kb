@@ -19,6 +19,12 @@ pub struct Module {
 	pub name: str = "kobel_module",
 	pub types: List<ValueType> = List(),
 	pub type_items: List<TypeId> = List(),
+	pub ptr_ro_cache: List<u32> = List(),
+	pub ptr_mut_cache: List<u32> = List(),
+	pub struct_ty_cache: List<u32> = List(),
+	pub enum_ty_cache: List<u32> = List(),
+	pub arr_types: List<TypeId> = List(),
+	pub eu_ty_map: HashMap<str, TypeId> = HashMap(),
 	pub structs: List<StructDef> = List(),
 	pub struct_fields: List<FieldDef> = List(),
 	pub enums: List<EnumDef> = List(),
@@ -47,8 +53,7 @@ impl Module {
 			PrimKind.F32, PrimKind.F64, PrimKind.STR, PrimKind.MAIN_RESULT
 		);
 		for (p in prims) {
-			val tid = TypeId(self.types.len as u32);
-			self.types += ValueType(tid, ValueTypeKind.Prim(p));
+			self.add_type(ValueTypeKind.Prim(p));
 		}
 	}
 
@@ -72,39 +77,61 @@ impl Module {
 	pub fn add_type(&self, kind: ValueTypeKind): TypeId {
 		val tid = TypeId(self.types.len as u32);
 		self.types += ValueType(tid, kind);
+		self.ptr_ro_cache += 0 as u32;
+		self.ptr_mut_cache += 0 as u32;
 		return tid;
 	}
 
 	pub fn ptr_ty(&self, pointee: TypeId, mutable: bool = false): TypeId {
-		for (t in self.types) {
-			if (t.kind is ValueTypeKind.Ptr p && p.pointee == pointee && p.mutable == mutable) {
-				return t.id;
-			}
+		val idx = pointee.value as usz;
+		if (idx < self.ptr_ro_cache.len) {
+			val cached = if (mutable) self.ptr_mut_cache[idx] else self.ptr_ro_cache[idx];
+			if (cached != 0) return TypeId(cached - 1);
 		}
-		return self.add_type(ValueTypeKind.Ptr(pointee, mutable));
+		val tid = self.add_type(ValueTypeKind.Ptr(pointee, mutable));
+		if (idx < self.ptr_ro_cache.len) {
+			if (mutable) self.ptr_mut_cache[idx] = tid.value + 1;
+			else self.ptr_ro_cache[idx] = tid.value + 1;
+		}
+		return tid;
 	}
 
 	pub fn array_ty(&self, elem: TypeId, length: u64): TypeId {
-		for (t in self.types) {
+		for (tid in self.arr_types) {
+			val t = self.types.at_ptr(tid.value as usz);
 			if (t.kind is ValueTypeKind.Array a && a.elem == elem && a.length == length) {
-				return t.id;
+				return tid;
 			}
 		}
-		return self.add_type(ValueTypeKind.Array(elem, length));
+		val tid = self.add_type(ValueTypeKind.Array(elem, length));
+		self.arr_types += tid;
+		return tid;
 	}
 
 	pub fn struct_ty(&self, sid: StructId): TypeId {
-		for (t in self.types) {
-			if (t.kind is ValueTypeKind.Struct s && s.sid == sid) return t.id;
+		val idx = sid.value as usz;
+		if (idx < self.struct_ty_cache.len) {
+			val cached = self.struct_ty_cache[idx];
+			if (cached != 0) return TypeId(cached - 1);
 		}
-		return self.add_type(ValueTypeKind.Struct(sid));
+		val tid = self.add_type(ValueTypeKind.Struct(sid));
+		if (idx < self.struct_ty_cache.len) {
+			self.struct_ty_cache[idx] = tid.value + 1;
+		}
+		return tid;
 	}
 
 	pub fn enum_ty(&self, eid: EnumId): TypeId {
-		for (t in self.types) {
-			if (t.kind is ValueTypeKind.Enum e && e.eid == eid) return t.id;
+		val idx = eid.value as usz;
+		if (idx < self.enum_ty_cache.len) {
+			val cached = self.enum_ty_cache[idx];
+			if (cached != 0) return TypeId(cached - 1);
 		}
-		return self.add_type(ValueTypeKind.Enum(eid));
+		val tid = self.add_type(ValueTypeKind.Enum(eid));
+		if (idx < self.enum_ty_cache.len) {
+			self.enum_ty_cache[idx] = tid.value + 1;
+		}
+		return tid;
 	}
 
 	pub fn tuple_ty(&self, *elems: List<TypeId>): TypeId {
@@ -115,12 +142,11 @@ impl Module {
 	pub fn error_union_ty(
 		&self, link_name: str, ok_ty: TypeId, err_ty: TypeId, payload_bytes: u64
 	): TypeId {
-		for (t in self.types) {
-			if (t.kind is ValueTypeKind.ErrorUnion eu && eu.link_name == link_name) {
-				return t.id;
-			}
-		}
-		return self.add_type(ValueTypeKind.ErrorUnion(link_name, ok_ty, err_ty, payload_bytes));
+		val existing = self.eu_ty_map[link_name];
+		if (existing != null) return existing.read();
+		val tid = self.add_type(ValueTypeKind.ErrorUnion(link_name, ok_ty, err_ty, payload_bytes));
+		self.eu_ty_map[link_name] = tid;
+		return tid;
 	}
 
 	pub fn fn_ptr_ty(&self, *params: List<TypeId>, ret: TypeId, is_c_vararg: bool = false): TypeId {
@@ -137,6 +163,7 @@ impl Module {
 	pub fn reserve_struct(&self, link_name: str, size: u64 = 0, align: u64 = 1): StructId {
 		val sid = StructId(self.structs.len as u32);
 		self.structs += StructDef(sid, link_name, IdRange(0, 0), Option<FunctionId>.NONE, size, align);
+		self.struct_ty_cache += 0 as u32;
 		return sid;
 	}
 
@@ -171,6 +198,7 @@ impl Module {
 			eid, link_name, display_name, is_payload, is_fault,
 			underlying, payload_bytes, IdRange(start, variants.len as u32)
 		);
+		self.enum_ty_cache += 0 as u32;
 		return eid;
 	}
 

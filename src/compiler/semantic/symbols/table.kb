@@ -29,8 +29,8 @@ pub struct SymbolStore {
 	pub imports: List<ImportBinding> = List(),
 	pub c_name_map: HashMap<str, SymbolId> = HashMap(),
 	pub struct_const_map: HashMap<str, SymbolId> = HashMap(),
-	pub explicit_imports: HashMap<str, ImportBinding> = HashMap(),
-	pub wildcard_imports: List<ImportBinding> = List(),
+	pub module_imports: List<ModuleImports> = List(),
+	pub module_import_map: HashMap<str, u32> = HashMap(),
 	pub assoc_types: HashMap<str, TypeId> = HashMap(),
 	pub gen: GenericRegistry = GenericRegistry(),
 	pub sources: ?*SourceMap = null
@@ -58,8 +58,12 @@ impl SymbolStore {
 		self.imports.reset();
 		self.c_name_map.reset();
 		self.struct_const_map.reset();
-		self.explicit_imports.reset();
-		self.wildcard_imports.reset();
+		for (i in 0..<self.module_imports.len) {
+			self.module_imports.at_ptr(i).explicit.reset();
+			self.module_imports.at_ptr(i).wildcards.reset();
+		}
+		self.module_imports.reset();
+		self.module_import_map.reset();
 		self.assoc_types.reset();
 	}
 
@@ -72,6 +76,7 @@ impl SymbolStore {
 
 	pub fn symbol_at(*self, id: SymbolId): Symbol => self.symbols[id.value as usz];
 	pub fn scope_at(*self, id: ScopeId): Scope => self.scopes.at_ptr(id.value as usz).clone();
+	pub fn scope_ptr(*self, id: ScopeId): *Scope => self.scopes.at_ptr(id.value as usz);
 
 	pub fn set_symbol_type(&self, sid: SymbolId, ty: TypeId) {
 		self.symbols.at_ptr(sid.value as usz).type_id = ty;
@@ -375,19 +380,34 @@ impl SymbolStore {
 		return .NONE;
 	}
 
+	pub fn find_explicit_import(*self, owner: str, local_name: str): ?*ImportBinding {
+		val idx = self.module_import_map.get(owner) ?: return null;
+		val imp = self.module_imports.at_ptr(idx.read() as usz);
+		if (imp.explicit.empty()) return null;
+		return imp.explicit[local_name];
+	}
+
+	pub fn module_wildcards_ptr(*self, owner: str): ?*List<str> {
+		val idx = self.module_import_map.get(owner) ?: return null;
+		return self.module_imports.at_ptr(idx.read() as usz).wildcards;
+	}
+
 	pub fn lookup_global(*self, name: str): Option<SymbolId> {
 		val own = self.lookup_in_module(self.current_module, name);
 		if (own.is_some()) return own;
 
-		val b = self.explicit_imports["${self.current_module}::${name}"];
-		if (b != null) {
-			val found = self.lookup_in_module(b.module_name, b.symbol_name);
-			if (found.is_some()) return found;
-		}
-
-		for (w in self.wildcard_imports) {
-			if (w.owner_module == self.current_module) {
-				val found = self.lookup_in_module(w.module_name, name);
+		val imp_idx = self.module_import_map.get(self.current_module);
+		if (imp_idx != null) {
+			val imp = self.module_imports.at_ptr(imp_idx.read() as usz);
+			if (!imp.explicit.empty()) {
+				val b = imp.explicit[name];
+				if (b != null) {
+					val found = self.lookup_in_module(b.module_name, b.symbol_name);
+					if (found.is_some()) return found;
+				}
+			}
+			for (wmod in imp.wildcards) {
+				val found = self.lookup_in_module(wmod, name);
 				if (found.is_some()) return found;
 			}
 		}
@@ -440,8 +460,13 @@ impl SymbolStore {
 
 	pub fn module_exists(*self, name: str) => name in self.module_map;
 
-	pub fn has_wildcard(*self, owner: str, module_name: str): bool =>
-		self.wildcard_imports.any { w -> w.owner_module == owner && w.module_name == module_name };
+	pub fn has_wildcard(*self, owner: str, module_name: str): bool {
+		val wlist = self.module_wildcards_ptr(owner) ?: return false;
+		for (m in wlist) {
+			if (m == module_name) return true;
+		}
+		return false;
+	}
 
 	pub fn set_assoc_type(&self, struct_name: str, assoc: str, ty: TypeId) {
 		self.assoc_types["${struct_name}.${assoc}"] = ty;
@@ -486,13 +511,23 @@ impl SymbolStore {
 
 	pub fn define_global(&self, sym: Symbol) => self.define_in_module(self.current_module, sym);
 
+	fn ensure_module_imports(&self, owner: str): usz {
+		val existing = self.module_import_map.get(owner);
+		if (existing != null) return existing.read() as usz;
+		val idx = self.module_imports.len;
+		self.module_imports += ModuleImports();
+		self.module_import_map[owner] = idx as u32;
+		return idx;
+	}
+
 	pub fn add_import(&self, module_name: str, symbol_name: str, local_name: str, wildcard: bool) {
 		val binding = ImportBinding(module_name, symbol_name, local_name, wildcard, self.current_module);
 		self.imports += binding;
+		val idx = self.ensure_module_imports(self.current_module);
 		if (wildcard) {
-			self.wildcard_imports += binding;
+			self.module_imports.at_ptr(idx).wildcards += module_name;
 		} else {
-			self.explicit_imports["${self.current_module}::${local_name}"] = binding;
+			self.module_imports.at_ptr(idx).explicit[local_name] = binding;
 		}
 	}
 

@@ -89,7 +89,7 @@ impl IrLowerer {
 			val sig = self.symtab.gen.record_sig(rid);
 			var is_std = cname.starts_with("std__") || owner_mod.starts_with("std.");
 			if (!is_std && self_st is .SOME sid) {
-				is_std = self.types[sid.value].module.starts_with("std.");
+				is_std = self.types.struct_ptr(sid.value).module.starts_with("std.");
 			}
 			self.fn_defs[cname] = FnDefRecord(
 				decl, self_st, self_ty, self_fb, is_std, Option<InstanceId>.SOME(rid), sig, rec_mod
@@ -100,7 +100,7 @@ impl IrLowerer {
 	fn resolve_impl_fallback_sem(*self, struct_name: str): Option<SemTypeId> {
 		val en_opt = self.types.find_enum(struct_name);
 		if (en_opt is .SOME eid) {
-			val en = self.types[eid.value];
+			val en = self.types.enum_ptr(eid.value);
 			if (en.is_payload || en.is_fault) {
 				val sym_opt = self.symtab.lookup(en.c_name);
 				if (sym_opt is .SOME sid) return .SOME(self.symtab[sid.value].type_id);
@@ -122,7 +122,7 @@ impl IrLowerer {
 		if (self.fn_defs.contains(cname)) return;
 		var is_std = cname.starts_with("std__") || self.is_std_decl(fn_did);
 		if (!is_std && self_struct is .SOME sid) {
-			is_std = self.types[sid.value].module.starts_with("std.");
+			is_std = self.types.struct_ptr(sid.value).module.starts_with("std.");
 		}
 		val sig = self.symtab.get_fn_sig(fn_did);
 		self.fn_defs[cname] = FnDefRecord(
@@ -308,8 +308,8 @@ impl IrLowerer {
 		}
 		val cname = self.decl_name(fn_did, f.name);
 		if (self_struct is .SOME sid) {
-			val methods = self.types[sid.value].methods.clone();
-			for (mid in methods) {
+			val st_ptr = self.types.struct_ptr(sid.value);
+			for (mid in st_ptr.methods) {
 				val m = self.types[mid];
 				if (m.c_name == cname) {
 					if (self.types[m.fn_type].data is TypePayload.Fn mfn) return .SOME(mfn.return_type);
@@ -349,7 +349,7 @@ impl IrLowerer {
 		if (p.name == "self") {
 			var base_ty = self.ir.void_ty();
 			if (self_struct is .SOME sid) {
-				val st = self.types[sid.value];
+				val st = self.types.struct_ptr(sid.value);
 				if (st.is_newtype && !st.fields.empty()) {
 					base_ty = self.lower_type_id(st.fields[0].type_id);
 				} else {
@@ -357,7 +357,7 @@ impl IrLowerer {
 					if (self_en_opt.is_none()) self_en_opt = self.types.find_enum(st.name);
 					var is_pf_enum = false;
 					if (self_en_opt is .SOME eid) {
-						val en = self.types[eid.value];
+						val en = self.types.enum_ptr(eid.value);
 						if (en.is_payload || en.is_fault) {
 							base_ty = self.ir.enum_ty(self.lower_enum(eid.value));
 							is_pf_enum = true;
@@ -585,11 +585,12 @@ impl IrLowerer {
 					);
 					var p_sem = Option<SemTypeId>.NONE;
 					if (p.name == "self" && def.self_struct is .SOME sid) {
-						val sym_opt = self.symtab.lookup(self.types[sid.value].c_name);
+						val st_p = self.types.struct_ptr(sid.value);
+						val sym_opt = self.symtab.lookup(st_p.c_name);
 						if (sym_opt is .SOME sym_id) {
 							p_sem = Option<SemTypeId>.SOME(self.symtab[sym_id.value].type_id);
 						} else {
-							p_sem = Option<SemTypeId>.SOME(self.types[sid.value].type_id);
+							p_sem = Option<SemTypeId>.SOME(st_p.type_id);
 						}
 					} else if (p_sig_sem.is_some()) {
 						p_sem = p_sig_sem;

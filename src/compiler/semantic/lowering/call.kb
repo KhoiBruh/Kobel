@@ -252,7 +252,7 @@ impl IrLowerer {
 		if (ty_opt is .SOME ty) {
 			val td = self.types[ty.value].data;
 			if (td is TypePayload.Enum ep) {
-				val e_info = self.types[ep.eid];
+				val e_info = self.types.enum_ptr(ep.eid);
 				val fn_opt = self.ensure_fn("${e_info.c_name}_to_str");
 				if (fn_opt is .SOME fid) {
 					val p0_ty = if (self.ir.fn_param_count(fid.value) > 0) self.ir.fn_param_ty(fid.value, 0) else v_ty;
@@ -279,7 +279,7 @@ impl IrLowerer {
 				}
 			}
 			if (td is TypePayload.Struct sp_st) {
-				val s_info = self.types[sp_st.sid];
+				val s_info = self.types.struct_ptr(sp_st.sid);
 				val ts_mi_opt = self.types.find_struct_method(sp_st.sid, "to_str");
 				val ts_cname = when (ts_mi_opt) {
 					is .SOME mid -> self.types[mid.value].c_name;
@@ -302,7 +302,7 @@ impl IrLowerer {
 				}
 				var en_opt = self.types.find_enum(s_info.c_name);
 				if (en_opt.is_none()) en_opt = self.types.find_enum(s_info.name);
-				if (en_opt is .SOME en_id && self.types[en_id.value].is_fault) {
+				if (en_opt is .SOME en_id && self.types.enum_ptr(en_id.value).is_fault) {
 					val ir_eid = self.lower_enum(en_id.value);
 					val args = List<IrExprId>(v);
 					return self.cur_add_expr(
@@ -772,7 +772,7 @@ impl IrLowerer {
 			val od = self.types[os.value].data;
 			if (od is TypePayload.Enum oe) orig_en = Option<SemEnumId>.SOME(oe.eid);
 			else if (od is TypePayload.Struct osp) {
-				val info = self.types[osp.sid];
+				val info = self.types.struct_ptr(osp.sid);
 				orig_en = self.types.find_enum(info.c_name);
 				if (orig_en.is_none()) orig_en = self.types.find_enum(info.name);
 				orig_st = Option<SemStructId>.SOME(osp.sid);
@@ -781,7 +781,7 @@ impl IrLowerer {
 				val pd = self.types[opt.pointee].data;
 				if (pd is TypePayload.Enum oe) orig_en = Option<SemEnumId>.SOME(oe.eid);
 				else if (pd is TypePayload.Struct osp) {
-					val info = self.types[osp.sid];
+					val info = self.types.struct_ptr(osp.sid);
 					orig_en = self.types.find_enum(info.c_name);
 					if (orig_en.is_none()) orig_en = self.types.find_enum(info.name);
 					orig_st = Option<SemStructId>.SOME(osp.sid);
@@ -791,13 +791,13 @@ impl IrLowerer {
 		if (orig_st.is_none() && ident_name == "self" && self.cur_self_struct.is_some()) {
 			orig_st = self.cur_self_struct;
 			val cs = self.cur_self_struct.unwrap_or(SemStructId(0));
-			val info = self.types[cs];
+			val info = self.types.struct_ptr(cs);
 			orig_en = self.types.find_enum(info.c_name);
 			if (orig_en.is_none()) orig_en = self.types.find_enum(info.name);
 		}
 
 		if (orig_en is .SOME oeid) {
-			val oen = self.types[oeid.value];
+			val oen = self.types.enum_ptr(oeid.value);
 			if ((oen.is_payload || oen.is_fault) && target_name.starts_with("${oen.c_name}__")) {
 				val orig_eid = self.lower_enum(oeid.value);
 				var base_pl = PlaceId(0);
@@ -814,19 +814,19 @@ impl IrLowerer {
 			}
 		}
 
-		if (orig_st is .SOME osid && self.types[osid.value].c_name != target_name) {
+		if (orig_st is .SOME osid && self.types.struct_ptr(osid.value).c_name != target_name) {
 			val data_idx = self.find_field_idx(osid.value, "data");
 			if (data_idx >= 0) {
-				val data_sem = self.types[osid.value].fields[data_idx as usz].type_id;
+				val data_sem = self.types.struct_ptr(osid.value).fields[data_idx as usz].type_id;
 				val dd = self.types[data_sem].data;
 				var data_en = Option<SemEnumId>.NONE;
 				if (dd is TypePayload.Enum de) data_en = Option<SemEnumId>.SOME(de.eid);
 				else if (dd is TypePayload.Struct ds) {
-					val dinfo = self.types[ds.sid];
+					val dinfo = self.types.struct_ptr(ds.sid);
 					data_en = self.types.find_enum(dinfo.c_name);
 					if (data_en.is_none()) data_en = self.types.find_enum(dinfo.name);
 				}
-				if (data_en is .SOME deid && target_name.starts_with("${self.types[deid.value].c_name}__")) {
+				if (data_en is .SOME deid && target_name.starts_with("${self.types.enum_ptr(deid.value).c_name}__")) {
 					val orig_sid = self.lower_struct(osid.value);
 					val data_eid = self.lower_enum(deid.value);
 					var base_pl = PlaceId(0);

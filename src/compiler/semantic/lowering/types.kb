@@ -32,7 +32,7 @@ use compiler.semantic.types.EnumId as SemEnumId;
 impl IrLowerer {
 
 	pub fn register_enum_vals(&self, eid: SemEnumId) {
-		val info = self.types[eid];
+		val info = self.types.enum_ptr(eid);
 		for (m in info.members) {
 			self.enum_vals["${info.c_name}__${m.name}"] = m.value;
 			self.enum_vals["${info.c_name}__${m.name}__TAG"] = m.value;
@@ -55,7 +55,7 @@ impl IrLowerer {
 				val m = en.members.at_ptr(mi);
 				if (m.payload_ty is .SOME pt) {
 					if (self.types[pt.value].data is TypePayload.Struct sp) {
-						val info = self.types[sp.sid];
+						val info = self.types.struct_ptr(sp.sid);
 						if (cname in [info.c_name, info.name]) return .SOME(sp.sid);
 					}
 				}
@@ -65,9 +65,19 @@ impl IrLowerer {
 	}
 
 	pub fn lower_enum(&self, eid_sem: SemEnumId): IrEnumId {
-		val info = self.types[eid_sem];
+		val eidx = eid_sem.value as usz;
+		if (eidx < self.enum_id_cache.len) {
+			val cached = self.enum_id_cache[eidx];
+			if (cached != 0) return IrEnumId(cached - 1);
+		}
+		val info = self.types.enum_ptr(eid_sem);
 		val existing = self.enum_map[info.c_name];
-		if (existing != null) return existing;
+		if (existing != null) {
+			val eid_hit = existing.read();
+			while (self.enum_id_cache.len <= eidx) self.enum_id_cache += 0 as u32;
+			self.enum_id_cache[eidx] = eid_hit.value + 1;
+			return eid_hit;
+		}
 
 		val underlying_ty = self.lower_type_id(info.underlying);
 		var max_p: u64 = 8;
@@ -89,16 +99,30 @@ impl IrLowerer {
 			underlying_ty, max_p, variants
 		);
 		self.enum_map[info.c_name] = eid;
+		while (self.enum_id_cache.len <= eidx) self.enum_id_cache += 0 as u32;
+		self.enum_id_cache[eidx] = eid.value + 1;
 		return eid;
 	}
 
 	pub fn lower_struct(&self, sid_sem: SemStructId): IrStructId {
-		val info = self.types[sid_sem];
+		val sidx = sid_sem.value as usz;
+		if (sidx < self.struct_id_cache.len) {
+			val cached = self.struct_id_cache[sidx];
+			if (cached != 0) return IrStructId(cached - 1);
+		}
+		val info = self.types.struct_ptr(sid_sem);
 		val existing = self.struct_map[info.c_name];
-		if (existing != null) return existing;
+		if (existing != null) {
+			val sid_hit = existing.read();
+			while (self.struct_id_cache.len <= sidx) self.struct_id_cache += 0 as u32;
+			self.struct_id_cache[sidx] = sid_hit.value + 1;
+			return sid_hit;
+		}
 
 		val sid = self.ir.reserve_struct(info.c_name);
 		self.struct_map[info.c_name] = sid;
+		while (self.struct_id_cache.len <= sidx) self.struct_id_cache += 0 as u32;
+		self.struct_id_cache[sidx] = sid.value + 1;
 
 		var fields = List<FieldDef>();
 		for (f in info.fields) {
@@ -113,7 +137,7 @@ impl IrLowerer {
 		val t = ty_opt.unwrap_or(SemTypeId(0));
 		if (!self.types.needs_drop(t)) return .NONE;
 		if (self.types[t].data is TypePayload.Struct sp) {
-			val st = self.types[sp.sid];
+			val st = self.types.struct_ptr(sp.sid);
 			if (st.is_newtype && !st.fields.empty()) {
 				val inner_ty = st.fields[0].type_id;
 				if (st.drop_c_name.empty()) return self.ensure_drop_glue(Option<SemTypeId>.SOME(inner_ty));
@@ -215,12 +239,18 @@ impl IrLowerer {
 	}
 
 	pub fn lower_type_id(&self, t: SemTypeId): IrTypeId {
+		val tidx = t.value as usz;
+		if (tidx < self.type_cache.len) {
+			val cached = self.type_cache[tidx];
+			if (cached != 0) return IrTypeId(cached - 1);
+		}
 		val ty = self.types[t];
 		val td = ty.data;
+		var res = self.ir.void_ty();
 		if (td is TypePayload.Enum ep) {
-			return self.ir.enum_ty(self.lower_enum(ep.eid));
-		}
-		return when (ty.kind) {
+			res = self.ir.enum_ty(self.lower_enum(ep.eid));
+		} else {
+			res = when (ty.kind) {
 			DataType.NONE -> self.ir.prim_ty(PrimKind.VOID);
 			DataType.BOOL -> self.ir.prim_ty(PrimKind.BOOL);
 			DataType.CHAR -> self.ir.prim_ty(PrimKind.CHAR);
@@ -245,14 +275,14 @@ impl IrLowerer {
 			}
 			DataType.STRUCT -> {
 				if (td is TypePayload.Struct sp) {
-					val info = self.types[sp.sid];
+					val info = self.types.struct_ptr(sp.sid);
 					if (info.is_newtype && !info.fields.empty()) {
 						yield self.lower_type_id(info.fields[0].type_id);
 					}
 					var en_opt = self.types.find_enum(info.c_name);
 					if (en_opt.is_none()) en_opt = self.types.find_enum(info.name);
 					if (en_opt is .SOME eid) {
-						val en = self.types[eid.value];
+						val en = self.types.enum_ptr(eid.value);
 						if (en.is_payload || en.is_fault) {
 							yield self.ir.enum_ty(self.lower_enum(eid.value));
 						}
@@ -305,7 +335,11 @@ impl IrLowerer {
 				}
 				yield self.ir.closure_ty(List<IrTypeId>(), self.ir.void_ty());
 			}
-		};
+			};
+		}
+		while (self.type_cache.len <= tidx) self.type_cache += 0 as u32;
+		self.type_cache[tidx] = res.value + 1;
+		return res;
 	}
 
 	pub fn lower_ast_type(&self, tid_opt: Option<TypeRefId>): IrTypeId {

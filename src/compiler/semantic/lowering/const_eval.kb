@@ -225,7 +225,7 @@ impl IrLowerer {
 			if (ok is AstExprKind.Ident oid) {
 				val en_opt = self.types.find_enum(oid.name);
 				if (en_opt is .SOME enum_id) {
-					val en = self.types[enum_id.value];
+					val en = self.types.enum_ptr(enum_id.value);
 					val mi_opt = en.find_member_idx(mem.member);
 					if (mi_opt is .SOME mi) return ConstEvalInt(true, en.members[mi.value].value);
 				}

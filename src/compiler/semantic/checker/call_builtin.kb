@@ -16,18 +16,19 @@ impl BodyChecker {
 		val eid_opt = self.types.enum_id_of(enum_ty);
 		if (eid_opt is .NONE) return enum_ty;
 		val enum_id = eid_opt.unwrap_or(EnumId(0));
-		val info = self.types[enum_id];
+		val en_ptr = self.types.enum_ptr(enum_id);
+		val en_name = en_ptr.name;
+		val under = en_ptr.underlying;
 		if (call.args.count != 1) {
-			self.emit_span(sp, CheckCallDiag.enum_ctor_arity(info.name));
+			self.emit_span(sp, CheckCallDiag.enum_ctor_arity(en_name));
 			return enum_ty;
 		}
 
-		val under = info.underlying;
 		val arg = self.ast.expr_at(call.args, 0);
 		val arg_ty = self.check_expr(arg, Option<TypeId>.SOME(under));
 
 		if (!self.types.can_assign(under, arg_ty)) {
-			self.emit_expr(arg, CheckCallDiag.enum_ctor_type(info.name, self.type_display(arg_ty), self.type_display(under)));
+			self.emit_expr(arg, CheckCallDiag.enum_ctor_type(en_name, self.type_display(arg_ty), self.type_display(under)));
 		}
 
 		self.set_expr_decision(eid, ExprDecision.EnumValueCtor);
@@ -347,7 +348,7 @@ impl BodyChecker {
 				if (exp_hit is .SOME pair) {
 					ei_opt = Option<EnumId>.SOME(pair.value.first);
 					owner_ty = Option<TypeId>.SOME(pair.value.second);
-					owner_name = self.types[pair.value.first].name;
+					owner_name = self.types.enum_ptr(pair.value.first).name;
 				} else {
 					return .NONE;
 				}
@@ -366,7 +367,7 @@ impl BodyChecker {
 				val resolved = self.resolve_type(tx.ty);
 				owner_ty = Option<TypeId>.SOME(resolved);
 				if (self.types[resolved].data is TypePayload.Struct s) {
-					val info = self.types[s.sid];
+					val info = self.types.struct_ptr(s.sid);
 					ei_opt = self.types.find_enum(info.c_name);
 					if (ei_opt.is_none()) ei_opt = self.types.find_enum(info.name);
 					sym_opt = self.symtab.lookup(info.c_name);
@@ -380,7 +381,7 @@ impl BodyChecker {
 		}
 		if (ei_opt is .NONE) return .NONE;
 		val enum_id = ei_opt.unwrap_or(EnumId(0));
-		val ei = self.types[enum_id];
+		val ei = self.types.enum_ptr(enum_id);
 		if (!ei.is_payload) return .NONE;
 
 		var ret_ty_opt = owner_ty;
@@ -409,12 +410,13 @@ impl BodyChecker {
 		}
 		val mi_idx = mi_idx_opt.unwrap_or(0);
 		val mi = ei.members[mi_idx];
+		val ei_is_fault = ei.is_fault;
 
 		var field_types = List<TypeId>();
 		if (mi.payload_ty is .SOME pt) {
 			if (self.types[pt.value].data is TypePayload.Struct ps) {
-				val ps_fields = self.types[ps.sid].fields.clone();
-				for (f in ps_fields) field_types += f.type_id;
+				val ps_ptr = self.types.struct_ptr(ps.sid);
+				for (f in ps_ptr.fields) field_types += f.type_id;
 			}
 		}
 
@@ -434,7 +436,7 @@ impl BodyChecker {
 		}
 
 		self.set_expr_decision(
-			eid, ExprDecision.EnumCtor(enum_id, mi_idx as u32, ei.is_fault, self.ctx.flow.fn_display_name)
+			eid, ExprDecision.EnumCtor(enum_id, mi_idx as u32, ei_is_fault, self.ctx.flow.fn_display_name)
 		);
 
 		return .SOME(ret_ty);

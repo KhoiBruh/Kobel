@@ -79,6 +79,11 @@ pub struct ImportBinding {
 	pub owner_module: str
 }
 
+pub struct ModuleImports {
+	pub explicit: HashMap<str, ImportBinding> = HashMap(),
+	pub wildcards: List<str> = List()
+}
+
 pub struct ModuleScope {
 	pub name: str,
 	pub symbols: List<SymbolId> = List(),

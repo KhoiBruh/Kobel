@@ -223,8 +223,8 @@ impl BodyChecker {
 			}
 			var err_ok = has_all_err;
 			if (!err_ok && err_ei_opt is .SOME eid) {
-				val mems = self.types[eid.value].members.clone();
-				err_ok = !mems.empty() && covered.len == mems.len;
+				val en = self.types.enum_ptr(eid.value);
+				err_ok = !en.members.empty() && covered.len == en.members.len;
 			}
 			return has_ok && err_ok;
 		}
@@ -254,15 +254,15 @@ impl BodyChecker {
 		if (base_d is TypePayload.Enum e) {
 			enum_opt = Option<EnumId>.SOME(e.eid);
 		} else if (base_d is TypePayload.Struct s) {
-			val info = self.types[s.sid];
+			val info = self.types.struct_ptr(s.sid);
 			enum_opt = self.types.find_enum(info.c_name);
 			if (enum_opt.is_none()) enum_opt = self.types.find_enum(info.name);
 		}
 
 		if (enum_opt.is_none()) return false;
 		val eid = enum_opt.unwrap_or(EnumId(0));
-		val ei_mems = self.types[eid].members.clone();
-		if (ei_mems.empty()) return false;
+		val ei_mems_len = self.types.enum_ptr(eid).members.len;
+		if (ei_mems_len == 0) return false;
 
 		var covered = List<str>();
 		for (i in arms) {
@@ -282,45 +282,47 @@ impl BodyChecker {
 			}
 		}
 
-		return covered.len == ei_mems.len;
+		return covered.len == ei_mems_len;
 	}
 
 	fn match_enum_variant_type(&self, target_tid: TypeRefId, eid: EnumId): str {
-		val enum_info = self.types[eid];
 		if (self.ast.type_ref(target_tid).kind is AstTypeKind.Named nt && nt.name.starts_with(".")) {
-			val m_idx = enum_info.find_member_idx(nt.name.slice(1));
-			if (m_idx is .SOME mi) return enum_info.members[mi.value].name;
+			val en = self.types.enum_ptr(eid);
+			val m_idx = en.find_member_idx(nt.name.slice(1));
+			if (m_idx is .SOME mi) return en.members[mi.value].name;
 		}
 		val target_ty = self.resolve_type(target_tid);
 		if (self.types[target_ty].data is TypePayload.Struct ts) {
-			val target_s = self.types[ts.sid];
-			for (m in enum_info.members) {
-				val full_vname = "${enum_info.name}.${m.name}";
-				if (target_s.name in [full_vname, m.name]) return m.name;
+			val target_name = self.types.struct_ptr(ts.sid).name;
+			val en = self.types.enum_ptr(eid);
+			for (m in en.members) {
+				val full_vname = "${en.name}.${m.name}";
+				if (target_name in [full_vname, m.name]) return m.name;
 			}
 		}
 		return "";
 	}
 
 	fn match_enum_variant(&self, pat: ExprId, eid: EnumId): str {
-		val enum_info = self.types[eid];
 		val unwrapped_pat = self.ast.unwrap_group(pat);
 		val pk = self.ast.expr(unwrapped_pat).kind;
 		if (pk is AstExprKind.Member mem) {
+			val en = self.types.enum_ptr(eid);
 			var target_matches = true;
 			val obj = self.ast.unwrap_group(mem.object);
 			if (self.ast.expr(obj).kind is AstExprKind.Ident tid) {
-				target_matches = tid.name in [enum_info.name, enum_info.c_name];
+				target_matches = tid.name in [en.name, en.c_name];
 			}
 			if (target_matches) {
-				val m_idx = enum_info.find_member_idx(mem.member);
-				if (m_idx is .SOME mi) return enum_info.members[mi.value].name;
+				val m_idx = en.find_member_idx(mem.member);
+				if (m_idx is .SOME mi) return en.members[mi.value].name;
 			}
 		} else if (pk is AstExprKind.Is is_e && !is_e.targets.empty()) {
 			return self.match_enum_variant_type(self.ast.type_ref_at(is_e.targets, 0), eid);
 		} else if (pk is AstExprKind.Ident id) {
-			val m_idx = enum_info.find_member_idx(id.name);
-			if (m_idx is .SOME mi) return enum_info.members[mi.value].name;
+			val en = self.types.enum_ptr(eid);
+			val m_idx = en.find_member_idx(id.name);
+			if (m_idx is .SOME mi) return en.members[mi.value].name;
 		}
 		return "";
 	}
@@ -549,9 +551,9 @@ impl BodyChecker {
 			val r_ty = self.check_expr(pat);
 			val rd = self.types[r_ty].data;
 			if (cond_ty is .SOME ct && rd is TypePayload.Struct sp) {
-				val fields = self.types[sp.sid].fields.clone();
-				if (fields.len > 0) {
-					val elem_ty = fields[0].type_id;
+				val st = self.types.struct_ptr(sp.sid);
+				if (st.fields.len > 0) {
+					val elem_ty = st.fields[0].type_id;
 					self.ensure_diag(
 						self.types.can_assign(ct.value, elem_ty) || self.types.can_assign(elem_ty, ct.value),
 						self.ast.expr_span(pat),
@@ -999,14 +1001,14 @@ impl BodyChecker {
 	}
 
 	fn tag_field_name_of(*self, base_sid: StructId): str {
-		val fields = self.types[base_sid].fields.clone();
-		if (fields.empty()) return "";
-		return fields[0].name;
+		val st = self.types.struct_ptr(base_sid);
+		if (st.fields.empty()) return "";
+		return st.fields[0].name;
 	}
 
 	fn field_index_of(*self, base_sid: StructId, name: str): i32 {
-		val fields = self.types[base_sid].fields.clone();
-		for (i, f in fields) {
+		val st = self.types.struct_ptr(base_sid);
+		for (i, f in st.fields) {
 			if (f.name == name) return i as i32;
 		}
 		return -1;
@@ -1036,7 +1038,7 @@ impl BodyChecker {
 				if (self.ast.expr(obj).kind is AstExprKind.Ident oid) {
 					val en_opt = self.types.find_enum(oid.name);
 					if (en_opt is .SOME eid) {
-						val en = self.types[eid.value];
+						val en = self.types.enum_ptr(eid.value);
 						val m_idx = en.find_member_idx(me.member);
 						if (m_idx is .SOME mi) return Pair(true, en.members[mi.value].value);
 					}
@@ -1083,8 +1085,8 @@ impl BodyChecker {
 	}
 
 	fn field_type_of(*self, base_sid: StructId, name: str): Option<TypeId> {
-		val fields = self.types[base_sid].fields.clone();
-		for (f in fields) {
+		val st = self.types.struct_ptr(base_sid);
+		for (f in st.fields) {
 			if (f.name == name) return .SOME(f.type_id);
 		}
 		return .NONE;

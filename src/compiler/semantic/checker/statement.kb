@@ -102,7 +102,7 @@ impl BodyChecker {
 	}
 
 	fn ensure_unpack_methods_ready(&self, sid: StructId, s_ty: TypeId) {
-		val methods = self.types[sid].methods.clone();
+		val methods = self.types.struct_ptr(sid).methods.clone();
 		for (mid in methods) {
 			val m = self.types[mid];
 			if (!m.operator || m.name != "unpack") continue;
@@ -152,7 +152,7 @@ impl BodyChecker {
 		}
 		val sid = sid_opt.unwrap_or(StructId(0));
 		self.ensure_unpack_methods_ready(sid, struct_ty);
-		val methods = self.types[sid].methods.clone();
+		val methods = self.types.struct_ptr(sid).methods.clone();
 		var found_mi = Option<MethodId>.NONE;
 		var is_indexed = false;
 
@@ -696,7 +696,7 @@ impl BodyChecker {
 			} else if (self.types.type_kind(base_iter) == DataType.STR) {
 				elem_ty = self.types.t_char();
 			} else if (bd is TypePayload.Struct sp_st) {
-				val s_info = self.types[sp_st.sid];
+				val s_info = self.types.struct_ptr(sp_st.sid);
 				var has_len = false;
 				var has_data = false;
 				for (f in s_info.fields) {
@@ -916,7 +916,7 @@ impl BodyChecker {
 		if (self.types[cur].data is TypePayload.Struct s) {
 			val t_opt = self.types.find_trait("Iterable");
 			if (t_opt is .SOME tid) {
-				return self.types[tid.value].has_impl(self.types[s.sid].name);
+				return self.types.trait_ptr(tid.value).has_impl(self.types.struct_ptr(s.sid).name);
 			}
 		}
 		return false;

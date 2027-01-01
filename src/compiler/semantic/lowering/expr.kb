@@ -37,8 +37,8 @@ impl IrLowerer {
 		FaultLoc(self.symtab.file_path_of(span.file_id), span.line as u64, span.col as u64, self.cur_fn_name);
 
 	fn find_field_idx(*self, sid: SemStructId, name: str): i32 {
-		val fields = self.types[sid].fields.clone();
-		for (i, f in fields) {
+		val st_ptr = self.types.struct_ptr(sid);
+		for (i, f in st_ptr.fields) {
 			if (f.name == name) return i as i32;
 		}
 		return -1;
@@ -177,7 +177,7 @@ impl IrLowerer {
 
 			if (base_st is .SOME bsid_v && obj_uk is AstExprKind.Ident oid) {
 				val bsid = bsid_v.value;
-				val base_info = self.types[bsid];
+				val base_info = self.types.struct_ptr(bsid);
 				val lb = self.lookup_local_binding(oid.name);
 				val orig_sem = if (lb != null) lb.sem_ty else Option<SemTypeId>.NONE;
 				var orig_en = Option<SemEnumId>.NONE;
@@ -186,7 +186,7 @@ impl IrLowerer {
 					val od = self.types[os.value].data;
 					if (od is TypePayload.Enum oe) orig_en = Option<SemEnumId>.SOME(oe.eid);
 					else if (od is TypePayload.Struct osp) {
-						val oinfo = self.types[osp.sid];
+						val oinfo = self.types.struct_ptr(osp.sid);
 						orig_en = self.types.find_enum(oinfo.c_name);
 						if (orig_en.is_none()) orig_en = self.types.find_enum(oinfo.name);
 						orig_st = Option<SemStructId>.SOME(osp.sid);
@@ -194,7 +194,7 @@ impl IrLowerer {
 						val pd = self.types[opt.pointee].data;
 						if (pd is TypePayload.Enum oe) orig_en = Option<SemEnumId>.SOME(oe.eid);
 						else if (pd is TypePayload.Struct osp) {
-							val oinfo = self.types[osp.sid];
+							val oinfo = self.types.struct_ptr(osp.sid);
 							orig_en = self.types.find_enum(oinfo.c_name);
 							if (orig_en.is_none()) orig_en = self.types.find_enum(oinfo.name);
 							orig_st = Option<SemStructId>.SOME(osp.sid);
@@ -204,12 +204,12 @@ impl IrLowerer {
 				if (orig_st.is_none() && oid.name == "self" && self.cur_self_struct.is_some()) {
 					orig_st = self.cur_self_struct;
 					val cs = self.cur_self_struct.unwrap_or(SemStructId(0));
-					val oinfo = self.types[cs];
+					val oinfo = self.types.struct_ptr(cs);
 					orig_en = self.types.find_enum(oinfo.c_name);
 					if (orig_en.is_none()) orig_en = self.types.find_enum(oinfo.name);
 				}
 				if (orig_en is .SOME oeid) {
-					val oen = self.types[oeid.value];
+					val oen = self.types.enum_ptr(oeid.value);
 					if ((oen.is_payload || oen.is_fault) && base_info.c_name.starts_with("${oen.c_name}__")) {
 						val orig_eid = self.lower_enum(oeid.value);
 						val var_sid = self.lower_struct(bsid);
@@ -223,19 +223,19 @@ impl IrLowerer {
 						}
 					}
 				}
-				if (orig_st is .SOME osid && self.types[osid.value].c_name != base_info.c_name) {
+				if (orig_st is .SOME osid && self.types.struct_ptr(osid.value).c_name != base_info.c_name) {
 					val data_idx = self.find_field_idx(osid.value, "data");
 					if (data_idx >= 0) {
-						val data_sem = self.types[osid.value].fields[data_idx as usz].type_id;
+						val data_sem = self.types.struct_ptr(osid.value).fields[data_idx as usz].type_id;
 						val dd = self.types[data_sem].data;
 						var data_en = Option<SemEnumId>.NONE;
 						if (dd is TypePayload.Enum de) data_en = Option<SemEnumId>.SOME(de.eid);
 						else if (dd is TypePayload.Struct ds) {
-							val dinfo = self.types[ds.sid];
+							val dinfo = self.types.struct_ptr(ds.sid);
 							data_en = self.types.find_enum(dinfo.c_name);
 							if (data_en.is_none()) data_en = self.types.find_enum(dinfo.name);
 						}
-						if (data_en is .SOME deid && base_info.c_name.starts_with("${self.types[deid.value].c_name}__")) {
+						if (data_en is .SOME deid && base_info.c_name.starts_with("${self.types.enum_ptr(deid.value).c_name}__")) {
 							val orig_sid = self.lower_struct(osid.value);
 							val data_eid = self.lower_enum(deid.value);
 							val var_sid = self.lower_struct(bsid);
@@ -259,14 +259,14 @@ impl IrLowerer {
 
 			if (base_st is .SOME bsid_v) {
 				val bsid = bsid_v.value;
-				val base_info = self.types[bsid];
+				val base_info = self.types.struct_ptr(bsid);
 				if (base_info.is_newtype && mem.member == "value") {
 					return base_pl;
 				}
 				var base_en = self.types.find_enum(base_info.c_name);
 				if (base_en.is_none()) base_en = self.types.find_enum(base_info.name);
 				if (base_en is .SOME beid) {
-					val ben = self.types[beid.value];
+					val ben = self.types.enum_ptr(beid.value);
 					if ((ben.is_payload || ben.is_fault) && mem.member == "tag") {
 						return self.cur_add_place(res_ty, PlaceKind.TupleElem(base_pl, 0), sp);
 					}
@@ -1053,7 +1053,7 @@ impl IrLowerer {
 		if (obj_sem is .SOME os) {
 			val od = self.types[os.value].data;
 			if (mem.member == "value" && od is TypePayload.Enum ep) {
-				val en = self.types[ep.eid];
+				val en = self.types.enum_ptr(ep.eid);
 				if (!en.is_payload && !en.is_fault) {
 					val v = self.lower_expr(mem.object, false)?;
 					return self.coerce_expr(v, res_ty, sp);
@@ -1063,7 +1063,7 @@ impl IrLowerer {
 			if (mem.member == "value") {
 				if (mem.is_safe && od is TypePayload.Pointer pt) {
 					val pd = self.types[pt.pointee].data;
-					if (pd is TypePayload.Struct sp_st && self.types[sp_st.sid].is_newtype) {
+					if (pd is TypePayload.Struct sp_st && self.types.struct_ptr(sp_st.sid).is_newtype) {
 						val base_e = self.lower_expr(mem.object, false)?;
 						val steps = List<SafeStep>(SafeStep(SafeStepKind.PtrRead(res_ty)));
 						return self.cur_add_expr(
@@ -1071,7 +1071,7 @@ impl IrLowerer {
 						);
 					}
 				}
-				if (od is TypePayload.Struct sp_st && self.types[sp_st.sid].is_newtype) {
+				if (od is TypePayload.Struct sp_st && self.types.struct_ptr(sp_st.sid).is_newtype) {
 					val v = self.lower_expr(mem.object, false)?;
 					return self.coerce_expr(v, res_ty, sp);
 				}
@@ -1118,7 +1118,7 @@ impl IrLowerer {
 		if (obj_uk is AstExprKind.Ident oid) {
 			val en_opt = self.types.find_enum(oid.name);
 			if (en_opt is .SOME enum_id) {
-				val en = self.types[enum_id.value];
+				val en = self.types.enum_ptr(enum_id.value);
 				val mi_opt = en.find_member_idx(mem.member);
 				if (mi_opt is .SOME mi) {
 					val em = en.members[mi.value];
@@ -1199,7 +1199,7 @@ impl IrLowerer {
 	}
 
 	fn lower_struct_ctor_decision(&self, sp: Span, ek: AstExprKind, st_sid: SemStructId): IrExprId ! LowerError {
-		val st_ok = self.types[st_sid];
+		val st_ok = self.types.struct_ptr(st_sid);
 		if (ek is AstExprKind.Call call) {
 			if (st_ok.is_newtype && !st_ok.fields.empty() && !call.args.empty()) {
 				val a0 = self.ast.expr_at(call.args, 0);

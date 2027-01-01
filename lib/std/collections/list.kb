@@ -16,9 +16,9 @@ pub struct List<T> {
 
 // `for (x in list)` support: `for` calls `count()` and `at(i)` (or `at_ptr(i)`).
 impl Iterable for List<T> {
-	pub fn count(*self) => self.len;
+	pub fn count(*self): usz => self.len;
 
-	pub fn at(*self, i: usz) => self.buf[i];
+	pub fn at(*self, i: usz): T => self.buf[i];
 
 	pub fn at_ptr(*self, i: usz): *T => self.buf.at_ptr(i);
 
@@ -308,9 +308,9 @@ impl List<T> {
 
 	pub fn slice(*self, start: usz, end: usz): Slice<T> => self.as_slice().slice(start, end);
 
-	pub op get(*self, index: usz) => self.buf[index];
+	pub op get(*self, index: usz): T => self.buf[index];
 
-	pub op contains(*self, value: T) => self.index_of(value) is usz;
+	pub op contains(*self, value: T): bool => self.index_of(value) is usz;
 
 	pub op set(&self, index: usz, value: T) {
 		self.buf[index] = value;

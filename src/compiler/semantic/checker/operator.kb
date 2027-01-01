@@ -138,23 +138,23 @@ impl BodyChecker {
 
 	fn option_inner_type(*self, ty: TypeId): Option<TypeId> {
 		if (self.types[ty].data is TypePayload.Struct s) {
-			val info = self.types[s.sid];
+			val info = self.types.struct_ptr(s.sid);
 			var ei_opt = self.types.find_enum(info.c_name);
 			if (ei_opt.is_none()) ei_opt = self.types.find_enum(info.name);
 			if (ei_opt is .SOME eid) {
-				val ei = self.types[eid.value];
+				val ei = self.types.enum_ptr(eid.value);
 				if (ei.is_payload && !ei.is_fault && ei.members.len == 2) {
 					val m0 = ei.members[0];
 					val m1 = ei.members[1];
 					var m0_empty = m0.payload_ty.is_none();
 					if (m0.payload_ty is .SOME p0) {
 						val p0d = self.types[p0.value].data;
-						if (p0d is TypePayload.Struct s0 && self.types[s0.sid].fields.empty()) m0_empty = true;
+						if (p0d is TypePayload.Struct s0 && self.types.struct_ptr(s0.sid).fields.empty()) m0_empty = true;
 					}
 					if (m0.name == "NONE" && m0_empty && m1.name == "SOME" && m1.payload_ty is .SOME pty) {
 						val pd = self.types[pty.value].data;
-						if (pd is TypePayload.Struct ps && self.types[ps.sid].fields.len == 1) {
-							return .SOME(self.types[ps.sid].fields[0].type_id);
+						if (pd is TypePayload.Struct ps && self.types.struct_ptr(ps.sid).fields.len == 1) {
+							return .SOME(self.types.struct_ptr(ps.sid).fields[0].type_id);
 						}
 					}
 				}
@@ -469,7 +469,7 @@ impl BodyChecker {
 			else -> rt;
 		};
 		if (self.types[r_struct_ty].data is TypePayload.Struct rs) {
-			val s_info = self.types[rs.sid];
+			val s_info = self.types.struct_ptr(rs.sid);
 			if (self.is_untyped_literal(bin.left) && s_info.fields.len > 0) {
 				val elem_ty = s_info.fields[0].type_id;
 				if (self.types.is_numeric(elem_ty) || self.types.type_kind(elem_ty) == DataType.CHAR) {
@@ -485,7 +485,7 @@ impl BodyChecker {
 		}
 
 		if (self.types.is_list(rt) && rd is TypePayload.Struct rs) {
-			val s = self.types[rs.sid];
+			val s = self.types.struct_ptr(rs.sid);
 			if (s.fields.len > 0) {
 				if (self.types[s.fields[0].type_id].data is TypePayload.Pointer fp) {
 					if (self.types.type_kind(fp.pointee) == DataType.STR && self.types.type_kind(lt) == DataType.STR) {
@@ -537,7 +537,7 @@ impl BodyChecker {
 		if (base_d is TypePayload.Enum be) {
 			enum_opt = Option<EnumId>.SOME(be.eid);
 		} else if (base_d is TypePayload.Struct bs) {
-			enum_opt = self.types.find_enum(self.types[bs.sid].name);
+			enum_opt = self.types.find_enum(self.types.struct_ptr(bs.sid).name);
 		}
 
 		for (i in al.elements) {
@@ -553,7 +553,7 @@ impl BodyChecker {
 				val sd = self.types[subj_ty].data;
 				val is_valid_range_subj = when (sd) {
 					is TypePayload.Enum se -> {
-						val u = self.types[se.eid].underlying;
+						val u = self.types.enum_ptr(se.eid).underlying;
 						yield self.types.is_numeric(u) || self.types.type_kind(u) == DataType.CHAR;
 					}
 					else -> self.types.is_numeric(subj_ty) || self.types.type_kind(subj_ty) == DataType.CHAR;
@@ -590,7 +590,7 @@ impl BodyChecker {
 		val uek = self.ast.expr(unwrapped_el).kind;
 		if (enum_opt is .SOME eid_v) {
 			val eid = eid_v.value;
-			val ei = self.types[eid];
+			val ei = self.types.enum_ptr(eid);
 			var vname = "";
 			var is_explicit_enum_mem = false;
 			if (uek is AstExprKind.Member mem) {

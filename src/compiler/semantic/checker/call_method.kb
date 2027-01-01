@@ -470,25 +470,30 @@ impl BodyChecker {
 		call: AstCallExpr,
 		enum_id: EnumId
 	): Option<TypeId> {
-		val en_info = self.types[enum_id];
+		val en_name = self.types.enum_ptr(enum_id).name;
 		val cand_opt = self.types.find_enum_static_method(enum_id, mem.member);
 		if (cand_opt.is_none()) {
 			val inst_opt = self.types.find_enum_method(enum_id, mem.member);
 			if (inst_opt is .SOME ic && !self.types[ic.value].is_static) {
-				self.emit_span(sp, CheckCallDiag.instance_method_static_call(mem.member, en_info.name));
+				self.emit_span(sp, CheckCallDiag.instance_method_static_call(mem.member, en_name));
 				return .SOME(self.types.t_none());
 			}
-			self.emit_span(sp, CheckCallDiag.fn_not_found_on_enum(mem.member, en_info.name));
+			self.emit_span(sp, CheckCallDiag.fn_not_found_on_enum(mem.member, en_name));
 			return .SOME(self.types.t_none());
 		}
 		val cand = cand_opt.unwrap_or(MethodId(0));
 		val en_argc = call.args.len();
-		val en_resolved = if (self.types.count_method_cands(en_info.methods, mem.member, en_argc, true) > 1)
-			self.select_method_overload(sp, mem.member, en_info.methods, call.args, true, false)
-			else self.types.find_enum_static_method_arity(enum_id, mem.member, en_argc);
-		val mi_opt = self.method_with_defaults(
-			mem.member, en_argc, en_info.methods, en_resolved
-		);
+		var en_resolved = Option<MethodId>.NONE;
+		if (self.types.count_method_cands(self.types.enum_ptr(enum_id).methods, mem.member, en_argc, true) > 1) {
+			val en_methods = self.types.enum_ptr(enum_id).methods.clone();
+			en_resolved = self.select_method_overload(sp, mem.member, en_methods, call.args, true, false);
+		} else {
+			en_resolved = self.types.find_enum_static_method_arity(enum_id, mem.member, en_argc);
+		}
+		val mi_opt = if (en_resolved.is_some()) en_resolved
+			else self.method_with_defaults(
+				mem.member, en_argc, self.types.enum_ptr(enum_id).methods, en_resolved
+			);
 		val mid = mi_opt ?: cand;
 		self.ensure_method_ready(mid);
 		val mi = self.types[mid];
@@ -496,7 +501,7 @@ impl BodyChecker {
 		if (fn_opt is .NONE) return .NONE;
 		val fn_info = fn_opt.unwrap_or(FnSigInfo(List<TypeId>(), self.types.t_none(), false));
 		if (en_argc > fn_info.param_types.len) {
-			self.emit_span(sp, CheckCallDiag.static_call_arity(en_info.name, mem.member));
+			self.emit_span(sp, CheckCallDiag.static_call_arity(en_name, mem.member));
 		} else {
 			for (i in call.args) {
 				val arg_n = self.ast.expr_at(call.args, i);
@@ -507,13 +512,13 @@ impl BodyChecker {
 				self.ensure_diag(
 					self.types.can_assign(param_ty, arg_ty),
 					sp,
-					CheckCallDiag.static_call_arg_type(en_info.name, mem.member)
+					CheckCallDiag.static_call_arg_type(en_name, mem.member)
 				);
 			}
 			if (en_argc < fn_info.param_types.len) {
 				val m_rec = self.symtab.gen.find_record_by_cname(mi.c_name);
 				val ok = self.check_missing_fn_defaults(mi.decl, en_argc, fn_info.param_types, m_rec, mi.module);
-				if (!ok) self.emit_span(sp, CheckCallDiag.static_call_arity(en_info.name, mem.member));
+				if (!ok) self.emit_span(sp, CheckCallDiag.static_call_arity(en_name, mem.member));
 			}
 		}
 		self.set_expr_method(eid, mid);
@@ -567,14 +572,17 @@ impl BodyChecker {
 
 		if (sid_opt.is_none()) return .NONE;
 		val sid = sid_opt.unwrap_or(StructId(0));
-		val st = self.types[sid];
+		val st_ptr = self.types.struct_ptr(sid);
+		val st_name = st_ptr.name;
+		val st_is_object = st_ptr.is_object;
+		val st_module = st_ptr.module;
 
 		if (mem.is_safe) {
 			self.emit_span(sp, CheckCallDiag.safe_call_on_static());
 			return .SOME(self.types.t_none());
 		}
 
-		var tmpl_opt = self.find_method_template_for(mem.member, st.name);
+		var tmpl_opt = self.find_method_template_for(mem.member, st_name);
 		if (tmpl_opt.is_none()) tmpl_opt = self.find_method_template_for(mem.member, "");
 		if (tmpl_opt is .SOME tv) {
 			val tmpl = self.symtab.gen.template_at(tv.value);
@@ -586,12 +594,12 @@ impl BodyChecker {
 				}
 				if (is_static) {
 					if (
-						st.is_object
-						&& st.module != self.symtab.current_module
+						st_is_object
+						&& st_module != self.symtab.current_module
 						&& tdk is AstDeclKind.Fn tf
 						&& !tf.public
 					) {
-						self.emit_span(sp, CheckCallDiag.private_object_fn(mem.member, st.name, st.module));
+						self.emit_span(sp, CheckCallDiag.private_object_fn(mem.member, st_name, st_module));
 					}
 					if (struct_ty is .NONE) return .NONE;
 					val s_ty = struct_ty.unwrap_or(TypeId(0));
@@ -617,7 +625,7 @@ impl BodyChecker {
 					val fn_info = fn_opt.unwrap_or(FnSigInfo(List<TypeId>(), self.types.t_none(), false));
 
 					if (call.args.len() > fn_info.param_types.len) {
-						self.emit_span(sp, CheckCallDiag.static_call_arity(st.name, mem.member));
+						self.emit_span(sp, CheckCallDiag.static_call_arity(st_name, mem.member));
 					} else {
 						for (i in call.args) {
 							val arg_n = self.ast.expr_at(call.args, i);
@@ -634,14 +642,14 @@ impl BodyChecker {
 							self.ensure_diag(
 								self.types.can_assign(param_ty, arg_ty),
 								sp,
-								CheckCallDiag.static_call_arg_type(st.name, mem.member)
+								CheckCallDiag.static_call_arg_type(st_name, mem.member)
 							);
 						}
 						if (call.args.len() < fn_info.param_types.len) {
 							val m_rec = self.symtab.gen.find_record_by_cname(cname);
 							val m_mod = if (m_rec.is_some()) self.symtab.gen.record_module(m_rec.unwrap_or(InstanceId(0))) else "";
 							val ok = sym.decl.is_some() && self.check_missing_fn_defaults(sym.decl.unwrap_or(DeclId(0)), call.args.len(), fn_info.param_types, m_rec, m_mod);
-							if (!ok) self.emit_span(sp, CheckCallDiag.static_call_arity(st.name, mem.member));
+							if (!ok) self.emit_span(sp, CheckCallDiag.static_call_arity(st_name, mem.member));
 						}
 					}
 
@@ -653,13 +661,13 @@ impl BodyChecker {
 
 		val cand_opt = self.types.find_struct_static_method(sid, mem.member);
 		if (cand_opt.is_none()) {
-			if (st.is_object) {
-				self.emit_span(sp, CheckCallDiag.fn_not_found_on_object(mem.member, st.name));
+			if (st_is_object) {
+				self.emit_span(sp, CheckCallDiag.fn_not_found_on_object(mem.member, st_name));
 				return .SOME(self.types.t_none());
 			}
 			val inst_opt = self.types.find_struct_method(sid, mem.member);
 			if (inst_opt is .SOME ic && !self.types[ic.value].is_static) {
-				self.emit_span(sp, CheckCallDiag.instance_method_static_call(mem.member, st.name));
+				self.emit_span(sp, CheckCallDiag.instance_method_static_call(mem.member, st_name));
 				return .SOME(self.types.t_none());
 			}
 			return .NONE;
@@ -667,17 +675,22 @@ impl BodyChecker {
 		val cand = cand_opt.unwrap_or(MethodId(0));
 
 		val argc = call.args.len();
-		val st_resolved = if (self.types.count_struct_static_method_arity(sid, mem.member, argc) > 1)
-			self.select_method_overload(sp, mem.member, st.methods, call.args, true, false)
-			else self.types.find_struct_static_method_arity(sid, mem.member, argc);
-		val mi_def = self.method_with_defaults(
-			mem.member, argc, st.methods, st_resolved
-		);
+		var st_resolved = Option<MethodId>.NONE;
+		if (self.types.count_struct_static_method_arity(sid, mem.member, argc) > 1) {
+			val st_methods = self.types.struct_ptr(sid).methods.clone();
+			st_resolved = self.select_method_overload(sp, mem.member, st_methods, call.args, true, false);
+		} else {
+			st_resolved = self.types.find_struct_static_method_arity(sid, mem.member, argc);
+		}
+		val mi_def = if (st_resolved.is_some()) st_resolved
+			else self.method_with_defaults(
+				mem.member, argc, self.types.struct_ptr(sid).methods, st_resolved
+			);
 		val mid = mi_def ?: cand;
 		self.ensure_method_ready(mid);
 		val mi = self.types[mid];
-		if (st.is_object && st.module != self.symtab.current_module && !mi.public) {
-			self.emit_span(sp, CheckCallDiag.private_object_fn(mem.member, st.name, st.module));
+		if (st_is_object && st_module != self.symtab.current_module && !mi.public) {
+			self.emit_span(sp, CheckCallDiag.private_object_fn(mem.member, st_name, st_module));
 		}
 
 		val fn_opt = self.types.fn_sig_of(mi.fn_type);
@@ -688,7 +701,7 @@ impl BodyChecker {
 		if (fn_info.is_variadic) {
 			val min_args = fn_info.param_types.len - 1;
 			if (argc < min_args) {
-				self.emit_span(sp, CheckCallDiag.static_call_arity(st.name, mem.member));
+				self.emit_span(sp, CheckCallDiag.static_call_arity(st_name, mem.member));
 			} else {
 				val elem_ty = fn_info.param_types[min_args];
 				for (i in 0..<min_args) {
@@ -710,7 +723,7 @@ impl BodyChecker {
 					self.ensure_diag(
 						self.types.can_assign(param_ty, arg_ty),
 						sp,
-						CheckCallDiag.static_call_arg_type(st.name, mem.member)
+						CheckCallDiag.static_call_arg_type(st_name, mem.member)
 					);
 					when (bmode) {
 						Receiver.PTR_CONST -> {
@@ -732,13 +745,13 @@ impl BodyChecker {
 					self.ensure_diag(
 						self.types.can_assign(elem_ty, arg_ty),
 						sp,
-						CheckCallDiag.static_call_vararg_type(st.name, mem.member)
+						CheckCallDiag.static_call_vararg_type(st_name, mem.member)
 					);
 					self.consume_if_needs_drop(arg_n, arg_ty, sp);
 				}
 			}
 		} else if (argc > fn_info.param_types.len) {
-			self.emit_span(sp, CheckCallDiag.static_call_arity(st.name, mem.member));
+			self.emit_span(sp, CheckCallDiag.static_call_arity(st_name, mem.member));
 		} else {
 			for (i in call.args) {
 				val arg_n = self.ast.expr_at(call.args, i);
@@ -759,7 +772,7 @@ impl BodyChecker {
 				self.ensure_diag(
 					self.types.can_assign(param_ty, arg_ty),
 					sp,
-					CheckCallDiag.static_call_arg_type(st.name, mem.member)
+					CheckCallDiag.static_call_arg_type(st_name, mem.member)
 				);
 				when (bmode) {
 					Receiver.PTR_CONST -> {
@@ -778,7 +791,7 @@ impl BodyChecker {
 			if (argc < fn_info.param_types.len) {
 				val m_rec = self.symtab.gen.find_record_by_cname(mi.c_name);
 				val ok = self.check_missing_fn_defaults(mi.decl, argc, fn_info.param_types, m_rec, mi.module);
-				if (!ok) self.emit_span(sp, CheckCallDiag.static_call_arity(st.name, mem.member));
+				if (!ok) self.emit_span(sp, CheckCallDiag.static_call_arity(st_name, mem.member));
 			}
 		}
 		self.check_call_aliasing(sp, static_roots, static_muts);
@@ -845,14 +858,18 @@ impl BodyChecker {
 
 		val od = self.types[obj_ty].data;
 		if (od is TypePayload.Struct os) {
-			val s_info = self.types[os.sid];
 			val recv_is_mut = self.is_receiver_mutable(obj_eid, obj_raw_ty);
-			val s_resolved = if (self.types.has_ambiguous_struct_method_arity(os.sid, mem.member, argc))
-				self.select_method_overload(sp, mem.member, s_info.methods, call.args, false, recv_is_mut)
-				else self.types.find_struct_method_overload(os.sid, mem.member, argc, recv_is_mut);
-			var mi_opt = self.method_with_defaults(
-				mem.member, argc, s_info.methods, s_resolved, recv_is_mut
-			);
+			var s_resolved = Option<MethodId>.NONE;
+			if (self.types.has_ambiguous_struct_method_arity(os.sid, mem.member, argc)) {
+				val s_methods = self.types.struct_ptr(os.sid).methods.clone();
+				s_resolved = self.select_method_overload(sp, mem.member, s_methods, call.args, false, recv_is_mut);
+			} else {
+				s_resolved = self.types.find_struct_method_overload(os.sid, mem.member, argc, recv_is_mut);
+			}
+			var mi_opt = if (s_resolved.is_some()) s_resolved
+				else self.method_with_defaults(
+					mem.member, argc, self.types.struct_ptr(os.sid).methods, s_resolved, recv_is_mut
+				);
 			if (mi_opt.is_none()) mi_opt = self.types.find_struct_method(os.sid, mem.member);
 			if (mi_opt is .SOME mid) {
 				return .SOME(
@@ -891,13 +908,18 @@ impl BodyChecker {
 		}
 
 		val obj_k = self.types.type_kind(obj_ty);
-		val prim_list = self.types.prim_methods_of(obj_k);
-		val prim_resolved = if (self.types.count_method_cands(prim_list, mem.member, argc, false) > 1)
-			self.select_method_overload(sp, mem.member, prim_list, call.args, false, false)
-			else self.types.find_prim_method_arity(obj_k, mem.member, argc);
-		var pmi_opt = self.method_with_defaults(
-			mem.member, argc, prim_list, prim_resolved
-		);
+		val prim_ptr = self.types.prim_methods_ptr(obj_k);
+		var prim_resolved = Option<MethodId>.NONE;
+		if (self.types.count_method_cands(prim_ptr, mem.member, argc, false) > 1) {
+			val prim_copy = prim_ptr.clone();
+			prim_resolved = self.select_method_overload(sp, mem.member, prim_copy, call.args, false, false);
+		} else {
+			prim_resolved = self.types.find_prim_method_arity(obj_k, mem.member, argc);
+		}
+		var pmi_opt = if (prim_resolved.is_some()) prim_resolved
+			else self.method_with_defaults(
+				mem.member, argc, prim_ptr, prim_resolved
+			);
 		if (pmi_opt.is_none()) pmi_opt = self.types.find_prim_method(obj_k, mem.member);
 		if (pmi_opt is .SOME pmid) {
 			return .SOME(
@@ -906,27 +928,31 @@ impl BodyChecker {
 		}
 
 		if (od is TypePayload.Enum oe) {
-			val en_info = self.types[oe.eid];
-			val enum_resolved = if (self.types.count_method_cands(en_info.methods, mem.member, argc, false) > 1)
-				self.select_method_overload(sp, mem.member, en_info.methods, call.args, false, false)
-				else self.types.find_enum_method_arity(oe.eid, mem.member, argc);
-			var emi_opt = self.method_with_defaults(
-				mem.member, argc, en_info.methods, enum_resolved
-			);
+			var enum_resolved = Option<MethodId>.NONE;
+			if (self.types.count_method_cands(self.types.enum_ptr(oe.eid).methods, mem.member, argc, false) > 1) {
+				val en_methods = self.types.enum_ptr(oe.eid).methods.clone();
+				enum_resolved = self.select_method_overload(sp, mem.member, en_methods, call.args, false, false);
+			} else {
+				enum_resolved = self.types.find_enum_method_arity(oe.eid, mem.member, argc);
+			}
+			var emi_opt = if (enum_resolved.is_some()) enum_resolved
+				else self.method_with_defaults(
+					mem.member, argc, self.types.enum_ptr(oe.eid).methods, enum_resolved
+				);
 			if (emi_opt.is_none()) emi_opt = self.types.find_enum_method(oe.eid, mem.member);
 			if (emi_opt is .SOME emid) {
 				return .SOME(
 					self.bind_method_call(eid, sp, obj_eid, mem, call, emid.value, obj_raw_ty)
 				);
 			}
-			self.emit_span(sp, CheckCallDiag.method_not_found_on_enum(mem.member, en_info.name));
+			self.emit_span(sp, CheckCallDiag.method_not_found_on_enum(mem.member, self.types.enum_ptr(oe.eid).name));
 			return .SOME(self.types.t_none());
 		}
 
 		if (od is TypePayload.Struct os) {
 			val g_ty = self.check_generic_method_call(eid, sp, obj_eid, mem, call, obj_ty, obj_is_ptr, obj_raw_ty);
 			if (g_ty.is_some()) return g_ty;
-			self.emit_span(sp, CheckCallDiag.method_not_found_on_type(mem.member, self.types[os.sid].name));
+			self.emit_span(sp, CheckCallDiag.method_not_found_on_type(mem.member, self.types.struct_ptr(os.sid).name));
 			return .SOME(self.types.t_none());
 		}
 
@@ -960,7 +986,7 @@ impl BodyChecker {
 	): Option<TypeId> {
 		val od = self.types[obj_ty].data;
 		val recv_name = when (od) {
-			is TypePayload.Struct os -> self.types[os.sid].name;
+			is TypePayload.Struct os -> self.types.struct_ptr(os.sid).name;
 			else -> self.prim_recv_name(obj_ty);
 		};
 		if (recv_name.empty()) return .NONE;

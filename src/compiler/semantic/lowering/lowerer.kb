@@ -38,7 +38,10 @@ pub struct IrLowerer {
 	pub decl: ?&DeclarationCollector = null,
 	pub ir: IrModule = IrModule(),
 
-	// Interning & symbol caches
+	// Interning & symbol caches (0 = uncached, value + 1 = cached IR ID)
+	pub type_cache: List<u32> = List(),
+	pub struct_id_cache: List<u32> = List(),
+	pub enum_id_cache: List<u32> = List(),
 	pub struct_map: HashMap<str, IrStructId> = HashMap(),
 	pub enum_map: HashMap<str, IrEnumId> = HashMap(),
 	pub fn_defs: HashMap<str, FnDefRecord> = HashMap(),

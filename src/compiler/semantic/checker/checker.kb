@@ -69,13 +69,13 @@ impl BodyChecker {
 		val ty = self.types[tid];
 		return when (ty.data) {
 			is TypePayload.Struct s -> {
-				val info = self.types[s.sid];
+				val info = self.types.struct_ptr(s.sid);
 				val rec_opt = self.symtab.gen.find_record_by_cname(info.c_name);
 				if (rec_opt is .SOME rid) {
 					val rec_args = self.symtab.gen.record_args(rid.value);
 					if (rec_args.len > 0) {
 						var sb = StringBuilder();
-						sb += self.symtab.gen.template_at(self.symtab.gen.record_template(rid.value)).name;
+						sb += self.symtab.gen.template_ptr(self.symtab.gen.record_template(rid.value)).name;
 						sb += '<';
 						for (i, a in rec_args) {
 							if (i > 0) sb += ", ";
@@ -97,7 +97,7 @@ impl BodyChecker {
 				if (self.types.type_kind(eu.ok) == DataType.NONE) yield "!${self.type_display(eu.err)}";
 				yield "${self.type_display(eu.ok)} ! ${self.type_display(eu.err)}";
 			}
-			is TypePayload.Enum e -> short_symbol_name(self.types[e.eid].name);
+			is TypePayload.Enum e -> short_symbol_name(self.types.enum_ptr(e.eid).name);
 			else -> prim_kind_name(ty.kind);
 		};
 	}
@@ -205,9 +205,8 @@ impl BodyChecker {
 		var cur = Option<ScopeId>.SOME(self.symtab.current_scope);
 		while (cur.is_some()) {
 			val sc_id = cur.unwrap_or(ScopeId(0));
-			val sc = self.symtab[sc_id];
-			val sc_syms = sc.symbols.clone();
-			for (sid in sc_syms) {
+			val sc = self.symtab.scope_ptr(sc_id);
+			for (sid in sc.symbols) {
 				val sym = self.symtab[sid];
 				if (sym.kind in [SymbolKind.VAR, SymbolKind.PARAM]) {
 					snap += MoveStateEntry(sid, sym.is_moved);
@@ -621,15 +620,15 @@ impl BodyChecker {
 	fn match_enum_variant_for_type(*self, cand_ty: TypeId, member: str): Option<Pair<EnumId, TypeId>> {
 		val cd = self.types[cand_ty].data;
 		if (cd is TypePayload.Enum e) {
-			if (self.types[e.eid].find_member_idx(member).is_some()) {
+			if (self.types.enum_ptr(e.eid).find_member_idx(member).is_some()) {
 				return .SOME(Pair(e.eid, cand_ty));
 			}
 		} else if (cd is TypePayload.Struct s) {
-			val info = self.types[s.sid];
+			val info = self.types.struct_ptr(s.sid);
 			var ei_opt = self.types.find_enum(info.c_name);
 			if (ei_opt.is_none()) ei_opt = self.types.find_enum(info.name);
 			if (ei_opt is .SOME eid) {
-				val ei = self.types[eid.value];
+				val ei = self.types.enum_ptr(eid.value);
 				if (ei.is_payload && ei.find_member_idx(member).is_some()) {
 					return .SOME(Pair(eid.value, cand_ty));
 				}
