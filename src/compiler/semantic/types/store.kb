@@ -177,7 +177,7 @@ impl TypeStore {
 
 	fn intern(&self, key: str, ty: Type): TypeId {
 		val existing = self.intern_map.get(key);
-		if (existing != null) return existing.read();
+		if (existing != null) return existing;
 		val id = TypeId(self.types.len as u32);
 		self.types += ty;
 		self.intern_map[key] = id;
@@ -218,7 +218,7 @@ impl TypeStore {
 	pub fn error_union_type(&self, ok: TypeId, err: TypeId): TypeId {
 		val key = "E:${ok.value}:${err.value}";
 		val existing = self.intern_map.get(key);
-		if (existing != null) return existing.read();
+		if (existing != null) return existing;
 
 		val ok_t = self.types[ok.value as usz];
 		val err_t = self.types[err.value as usz];
@@ -243,7 +243,7 @@ impl TypeStore {
 		var key = "FP:${return_type.value}";
 		for (pt in param_types) key = "${key}:${pt.value}";
 		val existing = self.intern_map.get(key);
-		if (existing != null) return existing.read();
+		if (existing != null) return existing;
 
 		val c_name = self.fn_ptr_mangle_c_name(param_types, return_type);
 		return self.intern(

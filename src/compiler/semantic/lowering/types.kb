@@ -67,7 +67,7 @@ impl IrLowerer {
 	pub fn lower_enum(&self, eid_sem: SemEnumId): IrEnumId {
 		val info = self.types[eid_sem];
 		val existing = self.enum_map[info.c_name];
-		if (existing != null) return existing.read();
+		if (existing != null) return existing;
 
 		val underlying_ty = self.lower_type_id(info.underlying);
 		var max_p: u64 = 8;
@@ -95,7 +95,7 @@ impl IrLowerer {
 	pub fn lower_struct(&self, sid_sem: SemStructId): IrStructId {
 		val info = self.types[sid_sem];
 		val existing = self.struct_map[info.c_name];
-		if (existing != null) return existing.read();
+		if (existing != null) return existing;
 
 		val sid = self.ir.reserve_struct(info.c_name);
 		self.struct_map[info.c_name] = sid;

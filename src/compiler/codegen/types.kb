@@ -81,7 +81,7 @@ impl IrCodeGen {
 
 	pub fn ensure_error_union_ty(&self, link_name: str, payload_bytes: u64): LlvmType {
 		val existing = self.eu_tys[link_name];
-		if (existing != null) return existing.read();
+		if (existing != null) return existing;
 		val s_ty = self.ctx.named_struct_ty(link_name);
 		val max_b = if (payload_bytes < 8) 8UL else ((payload_bytes + 7) / 8) * 8;
 		var body = List<LlvmType>();

@@ -31,7 +31,7 @@ impl IrCodeGen {
 
 	pub fn ensure_rt_fn(&self, name: str, ret_ty: LlvmType, params: ..LlvmType): FnProto {
 		val existing = self.rt_fns[name];
-		if (existing != null) return existing.read();
+		if (existing != null) return existing;
 		var param_list = List<LlvmType>();
 		for (p in params) param_list += p;
 		val fn_ty = LlvmType.fn_of(ret_ty, param_list);
@@ -75,7 +75,7 @@ impl IrCodeGen {
 	pub fn make_str_value(&self, text: str): LlvmValue {
 		val s_ty = self.kobel_str_ty();
 		val cached = self.str_cache[text];
-		if (cached != null) return cached.read();
+		if (cached != null) return cached;
 
 		val g_name = ".str.${self.str_counter}";
 		self.str_counter++;
@@ -214,7 +214,7 @@ impl IrCodeGen {
 
 	pub fn ensure_fault_str_fn(&self, *ir: Module, eid: EnumId): FnProto {
 		val existing = self.fault_str_protos[eid.value];
-		if (existing != null) return existing.read();
+		if (existing != null) return existing;
 		val en = ir[eid];
 		val fname = "__kobel_fault_str_${en.link_name}";
 		val f_ty = self.enum_tys[eid.value as usz];

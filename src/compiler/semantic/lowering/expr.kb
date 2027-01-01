@@ -1307,7 +1307,7 @@ impl IrLowerer {
 		var tag_val = pat.tag_value;
 		if (!pat.has_tag_value && !pat.tag_const_fallback.empty()) {
 			val gv = self.global_ints[pat.tag_const_fallback];
-			if (gv != null) tag_val = gv.read();
+			if (gv != null) tag_val = gv;
 		}
 		val t_enum = when (pat.enum_id) {
 			is .SOME eid -> Option<IrEnumId>.SOME(self.lower_enum(eid.value));

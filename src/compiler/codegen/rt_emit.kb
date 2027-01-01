@@ -35,7 +35,7 @@ impl IrCodeGen {
 
 	fn ensure_c_vararg_fn(&self, name: str, ret_ty: LlvmType, *fixed: List<LlvmType>): FnProto {
 		val existing = self.rt_fns[name];
-		if (existing != null) return existing.read();
+		if (existing != null) return existing;
 		val fn_ty = LlvmType.fn_of(ret_ty, fixed, true);
 		val found = self.module.find_fn(name);
 		val fn_val = if (found != null) LlvmValue(found!) else self.module.add_fn(name, fn_ty);
@@ -62,7 +62,7 @@ impl IrCodeGen {
 
 	fn emit_rt_alloc_helper(&self): FnProto {
 		val existing = self.rt_fns["kobel_alloc"];
-		if (existing != null) return existing.read();
+		if (existing != null) return existing;
 
 		val ptr_ty = self.ctx.ptr_ty();
 		val i64_ty = self.ctx.i64_ty();

@@ -57,7 +57,7 @@ impl LintFactsWalker {
 		while (i > 0) {
 			i--;
 			val p = self.scopes[i].get(name);
-			if (p != null) return p.read();
+			if (p != null) return p;
 		}
 		return "";
 	}

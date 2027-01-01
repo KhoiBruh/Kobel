@@ -180,7 +180,7 @@ impl SymbolStore {
 
 	pub fn decl_c_name(*self, did: DeclId, fallback: str): str {
 		val p = self.sem.decl_c_names.get(did) ?: return fallback;
-		return p.read();
+		return p;
 	}
 
 	pub fn set_decl_var_type(&self, did: DeclId, ty: TypeId) {

@@ -191,7 +191,7 @@ impl BodyDecisions {
 
 	pub fn get_is_pattern(*self, id: ExprId): IsPatternInfo {
 		val p = self.is_patterns.get(id) ?: return IsPatternInfo();
-		return p.read();
+		return p;
 	}
 
 	pub fn set_target_is_pattern(&self, id: TypeRefId, info: IsPatternInfo) {
@@ -200,7 +200,7 @@ impl BodyDecisions {
 
 	pub fn get_target_is_pattern(*self, id: TypeRefId): IsPatternInfo {
 		val p = self.target_is_patterns.get(id) ?: return IsPatternInfo();
-		return p.read();
+		return p;
 	}
 
 	pub fn set_predicate_pattern(&self, id: ExprId) {
@@ -235,12 +235,12 @@ impl BodyDecisions {
 
 	pub fn get_expr_ident_name(*self, id: ExprId): str {
 		val p = self.expr_ident_names.get(id) ?: return "";
-		return p.read();
+		return p;
 	}
 
 	pub fn expr_c_name(*self, id: ExprId, fallback: str): str {
 		val p = self.expr_ident_names.get(id) ?: return fallback;
-		return p.read();
+		return p;
 	}
 
 	pub fn set_stmt_var_type(&self, id: StmtId, ty: TypeId) {
@@ -258,7 +258,7 @@ impl BodyDecisions {
 
 	pub fn get_auto_addr(*self, id: ExprId): AutoAddr {
 		val p = self.auto_addrs.get(id) ?: return AutoAddr.NONE;
-		return p.read();
+		return p;
 	}
 
 	pub fn set_expr_decision(&self, id: ExprId, d: ExprDecision) {
@@ -267,7 +267,7 @@ impl BodyDecisions {
 
 	pub fn get_expr_decision(*self, id: ExprId): ExprDecision {
 		val p = self.expr_decisions.get(id) ?: return ExprDecision.NONE;
-		return p.read();
+		return p;
 	}
 
 	pub fn set_index_write(&self, id: ExprId, iw: IndexWriteDecision) {
