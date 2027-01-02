@@ -491,7 +491,6 @@ impl IrLowerer {
 		val job = self.dyn_global_jobs[idx];
 		val name = self.ir.fn_link_name(job.init_fn_id);
 		val sp = self.ast.expr_span(job.expr);
-		self.cur_fid = job.init_fn_id;
 		self.ir.fn_reset_body(job.init_fn_id);
 		var comp = IrComposer(self.ir, job.init_fn_id, sp);
 		val prev_comp = Ir.enter(comp);
@@ -545,7 +544,6 @@ impl IrLowerer {
 				if (self.types[fss.value].data is TypePayload.Fn ft) sig_params = ft.param_types.clone();
 			}
 
-			self.cur_fid = fid;
 			self.ir.fn_reset_body(fid);
 			self.ir.set_fn_entry(fid, cname == "main", cname == "main" && f.params.count == 1);
 			var comp = IrComposer(self.ir, fid, body_sp);
@@ -670,7 +668,6 @@ impl IrLowerer {
 				}
 			}
 
-			self.cur_fid = fid;
 			self.ir.fn_reset_body(fid);
 			self.ir.set_fn_flags(fid, false, true);
 			var comp = IrComposer(self.ir, fid);

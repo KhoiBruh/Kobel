@@ -523,7 +523,7 @@ impl IrComposer {
 	pub fn str(&self, text: str): ExprId =>
 		self.m.fn_add_expr(self.fid, self.m.str_ty(), ExprKind.StrLit(text), self.span);
 
-	pub fn null_ptr(&self, ptr_ty: TypeId): ExprId =>
+	pub fn null_lit(&self, ptr_ty: TypeId): ExprId =>
 		self.m.fn_add_expr(self.fid, ptr_ty, ExprKind.NullLit, self.span);
 
 	pub fn zero(&self, ty: TypeId): ExprId =>
@@ -552,7 +552,7 @@ impl IrComposer {
 
 	pub fn is_non_null(&self, ptr_expr: ExprId): ExprId {
 		val ptr_ty = self.expr_ty(ptr_expr);
-		return self.binary(BinaryOp.NE, ptr_expr, self.null_ptr(ptr_ty), self.m.bool_ty());
+		return self.binary(BinaryOp.NE, ptr_expr, self.null_lit(ptr_ty), self.m.bool_ty());
 	}
 
 	pub fn call_list(&self, target: FunctionId, ret_ty: TypeId, *args: List<ExprId>): ExprId {
@@ -1143,7 +1143,7 @@ pub object Ir {
 	pub fn char_lit(byte: u8): ExprId => cur_composer().char_lit(byte);
 	pub fn bool(value: bool): ExprId => cur_composer().bool(value);
 	pub fn str(text: str): ExprId => cur_composer().str(text);
-	pub fn null_ptr(ptr_ty: TypeId): ExprId => cur_composer().null_ptr(ptr_ty);
+	pub fn null_lit(ptr_ty: TypeId): ExprId => cur_composer().null_lit(ptr_ty);
 	pub fn zero(ty: TypeId): ExprId => cur_composer().zero(ty);
 
 	pub fn unary(op: UnaryOp, operand: ExprId, ty: TypeId): ExprId => cur_composer().unary(op, operand, ty);

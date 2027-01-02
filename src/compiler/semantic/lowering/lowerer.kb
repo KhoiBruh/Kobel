@@ -16,7 +16,6 @@ use compiler.ir.StmtId as IrStmtId;
 use compiler.ir.TypeId as IrTypeId;
 use compiler.ir.StructId as IrStructId;
 use compiler.ir.EnumId as IrEnumId;
-use compiler.ir.Expr as IrExpr;
 use compiler.ir.Module as IrModule;
 use compiler.semantic.types.TypeId as SemTypeId;
 use compiler.semantic.types.StructId as SemStructId;
@@ -64,8 +63,7 @@ pub struct IrLowerer {
 	pub dyn_global_jobs: List<DynGlobalJob> = List(),
 	pub next_lambda_uid: u32 = 1,
 
-	// Active function lowering state (indexes directly into `self.ir.functions`)
-	pub cur_fid: FunctionId = FunctionId(0),
+	// Active function lowering state (IR node emission runs via ambient `IrComposer`)
 	pub cur_fn_name: str = "",
 	pub cur_fn_ret_sem: Option<SemTypeId> = .NONE,
 	pub cur_self_struct: Option<SemStructId> = .NONE,
@@ -204,21 +202,6 @@ impl IrLowerer {
 		}
 		return .NONE;
 	}
-
-	pub fn cur_add_expr(&self, ty: IrTypeId, kind: ExprKind, span: Span = Span()): IrExprId =>
-		self.ir.fn_add_expr(self.cur_fid, ty, kind, span);
-
-	pub fn cur_add_stmt(&self, kind: StmtKind, span: Span = Span()): IrStmtId =>
-		self.ir.fn_add_stmt(self.cur_fid, kind, span);
-
-	pub fn cur_add_place(&self, ty: IrTypeId, kind: PlaceKind, span: Span = Span()): PlaceId =>
-		self.ir.fn_add_place(self.cur_fid, ty, kind, span);
-
-	pub fn cur_expr(*self, eid: IrExprId): IrExpr => self.ir.fn_expr(self.cur_fid, eid);
-
-	pub fn cur_place(*self, pid: PlaceId): Place => self.ir.fn_place(self.cur_fid, pid);
-
-	pub fn cur_local(*self, lid: LocalId): LocalDef => self.ir.fn_local(self.cur_fid, lid);
 
 	pub fn lower_program(&self, program_did: DeclId, mod_name: str = "kobel_module"): !LowerError {
 		self.ir.name = mod_name;
