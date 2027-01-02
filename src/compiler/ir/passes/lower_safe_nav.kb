@@ -191,7 +191,6 @@ impl IrRewriter for SafeNavLowerer {
 
 	fn on_expr(&self, eid: ExprId): ExprId {
 		val m = Ir.module();
-		val fid = Ir.fn_id();
 		val ex = Ir.expr(eid);
 
 		when (ex.kind) {
@@ -364,10 +363,7 @@ impl IrRewriter for SafeNavLowerer {
 							val val_l = Ir.let_uninit("is.s", tt.subject.ty());
 							val res_l = Ir.let_tmp("is.r", Ir.bool(false));
 							val ok_s = Ir.capture_block { ->
-								val test_e = m.fn_add_expr(
-									fid, Ir.bool_ty(), ExprKind.TagTest(val_l.load(), tt.check, tt.alias_local), ex.span
-								);
-								res_l.set(test_e);
+								res_l.set(Ir.tag_test(val_l.load(), tt.check, tt.alias_local));
 							};
 							val null_s = Ir.capture_block { -> res_l.set(Ir.bool(false)); };
 							self.emit_safe_chain(tt.subject, val_l, ok_s, null_s);
@@ -385,12 +381,7 @@ impl IrRewriter for SafeNavLowerer {
 							val ls = self.on_expr(rt.start_expr);
 							val le = self.on_expr(rt.end_expr);
 							val ok_s = Ir.capture_block { ->
-								val test_e = m.fn_add_expr(
-									fid, Ir.bool_ty(),
-									ExprKind.RangeTest(val_l.load(), ls, le, rt.inclusive, rt.is_unsigned),
-									ex.span
-								);
-								res_l.set(test_e);
+								res_l.set(Ir.range_test(val_l.load(), ls, le, rt.inclusive, rt.is_unsigned));
 							};
 							val null_s = Ir.capture_block { -> res_l.set(Ir.bool(false)); };
 							self.emit_safe_chain(rt.val_expr, val_l, ok_s, null_s);

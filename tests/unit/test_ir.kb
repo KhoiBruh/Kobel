@@ -163,10 +163,7 @@ fn test_builder_and_pipeline() {
 	m.define_fn("sc_fn", bool_t) { ->
 		val pa = Ir.param("a", bool_t);
 		val pb = Ir.param("b", bool_t);
-		val sc = Ir.module().fn_add_expr(
-			Ir.fn_id(), bool_t, ExprKind.ShortCircuit(true, pa.load(), pb.load())
-		);
-		Ir.ret(sc);
+		Ir.ret(Ir.short_circuit(true, pa.load(), pb.load()));
 	};
 
 	var high_ok = true;
@@ -191,7 +188,7 @@ fn test_builder_and_pipeline() {
 	var m2 = Module("defer_sample");
 	m2.define_fn("d_fn", i32_t) { ->
 		val dbody = Ir.capture_block { -> Ir.emit(Ir.i32(1)); };
-		Ir.emit_stmt(Ir.module().fn_add_stmt(Ir.fn_id(), StmtKind.Defer(dbody)));
+		Ir.emit_stmt(Ir.make_defer(dbody));
 		Ir.ret(Ir.i32(42));
 	};
 

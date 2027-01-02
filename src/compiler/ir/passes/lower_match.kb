@@ -98,10 +98,7 @@ impl MatchLowerer {
 						};
 						cond = if (pi == 0) one else cond.or(one);
 					}
-					val if_s = Ir.module().fn_add_stmt(
-						Ir.fn_id(), StmtKind.If(cond, arm_body, cur_else), arm.span
-					);
-					cur_else = Option<StmtId>.SOME(if_s);
+					cur_else = Option<StmtId>.SOME(Ir.make_if(cond, arm_body, cur_else));
 				}
 			};
 		}

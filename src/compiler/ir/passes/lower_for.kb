@@ -24,22 +24,21 @@ impl ForLowerer {
 	fn inject_continue_place(&self, pid: PlaceId, step: StmtId): PlaceId {
 		val pl = Ir.place(pid);
 		if (pl.kind is PlaceKind.Local || pl.kind is PlaceKind.Global) return pid;
-		val kind = when (pl.kind) {
-			is .Deref d -> PlaceKind.Deref(self.inject_continue_expr(d.ptr, step));
-			is .Field fl -> PlaceKind.Field(self.inject_continue_place(fl.base, step), fl.sid, fl.field_idx);
-			is .EnumPayloadField ep -> PlaceKind.EnumPayloadField(
-				self.inject_continue_place(ep.base, step), ep.eid, ep.variant_struct, ep.field_idx
-			);
-			is .TupleElem te -> PlaceKind.TupleElem(self.inject_continue_place(te.base, step), te.idx);
-			is .Index ix -> PlaceKind.Index(
-				self.inject_continue_place(ix.base, step),
-				self.inject_continue_expr(ix.idx, step),
-				ix.elem_ty, ix.is_array
-			);
-			is .TempValue tv -> PlaceKind.TempValue(self.inject_continue_expr(tv.expr, step));
-			else -> pl.kind;
+		return Ir.at_place(pl.span) { ->
+			yield when (pl.kind) {
+				is .Deref d -> self.inject_continue_expr(d.ptr, step).deref(pl.ty);
+				is .Field fl -> self.inject_continue_place(fl.base, step).field(fl.sid, fl.field_idx, pl.ty);
+				is .EnumPayloadField ep -> self.inject_continue_place(ep.base, step).enum_payload(
+					ep.eid, ep.variant_struct, ep.field_idx, pl.ty
+				);
+				is .TupleElem te -> self.inject_continue_place(te.base, step).tuple_elem(te.idx, pl.ty);
+				is .Index ix -> self.inject_continue_place(ix.base, step).index(
+					self.inject_continue_expr(ix.idx, step), ix.elem_ty, ix.is_array
+				);
+				is .TempValue tv -> self.inject_continue_expr(tv.expr, step).temp_place();
+				else -> pid;
+			};
 		};
-		return Ir.module().fn_add_place(Ir.fn_id(), pl.ty, kind, pl.span);
 	}
 
 	fn inject_continue_arms(&self, range: IdRange, step: StmtId): IdRange {
@@ -56,26 +55,20 @@ impl ForLowerer {
 			};
 			out += MatchArm(arm.patterns, arm.is_else, bs, be, arm.span);
 		}
-		return Ir.module().fn_push_arms(Ir.fn_id(), out);
+		return Ir.push_arms(out);
 	}
 
 	fn inject_continue_expr(&self, eid: ExprId, step: StmtId): ExprId {
-		val m = Ir.module();
-		val fid = Ir.fn_id();
 		val ex = Ir.expr(eid);
 		return when (ex.kind) {
-			is .Catch ct -> {
+			is .Catch ct -> Ir.at_expr(ex.span) { ->
 				val h = when (ct.handler) {
 					is .Expr he -> CatchHandler.Expr(self.inject_continue_expr(he.expr, step));
 					is .Stmt hs -> CatchHandler.Stmt(self.inject_continue_stmt(hs.stmt, step));
 				};
-				yield m.fn_add_expr(
-					fid, ex.ty,
-					ExprKind.Catch(self.inject_continue_expr(ct.operand, step), ct.err_local, h),
-					ex.span
-				);
-			}
-			is .Elvis el -> {
+				yield Ir.catch_expr(self.inject_continue_expr(ct.operand, step), ct.err_local, h, ex.ty);
+			};
+			is .Elvis el -> Ir.at_expr(ex.span) { ->
 				val re: Option<ExprId> = when (el.rhs_expr) {
 					is .SOME r -> .SOME(self.inject_continue_expr(r.value, step));
 					is .NONE -> .NONE;
@@ -84,33 +77,24 @@ impl ForLowerer {
 					is .SOME s -> .SOME(self.inject_continue_stmt(s.value, step));
 					is .NONE -> .NONE;
 				};
-				yield m.fn_add_expr(
-					fid, ex.ty,
-					ExprKind.Elvis(self.inject_continue_expr(el.lhs, step), re, rs),
-					ex.span
-				);
-			}
-			is .If ie -> m.fn_add_expr(
-				fid, ex.ty,
-				ExprKind.If(
+				yield Ir.elvis_expr(self.inject_continue_expr(el.lhs, step), re, rs, ex.ty);
+			};
+			is .If ie -> Ir.at_expr(ex.span) { ->
+				yield Ir.if_expr(
 					self.inject_continue_expr(ie.cond, step),
 					self.inject_continue_expr(ie.then_expr, step),
-					self.inject_continue_expr(ie.else_expr, step)
-				),
-				ex.span
-			);
-			is .Match mt -> {
+					self.inject_continue_expr(ie.else_expr, step),
+					ex.ty
+				);
+			};
+			is .Match mt -> Ir.at_expr(ex.span) { ->
 				val subj: Option<ExprId> = when (mt.subject) {
 					is .SOME s -> .SOME(self.inject_continue_expr(s.value, step));
 					is .NONE -> .NONE;
 				};
-				yield m.fn_add_expr(
-					fid, ex.ty,
-					ExprKind.Match(subj, self.inject_continue_arms(mt.arms, step)),
-					ex.span
-				);
-			}
-			is .Block blk -> {
+				yield Ir.match_expr(subj, self.inject_continue_arms(mt.arms, step), ex.ty);
+			};
+			is .Block blk -> Ir.at_expr(ex.span) { ->
 				var nstmts = List<StmtId>();
 				for (i in blk.stmts) {
 					nstmts += self.inject_continue_stmt(Ir.stmt_item(blk.stmts, i), step);
@@ -119,19 +103,13 @@ impl ForLowerer {
 					is .SOME t -> .SOME(self.inject_continue_expr(t.value, step));
 					is .NONE -> .NONE;
 				};
-				yield m.fn_add_expr(
-					fid, ex.ty,
-					ExprKind.Block(m.fn_push_stmts(fid, nstmts), tail, blk.catches_yield),
-					ex.span
-				);
-			}
+				yield Ir.block_expr_raw(Ir.push_stmts(nstmts), tail, blk.catches_yield, ex.ty);
+			};
 			else -> eid;
 		};
 	}
 
 	fn inject_continue_stmt(&self, sid: StmtId, step: StmtId): StmtId {
-		val m = Ir.module();
-		val fid = Ir.fn_id();
 		val st = Ir.stmt(sid);
 		return when (st.kind) {
 			is .Continue -> Ir.at_stmt(st.span) { ->
@@ -149,50 +127,40 @@ impl ForLowerer {
 					}
 				};
 			};
-			is .Expr e -> m.fn_add_stmt(fid, StmtKind.Expr(self.inject_continue_expr(e.expr, step)), st.span);
-			is .LocalInit li -> {
+			is .Expr e -> Ir.at_stmt(st.span) { -> Ir.make_expr_stmt(self.inject_continue_expr(e.expr, step)) };
+			is .LocalInit li -> Ir.at_stmt(st.span) { ->
 				val init: Option<ExprId> = when (li.init) {
 					is .SOME iv -> .SOME(self.inject_continue_expr(iv.value, step));
 					is .NONE -> .NONE;
 				};
-				yield m.fn_add_stmt(fid, StmtKind.LocalInit(li.local, init), st.span);
-			}
-			is .Assign a -> m.fn_add_stmt(
-				fid,
-				StmtKind.Assign(
+				yield Ir.make_local_init(li.local, init);
+			};
+			is .Assign a -> Ir.at_stmt(st.span) { ->
+				yield Ir.make_assign(
 					self.inject_continue_place(a.place, step),
 					self.inject_continue_expr(a.value, step),
 					a.drop_before, a.reactivate
-				),
-				st.span
-			);
-			is .If ifs -> {
+				);
+			};
+			is .If ifs -> Ir.at_stmt(st.span) { ->
 				val el: Option<StmtId> = when (ifs.else_stmt) {
 					is .SOME e -> .SOME(self.inject_continue_stmt(e.value, step));
 					is .NONE -> .NONE;
 				};
-				yield m.fn_add_stmt(
-					fid,
-					StmtKind.If(
-						self.inject_continue_expr(ifs.cond, step),
-						self.inject_continue_stmt(ifs.then_stmt, step),
-						el
-					),
-					st.span
+				yield Ir.make_if(
+					self.inject_continue_expr(ifs.cond, step),
+					self.inject_continue_stmt(ifs.then_stmt, step),
+					el
 				);
-			}
-			is .Match mt -> {
+			};
+			is .Match mt -> Ir.at_stmt(st.span) { ->
 				val subj: Option<ExprId> = when (mt.subject) {
 					is .SOME s -> .SOME(self.inject_continue_expr(s.value, step));
 					is .NONE -> .NONE;
 				};
-				yield m.fn_add_stmt(
-					fid,
-					StmtKind.Match(subj, self.inject_continue_arms(mt.arms, step)),
-					st.span
-				);
-			}
-			is .Defer d -> m.fn_add_stmt(fid, StmtKind.Defer(self.inject_continue_stmt(d.body, step)), st.span);
+				yield Ir.make_match_stmt(subj, self.inject_continue_arms(mt.arms, step));
+			};
+			is .Defer d -> Ir.at_stmt(st.span) { -> Ir.make_defer(self.inject_continue_stmt(d.body, step)) };
 			else -> sid;
 		};
 	}
