@@ -143,37 +143,22 @@ impl IrLowerer {
 				val existing_nt = self.newtype_drop_glues[st.c_name];
 				if (existing_nt != null) return .SOME(existing_nt);
 				val helper_name = "__kobel_drop_${st.c_name}";
-				val void_ty = self.ir.void_ty();
-				val fid = self.ir.reserve_function(helper_name, void_ty);
+				val fid = self.ir.reserve_function(helper_name, self.ir.void_ty());
 				self.newtype_drop_glues[st.c_name] = fid;
 				val u_ty = self.lower_type_id(inner_ty);
 				val u_ptr_ty = self.ir.ptr_ty(u_ty, true);
 				self.ir.set_fn_flags(fid, true, false);
-				val p_self = self.ir.fn_add_param(fid, "self", u_ptr_ty, true);
-				val pl_self = self.ir.fn_add_place(fid, u_ty, PlaceKind.Local(p_self));
-				var stmts = List<IrStmtId>();
-				val user_drop = self.ensure_fn(st.drop_c_name);
-				if (user_drop is .SOME ud) {
-					val self_addr = self.ir.fn_add_expr(fid, u_ptr_ty, ExprKind.AddrOf(pl_self));
-					val d_args = List<IrExprId>(self_addr);
-					val d_call = self.ir.fn_add_expr(
-						fid, void_ty,
-						ExprKind.CallDirect(ud.value, self.ir.fn_push_exprs(fid, d_args), Option<VarargPack>.NONE)
-					);
-					stmts += self.ir.fn_add_stmt(fid, StmtKind.Expr(d_call));
-				}
-				val inner_drop = self.ensure_drop_glue(Option<SemTypeId>.SOME(inner_ty));
-				if (inner_drop is .SOME idr) {
-					val self_addr = self.ir.fn_add_expr(fid, u_ptr_ty, ExprKind.AddrOf(pl_self));
-					val i_args = List<IrExprId>(self_addr);
-					val i_call = self.ir.fn_add_expr(
-						fid, void_ty,
-						ExprKind.CallDirect(idr.value, self.ir.fn_push_exprs(fid, i_args), Option<VarargPack>.NONE)
-					);
-					stmts += self.ir.fn_add_stmt(fid, StmtKind.Expr(i_call));
-				}
-				stmts += self.ir.fn_add_stmt(fid, StmtKind.Return(Option<IrExprId>.NONE));
-				self.ir.set_fn_body(fid, self.ir.fn_add_stmt(fid, StmtKind.Block(self.ir.fn_push_stmts(fid, stmts))));
+				Ir.compose_body(self.ir, fid) { ->
+					val p_self = Ir.param("self", u_ptr_ty, true);
+					val pl_self = Ir.local_place_typed(p_self, u_ty);
+					if (self.ensure_fn(st.drop_c_name) is .SOME ud) {
+						Ir.emit(Ir.call(ud.value, Ir.void_ty(), pl_self.addr_as(u_ptr_ty)));
+					}
+					if (self.ensure_drop_glue(Option<SemTypeId>.SOME(inner_ty)) is .SOME idr) {
+						Ir.emit(Ir.call(idr.value, Ir.void_ty(), pl_self.addr_as(u_ptr_ty)));
+					}
+					Ir.ret_void();
+				};
 				return .SOME(fid);
 			}
 			val sid = self.lower_struct(sp.sid);
@@ -181,51 +166,33 @@ impl IrLowerer {
 			if (existing != null) return .SOME(existing);
 
 			val helper_name = "__kobel_drop_${st.c_name}";
-			val void_ty = self.ir.void_ty();
-			val fid = self.ir.reserve_function(helper_name, void_ty);
+			val fid = self.ir.reserve_function(helper_name, self.ir.void_ty());
 			self.drop_glues[sid.value] = fid;
 			self.ir.set_struct_drop(sid, fid);
 
 			val self_st_ty = self.ir.struct_ty(sid);
 			val self_ptr_ty = self.ir.ptr_ty(self_st_ty, true);
 			self.ir.set_fn_flags(fid, true, false);
-			val p_self = self.ir.fn_add_param(fid, "self", self_ptr_ty, true);
-			val pl_self = self.ir.fn_add_place(fid, self_st_ty, PlaceKind.Local(p_self));
-
-			var stmts = List<IrStmtId>();
-			if (!st.drop_c_name.empty()) {
-				val user_drop = self.ensure_fn(st.drop_c_name);
-				if (user_drop is .SOME ud) {
-					val self_addr = self.ir.fn_add_expr(fid, self_ptr_ty, ExprKind.AddrOf(pl_self));
-					val d_args = List<IrExprId>(self_addr);
-					val d_call = self.ir.fn_add_expr(
-						fid, void_ty,
-						ExprKind.CallDirect(ud.value, self.ir.fn_push_exprs(fid, d_args), Option<VarargPack>.NONE)
-					);
-					stmts += self.ir.fn_add_stmt(fid, StmtKind.Expr(d_call));
+			Ir.compose_body(self.ir, fid) { ->
+				val p_self = Ir.param("self", self_ptr_ty, true);
+				val pl_self = Ir.local_place_typed(p_self, self_st_ty);
+				if (!st.drop_c_name.empty()) {
+					if (self.ensure_fn(st.drop_c_name) is .SOME ud) {
+						Ir.emit(Ir.call(ud.value, Ir.void_ty(), pl_self.addr_as(self_ptr_ty)));
+					}
 				}
-			}
-
-			var fi = st.fields.len;
-			while (fi > 0) {
-				fi--;
-				val f_info = st.fields[fi];
-				val f_drop = self.ensure_drop_glue(Option<SemTypeId>.SOME(f_info.type_id));
-				if (f_drop is .SOME fd) {
-					val f_ty = self.lower_type_id(f_info.type_id);
-					val f_ptr_ty = self.ir.ptr_ty(f_ty, true);
-					val f_pl = self.ir.fn_add_place(fid, f_ty, PlaceKind.Field(pl_self, sid, fi as u32));
-					val f_addr = self.ir.fn_add_expr(fid, f_ptr_ty, ExprKind.AddrOf(f_pl));
-					val f_args = List<IrExprId>(f_addr);
-					val f_call = self.ir.fn_add_expr(
-						fid, void_ty,
-						ExprKind.CallDirect(fd.value, self.ir.fn_push_exprs(fid, f_args), Option<VarargPack>.NONE)
-					);
-					stmts += self.ir.fn_add_stmt(fid, StmtKind.Expr(f_call));
+				var fi = st.fields.len;
+				while (fi > 0) {
+					fi--;
+					val f_info = st.fields[fi];
+					if (self.ensure_drop_glue(Option<SemTypeId>.SOME(f_info.type_id)) is .SOME fd) {
+						val f_ty = self.lower_type_id(f_info.type_id);
+						val f_addr = pl_self.field(sid, fi as u32, f_ty).addr_as(self.ir.ptr_ty(f_ty, true));
+						Ir.emit(Ir.call(fd.value, Ir.void_ty(), f_addr));
+					}
 				}
-			}
-			stmts += self.ir.fn_add_stmt(fid, StmtKind.Return(Option<IrExprId>.NONE));
-			self.ir.set_fn_body(fid, self.ir.fn_add_stmt(fid, StmtKind.Block(self.ir.fn_push_stmts(fid, stmts))));
+				Ir.ret_void();
+			};
 			return .SOME(fid);
 		}
 		return .NONE;
@@ -439,15 +406,18 @@ impl IrLowerer {
 		};
 	}
 
-	pub fn coerce_expr(&self, expr_id: IrExprId, dst_ty: IrTypeId, span: Span): IrExprId {
-		val src_ty = self.cur_expr(expr_id).ty;
+	pub fn coerce_expr(*self, expr_id: IrExprId, dst_ty: IrTypeId, span: Span): IrExprId {
+		val src_ty = expr_id.ty();
 		if (src_ty == dst_ty) return expr_id;
 		val src_vt = self.ir[src_ty];
 		val dst_vt = self.ir[dst_ty];
 		if (dst_vt.is_void()) return expr_id;
 
+		val prev_sp = Ir.push_span(span);
+		defer Ir.pop_span(prev_sp);
+
 		if (dst_ty == self.ir.bool_ty()) {
-			return self.cur_add_expr(dst_ty, ExprKind.Coerce(CoerceKind.TO_BOOL, expr_id), span);
+			return expr_id.coerce(CoerceKind.TO_BOOL, dst_ty);
 		}
 		val src_ptr_like = src_vt.is_ptr() || src_vt.kind is ValueTypeKind.FunctionPtr;
 		val dst_ptr_like = dst_vt.is_ptr() || dst_vt.kind is ValueTypeKind.FunctionPtr;
@@ -464,48 +434,42 @@ impl IrLowerer {
 			if (sw == dw) return expr_id;
 			val kind = if (sw < dw) (if (src_u) CoerceKind.INT_ZEXT else CoerceKind.INT_SEXT)
 				else CoerceKind.INT_TRUNC;
-			return self.cur_add_expr(dst_ty, ExprKind.Coerce(kind, expr_id), span);
+			return expr_id.coerce(kind, dst_ty);
 		}
 		if (sf && df) {
 			val kind = if (src_ty == self.ir.prim_ty(PrimKind.F32)) CoerceKind.FLOAT_EXT else CoerceKind.FLOAT_TRUNC;
-			return self.cur_add_expr(dst_ty, ExprKind.Coerce(kind, expr_id), span);
+			return expr_id.coerce(kind, dst_ty);
 		}
 		if (sw > 0 && df) {
 			val kind = if (src_u) CoerceKind.UINT_TO_FLOAT else CoerceKind.SINT_TO_FLOAT;
-			return self.cur_add_expr(dst_ty, ExprKind.Coerce(kind, expr_id), span);
+			return expr_id.coerce(kind, dst_ty);
 		}
 		if (sf && dw > 0) {
 			val kind = if (dst_u) CoerceKind.FLOAT_TO_UINT else CoerceKind.FLOAT_TO_SINT;
-			return self.cur_add_expr(dst_ty, ExprKind.Coerce(kind, expr_id), span);
+			return expr_id.coerce(kind, dst_ty);
 		}
 		if (src_vt.is_ptr() && dw > 0) {
-			return self.cur_add_expr(dst_ty, ExprKind.Coerce(CoerceKind.PTR_TO_INT, expr_id), span);
+			return expr_id.coerce(CoerceKind.PTR_TO_INT, dst_ty);
 		}
 		if (sw > 0 && dst_vt.is_ptr()) {
-			return self.cur_add_expr(dst_ty, ExprKind.Coerce(CoerceKind.INT_TO_PTR, expr_id), span);
+			return expr_id.coerce(CoerceKind.INT_TO_PTR, dst_ty);
 		}
 		return expr_id;
 	}
 
-	pub fn wrap_for_eu_if_needed(&self, expr_id: IrExprId, target_ty: IrTypeId, span: Span): IrExprId {
-		val src_ty = self.cur_expr(expr_id).ty;
+	pub fn wrap_for_eu_if_needed(*self, expr_id: IrExprId, target_ty: IrTypeId, span: Span): IrExprId {
+		val src_ty = expr_id.ty();
 		if (src_ty == target_ty) return expr_id;
 		val tgt_vt = self.ir[target_ty];
 		if (tgt_vt.kind is ValueTypeKind.ErrorUnion eu) {
+			val prev_sp = Ir.push_span(span);
+			defer Ir.pop_span(prev_sp);
 			if (src_ty == eu.err_ty) {
-				return self.cur_add_expr(
-					target_ty,
-					ExprKind.EuWrap(false, Option<IrExprId>.SOME(expr_id), false, Option<FaultLoc>.NONE),
-					span
-				);
+				return Ir.wrap_err(target_ty, expr_id);
 			}
 			val coerced = self.coerce_expr(expr_id, eu.ok_ty, span);
 			val opt_v = if (self.ir[eu.ok_ty].is_void()) Option<IrExprId>.NONE else Option<IrExprId>.SOME(coerced);
-			return self.cur_add_expr(
-				target_ty,
-				ExprKind.EuWrap(true, opt_v, false, Option<FaultLoc>.NONE),
-				span
-			);
+			return Ir.wrap_ok(target_ty, opt_v);
 		}
 		return self.coerce_expr(expr_id, target_ty, span);
 	}
