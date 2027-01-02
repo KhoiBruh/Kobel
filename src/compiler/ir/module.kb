@@ -318,10 +318,6 @@ impl Module {
 	pub fn fn_for_loop(*self, fid: FunctionId, flid: ForLoopId): ForLoopInfo =>
 		self.fn_ref(fid).for_loop_at(flid);
 
-	pub fn fn_set_for_loop(&self, fid: FunctionId, flid: ForLoopId, info: ForLoopInfo) {
-		self.fn_mut(fid).set_for_loop(flid, info);
-	}
-
 	pub fn fn_expr(*self, fid: FunctionId, eid: ExprId) => self.fn_ref(fid)[eid];
 
 	pub fn fn_place(*self, fid: FunctionId, pid: PlaceId) => self.fn_ref(fid)[pid];

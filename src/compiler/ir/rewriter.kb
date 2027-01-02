@@ -12,8 +12,8 @@ use std.option.Option;
  *   1. `trait IrRewriter` + `walk_expr` / `walk_stmt` / `walk_place`
  *      backed by one shared non-generic walker (`walk_*_node`) so adding passes
  *      incurs zero generic code-size bloat while preserving per-node spans.
- *   2. `Module.transform_fns` / `transform_fns_if` (auto-manages `IrComposer`,
- *      `next_tmp`, and `active_composer` via `defer`).
+ *   2. `Module.transform_fns` (auto-manages `IrComposer`, `next_tmp`, and
+ *      `active_composer` via `defer`).
  *   3. `Module.rewrite_exprs` / `rewrite_exprs_if` (concise bottom-up lambda
  *      rewriter for stateless passes).
  * ============================================================================
@@ -341,24 +341,6 @@ fn walk_stmt_node(sid: StmtId, visit: (WalkNode) -> WalkNode): StmtId {
 // Typed `IrRewriter` delegates & bottom-up expression helpers
 // ============================================================================
 
-pub fn walk_expr_range<R: IrRewriter>(r: &R, range: IdRange): IdRange =>
-	walk_expr_range_node(range) { n -> when (n) {
-		is .Expr e -> WalkNode.Expr(r.on_expr(e.id));
-		is .Stmt s -> WalkNode.Stmt(r.on_stmt(s.id));
-	} };
-
-pub fn walk_stmt_range<R: IrRewriter>(r: &R, range: IdRange): IdRange =>
-	walk_stmt_range_node(range) { n -> when (n) {
-		is .Expr e -> WalkNode.Expr(r.on_expr(e.id));
-		is .Stmt s -> WalkNode.Stmt(r.on_stmt(s.id));
-	} };
-
-pub fn walk_arm_range<R: IrRewriter>(r: &R, range: IdRange): IdRange =>
-	walk_arm_range_node(range) { n -> when (n) {
-		is .Expr e -> WalkNode.Expr(r.on_expr(e.id));
-		is .Stmt s -> WalkNode.Stmt(r.on_stmt(s.id));
-	} };
-
 pub fn walk_place<R: IrRewriter>(r: &R, pid: PlaceId): PlaceId =>
 	walk_place_node(pid) { n -> when (n) {
 		is .Expr e -> WalkNode.Expr(r.on_expr(e.id));
@@ -404,24 +386,6 @@ impl Module {
 	pub fn transform_fns(&self, on_fn: (FunctionId, StmtId) -> StmtId) {
 		for (fi in 0..<self.functions.len) {
 			val fid = FunctionId(fi as u32);
-			val body = self.fn_body(fid) ?: continue;
-			var c = IrComposer(self, fid);
-			val prev = active_composer;
-			active_composer = c;
-			defer active_composer = prev;
-			val new_body = on_fn(fid, body);
-			self.set_fn_body(fid, new_body);
-		}
-	}
-
-	pub fn transform_fns_if(
-		&self,
-		pred: *fn(*Module, FunctionId) -> bool,
-		on_fn: (FunctionId, StmtId) -> StmtId
-	) {
-		for (fi in 0..<self.functions.len) {
-			val fid = FunctionId(fi as u32);
-			if (!pred(self, fid)) continue;
 			val body = self.fn_body(fid) ?: continue;
 			var c = IrComposer(self, fid);
 			val prev = active_composer;

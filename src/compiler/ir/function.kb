@@ -157,10 +157,6 @@ impl Function {
 	pub fn for_loop_at(*self, id: ForLoopId): ForLoopInfo =>
 		self.for_loops[id.value as usz];
 
-	pub fn set_for_loop(&self, id: ForLoopId, info: ForLoopInfo) {
-		self.for_loops[id.value as usz] = info;
-	}
-
 	pub fn set_body(&self, root: StmtId) {
 		self.body = Option<StmtId>.SOME(root);
 	}

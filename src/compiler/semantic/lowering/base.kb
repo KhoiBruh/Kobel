@@ -53,10 +53,7 @@ pub struct LocalBinding {
 	pub id: LocalId,
 	pub ty: IrTypeId,
 	pub sem_ty: Option<SemTypeId> = .NONE,
-	pub is_ptr_borrow: bool = false,
-	pub smart_data_field_idx: i32 = -1,
-	pub smart_data_enum: Option<IrEnumId> = .NONE,
-	pub smart_variant_struct: Option<IrStructId> = .NONE
+	pub is_ptr_borrow: bool = false
 }
 
 pub struct LambdaLiftJob {

@@ -39,13 +39,6 @@ impl PrimKind {
 		else -> false;
 	};
 
-	pub fn is_signed(*self): bool => when (self) {
-		PrimKind.I8, PrimKind.I16, PrimKind.I32, PrimKind.I64, PrimKind.ISZ -> true;
-		else -> false;
-	};
-
-	pub fn is_int(*self): bool => self.is_signed() || self.is_unsigned();
-
 	pub fn is_float(*self): bool => when (self) {
 		PrimKind.F32, PrimKind.F64 -> true;
 		else -> false;

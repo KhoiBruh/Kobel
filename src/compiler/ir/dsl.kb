@@ -69,21 +69,12 @@ impl IfChain {
 		self.composer.m.fn_set_if_else(self.composer.fid, self.stmt_id, else_s);
 	}
 
-	pub fn else_stmt(*self, s: StmtId) {
-		self.composer.m.fn_set_if_else(self.composer.fid, self.stmt_id, s);
-	}
-
-	pub fn stmt(*self): StmtId => self.stmt_id;
-
 }
 
 impl IrComposer {
 
 	pub new(m: &Module, fid: FunctionId, span: Span = Span()) =>
 		Self(m, fid, span, m.fn_local_count(fid) as u32, List<StmtId>(), List<usz>());
-
-	pub new(m: &Module, fid: FunctionId, span: Span, next_tmp: u32) =>
-		Self(m, fid, span, next_tmp, List<StmtId>(), List<usz>());
 
 	// ------------------------------------------------------------------------
 	// Scope stack & span management
@@ -176,12 +167,6 @@ impl IrComposer {
 		return self.m.fn_add_stmt(self.fid, StmtKind.Block(range), self.span);
 	}
 
-	pub fn block(&self, body: () -> none): StmtId {
-		val blk = self.capture_block(body);
-		self.push_stmt(blk);
-		return blk;
-	}
-
 	pub fn block_expr(&self, ty: TypeId, body: () -> ExprId): ExprId {
 		val mark = self.stmt_buf.len;
 		self.scope_marks += mark;
@@ -201,9 +186,6 @@ impl IrComposer {
 		);
 	}
 
-	pub fn block_expr_opt(&self, ty: TypeId, body: () -> Option<ExprId>): ExprId =>
-		self.block_expr_opt(ty, false, body);
-
 	pub fn block_expr_opt(&self, ty: TypeId, catches_yield: bool, body: () -> Option<ExprId>): ExprId {
 		val mark = self.stmt_buf.len;
 		self.scope_marks += mark;
@@ -219,25 +201,6 @@ impl IrComposer {
 		self.scope_marks.pop() !: 0;
 		committed = true;
 		return self.m.fn_add_expr(self.fid, ty, ExprKind.Block(range, tail, catches_yield), self.span);
-	}
-
-	pub fn yield_block(&self, ty: TypeId, body: () -> none): ExprId {
-		val mark = self.stmt_buf.len;
-		self.scope_marks += mark;
-		val prev_c = active_composer;
-		active_composer = self;
-		var committed = false;
-		defer {
-			active_composer = prev_c;
-			if (!committed) self.unwind_scope(mark);
-		}
-		body();
-		val range = self.finish_scope(mark);
-		self.scope_marks.pop() !: 0;
-		committed = true;
-		return self.m.fn_add_expr(
-			self.fid, ty, ExprKind.Block(range, Option<ExprId>.NONE, true), self.span
-		);
 	}
 
 	pub fn yield_block_stmt(&self, ty: TypeId, inner: StmtId): ExprId {
@@ -313,9 +276,6 @@ impl IrComposer {
 		self.push_stmt(sid);
 		return sid;
 	}
-
-	pub fn yield_val(&self, value: ExprId): StmtId =>
-		self.yield_opt(Option<ExprId>.SOME(value));
 
 	pub fn yield_opt(&self, value: Option<ExprId>): StmtId {
 		val sid = self.m.fn_add_stmt(self.fid, StmtKind.Yield(value), self.span);
@@ -507,9 +467,6 @@ impl IrComposer {
 
 	pub fn i32(&self, value: i32): ExprId =>
 		self.m.fn_add_expr(self.fid, self.m.i32_ty(), ExprKind.IntLit(value as i64, true), self.span);
-
-	pub fn i64(&self, value: i64): ExprId =>
-		self.m.fn_add_expr(self.fid, self.m.i64_ty(), ExprKind.IntLit(value, true), self.span);
 
 	pub fn float(&self, value: f64, ty: TypeId): ExprId =>
 		self.m.fn_add_expr(self.fid, ty, ExprKind.FloatLit(value), self.span);
@@ -994,7 +951,6 @@ impl IrComposer {
 	pub fn void_ty(*self): TypeId => self.m.void_ty();
 	pub fn bool_ty(*self): TypeId => self.m.bool_ty();
 	pub fn i32_ty(*self): TypeId => self.m.i32_ty();
-	pub fn i64_ty(*self): TypeId => self.m.i64_ty();
 	pub fn usz_ty(*self): TypeId => self.m.usz_ty();
 	pub fn str_ty(*self): TypeId => self.m.str_ty();
 	pub fn ptr_u8_ty(&self): TypeId => self.m.ptr_u8_ty();
@@ -1009,13 +965,6 @@ impl IrComposer {
 // ============================================================================
 
 pub object Ir {
-
-	pub fn with_composer(c: &IrComposer, body: () -> none) {
-		val prev = active_composer;
-		active_composer = c;
-		defer active_composer = prev;
-		body();
-	}
 
 	pub fn enter(c: &IrComposer): ?&IrComposer {
 		val prev = active_composer;
@@ -1038,12 +987,12 @@ pub object Ir {
 		cur_composer().span = prev;
 	}
 
-	pub fn compose(m: &Module, fid: FunctionId, body: () -> none) =>
-		Self.compose(m, fid, Span(), body);
-
 	pub fn compose(m: &Module, fid: FunctionId, span: Span, body: () -> none) {
 		var c = IrComposer(m, fid, span);
-		Self.with_composer(c, body);
+		val prev = active_composer;
+		active_composer = c;
+		defer active_composer = prev;
+		body();
 	}
 
 	pub fn compose_body(m: &Module, fid: FunctionId, body: () -> none) =>
@@ -1058,7 +1007,6 @@ pub object Ir {
 		m.set_fn_body(fid, root);
 	}
 
-	pub fn current(): &IrComposer => cur_composer();
 	pub fn module(): &Module => cur_composer().m;
 	pub fn fn_id(): FunctionId => cur_composer().fid;
 
@@ -1067,14 +1015,12 @@ pub object Ir {
 	pub fn at_stmt(span: Span, body: () -> StmtId): StmtId => cur_composer().at_stmt(span, body);
 	pub fn at_place(span: Span, body: () -> PlaceId): PlaceId => cur_composer().at_place(span, body);
 
-	pub fn block(body: () -> none): StmtId => cur_composer().block(body);
 	pub fn capture_block(body: () -> none): StmtId => cur_composer().capture_block(body);
 	pub fn block_expr(ty: TypeId, body: () -> ExprId): ExprId => cur_composer().block_expr(ty, body);
 	pub fn block_expr_opt(ty: TypeId, body: () -> Option<ExprId>): ExprId =>
 		cur_composer().block_expr_opt(ty, false, body);
 	pub fn block_expr_opt(ty: TypeId, catches_yield: bool, body: () -> Option<ExprId>): ExprId =>
 		cur_composer().block_expr_opt(ty, catches_yield, body);
-	pub fn yield_block(ty: TypeId, body: () -> none): ExprId => cur_composer().yield_block(ty, body);
 	pub fn yield_block_stmt(ty: TypeId, inner: StmtId): ExprId => cur_composer().yield_block_stmt(ty, inner);
 	pub fn empty_block(): StmtId => cur_composer().empty_block();
 
@@ -1092,7 +1038,6 @@ pub object Ir {
 	pub fn ret_opt(value: Option<ExprId>): StmtId => cur_composer().ret_opt(value);
 	pub fn brk(): StmtId => cur_composer().brk();
 	pub fn cont(): StmtId => cur_composer().cont();
-	pub fn yield_val(value: ExprId): StmtId => cur_composer().yield_val(value);
 	pub fn yield_opt(value: Option<ExprId>): StmtId => cur_composer().yield_opt(value);
 	pub fn assign(place: PlaceId, value: ExprId): StmtId => cur_composer().assign(place, value);
 
@@ -1131,14 +1076,12 @@ pub object Ir {
 	): LocalId => cur_composer().new_local(name, ty, drop_fn, is_ptr_borrow);
 	pub fn new_temp(prefix: str, ty: TypeId): LocalId => cur_composer().new_temp(prefix, ty);
 	pub fn let_init(lid: LocalId, init: Option<ExprId>): StmtId => cur_composer().let_init(lid, init);
-	pub fn let_val(lid: LocalId, init: ExprId): StmtId => cur_composer().let_val(lid, init);
 	pub fn let_tmp(prefix: str, init: ExprId): LocalId => cur_composer().let_tmp(prefix, init);
 	pub fn let_uninit(prefix: str, ty: TypeId): LocalId => cur_composer().let_uninit(prefix, ty);
 	pub fn let_zero(prefix: str, ty: TypeId): LocalId => cur_composer().let_zero(prefix, ty);
 
 	pub fn int(value: i64, ty: TypeId, is_signed: bool = true): ExprId => cur_composer().int(value, ty, is_signed);
 	pub fn i32(value: i32): ExprId => cur_composer().i32(value);
-	pub fn i64(value: i64): ExprId => cur_composer().i64(value);
 	pub fn float(value: f64, ty: TypeId): ExprId => cur_composer().float(value, ty);
 	pub fn char_lit(byte: u8): ExprId => cur_composer().char_lit(byte);
 	pub fn bool(value: bool): ExprId => cur_composer().bool(value);
@@ -1187,12 +1130,6 @@ pub object Ir {
 		for (a in args) list += a;
 		return cur_composer().intrinsic_list(intr, ret_ty, list);
 	}
-	pub fn intrinsic_stmt(intr: Intrinsic, args: ..ExprId): StmtId {
-		var list = List<ExprId>();
-		for (a in args) list += a;
-		val c = cur_composer();
-		return c.emit(c.intrinsic_list(intr, c.m.void_ty(), list));
-	}
 	pub fn try_expr(
 		operand: ExprId, ok_ty: TypeId, target_is_main_result: bool, fail_loc: Option<FaultLoc>
 	): ExprId => cur_composer().try_expr(operand, ok_ty, target_is_main_result, fail_loc);
@@ -1233,8 +1170,6 @@ pub object Ir {
 	pub fn str_nonnull(s: ExprId): ExprId => cur_composer().str_nonnull(s);
 
 	pub fn clone_stmt(sid: StmtId): StmtId => cur_composer().clone_stmt(sid);
-	pub fn clone_expr(eid: ExprId): ExprId => cur_composer().clone_expr(eid);
-	pub fn clone_place(pid: PlaceId): PlaceId => cur_composer().clone_place(pid);
 
 	pub fn expr(eid: ExprId): Expr => cur_composer().expr(eid);
 	pub fn stmt(sid: StmtId): Stmt => cur_composer().stmt(sid);
@@ -1251,7 +1186,6 @@ pub object Ir {
 	pub fn void_ty(): TypeId => cur_composer().void_ty();
 	pub fn bool_ty(): TypeId => cur_composer().bool_ty();
 	pub fn i32_ty(): TypeId => cur_composer().i32_ty();
-	pub fn i64_ty(): TypeId => cur_composer().i64_ty();
 	pub fn usz_ty(): TypeId => cur_composer().usz_ty();
 	pub fn str_ty(): TypeId => cur_composer().str_ty();
 	pub fn ptr_u8_ty(): TypeId => cur_composer().ptr_u8_ty();
@@ -1301,16 +1235,11 @@ impl ExprId {
 		val c = cur_composer();
 		return c.binary(BinaryOp.SUB, self, rhs, c.expr_ty(self), is_u, false);
 	}
-	pub fn mul(*self, rhs: ExprId, is_u: bool = false): ExprId {
-		val c = cur_composer();
-		return c.binary(BinaryOp.MUL, self, rhs, c.expr_ty(self), is_u, false);
-	}
 	pub fn cmp(*self, op: BinaryOp, rhs: ExprId, is_u: bool = false, is_f: bool = false): ExprId {
 		val c = cur_composer();
 		return c.binary(op, self, rhs, c.bool_ty(), is_u, is_f);
 	}
 	pub fn eq(*self, rhs: ExprId, is_f: bool = false): ExprId => self.cmp(BinaryOp.EQ, rhs, false, is_f);
-	pub fn ne(*self, rhs: ExprId, is_f: bool = false): ExprId => self.cmp(BinaryOp.NE, rhs, false, is_f);
 	pub fn lt(*self, rhs: ExprId, is_u: bool = false): ExprId => self.cmp(BinaryOp.LT, rhs, is_u, false);
 	pub fn le(*self, rhs: ExprId, is_u: bool = false): ExprId => self.cmp(BinaryOp.LE, rhs, is_u, false);
 	pub fn gt(*self, rhs: ExprId, is_u: bool = false): ExprId => self.cmp(BinaryOp.GT, rhs, is_u, false);
@@ -1342,11 +1271,6 @@ impl ExprId {
 impl Module {
 
 	pub fn define_struct(
-		&self, link_name: str,
-		body: (&StructBuilder) -> none
-	) => self.define_struct(link_name, 0, 1, body);
-
-	pub fn define_struct(
 		&self, link_name: str, size: u64, align: u64,
 		body: (&StructBuilder) -> none
 	): StructId {
@@ -1364,7 +1288,7 @@ impl Module {
 		&self, link_name: str, ret_ty: TypeId, span: Span, body: () -> none
 	): FunctionId {
 		val fid = self.reserve_function(link_name, ret_ty, span);
-		var c = IrComposer(self, fid, span, 0);
+		var c = IrComposer(self, fid, span);
 		val prev = active_composer;
 		active_composer = c;
 		defer active_composer = prev;
@@ -1379,7 +1303,7 @@ impl Module {
 		val fid = self.reserve_function(link_name, self.void_ty());
 		self.set_fn_entry(fid, true, false);
 		self.entry_fn = Option<FunctionId>.SOME(fid);
-		var c = IrComposer(self, fid, Span(), 0);
+		var c = IrComposer(self, fid);
 		val prev = active_composer;
 		active_composer = c;
 		defer active_composer = prev;
