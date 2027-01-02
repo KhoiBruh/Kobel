@@ -6,38 +6,22 @@ use compiler.ir.*;
  * ============================================================================
  * compiler.ir.passes.lower_interp — Lower string interpolation (`Interp`)
  *
- * `""`      -> StrLit("")
- * `[a]`     -> a
- * `[a,b,..]`-> CallIntrinsic(STR_CONCAT, [a, b, ..])
+ * `""`       -> StrLit("")
+ * `[a]`      -> a
+ * `[a,b,..]` -> CallIntrinsic(STR_CONCAT, [a, b, ..])
  * ============================================================================
  */
 
-fn li_rewrite_expr(fb: &FnBuilder, m: &Module, eid: ExprId): ExprId {
-	val fid = fb.fid;
-	val ex = m.fn_expr(fid, eid);
-	if (ex.kind is ExprKind.Interp ip) {
-		if (ip.parts.count == 0) return m.fn_add_expr(fid, m.str_ty(), ExprKind.StrLit(""), ex.span);
-		if (ip.parts.count == 1) return li_rewrite_expr(fb, m, m.fn_expr_arg_at(fid, ip.parts, 0));
-		return m.fn_add_expr(
-			fid, m.str_ty(),
-			ExprKind.CallIntrinsic(Intrinsic.STR_CONCAT, fb.rewrite_expr_range(m, ip.parts, ::li_rewrite_expr)),
-			ex.span
-		);
-	}
-	return fb.rewrite_expr_children(m, eid, ::li_rewrite_expr, ::li_rewrite_stmt);
-}
-
-fn li_rewrite_stmt(fb: &FnBuilder, m: &Module, sid: StmtId): StmtId =>
-	fb.rewrite_stmt_children(m, sid, ::li_rewrite_expr, ::li_rewrite_stmt);
-
 pub fn run_lower_interp(m: &Module): !IrPassError {
-	for (fi in 0..<m.functions.len) {
-		val fid = FunctionId(fi as u32);
-		val body_opt = m.fn_body(fid);
-		if (body_opt is .NONE) continue;
-		val body = body_opt ?: StmtId(0);
-		var fb = FnBuilder(fid);
-		val lowered = li_rewrite_stmt(fb, m, body);
-		m.set_fn_body(fid, lowered);
-	}
+	m.rewrite_exprs { eid ->
+		val ex = Ir.expr(eid);
+		if (ex.kind is ExprKind.Interp ip) {
+			if (ip.parts.count == 0) yield Ir.str("");
+			if (ip.parts.count == 1) yield Ir.expr_arg(ip.parts, 0);
+			yield Ir.module().fn_add_expr(
+				Ir.fn_id(), Ir.str_ty(), ExprKind.CallIntrinsic(Intrinsic.STR_CONCAT, ip.parts), ex.span
+			);
+		}
+		yield eid;
+	};
 }

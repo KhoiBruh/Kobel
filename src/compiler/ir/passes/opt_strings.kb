@@ -21,209 +21,182 @@ use compiler.ir.*;
  * ============================================================================
  */
 
-fn is_stack_formattable_ty(*m: Module, ty: TypeId): bool {
-	val vt = m[ty];
-	return when (vt.kind) {
-		is .Prim p -> when (p.kind) {
-			PrimKind.BOOL, PrimKind.CHAR,
-			PrimKind.I8, PrimKind.I16, PrimKind.I32, PrimKind.I64, PrimKind.ISZ,
-			PrimKind.U8, PrimKind.U16, PrimKind.U32, PrimKind.U64, PrimKind.USZ,
-			PrimKind.F32, PrimKind.F64, PrimKind.STR -> true;
+object StringOpt {
+
+	fn is_stack_formattable(*m: Module, ty: TypeId): bool {
+		val vt = m[ty];
+		return when (vt.kind) {
+			is .Prim p -> when (p.kind) {
+				PrimKind.BOOL, PrimKind.CHAR,
+				PrimKind.I8, PrimKind.I16, PrimKind.I32, PrimKind.I64, PrimKind.ISZ,
+				PrimKind.U8, PrimKind.U16, PrimKind.U32, PrimKind.U64, PrimKind.USZ,
+				PrimKind.F32, PrimKind.F64, PrimKind.STR -> true;
+				else -> false;
+			};
+			is .Enum e -> {
+				val ed = m[e.eid];
+				yield !ed.is_payload && !ed.is_fault && Self.is_stack_formattable(m, ed.underlying);
+			}
 			else -> false;
 		};
-		is .Enum e -> {
-			val ed = m[e.eid];
-			yield !ed.is_payload && !ed.is_fault && is_stack_formattable_ty(m, ed.underlying);
-		}
-		else -> false;
-	};
-}
-
-fn eval_const_i64(*m: Module, fid: FunctionId, eid: ExprId): Option<i64> {
-	val ex = m.fn_expr(fid, eid);
-	return when (ex.kind) {
-		is .IntLit n -> Option<i64>.SOME(n.value);
-		is .Unary u -> {
-			if (u.op == UnaryOp.NEG_INT) {
-				val inner = eval_const_i64(m, fid, u.operand);
-				if (inner is .SOME iv) yield Option<i64>.SOME(0 - iv.value);
-			}
-			yield Option<i64>.NONE;
-		}
-		else -> Option<i64>.NONE;
-	};
-}
-
-fn format_const_int(kind: PrimKind, raw: i64): Option<str> {
-	var sb = StringBuilder(24);
-	when (kind) {
-		PrimKind.I8 -> sb.write_i64((raw as i8) as i64);
-		PrimKind.I16 -> sb.write_i64((raw as i16) as i64);
-		PrimKind.I32 -> sb.write_i64((raw as i32) as i64);
-		PrimKind.I64, PrimKind.ISZ -> sb.write_i64(raw);
-		PrimKind.U8 -> sb.write_u64((raw as u8) as u64);
-		PrimKind.U16 -> sb.write_u64((raw as u16) as u64);
-		PrimKind.U32 -> sb.write_u64((raw as u32) as u64);
-		PrimKind.U64, PrimKind.USZ -> sb.write_u64(raw as u64);
-		else -> return .NONE;
 	}
-	return .SOME(sb.to_str());
-}
 
-fn fold_prim_to_str(*m: Module, fid: FunctionId, src_ty: TypeId, arg: ExprId): Option<str> {
-	val vt = m[src_ty];
-	if (vt.kind is ValueTypeKind.Enum e) {
-		val ed = m[e.eid];
-		if (!ed.is_payload && !ed.is_fault) {
-			return fold_prim_to_str(m, fid, ed.underlying, arg);
+	fn eval_const_i64(eid: ExprId): Option<i64> {
+		val ex = Ir.expr(eid);
+		return when (ex.kind) {
+			is .IntLit n -> Option<i64>.SOME(n.value);
+			is .Unary u -> {
+				if (u.op == UnaryOp.NEG_INT) {
+					val inner = Self.eval_const_i64(u.operand);
+					if (inner is .SOME iv) yield Option<i64>.SOME(0 - iv.value);
+				}
+				yield Option<i64>.NONE;
+			}
+			else -> Option<i64>.NONE;
+		};
+	}
+
+	fn format_const_int(kind: PrimKind, raw: i64): Option<str> {
+		var sb = StringBuilder(24);
+		when (kind) {
+			PrimKind.I8 -> sb.write_i64((raw as i8) as i64);
+			PrimKind.I16 -> sb.write_i64((raw as i16) as i64);
+			PrimKind.I32 -> sb.write_i64((raw as i32) as i64);
+			PrimKind.I64, PrimKind.ISZ -> sb.write_i64(raw);
+			PrimKind.U8 -> sb.write_u64((raw as u8) as u64);
+			PrimKind.U16 -> sb.write_u64((raw as u16) as u64);
+			PrimKind.U32 -> sb.write_u64((raw as u32) as u64);
+			PrimKind.U64, PrimKind.USZ -> sb.write_u64(raw as u64);
+			else -> return .NONE;
+		}
+		return .SOME(sb.to_str());
+	}
+
+	fn fold_prim_to_str(src_ty: TypeId, arg: ExprId): Option<str> {
+		val m = Ir.module();
+		val vt = m[src_ty];
+		if (vt.kind is ValueTypeKind.Enum e) {
+			val ed = m[e.eid];
+			if (!ed.is_payload && !ed.is_fault) return Self.fold_prim_to_str(ed.underlying, arg);
+			return .NONE;
+		}
+		val ax = Ir.expr(arg);
+		when (ax.kind) {
+			is .StrLit s -> return .SOME(s.decoded);
+			is .BoolLit b -> return .SOME(if (b.value) "true" else "false");
+			is .CharLit c -> {
+				if (c.byte == 0) return .NONE;
+				var sb = StringBuilder(16);
+				sb.write_char(char(c.byte));
+				return .SOME(sb.to_str());
+			}
+			else -> {}
+		}
+		if (vt.kind is ValueTypeKind.Prim p) {
+			val iv = Self.eval_const_i64(arg);
+			if (iv is .SOME v) return Self.format_const_int(p.kind, v.value);
 		}
 		return .NONE;
 	}
-	val ax = m.fn_expr(fid, arg);
-	when (ax.kind) {
-		is .StrLit s -> return .SOME(s.decoded);
-		is .BoolLit b -> return .SOME(if (b.value) "true" else "false");
-		is .CharLit c -> {
-			if (c.byte == 0) return .NONE;
-			var sb = StringBuilder(16);
-			sb.write_char(char(c.byte));
-			return .SOME(sb.to_str());
-		}
-		else -> {}
-	}
-	if (vt.kind is ValueTypeKind.Prim p) {
-		val iv = eval_const_i64(m, fid, arg);
-		if (iv is .SOME v) return format_const_int(p.kind, v.value);
-	}
-	return .NONE;
-}
 
-fn collect_concat_part(*m: Module, fid: FunctionId, eid: ExprId, out: &List<ExprId>) {
-	val ex = m.fn_expr(fid, eid);
-	if (ex.kind is ExprKind.CallIntrinsic ci) {
-		when (ci.intr) {
-			is .STR_CONCAT -> {
-				for (i in ci.args) {
-					collect_concat_part(m, fid, m.fn_expr_arg_at(fid, ci.args, i), out);
+	fn collect_concat_part(eid: ExprId, out: &List<ExprId>) {
+		val ex = Ir.expr(eid);
+		if (ex.kind is ExprKind.CallIntrinsic ci) {
+			when (ci.intr) {
+				is .STR_CONCAT -> {
+					for (i in ci.args) Self.collect_concat_part(Ir.expr_arg(ci.args, i), out);
+					return;
 				}
-				return;
-			}
-			is .PRIM_TO_STR ps -> {
-				if (ci.args.count == 1) {
-					val inner = m.fn_expr_arg_at(fid, ci.args, 0);
-					if (m.fn_expr(fid, inner).ty == ps.src_ty && is_stack_formattable_ty(m, ps.src_ty)) {
-						out += inner;
-						return;
-					}
-				}
-			}
-			else -> {}
-		}
-	}
-	out += eid;
-}
-
-fn opt_str_expr(fb: &FnBuilder, m: &Module, eid: ExprId): ExprId {
-	val fid = fb.fid;
-	val orig = m.fn_expr(fid, eid);
-	val sp = orig.span;
-
-	if (orig.kind is ExprKind.CallIntrinsic ci) {
-		when (ci.intr) {
-			is .PRIM_TO_STR ps -> {
-				if (ci.args.count == 1) {
-					val a0 = opt_str_expr(fb, m, m.fn_expr_arg_at(fid, ci.args, 0));
-					val folded = fold_prim_to_str(m, fid, ps.src_ty, a0);
-					if (folded is .SOME s) {
-						return m.fn_add_expr(fid, m.str_ty(), ExprKind.StrLit(s.value), sp);
-					}
-					val nargs = List<ExprId>(a0);
-					return fb.call_intrinsic(m, Intrinsic.PRIM_TO_STR(ps.src_ty), nargs, orig.ty, sp);
-				}
-			}
-			is .STR_CONCAT -> {
-				var raw = List<ExprId>();
-				for (i in ci.args) {
-					val rw = opt_str_expr(fb, m, m.fn_expr_arg_at(fid, ci.args, i));
-					collect_concat_part(m, fid, rw, raw);
-				}
-				var collapsed = List<ExprId>();
-				var lit_buf = StringBuilder(32);
-				var has_lit = false;
-				for (p in raw) {
-					val pk = m.fn_expr(fid, p).kind;
-					if (pk is ExprKind.StrLit sl) {
-						lit_buf += sl.decoded;
-						has_lit = true;
-					} else {
-						if (has_lit && !lit_buf.empty()) {
-							collapsed += m.fn_add_expr(fid, m.str_ty(), ExprKind.StrLit(lit_buf.to_str()), sp);
-							lit_buf.clear();
+				is .PRIM_TO_STR ps -> {
+					if (ci.args.count == 1) {
+						val inner = Ir.expr_arg(ci.args, 0);
+						if (Ir.expr_ty(inner) == ps.src_ty && Self.is_stack_formattable(Ir.module(), ps.src_ty)) {
+							out += inner;
+							return;
 						}
-						has_lit = false;
-						collapsed += p;
 					}
 				}
-				if (has_lit && !lit_buf.empty()) {
-					collapsed += m.fn_add_expr(fid, m.str_ty(), ExprKind.StrLit(lit_buf.to_str()), sp);
-				}
-				if (collapsed.empty()) {
-					return m.fn_add_expr(fid, m.str_ty(), ExprKind.StrLit(""), sp);
-				}
-				if (collapsed.len == 1) {
-					val only = collapsed[0];
-					val only_ty = m.fn_expr(fid, only).ty;
-					if (only_ty == m.str_ty()) return only;
-					val pargs = List<ExprId>(only);
-					return fb.call_intrinsic(m, Intrinsic.PRIM_TO_STR(only_ty), pargs, m.str_ty(), sp);
-				}
-				return fb.call_intrinsic(m, Intrinsic.STR_CONCAT, collapsed, orig.ty, sp);
+				else -> {}
 			}
-			is .STR_EMPTY -> {
-				if (ci.args.count == 1) {
-					val a0 = opt_str_expr(fb, m, m.fn_expr_arg_at(fid, ci.args, 0));
-					if (m.fn_expr(fid, a0).kind is ExprKind.StrLit sl) {
-						return fb.bool_lit(m, sl.decoded.empty(), sp);
-					}
-					val nargs = List<ExprId>(a0);
-					return fb.call_intrinsic(m, Intrinsic.STR_EMPTY, nargs, orig.ty, sp);
-				}
-			}
-			is .STR_EQ se -> {
-				if (ci.args.count == 2) {
-					val a0 = opt_str_expr(fb, m, m.fn_expr_arg_at(fid, ci.args, 0));
-					val a1 = opt_str_expr(fb, m, m.fn_expr_arg_at(fid, ci.args, 1));
-					val k0 = m.fn_expr(fid, a0).kind;
-					val k1 = m.fn_expr(fid, a1).kind;
-					if (k0 is ExprKind.StrLit s0 && k1 is ExprKind.StrLit s1) {
-						val eq = s0.decoded == s1.decoded;
-						return fb.bool_lit(m, if (se.negate) !eq else eq, sp);
-					}
-					if (k0 is ExprKind.StrLit s0 && s0.decoded.empty()) {
-						val eargs = List<ExprId>(a1);
-						val emp = fb.call_intrinsic(m, Intrinsic.STR_EMPTY, eargs, m.bool_ty(), sp);
-						return if (se.negate) fb.unary(m, UnaryOp.LOGICAL_NOT, emp, m.bool_ty(), sp) else emp;
-					}
-					if (k1 is ExprKind.StrLit s1 && s1.decoded.empty()) {
-						val eargs = List<ExprId>(a0);
-						val emp = fb.call_intrinsic(m, Intrinsic.STR_EMPTY, eargs, m.bool_ty(), sp);
-						return if (se.negate) fb.unary(m, UnaryOp.LOGICAL_NOT, emp, m.bool_ty(), sp) else emp;
-					}
-					val nargs = List<ExprId>(a0, a1);
-					return fb.call_intrinsic(m, Intrinsic.STR_EQ(se.negate), nargs, orig.ty, sp);
-				}
-			}
-			else -> {}
 		}
+		out += eid;
 	}
 
-	return fb.rewrite_expr_children(m, eid, ::opt_str_expr, ::opt_str_stmt);
+	pub fn rewrite(eid: ExprId): ExprId {
+		val ex = Ir.expr(eid);
+		if (ex.kind is ExprKind.CallIntrinsic ci) {
+			when (ci.intr) {
+				is .PRIM_TO_STR ps -> {
+					if (ci.args.count == 1) {
+						val a0 = Ir.expr_arg(ci.args, 0);
+						val folded = Self.fold_prim_to_str(ps.src_ty, a0);
+						if (folded is .SOME s) return Ir.str(s.value);
+					}
+				}
+				is .STR_CONCAT -> {
+					var raw = List<ExprId>();
+					for (i in ci.args) Self.collect_concat_part(Ir.expr_arg(ci.args, i), raw);
+					var collapsed = List<ExprId>();
+					var lit_buf = StringBuilder(32);
+					var has_lit = false;
+					for (p in raw) {
+						if (Ir.expr(p).kind is ExprKind.StrLit sl) {
+							lit_buf += sl.decoded;
+							has_lit = true;
+						} else {
+							if (has_lit && !lit_buf.empty()) {
+								collapsed += Ir.str(lit_buf.to_str());
+								lit_buf.clear();
+							}
+							has_lit = false;
+							collapsed += p;
+						}
+					}
+					if (has_lit && !lit_buf.empty()) collapsed += Ir.str(lit_buf.to_str());
+					if (collapsed.empty()) return Ir.str("");
+					if (collapsed.len == 1) {
+						val only = collapsed[0];
+						val only_ty = only.ty();
+						if (only_ty == Ir.str_ty()) return only;
+						return Ir.intrinsic(Intrinsic.PRIM_TO_STR(only_ty), Ir.str_ty(), only);
+					}
+					return Ir.intrinsic_list(Intrinsic.STR_CONCAT, ex.ty, collapsed);
+				}
+				is .STR_EMPTY -> {
+					if (ci.args.count == 1) {
+						val a0 = Ir.expr_arg(ci.args, 0);
+						if (Ir.expr(a0).kind is ExprKind.StrLit sl) return Ir.bool(sl.decoded.empty());
+					}
+				}
+				is .STR_EQ se -> {
+					if (ci.args.count == 2) {
+						val a0 = Ir.expr_arg(ci.args, 0);
+						val a1 = Ir.expr_arg(ci.args, 1);
+						val k0 = Ir.expr(a0).kind;
+						val k1 = Ir.expr(a1).kind;
+						if (k0 is ExprKind.StrLit s0 && k1 is ExprKind.StrLit s1) {
+							val eq = s0.decoded == s1.decoded;
+							return Ir.bool(if (se.negate) !eq else eq);
+						}
+						if (k0 is ExprKind.StrLit s0 && s0.decoded.empty()) {
+							val emp = Ir.str_empty(a1);
+							return if (se.negate) emp.not() else emp;
+						}
+						if (k1 is ExprKind.StrLit s1 && s1.decoded.empty()) {
+							val emp = Ir.str_empty(a0);
+							return if (se.negate) emp.not() else emp;
+						}
+					}
+				}
+				else -> {}
+			}
+		}
+		return eid;
+	}
+
 }
 
-fn opt_str_stmt(fb: &FnBuilder, m: &Module, sid: StmtId): StmtId =>
-	fb.rewrite_stmt_children(m, sid, ::opt_str_expr, ::opt_str_stmt);
-
-fn fn_has_str_intr(*m: Module, fid: FunctionId): bool {
+fn fn_has_str_intr(m: *Module, fid: FunctionId): bool {
 	val f = m.functions.at_ptr(fid.value as usz);
 	for (ex in f.exprs) {
 		if (ex.kind is ExprKind.CallIntrinsic ci) {
@@ -237,13 +210,5 @@ fn fn_has_str_intr(*m: Module, fid: FunctionId): bool {
 }
 
 pub fn run_opt_strings(m: &Module): !IrPassError {
-	for (fi in 0..<m.functions.len) {
-		val fid = FunctionId(fi as u32);
-		if (!fn_has_str_intr(m, fid)) continue;
-		val body = m.fn_body(fid) ?: continue;
-		var fb = FnBuilder(fid);
-		fb.next_tmp = m.fn_local_count(fid) as u32;
-		val new_body = opt_str_stmt(fb, m, body);
-		m.set_fn_body(fid, new_body);
-	}
+	m.rewrite_exprs_if(::fn_has_str_intr) { eid -> StringOpt.rewrite(eid) };
 }

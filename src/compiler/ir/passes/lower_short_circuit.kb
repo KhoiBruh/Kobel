@@ -11,29 +11,15 @@ use compiler.ir.*;
  * ============================================================================
  */
 
-fn sc_rewrite_expr(fb: &FnBuilder, m: &Module, eid: ExprId): ExprId {
-	val ex = m.fn_expr(fb.fid, eid);
-	if (ex.kind is ExprKind.ShortCircuit sc) {
-		val l = fb.to_bool(m, sc_rewrite_expr(fb, m, sc.lhs), ex.span);
-		val r = fb.to_bool(m, sc_rewrite_expr(fb, m, sc.rhs), ex.span);
-		return if (sc.is_and) fb.if_expr(m, l, r, fb.bool_lit(m, false, ex.span), m.bool_ty(), ex.span)
-			else fb.if_expr(m, l, fb.bool_lit(m, true, ex.span), r, m.bool_ty(), ex.span);
-	}
-	return fb.rewrite_expr_children(m, eid, ::sc_rewrite_expr, ::sc_rewrite_stmt);
-}
-
-fn sc_rewrite_stmt(fb: &FnBuilder, m: &Module, sid: StmtId): StmtId =>
-	fb.rewrite_stmt_children(m, sid, ::sc_rewrite_expr, ::sc_rewrite_stmt);
-
 pub fn run_lower_short_circuit(m: &Module): !IrPassError {
-	for (fi in 0..<m.functions.len) {
-		val fid = FunctionId(fi as u32);
-		val body_opt = m.fn_body(fid);
-		if (body_opt is .NONE) continue;
-		val body = body_opt ?: StmtId(0);
-		var fb = FnBuilder(fid);
-		fb.next_tmp = m.fn_local_count(fid) as u32;
-		val new_body = sc_rewrite_stmt(fb, m, body);
-		m.set_fn_body(fid, new_body);
-	}
+	m.rewrite_exprs { eid ->
+		val ex = Ir.expr(eid);
+		if (ex.kind is ExprKind.ShortCircuit sc) {
+			val l = sc.lhs.to_bool();
+			val r = sc.rhs.to_bool();
+			yield if (sc.is_and) Ir.if_expr(l, r, Ir.bool(false), Ir.bool_ty())
+				else Ir.if_expr(l, Ir.bool(true), r, Ir.bool_ty());
+		}
+		yield eid;
+	};
 }
