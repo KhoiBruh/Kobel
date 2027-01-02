@@ -240,10 +240,150 @@ fn test_builder_and_pipeline() {
 	println("  [PASS] test_builder_and_pipeline");
 }
 
+struct DemoDoubleInts {
+	pub factor: i64
+}
+
+impl IrRewriter for DemoDoubleInts {
+	fn on_expr(&self, eid: ExprId): ExprId {
+		val ex = Ir.expr(eid);
+		if (ex.kind is ExprKind.IntLit n) {
+			return Ir.int(n.value * self.factor, ex.ty, n.is_signed);
+		}
+		return walk_expr(self, eid);
+	}
+
+	fn on_stmt(&self, sid: StmtId): StmtId => walk_stmt(self, sid);
+}
+
+fn test_compose_dsl_and_rewriter() {
+	// 1. Declarative Compose-style Module / Struct / Fn / Control-Flow construction
+	var m = Module("dsl_sample");
+	val pt_sid = m.define_struct("Vec2", 8, 4) { s ->
+		s.field("x", m.i32_ty());
+		s.field("y", m.i32_ty());
+	};
+	assert_eq_str(m.format_type(m.struct_ty(pt_sid)), "Vec2", "define_struct formats name");
+
+	// fn classify(n: i32): i32 using if_then / else_if / else_do + block_expr + while_loop
+	val classify_id = m.define_fn("classify", m.i32_ty()) { ->
+		val n = Ir.param("n", Ir.i32_ty());
+		val acc = Ir.let_tmp("acc", Ir.i32(0));
+		val i = Ir.let_tmp("i", Ir.i32(0));
+		Ir.while_loop(i.load().lt(n.load())) { ->
+			acc.set(acc.load().add(i.load()));
+			i.set(i.load().add(Ir.i32(1)));
+		};
+		val res = Ir.block_expr(Ir.i32_ty()) { ->
+			val out = Ir.let_uninit("out", Ir.i32_ty());
+			Ir.if_then(acc.load().eq(Ir.i32(0))) { ->
+				out.set(Ir.i32(10));
+			}.else_if(acc.load().lt(Ir.i32(10))) { ->
+				out.set(Ir.i32(20));
+			}.else_do { ->
+				out.set(acc.load());
+			};
+			yield out.load();
+		};
+		Ir.ret(res);
+	};
+
+	// Also verify explicit `IrComposer` + `capture_block` + `define_entry`
+	val main_id = m.define_entry { ->
+		val call_v = Ir.call(classify_id, Ir.i32_ty(), Ir.i32(5));
+		val tmp = Ir.let_tmp("r", call_v);
+		val detached = Ir.capture_block { ->
+			Ir.emit(tmp.load());
+		};
+		Ir.emit_stmt(detached);
+		Ir.ret_void();
+	};
+	assert_true(m.fn_is_entry(main_id), "define_entry marks entry function");
+
+	// Verify explicit IrComposer works standalone alongside Compose-style Ir.*
+	val helper_id = m.reserve_function("explicit_add", m.i32_ty());
+	var comp = IrComposer(m, helper_id);
+	val pa = comp.param("a", comp.i32_ty());
+	val pb = comp.param("b", comp.i32_ty());
+	val helper_body = comp.capture_block { ->
+		comp.ret(pa.load().add(pb.load()));
+	};
+	m.set_fn_body(helper_id, helper_body);
+
+	var core_ok = true;
+	m.verify_level(IrLevel.CORE) !: err -> {
+		println("DSL Core IR verify error: ${err}: ${err.detail()}");
+		core_ok = false;
+	};
+	assert_true(core_ok, "DSL-constructed module must pass CORE verification");
+
+	var cg = IrCodeGen();
+	var emit_ok = true;
+	cg.emit_module(m) !: err -> {
+		println("DSL codegen error: ${err}: ${err.detail()}");
+		emit_ok = false;
+	};
+	assert_true(emit_ok, "DSL-constructed module must emit LLVM IR cleanly");
+	var ll_ok = true;
+	cg.verify() !: err -> {
+		println("DSL LLVM verify error: ${err}: ${err.detail()}");
+		ll_ok = false;
+	};
+	assert_true(ll_ok, "DSL-constructed LLVM IR must pass LLVM verifier");
+
+	// 2. Test static-dispatch `trait IrRewriter` + `Module.transform_fns`
+	m.transform_fns { _, body ->
+		var rw = DemoDoubleInts(2);
+		yield rw.on_stmt(body);
+	};
+	val after_rw = m.format();
+	assert_true("call @classify(10:i32)" in after_rw, "IrRewriter must rewrite call arg 5 -> 10");
+	assert_true("2:i32" in after_rw, "IrRewriter must rewrite loop step 1 -> 2");
+	var cg2 = IrCodeGen();
+	var emit2_ok = true;
+	cg2.emit_module(m) !: err -> {
+		println("Rewritten DSL codegen error: ${err}: ${err.detail()}");
+		emit2_ok = false;
+	};
+	assert_true(emit2_ok, "Rewritten DSL module must emit LLVM IR cleanly");
+	val ll2 = cg2.print_ir();
+	assert_true("store i32 20," in ll2 && "store i32 40," in ll2, "IrRewriter must rewrite literals inside nested block_expr/if_then");
+
+	// 3. Test stateless bottom-up `Module.rewrite_exprs` (ShortCircuit lowering in 9 lines!)
+	var m_sc = Module("sc_dsl");
+	m_sc.define_fn("and_fn", m_sc.bool_ty()) { ->
+		val a = Ir.param("a", Ir.bool_ty());
+		val b = Ir.param("b", Ir.bool_ty());
+		val sc = Ir.module().fn_add_expr(
+			Ir.fn_id(), Ir.bool_ty(), ExprKind.ShortCircuit(true, a.load(), b.load())
+		);
+		Ir.ret(sc);
+	};
+	m_sc.rewrite_exprs { eid ->
+		val ex = Ir.expr(eid);
+		if (ex.kind is ExprKind.ShortCircuit sc) {
+			val l = sc.lhs.to_bool();
+			val r = sc.rhs.to_bool();
+			yield if (sc.is_and) Ir.if_expr(l, r, Ir.bool(false), Ir.bool_ty())
+				else Ir.if_expr(l, Ir.bool(true), r, Ir.bool_ty());
+		}
+		yield eid;
+	};
+	var sc_core_ok = true;
+	m_sc.verify_level(IrLevel.CORE) !: err -> {
+		println("rewrite_exprs verify error: ${err}: ${err.detail()}");
+		sc_core_ok = false;
+	};
+	assert_true(sc_core_ok, "Module.rewrite_exprs must lower ShortCircuit to verified Core IR");
+
+	println("  [PASS] test_compose_dsl_and_rewriter");
+}
+
 fn main() {
 	println("Running compiler.ir unit tests...");
 	test_build_verify_and_print();
 	test_verifier_catches_errors();
 	test_builder_and_pipeline();
+	test_compose_dsl_and_rewriter();
 	println("All compiler.ir unit tests passed.");
 }
