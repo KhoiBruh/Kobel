@@ -52,7 +52,7 @@ impl Kobel {
 	fn print_usage(*self) {
 		println("""
 		============================================================
-		  Kobel Compiler v2.0.2 (Self-Hosted compiler LLVM Backend)
+		  Kobel Compiler v2.0.3 (Self-Hosted compiler LLVM Backend)
 		============================================================
 		Usage: kobel <command> [args]
 
@@ -76,7 +76,7 @@ impl Kobel {
 	}
 
 	fn print_version(*self) {
-		println("Kobel Compiler v2.0.2 (Self-Hosted compiler LLVM Backend)");
+		println("Kobel Compiler v2.0.3 (Self-Hosted compiler LLVM Backend)");
 	}
 
 	fn print_help(*self) {
