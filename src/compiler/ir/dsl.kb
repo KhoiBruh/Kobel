@@ -189,7 +189,10 @@ impl IrComposer {
 		);
 	}
 
-	pub fn block_expr_opt(&self, ty: TypeId, body: () -> Option<ExprId>): ExprId {
+	pub fn block_expr_opt(&self, ty: TypeId, body: () -> Option<ExprId>): ExprId =>
+		self.block_expr_opt(ty, false, body);
+
+	pub fn block_expr_opt(&self, ty: TypeId, catches_yield: bool, body: () -> Option<ExprId>): ExprId {
 		val mark = self.stmt_buf.len;
 		self.scope_marks += mark;
 		val prev_c = active_composer;
@@ -203,7 +206,7 @@ impl IrComposer {
 		val range = self.finish_scope(mark);
 		self.scope_marks.pop() !: 0;
 		committed = true;
-		return self.m.fn_add_expr(self.fid, ty, ExprKind.Block(range, tail, false), self.span);
+		return self.m.fn_add_expr(self.fid, ty, ExprKind.Block(range, tail, catches_yield), self.span);
 	}
 
 	pub fn yield_block(&self, ty: TypeId, body: () -> none): ExprId {
@@ -593,7 +596,10 @@ pub object Ir {
 	pub fn block(body: () -> none): StmtId => cur_composer().block(body);
 	pub fn capture_block(body: () -> none): StmtId => cur_composer().capture_block(body);
 	pub fn block_expr(ty: TypeId, body: () -> ExprId): ExprId => cur_composer().block_expr(ty, body);
-	pub fn block_expr_opt(ty: TypeId, body: () -> Option<ExprId>): ExprId => cur_composer().block_expr_opt(ty, body);
+	pub fn block_expr_opt(ty: TypeId, body: () -> Option<ExprId>): ExprId =>
+		cur_composer().block_expr_opt(ty, false, body);
+	pub fn block_expr_opt(ty: TypeId, catches_yield: bool, body: () -> Option<ExprId>): ExprId =>
+		cur_composer().block_expr_opt(ty, catches_yield, body);
 	pub fn yield_block(ty: TypeId, body: () -> none): ExprId => cur_composer().yield_block(ty, body);
 	pub fn yield_block_stmt(ty: TypeId, inner: StmtId): ExprId => cur_composer().yield_block_stmt(ty, inner);
 	pub fn empty_block(): StmtId => cur_composer().empty_block();

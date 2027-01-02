@@ -1,10 +1,9 @@
 mod compiler.ir.passes;
 
-use std.collections.List;
 use std.collections.HashMap;
+use std.collections.List;
 use std.option.Option;
 
-use compiler.core.Span;
 use compiler.ir.*;
 
 /*
@@ -23,8 +22,7 @@ enum UnwindEntry {
 	LocalDrop(local: LocalId, flag: LocalId, drop_fn: FunctionId)
 }
 
-struct DeferCtx {
-	pub fb: FnBuilder,
+struct DeferLowerer {
 	pub flags: HashMap<u32, LocalId> = HashMap(),
 	pub drops: HashMap<u32, FunctionId> = HashMap(),
 	pub stack: List<UnwindEntry> = List(),
@@ -32,10 +30,7 @@ struct DeferCtx {
 	pub yield_depths: List<usz> = List()
 }
 
-impl DeferCtx {
-
-	pub new(fid: FunctionId, local_count: usz) =>
-		Self(FnBuilder(fid, local_count as u32));
+impl DeferLowerer {
 
 	fn flag_of(*self, lid: LocalId): Option<LocalId> {
 		val p = self.flags.get(lid.value) ?: return .NONE;
@@ -47,20 +42,15 @@ impl DeferCtx {
 		return .SOME(p);
 	}
 
-	fn emit_cond_drop(*self, m: &Module, lid: LocalId, flag: LocalId, drop_fn: FunctionId, clear_flag: bool, span: Span): StmtId {
-		var body_stmts = List<StmtId>();
-		if (clear_flag) {
-			body_stmts += self.fb.assign_local(m, flag, self.fb.bool_lit(m, false, span), span);
-		}
-		val d_args = List<ExprId>(self.fb.addr_of_local(m, lid, span));
-		body_stmts += self.fb.stmt_expr(m, self.fb.call_direct(m, drop_fn, d_args, m.void_ty(), span), span);
-		val do_blk = self.fb.stmt_block(m, body_stmts, span);
-		return self.fb.if_stmt(m, self.fb.load_local(m, flag, span), do_blk, .NONE, span);
+	fn emit_cond_drop(*self, lid: LocalId, flag: LocalId, drop_fn: FunctionId, clear_flag: bool) {
+		Ir.if_then(flag.load()) { ->
+			if (clear_flag) flag.set(Ir.bool(false));
+			Ir.emit(Ir.call(drop_fn, Ir.void_ty(), lid.addr()));
+		};
 	}
 
-	fn emit_unwind(&self, m: &Module, target_depth: usz, span: Span): List<StmtId> {
-		var out = List<StmtId>();
-		if (self.stack.len <= target_depth) return out;
+	fn emit_unwind(&self, target_depth: usz) {
+		if (self.stack.len <= target_depth) return;
 		val saved_stack = self.stack.clone();
 		var i = saved_stack.len;
 		while (i > target_depth) {
@@ -68,236 +58,244 @@ impl DeferCtx {
 			val entry = saved_stack[i];
 			when (entry) {
 				is .UserDefer ud -> {
-					val cloned = self.fb.clone_stmt(m, ud.body);
-					// Temporarily truncate stack to the depth below this defer so nested
-					// unwinds do not recursively re-emit the same defer.
+					val cloned = Ir.clone_stmt(ud.body);
+					/*
+					 * Temporarily truncate stack to the depth below this defer so nested
+					 * unwinds do not recursively re-emit the same defer.
+					 */
 					val old_stack = self.stack.clone();
 					while (self.stack.len > i) {
 						self.stack.pop() !: break;
 					}
-					out += self.lower_stmt(m, cloned);
+					Ir.emit_stmt(self.on_stmt(cloned));
 					self.stack = old_stack;
 				}
 				is .LocalDrop ld -> {
-					out += self.emit_cond_drop(m, ld.local, ld.flag, ld.drop_fn, false, span);
+					self.emit_cond_drop(ld.local, ld.flag, ld.drop_fn, false);
 				}
 			}
 		}
-		return out;
 	}
 
-	fn lower_expr(&self, m: &Module, eid: ExprId): ExprId {
-		val fid = self.fb.fid;
-		val ex = m.fn_expr(fid, eid);
-		return when (ex.kind) {
-			is .Move mv -> {
-				val fl_opt = self.flag_of(mv.local);
-				if (fl_opt is .SOME fl) {
-					val stmts = List<StmtId>(self.fb.assign_local(m, fl.value, self.fb.bool_lit(m, false, ex.span), ex.span));
-					val val_e = self.fb.load_local(m, mv.local, ex.span);
-					yield self.fb.block_expr(m, stmts, .SOME(val_e), ex.ty, false, ex.span);
-				}
-				yield self.fb.load_local(m, mv.local, ex.span);
-			}
-			is .Block blk -> {
-				val mark = self.stack.len;
-				if (blk.catches_yield) self.yield_depths += mark;
-				var stmts = List<StmtId>();
-				for (i in blk.stmts) {
-					stmts += self.lower_stmt(m, m.fn_stmt_item_at(fid, blk.stmts, i));
-				}
-				var tail_opt = Option<ExprId>.NONE;
-				var lowered_tail = Option<ExprId>.NONE;
-				if (blk.tail is .SOME t) {
-					lowered_tail = .SOME(self.lower_expr(m, t.value));
-				}
-				val unwind = self.emit_unwind(m, mark, ex.span);
-				if (lowered_tail is .SOME lt) {
-					if (!unwind.empty() && !m[ex.ty].is_void()) {
-						val tmp = self.fb.add_temp(m, "blk.t", ex.ty);
-						stmts += self.fb.local_init(m, tmp, .SOME(lt.value), ex.span);
-						tail_opt = .SOME(self.fb.load_local(m, tmp, ex.span));
-					} else if (!unwind.empty()) {
-						stmts += self.fb.stmt_expr(m, lt.value, ex.span);
-					} else {
-						tail_opt = .SOME(lt.value);
-					}
-				}
-				for (us in unwind) stmts += us;
-				if (blk.catches_yield) self.yield_depths.pop() !: 0;
-				while (self.stack.len > mark) self.stack.pop() !: break;
-				yield self.fb.block_expr(m, stmts, tail_opt, ex.ty, blk.catches_yield, ex.span);
-			}
-			else -> rewrite_expr_children_with<DeferCtx>(fid, self, m, eid, ::defer_lower_expr, ::defer_lower_stmt);
-		};
-	}
-
-	fn is_unconditional_jump(*self, m: &Module, sid: StmtId): bool {
-		val st = m.fn_stmt(self.fb.fid, sid);
+	fn is_unconditional_jump(*self, sid: StmtId): bool {
+		val st = Ir.stmt(sid);
 		return when (st.kind) {
 			is .Return, .Break, .Continue, .Yield -> true;
 			else -> false;
 		};
 	}
 
-	fn lower_stmt(&self, m: &Module, sid: StmtId): StmtId {
-		val fid = self.fb.fid;
-		val st = m.fn_stmt(fid, sid);
-		return when (st.kind) {
-			is .Block b -> {
+}
+
+impl IrRewriter for DeferLowerer {
+
+	fn on_expr(&self, eid: ExprId): ExprId {
+		val ex = Ir.expr(eid);
+		return when (ex.kind) {
+			is .Move mv -> Ir.at_expr(ex.span) { ->
+				if (self.flag_of(mv.local) is .SOME fl) {
+					yield Ir.block_expr(ex.ty) { ->
+						fl.value.set(Ir.bool(false));
+						yield mv.local.load();
+					};
+				}
+				yield mv.local.load();
+			};
+			is .Block blk -> Ir.at_expr(ex.span) { ->
 				val mark = self.stack.len;
-				var out = List<StmtId>();
-				var terminated = false;
-				for (i in b.stmts) {
-					val orig = m.fn_stmt_item_at(fid, b.stmts, i);
-					val ls = self.lower_stmt(m, orig);
-					out += ls;
-					if (self.is_unconditional_jump(m, orig)) {
-						terminated = true;
-						break;
+				if (blk.catches_yield) self.yield_depths += mark;
+				val res = Ir.block_expr_opt(ex.ty, blk.catches_yield) { ->
+					for (i in blk.stmts) {
+						Ir.emit_stmt(self.on_stmt(Ir.stmt_item(blk.stmts, i)));
 					}
-				}
-				if (!terminated) {
-					val unwind = self.emit_unwind(m, mark, st.span);
-					for (us in unwind) out += us;
-				}
+					val lowered_tail: Option<ExprId> = when (blk.tail) {
+						is .SOME t -> .SOME(self.on_expr(t.value));
+						is .NONE -> .NONE;
+					};
+					val has_unwind = self.stack.len > mark;
+					var tail_opt = Option<ExprId>.NONE;
+					if (lowered_tail is .SOME lt) {
+						if (has_unwind && !Ir.is_void(ex.ty)) {
+							val tmp = Ir.new_temp("blk.t", ex.ty);
+							tmp.init(lt.value);
+							tail_opt = .SOME(tmp.load());
+						} else if (has_unwind) {
+							Ir.emit(lt.value);
+						} else {
+							tail_opt = .SOME(lt.value);
+						}
+					}
+					self.emit_unwind(mark);
+					yield tail_opt;
+				};
+				if (blk.catches_yield) self.yield_depths.pop() !: 0;
 				while (self.stack.len > mark) self.stack.pop() !: break;
-				yield self.fb.stmt_block(m, out, st.span);
-			}
-			is .Expr e -> self.fb.stmt_expr(m, self.lower_expr(m, e.expr), st.span);
-			is .LocalInit li -> {
-				// Lower init BEFORE activating the local's drop flag so early returns inside init skip dropping it.
+				yield res;
+			};
+			else -> walk_expr(self, eid);
+		};
+	}
+
+	fn on_stmt(&self, sid: StmtId): StmtId {
+		val m = Ir.module();
+		val fid = Ir.fn_id();
+		val st = Ir.stmt(sid);
+		return when (st.kind) {
+			is .Block b -> Ir.at_stmt(st.span) { ->
+				val mark = self.stack.len;
+				val blk = Ir.capture_block { ->
+					var terminated = false;
+					for (i in b.stmts) {
+						val orig = Ir.stmt_item(b.stmts, i);
+						Ir.emit_stmt(self.on_stmt(orig));
+						if (self.is_unconditional_jump(orig)) {
+							terminated = true;
+							break;
+						}
+					}
+					if (!terminated) self.emit_unwind(mark);
+				};
+				while (self.stack.len > mark) self.stack.pop() !: break;
+				yield blk;
+			};
+			is .Expr e -> m.fn_add_stmt(fid, StmtKind.Expr(self.on_expr(e.expr)), st.span);
+			is .LocalInit li -> Ir.at_stmt(st.span) { ->
+				// Lower init BEFORE activating the local's drop flag so early returns skip dropping it.
 				val lowered_init: Option<ExprId> = when (li.init) {
-					is .SOME iv -> .SOME(self.lower_expr(m, iv.value));
+					is .SOME iv -> .SOME(self.on_expr(iv.value));
 					is .NONE -> .NONE;
 				};
-				val init_stmt = self.fb.local_init(m, li.local, lowered_init, st.span);
 				if (li.init is .SOME && self.flag_of(li.local) is .SOME fl && self.drop_of(li.local) is .SOME df) {
-					val stmts = List<StmtId>(
-						init_stmt,
-						self.fb.assign_local(m, fl.value, self.fb.bool_lit(m, true, st.span), st.span)
-					);
 					self.stack += UnwindEntry.LocalDrop(li.local, fl.value, df.value);
-					yield self.fb.stmt_block(m, stmts, st.span);
+					yield Ir.capture_block { ->
+						Ir.let_init(li.local, lowered_init);
+						fl.value.set(Ir.bool(true));
+					};
 				}
-				yield init_stmt;
-			}
-			is .Assign a -> {
-				val lplace = rewrite_place_children_with<DeferCtx>(fid, self, m, a.place, ::defer_lower_expr);
-				val lval = self.lower_expr(m, a.value);
+				yield m.fn_add_stmt(fid, StmtKind.LocalInit(li.local, lowered_init), st.span);
+			};
+			is .Assign a -> Ir.at_stmt(st.span) { ->
+				val lplace = walk_place(self, a.place);
+				val lval = self.on_expr(a.value);
 				if (a.drop_before is .NONE && a.reactivate is .NONE) {
-					yield self.fb.assign(m, lplace, lval, st.span);
+					yield m.fn_add_stmt(
+						fid, StmtKind.Assign(lplace, lval, Option<LocalId>.NONE, Option<LocalId>.NONE), st.span
+					);
 				}
-				val val_ty = m.fn_expr(fid, lval).ty;
-				var stmts = List<StmtId>();
-				var rhs_expr = lval;
-				if (!m[val_ty].is_void()) {
-					val vtmp = self.fb.add_temp(m, "asg.v", val_ty);
-					stmts += self.fb.local_init(m, vtmp, .SOME(lval), st.span);
-					rhs_expr = self.fb.load_local(m, vtmp, st.span);
-				}
-				if (a.drop_before is .SOME dl) {
-					if (self.flag_of(dl.value) is .SOME fl && self.drop_of(dl.value) is .SOME df) {
-						stmts += self.emit_cond_drop(m, dl.value, fl.value, df.value, true, st.span);
+				yield Ir.capture_block { ->
+					val val_ty = lval.ty();
+					var rhs_expr = lval;
+					if (!Ir.is_void(val_ty)) {
+						val vtmp = Ir.new_temp("asg.v", val_ty);
+						vtmp.init(lval);
+						rhs_expr = vtmp.load();
 					}
-				}
-				stmts += self.fb.assign(m, lplace, rhs_expr, st.span);
-				if (a.reactivate is .SOME rl) {
-					if (self.flag_of(rl.value) is .SOME fl) {
-						stmts += self.fb.assign_local(m, fl.value, self.fb.bool_lit(m, true, st.span), st.span);
+					if (a.drop_before is .SOME dl) {
+						if (self.flag_of(dl.value) is .SOME fl && self.drop_of(dl.value) is .SOME df) {
+							self.emit_cond_drop(dl.value, fl.value, df.value, true);
+						}
 					}
-				}
-				yield self.fb.stmt_block(m, stmts, st.span);
-			}
+					Ir.assign(lplace, rhs_expr);
+					if (a.reactivate is .SOME rl) {
+						if (self.flag_of(rl.value) is .SOME fl) {
+							fl.value.set(Ir.bool(true));
+						}
+					}
+				};
+			};
 			is .If ifs -> {
-				val lcond = self.lower_expr(m, ifs.cond);
+				val lcond = self.on_expr(ifs.cond);
 				val mark = self.stack.len;
-				val lthen = self.lower_stmt(m, ifs.then_stmt);
+				val lthen = self.on_stmt(ifs.then_stmt);
 				while (self.stack.len > mark) self.stack.pop() !: break;
 				var lelse = Option<StmtId>.NONE;
 				if (ifs.else_stmt is .SOME e) {
 					val emark = self.stack.len;
-					val le = self.lower_stmt(m, e.value);
+					val le = self.on_stmt(e.value);
 					while (self.stack.len > emark) self.stack.pop() !: break;
 					lelse = .SOME(le);
 				}
-				yield self.fb.if_stmt(m, lcond, lthen, lelse, st.span);
+				yield m.fn_add_stmt(fid, StmtKind.If(lcond, lthen, lelse), st.span);
 			}
 			is .While wh -> {
-				val lcond = self.lower_expr(m, wh.cond);
+				val lcond = self.on_expr(wh.cond);
 				self.loop_depths += self.stack.len;
-				val lbody = self.lower_stmt(m, wh.body);
+				val lbody = self.on_stmt(wh.body);
 				self.loop_depths.pop() !: 0;
-				yield self.fb.while_stmt(m, lcond, lbody, st.span);
+				yield m.fn_add_stmt(fid, StmtKind.While(lcond, lbody), st.span);
 			}
-			is .Return r -> {
-				var lv_opt = Option<ExprId>.NONE;
-				if (r.value is .SOME rv) {
-					lv_opt = .SOME(self.lower_expr(m, rv.value));
+			is .Return r -> Ir.at_stmt(st.span) { ->
+				val lv_opt: Option<ExprId> = when (r.value) {
+					is .SOME rv -> .SOME(self.on_expr(rv.value));
+					is .NONE -> .NONE;
+				};
+				if (self.stack.empty()) {
+					yield m.fn_add_stmt(fid, StmtKind.Return(lv_opt), st.span);
 				}
-				val unwind = self.emit_unwind(m, 0, st.span);
-				if (unwind.empty()) {
-					yield self.fb.ret(m, lv_opt, st.span);
-				}
-				var stmts = List<StmtId>();
-				var ret_opt = Option<ExprId>.NONE;
-				if (lv_opt is .SOME lv) {
-					val vty = m.fn_expr(fid, lv.value).ty;
-					if (m[vty].is_void()) {
-						stmts += self.fb.stmt_expr(m, lv.value, st.span);
-					} else {
-						val rtmp = self.fb.add_temp(m, "ret.v", vty);
-						stmts += self.fb.local_init(m, rtmp, .SOME(lv.value), st.span);
-						ret_opt = .SOME(self.fb.load_local(m, rtmp, st.span));
+				yield Ir.capture_block { ->
+					var ret_opt = Option<ExprId>.NONE;
+					if (lv_opt is .SOME lv) {
+						val vty = lv.value.ty();
+						if (Ir.is_void(vty)) {
+							Ir.emit(lv.value);
+						} else {
+							val rtmp = Ir.new_temp("ret.v", vty);
+							rtmp.init(lv.value);
+							ret_opt = .SOME(rtmp.load());
+						}
 					}
-				}
-				for (us in unwind) stmts += us;
-				stmts += self.fb.ret(m, ret_opt, st.span);
-				yield self.fb.stmt_block(m, stmts, st.span);
-			}
+					self.emit_unwind(0);
+					Ir.ret_opt(ret_opt);
+				};
+			};
 			is .Break -> {
 				val target = if (!self.loop_depths.empty()) self.loop_depths[self.loop_depths.len - 1] else 0;
-				var stmts = self.emit_unwind(m, target, st.span);
-				if (stmts.empty()) return sid;
-				stmts += self.fb.brk(m, st.span);
-				yield self.fb.stmt_block(m, stmts, st.span);
+				if (self.stack.len <= target) yield sid;
+				yield Ir.at_stmt(st.span) { ->
+					yield Ir.capture_block { ->
+						self.emit_unwind(target);
+						Ir.brk();
+					};
+				};
 			}
 			is .Continue -> {
 				val target = if (!self.loop_depths.empty()) self.loop_depths[self.loop_depths.len - 1] else 0;
-				var stmts = self.emit_unwind(m, target, st.span);
-				if (stmts.empty()) return sid;
-				stmts += self.fb.cont(m, st.span);
-				yield self.fb.stmt_block(m, stmts, st.span);
+				if (self.stack.len <= target) yield sid;
+				yield Ir.at_stmt(st.span) { ->
+					yield Ir.capture_block { ->
+						self.emit_unwind(target);
+						Ir.cont();
+					};
+				};
 			}
-			is .Yield y -> {
-				var lv_opt = Option<ExprId>.NONE;
-				if (y.value is .SOME yv) {
-					lv_opt = .SOME(self.lower_expr(m, yv.value));
-				}
+			is .Yield y -> Ir.at_stmt(st.span) { ->
+				val lv_opt: Option<ExprId> = when (y.value) {
+					is .SOME yv -> .SOME(self.on_expr(yv.value));
+					is .NONE -> .NONE;
+				};
 				val target = if (!self.yield_depths.empty()) self.yield_depths[self.yield_depths.len - 1] else 0;
-				val unwind = self.emit_unwind(m, target, st.span);
-				if (unwind.empty()) {
-					yield self.fb.yield_stmt(m, lv_opt, st.span);
+				if (self.stack.len <= target) {
+					yield m.fn_add_stmt(fid, StmtKind.Yield(lv_opt), st.span);
 				}
-				var stmts = List<StmtId>();
-				var y_opt = Option<ExprId>.NONE;
-				if (lv_opt is .SOME lv) {
-					val vty = m.fn_expr(fid, lv.value).ty;
-					if (m[vty].is_void()) {
-						stmts += self.fb.stmt_expr(m, lv.value, st.span);
-					} else {
-						val ytmp = self.fb.add_temp(m, "yld.v", vty);
-						stmts += self.fb.local_init(m, ytmp, .SOME(lv.value), st.span);
-						y_opt = .SOME(self.fb.load_local(m, ytmp, st.span));
+				yield Ir.capture_block { ->
+					var y_opt = Option<ExprId>.NONE;
+					if (lv_opt is .SOME lv) {
+						val vty = lv.value.ty();
+						if (Ir.is_void(vty)) {
+							Ir.emit(lv.value);
+						} else {
+							val ytmp = Ir.new_temp("yld.v", vty);
+							ytmp.init(lv.value);
+							y_opt = .SOME(ytmp.load());
+						}
 					}
-				}
-				for (us in unwind) stmts += us;
-				stmts += self.fb.yield_stmt(m, y_opt, st.span);
-				yield self.fb.stmt_block(m, stmts, st.span);
-			}
+					self.emit_unwind(target);
+					Ir.yield_opt(y_opt);
+				};
+			};
 			is .Defer d -> {
 				self.stack += UnwindEntry.UserDefer(d.body);
-				yield self.fb.empty_block(m, st.span);
+				yield Ir.at_stmt(st.span) { -> yield Ir.empty_block(); };
 			}
 			else -> sid;
 		};
@@ -305,52 +303,43 @@ impl DeferCtx {
 
 }
 
-fn defer_lower_expr(ctx: &DeferCtx, m: &Module, eid: ExprId): ExprId => ctx.lower_expr(m, eid);
-fn defer_lower_stmt(ctx: &DeferCtx, m: &Module, sid: StmtId): StmtId => ctx.lower_stmt(m, sid);
+fn lower_defer_fn(m: &Module, fid: FunctionId, body: StmtId): StmtId {
+	val orig_count = m.fn_local_count(fid);
+	var ctx = DeferLowerer();
+	val is_cli_main = m.fn_is_entry(fid) && m.fn_has_cli_args(fid);
+	val params = m.fn_params(fid);
+	var preamble_flags = List<Pair<LocalId, bool>>();
 
-pub fn run_lower_defer(m: &Module): !IrPassError {
-	for (fi in 0..<m.functions.len) {
-		val fid = FunctionId(fi as u32);
-		val body = m.fn_body(fid) ?: continue;
-		val orig_count = m.fn_local_count(fid);
-		var ctx = DeferCtx(fid, orig_count);
-		var preamble = List<StmtId>();
-
-		val is_cli_main = m.fn_is_entry(fid) && m.fn_has_cli_args(fid);
-		val params = m.fn_params(fid);
-		var drop_params = List<LocalId>();
-
-		for (li in 0..<orig_count) {
-			val lid = LocalId(li as u32);
-			val loc = m.fn_local(fid, lid);
-			if (loc.drop_fn is .SOME df) {
-				val fl = ctx.fb.add_local(m, "${loc.name}.live", m.bool_ty());
-				ctx.flags[lid.value] = fl;
-				ctx.drops[lid.value] = df.value;
-				m.fn_clear_local_drop(fid, lid);
-				var is_param = false;
-				for (p in params) if (p == lid) is_param = true;
-				if (is_param && !is_cli_main) {
-					preamble += ctx.fb.local_init(m, fl, .SOME(ctx.fb.bool_lit(m, true)));
-					ctx.stack += UnwindEntry.LocalDrop(lid, fl, df.value);
-					drop_params += lid;
-				} else {
-					preamble += ctx.fb.local_init(m, fl, .SOME(ctx.fb.bool_lit(m, false)));
-				}
+	for (li in 0..<orig_count) {
+		val lid = LocalId(li as u32);
+		val loc = m.fn_local(fid, lid);
+		if (loc.drop_fn is .SOME df) {
+			val fl = Ir.new_local("${loc.name}.live", Ir.bool_ty());
+			ctx.flags[lid.value] = fl;
+			ctx.drops[lid.value] = df.value;
+			m.fn_clear_local_drop(fid, lid);
+			var is_param = false;
+			for (p in params) if (p == lid) is_param = true;
+			if (is_param && !is_cli_main) {
+				preamble_flags += Pair(fl, true);
+				ctx.stack += UnwindEntry.LocalDrop(lid, fl, df.value);
+			} else {
+				preamble_flags += Pair(fl, false);
 			}
 		}
-
-		val lowered_body = ctx.lower_stmt(m, body);
-		val tail_unwind = ctx.emit_unwind(m, 0, Span());
-
-		if (!preamble.empty() || !tail_unwind.empty()) {
-			var all = List<StmtId>();
-			for (ps in preamble) all += ps;
-			all += lowered_body;
-			for (ts in tail_unwind) all += ts;
-			m.set_fn_body(fid, ctx.fb.stmt_block(m, all));
-		} else {
-			m.set_fn_body(fid, lowered_body);
-		}
 	}
+
+	val lowered_body = ctx.on_stmt(body);
+	if (!preamble_flags.empty() || !ctx.stack.empty()) {
+		return Ir.capture_block { ->
+			for (pf in preamble_flags) pf.first.init(Ir.bool(pf.second));
+			Ir.emit_stmt(lowered_body);
+			ctx.emit_unwind(0);
+		};
+	}
+	return lowered_body;
+}
+
+pub fn run_lower_defer(m: &Module): !IrPassError {
+	m.transform_fns { fid, body -> lower_defer_fn(m, fid, body) };
 }
