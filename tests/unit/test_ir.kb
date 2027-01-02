@@ -160,14 +160,14 @@ fn test_builder_and_pipeline() {
 	var m = Module("pipe_sample");
 	val i32_t = m.i32_ty();
 	val bool_t = m.bool_ty();
-	val fid = m.reserve_function("sc_fn", bool_t);
-	val fb = FnBuilder(fid);
-	val pa = fb.add_param(m, "a", bool_t);
-	val pb = fb.add_param(m, "b", bool_t);
-	val sc = m.fn_add_expr(
-		fid, bool_t, ExprKind.ShortCircuit(true, fb.load_local(m, pa), fb.load_local(m, pb))
-	);
-	m.set_fn_body(fid, fb.ret(m, Option<ExprId>.SOME(sc)));
+	m.define_fn("sc_fn", bool_t) { ->
+		val pa = Ir.param("a", bool_t);
+		val pb = Ir.param("b", bool_t);
+		val sc = Ir.module().fn_add_expr(
+			Ir.fn_id(), bool_t, ExprKind.ShortCircuit(true, pa.load(), pb.load())
+		);
+		Ir.ret(sc);
+	};
 
 	var high_ok = true;
 	m.verify_level(IrLevel.HIGH) !: { high_ok = false; };
@@ -189,14 +189,11 @@ fn test_builder_and_pipeline() {
 
 	// Also verify Defer is rejected at CORE level and lowered by IrPipeline
 	var m2 = Module("defer_sample");
-	val df = m2.reserve_function("d_fn", i32_t);
-	val dfb = FnBuilder(df);
-	val dbody = dfb.stmt_expr(m2, dfb.i32_lit(m2, 1));
-	val dstmt = m2.fn_add_stmt(df, StmtKind.Defer(dbody));
-	var dstmts = List<StmtId>();
-	dstmts += dstmt;
-	dstmts += dfb.ret(m2, Option<ExprId>.SOME(dfb.i32_lit(m2, 42)));
-	m2.set_fn_body(df, dfb.stmt_block(m2, dstmts));
+	m2.define_fn("d_fn", i32_t) { ->
+		val dbody = Ir.capture_block { -> Ir.emit(Ir.i32(1)); };
+		Ir.emit_stmt(Ir.module().fn_add_stmt(Ir.fn_id(), StmtKind.Defer(dbody)));
+		Ir.ret(Ir.i32(42));
+	};
 
 	var defer_rejected = false;
 	m2.verify_level(IrLevel.CORE) !: err -> {
@@ -214,18 +211,12 @@ fn test_builder_and_pipeline() {
 	// Verify opt_strings constant-folds PRIM_TO_STR + nested STR_CONCAT to a single StrLit
 	var m3 = Module("str_opt_sample");
 	val str_t = m3.str_ty();
-	val sf = m3.reserve_function("s_fn", str_t);
-	val sfb = FnBuilder(sf);
-	val lit_a = m3.fn_add_expr(sf, str_t, ExprKind.StrLit("val="));
-	val n42 = sfb.i32_lit(m3, 42);
-	val p_args = List<ExprId>(n42);
-	val p2s = sfb.call_intrinsic(m3, Intrinsic.PRIM_TO_STR(i32_t), p_args, str_t);
-	val c1_args = List<ExprId>(lit_a, p2s);
-	val c1 = sfb.call_intrinsic(m3, Intrinsic.STR_CONCAT, c1_args, str_t);
-	val lit_b = m3.fn_add_expr(sf, str_t, ExprKind.StrLit("!"));
-	val c2_args = List<ExprId>(c1, lit_b);
-	val c2 = sfb.call_intrinsic(m3, Intrinsic.STR_CONCAT, c2_args, str_t);
-	m3.set_fn_body(sf, sfb.ret(m3, Option<ExprId>.SOME(c2)));
+	m3.define_fn("s_fn", str_t) { ->
+		val p2s = Ir.intrinsic(Intrinsic.PRIM_TO_STR(i32_t), str_t, Ir.i32(42));
+		val c1 = Ir.intrinsic(Intrinsic.STR_CONCAT, str_t, Ir.str("val="), p2s);
+		val c2 = Ir.intrinsic(Intrinsic.STR_CONCAT, str_t, c1, Ir.str("!"));
+		Ir.ret(c2);
+	};
 
 	var pipe3_ok = true;
 	pipe.run(m3) !: err -> {
