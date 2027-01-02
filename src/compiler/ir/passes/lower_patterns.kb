@@ -1,9 +1,7 @@
 mod compiler.ir.passes;
 
-use std.collections.List;
 use std.option.Option;
 
-use compiler.core.Span;
 use compiler.ir.*;
 
 /*
@@ -16,209 +14,158 @@ use compiler.ir.*;
  * ============================================================================
  */
 
-impl FnBuilder {
+struct PatternLowerer {
+	_tag: u8 = 0
+}
 
-	fn lower_tag_test(&self, m: &Module,
-		subject: ExprId,
-		check: TagCheck,
-		alias_local: Option<LocalId>,
-		span: Span
-	): ExprId {
-		val fid = self.fid;
-		val ptr_u8 = m.ptr_u8_ty();
-		val lsubj = pt_rewrite_expr(self, m, subject);
-		val subj_ty = m.fn_expr(fid, lsubj).ty;
-		val subj_is_ptr = m[subj_ty].is_ptr();
+impl PatternLowerer {
+
+	fn lower_tag_test(&self, subject: ExprId, check: TagCheck, alias_local: Option<LocalId>): ExprId {
+		val m = Ir.module();
+		val lsubj = self.on_expr(subject);
+		val subj_ty = lsubj.ty();
+		val subj_is_ptr = Ir.is_ptr(subj_ty);
 		val base_ty = when (m[subj_ty].kind) {
 			is .Ptr p -> p.pointee;
 			else -> subj_ty;
 		};
 
-		val subj_l = self.add_temp(m, "tag.s", subj_ty);
-		var stmts = List<StmtId>(self.local_init(m, subj_l, Option<ExprId>.SOME(lsubj), span));
+		return Ir.block_expr(Ir.bool_ty()) { ->
+			val subj_l = Ir.let_tmp("tag.s", lsubj);
+			val obj_ptr = if (subj_is_ptr) subj_l.load() else subj_l.addr();
+			val base_pl = obj_ptr.deref(base_ty);
+			val res_l = Ir.let_tmp("tag.r", Ir.bool(false));
 
-		val obj_ptr = if (subj_is_ptr) self.load_local(m, subj_l, span)
-			else self.addr_of_local(m, subj_l, span);
-		val base_pl = self.deref_place(m, obj_ptr, base_ty, span);
+			val test_blk = Ir.capture_block { ->
+				var cmp = Ir.bool(false);
+				var bind_ptr = obj_ptr;
 
-		val res_l = self.add_temp(m, "tag.r", m.bool_ty());
-		stmts += self.local_init(m, res_l, Option<ExprId>.SOME(self.bool_lit(m, false, span)), span);
-
-		var test_stmts = List<StmtId>();
-		var cmp = self.bool_lit(m, false, span);
-		var bind_ptr = obj_ptr;
-
-		when (check.kind) {
-			TagCheckKind.PLAIN_ENUM -> {
-				val v = self.load(m, base_pl, span);
-				val lit = self.int_lit(m, check.tag_value, base_ty, check.tag_value < 0, span);
-				cmp = self.binary(m, BinaryOp.EQ, v, lit, m.bool_ty(), false, false, span);
-			}
-			TagCheckKind.PAYLOAD_ENUM, TagCheckKind.FAULT -> {
-				val eid = when (check.target_enum) {
-					is .SOME te -> te.value;
-					is .NONE -> when (m[base_ty].kind) {
-						is .Enum en -> en.eid;
-						else -> EnumId(0);
-					};
-				};
-				val args = List<ExprId>(obj_ptr);
-				val tv = self.call_intrinsic(m, Intrinsic.ENUM_TAG(eid), args, m.i32_ty(), span);
-				cmp = self.binary(m, BinaryOp.EQ, tv, self.int_lit(m, check.tag_value, m.i32_ty(), true, span), m.bool_ty(), false, false, span);
-				val pargs = List<ExprId>(obj_ptr);
-				bind_ptr = self.call_intrinsic(m, Intrinsic.ENUM_PAYLOAD_ADDR(eid, check.payload_ptr), pargs, ptr_u8, span);
-			}
-			TagCheckKind.ERROR_UNION_OK -> {
-				val eu_val = self.load(m, base_pl, span);
-				val args = List<ExprId>(eu_val);
-				cmp = self.call_intrinsic(m, Intrinsic.EU_IS_OK, args, m.bool_ty(), span);
-				val pargs = List<ExprId>(obj_ptr);
-				bind_ptr = self.call_intrinsic(m, Intrinsic.EU_PAYLOAD_ADDR, pargs, ptr_u8, span);
-			}
-			TagCheckKind.ERROR_UNION_ERR -> {
-				val eu_val = self.load(m, base_pl, span);
-				val args = List<ExprId>(eu_val);
-				val ok_v = self.call_intrinsic(m, Intrinsic.EU_IS_OK, args, m.bool_ty(), span);
-				cmp = self.unary(m, UnaryOp.LOGICAL_NOT, ok_v, m.bool_ty(), span);
-				val pargs = List<ExprId>(obj_ptr);
-				bind_ptr = self.call_intrinsic(m, Intrinsic.EU_PAYLOAD_ADDR, pargs, ptr_u8, span);
-			}
-			TagCheckKind.ERROR_UNION_FAULT_VARIANT -> {
-				val eu_val = self.load(m, base_pl, span);
-				val ok_args = List<ExprId>(eu_val);
-				val ok_v = self.call_intrinsic(m, Intrinsic.EU_IS_OK, ok_args, m.bool_ty(), span);
-				val is_err = self.unary(m, UnaryOp.LOGICAL_NOT, ok_v, m.bool_ty(), span);
-
-				val p_args = List<ExprId>(obj_ptr);
-				val eu_pay = self.call_intrinsic(m, Intrinsic.EU_PAYLOAD_ADDR, p_args, ptr_u8, span);
-				val ftag_pl = self.deref_place(m, eu_pay, m.i32_ty(), span);
-				val ftag = self.load(m, ftag_pl, span);
-				val teq = self.binary(m, BinaryOp.EQ, ftag, self.int_lit(m, check.tag_value, m.i32_ty(), true, span), m.bool_ty(), false, false, span);
-				cmp = self.binary(m, BinaryOp.BIT_AND, is_err, teq, m.bool_ty(), false, false, span);
-
-				if (check.target_enum is .SOME te) {
-					val ep_args = List<ExprId>(eu_pay);
-					bind_ptr = self.call_intrinsic(m, Intrinsic.ENUM_PAYLOAD_ADDR(te.value, false), ep_args, ptr_u8, span);
-				} else {
-					bind_ptr = eu_pay;
+				when (check.kind) {
+					TagCheckKind.PLAIN_ENUM -> {
+						cmp = base_pl.load().eq(Ir.int(check.tag_value, base_ty, check.tag_value < 0));
+					}
+					TagCheckKind.PAYLOAD_ENUM, TagCheckKind.FAULT -> {
+						val eid = when (check.target_enum) {
+							is .SOME te -> te.value;
+							is .NONE -> when (m[base_ty].kind) {
+								is .Enum en -> en.eid;
+								else -> EnumId(0);
+							};
+						};
+						cmp = Ir.enum_tag(eid, obj_ptr).eq(Ir.int(check.tag_value, Ir.i32_ty(), true));
+						bind_ptr = Ir.enum_payload(eid, obj_ptr, check.payload_ptr);
+					}
+					TagCheckKind.ERROR_UNION_OK -> {
+						cmp = Ir.eu_is_ok(base_pl.load());
+						bind_ptr = Ir.eu_payload_addr(obj_ptr);
+					}
+					TagCheckKind.ERROR_UNION_ERR -> {
+						cmp = Ir.eu_is_ok(base_pl.load()).not();
+						bind_ptr = Ir.eu_payload_addr(obj_ptr);
+					}
+					TagCheckKind.ERROR_UNION_FAULT_VARIANT -> {
+						val is_err = Ir.eu_is_ok(base_pl.load()).not();
+						val eu_pay = Ir.eu_payload_addr(obj_ptr);
+						val ftag = eu_pay.deref(Ir.i32_ty()).load();
+						cmp = is_err.and(ftag.eq(Ir.int(check.tag_value, Ir.i32_ty(), true)));
+						bind_ptr = when (check.target_enum) {
+							is .SOME te -> Ir.enum_payload(te.value, eu_pay, false);
+							is .NONE -> eu_pay;
+						};
+					}
+					TagCheckKind.TAGGED_STRUCT -> {
+						val sid = when (m[base_ty].kind) {
+							is .Struct s -> s.sid;
+							else -> StructId(0);
+						};
+						val tf_ty = m.field_at(m[sid].fields, check.tag_field_idx).ty;
+						val tv = base_pl.field(sid, check.tag_field_idx, tf_ty).load();
+						cmp = tv.eq(Ir.int(check.tag_value, tf_ty, check.tag_value < 0));
+					}
+					TagCheckKind.TAGGED_STRUCT_DATA -> {
+						val sid = when (m[base_ty].kind) {
+							is .Struct s -> s.sid;
+							else -> StructId(0);
+						};
+						val df_ty = m.field_at(m[sid].fields, check.tag_field_idx).ty;
+						val data_p = base_pl.field(sid, check.tag_field_idx, df_ty).addr();
+						val eid = when (check.target_enum) {
+							is .SOME te -> te.value;
+							is .NONE -> when (m[df_ty].kind) {
+								is .Enum en -> en.eid;
+								else -> EnumId(0);
+							};
+						};
+						cmp = Ir.enum_tag(eid, data_p).eq(Ir.int(check.tag_value, Ir.i32_ty(), true));
+						if (check.target_enum is .SOME te) {
+							bind_ptr = Ir.enum_payload(te.value, data_p, false);
+						}
+					}
 				}
-			}
-			TagCheckKind.TAGGED_STRUCT -> {
-				val sid = when (m[base_ty].kind) {
-					is .Struct s -> s.sid;
-					else -> StructId(0);
-				};
-				val tf_ty = m.field_at(m[sid].fields, check.tag_field_idx).ty;
-				val tf_pl = self.field_place(m, base_pl, sid, check.tag_field_idx, tf_ty, span);
-				val tv = self.load(m, tf_pl, span);
-				cmp = self.binary(m, BinaryOp.EQ, tv, self.int_lit(m, check.tag_value, tf_ty, check.tag_value < 0, span), m.bool_ty(), false, false, span);
-			}
-			TagCheckKind.TAGGED_STRUCT_DATA -> {
-				val sid = when (m[base_ty].kind) {
-					is .Struct s -> s.sid;
-					else -> StructId(0);
-				};
-				val df_ty = m.field_at(m[sid].fields, check.tag_field_idx).ty;
-				val df_pl = self.field_place(m, base_pl, sid, check.tag_field_idx, df_ty, span);
-				val data_p = self.addr_of(m, df_pl, span);
-				val eid = when (check.target_enum) {
-					is .SOME te -> te.value;
-					is .NONE -> when (m[df_ty].kind) {
-						is .Enum en -> en.eid;
-						else -> EnumId(0);
-					};
-				};
-				val t_args = List<ExprId>(data_p);
-				val tv = self.call_intrinsic(m, Intrinsic.ENUM_TAG(eid), t_args, m.i32_ty(), span);
-				cmp = self.binary(m, BinaryOp.EQ, tv, self.int_lit(m, check.tag_value, m.i32_ty(), true, span), m.bool_ty(), false, false, span);
-				if (check.target_enum is .SOME te) {
-					val p_args = List<ExprId>(data_p);
-					bind_ptr = self.call_intrinsic(m, Intrinsic.ENUM_PAYLOAD_ADDR(te.value, false), p_args, ptr_u8, span);
+
+				if (alias_local is .SOME al) {
+					// Use LocalInit (not Assign) so `is_ptr_borrow` locals write directly into their slot.
+					al.value.init(bind_ptr);
 				}
+				res_l.set(cmp);
+			};
+
+			if (check.check_null && subj_is_ptr) {
+				Ir.if_stmt(subj_l.load().is_non_null(), test_blk);
+			} else {
+				Ir.emit_stmt(test_blk);
 			}
-		}
-
-		if (alias_local is .SOME al) {
-			// Use LocalInit (not Assign) so `is_ptr_borrow` locals write directly into their slot.
-			test_stmts += self.local_init(m, al.value, Option<ExprId>.SOME(bind_ptr), span);
-		}
-		test_stmts += self.assign_local(m, res_l, cmp, span);
-		val test_blk = self.stmt_block(m, test_stmts, span);
-
-		if (check.check_null && subj_is_ptr) {
-			val nz = self.is_non_null(m, self.load_local(m, subj_l, span), span);
-			stmts += self.if_stmt(m, nz, test_blk, .NONE, span);
-		} else {
-			stmts += test_blk;
-		}
-		return self.block_expr(m, stmts, Option<ExprId>.SOME(self.load_local(m, res_l, span)), m.bool_ty(), false, span);
+			yield res_l.load();
+		};
 	}
 
-	fn lower_range_test(&self, m: &Module,
-		val_e: ExprId,
-		start_e: ExprId,
-		end_e: ExprId,
-		inclusive: bool,
-		is_u: bool,
-		span: Span
+	fn lower_range_test(
+		&self, val_e: ExprId, start_e: ExprId, end_e: ExprId, inclusive: bool, is_u: bool
 	): ExprId {
-		val fid = self.fid;
-		val lv = pt_rewrite_expr(self, m, val_e);
-		val ls = pt_rewrite_expr(self, m, start_e);
-		val le = pt_rewrite_expr(self, m, end_e);
-		val v_ty = m.fn_expr(fid, lv).ty;
-		val s_ty = m.fn_expr(fid, ls).ty;
-		val e_ty = m.fn_expr(fid, le).ty;
-		val vl = self.add_temp(m, "rng.v", v_ty);
-		val sl = self.add_temp(m, "rng.s", s_ty);
-		val el = self.add_temp(m, "rng.e", e_ty);
+		val lv = self.on_expr(val_e);
+		val ls = self.on_expr(start_e);
+		val le = self.on_expr(end_e);
 
-		var stmts = List<StmtId>();
-		stmts += self.local_init(m, vl, Option<ExprId>.SOME(lv), span);
-		stmts += self.local_init(m, sl, Option<ExprId>.SOME(ls), span);
-		stmts += self.local_init(m, el, Option<ExprId>.SOME(le), span);
+		return Ir.block_expr(Ir.bool_ty()) { ->
+			val vl = Ir.let_tmp("rng.v", lv);
+			val sl = Ir.let_tmp("rng.s", ls);
+			val el = Ir.let_tmp("rng.e", le);
+			val v = vl.load();
+			val s = sl.load();
+			val e = el.load();
 
-		val bool_t = m.bool_ty();
-		val v_r = self.load_local(m, vl, span);
-		val s_r = self.load_local(m, sl, span);
-		val e_r = self.load_local(m, el, span);
-
-		val fwd_lo = self.binary(m, BinaryOp.GE, v_r, s_r, bool_t, is_u, false, span);
-		val fwd_hi = self.binary(m, if (inclusive) BinaryOp.LE else BinaryOp.LT, v_r, e_r, bool_t, is_u, false, span);
-		val fwd = self.binary(m, BinaryOp.BIT_AND, fwd_lo, fwd_hi, bool_t, false, false, span);
-
-		val rev_lo = self.binary(m, BinaryOp.LE, v_r, s_r, bool_t, is_u, false, span);
-		val rev_hi = self.binary(m, if (inclusive) BinaryOp.GE else BinaryOp.GT, v_r, e_r, bool_t, is_u, false, span);
-		val rev = self.binary(m, BinaryOp.BIT_AND, rev_lo, rev_hi, bool_t, false, false, span);
-
-		val hit = self.binary(m, BinaryOp.BIT_OR, fwd, rev, bool_t, false, false, span);
-		return self.block_expr(m, stmts, Option<ExprId>.SOME(hit), bool_t, false, span);
+			val fwd = v.ge(s, is_u).and(if (inclusive) v.le(e, is_u) else v.lt(e, is_u));
+			val rev = v.le(s, is_u).and(if (inclusive) v.ge(e, is_u) else v.gt(e, is_u));
+			yield fwd.or(rev);
+		};
 	}
 
 }
 
-fn pt_rewrite_expr(fb: &FnBuilder, m: &Module, eid: ExprId): ExprId {
-	val ex = m.fn_expr(fb.fid, eid);
-	when (ex.kind) {
-		is .TagTest tt -> return fb.lower_tag_test(m, tt.subject, tt.check, tt.alias_local, ex.span);
-		is .RangeTest rt -> return fb.lower_range_test(m, rt.val_expr, rt.start_expr, rt.end_expr, rt.inclusive, rt.is_unsigned, ex.span);
-		else -> {}
-	}
-	return fb.rewrite_expr_children(m, eid, ::pt_rewrite_expr, ::pt_rewrite_stmt);
-}
+impl IrRewriter for PatternLowerer {
 
-fn pt_rewrite_stmt(fb: &FnBuilder, m: &Module, sid: StmtId): StmtId =>
-	fb.rewrite_stmt_children(m, sid, ::pt_rewrite_expr, ::pt_rewrite_stmt);
+	fn on_expr(&self, eid: ExprId): ExprId {
+		val ex = Ir.expr(eid);
+		return when (ex.kind) {
+			is .TagTest tt -> Ir.at_expr(ex.span) { ->
+				yield self.lower_tag_test(tt.subject, tt.check, tt.alias_local);
+			};
+			is .RangeTest rt -> Ir.at_expr(ex.span) { ->
+				yield self.lower_range_test(
+					rt.val_expr, rt.start_expr, rt.end_expr, rt.inclusive, rt.is_unsigned
+				);
+			};
+			else -> walk_expr(self, eid);
+		};
+	}
+
+	fn on_stmt(&self, sid: StmtId): StmtId => walk_stmt(self, sid);
+
+}
 
 pub fn run_lower_patterns(m: &Module): !IrPassError {
-	for (fi in 0..<m.functions.len) {
-		val fid = FunctionId(fi as u32);
-		val body_opt = m.fn_body(fid);
-		if (body_opt is .NONE) continue;
-		val body = body_opt ?: StmtId(0);
-		var fb = FnBuilder(fid);
-		fb.next_tmp = m.fn_local_count(fid) as u32;
-		val new_body = pt_rewrite_stmt(fb, m, body);
-		m.set_fn_body(fid, new_body);
-	}
+	m.transform_fns { _fid, body ->
+		var lr = PatternLowerer();
+		yield lr.on_stmt(body);
+	};
 }

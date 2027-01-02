@@ -1,9 +1,7 @@
 mod compiler.ir.passes;
 
-use std.collections.List;
 use std.option.Option;
 
-use compiler.core.Span;
 use compiler.ir.*;
 
 /*
@@ -16,153 +14,118 @@ use compiler.ir.*;
  * ============================================================================
  */
 
-impl FnBuilder {
-
-	fn eu_exit_stmt(*self, m: &Module, span: Span): StmtId {
-		val args = List<ExprId>(self.i32_lit(m, 1, span));
-		return self.stmt_expr(m, self.call_intrinsic(m, Intrinsic.EXIT, args, m.void_ty(), span), span);
-	}
-
-	fn eu_is_ok_expr(*self, m: &Module, eu_val: ExprId, span: Span): ExprId {
-		val args = List<ExprId>(eu_val);
-		return self.call_intrinsic(m, Intrinsic.EU_IS_OK, args, m.bool_ty(), span);
-	}
-
-	fn eu_ok_expr(*self, m: &Module, eu_val: ExprId, ok_ty: TypeId, span: Span): ExprId {
-		val args = List<ExprId>(eu_val);
-		return self.call_intrinsic(m, Intrinsic.EU_OK(ok_ty), args, ok_ty, span);
-	}
-
-	fn eu_err_expr(*self, m: &Module, eu_val: ExprId, err_ty: TypeId, span: Span): ExprId {
-		val args = List<ExprId>(eu_val);
-		return self.call_intrinsic(m, Intrinsic.EU_ERR(err_ty), args, err_ty, span);
-	}
-
+struct ErrorUnionLowerer {
+	_tag: u8 = 0
 }
 
-fn eu_rewrite_expr(fb: &FnBuilder, m: &Module, eid: ExprId): ExprId {
-	val fid = fb.fid;
-	val ex = m.fn_expr(fid, eid);
-	when (ex.kind) {
-		is .Try tr -> {
-			val op = eu_rewrite_expr(fb, m, tr.operand);
-			val op_ty = m.fn_expr(fid, op).ty;
-			val err_ty = when (m[op_ty].kind) {
-				is .ErrorUnion eu -> eu.err_ty;
-				else -> m.i32_ty();
+impl IrRewriter for ErrorUnionLowerer {
+
+	fn on_expr(&self, eid: ExprId): ExprId {
+		val ex = Ir.expr(eid);
+		return when (ex.kind) {
+			is .Try tr -> Ir.at_expr(ex.span) { ->
+				val m = Ir.module();
+				val op = self.on_expr(tr.operand);
+				val op_ty = op.ty();
+				val err_ty = when (m[op_ty].kind) {
+					is .ErrorUnion eu -> eu.err_ty;
+					else -> Ir.i32_ty();
+				};
+				yield Ir.block_expr_opt(ex.ty) { ->
+					val tmp = Ir.let_tmp("try.eu", op);
+					Ir.if_then(Ir.eu_is_ok(tmp.load()).not()) { ->
+						if (tr.target_is_main_result || Ir.is_entry()) {
+							Ir.exit(1);
+						} else {
+							val ev = Ir.eu_err(tmp.load(), err_ty);
+							Ir.ret(Ir.wrap_err(Ir.ret_ty(), ev, tr.fail_loc));
+						}
+					};
+					yield if (Ir.is_void(tr.ok_ty)) Option<ExprId>.NONE
+						else Option<ExprId>.SOME(Ir.eu_ok(tmp.load(), tr.ok_ty));
+				};
 			};
-			val tmp = fb.add_temp(m, "try.eu", op_ty);
-			val is_err = fb.unary(m, UnaryOp.LOGICAL_NOT, fb.eu_is_ok_expr(m, fb.load_local(m, tmp, ex.span), ex.span), m.bool_ty(), ex.span);
-			var err_stmt = fb.eu_exit_stmt(m, ex.span);
-			if (!(tr.target_is_main_result || m.fn_is_entry(fid))) {
-				val ev = fb.eu_err_expr(m, fb.load_local(m, tmp, ex.span), err_ty, ex.span);
-				val wrapped = fb.eu_wrap(m, m.fn_ret_ty(fid), false, Option<ExprId>.SOME(ev), false, tr.fail_loc, ex.span);
-				err_stmt = fb.ret(m, Option<ExprId>.SOME(wrapped), ex.span);
-			}
-			var stmts = List<StmtId>();
-			stmts += fb.local_init(m, tmp, Option<ExprId>.SOME(op), ex.span);
-			stmts += fb.if_stmt(m, is_err, err_stmt, .NONE, ex.span);
-			val tail = if (m[tr.ok_ty].is_void()) Option<ExprId>.NONE
-				else Option<ExprId>.SOME(fb.eu_ok_expr(m, fb.load_local(m, tmp, ex.span), tr.ok_ty, ex.span));
-			return fb.block_expr(m, stmts, tail, ex.ty, false, ex.span);
-		}
-		is .Unwrap uw -> {
-			val op = eu_rewrite_expr(fb, m, uw.operand);
-			val op_ty = m.fn_expr(fid, op).ty;
-			if (m[op_ty].kind is ValueTypeKind.ErrorUnion) {
-				val tmp = fb.add_temp(m, "uw.eu", op_ty);
-				val is_err = fb.unary(m, UnaryOp.LOGICAL_NOT, fb.eu_is_ok_expr(m, fb.load_local(m, tmp, ex.span), ex.span), m.bool_ty(), ex.span);
-				var stmts = List<StmtId>();
-				stmts += fb.local_init(m, tmp, Option<ExprId>.SOME(op), ex.span);
-				stmts += fb.if_stmt(m, is_err, fb.eu_exit_stmt(m, ex.span), .NONE, ex.span);
-				val tail = if (m[ex.ty].is_void()) Option<ExprId>.NONE
-					else Option<ExprId>.SOME(fb.eu_ok_expr(m, fb.load_local(m, tmp, ex.span), ex.ty, ex.span));
-				return fb.block_expr(m, stmts, tail, ex.ty, false, ex.span);
-			}
-			return op;
-		}
-		is .Catch ct -> {
-			val op = eu_rewrite_expr(fb, m, ct.operand);
-			val op_ty = m.fn_expr(fid, op).ty;
-			var ok_ty = m.void_ty();
-			var err_ty = m.i32_ty();
-			if (m[op_ty].kind is ValueTypeKind.ErrorUnion eu) {
-				ok_ty = eu.ok_ty;
-				err_ty = eu.err_ty;
-			}
-			val is_void = m[ex.ty].is_void();
-			val tmp = fb.add_temp(m, "cat.eu", op_ty);
-			var stmts = List<StmtId>(fb.local_init(m, tmp, Option<ExprId>.SOME(op), ex.span));
-			var res_opt = Option<LocalId>.NONE;
-			if (!is_void) {
-				val rl = fb.add_temp(m, "cat.r", ex.ty);
-				res_opt = Option<LocalId>.SOME(rl);
-				stmts += fb.local_init(m, rl, Option<ExprId>.NONE, ex.span);
-			}
-
-			var ok_stmt = fb.empty_block(m, ex.span);
-			if (res_opt is .SOME rl) {
-				var ok_val = fb.eu_ok_expr(m, fb.load_local(m, tmp, ex.span), ok_ty, ex.span);
-				if (m[ex.ty].kind is ValueTypeKind.ErrorUnion) {
-					if (ex.ty == op_ty) {
-						ok_val = fb.load_local(m, tmp, ex.span);
-					} else {
-						val inner_ok = if (m[ok_ty].is_void()) Option<ExprId>.NONE
-							else Option<ExprId>.SOME(fb.eu_ok_expr(m, fb.load_local(m, tmp, ex.span), ok_ty, ex.span));
-						ok_val = fb.eu_wrap(m, ex.ty, true, inner_ok, false, Option<FaultLoc>.NONE, ex.span);
-					}
+			is .Unwrap uw -> Ir.at_expr(ex.span) { ->
+				val op = self.on_expr(uw.operand);
+				if (Ir.module()[op.ty()].kind is ValueTypeKind.ErrorUnion) {
+					yield Ir.block_expr_opt(ex.ty) { ->
+						val tmp = Ir.let_tmp("uw.eu", op);
+						Ir.if_then(Ir.eu_is_ok(tmp.load()).not()) { ->
+							Ir.exit(1);
+						};
+						yield if (Ir.is_void(ex.ty)) Option<ExprId>.NONE
+							else Option<ExprId>.SOME(Ir.eu_ok(tmp.load(), ex.ty));
+					};
 				}
-				ok_stmt = fb.assign_local(m, rl.value, ok_val, ex.span);
-			}
-
-			var err_stmts = List<StmtId>();
-			if (ct.err_local is .SOME el) {
-				val ev = fb.eu_err_expr(m, fb.load_local(m, tmp, ex.span), err_ty, ex.span);
-				err_stmts += fb.local_init(m, el.value, Option<ExprId>.SOME(ev), ex.span);
-			}
-			when (ct.handler) {
-				is .Stmt hs -> {
-					val lstmt = eu_rewrite_stmt(fb, m, hs.stmt);
-					if (res_opt is .SOME rl) {
-						val yblk = fb.yield_block(m, lstmt, ex.ty, ex.span);
-						err_stmts += fb.assign_local(m, rl.value, yblk, ex.span);
-					} else {
-						err_stmts += lstmt;
-					}
-				}
-				is .Expr he -> {
-					val hv = eu_rewrite_expr(fb, m, he.expr);
-					if (res_opt is .SOME rl) err_stmts += fb.assign_local(m, rl.value, hv, ex.span);
-					else err_stmts += fb.stmt_expr(m, hv, ex.span);
-				}
-			}
-			val err_blk = fb.stmt_block(m, err_stmts, ex.span);
-			val cond = fb.eu_is_ok_expr(m, fb.load_local(m, tmp, ex.span), ex.span);
-			stmts += fb.if_stmt(m, cond, ok_stmt, Option<StmtId>.SOME(err_blk), ex.span);
-
-			val tail = when (res_opt) {
-				is .SOME rl -> Option<ExprId>.SOME(fb.load_local(m, rl.value, ex.span));
-				is .NONE -> .NONE;
+				yield op;
 			};
-			return fb.block_expr(m, stmts, tail, ex.ty, false, ex.span);
-		}
-		else -> {}
+			is .Catch ct -> Ir.at_expr(ex.span) { ->
+				val op = self.on_expr(ct.operand);
+				val op_ty = op.ty();
+				var ok_ty = Ir.void_ty();
+				var err_ty = Ir.i32_ty();
+				if (Ir.module()[op_ty].kind is ValueTypeKind.ErrorUnion eu) {
+					ok_ty = eu.ok_ty;
+					err_ty = eu.err_ty;
+				}
+				val is_void = Ir.is_void(ex.ty);
+				yield Ir.block_expr_opt(ex.ty) { ->
+					val tmp = Ir.let_tmp("cat.eu", op);
+					val res_opt = if (is_void) Option<LocalId>.NONE
+						else Option<LocalId>.SOME(Ir.let_uninit("cat.r", ex.ty));
+
+					Ir.if_then(Ir.eu_is_ok(tmp.load())) { ->
+						if (res_opt is .SOME rl) {
+							var ok_val = Ir.eu_ok(tmp.load(), ok_ty);
+							if (Ir.module()[ex.ty].kind is ValueTypeKind.ErrorUnion) {
+								if (ex.ty == op_ty) {
+									ok_val = tmp.load();
+								} else {
+									val inner_ok = if (Ir.is_void(ok_ty)) Option<ExprId>.NONE
+										else Option<ExprId>.SOME(Ir.eu_ok(tmp.load(), ok_ty));
+									ok_val = Ir.wrap_ok(ex.ty, inner_ok);
+								}
+							}
+							rl.value.set(ok_val);
+						}
+					}.else_do { ->
+						if (ct.err_local is .SOME el) {
+							el.value.init(Ir.eu_err(tmp.load(), err_ty));
+						}
+						when (ct.handler) {
+							is .Stmt hs -> {
+								val lstmt = self.on_stmt(hs.stmt);
+								if (res_opt is .SOME rl) {
+									rl.value.set(Ir.yield_block_stmt(ex.ty, lstmt));
+								} else {
+									Ir.emit_stmt(lstmt);
+								}
+							}
+							is .Expr he -> {
+								val hv = self.on_expr(he.expr);
+								if (res_opt is .SOME rl) rl.value.set(hv);
+								else Ir.emit(hv);
+							}
+						}
+					};
+
+					yield when (res_opt) {
+						is .SOME rl -> Option<ExprId>.SOME(rl.value.load());
+						is .NONE -> .NONE;
+					};
+				};
+			};
+			else -> walk_expr(self, eid);
+		};
 	}
-	return fb.rewrite_expr_children(m, eid, ::eu_rewrite_expr, ::eu_rewrite_stmt);
-}
 
-fn eu_rewrite_stmt(fb: &FnBuilder, m: &Module, sid: StmtId): StmtId =>
-	fb.rewrite_stmt_children(m, sid, ::eu_rewrite_expr, ::eu_rewrite_stmt);
+	fn on_stmt(&self, sid: StmtId): StmtId => walk_stmt(self, sid);
+
+}
 
 pub fn run_lower_error_union(m: &Module): !IrPassError {
-	for (fi in 0..<m.functions.len) {
-		val fid = FunctionId(fi as u32);
-		val body_opt = m.fn_body(fid);
-		if (body_opt is .NONE) continue;
-		val body = body_opt ?: StmtId(0);
-		var fb = FnBuilder(fid);
-		fb.next_tmp = m.fn_local_count(fid) as u32;
-		val new_body = eu_rewrite_stmt(fb, m, body);
-		m.set_fn_body(fid, new_body);
-	}
+	m.transform_fns { _fid, body ->
+		var lr = ErrorUnionLowerer();
+		yield lr.on_stmt(body);
+	};
 }
