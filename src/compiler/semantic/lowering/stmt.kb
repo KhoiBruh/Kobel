@@ -109,6 +109,24 @@ impl IrLowerer {
 			is AstStmtKind.Break -> Ir.make_break();
 			is AstStmtKind.Continue -> Ir.make_continue();
 			is AstStmtKind.Yield ys -> {
+				val target_is_void = if (!self.yield_ty_stack.empty())
+					self.ir[self.yield_ty_stack[self.yield_ty_stack.len - 1]].is_void()
+					else Ir.is_void(Ir.ret_ty());
+				if (ys.is_implicit && target_is_void) {
+					if (ys.value is .SOME yv) {
+						if (self.ast.expr(yv.value).kind is AstExprKind.When we) {
+							val subj_opt: Option<IrExprId> = when (we.condition) {
+								is .SOME wc -> .SOME(self.lower_expr(wc.value, false)?);
+								is .NONE -> .NONE;
+							};
+							val arms = self.lower_when_arms(we.condition, we.arms, true, self.ir.void_ty())?;
+							yield Ir.make_match_stmt(subj_opt, arms);
+						}
+						val e = self.lower_expr(yv.value, false)?;
+						yield Ir.make_expr_stmt(e);
+					}
+					yield Ir.make_yield(Option<IrExprId>.NONE);
+				}
 				var opt_v = Option<IrExprId>.NONE;
 				if (ys.value is .SOME yv) {
 					var v = self.lower_expr(yv.value, true)?;
@@ -601,7 +619,7 @@ impl IrLowerer {
 		}
 
 		val tgt_sp = self.ast.expr_span(asgn.target);
-		val lhs_load = Ir.at_expr(tgt_sp) { -> tgt_pl.load() };
+		val lhs_load = Ir.at_expr(tgt_sp) { tgt_pl.load() };
 		if (asgn.op == TokenType.PLUS_EQUAL && tgt_ty == self.ir.str_ty()) {
 			val rhs_e = self.lower_expr(asgn.value, false)?;
 			val cat = Ir.intrinsic(Intrinsic.STR_CONCAT, tgt_ty, lhs_load, rhs_e);
@@ -639,7 +657,7 @@ impl IrLowerer {
 		}
 		val tgt_pl = self.lower_place(upd.target)?;
 		val tgt_ty = tgt_pl.ty();
-		val lhs_load = Ir.at_expr(self.ast.expr_span(upd.target)) { -> tgt_pl.load() };
+		val lhs_load = Ir.at_expr(self.ast.expr_span(upd.target)) { tgt_pl.load() };
 		val is_f = self.ir[tgt_ty].is_float();
 		val one = if (is_f) Ir.float(1.0, tgt_ty)
 			else Ir.int(1, tgt_ty, !self.is_type_unsigned(tgt_ty));
@@ -663,8 +681,8 @@ impl IrLowerer {
 		val rsp = self.ast.expr_span(rv);
 		if (self.cur_is_entry || self.ir[ret_ty].is_void()) {
 			val v = self.lower_expr(rv, false)?;
-			return Ir.capture_block { ->
-				Ir.at(rsp) { -> Ir.emit(v); };
+			return Ir.capture_block {
+				Ir.at(rsp) { Ir.emit(v); };
 				Ir.ret_void();
 			};
 		}

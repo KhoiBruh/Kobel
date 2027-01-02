@@ -165,6 +165,17 @@ impl BodyChecker {
 			val saved_in_main = self.ctx.flow.in_main_fn;
 			val saved_in_unpack = self.ctx.flow.in_unpack_fn;
 			val saved_fn_disp = self.ctx.flow.fn_display_name;
+			val saved_loop_depth = self.ctx.flow.loop_depth;
+			val saved_defer_depth = self.ctx.flow.defer_depth;
+			val saved_when_depth = self.ctx.flow.when_depth;
+			val saved_when_subj = self.ctx.flow.when_subject;
+			val saved_in_lambda = self.ctx.closure.in_lambda;
+			val saved_lam_scope = self.ctx.closure.scope;
+			val saved_lam_ret = self.ctx.closure.return_type;
+			val saved_lam_yield = self.ctx.closure.has_yield;
+			val saved_lam_infer = self.ctx.closure.inferring_return;
+			val saved_lam_caps = self.ctx.closure.captures.clone();
+			val saved_expected = self.ctx.expected;
 			self.ctx.flow.return_type = Option<TypeId>.SOME(fn_info.return_type);
 			self.ctx.infer.fn_return = (!has_ret_type && fn_name != "main");
 			self.ctx.flow.catch_yield_expected = Option<TypeId>.NONE;
@@ -172,10 +183,32 @@ impl BodyChecker {
 			self.ctx.flow.in_main_fn = (fn_name == "main");
 			self.ctx.flow.in_unpack_fn = (f.operator && f.name == "unpack");
 			self.ctx.flow.fn_display_name = self.display_fn_name(fn_name, fn_mod, f);
+			self.ctx.flow.loop_depth = 0;
+			self.ctx.flow.defer_depth = 0;
+			self.ctx.flow.when_depth = 0;
+			self.ctx.flow.when_subject = Option<ExprId>.NONE;
+			self.ctx.closure.in_lambda = false;
+			self.ctx.closure.scope = Option<ScopeId>.NONE;
+			self.ctx.closure.return_type = Option<TypeId>.NONE;
+			self.ctx.closure.has_yield = false;
+			self.ctx.closure.inferring_return = false;
+			self.ctx.closure.captures = List<LambdaCapture>();
+			self.ctx.expected = ExpectedCtx();
 			defer {
 				self.ctx.flow.in_main_fn = saved_in_main;
 				self.ctx.flow.in_unpack_fn = saved_in_unpack;
 				self.ctx.flow.fn_display_name = saved_fn_disp;
+				self.ctx.flow.loop_depth = saved_loop_depth;
+				self.ctx.flow.defer_depth = saved_defer_depth;
+				self.ctx.flow.when_depth = saved_when_depth;
+				self.ctx.flow.when_subject = saved_when_subj;
+				self.ctx.closure.in_lambda = saved_in_lambda;
+				self.ctx.closure.scope = saved_lam_scope;
+				self.ctx.closure.return_type = saved_lam_ret;
+				self.ctx.closure.has_yield = saved_lam_yield;
+				self.ctx.closure.inferring_return = saved_lam_infer;
+				self.ctx.closure.captures = saved_lam_caps;
+				self.ctx.expected = saved_expected;
 			}
 
 			var saved_names = List<str>();

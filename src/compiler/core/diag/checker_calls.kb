@@ -185,7 +185,7 @@ pub object CheckCallDiag {
 	pub fn multi_stmt_lambda_needs_yield(expected: str) => DiagTemplate(
 		"E4368",
 		Severity.ERROR,
-		"Multi-statement lambda expecting return type '${expected}' must return a value using 'yield'"
+		"Multi-statement lambda expecting return type '${expected}' must end with a value expression or return via 'yield'"
 	);
 
 	pub fn lambda_return_lambda() => DiagTemplate(

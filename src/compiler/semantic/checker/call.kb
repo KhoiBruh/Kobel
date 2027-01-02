@@ -431,30 +431,36 @@ impl BodyChecker {
 			return self.types.t_none();
 		}
 		val fn_info = fn_opt ?: return self.types.t_none();
-		if (lam.params.len() != fn_info.param_types.len) {
+		if (lam.has_arrow && lam.params.len() != fn_info.param_types.len) {
 			self.emit_span(sp, CheckCallDiag.lambda_param_count(fn_info.param_types.len, lam.params.len()));
 			return exp_id;
 		}
 
 		var resolved_param_types = List<TypeId>();
-		for (i in lam.params) {
-			val p = self.ast.param_at(lam.params, i);
-			val exp_pt = fn_info.param_types[i as usz];
-			var p_ty = exp_pt;
-			if (p.type_ref is .SOME pty) {
-				p_ty = self.resolve_type(pty.value);
-				if (self.types.type_kind(exp_pt) != DataType.NONE && !self.types.equals(exp_pt, p_ty)) {
-					self.emit_type(pty.value, CheckCallDiag.lambda_param_type_mismatch(p.name, self.type_display(p_ty), self.type_display(exp_pt)));
+		if (!lam.has_arrow) {
+			for (pt in fn_info.param_types) resolved_param_types += pt;
+		} else {
+			for (i in lam.params) {
+				val p = self.ast.param_at(lam.params, i);
+				val exp_pt = fn_info.param_types[i as usz];
+				var p_ty = exp_pt;
+				if (p.type_ref is .SOME pty) {
+					p_ty = self.resolve_type(pty.value);
+					if (self.types.type_kind(exp_pt) != DataType.NONE && !self.types.equals(exp_pt, p_ty)) {
+						self.emit_type(pty.value, CheckCallDiag.lambda_param_type_mismatch(p.name, self.type_display(p_ty), self.type_display(exp_pt)));
+					}
 				}
-			}
-			if (self.types.type_kind(p_ty) == DataType.NONE) {
-				self.emit_span(sp, CheckCallDiag.cannot_infer_lambda_param(p.name));
-			}
-			resolved_param_types += p_ty;
+				if (p.name != "_" && self.types.type_kind(p_ty) == DataType.NONE) {
+					self.emit_span(sp, CheckCallDiag.cannot_infer_lambda_param(p.name));
+				}
+				resolved_param_types += p_ty;
 
-			val outer_local = self.symtab.lookup_any_local(p.name);
-			if (outer_local is .SOME) {
-				self.emit_span(sp, CheckCallDiag.lambda_param_shadow(p.name));
+				if (p.name != "_") {
+					val outer_local = self.symtab.lookup_any_local(p.name);
+					if (outer_local is .SOME) {
+						self.emit_span(sp, CheckCallDiag.lambda_param_shadow(p.name));
+					}
+				}
 			}
 		}
 
@@ -486,6 +492,7 @@ impl BodyChecker {
 		self.symtab.enter_scope(false);
 		for (i in lam.params) {
 			val p = self.ast.param_at(lam.params, i);
+			if (p.name == "_") continue;
 			val p_ty = resolved_param_types[i as usz];
 			val ok = self.symtab.define(
 				Symbol(p.name, p.name, SymbolKind.PARAM, p_ty, false, false, sp.line, sp.col, Option<DeclId>.NONE)
@@ -527,15 +534,19 @@ impl BodyChecker {
 						CheckCallDiag.lambda_body_type_mismatch(self.type_display(body_ty), self.type_display(inferred_ret))
 					);
 				} else {
-					val body_ty = self.check_expr_stmt(be.id);
-					if (self.types.type_kind(body_ty) == DataType.FN) {
-						self.emit_span(b_sp, CheckCallDiag.lambda_return_lambda());
-					}
-					if (!self.ctx.closure.inferring_return && self.types.type_kind(body_ty) == DataType.ERROR_UNION) {
-						self.emit_span(b_sp, CheckCallDiag.lambda_unhandled_eu(self.type_display(body_ty)));
-					}
-					if (self.ctx.closure.inferring_return && self.types.type_kind(fn_info.return_type) == DataType.NONE) {
-						inferred_ret = body_ty;
+					if (!self.ctx.closure.inferring_return && self.ast.expr(be.id).kind is AstExprKind.When we) {
+						self.check_when_expr_as_stmt(we);
+					} else {
+						val body_ty = self.check_expr_stmt(be.id);
+						if (self.types.type_kind(body_ty) == DataType.FN) {
+							self.emit_span(b_sp, CheckCallDiag.lambda_return_lambda());
+						}
+						if (!self.ctx.closure.inferring_return && self.types.type_kind(body_ty) == DataType.ERROR_UNION) {
+							self.emit_span(b_sp, CheckCallDiag.lambda_unhandled_eu(self.type_display(body_ty)));
+						}
+						if (self.ctx.closure.inferring_return && self.types.type_kind(fn_info.return_type) == DataType.NONE) {
+							inferred_ret = body_ty;
+						}
 					}
 				}
 			}

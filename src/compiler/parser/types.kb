@@ -165,7 +165,7 @@ impl Parser {
 		val parse_ok = !type_args.empty() && !self.speculation_failed(saved);
 		val followed_by_call = parse_ok && (
 			self.check(TokenType.OPEN_PAREN)
-			|| (self.check(TokenType.OPEN_BRACE) && is_lambda_brace(self.tokens, self.current))
+			|| (self.check(TokenType.OPEN_BRACE) && (is_lambda_brace(self.tokens, self.current) || self.previous().span.line == self.peek().span.line))
 			|| (self.check(TokenType.DOT) && self.peek(1).type == TokenType.IDENTIFIER)
 		);
 

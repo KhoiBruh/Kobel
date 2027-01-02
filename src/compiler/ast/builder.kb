@@ -157,8 +157,11 @@ impl AstBuilder {
 		body: ExprOrStmt,
 		is_trailing: bool,
 		had_empty_parens: bool,
-		span: Span = Span()
-	): ExprId => self.store.add_expr(AstExprKind.Lambda(params, body, is_trailing, had_empty_parens), self.stamp(span));
+		span: Span = Span(),
+		has_arrow: bool = true
+	): ExprId => self.store.add_expr(
+		AstExprKind.Lambda(params, body, is_trailing, had_empty_parens, has_arrow), self.stamp(span)
+	);
 
 	pub fn catch_expr(&self, expr: ExprId, err_name: str, handler: ExprOrStmt, span: Span = Span()): ExprId =>
 		self.store.add_expr(AstExprKind.Catch(expr, err_name, handler), self.stamp(span));
@@ -227,8 +230,8 @@ impl AstBuilder {
 	pub fn when_stmt(&self, condition: Option<ExprId>, arms: AstRange, span: Span = Span()): StmtId =>
 		self.store.add_stmt(AstStmtKind.When(condition, arms), self.stamp(span));
 
-	pub fn yield_stmt(&self, value: Option<ExprId>, span: Span = Span()): StmtId =>
-		self.store.add_stmt(AstStmtKind.Yield(value), self.stamp(span));
+	pub fn yield_stmt(&self, value: Option<ExprId>, span: Span = Span(), is_implicit: bool = false): StmtId =>
+		self.store.add_stmt(AstStmtKind.Yield(value, is_implicit), self.stamp(span));
 
 	pub fn defer_stmt(&self, body: StmtId, span: Span = Span()): StmtId =>
 		self.store.add_stmt(AstStmtKind.Defer(body), self.stamp(span));

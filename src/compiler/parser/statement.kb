@@ -33,6 +33,131 @@ impl Parser {
 		return self.builder.block(self.builder.push_stmts(statements), open_brace.span);
 	}
 
+	fn stmt_contains_yield_or_diverge(*self, sid: StmtId): bool {
+		val sk = self.ast.stmt(sid).kind;
+		return when (sk) {
+			is AstStmtKind.Yield, AstStmtKind.Return, AstStmtKind.Break, AstStmtKind.Continue -> true;
+			is AstStmtKind.Block blk -> {
+				for (i in blk.statements) {
+					if (self.stmt_contains_yield_or_diverge(self.ast.stmt_at(blk.statements, i))) yield true;
+				}
+				yield false;
+			}
+			is AstStmtKind.If ifs -> {
+				if (self.stmt_contains_yield_or_diverge(ifs.then_branch)) yield true;
+				if (ifs.else_branch is .SOME eb) yield self.stmt_contains_yield_or_diverge(eb.value);
+				yield false;
+			}
+			is AstStmtKind.When ws -> {
+				for (i in ws.arms) {
+					val arm = self.ast.when_arm_at(ws.arms, i);
+					if (arm.body is ExprOrStmt.Stmt bs && self.stmt_contains_yield_or_diverge(bs.id)) yield true;
+				}
+				yield false;
+			}
+			else -> false;
+		};
+	}
+
+	fn when_expr_has_non_yielding_block_arm(*self, eid: ExprId): bool {
+		if (self.ast.expr(eid).kind is AstExprKind.When we) {
+			for (i in we.arms) {
+				val arm = self.ast.when_arm_at(we.arms, i);
+				if (arm.body is ExprOrStmt.Stmt bs) {
+					if (!self.stmt_contains_yield_or_diverge(bs.id)) return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	// Parses statements inside a yield-capable block (lambda body, `when`
+	// expression block arm, or `!:` catch block) until `}` without consuming `}`.
+	// A final expression with no trailing `;` becomes an implicit `Yield`.
+	pub fn parse_yield_block_stmts(&self): List<StmtId> {
+		var statements = List<StmtId>();
+
+		while (!self.is_end() && !self.check(TokenType.CLOSE_BRACE)) {
+			val start_idx = self.current;
+			val prev_errors = self.errors.len;
+			val start = self.peek();
+
+			when (start.type) {
+				TokenType.OPEN_BRACE, TokenType.KW_VAL, TokenType.KW_VAR,
+				TokenType.KW_WHILE, TokenType.KW_FOR, TokenType.KW_RETURN,
+				TokenType.KW_DEFER, TokenType.KW_BREAK, TokenType.KW_CONTINUE,
+				TokenType.KW_YIELD -> {
+					statements += self.parse_statement();
+				}
+				TokenType.KW_IF -> {
+					val saved = self.begin_speculation();
+					val trial = self.parse_expression_bp(0);
+					if (!self.speculation_failed(saved) && self.check(TokenType.CLOSE_BRACE)) {
+						self.commit_speculation(saved);
+						statements += self.builder.yield_stmt(
+							Option<ExprId>.SOME(trial), self.ast.expr_span(trial), true
+						);
+						break;
+					}
+					self.abort_speculation(saved);
+					statements += self.parse_if_stmt();
+				}
+				TokenType.KW_WHEN -> {
+					val saved = self.begin_speculation();
+					val trial = self.parse_expression_bp(0);
+					if (
+						!self.speculation_failed(saved)
+						&& self.check(TokenType.CLOSE_BRACE)
+						&& !self.when_expr_has_non_yielding_block_arm(trial)
+					) {
+						self.commit_speculation(saved);
+						statements += self.builder.yield_stmt(
+							Option<ExprId>.SOME(trial), self.ast.expr_span(trial), true
+						);
+						break;
+					}
+					self.abort_speculation(saved);
+					statements += self.parse_when_stmt();
+				}
+				else -> {
+					if (
+						start.type == TokenType.IDENTIFIER && start.text == "type"
+						&& self.peek(1).type == TokenType.IDENTIFIER
+						&& self.peek(2).type in [TokenType.EQUAL, TokenType.OPEN_PAREN, TokenType.LESS]
+					) {
+						self.emit(start, ParseDiag.type_decl_top_level_only());
+						self.parse_type_decl(false);
+						statements += self.builder.break_stmt(start.span);
+					} else {
+						val expr = self.parse_expression_bp(0);
+						if (self.check(TokenType.CLOSE_BRACE)) {
+							statements += self.builder.yield_stmt(
+								Option<ExprId>.SOME(expr), self.ast.expr_span(expr), true
+							);
+							break;
+						}
+						self.consume_diag(TokenType.SEMI_COLON, ParseDiag.expected_semi_expr_stmt());
+						statements += self.builder.expr_stmt(expr, start.span);
+					}
+				}
+			}
+
+			if (self.current == start_idx && !self.pending_gt) {
+				if (self.errors.len > prev_errors) self.synchronize_stmt();
+				else self.ensure_progress(start_idx);
+			}
+		}
+
+		return statements;
+	}
+
+	pub fn parse_yield_block_stmt(&self): StmtId {
+		val open_brace = self.consume_diag(TokenType.OPEN_BRACE, ParseDiag.expected_lbrace());
+		val statements = self.parse_yield_block_stmts();
+		self.consume_diag(TokenType.CLOSE_BRACE, ParseDiag.expected_rbrace_block());
+		return self.builder.block(self.builder.push_stmts(statements), open_brace.span);
+	}
+
 	// name_list := IDENT (',' IDENT)* ','?   ('(' already consumed, ')' consumed here)
 	pub fn parse_name_list(&self): List<str> {
 		var names = List<str>();

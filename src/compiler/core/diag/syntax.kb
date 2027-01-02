@@ -567,6 +567,12 @@ pub object ParseDiag {
 		"E2126", Severity.ERROR, "Expected '}' after if expression branch"
 	);
 
+	pub fn empty_lambda_arrow() => DiagTemplate(
+		"E2127",
+		Severity.ERROR,
+		"Empty lambda arrow '->' is not allowed; omit '->' and write '{ ... }'"
+	);
+
 	// Statements
 	pub fn expected_lbrace() => DiagTemplate(
 		"E2150", Severity.ERROR, "Expected '{'"

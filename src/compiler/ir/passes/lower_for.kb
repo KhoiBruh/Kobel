@@ -24,8 +24,8 @@ impl ForLowerer {
 	fn inject_continue_place(&self, pid: PlaceId, step: StmtId): PlaceId {
 		val pl = Ir.place(pid);
 		if (pl.kind is PlaceKind.Local || pl.kind is PlaceKind.Global) return pid;
-		return Ir.at_place(pl.span) { ->
-			yield when (pl.kind) {
+		return Ir.at_place(pl.span) {
+			when (pl.kind) {
 				is .Deref d -> self.inject_continue_expr(d.ptr, step).deref(pl.ty);
 				is .Field fl -> self.inject_continue_place(fl.base, step).field(fl.sid, fl.field_idx, pl.ty);
 				is .EnumPayloadField ep -> self.inject_continue_place(ep.base, step).enum_payload(
@@ -37,7 +37,7 @@ impl ForLowerer {
 				);
 				is .TempValue tv -> self.inject_continue_expr(tv.expr, step).temp_place();
 				else -> pid;
-			};
+			}
 		};
 	}
 
@@ -61,14 +61,14 @@ impl ForLowerer {
 	fn inject_continue_expr(&self, eid: ExprId, step: StmtId): ExprId {
 		val ex = Ir.expr(eid);
 		return when (ex.kind) {
-			is .Catch ct -> Ir.at_expr(ex.span) { ->
+			is .Catch ct -> Ir.at_expr(ex.span) {
 				val h = when (ct.handler) {
 					is .Expr he -> CatchHandler.Expr(self.inject_continue_expr(he.expr, step));
 					is .Stmt hs -> CatchHandler.Stmt(self.inject_continue_stmt(hs.stmt, step));
 				};
-				yield Ir.catch_expr(self.inject_continue_expr(ct.operand, step), ct.err_local, h, ex.ty);
+				Ir.catch_expr(self.inject_continue_expr(ct.operand, step), ct.err_local, h, ex.ty)
 			};
-			is .Elvis el -> Ir.at_expr(ex.span) { ->
+			is .Elvis el -> Ir.at_expr(ex.span) {
 				val re: Option<ExprId> = when (el.rhs_expr) {
 					is .SOME r -> .SOME(self.inject_continue_expr(r.value, step));
 					is .NONE -> .NONE;
@@ -77,24 +77,24 @@ impl ForLowerer {
 					is .SOME s -> .SOME(self.inject_continue_stmt(s.value, step));
 					is .NONE -> .NONE;
 				};
-				yield Ir.elvis_expr(self.inject_continue_expr(el.lhs, step), re, rs, ex.ty);
+				Ir.elvis_expr(self.inject_continue_expr(el.lhs, step), re, rs, ex.ty)
 			};
-			is .If ie -> Ir.at_expr(ex.span) { ->
-				yield Ir.if_expr(
+			is .If ie -> Ir.at_expr(ex.span) {
+				Ir.if_expr(
 					self.inject_continue_expr(ie.cond, step),
 					self.inject_continue_expr(ie.then_expr, step),
 					self.inject_continue_expr(ie.else_expr, step),
 					ex.ty
-				);
+				)
 			};
-			is .Match mt -> Ir.at_expr(ex.span) { ->
+			is .Match mt -> Ir.at_expr(ex.span) {
 				val subj: Option<ExprId> = when (mt.subject) {
 					is .SOME s -> .SOME(self.inject_continue_expr(s.value, step));
 					is .NONE -> .NONE;
 				};
-				yield Ir.match_expr(subj, self.inject_continue_arms(mt.arms, step), ex.ty);
+				Ir.match_expr(subj, self.inject_continue_arms(mt.arms, step), ex.ty)
 			};
-			is .Block blk -> Ir.at_expr(ex.span) { ->
+			is .Block blk -> Ir.at_expr(ex.span) {
 				var nstmts = List<StmtId>();
 				for (i in blk.stmts) {
 					nstmts += self.inject_continue_stmt(Ir.stmt_item(blk.stmts, i), step);
@@ -103,7 +103,7 @@ impl ForLowerer {
 					is .SOME t -> .SOME(self.inject_continue_expr(t.value, step));
 					is .NONE -> .NONE;
 				};
-				yield Ir.block_expr_raw(Ir.push_stmts(nstmts), tail, blk.catches_yield, ex.ty);
+				Ir.block_expr_raw(Ir.push_stmts(nstmts), tail, blk.catches_yield, ex.ty)
 			};
 			else -> eid;
 		};
@@ -112,55 +112,55 @@ impl ForLowerer {
 	fn inject_continue_stmt(&self, sid: StmtId, step: StmtId): StmtId {
 		val st = Ir.stmt(sid);
 		return when (st.kind) {
-			is .Continue -> Ir.at_stmt(st.span) { ->
-				yield Ir.capture_block { ->
+			is .Continue -> Ir.at_stmt(st.span) {
+				Ir.capture_block {
 					Ir.emit_stmt(Ir.clone_stmt(step));
 					Ir.cont();
-				};
+				}
 			};
 			// Never cross nested loop boundaries when injecting `continue` steps.
 			is .While, .For -> sid;
-			is .Block b -> Ir.at_stmt(st.span) { ->
-				yield Ir.capture_block { ->
+			is .Block b -> Ir.at_stmt(st.span) {
+				Ir.capture_block {
 					for (i in b.stmts) {
 						Ir.emit_stmt(self.inject_continue_stmt(Ir.stmt_item(b.stmts, i), step));
 					}
-				};
+				}
 			};
-			is .Expr e -> Ir.at_stmt(st.span) { -> Ir.make_expr_stmt(self.inject_continue_expr(e.expr, step)) };
-			is .LocalInit li -> Ir.at_stmt(st.span) { ->
+			is .Expr e -> Ir.at_stmt(st.span) { Ir.make_expr_stmt(self.inject_continue_expr(e.expr, step)) };
+			is .LocalInit li -> Ir.at_stmt(st.span) {
 				val init: Option<ExprId> = when (li.init) {
 					is .SOME iv -> .SOME(self.inject_continue_expr(iv.value, step));
 					is .NONE -> .NONE;
 				};
-				yield Ir.make_local_init(li.local, init);
+				Ir.make_local_init(li.local, init)
 			};
-			is .Assign a -> Ir.at_stmt(st.span) { ->
-				yield Ir.make_assign(
+			is .Assign a -> Ir.at_stmt(st.span) {
+				Ir.make_assign(
 					self.inject_continue_place(a.place, step),
 					self.inject_continue_expr(a.value, step),
 					a.drop_before, a.reactivate
-				);
+				)
 			};
-			is .If ifs -> Ir.at_stmt(st.span) { ->
+			is .If ifs -> Ir.at_stmt(st.span) {
 				val el: Option<StmtId> = when (ifs.else_stmt) {
 					is .SOME e -> .SOME(self.inject_continue_stmt(e.value, step));
 					is .NONE -> .NONE;
 				};
-				yield Ir.make_if(
+				Ir.make_if(
 					self.inject_continue_expr(ifs.cond, step),
 					self.inject_continue_stmt(ifs.then_stmt, step),
 					el
-				);
+				)
 			};
-			is .Match mt -> Ir.at_stmt(st.span) { ->
+			is .Match mt -> Ir.at_stmt(st.span) {
 				val subj: Option<ExprId> = when (mt.subject) {
 					is .SOME s -> .SOME(self.inject_continue_expr(s.value, step));
 					is .NONE -> .NONE;
 				};
-				yield Ir.make_match_stmt(subj, self.inject_continue_arms(mt.arms, step));
+				Ir.make_match_stmt(subj, self.inject_continue_arms(mt.arms, step))
 			};
-			is .Defer d -> Ir.at_stmt(st.span) { -> Ir.make_defer(self.inject_continue_stmt(d.body, step)) };
+			is .Defer d -> Ir.at_stmt(st.span) { Ir.make_defer(self.inject_continue_stmt(d.body, step)) };
 			else -> sid;
 		};
 	}
@@ -179,7 +179,7 @@ impl ForLowerer {
 		};
 		val lowered_body = self.on_stmt(info.body);
 
-		return Ir.capture_block { ->
+		return Ir.capture_block {
 			var cond = ExprId(0);
 			var step_stmt = StmtId(0);
 
@@ -188,7 +188,7 @@ impl ForLowerer {
 				val n_tmp = Ir.new_temp("__for_n", usz_ty);
 				n_tmp.init(end_e);
 				info.idx_local.init(Ir.int(0, usz_ty, false));
-				step_stmt = Ir.capture_block { ->
+				step_stmt = Ir.capture_block {
 					self.emit_bump(info.idx_local, BinaryOp.ADD, usz_ty, true);
 				};
 				cond = info.idx_local.load().lt(n_tmp.load(), true);
@@ -208,9 +208,9 @@ impl ForLowerer {
 				val up_tmp = Ir.let_tmp("__for_up", info.idx_local.load().le(e_tmp.load(), is_u));
 
 				if (info.kind == ForLoopKind.RANGE_OPEN) {
-					Ir.if_then(up_tmp.load()) { ->
+					Ir.if_then(up_tmp.load()) {
 						self.emit_bump(info.idx_local, BinaryOp.ADD, range_ty, is_u);
-					}.else_do { ->
+					}.else_do {
 						self.emit_bump(info.idx_local, BinaryOp.SUB, range_ty, is_u);
 					};
 				}
@@ -222,24 +222,24 @@ impl ForLowerer {
 				val init_dn_cmp = if (is_excl) info.idx_local.load().gt(e_tmp.load(), is_u)
 					else info.idx_local.load().ge(e_tmp.load(), is_u);
 
-				Ir.if_then(up_tmp.load()) { ->
+				Ir.if_then(up_tmp.load()) {
 					go_tmp.set(init_up_cmp);
-				}.else_do { ->
+				}.else_do {
 					go_tmp.set(init_dn_cmp);
 				};
 
-				step_stmt = Ir.capture_block { ->
-					Ir.if_then(up_tmp.load()) { ->
+				step_stmt = Ir.capture_block {
+					Ir.if_then(up_tmp.load()) {
 						val up_lhs = if (is_excl) info.idx_local.load().add(one, is_u) else info.idx_local.load();
 						go_tmp.set(up_lhs.lt(e_tmp.load(), is_u));
-					}.else_do { ->
+					}.else_do {
 						val dn_lhs = if (is_excl) info.idx_local.load().sub(one, is_u) else info.idx_local.load();
 						go_tmp.set(dn_lhs.gt(e_tmp.load(), is_u));
 					};
-					Ir.if_then(go_tmp.load()) { ->
-						Ir.if_then(up_tmp.load()) { ->
+					Ir.if_then(go_tmp.load()) {
+						Ir.if_then(up_tmp.load()) {
 							self.emit_bump(info.idx_local, BinaryOp.ADD, range_ty, is_u);
-						}.else_do { ->
+						}.else_do {
 							self.emit_bump(info.idx_local, BinaryOp.SUB, range_ty, is_u);
 						};
 					};
@@ -248,7 +248,7 @@ impl ForLowerer {
 			}
 
 			val body_with_cont = self.inject_continue_stmt(lowered_body, step_stmt);
-			Ir.while_loop(cond) { ->
+			Ir.while_loop(cond) {
 				if (setup_opt is .SOME es) Ir.emit_stmt(es.value);
 				Ir.emit_stmt(body_with_cont);
 				Ir.emit_stmt(step_stmt);
@@ -265,9 +265,7 @@ impl IrRewriter for ForLowerer {
 	fn on_stmt(&self, sid: StmtId): StmtId {
 		val st = Ir.stmt(sid);
 		if (st.kind is StmtKind.For fl) {
-			return Ir.at_stmt(st.span) { ->
-				yield self.lower_for(fl.for_id);
-			};
+			return Ir.at_stmt(st.span) { self.lower_for(fl.for_id) };
 		}
 		return walk_stmt(self, sid);
 	}
@@ -275,8 +273,8 @@ impl IrRewriter for ForLowerer {
 }
 
 pub fn run_lower_for(m: &Module): !IrPassError {
-	m.transform_fns { _fid, body ->
+	m.transform_fns { _, body ->
 		var lr = ForLowerer();
-		yield lr.on_stmt(body);
+		lr.on_stmt(body)
 	};
 }

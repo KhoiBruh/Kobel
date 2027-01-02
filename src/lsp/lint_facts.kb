@@ -407,7 +407,8 @@ impl LintFactsWalker {
 			is AstExprKind.Lambda lam -> {
 				self.push_scope();
 				for (i in lam.params) {
-					self.bind(self.ast.param_at(lam.params, i).name, "");
+					val pname = self.ast.param_at(lam.params, i).name;
+					if (pname != "_") self.bind(pname, "");
 				}
 				walk_es_with<LintFactsWalker>(self.ast, self, lam.body, ::lint_facts_expr, ::lint_facts_stmt);
 				self.pop_scope();

@@ -23,7 +23,7 @@ impl IrRewriter for ErrorUnionLowerer {
 	fn on_expr(&self, eid: ExprId): ExprId {
 		val ex = Ir.expr(eid);
 		return when (ex.kind) {
-			is .Try tr -> Ir.at_expr(ex.span) { ->
+			is .Try tr -> Ir.at_expr(ex.span) {
 				val m = Ir.module();
 				val op = self.on_expr(tr.operand);
 				val op_ty = op.ty();
@@ -31,9 +31,9 @@ impl IrRewriter for ErrorUnionLowerer {
 					is .ErrorUnion eu -> eu.err_ty;
 					else -> Ir.i32_ty();
 				};
-				yield Ir.block_expr_opt(ex.ty) { ->
+				Ir.block_expr_opt(ex.ty) {
 					val tmp = Ir.let_tmp("try.eu", op);
-					Ir.if_then(Ir.eu_is_ok(tmp.load()).not()) { ->
+					Ir.if_then(Ir.eu_is_ok(tmp.load()).not()) {
 						if (tr.target_is_main_result || Ir.is_entry()) {
 							Ir.exit(1);
 						} else {
@@ -41,25 +41,25 @@ impl IrRewriter for ErrorUnionLowerer {
 							Ir.ret(Ir.wrap_err(Ir.ret_ty(), ev, tr.fail_loc));
 						}
 					};
-					yield if (Ir.is_void(tr.ok_ty)) Option<ExprId>.NONE
-						else Option<ExprId>.SOME(Ir.eu_ok(tmp.load(), tr.ok_ty));
-				};
+					if (Ir.is_void(tr.ok_ty)) Option<ExprId>.NONE
+					else Option<ExprId>.SOME(Ir.eu_ok(tmp.load(), tr.ok_ty))
+				}
 			};
-			is .Unwrap uw -> Ir.at_expr(ex.span) { ->
+			is .Unwrap uw -> Ir.at_expr(ex.span) {
 				val op = self.on_expr(uw.operand);
 				if (Ir.module()[op.ty()].kind is ValueTypeKind.ErrorUnion) {
-					yield Ir.block_expr_opt(ex.ty) { ->
+					yield Ir.block_expr_opt(ex.ty) {
 						val tmp = Ir.let_tmp("uw.eu", op);
-						Ir.if_then(Ir.eu_is_ok(tmp.load()).not()) { ->
+						Ir.if_then(Ir.eu_is_ok(tmp.load()).not()) {
 							Ir.exit(1);
 						};
-						yield if (Ir.is_void(ex.ty)) Option<ExprId>.NONE
-							else Option<ExprId>.SOME(Ir.eu_ok(tmp.load(), ex.ty));
+						if (Ir.is_void(ex.ty)) Option<ExprId>.NONE
+						else Option<ExprId>.SOME(Ir.eu_ok(tmp.load(), ex.ty))
 					};
 				}
-				yield op;
+				op
 			};
-			is .Catch ct -> Ir.at_expr(ex.span) { ->
+			is .Catch ct -> Ir.at_expr(ex.span) {
 				val op = self.on_expr(ct.operand);
 				val op_ty = op.ty();
 				var ok_ty = Ir.void_ty();
@@ -69,12 +69,12 @@ impl IrRewriter for ErrorUnionLowerer {
 					err_ty = eu.err_ty;
 				}
 				val is_void = Ir.is_void(ex.ty);
-				yield Ir.block_expr_opt(ex.ty) { ->
+				Ir.block_expr_opt(ex.ty) {
 					val tmp = Ir.let_tmp("cat.eu", op);
 					val res_opt = if (is_void) Option<LocalId>.NONE
 						else Option<LocalId>.SOME(Ir.let_uninit("cat.r", ex.ty));
 
-					Ir.if_then(Ir.eu_is_ok(tmp.load())) { ->
+					Ir.if_then(Ir.eu_is_ok(tmp.load())) {
 						if (res_opt is .SOME rl) {
 							var ok_val = Ir.eu_ok(tmp.load(), ok_ty);
 							if (Ir.module()[ex.ty].kind is ValueTypeKind.ErrorUnion) {
@@ -88,7 +88,7 @@ impl IrRewriter for ErrorUnionLowerer {
 							}
 							rl.value.set(ok_val);
 						}
-					}.else_do { ->
+					}.else_do {
 						if (ct.err_local is .SOME el) {
 							el.value.init(Ir.eu_err(tmp.load(), err_ty));
 						}
@@ -109,11 +109,11 @@ impl IrRewriter for ErrorUnionLowerer {
 						}
 					};
 
-					yield when (res_opt) {
+					when (res_opt) {
 						is .SOME rl -> Option<ExprId>.SOME(rl.value.load());
 						is .NONE -> .NONE;
-					};
-				};
+					}
+				}
 			};
 			else -> walk_expr(self, eid);
 		};
@@ -124,8 +124,8 @@ impl IrRewriter for ErrorUnionLowerer {
 }
 
 pub fn run_lower_error_union(m: &Module): !IrPassError {
-	m.transform_fns { _fid, body ->
+	m.transform_fns { _, body ->
 		var lr = ErrorUnionLowerer();
-		yield lr.on_stmt(body);
+		lr.on_stmt(body)
 	};
 }

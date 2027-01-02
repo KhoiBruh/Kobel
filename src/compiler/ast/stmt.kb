@@ -33,7 +33,7 @@ pub enum AstStmtKind {
 	Break,
 	Continue,
 	When(condition: Option<ExprId>, arms: AstRange),
-	Yield(value: Option<ExprId>),
+	Yield(value: Option<ExprId>, is_implicit: bool),
 	Defer(body: StmtId)
 }
 

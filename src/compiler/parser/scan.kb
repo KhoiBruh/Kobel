@@ -28,10 +28,6 @@ pub fn is_lambda_brace(*tokens: List<Token>, index: usz): bool {
 	if (first.type == TokenType.ARROW) return true;
 
 	while (current < tokens.len) {
-		val peek_token = tokens[current];
-		if (peek_token.type in [TokenType.KW_VAR, TokenType.KW_VAL]) current++;
-		if (current >= tokens.len) return false;
-
 		val id_token = tokens[current];
 		if (id_token.type != TokenType.IDENTIFIER) return false;
 		current++;

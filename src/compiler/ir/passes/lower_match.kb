@@ -56,12 +56,12 @@ impl MatchLowerer {
 		while (idx > 0) {
 			idx--;
 			val arm = Ir.arm_at(arms, idx);
-			Ir.at(arm.span) { ->
+			Ir.at(arm.span) {
 				var arm_body = Ir.empty_block();
 				if (arm.body_stmt is .SOME bs) {
 					val lbody = self.on_stmt(bs.value);
 					if (!is_void && res_opt is .SOME rl) {
-						arm_body = Ir.capture_block { ->
+						arm_body = Ir.capture_block {
 							rl.value.set(Ir.yield_block_stmt(res_ty, lbody));
 						};
 					} else {
@@ -69,7 +69,7 @@ impl MatchLowerer {
 					}
 				} else if (arm.body_expr is .SOME be) {
 					val lexpr = self.on_expr(be.value);
-					arm_body = Ir.capture_block { ->
+					arm_body = Ir.capture_block {
 						if (!is_void && res_opt is .SOME rl) rl.value.set(lexpr);
 						else Ir.emit(lexpr);
 					};
@@ -93,7 +93,7 @@ impl MatchLowerer {
 								} else if (subj_local is .SOME sl) {
 									test = sl.value.load().eq(lpat, subj_is_float);
 								}
-								yield test;
+								test
 							}
 						};
 						cond = if (pi == 0) one else cond.or(one);
@@ -113,16 +113,16 @@ impl IrRewriter for MatchLowerer {
 	fn on_expr(&self, eid: ExprId): ExprId {
 		val ex = Ir.expr(eid);
 		if (ex.kind is ExprKind.Match mt) {
-			return Ir.at_expr(ex.span) { ->
-				yield Ir.block_expr_opt(ex.ty) { ->
+			return Ir.at_expr(ex.span) {
+				Ir.block_expr_opt(ex.ty) {
 					val res_opt = if (Ir.is_void(ex.ty)) Option<LocalId>.NONE
 						else Option<LocalId>.SOME(Ir.let_uninit("match.res", ex.ty));
 					self.emit_match(ex.ty, res_opt, mt.subject, mt.arms);
-					yield when (res_opt) {
+					when (res_opt) {
 						is .SOME rl -> Option<ExprId>.SOME(rl.value.load());
 						is .NONE -> .NONE;
-					};
-				};
+					}
+				}
 			};
 		}
 		return walk_expr(self, eid);
@@ -131,10 +131,10 @@ impl IrRewriter for MatchLowerer {
 	fn on_stmt(&self, sid: StmtId): StmtId {
 		val st = Ir.stmt(sid);
 		if (st.kind is StmtKind.Match mt) {
-			return Ir.at_stmt(st.span) { ->
-				yield Ir.capture_block { ->
+			return Ir.at_stmt(st.span) {
+				Ir.capture_block {
 					self.emit_match(Ir.void_ty(), Option<LocalId>.NONE, mt.subject, mt.arms);
-				};
+				}
 			};
 		}
 		return walk_stmt(self, sid);
@@ -143,8 +143,8 @@ impl IrRewriter for MatchLowerer {
 }
 
 pub fn run_lower_match(m: &Module): !IrPassError {
-	m.transform_fns { _fid, body ->
+	m.transform_fns { _, body ->
 		var lr = MatchLowerer();
-		yield lr.on_stmt(body);
+		lr.on_stmt(body)
 	};
 }

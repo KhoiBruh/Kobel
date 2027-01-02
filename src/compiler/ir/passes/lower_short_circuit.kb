@@ -20,6 +20,6 @@ pub fn run_lower_short_circuit(m: &Module): !IrPassError {
 			yield if (sc.is_and) Ir.if_expr(l, r, Ir.bool(false), Ir.bool_ty())
 				else Ir.if_expr(l, Ir.bool(true), r, Ir.bool_ty());
 		}
-		yield eid;
+		eid
 	};
 }

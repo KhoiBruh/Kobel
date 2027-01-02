@@ -806,6 +806,10 @@ impl BodyChecker {
 					val exp = exp_opt.value;
 					val exp_k = self.types.type_kind(exp);
 					if (ys.value is .SOME yv) {
+						if (exp_k == DataType.NONE && ys.is_implicit && self.ast.expr(yv.value).kind is AstExprKind.When we) {
+							self.check_when_expr_as_stmt(we);
+							return;
+						}
 						if (self.ast.expr(yv.value).kind is AstExprKind.Lambda) {
 							self.emit_expr(yv.value, CheckDiag.yield_lambda_from_catch());
 						}
@@ -839,17 +843,42 @@ impl BodyChecker {
 				if (self.ctx.flow.when_depth == 0 && self.ctx.closure.in_lambda) {
 					self.ctx.closure.has_yield = true;
 					if (ys.value is .SOME yv) {
-						if (self.ast.expr(yv.value).kind is AstExprKind.Lambda) {
-							self.emit_expr(yv.value, CheckDiag.lambda_yield_lambda());
-						}
-						val val_ty = self.check_expr(yv.value, self.ctx.closure.return_type);
-						if (self.types.type_kind(val_ty) == DataType.FN) {
-							self.emit_span(st.span, CheckDiag.lambda_yield_lambda());
-						}
 						val lret = self.ctx.closure.return_type;
 						var lret_is_none = true;
 						if (lret is .SOME lr) {
 							lret_is_none = self.types.type_kind(lr.value) == DataType.NONE;
+						}
+						if (lret_is_none && !self.ctx.closure.inferring_return && ys.is_implicit) {
+							if (self.ast.expr(yv.value).kind is AstExprKind.When we) {
+								self.check_when_expr_as_stmt(we);
+								return;
+							}
+							if (self.ast.expr(yv.value).kind is AstExprKind.Lambda) {
+								self.emit_expr(yv.value, CheckCallDiag.lambda_return_lambda());
+							}
+							val val_ty = self.check_expr_stmt(yv.value);
+							if (self.types.type_kind(val_ty) == DataType.FN) {
+								self.emit_span(st.span, CheckCallDiag.lambda_return_lambda());
+							}
+							if (self.types.type_kind(val_ty) == DataType.ERROR_UNION) {
+								self.emit_span(st.span, CheckCallDiag.lambda_unhandled_eu(self.type_display(val_ty)));
+							}
+							return;
+						}
+						if (self.ast.expr(yv.value).kind is AstExprKind.Lambda) {
+							self.emit_expr(yv.value, CheckDiag.lambda_yield_lambda());
+						}
+						var y_hint = lret;
+						if (!lret_is_none && y_hint is .SOME yh) {
+							if (self.types[yh.value].data is TypePayload.ErrorUnion eu) {
+								if (self.types.type_kind(eu.ok) != DataType.NONE) {
+									y_hint = Option<TypeId>.SOME(eu.ok);
+								}
+							}
+						}
+						val val_ty = self.check_expr(yv.value, y_hint);
+						if (self.types.type_kind(val_ty) == DataType.FN) {
+							self.emit_span(st.span, CheckDiag.lambda_yield_lambda());
 						}
 						if (lret_is_none) {
 							if (self.ctx.closure.inferring_return) {

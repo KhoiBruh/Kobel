@@ -24,9 +24,24 @@ struct Counter {
 	pub steps: i32
 }
 
+fault DemoErr {
+	BAD("bad")
+}
+
+fn may_fail(ok: bool): i32 ! DemoErr {
+	if (!ok) return DemoErr.BAD;
+	return 77;
+}
+
+fn run_void(f: () -> none) { f(); }
+
+fn nested_run(f: () -> i32): i32 => f();
+
+fn run_eu(f: () -> i32 ! DemoErr): i32 ! DemoErr => f();
+
 fn run_tests(): i32 {
-	// Case 1: Zero-parameter trailing lambda
-	val r0 = run_once { -> 42 };
+	// Case 1: Zero-parameter headerless trailing lambda `{ ... }`
+	val r0 = run_once { 42 };
 	if (r0 != 42) return 1;
 
 	// Case 2: Single-parameter trailing lambda with inferred & explicit types
@@ -146,6 +161,163 @@ fn run_tests(): i32 {
 	} };
 	// row1=[10, 20], evens=[2, 4] -> (20 + 40) + (40 + 80) = 180
 	if (acc2 != 180) return 27;
+
+	// Case 13: Headerless `{ ... }` ignoring 1-param and 2-param arguments + generic call
+	val ig1 = compute { 7 };
+	if (ig1 != 14) return 28;
+	val ig2 = apply_pair(3, 4) { 99 };
+	if (ig2 != 99) return 29;
+	var tick = 0;
+	list.each { tick++; };
+	if (tick != 5) return 30;
+	val gen_ig = transform_val<i32, i32>(123) { 55 };
+	if (gen_ig != 55) return 31;
+
+	// Case 14: Nested headerless lambdas returning directly without `yield`
+	val nested_direct = nested_run {
+		run_once { 123 }
+	};
+	if (nested_direct != 123) return 32;
+	var ran_empty = 0;
+	run_void {
+		run_void {};
+		ran_empty = 1;
+	};
+	if (ran_empty != 1) return 33;
+
+	// Case 15: True wildcard `_` in explicit lambda params (partial, duplicate, outer `_`)
+	val partial_l = apply_pair(10, 25) { _, b -> b * 2 };
+	if (partial_l != 50) return 34;
+	val partial_r = apply_pair(10, 25) { a, _ -> a * 3 };
+	if (partial_r != 30) return 35;
+	val both_wild = apply_pair(10, 25) { _, _ -> 88 };
+	if (both_wild != 88) return 36;
+	var wild_outer_acc = 0;
+	for (_ in 0..<2) {
+		wild_outer_acc += compute { _ -> 5 };
+	}
+	if (wild_outer_acc != 20) return 37;
+
+	// Case 16: Multi-statement tail expressions (no `yield`, no `;`) in lambdas, `when`, and `!:`
+	var defer_tail_runs = 0;
+	var tail_mapped = list.map { x ->
+		defer defer_tail_runs++;
+		if (x == 1) { yield 100; }
+		val v = x * 3;
+		v + 1
+	};
+	if (defer_tail_runs != 5) return 38;
+	if (tail_mapped[0] != 100 || tail_mapped[1] != 7 || tail_mapped[4] != 16) return 39;
+
+	// Tail `if` expression & tail `when` expression in lambda
+	val if_tail = compute { x ->
+		val d = x * 2;
+		if (d > 25) d - 5 else d + 5
+	};
+	// x=10 -> d=20 -> 25; x=20 -> d=40 -> 35; sum = 60
+	if (if_tail != 60) return 40;
+
+	val when_tail = compute { x ->
+		val half = x / 2;
+		when (half) {
+			5 -> 100;
+			else -> {
+				val extra = half + 1;
+				extra * 2
+			}
+		}
+	};
+	// x=10 -> 100; x=20 -> (10+1)*2 = 22; sum = 122
+	if (when_tail != 122) return 41;
+
+	// Non-exhaustive statement-style `when` at end of a `none`-returning lambda
+	var when_void_acc = 0;
+	list.each { x ->
+		when (x) {
+			1 -> when_void_acc += 10;
+			3 -> when_void_acc += 30;
+		}
+	};
+	if (when_void_acc != 40) return 42;
+
+	// Uniform tail expression in `!:` catch blocks (with and without `err ->`, plus early `yield`)
+	val catch1 = may_fail(false) !: {
+		val base = 10;
+		base + 5
+	};
+	if (catch1 != 15) return 43;
+
+	val catch2 = may_fail(false) !: err -> {
+		val bonus = when (err) {
+			is .BAD -> {
+				val k = 20;
+				k + 2
+			}
+		};
+		if (bonus == 0) { yield -1; }
+		bonus * 2
+	};
+	if (catch2 != 44) return 44;
+
+	// Case 17: Regression test for instantiating a new generic type inside a lambda (formerly E4113)
+	val fresh_gen_sum = run_once {
+		var pairs = List<Pair<i32, bool>>();
+		pairs += Pair(11, true);
+		pairs += Pair(22, false);
+		var total = 0;
+		for (p in pairs) {
+			if (p.second) total += p.first;
+			else total += p.first * 2;
+		}
+		total
+	};
+	if (fresh_gen_sum != 55) return 45;
+
+	// Case 18: Generic return-type inference with headerless multi-statement tail lambda
+	var const_mapped = list.map {
+		val a = 3;
+		a * 4
+	};
+	if (const_mapped.len != 5 || const_mapped[0] != 12 || const_mapped[4] != 12) return 46;
+	val inf_gen = transform_val(123) { 77 };
+	if (inf_gen != 77) return 47;
+
+	// Case 19: Multi-line call args with headerless trailing lambda on closing ')' line
+	val ml_pair = apply_pair(
+		10,
+		20
+	) {
+		val k = 30;
+		k + 3
+	};
+	if (ml_pair != 33) return 48;
+
+	// Case 20: Error-union-returning multi-statement lambda (tail ok-wrap & early fault yield)
+	val eu_ok = run_eu {
+		val x = 10;
+		x + 5
+	} !: -1;
+	if (eu_ok != 15) return 49;
+	val eu_err = run_eu {
+		if (true) { yield DemoErr.BAD; }
+		99
+	} !: -2;
+	if (eu_err != -2) return 50;
+
+	// Case 21: `when` expression block arm with both early `yield` and tail expression
+	var when_mix_sum = 0;
+	for (n in 0..<2) {
+		val w = when (n) {
+			0, 1 -> {
+				if (n == 0) { yield 10; }
+				val t = 20;
+				t + 5
+			}
+			else -> 0;
+		};
+		when_mix_sum += w;
+	}
+	if (when_mix_sum != 35) return 51;
 
 	return 0;
 }

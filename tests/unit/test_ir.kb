@@ -160,7 +160,7 @@ fn test_builder_and_pipeline() {
 	var m = Module("pipe_sample");
 	val i32_t = m.i32_ty();
 	val bool_t = m.bool_ty();
-	m.define_fn("sc_fn", bool_t) { ->
+	m.define_fn("sc_fn", bool_t) {
 		val pa = Ir.param("a", bool_t);
 		val pb = Ir.param("b", bool_t);
 		Ir.ret(Ir.short_circuit(true, pa.load(), pb.load()));
@@ -186,8 +186,8 @@ fn test_builder_and_pipeline() {
 
 	// Also verify Defer is rejected at CORE level and lowered by IrPipeline
 	var m2 = Module("defer_sample");
-	m2.define_fn("d_fn", i32_t) { ->
-		val dbody = Ir.capture_block { -> Ir.emit(Ir.i32(1)); };
+	m2.define_fn("d_fn", i32_t) {
+		val dbody = Ir.capture_block { Ir.emit(Ir.i32(1)); };
 		Ir.emit_stmt(Ir.make_defer(dbody));
 		Ir.ret(Ir.i32(42));
 	};
@@ -208,7 +208,7 @@ fn test_builder_and_pipeline() {
 	// Verify opt_strings constant-folds PRIM_TO_STR + nested STR_CONCAT to a single StrLit
 	var m3 = Module("str_opt_sample");
 	val str_t = m3.str_ty();
-	m3.define_fn("s_fn", str_t) { ->
+	m3.define_fn("s_fn", str_t) {
 		val p2s = Ir.intrinsic(Intrinsic.PRIM_TO_STR(i32_t), str_t, Ir.i32(42));
 		val c1 = Ir.intrinsic(Intrinsic.STR_CONCAT, str_t, Ir.str("val="), p2s);
 		val c2 = Ir.intrinsic(Intrinsic.STR_CONCAT, str_t, c1, Ir.str("!"));
@@ -254,33 +254,33 @@ fn test_compose_dsl_and_rewriter() {
 	assert_eq_str(m.format_type(m.struct_ty(pt_sid)), "Vec2", "define_struct formats name");
 
 	// fn classify(n: i32): i32 using if_then / else_if / else_do + block_expr + while_loop
-	val classify_id = m.define_fn("classify", m.i32_ty()) { ->
+	val classify_id = m.define_fn("classify", m.i32_ty()) {
 		val n = Ir.param("n", Ir.i32_ty());
 		val acc = Ir.let_tmp("acc", Ir.i32(0));
 		val i = Ir.let_tmp("i", Ir.i32(0));
-		Ir.while_loop(i.load().lt(n.load())) { ->
+		Ir.while_loop(i.load().lt(n.load())) {
 			acc.set(acc.load().add(i.load()));
 			i.set(i.load().add(Ir.i32(1)));
 		};
-		val res = Ir.block_expr(Ir.i32_ty()) { ->
+		val res = Ir.block_expr(Ir.i32_ty()) {
 			val out = Ir.let_uninit("out", Ir.i32_ty());
-			Ir.if_then(acc.load().eq(Ir.i32(0))) { ->
+			Ir.if_then(acc.load().eq(Ir.i32(0))) {
 				out.set(Ir.i32(10));
-			}.else_if(acc.load().lt(Ir.i32(10))) { ->
+			}.else_if(acc.load().lt(Ir.i32(10))) {
 				out.set(Ir.i32(20));
-			}.else_do { ->
+			}.else_do {
 				out.set(acc.load());
 			};
-			yield out.load();
+			out.load()
 		};
 		Ir.ret(res);
 	};
 
 	// Also verify explicit `IrComposer` + `capture_block` + `define_entry`
-	val main_id = m.define_entry { ->
+	val main_id = m.define_entry {
 		val call_v = Ir.call(classify_id, Ir.i32_ty(), Ir.i32(5));
 		val tmp = Ir.let_tmp("r", call_v);
-		val detached = Ir.capture_block { ->
+		val detached = Ir.capture_block {
 			Ir.emit(tmp.load());
 		};
 		Ir.emit_stmt(detached);
@@ -293,7 +293,7 @@ fn test_compose_dsl_and_rewriter() {
 	var comp = IrComposer(m, helper_id);
 	val pa = comp.param("a", comp.i32_ty());
 	val pb = comp.param("b", comp.i32_ty());
-	val helper_body = comp.capture_block { ->
+	val helper_body = comp.capture_block {
 		comp.ret(pa.load().add(pb.load()));
 	};
 	m.set_fn_body(helper_id, helper_body);
@@ -322,7 +322,7 @@ fn test_compose_dsl_and_rewriter() {
 	// 2. Test static-dispatch `trait IrRewriter` + `Module.transform_fns`
 	m.transform_fns { _, body ->
 		var rw = DemoDoubleInts(2);
-		yield rw.on_stmt(body);
+		rw.on_stmt(body)
 	};
 	val after_rw = m.format();
 	assert_true("call @classify(10:i32)" in after_rw, "IrRewriter must rewrite call arg 5 -> 10");
@@ -339,7 +339,7 @@ fn test_compose_dsl_and_rewriter() {
 
 	// 3. Test stateless bottom-up `Module.rewrite_exprs` (ShortCircuit lowering in 9 lines!)
 	var m_sc = Module("sc_dsl");
-	m_sc.define_fn("and_fn", m_sc.bool_ty()) { ->
+	m_sc.define_fn("and_fn", m_sc.bool_ty()) {
 		val a = Ir.param("a", Ir.bool_ty());
 		val b = Ir.param("b", Ir.bool_ty());
 		val sc = Ir.module().fn_add_expr(
@@ -355,7 +355,7 @@ fn test_compose_dsl_and_rewriter() {
 			yield if (sc.is_and) Ir.if_expr(l, r, Ir.bool(false), Ir.bool_ty())
 				else Ir.if_expr(l, Ir.bool(true), r, Ir.bool_ty());
 		}
-		yield eid;
+		eid
 	};
 	var sc_core_ok = true;
 	m_sc.verify_level(IrLevel.CORE) !: err -> {

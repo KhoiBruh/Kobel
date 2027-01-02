@@ -148,7 +148,7 @@ impl IrLowerer {
 				val u_ty = self.lower_type_id(inner_ty);
 				val u_ptr_ty = self.ir.ptr_ty(u_ty, true);
 				self.ir.set_fn_flags(fid, true, false);
-				Ir.compose_body(self.ir, fid) { ->
+				Ir.compose_body(self.ir, fid) {
 					val p_self = Ir.param("self", u_ptr_ty, true);
 					val pl_self = Ir.local_place_typed(p_self, u_ty);
 					if (self.ensure_fn(st.drop_c_name) is .SOME ud) {
@@ -173,7 +173,7 @@ impl IrLowerer {
 			val self_st_ty = self.ir.struct_ty(sid);
 			val self_ptr_ty = self.ir.ptr_ty(self_st_ty, true);
 			self.ir.set_fn_flags(fid, true, false);
-			Ir.compose_body(self.ir, fid) { ->
+			Ir.compose_body(self.ir, fid) {
 				val p_self = Ir.param("self", self_ptr_ty, true);
 				val pl_self = Ir.local_place_typed(p_self, self_st_ty);
 				if (!st.drop_c_name.empty()) {

@@ -43,7 +43,7 @@ impl DeferLowerer {
 	}
 
 	fn emit_cond_drop(*self, lid: LocalId, flag: LocalId, drop_fn: FunctionId, clear_flag: bool) {
-		Ir.if_then(flag.load()) { ->
+		Ir.if_then(flag.load()) {
 			if (clear_flag) flag.set(Ir.bool(false));
 			Ir.emit(Ir.call(drop_fn, Ir.void_ty(), lid.addr()));
 		};
@@ -92,19 +92,19 @@ impl IrRewriter for DeferLowerer {
 	fn on_expr(&self, eid: ExprId): ExprId {
 		val ex = Ir.expr(eid);
 		return when (ex.kind) {
-			is .Move mv -> Ir.at_expr(ex.span) { ->
+			is .Move mv -> Ir.at_expr(ex.span) {
 				if (self.flag_of(mv.local) is .SOME fl) {
-					yield Ir.block_expr(ex.ty) { ->
+					yield Ir.block_expr(ex.ty) {
 						fl.value.set(Ir.bool(false));
-						yield mv.local.load();
+						mv.local.load()
 					};
 				}
-				yield mv.local.load();
+				mv.local.load()
 			};
-			is .Block blk -> Ir.at_expr(ex.span) { ->
+			is .Block blk -> Ir.at_expr(ex.span) {
 				val mark = self.stack.len;
 				if (blk.catches_yield) self.yield_depths += mark;
-				val res = Ir.block_expr_opt(ex.ty, blk.catches_yield) { ->
+				val res = Ir.block_expr_opt(ex.ty, blk.catches_yield) {
 					for (i in blk.stmts) {
 						Ir.emit_stmt(self.on_stmt(Ir.stmt_item(blk.stmts, i)));
 					}
@@ -126,11 +126,11 @@ impl IrRewriter for DeferLowerer {
 						}
 					}
 					self.emit_unwind(mark);
-					yield tail_opt;
+					tail_opt
 				};
 				if (blk.catches_yield) self.yield_depths.pop() !: 0;
 				while (self.stack.len > mark) self.stack.pop() !: break;
-				yield res;
+				res
 			};
 			else -> walk_expr(self, eid);
 		};
@@ -139,9 +139,9 @@ impl IrRewriter for DeferLowerer {
 	fn on_stmt(&self, sid: StmtId): StmtId {
 		val st = Ir.stmt(sid);
 		return when (st.kind) {
-			is .Block b -> Ir.at_stmt(st.span) { ->
+			is .Block b -> Ir.at_stmt(st.span) {
 				val mark = self.stack.len;
-				val blk = Ir.capture_block { ->
+				val blk = Ir.capture_block {
 					var terminated = false;
 					for (i in b.stmts) {
 						val orig = Ir.stmt_item(b.stmts, i);
@@ -154,10 +154,10 @@ impl IrRewriter for DeferLowerer {
 					if (!terminated) self.emit_unwind(mark);
 				};
 				while (self.stack.len > mark) self.stack.pop() !: break;
-				yield blk;
+				blk
 			};
-			is .Expr e -> Ir.at_stmt(st.span) { -> Ir.make_expr_stmt(self.on_expr(e.expr)) };
-			is .LocalInit li -> Ir.at_stmt(st.span) { ->
+			is .Expr e -> Ir.at_stmt(st.span) { Ir.make_expr_stmt(self.on_expr(e.expr)) };
+			is .LocalInit li -> Ir.at_stmt(st.span) {
 				// Lower init BEFORE activating the local's drop flag so early returns skip dropping it.
 				val lowered_init: Option<ExprId> = when (li.init) {
 					is .SOME iv -> .SOME(self.on_expr(iv.value));
@@ -165,20 +165,20 @@ impl IrRewriter for DeferLowerer {
 				};
 				if (li.init is .SOME && self.flag_of(li.local) is .SOME fl && self.drop_of(li.local) is .SOME df) {
 					self.stack += UnwindEntry.LocalDrop(li.local, fl.value, df.value);
-					yield Ir.capture_block { ->
+					yield Ir.capture_block {
 						Ir.let_init(li.local, lowered_init);
 						fl.value.set(Ir.bool(true));
 					};
 				}
-				yield Ir.make_local_init(li.local, lowered_init);
+				Ir.make_local_init(li.local, lowered_init)
 			};
-			is .Assign a -> Ir.at_stmt(st.span) { ->
+			is .Assign a -> Ir.at_stmt(st.span) {
 				val lplace = walk_place(self, a.place);
 				val lval = self.on_expr(a.value);
 				if (a.drop_before is .NONE && a.reactivate is .NONE) {
 					yield Ir.make_assign(lplace, lval);
 				}
-				yield Ir.capture_block { ->
+				Ir.capture_block {
 					val val_ty = lval.ty();
 					var rhs_expr = lval;
 					if (!Ir.is_void(val_ty)) {
@@ -197,9 +197,9 @@ impl IrRewriter for DeferLowerer {
 							fl.value.set(Ir.bool(true));
 						}
 					}
-				};
+				}
 			};
-			is .If ifs -> Ir.at_stmt(st.span) { ->
+			is .If ifs -> Ir.at_stmt(st.span) {
 				val lcond = self.on_expr(ifs.cond);
 				val mark = self.stack.len;
 				val lthen = self.on_stmt(ifs.then_stmt);
@@ -211,16 +211,16 @@ impl IrRewriter for DeferLowerer {
 					while (self.stack.len > emark) self.stack.pop() !: break;
 					lelse = .SOME(le);
 				}
-				yield Ir.make_if(lcond, lthen, lelse);
+				Ir.make_if(lcond, lthen, lelse)
 			};
-			is .While wh -> Ir.at_stmt(st.span) { ->
+			is .While wh -> Ir.at_stmt(st.span) {
 				val lcond = self.on_expr(wh.cond);
 				self.loop_depths += self.stack.len;
 				val lbody = self.on_stmt(wh.body);
 				self.loop_depths.pop() !: 0;
-				yield Ir.make_while(lcond, lbody);
+				Ir.make_while(lcond, lbody)
 			};
-			is .Return r -> Ir.at_stmt(st.span) { ->
+			is .Return r -> Ir.at_stmt(st.span) {
 				val lv_opt: Option<ExprId> = when (r.value) {
 					is .SOME rv -> .SOME(self.on_expr(rv.value));
 					is .NONE -> .NONE;
@@ -228,7 +228,7 @@ impl IrRewriter for DeferLowerer {
 				if (self.stack.empty()) {
 					yield Ir.make_return(lv_opt);
 				}
-				yield Ir.capture_block { ->
+				Ir.capture_block {
 					var ret_opt = Option<ExprId>.NONE;
 					if (lv_opt is .SOME lv) {
 						val vty = lv.value.ty();
@@ -242,29 +242,29 @@ impl IrRewriter for DeferLowerer {
 					}
 					self.emit_unwind(0);
 					Ir.ret_opt(ret_opt);
-				};
+				}
 			};
 			is .Break -> {
 				val target = if (!self.loop_depths.empty()) self.loop_depths[self.loop_depths.len - 1] else 0;
 				if (self.stack.len <= target) yield sid;
-				yield Ir.at_stmt(st.span) { ->
-					yield Ir.capture_block { ->
+				Ir.at_stmt(st.span) {
+					Ir.capture_block {
 						self.emit_unwind(target);
 						Ir.brk();
-					};
-				};
+					}
+				}
 			}
 			is .Continue -> {
 				val target = if (!self.loop_depths.empty()) self.loop_depths[self.loop_depths.len - 1] else 0;
 				if (self.stack.len <= target) yield sid;
-				yield Ir.at_stmt(st.span) { ->
-					yield Ir.capture_block { ->
+				Ir.at_stmt(st.span) {
+					Ir.capture_block {
 						self.emit_unwind(target);
 						Ir.cont();
-					};
-				};
+					}
+				}
 			}
-			is .Yield y -> Ir.at_stmt(st.span) { ->
+			is .Yield y -> Ir.at_stmt(st.span) {
 				val lv_opt: Option<ExprId> = when (y.value) {
 					is .SOME yv -> .SOME(self.on_expr(yv.value));
 					is .NONE -> .NONE;
@@ -273,7 +273,7 @@ impl IrRewriter for DeferLowerer {
 				if (self.stack.len <= target) {
 					yield Ir.make_yield(lv_opt);
 				}
-				yield Ir.capture_block { ->
+				Ir.capture_block {
 					var y_opt = Option<ExprId>.NONE;
 					if (lv_opt is .SOME lv) {
 						val vty = lv.value.ty();
@@ -287,11 +287,11 @@ impl IrRewriter for DeferLowerer {
 					}
 					self.emit_unwind(target);
 					Ir.yield_opt(y_opt);
-				};
+				}
 			};
 			is .Defer d -> {
 				self.stack += UnwindEntry.UserDefer(d.body);
-				yield Ir.at_stmt(st.span) { -> yield Ir.empty_block(); };
+				Ir.at_stmt(st.span) { Ir.empty_block() }
 			}
 			else -> sid;
 		};
@@ -327,7 +327,7 @@ fn lower_defer_fn(m: &Module, fid: FunctionId, body: StmtId): StmtId {
 
 	val lowered_body = ctx.on_stmt(body);
 	if (!preamble_flags.empty() || !ctx.stack.empty()) {
-		return Ir.capture_block { ->
+		return Ir.capture_block {
 			for (pf in preamble_flags) pf.first.init(Ir.bool(pf.second));
 			Ir.emit_stmt(lowered_body);
 			ctx.emit_unwind(0);

@@ -907,6 +907,59 @@ fn test_error_recovery_no_hang() {
 	println("  [PASS] test_error_recovery_no_hang");
 }
 
+fn test_headerless_lambda_and_tail_expr_parsing() {
+	// 1. Empty `{ -> ... }` arrow must be rejected
+	check_bad_program_syntax(
+		"fn f(cb: () -> i32): i32 => cb();\nfn g(): i32 => f { -> 42 };",
+		"Empty lambda arrow '{ -> ... }' must be rejected"
+	);
+
+	// 2. Missing `;` before next-line standalone block must NOT swallow it as a trailing lambda
+	check_bad_program_syntax(
+		"fn f() {\n\tval x = foo\n\t{\n\t\tval y = 1;\n\t}\n}",
+		"Missing semicolon before next-line block must be rejected"
+	);
+
+	// 3. Statement ending in trailing lambda call still requires `;`
+	check_bad_program_syntax(
+		"fn f() {\n\tbar { 1 }\n\tbaz();\n}",
+		"Trailing lambda call statement without semicolon must be rejected"
+	);
+
+	// 4. Headerless `{ ... }`, generic `g<i32> { ... }`, and tail expressions in lambda/when/catch parse cleanly
+	val valid_src = """
+		fn f() {
+			val a = run { 42 };
+			val b = run<List<i32>> { 99 };
+			val c = outer {
+				inner {}
+			};
+			val d = apply { _, x ->
+				val t = x + 1;
+				t * 2
+			};
+			val e = when (a) {
+				1 -> {
+					val k = 10;
+					k + 1
+				}
+				else -> 0;
+			};
+			val h = may_fail() !: err -> {
+				val z = 5;
+				z + 1
+			};
+		}
+	""";
+	var ast = AstStore();
+	var l = Lexer(valid_src);
+	var p = Parser(l.tokenize(), ast);
+	p.parse_program();
+	assert_eq_usz(p.errors.len, 0, "Headerless lambdas and tail expressions in lambda/when/catch must parse cleanly");
+
+	println("  [PASS] test_headerless_lambda_and_tail_expr_parsing");
+}
+
 fn main() {
 	println("[RUNNING] Bootstrap Parser tests...");
 	test_val_var_self_rejected();
@@ -931,5 +984,6 @@ fn main() {
 	test_nested_gt_does_not_mutate_tokens();
 	test_interp_hole_error_span_remapped();
 	test_error_recovery_no_hang();
+	test_headerless_lambda_and_tail_expr_parsing();
 	println("[ALL PASSED] Bootstrap Parser passed all tests successfully!");
 }

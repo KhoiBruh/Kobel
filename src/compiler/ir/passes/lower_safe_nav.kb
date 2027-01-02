@@ -56,10 +56,10 @@ impl SafeNavLowerer {
 	 */
 	fn emit_safe_chain(&self, eid: ExprId, ok_val: LocalId, on_ok_stmt: StmtId, on_null_stmt: StmtId) {
 		val ex = Ir.expr(eid);
-		Ir.at(ex.span) { ->
+		Ir.at(ex.span) {
 			if (ex.kind is ExprKind.Coerce c) {
 				val inner_tmp = Ir.new_temp("sn.c", c.operand.ty());
-				val ok_blk = Ir.capture_block { ->
+				val ok_blk = Ir.capture_block {
 					ok_val.set(inner_tmp.load().coerce(c.kind, ex.ty));
 					Ir.emit_stmt(on_ok_stmt);
 				};
@@ -67,7 +67,7 @@ impl SafeNavLowerer {
 			} else if (ex.kind is ExprKind.SafeNav sn) {
 				val base_ty = sn.base.ty();
 				val base_tmp = Ir.new_temp("sn.b", base_ty);
-				val tail_stmt = Ir.capture_block { ->
+				val tail_stmt = Ir.capture_block {
 					self.emit_safe_steps(sn.steps, 0, base_tmp, base_ty, ok_val, on_ok_stmt, on_null_stmt);
 				};
 				if (is_safe_nav_expr(sn.base)) {
@@ -103,7 +103,7 @@ impl SafeNavLowerer {
 		val step = Ir.safe_step(steps, idx);
 		val cur_is_ptr = Ir.is_ptr(cur_ty);
 
-		val body_blk = Ir.capture_block { ->
+		val body_blk = Ir.capture_block {
 			var step_ty = cur_ty;
 			var step_val_local = cur_local;
 
@@ -175,7 +175,7 @@ impl SafeNavLowerer {
 		val m = Ir.module();
 		val inner_ty = m.field_at(m[some_sid].fields, 0).ty;
 		val is_some = Ir.enum_tag(opt_eid, src.addr()).eq(Ir.i32(1));
-		val ok_s = Ir.capture_block { ->
+		val ok_s = Ir.capture_block {
 			if (res_opt is .SOME rl) {
 				val pay_v = src.place().enum_payload(opt_eid, some_sid, 0, inner_ty).load();
 				val store_val = if (wrap_eu) Ir.wrap_ok(res_ty, Option<ExprId>.SOME(pay_v)) else pay_v;
@@ -197,18 +197,18 @@ impl IrRewriter for SafeNavLowerer {
 			is .Binary b -> {
 				val is_cmp = b.op in [BinaryOp.EQ, BinaryOp.NE, BinaryOp.LT, BinaryOp.LE, BinaryOp.GT, BinaryOp.GE];
 				if (is_cmp && is_safe_nav_expr(b.lhs)) {
-					return Ir.at_expr(ex.span) { ->
-						yield Ir.block_expr(Ir.bool_ty()) { ->
+					return Ir.at_expr(ex.span) {
+						Ir.block_expr(Ir.bool_ty()) {
 							val val_l = Ir.let_uninit("scmp.l", b.lhs.ty());
 							val res_l = Ir.let_tmp("scmp.r", Ir.bool(false));
 							val rhs = self.on_expr(b.rhs);
-							val ok_s = Ir.capture_block { ->
+							val ok_s = Ir.capture_block {
 								res_l.set(Ir.binary(b.op, val_l.load(), rhs, Ir.bool_ty(), b.is_unsigned, b.is_float));
 							};
-							val null_s = Ir.capture_block { -> res_l.set(Ir.bool(false)); };
+							val null_s = Ir.capture_block { res_l.set(Ir.bool(false)); };
 							self.emit_safe_chain(b.lhs, val_l, ok_s, null_s);
-							yield res_l.load();
-						};
+							res_l.load()
+						}
 					};
 				}
 			}
@@ -217,18 +217,18 @@ impl IrRewriter for SafeNavLowerer {
 					val a0 = Ir.expr_arg(ci.args, 0);
 					val a1 = Ir.expr_arg(ci.args, 1);
 					if (is_safe_nav_expr(a0)) {
-						return Ir.at_expr(ex.span) { ->
-							yield Ir.block_expr(Ir.bool_ty()) { ->
+						return Ir.at_expr(ex.span) {
+							Ir.block_expr(Ir.bool_ty()) {
 								val val_l = Ir.let_uninit("sseq.l", a0.ty());
 								val res_l = Ir.let_tmp("sseq.r", Ir.bool(false));
 								val rhs = self.on_expr(a1);
-								val ok_s = Ir.capture_block { ->
+								val ok_s = Ir.capture_block {
 									res_l.set(Ir.intrinsic(ci.intr, Ir.bool_ty(), val_l.load(), rhs));
 								};
-								val null_s = Ir.capture_block { -> res_l.set(Ir.bool(false)); };
+								val null_s = Ir.capture_block { res_l.set(Ir.bool(false)); };
 								self.emit_safe_chain(a0, val_l, ok_s, null_s);
-								yield res_l.load();
-							};
+								res_l.load()
+							}
 						};
 					}
 				}
@@ -238,45 +238,45 @@ impl IrRewriter for SafeNavLowerer {
 					if (Ir.expr(a0).kind is ExprKind.AddrOf ao) {
 						val pl = Ir.place(ao.place);
 						if (pl.kind is PlaceKind.TempValue tv && is_safe_nav_expr(tv.expr)) {
-							return Ir.at_expr(ex.span) { ->
-								yield Ir.block_expr(Ir.bool_ty()) { ->
+							return Ir.at_expr(ex.span) {
+								Ir.block_expr(Ir.bool_ty()) {
 									val val_l = Ir.let_uninit("smeq.l", tv.expr.ty());
 									val res_l = Ir.let_tmp("smeq.r", Ir.bool(false));
 									val rhs = self.on_expr(a1);
-									val ok_s = Ir.capture_block { ->
+									val ok_s = Ir.capture_block {
 										res_l.set(Ir.intrinsic(ci.intr, Ir.bool_ty(), val_l.addr(), rhs));
 									};
-									val null_s = Ir.capture_block { -> res_l.set(Ir.bool(false)); };
+									val null_s = Ir.capture_block { res_l.set(Ir.bool(false)); };
 									self.emit_safe_chain(tv.expr, val_l, ok_s, null_s);
-									yield res_l.load();
-								};
+									res_l.load()
+								}
 							};
 						}
 					}
 				}
 			}
 			is .SafeNav -> {
-				return Ir.at_expr(ex.span) { ->
+				return Ir.at_expr(ex.span) {
 					val is_void = Ir.is_void(ex.ty);
 					val eff_ty = if (is_void) Ir.i32_ty() else ex.ty;
-					yield Ir.block_expr_opt(ex.ty) { ->
+					Ir.block_expr_opt(ex.ty) {
 						val res_l = Ir.let_zero("sn.res", eff_ty);
 						val null_s = if (is_void) Ir.empty_block()
-							else Ir.capture_block { -> res_l.set(Ir.zero(ex.ty)); };
+							else Ir.capture_block { res_l.set(Ir.zero(ex.ty)); };
 						self.emit_safe_chain(eid, res_l, Ir.empty_block(), null_s);
-						yield if (is_void) Option<ExprId>.NONE else Option<ExprId>.SOME(res_l.load());
-					};
+						if (is_void) Option<ExprId>.NONE else Option<ExprId>.SOME(res_l.load())
+					}
 				};
 			}
 			is .Elvis el -> {
-				return Ir.at_expr(ex.span) { ->
+				return Ir.at_expr(ex.span) {
 					val is_void = Ir.is_void(ex.ty);
 					val lhs_ty = el.lhs.ty();
 					val res_is_eu = m[ex.ty].kind is ValueTypeKind.ErrorUnion;
 					val lhs_is_eu = m[lhs_ty].kind is ValueTypeKind.ErrorUnion;
 					val wrap_eu = res_is_eu && !lhs_is_eu;
 
-					yield Ir.block_expr_opt(ex.ty) { ->
+					Ir.block_expr_opt(ex.ty) {
 						val res_opt = if (is_void) Option<LocalId>.NONE
 							else Option<LocalId>.SOME(Ir.let_uninit("elv.res", ex.ty));
 
@@ -285,7 +285,7 @@ impl IrRewriter for SafeNavLowerer {
 							fb_stmt = self.on_stmt(rs.value);
 						} else if (el.rhs_expr is .SOME re) {
 							val rv = self.on_expr(re.value);
-							fb_stmt = Ir.capture_block { ->
+							fb_stmt = Ir.capture_block {
 								if (res_opt is .SOME rl) rl.value.set(rv);
 								else Ir.emit(rv);
 							};
@@ -294,7 +294,7 @@ impl IrRewriter for SafeNavLowerer {
 						val opt_info = self.option_enum_info(lhs_ty);
 						if (Ir.expr(el.lhs).kind is ExprKind.SafeNav) {
 							val val_l = Ir.let_uninit("elv.lv", lhs_ty);
-							val ok_s = Ir.capture_block { ->
+							val ok_s = Ir.capture_block {
 								if (res_opt is .SOME rl) {
 									val lv_expr = val_l.load();
 									val store_val = if (wrap_eu) Ir.wrap_ok(ex.ty, Option<ExprId>.SOME(lv_expr))
@@ -303,17 +303,17 @@ impl IrRewriter for SafeNavLowerer {
 								}
 							};
 							if (Ir.is_ptr(lhs_ty)) {
-								val guard = Ir.capture_block { ->
+								val guard = Ir.capture_block {
 									Ir.if_stmt(val_l.load().is_non_null(), ok_s, Option<StmtId>.SOME(fb_stmt));
 								};
 								self.emit_safe_chain(el.lhs, val_l, guard, fb_stmt);
 							} else if (lhs_ty == Ir.str_ty()) {
-								val guard = Ir.capture_block { ->
+								val guard = Ir.capture_block {
 									Ir.if_stmt(Ir.str_nonnull(val_l.load()), ok_s, Option<StmtId>.SOME(fb_stmt));
 								};
 								self.emit_safe_chain(el.lhs, val_l, guard, fb_stmt);
 							} else if (opt_info is .SOME oi) {
-								val guard = Ir.capture_block { ->
+								val guard = Ir.capture_block {
 									self.emit_option_unwrap_guard(
 										val_l, oi.value.first, oi.value.second, res_opt, ex.ty, wrap_eu, fb_stmt
 									);
@@ -337,7 +337,7 @@ impl IrRewriter for SafeNavLowerer {
 								lhs_ty == Ir.str_ty() -> Ir.str_nonnull(lv_read);
 								else -> lv_read.to_bool();
 							};
-							val ok_s = Ir.capture_block { ->
+							val ok_s = Ir.capture_block {
 								if (res_opt is .SOME rl) {
 									val lv_loaded = lv_tmp.load();
 									val ok_v = if (wrap_eu) Ir.wrap_ok(ex.ty, Option<ExprId>.SOME(lv_loaded))
@@ -349,44 +349,44 @@ impl IrRewriter for SafeNavLowerer {
 							Ir.if_stmt(cond, ok_s, Option<StmtId>.SOME(fb_stmt));
 						}
 
-						yield when (res_opt) {
+						when (res_opt) {
 							is .SOME rl -> Option<ExprId>.SOME(rl.value.load());
 							is .NONE -> .NONE;
-						};
-					};
+						}
+					}
 				};
 			}
 			is .TagTest tt -> {
 				if (is_safe_nav_expr(tt.subject)) {
-					return Ir.at_expr(ex.span) { ->
-						yield Ir.block_expr(Ir.bool_ty()) { ->
+					return Ir.at_expr(ex.span) {
+						Ir.block_expr(Ir.bool_ty()) {
 							val val_l = Ir.let_uninit("is.s", tt.subject.ty());
 							val res_l = Ir.let_tmp("is.r", Ir.bool(false));
-							val ok_s = Ir.capture_block { ->
+							val ok_s = Ir.capture_block {
 								res_l.set(Ir.tag_test(val_l.load(), tt.check, tt.alias_local));
 							};
-							val null_s = Ir.capture_block { -> res_l.set(Ir.bool(false)); };
+							val null_s = Ir.capture_block { res_l.set(Ir.bool(false)); };
 							self.emit_safe_chain(tt.subject, val_l, ok_s, null_s);
-							yield res_l.load();
-						};
+							res_l.load()
+						}
 					};
 				}
 			}
 			is .RangeTest rt -> {
 				if (is_safe_nav_expr(rt.val_expr)) {
-					return Ir.at_expr(ex.span) { ->
-						yield Ir.block_expr(Ir.bool_ty()) { ->
+					return Ir.at_expr(ex.span) {
+						Ir.block_expr(Ir.bool_ty()) {
 							val val_l = Ir.let_uninit("srng.v", rt.val_expr.ty());
 							val res_l = Ir.let_tmp("srng.r", Ir.bool(false));
 							val ls = self.on_expr(rt.start_expr);
 							val le = self.on_expr(rt.end_expr);
-							val ok_s = Ir.capture_block { ->
+							val ok_s = Ir.capture_block {
 								res_l.set(Ir.range_test(val_l.load(), ls, le, rt.inclusive, rt.is_unsigned));
 							};
-							val null_s = Ir.capture_block { -> res_l.set(Ir.bool(false)); };
+							val null_s = Ir.capture_block { res_l.set(Ir.bool(false)); };
 							self.emit_safe_chain(rt.val_expr, val_l, ok_s, null_s);
-							yield res_l.load();
-						};
+							res_l.load()
+						}
 					};
 				}
 			}
@@ -400,8 +400,8 @@ impl IrRewriter for SafeNavLowerer {
 }
 
 pub fn run_lower_safe_nav(m: &Module): !IrPassError {
-	m.transform_fns { _fid, body ->
+	m.transform_fns { _, body ->
 		var lr = SafeNavLowerer();
-		yield lr.on_stmt(body);
+		lr.on_stmt(body)
 	};
 }

@@ -608,6 +608,80 @@ impl BodyChecker {
 		return self.check_when_arm_body(body, expected);
 	}
 
+	// Checks a `when` expression in a void/statement-level tail position
+	// (e.g. end of a `() -> none` lambda or void catch block) without requiring
+	// exhaustiveness or unified arm value types.
+	pub fn check_when_expr_as_stmt(&self, we: AstWhenExpr) {
+		if (we.condition is .SOME c && self.expr_has_call(c.value)) {
+			self.emit_expr(c.value, CheckDiag.call_in_when_subject());
+		}
+		val cond_ty: Option<TypeId> = when (we.condition) {
+			is .SOME wc -> .SOME(self.check_expr(wc.value));
+			is .NONE -> .NONE;
+		};
+
+		val move_before = self.snapshot_move_state();
+		var merged = List<MoveStateEntry>();
+		var has_fallthrough = false;
+
+		for (i in we.arms) {
+			val arm = self.ast.when_arm_at(we.arms, i);
+			self.restore_move_state(move_before);
+			val smart_cast_opt = self.resolve_arm_patterns(arm.patterns, we.condition, cond_ty);
+			val sym = self.arm_smart_cast_sym(arm.patterns, we.condition);
+			val mutable = self.arm_smart_cast_mutable(arm.patterns, we.condition);
+
+			if (!sym.empty() && smart_cast_opt is .SOME smart_cast_ty) {
+				val outer_opt = self.symtab.lookup(sym);
+				var outer_key = "";
+				if (outer_opt is .SOME oid) outer_key = self.symtab[oid.value].decl_key;
+				self.symtab.enter_scope(false);
+				var s = Symbol(sym, sym, SymbolKind.VAR, smart_cast_ty.value, mutable, false, 0, 0);
+				s.decl_key = outer_key;
+				self.symtab.define(s);
+				when (arm.body) {
+					is ExprOrStmt.Expr be -> { self.check_expr_stmt(be.id); }
+					is ExprOrStmt.Stmt bs -> self.check_statement(bs.id);
+				}
+				self.symtab.exit_scope();
+			} else {
+				when (arm.body) {
+					is ExprOrStmt.Expr be -> { self.check_expr_stmt(be.id); }
+					is ExprOrStmt.Stmt bs -> self.check_statement(bs.id);
+				}
+			}
+
+			var arm_diverges = false;
+			if (arm.body is ExprOrStmt.Stmt bs) arm_diverges = self.stmt_always_diverges(bs.id);
+			if (!arm_diverges) {
+				val after_arm = self.snapshot_move_state();
+				if (!has_fallthrough) {
+					merged = after_arm;
+					has_fallthrough = true;
+				} else {
+					self.accumulate_move_state(merged, after_arm);
+				}
+			}
+		}
+
+		var has_else = false;
+		for (i in we.arms) {
+			if (self.ast.when_arm_at(we.arms, i).is_else) {
+				has_else = true;
+				break;
+			}
+		}
+		val covered = has_else || self.is_when_arms_exhaustive(we.arms, cond_ty);
+		if (!covered) {
+			if (!has_fallthrough) self.restore_move_state(move_before);
+			else self.merge_move_state(merged, move_before);
+		} else if (has_fallthrough) {
+			self.restore_move_state(merged);
+		} else {
+			self.restore_move_state(move_before);
+		}
+	}
+
 	pub fn check_when_arm_body(&self, body: ExprOrStmt, expected: Option<TypeId>): TypeId {
 		when (body) {
 			is ExprOrStmt.Expr be -> return self.check_expr(be.id, expected);
@@ -626,6 +700,9 @@ impl BodyChecker {
 								is .SOME yv -> self.check_expr(yv.value, expected);
 								is .NONE -> self.types.t_none();
 							};
+							if (self.types.type_kind(yt) == DataType.FN) {
+								self.emit_stmt(stmt_id, CheckDiag.yield_lambda_from_when());
+							}
 							yield_ty = Option<TypeId>.SOME(yt);
 						} else {
 							self.check_statement(stmt_id);

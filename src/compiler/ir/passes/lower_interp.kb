@@ -20,6 +20,6 @@ pub fn run_lower_interp(m: &Module): !IrPassError {
 			if (ip.parts.count == 1) yield Ir.expr_arg(ip.parts, 0);
 			yield Ir.intrinsic_range(Intrinsic.STR_CONCAT, Ir.str_ty(), ip.parts);
 		}
-		yield eid;
+		eid
 	};
 }

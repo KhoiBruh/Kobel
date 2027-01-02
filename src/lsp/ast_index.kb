@@ -1732,6 +1732,7 @@ impl IndexWalker {
 				for (i in lam.params) {
 					val p = self.ast.param_at(lam.params, i);
 					if (p.type_ref is .SOME tr) self.walk_type_node(tr.value);
+					if (p.name == "_") continue;
 					val pt = when (p.type_ref) {
 						is .SOME tr -> self.format_type_node_pretty(tr.value);
 						is .NONE -> "any";

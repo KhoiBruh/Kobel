@@ -52,7 +52,7 @@ pub enum AstExprKind {
 	When(condition: Option<ExprId>, arms: AstRange),
 	Interp(parts: AstRange),
 	Is(expr: Option<ExprId>, targets: AstRange, is_multi: bool, alias: str),
-	Lambda(params: AstRange, body: ExprOrStmt, is_trailing: bool, had_empty_parens: bool),
+	Lambda(params: AstRange, body: ExprOrStmt, is_trailing: bool, had_empty_parens: bool, has_arrow: bool),
 	Catch(expr: ExprId, err_name: str, handler: ExprOrStmt),
 	TypeExpr(ty: TypeRefId)
 }

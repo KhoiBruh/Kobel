@@ -136,12 +136,28 @@ impl Parser {
 			&& self.is_adjacent(bang, next);
 	}
 
+	// True when `{` at the cursor can attach as a trailing lambda to `left`.
+	// Headerless `{ ... }` requires a callable receiver and same-line `{` so a
+	// missing `;` never swallows a standalone block on the next line.
+	fn can_attach_trailing_lambda(*self, left: ExprId): bool {
+		val tok = self.peek();
+		if (tok.type != TokenType.OPEN_BRACE) return false;
+		val lk = self.ast[left].kind;
+		val callable = lk is [
+			AstExprKind.Ident, AstExprKind.Member,
+			AstExprKind.Call, AstExprKind.Index, AstExprKind.Group
+		];
+		if (!callable) return false;
+		if (is_lambda_brace(self.tokens, self.current)) return true;
+		return self.previous().span.line == tok.span.line;
+	}
+
 	// Binding power of the infix/postfix operator at the cursor for non-`<` tokens.
-	fn effective_infix_bp(*self): BindingPower {
+	fn effective_infix_bp(*self, left: ExprId): BindingPower {
 		val tok = self.peek();
 		return when (tok.type) {
 			TokenType.BANG -> if (self.is_adjacent_negated_op()) BindingPower(12, 13) else BindingPower(32, 33);
-			TokenType.OPEN_BRACE -> if (is_lambda_brace(self.tokens, self.current)) BindingPower(32, 33) else BindingPower(0, 0);
+			TokenType.OPEN_BRACE -> if (self.can_attach_trailing_lambda(left)) BindingPower(32, 33) else BindingPower(0, 0);
 			else -> infix_bp(tok.type);
 		};
 	}
@@ -159,69 +175,55 @@ impl Parser {
 		return args;
 	}
 
-	// Checks whether the current lambda body (starting right after `->`) is a
-	// multi-statement block rather than a single expression.
+	// Parses `{ params -> body }` or headerless `{ body }` trailing lambdas.
 	pub fn parse_lambda_expr(&self, is_trailing: bool, had_empty_parens: bool): ExprId {
+		val open_idx = self.current;
 		val open_tok = self.consume_diag(TokenType.OPEN_BRACE, ParseDiag.expected_lbrace_lambda());
 
 		var params = List<Param>();
-		if (!self.check(TokenType.ARROW)) {
-			while (!self.is_end()) {
-				val name_tok = self.consume_diag(TokenType.IDENTIFIER, ParseDiag.expected_lambda_param());
-				val type_ref = if (self.match_token(TokenType.COLON))
-					Option<TypeRefId>.SOME(self.parse_type())
-					else Option<TypeRefId>.NONE;
-
-				if (self.match_token(TokenType.EQUAL)) {
-					self.emit(self.previous(), ParseDiag.lambda_param_default());
-					self.parse_expression_bp(0);
-				}
-
-				params += Param(name_tok.text, type_ref, Receiver.NONE, Option<ExprId>.NONE);
-				if (!self.match_token(TokenType.COMMA)) break;
-			}
-		}
-
-		self.consume_diag(TokenType.ARROW, ParseDiag.expected_arrow_lambda());
-
-		var body = ExprOrStmt.Stmt(StmtId(0));
-		val first_tok = self.peek();
-		val definite_block = first_tok.type in [
-			TokenType.KW_VAL, TokenType.KW_VAR, TokenType.KW_YIELD,
-			TokenType.KW_RETURN, TokenType.KW_DEFER, TokenType.KW_WHILE,
-			TokenType.KW_FOR, TokenType.KW_BREAK, TokenType.KW_CONTINUE,
-			TokenType.CLOSE_BRACE
-		];
-
-		if (definite_block) {
-			var stmts = List<StmtId>();
-			while (
-				!self.check(TokenType.CLOSE_BRACE)
-				&& !self.is_end()
-			) stmts += self.parse_statement();
-			body = ExprOrStmt.Stmt(self.builder.block(self.builder.push_stmts(stmts), open_tok.span));
-		} else {
-			val saved = self.begin_speculation();
-			val trial_expr = self.parse_expression_bp(0);
-			val is_single_expr = !self.speculation_failed(saved)
-				&& self.check(TokenType.CLOSE_BRACE);
-
-			if (is_single_expr) {
-				self.commit_speculation(saved);
-				body = ExprOrStmt.Expr(trial_expr);
+		var has_arrow = false;
+		if (is_lambda_brace(self.tokens, open_idx)) {
+			if (self.match_token(TokenType.ARROW)) {
+				self.emit(self.previous(), ParseDiag.empty_lambda_arrow());
+				has_arrow = false;
 			} else {
-				self.abort_speculation(saved);
-				var stmts = List<StmtId>();
-				while (
-					!self.check(TokenType.CLOSE_BRACE)
-					&& !self.is_end()
-				) stmts += self.parse_statement();
-				body = ExprOrStmt.Stmt(self.builder.block(self.builder.push_stmts(stmts), open_tok.span));
+				while (!self.is_end()) {
+					val name_tok = self.consume_diag(TokenType.IDENTIFIER, ParseDiag.expected_lambda_param());
+					val type_ref = if (self.match_token(TokenType.COLON))
+						Option<TypeRefId>.SOME(self.parse_type())
+						else Option<TypeRefId>.NONE;
+
+					if (self.match_token(TokenType.EQUAL)) {
+						self.emit(self.previous(), ParseDiag.lambda_param_default());
+						self.parse_expression_bp(0);
+					}
+
+					params += Param(name_tok.text, type_ref, Receiver.NONE, Option<ExprId>.NONE);
+					if (!self.match_token(TokenType.COMMA)) break;
+				}
+				self.consume_diag(TokenType.ARROW, ParseDiag.expected_arrow_lambda());
+				has_arrow = true;
 			}
 		}
+
+		val stmts = self.parse_yield_block_stmts();
+		var single_opt = Option<ExprId>.NONE;
+		if (stmts.len == 1) {
+			val sk = self.ast.stmt(stmts[0]).kind;
+			if (sk is AstStmtKind.Yield ys && ys.is_implicit) {
+				single_opt = ys.value;
+			}
+		}
+		val body = when (single_opt) {
+			is .SOME se -> ExprOrStmt.Expr(se.value);
+			is .NONE -> ExprOrStmt.Stmt(self.builder.block(self.builder.push_stmts(stmts), open_tok.span));
+		};
 
 		self.consume_diag(TokenType.CLOSE_BRACE, ParseDiag.expected_rbrace_lambda());
-		return self.builder.lambda(self.builder.push_params(params), body, is_trailing, had_empty_parens, self.span_from(open_tok.span));
+		return self.builder.lambda(
+			self.builder.push_params(params), body, is_trailing, had_empty_parens,
+			self.span_from(open_tok.span), has_arrow
+		);
 	}
 
 	// if_expr := 'if' '(' expr ')' branch 'else' branch   ('if' already consumed)
@@ -413,7 +415,7 @@ impl Parser {
 		if (
 			self.check(TokenType.OPEN_BRACE)
 			&& !is_lambda_brace(self.tokens, self.current)
-		) return ExprOrStmt.Stmt(self.parse_block_stmt());
+		) return ExprOrStmt.Stmt(self.parse_yield_block_stmt());
 
 		return ExprOrStmt.Expr(self.parse_expression_bp(CATCH_RBP));
 	}
@@ -536,7 +538,7 @@ impl Parser {
 			}
 
 			TokenType.OPEN_BRACE -> {
-				if (is_lambda_brace(self.tokens, self.current)) {
+				if (self.can_attach_trailing_lambda(left)) {
 					if (self.ast[left].kind is AstExprKind.Call c) {
 						val had_empty = c.args.empty();
 						val lam = self.parse_lambda_expr(true, had_empty);
@@ -597,7 +599,10 @@ impl Parser {
 							iter = self.builder.member(owner, mem_tok.text, false, call_sp);
 							continue;
 						}
-						if (self.check(TokenType.OPEN_BRACE) && is_lambda_brace(self.tokens, self.current)) {
+						if (
+							self.check(TokenType.OPEN_BRACE)
+							&& (is_lambda_brace(self.tokens, self.current) || self.previous().span.line == self.peek().span.line)
+						) {
 							val args = List<ExprId>(self.parse_lambda_expr(true, false));
 							iter = self.builder.call(iter, self.builder.push_exprs(args), targs_rng, call_sp);
 						} else {
@@ -618,7 +623,7 @@ impl Parser {
 				continue;
 			}
 
-			val bp = self.effective_infix_bp();
+			val bp = self.effective_infix_bp(iter);
 			if (bp.lbp == 0 || bp.lbp < min_bp) break;
 
 			iter = self.parse_infix_bp(iter, bp.rbp);

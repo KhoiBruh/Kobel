@@ -948,6 +948,59 @@ fn test_lambda_body_and_call_restrictions() {
 		"Lambda parameter count mismatch must be rejected"
 	);
 
+	// 11. Reading wildcard `_` discard parameter inside lambda body must fail
+	check_single_error(
+		"""
+		fn apply(f: (i32) -> i32): i32 => f(1);
+		fn test(): i32 => apply { _ -> _ + 1 };
+		""",
+		"Referencing wildcard '_' discard parameter in lambda body must be rejected"
+	);
+
+	// 12. Empty `{ -> ... }` arrow must be rejected
+	check_single_error(
+		"""
+		fn run_once(f: () -> i32): i32 => f();
+		fn test(): i32 => run_once { -> 1 };
+		""",
+		"Empty lambda arrow '{ -> ... }' must be rejected"
+	);
+
+	// 13. Valid headerless `{ ... }` ignoring params, wildcard `_`, and uniform tail expressions must pass
+	val ok_src = """
+		fault E { A }
+		fn apply2(f: (i32, i32) -> i32): i32 => f(1, 2);
+		fn fail_fn(): i32 ! E => E.A;
+		fn ok_test(): i32 {
+			val a = apply2 { 42 };
+			val b = apply2 { _, y ->
+				val t = y + 1;
+				t * 2
+			};
+			val c = apply2 { _, _ -> 7 };
+			val d = when (a) {
+				42 -> {
+					val k = 10;
+					k + 1
+				}
+				else -> 0;
+			};
+			val e = fail_fn() !: {
+				val m = 3;
+				m + 4
+			};
+			return a + b + c + d + e;
+		}
+	""";
+	var ok_l = Lexer(ok_src);
+	var ok_ast = AstStore();
+	var ok_p = Parser(ok_l.tokenize(), ok_ast);
+	var ok_types = TypeStore();
+	var ok_symtab = SymbolStore();
+	var ok_bp = BodyChecker(ok_ast, ok_types, ok_symtab);
+	ok_bp.check_program(ok_p.parse_program());
+	assert_eq_usz(ok_p.errors.len + ok_bp.errors.len, 0, "Headerless lambda, wildcard '_', and uniform tail expressions must typecheck cleanly");
+
 	println("  [PASS] test_lambda_body_and_call_restrictions");
 }
 

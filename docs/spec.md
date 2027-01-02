@@ -321,7 +321,7 @@ fn first_or_default(s: str): u8 {
 - **Error union types (`T ! E` / `!E`):** `E` must resolve to a `fault` type. `T ! E` pairs an ok value `T` with `E`; `!E` carries no ok payload (`none`). Function types, nested error unions, and `E ! E` are disallowed as the ok type. Error unions may be used in function returns, parameters, locals, struct fields, function types `(A) -> T ! E`, and generic type arguments.
 - **Handling rules:** Produced error union values must be explicitly handled (`?`, `!:`, `!`, `is`, exhaustive `when`, or propagated via `return`) and cannot be ignored or cast with `as` or compared directly with `==`/`!=`.
 - **Propagation (`expr?`):** Unwraps the ok value or immediately returns the fault from the enclosing function returning a compatible error union (or from `main()` across any fault type). Forbidden inside lambdas.
-- **Recovery (`expr !: fallback`):** Right-associative catch operator evaluated only on error; supports fallback expressions, `err -> expr`, multi-statement `err -> { ...; yield v; }`, and control-flow transfers (`return`, `break`, `continue`, `yield`).
+- **Recovery (`expr !: fallback`):** Right-associative catch operator evaluated only on error; supports fallback expressions, `err -> expr`, multi-statement `err -> { ...; tail_expr }` (or explicit `yield v;` for early yield), and control-flow transfers (`return`, `break`, `continue`, `yield`).
 - **Force-unwrap (`expr!`):** Extracts the ok value or aborts execution with the implicit error code, mapped description, origin site, and panic site if the value holds a fault.
 - **Matching (`is`, `!is`, `when`):** Matches the ok type (`is T as v` binding `*T`, or `is none` for `!E`), fault type (`is Fault`), variant (`is Fault.Var`, `is .Var`), or variant list (`is [.V1, .V2]`).
 - **Program entry point:** `main` never returns `i32` or `i32 ! E`; see §12.
@@ -537,12 +537,12 @@ val is_valid_node = when (node) {
     else -> false;
 };
 
-// Multi-statement block arm with yield
+// Multi-statement block arm (trailing expression without `;` yields implicitly; `yield` for early exit)
 val result = when (action) {
     Action.CALC -> {
         val temp = compute();
-        yield temp * 2;
-    };
+        temp * 2
+    }
     else -> 0;
 };
 
@@ -561,7 +561,7 @@ val tag = when (text) {
 
 ### Lambdas and Function Types
 
-Function types use arrow syntax `(ParamTypes...) -> ReturnType`. Lambdas support type inference, lexical variable capture, single-expression bodies, multi-statement blocks with `yield`, and Kotlin-style trailing lambda call syntax:
+Function types use arrow syntax `(ParamTypes...) -> ReturnType`. Lambdas support type inference, lexical variable capture, implicit tail expressions, early `yield`, discard `_` parameters, headerless `{ ... }` blocks, and Kotlin-style trailing lambda call syntax:
 
 ```kobel
 // Explicit function type parameter
@@ -571,22 +571,26 @@ fn apply(x: i32, f: (i32) -> i32): i32 => f(x);
 val doubled = apply(5) { x -> x * 2 };
 val positive = list.filter { item -> item > 0 };
 
-// Multi-statement block lambda with `yield` and trailing-call arguments
+// Multi-statement block lambda: trailing expression without `;` yields implicitly; `yield` for early exit
 val total = list.fold(0) { acc, item ->
+    if (item == 0) { yield acc; }
     val next = acc + item;
-    yield next;
+    next
 };
 
-// Zero-parameter and explicitly typed lambdas (non-escaping)
+// Wildcard `_` discards unused parameters; headerless `{ ... }` omits `->` when no parameters are used
 fn run_once(f: () -> i32): i32 => f();
 val factor = 10;
 val scaled = apply(5) { n: i32 -> n * factor };
-val constant = run_once { -> 42 };
+val constant = run_once { 42 };
+val ignored = apply(5) { 99 };
+val partial = list.fold(0) { _, item -> item };
 ```
 
-- **Single-expression lambdas:** When the body is a single expression (e.g., `x + 1`, `when (...) { ... }`, or a nested call/lambda), it is implicitly yielded as the lambda's value.
-- **Multi-statement lambdas:** Multi-statement bodies use `yield expr;` to return a value (or omit `yield` for `none`-returning lambdas).
-- **Trailing lambdas:** When a call's last argument is a lambda, it may be placed outside `(...)` (or omit `()` when it is the only argument).
+- **Headerless lambdas (`{ ... }`):** Omit the parameter list and `->` whenever none of the parameters are used (works for 0, 1, or N parameters). Empty `{ -> ... }` is a syntax error.
+- **Wildcard `_` parameters:** Use `_` in explicit parameter lists (`{ _, item -> ... }`, `{ _, _ -> ... }`) to discard individual parameters without shadowing or duplicate-name conflicts.
+- **Implicit tail expressions:** In lambdas, `when`-expression block arms, and `!:` catch blocks, a final expression without a trailing `;` implicitly yields its value. Ending with `;` makes it a normal statement (`none`); `yield expr;` remains available for early yields.
+- **Trailing lambdas:** When a call's last argument is a lambda, it must be placed outside `(...)` (and omit empty `()` when it is the only argument). Statements ending in a trailing lambda call still require a terminating `;`.
 - **Non-escaping stack closures:** Lambda environments are stack-allocated with zero heap overhead. Lambdas must be passed directly to function calls (or forwarded as a final call argument) and cannot be stored in variables, struct fields, or returned from functions.
 
 ### Statements and Increment

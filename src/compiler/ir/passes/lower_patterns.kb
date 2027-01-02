@@ -30,13 +30,13 @@ impl PatternLowerer {
 			else -> subj_ty;
 		};
 
-		return Ir.block_expr(Ir.bool_ty()) { ->
+		return Ir.block_expr(Ir.bool_ty()) {
 			val subj_l = Ir.let_tmp("tag.s", lsubj);
 			val obj_ptr = if (subj_is_ptr) subj_l.load() else subj_l.addr();
 			val base_pl = obj_ptr.deref(base_ty);
 			val res_l = Ir.let_tmp("tag.r", Ir.bool(false));
 
-			val test_blk = Ir.capture_block { ->
+			val test_blk = Ir.capture_block {
 				var cmp = Ir.bool(false);
 				var bind_ptr = obj_ptr;
 
@@ -115,7 +115,7 @@ impl PatternLowerer {
 			} else {
 				Ir.emit_stmt(test_blk);
 			}
-			yield res_l.load();
+			res_l.load()
 		};
 	}
 
@@ -126,7 +126,7 @@ impl PatternLowerer {
 		val ls = self.on_expr(start_e);
 		val le = self.on_expr(end_e);
 
-		return Ir.block_expr(Ir.bool_ty()) { ->
+		return Ir.block_expr(Ir.bool_ty()) {
 			val vl = Ir.let_tmp("rng.v", lv);
 			val sl = Ir.let_tmp("rng.s", ls);
 			val el = Ir.let_tmp("rng.e", le);
@@ -136,7 +136,7 @@ impl PatternLowerer {
 
 			val fwd = v.ge(s, is_u).and(if (inclusive) v.le(e, is_u) else v.lt(e, is_u));
 			val rev = v.le(s, is_u).and(if (inclusive) v.ge(e, is_u) else v.gt(e, is_u));
-			yield fwd.or(rev);
+			fwd.or(rev)
 		};
 	}
 
@@ -147,13 +147,13 @@ impl IrRewriter for PatternLowerer {
 	fn on_expr(&self, eid: ExprId): ExprId {
 		val ex = Ir.expr(eid);
 		return when (ex.kind) {
-			is .TagTest tt -> Ir.at_expr(ex.span) { ->
-				yield self.lower_tag_test(tt.subject, tt.check, tt.alias_local);
+			is .TagTest tt -> Ir.at_expr(ex.span) {
+				self.lower_tag_test(tt.subject, tt.check, tt.alias_local)
 			};
-			is .RangeTest rt -> Ir.at_expr(ex.span) { ->
-				yield self.lower_range_test(
+			is .RangeTest rt -> Ir.at_expr(ex.span) {
+				self.lower_range_test(
 					rt.val_expr, rt.start_expr, rt.end_expr, rt.inclusive, rt.is_unsigned
-				);
+				)
 			};
 			else -> walk_expr(self, eid);
 		};
@@ -164,8 +164,8 @@ impl IrRewriter for PatternLowerer {
 }
 
 pub fn run_lower_patterns(m: &Module): !IrPassError {
-	m.transform_fns { _fid, body ->
+	m.transform_fns { _, body ->
 		var lr = PatternLowerer();
-		yield lr.on_stmt(body);
+		lr.on_stmt(body)
 	};
 }

@@ -108,7 +108,7 @@ impl Parser {
 				body = ExprOrStmt.Stmt(self.parse_statement());
 			} else {
 				is_block = self.check(TokenType.OPEN_BRACE);
-				body = if (is_block) ExprOrStmt.Stmt(self.parse_block_stmt())
+				body = if (is_block) ExprOrStmt.Stmt(self.parse_yield_block_stmt())
 					else ExprOrStmt.Expr(self.parse_expression_bp(0));
 			}
 

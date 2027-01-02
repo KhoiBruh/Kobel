@@ -363,7 +363,7 @@ impl IrLowerer {
 					args += sr.value;
 				} else if (addr_of_recv && self.ir[p0_ty].is_ptr()) {
 					val pl = self.lower_place(recv_node)?;
-					args += Ir.at_expr(self.ast.expr_span(recv_node)) { -> pl.addr_as(p0_ty) };
+					args += Ir.at_expr(self.ast.expr_span(recv_node)) { pl.addr_as(p0_ty) };
 				} else {
 					args += self.lower_arg_for_param(recv_node, p0_ty, self.ir[p0_ty].is_ptr())?;
 				}
@@ -464,7 +464,7 @@ impl IrLowerer {
 							args += self.lower_expr(recv_node, false)?;
 						} else {
 							val pl = self.lower_place(recv_node)?;
-							args += Ir.at_expr(recv_sp) { -> pl.addr_as(p0_ty) };
+							args += Ir.at_expr(recv_sp) { pl.addr_as(p0_ty) };
 						}
 					}
 				} else {
@@ -474,7 +474,7 @@ impl IrLowerer {
 						if (self.types[rt.value].data is TypePayload.Pointer rpt) {
 							val ptr_e = self.lower_expr(recv_node, false)?;
 							val pt_ty = self.lower_type_id(rpt.pointee);
-							args += Ir.at_expr(recv_sp) { -> ptr_e.deref(pt_ty).load() };
+							args += Ir.at_expr(recv_sp) { ptr_e.deref(pt_ty).load() };
 							unwrapped = true;
 						}
 					}
