@@ -47,48 +47,32 @@ impl IrLowerer {
 		&self, eid: AstExprId, sp: Span, call: AstCallExpr, mem: AstMemberExpr
 	): Option<IrExprId> ! LowerError {
 		if (self.expr_method(eid) is .SOME) return .NONE;
+		val prev_sp = Ir.push_span(sp);
+		defer Ir.pop_span(prev_sp);
+
 		if (mem.member == "size" && call.args.empty()) {
 			if (self.ast.expr(self.ast.unwrap_group(mem.object)).kind is AstExprKind.Ident tid) {
 				val target_ty = self.lower_type_name(tid.name);
-				return .SOME(self.cur_add_expr(
-					self.ir.usz_ty(),
-					ExprKind.CallIntrinsic(Intrinsic.SIZE_OF(target_ty), IdRange(0, 0)),
-					sp
-				));
+				return .SOME(Ir.intrinsic_range(Intrinsic.SIZE_OF(target_ty), Ir.usz_ty(), IdRange(0, 0)));
 			}
 		}
 		val obj_sem = self.expr_ty(mem.object);
 		if (mem.member == "addr" && call.args.empty() && self.is_sem_ptr(obj_sem)) {
-			val args = List<IrExprId>(self.lower_expr(mem.object, false)?);
-			return .SOME(self.cur_add_expr(
-				self.ir.usz_ty(),
-				ExprKind.CallIntrinsic(Intrinsic.PTR_ADDR, self.ir.fn_push_exprs(self.cur_fid, args)),
-				sp
-			));
+			val obj_e = self.lower_expr(mem.object, false)?;
+			return .SOME(Ir.intrinsic(Intrinsic.PTR_ADDR, Ir.usz_ty(), obj_e));
 		}
 		if (mem.member == "c_str" && call.args.empty() && self.is_sem_kind(obj_sem, DataType.STR)) {
-			val args = List<IrExprId>(self.lower_expr(mem.object, false)?);
-			return .SOME(self.cur_add_expr(
-				self.ir.ptr_ty(self.ir.prim_ty(PrimKind.CHAR), false),
-				ExprKind.CallIntrinsic(Intrinsic.STR_CSTR, self.ir.fn_push_exprs(self.cur_fid, args)),
-				sp
-			));
+			val obj_e = self.lower_expr(mem.object, false)?;
+			val ch_ptr = self.ir.ptr_ty(self.ir.prim_ty(PrimKind.CHAR), false);
+			return .SOME(Ir.intrinsic(Intrinsic.STR_CSTR, ch_ptr, obj_e));
 		}
 		if (mem.member == "code" && call.args.empty() && self.is_sem_kind(obj_sem, DataType.CHAR)) {
-			val args = List<IrExprId>(self.lower_expr(mem.object, false)?);
-			return .SOME(self.cur_add_expr(
-				self.ir.i32_ty(),
-				ExprKind.CallIntrinsic(Intrinsic.CHAR_CODE, self.ir.fn_push_exprs(self.cur_fid, args)),
-				sp
-			));
+			val obj_e = self.lower_expr(mem.object, false)?;
+			return .SOME(Ir.intrinsic(Intrinsic.CHAR_CODE, Ir.i32_ty(), obj_e));
 		}
 		if (mem.member == "empty" && call.args.empty() && self.is_sem_kind(obj_sem, DataType.STR)) {
-			val args = List<IrExprId>(self.lower_expr(mem.object, false)?);
-			return .SOME(self.cur_add_expr(
-				self.ir.bool_ty(),
-				ExprKind.CallIntrinsic(Intrinsic.STR_EMPTY, self.ir.fn_push_exprs(self.cur_fid, args)),
-				sp
-			));
+			val obj_e = self.lower_expr(mem.object, false)?;
+			return .SOME(Ir.str_empty(obj_e));
 		}
 		if (mem.member == "slice" && self.is_sem_kind(obj_sem, DataType.STR)) {
 			var args = List<IrExprId>(self.lower_expr(mem.object, false)?);
@@ -100,33 +84,20 @@ impl IrLowerer {
 				val a1 = self.ast.expr_at(call.args, 1);
 				args += self.coerce_expr(self.lower_expr(a1, false)?, self.ir.i64_ty(), self.ast.expr_span(a1));
 			}
-			return .SOME(self.cur_add_expr(
-				self.ir.str_ty(),
-				ExprKind.CallIntrinsic(Intrinsic.STR_SLICE, self.ir.fn_push_exprs(self.cur_fid, args)),
-				sp
-			));
+			return .SOME(Ir.intrinsic_list(Intrinsic.STR_SLICE, Ir.str_ty(), args));
 		}
 		if (obj_sem is .SOME os) {
 			if (self.types[os.value].data is TypePayload.Pointer pt) {
 				val elem_ty = self.lower_type_id(pt.pointee);
 				if (mem.member == "read" && call.args.empty()) {
-					val args = List<IrExprId>(self.lower_expr(mem.object, false)?);
-					return .SOME(self.cur_add_expr(
-						elem_ty,
-						ExprKind.CallIntrinsic(Intrinsic.PTR_READ(elem_ty, mem.is_safe), self.ir.fn_push_exprs(self.cur_fid, args)),
-						sp
-					));
+					val obj_e = self.lower_expr(mem.object, false)?;
+					return .SOME(Ir.intrinsic(Intrinsic.PTR_READ(elem_ty, mem.is_safe), elem_ty, obj_e));
 				}
 				if (mem.member == "write" && call.args.count == 1) {
 					val a0 = self.ast.expr_at(call.args, 0);
-					var args = List<IrExprId>();
-					args += self.lower_expr(mem.object, false)?;
-					args += self.wrap_for_eu_if_needed(self.lower_expr(a0, true)?, elem_ty, self.ast.expr_span(a0));
-					return .SOME(self.cur_add_expr(
-						self.ir.void_ty(),
-						ExprKind.CallIntrinsic(Intrinsic.PTR_WRITE(elem_ty), self.ir.fn_push_exprs(self.cur_fid, args)),
-						sp
-					));
+					val obj_e = self.lower_expr(mem.object, false)?;
+					val val_e = self.wrap_for_eu_if_needed(self.lower_expr(a0, true)?, elem_ty, self.ast.expr_span(a0));
+					return .SOME(Ir.intrinsic(Intrinsic.PTR_WRITE(elem_ty), Ir.void_ty(), obj_e, val_e));
 				}
 			}
 		}
@@ -136,26 +107,20 @@ impl IrLowerer {
 	fn try_lower_builtin_call(
 		&self, eid: AstExprId, sp: Span, call: AstCallExpr, callee: str
 	): Option<IrExprId> ! LowerError {
+		val prev_sp = Ir.push_span(sp);
+		defer Ir.pop_span(prev_sp);
+
 		if (callee in ["print", "println"]) {
 			var args = List<IrExprId>();
 			if (call.args.count >= 1) {
 				args += self.lower_expr_to_str(self.ast.expr_at(call.args, 0))?;
 			}
-			return .SOME(self.cur_add_expr(
-				self.ir.void_ty(),
-				ExprKind.CallIntrinsic(Intrinsic.PRINT(callee == "println"), self.ir.fn_push_exprs(self.cur_fid, args)),
-				sp
-			));
+			return .SOME(Ir.intrinsic_list(Intrinsic.PRINT(callee == "println"), Ir.void_ty(), args));
 		}
 		if (callee == "exit" && call.args.count == 1) {
 			val a0 = self.ast.expr_at(call.args, 0);
-			var args = List<IrExprId>();
-			args += self.coerce_expr(self.lower_expr(a0, false)?, self.ir.i32_ty(), self.ast.expr_span(a0));
-			return .SOME(self.cur_add_expr(
-				self.ir.void_ty(),
-				ExprKind.CallIntrinsic(Intrinsic.EXIT, self.ir.fn_push_exprs(self.cur_fid, args)),
-				sp
-			));
+			val code_e = self.coerce_expr(self.lower_expr(a0, false)?, self.ir.i32_ty(), self.ast.expr_span(a0));
+			return .SOME(Ir.intrinsic(Intrinsic.EXIT, Ir.void_ty(), code_e));
 		}
 		if (callee == "str") {
 			if (call.args.count == 1) {
@@ -164,14 +129,9 @@ impl IrLowerer {
 			if (call.args.count == 2) {
 				val a0 = self.ast.expr_at(call.args, 0);
 				val a1 = self.ast.expr_at(call.args, 1);
-				var args = List<IrExprId>();
-				args += self.lower_expr(a0, false)?;
-				args += self.coerce_expr(self.lower_expr(a1, false)?, self.ir.i64_ty(), self.ast.expr_span(a1));
-				return .SOME(self.cur_add_expr(
-					self.ir.str_ty(),
-					ExprKind.CallIntrinsic(Intrinsic.STR_FROM_RAW, self.ir.fn_push_exprs(self.cur_fid, args)),
-					sp
-				));
+				val ptr_e = self.lower_expr(a0, false)?;
+				val len_e = self.coerce_expr(self.lower_expr(a1, false)?, self.ir.i64_ty(), self.ast.expr_span(a1));
+				return .SOME(Ir.intrinsic(Intrinsic.STR_FROM_RAW, Ir.str_ty(), ptr_e, len_e));
 			}
 		}
 		if (callee == "char" && call.args.count == 1) {
@@ -179,13 +139,8 @@ impl IrLowerer {
 			return .SOME(self.coerce_expr(v, self.ir.prim_ty(PrimKind.CHAR), sp));
 		}
 		if (callee == "str_empty" && call.args.count == 1) {
-			var args = List<IrExprId>();
-			args += self.lower_expr(self.ast.expr_at(call.args, 0), false)?;
-			return .SOME(self.cur_add_expr(
-				self.ir.bool_ty(),
-				ExprKind.CallIntrinsic(Intrinsic.STR_EMPTY, self.ir.fn_push_exprs(self.cur_fid, args)),
-				sp
-			));
+			val arg = self.lower_expr(self.ast.expr_at(call.args, 0), false)?;
+			return .SOME(Ir.str_empty(arg));
 		}
 		if (
 			callee in [
@@ -214,66 +169,46 @@ impl IrLowerer {
 			}
 			var args = List<IrExprId>(p_e, idx_e);
 			if (callee == "raw_offset") {
-				return .SOME(self.cur_add_expr(
-					self.ir.ptr_ty(elem_ty, true),
-					ExprKind.CallIntrinsic(Intrinsic.RAW_OFFSET(elem_ty), self.ir.fn_push_exprs(self.cur_fid, args)),
-					sp
-				));
+				return .SOME(Ir.intrinsic_list(Intrinsic.RAW_OFFSET(elem_ty), self.ir.ptr_ty(elem_ty, true), args));
 			}
 			if (callee == "raw_read") {
-				return .SOME(self.cur_add_expr(
-					elem_ty,
-					ExprKind.CallIntrinsic(Intrinsic.RAW_READ(elem_ty), self.ir.fn_push_exprs(self.cur_fid, args)),
-					sp
-				));
+				return .SOME(Ir.intrinsic_list(Intrinsic.RAW_READ(elem_ty), elem_ty, args));
 			}
 			if (call.args.count == 3) {
 				val a2 = self.ast.expr_at(call.args, 2);
 				args += self.wrap_for_eu_if_needed(self.lower_expr(a2, true)?, elem_ty, self.ast.expr_span(a2));
 			}
-			return .SOME(self.cur_add_expr(
-				self.ir.void_ty(),
-				ExprKind.CallIntrinsic(Intrinsic.RAW_WRITE(elem_ty), self.ir.fn_push_exprs(self.cur_fid, args)),
-				sp
-			));
+			return .SOME(Ir.intrinsic_list(Intrinsic.RAW_WRITE(elem_ty), Ir.void_ty(), args));
 		}
 		return .NONE;
 	}
 
 	pub fn lower_expr_to_str(&self, eid: AstExprId): IrExprId ! LowerError {
 		val sp = self.ast.expr_span(eid);
+		val prev_sp = Ir.push_span(sp);
+		defer Ir.pop_span(prev_sp);
+
 		val ty_opt = self.expr_ty(eid);
 		val v = self.lower_expr(eid, false)?;
-		val v_ty = self.cur_expr(v).ty;
+		val v_ty = v.ty();
 		if (v_ty == self.ir.str_ty()) return v;
 
 		if (ty_opt is .SOME ty) {
 			val td = self.types[ty.value].data;
 			if (td is TypePayload.Enum ep) {
 				val e_info = self.types.enum_ptr(ep.eid);
-				val fn_opt = self.ensure_fn("${e_info.c_name}_to_str");
-				if (fn_opt is .SOME fid) {
+				if (self.ensure_fn("${e_info.c_name}_to_str") is .SOME fid) {
 					val p0_ty = if (self.ir.fn_param_count(fid.value) > 0) self.ir.fn_param_ty(fid.value, 0) else v_ty;
 					var arg0 = v;
 					if (self.ir[p0_ty].is_ptr()) {
 						val pl = self.lower_place(eid)?;
-						arg0 = self.cur_add_expr(p0_ty, ExprKind.AddrOf(pl), sp);
+						arg0 = pl.addr_as(p0_ty);
 					}
-					val args = List<IrExprId>(arg0);
-					return self.cur_add_expr(
-						self.ir.str_ty(),
-						ExprKind.CallDirect(fid.value, self.ir.fn_push_exprs(self.cur_fid, args), Option<VarargPack>.NONE),
-						sp
-					);
+					return Ir.call(fid.value, Ir.str_ty(), arg0);
 				}
 				if (e_info.is_fault) {
 					val en_id = self.lower_enum(ep.eid);
-					val args = List<IrExprId>(v);
-					return self.cur_add_expr(
-						self.ir.str_ty(),
-						ExprKind.CallIntrinsic(Intrinsic.FAULT_TO_STR(en_id), self.ir.fn_push_exprs(self.cur_fid, args)),
-						sp
-					);
+					return Ir.intrinsic(Intrinsic.FAULT_TO_STR(en_id), Ir.str_ty(), v);
 				}
 			}
 			if (td is TypePayload.Struct sp_st) {
@@ -283,45 +218,32 @@ impl IrLowerer {
 					is .SOME mid -> self.types[mid.value].c_name;
 					is .NONE -> "${s_info.c_name}_to_str";
 				};
-				val fn_opt = self.ensure_fn(ts_cname);
-				if (fn_opt is .SOME fid) {
+				if (self.ensure_fn(ts_cname) is .SOME fid) {
 					val p0_ty = if (self.ir.fn_param_count(fid.value) > 0) self.ir.fn_param_ty(fid.value, 0) else v_ty;
 					var arg0 = v;
 					if (self.ir[p0_ty].is_ptr()) {
 						val pl = self.lower_place(eid)?;
-						arg0 = self.cur_add_expr(p0_ty, ExprKind.AddrOf(pl), sp);
+						arg0 = pl.addr_as(p0_ty);
 					}
-					val args = List<IrExprId>(arg0);
-					return self.cur_add_expr(
-						self.ir.str_ty(),
-						ExprKind.CallDirect(fid.value, self.ir.fn_push_exprs(self.cur_fid, args), Option<VarargPack>.NONE),
-						sp
-					);
+					return Ir.call(fid.value, Ir.str_ty(), arg0);
 				}
 				var en_opt = self.types.find_enum(s_info.c_name);
 				if (en_opt.is_none()) en_opt = self.types.find_enum(s_info.name);
 				if (en_opt is .SOME en_id && self.types.enum_ptr(en_id.value).is_fault) {
 					val ir_eid = self.lower_enum(en_id.value);
-					val args = List<IrExprId>(v);
-					return self.cur_add_expr(
-						self.ir.str_ty(),
-						ExprKind.CallIntrinsic(Intrinsic.FAULT_TO_STR(ir_eid), self.ir.fn_push_exprs(self.cur_fid, args)),
-						sp
-					);
+					return Ir.intrinsic(Intrinsic.FAULT_TO_STR(ir_eid), Ir.str_ty(), v);
 				}
 			}
 		}
 
-		val args = List<IrExprId>(v);
-		return self.cur_add_expr(
-			self.ir.str_ty(),
-			ExprKind.CallIntrinsic(Intrinsic.PRIM_TO_STR(v_ty), self.ir.fn_push_exprs(self.cur_fid, args)),
-			sp
-		);
+		return Ir.intrinsic(Intrinsic.PRIM_TO_STR(v_ty), Ir.str_ty(), v);
 	}
 
 	fn lower_arg_for_param(&self, arg: AstExprId, expected_ty: IrTypeId, is_borrow: bool): IrExprId ! LowerError {
 		val sp = self.ast.expr_span(arg);
+		val prev_sp = Ir.push_span(sp);
+		defer Ir.pop_span(prev_sp);
+
 		val uarg = self.ast.unwrap_group(arg);
 		val uak = self.ast.expr(uarg).kind;
 		if (uak is AstExprKind.Unary ua && !ua.is_postfix && ua.op == TokenType.AMPERSAND) {
@@ -332,19 +254,17 @@ impl IrLowerer {
 		val arg_ir_ty = self.lower_type(arg_sem);
 		if (is_borrow && self.ir[expected_ty].is_ptr() && !self.ir[arg_ir_ty].is_ptr()) {
 			val pl = self.lower_place(arg)?;
-			return self.cur_add_expr(expected_ty, ExprKind.AddrOf(pl), sp);
+			return pl.addr_as(expected_ty);
 		}
 		val v = self.lower_expr(arg, !is_borrow)?;
-		val v_ty = self.cur_expr(v).ty;
+		val v_ty = v.ty();
 		if (!self.ir[expected_ty].is_ptr() && self.ir[v_ty].is_ptr()) {
 			val v_kind = self.ir[v_ty].kind;
 			val ptee = when (v_kind) {
 				is .Ptr pt -> pt.pointee;
 				else -> expected_ty;
 			};
-			val d_pl = self.cur_add_place(ptee, PlaceKind.Deref(v), sp);
-			val loaded = self.cur_add_expr(ptee, ExprKind.Load(d_pl), sp);
-			return self.wrap_for_eu_if_needed(loaded, expected_ty, sp);
+			return self.wrap_for_eu_if_needed(v.deref(ptee).load(), expected_ty, sp);
 		}
 		return self.wrap_for_eu_if_needed(v, expected_ty, sp);
 	}
@@ -382,8 +302,10 @@ impl IrLowerer {
 	pub fn lower_direct_call_decision(
 		&self, sp: Span, call: AstCallExpr, cname: str
 	): IrExprId ! LowerError {
-		val fn_opt = self.ensure_fn(cname);
-		if (fn_opt is .SOME fid) {
+		val prev_sp = Ir.push_span(sp);
+		defer Ir.pop_span(prev_sp);
+
+		if (self.ensure_fn(cname) is .SOME fid) {
 			val param_count = self.ir.fn_param_count(fid.value);
 			var args = List<IrExprId>();
 			for (i in call.args) {
@@ -397,11 +319,7 @@ impl IrLowerer {
 				}
 			}
 			self.append_missing_default_args(cname, fid.value, args)?;
-			return self.cur_add_expr(
-				self.ir.fn_ret_ty(fid.value),
-				ExprKind.CallDirect(fid.value, self.ir.fn_push_exprs(self.cur_fid, args), Option<VarargPack>.NONE),
-				sp
-			);
+			return Ir.call_list(fid.value, self.ir.fn_ret_ty(fid.value), args);
 		}
 		return LowerError.UnresolvedSymbol("Unresolved direct call '${cname}'");
 	}
@@ -409,6 +327,9 @@ impl IrLowerer {
 	pub fn lower_direct_method_call_decision(
 		&self, sp: Span, call: AstCallExpr, cname: str, addr_of_recv: bool, is_safe: bool
 	): IrExprId ! LowerError {
+		val prev_sp = Ir.push_span(sp);
+		defer Ir.pop_span(prev_sp);
+
 		val fn_opt = self.ensure_fn(cname);
 		val cal_k = self.ast.expr(call.callee).kind;
 		if (fn_opt is .SOME fid && cal_k is AstExprKind.Member mem) {
@@ -430,13 +351,8 @@ impl IrLowerer {
 				}
 				self.append_missing_default_args(cname, fid.value, c_args, 1)?;
 				val res_ty = self.ir.fn_ret_ty(fid.value);
-				var steps = List<SafeStep>();
-				steps += SafeStep(SafeStepKind.CallDirect(fid.value, self.ir.fn_push_exprs(self.cur_fid, c_args), res_ty));
-				return self.cur_add_expr(
-					res_ty,
-					ExprKind.SafeNav(base_e, self.ir.fn_push_safe_steps(self.cur_fid, steps)),
-					sp
-				);
+				val steps = List<SafeStep>(SafeStep(SafeStepKind.CallDirect(fid.value, Ir.push_exprs(c_args), res_ty)));
+				return Ir.safe_nav(base_e, res_ty, steps);
 			}
 			val param_count = self.ir.fn_param_count(fid.value);
 			var args = List<IrExprId>();
@@ -447,7 +363,7 @@ impl IrLowerer {
 					args += sr.value;
 				} else if (addr_of_recv && self.ir[p0_ty].is_ptr()) {
 					val pl = self.lower_place(recv_node)?;
-					args += self.cur_add_expr(p0_ty, ExprKind.AddrOf(pl), self.ast.expr_span(recv_node));
+					args += Ir.at_expr(self.ast.expr_span(recv_node)) { -> pl.addr_as(p0_ty) };
 				} else {
 					args += self.lower_arg_for_param(recv_node, p0_ty, self.ir[p0_ty].is_ptr())?;
 				}
@@ -464,16 +380,15 @@ impl IrLowerer {
 				}
 			}
 			self.append_missing_default_args(cname, fid.value, args)?;
-			return self.cur_add_expr(
-				self.ir.fn_ret_ty(fid.value),
-				ExprKind.CallDirect(fid.value, self.ir.fn_push_exprs(self.cur_fid, args), Option<VarargPack>.NONE),
-				sp
-			);
+			return Ir.call_list(fid.value, self.ir.fn_ret_ty(fid.value), args);
 		}
 		return LowerError.UnresolvedSymbol("Unresolved direct method call '${cname}'");
 	}
 
 	pub fn lower_call(&self, eid: AstExprId, sp: Span, call: AstCallExpr): IrExprId ! LowerError {
+		val prev_sp = Ir.push_span(sp);
+		defer Ir.pop_span(prev_sp);
+
 		val cal_k = self.ast.expr(call.callee).kind;
 		if (cal_k is AstExprKind.Member mem) {
 			val intr = self.try_lower_member_intrinsic(eid, sp, call, mem)?;
@@ -490,8 +405,8 @@ impl IrLowerer {
 			if (!resolved_mi.is_static && cal_k is AstExprKind.Member mem) {
 				val recv_node = self.member_object(mem);
 				val recv_sp = self.ast.expr_span(recv_node);
+				val fn_opt = self.ensure_fn(callee_name);
 				if (mem.is_safe) {
-					val fn_opt = self.ensure_fn(callee_name);
 					if (fn_opt is .SOME fid) {
 						val base_e = self.lower_expr(recv_node, false)?;
 						var c_args = List<IrExprId>();
@@ -505,16 +420,10 @@ impl IrLowerer {
 						}
 						self.append_missing_default_args(callee_name, fid.value, c_args, 1)?;
 						val res_ty = self.ir.fn_ret_ty(fid.value);
-						var steps = List<SafeStep>();
-						steps += SafeStep(SafeStepKind.CallDirect(fid.value, self.ir.fn_push_exprs(self.cur_fid, c_args), res_ty));
-						return self.cur_add_expr(
-							res_ty,
-							ExprKind.SafeNav(base_e, self.ir.fn_push_safe_steps(self.cur_fid, steps)),
-							sp
-						);
+						val steps = List<SafeStep>(SafeStep(SafeStepKind.CallDirect(fid.value, Ir.push_exprs(c_args), res_ty)));
+						return Ir.safe_nav(base_e, res_ty, steps);
 					}
 				}
-				val fn_opt = self.ensure_fn(callee_name);
 				if (!mem.is_safe && self.ast_has_safe_nav(recv_node) && fn_opt is .SOME fid) {
 					val base_e = self.lower_expr(recv_node, false)?;
 					val res_ty = self.lower_type(self.expr_ty(eid));
@@ -531,13 +440,8 @@ impl IrLowerer {
 						}
 					}
 					self.append_missing_default_args(callee_name, fid.value, c_args, 1)?;
-					var steps = List<SafeStep>();
-					steps += SafeStep(SafeStepKind.CallDirect(fid.value, self.ir.fn_push_exprs(self.cur_fid, c_args), res_ty));
-					return self.cur_add_expr(
-						res_ty,
-						ExprKind.SafeNav(base_e, self.ir.fn_push_safe_steps(self.cur_fid, steps)),
-						sp
-					);
+					val steps = List<SafeStep>(SafeStep(SafeStepKind.CallDirect(fid.value, Ir.push_exprs(c_args), res_ty)));
+					return Ir.safe_nav(base_e, res_ty, steps);
 				}
 				var pass_ptr = true;
 				var p0_ty = self.ir.ptr_ty(self.ir.prim_ty(PrimKind.U8), false);
@@ -560,7 +464,7 @@ impl IrLowerer {
 							args += self.lower_expr(recv_node, false)?;
 						} else {
 							val pl = self.lower_place(recv_node)?;
-							args += self.cur_add_expr(p0_ty, ExprKind.AddrOf(pl), recv_sp);
+							args += Ir.at_expr(recv_sp) { -> pl.addr_as(p0_ty) };
 						}
 					}
 				} else {
@@ -570,8 +474,7 @@ impl IrLowerer {
 						if (self.types[rt.value].data is TypePayload.Pointer rpt) {
 							val ptr_e = self.lower_expr(recv_node, false)?;
 							val pt_ty = self.lower_type_id(rpt.pointee);
-							val d_pl = self.cur_add_place(pt_ty, PlaceKind.Deref(ptr_e), recv_sp);
-							args += self.cur_add_expr(pt_ty, ExprKind.Load(d_pl), recv_sp);
+							args += Ir.at_expr(recv_sp) { -> ptr_e.deref(pt_ty).load() };
 							unwrapped = true;
 						}
 					}
@@ -595,7 +498,7 @@ impl IrLowerer {
 			if (!is_clos && !is_fn_ptr && cal_uk is AstExprKind.Ident cid) {
 				val opt_lid = self.lookup_local(cid.name);
 				if (opt_lid is .SOME lid) {
-					val lty = self.cur_local(lid.value).ty;
+					val lty = Ir.local(lid.value).ty;
 					when (self.ir[lty].kind) {
 						is .Closure -> is_clos = true;
 						is .FunctionPtr -> is_fn_ptr = true;
@@ -619,7 +522,7 @@ impl IrLowerer {
 			}
 			if (is_clos || is_fn_ptr) {
 				val callee_e = self.lower_expr(call.callee, false)?;
-				val callee_ir_ty = self.cur_expr(callee_e).ty;
+				val callee_ir_ty = callee_e.ty();
 				var sig_params = IdRange(0, 0);
 				var sig_ret = self.lower_type(self.expr_ty(eid));
 				when (self.ir[callee_ir_ty].kind) {
@@ -644,10 +547,8 @@ impl IrLowerer {
 						i_args += self.lower_expr(a, true)?;
 					}
 				}
-				val arg_range = self.ir.fn_push_exprs(self.cur_fid, i_args);
-				val kind = if (is_clos) ExprKind.CallClosure(callee_e, arg_range)
-					else ExprKind.CallFunctionPtr(callee_e, arg_range);
-				return self.cur_add_expr(sig_ret, kind, sp);
+				return if (is_clos) Ir.call_closure(callee_e, sig_ret, i_args)
+					else Ir.call_fn_ptr(callee_e, sig_ret, i_args);
 			}
 			if (cal_k is AstExprKind.Ident id) {
 				callee_name = self.expr_name(call.callee, id.name);
@@ -681,11 +582,7 @@ impl IrLowerer {
 							args += self.wrap_for_eu_if_needed(self.lower_expr(a, true)?, vp.value.elem_ty, self.ast.expr_span(a));
 						}
 					}
-					return self.cur_add_expr(
-						ret_ty,
-						ExprKind.CallDirect(fid.value, self.ir.fn_push_exprs(self.cur_fid, args), target_varargs),
-						sp
-					);
+					return Ir.call_direct_full(fid.value, ret_ty, args, target_varargs);
 				}
 				is .NONE -> {
 					val arg_base = args.len;
@@ -701,11 +598,7 @@ impl IrLowerer {
 						}
 					}
 					self.append_missing_default_args(callee_name, fid.value, args)?;
-					return self.cur_add_expr(
-						ret_ty,
-						ExprKind.CallDirect(fid.value, self.ir.fn_push_exprs(self.cur_fid, args), Option<VarargPack>.NONE),
-						sp
-					);
+					return Ir.call_list(fid.value, ret_ty, args);
 				}
 			}
 		}
@@ -722,11 +615,7 @@ impl IrLowerer {
 				}
 				args += v;
 			}
-			return self.cur_add_expr(
-				ext.ret_ty,
-				ExprKind.CallExtern(eid_ext, self.ir.fn_push_exprs(self.cur_fid, args)),
-				sp
-			);
+			return Ir.call_extern(eid_ext, ext.ret_ty, args);
 		}
 
 		return LowerError.UnresolvedSymbol("Unresolved call target '${callee_name}'");
@@ -745,6 +634,9 @@ impl IrLowerer {
 
 	fn try_lower_smart_cast_recv(&self, recv_eid: AstExprId, p0_ty: IrTypeId): Option<IrExprId> ! LowerError {
 		val recv_sp = self.ast.expr_span(recv_eid);
+		val prev_sp = Ir.push_span(recv_sp);
+		defer Ir.pop_span(prev_sp);
+
 		val u = self.ast.unwrap_group(recv_eid);
 		val uk = self.ast.expr(u).kind;
 		var ident_name = "";
@@ -798,14 +690,11 @@ impl IrLowerer {
 				var base_pl = PlaceId(0);
 				if (is_ptr_local) {
 					val ptr_e = self.lower_expr(recv_eid, false)?;
-					base_pl = self.cur_add_place(self.ir.enum_ty(orig_eid), PlaceKind.Deref(ptr_e), recv_sp);
+					base_pl = ptr_e.deref(self.ir.enum_ty(orig_eid));
 				} else {
 					base_pl = self.lower_place(recv_eid)?;
 				}
-				val pay_pl = self.cur_add_place(
-					ptee_ty, PlaceKind.EnumPayloadField(base_pl, orig_eid, target_sid, 0), recv_sp
-				);
-				return .SOME(self.cur_add_expr(p0_ty, ExprKind.AddrOf(pay_pl), recv_sp));
+				return .SOME(base_pl.enum_payload(orig_eid, target_sid, 0, ptee_ty).addr_as(p0_ty));
 			}
 		}
 
@@ -827,19 +716,12 @@ impl IrLowerer {
 					var base_pl = PlaceId(0);
 					if (is_ptr_local) {
 						val ptr_e = self.lower_expr(recv_eid, false)?;
-						base_pl = self.cur_add_place(self.ir.struct_ty(orig_sid), PlaceKind.Deref(ptr_e), recv_sp);
+						base_pl = ptr_e.deref(self.ir.struct_ty(orig_sid));
 					} else {
 						base_pl = self.lower_place(recv_eid)?;
 					}
-					val data_pl = self.cur_add_place(
-						self.ir.enum_ty(data_eid),
-						PlaceKind.Field(base_pl, orig_sid, data_idx as u32),
-						recv_sp
-					);
-					val pay_pl = self.cur_add_place(
-						ptee_ty, PlaceKind.EnumPayloadField(data_pl, data_eid, target_sid, 0), recv_sp
-					);
-					return .SOME(self.cur_add_expr(p0_ty, ExprKind.AddrOf(pay_pl), recv_sp));
+					val data_pl = base_pl.field(orig_sid, data_idx as u32, self.ir.enum_ty(data_eid));
+					return .SOME(data_pl.enum_payload(data_eid, target_sid, 0, ptee_ty).addr_as(p0_ty));
 				}
 			}
 		}
