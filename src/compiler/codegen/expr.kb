@@ -242,11 +242,29 @@ impl IrCodeGen {
 	fn emit_call_direct(&self, *ir: Module, fn_id: FunctionId, args_range: IdRange, varargs: Option<VarargPack>): LlvmValue {
 		val f = ir.functions.at_ptr(self.cur_fn_idx);
 		val proto = self.fn_protos[fn_id.value as usz];
+		val is_sink = varargs is Option<VarargPack>.NONE && Self.is_str_sink_fn(ir.fn_link_name(fn_id));
+		val saved_str = self.temp_str_depth;
+		val saved_prim = self.temp_prim_depth;
+		var heap_slots = List<LlvmValue>();
 		var args = List<LlvmValue>();
 		when (varargs) {
 			is .NONE -> {
 				for (i in args_range) {
-					args += self.emit_expr(ir, f.expr_arg_at(args_range, i));
+					val ai = f.expr_arg_at(args_range, i);
+					if (is_sink && f[ai].ty == ir.str_ty()) {
+						var rest_safe = true;
+						var j = i + 1;
+						while (j < args_range.count) {
+							if (!Self.is_no_exit_expr(f, f.expr_arg_at(args_range, j))) {
+								rest_safe = false;
+								break;
+							}
+							j++;
+						}
+						args += self.emit_temp_str_arg(ir, ai, rest_safe, heap_slots);
+					} else {
+						args += self.emit_expr(ir, ai);
+					}
 				}
 			}
 			is .SOME vp -> {
@@ -274,9 +292,16 @@ impl IrCodeGen {
 		}
 		if (proto.ret_ty.is_void()) {
 			self.builder.call_void(proto.fn_ty, proto.val_ref, args);
+			self.emit_free_temp_slots(heap_slots);
+			self.temp_str_depth = saved_str;
+			self.temp_prim_depth = saved_prim;
 			return self.ctx.const_i32(0);
 		}
-		return self.builder.call(proto.fn_ty, proto.val_ref, args, "call");
+		val res = self.builder.call(proto.fn_ty, proto.val_ref, args, "call");
+		self.emit_free_temp_slots(heap_slots);
+		self.temp_str_depth = saved_str;
+		self.temp_prim_depth = saved_prim;
+		return res;
 	}
 
 	fn emit_eu_wrap(

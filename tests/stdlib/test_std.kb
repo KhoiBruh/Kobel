@@ -560,7 +560,8 @@ fn test_heap_pool_and_lazy(): bool {
 	if (pool.live_bytes() != 0) return false;
 
 	val prev2 = pool.push();
-	val s = "hello" + " pool";
+	var pfx = "hello";
+	val s = pfx + " pool";
 	if (s != "hello pool" || pool.live_bytes() == 0) {
 		HeapPool.pop(prev2);
 		pool.destroy();

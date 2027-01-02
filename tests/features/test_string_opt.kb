@@ -1,0 +1,225 @@
+mod tests.features.test_string_opt;
+
+use std.io.println;
+use std.string.*;
+use std.memory.*;
+use std.collections.*;
+use std.option.Option;
+
+use testsupport.assert.*;
+
+/*
+ * ============================================================================
+ * String optimization & behavior verification suite
+ *
+ * Pins semantic correctness (formatting boundaries, evaluation order, aliasing
+ * across multi-arg sinks, slicing, c_str, HashMap/when interop) alongside
+ * allocation invariants for constant folding, concat flattening, and
+ * non-escaping sink stack/temp-free paths.
+ * ============================================================================
+ */
+
+enum Mode {
+	IDLE = 0,
+	ACTIVE = 42
+}
+
+fn log_part(log: &StringBuilder, tag: str): str {
+	log += tag;
+	return tag;
+}
+
+fn inner_fmt(n: i32): str => "[${n}:${n + 1}]";
+
+fault TestErr {
+	Abort("early exit")
+}
+
+fn maybe_rhs(flag: bool): str ! TestErr {
+	if (flag) return TestErr.Abort;
+	return "foo_bar";
+}
+
+fn helper_early_return(flag: bool, a: str, b: str): bool ! TestErr {
+	if ((a + "_" + b) == maybe_rhs(flag)?) return true;
+	return false;
+}
+
+fn test_const_folding_zero_alloc() {
+	val h0 = Heap.default_live_bytes();
+
+	val s1 = "hello" + " " + "kobel" + "!";
+	val s2 = "n=${42}, neg=${-7}, u8=${255UB}, b=${true}/${false}, c=${'K'}";
+	val s3 = "" + "only" + "";
+	val s4 = "" + "";
+	val eq_t = "abc" == "abc";
+	val eq_f = "abc" == "xyz";
+	val ne_t = "abc" != "xyz";
+	val emp_t = "" == "";
+	val emp_f = "a" == "";
+
+	val dh = Heap.default_live_bytes() - h0;
+	assert_eq_str(s1, "hello kobel!", "const concat fold");
+	assert_eq_str(s2, "n=42, neg=-7, u8=255, b=true/false, c=K", "const interp fold");
+	assert_eq_str(s3, "only", "const empty-drop concat");
+	assert_eq_str(s4, "", "const empty+empty");
+	assert_true(eq_t && !eq_f && ne_t && emp_t && !emp_f, "const str eq fold");
+	assert_eq_usz(dh, 0, "constant string folding must perform 0 heap allocations");
+}
+
+fn test_integer_and_primitive_boundaries() {
+	val i8_min: i8 = -128B;
+	val i8_max: i8 = 127B;
+	val u8_max: u8 = 255UB;
+	val i16_min: i16 = -32768S;
+	val u16_max: u16 = 65535US;
+	val i32_min: i32 = -2147483647 - 1;
+	val u32_max: u32 = 4294967295U;
+	val i64_min: i64 = -9223372036854775807L - 1L;
+	val i64_max: i64 = 9223372036854775807L;
+	val u64_max: u64 = 18446744073709551615UL;
+	val zero_i: i64 = 0L;
+	val zero_u: u64 = 0UL;
+	val f32_v: f32 = 1.25F;
+	val f64_v: f64 = -3.5;
+	val ch_v: char = 'Z';
+	val b_t = true;
+	val b_f = false;
+	val m = Mode.ACTIVE;
+
+	assert_eq_str("${i8_min}", "-128", "i8 min");
+	assert_eq_str("${i8_max}", "127", "i8 max");
+	assert_eq_str("${u8_max}", "255", "u8 max");
+	assert_eq_str("${i16_min}", "-32768", "i16 min");
+	assert_eq_str("${u16_max}", "65535", "u16 max");
+	assert_eq_str("${i32_min}", "-2147483648", "i32 min");
+	assert_eq_str("${u32_max}", "4294967295", "u32 max");
+	assert_eq_str("${i64_min}", "-9223372036854775808", "i64 min");
+	assert_eq_str("${i64_max}", "9223372036854775807", "i64 max");
+	assert_eq_str("${u64_max}", "18446744073709551615", "u64 max");
+	assert_eq_str("${zero_i}/${zero_u}", "0/0", "zero signed and unsigned");
+	assert_eq_str("f=${f32_v},${f64_v}", "f=1.25,-3.5", "float formatting");
+	assert_eq_str("c=${ch_v},b=${b_t},${b_f},m=${m.value}", "c=Z,b=true,false,m=42", "char/bool/enum interp");
+	assert_eq_str("min=${i64_min}|max=${u64_max}", "min=-9223372036854775808|max=18446744073709551615", "extreme int concat");
+}
+
+fn test_flatten_and_single_alloc() {
+	var a = "alpha";
+	var b = "beta";
+	var c = "gamma";
+	val h0 = Heap.default_live_bytes();
+	val res = a + ":" + "" + b + ":" + "x" + "y" + ":" + c;
+	val dh = Heap.default_live_bytes() - h0;
+
+	assert_eq_str(res, "alpha:beta:xy:gamma", "flattened concat result");
+	// Single allocation: len("alpha:beta:xy:gamma") == 19, plus 1 NUL byte == 20 bytes.
+	assert_eq_usz(dh, 20, "flattened concat must perform exactly 1 heap allocation");
+
+	val h1 = Heap.default_live_bytes();
+	val same = "" + res + "";
+	val dh1 = Heap.default_live_bytes() - h1;
+	assert_eq_str(same, res, "empty-concat identity");
+	assert_eq_usz(dh1, 0, "concat with empty literal only must not allocate");
+}
+
+fn test_interp_prim_stack_buf() {
+	var x: i32 = 12345;
+	var y: u64 = 9876543210UL;
+	val h0 = Heap.default_live_bytes();
+	val s = "x=${x},y=${y}";
+	val dh = Heap.default_live_bytes() - h0;
+	assert_eq_str(s, "x=12345,y=9876543210", "interp with int and u64");
+	// Only the final result string ("x=12345,y=9876543210", 20 + 1 bytes) is heap-allocated.
+	assert_eq_usz(dh, 21, "primitive holes inside concat must format on stack without heap alloc");
+}
+
+fn test_non_escaping_sinks_zero_leak() {
+	var sb = StringBuilder(4096);
+	var key = "token";
+	val chunk = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+		"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+	val big_expected = chunk + "_" + chunk + "_" + chunk;
+
+	val h0 = Heap.default_live_bytes();
+	for (i in 0..<200) {
+		sb.clear();
+		sb += "row_${i}: ${key}=${i * 2}";
+		sb.write_str(" | tail=" + key);
+		sb.append_line(" end=${i}");
+		assert_true(sb.as_view().starts_with("row_${i}:"), "starts_with temp arg");
+		assert_true(sb.as_view().ends_with("end=${i}\n"), "ends_with temp arg");
+		assert_true("${key}=${i * 2}" in sb.as_view(), "contains temp arg");
+		assert_true("row_${i}:${key}" == "row_${i}:" + key, "two-sided temp STR_EQ");
+		assert_true("a_${i}" < "b_${i}", "two-sided temp STR_CMP");
+		assert_true(sb.as_view() != "", "STR_EQ empty fast path");
+
+		// Large (> 256B) fallback path must malloc + free cleanly with 0 leaked bytes.
+		sb.clear();
+		sb += "${chunk}_${chunk}_${i}";
+		assert_true("${chunk}_${chunk}_${chunk}" == big_expected, "large temp STR_EQ");
+		assert_true("${chunk}_${chunk}" == "${chunk}_" + chunk, "two-sided large temp STR_EQ");
+	}
+
+	val dup = Heap.dup_str("k_" + key + "_v");
+	assert_eq_str(dup, "k_token_v", "dup_str on temp concat");
+	Heap.drop_str(dup);
+
+	val dh = Heap.default_live_bytes() - h0;
+	assert_eq_usz(dh, 0, "non-escaping string sinks must leak 0 heap bytes");
+}
+
+fn test_eval_order_nesting_and_early_return() {
+	var eval_log = StringBuilder(64);
+	val combined = log_part(eval_log, "A") + log_part(eval_log, "B") + log_part(eval_log, "C") + log_part(eval_log, "D");
+	assert_eq_str(combined, "ABCD", "chained side-effect concat result");
+	assert_eq_str(eval_log.as_view(), "ABCD", "left-to-right eval order preserved");
+
+	var n: i32 = 7;
+	val nested = "pre_${n}_${inner_fmt(n)}_post_${n + 10}";
+	assert_eq_str(nested, "pre_7_[7:8]_post_17", "nested interp must not alias temp buffers");
+
+	val er1 = helper_early_return(true, "foo", "bar");
+	assert_true(er1 is TestErr.Abort, "early return via ? in STR_EQ rhs");
+	val er2 = helper_early_return(false, "foo", "bar") !: false;
+	assert_true(er2, "normal path in STR_EQ rhs");
+}
+
+fn test_str_core_behaviors() {
+	var base = "  hello,kobel,world  ";
+	val trimmed = base.trim();
+	assert_eq_str(trimmed, "hello,kobel,world", "trim");
+	val parts = trimmed.split(',');
+	assert_eq_usz(parts.len, 3, "split count");
+	assert_eq_str(parts[1], "kobel", "split middle");
+
+	val joined = "-".join(parts);
+	assert_eq_str(joined, "hello-kobel-world", "join");
+	assert_eq_str(joined.strip_prefix("hello-"), "kobel-world", "strip_prefix");
+	assert_eq_str(joined.strip_suffix("-world"), "hello-kobel", "strip_suffix");
+
+	val cs = joined.c_str();
+	assert_eq_str(str(cs), "hello-kobel-world", "c_str round-trip");
+
+	var map = HashMap<str, i32>();
+	for (i in 0..<5) map["k_${i}"] = i * 10;
+	assert_eq_i32(map.get_or("k_3", -1), 30, "HashMap dynamic str key");
+
+	val tag = when (parts[1]) {
+		"kobel" -> 1;
+		"" -> 2;
+		else -> 0;
+	};
+	assert_eq_i32(tag, 1, "when match on str slice");
+}
+
+fn main() {
+	println("=== Running string optimization tests ===");
+	test_const_folding_zero_alloc();
+	test_integer_and_primitive_boundaries();
+	test_flatten_and_single_alloc();
+	test_interp_prim_stack_buf();
+	test_non_escaping_sinks_zero_leak();
+	test_eval_order_nesting_and_early_return();
+	test_str_core_behaviors();
+	println("All string optimization tests passed!");
+}

@@ -57,6 +57,25 @@ impl IrCodeGen {
 	pub fn ensure_rt_concat(&self): FnProto =>
 		self.ensure_rt_fn("kobel_rt_concat", self.ctx.void_ty(), self.ctx.ptr_ty(), self.ctx.i64_ty(), self.ctx.ptr_ty());
 
+	pub fn ensure_rt_concat_temp(&self): FnProto =>
+		self.ensure_rt_fn(
+			"kobel_rt_concat_temp", self.ctx.void_ty(),
+			self.ctx.ptr_ty(), self.ctx.i64_ty(), self.ctx.ptr_ty(),
+			self.ctx.i64_ty(), self.ctx.ptr_ty(), self.ctx.ptr_ty()
+		);
+
+	pub fn ensure_rt_fmt_i64(&self): FnProto =>
+		self.ensure_rt_fn("kobel_rt_fmt_i64", self.ctx.i64_ty(), self.ctx.i64_ty(), self.ctx.ptr_ty());
+
+	pub fn ensure_rt_fmt_u64(&self): FnProto =>
+		self.ensure_rt_fn("kobel_rt_fmt_u64", self.ctx.i64_ty(), self.ctx.i64_ty(), self.ctx.ptr_ty());
+
+	pub fn ensure_rt_fmt_f64(&self): FnProto =>
+		self.ensure_rt_fn("kobel_rt_fmt_f64", self.ctx.i64_ty(), self.ctx.f64_ty(), self.ctx.ptr_ty());
+
+	pub fn ensure_rt_free(&self): FnProto =>
+		self.ensure_rt_fn("free", self.ctx.void_ty(), self.ctx.ptr_ty());
+
 	pub fn ensure_rt_slice(&self): FnProto =>
 		self.ensure_rt_fn("kobel_rt_slice", self.ctx.void_ty(), self.ctx.ptr_ty(), self.ctx.i64_ty(), self.ctx.i64_ty(), self.ctx.ptr_ty());
 
@@ -134,6 +153,216 @@ impl IrCodeGen {
 		val args = List<LlvmValue>(arr, self.ctx.const_i64(parts.len as i64), out);
 		self.builder.call_void(info.fn_ty, info.val_ref, args);
 		return self.builder.load(str_ty, out, "cat.v");
+	}
+
+	pub fn acquire_temp_prim_buf(&self): LlvmValue {
+		val idx = self.temp_prim_depth;
+		self.temp_prim_depth = idx + 1;
+		if (idx < self.temp_prim_bufs.len) return self.temp_prim_bufs[idx];
+		val buf = self.entry_alloca(self.ctx.i8_ty().array_of(64), "pstr.buf");
+		self.temp_prim_bufs += buf;
+		return buf;
+	}
+
+	pub fn acquire_temp_str_buf(&self): LlvmValue {
+		val idx = self.temp_str_depth;
+		self.temp_str_depth = idx + 1;
+		if (idx < self.temp_str_bufs.len) return self.temp_str_bufs[idx];
+		val buf = self.entry_alloca(self.ctx.i8_ty().array_of(256), "tstr.buf");
+		self.temp_str_bufs += buf;
+		return buf;
+	}
+
+	pub fn emit_prim_to_temp_str(&self, *ir: Module, v: LlvmValue, src_ty: TypeId): LlvmValue {
+		val vt = ir[src_ty];
+		when (vt.kind) {
+			is .Prim p -> when (p.kind) {
+				PrimKind.STR -> return v;
+				PrimKind.BOOL -> {
+					val t_v = self.make_str_value("true");
+					val f_v = self.make_str_value("false");
+					return self.builder.select(self.to_i1(v), t_v, f_v, "bstr");
+				}
+				PrimKind.CHAR -> {
+					val buf = self.acquire_temp_prim_buf();
+					self.builder.store(v, buf);
+					self.builder.store(
+						self.ctx.const_i8(0),
+						self.builder.gep_elem(self.ctx.i8_ty(), buf, self.ctx.const_i64(1), "ch.z")
+					);
+					val agg = self.builder.insert_value(self.zero_val(self.kobel_str_ty()), buf, 0, "ch.p");
+					return self.builder.insert_value(agg, self.ctx.const_i64(1), 1, "ch.l");
+				}
+				PrimKind.F32, PrimKind.F64 -> {
+					val fv = if (p.kind == PrimKind.F32) self.builder.fp_ext(v, self.ctx.f64_ty(), "fw") else v;
+					val buf = self.acquire_temp_prim_buf();
+					val info = self.ensure_rt_fmt_f64();
+					val args = List<LlvmValue>(fv, buf);
+					val len_v = self.builder.call(info.fn_ty, info.val_ref, args, "flen");
+					val agg = self.builder.insert_value(self.zero_val(self.kobel_str_ty()), buf, 0, "fs.p");
+					return self.builder.insert_value(agg, len_v, 1, "fs.l");
+				}
+				PrimKind.U8, PrimKind.U16, PrimKind.U32, PrimKind.U64, PrimKind.USZ -> {
+					val uv = if (v.ty().int_width() < 64) self.builder.zext(v, self.ctx.i64_ty(), "uw") else v;
+					val buf = self.acquire_temp_prim_buf();
+					val info = self.ensure_rt_fmt_u64();
+					val args = List<LlvmValue>(uv, buf);
+					val len_v = self.builder.call(info.fn_ty, info.val_ref, args, "ulen");
+					val agg = self.builder.insert_value(self.zero_val(self.kobel_str_ty()), buf, 0, "us.p");
+					return self.builder.insert_value(agg, len_v, 1, "us.l");
+				}
+				PrimKind.I8, PrimKind.I16, PrimKind.I32, PrimKind.I64, PrimKind.ISZ -> {
+					val iv = if (v.ty().int_width() < 64) self.builder.sext(v, self.ctx.i64_ty(), "iw") else v;
+					val buf = self.acquire_temp_prim_buf();
+					val info = self.ensure_rt_fmt_i64();
+					val args = List<LlvmValue>(iv, buf);
+					val len_v = self.builder.call(info.fn_ty, info.val_ref, args, "ilen");
+					val agg = self.builder.insert_value(self.zero_val(self.kobel_str_ty()), buf, 0, "is.p");
+					return self.builder.insert_value(agg, len_v, 1, "is.l");
+				}
+				else -> return self.make_str_value("");
+			}
+			is .Ptr -> {
+				val strlen_fn = self.ensure_rt_fn("strlen", self.ctx.i64_ty(), self.ctx.ptr_ty());
+				val sl_args = List<LlvmValue>(v);
+				val sl = self.builder.call(strlen_fn.fn_ty, strlen_fn.val_ref, sl_args, "slen");
+				val agg = self.builder.insert_value(self.zero_val(self.kobel_str_ty()), v, 0, "str.p");
+				return self.builder.insert_value(agg, sl, 1, "str.l");
+			}
+			is .Enum e -> {
+				val ed = ir[e.eid];
+				if (!ed.is_payload && !ed.is_fault) return self.emit_prim_to_temp_str(ir, v, ed.underlying);
+				return self.make_str_value("");
+			}
+			else -> return self.make_str_value("");
+		}
+	}
+
+	pub fn emit_str_concat_temp(&self, *parts: List<LlvmValue>, heap_slots: &List<LlvmValue>): LlvmValue {
+		if (parts.empty()) return self.make_str_value("");
+		if (parts.len == 1) return parts[0];
+		val str_ty = self.kobel_str_ty();
+		val arr_ty = str_ty.array_of(parts.len as u64);
+		val arr = self.entry_alloca(arr_ty, "tcat.parts");
+		val zero = self.ctx.const_i64(0);
+		for (i, p in parts) {
+			val ep = self.builder.gep_array(arr_ty, arr, zero, self.ctx.const_i64(i as i64), "tcat.p");
+			self.builder.store(p, ep);
+		}
+		val stack_buf = self.acquire_temp_str_buf();
+		val out = self.entry_alloca(str_ty, "tcat.out");
+		val heap_out = self.entry_alloca(self.ctx.ptr_ty(), "tcat.hp");
+		val info = self.ensure_rt_concat_temp();
+		val args = List<LlvmValue>(
+			arr, self.ctx.const_i64(parts.len as i64),
+			stack_buf, self.ctx.const_i64(256), out, heap_out
+		);
+		self.builder.call_void(info.fn_ty, info.val_ref, args);
+		heap_slots += heap_out;
+		return self.builder.load(str_ty, out, "tcat.v");
+	}
+
+	pub fn emit_free_temp_slots(&self, *heap_slots: List<LlvmValue>) {
+		if (heap_slots.empty() || self.builder.has_terminator()) return;
+		val ptr_ty = self.ctx.ptr_ty();
+		val free_info = self.ensure_rt_free();
+		val fn_val = self.cur_fn();
+		for (hp_slot in heap_slots) {
+			val hp = self.builder.load(ptr_ty, hp_slot, "tcat.h");
+			val need = self.builder.icmp(IntPred.NE, hp, ptr_ty.null_val(), "tcat.hnz");
+			val free_bb = self.ctx.append_block(fn_val, "tcat.free");
+			val done_bb = self.ctx.append_block(fn_val, "tcat.done");
+			self.builder.cond_br(need, free_bb, done_bb);
+			self.builder.position_at_end(free_bb);
+			val f_args = List<LlvmValue>(hp);
+			self.builder.call_void(free_info.fn_ty, free_info.val_ref, f_args);
+			self.builder.br(done_bb);
+			self.builder.position_at_end(done_bb);
+		}
+	}
+
+	pub fn is_str_sink_fn(link_name: str): bool =>
+		link_name in [
+			"std__io__print", "std__io__println",
+			"std__io__os_print", "std__io__os_println",
+			"std__string__StringBuilder_write_str",
+			"std__string__StringBuilder_append_line",
+			"std__string__StringBuilder_append_escaped",
+			"str_starts_with",
+			"str_ends_with",
+			"str_index_of",
+			"str_contains",
+			"std__memory__Heap_dup_str"
+		] || link_name.starts_with("std__string__StringBuilder_plus_assign");
+
+	pub fn is_no_exit_expr(*f: Function, eid: ExprId): bool {
+		val ex = f[eid];
+		return when (ex.kind) {
+			is .IntLit, .FloatLit, .BoolLit, .CharLit, .StrLit, .NullLit, .ZeroInit,
+			.FunctionRef, .ExternRef -> true;
+			is .Load l -> {
+				val pl = f[l.place];
+				yield pl.kind is PlaceKind.Local || pl.kind is PlaceKind.Global;
+			}
+			is .AddrOf a -> {
+				val pl = f[a.place];
+				yield pl.kind is PlaceKind.Local || pl.kind is PlaceKind.Global;
+			}
+			is .Unary u -> Self.is_no_exit_expr(f, u.operand);
+			is .Binary b -> Self.is_no_exit_expr(f, b.lhs) && Self.is_no_exit_expr(f, b.rhs);
+			is .Coerce c -> Self.is_no_exit_expr(f, c.operand);
+			is .CallIntrinsic ci -> {
+				val pure_intr = when (ci.intr) {
+					is .STR_CONCAT, .PRIM_TO_STR, .STR_EQ, .STR_CMP, .STR_EMPTY,
+					.STR_SLICE, .STR_FROM_RAW, .STR_NULL, .CHAR_CODE, .INT_TO_CHAR, .SIZE_OF -> true;
+					else -> false;
+				};
+				if (!pure_intr) yield false;
+				var all_ok = true;
+				for (i in ci.args) {
+					if (!Self.is_no_exit_expr(f, f.expr_arg_at(ci.args, i))) {
+						all_ok = false;
+						break;
+					}
+				}
+				yield all_ok;
+			}
+			else -> false;
+		};
+	}
+
+	pub fn emit_temp_str_arg(
+		&self, *ir: Module, eid: ExprId, allow_heap_temp: bool, heap_slots: &List<LlvmValue>
+	): LlvmValue {
+		val f = ir.functions.at_ptr(self.cur_fn_idx);
+		val ex = f[eid];
+		if (ex.kind is ExprKind.CallIntrinsic ci) {
+			when (ci.intr) {
+				is .PRIM_TO_STR ps -> {
+					if (ci.args.count == 1) {
+						val v0 = self.emit_expr(ir, f.expr_arg_at(ci.args, 0));
+						return self.emit_prim_to_temp_str(ir, v0, ps.src_ty);
+					}
+				}
+				is .STR_CONCAT -> {
+					if (allow_heap_temp && ci.args.count >= 2) {
+						val saved_prim = self.temp_prim_depth;
+						var parts = List<LlvmValue>();
+						for (i in ci.args) {
+							val ai = f.expr_arg_at(ci.args, i);
+							val vi = self.emit_expr(ir, ai);
+							val tyi = f[ai].ty;
+							parts += if (tyi == ir.str_ty()) vi else self.emit_prim_to_temp_str(ir, vi, tyi);
+						}
+						val res = self.emit_str_concat_temp(parts, heap_slots);
+						self.temp_prim_depth = saved_prim;
+						return res;
+					}
+				}
+				else -> {}
+			}
+		}
+		return self.emit_expr(ir, eid);
 	}
 
 	pub fn emit_prim_to_str(&self, *ir: Module, v: LlvmValue, src_ty: TypeId): LlvmValue {

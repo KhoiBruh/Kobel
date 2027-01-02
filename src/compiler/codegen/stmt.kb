@@ -104,6 +104,10 @@ impl IrCodeGen {
 		self.locals.clear();
 		self.loops.clear();
 		self.yields.clear();
+		self.temp_str_bufs.clear();
+		self.temp_str_depth = 0;
+		self.temp_prim_bufs.clear();
+		self.temp_prim_depth = 0;
 
 		if (f.is_entry && ir.alloc_hook_fn is .SOME ah) {
 			val hook_g = self.ensure_alloc_hook();

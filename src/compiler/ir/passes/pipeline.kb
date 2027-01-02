@@ -57,6 +57,7 @@ impl IrPipeline {
 		p.add("lower_error_union", ::run_lower_error_union);
 		p.add("lower_short_circuit", ::run_lower_short_circuit);
 		p.add("lower_defer", ::run_lower_defer);
+		p.add("opt_strings", ::run_opt_strings);
 		return p;
 	}
 

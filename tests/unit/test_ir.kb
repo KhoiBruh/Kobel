@@ -211,6 +211,32 @@ fn test_builder_and_pipeline() {
 	};
 	assert_true(pipe2_ok, "IrPipeline.default_core must lower Defer to verified Core IR");
 
+	// Verify opt_strings constant-folds PRIM_TO_STR + nested STR_CONCAT to a single StrLit
+	var m3 = Module("str_opt_sample");
+	val str_t = m3.str_ty();
+	val sf = m3.reserve_function("s_fn", str_t);
+	val sfb = FnBuilder(sf);
+	val lit_a = m3.fn_add_expr(sf, str_t, ExprKind.StrLit("val="));
+	val n42 = sfb.i32_lit(m3, 42);
+	val p_args = List<ExprId>(n42);
+	val p2s = sfb.call_intrinsic(m3, Intrinsic.PRIM_TO_STR(i32_t), p_args, str_t);
+	val c1_args = List<ExprId>(lit_a, p2s);
+	val c1 = sfb.call_intrinsic(m3, Intrinsic.STR_CONCAT, c1_args, str_t);
+	val lit_b = m3.fn_add_expr(sf, str_t, ExprKind.StrLit("!"));
+	val c2_args = List<ExprId>(c1, lit_b);
+	val c2 = sfb.call_intrinsic(m3, Intrinsic.STR_CONCAT, c2_args, str_t);
+	m3.set_fn_body(sf, sfb.ret(m3, Option<ExprId>.SOME(c2)));
+
+	var pipe3_ok = true;
+	pipe.run(m3) !: err -> {
+		println("Unexpected str_opt pipeline error: ${err}: ${err.detail()}");
+		pipe3_ok = false;
+	};
+	assert_true(pipe3_ok, "IrPipeline.default_core must optimize string concat cleanly");
+	val m3_txt = m3.format();
+	assert_true("\"val=42!\"" in m3_txt, "opt_strings must fold nested concat + prim_to_str into StrLit");
+	assert_true("str_concat" !in m3_txt, "opt_strings must eliminate runtime str_concat for constants");
+
 	println("  [PASS] test_builder_and_pipeline");
 }
 

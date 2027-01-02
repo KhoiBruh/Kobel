@@ -52,7 +52,11 @@ pub struct IrCodeGen {
 	pub cur_is_entry: bool = false,
 	pub locals: List<LocalSlot> = List(),
 	pub loops: List<LoopFrame> = List(),
-	pub yields: List<YieldFrame> = List()
+	pub yields: List<YieldFrame> = List(),
+	pub temp_str_bufs: List<LlvmValue> = List(),
+	pub temp_str_depth: usz = 0,
+	pub temp_prim_bufs: List<LlvmValue> = List(),
+	pub temp_prim_depth: usz = 0
 }
 
 impl IrCodeGen {

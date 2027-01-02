@@ -116,15 +116,25 @@ impl IrCodeGen {
 		return when (intr) {
 			is .PRINT pr -> {
 				val p_info = self.ensure_rt_print(pr.add_newline);
+				val saved_str = self.temp_str_depth;
+				val saved_prim = self.temp_prim_depth;
+				var heap_slots = List<LlvmValue>();
 				var s_val = self.make_str_value("");
 				if (args_range.count >= 1) {
 					val a0 = f.expr_arg_at(args_range, 0);
-					val v0 = self.emit_expr(ir, a0);
 					val ty0 = f[a0].ty;
-					s_val = if (ty0 == ir.str_ty()) v0 else self.emit_prim_to_str(ir, v0, ty0);
+					if (ty0 == ir.str_ty()) {
+						s_val = self.emit_temp_str_arg(ir, a0, true, heap_slots);
+					} else {
+						val v0 = self.emit_expr(ir, a0);
+						s_val = self.emit_prim_to_temp_str(ir, v0, ty0);
+					}
 				}
 				val p_args = List<LlvmValue>(self.spill_str(s_val));
 				self.builder.call_void(p_info.fn_ty, p_info.val_ref, p_args);
+				self.emit_free_temp_slots(heap_slots);
+				self.temp_str_depth = saved_str;
+				self.temp_prim_depth = saved_prim;
 				yield zero;
 			}
 			is .EXIT -> {
@@ -135,26 +145,50 @@ impl IrCodeGen {
 				yield zero;
 			}
 			is .STR_CONCAT -> {
+				val saved_prim = self.temp_prim_depth;
+				val use_temp = args_range.count >= 2;
 				var parts = List<LlvmValue>();
 				for (i in args_range) {
 					val ai = f.expr_arg_at(args_range, i);
 					val vi = self.emit_expr(ir, ai);
 					val tyi = f[ai].ty;
-					parts += if (tyi == ir.str_ty()) vi else self.emit_prim_to_str(ir, vi, tyi);
+					parts += if (tyi == ir.str_ty()) vi
+						else if (use_temp) self.emit_prim_to_temp_str(ir, vi, tyi)
+						else self.emit_prim_to_str(ir, vi, tyi);
 				}
-				yield self.emit_str_concat(parts);
+				val res = self.emit_str_concat(parts);
+				self.temp_prim_depth = saved_prim;
+				yield res;
 			}
-			is .STR_EQ se -> self.emit_str_eq(
-				self.emit_expr(ir, f.expr_arg_at(args_range, 0)),
-				self.emit_expr(ir, f.expr_arg_at(args_range, 1)),
-				se.negate
-			);
+			is .STR_EQ se -> {
+				val saved_str = self.temp_str_depth;
+				val saved_prim = self.temp_prim_depth;
+				var heap_slots = List<LlvmValue>();
+				val a0 = f.expr_arg_at(args_range, 0);
+				val a1 = f.expr_arg_at(args_range, 1);
+				val v0 = self.emit_temp_str_arg(ir, a0, Self.is_no_exit_expr(f, a1), heap_slots);
+				val v1 = self.emit_temp_str_arg(ir, a1, true, heap_slots);
+				val res = self.emit_str_eq(v0, v1, se.negate);
+				self.emit_free_temp_slots(heap_slots);
+				self.temp_str_depth = saved_str;
+				self.temp_prim_depth = saved_prim;
+				yield res;
+			}
 			is .STR_CMP -> {
+				val saved_str = self.temp_str_depth;
+				val saved_prim = self.temp_prim_depth;
+				var heap_slots = List<LlvmValue>();
+				val a0 = f.expr_arg_at(args_range, 0);
+				val a1 = f.expr_arg_at(args_range, 1);
 				val info = self.ensure_rt_strcmp();
 				var c_args = List<LlvmValue>();
-				c_args += self.spill_str(self.emit_expr(ir, f.expr_arg_at(args_range, 0)));
-				c_args += self.spill_str(self.emit_expr(ir, f.expr_arg_at(args_range, 1)));
-				yield self.builder.call(info.fn_ty, info.val_ref, c_args, "strcmp");
+				c_args += self.spill_str(self.emit_temp_str_arg(ir, a0, Self.is_no_exit_expr(f, a1), heap_slots));
+				c_args += self.spill_str(self.emit_temp_str_arg(ir, a1, true, heap_slots));
+				val res = self.builder.call(info.fn_ty, info.val_ref, c_args, "strcmp");
+				self.emit_free_temp_slots(heap_slots);
+				self.temp_str_depth = saved_str;
+				self.temp_prim_depth = saved_prim;
+				yield res;
 			}
 			is .STR_SLICE -> {
 				val sv = self.emit_expr(ir, f.expr_arg_at(args_range, 0));
@@ -170,8 +204,16 @@ impl IrCodeGen {
 				yield self.builder.load(self.kobel_str_ty(), out, "sslice.v");
 			}
 			is .STR_EMPTY -> {
-				val l = self.builder.extract_value(self.emit_expr(ir, f.expr_arg_at(args_range, 0)), 1, "str.len");
-				yield self.builder.icmp(IntPred.EQ, l, self.ctx.const_i64(0), "str.empty");
+				val saved_str = self.temp_str_depth;
+				val saved_prim = self.temp_prim_depth;
+				var heap_slots = List<LlvmValue>();
+				val sv = self.emit_temp_str_arg(ir, f.expr_arg_at(args_range, 0), true, heap_slots);
+				val l = self.builder.extract_value(sv, 1, "str.len");
+				val res = self.builder.icmp(IntPred.EQ, l, self.ctx.const_i64(0), "str.empty");
+				self.emit_free_temp_slots(heap_slots);
+				self.temp_str_depth = saved_str;
+				self.temp_prim_depth = saved_prim;
+				yield res;
 			}
 			is .STR_CSTR -> self.emit_str_cstr(self.emit_expr(ir, f.expr_arg_at(args_range, 0)));
 			is .STR_FROM_RAW -> {
